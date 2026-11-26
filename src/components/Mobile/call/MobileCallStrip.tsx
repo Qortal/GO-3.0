@@ -83,7 +83,7 @@ export function MobileCallStrip({
   const reduce = useReducedMotion();
   const tone = callTone(view.phase);
   const live = controlsLive(view.phase);
-  const status = callStatusText(t, view);
+  const status = callStatusText(t, view, { compact: true });
   const floating = variant === 'floating';
   const draggedRef = useRef(false);
 
