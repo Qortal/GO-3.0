@@ -1045,10 +1045,15 @@ export async function getKeyPair() {
 }
 
 /** Wait until BTC/LTC/… keys are merged into storage after a fast QORT unlock. */
-export async function ensureAltcoinKeyPair() {
+export async function waitForAltcoinKeys(): Promise<void> {
   if (altcoinKeyPairReady) {
     await altcoinKeyPairReady.catch(() => {});
   }
+}
+
+/** The key pair with the BTC/LTC/… keys in it, also right after an unlock. */
+export async function ensureAltcoinKeyPair() {
+  await waitForAltcoinKeys();
   return getKeyPair();
 }
 

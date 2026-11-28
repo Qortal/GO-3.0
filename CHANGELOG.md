@@ -115,6 +115,15 @@ desktop Hub. The format is based on
   while GO runs. The desktop gets its own wording ("this device"). In 12
   languages.
 
+- **Signing trade-offer fees always asks first** _(shared)_ — when a Q-App
+  asks GO to sign the fees of the account's trade offers, GO now lists them
+  (each offer's AT address and fee) and asks every time, like the desktop Hub.
+  Signing in to an app no longer covers it, and it can't be a session
+  permission any more: a SESSION_PERMISSIONS request that lists it is refused,
+  as on the Hub. GO builds what it signs from the listed values, checks them
+  against the node's data, and signs nothing when the account or node changes
+  meanwhile. With nothing to sign, GO doesn't ask. In 12 languages.
+
 ### Fixed
 
 - **Joining a group call already in progress made a second call** _(shared)_ —

@@ -21,6 +21,7 @@ vi.mock('../qortal-requests', async () =>
 vi.mock('../../background/background', async () => ({
   ...(await import('./common')).backgroundFactory(),
   ensureAltcoinKeyPair: vi.fn(),
+  waitForAltcoinKeys: vi.fn(),
   resolveRecipient: vi.fn(),
 }));
 vi.mock('../../encryption/encryption', async () =>
@@ -436,9 +437,33 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
     expect(payload.confirmCheckbox).toBe(true);
   });
 
-  it('SIGN_FOREIGN_FEES', async () => {
+  it('SIGN_FOREIGN_FEES, with the fees to sign', async () => {
+    vi.mocked(getSaveWallet).mockResolvedValue({
+      address0: 'QmyAddress',
+      publicKey: 'PUB',
+    });
+    const fee = {
+      timestamp: 1700000000123,
+      atAddress: 'AFsBXShNPGXJCSpxmFnTWEm3UHqyohhEgP',
+      fee: 250,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                ...fee,
+                data: '119wyg1KH1Pbyvqbx5Xe862QJ4bw2Bn66q4A5CV9T4skC4utM',
+              },
+            ])
+          )
+      )
+    );
     const payload = await promptOf(() => signForeignFees({}, APP_INFO, false));
     expect(payload.confirmCheckbox).toBe(true);
+    expect(payload.json).toEqual([fee]);
   });
 
   it('PUBLISH_QDN_RESOURCE with an app fee, and not without one', async () => {

@@ -5,6 +5,7 @@ import {
   getFee,
   getKeyPair,
   ensureAltcoinKeyPair,
+  waitForAltcoinKeys,
   getLastRef,
   getSaveWallet,
   processTransactionVersion2,
@@ -41,6 +42,7 @@ import {
   sendChatNotification,
   sendChatGroup,
 } from '../background/background.ts';
+import { getSigningContextRevision } from '../utils/chromeStorage.ts';
 import { encodeQdnPathSegment, qdnResourcePath } from '../utils/qdnPath';
 import {
   encryptAndPublishSymmetricKeyGroupChat,
@@ -94,6 +96,10 @@ import {
   uint8ArrayStartsWith,
   uint8ArrayToBase64,
 } from '../qdn/encryption/group-encryption.ts';
+import {
+  ForeignFeeSigningError,
+  signValidatedForeignFees,
+} from './foreign-fee-signing.ts';
 import { publishData } from '../qdn/publish/publish.ts';
 import { startQappPublishTracker } from '../qdn/publish/qappPublishTracker.ts';
 import {
@@ -8950,92 +8956,71 @@ export const buyNameRequest = async (data, isFromExtension, appInfo?) => {
   }
 };
 
-export const signForeignFees = async (data, appInfo, isFromExtension) => {
-  let skip = false;
-  let acceptedVar = false;
-  if (
-    !skip &&
-    appInfo?.tabId &&
-    appInfo?.name &&
-    hasSessionPermission(appInfo.tabId, appInfo.name, 'SIGN_FOREIGN_FEES')
-  ) {
-    skip = true;
+let foreignFeeSigningInProgress = false;
+/**
+ * Signs the account's trade-offer fees, always after the user has seen the
+ * list. Never covered by a session grant, and never signs bytes a node sent:
+ * see foreign-fee-signing.ts.
+ */
+export const signForeignFees = async (_data, appInfo, isFromExtension) => {
+  // Right after an unlock GO adds the other coins' keys to the stored wallet.
+  // That counts as a change, and would cancel an approval already on screen.
+  await waitForAltcoinKeys();
+  if (foreignFeeSigningInProgress) {
+    throw new Error(i18n.t('question:foreign_fees.busy'));
   }
-  let resPermission;
-  if (!skip) {
-    resPermission = await getUserPermission(
-      {
-        text1: i18n.t('question:permission.sign_fee', {
-          postProcess: 'capitalizeFirstChar',
-        }),
-        // Signs data from the node with the account key (GO-28).
-        confirmCheckbox: true,
+  foreignFeeSigningInProgress = true;
+  const assertRevision = (expected: number) => {
+    if (getSigningContextRevision() !== expected) {
+      throw new ForeignFeeSigningError('changed');
+    }
+  };
+  try {
+    return await signValidatedForeignFees({
+      getContext: async () => {
+        const revision = getSigningContextRevision();
+        if (revision === null) throw new ForeignFeeSigningError('changed');
+        const wallet = await getSaveWallet();
+        if (!wallet?.address0 || !wallet?.publicKey) {
+          throw new ForeignFeeSigningError('changed');
+        }
+        const [unsignedUrl, signedUrl] = await Promise.all([
+          createEndpoint(`/crosschain/unsignedfees/${wallet.address0}`),
+          createEndpoint('/crosschain/signedfees'),
+        ]);
+        assertRevision(revision);
+        return {
+          address: wallet.address0,
+          publicKey: wallet.publicKey,
+          unsignedUrl,
+          signedUrl,
+          revision,
+        };
       },
-      isFromExtension,
-      appInfo
-    );
-    const { accepted } = resPermission;
-
-    acceptedVar = accepted;
-  }
-  if (acceptedVar || skip) {
-    const wallet = await getSaveWallet();
-    const address = wallet.address0;
-    const resKeyPair = await getKeyPair();
-    const parsedData = resKeyPair;
-    const uint8PrivateKey = Base58.decode(parsedData.privateKey);
-    const uint8PublicKey = Base58.decode(parsedData.publicKey);
-    const keyPair = {
-      privateKey: uint8PrivateKey,
-      publicKey: uint8PublicKey,
-    };
-
-    const unsignedFeesUrl = await createEndpoint(
-      `/crosschain/unsignedfees/${address}`
-    );
-
-    const unsignedFeesResponse = await fetch(unsignedFeesUrl);
-
-    const unsignedFees = await unsignedFeesResponse.json();
-
-    const signedFees = [];
-
-    unsignedFees.forEach((unsignedFee) => {
-      const unsignedDataDecoded = Base58.decode(unsignedFee.data);
-
-      const signature = nacl.sign.detached(
-        unsignedDataDecoded,
-        keyPair.privateKey
-      );
-
-      const signedFee = {
-        timestamp: unsignedFee.timestamp,
-        data: `${Base58.encode(signature)}`,
-        atAddress: unsignedFee.atAddress,
-        fee: unsignedFee.fee,
-      };
-
-      signedFees.push(signedFee);
-    });
-
-    const signedFeesUrl = await createEndpoint(`/crosschain/signedfees`);
-
-    await fetch(signedFeesUrl, {
-      method: 'POST',
-      headers: {
-        Accept: '*/*',
-        'Content-Type': 'application/json',
+      assertRevision,
+      getPrivateKey: async () => Base58.decode((await getKeyPair()).privateKey),
+      approve: async (fees) => {
+        const { accepted } = await getUserPermission(
+          {
+            text1: i18n.t('question:foreign_fees.approve'),
+            highlightedText: i18n.t('question:foreign_fees.review'),
+            json: fees,
+            // Signs with the account key (GO-28).
+            confirmCheckbox: true,
+          },
+          isFromExtension,
+          appInfo
+        );
+        return accepted === true;
       },
-      body: `${JSON.stringify(signedFees)}`,
+      fetch: (url, options) => fetch(url, options),
     });
-
-    return true;
-  } else {
-    throw new Error(
-      i18n.t('question:message.generic.user_declined_request', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
+  } catch (error) {
+    const code =
+      error instanceof ForeignFeeSigningError ? error.code : 'failed';
+    throw new Error(i18n.t(`question:foreign_fees.${code}`));
+  } finally {
+    foreignFeeSigningInProgress = false;
   }
 };
 export const multiPaymentWithPrivateData = async (

@@ -58,6 +58,7 @@ vi.mock('../../utils/generateWallet/deriveAltcoinFields', () => ({
   ),
 }));
 
+import { deriveAltcoinFieldsInWorker } from '../../utils/generateWallet/deriveAltcoinFields';
 import { publicKeyBelongsToAddress } from '../../encryption/addressKeyCheck';
 import PhraseWalletUntyped from '../../utils/generateWallet/phrase-wallet';
 import {
@@ -199,6 +200,57 @@ describe('decryptWallet key check', () => {
     expect(storage.values.keyPair).toBeUndefined();
     expect(storage.values.walletInfo).toBeUndefined();
     expect(altcoinVersions).toEqual([]);
+  });
+});
+
+// The other coins' keys are added to the stored wallet some seconds after an
+// unlock. Fee signing waits for that, as it changes the account's record.
+describe('waitForAltcoinKeys', () => {
+  const unlockAccount = async () => {
+    const wallet = entry({ address0: v2Account, version: 2 });
+    storage.values.wallets = [wallet];
+    decrypted.seed = seed64;
+    await unlock(wallet);
+  };
+
+  it('ends only after the keys are stored', async () => {
+    let derived: (fields: { ltcAddress: string }) => void;
+    vi.mocked(deriveAltcoinFieldsInWorker).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          derived = resolve as typeof derived;
+        })
+    );
+    await unlockAccount();
+    const ended = vi.fn();
+    const waiting = bg.waitForAltcoinKeys().then(ended);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ended).not.toHaveBeenCalled();
+    expect(storage.writes).toEqual(['keyPair', 'walletInfo']);
+
+    derived!({ ltcAddress: 'LlateAddress' });
+    await waiting;
+    expect(storage.writes).toEqual([
+      'keyPair',
+      'walletInfo',
+      'keyPair',
+      'walletInfo',
+    ]);
+    expect(storage.values.walletInfo).toMatchObject({
+      ltcAddress: 'LlateAddress',
+    });
+  });
+
+  it('ends without an error when they could not be derived', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(deriveAltcoinFieldsInWorker).mockRejectedValueOnce(
+      new Error('worker failed')
+    );
+    await unlockAccount();
+    await expect(bg.waitForAltcoinKeys()).resolves.toBeUndefined();
+    await expect(bg.ensureAltcoinKeyPair()).resolves.toMatchObject({
+      privateKey: expect.any(String),
+    });
   });
 });
 
