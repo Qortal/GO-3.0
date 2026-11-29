@@ -14,10 +14,20 @@
   "deploy_at": "você gostaria de implantar este AT?",
   "description": "descrição: {{ description }}",
   "download_file": "você gostaria de baixar:",
+  "foreign_fees": {
+    "approve": "Assinar as taxas das ofertas de negociação listadas?",
+    "busy": "Já existe uma solicitação de assinatura de taxas pendente.",
+    "changed": "A carteira ou o Core mudou. Confira as taxas novamente.",
+    "declined": "A assinatura das taxas foi recusada.",
+    "failed": "Não foi possível concluir a assinatura das taxas com o Core. Tente novamente.",
+    "invalid": "O Core retornou dados inválidos de taxas de moedas estrangeiras. Nada foi assinado.",
+    "review": "Confira os endereços AT e os valores das taxas abaixo. Esta aprovação se aplica apenas a este lote."
+  },
   "message": {
     "error": {
       "add_to_list": "falha ao adicionar à lista",
       "app_fee_not_sent": "a publicação foi concluída, mas a taxa do aplicativo não foi enviada: {{ error }}",
+      "app_fee_outcome_unknown": "a publicação foi concluída, mas o GO não conseguiu determinar se a taxa do aplicativo foi paga. Confira nas suas transações.",
       "at_info": "não foi possível encontrar informações do AT.",
       "buy_order": "falha ao enviar ordem de troca",
       "cancel_sell_order": "falha ao cancelar a ordem de venda. Tente novamente!",
@@ -82,6 +92,7 @@
       "node_info": "falha ao recuperar informações do nó",
       "node_status": "falha ao recuperar status do nó",
       "only_encrypted_data": "somente dados criptografados podem ser usados em serviços privados",
+      "payment_outcome_unknown": "o GO não conseguiu determinar se este pagamento foi concluído. Verifique suas transações antes de tentar novamente.",
       "payments_partially_sent": "{{ sent }} de {{ total }} pagamentos foram enviados e depois o seguinte falhou: {{ error }}",
       "perform_request": "falha ao realizar a solicitação",
       "poll_create": "falha ao criar a enquete",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats por KB",
   "server_host": "servidor: {{ host }}",
   "server_type": "tipo: {{ type }}",
+  "stream_save": {
+    "unavailable": "A gravação progressiva de ficheiros não está disponível no Qortal GO."
+  },
   "to_group": "para: grupo {{ group_id }}",
   "to_recipient": "para: {{ recipient }}",
   "total_amount": "valor total: {{ amount }}",

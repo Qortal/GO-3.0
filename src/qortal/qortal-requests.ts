@@ -4,6 +4,7 @@ import {
   getNameInfoForOthers,
 } from '../background/background.ts';
 import { listOfAllQortalRequests } from '../hooks/useQortalMessageListener.tsx';
+import { isPdfReaderPayload, isReadableBlob } from './pdf-reader';
 import {
   addForeignServer,
   addGroupAdminRequest,
@@ -84,6 +85,7 @@ import {
   notificationHasPermission,
   removeNotificationSubscriptions,
 } from './get.ts';
+import { serializeQortalRequestError } from './qortal-request-errors.ts';
 import { triggerMemberGroupsFetch } from '../subscriptions/useInitializeMySubscriptions.ts';
 import { getData, storeData } from '../utils/chromeStorage.ts';
 import {
@@ -237,16 +239,59 @@ function toPermissionRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-export async function setPermission(key, value) {
+// Every choice in the record but the notification ones (the "always allow"
+// boxes) belongs to the account that made it: one made while an account is
+// signed in never counts for another account on this Hub.
+const ACCOUNT_PERMISSION_PREFIX = 'account:';
+
+/** The key a choice is kept under, or null when no account is signed in. */
+function storedPermissionKey(key: unknown): string | null {
+  if (isNotificationPermissionKey(key)) return normalizePermissionKey(key);
+  const address = getCurrentAddress();
+  if (address === NOTIFICATION_PERMISSION_NO_ADDRESS) return null;
+  return `${ACCOUNT_PERMISSION_PREFIX}${address}:${String(key ?? '')}`;
+}
+
+/** Choices made before they were kept per account no longer count. */
+function withoutSharedChoices(
+  permissions: Record<string, unknown>
+): Record<string, unknown> {
+  const next = { ...permissions };
+  for (const key of Object.keys(next)) {
+    const kept =
+      key.startsWith(ACCOUNT_PERMISSION_PREFIX) ||
+      isNotificationPermissionKey(key);
+    if (!kept) delete next[key];
+  }
+  return next;
+}
+
+// One choice is saved at a time: each save reads the record the one before
+// it wrote, so two saved at once (two boxes turned off quickly) can't undo
+// each other.
+let permissionSaves: Promise<void> = Promise.resolve();
+
+export function setPermission(key, value): Promise<void> {
+  // The key names the account signed in when the choice is made, not when
+  // its turn to be saved comes.
+  const normalizedKey = storedPermissionKey(key);
+  if (!normalizedKey) return Promise.resolve();
+  const saved = permissionSaves.then(() =>
+    savePermission(normalizedKey, value)
+  );
+  permissionSaves = saved;
+  return saved;
+}
+
+async function savePermission(normalizedKey: string, value: unknown) {
   try {
-    const normalizedKey = normalizePermissionKey(key);
     const appStorage = getAppStorage();
     if (appStorage) {
       const rawPermissions = toPermissionRecord(
         await appStorage.get('qortalRequestPermissions')
       );
       const qortalRequestPermissions = migrateNotificationPermissionKeys(
-        rawPermissions,
+        withoutSharedChoices(rawPermissions),
         normalizedKey
       );
       qortalRequestPermissions[normalizedKey] = value;
@@ -264,7 +309,7 @@ export async function setPermission(key, value) {
       await getLocalStorage('qortalRequestPermissions')
     );
     const qortalRequestPermissions = migrateNotificationPermissionKeys(
-      rawPermissions,
+      withoutSharedChoices(rawPermissions),
       normalizedKey
     );
     qortalRequestPermissions[normalizedKey] = value;
@@ -280,7 +325,8 @@ export async function setPermission(key, value) {
 
 export async function getPermission(key) {
   try {
-    const normalizedKey = normalizePermissionKey(key);
+    const normalizedKey = storedPermissionKey(key);
+    if (!normalizedKey) return null;
     const appStorage = getAppStorage();
     if (appStorage) {
       const qortalRequestPermissions = toPermissionRecord(
@@ -422,7 +468,6 @@ export const VALID_SESSION_PERMISSIONS = [
   'PUBLISH_MULTIPLE_QDN_RESOURCES',
   'GET_USER_ACCOUNT',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'REENCRYPT_GROUP_KEYS',
   'START_CROSSCHAIN_SERVER',
   'NOTIFICATION_PERMISSION',
@@ -437,7 +482,6 @@ export const AUTO_GRANTED_PERMISSIONS_ON_AUTH = [
   'GET_USER_WALLET_INFO',
   'GET_USER_WALLET_TRANSACTIONS',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'START_CROSSCHAIN_SERVER',
 ];
 
@@ -1576,11 +1620,12 @@ function setupMessageListenerQortalRequest() {
             event.origin
           );
         } catch (error) {
+          const serializedError = serializeQortalRequestError(error);
           event.source.postMessage(
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...serializedError,
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -2610,12 +2655,23 @@ function setupMessageListenerQortalRequest() {
 
       case 'SHOW_PDF_READER': {
         try {
-          if (!request.payload?.blob) {
+          const file = request.payload?.blob;
+          if (!file) {
             throw new Error('Missing blob');
           }
-          if (request.payload?.blob?.type !== 'application/pdf')
+          // Q-Apps frequently hand over a Blob whose declared type is empty or
+          // generic (QDN responses, `new Blob([bytes])`, file pickers). Only a
+          // declaration that rules PDF out is rejected; PDF.js validates the
+          // actual bytes.
+          if (
+            !isReadableBlob(file) ||
+            !isPdfReaderPayload(
+              [file.type, request.payload?.mimeType],
+              request.payload?.filename ?? (file as File).name
+            )
+          )
             throw new Error('blob type must be application/pdf');
-          executeEvent('openPdf', { blob: request.payload?.blob });
+          executeEvent('openPdf', { blob: file });
           event.source.postMessage(
             {
               requestId: request.requestId,

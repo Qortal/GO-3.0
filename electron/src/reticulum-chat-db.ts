@@ -1751,17 +1751,20 @@ function payloadHasReticulumFileAttachment(payload: string): boolean {
   }
 }
 
-function messageExpiryDurationFromPayload(payload: string): number | undefined {
+function messageExpiryDurationFromPayload(
+  payload: string
+): number | null | undefined {
   try {
     const parsed = JSON.parse(payload) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return undefined;
     const record = parsed as Record<string, unknown>;
-    return normalizeReticulumChatExpiryDurationMs(
+    const rawExpiry =
       record.expiryDurationMs ??
-        record.expiresInMs ??
-        record.messageExpiryDurationMs
-    );
+      record.expiresInMs ??
+      record.messageExpiryDurationMs;
+    if (rawExpiry === 0) return null;
+    return normalizeReticulumChatExpiryDurationMs(rawExpiry);
   } catch {
     return undefined;
   }
@@ -2042,13 +2045,14 @@ export class ReticulumChatDatabase {
       storedAt: number;
       wireBytes: number;
       expiresAt: number | null;
-      messageExpiryDurationMs?: number;
+      messageExpiryDurationMs?: number | null;
     }
   >();
   private stmtInsertEvent: Statement;
   private stmtInsertEventHeaderV2: Statement;
   private stmtGetEvent: Statement;
   private stmtHasEvent: Statement;
+  private stmtDeleteExpiredEventMarker: Statement;
   private stmtIsEventScrubbed: Statement;
   private stmtGetRecentEvents: Statement;
   private stmtGetRecentMessageEvents: Statement;
@@ -2300,6 +2304,9 @@ export class ReticulumChatDatabase {
     );
     this.stmtHasEvent = this.db.prepare(
       'SELECT 1 FROM reticulum_chat_events WHERE event_id = ? LIMIT 1'
+    );
+    this.stmtDeleteExpiredEventMarker = this.db.prepare(
+      'DELETE FROM rchat_expired_event_markers WHERE event_id = ?'
     );
     this.stmtIsEventScrubbed = this.db.prepare(
       'SELECT event_type, target_event_id, scrubbed_at, encrypted_payload FROM reticulum_chat_events WHERE event_id = ? LIMIT 1'
@@ -6642,7 +6649,7 @@ export class ReticulumChatDatabase {
 
   private rootMessageExpiryState(root: ReticulumChatEvent): {
     expiresAt: number | null;
-    messageExpiryDurationMs?: number;
+    messageExpiryDurationMs?: number | null;
   } {
     if (
       root.eventType !== 'message' &&
@@ -6678,9 +6685,10 @@ export class ReticulumChatDatabase {
     channelId: unknown,
     createdAt: number,
     channelExpiryDurationMs?: number,
-    messageExpiryDurationMs?: number
+    messageExpiryDurationMs?: number | null
   ): number | null {
     if (!Number.isFinite(createdAt) || createdAt <= 0) return null;
+    if (messageExpiryDurationMs === null) return null;
     const normalizedChannelId = normalizeReticulumChatChannelId(channelId);
     const channelExpiryBase =
       normalizedChannelId === RETICULUM_CHAT_DEFAULT_CHANNEL_ID &&
@@ -6873,16 +6881,25 @@ export class ReticulumChatDatabase {
       };
     }
 
-    const channelExpiryDurationMs = normalizeReticulumChatExpiryDurationMs(
-      reconciliation.expiry_duration_ms
-    );
-    const resolutions = rows.map((row) => {
-      const storedMessageExpiry = normalizeReticulumChatExpiryDurationMs(
-        row.message_expiry_duration_ms
+    // General and Q-Land keep their built-in expiry whatever the queued row
+    // says: the every-open refresh of queued rows only knows channel rows
+    // and Q-Land, so a General reconcile resumed after a restart reads NULL.
+    const channelExpiryDurationMs =
+      normalizeReticulumChatChannelExpiryDurationMs(
+        normalizedChannelId,
+        reconciliation.expiry_duration_ms
       );
+    const resolutions = rows.map((row) => {
+      const storedMessageExpiry =
+        row.message_expiry_duration_ms === 0
+          ? null
+          : normalizeReticulumChatExpiryDurationMs(
+              row.message_expiry_duration_ms
+            );
       const messageExpiryDurationMs =
-        storedMessageExpiry ??
-        messageExpiryDurationFromPayload(row.encrypted_payload ?? '');
+        storedMessageExpiry !== undefined
+          ? storedMessageExpiry
+          : messageExpiryDurationFromPayload(row.encrypted_payload ?? '');
       const timestamp = Number(row.timestamp);
       const previousExpiresAt = Number(row.expires_at);
       const alreadyExpired =
@@ -6903,7 +6920,10 @@ export class ReticulumChatDatabase {
       return {
         eventId: row.event_id,
         expiresAt,
-        messageExpiryDurationMs: messageExpiryDurationMs ?? null,
+        messageExpiryDurationMs:
+          messageExpiryDurationMs === null
+            ? 0
+            : (messageExpiryDurationMs ?? null),
       };
     });
 
@@ -7016,7 +7036,11 @@ export class ReticulumChatDatabase {
       if (!meta) continue;
       meta.expiresAt = resolution.expiresAt;
       if (eventId === rootEventId) {
-        if (resolution.messageExpiryDurationMs != null) {
+        // The row stores "No expiry" as 0; the memory copy keeps null, as
+        // insertEventRows does.
+        if (resolution.messageExpiryDurationMs === 0) {
+          meta.messageExpiryDurationMs = null;
+        } else if (resolution.messageExpiryDurationMs != null) {
           meta.messageExpiryDurationMs = resolution.messageExpiryDurationMs;
         } else {
           delete meta.messageExpiryDurationMs;
@@ -7161,7 +7185,10 @@ export class ReticulumChatDatabase {
       accepted_at: now,
       wire_bytes: eventWireBytes(event),
       expires_at: expiresAt,
-      message_expiry_duration_ms: messageExpiryDurationMs ?? null,
+      message_expiry_duration_ms:
+        messageExpiryDurationMs === null
+          ? 0
+          : (messageExpiryDurationMs ?? null),
       privileged_mention_status:
         privilegedMentionStatus === 1
           ? 1
@@ -7195,6 +7222,11 @@ export class ReticulumChatDatabase {
             event.authorSeq,
             this.sequenceLeaseOwnerId
           );
+      }
+      if (expiresAt === null) {
+        // Stored with no expiry (a "No expiry" post, its edits and deletes):
+        // an expired marker an earlier version wrote for it no longer holds.
+        this.stmtDeleteExpiredEventMarker.run(event.eventId);
       }
       this.clearMissingRangesForEvent(event);
       this.memoryEvents.set(event.eventId, event);
@@ -7391,7 +7423,7 @@ export class ReticulumChatDatabase {
     feedTimestamp: number,
     now: number,
     expiresAt: number | null,
-    messageExpiryDurationMs?: number
+    messageExpiryDurationMs?: number | null
   ): void {
     const wireBytes = eventWireBytes(event);
     this.stmtInsertEventHeaderV2.run({
@@ -7423,7 +7455,10 @@ export class ReticulumChatDatabase {
       retention_state: 'full',
       scrubbed_at: null,
       expires_at: expiresAt,
-      message_expiry_duration_ms: messageExpiryDurationMs ?? null,
+      message_expiry_duration_ms:
+        messageExpiryDurationMs === null
+          ? 0
+          : (messageExpiryDurationMs ?? null),
     });
   }
 
@@ -7691,7 +7726,9 @@ export class ReticulumChatDatabase {
             this.eventExpiresAt(event),
           message_expiry_duration_ms:
             existingRow?.message_expiry_duration_ms ??
-            meta?.messageExpiryDurationMs ??
+            (meta?.messageExpiryDurationMs === null
+              ? 0
+              : meta?.messageExpiryDurationMs) ??
             null,
         });
       }
@@ -16738,6 +16775,10 @@ export class ReticulumChatDatabase {
         run: () => this.migrateGeneralChannelExpiryPolicySchema(),
       },
       {
+        name: 'no-expiry-message-reconcile',
+        run: () => this.migrateNoExpiryMessageReconcileSchema(),
+      },
+      {
         name: 'message-projection-attachments',
         run: () => this.migrateMessageProjectionAttachmentSchema(),
       },
@@ -17810,6 +17851,93 @@ export class ReticulumChatDatabase {
     });
     tx();
     this.generalChannelExpiryPolicyAppliedAt = appliedAt;
+  }
+
+  /**
+   * Earlier versions stored a "No expiry" post (expiryDurationMs 0) with its
+   * channel's expiry and no message expiry. Queue each channel holding such a
+   * row once, so the reconcile re-reads the payload and clears the expiry.
+   * Only channels whose expiry is known here are queued, and rows already
+   * expired stay as they are. The payload test mirrors
+   * messageExpiryDurationFromPayload; the reconcile decides per row.
+   */
+  private migrateNoExpiryMessageReconcileSchema(): void {
+    const migrationName = 'no-expiry-message-reconcile-v1';
+    const applied = this.db
+      .prepare('SELECT 1 FROM rchat_schema_migrations WHERE name = ? LIMIT 1')
+      .get(migrationName);
+    if (applied) return;
+    const appliedAt = Date.now();
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          `
+            INSERT INTO rchat_channel_expiry_reconciliation
+              (group_id, channel_id, revision, expiry_duration_ms,
+               after_timestamp, after_event_id, updated_at)
+            SELECT pending.group_id, pending.channel_id, 1,
+              CASE
+                WHEN pending.channel_id = ? THEN ?
+                WHEN pending.channel_id = ? THEN ?
+                ELSE (
+                  SELECT channels.expiry_duration_ms
+                  FROM reticulum_chat_channels channels
+                  WHERE channels.group_id = pending.group_id
+                    AND channels.channel_id = pending.channel_id
+                )
+              END,
+              -1, '', ?
+            FROM (
+              SELECT DISTINCT group_id, channel_id
+              FROM reticulum_chat_events
+              WHERE event_type IN ('message', 'attachment_manifest')
+                AND expires_at IS NOT NULL
+                AND message_expiry_duration_ms IS NULL
+                AND CASE
+                  WHEN json_valid(encrypted_payload) THEN
+                    COALESCE(
+                      json_extract(encrypted_payload, '$.expiryDurationMs'),
+                      json_extract(encrypted_payload, '$.expiresInMs'),
+                      json_extract(
+                        encrypted_payload,
+                        '$.messageExpiryDurationMs'
+                      )
+                    ) = 0
+                  ELSE 0
+                END
+            ) AS pending
+            WHERE pending.group_id > 0
+              AND (
+                pending.channel_id IN (?, ?)
+                OR EXISTS (
+                  SELECT 1 FROM reticulum_chat_channels channels
+                  WHERE channels.group_id = pending.group_id
+                    AND channels.channel_id = pending.channel_id
+                )
+              )
+            ON CONFLICT(group_id, channel_id) DO UPDATE SET
+              revision = rchat_channel_expiry_reconciliation.revision + 1,
+              after_timestamp = -1,
+              after_event_id = '',
+              updated_at = excluded.updated_at
+          `
+        )
+        .run(
+          RETICULUM_CHAT_DEFAULT_CHANNEL_ID,
+          RETICULUM_CHAT_GENERAL_CHANNEL_EXPIRY_MS,
+          RETICULUM_CHAT_QORTAL_LAND_CHANNEL_ID,
+          RETICULUM_CHAT_QORTAL_LAND_CHANNEL_EXPIRY_MS,
+          appliedAt,
+          RETICULUM_CHAT_DEFAULT_CHANNEL_ID,
+          RETICULUM_CHAT_QORTAL_LAND_CHANNEL_ID
+        );
+      this.db
+        .prepare(
+          'INSERT INTO rchat_schema_migrations (name, applied_at) VALUES (?, ?)'
+        )
+        .run(migrationName, appliedAt);
+    });
+    tx();
   }
 
   private tableColumns(tableName: string): Set<string> {

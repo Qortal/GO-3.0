@@ -13,7 +13,11 @@ const signTradeBotTransaction = async (unsignedTxn, keyPair) => {
     throw new Error('keyPair not defined');
   }
 
-  const txnBuffer = Base58.decode(unsignedTxn);
+  // Bytes GO checked (tradeBotTxCheck), or Base58 text.
+  const txnBuffer =
+    unsignedTxn instanceof Uint8Array
+      ? unsignedTxn
+      : Base58.decode(unsignedTxn);
 
   if (keyPair.privateKey.length === undefined) {
     const _privateKey = Object.keys(keyPair.privateKey).map(function (key) {
