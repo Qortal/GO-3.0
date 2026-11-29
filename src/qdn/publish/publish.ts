@@ -649,7 +649,9 @@ export const publishData = async ({
         //  ENCRYPTION ENABLED — AES-CTR encrypt this chunk
         const rawBytes = new Uint8Array(await rawChunkBlob.arrayBuffer());
 
-        const blockOffset = BigInt(bytesProcessed >> 4);
+        // BigInt division, not `>> 4`: a 32-bit shift wraps past 2 GiB and
+        // would start the counter over.
+        const blockOffset = BigInt(bytesProcessed) / 16n;
 
         const encryptedBytes = await encryptAesCtrChunkWithFallback(
           keyBytes,

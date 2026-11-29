@@ -155,7 +155,7 @@ import {
 } from './foreignKeySessionConsent';
 import { validateAddress } from '../utils/validateAddress.ts';
 import i18n from 'i18next';
-import aesjs from 'aes-js';
+import { decryptAesCtrChunk } from '../qdn/encryption/aes-ctr-stream';
 import { roundUpToDecimals } from '../utils/numberFunctions.ts';
 import {
   downloadFromLocation,
@@ -3478,16 +3478,15 @@ async function saveFileFromLocation(
             continue;
           }
 
-          let chunkToWrite = value;
+          let chunkToWrite: Uint8Array = value;
 
           // Decrypt chunk if encrypted
           if (isEncrypted) {
             try {
-              const blockOffset = BigInt(bytesProcessed >> 4);
               chunkToWrite = await decryptAesCtrChunk(
                 keyBytes,
                 ivBytes,
-                blockOffset,
+                bytesProcessed,
                 value
               );
             } catch (decryptError: any) {
@@ -3613,11 +3612,10 @@ async function saveFileFromLocation(
               break;
             }
 
-            const blockOffset = BigInt(bytesProcessed >> 4);
             const decryptedChunk = await decryptAesCtrChunk(
               keyBytes,
               ivBytes,
-              blockOffset,
+              bytesProcessed,
               value
             );
 
@@ -3662,11 +3660,10 @@ async function saveFileFromLocation(
           const { done, value } = await reader.read();
           if (done) break;
 
-          const blockOffset = BigInt(bytesProcessed >> 4);
           const decryptedChunk = await decryptAesCtrChunk(
             keyBytes,
             ivBytes,
-            blockOffset,
+            bytesProcessed,
             value
           );
 
@@ -3765,65 +3762,6 @@ async function saveFileFromLocation(
 
     return true;
   }
-}
-
-/**
- * Decrypts a single chunk using AES-CTR
- */
-async function decryptAesCtrChunk(keyBytes, ivBytes, blockOffset, ciphertext) {
-  // Try WebCrypto first
-  if (crypto?.subtle) {
-    try {
-      const cryptoKey = await crypto.subtle.importKey(
-        'raw',
-        keyBytes,
-        { name: 'AES-CTR' },
-        false,
-        ['decrypt']
-      );
-
-      const counter = deriveCtrCounter(ivBytes, blockOffset);
-
-      const decrypted = await crypto.subtle.decrypt(
-        {
-          name: 'AES-CTR',
-          counter,
-          length: 128,
-        },
-        cryptoKey,
-        ciphertext
-      );
-
-      return new Uint8Array(decrypted);
-    } catch (e) {
-      console.warn('WebCrypto AES-CTR decrypt failed, falling back:', e);
-    }
-  }
-
-  // Fallback using aes-js
-  return fallbackDecryptCtr(keyBytes, ivBytes, blockOffset, ciphertext);
-}
-
-function deriveCtrCounter(iv, blockOffset) {
-  const counter = new Uint8Array(iv);
-  let carry = blockOffset;
-
-  for (let i = 15; i >= 0 && carry > 0n; i--) {
-    const sum = BigInt(counter[i]) + (carry & 0xffn);
-    counter[i] = Number(sum & 0xffn);
-    carry = (carry >> 8n) + (sum >> 8n);
-  }
-  return counter;
-}
-
-function fallbackDecryptCtr(keyBytes, ivBytes, blockOffset, ciphertext) {
-  const counter = deriveCtrCounter(ivBytes, blockOffset);
-  const aesCtr = new aesjs.ModeOfOperation.ctr(
-    keyBytes,
-    new aesjs.Counter(counter)
-  );
-  const decrypted = aesCtr.decrypt(ciphertext);
-  return new Uint8Array(decrypted);
 }
 
 export const deployAt = async (data, isFromExtension, appInfo?) => {
