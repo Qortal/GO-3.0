@@ -214,6 +214,7 @@ import {
 import { isDisabledLegacy } from './constants/featureFlags';
 import { roundUpToDecimals } from './utils/numberFunctions.ts';
 import { GlobalQortalNavBar } from './components/Desktop/GlobalQortalNavBar.tsx';
+import { GlobalActions } from './components/GlobalActions/GlobalActions';
 import type { AuthUnlockTransitionSnapshot } from './types/authTransition';
 import { openQWalletsTab } from './utils/openQWalletsTab';
 import {
@@ -2843,6 +2844,18 @@ function App() {
           desktopViewMode={desktopViewMode}
           utilityNav={titleBarRightNav}
         />
+      )}
+      {extState === 'authenticated' && isMainWindow && (
+        // GO: the join window for group join links (chat, QR codes, links
+        // from outside GO, Qortino), in both layouts instead of the desktop
+        // top bar: one window that stays open, with the join it is sending,
+        // when the screen turns across 900 px. It asks for the fee in
+        // mainContent's dialog.
+        <QORTAL_APP_CONTEXT.Provider
+          value={contextValue as AppContextInterface}
+        >
+          <GlobalActions mobile={isMobile} />
+        </QORTAL_APP_CONTEXT.Provider>
       )}
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box

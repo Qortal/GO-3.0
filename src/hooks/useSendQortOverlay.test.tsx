@@ -18,6 +18,7 @@ import {
   handleQortalDeepLink,
 } from '../utils/paymentLink';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
+import { APP_LOCK_EVENT_TTL_MS } from '../lib/appLockEventGate';
 
 // src/test/setup.ts stubs asmcrypto out; link parsing checks addresses.
 vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
@@ -175,7 +176,10 @@ describe('useSendQortOverlay (GO-10)', () => {
   });
 
   it('delivers a join-group link held by the lock exactly once', async () => {
-    const joinGroup = vi.fn();
+    // As the join window does: the link it opened for is done.
+    const joinGroup = vi.fn((_event: CustomEvent) =>
+      clearPendingJoinGroupRequest()
+    );
     subscribeToEvent('globalActionJoinGroup', joinGroup);
     try {
       const { result } = mount(true);
@@ -189,6 +193,121 @@ describe('useSendQortOverlay (GO-10)', () => {
       expect(joinGroup).toHaveBeenCalledTimes(1);
       expect(joinGroup.mock.calls[0][0].detail).toEqual({ groupId: '42' });
       expect(getPendingJoinGroupRequest()).toBeNull();
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+    }
+  });
+
+  it('keeps a join-group link that reached the open wallet but nothing opened, and offers it again after the next unlock', async () => {
+    const joinGroup = vi.fn();
+    subscribeToEvent('globalActionJoinGroup', joinGroup);
+    try {
+      const { result } = mount(true);
+      act(() => {
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      expect(joinGroup).toHaveBeenCalledTimes(1);
+      // No join window took it: it still waits.
+      expect(getPendingJoinGroupRequest()).toBe('42');
+
+      act(() => result.current.lock.lockApp());
+      await act(() => result.current.lock.unlockApp(PASSWORD));
+      expect(joinGroup).toHaveBeenCalledTimes(2);
+      expect(joinGroup.mock.calls[1][0].detail).toEqual({ groupId: '42' });
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+    }
+  });
+
+  it('forgets a join-group link that nothing opened once it has gone stale', async () => {
+    const joinGroup = vi.fn();
+    subscribeToEvent('globalActionJoinGroup', joinGroup);
+    try {
+      const { result } = mount(true);
+      act(() => {
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      clock += PENDING_DEEP_LINK_TTL_MS + 1;
+
+      act(() => result.current.lock.lockApp());
+      await act(() => result.current.lock.unlockApp(PASSWORD));
+      expect(joinGroup).toHaveBeenCalledTimes(1);
+      expect(getPendingJoinGroupRequest()).toBeNull();
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+    }
+  });
+
+  it('forgets a join-group link held by the lock once it has gone stale', async () => {
+    // One clock for the lock's hold and the link's arrival.
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const joinGroup = vi.fn((_event: CustomEvent) =>
+      clearPendingJoinGroupRequest()
+    );
+    subscribeToEvent('globalActionJoinGroup', joinGroup);
+    try {
+      const { result } = mount(true);
+      act(() => result.current.lock.lockApp());
+      act(() => {
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      clock += PENDING_DEEP_LINK_TTL_MS + 1;
+
+      await act(() => result.current.lock.unlockApp(PASSWORD));
+      expect(joinGroup).not.toHaveBeenCalled();
+      expect(getPendingJoinGroupRequest()).toBeNull();
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('still opens a join-group link held by the lock longer than the lock holds events, while it is fresh', async () => {
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const joinGroup = vi.fn((_event: CustomEvent) =>
+      clearPendingJoinGroupRequest()
+    );
+    subscribeToEvent('globalActionJoinGroup', joinGroup);
+    try {
+      const { result } = mount(true);
+      act(() => result.current.lock.lockApp());
+      act(() => {
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      // Past the lock's own hold, inside the link's.
+      clock += APP_LOCK_EVENT_TTL_MS + 1;
+      expect(APP_LOCK_EVENT_TTL_MS + 1).toBeLessThan(PENDING_DEEP_LINK_TTL_MS);
+
+      await act(() => result.current.lock.unlockApp(PASSWORD));
+      expect(joinGroup).toHaveBeenCalledTimes(1);
+      expect(joinGroup.mock.calls[0][0].detail).toEqual({ groupId: '42' });
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('forgets a join-group link the join window opened for, at the login', () => {
+    // The join window is there from the login on (App mounts it then).
+    let windowThere = false;
+    const joinGroup = vi.fn((_event: CustomEvent) => {
+      if (windowThere) clearPendingJoinGroupRequest();
+    });
+    subscribeToEvent('globalActionJoinGroup', joinGroup);
+    try {
+      const { rerender } = mount(false);
+      act(() => {
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      expect(getPendingJoinGroupRequest()).toBe('42');
+      windowThere = true;
+      rerender({ authenticated: true });
+      expect(joinGroup).toHaveBeenCalledTimes(2);
+      expect(getPendingJoinGroupRequest()).toBeNull();
+
+      rerender({ authenticated: false });
+      rerender({ authenticated: true });
+      expect(joinGroup).toHaveBeenCalledTimes(2);
     } finally {
       unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
     }

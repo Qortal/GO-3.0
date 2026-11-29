@@ -56,7 +56,6 @@ import {
 import { QMailStatus } from '../QMailStatus';
 import { GeneralNotifications } from '../GeneralNotifications';
 import { TaskManager } from '../TaskManager/TaskManager';
-import { GlobalActions } from '../GlobalActions/GlobalActions';
 import { SubscriptionsStatus } from './SubscriptionsStatus';
 import { AppBookmarksButton } from '../Apps/AppBookmarks';
 import { saveToLocalStorage } from '../Apps/AppsNavBarDesktop';
@@ -1690,7 +1689,8 @@ export function GlobalQortalNavBar({
               transition={utilityLayoutTransition}
               sx={utilitySectionSx}
             >
-              <GlobalActions />
+              {/* GO: the join window (GlobalActions) is mounted by App for
+                  both layouts, so it stays when the screen crosses 900 px. */}
               <Box
                 component={motion.span}
                 layout
