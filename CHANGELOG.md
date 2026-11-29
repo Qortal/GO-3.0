@@ -126,6 +126,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Other coins' keys stay with their own account** _(shared)_ — after an
+  unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
+  the background, which can take up to two minutes on a slower phone. When
+  You logged out and unlocked another account meanwhile, those keys could be
+  added to the other account's stored wallet. GO now adds them only while the
+  same account is still signed in, and drops them otherwise; logging out and
+  unlocking wait for a moment if the keys are being saved right then. After a
+  logout, GO also keeps no copy of the account's keys in memory.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard

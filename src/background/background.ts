@@ -1035,6 +1035,43 @@ export async function getAddressInfo(address) {
 
 let altcoinKeyPairReady: Promise<void> | null = null;
 
+/**
+ * Writes that change which account is stored (unlock, the late merge of the
+ * other coins' keys, logout) run one after another, so the merge's account
+ * check and its write see the same account.
+ */
+let accountWrites: Promise<unknown> = Promise.resolve();
+function runAccountWrite<T>(write: () => Promise<T>): Promise<T> {
+  const run = accountWrites.then(write, write);
+  accountWrites = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Adds the other coins' keys derived after an unlock to the stored wallet,
+ * only while it is still the account they were derived from. Returns false
+ * when the account changed (logout, another account unlocked) and nothing
+ * was written.
+ */
+async function mergeAltcoinKeys(
+  accountPublicKey: string,
+  extra: { ltcAddress: string }
+): Promise<boolean> {
+  return runAccountWrite(async () => {
+    const existing = await getData<any>('keyPair').catch(() => null);
+    if (!existing || existing.publicKey !== accountPublicKey) return false;
+    await storeData('keyPair', { ...existing, ...extra });
+    const info = await getData<any>('walletInfo').catch(() => null);
+    if (info && info.publicKey === accountPublicKey) {
+      await storeData('walletInfo', {
+        ...info,
+        ltcAddress: extra.ltcAddress,
+      });
+    }
+    return true;
+  });
+}
+
 export async function getKeyPair() {
   const res = await getData<any>('keyPair').catch(() => null);
   if (res) {
@@ -1610,24 +1647,26 @@ export async function decryptWallet({ password, wallet, walletVersion }) {
       privateKey: Base58.encode(keyPair.privateKey),
       publicKey: Base58.encode(keyPair.publicKey),
     };
-    await new Promise((resolve, reject) => {
-      storeData('keyPair', toSave)
-        .then(() => resolve(true))
-        .catch((error) => {
-          reject(new Error(error.message || 'Error saving data'));
-        });
-    });
     const newWallet = {
       ...wallet,
       ...(verified.versionFixed ? { version: verified.version } : {}),
       publicKey: Base58.encode(keyPair.publicKey),
     };
-    await new Promise((resolve, reject) => {
-      storeData('walletInfo', newWallet)
-        .then(() => resolve(true))
-        .catch((error) => {
-          reject(new Error(error.message || 'Error saving data'));
-        });
+    await runAccountWrite(async () => {
+      await new Promise((resolve, reject) => {
+        storeData('keyPair', toSave)
+          .then(() => resolve(true))
+          .catch((error) => {
+            reject(new Error(error.message || 'Error saving data'));
+          });
+      });
+      await new Promise((resolve, reject) => {
+        storeData('walletInfo', newWallet)
+          .then(() => resolve(true))
+          .catch((error) => {
+            reject(new Error(error.message || 'Error saving data'));
+          });
+      });
     });
     if (verified.versionFixed) {
       // Saved so the next unlock, backup or send derives it right away.
@@ -1651,15 +1690,11 @@ export async function decryptWallet({ password, wallet, walletVersion }) {
           ? wallet2.seed
           : new Uint8Array(response);
       const extra = await deriveAltcoinFieldsInWorker(seed, verified.version);
-      const existing = await getData('keyPair').catch(() => null);
-      if (!existing) return;
-      await storeData('keyPair', { ...existing, ...extra });
-      const info = await getData('walletInfo').catch(() => null);
-      if (info) {
-        await storeData('walletInfo', {
-          ...info,
-          ltcAddress: extra.ltcAddress,
-        });
+      // Up to 120 s later: the account may have been logged out or another
+      // one unlocked meanwhile: no other account is given these keys.
+      if (!(await mergeAltcoinKeys(toSave.publicKey, extra))) {
+        console.info('[Unlock] altcoin HD result dropped: account changed');
+        return;
       }
       console.info(
         `[Unlock] altcoin HD ${Math.round(performance.now() - hdStarted)}ms (worker)`
@@ -3767,7 +3802,9 @@ function setupMessageListener() {
                 key3,
               ];
 
-              removeKeysAndLogout(keysToRemove, event, request);
+              void runAccountWrite(() =>
+                removeKeysAndLogout(keysToRemove, event, request)
+              );
             };
             logoutFunc();
           } catch (error) {

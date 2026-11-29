@@ -16,6 +16,8 @@ import {
 const storage = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
   writes: [] as string[],
+  // Lets a test hold a write in progress.
+  beforeWrite: null as null | ((key: string, value: unknown) => Promise<void>),
 }));
 const decrypted = vi.hoisted(() => ({ seed: new Uint8Array(0) as Uint8Array }));
 const altcoinVersions = vi.hoisted(() => [] as unknown[]);
@@ -30,6 +32,7 @@ vi.mock('../../utils/chromeStorage', () => ({
   }),
   storeData: vi.fn(async (key: string, value: unknown) => {
     storage.writes.push(key);
+    if (storage.beforeWrite) await storage.beforeWrite(key, value);
     storage.values[key] = value;
   }),
   removeKeysAndLogout: vi.fn(async () => undefined),
@@ -59,6 +62,7 @@ vi.mock('../../utils/generateWallet/deriveAltcoinFields', () => ({
 }));
 
 import { deriveAltcoinFieldsInWorker } from '../../utils/generateWallet/deriveAltcoinFields';
+import { removeKeysAndLogout } from '../../utils/chromeStorage';
 import { publicKeyBelongsToAddress } from '../../encryption/addressKeyCheck';
 import PhraseWalletUntyped from '../../utils/generateWallet/phrase-wallet';
 import {
@@ -118,6 +122,7 @@ beforeAll(async () => {
 beforeEach(() => {
   storage.values = {};
   storage.writes = [];
+  storage.beforeWrite = null;
   altcoinVersions.length = 0;
   resetUnlockTimingsForTests();
 });
@@ -251,6 +256,201 @@ describe('waitForAltcoinKeys', () => {
     await expect(bg.ensureAltcoinKeyPair()).resolves.toMatchObject({
       privateKey: expect.any(String),
     });
+  });
+});
+
+// Logging out and unlocking another account can happen while the first
+// account's other-coin keys are still being derived (up to 120 s).
+describe('other coins keys after an account switch', () => {
+  type Fields = { ltcAddress: string; btcPrivateKey: string };
+  const seedA = seed64;
+  const seedB = seedBytes(64, 3);
+  const walletA = entry({ address0: v2Account, version: 2 });
+  const walletB = entry({ address0: otherAccount, version: 2 });
+  const fieldsA: Fields = { ltcAddress: 'LofA', btcPrivateKey: 'btcKeyOfA' };
+  const fieldsB: Fields = { ltcAddress: 'LofB', btcPrivateKey: 'btcKeyOfB' };
+
+  // Each unlock's derivation waits until the test finishes it.
+  const deriveLater = () => {
+    let finish: (fields: Fields) => void;
+    vi.mocked(deriveAltcoinFieldsInWorker).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve as typeof finish;
+        }) as never
+    );
+    return (fields: Fields) => finish(fields);
+  };
+  const unlockAs = async (
+    wallet: Record<string, unknown>,
+    seed: Uint8Array
+  ) => {
+    const finish = deriveLater();
+    decrypted.seed = seed;
+    await unlock(wallet);
+    return finish;
+  };
+  const logOut = () => {
+    delete storage.values.keyPair;
+    delete storage.values.walletInfo;
+  };
+  const keyPair = () =>
+    storage.values.keyPair as Record<string, string> & { publicKey: string };
+  const walletInfo = () => storage.values.walletInfo as Record<string, unknown>;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  // Holds the merge in the middle of its keyPair write.
+  const holdMergeWrite = () => {
+    let release: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let mergeWriting: () => void;
+    const writing = new Promise<void>((resolve) => {
+      mergeWriting = resolve;
+    });
+    storage.beforeWrite = async (key, value) => {
+      if (key === 'keyPair' && (value as Fields).btcPrivateKey) {
+        storage.beforeWrite = null;
+        mergeWriting();
+        await held;
+      }
+    };
+    return { release: () => release(), writing };
+  };
+
+  let quiet: { mockRestore: () => void };
+  beforeEach(() => {
+    storage.values.wallets = [walletA, walletB];
+    quiet = vi.spyOn(console, 'info').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    quiet.mockRestore();
+  });
+
+  it("drops A's keys when B was unlocked meanwhile", async () => {
+    const finishA = await unlockAs(walletA, seedA);
+    logOut();
+    const finishB = await unlockAs(walletB, seedB);
+    const keyPairB = { ...keyPair() };
+    expect(publicKeyBelongsToAddress(keyPairB.publicKey, otherAccount)).toBe(
+      true
+    );
+    const writes = storage.writes.length;
+
+    finishA(fieldsA);
+    await settle();
+    expect(storage.writes.length).toBe(writes);
+    expect(keyPair()).toEqual(keyPairB);
+    expect(walletInfo().ltcAddress).toBeUndefined();
+
+    finishB(fieldsB);
+    await bg.waitForAltcoinKeys();
+    expect(keyPair()).toEqual({ ...keyPairB, ...fieldsB });
+    expect(walletInfo()).toMatchObject({
+      address0: otherAccount,
+      ltcAddress: 'LofB',
+    });
+  });
+
+  it("keeps B's keys when B's derivation ended first", async () => {
+    const finishA = await unlockAs(walletA, seedA);
+    logOut();
+    const finishB = await unlockAs(walletB, seedB);
+    finishB(fieldsB);
+    await bg.waitForAltcoinKeys();
+    const merged = { ...keyPair() };
+    expect(merged.btcPrivateKey).toBe('btcKeyOfB');
+
+    finishA(fieldsA);
+    await settle();
+    expect(keyPair()).toEqual(merged);
+    expect(walletInfo().ltcAddress).toBe('LofB');
+    await expect(bg.ensureAltcoinKeyPair()).resolves.toEqual(merged);
+  });
+
+  it("gives B no keys of A's when B's derivation fails", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const finishA = await unlockAs(walletA, seedA);
+    logOut();
+    vi.mocked(deriveAltcoinFieldsInWorker).mockRejectedValueOnce(
+      new Error('Altcoin HD timed out')
+    );
+    decrypted.seed = seedB;
+    await unlock(walletB);
+    await bg.waitForAltcoinKeys();
+    const keyPairB = { ...keyPair() };
+
+    finishA(fieldsA);
+    await settle();
+    expect(keyPair()).toEqual(keyPairB);
+    expect(keyPair().btcPrivateKey).toBeUndefined();
+    expect(walletInfo().ltcAddress).toBeUndefined();
+  });
+
+  it('logs out after a merge already writing, not under it', async () => {
+    const finishA = await unlockAs(walletA, seedA);
+    const { release, writing } = holdMergeWrite();
+    finishA(fieldsA);
+    await writing;
+
+    const removed = new Promise<void>((resolve) => {
+      vi.mocked(removeKeysAndLogout).mockImplementationOnce(async () => {
+        logOut();
+        resolve();
+      });
+    });
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'backgroundMessage', action: 'logout', requestId: 1 },
+        origin: window.location.origin,
+        source: window,
+      })
+    );
+    await settle();
+    release();
+    await removed;
+    await settle();
+    expect(storage.values.keyPair).toBeUndefined();
+    expect(storage.values.walletInfo).toBeUndefined();
+  });
+
+  it('still merges when the same account was unlocked again', async () => {
+    const first = await unlockAs(walletA, seedA);
+    logOut();
+    const second = await unlockAs(walletA, seedA);
+    first(fieldsA);
+    await settle();
+    expect(keyPair().btcPrivateKey).toBe('btcKeyOfA');
+    expect(walletInfo().ltcAddress).toBe('LofA');
+    second(fieldsA);
+    await bg.waitForAltcoinKeys();
+    expect(publicKeyBelongsToAddress(keyPair().publicKey, v2Account)).toBe(
+      true
+    );
+  });
+
+  it("lets B's unlock wait for a merge already writing", async () => {
+    const finishA = await unlockAs(walletA, seedA);
+    const { release, writing } = holdMergeWrite();
+    finishA(fieldsA);
+    await writing;
+
+    const finishB = deriveLater();
+    decrypted.seed = seedB;
+    const unlockingB = unlock(walletB);
+    await settle();
+    release();
+    await unlockingB;
+
+    expect(publicKeyBelongsToAddress(keyPair().publicKey, otherAccount)).toBe(
+      true
+    );
+    expect(keyPair().btcPrivateKey).toBeUndefined();
+    expect(walletInfo()).toMatchObject({ address0: otherAccount });
+    expect(walletInfo().ltcAddress).toBeUndefined();
+    finishB(fieldsB);
+    await bg.waitForAltcoinKeys();
+    expect(keyPair().btcPrivateKey).toBe('btcKeyOfB');
   });
 });
 
