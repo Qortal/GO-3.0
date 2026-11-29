@@ -146,6 +146,16 @@ desktop Hub. The format is based on
   sign-out, as before. Choices made before this update no longer count, so
   each account is asked once more. Two choices saved at the same moment no
   longer undo each other. As in the desktop Hub.
+- **One fee per group join** _(shared)_ — Find groups, the join window, a
+  group invite card and a calendar event card in chat no longer each offer a
+  second paid Join while a join of the same group is being sent or awaits
+  confirmation: each puts its join on GO's task list as soon as the fee is
+  accepted, shows "Pending" for a join any of them sent, and checks again
+  after the fee prompt. When GO refuses the node's fee (above the 1 QORT
+  limit, or unreadable), all four say why instead of failing silently or
+  with a generic text. Find groups and the calendar card now also send
+  nothing, and write nothing, for an account that signed in after Join was
+  pressed.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
