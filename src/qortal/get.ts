@@ -116,6 +116,7 @@ import {
   VALID_SESSION_PERMISSIONS,
   AUTO_GRANTED_PERMISSIONS_ON_AUTH,
 } from './qortal-requests.ts';
+import { UNAVAILABLE_SESSION_PERMISSIONS } from './qappUnavailableActions';
 import TradeBotCreateRequest from '../transactions/TradeBotCreateRequest.ts';
 import DeleteTradeOffer from '../transactions/TradeBotDeleteRequest.ts';
 import signTradeBotTransaction from '../transactions/signTradeBotTransaction.ts';
@@ -780,7 +781,7 @@ export const notificationHasPermission = async ({
 
 export const sessionPermissions = async (data, isFromExtension, appInfo) => {
   try {
-    const { permissions = [] } = data;
+    const { permissions: requested = [] } = data;
 
     if (!appInfo?.tabId) {
       throw new Error('tabId is required from appInfo');
@@ -790,9 +791,16 @@ export const sessionPermissions = async (data, isFromExtension, appInfo) => {
       throw new Error('App name is required');
     }
 
-    if (!Array.isArray(permissions) || permissions.length === 0) {
+    if (!Array.isArray(requested) || requested.length === 0) {
       throw new Error('permissions array is required and must not be empty');
     }
+
+    // Permissions for desktop Hub actions GO doesn't offer are left out: not
+    // listed, not granted, and the rest of the request still goes through.
+    const permissions = requested.filter(
+      (permission) => !UNAVAILABLE_SESSION_PERMISSIONS.includes(permission)
+    );
+    if (permissions.length === 0) return true;
 
     const tabId = appInfo.tabId;
 

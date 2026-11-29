@@ -226,6 +226,24 @@ desktop Hub. The format is based on
   more than the fee shown (at most 0.1 QORT; a higher fee is refused before
   the dialog). The amounts are now sent exactly: about one in six
   amounts with two decimal places, such as 123.45 QORT, used to fail.
+- **Q-Apps get the answer after a slow approval** _(shared)_ — GO told a
+  Q-App that its request had timed out after 30 s, while the approval dialog
+  stays open for a minute: an Accept after that still paid, voted, joined or
+  signed, but the app had already been told it failed. GO now waits 5 minutes
+  for a request that can change something or asks You first (sign-in,
+  decrypting, transaction signing and publishes an hour), 60 s for QDN
+  fetches and 30 s for other reads, as the desktop Hub does from its next
+  release. The app gets that answer when its own qortalRequest waits as long,
+  as it does for SEND_COIN, JOIN_GROUP, polls, trades, publishes and signing;
+  for other actions, such as TRANSFER_ASSET or BUY_NAME, it still stops at
+  30 s unless it calls qortalRequestWithTimeout. Q-App requests GO doesn't
+  have yet (the desktop Hub's streaming file saves, Q-App Reticulum, private
+  channels, MoQ, screen capture and the Q-App identity proof) are answered at
+  once with "not available", so the app can fall back instead of waiting,
+  and a SESSION_PERMISSIONS request that also lists PRIVATE_DATA_CHANNEL
+  grants the others instead of being refused. SHOW_PDF_READER now opens PDFs
+  whose file type is missing, generic or written another way
+  (application/x-pdf, application/pdf;charset=utf-8). In 12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

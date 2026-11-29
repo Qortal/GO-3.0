@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats per kt",
   "server_host": "isäntä: {{ host }}",
   "server_type": "tyyppi: {{ type }}",
+  "stream_save": {
+    "unavailable": "Tiedostojen tallentaminen osissa ei ole käytettävissä Qortal GO:ssa."
+  },
   "to_group": "vastaanottaja: ryhmä {{ group_id }}",
   "to_recipient": "vastaanottaja: {{ recipient }}",
   "total_amount": "kokonaismäärä: {{ amount }}",

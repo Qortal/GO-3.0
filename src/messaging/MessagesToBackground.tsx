@@ -39,7 +39,7 @@ export const sendMessageBackground = async (
   isExtension,
   appInfo
 ) => {
-  const response_2 = await new Promise((resolve, reject) => {
+  const response_2: any = await new Promise((resolve, reject) => {
     const requestId = generateRequestId(); // Unique ID for each request
     callbackMap.set(requestId, { resolve, reject }); // Store both resolve and reject callbacks
     const targetOrigin = window.location.origin;
@@ -84,6 +84,9 @@ export const sendMessageBackground = async (
   } else if (response_2?.error || response_2?.message) {
     return {
       error: response_2.error,
+      ...(typeof response_2?.code === 'string'
+        ? { code: response_2.code }
+        : {}),
       message: response_2?.message || response_2?.error || 'An error occurred',
     };
   }

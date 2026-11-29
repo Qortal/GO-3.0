@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats por KB",
   "server_host": "host: {{ host }}",
   "server_type": "tipo: {{ type }}",
+  "stream_save": {
+    "unavailable": "El guardado progresivo de archivos no está disponible en Qortal GO."
+  },
   "to_group": "a: grupo {{ group_id }}",
   "to_recipient": "a: {{ recipient }}",
   "total_amount": "cantidad total: {{ amount }}",

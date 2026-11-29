@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} satsi per KB",
   "server_host": "host: {{ host }}",
   "server_type": "tüüp: {{ type }}",
+  "stream_save": {
+    "unavailable": "Failide järkjärguline salvestamine pole Qortal GO-s saadaval."
+  },
   "to_group": "vastuvõtja: rühm {{ group_id }}",
   "to_recipient": "vastuvõtja: {{ recipient }}",
   "total_amount": "kogusumma: {{ amount }}",

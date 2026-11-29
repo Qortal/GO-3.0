@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats / KB",
   "server_host": "主机：{{ host }}",
   "server_type": "类型：{{ type }}",
+  "stream_save": {
+    "unavailable": "Qortal GO 不支持流式保存文件。"
+  },
   "to_group": "发送至群组：{{ group_id }}",
   "to_recipient": "发送至：{{ recipient }}",
   "total_amount": "总金额：{{ amount }}",
