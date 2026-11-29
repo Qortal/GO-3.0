@@ -189,6 +189,7 @@ const LazyQortinoAgentSheet = lazy(() =>
 );
 import { mergeDirectsWithFriends } from '../../lib/dm/mergeDirectsWithFriends';
 import { validateAddress } from '../../utils/validateAddress';
+import { afterNextPaint } from '../../utils/afterNextPaint';
 import { sortArrayByTimestampAndGroupName } from '../../utils/time';
 import { dismissChatOsNotifications } from '../../utils/mobileOsNotifications';
 import { isGroupMuted } from '../../utils/mutedGroups';
@@ -5680,7 +5681,9 @@ const GroupInner = ({
     }
 
     let cancelled = false;
+    let lastFetchAt = 0;
     const refreshJoinRequestCount = async () => {
+      lastFetchAt = Date.now();
       try {
         const response = await fetch(
           `${getBaseApiReact()}/groups/joinrequests/${selectedGroupIdKey}?limit=0`
@@ -5701,20 +5704,43 @@ const GroupInner = ({
         );
       }
     };
+    // A resume brings window focus and the visible edge together (focus
+    // sometimes a frame later): one fetch for both, after the first frame
+    // back, and none when one has just started.
+    const RESUME_REFRESH_GAP_MS = 2_000;
+    const fetchedJustNow = () =>
+      Date.now() - lastFetchAt < RESUME_REFRESH_GAP_MS;
+    let pendingRefresh: (() => void) | null = null;
+    const refreshSoon = () => {
+      if (pendingRefresh || fetchedJustNow()) return;
+      pendingRefresh = afterNextPaint(
+        () => {
+          pendingRefresh = null;
+          if (cancelled || fetchedJustNow()) return;
+          void refreshJoinRequestCount();
+        },
+        { onlyIfVisible: true }
+      );
+    };
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') {
-        void refreshJoinRequestCount();
+        refreshSoon();
+      } else {
+        pendingRefresh?.();
+        pendingRefresh = null;
       }
     };
 
     void refreshJoinRequestCount();
     const refreshTimer = window.setInterval(refreshJoinRequestCount, 30_000);
-    window.addEventListener('focus', refreshJoinRequestCount);
+    window.addEventListener('focus', refreshSoon);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       cancelled = true;
+      pendingRefresh?.();
+      pendingRefresh = null;
       window.clearInterval(refreshTimer);
-      window.removeEventListener('focus', refreshJoinRequestCount);
+      window.removeEventListener('focus', refreshSoon);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [

@@ -4,6 +4,7 @@ import { mergeReticulumPayloadWithVerifiedEnvelope } from '../utils/reticulumEve
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
 import { TIME_MONTHS_1_IN_MILLISECONDS } from '../constants/constants';
+import { afterNextPaint } from '../utils/afterNextPaint';
 import {
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
@@ -615,9 +616,20 @@ export function useReticulumDirectChat(
         });
     };
     void refreshHistory();
+    // Coming back re-reads the history, and its answer re-renders the open
+    // chat: after the first frame back, and not at all if GO left again.
+    let resumeRefreshCancel: (() => void) | null = null;
     const onVisible = () => {
+      resumeRefreshCancel?.();
+      resumeRefreshCancel = null;
       if (document.visibilityState !== 'visible' || cancelled) return;
-      void refreshHistory(true);
+      resumeRefreshCancel = afterNextPaint(
+        () => {
+          resumeRefreshCancel = null;
+          if (!cancelled) void refreshHistory(true);
+        },
+        { onlyIfVisible: true }
+      );
     };
     document.addEventListener('visibilitychange', onVisible);
     const off = window.reticulumChat?.onDirectEvent?.(({ event }) => {
@@ -745,6 +757,8 @@ export function useReticulumDirectChat(
         );
       }
       document.removeEventListener('visibilitychange', onVisible);
+      resumeRefreshCancel?.();
+      resumeRefreshCancel = null;
       activeConversationGenerationRef.current += 1;
       off?.();
       offTyping?.();

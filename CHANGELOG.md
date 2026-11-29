@@ -173,6 +173,17 @@ desktop Hub. The format is based on
   still retried: a DM name that failed to load (after 5 minutes, not while
   GO is hidden), a chat kept ready in the background whose reading failed,
   the call icons' group list, group details and the chat membership setup.
+- **Coming back to GO draws sooner** _(shared)_ — the first frame after GO
+  returns from the background or the screen turns on no longer waits for
+  the catching up: the Reticulum status and neighbour refresh, the transport
+  status check, the open DM's history re-read and a private group's
+  join-request count start right after that frame, and are skipped if GO
+  has left the screen again by then. The join-request count is fetched once
+  per return, not twice. On phones the looping animations frozen after 10 s
+  without a touch start again one frame later instead of making the first
+  frame restyle the whole screen (a touch still starts them at once). An
+  open group chat no longer redraws as a whole for a resize event that
+  leaves the window size as it was.
 
 ### Fixed
 

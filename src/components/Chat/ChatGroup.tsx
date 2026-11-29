@@ -2886,11 +2886,16 @@ export const ChatGroup = ({
   }, [reticulumChatEnabled]);
 
   useEffect(() => {
+    // A resize event with an unchanged size (keyboard and inset animations,
+    // the resume nudge) must not re-render the whole chat.
     const onResize = () => {
-      setWindowSize({
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      setWindowSize((prev) =>
+        prev.width === width && prev.height === height
+          ? prev
+          : { width, height }
+      );
     };
 
     window.addEventListener('resize', onResize);
