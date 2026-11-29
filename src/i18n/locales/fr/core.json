@@ -513,8 +513,10 @@
   "devmode_apps": "applications de mode dev",
   "directory": "annuaire",
   "dm_friend_events": {
+    "they_added": "{{name}} vous a ajouté comme ami.",
     "they_added_available": "{{name}} vous a ajouté comme ami. Les appels sont maintenant disponibles.",
     "they_added_pending": "{{name}} vous a ajouté comme ami. Ajoutez cette personne à votre tour pour activer les appels.",
+    "you_added": "Vous avez ajouté {{name}} comme ami.",
     "you_added_available": "Vous avez ajouté {{name}} comme ami. Les appels sont maintenant disponibles.",
     "you_added_pending": "Vous avez ajouté {{name}} comme ami. Les appels seront disponibles lorsque cette personne vous ajoutera aussi."
   },
@@ -626,6 +628,8 @@
     "locked_note": "GO reste verrouillé. Seul cet appel est affiché.",
     "message": "Message",
     "minimize": "Réduire l'appel",
+    "missed_call_body": "Touchez pour ouvrir la discussion.",
+    "missed_call_title": "Appel manqué de {{name}}",
     "mute": "Couper le micro",
     "muted": "Micro coupé",
     "ongoing_call": "Appel en cours",
@@ -1216,14 +1220,20 @@
     "bubble_label": "Publication sur QDN depuis {{app}}, {{percent}}. Touchez pour ouvrir.",
     "bubble_label_failed": "La publication depuis {{app}} a échoué. Touchez pour voir pourquoi.",
     "bubble_label_published": "Publié sur QDN depuis {{app}}. Touchez pour ouvrir.",
+    "clock_off": "L’horloge du nœud et celle de cet appareil sont trop éloignées, donc GO n’a rien signé. Vérifiez les réglages de date et d’heure.",
     "close": "Fermer",
     "done": "Terminé",
     "files_published_one": "{{done}} sur {{count}} fichier publié",
     "files_published_other": "{{done}} sur {{count}} fichiers publiés",
+    "identifier_too_long": "L’identifiant dépasse 64 octets, donc rien n’a été publié.",
     "keep_using": "Continuer à utiliser {{app}}",
     "keep_using_hint": "L’envoi continue dans une bulle. Touchez la bulle pour le revoir.",
     "minimize": "Réduire",
+    "name_not_yours": "Le nœud a établi cette transaction au nom d’un autre compte. Vérifiez que {{name}} est bien l’un de vos noms. GO n’a rien signé.",
+    "name_too_long": "Le nom est vide ou dépasse 40 octets, donc rien n’a été publié.",
     "node_api_key_needed": "Votre nœud a besoin de sa clé API pour publier. Ajoutez-la dans les paramètres du nœud.",
+    "node_changed_transaction": "Votre nœud a renvoyé une autre transaction que celle demandée par GO, donc GO n’a rien signé. Essayez un autre nœud.",
+    "node_tx_unconfirmed": "GO n’a pas pu confirmer cette transaction avec votre nœud, donc GO n’a rien signé. Mettez GO à jour ou essayez un autre nœud.",
     "open_app": "Ouvrir {{app}}",
     "open_node_settings": "Ouvrir les paramètres du nœud",
     "percent": "{{percent}} %",
@@ -1249,7 +1259,11 @@
     "title_failed": "La publication a échoué",
     "title_partial": "Certains fichiers n’ont pas été publiés",
     "title_published": "Publié sur QDN",
-    "title_publishing": "Publication sur QDN"
+    "title_publishing": "Publication sur QDN",
+    "tx_not_as_shown": "Cette transaction n’est pas du type ou des frais affichés, donc GO n’a rien signé.",
+    "tx_other_account": "Cette transaction appartient à un autre compte, donc GO n’a rien signé.",
+    "tx_too_large": "Cette transaction est trop volumineuse pour que GO la signe, donc GO n’a rien signé.",
+    "unknown_service": "GO ne sait pas encore vérifier une publication dans le service {{service}}, donc rien n’a été publié."
   },
   "qortal_card": {
     "avatar": {
@@ -1938,6 +1952,7 @@
   "video_fetching": "récupération de la vidéo depuis le réseau Qortal...",
   "voice_call": {
     "failed": "l'appel vocal a échoué",
+    "no_answer": "Pas de réponse de {{name}}.",
     "rejected_declined": "L'autre personne a refusé l'appel.",
     "rejected_media": "L'appel s'est terminé — son microphone est peut-être indisponible.",
     "rejected_not_friend": "Appel refusé — {{name}} ne vous a pas comme ami."

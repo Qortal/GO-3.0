@@ -513,8 +513,10 @@
   "devmode_apps": "Dev -Modus -Apps",
   "directory": "Verzeichnis",
   "dm_friend_events": {
+    "they_added": "{{name}} hat dich als Freund hinzugefügt.",
     "they_added_available": "{{name}} hat dich als Freund hinzugefügt. Anrufe sind jetzt verfügbar.",
     "they_added_pending": "{{name}} hat dich als Freund hinzugefügt. Füge diese Person ebenfalls hinzu, um Anrufe zu aktivieren.",
+    "you_added": "Du hast {{name}} als Freund hinzugefügt.",
     "you_added_available": "Du hast {{name}} als Freund hinzugefügt. Anrufe sind jetzt verfügbar.",
     "you_added_pending": "Du hast {{name}} als Freund hinzugefügt. Anrufe werden verfügbar, sobald diese Person dich ebenfalls hinzufügt."
   },
@@ -626,6 +628,8 @@
     "locked_note": "GO bleibt gesperrt. Nur dieser Anruf wird angezeigt.",
     "message": "Nachricht",
     "minimize": "Anruf minimieren",
+    "missed_call_body": "Tippe, um den Chat zu öffnen.",
+    "missed_call_title": "Verpasster Anruf von {{name}}",
     "mute": "Stumm",
     "muted": "Stummgeschaltet",
     "ongoing_call": "Laufender Anruf",
@@ -1216,14 +1220,20 @@
     "bubble_label": "Veröffentlichung in QDN aus {{app}}, {{percent}}. Zum Öffnen tippen.",
     "bubble_label_failed": "Veröffentlichung aus {{app}} fehlgeschlagen. Tippe, um den Grund zu sehen.",
     "bubble_label_published": "Aus {{app}} in QDN veröffentlicht. Zum Öffnen tippen.",
+    "clock_off": "Die Uhr des Nodes und die Uhr dieses Geräts liegen zu weit auseinander, daher hat GO nichts signiert. Prüfe die Datums- und Zeiteinstellungen.",
     "close": "Schließen",
     "done": "Fertig",
     "files_published_one": "{{done}} von {{count}} Datei veröffentlicht",
     "files_published_other": "{{done}} von {{count}} Dateien veröffentlicht",
+    "identifier_too_long": "Der Identifier ist länger als 64 Bytes, daher wurde nichts veröffentlicht.",
     "keep_using": "{{app}} weiter nutzen",
     "keep_using_hint": "Der Upload läuft im schwebenden Kreis weiter. Tippe darauf, um ihn wieder zu sehen.",
     "minimize": "Minimieren",
+    "name_not_yours": "Der Node hat diese Transaktion auf ein anderes Konto ausgestellt. Prüfe, ob {{name}} einer deiner Namen ist. GO hat nichts signiert.",
+    "name_too_long": "Der Name ist leer oder länger als 40 Bytes, daher wurde nichts veröffentlicht.",
     "node_api_key_needed": "Dein Node braucht seinen API-Schlüssel zum Veröffentlichen. Füge ihn in den Node-Einstellungen hinzu.",
+    "node_changed_transaction": "Dein Node hat eine andere Transaktion zurückgeschickt als die, um die GO gebeten hat, daher hat GO nichts signiert. Versuche einen anderen Node.",
+    "node_tx_unconfirmed": "GO konnte diese Transaktion mit deinem Node nicht bestätigen, daher hat GO nichts signiert. Aktualisiere GO oder versuche einen anderen Node.",
     "open_app": "{{app}} öffnen",
     "open_node_settings": "Node-Einstellungen öffnen",
     "percent": "{{percent}} %",
@@ -1249,7 +1259,11 @@
     "title_failed": "Veröffentlichung fehlgeschlagen",
     "title_partial": "Einige Dateien wurden nicht veröffentlicht",
     "title_published": "In QDN veröffentlicht",
-    "title_publishing": "Veröffentlichung in QDN"
+    "title_publishing": "Veröffentlichung in QDN",
+    "tx_not_as_shown": "Diese Transaktion hat nicht den angezeigten Typ oder die angezeigte Gebühr, daher hat GO nichts signiert.",
+    "tx_other_account": "Diese Transaktion gehört zu einem anderen Konto, daher hat GO nichts signiert.",
+    "tx_too_large": "Diese Transaktion ist zu groß, als dass GO sie signieren könnte, daher hat GO nichts signiert.",
+    "unknown_service": "GO kann eine Veröffentlichung im Dienst {{service}} noch nicht prüfen, daher wurde nichts veröffentlicht."
   },
   "qortal_card": {
     "avatar": {
@@ -1938,6 +1952,7 @@
   "video_fetching": "Video wird aus dem Qortal-Netzwerk abgerufen...",
   "voice_call": {
     "failed": "sprachanruf fehlgeschlagen",
+    "no_answer": "Keine Antwort von {{name}}.",
     "rejected_declined": "Die andere Person hat den Anruf abgelehnt.",
     "rejected_media": "Der Anruf wurde beendet — das Mikrofon ist möglicherweise nicht verfügbar.",
     "rejected_not_friend": "Anruf abgelehnt — {{name}} hat dich nicht als Freund."

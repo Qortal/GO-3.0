@@ -1,0 +1,99 @@
+{
+  "about": "Public mainnet ARBITRARY transactions (real signatures) and synthetic ones, with the signing bytes Core 6.1.9 answered at /transactions/convert. Synthetic bytes use made-up names and keys; nothing in them was signed or sent.",
+  "mainnet": [
+    {
+      "note": "v5 RAW 60 bytes, no name or identifier, group 1, nonce set, fee 0 (Core AUTO_UPDATE)",
+      "signature58": "3gMSMDWb3McnKDMLT1jcDX72iqVA147RcbkNgHT2hh45V24YNSXD88HGGc4NU9vQ22eKkVP3AN8gztc8UKU7asCR",
+      "unsigned58": "1115dfQ2zfZ4NfDAtcq9L6vTxMNjBk7MisX4RySfpgkc7Zrrg8m3FaFpNM7qvAGfbmLYf8hJRLojjTWMQhg3UdECeMkKDEsAgMGdfcBXAn9YhcyPFexskjBrFXFE245FWwqfzH7Eko1Dv1JkQj9PDpYD7SyLcGc3ECeLS6CGChjZbYifctSWQqYLP4oSriysDB2h7uQZKNEWb7HWjSFYeTMPgddTm7kgKfEPiQuHBxeKWTCqWUcUPfFhkgzZx6zViRrh575YRDX71zEZiArLDYxzEevJqZEPbDFyYKCcdD7wVbUTTV",
+      "creator58": "8q7oSa8YQqTSvPP7aC3P9TrSpXbqp7zdYxbiGCHzv5Wb",
+      "coreConvert58": "111Q7owbHmwroET2qJamjnjiJF9FfUDky4N6n5vSqpxMxn1mpcU7uTHjhdMq7cXwC3jYoEer26pa3AZqoBd1g14QeRxyEWL1S6PzaeYxM6NEtHuNkDAT2qnAEjF4unXCQRiFCtvaZj5JsJcSfRZQpNUd7MBmxTcH1S8HhmcAtk3xpBoU24oo5vwmzMT8jUUiacc3HwTjq9zBVG6MJVJHYkagk73qxfj28iXH3fYxGdeAWWNPvQEDUJJ7c6mcDqaH9GB1itNHao"
+    },
+    {
+      "note": "v4 RAW (before 2022): GO refuses v4 as an unknown version",
+      "signature58": "4RuvGjkmJ6UQUBik5cF7rqJCn5BHB7gMDioWYcaNNiywtgm2Ps3A83kaLWYniZMZEgP58KB3uiByRxPBKRwdG7DT",
+      "unsigned58": "111GbQ2RyXdTxe38g5UcYTBQLdvfG85WfdYRtyRSAvPikugg91Q8cM1RKXCoQHWFVXH4JKjhu3ReWgeLeiYCW19REXzqaFmRtAJwfmRnagAa2X7r6L5UGKs8Uc7SbyisEZvnX8mjWbHdLLbQuHCFNidkRcxbQKkUkaaimL2XpiBWb6xA6RmckTXDJJzwSci1uA2fi77jMarnbVoydcaYmQJadGtA3zk3sZjUw6iK8RXmotqUfpZa2dc4JvBmGb9YNbSmVq",
+      "creator58": "3R7RVXm4kiDeAtiwLjQ23rC3hBZy3UivNYLCmj9J6voE",
+      "coreConvert58": "1112LpZrt9dTnnfV9H3hnp1EWaeoX7xzeg9eeYrJBDHg4YYCaQjJZYegXzFvV8jRcgVaPf9z7Gh1ubfbyN8qUC1WPDtanw1TkeWWCmmg7NAwSEoux42vpnYKptBY2xN2s4tgHZ4vL6vWVW9MQUjMVqD4zk3hx7VubaFmBjLuczvsByqxVvaEenbSxDe1D2cuWe16uM3FHVBf9CTwPsrK3nJemq5eTLb"
+    },
+    {
+      "note": "APP, DATA_HASH, no identifier, secret + metadata",
+      "signature58": "3pSG1dovizXyfBfTRBaJULHCfuFwVUbtbLWvCm6FfmDDscHsy83Jkn7htMGPWJci48VSZVymcRCXvMRPpjyZere1",
+      "unsigned58": "111LnrvP9JmLhXECah82xCr5xkQLm3VBbR3LWoVwr1W5N3Cn2s8gupHoZANdUcqeNfs5EecSWf9JrY98QV5jBSesXKgMFwTeKCrjhGiHsfd4fCYjwsn2QX2xCQvuWx22EKiPpuhfmiY1SNQGsPtUvCNu4AQyCu1Y42thoZ2yQmohCJqRacEmSv3rAA67emuMpdSRPNfuJuAckmqv7yGaSGKQ21uU112755i7sd6bMH68fitjAHuzKAsuYUZrrGE7rdB4hUc3VoGDQdD1YXX1uB3agUeqq8pAW16udU9iD9g3yn3U4Mmezg1R7T1wqzwe1BprTPSnPuDfD1QQR1562Zo8cvuc9gvUpYD8o3afgVm",
+      "creator58": "8AzW1VX3vmQ12wBMWDNkbmL8AgcWS6tFhSL9YZ7SqUaM"
+    },
+    {
+      "note": "JSON with identifier, no metadata",
+      "signature58": "sNBRckNCWV8Bu7DBqBKteJMK1No6T5VxydWBaeAP6A7TNBrVxJDZsp2PKmoHxB5BZgZW5w3JEz3JmjnBZSBi2rU",
+      "unsigned58": "111DCPsPMsSyCGAmSDtvTCqUr4ag8tocpfM5qUAKXmW73mDhFpruDzikWsPvJHfNfdNK7YiRk8qzF32Z5v6JKyPYMRV8NfX4524e3BhfuiVikycSijsPMCMLEzRkP7VDQsZ122qz6Exd4QusUEdPo1VjG7dbCoNawXb42XQTAVeKBAV1uKpKc2WisfNdS52R7TNPGtFWFFPdg1Ld9BbazpHVN66TqQSTA8oaKTyGgosStTR4FRv4FfrNMwiY1VwSZ3eZHGhAhFVPT3GttH34yKS58k6cb2CgMMn4a1SDPfrP6Ls3ywmb95yVcgfJX59BcLv3cArBECMXHoQHcrwC6oHq",
+      "creator58": "8ZHT347rPzCY8Jmk9R2MTEm1c2t6zLGjSU8nKQh4JgBt"
+    },
+    {
+      "note": "DOCUMENT, RAW 32 bytes, secret + metadata",
+      "signature58": "2omaMUKULWj21WaJkN6UjHkVBFWj5rbwkiv9bFK3scnPV7G3gvrdtyTBSWnVqhJ6KAfgQiAGDeEoVjV6SGQ6UWDL",
+      "unsigned58": "1112yXwVjgFPYgRXjrgsGNndY2p3C3W3gBTbMDHxYXqxZgCMtfGKQUccwhTnH5Qot6dfmVUGmGC7XdrHsPMT4uG2pQ3X94QHJNRebnJtAVeXfYkUm48uU3duHCj1XVrM5U3zPBSQ7c9t8SAkkw9mrjgra59bKw879qpeg3gLVh68fpiAptmF7EjdUgHiT9PM9WYGQo3A7hqCKQ7ipLLvSoDe5N3sPHYw7qiBJzBBG7cGPyai65CSsNJp3Er494qDtpRPEcyfH9y8ZrbEtoSCNRCsJcj6oMzgPV28zsw2ZZQZs1RdCm3hbeZAsdjRW9ewX8moSmXcPrB1M4pbSQPq7UQucQoacc8FWCDHhztMXzgpWm7t5QyHKc9LasZRMjsWUb1TmDBuMw1RPYVSJdMo4sDTRh",
+      "creator58": "DkKig5KmcBfBwXTqhmcNLXqPDwDBf2JmQgkTGicNEe89"
+    },
+    {
+      "note": "CHAIN_COMMENT, RAW 48 bytes, fee 0.01",
+      "signature58": "24WVBznzGfXLKu4hp9pVVNypjmGoWqWz68DdcrZza7w3RFRGCSPGo5exwnj6VrtAnhfE3uQgfCkDpcYWj1JQozpR",
+      "unsigned58": "111kVvtALtX47h5KKpgVpHWikdTvAzoracyZTETnviAtf5495VFbzSvAGp9JXdUCUDDhMa3WFbVnZuvQPcRXnaJtA5Kiyg3bfg6aC8kUKMs4XcCqJ3Eo8spAFJz6e99f1jKi1BNa13EPyMiuvVrhYL8yo28W9w46gL5u6Zhc46BQVBF4MVhKD72KiMa3MpSgvYWS8un4XCnysr7dyNyALC3dxqkwJW23NDZKdNbXyKPg5e2PkMKdDURSZTixjZUupgbreLwjTawWfvEaQ7gAjVcuHMJp1YfdYvGtFvqkXro6qUUr3CXtrXonCRbD7ZoeLwo9eRPBd2wn1XdQNaTYBF3kfrxvPghqoNzxFEJuRT7CvJ4tFMy",
+      "creator58": "8FAjwPL9oDaW8Hqa2muqk3ZtDR4hWbE1DKK9SqNycwHy"
+    },
+    {
+      "note": "BLOG_POST, DATA_HASH, long identifier, metadata",
+      "signature58": "4odpZcnJpPjfwgfarv4CBkTMZ7cdGmVru6MA47WfLVFnsAJVGJVfLGzx4R1Ypux947wxaAZbM7LmePsmNZyHt74A",
+      "unsigned58": "111F9JK9ntb9pZmFS739AwgP2RaG2DJ637mpRF33N3vgddmv2AkGVSuuxuahmg9WJyMzbBWPXFQZxJfe4zTcDcqW1TeYHDAUMKtTo6n4Ry5WvAvVNqzcT924RMfFDkQ3ANHgPpWz4yqpVHkrwTXQbQS3KRMurux2TPjWTcNMtVTbytMkGAiUJzFXNj931vSZbeRp941e92CcbzKY9x2Q4igEU4vnc43PngU7LPKYkWknJEZGG1Ff3gD9YVS1zi2GWMVHrARZU2EmPUYyGibGUmitvKD4pWHVShByFjNGqGqaAg9keaQzTWe3ea74GSgB7Tfg9S3MFz5EAT8Qgw5wnp71B8WQPuPa1dueUYFLjpRRdJ7oFvWQwC6SgVPcyguA9HhbzJNFPWTw1kcmrtSPfLon7WCG7YkmZMwQEuhs14X5tb",
+      "creator58": "GEqFVR4GLyZuCnBynhqowKnmFXE91AvgTAX5DfL5kJom",
+      "coreConvert58": "1114CrEdRu1wZXXsPua7PC2fyWapMfan6TukNMQ7szJbopJRhbP39iDSbR9YSXcurqZrJG4wVbyzmFRcayyKrXmyR7wiygutxosdRwn6mAzDDVyyj77i7Nkjv6b3KJ5mSgiPX6L2btPqpeKzzCSvNqoudoJRfVmBkb9j23aPQSw4PrhVqJ9wfy22SmSPCzRNS4x1iFH1FxZ5tt3qkGBjqRPwFk2mKN5cyZxXtWymMHFuQPZERhPMQGEB6KgCZ785sc14pPXVCZTEEFQ6xDbVt9mqU2rroZTr3CNWxuCAUhkBEXAgo87o6Z6DqPTJ43fxaAqj4kEbvp6tvQpqnehu3JRyR4evihJAAfrFuCawktGuisJkgjo3Q4NYzjZtYsMaYXGiGPaikDphRqNAFAMp3GdrJa8H5rQBRyiE2MgTrhddR"
+    },
+    {
+      "note": "WEBSITE, DATA_HASH, nonce set, fee 0",
+      "signature58": "5fj92L31BxZxMkvtA2dJA1zr68zoh3ous9e9ZQbkm1L8ZXaVRhaSBzjyhTo8J9zfWd3gSijHSsDQYh6R48tnWH2N",
+      "unsigned58": "11121vP2KEnWBq8zFFyAV7FDt5ofQNqbrp52x8Y5ywahAZ91jzD3jxKAACC1bPCikenyhcRczi7i7qSF3GB9yix3HsnzSu7HLRUhwgU9P41AHQDUJV8aLwWDZsw3SRA9rbUGQfkCw1RJoC4DXKvSDLYfcfxxD3A49xa8z2ombWdHoDNx5eemLeS8gkww73qvekR6Xrh3JQfYQdXgXGq4HWCta6WSxqosRZyx3XYZatZXy5fLQNteRmaMkqRVved7b2aVBiPdtLRwDo9FaafGFBi5BZJ2eWF5cPsSyzUNZK2u7U2a3DcP4ZkzfEXCrZLEsxF7Go6Dqe91vVVydwan87VNc8QtnSJGqUR9KeTXd",
+      "creator58": "CSWe25oTb9ywWznsPNr18HgDGsh4q9pHi2nwvG1GbTEy"
+    },
+    {
+      "note": "FILE with identifier",
+      "signature58": "gVJS7rootwqBKj6dDVwXHgEhJt9baEjrT12drRH85Dc6DV5PErFsJ12c9CDA3Pi6hqsZgQeQyoR44rkXy1h2zFv",
+      "unsigned58": "111EMFWJPheaxsDLZv41Dq21JB7GTFAcVmRmwTqTvW5JVMzHybRakVeCV82h2hM2DuUbRJGBV4pkPEGYqES7yDLj8MmMkk3Mcww91R7Co9azu52VArvQ1EmsmgYXVU4sX9dbfmnu9XDuyuXwQyv4fKMKPxE9XEihs5bdu5tk3tLtUwez9PrJipZd5xnQq9zjCTDPzQAy3wcKdF8RLWKXtGkbfpgiMQwdZEEisPMHkiz762gF6P2yj9NJHSwcbTXj5UfJnCzuAr6Mk6pPKp844Fb5ch2M45TVATzyUMjZe4C6Mzj2PNqn8dtfFuCHPgUqTmXeHpvLRrkiTRpWg5hEbpB7V6nxYh41ZyaPYBZ",
+      "creator58": "5QGWAZ2C1bFigKLMMrgdyiFyJzeCYNuSBAToTdJHsjZW"
+    }
+  ],
+  "synthetic": [
+    {
+      "note": "THUMBNAIL qortal_avatar, DATA_HASH, ZIP, secret + metadata",
+      "unsigned58": "111Z7b7M1C8FQySKsMSoSdztcRqWvXnVA2BtBZgL6JDV8KcM9k3XeRoz5HT3qnGVkJNjp7NvUzkaamytfUPuLY7ivsH9BXsQxBEfY5rmT5TU3aQHF9GLgvdSFQCZ4Md6GHzMpLnTfHuAwM2fBVLQgGsEGgdrCBvK9Wa87VmfcA1jVDEADjYynmiPsqBDmFXGhMw4dNAtcLtT22EhyRANy5i6RuCgBn5N6eDR3XfQHKMswqR1PqN1Ht9mVYnf4iFCijc9hMiyQongkswvP1QxDReDotygwCXSyKdWt6YmFXGeFgjYkyfjHEvVThi8662hYD7vvHivw4SfXaw2WUTMjrM3SrpGTegknrcoXDacMm36yG94DJyFa6wcPtcJ47",
+      "coreConvert58": "1118GzaA4fmgyBXCyiningeatyq9bLD7qGDtUKHAJy1ZeuhdjmBzhCWgDJKbB9SiQQRQkJJewpyYdCYvPmGcRN6bsikXrWehmg2HSAiBXNrVnShAa7QQwp3N8LkrQRA5pREuJ52h2Rg1STHgv8Ku36rtwksVN7Z1wVT5nReJow9myEeRHw3iQxtyPPhNvXUhiKLVv6hks9arrAo9q8HdF4nZVkYeReQC8AnrrWbyvzdT3TNkbB3wtrenRbPaYethidPTtjkwvReYDD2Jq5LaeEDBHDdsp8LZx4rWMckGaozVcnJeE16zxgftVjegtKtoXmZ1oh36itCpXWiGG9AzxH6EcGV2p5tvVq1CKbHfRUdyt4i74CzSb3ofJvsWF"
+    },
+    {
+      "note": "non-ASCII name and identifier, RAW 100 bytes, no metadata",
+      "unsigned58": "111HwgLfE6wMz5LbUXciyZ6wj9qqJstsJS5YXhKGaKMg5FVpBT72tBQjrXMFpeBU2TL4c35biaLNnkonthctMRqUdhq2FJpWaWMYo2dTazq557JXeDNDDuAm3jxLKZsxtsUziZc6QJSv9m4dupqVJsiTBpRNY8RZVj4TkGLTwQQTFXe6vLRPCh8SW71XTkQBJWNw45NiRiU9b7L64YXRu5ryL2AhwksBYSbcuftU6Tv2GwpAmkqEwq1GPZC4cCoq81hZoVrAqsRJZepXbJARbu8VKFJWrvwFAoMqyYwwNPuMBVSu681QKEDMLVbH29uRxtoqyFqpuypFjKen4VowoZFcsxnRgrmW2XNr3xGnF4y9PtMsoNbZVrT7bxzdewmLipU1aZPpm9wiH1RnesNxLa7h8GVf2jfQwBZAofUWHX3eTA7owGZXR9kr2TAznttKDMbEsHjPJfMR",
+      "coreConvert58": "1117eZ8RcPw7riWFQ46TpA7X2Ffe2wsXBGd2pVoLdFGqucaL6UQVPwEoB1frWcMvHYd8rbXRfmj7uZQvZWptxVCKL5zQF9vfzYfPsYk25vw53zb4bbCu7GLCouFmZTBZHhg6hGis2NeMhNFGU5tHW25TKUH2igjwd6PBeZGw1BFj5M2RE3oq78HZsGLUcxJBRGwsVP8JY4y7ukS5gstDqkRasSgB8hj9UqZKC9fzhkxvu9sCk4FdAYBW31Sv8W3jijJAM9Hm6dPEvAxm3xv2EsxkQfBxY8RQK6r4SFCyij64nbrojawyPKNP99Y8CmNsTAqr65M1HCaJmUGeSBuGTH6vac691EYsSNBVyjqfv9rZm1"
+    },
+    {
+      "note": "one payment of 1 QORT (Core parses and signs payments too)",
+      "unsigned58": "1112TZFAp6ztLni4bSRqYGRwFgFrAc7V6CBCvvgGeqpvUUHRrStggY6XfrH3vHALj52LVQLrNxSKXwC8EDZeeTk2hRGQohLDHedV9nWe6NS3SWKVGT3rcAnH7PJzSfL387U9w73PUPAGWifHajpjwR2b6cZe4ycqjApU6gLBjpwfsrQ4XAuXEmzyeJ5ETVF1DupkEgZbUcFuA42kAxTuDqpe4w2NRa53Kz1MXBpfw3ez7asXnFSr5SDnHhSZkx25dVHVUM7BLg5c9fc5Fubt5RR56DmfEAL6sJgYMQthxcZzTAwcpTViVk2mq1fFSWfAPB53z4YEuymQDdhNqqvhneCr3NZUwPMRjdEb7YuqWd938fSso9PDkV5ZgW7tsAyrYXNsqygCrUqTy2M4b3QYABK4AaudwgucCPv6j",
+      "coreConvert58": "111LA7qSdFUVVwARZx22eUrSyvfKwdMs7cPe95pVxvTAPwvfPdddbgmZN8iSfZ2JEbjw1kvL2ESVkzoVphvqpHzw1y48QdyhvqbUNBo1mH6Y9ug2gtQ2AvJhR5yy7RFXcT6CMQCSEdY9zvXwmbNxq3AzTdrBRA2XQ4xXjtvdteJsVQoZfVfa2aync8kq9DEeN2knEwxqrDth7aUTGjoGbdAkwP4VgDF828nRxvPsJpaLAVDQr3EPJViyoKUp7aKioHRaPEBVviNZKiUhXx2bzBtgFDqY5NzyFt6k98dvP77g1SWsB5hDRuZMQjiXZKUkBQgGoDsos7YHo6NdCwsaRn53SGPrnU5Ju1LqoYcjAqETeckMRfQ3Ymkttjzg9ufBwTTh8xRp9idCE24QZLem3ssXtcALJzYP2s9"
+    },
+    {
+      "note": "RAW 32 bytes (same signing bytes as its DATA_HASH twin)",
+      "unsigned58": "111aBBVKVZEqvB7LbuijPHLho37MynogzJFxLCRdad2BRufMwKHWfFdn128KFHu5ihwi6dfopf9opGRqPTGyW3taK2cHMihRhpFAjPfYUxJgFekyixRsV7XEHjFhGdm9YA4ibSEwvfNRAceeESbCd4knPfL924PnVsoTk8Lo8ddBYPSAoLojYnBUNFH88d3UwAZcXDqmAizfsXorp2NnBEVGPhssduSYGZhJyAbtWBHWdFzTkb1QuM9jymc87v6hhjts5WpbMLpgezCTJ7Coa5iVh1LxMgPisQuCxu5kbv8tdQMm55YDYbmCxJJpPw13b4rBKm",
+      "coreConvert58": "1118WwwSwW48uq4FQma1zcRQHmtHXzWA4U286i72wk3zC5gWDJjiA7wYwqHcQBAzFtRBDc3T1q4orgHxNQAxrBAsbSjtHUaB8SCpWzhTAWJ9SXJfgQtQDiMSfgUoHEKABgfTByUBBM2EBLQUvLqz1U8evcsZBD6cgcykDVQ4eynMWmWGMvRdpyufprubExkA3krXhqDrt99zHtPQ4rhjQcgUxSaH1Ct6j3RYFzTUyudNDHzRe4dLv6UMcX3XAGeknTyAiUdNdqXrPn75RpTNTGqCqEeRbDHvLRRaKDercY8LSghQ66naBZcDqxq2kjUCzMFm1"
+    },
+    {
+      "note": "DATA_HASH twin of the RAW 32 case: data = sha256(raw data)",
+      "unsigned58": "111aBBVKVZEqvB7LbuijPHLho37MynogzJFxLCRdad2BRufMwKHWfFdn128KFHu5ihwi6dfopf9opGRqPTGyW3taK2cHMihRhpFAjPfYUxJgFekyixRsV7XEHjFhGdm9YA4ibSEwvfNRAceeESbCd4knPfL924PnVsoTk8Lo8ddBYPSAoLojYnBUNFH88d3UwAZcXDqmAizfsXorp2NnBEVGPhssduSYGZhJyAbtWBHWdFzTkb1QuM9jymc87v5eFfdvVpRkYWWuEDrLC3mfv6cDVYdQddvXwdty9Knkex32JTREooG4E5Hoh1KtfMc38g7Rzw",
+      "coreConvert58": "1118WwwSwW48uq4FQma1zcRQHmtHXzWA4U286i72wk3zC5gWDJjiA7wYwqHcQBAzFtRBDc3T1q4orgHxNQAxrBAsbSjtHUaB8SCpWzhTAWJ9SXJfgQtQDiMSfgUoHEKABgfTByUBBM2EBLQUvLqz1U8evcsZBD6cgcykDVQ4eynMWmWGMvRdpyufprubExkA3krXhqDrt99zHtPQ4rhjQcgUxSaH1Ct6j3RYFzTUyudNDHzRe4dLv6UMcX3XAGeknTyAiUdNdqXrPn75RpTNTGqCqEeRbDHvLRRaKDercY8LSghQ66naBZcDqxq2kjUCzMFm1"
+    },
+    {
+      "note": "limits: name 40 bytes, identifier 64 bytes, RAW 256 bytes",
+      "unsigned58": "1117wa2jhGZLZbqy77iGnkYGM2CM8asq9W5S2yKiGmKeQ4Pa267ZsfVvFH95Yzkuh5F74VcRm1tLKdDZQ6cggAVGhMAmdjev7iyRiY41VxSaMQwq9nK6LSBVYGRc8S3331NiyF25B3TGkUkkPaX7DxvTcSC5ZyCpf8uAnswEybzgUkzxFMgXy5iDE8pxL7y25yq9bH31b2QHhsjK8ujgHLgmhjzA2CkiFA5i6PzyEnuKyxNvczv3bEPSNpwcepmoUHgc7bD6MoimJjUi8dNc4PjLCu78aSCCe55YbC8ez6gfTDgbascjSoaz5NP5yqfp9ZM4Cx2EaRUqu3x1JRSWmnfLEjXCxHPQ5sxsFpiw3LCNqUkXsBVL5YWXSbGYpTDaPzGjZbpvy7DekzEPugSNhUmbWagFRLMTRDTnqBd9NyPA2WMvLAV8B2yjQ5GtvTQai1ADs1Ra8uax5BMV7KBpCKRmsKPndWHw1UcXm781GXuBRRYQBBHL1c7K6oXoS9m844hSBEvEE2UYDfUZJY6NF7XPYiu5oVwgcuN9u3kcVhjcBoRjRMhgwFx98z5EvXQkvSEW37pFG6aNXHDmAcTBHg9qeSgAg3QkkBWkEAGLtpAThC4uQex1M61CagdSwCeMSRVRdT1D6TdYgUuVqFgZqDrPBWV5Y7WGTmUoXx5woTVGwq9HJSAQpqptPt3TSvb25eYydEa4E1xqFuHdwrNXSGYqeAyCs9UyJHkSR16o1XS5Lk4SkxWwvxZmhdEFgKtAXwuD5dC22FcUfbi5expfMnDcAezRRNwcfqH",
+      "coreConvert58": "1113HpC5nEUpY3y8Ka8o4Jz1Gu5sp5iNomr76cLgdxXXaYnh3kry5z2a3KpVD9hLm5W7wFGTefydYorVcxTZahLxdXRC57RQVneSFHb6jUkjjLdeaSMat4Ba8Ek3ae64xDjXWyTmA4xs3Tu1QzuA34yYYBjYd4ZbHMRs7tBxehLDbW7vHUcvtK7r5epSPYe2Qb7RU14k1CiTCMeebH1g55kPi8wR6s4dbmn3ZMjUrMypNAiAYRu1jxKw5E6oC41eyoqphF6sAueALFTf7XBDRQGjcvqJKNrmvyrMDNBL194sHjj9YDHpuLQFj98TW2QQeLqLQCqx1SpBQA5CUoTp8gHMUf6H7xEiwz1jetqrCGGrTKzSJhhcAF6G53LqEwuFHGTWHdQUAoHZmT8tgXGoWbCbGdcdxvp8VQr1cNe4gwxJMXywYkE64BJGWYboH62jZfZWn41d9cuuRsQc42Q7SAFn8bRJrexrYM13tLpyprAE9bJo"
+    },
+    {
+      "note": "no secret, no metadata, group 0, PATCH, nonce 5, fee 0",
+      "unsigned58": "1119VvmjwW2b6UTR6amjE6Xe7AkE3zjUADru3LAVpoEwauswhfbs6xsAuSZhe4VqBddTvMhbGwGx49s3dmaG7hjU3RLLVZe7qPEVj7PVHZCEDW8HvZ4koMPEujqXZm1paCdaiLjVd6fDWaVM1nyDtdBH1Xur5gnGP8JCuFAG8NSArXvxXPTPNZsJhp6SqhidZpf7MD88fcKCHNKV1ZtDaUAzJzVC4RE3h9jbMf91pmv4iGsvLioStgkdHy5z1MsAMwZP3AQFNRTMMjHD8wEJonv958j1",
+      "coreConvert58": "1112vgNTwwcFXEvZeWrZDwGYyE5ounhtU1eazd4We7Q6a4NWcVgcpa3kw2G7VLNV8r5dusTR5WyBD3TkC3rDwXykHQe1LcVM8LY9mtHspFYYYP1HyYHFueF6sTvb7WukQP7vrhGX3jyEi93LwZAZpwsMr4NwcxERnLn8gUgFkozp6LF3A9iKfRDJc5KuXX4zg9z7soFJbaNo4FoL2waMXErqsVztVrQEHm8HWiFNckiP3aYW8gEr2pxTtwoKCSTLGydzCiiSrD3T7Ehh3997WKZ4xFZ"
+    }
+  ]
+}

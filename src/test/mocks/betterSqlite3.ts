@@ -2987,6 +2987,12 @@ class Statement {
     }
     if (
       this.sql.includes('INSERT INTO rchat_channel_expiry_reconciliation') &&
+      this.sql.includes('SELECT pending.group_id')
+    ) {
+      return { changes: 0, lastInsertRowid: 0 };
+    }
+    if (
+      this.sql.includes('INSERT INTO rchat_channel_expiry_reconciliation') &&
       this.sql.includes('SELECT groups.group_id')
     ) {
       const [channelId, expiryDurationMs, updatedAt, eventChannelId] = args;
@@ -3882,6 +3888,22 @@ class Statement {
       return {
         changes: 1,
         lastInsertRowid: this.store.reticulumChatEvents.length,
+      };
+    }
+    if (
+      this.sql.includes(
+        'DELETE FROM rchat_expired_event_markers WHERE event_id = ?'
+      )
+    ) {
+      const [eventId] = args;
+      const before = this.store.reticulumChatExpiredEventMarkers.length;
+      this.store.reticulumChatExpiredEventMarkers =
+        this.store.reticulumChatExpiredEventMarkers.filter(
+          (row) => row.event_id !== eventId
+        );
+      return {
+        changes: before - this.store.reticulumChatExpiredEventMarkers.length,
+        lastInsertRowid: 0,
       };
     }
     if (

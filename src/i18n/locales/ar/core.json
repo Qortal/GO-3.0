@@ -537,8 +537,10 @@
   "devmode_apps": "تطبيقات وضع المطور",
   "directory": "دليل",
   "dm_friend_events": {
+    "they_added": "أضافك {{name}} كصديق.",
     "they_added_available": "أضافك {{name}} كصديق. أصبحت المكالمات متاحة الآن.",
     "they_added_pending": "أضافك {{name}} كصديق. أضفه أيضًا لتفعيل المكالمات.",
+    "you_added": "لقد أضفت {{name}} كصديق.",
     "you_added_available": "لقد أضفت {{name}} كصديق. أصبحت المكالمات متاحة الآن.",
     "you_added_pending": "لقد أضفت {{name}} كصديق. ستتاح المكالمات عندما يضيفك أيضًا."
   },
@@ -650,6 +652,8 @@
     "locked_note": "يبقى GO مقفلًا. تظهر هذه المكالمة فقط.",
     "message": "رسالة",
     "minimize": "تصغير المكالمة",
+    "missed_call_body": "انقر لفتح المحادثة.",
+    "missed_call_title": "مكالمة فائتة من {{name}}",
     "mute": "كتم",
     "muted": "مكتوم",
     "ongoing_call": "مكالمة جارية",
@@ -1244,6 +1248,7 @@
     "bubble_label": "جارٍ النشر على QDN من {{app}}، {{percent}}. انقر للفتح.",
     "bubble_label_failed": "فشل النشر من {{app}}. انقر لمعرفة السبب.",
     "bubble_label_published": "تم النشر على QDN من {{app}}. انقر للفتح.",
+    "clock_off": "ساعة العقدة وساعة هذا الجهاز متباعدتان جدًا، لذلك لم يوقّع GO أي شيء. تحقّق من إعدادات التاريخ والوقت.",
     "close": "إغلاق",
     "done": "تم",
     "files_published_few": "تم نشر {{done}} من {{count}} ملفات",
@@ -1252,10 +1257,15 @@
     "files_published_other": "تم نشر {{done}} من {{count}} ملف",
     "files_published_two": "تم نشر {{done}} من ملفين ({{count}})",
     "files_published_zero": "تم نشر {{done}} من {{count}} ملف",
+    "identifier_too_long": "المعرّف أطول من 64 بايت، لذلك لم يُنشر أي شيء.",
     "keep_using": "متابعة استخدام {{app}}",
     "keep_using_hint": "يستمر الرفع في فقاعة. انقر على الفقاعة لرؤيته مجددًا.",
     "minimize": "تصغير",
+    "name_not_yours": "أنشأت العقدة هذه المعاملة لحساب آخر. تحقّق من أن {{name}} أحد أسمائك. لم يوقّع GO أي شيء.",
+    "name_too_long": "الاسم فارغ أو أطول من 40 بايت، لذلك لم يُنشر أي شيء.",
     "node_api_key_needed": "تحتاج عقدتك إلى مفتاح API الخاص بها للنشر. أضفه في إعدادات العقدة.",
+    "node_changed_transaction": "أعادت عقدتك معاملة مختلفة عن التي طلبها GO، لذلك لم يوقّع GO أي شيء. جرّب عقدة أخرى.",
+    "node_tx_unconfirmed": "لم يتمكّن GO من تأكيد هذه المعاملة مع عقدتك، لذلك لم يوقّع GO أي شيء. حدّث GO أو جرّب عقدة أخرى.",
     "open_app": "فتح {{app}}",
     "open_node_settings": "فتح إعدادات العقدة",
     "percent": "{{percent}}٪",
@@ -1289,7 +1299,11 @@
     "title_failed": "فشل النشر",
     "title_partial": "لم يتم نشر بعض الملفات",
     "title_published": "تم النشر على QDN",
-    "title_publishing": "جارٍ النشر على QDN"
+    "title_publishing": "جارٍ النشر على QDN",
+    "tx_not_as_shown": "هذه المعاملة ليست من النوع أو الرسوم المعروضة، لذلك لم يوقّع GO أي شيء.",
+    "tx_other_account": "هذه المعاملة تخص حسابًا آخر، لذلك لم يوقّع GO أي شيء.",
+    "tx_too_large": "هذه المعاملة أكبر من أن يوقّعها GO، لذلك لم يوقّع GO أي شيء.",
+    "unknown_service": "لا يستطيع GO بعدُ التحقق من النشر في خدمة {{service}}، لذلك لم يُنشر أي شيء."
   },
   "qortal_card": {
     "avatar": {
@@ -1978,6 +1992,7 @@
   "video_fetching": "جارٍ جلب الفيديو من شبكة كورتال...",
   "voice_call": {
     "failed": "فشلت المكالمة الصوتية",
+    "no_answer": "لا رد من {{name}}.",
     "rejected_declined": "رفض الشخص الآخر المكالمة.",
     "rejected_media": "انتهت المكالمة — قد يكون الميكروفون لديه غير متاح.",
     "rejected_not_friend": "تم رفض المكالمة — {{name}} لا يضيفك كصديق."

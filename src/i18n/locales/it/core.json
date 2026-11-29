@@ -513,8 +513,10 @@
   "devmode_apps": "app in modalità dev",
   "directory": "directory",
   "dm_friend_events": {
+    "they_added": "{{name}} ti ha aggiunto come amico.",
     "they_added_available": "{{name}} ti ha aggiunto agli amici. Le chiamate sono ora disponibili.",
     "they_added_pending": "{{name}} ti ha aggiunto agli amici. Aggiungi questa persona per abilitare le chiamate.",
+    "you_added": "Hai aggiunto {{name}} come amico.",
     "you_added_available": "Hai aggiunto {{name}} agli amici. Le chiamate sono ora disponibili.",
     "you_added_pending": "Hai aggiunto {{name}} agli amici. Le chiamate saranno disponibili quando anche questa persona ti aggiungerà."
   },
@@ -626,6 +628,8 @@
     "locked_note": "GO resta bloccato. Viene mostrata solo questa chiamata.",
     "message": "Messaggio",
     "minimize": "Riduci la chiamata",
+    "missed_call_body": "Tocca per aprire la chat.",
+    "missed_call_title": "Chiamata persa da {{name}}",
     "mute": "Disattiva microfono",
     "muted": "Microfono disattivato",
     "ongoing_call": "Chiamata in corso",
@@ -1216,14 +1220,20 @@
     "bubble_label": "Pubblicazione su QDN da {{app}}, {{percent}}. Tocca per aprire.",
     "bubble_label_failed": "Pubblicazione da {{app}} non riuscita. Tocca per vedere il motivo.",
     "bubble_label_published": "Pubblicato su QDN da {{app}}. Tocca per aprire.",
+    "clock_off": "L’orologio del nodo e quello di questo dispositivo sono troppo distanti, quindi GO non ha firmato nulla. Controlla le impostazioni di data e ora.",
     "close": "Chiudi",
     "done": "Fatto",
     "files_published_one": "{{done}} file su {{count}} pubblicato",
     "files_published_other": "{{done}} file su {{count}} pubblicati",
+    "identifier_too_long": "L’identificatore supera i 64 byte, quindi non è stato pubblicato nulla.",
     "keep_using": "Continua a usare {{app}}",
     "keep_using_hint": "Il caricamento continua in una bolla. Tocca la bolla per rivederlo.",
     "minimize": "Riduci",
+    "name_not_yours": "Il nodo ha intestato questa transazione a un altro account. Verifica che {{name}} sia uno dei tuoi nomi. GO non ha firmato nulla.",
+    "name_too_long": "Il nome è vuoto o supera i 40 byte, quindi non è stato pubblicato nulla.",
     "node_api_key_needed": "Il tuo nodo ha bisogno della sua chiave API per pubblicare. Aggiungila nelle impostazioni del nodo.",
+    "node_changed_transaction": "Il tuo nodo ha restituito una transazione diversa da quella richiesta da GO, quindi GO non ha firmato nulla. Prova un altro nodo.",
+    "node_tx_unconfirmed": "GO non è riuscito a confermare questa transazione con il tuo nodo, quindi GO non ha firmato nulla. Aggiorna GO o prova un altro nodo.",
     "open_app": "Apri {{app}}",
     "open_node_settings": "Apri le impostazioni del nodo",
     "percent": "{{percent}} %",
@@ -1249,7 +1259,11 @@
     "title_failed": "Pubblicazione non riuscita",
     "title_partial": "Alcuni file non sono stati pubblicati",
     "title_published": "Pubblicato su QDN",
-    "title_publishing": "Pubblicazione su QDN"
+    "title_publishing": "Pubblicazione su QDN",
+    "tx_not_as_shown": "Questa transazione non è del tipo o della commissione mostrati, quindi GO non ha firmato nulla.",
+    "tx_other_account": "Questa transazione appartiene a un altro account, quindi GO non ha firmato nulla.",
+    "tx_too_large": "Questa transazione è troppo grande perché GO possa firmarla, quindi GO non ha firmato nulla.",
+    "unknown_service": "GO non sa ancora verificare una pubblicazione nel servizio {{service}}, quindi non è stato pubblicato nulla."
   },
   "qortal_card": {
     "avatar": {
@@ -1938,6 +1952,7 @@
   "video_fetching": "recupero del video dalla rete Qortal...",
   "voice_call": {
     "failed": "chiamata vocale non riuscita",
+    "no_answer": "Nessuna risposta da {{name}}.",
     "rejected_declined": "L'altra persona ha rifiutato la chiamata.",
     "rejected_media": "La chiamata è terminata — il suo microfono potrebbe non essere disponibile.",
     "rejected_not_friend": "Chiamata rifiutata — {{name}} non ti ha tra gli amici."

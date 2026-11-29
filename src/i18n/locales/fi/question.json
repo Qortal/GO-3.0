@@ -14,10 +14,20 @@
   "deploy_at": "haluatko ottaa tämän AT:n käyttöön?",
   "description": "kuvaus: {{ description }}",
   "download_file": "haluatko ladata:",
+  "foreign_fees": {
+    "approve": "Allekirjoitetaanko lueteltujen kauppatarjousten maksut?",
+    "busy": "Maksujen allekirjoituspyyntö on jo odottamassa.",
+    "changed": "Lompakko tai Core vaihtui. Tarkista maksut uudelleen.",
+    "declined": "Maksujen allekirjoittaminen hylättiin.",
+    "failed": "Maksujen allekirjoittamista Coren kanssa ei voitu suorittaa loppuun. Yritä uudelleen.",
+    "invalid": "Core palautti virheelliset ulkovaluuttamaksujen tiedot. Mitään ei allekirjoitettu.",
+    "review": "Tarkista alla olevat AT-osoitteet ja maksujen arvot. Tämä hyväksyntä koskee vain tätä erää."
+  },
   "message": {
     "error": {
       "add_to_list": "lisäys luetteloon epäonnistui",
       "app_fee_not_sent": "julkaisu onnistui, mutta sovelluksen maksua ei lähetetty: {{ error }}",
+      "app_fee_outcome_unknown": "julkaisu onnistui, mutta GO ei pystynyt selvittämään, maksettiinko sovelluksen maksu. Tarkista asia tapahtumistasi.",
       "at_info": "AT-tietoja ei löydy.",
       "buy_order": "kauppatoimeksiannon lähettäminen epäonnistui",
       "cancel_sell_order": "myyntitoimeksiannon peruuttaminen epäonnistui. Yritä uudelleen!",
@@ -82,6 +92,7 @@
       "node_info": "solmun tietojen nouto epäonnistui",
       "node_status": "solmun tilan nouto epäonnistui",
       "only_encrypted_data": "vain salattu data voi siirtyä yksityisiin palveluihin",
+      "payment_outcome_unknown": "GO ei pystynyt selvittämään, menikö tämä maksu läpi. Tarkista tapahtumasi ennen kuin yrität uudelleen.",
       "payments_partially_sent": "{{ total }} maksusta {{ sent }} lähetettiin, sitten seuraava epäonnistui: {{ error }}",
       "perform_request": "pyynnön suorittaminen epäonnistui",
       "poll_create": "kyselyn luominen epäonnistui",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats per kt",
   "server_host": "isäntä: {{ host }}",
   "server_type": "tyyppi: {{ type }}",
+  "stream_save": {
+    "unavailable": "Tiedostojen tallentaminen osissa ei ole käytettävissä Qortal GO:ssa."
+  },
   "to_group": "vastaanottaja: ryhmä {{ group_id }}",
   "to_recipient": "vastaanottaja: {{ recipient }}",
   "total_amount": "kokonaismäärä: {{ amount }}",

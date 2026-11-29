@@ -36,8 +36,10 @@ import {
   goSavedAppsWritesDone,
   resetGoSavedAppsStorage,
 } from '../../Mobile/goLauncher/goSavedAppsStorage';
+import { useOfferUnsavedLauncher } from '../../Mobile/goLauncher/useOfferUnsavedLauncher';
 import { loadLauncherView, saveLauncherView } from './launcherItems';
 import { launcherSyncMarkKey, saveLauncherSyncMark } from './launcherQdn';
+import { launcherEditsAtom } from './launcherQdnSync';
 import {
   emptySavedApps,
   isRemoved,
@@ -286,5 +288,53 @@ describe('saved apps on a phone', () => {
     expect(prepared!.apps.bookmarks.get('APP|q-blog||')).toMatchObject({
       removed: true,
     });
+  });
+
+  it("keeps a folder Hub 3.0.3's pin list knows nothing of through restarts, and the Pinned page offers to save it", async () => {
+    // GO took in the desktop Hub's copy, with the Media folder.
+    const { sync } = render();
+    await act(async () => {
+      await sync.takeIn(ADDRESS, {
+        settings: copyOf(onQdn()),
+        updated: HOUR_AGO,
+      });
+    });
+    await goSavedAppsWritesDone();
+
+    // GO starts again; Hub 3.0.3 has saved the pin list alone since.
+    const pinsOnly = {
+      settings: { sortablePinnedApps: [pin('Q-Tube')] },
+      updated: HOUR_AGO + 60_000,
+    };
+    resetGoSavedAppsStorage();
+    const second = render();
+    await act(async () => {
+      await second.sync.takeIn(ADDRESS, pinsOnly);
+    });
+    await goSavedAppsWritesDone();
+    expect(storedBookmarks().folders.map((entry: any) => entry.name)).toEqual([
+      'Media',
+    ]);
+
+    // And again, with QDN's copy unchanged: what it lacks is read back from
+    // GO's encrypted storage, and the Pinned page offers to save it.
+    resetGoSavedAppsStorage();
+    const third = render();
+    const bookmarks = storedBookmarks();
+    renderHook(() => useOfferUnsavedLauncher(ADDRESS, bookmarks), {
+      wrapper: ({ children }) => (
+        <Provider store={third.store}>{children}</Provider>
+      ),
+    });
+    await act(async () => {
+      await third.sync.takeIn(ADDRESS, pinsOnly);
+    });
+    expect(third.store.get(launcherEditsAtom)).toEqual({
+      address: ADDRESS,
+      count: 1,
+    });
+    expect(storedBookmarks().folders.map((entry: any) => entry.name)).toEqual([
+      'Media',
+    ]);
   });
 });

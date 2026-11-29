@@ -513,8 +513,10 @@
   "devmode_apps": "arendusrežiimi rakendused",
   "directory": "kataloog",
   "dm_friend_events": {
+    "they_added": "{{name}} lisas sind sõbraks.",
     "they_added_available": "{{name}} lisas sind sõbraks. Helistamine on nüüd saadaval.",
     "they_added_pending": "{{name}} lisas sind sõbraks. Kõnede lubamiseks lisa ta samuti sõbraks.",
+    "you_added": "Lisasid {{name}} sõbraks.",
     "you_added_available": "Lisasid kasutaja {{name}} sõbraks. Helistamine on nüüd saadaval.",
     "you_added_pending": "Lisasid kasutaja {{name}} sõbraks. Kõned avanevad, kui ta lisab ka sinu."
   },
@@ -626,6 +628,8 @@
     "locked_note": "GO jääb lukku. Näidatakse ainult seda kõnet.",
     "message": "Sõnum",
     "minimize": "Minimeeri kõne",
+    "missed_call_body": "Puuduta vestluse avamiseks.",
+    "missed_call_title": "Vastamata kõne: {{name}}",
     "mute": "Vaigista",
     "muted": "Vaigistatud",
     "ongoing_call": "Käimasolev kõne",
@@ -1216,14 +1220,20 @@
     "bubble_label": "Avaldamine QDN-i rakendusest {{app}}, {{percent}}. Puuduta avamiseks.",
     "bubble_label_failed": "Avaldamine rakendusest {{app}} ebaõnnestus. Puuduta, et näha põhjust.",
     "bubble_label_published": "Avaldatud QDN-i rakendusest {{app}}. Puuduta avamiseks.",
+    "clock_off": "Sõlme kell ja selle seadme kell erinevad liiga palju, seega GO ei allkirjastanud midagi. Kontrolli kuupäeva ja kellaaja seadeid.",
     "close": "Sulge",
     "done": "Valmis",
     "files_published_one": "{{done}}/{{count}} fail avaldatud",
     "files_published_other": "{{done}}/{{count}} faili avaldatud",
+    "identifier_too_long": "Identifikaator on pikem kui 64 baiti, seega midagi ei avaldatud.",
     "keep_using": "Kasuta edasi rakendust {{app}}",
     "keep_using_hint": "Üleslaadimine jätkub mullis. Puuduta mulli, et seda uuesti näha.",
     "minimize": "Minimeeri",
+    "name_not_yours": "Sõlm koostas selle tehingu teise konto nimele. Kontrolli, kas {{name}} on üks sinu nimedest. GO ei allkirjastanud midagi.",
+    "name_too_long": "Nimi on tühi või pikem kui 40 baiti, seega midagi ei avaldatud.",
     "node_api_key_needed": "Sinu sõlm vajab avaldamiseks oma API-võtit. Lisa see sõlme seadetes.",
+    "node_changed_transaction": "Sinu sõlm saatis tagasi teistsuguse tehingu kui see, mida GO küsis, seega GO ei allkirjastanud midagi. Proovi teist sõlme.",
+    "node_tx_unconfirmed": "GO ei saanud seda tehingut sinu sõlmega kinnitada, seega GO ei allkirjastanud midagi. Uuenda GO-d või proovi teist sõlme.",
     "open_app": "Ava {{app}}",
     "open_node_settings": "Ava sõlme seaded",
     "percent": "{{percent}} %",
@@ -1249,7 +1259,11 @@
     "title_failed": "Avaldamine ebaõnnestus",
     "title_partial": "Mõnda faili ei avaldatud",
     "title_published": "Avaldatud QDN-is",
-    "title_publishing": "Avaldamine QDN-i"
+    "title_publishing": "Avaldamine QDN-i",
+    "tx_not_as_shown": "See tehing ei ole näidatud tüüpi või näidatud tasuga, seega GO ei allkirjastanud midagi.",
+    "tx_other_account": "See tehing kuulub teisele kontole, seega GO ei allkirjastanud midagi.",
+    "tx_too_large": "See tehing on GO jaoks allkirjastamiseks liiga suur, seega GO ei allkirjastanud midagi.",
+    "unknown_service": "GO ei oska veel kontrollida avaldamist teenusesse {{service}}, seega midagi ei avaldatud."
   },
   "qortal_card": {
     "avatar": {
@@ -1938,6 +1952,7 @@
   "video_fetching": "video toomine Qortali võrgustikust...",
   "voice_call": {
     "failed": "kõne ebaõnnestus",
+    "no_answer": "{{name}} ei vasta.",
     "rejected_declined": "Teine osapool keeldus kõnest.",
     "rejected_media": "Kõne lõppes — tema mikrofon ei pruugi olla saadaval.",
     "rejected_not_friend": "Kõnest keelduti — {{name}} ei ole sind sõbraks lisanud."

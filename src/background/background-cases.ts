@@ -74,6 +74,7 @@ import Base58 from '../encryption/Base58.ts';
 import { encryptSingle } from '../qdn/encryption/group-encryption';
 import { _createPoll, _voteOnPoll } from '../qortal/get.ts';
 import { listNamePathSegment } from '../qortal/qappNodePaths';
+import { paymentNotSentError } from '../transactions/paymentAnswer';
 import { createTransaction } from '../transactions/transactions';
 import { getData, storeData } from '../utils/chromeStorage';
 import publicKeyToAddress from '../utils/generateWallet/publicKeyToAddress';
@@ -594,11 +595,13 @@ export async function sendCoinCase(request, event) {
       skipConfirmPassword === true
     );
     if (!res?.success) {
+      const notSent = paymentNotSentError(res);
       event.source.postMessage(
         {
           requestId: request.requestId,
           action: 'sendCoin',
-          error: res?.data?.message,
+          error: notSent.message,
+          ...(notSent.code ? { code: notSent.code } : {}),
           type: 'backgroundMessageResponse',
         },
         event.origin
@@ -634,12 +637,14 @@ export async function inviteToGroupCase(request, event) {
       qortalAddress,
       inviteTime,
       txGroupId = 0,
+      approvedFee,
     } = request.payload;
     const response = await inviteToGroup({
       groupId,
       qortalAddress,
       inviteTime,
       txGroupId,
+      approvedFee,
     });
 
     event.source.postMessage(
@@ -726,6 +731,7 @@ export async function createGroupCase(request, event) {
       groupApprovalThreshold,
       minBlock,
       maxBlock,
+      approvedFee,
     } = request.payload;
     const response = await createGroup({
       groupName,
@@ -734,6 +740,7 @@ export async function createGroupCase(request, event) {
       groupApprovalThreshold,
       minBlock,
       maxBlock,
+      approvedFee,
     });
 
     event.source.postMessage(
@@ -760,11 +767,17 @@ export async function createGroupCase(request, event) {
 
 export async function cancelInvitationToGroupCase(request, event) {
   try {
-    const { groupId, qortalAddress, txGroupId = 0 } = request.payload;
+    const {
+      groupId,
+      qortalAddress,
+      txGroupId = 0,
+      approvedFee,
+    } = request.payload;
     const response = await cancelInvitationToGroup({
       groupId,
       qortalAddress,
       txGroupId,
+      approvedFee,
     });
 
     event.source.postMessage(
@@ -791,8 +804,8 @@ export async function cancelInvitationToGroupCase(request, event) {
 
 export async function leaveGroupCase(request, event) {
   try {
-    const { groupId } = request.payload;
-    const response = await leaveGroup({ groupId });
+    const { groupId, approvedFee } = request.payload;
+    const response = await leaveGroup({ groupId, approvedFee });
 
     event.source.postMessage(
       {
@@ -818,8 +831,8 @@ export async function leaveGroupCase(request, event) {
 
 export async function joinGroupCase(request, event) {
   try {
-    const { groupId } = request.payload;
-    const response = await joinGroup({ groupId });
+    const { groupId, approvedFee } = request.payload;
+    const response = await joinGroup({ groupId, approvedFee });
 
     event.source.postMessage(
       {
@@ -850,12 +863,14 @@ export async function kickFromGroupCase(request, event) {
       qortalAddress,
       rBanReason,
       txGroupId = 0,
+      approvedFee,
     } = request.payload;
     const response = await kickFromGroup({
       groupId,
       qortalAddress,
       rBanReason,
       txGroupId,
+      approvedFee,
     });
 
     event.source.postMessage(
@@ -888,6 +903,7 @@ export async function banFromGroupCase(request, event) {
       rBanReason,
       rBanTime,
       txGroupId = 0,
+      approvedFee,
     } = request.payload;
     const response = await banFromGroup({
       groupId,
@@ -895,6 +911,7 @@ export async function banFromGroupCase(request, event) {
       rBanReason,
       rBanTime,
       txGroupId,
+      approvedFee,
     });
 
     event.source.postMessage(
@@ -1028,8 +1045,18 @@ export async function getUserSettingsCase(request, event) {
 
 export async function cancelBanCase(request, event) {
   try {
-    const { groupId, qortalAddress, txGroupId = 0 } = request.payload;
-    const response = await cancelBan({ groupId, qortalAddress, txGroupId });
+    const {
+      groupId,
+      qortalAddress,
+      txGroupId = 0,
+      approvedFee,
+    } = request.payload;
+    const response = await cancelBan({
+      groupId,
+      qortalAddress,
+      txGroupId,
+      approvedFee,
+    });
 
     event.source.postMessage(
       {
@@ -1055,8 +1082,8 @@ export async function cancelBanCase(request, event) {
 
 export async function registerNameCase(request, event) {
   try {
-    const { name } = request.payload;
-    const response = await registerName({ name });
+    const { name, approvedFee } = request.payload;
+    const response = await registerName({ name, approvedFee });
 
     event.source.postMessage(
       {
@@ -1081,8 +1108,13 @@ export async function registerNameCase(request, event) {
 }
 export async function updateNameCase(request, event) {
   try {
-    const { newName, oldName, description } = request.payload;
-    const response = await updateName({ newName, oldName, description });
+    const { newName, oldName, description, approvedFee } = request.payload;
+    const response = await updateName({
+      newName,
+      oldName,
+      description,
+      approvedFee,
+    });
 
     event.source.postMessage(
       {
@@ -1167,8 +1199,18 @@ export async function voteOnPollCase(request, event) {
 
 export async function makeAdminCase(request, event) {
   try {
-    const { groupId, qortalAddress, txGroupId = 0 } = request.payload;
-    const response = await makeAdmin({ groupId, qortalAddress, txGroupId });
+    const {
+      groupId,
+      qortalAddress,
+      txGroupId = 0,
+      approvedFee,
+    } = request.payload;
+    const response = await makeAdmin({
+      groupId,
+      qortalAddress,
+      txGroupId,
+      approvedFee,
+    });
 
     event.source.postMessage(
       {
@@ -1194,8 +1236,18 @@ export async function makeAdminCase(request, event) {
 
 export async function removeAdminCase(request, event) {
   try {
-    const { groupId, qortalAddress, txGroupId = 0 } = request.payload;
-    const response = await removeAdmin({ groupId, qortalAddress, txGroupId });
+    const {
+      groupId,
+      qortalAddress,
+      txGroupId = 0,
+      approvedFee,
+    } = request.payload;
+    const response = await removeAdmin({
+      groupId,
+      qortalAddress,
+      txGroupId,
+      approvedFee,
+    });
 
     event.source.postMessage(
       {

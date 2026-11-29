@@ -513,8 +513,10 @@
   "devmode_apps": "开发模式应用程序",
   "directory": "目录",
   "dm_friend_events": {
+    "they_added": "{{name}} 已将你添加为好友。",
     "they_added_available": "{{name}} 已将你添加为好友。现在可以通话了。",
     "they_added_pending": "{{name}} 已将你添加为好友。将对方也添加为好友即可启用通话。",
+    "you_added": "你已将 {{name}} 添加为好友。",
     "you_added_available": "你已将 {{name}} 添加为好友。现在可以通话了。",
     "you_added_pending": "你已将 {{name}} 添加为好友。对方也添加你后即可通话。"
   },
@@ -626,6 +628,8 @@
     "locked_note": "GO 仍保持锁定，只显示此通话。",
     "message": "消息",
     "minimize": "最小化通话",
+    "missed_call_body": "点按打开聊天。",
+    "missed_call_title": "来自 {{name}} 的未接来电",
     "mute": "静音",
     "muted": "已静音",
     "ongoing_call": "正在通话",
@@ -1216,14 +1220,20 @@
     "bubble_label": "正在从{{app}}发布到QDN，{{percent}}。点按以打开。",
     "bubble_label_failed": "从{{app}}发布失败。点按查看原因。",
     "bubble_label_published": "已从{{app}}发布到QDN。点按以打开。",
+    "clock_off": "节点的时钟与这台设备的时钟相差太大，所以 GO 没有签名任何内容。请检查日期和时间设置。",
     "close": "关闭",
     "done": "完成",
     "files_published_one": "已发布{{done}}/{{count}}个文件",
     "files_published_other": "已发布{{done}}/{{count}}个文件",
+    "identifier_too_long": "标识符超过 64 字节，所以没有发布任何内容。",
     "keep_using": "继续使用{{app}}",
     "keep_using_hint": "上传会在悬浮球中继续。点按悬浮球即可再次查看。",
     "minimize": "最小化",
+    "name_not_yours": "节点把这笔交易开给了另一个账户。请确认 {{name}} 是你的名称之一。GO 没有签名任何内容。",
+    "name_too_long": "名称为空或超过 40 字节，所以没有发布任何内容。",
     "node_api_key_needed": "你的节点需要它的 API 密钥才能发布。请在节点设置中添加。",
+    "node_changed_transaction": "你的节点返回的交易与 GO 请求的不同，所以 GO 没有签名任何内容。请换一个节点试试。",
+    "node_tx_unconfirmed": "GO 无法通过你的节点确认这笔交易，所以 GO 没有签名任何内容。请更新 GO 或换一个节点试试。",
     "open_app": "打开{{app}}",
     "open_node_settings": "打开节点设置",
     "percent": "{{percent}}%",
@@ -1249,7 +1259,11 @@
     "title_failed": "发布失败",
     "title_partial": "部分文件未发布",
     "title_published": "已发布到QDN",
-    "title_publishing": "正在发布到QDN"
+    "title_publishing": "正在发布到QDN",
+    "tx_not_as_shown": "这笔交易的类型或手续费与显示的不同，所以 GO 没有签名任何内容。",
+    "tx_other_account": "这笔交易属于另一个账户，所以 GO 没有签名任何内容。",
+    "tx_too_large": "这笔交易太大，GO 无法签名，所以 GO 没有签名任何内容。",
+    "unknown_service": "GO 还无法核对发布到 {{service}} 服务的内容，所以没有发布任何内容。"
   },
   "qortal_card": {
     "avatar": {
@@ -1938,6 +1952,7 @@
   "video_fetching": "正在从 Qortal 网络获取视频...",
   "voice_call": {
     "failed": "语音通话失败",
+    "no_answer": "{{name}} 无人接听。",
     "rejected_declined": "对方拒绝了通话。",
     "rejected_media": "通话已结束 — 对方的麦克风可能不可用。",
     "rejected_not_friend": "通话被拒绝 — {{name}} 未将你加为好友。"

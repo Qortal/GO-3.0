@@ -97,12 +97,15 @@ vi.mock('../../hooks/useQortalMessageListener', async () =>
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
 import {
+  deployAt,
   multiPaymentWithPrivateData,
   payAppFeeAfterPublish,
+  publishMultipleQDNResources,
+  publishQDNResource,
   sendCoin,
   transferAssetRequest,
 } from '../get';
-import { isRunningGateway } from '../qortal-requests';
+import { hasSessionPermission, isRunningGateway } from '../qortal-requests';
 import {
   createEndpoint,
   getAssetBalanceInfo,
@@ -117,7 +120,7 @@ import {
   sendQortFee,
   transferAsset,
 } from '../../background/background';
-import { getNameInfo } from '../../encryption/encryption';
+import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
 import {
   encryptDataGroup,
   objectToBase64,
@@ -125,15 +128,21 @@ import {
 import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
 import { executeEvent } from '../../utils/events';
+import { serializeQortalRequestError } from '../qortal-request-errors';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
 const ALICE = 'QAliceAddress000000000000000000001';
 const BOB = 'QBobAddress00000000000000000000002';
 const FEE = '0.01000000';
+const OPENED_APP = { name: 'Q-Wallets', service: 'APP', tabId: 'tab-1' };
 
-/** Answers every permission prompt and records its payload. */
-function answerPrompts(accepted: boolean) {
+/**
+ * Answers every permission prompt and records its payload. `answer` is the
+ * dialog's result, or just whether it was accepted.
+ */
+function answerPrompts(answer: boolean | Record<string, unknown>) {
+  const result = typeof answer === 'boolean' ? { accepted: answer } : answer;
   const payloads: Record<string, any>[] = [];
   const listener = (event: MessageEvent) => {
     if (event.data?.action !== 'QORTAL_REQUEST_PERMISSION') return;
@@ -143,7 +152,7 @@ function answerPrompts(accepted: boolean) {
         data: {
           action: 'QORTAL_REQUEST_PERMISSION_RESPONSE',
           requestId: event.data.requestId,
-          result: { accepted },
+          result,
         },
         origin: window.location.origin,
         source: window,
@@ -179,7 +188,7 @@ beforeEach(() => {
     privateKey: 'PRIV',
     publicKey: 'PUB',
   });
-  vi.mocked(sendQortFee).mockResolvedValue(FEE as unknown as number);
+  vi.mocked(sendQortFee).mockResolvedValue(FEE);
   vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee: FEE });
   vi.mocked(getBalanceInfo).mockResolvedValue(100);
   vi.mocked(getAssetBalanceInfo).mockResolvedValue(100);
@@ -205,7 +214,7 @@ describe('SEND_COIN QORT (GO-19, GO-20)', () => {
     stubBalance(100);
     const payloads = answerPrompts(true);
     vi.mocked(sendCoinFunc).mockResolvedValue({
-      res: { success: true, data: { signature: 'SIG' } },
+      res: { success: true, outcome: 'sent', data: { signature: 'SIG' } },
       validApi: null,
     });
 
@@ -237,6 +246,101 @@ describe('SEND_COIN QORT (GO-19, GO-20)', () => {
       expect(sendCoinFunc).not.toHaveBeenCalled();
     }
   );
+
+  // background.ts sendCoin reports `sent` only when the node's answer
+  // carries the payment's signature.
+  it("rejects with the node's reason when it refuses the payment", async () => {
+    stubBalance(100);
+    answerPrompts(true);
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'refused',
+        data: {
+          error: 312,
+          message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+        },
+      },
+      validApi: null,
+    });
+    const error = await sendCoin(
+      { coin: 'QORT', amount: '1', recipient: ALICE },
+      false
+    ).catch((rejected) => rejected);
+    expect(error).toBeInstanceOf(Error);
+    expect(serializeQortalRequestError(error)).toEqual({
+      error: 'transaction invalid: insufficient balance (NO_BALANCE)',
+      message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+    });
+  });
+
+  it('rejects with PAYMENT_OUTCOME_UNKNOWN when the answer does not say whether the payment went through', async () => {
+    stubBalance(100);
+    answerPrompts(true);
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'unknown',
+        data: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+      },
+      validApi: null,
+    });
+    const error = await sendCoin(
+      { coin: 'QORT', amount: '1', recipient: ALICE },
+      false
+    ).catch((rejected) => rejected);
+    expect(error).toBeInstanceOf(Error);
+    // What the Q-App gets back (qortal-requests.ts serializes it).
+    expect(serializeQortalRequestError(error)).toEqual({
+      error: 'PAYMENT_OUTCOME_UNKNOWN',
+      code: 'PAYMENT_OUTCOME_UNKNOWN',
+      message: 'question:message.error.payment_outcome_unknown',
+    });
+    expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a send that spends the balance exactly, plus its fee (A15)', async () => {
+    // 0.28 + 0.01 fee against exactly 0.29 QORT. The old check scaled the
+    // balance through toFixed(0) but left `Number(amount) * 1e8` unrounded, so
+    // the sum came out one float ulp over the balance and the send was refused
+    // as insufficient.
+    stubBalance('0.29000000');
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: { success: true, outcome: 'sent', data: { signature: 'SIG' } },
+      validApi: null,
+    });
+    const payloads = answerPrompts(true);
+
+    await sendCoin({ coin: 'QORT', amount: '0.28', recipient: ALICE }, false);
+
+    expect(payloads).toHaveLength(1);
+    expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses a send one unit past the balance (A15)', async () => {
+    stubBalance('0.29000000');
+    const payloads = answerPrompts(true);
+
+    await expect(
+      sendCoin({ coin: 'QORT', amount: '0.28000001', recipient: ALICE }, false)
+    ).rejects.toThrow('question:message.error.insufficient_funds');
+
+    expect(payloads).toHaveLength(0);
+    expect(sendCoinFunc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a node fee above the ceiling before asking (A15)', async () => {
+    stubBalance(100);
+    vi.mocked(sendQortFee).mockResolvedValue('3.00000000');
+    const payloads = answerPrompts(true);
+
+    await expect(
+      sendCoin({ coin: 'QORT', amount: '1', recipient: ALICE }, false)
+    ).rejects.toThrow('question:message.error.fee_above_limit');
+
+    expect(payloads).toHaveLength(0);
+    expect(sendCoinFunc).not.toHaveBeenCalled();
+  });
 
   it('resolves the name before asking, so an unknown name never reaches a dialog', async () => {
     stubBalance(100);
@@ -288,12 +392,58 @@ describe('payAppFeeAfterPublish', () => {
 
   it('pays the approved fee and says nothing when it goes through', async () => {
     vi.mocked(sendCoinFunc).mockResolvedValue({
-      res: { success: true, data: {} },
+      res: { success: true, outcome: 'sent', data: {} },
       validApi: null,
     });
     await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
     expect(sendCoinFunc).toHaveBeenCalledWith(payment, true);
     expect(executeEvent).not.toHaveBeenCalled();
+  });
+
+  it("tells the user the node's reason when it refuses the fee payment", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'refused',
+        data: { error: 312, message: 'NO_BALANCE' },
+      },
+      validApi: null,
+    });
+    await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
+    expect(executeEvent).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledWith(
+      'openGlobalSnackBar',
+      expect.objectContaining({
+        type: 'error',
+        message:
+          'question:message.error.app_fee_not_sent {"error":"NO_BALANCE"}',
+      })
+    );
+  });
+
+  it('tells the user to check their transactions when the answer does not say whether the fee was paid', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'unknown',
+        data: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+      },
+      validApi: null,
+    });
+    await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
+    expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledWith(
+      'openGlobalSnackBar',
+      expect.objectContaining({
+        type: 'warning',
+        message: 'question:message.error.app_fee_outcome_unknown',
+      })
+    );
   });
 
   it('tells the user when the fee payment is refused, without throwing', async () => {
@@ -355,6 +505,152 @@ describe('TRANSFER_ASSET (GO-19, GO-20)', () => {
 });
 
 // ── MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA ───────────────────────────────────
+
+// ── DEPLOY_AT ────────────────────────────────────────────────────────────────
+
+describe('DEPLOY_AT amount (A15)', () => {
+  const request = {
+    name: 'at',
+    description: 'd',
+    tags: 't',
+    creationBytes: 'BYTES',
+    assetId: 0,
+    type: 'CODE',
+  };
+
+  it.each(['1e3', '0x10', 'Infinity', '-1'])(
+    'refuses the amount %j before showing it',
+    async (amount) => {
+      // The dialog renders `amount` verbatim, while DeployAtTransaction does
+      // Math.round(rAmount * 1e8): '1e3' read as "1e3 QORT" in the box the
+      // user ticks, then funded the AT with 1000 QORT.
+      const payloads = answerPrompts(false);
+
+      await expect(
+        deployAt({ ...request, amount }, false, OPENED_APP)
+      ).rejects.toThrow('core:message.error.invalid_amount');
+
+      expect(payloads).toHaveLength(0);
+    }
+  );
+
+  it('shows the normalised amount the AT is funded with', async () => {
+    const payloads = answerPrompts(false);
+
+    await expect(
+      deployAt({ ...request, amount: '2.50' }, false, OPENED_APP)
+    ).rejects.toThrow();
+
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0].highlightedText).toBe(
+      'core:message.generic.amount_qort {"amount":2.5}'
+    );
+  });
+});
+
+// ── App fee with a publish grant ─────────────────────────────────────────────
+
+describe('app fee under a publish grant (A15)', () => {
+  const publishes: [string, (extra: Record<string, unknown>) => unknown][] = [
+    [
+      'PUBLISH_QDN_RESOURCE',
+      (extra) =>
+        publishQDNResource(
+          {
+            service: 'DOCUMENT',
+            identifier: 'notes',
+            data64: 'QQ==',
+            name: 'myname',
+            ...extra,
+          },
+          null,
+          false,
+          OPENED_APP
+        ),
+    ],
+    [
+      'PUBLISH_MULTIPLE_QDN_RESOURCES',
+      (extra) =>
+        publishMultipleQDNResources(
+          {
+            resources: [
+              { service: 'DOCUMENT', identifier: 'notes', data64: 'QQ==' },
+            ],
+            ...extra,
+          },
+          null,
+          false,
+          OPENED_APP
+        ),
+    ],
+  ];
+
+  beforeEach(() => {
+    vi.mocked(getNameInfo).mockResolvedValue('myname');
+    vi.mocked(getAllUserNames).mockResolvedValue(['myname']);
+    vi.mocked(publishData).mockResolvedValue({ signature: 'PUBLISH_SIG' });
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: { success: true, outcome: 'sent', data: {} },
+      validApi: null,
+    });
+    vi.mocked(hasSessionPermission).mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.mocked(hasSessionPermission).mockReset();
+  });
+
+  it.each(publishes)(
+    '%s still shows the app fee when the tab holds the publish grant, and pays it',
+    async (_kind, publish) => {
+      // A session grant covers the publish, not the app fee: a separate amount
+      // of QORT leaving the wallet. Skipping the dialog on a grant meant the
+      // fee was never shown and `checkbox1` stayed false, so the app was never
+      // paid either.
+      const payloads = answerPrompts({ accepted: true, checkbox1: true });
+
+      await publish({ appFee: '1.50', appFeeRecipient: ALICE });
+
+      expect(payloads).toHaveLength(1);
+      expect(payloads[0].appFee).toBe(1.51);
+      expect(payloads[0].confirmCheckbox).toBe(true);
+      expect(publishData).toHaveBeenCalledTimes(1);
+      expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+      expect(sendCoinFunc).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 1.5, receiver: ALICE }),
+        true
+      );
+    }
+  );
+
+  it.each(publishes)(
+    '%s publishes nothing when the app-fee dialog is declined under a grant',
+    async (_kind, publish) => {
+      const payloads = answerPrompts(false);
+
+      await expect(
+        publish({ appFee: '1.50', appFeeRecipient: ALICE })
+      ).rejects.toThrow('question:message.generic.user_declined_request');
+
+      expect(payloads).toHaveLength(1);
+      expect(publishData).not.toHaveBeenCalled();
+      expect(sendCoinFunc).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(publishes)(
+    '%s still skips the dialog on a grant when there is no app fee',
+    async (_kind, publish) => {
+      const payloads = answerPrompts(true);
+
+      await publish({});
+
+      expect(payloads).toHaveLength(0);
+      expect(publishData).toHaveBeenCalledTimes(1);
+      expect(sendCoinFunc).not.toHaveBeenCalled();
+    }
+  );
+});
 
 describe('MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA (N-24)', () => {
   const request = {
@@ -449,4 +745,38 @@ describe('MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA (N-24)', () => {
     ).rejects.toThrow('question:message.error.invalid_asset_id');
     expect(payloads).toHaveLength(0);
   });
+
+  // A17: the publishes are signed with the fee the dialog showed.
+  it('signs the publish fee the dialog showed', async () => {
+    answerPrompts(true);
+    vi.mocked(transferAsset).mockResolvedValue({ signature: 'PAY' });
+
+    await multiPaymentWithPrivateData(request, false);
+
+    expect(publishData).toHaveBeenCalledTimes(2);
+    for (const [args] of vi.mocked(publishData).mock.calls) {
+      expect(args).toMatchObject({ withFee: true, feeAmount: 1000000 });
+    }
+  });
+
+  it.each([
+    ['nothing', '0.00000000', 'question:message.error.fee_invalid'],
+    ['above the limit', '5.00000000', 'question:message.error.fee_above_limit'],
+  ])(
+    'refuses a publish fee of %s before asking',
+    async (_label, arbitraryFee, message) => {
+      const payloads = answerPrompts(true);
+      vi.mocked(getFee).mockImplementation(async (type: string) => ({
+        timestamp: 1,
+        fee: type === 'ARBITRARY' ? arbitraryFee : FEE,
+      }));
+
+      await expect(multiPaymentWithPrivateData(request, false)).rejects.toThrow(
+        message
+      );
+      expect(payloads).toHaveLength(0);
+      expect(transferAsset).not.toHaveBeenCalled();
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
 });
