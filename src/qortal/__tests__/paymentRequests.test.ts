@@ -449,4 +449,38 @@ describe('MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA (N-24)', () => {
     ).rejects.toThrow('question:message.error.invalid_asset_id');
     expect(payloads).toHaveLength(0);
   });
+
+  // A17: the publishes are signed with the fee the dialog showed.
+  it('signs the publish fee the dialog showed', async () => {
+    answerPrompts(true);
+    vi.mocked(transferAsset).mockResolvedValue({ signature: 'PAY' });
+
+    await multiPaymentWithPrivateData(request, false);
+
+    expect(publishData).toHaveBeenCalledTimes(2);
+    for (const [args] of vi.mocked(publishData).mock.calls) {
+      expect(args).toMatchObject({ withFee: true, feeAmount: 1000000 });
+    }
+  });
+
+  it.each([
+    ['nothing', '0.00000000', 'question:message.error.fee_invalid'],
+    ['above the limit', '5.00000000', 'question:message.error.fee_above_limit'],
+  ])(
+    'refuses a publish fee of %s before asking',
+    async (_label, arbitraryFee, message) => {
+      const payloads = answerPrompts(true);
+      vi.mocked(getFee).mockImplementation(async (type: string) => ({
+        timestamp: 1,
+        fee: type === 'ARBITRARY' ? arbitraryFee : FEE,
+      }));
+
+      await expect(multiPaymentWithPrivateData(request, false)).rejects.toThrow(
+        message
+      );
+      expect(payloads).toHaveLength(0);
+      expect(transferAsset).not.toHaveBeenCalled();
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
 });

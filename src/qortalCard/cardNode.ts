@@ -218,8 +218,8 @@ export async function isNameFree(name: string): Promise<boolean> {
   throw new Error(`Node answered ${response.status}`);
 }
 
-const CARD_AVATAR_SERVICE = 'THUMBNAIL';
-const CARD_AVATAR_IDENTIFIER = 'qortal_avatar';
+export const CARD_AVATAR_SERVICE = 'THUMBNAIL';
+export const CARD_AVATAR_IDENTIFIER = 'qortal_avatar';
 
 /**
  * Hands a picture (Base64) to the node as `name`'s avatar. The node stores

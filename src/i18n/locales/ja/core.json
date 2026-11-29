@@ -1219,14 +1219,20 @@
     "bubble_label": "{{app}}からQDNに公開中、{{percent}}。タップして開きます。",
     "bubble_label_failed": "{{app}}からの公開に失敗しました。タップして理由を確認します。",
     "bubble_label_published": "{{app}}からQDNに公開しました。タップして開きます。",
+    "clock_off": "ノードの時計とこの端末の時計が離れすぎているため、GOは何も署名していません。日付と時刻の設定を確認してください。",
     "close": "閉じる",
     "done": "完了",
     "files_published_one": "{{count}}件中{{done}}件を公開しました",
     "files_published_other": "{{count}}件中{{done}}件を公開しました",
+    "identifier_too_long": "識別子が64バイトを超えているため、何も公開されていません。",
     "keep_using": "{{app}}を使い続ける",
     "keep_using_hint": "アップロードはバブルで続きます。バブルをタップするとまた表示されます。",
     "minimize": "最小化",
+    "name_not_yours": "ノードがこのトランザクションを別のアカウント宛てに作成しました。{{name}} があなたの名前か確認してください。GOは何も署名していません。",
+    "name_too_long": "名前が空か40バイトを超えているため、何も公開されていません。",
     "node_api_key_needed": "公開するにはノードのAPIキーが必要です。ノード設定で追加してください。",
+    "node_changed_transaction": "ノードがGOの依頼と異なるトランザクションを返したため、GOは何も署名していません。別のノードを試してください。",
+    "node_tx_unconfirmed": "GOはこのトランザクションをノードで確認できなかったため、何も署名していません。GOを更新するか、別のノードを試してください。",
     "open_app": "{{app}}を開く",
     "open_node_settings": "ノード設定を開く",
     "percent": "{{percent}}%",
@@ -1252,7 +1258,11 @@
     "title_failed": "公開に失敗しました",
     "title_partial": "一部のファイルが公開されませんでした",
     "title_published": "QDNに公開しました",
-    "title_publishing": "QDNに公開中"
+    "title_publishing": "QDNに公開中",
+    "tx_not_as_shown": "このトランザクションは表示された種類または手数料と異なるため、GOは何も署名していません。",
+    "tx_other_account": "このトランザクションは別のアカウントのものなので、GOは何も署名していません。",
+    "tx_too_large": "このトランザクションはGOが署名するには大きすぎるため、GOは何も署名していません。",
+    "unknown_service": "GOはまだ {{service}} サービスへの公開を確認できないため、何も公開されていません。"
   },
   "qortal_card": {
     "avatar": {

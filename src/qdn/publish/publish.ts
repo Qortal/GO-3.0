@@ -28,6 +28,11 @@ import {
   QDN_PUBLISH_CHUNK_BYTES,
   type PublishProgress,
 } from './publishProgress';
+import {
+  checkPublishRequest,
+  isNodeTxRefusal,
+  publishBytesToSign,
+} from '../../transactions/nodeTxCheck';
 import aesjs from 'aes-js';
 
 async function encryptAesCtrChunkWithFallback(
@@ -263,16 +268,25 @@ export const publishData = async ({
     return await reusableGet(`/names/${receiverName}`);
   };
 
-  const convertBytesForSigning = async (transactionBytesBase58: string) => {
-    return await resuablePostRetry(
-      '/transactions/convert',
-      transactionBytesBase58,
-      3,
-      appInfo,
-      { identifier, name: registeredName, service },
-      reportRetry
-    );
-  };
+  // A17: what GO asks the node to build; set where `?fee=` is written.
+  let publishRequest = null;
+  // A17: the node's transaction must be the one asked for; GO works out the
+  // bytes to sign and the node's /transactions/convert answer must agree
+  // (transactions/nodeTxCheck.ts).
+  const convertBytesForSigning = async (transactionBytesBase58: string) =>
+    publishBytesToSign(transactionBytesBase58, {
+      request: publishRequest,
+      publicKey: (await getKeyPair()).publicKey,
+      nodeConvert: (bytes: string) =>
+        resuablePostRetry(
+          '/transactions/convert',
+          bytes,
+          3,
+          appInfo,
+          { identifier, name: registeredName, service },
+          reportRetry
+        ),
+    });
 
   const getArbitraryFee = async () => {
     const timestamp = Date.now();
@@ -458,6 +472,19 @@ export const publishData = async ({
     }
 
     paramQueries = paramQueries + `?fee=${fee}`;
+    // A17: the fee, service, name and identifier are checked before anything
+    // is uploaded; the node's transaction must match them before signing.
+    try {
+      publishRequest = checkPublishRequest({
+        service,
+        name: registeredName,
+        identifier,
+        fee,
+      });
+    } catch (error) {
+      takeStreamedChunkUpload(data)?.cancel();
+      throw error;
+    }
 
     if (filename != null && filename != 'undefined') {
       paramQueries = paramQueries + '&filename=' + encodeURIComponent(filename);
@@ -713,6 +740,8 @@ export const publishData = async ({
     if (
       error instanceof PublishAbortedError ||
       error?.name === 'PublishAbortedError' ||
+      // A17: keeps its code, so callers can tell a refusal from a failure.
+      isNodeTxRefusal(error) ||
       // Kept as it is: GO's publish window offers node settings for it.
       isNodeApiKeyRequiredError(error)
     ) {

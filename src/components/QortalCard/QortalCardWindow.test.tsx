@@ -72,6 +72,8 @@ vi.mock('../../qortalCard/cardNode', async (importOriginal) => ({
     kind === 'register-name' ? 125000000n : 1000000n,
   fetchPrimaryName: async () => node.name,
   isNameFree: async () => true,
+  CARD_AVATAR_SERVICE: 'THUMBNAIL',
+  CARD_AVATAR_IDENTIFIER: 'qortal_avatar',
   uploadAvatarForSigning: vi.fn(),
   convertForSigning: vi.fn(),
   isAddressUsed: async () => false,

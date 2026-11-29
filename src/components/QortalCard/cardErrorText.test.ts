@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n/i18n';
 import { NodeError } from '../../qortalCard/cardNode';
+import { NodeTxRefusedError } from '../../transactions/nodeTxCheck';
 import { cardErrorText } from './cardErrorText';
 
 describe('card error text', () => {
@@ -17,6 +18,17 @@ describe('card error text', () => {
     ).toMatch(/Switch to your own node/);
     expect(cardErrorText(t, new NodeError('NAME_ALREADY_REGISTERED'))).toBe(
       'The node did not take it: NAME_ALREADY_REGISTERED'
+    );
+  });
+
+  it('shows why GO signed nothing when the node changed the transaction', () => {
+    const t = i18n.t.bind(i18n);
+    expect(
+      cardErrorText(t, new NodeTxRefusedError('payments', 'GO signed nothing.'))
+    ).toBe('GO signed nothing.');
+    // Made out to another key: the card's own wording.
+    expect(cardErrorText(t, new NodeTxRefusedError('creator', 'x'))).toBe(
+      'The card did not use the expected key. Nothing was sent.'
     );
   });
 });

@@ -142,6 +142,19 @@ import {
 import { nodePathSegment } from '../utils/nodeEndpointPath';
 import { assertPublicKeyForAddress } from '../encryption/addressKeyCheck';
 import {
+  checkQappTransaction,
+  checkShownPublishFee,
+  confirmQappTransaction,
+  isNodeTxRefusal,
+} from '../transactions/nodeTxCheck';
+import {
+  checkCancelOrderTx,
+  checkSellOrderTx,
+  checkShownCancelFee,
+  SELL_ORDER_FEE_ATOMIC,
+  sellOrderAmounts,
+} from '../transactions/tradeBotTxCheck';
+import {
   formatAtomicAmount,
   parseDecimalAmount,
   recipientDisplayLabel,
@@ -186,6 +199,9 @@ export async function retryTransaction(
     try {
       return await fn(...args);
     } catch (error) {
+      // A17: the node built the wrong transaction; asking again re-uploads
+      // to the same node for the same answer.
+      if (isNodeTxRefusal(error)) throw error;
       console.error(`Attempt ${attempt + 1} failed: ${error.message}`);
       attempt++;
       if (attempt === retries) {
@@ -1879,6 +1895,8 @@ export const publishQDNResource = async (
   }
 
   const fee = await getFee('ARBITRARY');
+  // A17: a fee of nothing or above the limit is refused before the dialog.
+  checkShownPublishFee(fee?.fee);
 
   const handleDynamicValues = {};
   // The PAYMENT fee included in the app fee shown in the dialog; the app-fee
@@ -1966,6 +1984,12 @@ export const publishQDNResource = async (
         tag5,
         apiVersion: 2,
         withFee: true,
+        // The fee the dialog showed, in the atomic unit `publishData` sends to
+        // Core as `?fee=`. Without it publishData re-reads the ARBITRARY fee at
+        // signing time and the amount the user approved is discarded.
+        feeAmount: Number(
+          parseDecimalAmount(fee.fee, { allowZero: true }).atomic
+        ),
         encryption: isStreamedEncryption ? encryption : null,
       });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
@@ -2256,6 +2280,8 @@ export const publishMultipleQDNResources = async (
   }
 
   const fee = await getFee('ARBITRARY');
+  // A17: a fee of nothing or above the limit is refused before the dialog.
+  checkShownPublishFee(fee?.fee);
   const registeredName = await getNameInfo();
 
   const name = registeredName;
@@ -2587,6 +2613,11 @@ export const publishMultipleQDNResources = async (
           title,
           uploadType: dataType,
           withFee: true,
+          // As in the single-resource path: pass the fee that was shown, in
+          // atomic units, so signing does not re-read it.
+          feeAmount: Number(
+            parseDecimalAmount(fee.fee, { allowZero: true }).atomic
+          ),
           appInfo,
           encryption: encryption || null,
           onProgress: publishTracker?.progressFor(resourceIndex),
@@ -6951,7 +6982,7 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
   }
 };
 
-const cancelTradeOfferTradeBot = async (body, keyPair) => {
+const cancelTradeOfferTradeBot = async (body, keyPair, shownFeeAtomic) => {
   const txn = new DeleteTradeOffer().createTransaction(body);
   const url = await createEndpoint(`/crosschain/tradeoffer`);
   const bodyToString = JSON.stringify(txn);
@@ -6973,7 +7004,13 @@ const cancelTradeOfferTradeBot = async (body, keyPair) => {
   }
 
   const unsignedTxn = await deleteTradeBotResponse.text();
-  const signedTxnBytes = await signTradeBotTransaction(unsignedTxn, keyPair);
+  // Signs only the cancel GO asked for (A17).
+  const checkedTxn = checkCancelOrderTx(unsignedTxn, {
+    ownPublicKey: keyPair.publicKey,
+    atAddress: body.atAddress,
+    shownFeeAtomic,
+  });
+  const signedTxnBytes = await signTradeBotTransaction(checkedTxn, keyPair);
   const signedBytes = Base58.encode(signedTxnBytes);
 
   let res;
@@ -7049,7 +7086,7 @@ const findFailedTradebot = async (createBotCreationTimestamp, body) => {
     return null;
   }
 };
-const tradeBotCreateRequest = async (body, keyPair) => {
+const tradeBotCreateRequest = async (body, keyPair, fundingAtomic) => {
   const txn = new TradeBotCreateRequest().createTransaction(body);
   const url = await createEndpoint(`/crosschain/tradebot/create`);
   const bodyToString = JSON.stringify(txn);
@@ -7069,7 +7106,12 @@ const tradeBotCreateRequest = async (body, keyPair) => {
     );
   const createBotCreationTimestamp = Date.now();
   const unsignedTxn = await unsignedTxnResponse.text();
-  const signedTxnBytes = await signTradeBotTransaction(unsignedTxn, keyPair);
+  // Signs only the DEPLOY_AT GO asked for (A17).
+  const checkedTxn = checkSellOrderTx(unsignedTxn, {
+    ownPublicKey: keyPair.publicKey,
+    fundingAtomic,
+  });
+  const signedTxnBytes = await signTradeBotTransaction(checkedTxn, keyPair);
   const signedBytes = Base58.encode(signedTxnBytes);
 
   let res;
@@ -7117,6 +7159,8 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
   }
 
   const parsedForeignAmount = Number(data.foreignAmount)?.toFixed(8);
+  // Exact amounts: the DEPLOY_AT must fund the AT with exactly this.
+  const amounts = sellOrderAmounts(data.qortAmount);
 
   // An ARRR receiving address comes from the node, which needs the ARRR seed
   // for it: warn in the sell dialog and look the address up only after accept.
@@ -7136,12 +7180,12 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
           postProcess: 'capitalizeFirstChar',
         }),
         text2: i18n.t('question:permission.order_detail', {
-          qort_amount: data.qortAmount,
+          qort_amount: amounts.qortText,
           foreign_amount: parsedForeignAmount,
           ticker: data.foreignBlockchain,
           postProcess: 'capitalizeFirstChar',
         }),
-        fee: '0.02',
+        fee: formatAtomicAmount(SELL_ORDER_FEE_ATOMIC),
         confirmCheckbox: true,
         ...arrrSeedConsentFields,
       },
@@ -7163,14 +7207,15 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
       const response = await tradeBotCreateRequest(
         {
           creatorPublicKey: userPublicKey,
-          qortAmount: parseFloat(data.qortAmount),
-          fundingQortAmount: parseFloat(data.qortAmount) + 0.01,
+          qortAmount: amounts.qortAmount,
+          fundingQortAmount: amounts.fundingQortAmount,
           foreignBlockchain: data.foreignBlockchain,
           foreignAmount: parseFloat(parsedForeignAmount),
           tradeTimeout: 120,
           receivingAddress: receivingAddress.address,
         },
-        keyPair
+        keyPair,
+        amounts.fundingAtomic
       );
 
       return response;
@@ -7224,6 +7269,7 @@ export const cancelSellOrder = async (data, isFromExtension, appInfo?) => {
 
   try {
     const fee = await getFee('MESSAGE');
+    const shownFeeAtomic = checkShownCancelFee(fee?.fee);
 
     const resPermission = await getUserPermission(
       {
@@ -7257,7 +7303,8 @@ export const cancelSellOrder = async (data, isFromExtension, appInfo?) => {
           creatorPublicKey: userPublicKey,
           atAddress: data.atAddress,
         },
-        keyPair
+        keyPair,
+        shownFeeAtomic
       );
 
       return response;
@@ -7604,6 +7651,13 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
       })
     );
   const decodedData = await response.json();
+  // A17: GO signs only bytes it worked out from the app's own unsignedBytes,
+  // for this account and of the type and fee the dialog shows; anything else
+  // is refused before the dialog.
+  const checkedTransaction = checkQappTransaction(data.unsignedBytes, {
+    ownPublicKey: (await getKeyPair()).publicKey,
+    shown: decodedData,
+  });
   const resPermission = await getUserPermission(
     {
       text1: shouldProcess
@@ -7627,15 +7681,6 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
 
   const { accepted } = resPermission;
   if (accepted) {
-    let urlConverted = await createEndpoint('/transactions/convert');
-
-    const responseConverted = await fetch(urlConverted, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: data.unsignedBytes,
-    });
     const resKeyPair = await getKeyPair();
     const parsedData = resKeyPair;
     const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -7644,19 +7689,27 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
       privateKey: uint8PrivateKey,
       publicKey: uint8PublicKey,
     };
-    const convertedBytes = await responseConverted.text();
-    const txBytes = Base58.decode(data.unsignedBytes);
-    const _arbitraryBytesBuffer = Object.keys(txBytes).map(function (key) {
-      return txBytes[key];
+    // A17: still this account, and the node's /transactions/convert answer
+    // must agree with the bytes GO worked out.
+    const {
+      unsigned: arbitraryBytesBuffer,
+      bytesToSign: bytesForSigningBuffer,
+    } = await confirmQappTransaction(checkedTransaction, {
+      ownPublicKey: keyPair.publicKey,
+      nodeConvert: async (bytes) => {
+        const responseConverted = await fetch(
+          await createEndpoint('/transactions/convert'),
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: bytes,
+          }
+        );
+        return responseConverted.ok ? responseConverted.text() : null;
+      },
     });
-    const arbitraryBytesBuffer = new Uint8Array(_arbitraryBytesBuffer);
-    const txByteSigned = Base58.decode(convertedBytes);
-    const _bytesForSigningBuffer = Object.keys(txByteSigned).map(
-      function (key) {
-        return txByteSigned[key];
-      }
-    );
-    const bytesForSigningBuffer = new Uint8Array(_bytesForSigningBuffer);
     const signature = nacl.sign.detached(
       bytesForSigningBuffer,
       keyPair.privateKey
@@ -9219,6 +9272,12 @@ export const multiPaymentWithPrivateData = async (
         postProcess: 'capitalizeFirstChar',
       })
     );
+  // A17: a publish fee of nothing or above the limit is refused before the
+  // dialog; the fee shown is the fee signed.
+  const hasPublishes =
+    pendingAdditionalArbitraryTxs.length > 0 ||
+    pendingTransactions.some((tx) => tx.type === 'ARBITRARY');
+  if (hasPublishes) checkShownPublishFee(arbitraryFee);
   const balance = await getBalanceInfo();
 
   if (+balance < fee)
@@ -9369,6 +9428,9 @@ export const multiPaymentWithPrivateData = async (
             isBase64: true,
             apiVersion: 2,
             withFee: true,
+            feeAmount: Number(
+              parseDecimalAmount(arbitraryFee, { allowZero: true }).atomic
+            ),
           },
         ],
         true
@@ -9420,6 +9482,9 @@ export const multiPaymentWithPrivateData = async (
           description: transaction?.description,
           apiVersion: 2,
           withFee: true,
+          feeAmount: Number(
+            parseDecimalAmount(arbitraryFee, { allowZero: true }).atomic
+          ),
         },
       ],
       true
