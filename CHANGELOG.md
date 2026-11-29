@@ -117,6 +117,21 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Group join links on phones** _(shared)_ — on a phone, a group's join link
+  did nothing: a link tapped in chat, a join QR code or link opened from outside
+  GO, and Qortino's "Suggest a module" card on Home. They now open the join
+  window, which fits a small screen, opens over the Tabs grid, closes with Back
+  and stays open, with its join, when You turn the screen. A link that arrives
+  at the login or lock screen opens it after the login or unlock, unless it is
+  more than 10 minutes old. If You are already in the group, the link takes You
+  to its chat instead, and a group's notification tapped while GO starts opens
+  the group once Your groups have loaded. On wider screens the window now shows
+  the fee before it joins, as everywhere else in GO. Join says "Pending" while a
+  join of that group is on its way, instead of asking for a second fee, and
+  Escape or Close leaves the window. A join, from the window or from an invite
+  card in chat, goes ahead only for the account that pressed Join: if another
+  account is signed in by the time the fee is shown or accepted, nothing is
+  sent.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard

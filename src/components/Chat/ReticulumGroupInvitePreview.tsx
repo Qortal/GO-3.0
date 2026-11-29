@@ -24,13 +24,14 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import { QORTAL_APP_CONTEXT } from '../../App';
 import { getFee } from '../../background/background';
 import { memberGroupsAtom } from '../../atoms/global';
 import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
 import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
 import { getNameInfo } from '../Group/groupApi';
+import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
 import { GroupScoreBadge } from '../Group/ReticulumGroupLevel';
 import {
   getReticulumGroupScoreColor,
@@ -147,6 +148,7 @@ function InviteCard({ groupId }: { groupId: string }) {
   const { t } = useTranslation(['core', 'group', 'reticulum']);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const memberGroups = useAtomValue(memberGroupsAtom);
+  const store = useStore();
   const [state, setState] = useState<'loading' | 'ready' | 'invalid' | 'error'>(
     'loading'
   );
@@ -239,9 +241,12 @@ function InviteCard({ groupId }: { groupId: string }) {
 
   const join = useCallback(async () => {
     if (!group || isJoining || isMember || actionState !== 'idle') return;
+    // The join goes on only for the account that pressed Join.
+    const sameAccount = keepsSignedInAccount(store);
     try {
       setIsJoining(true);
       const fee = await getFee('JOIN_GROUP');
+      if (!sameAccount()) return;
       await show({
         message: isOpen
           ? t('reticulum:join_group_question', {
@@ -252,6 +257,7 @@ function InviteCard({ groupId }: { groupId: string }) {
             }),
         publishFee: `${fee.fee} QORT`,
       });
+      if (!sameAccount()) return;
       const response = await window.sendMessage('joinGroup', {
         groupId: Number(groupId),
       });
@@ -270,6 +276,7 @@ function InviteCard({ groupId }: { groupId: string }) {
     isMember,
     isOpen,
     show,
+    store,
     updateActionState,
   ]);
 
