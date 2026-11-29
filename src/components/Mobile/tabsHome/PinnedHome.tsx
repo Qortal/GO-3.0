@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -131,7 +132,7 @@ const isPrivateLeaf = (item: LauncherItem | undefined) =>
  * on another one makes a folder of the two, onto a folder puts it there.
  * Every change is offered to be saved to QDN, so the Hub shows it too.
  */
-export function PinnedHome({
+function PinnedHomeInner({
   isVisible,
   scrollParent,
   onBrowseApps,
@@ -1223,6 +1224,10 @@ export function PinnedHome({
     </Box>
   );
 }
+
+/** Memoized: its own tabs, launcher and atoms keep it live; the library
+ * hands it a visibility flag, its scroller and a stable callback. */
+export const PinnedHome = memo(PinnedHomeInner);
 
 function PinnedEmptyState({ onBrowseApps }: { onBrowseApps: () => void }) {
   const theme = useTheme();

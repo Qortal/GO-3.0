@@ -4,10 +4,12 @@ import {
   PAGER_RELEASE_EASING,
   PAGER_VELOCITY_WINDOW_MS,
   pagerLiftVelocity,
+  pagerMotionReduced,
   pagerSettleDurationMs,
   resolvePagerAxis,
   resolvePagerRelease,
   type PagerAxis,
+  type PagerReducedMotion,
   type PagerSample,
 } from '../../hooks/horizontalPagerSwipe';
 import {
@@ -39,8 +41,9 @@ interface SwipeBackToListOptions {
    * (or `null`: it sprang back, show the usual one again).
    */
   onReveal?: (direction: SwipeDirection | null) => void;
-  /** No motion: a swipe past the threshold just goes. */
-  reducedMotion?: boolean;
+  /** No motion: a swipe past the threshold just goes. A function is read
+   * at gesture time. */
+  reducedMotion?: PagerReducedMotion;
 }
 
 interface Gesture {
@@ -219,7 +222,9 @@ export function useSwipeBackToList(
     };
 
     const go = (gesture: Gesture, velocity: number) => {
-      const { reducedMotion } = optionsRef.current;
+      const reducedMotion = pagerMotionReduced(
+        optionsRef.current.reducedMotion
+      );
       const leave = () => {
         const { onBack, onForward } = optionsRef.current;
         if (gesture.direction === 'back') onBack();
@@ -327,7 +332,7 @@ export function useSwipeBackToList(
         lift(gesture.width, direction);
       }
       const moved = touch.clientX - gesture.originX;
-      gesture.offset = optionsRef.current.reducedMotion
+      gesture.offset = pagerMotionReduced(optionsRef.current.reducedMotion)
         ? 0
         : gesture.direction === 'back'
           ? Math.max(0, moved)
@@ -378,7 +383,9 @@ export function useSwipeBackToList(
         velocity,
         width: gesture.width,
       });
-      if (!optionsRef.current.reducedMotion) gesture.offset = travel;
+      if (!pagerMotionReduced(optionsRef.current.reducedMotion)) {
+        gesture.offset = travel;
+      }
       if (target !== page) go(gesture, velocity);
       else springBack(gesture);
     };

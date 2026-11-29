@@ -5,7 +5,7 @@
  * encrypted Reticulum media path as the automatic fallback.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import {
   blockedAddressesAtom,
@@ -483,9 +483,9 @@ async function createDirectCallId(): Promise<string | null> {
   try {
     // Resolves over electronAPI on desktop and the bridge-reported identity on
     // mobile, where electronAPI is intentionally absent.
-    const destinationHash = (
-      await fetchLocalReticulumDestinationHash()
-    )?.trim().toLowerCase();
+    const destinationHash = (await fetchLocalReticulumDestinationHash())
+      ?.trim()
+      .toLowerCase();
     return destinationHash ? createRouteBoundId('call', destinationHash) : null;
   } catch {
     return null;
@@ -4577,7 +4577,7 @@ export function useVoiceCall(
 
   void startupClock;
 
-  const startupStatus: DirectVoiceCallStartupStatus = (() => {
+  const startupStatusNow: DirectVoiceCallStartupStatus = (() => {
     const delayed = Date.now() - startupStageSinceRef.current >= 4_000;
     if (callState === 'calling') {
       return {
@@ -4622,8 +4622,21 @@ export function useVoiceCall(
       delayed: false,
     };
   })();
+  // The clock above ticks every second while calling or connecting; the
+  // status keeps its identity until its text changes.
+  const startupStatus = useMemo(
+    () => startupStatusNow,
+    [
+      startupStatusNow.stage,
+      startupStatusNow.headline,
+      startupStatusNow.detail,
+      startupStatusNow.tone,
+      startupStatusNow.showProgress,
+      startupStatusNow.delayed,
+    ]
+  );
 
-  return {
+  const api: UseVoiceCallReturn = {
     callState,
     audioMode,
     startupStatus,
@@ -4652,4 +4665,10 @@ export function useVoiceCall(
     stopScreenShare,
     setScreenShareViewerOpen,
   };
+  // This is the VoiceCallContext value, and VoiceCallProvider renders with
+  // every App render (bars, keyboard, atoms). A new object each time would
+  // re-render every consumer, and through CallSwitchGuard all of Group, so
+  // it stays the same object until one of its fields changes. The fields
+  // themselves are the deps: none can be left out.
+  return useMemo(() => api, Object.values(api));
 }

@@ -63,6 +63,20 @@ export interface PagerSample {
   x: number;
 }
 
+/**
+ * A swipe's "no motion" option: a fixed value, or a function read as the
+ * gesture happens (the UI-animations setting can change without the page
+ * that owns the swipe rendering again).
+ */
+export type PagerReducedMotion = boolean | (() => boolean);
+
+/** Whether a swipe should skip its motion right now. */
+export function pagerMotionReduced(
+  value: PagerReducedMotion | undefined
+): boolean {
+  return typeof value === 'function' ? value() : value === true;
+}
+
 /** Whether a touch starting at `x` is inside the left or right edge zone. */
 export function isInPagerEdgeZone(
   x: number,

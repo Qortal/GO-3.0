@@ -552,6 +552,39 @@ describe('useVoiceCall', () => {
     expect(result.current.audioMode).toBeNull();
   });
 
+  // The VoiceCallContext value: a new object on every render would
+  // re-render every consumer (and Group) each time App renders.
+  it('returns the same object across a re-render when nothing changed', async () => {
+    Object.assign(window as any, {
+      call: { onEvent: vi.fn(() => vi.fn()), setLocalAddresses: vi.fn() },
+      sendMessage: vi.fn(async () => ({ signature: 'sig' })),
+    });
+    const store = createStore();
+    store.set(userInfoAtom, { address: 'Qme', publicKey: 'pub' });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result, rerender } = renderHook(() => useVoiceCall(), {
+      wrapper,
+    });
+    // Let the mount effects settle (the startup clock ticks once).
+    await act(async () => {});
+    const first = result.current;
+    const firstStatus = first.startupStatus;
+    rerender();
+    rerender();
+    expect(result.current).toBe(first);
+    expect(result.current.startupStatus).toBe(firstStatus);
+
+    act(() => result.current.toggleMute());
+    expect(result.current).not.toBe(first);
+    expect(result.current.isMuted).toBe(true);
+    // The rest of the value is carried over, the status unchanged.
+    expect(result.current.startupStatus).toBe(firstStatus);
+    expect(result.current.hangUp).toBe(first.hangUp);
+    expect(Object.keys(result.current)).toEqual(Object.keys(first));
+  });
+
   it('starts native WebRTC only after the peer advertises native-track support', async () => {
     let callEventHandler:
       | ((event: string, payload: unknown) => void | Promise<void>)

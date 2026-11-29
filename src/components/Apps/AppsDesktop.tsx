@@ -1,5 +1,6 @@
 import {
   createRef,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -219,12 +220,12 @@ function isLocalDevTab(tab: { service?: string } | null | undefined) {
 
 const DEV_MODE_SIDEBAR_SAFE_INSET_PX = 88;
 
-type InternalTabVisibilityArgs = {
+export type InternalTabVisibilityArgs = {
   isVisible: boolean;
   tab: any;
 };
 
-type RenderInternalTabArgs = {
+export type RenderInternalTabArgs = {
   hide: boolean;
   isSelected: boolean;
   tab: any;
@@ -242,7 +243,7 @@ type AppsDesktopProps = {
   show: boolean;
 };
 
-export const AppsDesktop = ({
+const AppsDesktopInner = ({
   mode,
   setMode,
   devMode,
@@ -811,6 +812,13 @@ export const AppsDesktop = ({
       console.log(error);
     }
   }, []);
+  // The library's refresh button: one function for the life of the screen,
+  // so the memoized library is not re-rendered for a new one.
+  const refreshLibrary = useCallback(async () => {
+    invalidateAppNodeStatuses();
+    await getQapps();
+    refreshRatings();
+  }, [getQapps, refreshRatings]);
   useEffect(() => {
     getCategories();
   }, [getCategories]);
@@ -2126,11 +2134,7 @@ export const AppsDesktop = ({
             categories={categories}
             contentHeight={appsContentHeight}
             externalSearchRequest={librarySearchRequest}
-            getQapps={async () => {
-              invalidateAppNodeStatuses();
-              await getQapps();
-              refreshRatings();
-            }}
+            getQapps={refreshLibrary}
             hasPublishApp={!!(myApp || myWebsite)}
             isShow={appsPagesLive && mode === 'library' && !selectedTab}
             isMobile={isMobile}
@@ -2444,3 +2448,11 @@ export const AppsDesktop = ({
     </AppsParent>
   );
 };
+
+/**
+ * Memoized: Group renders many times while a chat opens or a section
+ * switches, and none of that concerns the Apps screen (its library, the
+ * Pinned home and every open Q-App behind them). Its own state, atoms and
+ * events keep it live; Group hands it stable props (see where it is used).
+ */
+export const AppsDesktop = memo(AppsDesktopInner);

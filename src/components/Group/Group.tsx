@@ -118,7 +118,12 @@ import { areKeysEqual, validateSecretKey } from './groupValidation';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
-import { AppsDesktop } from '../Apps/AppsDesktop';
+import {
+  AppsDesktop,
+  type InternalTabVisibilityArgs,
+  type RenderInternalTabArgs,
+} from '../Apps/AppsDesktop';
+import { appsSectionViewMode } from '../Apps/appsViewMode';
 import { DesktopSideBar } from '../Desktop/DesktopLeftSideBar';
 import { AdminSpace } from '../Chat/AdminSpace';
 import {
@@ -246,7 +251,11 @@ import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { FreezeWhenHidden } from '../Mobile/FreezeWhenHidden';
 import { QortinoMusicPlaybackController } from './HomeQortinoWorkspaceCard';
 import { GlobalChatWidget } from './GlobalChatWidget';
-import { openQChatTab, QCHAT_INTERNAL_TAB_ID } from '../../utils/openQChatTab';
+import {
+  openQChatTab,
+  QCHAT_INTERNAL_TAB_ID,
+  shouldUseMobileChatPanel,
+} from '../../utils/openQChatTab';
 import { HubOnboardingTour } from '../Onboarding/HubOnboardingTour';
 import { OnboardingQChatPreview } from '../Onboarding/OnboardingQChatPreview';
 import { QORTAL_PROJECT_GROUP_ID } from './findGroupsPinned';
@@ -5022,7 +5031,9 @@ const GroupInner = ({
             ? 'directs'
             : 'groups'
       ),
-    reducedMotion: immersiveMotionReduced(),
+    // Read at gesture time: the UI-animations setting can change without
+    // Group rendering again.
+    reducedMotion: immersiveMotionReduced,
   });
 
   useLayoutEffect(() => {
@@ -5113,7 +5124,8 @@ const GroupInner = ({
     onNavigate: goToMobileSection,
     externalTouches: widgetSwipeFeed,
     nativeZone: widgetSwipeZone,
-    reducedMotion: immersiveMotionReduced(),
+    // Read at gesture time (see the swipe back to the list above).
+    reducedMotion: immersiveMotionReduced,
     // A Q-App ends above the round buttons once Apps is current; Home and
     // Chat (immersive mode on) scroll on behind them (GO_TAB_BAR_SPACE is
     // that room, 0 when they don't).
@@ -6791,6 +6803,37 @@ const GroupInner = ({
     );
   };
 
+  // AppsDesktop is memoized; these keep its props the same while nothing
+  // it uses changes. It only tells Apps and the dev mode apart, so it gets
+  // 'home' for Home, Chat and the widgets alike (switching between them
+  // does not re-render it).
+  const appsViewMode = appsSectionViewMode(desktopViewMode);
+  const handleAppsInternalTabVisibility = useCallback(
+    ({ isVisible, tab }: InternalTabVisibilityArgs) => {
+      if (isMobile) return;
+      setIsQChatTabActive(isVisible && tab?.internal === QCHAT_INTERNAL_TAB_ID);
+    },
+    [isMobile]
+  );
+  const renderAppsInternalTab = ({
+    hide,
+    isSelected,
+    tab,
+  }: RenderInternalTabArgs) =>
+    tab?.internal === QCHAT_INTERNAL_TAB_ID
+      ? renderQChatTabContent({ hide, isSelected })
+      : null;
+  const renderAppsInternalTabStable = useLatestCallback(renderAppsInternalTab);
+  // Q-Chat as an Apps tab (the only internal tab) follows Group's state, so
+  // where it can exist AppsDesktop gets a new render function every Group
+  // render, as before. On GO and narrow screens it cannot exist: there
+  // openQChatTab (the only thing that makes one) opens the Chat panel
+  // instead, and on narrow screens AppsDesktop also sends a Q-Chat addTab
+  // to the Chat panel and removes any Q-Chat tab. There a function that
+  // never changes is safe. Should any of those guards change, pass
+  // renderAppsInternalTab everywhere again.
+  const qchatCanBeAppsTab = !shouldUseMobileChatPanel();
+
   return (
     <>
       <WebSocketNotifications
@@ -6871,24 +6914,19 @@ const GroupInner = ({
 
           <PerfProfiler id="apps">
             <AppsDesktop
-              desktopViewMode={desktopViewMode}
+              desktopViewMode={appsViewMode}
               setDesktopViewMode={setDesktopViewMode}
               devMode={appsModeDev}
               setDevMode={setAppsModeDev}
               mode={appsMode}
               setMode={setAppsMode}
-              onInternalTabVisibilityChange={({ isVisible, tab }) => {
-                if (isMobile) return;
-                setIsQChatTabActive(
-                  isVisible && tab?.internal === QCHAT_INTERNAL_TAB_ID
-                );
-              }}
-              renderInternalTab={({ hide, isSelected, tab }) =>
-                tab?.internal === QCHAT_INTERNAL_TAB_ID
-                  ? renderQChatTabContent({ hide, isSelected })
-                  : null
+              onInternalTabVisibilityChange={handleAppsInternalTabVisibility}
+              renderInternalTab={
+                qchatCanBeAppsTab
+                  ? renderAppsInternalTab
+                  : renderAppsInternalTabStable
               }
-              show={desktopViewMode === 'apps' || desktopViewMode === 'dev'}
+              show={appsViewMode !== 'home'}
             />
           </PerfProfiler>
 

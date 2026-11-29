@@ -123,6 +123,15 @@ desktop Hub. The format is based on
   as on the Hub. GO builds what it signs from the listed values, checks them
   against the node's data, and signs nothing when the account or node changes
   meanwhile. With nothing to sign, GO doesn't ask. In 12 languages.
+- **Less redrawing behind each tap** _(shared)_ — the groups and chats no
+  longer redraw as a whole each time the bars, the keyboard or a running call
+  change around them (the call state was handed out anew on every redraw of
+  the window). The Q-Apps screen (library, Pinned home and the open apps
+  behind it) is no longer redrawn while You move between Home, Chat and the
+  widgets or while a chat opens. On phones, tapping Home, Q-Chat, a chat in
+  the list or a pinned app leaves less work after the first frame. A swipe
+  between sections, or back to the chat list, follows the UI animations
+  setting as soon as it is changed.
 
 ### Fixed
 
