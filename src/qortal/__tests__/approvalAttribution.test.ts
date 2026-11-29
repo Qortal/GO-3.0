@@ -134,6 +134,8 @@ import {
 } from '../../qdn/encryption/group-encryption';
 import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
+import tweetnacl from 'tweetnacl';
+import { Base58 } from '../../qortalCard/cryptoDeps';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
@@ -379,9 +381,19 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
   });
 
   it('SIGN_TRANSACTION', async () => {
-    stubBalance({ type: 'PAYMENT', amount: '1' });
+    // A PAYMENT of this account (A17 refuses anything else before asking).
+    const pair = tweetnacl.sign.keyPair();
+    vi.mocked(getKeyPair).mockResolvedValue({
+      privateKey: Base58.encode(pair.secretKey),
+      publicKey: Base58.encode(pair.publicKey),
+    });
+    const bytes = new Uint8Array(112 + 25 + 8 + 8);
+    new DataView(bytes.buffer).setInt32(0, 2);
+    bytes.set(pair.publicKey, 80);
+    new DataView(bytes.buffer).setBigInt64(145, 1000000n);
+    stubBalance({ type: 'PAYMENT', amount: '1', fee: '0.01000000' });
     const payload = await promptOf(() =>
-      signTransaction({ unsignedBytes: 'BYTES' }, false, APP_INFO)
+      signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
     );
     expect(payload.confirmCheckbox).toBe(true);
   });

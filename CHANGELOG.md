@@ -207,6 +207,25 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Publishing checks the transaction before signing it** _(shared)_ — when
+  GO publishes to QDN (Q-Apps, avatars, group keys, settings, Q-Mail, Qortal
+  Card avatars), it now reads the transaction the node built and signs it only
+  when it is the one asked for: this account, the name, service and
+  identifier, no payments, the fee GO asked for (at most 0.1 QORT; in Q-App
+  publish dialogs, the fee shown) and a current time. GO works out the bytes
+  to sign itself, as Core does, and the node's answer has to agree. A publish
+  fee of nothing or above the limit is refused before the dialog.
+  SIGN_TRANSACTION signs the Q-App's own bytes, only for this account and only
+  of the type and fee the dialog shows; anything else is refused before the
+  dialog. Otherwise nothing is signed and GO says why. In 12 languages.
+- **Sell orders check the trade transaction before signing it** _(shared)_ —
+  CREATE_TRADE_SELL_ORDER signs the node's trade transaction only when it is
+  this account's and puts exactly the QORT for sale plus 0.01 into the trade,
+  for no more than the 0.02 QORT fee the dialog shows. CANCEL_TRADE_SELL_ORDER
+  signs only the cancel message to that trade, which moves nothing, for no
+  more than the fee shown (at most 0.1 QORT; a higher fee is refused before
+  the dialog). The amounts are now sent exactly: about one in six
+  amounts with two decimal places, such as 123.45 QORT, used to fail.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

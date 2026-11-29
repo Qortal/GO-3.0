@@ -2,6 +2,10 @@ import type { TFunction } from 'i18next';
 import { NodeError } from '../../qortalCard/cardNode';
 import { CardError, formatSw } from '../../qortalCard/cardProtocol';
 import { WalletKeyError } from '../../qortalCard/mainKey';
+import {
+  isNodeTxRefusal,
+  NodeTxRefusedError,
+} from '../../transactions/nodeTxCheck';
 
 export const isCancelled = (error: unknown): boolean =>
   error instanceof CardError && error.code === 'CANCELLED';
@@ -21,6 +25,13 @@ export function cardErrorText(t: TFunction, error: unknown): string {
       return t('core:qortal_card.error.node_no_upload');
     }
     return t('core:qortal_card.error.node', { message: error.message });
+  }
+  // The node's transaction was not the one asked for: nothing was signed.
+  if (isNodeTxRefusal(error)) {
+    if ((error as NodeTxRefusedError).reason === 'creator') {
+      return t('core:qortal_card.error.key_mismatch');
+    }
+    return (error as Error).message;
   }
   if (error instanceof CardError) {
     switch (error.code) {
