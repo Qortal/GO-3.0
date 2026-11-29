@@ -190,15 +190,12 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
-- **Private files saved from a Q-App came out garbled** _(shared)_ — a file a
-  Q-App saves with streamed encryption (SAVE_FILE from a QDN location) is
-  decrypted as it downloads, and a piece of the download that did not start
-  on a 16-byte boundary was decrypted wrongly: the save said done, but the
-  file was damaged. GO now decrypts each piece at its exact place in the
-  file, on the phone and on the desktop. Encrypted publishes over 2 GiB from
-  GO now give every part of the file its own encryption counter, as files
-  below 2 GiB always had. An encrypted file over 2 GiB that was published
-  before this fix still saves damaged past 2 GiB; publish it again to fix it.
+- **Private files saved from a Q-App came out garbled** _(shared)_ — a private
+  (encrypted) file a Q-App saves with SAVE_FILE from a QDN location is decrypted
+  as it downloads, and a piece of the download that did not start on a 16-byte
+  boundary was decrypted wrongly: the save said done, but the file was damaged.
+  GO now decrypts each piece at its exact place in the file, on the phone and on
+  the desktop.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
