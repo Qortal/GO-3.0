@@ -107,6 +107,28 @@ describe("HomeDesktopWalletActivity in Home's parked <Activity>", () => {
     expect(recentReads()).toBe(2);
   });
 
+  it('still refreshes an open history when Home was left right after a payment', async () => {
+    const { store, view } = await mount();
+    const historyReads = () =>
+      fetchMock.mock.calls.filter(([url]) => isHistoryRead(url)).length;
+    await act(async () => {
+      fireEvent.click(screen.getByText('Transaction history'));
+    });
+    await waitFor(() => expect(historyReads()).toBe(1));
+
+    // The balance moves, and Home is left before its 650 ms refresh.
+    act(() => store.set(balanceAtom, 9));
+    act(() => view.rerender(shell(store, false)));
+    await act(async () => {
+      view.rerender(shell(store, true));
+    });
+
+    await waitFor(() => expect(historyReads()).toBe(2), { timeout: 2000 });
+    expect(
+      screen.getByText('Transaction history').closest('button')
+    ).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('reloads on the next show when the last load failed', async () => {
     fetchMock.mockImplementation(async () => ({
       ok: false,

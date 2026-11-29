@@ -60,7 +60,10 @@ import { getFee } from '../../background/background';
 import { CachedGroupAvatar } from '../Group/CachedAvatars';
 import { TIME_WEEKS_1_IN_MILLISECONDS } from '../../constants/constants';
 import { executeEvent } from '../../utils/events';
-import { useEffectUntilDone } from '../../hooks/useEffectOnKeyChange';
+import {
+  useEffectOnKeyChange,
+  useEffectUntilDone,
+} from '../../hooks/useEffectOnKeyChange';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
 import { formatTimestamp } from '../../utils/time';
 import {
@@ -1550,7 +1553,10 @@ export const GroupsWidget = ({
     void fetchJoinRequests(false);
   }, [fetchInvites, fetchJoinRequests]);
 
-  useEffect(() => {
+  // A press of the refresh button, not each show of Home's <Activity>: once
+  // pressed, every return to Home read both lists from the node again. A new
+  // account or admin list reads them through the effect above.
+  useEffectOnKeyChange(String(refreshToken), () => {
     if (refreshToken === 0) {
       return;
     }
@@ -1558,7 +1564,7 @@ export const GroupsWidget = ({
     setActionFeedback(null);
     void fetchInvites(true);
     void fetchJoinRequests(true);
-  }, [fetchInvites, fetchJoinRequests, refreshToken]);
+  });
 
   useEffect(() => {
     if (reticulumChatEnabled || activeTab !== 'promoted') {

@@ -2763,12 +2763,24 @@ export const HomeQortinoWorkspaceCard = ({
     avatarCompletionAfterPanelCloseRef.current = false;
   });
 
+  // Leaving Home stops the confetti's timer (the unmount cleanup above runs
+  // on each hide), so each show still ends a celebration cut short, as the
+  // reset above did on every show. Before the effect that starts it.
+  useEffect(() => {
+    setShowOnboardingCompletionConfetti(false);
+  }, []);
+
   // What the account's settings and the local copy both hold (refs outlive
   // Home's parked <Activity>).
   const workspaceSyncedRef = useRef<{
     address: string | undefined;
     json: string;
   } | null>(null);
+  // Set while the read below runs. The save effect waits for it: on a show
+  // of Home's <Activity> (or another account) it first runs with the state
+  // from before, and saving that would write over what the music controller
+  // saved while Home was hidden (or into the other account).
+  const workspaceHydratingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -2786,6 +2798,7 @@ export const HomeQortinoWorkspaceCard = ({
       return;
     }
     workspaceSyncedRef.current = null;
+    workspaceHydratingRef.current = true;
     setWorkspaceState(local);
     setWorkspaceHydrated(false);
 
@@ -2799,6 +2812,7 @@ export const HomeQortinoWorkspaceCard = ({
           fromAccount && json === JSON.stringify(local)
             ? { address: userAddress, json }
             : null;
+        workspaceHydratingRef.current = false;
         setWorkspaceState(nextState);
         setWorkspaceHydrated(true);
       }
@@ -2810,7 +2824,7 @@ export const HomeQortinoWorkspaceCard = ({
   }, [userAddress]);
 
   useEffect(() => {
-    if (!workspaceHydrated) return;
+    if (!workspaceHydrated || workspaceHydratingRef.current) return;
     const json = JSON.stringify(workspaceState);
     const synced = workspaceSyncedRef.current;
     if (synced && synced.address === userAddress && synced.json === json) {

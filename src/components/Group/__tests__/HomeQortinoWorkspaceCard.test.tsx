@@ -141,7 +141,11 @@ describe("HomeQortinoWorkspaceCard in Home's parked <Activity>", () => {
     localStorage.clear();
   });
 
-  const mountParked = async (accountSettings: unknown) => {
+  // `account`: a fixed answer to getUserSettings, or the account's settings
+  // as a store that addUserSettings writes to.
+  const mountParked = async (
+    account: unknown | { current: unknown; isStore: true }
+  ) => {
     const store = createStore();
     store.set(userInfoAtom, { address: 'QADDR', name: 'b-test' });
     store.set(balanceAtom, 10);
@@ -150,8 +154,23 @@ describe("HomeQortinoWorkspaceCard in Home's parked <Activity>", () => {
       json: () => Promise.resolve([]),
     });
     global.fetch = fetchMock as unknown as typeof fetch;
-    const sendMessage = vi.fn(async (type: string) =>
-      type === 'getUserSettings' ? accountSettings : null
+    const accountStore =
+      (account as { isStore?: boolean } | null)?.isStore === true
+        ? (account as { current: unknown })
+        : null;
+    const sendMessage = vi.fn(
+      async (
+        type: string,
+        payload?: { keyValue?: { key?: string; value?: unknown } }
+      ) => {
+        if (type === 'getUserSettings') {
+          return accountStore ? accountStore.current : account;
+        }
+        if (type === 'addUserSettings' && accountStore) {
+          accountStore.current = payload?.keyValue?.value;
+        }
+        return null;
+      }
     );
     window.sendMessage = sendMessage as unknown as typeof window.sendMessage;
     const tree = (visible: boolean) => (
@@ -218,6 +237,31 @@ describe("HomeQortinoWorkspaceCard in Home's parked <Activity>", () => {
     });
 
     await waitFor(() => expect(calls('getUserSettings')).toBe(2));
+  });
+
+  it('keeps what the music controller saved while hidden in both copies', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    localStorage.setItem(`${SETTINGS_KEY}_QADDR`, JSON.stringify(saved));
+    const account = { current: saved as unknown, isStore: true as const };
+    const { calls, hideAndShow } = await mountParked(account);
+    const changed = { ...saved, repeatMode: 'one' };
+
+    await hideAndShow(() => {
+      // The controller saves to both copies while Home is hidden.
+      localStorage.setItem(`${SETTINGS_KEY}_QADDR`, JSON.stringify(changed));
+      account.current = changed;
+    });
+    await waitFor(() => expect(calls('getUserSettings')).toBe(2));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // The save effect first runs with the state from before the hide; that
+    // must not land over the controller's copy.
+    expect(
+      JSON.parse(localStorage.getItem(`${SETTINGS_KEY}_QADDR`) ?? 'null')
+    ).toEqual(changed);
+    expect(account.current).toEqual(changed);
   });
 
   it('still writes the account copy once when the account has none', async () => {

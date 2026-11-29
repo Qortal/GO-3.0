@@ -145,13 +145,21 @@ export const WalletActivityHistory = ({
     if (open && historyRef.current.status === 'idle') void load(true);
   }, [load, open]);
 
-  // A new payment moved the balance: the first page again, in place.
+  // A new payment moved the balance: the first page again, in place. The key
+  // counts as handled only once that read starts: leaving Home within the
+  // 650 ms clears the timer, and the history now stays open across it, so
+  // the next show reads it then.
   const lastRefreshKeyRef = useRef(refreshKey);
   useEffect(() => {
     if (lastRefreshKeyRef.current === refreshKey) return;
-    lastRefreshKeyRef.current = refreshKey;
-    if (historyRef.current.status === 'idle') return;
-    const timer = window.setTimeout(() => void load(true), 650);
+    if (historyRef.current.status === 'idle') {
+      lastRefreshKeyRef.current = refreshKey;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      lastRefreshKeyRef.current = refreshKey;
+      void load(true);
+    }, 650);
     return () => window.clearTimeout(timer);
   }, [load, refreshKey]);
 

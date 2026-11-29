@@ -2728,6 +2728,22 @@ export const ChatGroup = ({
     };
   }, [reticulumChatEnabled, selectedGroup]);
 
+  // Someone blocked or unblocked (Blocked users, opened from Home) while the
+  // phone's parked Chat <Activity> was hidden: the list's event is not heard
+  // then, and a show no longer rebuilds the chat (the history hook keeps its
+  // events), so rebuild it on that show, as every show did before. Runs on
+  // mount and on each show only; the list rarely changes.
+  const blockedAddressesSeenRef = useRef<unknown>(undefined);
+  useEffect(() => {
+    const blocked = jotaiStore.get(blockedAddressesAtom);
+    const seen = blockedAddressesSeenRef.current;
+    blockedAddressesSeenRef.current = blocked;
+    if (seen === undefined || seen === blocked || !reticulumChatEnabled) {
+      return;
+    }
+    setReticulumProcessedHistoryKey('');
+  }, [jotaiStore, reticulumChatEnabled]);
+
   useEffect(() => {
     if (!reticulumChatEnabled) {
       setIsGroupNameTruncated(false);

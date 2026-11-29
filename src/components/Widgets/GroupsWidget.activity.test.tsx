@@ -50,7 +50,7 @@ describe("GroupsWidget in Home's parked <Activity>", () => {
       String(url).includes('/groups/invites/')
     ).length;
 
-  const mount = async () => {
+  const mount = async (refreshToken = 0) => {
     const store = createStore();
     store.set(userInfoAtom, { address: ME });
     store.set(myGroupsWhereIAmAdminAtom, []);
@@ -58,13 +58,17 @@ describe("GroupsWidget in Home's parked <Activity>", () => {
       <Provider store={store}>
         <ThemeProvider theme={lightTheme}>
           <Activity mode={visible ? 'visible' : 'hidden'}>
-            <GroupsWidget displayMode="expanded" myAddress={ME} />
+            <GroupsWidget
+              displayMode="expanded"
+              myAddress={ME}
+              refreshToken={refreshToken}
+            />
           </Activity>
         </ThemeProvider>
       </Provider>
     );
     const view = render(tree(true));
-    await waitFor(() => expect(inviteReads()).toBe(1));
+    await waitFor(() => expect(inviteReads()).toBe(refreshToken ? 2 : 1));
     await waitFor(() =>
       expect(store.get(groupInvitesCacheAtom)).not.toBeNull()
     );
@@ -85,6 +89,13 @@ describe("GroupsWidget in Home's parked <Activity>", () => {
     const { hideAndShow } = await mount();
     await hideAndShow();
     expect(inviteReads()).toBe(1);
+  });
+
+  it('does not read them again on a show after the refresh button was used', async () => {
+    // A refresh pressed earlier: its forced read ran once, not on each show.
+    const { hideAndShow } = await mount(1);
+    await hideAndShow();
+    expect(inviteReads()).toBe(2);
   });
 
   it('reads them again on a show once the cache has gone stale', async () => {
