@@ -510,4 +510,38 @@ describe('on GO', () => {
     expect(currentAccountAddress(null, '', true)).toBe(null);
     expect(currentAccountAddress(ACCOUNT_A, ACCOUNT_A, true)).toBe(ACCOUNT_A);
   });
+
+  // Slow node, quick switch: the account info asked for the account signed in
+  // before comes after the next account's wallet is open.
+  it('never lets a late account-info answer name the account before', async () => {
+    expect(currentAccountAddress(ACCOUNT_A, ACCOUNT_B, true)).toBe(ACCOUNT_B);
+
+    vi.mocked(getSaveWallet).mockImplementation(async () => ({
+      address0: ACCOUNT_A,
+      publicKey: `key of ${ACCOUNT_A}`,
+    }));
+    signIn(currentAccountAddress(ACCOUNT_A, ACCOUNT_A, true));
+    const first = signInRequest();
+    await settle();
+    answer(prompts[0], true, true);
+    await expect(first).resolves.toMatchObject({ address: ACCOUNT_A });
+    await settle();
+
+    vi.mocked(getSaveWallet).mockImplementation(async () => ({
+      address0: ACCOUNT_B,
+      publicKey: `key of ${ACCOUNT_B}`,
+    }));
+    // B's wallet is open; the node's account info still names A.
+    signIn(currentAccountAddress(ACCOUNT_A, ACCOUNT_B, true));
+    const second = signInRequest();
+    await settle();
+    expect(prompts).toHaveLength(2);
+    answer(prompts[1], true);
+    await expect(second).resolves.toMatchObject({ address: ACCOUNT_B });
+    // B's answer (box not ticked) is kept as B's; A's choice is unchanged.
+    expect(storedChoices()).toEqual({
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Opened-App`]: true,
+      [`account:${ACCOUNT_B}:qAPPAutoAuth-Opened-App`]: false,
+    });
+  });
 });
