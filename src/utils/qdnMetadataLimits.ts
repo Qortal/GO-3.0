@@ -114,3 +114,43 @@ export const limitQdnDescription = (value: string) =>
 
 export const limitQdnTag = (value: string) =>
   truncateUtf16Length(value, QDN_TAG_MAX_LENGTH);
+
+/**
+ * An edit of a field that `limit` applies to: `next` as far as it fits. When
+ * it doesn't, only what the edit added (typed, pasted or composed) is cut,
+ * never the text that was already there, and `caret` is where what was kept
+ * of it ends. `previous` must fit; `caret` is null when nothing was cut.
+ */
+export const fitEdit = (
+  previous: string,
+  next: string,
+  limit: (value: string) => string
+): { text: string; caret: number | null } => {
+  if (limit(next) === next) return { text: next, caret: null };
+
+  // The edit is what lies between the text the two values share at their
+  // start and at their end.
+  const shared = Math.min(previous.length, next.length);
+  let start = 0;
+  while (start < shared && previous[start] === next[start]) start += 1;
+  let end = 0;
+  while (
+    end < shared - start &&
+    previous[previous.length - 1 - end] === next[next.length - 1 - end]
+  ) {
+    end += 1;
+  }
+  const before = next.slice(0, start);
+  const after = next.slice(next.length - end);
+
+  let added = '';
+  for (const character of characters(next.slice(start, next.length - end))) {
+    const text = before + added + character + after;
+    if (limit(text) !== text) break;
+    added += character;
+  }
+  const text = before + added + after;
+  // Only if `previous` didn't fit either.
+  if (limit(text) !== text) return { text: limit(next), caret: null };
+  return { text, caret: start + added.length };
+};

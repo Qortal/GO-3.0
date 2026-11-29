@@ -162,9 +162,11 @@ desktop Hub. The format is based on
     publishing, and a Chinese or Japanese one two thirds, without a word.
     The form now keeps only what Core keeps, however the text gets there
     (typed, pasted or filled in), and its counters show the bytes used.
-    Latin text is unchanged. A tag still stops at 20 characters. A flag, an
-    emoji with a skin tone or a letter with an accent is kept whole or left
-    out, never cut in half.
+    When a field is full, only what You type or paste is cut, never the
+    text already there, and a keyboard that composes words (Japanese,
+    Chinese, Gboard) finishes the word first. Latin text is unchanged. A
+    tag still stops at 20 characters. A flag, an emoji with a skin tone or
+    a letter with an accent is kept whole or left out, never cut in half.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

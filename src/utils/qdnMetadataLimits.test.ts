@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   QDN_DESCRIPTION_MAX_BYTES,
   QDN_TITLE_MAX_BYTES,
+  fitEdit,
   limitQdnDescription,
   limitQdnTag,
   limitQdnTitle,
@@ -113,5 +114,77 @@ describe('characters made of several code points', () => {
       vi.unstubAllGlobals();
       vi.resetModules();
     }
+  });
+});
+
+describe('fitEdit', () => {
+  it('leaves an edit that fits alone', () => {
+    expect(fitEdit('abc', 'abXc', limitQdnTitle)).toEqual({
+      text: 'abXc',
+      caret: null,
+    });
+  });
+
+  it('cuts what was typed or pasted, never the text already there', () => {
+    const full = `${'Ж'.repeat(39)}Я`;
+    expect(fitEdit(full, `Hi ${full}`, limitQdnTitle)).toEqual({
+      text: full,
+      caret: 0,
+    });
+    expect(
+      fitEdit(
+        'Ж'.repeat(30),
+        `${'Ж'.repeat(10)}${'Ё'.repeat(12)}${'Ж'.repeat(20)}`,
+        limitQdnTitle
+      )
+    ).toEqual({
+      text: `${'Ж'.repeat(10)}${'Ё'.repeat(10)}${'Ж'.repeat(20)}`,
+      caret: 20,
+    });
+  });
+
+  it('cuts at the end when the text goes there', () => {
+    expect(fitEdit('Ж'.repeat(40), 'Ж'.repeat(41), limitQdnTitle)).toEqual({
+      text: 'Ж'.repeat(40),
+      caret: 40,
+    });
+    expect(fitEdit('', 'Ж'.repeat(80), limitQdnTitle)).toEqual({
+      text: 'Ж'.repeat(40),
+      caret: 40,
+    });
+  });
+
+  it('replaces a selection with as much of the new text as fits', () => {
+    // Letters 11-20 of a full title selected, 12 letters typed over them.
+    expect(
+      fitEdit(
+        'Ж'.repeat(40),
+        `${'Ж'.repeat(10)}${'Ё'.repeat(12)}${'Ж'.repeat(20)}`,
+        limitQdnTitle
+      )
+    ).toEqual({
+      text: `${'Ж'.repeat(10)}${'Ё'.repeat(10)}${'Ж'.repeat(20)}`,
+      caret: 20,
+    });
+  });
+
+  it('never splits a character where the edit starts', () => {
+    // 😀 and 😁 share their first UTF-16 unit.
+    expect(
+      fitEdit(`${'a'.repeat(76)}😀`, `${'a'.repeat(76)}😁x`, limitQdnTitle)
+    ).toEqual({ text: `${'a'.repeat(76)}😁`, caret: 78 });
+    // 🇵🇱 and 🇵🇸 share their first code point.
+    expect(
+      fitEdit(`${'x'.repeat(16)}🇵🇱`, `${'x'.repeat(16)}🇵🇸y`, limitQdnTag)
+    ).toEqual({ text: `${'x'.repeat(16)}🇵🇸`, caret: 20 });
+  });
+
+  it('works the same for a tag, by UTF-16 units', () => {
+    expect(fitEdit('x'.repeat(18), `ab${'x'.repeat(18)}`, limitQdnTag)).toEqual(
+      { text: `ab${'x'.repeat(18)}`, caret: null }
+    );
+    expect(
+      fitEdit('x'.repeat(18), `abc${'x'.repeat(18)}`, limitQdnTag)
+    ).toEqual({ text: `ab${'x'.repeat(18)}`, caret: 2 });
   });
 });

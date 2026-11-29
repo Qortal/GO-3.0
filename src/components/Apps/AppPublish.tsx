@@ -1,4 +1,6 @@
 import {
+  ChangeEvent,
+  CompositionEvent,
   useCallback,
   useContext,
   useEffect,
@@ -34,6 +36,7 @@ import { getFee } from '../../background/background.ts';
 import {
   QDN_DESCRIPTION_MAX_BYTES,
   QDN_TITLE_MAX_BYTES,
+  fitEdit,
   limitQdnDescription,
   limitQdnTag,
   limitQdnTitle,
@@ -57,17 +60,52 @@ const DESCRIPTION_MAX_CHARS = 240;
 const TAG_MAX_CHARS = 20;
 
 /**
- * Text state whose setter applies Core's metadata limit, so the form shows what
- * Core will keep: it cuts the title and description by UTF-8 bytes, not
- * characters (see utils/qdnMetadataLimits.ts).
+ * Text state that applies Core's metadata limit, so the form shows what Core
+ * will keep: it cuts the title and description by UTF-8 bytes, not
+ * characters (see utils/qdnMetadataLimits.ts). The setter limits any text, as
+ * a prefill sets it. The input handlers are for the field: an edit that
+ * doesn't fit loses only what was typed or pasted, never the text already
+ * there, and nothing is cut while an input method (IME) is still composing.
  */
 const useLimitedText = (limit: (value: string) => string) => {
   const [value, setValue] = useState('');
+  // What the field held when an input method started composing; null while
+  // none is.
+  const composedFromRef = useRef<string | null>(null);
   const setLimited = useCallback(
     (next: string) => setValue(limit(next)),
     [limit]
   );
-  return [value, setLimited] as const;
+  const fit = (input: HTMLInputElement, previous: string) => {
+    const { text, caret } = fitEdit(previous, input.value, limit);
+    setValue(text);
+    if (caret === null) return;
+    // React writes the cut text back into the field, which puts the caret at
+    // the end: it goes back after what was kept of the edit.
+    queueMicrotask(() => {
+      if (input.value === text && document.activeElement === input) {
+        input.setSelectionRange(caret, caret);
+      }
+    });
+  };
+  const input = {
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (composedFromRef.current === null) {
+        fit(event.target as HTMLInputElement, value);
+      } else {
+        setValue(event.target.value);
+      }
+    },
+    onCompositionStart: () => {
+      composedFromRef.current = value;
+    },
+    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => {
+      const previous = composedFromRef.current ?? value;
+      composedFromRef.current = null;
+      fit(event.currentTarget, previous);
+    },
+  };
+  return [value, setLimited, input] as const;
 };
 
 const CustomSelect = styled(Select)({
@@ -126,19 +164,20 @@ export const AppPublish = ({
 }: AppPublishProps) => {
   const [names, setNames] = useState([]);
   const [name, setName] = useState(initialName);
-  const [title, setTitle] = useLimitedText(limitQdnTitle);
-  const [description, setDescription] = useLimitedText(limitQdnDescription);
+  const [title, setTitle, titleInput] = useLimitedText(limitQdnTitle);
+  const [description, setDescription, descriptionInput] =
+    useLimitedText(limitQdnDescription);
   const [category, setCategory] = useState('');
   const [appType, setAppType] = useState(initialAppType);
   const [file, setFile] = useState(null);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const theme = useTheme();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-  const [tag1, setTag1] = useLimitedText(limitQdnTag);
-  const [tag2, setTag2] = useLimitedText(limitQdnTag);
-  const [tag3, setTag3] = useLimitedText(limitQdnTag);
-  const [tag4, setTag4] = useLimitedText(limitQdnTag);
-  const [tag5, setTag5] = useLimitedText(limitQdnTag);
+  const [tag1, setTag1, tag1Input] = useLimitedText(limitQdnTag);
+  const [tag2, setTag2, tag2Input] = useLimitedText(limitQdnTag);
+  const [tag3, setTag3, tag3Input] = useLimitedText(limitQdnTag);
+  const [tag4, setTag4, tag4Input] = useLimitedText(limitQdnTag);
+  const [tag5, setTag5, tag5Input] = useLimitedText(limitQdnTag);
   const [openSnack, setOpenSnack] = useState(false);
   const [infoSnack, setInfoSnack] = useState(null);
   const [isLoading, setIsLoading] = useState('');
@@ -564,7 +603,7 @@ export const AppPublish = ({
           onBlur={() => setActiveField(null)}
           onChange={(e) => {
             markEdited('title');
-            setTitle(e.target.value);
+            titleInput.onChange(e);
           }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -580,6 +619,8 @@ export const AppPublish = ({
             fontSize: '14px',
             fontWeight: 400,
             maxLength: TITLE_MAX_CHARS,
+            onCompositionStart: titleInput.onCompositionStart,
+            onCompositionEnd: titleInput.onCompositionEnd,
           }}
         />
 
@@ -602,7 +643,7 @@ export const AppPublish = ({
           onBlur={() => setActiveField(null)}
           onChange={(e) => {
             markEdited('description');
-            setDescription(e.target.value);
+            descriptionInput.onChange(e);
           }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -620,6 +661,8 @@ export const AppPublish = ({
             fontSize: '14px',
             fontWeight: 400,
             maxLength: DESCRIPTION_MAX_CHARS,
+            onCompositionStart: descriptionInput.onCompositionStart,
+            onCompositionEnd: descriptionInput.onCompositionEnd,
           }}
         />
 
@@ -678,7 +721,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag1');
-              setTag1(e.target.value);
+              tag1Input.onChange(e);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -693,6 +736,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag1Input.onCompositionStart,
+              onCompositionEnd: tag1Input.onCompositionEnd,
             }}
           />
           <InputBase
@@ -701,7 +746,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag2');
-              setTag2(e.target.value);
+              tag2Input.onChange(e);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -716,6 +761,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag2Input.onCompositionStart,
+              onCompositionEnd: tag2Input.onCompositionEnd,
             }}
           />
           <InputBase
@@ -724,7 +771,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag3');
-              setTag3(e.target.value);
+              tag3Input.onChange(e);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -739,6 +786,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag3Input.onCompositionStart,
+              onCompositionEnd: tag3Input.onCompositionEnd,
             }}
           />
           <InputBase
@@ -747,7 +796,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag4');
-              setTag4(e.target.value);
+              tag4Input.onChange(e);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -762,6 +811,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag4Input.onCompositionStart,
+              onCompositionEnd: tag4Input.onCompositionEnd,
             }}
           />
           <InputBase
@@ -770,7 +821,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag5');
-              setTag5(e.target.value);
+              tag5Input.onChange(e);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -785,6 +836,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag5Input.onCompositionStart,
+              onCompositionEnd: tag5Input.onCompositionEnd,
             }}
           />
         </AppPublishTagsContainer>

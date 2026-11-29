@@ -1,6 +1,12 @@
 import React, { createContext } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -100,6 +106,58 @@ describe('AppPublish – Core metadata limits', () => {
     const description = type('Description', 'Grüße');
     fireEvent.focus(description);
     expect(screen.getByText('7/240')).toBeInTheDocument();
+  });
+
+  it('cuts what is typed into a full title, never the text already there', async () => {
+    renderForm();
+    const full = `${'Ж'.repeat(39)}Я`;
+    const field = type('Title', full);
+    await waitFor(() => expect(field).toHaveValue(full));
+
+    type('Title', `Hi ${full}`);
+    expect(field).toHaveValue(full);
+  });
+
+  it('pastes into the middle only what fits, with the caret after it', async () => {
+    renderForm();
+    const field = type('Title', 'Ж'.repeat(30)) as HTMLInputElement;
+    field.focus();
+
+    // 12 letters pasted after the 10th: 24 bytes where 20 are left.
+    type('Title', `${'Ж'.repeat(10)}${'Ё'.repeat(12)}${'Ж'.repeat(20)}`);
+    expect(field).toHaveValue(
+      `${'Ж'.repeat(10)}${'Ё'.repeat(10)}${'Ж'.repeat(20)}`
+    );
+    await act(async () => {});
+    expect(field.selectionStart).toBe(20);
+    expect(field.selectionEnd).toBe(20);
+  });
+
+  it('lets an input method finish composing before it cuts', async () => {
+    renderForm();
+    const start = 'a'.repeat(74);
+    const field = type('Title', start);
+
+    fireEvent.compositionStart(field);
+    // Kana on their way to kanji: 9 bytes where 6 are left, for now.
+    type('Title', `${start}かんじ`);
+    expect(field).toHaveValue(`${start}かんじ`);
+    type('Title', `${start}漢字`);
+    fireEvent.compositionEnd(field);
+
+    expect(field).toHaveValue(`${start}漢字`);
+  });
+
+  it('cuts what an input method composed once it is done, if it is too long', async () => {
+    renderForm();
+    const start = 'a'.repeat(74);
+    const field = type('Title', start);
+
+    fireEvent.compositionStart(field);
+    type('Title', `${start}かんじ`);
+    fireEvent.compositionEnd(field);
+
+    expect(field).toHaveValue(`${start}かん`);
   });
 
   it('never leaves part of a flag in a tag', async () => {
