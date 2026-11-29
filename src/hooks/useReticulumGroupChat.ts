@@ -263,6 +263,11 @@ const sameEventIds = (left: readonly unknown[], right: readonly unknown[]) =>
       (right[index] as ReticulumChatHookEvent)?.eventId
   );
 
+/** The same event objects, in the same order. */
+const sameEvents = (left: readonly unknown[], right: readonly unknown[]) =>
+  left.length === right.length &&
+  left.every((item, index) => item === right[index]);
+
 /**
  * The newest page of a window, the way the engine reads one: its latest
  * `limit` messages and what targets them. For keeping a window the user
@@ -320,6 +325,8 @@ export function useReticulumGroupChat(
       : null
   );
   const warmStartRef = useRef<WarmGroupHistory | null>(warmStart);
+  /** The chat the subscription below last ran for (refs outlive a parked <Activity>). */
+  const lastRunChatKeyRef = useRef<string | null>(null);
   const [events, setEvents] = useState<unknown[]>(
     () => warmStart?.events ?? []
   );
@@ -573,7 +580,12 @@ export function useReticulumGroupChat(
   );
 
   useEffect(() => {
-    if (!enabled || validGroupId == null) return;
+    if (!enabled || validGroupId == null) {
+      // Whatever runs next publishes its copy again: turning chat off and on
+      // is not the same chat shown again.
+      lastRunChatKeyRef.current = null;
+      return;
+    }
     let cancelled = false;
     const expectedChatKey = `${validGroupId}:${normalizedChannelId}`;
     const historyWindowGeneration = ++historyWindowGenerationRef.current;
@@ -598,11 +610,21 @@ export function useReticulumGroupChat(
             .filter((eventId): eventId is string => typeof eventId === 'string')
         )
       : null;
+    // Shown again by the <Activity> it is parked in (the phone's Chat
+    // section): the copy kept on hiding holds the very events still on
+    // screen. Publishing it again made the chat convert and draw every
+    // message anew on each return. The read below still runs, and replaces
+    // the window when anything arrived meanwhile.
+    const reshown =
+      !!warm &&
+      lastRunChatKeyRef.current === expectedChatKey &&
+      sameEvents(eventsRef.current, warm.events);
+    lastRunChatKeyRef.current = expectedChatKey;
     // On mount the first render already shows it.
     const warmAlreadyShown =
-      !!warm && warmStartRef.current?.events === warm.events;
+      !!warm && (reshown || warmStartRef.current?.events === warm.events);
     warmStartRef.current = null;
-    eventsRef.current = warm ? warm.events : [];
+    if (!reshown) eventsRef.current = warm ? warm.events : [];
     setVisibilityChange(null);
     setTyping((current) => (Object.keys(current).length === 0 ? current : {}));
     setLoadingOlder(false);

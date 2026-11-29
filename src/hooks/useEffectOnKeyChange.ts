@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { type DependencyList, useEffect, useRef } from 'react';
 
 /**
  * Runs `effect` on mount and whenever `key` changes, but not when an
@@ -15,4 +15,40 @@ export function useEffectOnKeyChange(key: string, effect: () => void): void {
     lastKeyRef.current = key;
     effect();
   }, [key]);
+}
+
+const sameDeps = (left: DependencyList, right: DependencyList) =>
+  left.length === right.length &&
+  left.every((value, index) => Object.is(value, right[index]));
+
+/**
+ * Like useEffect, for one-shot work that depends only on `deps`: a lookup, a
+ * load, a reset. Once a run with these deps has called `done`, an <Activity>
+ * showing the component again does not run it again (the phone's Home and
+ * Chat sections are parked in one, and every show ran all their loads anew).
+ * A run the hiding cut short, its cleanup run before `done`, runs again on
+ * show, and so does one that failed without calling `done`.
+ *
+ * Never for listeners or subscriptions: those must come back on every show.
+ */
+export function useEffectUntilDone(
+  effect: (done: () => void) => void | (() => void),
+  deps: DependencyList
+): void {
+  const doneDepsRef = useRef<DependencyList | null>(null);
+  const runRef = useRef(0);
+  useEffect(() => {
+    if (doneDepsRef.current && sameDeps(doneDepsRef.current, deps)) return;
+    doneDepsRef.current = null;
+    const run = ++runRef.current;
+    let cutShort = false;
+    const cleanup = effect(() => {
+      // Only the latest run, and not one whose cleanup already ran.
+      if (!cutShort && runRef.current === run) doneDepsRef.current = deps;
+    });
+    return () => {
+      cutShort = true;
+      if (typeof cleanup === 'function') cleanup();
+    };
+  }, deps);
 }

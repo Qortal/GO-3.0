@@ -184,6 +184,22 @@ desktop Hub. The format is based on
   frame restyle the whole screen (a touch still starts them at once). An
   open group chat no longer redraws as a whole for a resize event that
   leaves the window size as it was.
+- **Home and Q-Chat come back without redoing their work** _(mobile)_ —
+  going back to Home or Q-Chat no longer reloads and redraws what is still on
+  screen. An open group chat or DM keeps its messages as they are when
+  nothing new came in (it still checks, and shows what arrived meanwhile)
+  instead of converting and drawing every message again; avatars, minter
+  badges and pictures no longer flash out and back, and encrypted pictures
+  are not decrypted again. Home no longer reads and saves Qortino's
+  workspace, looks up the avatar, reloads the Wallet Activity entry or reads
+  the group invites and join requests again on each return when nothing
+  changed (a payment, a track the music changed to, or invites older than 3
+  minutes still reload), and drops a layout-measuring loop that did nothing
+  on phones. The parts of Home and the chat rows that read settings or the
+  account redraw only when those changed. Along the way: a chat avatar can
+  again be tapped for its preview after a return, an open Transaction
+  history stays open, and the getting-started steps already acknowledged
+  stay acknowledged.
 
 ### Fixed
 

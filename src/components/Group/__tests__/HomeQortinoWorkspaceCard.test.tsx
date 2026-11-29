@@ -1,5 +1,5 @@
-import React, { createContext } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import React, { Activity, createContext } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -120,5 +120,113 @@ describe('HomeQortinoWorkspaceCard', () => {
       screen.getByText('Choose what lives above QORTINO.')
     ).toBeInTheDocument();
     expect(screen.queryByText('boundary fallback')).not.toBeInTheDocument();
+  });
+});
+
+describe("HomeQortinoWorkspaceCard in Home's parked <Activity>", () => {
+  const SETTINGS_KEY = 'home-qortino-workspace-v1';
+  const saved = {
+    hotkeys: Array.from({ length: 6 }, () => null),
+    mode: 'empty',
+    musicPlaying: false,
+    musicQuery: '',
+    onboardingCelebrationSeen: true,
+    repeatMode: 'all',
+    selectedTrackId: 'midnight-relay',
+    version: 1,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  const mountParked = async (accountSettings: unknown) => {
+    const store = createStore();
+    store.set(userInfoAtom, { address: 'QADDR', name: 'b-test' });
+    store.set(balanceAtom, 10);
+    store.set(txListAtom, []);
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: () => Promise.resolve([]),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const sendMessage = vi.fn(async (type: string) =>
+      type === 'getUserSettings' ? accountSettings : null
+    );
+    window.sendMessage = sendMessage as unknown as typeof window.sendMessage;
+    const tree = (visible: boolean) => (
+      <JotaiProvider store={store}>
+        <ThemeProvider theme={theme}>
+          <I18nextProvider i18n={i18n}>
+            <Activity mode={visible ? 'visible' : 'hidden'}>
+              <HomeQortinoWorkspaceCard />
+            </Activity>
+          </I18nextProvider>
+        </ThemeProvider>
+      </JotaiProvider>
+    );
+    const view = render(tree(true));
+    const calls = (type: string) =>
+      sendMessage.mock.calls.filter(([callType]) => callType === type).length;
+    const avatarChecks = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).includes('identifier=qortal_avatar')
+      ).length;
+    const flush = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const hideAndShow = async (whileHidden?: () => void) => {
+      act(() => view.rerender(tree(false)));
+      whileHidden?.();
+      await act(async () => {
+        view.rerender(tree(true));
+      });
+      await flush();
+    };
+    await waitFor(() => expect(calls('getUserSettings')).toBe(1));
+    await flush();
+    return { calls, avatarChecks, hideAndShow };
+  };
+
+  it('reads and saves nothing again on a show with nothing changed', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    localStorage.setItem(`${SETTINGS_KEY}_QADDR`, JSON.stringify(saved));
+    const { calls, avatarChecks, hideAndShow } = await mountParked(saved);
+    // The account already holds what the local copy holds.
+    expect(calls('addUserSettings')).toBe(0);
+    expect(avatarChecks()).toBe(1);
+
+    await hideAndShow();
+
+    expect(calls('getUserSettings')).toBe(1);
+    expect(calls('addUserSettings')).toBe(0);
+    expect(avatarChecks()).toBe(1);
+  });
+
+  it('loads again when the local copy changed while hidden', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    localStorage.setItem(`${SETTINGS_KEY}_QADDR`, JSON.stringify(saved));
+    const { calls, hideAndShow } = await mountParked(saved);
+
+    await hideAndShow(() => {
+      // What the music controller saves while Home is hidden.
+      localStorage.setItem(
+        `${SETTINGS_KEY}_QADDR`,
+        JSON.stringify({ ...saved, selectedTrackId: 'another-track' })
+      );
+    });
+
+    await waitFor(() => expect(calls('getUserSettings')).toBe(2));
+  });
+
+  it('still writes the account copy once when the account has none', async () => {
+    const { calls, hideAndShow } = await mountParked(null);
+    await waitFor(() => expect(calls('addUserSettings')).toBe(1));
+
+    await hideAndShow();
+
+    expect(calls('getUserSettings')).toBe(1);
+    expect(calls('addUserSettings')).toBe(1);
   });
 });

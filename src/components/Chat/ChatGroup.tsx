@@ -12,7 +12,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useAtom, useAtomValue, useStore } from 'jotai';
+import { useStore, useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { Rnd } from 'react-rnd';
 import {
   userInfoAtom,
@@ -2104,13 +2105,14 @@ export const ChatGroup = ({
   onReticulumCalendarOpenChange,
   isGroupOwner = false,
 }) => {
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
-  const reticulumChatTextScale = useAtomValue(reticulumChatTextScaleAtom);
-  const legacyThreadsEnabled = useAtomValue(reticulumLegacyThreadsEnabledAtom);
-  const [qManagerPopupSize, setQManagerPopupSize] = useAtom(
-    groupQManagerPopupSizeAtom
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
+  const reticulumChatTextScale = useParkedAtomValue(reticulumChatTextScaleAtom);
+  const legacyThreadsEnabled = useParkedAtomValue(
+    reticulumLegacyThreadsEnabledAtom
   );
+  const qManagerPopupSize = useParkedAtomValue(groupQManagerPopupSizeAtom);
+  const setQManagerPopupSize = useSetAtom(groupQManagerPopupSizeAtom);
   const myName = userInfo?.name;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -2696,16 +2698,19 @@ export const ChatGroup = ({
 
   useEffect(() => {
     let cancelled = false;
-    setIsReticulumModeResolved(false);
-    setIsReticulumModeDetected(false);
 
     if (reticulumChatEnabled) {
+      // Straight to true: false first, overwritten in the same batch, still
+      // ran this whole component again on every show of the parked chat.
       setIsReticulumModeDetected(true);
       setIsReticulumModeResolved(true);
       return () => {
         cancelled = true;
       };
     }
+
+    setIsReticulumModeResolved(false);
+    setIsReticulumModeDetected(false);
 
     void Promise.resolve(window.reticulumChat?.isEnabled?.())
       .then((enabled) => {
@@ -4588,10 +4593,15 @@ export const ChatGroup = ({
     }
   }, [secretKey]);
 
-  useEffect(() => {
+  // The resets below run when what they reset for changes, not each time the
+  // phone's parked Chat <Activity> shows again: the events and the messages
+  // built from them are still the same then, and the history hook no longer
+  // republishes them (useReticulumGroupChat), so a reset there left the chat
+  // empty.
+  useEffectOnKeyChange(String(selectedGroup ?? ''), () => {
     appliedReticulumEventIdsRef.current.clear();
     appliedReticulumChannelMetadataEventIdsRef.current.clear();
-  }, [selectedGroup]);
+  });
 
   useEffect(() => {
     const groupId = Number(selectedGroup);
@@ -4625,10 +4635,18 @@ export const ChatGroup = ({
     selectedGroup,
   ]);
 
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${selectedGroup}:${selectedReticulumChannelId}`,
+    () => {
+      if (!reticulumChatEnabled) return;
+      setMessages([]);
+      setChatReferences({});
+      appliedReticulumEventIdsRef.current.clear();
+    }
+  );
+
   useEffect(() => {
     if (!reticulumChatEnabled) return;
-    setMessages([]);
-    setChatReferences({});
     const pendingSearch = pendingReticulumSearchNavigationRef.current;
     const preservePendingSearchTarget = Boolean(
       pendingSearch &&
@@ -4639,42 +4657,50 @@ export const ChatGroup = ({
       setReticulumSearchScrollTarget(null);
     }
     lastReticulumNotificationScrollTargetRef.current = '';
-    appliedReticulumEventIdsRef.current.clear();
   }, [reticulumChatEnabled, selectedGroup, selectedReticulumChannelId]);
 
-  useEffect(() => {
-    if (
-      !reticulumChatEnabled ||
-      !reticulumVisibilityChange ||
-      reticulumVisibilityChange.groupId !== Number(selectedGroup)
-    ) {
-      return;
+  // Each silence change is a new object with a new revision.
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${selectedGroup}:${
+      reticulumVisibilityChange?.revision ?? ''
+    }`,
+    () => {
+      if (
+        !reticulumChatEnabled ||
+        !reticulumVisibilityChange ||
+        reticulumVisibilityChange.groupId !== Number(selectedGroup)
+      ) {
+        return;
+      }
+      appliedReticulumEventIdsRef.current.clear();
+      setChatReferences({});
+      if (!reticulumVisibilityChange.active) return;
+      setMessages((previous) =>
+        previous.filter(
+          (message) =>
+            String(message?.sender || '').trim() !==
+            reticulumVisibilityChange.targetAddress
+        )
+      );
     }
-    appliedReticulumEventIdsRef.current.clear();
-    setChatReferences({});
-    if (!reticulumVisibilityChange.active) return;
-    setMessages((previous) =>
-      previous.filter(
-        (message) =>
-          String(message?.sender || '').trim() !==
-          reticulumVisibilityChange.targetAddress
-      )
-    );
-  }, [reticulumChatEnabled, reticulumVisibilityChange, selectedGroup]);
+  );
 
-  useEffect(() => {
-    if (!reticulumChatEnabled || reticulumHiddenAuthorAddresses.size === 0)
-      return;
-    setMessages((previous) => {
-      const filtered = filterReticulumVisibleMessages(previous);
-      return filtered.length === previous.length ? previous : filtered;
-    });
-    setChatReferences({});
-  }, [
-    filterReticulumVisibleMessages,
-    reticulumChatEnabled,
-    reticulumHiddenAuthorAddresses,
-  ]);
+  // The set keeps its identity while its members stay the same, as does
+  // filterReticulumVisibleMessages built on it.
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${[...reticulumHiddenAuthorAddresses]
+      .sort()
+      .join(',')}`,
+    () => {
+      if (!reticulumChatEnabled || reticulumHiddenAuthorAddresses.size === 0)
+        return;
+      setMessages((previous) => {
+        const filtered = filterReticulumVisibleMessages(previous);
+        return filtered.length === previous.length ? previous : filtered;
+      });
+      setChatReferences({});
+    }
+  );
 
   useEffectOnKeyChange(
     `${reticulumChatEnabled}:${selectedGroup}:${selectedReticulumChannelId}`,

@@ -13,6 +13,7 @@ import SouthWestRoundedIcon from '@mui/icons-material/SouthWestRounded';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBaseApiReact } from '../../../App';
+import { useEffectOnKeyChange } from '../../../hooks/useEffectOnKeyChange';
 import type { WalletActivityEntry } from './types';
 import { formatWalletActivityAmount } from './utils';
 import {
@@ -133,11 +134,12 @@ export const WalletActivityHistory = ({
     [resolveLabel, userAddress]
   );
 
-  // Another account: its own history, from scratch.
-  useEffect(() => {
+  // Another account: its own history, from scratch. Not each show of Home's
+  // <Activity>, which emptied an open history and read it all again.
+  useEffectOnKeyChange(userAddress ?? '', () => {
     requestRef.current += 1;
     setHistory(EMPTY_HISTORY);
-  }, [userAddress]);
+  });
 
   useEffect(() => {
     if (open && historyRef.current.status === 'idle') void load(true);
