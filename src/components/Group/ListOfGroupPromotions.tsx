@@ -337,6 +337,7 @@ export const ListOfGroupPromotions = ({
         window
           .sendMessage('joinGroup', {
             groupId,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

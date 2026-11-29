@@ -19,7 +19,11 @@ import {
   USER_TX_TYPE_NAMES,
   type ArbitraryTx,
 } from './arbitraryTxBytes';
-import { formatAtomicAmount, parseDecimalAmount } from './paymentSafety';
+import {
+  checkSignedTransactionFee,
+  formatAtomicAmount,
+  parseDecimalAmount,
+} from './paymentSafety';
 
 /**
  * A17: GO signs only the transaction it asked for.
@@ -420,9 +424,10 @@ export interface CheckedQappTx {
 /**
  * SIGN_TRANSACTION, before the dialog: the Q-App's own unsigned bytes must be
  * a transaction of this account, of the type and fee the dialog will show
- * (`shown`, the node's decode). GO works out the signing bytes itself. Nothing
- * else of the transaction is checked: the Q-App built it and the user
- * approves what is shown.
+ * (`shown`, the node's decode), and a PAYMENT or TRANSFER_ASSET may carry no
+ * more than MAX_VALUE_TRANSFER_FEE_QORT. GO works out the signing bytes
+ * itself. Nothing else of the transaction is checked: the Q-App built it and
+ * the user approves what is shown.
  */
 export function checkQappTransaction(
   unsignedBase58: unknown,
@@ -462,6 +467,12 @@ export function checkQappTransaction(
   if (!equalBytes(txCreatorKey(unsigned), own)) {
     refuse('creator', i18n.t('core:qdn_publish.tx_other_account', opts()));
   }
+  // A15: a PAYMENT or TRANSFER_ASSET carries at most the value-transfer fee
+  // ceiling. Read from the bytes, which are what gets signed.
+  checkSignedTransactionFee({
+    type,
+    fee: fee === null ? null : formatAtomicAmount(fee),
+  });
   if (!shownMatches(options.shown, type, fee)) {
     refuse('shown', i18n.t('core:qdn_publish.tx_not_as_shown', opts()));
   }

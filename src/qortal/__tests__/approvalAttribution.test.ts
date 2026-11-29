@@ -191,7 +191,7 @@ beforeEach(() => {
     privateKey: 'PRIV',
     publicKey: 'PUB',
   });
-  vi.mocked(sendQortFee).mockResolvedValue(FEE as unknown as number);
+  vi.mocked(sendQortFee).mockResolvedValue(FEE);
   vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee: FEE });
   vi.mocked(getBalanceInfo).mockResolvedValue(100);
   vi.mocked(getAssetBalanceInfo).mockResolvedValue(100);

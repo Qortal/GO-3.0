@@ -260,6 +260,19 @@ desktop Hub. The format is based on
   the very same signed payment. When Send QORT was closed before the answer
   came, GO's notification tells You when it was not sent or GO couldn't tell.
   In 12 languages.
+- **Fee limits on Q-App signing and group actions** _(shared)_ — a payment or
+  asset transfer a Q-App asks GO to sign (SIGN_TRANSACTION) may carry a fee of
+  at most 1 QORT; a higher one is refused before the dialog. Joining, leaving
+  and managing groups, and registering, updating, selling and buying names,
+  sign no more than the fee the dialog showed, both in GO's own screens and
+  when a Q-App asks. No node fee above 1 QORT is signed or shown (5 QORT for
+  registering a name), also when a Q-App may join groups without asking. A
+  publish with an app fee now always shows the dialog, even when the Q-App may
+  publish without asking, so You see the app fee and the app gets paid when
+  You tick it. DEPLOY_AT shows and funds the amount as a plain number ("1e3"
+  is refused). Sending exactly Your whole balance minus the fee is no longer
+  refused. In Find groups, a private group You asked to join shows as pending,
+  so a second tap no longer pays for a second join request.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
