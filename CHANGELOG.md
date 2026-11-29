@@ -259,6 +259,13 @@ desktop Hub. The format is based on
     request size, newest follows first.
   - **A follow of Your own name** is left out in any letter case, as
     Following leaves out Your own posts.
+- **Torq's follow list on the public node** _(mobile)_ — GO's check of the
+  public node (ext-node.qortal.link) now also hears how the node answered the
+  Following feed's read of Your follow list, as it already did for the feed's
+  other loads. If that read gets no answer, GO checks the node and shows the
+  "Public node unavailable" window when it is down (at most once per outage);
+  an answer there while the node counts as down makes GO check whether it is
+  back.
 - **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
   just published, or updated anywhere on the network, was left out of the
   Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for

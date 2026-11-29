@@ -516,7 +516,7 @@ const fetchFollowedNames = async (
   resources: QuitterFeedSearchResource[],
   signal?: AbortSignal
 ) => {
-  const response = await fetch(
+  const response = await nodeFetch(
     `${getBaseApiReact()}/arbitrary/resources/onchain/data`,
     {
       signal,
