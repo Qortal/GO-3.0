@@ -204,8 +204,12 @@ type Reply = { ok: boolean; json: () => Promise<unknown> };
 
 /** A fetch whose app searches answer only when the test says so. */
 function controllableFetch() {
-  const pending: { url: string; resolve: (body: unknown) => void }[] = [];
-  const fetchMock = vi.fn((url: string) => {
+  const pending: {
+    url: string;
+    signal?: AbortSignal;
+    resolve: (body: unknown) => void;
+  }[] = [];
+  const fetchMock = vi.fn((url: string, init?: { signal?: AbortSignal }) => {
     if (url.includes('/names/address/')) {
       return Promise.resolve({
         ok: true,
@@ -216,6 +220,7 @@ function controllableFetch() {
     return new Promise<Reply>((resolve) => {
       pending.push({
         url,
+        signal: init?.signal,
         resolve: (body) =>
           resolve({ ok: true, json: () => Promise.resolve(body) }),
       });
@@ -416,6 +421,134 @@ describe('AppPublish – prefill', () => {
     expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
       'Ж'.repeat(120)
     );
+  });
+
+  const field = (name: string) => screen.getByRole('textbox', { name });
+  const typeInto = (name: string, value: string) =>
+    fireEvent.change(field(name), { target: { value } });
+  const pickName = (
+    rerender: (ui: React.ReactElement) => void,
+    initialName: string
+  ) =>
+    rerender(
+      <TestWrapper>
+        <AppPublish {...defaultProps} initialName={initialName} />
+      </TestWrapper>
+    );
+  const OLD_DETAILS = {
+    title: 'Old',
+    description: 'D',
+    category: 'games',
+    tags: ['t'],
+  };
+
+  /** Fills the form in from TestApp's app, as the first name picked. */
+  const loadTestApp = async (
+    pending: { resolve: (body: unknown) => void }[]
+  ) => {
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => {
+      pending[0].resolve([
+        { name: 'TestApp', service: 'APP', metadata: OLD_DETAILS },
+      ]);
+    });
+    await waitFor(() => expect(field('Title')).toHaveValue('Old'));
+    expect(screen.getByDisplayValue('games')).toBeInTheDocument();
+  };
+
+  it('clears what it filled in for the name before when the next name has no app', async () => {
+    const { pending } = controllableFetch();
+    const { rerender } = renderForm();
+    await loadTestApp(pending);
+
+    pickName(rerender, 'OtherApp');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[1].resolve([]);
+    });
+
+    await waitFor(() => expect(field('Title')).toHaveValue(''));
+    expect(field('Description')).toHaveValue('');
+    expect(field('Tag 1')).toHaveValue('');
+    expect(screen.queryByDisplayValue('games')).toBeNull();
+  });
+
+  it('fills in the next name over a field typed while the name before loaded', async () => {
+    const { pending } = controllableFetch();
+    const { rerender } = renderForm();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    typeInto('Title', 'Typed for TestApp');
+    await act(async () => {
+      pending[0].resolve([
+        { name: 'TestApp', service: 'APP', metadata: { title: 'From node' } },
+      ]);
+    });
+    expect(field('Title')).toHaveValue('Typed for TestApp');
+
+    pickName(rerender, 'OtherApp');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[1].resolve([
+        { name: 'OtherApp', service: 'APP', metadata: { title: 'Other' } },
+      ]);
+    });
+
+    await waitFor(() => expect(field('Title')).toHaveValue('Other'));
+  });
+
+  it('keeps every field the user changed while the details load', async () => {
+    const { pending } = controllableFetch();
+    renderForm();
+    await waitFor(() => expect(pending).toHaveLength(1));
+
+    typeInto('Title', 'My title');
+    typeInto('Description', 'My description');
+    [1, 2, 3, 4, 5].forEach((number) =>
+      typeInto(`Tag ${number}`, `mine${number}`)
+    );
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
+    fireEvent.click(await screen.findByRole('option', { name: 'Tools' }));
+    await waitFor(() =>
+      expect(screen.getByDisplayValue('tools')).toBeInTheDocument()
+    );
+
+    await act(async () => {
+      pending[0].resolve([
+        {
+          name: 'TestApp',
+          service: 'APP',
+          metadata: {
+            title: 'Node title',
+            description: 'Node description',
+            category: 'games',
+            tags: ['n1', 'n2', 'n3', 'n4', 'n5'],
+          },
+        },
+      ]);
+    });
+
+    const publish = screen.getByRole('button', { name: /action\.publish/i });
+    await waitFor(() => expect(publish).not.toBeDisabled());
+    expect(field('Title')).toHaveValue('My title');
+    expect(field('Description')).toHaveValue('My description');
+    [1, 2, 3, 4, 5].forEach((number) =>
+      expect(field(`Tag ${number}`)).toHaveValue(`mine${number}`)
+    );
+    expect(screen.getByDisplayValue('tools')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('games')).toBeNull();
+  });
+
+  it('stops reading the details of a name picked before', async () => {
+    const { pending } = controllableFetch();
+    const { rerender } = renderForm();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(pending[0].signal?.aborted).toBe(false);
+
+    pickName(rerender, 'OtherApp');
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[1].signal?.aborted).toBe(false);
   });
 });
 
