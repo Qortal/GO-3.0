@@ -129,6 +129,7 @@ import {
   getDialogPaperSx,
   getDialogSecondaryButtonSx,
 } from '../App/dialogSurface';
+import { namesOwnResources } from './libraryResources';
 
 const uid = new ShortUniqueId({ length: 8 });
 /**
@@ -458,23 +459,13 @@ export const AppsDesktop = ({
 
   const myApp = useMemo(() => {
     return availableQapps.find(
-      (app) =>
-        app.name === myName &&
-        app.service ===
-          t('core:app', {
-            postProcess: 'capitalizeAll',
-          })
+      (app) => app.name === myName && app.service === 'APP'
     );
   }, [myName, availableQapps]);
 
   const myWebsite = useMemo(() => {
     return availableQapps.find(
-      (app) =>
-        app.name === myName &&
-        app.service ===
-          t('core:website', {
-            postProcess: 'capitalizeAll',
-          })
+      (app) => app.name === myName && app.service === 'WEBSITE'
     );
   }, [myName, availableQapps]);
 
@@ -804,7 +795,7 @@ export const AppsDesktop = ({
       apps = responseData;
       websites = responseDataWebsites;
       const combine = [...apps, ...websites];
-      const nextAvailableQapps = combine?.filter((res) => !res?.identifier);
+      const nextAvailableQapps = namesOwnResources(combine);
       availableQappsCountRef.current = nextAvailableQapps.length;
       setAvailableQapps(nextAvailableQapps);
     } catch (error) {
