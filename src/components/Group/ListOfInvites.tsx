@@ -113,6 +113,7 @@ export const ListOfInvites = ({
           .sendMessage('cancelInvitationToGroup', {
             groupId,
             qortalAddress: address,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

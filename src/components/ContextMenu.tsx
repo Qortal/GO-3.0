@@ -483,10 +483,17 @@ export const ContextMenu = ({
         }),
         publishFee: `${fee.fee} QORT`,
       });
-      const response = await window.sendMessage('leaveGroup', {
+      // A failure can come back as `{ error: undefined, message }` (see
+      // sendMessageBackground), as in AddGroupList's join.
+      const response = (await window.sendMessage('leaveGroup', {
         groupId: displayedGroupInfo.groupId,
-      });
-      if (response?.error) throw new Error(response.error);
+        approvedFee: fee.fee,
+      })) as
+        | { error?: string; message?: string; [key: string]: unknown }
+        | undefined;
+      if (response?.error || response?.message) {
+        throw new Error(response.error || response.message);
+      }
       setTxList((previous) => [
         {
           ...response,
