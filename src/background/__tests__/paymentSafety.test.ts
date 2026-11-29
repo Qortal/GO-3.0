@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 
@@ -184,6 +185,12 @@ function stubNode(script: NodeScript) {
   return fetchMock;
 }
 
+/** The signature of the bytes a POST sent: its last 64 bytes. */
+function signatureOf(init?: RequestInit): string {
+  const bytes = Base58.decode(String(init?.body)) as Uint8Array;
+  return Base58.encode(bytes.slice(bytes.length - 64));
+}
+
 const posts = (fetchMock: ReturnType<typeof stubNode>) =>
   fetchMock.mock.calls.filter(([url]) =>
     String(url).includes('/transactions/process')
@@ -361,7 +368,7 @@ describe('transferAsset (N-24, GO-19)', () => {
 describe('sendCoin fee cap (GO-19)', () => {
   it('signs the approved fee and amount for the given address', async () => {
     const fetchMock = stubNode({
-      process: [(_url, init) => ({ signature: 'x', body: init?.body })],
+      process: [(_url, init) => ({ signature: signatureOf(init) })],
     });
     const { res } = await bg.sendCoin(
       { amount: 1.5, receiver: alice.address, approvedFee: '0.01000000' },
@@ -411,6 +418,81 @@ describe('sendCoin fee cap (GO-19)', () => {
       bg.sendCoin({ amount: 1, receiver: alice.address }, true)
     ).rejects.toThrow();
     expect(posts(fetchMock)).toHaveLength(0);
+  });
+});
+
+describe("sendCoin: the node's answer", () => {
+  // What Core 6.1.9 answers on /transactions/process: the transaction with its
+  // signature when it accepts it, `{ error, message }` when it refuses it. An
+  // error page or no reply at all doesn't say whether the payment went through.
+  const GATEWAY_PAGE =
+    '<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>';
+  const pay = () =>
+    bg.sendCoin(
+      { amount: 1, receiver: alice.address, approvedFee: '0.01000000' },
+      true
+    );
+
+  it('counts the payment as sent when the answer carries its signature', async () => {
+    const fetchMock = stubNode({
+      process: [
+        (_url, init) => ({ type: 'PAYMENT', signature: signatureOf(init) }),
+      ],
+    });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: true, outcome: 'sent' });
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('does not count an error page as sent', async () => {
+    const fetchMock = stubNode({ process: [GATEWAY_PAGE] });
+    const { res } = await pay();
+    expect(res).toEqual({
+      success: false,
+      outcome: 'unknown',
+      data: GATEWAY_PAGE,
+    });
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('does not count an answer for another transaction as sent', async () => {
+    stubNode({
+      process: [
+        {
+          type: 'PAYMENT',
+          signature: Base58.encode(new Uint8Array(64).fill(7)),
+        },
+      ],
+    });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+  });
+
+  it('does not count an answer without a signature as sent', async () => {
+    stubNode({ process: [{ type: 'PAYMENT', amount: '1.00000000' }] });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+  });
+
+  it("reads the node's refusal as refused", async () => {
+    const refusal = {
+      error: 312,
+      message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+    };
+    stubNode({ process: [refusal] });
+    const { res } = await pay();
+    expect(res).toEqual({ success: false, outcome: 'refused', data: refusal });
+  });
+
+  it('resolves, sent once, when no answer comes back', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+    const fetchMock = stubNode({ process: [new TypeError('Failed to fetch')] });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+    expect(posts(fetchMock)).toHaveLength(1);
   });
 });
 
@@ -597,5 +679,100 @@ describe('lookupTransactionBySignature', () => {
     ).resolves.toMatchObject({ type: 'PAYMENT' });
     stubNode({});
     await expect(bg.lookupTransactionBySignature('SIG_A')).resolves.toBe(null);
+  });
+});
+
+describe('group and name fees (JOINFEE)', () => {
+  /** The fee field of signed JOIN_GROUP bytes: just before the signature. */
+  function signedFee(fetchMock: ReturnType<typeof stubNode>): number {
+    const sent = posts(fetchMock);
+    const bytes = Base58.decode(String(sent[0][1]?.body)) as Uint8Array;
+    return readInt64(bytes, bytes.length - 64 - 8);
+  }
+
+  it('signs the JOIN_GROUP fee the dialog showed', async () => {
+    const fetchMock = stubNode({ process: [{ signature: 'SIG' }] });
+
+    await expect(
+      bg.joinGroup({ groupId: 7, approvedFee: '0.01000000' })
+    ).resolves.toMatchObject({ signature: 'SIG' });
+
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(signedFee(fetchMock)).toBe(1000000);
+  });
+
+  it('refuses a JOIN_GROUP fee above the one the dialog showed', async () => {
+    const fetchMock = stubNode({ fee: '5000000' }); // 0.05 QORT
+    await expect(
+      bg.joinGroup({ groupId: 7, approvedFee: '0.01000000' })
+    ).rejects.toThrow(FeeNotApprovedError);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('refuses a JOIN_GROUP fee above the ceiling with no dialog (a grant)', async () => {
+    const fetchMock = stubNode({ fee: String(500 * 1e8) });
+    await expect(bg.joinGroup({ groupId: 7 })).rejects.toThrow(
+      FeeNotApprovedError
+    );
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('still keeps the missing-signature check of a join', async () => {
+    stubNode({ process: [{ error: 2, message: 'NO_BALANCE' }] });
+    await expect(bg.joinGroup({ groupId: 7 })).rejects.toThrow('NO_BALANCE');
+  });
+
+  it.each([
+    ['leaveGroup', () => bg.leaveGroup({ groupId: 7 })],
+    [
+      'inviteToGroup',
+      () =>
+        bg.inviteToGroup({
+          groupId: 7,
+          qortalAddress: alice.address,
+          inviteTime: 3600,
+        }),
+    ],
+    [
+      'kickFromGroup',
+      () => bg.kickFromGroup({ groupId: 7, qortalAddress: alice.address }),
+    ],
+    [
+      'makeAdmin',
+      () => bg.makeAdmin({ groupId: 7, qortalAddress: alice.address }),
+    ],
+  ])('%s refuses a node fee above the ceiling', async (_name, run) => {
+    const fetchMock = stubNode({ fee: String(2 * 1e8) });
+    await expect(run()).rejects.toThrow(FeeNotApprovedError);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('cancelSellName asks the node for the CANCEL_SELL_NAME fee', async () => {
+    const fetchMock = stubNode({ process: [{ signature: 'SIG' }] });
+
+    await expect(
+      bg.cancelSellName({ name: 'myname', approvedFee: '0.01000000' })
+    ).resolves.toMatchObject({ signature: 'SIG' });
+
+    const feeLookups = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes('/transactions/unitfee'));
+    expect(feeLookups).toHaveLength(1);
+    expect(feeLookups[0]).toContain('txType=CANCEL_SELL_NAME&');
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('getFee answers the node fee as QORT text, and refuses one above the ceiling', async () => {
+    stubNode({});
+    await expect(bg.getFee('JOIN_GROUP')).resolves.toMatchObject({
+      fee: '0.01000000',
+    });
+    stubNode({ fee: String(1.25 * 1e8) });
+    await expect(bg.getFee('REGISTER_NAME')).resolves.toMatchObject({
+      fee: '1.25000000',
+    });
+    await expect(bg.getFee('JOIN_GROUP')).rejects.toThrow(FeeNotApprovedError);
+    stubNode({ fee: '"not a fee"' });
+    await expect(bg.getFee('JOIN_GROUP')).rejects.toThrow(FeeNotApprovedError);
   });
 });

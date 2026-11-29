@@ -55,6 +55,7 @@ import {
 } from './qortalLandOptimizedAssets';
 import { collectQortalLandRoomAssetIds } from './qortalLandRoomAssetPolicy';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
+import { sendLandQortPayment } from './landQortPayment';
 import {
   publishQortalLandPresence,
   shouldSuspendQortalLandPresence,
@@ -4703,15 +4704,8 @@ export function QortalLand({
     setIsSendingQort(true);
     setSendQortError('');
     try {
-      const paymentResult = await window.sendMessage?.('sendCoin', {
-        amount,
-        receiver: sendQortTarget.authorAddress,
-        password: null,
-        skipConfirmPassword: true,
-      }, 120000) as { payload?: unknown; error?: string } | undefined;
-      if (!paymentResult || paymentResult.error) {
-        throw new Error(paymentResult?.error || 'QORT payment failed');
-      }
+      // Throws unless the payment was sent; the room is told only then.
+      await sendLandQortPayment(sendQortTarget.authorAddress, amount);
 
       const actionId = createLandChatMessageId();
       const actionSequence = landActionSequenceRef.current + 1;

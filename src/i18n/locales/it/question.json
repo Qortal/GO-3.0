@@ -14,10 +14,20 @@
   "deploy_at": "vuoi distribuire questo AT?",
   "description": "descrizione: {{ description }}",
   "download_file": "vuoi scaricare:",
+  "foreign_fees": {
+    "approve": "Firmare le commissioni delle offerte di scambio elencate?",
+    "busy": "È già in attesa una richiesta di firma delle commissioni.",
+    "changed": "Il portafoglio o Core è cambiato. Controlla di nuovo le commissioni.",
+    "declined": "La firma delle commissioni è stata rifiutata.",
+    "failed": "Impossibile completare la firma delle commissioni con Core. Riprova.",
+    "invalid": "Core ha restituito dati non validi sulle commissioni delle valute estere. Non è stato firmato nulla.",
+    "review": "Controlla gli indirizzi AT e i valori delle commissioni qui sotto. Questa approvazione vale solo per questo gruppo."
+  },
   "message": {
     "error": {
       "add_to_list": "impossibile aggiungere alla lista",
       "app_fee_not_sent": "la pubblicazione è riuscita, ma la commissione dell'app non è stata inviata: {{ error }}",
+      "app_fee_outcome_unknown": "la pubblicazione è riuscita, ma GO non è riuscito a stabilire se la commissione dell'app è stata pagata. Controllalo nelle tue transazioni.",
       "at_info": "impossibile trovare informazioni sull'AT",
       "buy_order": "invio ordine di scambio fallito",
       "cancel_sell_order": "annullamento ordine di vendita fallito. Riprova!",
@@ -82,6 +92,7 @@
       "node_info": "recupero info nodo fallito",
       "node_status": "recupero stato nodo fallito",
       "only_encrypted_data": "solo dati criptati possono essere usati nei servizi privati",
+      "payment_outcome_unknown": "GO non è riuscito a stabilire se questo pagamento è andato a buon fine. Controlla le tue transazioni prima di riprovare.",
       "payments_partially_sent": "{{ sent }} pagamenti su {{ total }} sono stati inviati, poi il successivo non è riuscito: {{ error }}",
       "perform_request": "richiesta fallita",
       "poll_create": "creazione sondaggio fallita",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats per KB",
   "server_host": "host: {{ host }}",
   "server_type": "tipo: {{ type }}",
+  "stream_save": {
+    "unavailable": "Il salvataggio progressivo dei file non è disponibile in Qortal GO."
+  },
   "to_group": "a: gruppo {{ group_id }}",
   "to_recipient": "a: {{ recipient }}",
   "total_amount": "importo totale: {{ amount }}",

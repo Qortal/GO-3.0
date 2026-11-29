@@ -12,6 +12,14 @@ function generateRequestId() {
 // Map to store callbacks by requestId
 const callbackMap = new Map();
 
+/** The background's answer to a message, as its handlers post it. */
+type BackgroundAnswer = {
+  payload?: unknown;
+  error?: unknown;
+  code?: unknown;
+  message?: unknown;
+};
+
 // Global listener for handling message responses
 window.addEventListener('message', (event) => {
   if (event.origin !== window.location.origin || event.source !== window) {
@@ -39,7 +47,7 @@ export const sendMessageBackground = async (
   isExtension,
   appInfo
 ) => {
-  const response_2 = await new Promise((resolve, reject) => {
+  const response_2 = await new Promise<BackgroundAnswer>((resolve, reject) => {
     const requestId = generateRequestId(); // Unique ID for each request
     callbackMap.set(requestId, { resolve, reject }); // Store both resolve and reject callbacks
     const targetOrigin = window.location.origin;
@@ -84,6 +92,9 @@ export const sendMessageBackground = async (
   } else if (response_2?.error || response_2?.message) {
     return {
       error: response_2.error,
+      ...(typeof response_2?.code === 'string'
+        ? { code: response_2.code }
+        : {}),
       message: response_2?.message || response_2?.error || 'An error occurred',
     };
   }
