@@ -1558,6 +1558,7 @@ export const GroupsWidget = ({
 
         const response = await window.sendMessage('joinGroup', {
           groupId: invite.groupId,
+          approvedFee: fee.fee,
         });
 
         if (response?.error) {
@@ -1635,6 +1636,7 @@ export const GroupsWidget = ({
           groupId: request.groupId,
           inviteTime: 10800,
           qortalAddress: request.joiner,
+          approvedFee: fee.fee,
         });
 
         if (response?.error) {
@@ -1719,6 +1721,7 @@ export const GroupsWidget = ({
 
         const response = await window.sendMessage('joinGroup', {
           groupId: promotion.groupId,
+          approvedFee: fee.fee,
         });
 
         if (response?.error) {

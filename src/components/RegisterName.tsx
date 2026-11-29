@@ -172,6 +172,7 @@ export const RegisterName = ({
 
       const response = await window.sendMessage('registerName', {
         name: nameToRegister,
+        approvedFee: fee.fee,
       });
 
       if (response?.error) {
