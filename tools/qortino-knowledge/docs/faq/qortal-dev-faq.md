@@ -52,13 +52,13 @@ Also asked as: loading qortal network page · q-app stuck on loading page · nod
 
 ## Q: How long does qortalRequest wait before it times out?
 
-A: q-apps.js gives each action its own limit: most get 30 seconds; FETCH_QDN_RESOURCE and SEND_CHAT_MESSAGE 60 seconds; SEND_COIN, JOIN_GROUP, polls, trades and DEPLOY_AT 5 minutes; GET_WALLET_BALANCE 2 minutes; publishes, GET_USER_ACCOUNT, SAVE_FILE, SIGN_TRANSACTION and DECRYPT_DATA up to an hour. Hub and GO also stop waiting after 30 seconds for most requests they handle themselves, except publishes. When a limit runs out, the call fails with a timeout error.
+A: q-apps.js gives each action its own limit: most get 30 seconds; FETCH_QDN_RESOURCE and SEND_CHAT_MESSAGE 60 seconds; SEND_COIN, JOIN_GROUP, polls, trades and DEPLOY_AT 5 minutes; GET_WALLET_BALANCE 2 minutes; publishes, GET_USER_ACCOUNT, SAVE_FILE, SIGN_TRANSACTION and DECRYPT_DATA up to an hour. GO waits at least as long: 30 seconds for plain reads, 5 minutes for anything that can change something or asks the user first, and the longer limits above where q-apps.js has them. The desktop Hub does the same from its next release; Hub 3.0.3 stops waiting after 30 seconds for most requests except publishes. When a limit runs out, the call fails with a timeout error.
 
 Also asked as: qortalRequest timeout values · default timeout per action · how long qortalRequest waits · the request timed out qortalRequest · fetch qdn resource timeout
 
 ## Q: What if a payment request times out while the approval is still open?
 
-A: Hub and GO stop waiting for an approval request after 30 seconds, although the approval window stays open for about a minute, and if the user accepts later the action still happens. So treat a timeout on SEND_COIN or any other write as unknown, not failed. Check first, for example with SEARCH_TRANSACTIONS for the payment, and only then offer Retry.
+A: GO waits 5 minutes for a payment or other write (the desktop Hub from its next release; Hub 3.0.3 stops after 30 seconds), but q-apps.js gives most actions only 30 seconds (SEND_COIN 5 minutes) while the approval window stays open for about a minute, and if the user accepts later the action still happens. So treat a timeout on SEND_COIN or any other write as unknown, not failed. Check first, for example with SEARCH_TRANSACTIONS for the payment, and only then offer Retry.
 
 Also asked as: send_coin timed out but paid · qortalRequest timeout approval still open · payment timeout did it send · request timed out after 30000 ms · retry payment after timeout q-app
 
@@ -76,7 +76,7 @@ Also asked as: user declined request translated · decline error language q-app 
 
 ## Q: What happens if my app calls an action Hub doesn't know?
 
-A: Nothing answers it: Hub and GO ignore actions they don't handle, so the call only fails when q-apps.js times out, after 30 seconds for most actions. Check the spelling, and ask SHOW_ACTIONS for the list the user's Hub or GO supports before you rely on a newer action.
+A: Nothing answers it: Hub and GO ignore actions they don't handle, so the call only fails when q-apps.js times out, after 30 seconds for most actions. Check the spelling, and ask SHOW_ACTIONS for the list the user's Hub or GO supports before you rely on a newer action. GO answers the desktop Hub's newer actions it doesn't have (FILE_SAVE_*, RNS_*, PRIVATE_CHANNEL_*, MOQ_*, SCREEN_CAPTURE_SELECT, SIGN_QAPP_IDENTITY) at once with an error such as SAVE_UNAVAILABLE.
 
 Also asked as: unknown qortalRequest action · qortalRequest action not supported · qortalRequest never answers · unsupported action hub q-app · misspelled qortalRequest action
 
@@ -358,7 +358,7 @@ Also asked as: q-app notifications · NOTIFICATION_PERMISSION request q-app · N
 
 ## Q: How do I show a PDF in Hub's reader from my app?
 
-A: Call SHOW_PDF_READER with blob set to the PDF as a Blob of type application/pdf. Hub or GO opens its own reader. It fails with Missing blob, or blob type must be application/pdf, when the blob is missing or has another type.
+A: Call SHOW_PDF_READER with blob set to the PDF as a Blob. Hub or GO opens its own reader. The type may be application/pdf, empty or application/octet-stream. It fails with Missing blob, or blob type must be application/pdf, when the blob is missing or its type is something else and its name doesn't end in .pdf.
 
 Also asked as: SHOW_PDF_READER request blob · open pdf in hub reader from app · pdf viewer qortalRequest · show pdf q-app code · blob type application/pdf
 
@@ -670,13 +670,13 @@ Also asked as: GET_USER_ACCOUNT popup every time · skip GET_USER_ACCOUNT popup 
 
 ## Q: What else does accepting GET_USER_ACCOUNT allow for that tab?
 
-A: For that tab's session, Hub then also lets your app run GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_INFO, GET_USER_WALLET_TRANSACTIONS, GET_LIST_ITEMS, SIGN_FOREIGN_FEES and START_CROSSCHAIN_SERVER without asking again (ARRR wallet reads still ask first). Publishes, payments and messages still ask every time unless granted another way.
+A: For that tab's session, Hub then also lets your app run GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_INFO, GET_USER_WALLET_TRANSACTIONS, GET_LIST_ITEMS and START_CROSSCHAIN_SERVER without asking again (ARRR wallet reads still ask first). Publishes, payments and messages still ask every time unless granted another way. SIGN_FOREIGN_FEES always asks.
 
 Also asked as: auto granted permissions authenticate · after authenticate session permissions q-app · GET_USER_ACCOUNT session grant · authenticated q-app tab permissions · wallet read after login q-app
 
 ## Q: Which actions can SESSION_PERMISSIONS grant?
 
-A: JOIN_GROUP, GET_USER_ACCOUNT, GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_TRANSACTIONS, GET_USER_WALLET_INFO, GET_LIST_ITEMS, PUBLISH_QDN_RESOURCE, PUBLISH_MULTIPLE_QDN_RESOURCES, LOCK_TAB, CREATE_GROUP, the group admin actions (invite, kick, ban, cancel ban, add and remove admin), the foreign server and fee settings, SIGN_FOREIGN_FEES, REENCRYPT_GROUP_KEYS, START_CROSSCHAIN_SERVER and NOTIFICATION_PERMISSION. Anything else fails with Invalid permissions. SEND_COIN can't be granted this way.
+A: JOIN_GROUP, GET_USER_ACCOUNT, GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_TRANSACTIONS, GET_USER_WALLET_INFO, GET_LIST_ITEMS, PUBLISH_QDN_RESOURCE, PUBLISH_MULTIPLE_QDN_RESOURCES, LOCK_TAB, CREATE_GROUP, the group admin actions (invite, kick, ban, cancel ban, add and remove admin), the foreign server and fee settings, REENCRYPT_GROUP_KEYS, START_CROSSCHAIN_SERVER and NOTIFICATION_PERMISSION. Anything else fails with Invalid permissions. SEND_COIN and SIGN_FOREIGN_FEES can't be granted this way. The desktop Hub also grants PRIVATE_DATA_CHANNEL; GO leaves it out and grants the rest.
 
 Also asked as: valid session permissions list · SESSION_PERMISSIONS allowed actions · which actions auto approve session q-app · SESSION_PERMISSIONS valid list · invalid permissions error SESSION_PERMISSIONS
 

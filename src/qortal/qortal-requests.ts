@@ -4,6 +4,7 @@ import {
   getNameInfoForOthers,
 } from '../background/background.ts';
 import { listOfAllQortalRequests } from '../hooks/useQortalMessageListener.tsx';
+import { isPdfReaderPayload, isReadableBlob } from './pdf-reader';
 import {
   addForeignServer,
   addGroupAdminRequest,
@@ -84,6 +85,7 @@ import {
   notificationHasPermission,
   removeNotificationSubscriptions,
 } from './get.ts';
+import { serializeQortalRequestError } from './qortal-request-errors.ts';
 import { triggerMemberGroupsFetch } from '../subscriptions/useInitializeMySubscriptions.ts';
 import { getData, storeData } from '../utils/chromeStorage.ts';
 import {
@@ -466,7 +468,6 @@ export const VALID_SESSION_PERMISSIONS = [
   'PUBLISH_MULTIPLE_QDN_RESOURCES',
   'GET_USER_ACCOUNT',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'REENCRYPT_GROUP_KEYS',
   'START_CROSSCHAIN_SERVER',
   'NOTIFICATION_PERMISSION',
@@ -481,7 +482,6 @@ export const AUTO_GRANTED_PERMISSIONS_ON_AUTH = [
   'GET_USER_WALLET_INFO',
   'GET_USER_WALLET_TRANSACTIONS',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'START_CROSSCHAIN_SERVER',
 ];
 
@@ -1620,11 +1620,12 @@ function setupMessageListenerQortalRequest() {
             event.origin
           );
         } catch (error) {
+          const serializedError = serializeQortalRequestError(error);
           event.source.postMessage(
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...serializedError,
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -2654,12 +2655,23 @@ function setupMessageListenerQortalRequest() {
 
       case 'SHOW_PDF_READER': {
         try {
-          if (!request.payload?.blob) {
+          const file = request.payload?.blob;
+          if (!file) {
             throw new Error('Missing blob');
           }
-          if (request.payload?.blob?.type !== 'application/pdf')
+          // Q-Apps frequently hand over a Blob whose declared type is empty or
+          // generic (QDN responses, `new Blob([bytes])`, file pickers). Only a
+          // declaration that rules PDF out is rejected; PDF.js validates the
+          // actual bytes.
+          if (
+            !isReadableBlob(file) ||
+            !isPdfReaderPayload(
+              [file.type, request.payload?.mimeType],
+              request.payload?.filename ?? (file as File).name
+            )
+          )
             throw new Error('blob type must be application/pdf');
-          executeEvent('openPdf', { blob: request.payload?.blob });
+          executeEvent('openPdf', { blob: file });
           event.source.postMessage(
             {
               requestId: request.requestId,

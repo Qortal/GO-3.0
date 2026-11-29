@@ -115,6 +115,15 @@ desktop Hub. The format is based on
   while GO runs. The desktop gets its own wording ("this device"). In 12
   languages.
 
+- **Signing trade-offer fees always asks first** _(shared)_ — when a Q-App
+  asks GO to sign the fees of the account's trade offers, GO now lists them
+  (each offer's AT address and fee) and asks every time, like the desktop Hub.
+  Signing in to an app no longer covers it, and it can't be a session
+  permission any more: a SESSION_PERMISSIONS request that lists it is refused,
+  as on the Hub. GO builds what it signs from the listed values, checks them
+  against the node's data, and signs nothing when the account or node changes
+  meanwhile. With nothing to sign, GO doesn't ask. In 12 languages.
+
 ### Fixed
 
 - **"Always allow" choices kept per account** _(shared)_ — an "always" box
@@ -125,6 +134,29 @@ desktop Hub. The format is based on
   sign-out, as before. Choices made before this update no longer count, so
   each account is asked once more. Two choices saved at the same moment no
   longer undo each other. As in the desktop Hub.
+- **Group join links on phones** _(shared)_ — on a phone, a group's join link
+  did nothing: a link tapped in chat, a join QR code or link opened from outside
+  GO, and Qortino's "Suggest a module" card on Home. They now open the join
+  window, which fits a small screen, opens over the Tabs grid, closes with Back
+  and stays open, with its join, when You turn the screen. A link that arrives
+  at the login or lock screen opens it after the login or unlock, unless it is
+  more than 10 minutes old. If You are already in the group, the link takes You
+  to its chat instead, and a group's notification tapped while GO starts opens
+  the group once Your groups have loaded. On wider screens the window now shows
+  the fee before it joins, as everywhere else in GO. Join says "Pending" while a
+  join of that group is on its way, instead of asking for a second fee, and
+  Escape or Close leaves the window. A join, from the window or from an invite
+  card in chat, goes ahead only for the account that pressed Join: if another
+  account is signed in by the time the fee is shown or accepted, nothing is
+  sent.
+- **Other coins' keys stay with their own account** _(shared)_ — after an
+  unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
+  the background, which can take up to two minutes on a slower phone. When
+  You logged out and unlocked another account meanwhile, those keys could be
+  added to the other account's stored wallet. GO now adds them only while the
+  same account is still signed in, and drops them otherwise; logging out and
+  unlocking wait for a moment if the keys are being saved right then. After a
+  logout, GO also keeps no copy of the account's keys in memory.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard
@@ -198,6 +230,72 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Publishing checks the transaction before signing it** _(shared)_ — when
+  GO publishes to QDN (Q-Apps, avatars, group keys, settings, Q-Mail, Qortal
+  Card avatars), it now reads the transaction the node built and signs it only
+  when it is the one asked for: this account, the name, service and
+  identifier, no payments, the fee GO asked for (at most 0.1 QORT; in Q-App
+  publish dialogs, the fee shown) and a current time. GO works out the bytes
+  to sign itself, as Core does, and the node's answer has to agree. A publish
+  fee of nothing or above the limit is refused before the dialog.
+  SIGN_TRANSACTION signs the Q-App's own bytes, only for this account and only
+  of the type and fee the dialog shows; anything else is refused before the
+  dialog. Otherwise nothing is signed and GO says why. In 12 languages.
+- **Sell orders check the trade transaction before signing it** _(shared)_ —
+  CREATE_TRADE_SELL_ORDER signs the node's trade transaction only when it is
+  this account's and puts exactly the QORT for sale plus 0.01 into the trade,
+  for no more than the 0.02 QORT fee the dialog shows. CANCEL_TRADE_SELL_ORDER
+  signs only the cancel message to that trade, which moves nothing, for no
+  more than the fee shown (at most 0.1 QORT; a higher fee is refused before
+  the dialog). The amounts are now sent exactly: about one in six
+  amounts with two decimal places, such as 123.45 QORT, used to fail.
+- **Q-Apps get the answer after a slow approval** _(shared)_ — GO told a
+  Q-App that its request had timed out after 30 s, while the approval dialog
+  stays open for a minute: an Accept after that still paid, voted, joined or
+  signed, but the app had already been told it failed. GO now waits 5 minutes
+  for a request that can change something or asks You first (sign-in,
+  decrypting, transaction signing and publishes an hour), 60 s for QDN
+  fetches and 30 s for other reads, as the desktop Hub does from its next
+  release. The app gets that answer when its own qortalRequest waits as long,
+  as it does for SEND_COIN, JOIN_GROUP, polls, trades, publishes and signing;
+  for other actions, such as TRANSFER_ASSET or BUY_NAME, it still stops at
+  30 s unless it calls qortalRequestWithTimeout. Q-App requests GO doesn't
+  have yet (the desktop Hub's streaming file saves, Q-App Reticulum, private
+  channels, MoQ, screen capture and the Q-App identity proof) are answered at
+  once with "not available", so the app can fall back instead of waiting,
+  and a SESSION_PERMISSIONS request that also lists PRIVATE_DATA_CHANNEL
+  grants the others instead of being refused. SHOW_PDF_READER now opens PDFs
+  whose file type is missing, generic or written another way
+  (application/x-pdf, application/pdf;charset=utf-8). In 12 languages.
+- **A QORT payment counts as sent only when the node's answer shows it**
+  _(shared)_ — GO counted a payment as sent unless the node's answer named an
+  error, so an error page from a gateway or from the node counted as sent:
+  Send QORT closed as paid, a Q-App's SEND_COIN got the page back as its
+  result, and QortalLand told the room. Now only an answer that carries the
+  payment's signature counts as sent. When the node refuses the payment, You
+  see its reason. When the answer doesn't say (an error page, no answer in
+  time, or the payment already there), GO says it couldn't tell whether the
+  payment went through and asks You to check Your transactions before trying
+  again; a Q-App's SEND_COIN for QORT then fails with the code
+  PAYMENT_OUTCOME_UNKNOWN, as on the desktop Hub, instead of succeeding. The
+  same goes for the app fee after a Q-App publish, QortalLand and Qortal Card
+  (charges, moving QORT back, avatars); Send again on a card charge sends only
+  the very same signed payment. When Send QORT was closed before the answer
+  came, GO's notification tells You when it was not sent or GO couldn't tell.
+  In 12 languages.
+- **Fee limits on Q-App signing and group actions** _(shared)_ — a payment or
+  asset transfer a Q-App asks GO to sign (SIGN_TRANSACTION) may carry a fee of
+  at most 1 QORT; a higher one is refused before the dialog. Joining, leaving
+  and managing groups, and registering, updating, selling and buying names,
+  sign no more than the fee the dialog showed, both in GO's own screens and
+  when a Q-App asks. No node fee above 1 QORT is signed or shown (5 QORT for
+  registering a name), also when a Q-App may join groups without asking. A
+  publish with an app fee now always shows the dialog, even when the Q-App may
+  publish without asking, so You see the app fee and the app gets paid when
+  You tick it. DEPLOY_AT shows and funds the amount as a plain number ("1e3"
+  is refused). Sending exactly Your whole balance minus the fee is no longer
+  refused. In Find groups, a private group You asked to join shows as pending,
+  so a second tap no longer pays for a second join request.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

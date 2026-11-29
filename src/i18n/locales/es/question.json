@@ -14,10 +14,20 @@
   "deploy_at": "¿Desea implementar este AT?",
   "description": "descripción: {{ description }}",
   "download_file": "¿Desea descargar:",
+  "foreign_fees": {
+    "approve": "¿Firmar las comisiones de las ofertas de intercambio indicadas?",
+    "busy": "Ya hay una solicitud de firma de comisiones pendiente.",
+    "changed": "La cartera o Core ha cambiado. Revise las comisiones de nuevo.",
+    "declined": "Se rechazó la firma de las comisiones.",
+    "failed": "No se pudo completar la firma de las comisiones con Core. Inténtelo de nuevo.",
+    "invalid": "Core devolvió datos de comisiones de monedas extranjeras no válidos. No se firmó nada.",
+    "review": "Revise las direcciones AT y los valores de las comisiones a continuación. Esta aprobación solo se aplica a este lote."
+  },
   "message": {
     "error": {
       "add_to_list": "no se pudo agregar a la lista",
       "app_fee_not_sent": "la publicación se realizó, pero la tarifa de la aplicación no se envió: {{ error }}",
+      "app_fee_outcome_unknown": "la publicación se realizó, pero GO no pudo saber si se pagó la tarifa de la aplicación. Revise sus transacciones para comprobarlo.",
       "at_info": "no se pudo encontrar la información del AT.",
       "buy_order": "no se pudo enviar la orden de intercambio",
       "cancel_sell_order": "falló al cancelar la orden de venta. ¡Inténtalo de nuevo!",
@@ -82,6 +92,7 @@
       "node_info": "no se pudo recuperar la información del nodo",
       "node_status": "no se pudo recuperar el estado del nodo",
       "only_encrypted_data": "solo se pueden usar datos cifrados en servicios privados",
+      "payment_outcome_unknown": "GO no pudo saber si este pago se realizó. Revise sus transacciones antes de volver a intentarlo.",
       "payments_partially_sent": "se enviaron {{ sent }} de {{ total }} pagos y luego falló el siguiente: {{ error }}",
       "perform_request": "no se pudo realizar la solicitud",
       "poll_create": "no se pudo crear la encuesta",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats por KB",
   "server_host": "host: {{ host }}",
   "server_type": "tipo: {{ type }}",
+  "stream_save": {
+    "unavailable": "El guardado progresivo de archivos no está disponible en Qortal GO."
+  },
   "to_group": "a: grupo {{ group_id }}",
   "to_recipient": "a: {{ recipient }}",
   "total_amount": "cantidad total: {{ amount }}",
