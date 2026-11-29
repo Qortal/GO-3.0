@@ -141,7 +141,10 @@ import {
   foreignKeyProxyConsentFields,
 } from '../utils/foreignKeyEgress';
 import { nodePathSegment } from '../utils/nodeEndpointPath';
-import { assertPublicKeyForAddress } from '../encryption/addressKeyCheck';
+import {
+  assertPublicKeyForAddress,
+  isValidQortalAddress,
+} from '../encryption/addressKeyCheck';
 import {
   checkQappTransaction,
   checkShownPublishFee,
@@ -158,10 +161,15 @@ import {
 import {
   checkValueTransferFee,
   formatAtomicAmount,
+  InvalidRecipientError,
+  parseAssetId,
   parseDecimalAmount,
+  type ParsedAmount,
+  RecipientInvisibleCharactersError,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
 import { paymentNotSentError } from '../transactions/paymentAnswer';
+import { codedQortalRequestError } from './qortal-request-errors';
 import {
   foreignCoinPathSegment,
   foreignFeeType,
@@ -1712,12 +1720,62 @@ export const deleteListItems = async (data, isFromExtension, appInfo?) => {
 };
 
 /**
+ * A publish request's app fee: plain decimals with at most 8 places ("0x10",
+ * "1e3" are refused). There is no app fee when it is zero or the request
+ * names no recipient for it.
+ */
+function readAppFee(data: any): {
+  appFee: ParsedAmount | null;
+  hasAppFee: boolean;
+} {
+  const appFee = data?.appFee
+    ? parseDecimalAmount(data.appFee, { allowZero: true })
+    : null;
+  const hasAppFee =
+    !!appFee && appFee.atomic > BigInt(0) && !!data?.appFeeRecipient;
+  return { appFee, hasAppFee };
+}
+
+/**
+ * Before the publish dialog: resolves the app fee's recipient and reads the
+ * PAYMENT fee, which may not be above the ceiling. The dialog shows the app
+ * fee with that fee, names who gets it and asks for the "I have read this
+ * request" tick (GO-28); after the publish, `payment` pays that address the
+ * parsed amount with that fee.
+ */
+async function prepareAppFee(appFee: ParsedAmount, appFeeRecipient: unknown) {
+  const recipient = await resolveRecipient(appFeeRecipient);
+  const paymentFee = checkValueTransferFee((await getFee('PAYMENT')).fee);
+  const paymentFeeAtomic = parseDecimalAmount(paymentFee, {
+    allowZero: true,
+  }).atomic;
+  return {
+    payment: {
+      amount: appFee.value,
+      receiver: recipient.address,
+      approvedFee: paymentFee,
+    },
+    dialogValues: {
+      appFee: formatAtomicAmount(appFee.atomic + paymentFeeAtomic),
+      checkbox1: {
+        value: true,
+        label: i18n.t('question:accept_app_fee_to', {
+          recipient: recipientDisplayLabel(recipient),
+          postProcess: 'capitalizeFirstChar',
+        }),
+      },
+      confirmCheckbox: true,
+    },
+  };
+}
+
+/**
  * Pays the app fee the user approved with a publish, once the publish went
- * through. The publish result is returned without waiting for it, as before.
- * If the payment is refused (a node fee above the approved fee, an unknown
- * fee recipient, a network error), or the node's answer doesn't show it as
- * sent, the user is told instead of the failure being lost as an unhandled
- * rejection.
+ * through, to the address prepareAppFee resolved before the dialog. The
+ * publish result is returned without waiting for it, as before. If the
+ * payment is refused (a node fee above the approved fee, a network error), or
+ * the node's answer doesn't show it as sent, the user is told instead of the
+ * failure being lost as an unhandled rejection.
  */
 export function payAppFeeAfterPublish(payment: {
   amount: unknown;
@@ -1801,12 +1859,7 @@ export const publishQDNResource = async (
 
   // Use "default" if user hasn't specified an identifier
   const service = data.service;
-  const appFee = data?.appFee ? +data.appFee : undefined;
-  const appFeeRecipient = data?.appFeeRecipient;
-  let hasAppFee = false;
-  if (appFee && appFee > 0 && appFeeRecipient) {
-    hasAppFee = true;
-  }
+  const { appFee, hasAppFee } = readAppFee(data);
   const registeredName = data?.name || (await getNameInfo());
   const name = registeredName;
   if (!name) {
@@ -1928,22 +1981,13 @@ export const publishQDNResource = async (
   checkShownPublishFee(fee?.fee);
 
   const handleDynamicValues = {};
-  // The PAYMENT fee included in the app fee shown in the dialog; the app-fee
-  // payment refuses a higher fee from the node (GO-19).
-  let appFeePaymentFee;
+  // Resolved and checked before asking: the dialog names who gets the app fee,
+  // and the payment after the publish uses that address and that fee (GO-19).
+  let appFeePayment = null;
   if (hasAppFee) {
-    const feePayment = await getFee('PAYMENT');
-    appFeePaymentFee = feePayment.fee;
-
-    ((handleDynamicValues['appFee'] = +appFee + +feePayment.fee),
-      (handleDynamicValues['checkbox1'] = {
-        value: true,
-        label: i18n.t('question:accept_app_fee', {
-          postProcess: 'capitalizeFirstChar',
-        }),
-      }));
-    // An app fee moves QORT to the app's recipient: tick required (GO-28).
-    handleDynamicValues['confirmCheckbox'] = true;
+    const prepared = await prepareAppFee(appFee, data.appFeeRecipient);
+    appFeePayment = prepared.payment;
+    Object.assign(handleDynamicValues, prepared.dialogValues);
   }
   if (!!data?.encrypt) {
     handleDynamicValues['highlightedText'] = `isEncrypted: ${!!data.encrypt}`;
@@ -2029,12 +2073,8 @@ export const publishQDNResource = async (
       });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
       publishTracker?.finish();
-      if (resPublish?.signature && hasAppFee && checkbox1Var) {
-        void payAppFeeAfterPublish({
-          amount: appFee,
-          receiver: appFeeRecipient,
-          approvedFee: appFeePaymentFee,
-        });
+      if (resPublish?.signature && appFeePayment && checkbox1Var) {
+        void payAppFeeAfterPublish(appFeePayment);
       }
       return resPublish;
     } catch (error) {
@@ -2337,29 +2377,16 @@ export const publishMultipleQDNResources = async (
       );
   });
 
-  const appFee = data?.appFee ? +data.appFee : undefined;
-  const appFeeRecipient = data?.appFeeRecipient;
-  let hasAppFee = false;
+  const { appFee, hasAppFee } = readAppFee(data);
 
-  if (appFee && appFee > 0 && appFeeRecipient) {
-    hasAppFee = true;
-  }
-
-  let paymentFeeAmount = 0;
+  // Resolved and checked before asking: the dialog names who gets the app fee,
+  // and the payment after the publish uses that address and that fee (GO-19).
+  let appFeePayment = null;
   const handleDynamicValues = {};
   if (hasAppFee) {
-    const feePayment = await getFee('PAYMENT');
-    paymentFeeAmount = +feePayment.fee;
-
-    ((handleDynamicValues['appFee'] = +appFee + +feePayment.fee),
-      (handleDynamicValues['checkbox1'] = {
-        value: true,
-        label: i18n.t('question:accept_app_fee', {
-          postProcess: 'capitalizeFirstChar',
-        }),
-      }));
-    // An app fee moves QORT to the app's recipient: tick required (GO-28).
-    handleDynamicValues['confirmCheckbox'] = true;
+    const prepared = await prepareAppFee(appFee, data.appFeeRecipient);
+    appFeePayment = prepared.payment;
+    Object.assign(handleDynamicValues, prepared.dialogValues);
   }
   if (data?.encrypt) {
     handleDynamicValues['highlightedText'] = `isEncrypted: ${!!data.encrypt}`;
@@ -2367,8 +2394,7 @@ export const publishMultipleQDNResources = async (
 
   const totalRequiredQort =
     resources.length * +fee.fee +
-    paymentFeeAmount +
-    (hasAppFee && appFee ? +appFee : 0);
+    (appFeePayment ? +appFeePayment.approvedFee + appFeePayment.amount : 0);
   const balance = await getBalanceInfo();
   if (+balance < totalRequiredQort) {
     throw new Error(
@@ -2759,13 +2785,8 @@ export const publishMultipleQDNResources = async (
     };
     return obj;
   }
-  if (hasAppFee && checkbox1Var) {
-    void payAppFeeAfterPublish({
-      amount: appFee,
-      receiver: appFeeRecipient,
-      // The PAYMENT fee shown in the dialog (GO-19).
-      approvedFee: paymentFeeAmount,
-    });
+  if (appFeePayment && checkbox1Var) {
+    void payAppFeeAfterPublish(appFeePayment);
   }
   return publishedResponses;
 };
@@ -6252,7 +6273,7 @@ export const sendCoin = async (data, isFromExtension, appInfo?) => {
       throw new Error(errorMsg);
     }
     if (!validateAddress(recipient) && hasInvisibleCharacters(recipient)) {
-      throw new Error('Recipient name contains invisible characters');
+      throw new RecipientInvisibleCharactersError();
     }
     // Resolve a name before asking, show the name and the full address, and
     // pay that address: nothing is looked up again after approval.
@@ -9115,20 +9136,15 @@ export const multiPaymentWithPrivateData = async (
   const privateKey = parsedData.privateKey;
   const userPublicKey = parsedData.publicKey;
   const { fee: paymentFee } = await getFee('TRANSFER_ASSET');
+  // Each transfer's fee in the total the dialog shows: no fee above the
+  // ceiling is shown, and each transfer refuses a node fee higher than this.
+  checkValueTransferFee(paymentFee);
   const { fee: arbitraryFee } = await getFee('ARBITRARY');
 
   let name = null;
   const payments = data.payments;
-  // The signer writes the id as an int64; text such as "abc" would become 0,
-  // which is QORT.
-  if (!isAssetId(data.assetId)) {
-    throw new Error(
-      i18n.t('question:message.error.invalid_asset_id', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  const assetId = Number(data.assetId);
+  // Refused before asking: the signer writes the id as an int64.
+  const assetId = parseAssetId(data.assetId);
   const pendingTransactions = [];
   const pendingAdditionalArbitraryTxs = [];
   const additionalArbitraryTxsWithoutPayment =
@@ -9154,6 +9170,12 @@ export const multiPaymentWithPrivateData = async (
     // transfer goes to this address.
     const resolvedRecipient = await resolveRecipient(payment.recipient);
     const confirmReceiver = resolvedRecipient.address;
+    // The private data is encrypted to the recipient's public key, and only
+    // an account ("Q…") has one: an AT address is an invalid recipient here,
+    // not a key that could not be fetched.
+    if (!isValidQortalAddress(confirmReceiver)) {
+      throw new InvalidRecipientError();
+    }
     // Checked against the address (GO-30): the resource below is encrypted
     // to this key.
     const receiverPublicKey = await getPublicKey(confirmReceiver);
@@ -9370,44 +9392,90 @@ export const multiPaymentWithPrivateData = async (
   ).length;
   let paymentsSent = 0;
 
-  for (const transaction of pendingTransactions) {
-    const type = transaction.type;
+  try {
+    for (const transaction of pendingTransactions) {
+      const type = transaction.type;
 
-    if (type === 'PAYMENT') {
-      let makePayment;
-      try {
+      if (type === 'PAYMENT') {
         // Each approved transfer is signed once. transferAsset resends the
         // same signed bytes after a failure and never signs a second copy, so
         // there is no retryTransaction here (that rebuilt and re-signed the
         // transfer, which could pay the recipient again).
-        makePayment = await transferAsset({
+        const makePayment = await transferAsset({
           amount: transaction.amount,
           assetId,
           recipient: transaction.recipientAddress,
           approvedFee: paymentFee,
         });
-      } catch (error) {
-        if (paymentsSent === 0) throw error;
-        throw new Error(
-          i18n.t('question:message.error.payments_partially_sent', {
-            sent: paymentsSent,
-            total: paymentCount,
-            error: error?.message || '',
-            postProcess: 'capitalizeFirstChar',
-          })
+        paymentsSent += 1;
+        if (makePayment) {
+          transactionsDone.push(makePayment?.signature);
+          if (transaction.paymentRefId) {
+            paymentsDone[transaction.paymentRefId] = makePayment;
+          }
+        }
+      } else if (
+        type === 'ARBITRARY' &&
+        paymentsDone[transaction.paymentRefId]
+      ) {
+        const objectToEncrypt = {
+          data: transaction.base64,
+          payment: paymentsDone[transaction.paymentRefId],
+        };
+
+        const toBase64 = await retryTransaction(
+          objectToBase64,
+          [objectToEncrypt],
+          true
         );
-      }
-      paymentsSent += 1;
-      if (makePayment) {
-        transactionsDone.push(makePayment?.signature);
-        if (transaction.paymentRefId) {
-          paymentsDone[transaction.paymentRefId] = makePayment;
+
+        if (!toBase64) continue; // Skip if encryption fails
+
+        const encryptDataResponse = await retryTransaction(
+          encryptDataGroup,
+          [
+            {
+              data64: toBase64,
+              publicKeys: transaction.publicKeys,
+              privateKey,
+              userPublicKey,
+            },
+          ],
+          true
+        );
+
+        if (!encryptDataResponse) continue; // Skip if encryption fails
+
+        const resPublish = await retryTransaction(
+          publishData,
+          [
+            {
+              registeredName: encodeURIComponent(name),
+              file: encryptDataResponse,
+              service: transaction.service,
+              identifier: encodeURIComponent(transaction.identifier),
+              uploadType: 'file',
+              description: transaction?.description,
+              isBase64: true,
+              apiVersion: 2,
+              withFee: true,
+              feeAmount: Number(
+                parseDecimalAmount(arbitraryFee, { allowZero: true }).atomic
+              ),
+            },
+          ],
+          true
+        );
+
+        if (resPublish?.signature) {
+          transactionsDone.push(resPublish?.signature);
         }
       }
-    } else if (type === 'ARBITRARY' && paymentsDone[transaction.paymentRefId]) {
+    }
+
+    for (const transaction of pendingAdditionalArbitraryTxs) {
       const objectToEncrypt = {
         data: transaction.base64,
-        payment: paymentsDone[transaction.paymentRefId],
       };
 
       const toBase64 = await retryTransaction(
@@ -9438,12 +9506,11 @@ export const multiPaymentWithPrivateData = async (
         [
           {
             registeredName: encodeURIComponent(name),
-            file: encryptDataResponse,
+            data: encryptDataResponse,
             service: transaction.service,
             identifier: encodeURIComponent(transaction.identifier),
-            uploadType: 'file',
+            uploadType: 'base64',
             description: transaction?.description,
-            isBase64: true,
             apiVersion: 2,
             withFee: true,
             feeAmount: Number(
@@ -9458,61 +9525,23 @@ export const multiPaymentWithPrivateData = async (
         transactionsDone.push(resPublish?.signature);
       }
     }
+  } catch (error) {
+    // Once a payment went through, a failure in a later transfer or in the
+    // private data says how many payments went through, so the user checks
+    // them before the request is tried again. A refusal's code (for example
+    // NODE_TX_REFUSED) is kept.
+    if (paymentsSent === 0) throw error;
+    const message = i18n.t('question:message.error.payments_partially_sent', {
+      sent: paymentsSent,
+      total: paymentCount,
+      error: error?.message || '',
+      postProcess: 'capitalizeFirstChar',
+    });
+    const code = (error as { code?: unknown } | null)?.code;
+    throw typeof code === 'string' && code
+      ? codedQortalRequestError(code, message)
+      : new Error(message);
   }
-
-  for (const transaction of pendingAdditionalArbitraryTxs) {
-    const objectToEncrypt = {
-      data: transaction.base64,
-    };
-
-    const toBase64 = await retryTransaction(
-      objectToBase64,
-      [objectToEncrypt],
-      true
-    );
-
-    if (!toBase64) continue; // Skip if encryption fails
-
-    const encryptDataResponse = await retryTransaction(
-      encryptDataGroup,
-      [
-        {
-          data64: toBase64,
-          publicKeys: transaction.publicKeys,
-          privateKey,
-          userPublicKey,
-        },
-      ],
-      true
-    );
-
-    if (!encryptDataResponse) continue; // Skip if encryption fails
-
-    const resPublish = await retryTransaction(
-      publishData,
-      [
-        {
-          registeredName: encodeURIComponent(name),
-          data: encryptDataResponse,
-          service: transaction.service,
-          identifier: encodeURIComponent(transaction.identifier),
-          uploadType: 'base64',
-          description: transaction?.description,
-          apiVersion: 2,
-          withFee: true,
-          feeAmount: Number(
-            parseDecimalAmount(arbitraryFee, { allowZero: true }).atomic
-          ),
-        },
-      ],
-      true
-    );
-
-    if (resPublish?.signature) {
-      transactionsDone.push(resPublish?.signature);
-    }
-  }
-
   return transactionsDone;
 };
 
@@ -9531,19 +9560,14 @@ export const transferAssetRequest = async (data, isFromExtension, appInfo?) => {
   // Plain decimals only; the dialog shows the normalised amount that is signed.
   const parsedAmount = parseDecimalAmount(data.amount);
   const amount = parsedAmount.value;
-  // The signer writes the id as an int64; text such as "abc" would become 0,
-  // which is QORT.
-  if (!isAssetId(data.assetId)) {
-    throw new Error(
-      i18n.t('question:message.error.invalid_asset_id', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  const assetId = Number(data.assetId);
+  // Refused before asking: the signer writes the id as an int64.
+  const assetId = parseAssetId(data.assetId);
   const recipient = data.recipient;
 
   const { fee } = await getFee('TRANSFER_ASSET');
+  // The fee the dialog shows: no fee above the ceiling is shown, and the
+  // transfer refuses a node fee higher than this one.
+  checkValueTransferFee(fee);
   const balance = await getBalanceInfo();
 
   if (+balance < +fee)
@@ -9604,18 +9628,6 @@ export const transferAssetRequest = async (data, isFromExtension, appInfo?) => {
   });
   return res;
 };
-
-/** A Core asset id: a non-negative safe integer, as a number or digit string. */
-function isAssetId(value: unknown): boolean {
-  if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value >= 0;
-  }
-  return (
-    typeof value === 'string' &&
-    /^\d+$/.test(value) &&
-    Number.isSafeInteger(Number(value))
-  );
-}
 
 // Track last re-encryption timestamp per groupId
 const lastReEncryptionTime = new Map<number, number>();

@@ -1,4 +1,5 @@
 import { validateAddress } from './validateAddress';
+import { hasInvisibleCharacters } from './hasInvisibleCharacters';
 import { executeEvent } from './events';
 import { extractComponents } from '../components/Chat/MessageDisplay';
 import {
@@ -89,11 +90,13 @@ const parseAmount = (raw: string | null | undefined): number | undefined => {
 
 /**
  * A recipient from a link: a valid account or AT address, or text that can
- * be a registered name. Anything else (paths, control characters, "..") is
+ * be a registered name. Anything else (paths, control characters, "..", a
+ * name with invisible characters, which the Send screen refuses anyway) is
  * not a payment target.
  */
 const isAcceptableRecipient = (recipient: string): boolean =>
-  isValidPaymentAddress(recipient) || isLookupSafeName(recipient);
+  isValidPaymentAddress(recipient) ||
+  (isLookupSafeName(recipient) && !hasInvisibleCharacters(recipient));
 
 const readParam = (
   params: URLSearchParams,

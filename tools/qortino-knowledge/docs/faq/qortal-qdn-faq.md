@@ -812,7 +812,7 @@ Also asked as: publish the same file twice qdn · duplicate publish on qdn · tw
 
 ## Q: What is an app fee on a QDN publish?
 
-A: Some Q-Apps ask for a small payment to an address they name, along with a publish. The approval window then shows the app fee on top of the publish fee, and you must tick "accept app fee" to go ahead. The payment is sent after the publish succeeds; if it fails, you are told the publish went through but the app fee was not sent.
+A: Some Q-Apps ask for a small payment to a name or address they give, along with a publish. GO looks that name up before asking: the approval window shows the app fee on top of the publish fee, with a ticked box that says who gets it ("accept app fee, paid to Name (address)"); untick it to publish without paying. An app fee that is not a plain amount, or whose recipient does not exist, is refused before the window opens. The payment goes to that address after the publish succeeds; if it fails, you are told the publish went through but the app fee was not sent.
 
 Also asked as: app fee on qdn publish · accept app fee · why does an app charge an extra fee · app fee not sent · app fee publish · what is an app fee · q-app publish payment
 

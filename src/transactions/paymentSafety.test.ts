@@ -27,11 +27,13 @@ import {
   FeeNotApprovedError,
   formatAtomicAmount,
   InvalidAmountError,
+  InvalidAssetIdError,
   InvalidRecipientError,
   isLookupSafeName,
   isValidPaymentAddress,
   MAX_VALUE_TRANSFER_FEE_QORT,
   maxTransactionFeeQort,
+  parseAssetId,
   parseDecimalAmount,
   recipientDisplayLabel,
   recipientFromNameRecord,
@@ -198,6 +200,39 @@ describe('checkValueTransferFee (GO-19)', () => {
 
   it('refuses an unreadable approved fee', () => {
     expect(() => checkValueTransferFee('0.01', 'abc')).toThrow(/fee_invalid/);
+  });
+});
+
+describe('parseAssetId', () => {
+  it.each([
+    [0, 0],
+    [5, 5],
+    ['0', 0],
+    ['17', 17],
+  ])('reads %j as asset %j', (input, id) => {
+    expect(parseAssetId(input)).toBe(id);
+  });
+
+  it.each([
+    ['abc'],
+    [''],
+    [' 5'],
+    ['5abc'],
+    ['1e3'],
+    ['-1'],
+    [-1],
+    [1.5],
+    [Number.NaN],
+    [Number.MAX_SAFE_INTEGER + 1],
+    ['9007199254740993'],
+    [null],
+    [undefined],
+    [{}],
+  ])('refuses %j', (input) => {
+    expect(() => parseAssetId(input)).toThrow(InvalidAssetIdError);
+    expect(() => parseAssetId(input)).toThrow(
+      'question:message.error.invalid_asset_id'
+    );
   });
 });
 

@@ -339,6 +339,23 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Who gets paid, and names that only look right** _(shared)_ — when a Q-App
+  publishes with an app fee, the box You tick now names who gets it ("accept
+  app fee, paid to Name (address)"): the name is looked up before the dialog,
+  and exactly that address is paid the amount shown. An app fee that is not a
+  plain amount ("1e3", "0x10") or whose recipient does not exist is refused
+  before the dialog. A name padded with invisible characters, a way to pass
+  for someone else, is refused before anything is looked up or sent: in Send
+  QORT and payment links, Q-App SEND_COIN, TRANSFER_ASSET and payments with
+  private data, app fees, direct messages started by name and group invites.
+  User lookup still opens such a name, with the name struck through. When the
+  node can't be asked about a name, GO says so instead of saying the name
+  does not exist. Send QORT now says why when the node's fee is refused
+  (above 1 QORT, or unreadable) or GO can't get it, instead of doing nothing.
+  A Q-App payment with private data names an AT address as an invalid
+  recipient, and when a later step fails after a payment went through, GO
+  says how many payments went through and then why the next step failed. In
+  12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

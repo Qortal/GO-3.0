@@ -5,6 +5,7 @@ import isArray from 'lodash/isArray';
 import { uint8ArrayToObject } from '../encryption/encryption.ts';
 import Base58 from '../encryption/Base58';
 import axios from 'axios';
+import i18n from 'i18next';
 import {
   base64ToUint8Array,
   decryptSingle,
@@ -46,7 +47,10 @@ import {
   InvalidRecipientError,
   isLookupSafeName,
   isValidPaymentAddress,
+  parseAssetId,
   parseDecimalAmount,
+  RecipientInvisibleCharactersError,
+  RecipientLookupFailedError,
   RecipientNameNotFoundError,
   recipientFromNameRecord,
   type ResolvedRecipient,
@@ -1404,11 +1408,12 @@ export const sendQortFee = async (): Promise<string> => {
  * address or a name. An account ("Q…") or AT ("A…") address with a valid
  * checksum is returned without asking the node; text that decodes like an
  * address but fails the checksum is a mistyped address and is refused, also
- * without asking the node. A name is checked before it goes into the
- * /names/<name> path (encoded), and the owner the node returns must be a valid
- * Qortal address. Call this before showing a confirmation, show the result,
- * and sign with the returned address so nothing is looked up again after
- * approval.
+ * without asking the node. A name with characters hasInvisibleCharacters
+ * flags (an impersonation trick) is refused before any lookup; through
+ * getNameOrAddress this also covers DMs by name and group invites. A name is
+ * then looked up as lookUpNameOwner says. Call this before showing a
+ * confirmation, show the result, and sign with the returned address so
+ * nothing is looked up again after approval.
  */
 export async function resolveRecipient(
   receiver: unknown
@@ -1416,18 +1421,69 @@ export async function resolveRecipient(
   const value = typeof receiver === 'string' ? receiver.trim() : '';
   if (isValidPaymentAddress(value)) return { address: value, name: '' };
   if (isAddressShaped(value)) throw new InvalidRecipientError();
+  if (hasInvisibleCharacters(value)) {
+    throw new RecipientInvisibleCharactersError();
+  }
+  return lookUpNameOwner(value);
+}
+
+/**
+ * The address User lookup shows for an address or a name. Unlike
+ * resolveRecipient, a name with characters hasInvisibleCharacters flags is
+ * looked up, not refused, so the account behind it can be inspected (User
+ * lookup strikes such a name through); nothing is paid or sent here. A
+ * lookup the node gave no usable answer to says the user could not be looked
+ * up, without the payment wording.
+ */
+export async function lookUpUserAddress(
+  addressOrName: unknown
+): Promise<string> {
+  const value = typeof addressOrName === 'string' ? addressOrName.trim() : '';
+  if (isValidPaymentAddress(value)) return value;
+  if (isAddressShaped(value)) throw new InvalidRecipientError();
+  try {
+    return (await lookUpNameOwner(value)).address;
+  } catch (error) {
+    if (!(error instanceof RecipientLookupFailedError)) throw error;
+    throw new Error(
+      i18n.t('core:account_lookup.error_lookup_failed', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
+}
+
+/**
+ * The owner of the registered name `value`, from the node. The name is
+ * checked before it goes into the /names/<name> path (encoded), and the
+ * owner the node returns must be a valid Qortal address. Only the node's
+ * answer for an unknown name (HTTP 404, or JSON error 401) is reported as a
+ * name that does not exist; any other failed lookup, no answer included, is
+ * reported as a lookup that failed.
+ */
+async function lookUpNameOwner(value: string): Promise<ResolvedRecipient> {
   if (!isLookupSafeName(value)) throw new InvalidRecipientError();
 
   const validApi = await getBaseApi();
-  const response = await fetch(`${validApi}/names/${nodePathSegment(value)}`);
+  const url = `${validApi}/names/${nodePathSegment(value)}`;
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new RecipientLookupFailedError(value);
+  }
   let data: unknown = null;
   try {
     data = await response.json();
   } catch {
     data = null;
   }
-  if (!response?.ok || !data || (data as { error?: unknown }).error) {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (response?.status === 404 || error === 401) {
     throw new RecipientNameNotFoundError();
+  }
+  if (!response?.ok || !data || error) {
+    throw new RecipientLookupFailedError(value);
   }
   return recipientFromNameRecord(value, data);
 }
@@ -2718,7 +2774,9 @@ const ED25519_SIGNATURE_BYTES = 64;
  * user saw in the confirmation; a higher fee from the node is refused before
  * signing (see checkValueTransferFee). The transfer is signed exactly once: a
  * failed submit is followed by a signature lookup and a resend of the same
- * bytes, never by a new signature (see submitSignedTransactionOnce).
+ * bytes, never by a new signature (see submitSignedTransactionOnce). The
+ * recipient, the amount and the asset id are checked before the node is
+ * asked anything.
  */
 export async function transferAsset({
   amount,
@@ -2733,6 +2791,7 @@ export async function transferAsset({
 }) {
   if (!isValidPaymentAddress(recipient)) throw new InvalidRecipientError();
   const parsedAmount = parseDecimalAmount(amount);
+  const parsedAssetId = parseAssetId(assetId);
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2749,7 +2808,7 @@ export async function transferAsset({
     fee,
     recipient: recipient,
     amount: parsedAmount.value,
-    assetId: assetId,
+    assetId: parsedAssetId,
     lastReference: lastReference,
   });
 
@@ -3009,7 +3068,7 @@ export async function sendCoin(
 ) {
   try {
     if (!validateAddress(receiver) && hasInvisibleCharacters(receiver)) {
-      throw new Error('Recipient name contains invisible characters');
+      throw new RecipientInvisibleCharactersError();
     }
     const parsedAmount = parseDecimalAmount(amount);
 
