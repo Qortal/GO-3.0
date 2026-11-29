@@ -146,6 +146,9 @@ desktop Hub. The format is based on
   sign-out, as before. Choices made before this update no longer count, so
   each account is asked once more. Two choices saved at the same moment no
   longer undo each other. As in the desktop Hub.
+- **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
+  "always" boxes in a Q-App's approval window said the choice is kept for the
+  app. They now say it counts only for the account that ticked it.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join

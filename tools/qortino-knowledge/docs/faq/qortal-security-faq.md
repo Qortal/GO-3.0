@@ -440,7 +440,7 @@ Also asked as: keep seedphrase and backup together · store seedphrase with back
 
 ## Q: Should I tick "always authenticate automatically"?
 
-A: Only for an app you use often and trust. The tick is remembered for that app's name, so from then on it gets your address and the read-only wallet access every time it opens, without asking. The other always allow boxes, such as chat messages from this app or your balance, work the same way. Payments and publishes have no such box and always ask.
+A: Only for an app you use often and trust. The tick is remembered for that app's name and the account you are signed in with, so from then on it gets that account's address and the read-only wallet access every time it opens, without asking. Your other accounts are still asked. The other always allow boxes, such as chat messages from this app or your balance, work the same way. Payments and publishes have no such box and always ask.
 
 Also asked as: always authenticate automatically · tick always authenticate · should i let a q-app authenticate automatically · stop authenticate popups · always allow box safe
 
@@ -482,7 +482,7 @@ Also asked as: fake app in approval window · q-app pretending to be another app
 
 ## Q: What should I do if I accepted a Q-App request by mistake?
 
-A: A payment, name sale or publish you accepted cannot be undone. Session permissions end when you close that app's tab, so close it. An always allow tick stays for that app, so stop using the app if you no longer trust it. Approving requests never gives an app your seedphrase or private key, so the account itself stays yours.
+A: A payment, name sale or publish you accepted cannot be undone. Session permissions end when you close that app's tab, so close it. An always allow tick stays for that app on the account that ticked it, so stop using the app if you no longer trust it. Approving requests never gives an app your seedphrase or private key, so the account itself stays yours.
 
 Also asked as: accepted request by mistake · approved the wrong q-app request · undo an approval · cancel an accepted payment · accidentally accepted · approved a scam payment
 
@@ -730,7 +730,7 @@ Also asked as: approval window taps not working · cant tap accept because of an
 
 ## Q: What does "allow this app to get your wallet information?" mean?
 
-A: The app wants one of your coin wallets, shown as coin: QORT, LTC or another. Accepting gives it that wallet's address and public key; for BTC, LTC, DOGE, DGB and RVN that public key lets it see all of that wallet's addresses and history. It cannot spend from it. The always allow box makes this automatic for that app and coin.
+A: The app wants one of your coin wallets, shown as coin: QORT, LTC or another. Accepting gives it that wallet's address and public key; for BTC, LTC, DOGE, DGB and RVN that public key lets it see all of that wallet's addresses and history. It cannot spend from it. The always allow box makes this automatic for that app and coin, on the account you are signed in with.
 
 Also asked as: allow this app to get your wallet information · q-app wallet info request · app wants my ltc address · always allow wallet to be retrieved automatically
 
@@ -874,7 +874,7 @@ Also asked as: backup file encryption · how is my wallet encrypted · what encr
 
 ## Q: What do balance and wallet transaction requests from a Q-App share?
 
-A: A balance request shows the app how much of one coin you hold; a wallet transactions request shows it that wallet's payment history. Neither lets it spend anything. The always allow box makes that read automatic for that app and coin, so tick it only for apps you trust with that information. ARRR has no always box: GO asks while the app is open and warns you, because your ARRR seed has to go to your node.
+A: A balance request shows the app how much of one coin you hold; a wallet transactions request shows it that wallet's payment history. Neither lets it spend anything. The always allow box makes that read automatic for that app and coin on the account you are signed in with, so tick it only for apps you trust with that information. ARRR has no always box: GO asks while the app is open and warns you, because your ARRR seed has to go to your node.
 
 Also asked as: allow this app to fetch your balance · allow this app to retrieve your wallet transactions · q-app wants my balance · always allow balance to be retrieved automatically
 
