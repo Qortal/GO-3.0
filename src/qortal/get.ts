@@ -156,6 +156,7 @@ import {
   sellOrderAmounts,
 } from '../transactions/tradeBotTxCheck';
 import {
+  checkValueTransferFee,
   formatAtomicAmount,
   parseDecimalAmount,
   recipientDisplayLabel,
@@ -1954,9 +1955,15 @@ export const publishQDNResource = async (
     appInfo?.name &&
     hasSessionPermission(appInfo.tabId, appInfo.name, 'PUBLISH_QDN_RESOURCE');
 
-  let acceptVar = hasPermission || false;
+  // A session grant covers the publish. It does not cover the app fee, which is
+  // a separate amount of QORT leaving the wallet that the user has never been
+  // shown. Skipping the dialog on a grant meant the fee was never displayed and
+  // `checkbox1Var` stayed false, so the branch that pays the app fee was skipped
+  // too: the app was silently never paid. With an app fee the dialog is always
+  // shown.
+  let acceptVar = (hasPermission && !hasAppFee) || false;
   let checkbox1Var = false;
-  if (!hasPermission) {
+  if (!hasPermission || hasAppFee) {
     const resPermission = await getUserPermission(
       {
         text1: i18n.t('question:permission.publish_qdn', {
@@ -2381,9 +2388,12 @@ export const publishMultipleQDNResources = async (
       'PUBLISH_MULTIPLE_QDN_RESOURCES'
     );
 
-  let acceptVar = hasPermission || false;
+  // As in the single-resource path: a grant covers the publish, not the app fee.
+  // Skipping the dialog on a grant hid the fee and left `checkbox1Var` false, so
+  // the app fee was never paid.
+  let acceptVar = (hasPermission && !hasAppFee) || false;
   let checkbox1Var = false;
-  if (!hasPermission) {
+  if (!hasPermission || hasAppFee) {
     const resPermission = await getUserPermission(
       {
         text1: i18n.t('question:permission.publish_qdn', {
@@ -3239,7 +3249,10 @@ export const joinGroup = async (data, isFromExtension, appInfo?) => {
       throw new Error(errorMsg);
     }
     try {
-      const resJoinGroup = await joinGroupFunc({ groupId });
+      const resJoinGroup = await joinGroupFunc({
+        groupId,
+        approvedFee: fee.fee,
+      });
       return resJoinGroup;
     } catch (error) {
       throw new Error(
@@ -3920,13 +3933,19 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
   }
 
   try {
+    // Parsed here so the box the user ticks shows the amount the AT is funded
+    // with. `_deployAt` renders `amount` verbatim while DeployAtTransaction does
+    // Math.round(rAmount * 1e8): passing the raw value let '1e3' read as
+    // "1e3 QORT" and fund the AT with 1000 QORT. Zero is allowed because the
+    // required-fields check above treats `0` as present.
+    const parsedAmount = parseDecimalAmount(data.amount, { allowZero: true });
     const resDeployAt = await _deployAt(
       {
         name: data.name,
         description: data.description,
         tags: data.tags,
         creationBytes: data.creationBytes,
-        amount: data.amount,
+        amount: parsedAmount.value,
         assetId: data.assetId,
         atType: data.type,
       },
@@ -6260,7 +6279,7 @@ export const sendCoin = async (data, isFromExtension, appInfo?) => {
     } catch (e) {
       walletBalance = await response.text();
     }
-    if (isNaN(Number(walletBalance))) {
+    if (!Number.isFinite(Number(walletBalance))) {
       const errorMsg = i18n.t('question:message.error.fetch_balance_token', {
         token: 'QORT',
         postProcess: 'capitalizeFirstChar',
@@ -6268,13 +6287,21 @@ export const sendCoin = async (data, isFromExtension, appInfo?) => {
       throw new Error(errorMsg);
     }
 
-    const transformDecimals = (Number(walletBalance) * QORT_DECIMALS).toFixed(
-      0
+    // Compared in atomic units, all three of them. The previous form scaled the
+    // balance through toFixed(0) but left `Number(amount) * QORT_DECIMALS`
+    // unrounded, so `0.28 * 1e8` was 28000000.000000004 and a balance of exactly
+    // 0.29 with a 0.01 fee was refused as insufficient — the sum was one float
+    // ulp over the balance. `parsedAmount.atomic` is exact.
+    const walletBalanceAtomic = BigInt(
+      (Number(walletBalance) * QORT_DECIMALS).toFixed(0)
     );
-    const walletBalanceDecimals = Number(transformDecimals);
-    const amountDecimals = Number(amount) * QORT_DECIMALS;
-    const fee: number = await sendQortFee();
-    if (amountDecimals + fee * QORT_DECIMALS > walletBalanceDecimals) {
+    // The fee the dialog shows: no fee above the ceiling is shown, and the
+    // payment refuses a node fee higher than this one. Kept as the node's
+    // decimal text, because that is what `approvedFee` carries downstream and
+    // what the dialog renders; only the comparison is atomic.
+    const fee: string = checkValueTransferFee(await sendQortFee());
+    const feeAtomic = parseDecimalAmount(fee, { allowZero: true }).atomic;
+    if (parsedAmount.atomic + feeAtomic > walletBalanceAtomic) {
       const errorMsg = i18n.t('question:message.error.insufficient_funds', {
         postProcess: 'capitalizeFirstChar',
       });
@@ -7921,7 +7948,11 @@ export const registerNameRequest = async (data, isFromExtension, appInfo?) => {
   if (accepted) {
     const name = data.name;
     const description = data?.description || '';
-    const response = await registerName({ name, description });
+    const response = await registerName({
+      name,
+      description,
+      approvedFee: fee.fee,
+    });
     return response;
   } else {
     throw new Error(
@@ -7967,7 +7998,12 @@ export const updateNameRequest = async (data, isFromExtension, appInfo?) => {
   );
   const { accepted } = resPermission;
   if (accepted) {
-    const response = await updateName({ oldName, newName, description });
+    const response = await updateName({
+      oldName,
+      newName,
+      description,
+      approvedFee: fee.fee,
+    });
     return response;
   } else {
     throw new Error(
@@ -8030,7 +8066,7 @@ export const leaveGroupRequest = async (data, isFromExtension, appInfo?) => {
   );
   const { accepted } = resPermission;
   if (accepted) {
-    const response = await leaveGroup({ groupId });
+    const response = await leaveGroup({ groupId, approvedFee: fee.fee });
     return response;
   } else {
     throw new Error(
@@ -8108,6 +8144,7 @@ export const inviteToGroupRequest = async (data, isFromExtension, appInfo?) => {
       qortalAddress,
       inviteTime,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8185,6 +8222,7 @@ export const kickFromGroupRequest = async (data, isFromExtension, appInfo?) => {
       qortalAddress,
       rBanReason: reason,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8264,6 +8302,7 @@ export const banFromGroupRequest = async (data, isFromExtension, appInfo?) => {
       rBanTime,
       rBanReason: reason,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8344,6 +8383,7 @@ export const cancelGroupBanRequest = async (
       groupId,
       qortalAddress,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8420,6 +8460,7 @@ export const addGroupAdminRequest = async (data, isFromExtension, appInfo?) => {
       groupId,
       qortalAddress,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8499,6 +8540,7 @@ export const removeGroupAdminRequest = async (
       groupId,
       qortalAddress,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8581,6 +8623,7 @@ export const cancelGroupInviteRequest = async (
       groupId,
       qortalAddress,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8645,6 +8688,7 @@ export const createGroupRequest = async (data, isFromExtension, appInfo?) => {
       groupApprovalThreshold: approvalThreshold,
       minBlock,
       maxBlock,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8710,7 +8754,7 @@ export const updateGroupRequest = async (data, isFromExtension, appInfo?) => {
 
   const displayInvitee = await getNameInfoForOthers(newOwner);
 
-  const fee = await getFee('CREATE_GROUP');
+  const fee = await getFee('UPDATE_GROUP');
   const resPermission = await getUserPermission(
     {
       text1: i18n.t('question:permission.update_group', {
@@ -8740,6 +8784,7 @@ export const updateGroupRequest = async (data, isFromExtension, appInfo?) => {
       newMinimumBlockDelay: minBlock,
       newMaximumBlockDelay: maxBlock,
       txGroupId,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8902,6 +8947,7 @@ export const sellNameRequest = async (data, isFromExtension, appInfo?) => {
     const response = await sellName({
       name,
       sellPrice,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -8964,6 +9010,7 @@ export const cancelSellNameRequest = async (
   if (accepted) {
     const response = await cancelSellName({
       name,
+      approvedFee: fee.fee,
     });
     return response;
   } else {
@@ -9030,6 +9077,7 @@ export const buyNameRequest = async (data, isFromExtension, appInfo?) => {
       name,
       sellerAddress,
       sellPrice,
+      approvedFee: fee.fee,
     });
     return response;
   } else {

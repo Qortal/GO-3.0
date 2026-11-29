@@ -681,3 +681,98 @@ describe('lookupTransactionBySignature', () => {
     await expect(bg.lookupTransactionBySignature('SIG_A')).resolves.toBe(null);
   });
 });
+
+describe('group and name fees (JOINFEE)', () => {
+  /** The fee field of signed JOIN_GROUP bytes: just before the signature. */
+  function signedFee(fetchMock: ReturnType<typeof stubNode>): number {
+    const sent = posts(fetchMock);
+    const bytes = Base58.decode(String(sent[0][1]?.body)) as Uint8Array;
+    return readInt64(bytes, bytes.length - 64 - 8);
+  }
+
+  it('signs the JOIN_GROUP fee the dialog showed', async () => {
+    const fetchMock = stubNode({ process: [{ signature: 'SIG' }] });
+
+    await expect(
+      bg.joinGroup({ groupId: 7, approvedFee: '0.01000000' })
+    ).resolves.toMatchObject({ signature: 'SIG' });
+
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(signedFee(fetchMock)).toBe(1000000);
+  });
+
+  it('refuses a JOIN_GROUP fee above the one the dialog showed', async () => {
+    const fetchMock = stubNode({ fee: '5000000' }); // 0.05 QORT
+    await expect(
+      bg.joinGroup({ groupId: 7, approvedFee: '0.01000000' })
+    ).rejects.toThrow(FeeNotApprovedError);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('refuses a JOIN_GROUP fee above the ceiling with no dialog (a grant)', async () => {
+    const fetchMock = stubNode({ fee: String(500 * 1e8) });
+    await expect(bg.joinGroup({ groupId: 7 })).rejects.toThrow(
+      FeeNotApprovedError
+    );
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('still keeps the missing-signature check of a join', async () => {
+    stubNode({ process: [{ error: 2, message: 'NO_BALANCE' }] });
+    await expect(bg.joinGroup({ groupId: 7 })).rejects.toThrow('NO_BALANCE');
+  });
+
+  it.each([
+    ['leaveGroup', () => bg.leaveGroup({ groupId: 7 })],
+    [
+      'inviteToGroup',
+      () =>
+        bg.inviteToGroup({
+          groupId: 7,
+          qortalAddress: alice.address,
+          inviteTime: 3600,
+        }),
+    ],
+    [
+      'kickFromGroup',
+      () => bg.kickFromGroup({ groupId: 7, qortalAddress: alice.address }),
+    ],
+    [
+      'makeAdmin',
+      () => bg.makeAdmin({ groupId: 7, qortalAddress: alice.address }),
+    ],
+  ])('%s refuses a node fee above the ceiling', async (_name, run) => {
+    const fetchMock = stubNode({ fee: String(2 * 1e8) });
+    await expect(run()).rejects.toThrow(FeeNotApprovedError);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('cancelSellName asks the node for the CANCEL_SELL_NAME fee', async () => {
+    const fetchMock = stubNode({ process: [{ signature: 'SIG' }] });
+
+    await expect(
+      bg.cancelSellName({ name: 'myname', approvedFee: '0.01000000' })
+    ).resolves.toMatchObject({ signature: 'SIG' });
+
+    const feeLookups = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes('/transactions/unitfee'));
+    expect(feeLookups).toHaveLength(1);
+    expect(feeLookups[0]).toContain('txType=CANCEL_SELL_NAME&');
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('getFee answers the node fee as QORT text, and refuses one above the ceiling', async () => {
+    stubNode({});
+    await expect(bg.getFee('JOIN_GROUP')).resolves.toMatchObject({
+      fee: '0.01000000',
+    });
+    stubNode({ fee: String(1.25 * 1e8) });
+    await expect(bg.getFee('REGISTER_NAME')).resolves.toMatchObject({
+      fee: '1.25000000',
+    });
+    await expect(bg.getFee('JOIN_GROUP')).rejects.toThrow(FeeNotApprovedError);
+    stubNode({ fee: '"not a fee"' });
+    await expect(bg.getFee('JOIN_GROUP')).rejects.toThrow(FeeNotApprovedError);
+  });
+});

@@ -365,6 +365,83 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
     }
   );
 
+  it.each([
+    ['PAYMENT', 2, 50000000000n, '500.00000000'],
+    ['PAYMENT', 2, 100000001n, '1.00000001'],
+    ['TRANSFER_ASSET', 12, 50000000000n, '500.00000000'],
+  ])(
+    'refuses a %s whose own bytes carry a fee above 1 QORT, before the dialog (A15)',
+    async (typeName, typeNumber, fee, feeText) => {
+      // The node's decode agrees with the bytes, so only the fee cap stops it.
+      const bytes = paymentBytes(PAIR.publicKey, fee);
+      new DataView(bytes.buffer).setInt32(0, typeNumber);
+      const fetchMock = stubNode({
+        decoded: { type: typeName, fee: feeText },
+        convert: (u) => u,
+      });
+
+      await expect(
+        signTransaction(
+          { unsignedBytes: Base58.encode(bytes), process: true },
+          false,
+          APP_INFO
+        )
+      ).rejects.toThrow('question:message.error.fee_above_limit');
+
+      expect(prompts).toHaveLength(0);
+      expect(convertCalls(fetchMock)).toHaveLength(0);
+      expect(detached).not.toHaveBeenCalled();
+      expect(processTransactionVersion2).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reads the fee cap from the bytes, not from the node’s decode (A15)', async () => {
+    // A decode showing a normal fee does not let a 500 QORT fee through.
+    const bytes = paymentBytes(PAIR.publicKey, 50000000000n);
+    stubNode({
+      decoded: { type: 'PAYMENT', fee: '0.01000000' },
+      convert: (u) => u,
+    });
+
+    await expect(
+      signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
+    ).rejects.toThrow('question:message.error.fee_above_limit');
+    expect(prompts).toHaveLength(0);
+    expect(detached).not.toHaveBeenCalled();
+  });
+
+  it('signs a PAYMENT at exactly the 1 QORT ceiling (A15)', async () => {
+    const bytes = paymentBytes(PAIR.publicKey, 100000000n);
+    stubNode({
+      decoded: { type: 'PAYMENT', fee: '1.00000000' },
+      convert: (u) => u,
+    });
+
+    await expect(
+      signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
+    ).resolves.toEqual(expect.any(String));
+    expect(prompts).toHaveLength(1);
+    expect(detached).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the fee of other types to the dialog (A15)', async () => {
+    // Only PAYMENT and TRANSFER_ASSET are capped; the dialog shows this fee.
+    const bytes = paymentBytes(PAIR.publicKey, 200000000n);
+    new DataView(bytes.buffer).setInt32(0, 31);
+    stubNode({
+      decoded: { type: 'JOIN_GROUP', fee: '2.00000000' },
+      convert: (u) => u,
+    });
+
+    await signTransaction(
+      { unsignedBytes: Base58.encode(bytes) },
+      false,
+      APP_INFO
+    );
+    expect(prompts).toHaveLength(1);
+    expect(detached).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a transaction too large to sign, before the dialog', async () => {
     stubNode({ decoded: { type: 'PAYMENT', fee: '0.01' }, convert: (u) => u });
 

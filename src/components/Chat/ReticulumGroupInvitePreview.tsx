@@ -254,6 +254,7 @@ function InviteCard({ groupId }: { groupId: string }) {
       });
       const response = await window.sendMessage('joinGroup', {
         groupId: Number(groupId),
+        approvedFee: fee.fee,
       });
       if (response?.error) throw new Error(response.error);
       updateActionState(isOpen ? 'joined' : 'pending');
