@@ -68,6 +68,7 @@ import {
   toSavedAppsField,
 } from '../Apps/AppsLauncher/savedApps';
 import {
+  nothingCarried,
   saveSavedAppsBase,
   saveSavedAppsReplica,
 } from '../Apps/AppsLauncher/savedAppsSync';
@@ -104,7 +105,15 @@ const copyOf = (apps: SavedApps) => ({
 
 /** This device read QDN's copy of `apps` at sign-in (QDN's time 100). */
 const signedInWith = (apps: SavedApps) => {
-  saveSavedAppsBase(ADDRESS, { updated: 100, hasCopy: true, apps });
+  saveSavedAppsBase(ADDRESS, {
+    updated: 100,
+    hasCopy: true,
+    hasBookmarks: true,
+    carried: nothingCarried(),
+    placeholders: [],
+    seenAt: 100,
+    apps,
+  });
   saveSavedAppsReplica(ADDRESS, { seen: 100, apps });
   rememberSettingsCopy(ADDRESS, { settings: copyOf(apps), updated: 100 });
 };
@@ -237,6 +246,10 @@ describe('restoring the layout saved on QDN', () => {
     saveSavedAppsBase(ADDRESS, {
       updated: null,
       hasCopy: true,
+      hasBookmarks: true,
+      carried: nothingCarried(),
+      placeholders: [],
+      seenAt: 50,
       apps: published,
     });
     saveSavedAppsReplica(ADDRESS, { seen: 50, apps: published });
