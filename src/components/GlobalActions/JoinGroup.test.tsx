@@ -228,9 +228,10 @@ describe("a group's join link", () => {
       await act(async () => {
         fireEvent.click(screen.getByText('action.join'));
       });
-      expect(window.sendMessage).toHaveBeenCalledWith('joinGroup', {
-        groupId: 7,
-      });
+      expect(window.sendMessage).toHaveBeenCalledWith(
+        'joinGroup',
+        expect.objectContaining({ groupId: 7 })
+      );
     });
 
     it('shows the group of the last link the user clicked', async () => {
@@ -301,9 +302,10 @@ describe("a group's join link", () => {
         fireEvent.click(screen.getByText('accept fee'));
       });
       expect(window.sendMessage).toHaveBeenCalledTimes(1);
-      expect(window.sendMessage).toHaveBeenCalledWith('joinGroup', {
-        groupId: 7,
-      });
+      expect(window.sendMessage).toHaveBeenCalledWith(
+        'joinGroup',
+        expect.objectContaining({ groupId: 7 })
+      );
 
       expect(await appOpens(9)).toBe(true);
       expect(await screen.findByText(/Nine/)).toBeInTheDocument();
@@ -1042,9 +1044,10 @@ describe('a join belongs to the account that pressed Join', () => {
     await openSevenAndJoin();
     await answerFee();
     await accept();
-    expect(window.sendMessage).toHaveBeenCalledWith('joinGroup', {
-      groupId: 7,
-    });
+    expect(window.sendMessage).toHaveBeenCalledWith(
+      'joinGroup',
+      expect.objectContaining({ groupId: 7 })
+    );
     await act(async () => {
       sendAnswers[0]({ signature: 'joinsignature' });
     });

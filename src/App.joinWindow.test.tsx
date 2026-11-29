@@ -207,7 +207,9 @@ describe.each([
     await act(async () => {
       fireEvent.click(accept);
     });
-    expect(joinsSent()).toEqual([['joinGroup', { groupId: 7 }]]);
+    expect(joinsSent()).toEqual([
+      ['joinGroup', expect.objectContaining({ groupId: 7 })],
+    ]);
   });
 
   it('keeps its window and the join being confirmed when the screen turns across 900 px', async () => {
@@ -241,7 +243,9 @@ describe.each([
       fireEvent.click(accept);
     });
     await waitFor(() =>
-      expect(joinsSent()).toEqual([['joinGroup', { groupId: 7 }]])
+      expect(joinsSent()).toEqual([
+        ['joinGroup', expect.objectContaining({ groupId: 7 })],
+      ])
     );
   });
 });

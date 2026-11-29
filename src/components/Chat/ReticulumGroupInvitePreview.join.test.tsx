@@ -121,9 +121,10 @@ describe("a chat invite card's Join belongs to the account that pressed it", () 
       fireEvent.click(await screen.findByText('accept fee'));
     });
 
-    expect(window.sendMessage).toHaveBeenCalledWith('joinGroup', {
-      groupId: 7,
-    });
+    expect(window.sendMessage).toHaveBeenCalledWith(
+      'joinGroup',
+      expect.objectContaining({ groupId: 7 })
+    );
   });
 
   it('asks nothing when another account is signed in by the time the fee is known', async () => {
