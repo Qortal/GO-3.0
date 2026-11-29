@@ -9081,7 +9081,8 @@ export const signForeignFees = async (_data, appInfo, isFromExtension) => {
       assertRevision,
       getPrivateKey: async () => Base58.decode((await getKeyPair()).privateKey),
       approve: async (fees) => {
-        const { accepted } = (await getUserPermission(
+        // The dialog's answer, or false when it timed out or gave none.
+        const answer = (await getUserPermission(
           {
             text1: i18n.t('question:foreign_fees.approve'),
             highlightedText: i18n.t('question:foreign_fees.review'),
@@ -9091,8 +9092,8 @@ export const signForeignFees = async (_data, appInfo, isFromExtension) => {
           },
           isFromExtension,
           appInfo
-        )) as { accepted?: boolean };
-        return accepted === true;
+        )) as { accepted?: boolean } | false;
+        return answer !== false && answer.accepted === true;
       },
       fetch: (url, options) => fetch(url, options),
     });
