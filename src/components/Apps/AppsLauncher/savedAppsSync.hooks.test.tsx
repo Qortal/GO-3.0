@@ -23,10 +23,12 @@ import {
 } from './savedApps';
 import {
   loadSavedAppsReplica,
+  nothingCarried,
   oneAtATime,
   RECORD_DELAY_MS,
   saveSavedAppsBase,
   saveSavedAppsReplica,
+  savedAppsStateAtom,
   useHasUnsavedSavedApps,
   useRecordSavedAppsChanges,
   useSavedAppsSync,
@@ -47,7 +49,15 @@ const savedWith = (names: string[], at: number) =>
 /** This device read QDN's copy holding these pins. */
 const signedInWith = (names: string[]) => {
   const apps = savedWith(names, START - 1000);
-  saveSavedAppsBase(ADDRESS, { updated: START - 500, hasCopy: true, apps });
+  saveSavedAppsBase(ADDRESS, {
+    updated: START - 500,
+    hasCopy: true,
+    hasBookmarks: true,
+    carried: nothingCarried(),
+    placeholders: [],
+    seenAt: START - 500,
+    apps,
+  });
   saveSavedAppsReplica(ADDRESS, { seen: START - 1000, apps });
 };
 
@@ -156,7 +166,15 @@ describe('whether there is something to save', () => {
       { pins: [pin('Q-Mail'), pin('Q-Blog')], data: null, order: null },
       () => START - 1000
     ).apps;
-    saveSavedAppsBase(ADDRESS, { updated: START - 500, hasCopy: true, apps });
+    saveSavedAppsBase(ADDRESS, {
+      updated: START - 500,
+      hasCopy: true,
+      hasBookmarks: true,
+      carried: nothingCarried(),
+      placeholders: [],
+      seenAt: START - 500,
+      apps,
+    });
     saveSavedAppsReplica(ADDRESS, { seen: START - 1000, apps });
 
     // Q-Blog's start page, bookmarked from the bookmarks menu.
@@ -225,7 +243,15 @@ describe('whether there is something to save', () => {
       },
       () => START - 1000
     ).apps;
-    saveSavedAppsBase(ADDRESS, { updated: START - 500, hasCopy: true, apps });
+    saveSavedAppsBase(ADDRESS, {
+      updated: START - 500,
+      hasCopy: true,
+      hasBookmarks: true,
+      carried: nothingCarried(),
+      placeholders: [],
+      seenAt: START - 500,
+      apps,
+    });
     saveSavedAppsReplica(ADDRESS, { seen: START - 1000, apps });
     delete (window as unknown as { appStorage?: unknown }).appStorage;
     const store = createStore();
@@ -297,5 +323,54 @@ describe('whether there is something to save', () => {
       await result.current.sync.takeIn(ADDRESS, null);
     });
     expect(result.current.unsaved).toBe(true);
+  });
+});
+
+describe('the sync used by sign-in, Save and Revert', () => {
+  it('is the same between renders, so what uses it runs only when asked', () => {
+    const store = createStore();
+    const { result, rerender } = renderHook(() => useSavedAppsSync(), {
+      wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+    });
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
+});
+
+describe('what the Save button takes as saved', () => {
+  it("leaves out what QDN's copy has none of, kept here", async () => {
+    const games = {
+      id: 'f1',
+      name: 'Games',
+      createdAt: START,
+      updatedAt: START,
+    };
+    const apps = recordStores(
+      emptySavedApps(),
+      {
+        pins: [pin('Q-Mail')],
+        data: { folders: [games], bookmarks: [] },
+        order: ['APP-Q-Mail', 'folder:f1'],
+      },
+      () => START - 1000
+    ).apps;
+    // Read here, with the folder kept: the copy itself had none of it.
+    saveSavedAppsBase(ADDRESS, {
+      updated: START - 500,
+      hasCopy: true,
+      hasBookmarks: true,
+      carried: { pins: [], folders: ['f1'], bookmarks: [] },
+      placeholders: [],
+      seenAt: START - 500,
+      apps,
+    });
+    saveSavedAppsReplica(ADDRESS, { seen: START - 1000, apps });
+    const { store, result } = render();
+
+    await act(async () => {
+      await result.current.sync.takeIn(ADDRESS, null);
+    });
+    expect(store.get(savedAppsStateAtom).saved?.data.folders).toEqual([]);
   });
 });

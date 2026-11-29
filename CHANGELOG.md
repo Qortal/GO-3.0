@@ -72,11 +72,15 @@ desktop Hub. The format is based on
   phone. GO's old Tabs folders become bookmark folders once. Each pin, folder
   and bookmark keeps the time it last changed, and a removal stays as one, so
   GO and the Hub merge their changes item by item: a save on one no longer
-  undoes what was done on the other. A save from GO keeps the Home layout and
-  side panel the desktop Hub saved. Revert puts back the pins, folders and
-  bookmarks as they are saved. What the phone records of them stays in GO's
-  encrypted storage; if that storage can't be read, the phone takes them from
-  QDN again instead of removing them everywhere.
+  undoes what was done on the other. A pin, folder or bookmark that the
+  device saving last never knew (Hub 3.0.3 saves the pin list alone) stays on
+  the phone and is offered for saving, and private apps Hub 3.0.3 saved count
+  as saved. A save from GO keeps the Home layout and side panel the desktop
+  Hub saved. Revert puts back the pins, folders and bookmarks as they are
+  saved. What the phone records of them stays in GO's encrypted storage; if
+  that storage can't be read, the phone takes them from QDN again instead of
+  removing them everywhere. If the node doesn't answer at sign-in, GO asks
+  again three times over about a minute.
 - **Friends can call You while GO is in Your pocket** _(mobile)_ — off screen
   on battery Android freezes GO's page, so its presence stopped and other
   devices showed the phone offline about 2 minutes later, with the call
@@ -133,6 +137,37 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
+  marks "No expiry" now never expires on GO either, in any channel. Before,
+  GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
+  General) while Hub users still saw it. Such posts GO already holds, in
+  General, Q-Land and channels whose settings GO has, lose that expiry once,
+  on the first start after the update, unless it had already passed. One GO
+  had already removed comes back when a history page brings it again, and
+  then stays.
+- **"Always allow" choices kept per account** _(shared)_ — an "always" box
+  ticked in a Q-App's approval window (authenticate, send chat messages,
+  wallet address, balance, wallet info and transactions, lists) counted for
+  every account signed in on the device. It now counts only for the account
+  that ticked it; another account is asked itself. The choices stay through
+  sign-out, as before. Choices made before this update no longer count, so
+  each account is asked once more. Two choices saved at the same moment no
+  longer undo each other. As in the desktop Hub.
+- **Group join links on phones** _(shared)_ — on a phone, a group's join link
+  did nothing: a link tapped in chat, a join QR code or link opened from outside
+  GO, and Qortino's "Suggest a module" card on Home. They now open the join
+  window, which fits a small screen, opens over the Tabs grid, closes with Back
+  and stays open, with its join, when You turn the screen. A link that arrives
+  at the login or lock screen opens it after the login or unlock, unless it is
+  more than 10 minutes old. If You are already in the group, the link takes You
+  to its chat instead, and a group's notification tapped while GO starts opens
+  the group once Your groups have loaded. On wider screens the window now shows
+  the fee before it joins, as everywhere else in GO. Join says "Pending" while a
+  join of that group is on its way, instead of asking for a second fee, and
+  Escape or Close leaves the window. A join, from the window or from an invite
+  card in chat, goes ahead only for the account that pressed Join: if another
+  account is signed in by the time the fee is shown or accepted, nothing is
+  sent.
 - **Other coins' keys stay with their own account** _(shared)_ — after an
   unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
   the background, which can take up to two minutes on a slower phone. When
@@ -214,6 +249,37 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Torq Feed on Home** _(shared)_ — four fixes from the desktop Hub:
+  - **"Not following anyone" when the node refused the follow list:** a node
+    that answered the read of Your follows with an error counted as You
+    following nobody, for 5 minutes. Following now shows its error with Try
+    Again, keeps nothing, and asks the node again at the next load.
+  - **An empty feed never showed new posts:** a Following or General feed
+    that had no posts when it loaded (or only posts from users hidden in
+    Torq) was never checked again. It is now checked every 90 s like a feed
+    with posts, and a post that comes in shows at once. Refresh on an empty
+    feed loads it again; before, it did nothing.
+  - **Only the people You follow:** the Following search asks the node for
+    those exact names. It also matched every name that contains one of them
+    (following "Bob" brought in "Bobby"), which used up the search before
+    the feed was full. A very long follow list is kept within the node's
+    request size, newest follows first.
+  - **A follow of Your own name** is left out in any letter case, as
+    Following leaves out Your own posts.
+- **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
+  just published, or updated anywhere on the network, was left out of the
+  Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for
+  up to 30 min, because Core's search lists it with the identifier "default"
+  until its next refill. It now shows with GO's next library fetch (or when
+  You tap Refresh in the library), Your own fresh publish too.
+  Also, on a tablet the Apps home pins Your own Q-App and website first in
+  every language, not only in English.
+- **Private files saved from a Q-App came out garbled** _(shared)_ — a private
+  (encrypted) file a Q-App saves with SAVE_FILE from a QDN location is decrypted
+  as it downloads, and a piece of the download that did not start on a 16-byte
+  boundary was decrypted wrongly: the save said done, but the file was damaged.
+  GO now decrypts each piece at its exact place in the file, on the phone and on
+  the desktop.
 - **Publishing checks the transaction before signing it** _(shared)_ — when
   GO publishes to QDN (Q-Apps, avatars, group keys, settings, Q-Mail, Qortal
   Card avatars), it now reads the transaction the node built and signs it only
@@ -267,6 +333,19 @@ desktop Hub. The format is based on
   the very same signed payment. When Send QORT was closed before the answer
   came, GO's notification tells You when it was not sent or GO couldn't tell.
   In 12 languages.
+- **Fee limits on Q-App signing and group actions** _(shared)_ — a payment or
+  asset transfer a Q-App asks GO to sign (SIGN_TRANSACTION) may carry a fee of
+  at most 1 QORT; a higher one is refused before the dialog. Joining, leaving
+  and managing groups, and registering, updating, selling and buying names,
+  sign no more than the fee the dialog showed, both in GO's own screens and
+  when a Q-App asks. No node fee above 1 QORT is signed or shown (5 QORT for
+  registering a name), also when a Q-App may join groups without asking. A
+  publish with an app fee now always shows the dialog, even when the Q-App may
+  publish without asking, so You see the app fee and the app gets paid when
+  You tick it. DEPLOY_AT shows and funds the amount as a plain number ("1e3"
+  is refused). Sending exactly Your whole balance minus the fee is no longer
+  refused. In Find groups, a private group You asked to join shows as pending,
+  so a second tap no longer pays for a second join request.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
