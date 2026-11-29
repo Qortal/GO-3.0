@@ -149,6 +149,8 @@ import {
   userInfoAtom,
   qortalGroupVoiceCallMinimizedAtom,
   qortalGroupCallPrimaryNamesAtom,
+  qortalGroupMeshCallActiveAtom,
+  qortalGroupMeshCallParticipantCountAtom,
   dmFriendsByAddressAtom,
   qortinoAgentOpenAtom,
 } from '../../atoms/global';
@@ -360,6 +362,9 @@ type ReticulumNotificationSummary = {
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_TTL_MS = 2 * 60 * 60_000;
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_MAX = 10_000;
 const RETICULUM_DIRECT_NAME_RETRY_DELAY_MS = 5 * 60_000;
+// GO: how long a group's notification tapped before the group list arrived
+// still opens its group once the list is in.
+const WAITING_GROUP_MESSAGE_MS = 30_000;
 
 const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
   if (!Array.isArray(groups)) return [];
@@ -1050,6 +1055,10 @@ const GroupInner = ({
     mutedGroupsRef.current = mutedGroups;
   }, [mutedGroups]);
   const memberGroupsForReticulum = useAtomValue(memberGroupsAtom);
+  // Read when a group's link opens, after the listener was set up. A group
+  // joined a moment ago is in this list before the background sends it.
+  const memberGroupsAtomRef = useRef(memberGroupsForReticulum);
+  memberGroupsAtomRef.current = memberGroupsForReticulum;
   const memberGroupsWithReticulumActivity = useAtomValue(
     memberGroupsWithReticulumChatAtom
   );
@@ -1117,6 +1126,12 @@ const GroupInner = ({
   const selectGroupFuncRef = useRef<((group: any) => void) | null>(null);
   const groupSectionRef = useRef(null);
   const isLoadingOpenSectionFromNotification = useRef(false);
+  // GO: a group's notification tapped before the account's group list has
+  // arrived (a cold start from the tray), opened once the list is in.
+  const waitingGroupMessageRef = useRef<{ detail: unknown; at: number } | null>(
+    null
+  );
+  const replayingGroupMessageRef = useRef(false);
   const settimeoutForRefetchSecretKey = useRef(null);
   const threadKeyLoadRef = useRef<{ groupId: string } | null>(null);
   const secretKeyRef = useRef(null);
@@ -1302,6 +1317,10 @@ const GroupInner = ({
   const { confirmCallSwitch } = useCallSwitchGuard();
   const setQcallMinimized = useSetAtom(qortalGroupVoiceCallMinimizedAtom);
   const setQcallPrimaryNames = useSetAtom(qortalGroupCallPrimaryNamesAtom);
+  const meshCallActiveByGroupId = useAtomValue(qortalGroupMeshCallActiveAtom);
+  const meshCallParticipantCountByGroupId = useAtomValue(
+    qortalGroupMeshCallParticipantCountAtom
+  );
 
   const gcallGroupNumericId = useMemo(() => {
     const id = selectedGroup?.groupId;
@@ -1394,10 +1413,17 @@ const GroupInner = ({
       setQcallPrimaryNames({});
       return;
     }
+    // The group row's call badge: people already in this call. The engine
+    // then waits for their root instead of electing itself after a second.
+    const gcallBadgeKey = String(gcallGroupNumericId);
+    const occupiedRoomParticipantHint = meshCallActiveByGroupId[gcallBadgeKey]
+      ? Math.max(1, meshCallParticipantCountByGroupId[gcallBadgeKey] ?? 0)
+      : 0;
     await joinGroupCall(gcallRoomIdForGroup, `group:${gcallGroupNumericId}`, {
       memberGateGroupId: gcallGroupNumericId,
       memberGateGroupName: selectedGroup?.groupName,
       memberGateAddresses,
+      occupiedRoomParticipantHint,
     });
   }, [
     desktopViewMode,
@@ -1407,6 +1433,8 @@ const GroupInner = ({
     confirmCallSwitch,
     joinGroupCall,
     leaveGroupCall,
+    meshCallActiveByGroupId,
+    meshCallParticipantCountByGroupId,
     selectedGroup?.groupName,
     setQcallMinimized,
     setQcallPrimaryNames,
@@ -3433,6 +3461,16 @@ const GroupInner = ({
         }
         memberGroupsRef.current = sortedFiltered;
         getLatestRegularChat(sortedFiltered);
+        const waiting = waitingGroupMessageRef.current;
+        waitingGroupMessageRef.current = null;
+        if (waiting && Date.now() - waiting.at <= WAITING_GROUP_MESSAGE_MS) {
+          replayingGroupMessageRef.current = true;
+          try {
+            executeEvent('openGroupMessage', waiting.detail);
+          } finally {
+            replayingGroupMessageRef.current = false;
+          }
+        }
 
         // Only mark messages as read if user is actually viewing the chat
         if (
@@ -3939,6 +3977,7 @@ const GroupInner = ({
     // Reset all useRef values to their initial states
     hasInitializedWebsocket.current = false;
     myAddressRef.current = '';
+    waitingGroupMessageRef.current = null;
     selectedGroupRef.current = null;
     selectedDirectRef.current = null;
     newChatRef.current = false;
@@ -4397,10 +4436,11 @@ const GroupInner = ({
         }
         setNotificationReticulumMessageId(eventId);
       }
-      const findGroup = memberGroupsRef.current?.find(
-        (group: any) => +group?.groupId === +groupId
-      );
-      if (findGroup?.groupId === selectedGroup?.groupId) {
+      const isTheGroup = (group: any) => +group?.groupId === +groupId;
+      const findGroup =
+        memberGroupsRef.current?.find(isTheGroup) ??
+        memberGroupsAtomRef.current?.find(isTheGroup);
+      if (findGroup && findGroup.groupId === selectedGroup?.groupId) {
         isLoadingOpenSectionFromNotification.current = false;
         setChatMode('groups');
         setGroupSection('chat');
@@ -4451,6 +4491,18 @@ const GroupInner = ({
           getTimestampEnterChat();
           isLoadingOpenSectionFromNotification.current = false;
         }, 350);
+      } else if (
+        !replayingGroupMessageRef.current &&
+        (!myAddressRef.current ||
+          memberGroupsLoadedAddressRef.current !== myAddressRef.current)
+      ) {
+        // GO: the account's groups aren't in yet (a notification tapped at a
+        // cold start): Q-Chat opens now, and the group once its list is in.
+        waitingGroupMessageRef.current = { detail: e.detail, at: Date.now() };
+        isLoadingOpenSectionFromNotification.current = false;
+        setChatMode('groups');
+        setGroupSection('chat');
+        openQChatTab();
       } else {
         isLoadingOpenSectionFromNotification.current = false;
       }

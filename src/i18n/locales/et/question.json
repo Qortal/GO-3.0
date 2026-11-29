@@ -14,10 +14,20 @@
   "deploy_at": "kas sa soovid seda AT-d (automaatset tehingut) käivitada?",
   "description": "kirjeldus: {{ description }}",
   "download_file": "kas sa soovid allalaadida:",
+  "foreign_fees": {
+    "approve": "Kas allkirjastada loetletud kauplemispakkumiste tasud?",
+    "busy": "Üks tasude allkirjastamise taotlus on juba ootel.",
+    "changed": "Rahakott või Core on muutunud. Vaadake tasud uuesti üle.",
+    "declined": "Tasude allkirjastamisest keelduti.",
+    "failed": "Tasude allkirjastamist Core’iga ei õnnestunud lõpule viia. Proovige uuesti.",
+    "invalid": "Core tagastas vigased välisvaluutatasude andmed. Midagi ei allkirjastatud.",
+    "review": "Vaadake allpool olevad AT-aadressid ja tasude väärtused üle. See kinnitus kehtib ainult selle partii kohta."
+  },
   "message": {
     "error": {
       "add_to_list": "nimekirja lisamine ebaõnnestus",
       "app_fee_not_sent": "avaldamine õnnestus, kuid rakenduse tasu ei saadetud: {{ error }}",
+      "app_fee_outcome_unknown": "avaldamine õnnestus, kuid GO ei suutnud kindlaks teha, kas rakenduse tasu maksti. Kontrolli seda oma tehingutest.",
       "at_info": "AT-d (automaatse tehingu) teavet ei leitud.",
       "buy_order": "kauplemiskorralduse esitamine ebaõnnestus",
       "cancel_sell_order": "müügikorralduse tühistamine ebaõnnestus. Proovi uuesti!",
@@ -82,6 +92,7 @@
       "node_info": "haarde teabe kättesaamine ebaõnnestus",
       "node_status": "haarde oleku kättesaamine ebaõnnestus",
       "only_encrypted_data": "ainult krüpteeritud andmed võivad minna privaatteenustesse",
+      "payment_outcome_unknown": "GO ei suutnud kindlaks teha, kas see makse läks läbi. Kontrolli oma tehinguid, enne kui uuesti proovid.",
       "payments_partially_sent": "{{ total }} maksest saadeti {{ sent }}, seejärel järgmine ebaõnnestus: {{ error }}",
       "perform_request": "päringu sooritamine ebaõnnestus",
       "poll_create": "küsitluse loomine ebaõnnestus",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} satsi per KB",
   "server_host": "host: {{ host }}",
   "server_type": "tüüp: {{ type }}",
+  "stream_save": {
+    "unavailable": "Failide järkjärguline salvestamine pole Qortal GO-s saadaval."
+  },
   "to_group": "vastuvõtja: rühm {{ group_id }}",
   "to_recipient": "vastuvõtja: {{ recipient }}",
   "total_amount": "kogusumma: {{ amount }}",

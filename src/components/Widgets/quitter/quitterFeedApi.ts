@@ -31,6 +31,12 @@ const QUITTER_FOLLOW_CANDIDATE_MAX_SIZE = 160;
  */
 const QUITTER_FOLLOW_BATCH_SIZE = 100;
 const QUITTER_FOLLOWING_MAX_NAMES = 400;
+/**
+ * Room for the `name=` filters of one feed search. Core's API server (Jetty)
+ * takes about 8 KB of request line and headers, so the newest follows are
+ * kept within this many characters of query.
+ */
+export const QUITTER_FEED_NAMES_QUERY_BUDGET = 6000;
 /** A deleted post: republished as the 1-byte "RA==" (Quitter, Torq). */
 const QUITTER_DELETED_RESOURCE_SIZE = 32;
 /** qapp-core's lists skip anything this big before downloading it. */
@@ -346,7 +352,25 @@ const fetchJSON = async (url: string, signal?: AbortSignal) => {
 
   return response.json();
 };
-const buildQuitterFeedSearchUrl = (
+/**
+ * The names that fit in one feed search, in order, within
+ * QUITTER_FEED_NAMES_QUERY_BUDGET characters of `&name=` filters.
+ */
+export const quitterFeedNamesWithinBudget = (names: string[]): string[] => {
+  const kept: string[] = [];
+  let used = 0;
+  for (const name of names) {
+    const cost = '&name='.length + encodeURIComponent(name).length;
+    if (used + cost > QUITTER_FEED_NAMES_QUERY_BUDGET) break;
+    kept.push(name);
+    used += cost;
+  }
+  return kept;
+};
+
+let lastNamesBudgetWarning = '';
+
+export const buildQuitterFeedSearchUrl = (
   searchLimit: number,
   offset: number,
   names: string[] = []
@@ -362,7 +386,20 @@ const buildQuitterFeedSearchUrl = (
     excludeblocked: 'true',
   });
 
-  names.forEach((name) => {
+  const searchNames = quitterFeedNamesWithinBudget(names);
+  if (searchNames.length < names.length) {
+    // Once per list size, not on every page and every poll.
+    const warning = `Quitter feed: searching the newest ${searchNames.length} of ${names.length} followed names`;
+    if (warning !== lastNamesBudgetWarning) {
+      lastNamesBudgetWarning = warning;
+      console.warn(warning);
+    }
+  }
+  if (searchNames.length > 0) {
+    // Core matches `name` as "contains" unless told otherwise.
+    params.set('exactmatchnames', 'true');
+  }
+  searchNames.forEach((name) => {
     params.append('name', name);
   });
 
@@ -495,22 +532,25 @@ const fetchFollowedNames = async (
     }
   );
   const followedNames = new Set<string>();
+  // A refused read is no answer: it must not pass for "follows nobody".
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`);
+  }
   const results = await response.json();
 
-  if (response.ok) {
-    for (const result of results) {
-      if (!result.data || result.error) continue;
+  // One result per document: an error there is about that document only.
+  for (const result of results) {
+    if (!result.data || result.error) continue;
 
-      try {
-        const json = JSON.parse(atob(result.data));
-        if (!json.followedName) continue;
-        followedNames.add(json.followedName);
-      } catch {
-        console.warn(
-          'Failed to decode follow data for identifier:',
-          result.identifier
-        );
-      }
+    try {
+      const json = JSON.parse(atob(result.data));
+      if (!json.followedName) continue;
+      followedNames.add(json.followedName);
+    } catch {
+      console.warn(
+        'Failed to decode follow data for identifier:',
+        result.identifier
+      );
     }
   }
 
@@ -714,7 +754,14 @@ export const fetchQuitterFollowedNames = async (
       start + QUITTER_FOLLOW_BATCH_SIZE
     );
     for (const result of await fetchFollowedNames(batch, signal)) {
-      if (!result || result === normalizedUserName) continue;
+      // Names are case-insensitive: a follow of oneself is left out in any case.
+      if (
+        !result ||
+        result.trim().toLowerCase() === normalizedUserName.toLowerCase()
+      ) {
+        continue;
+      }
+
       followedNames.add(result);
     }
   }

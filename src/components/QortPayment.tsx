@@ -32,6 +32,7 @@ import {
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
+import { PAYMENT_OUTCOME_UNKNOWN_CODE } from '../transactions/paymentAnswer';
 
 const RECIPIENT_NAME_LOOKUP_DELAY_MS = 400;
 
@@ -86,6 +87,16 @@ export const QortPayment = ({
   useEffect(() => {
     setPaymentTo(defaultPaymentTo || '');
   }, [defaultPaymentTo]);
+
+  // The overlay can close while a payment is in flight; how it ended is then
+  // told in GO's notification.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (defaultPaymentAmount && defaultPaymentAmount > 0) {
@@ -178,6 +189,17 @@ export const QortPayment = ({
     }
 
     return rawMessage;
+  };
+  const showSendError = (message: string, outcomeUnknown: boolean) => {
+    if (isMountedRef.current) {
+      setSendPaymentError(message);
+      return;
+    }
+    executeEvent('openGlobalSnackBar', {
+      message,
+      type: outcomeUnknown ? 'warning' : 'error',
+      duration: 8000,
+    });
   };
 
   const textFieldSurfaceSx = {
@@ -293,8 +315,20 @@ export const QortPayment = ({
           approvedFee: fee.fee,
         })
         .then((response) => {
-          if (response?.error) {
-            setSendPaymentError(formatSendPaymentError(response.error));
+          // Only `true` says the payment was sent. After signing every answer
+          // gives a reason, so one without a reason failed before signing.
+          if (response !== true) {
+            const { error, code } = (response ?? {}) as {
+              error?: unknown;
+              code?: unknown;
+            };
+            showSendError(
+              formatSendPaymentError(error) ||
+                t('question:message.error.send', {
+                  postProcess: 'capitalizeFirstChar',
+                }),
+              code === PAYMENT_OUTCOME_UNKNOWN_CODE
+            );
           } else {
             executeEvent(QORTINO_DONATION_COMPLETED_EVENT, {
               recipient: paymentTo.trim(),
@@ -304,8 +338,14 @@ export const QortPayment = ({
           setIsLoadingSendCoin(false);
         })
         .catch((error) => {
+          // No answer in time: the payment may still have gone through.
           console.error('Failed to send coin:', error);
-          setSendPaymentError(formatSendPaymentError(error));
+          showSendError(
+            t('question:message.error.payment_outcome_unknown', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+            true
+          );
           setIsLoadingSendCoin(false);
         })
         .finally(() => {

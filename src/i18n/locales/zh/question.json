@@ -14,10 +14,20 @@
   "deploy_at": "您想部署此AT吗？",
   "description": "描述：{{ description }}",
   "download_file": "您想下载以下内容：",
+  "foreign_fees": {
+    "approve": "是否签署所列交易报价的手续费？",
+    "busy": "已有手续费签名请求正在等待处理。",
+    "changed": "钱包或Core已更改。请重新核对手续费。",
+    "declined": "已拒绝签署手续费。",
+    "failed": "无法完成与Core的手续费签名操作。请重试。",
+    "invalid": "Core返回了无效的外部币种手续费数据。未进行任何签名。",
+    "review": "请核对以下AT地址和手续费数值。此次批准仅适用于本批次。"
+  },
   "message": {
     "error": {
       "add_to_list": "添加到列表失败",
       "app_fee_not_sent": "发布已完成，但应用费用未发送：{{ error }}",
+      "app_fee_outcome_unknown": "发布已完成，但GO无法确定应用费用是否已支付。请在您的交易中查看。",
       "at_info": "无法找到AT信息。",
       "buy_order": "提交交易订单失败",
       "cancel_sell_order": "取消出售订单失败。请再试一次！",
@@ -82,6 +92,7 @@
       "node_info": "获取节点信息失败",
       "node_status": "获取节点状态失败",
       "only_encrypted_data": "仅加密数据可用于私有服务",
+      "payment_outcome_unknown": "GO无法确定此笔付款是否已完成。请先检查您的交易，再重试。",
       "payments_partially_sent": "已发送 {{ total }} 笔付款中的 {{ sent }} 笔，随后下一笔失败：{{ error }}",
       "perform_request": "请求执行失败",
       "poll_create": "创建投票失败",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats / KB",
   "server_host": "主机：{{ host }}",
   "server_type": "类型：{{ type }}",
+  "stream_save": {
+    "unavailable": "Qortal GO 不支持流式保存文件。"
+  },
   "to_group": "发送至群组：{{ group_id }}",
   "to_recipient": "发送至：{{ recipient }}",
   "total_amount": "总金额：{{ amount }}",

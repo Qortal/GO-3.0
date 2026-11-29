@@ -1222,14 +1222,20 @@
     "bubble_label": "Julkaistaan QDN:ään sovelluksesta {{app}}, {{percent}}. Avaa napauttamalla.",
     "bubble_label_failed": "Julkaisu sovelluksesta {{app}} epäonnistui. Napauta nähdäksesi syyn.",
     "bubble_label_published": "Julkaistu QDN:ään sovelluksesta {{app}}. Avaa napauttamalla.",
+    "clock_off": "Solmun kello ja tämän laitteen kello eroavat liikaa, joten GO ei allekirjoittanut mitään. Tarkista päivämäärä- ja aika-asetukset.",
     "close": "Sulje",
     "done": "Valmis",
     "files_published_one": "{{done}}/{{count}} tiedosto julkaistu",
     "files_published_other": "{{done}}/{{count}} tiedostoa julkaistu",
+    "identifier_too_long": "Tunniste on yli 64 tavua pitkä, joten mitään ei julkaistu.",
     "keep_using": "Jatka sovelluksen {{app}} käyttöä",
     "keep_using_hint": "Lähetys jatkuu kuplassa. Napauta kuplaa nähdäksesi sen taas.",
     "minimize": "Pienennä",
+    "name_not_yours": "Solmu teki tämän tapahtuman toisen tilin nimiin. Tarkista, että {{name}} on yksi nimistäsi. GO ei allekirjoittanut mitään.",
+    "name_too_long": "Nimi on tyhjä tai yli 40 tavua pitkä, joten mitään ei julkaistu.",
     "node_api_key_needed": "Solmusi tarvitsee API-avaimensa julkaisemiseen. Lisää se solmun asetuksissa.",
+    "node_changed_transaction": "Solmusi palautti eri tapahtuman kuin GO pyysi, joten GO ei allekirjoittanut mitään. Kokeile toista solmua.",
+    "node_tx_unconfirmed": "GO ei voinut vahvistaa tätä tapahtumaa solmusi kanssa, joten GO ei allekirjoittanut mitään. Päivitä GO tai kokeile toista solmua.",
     "open_app": "Avaa {{app}}",
     "open_node_settings": "Avaa solmun asetukset",
     "percent": "{{percent}} %",
@@ -1255,7 +1261,11 @@
     "title_failed": "Julkaisu epäonnistui",
     "title_partial": "Kaikkia tiedostoja ei julkaistu",
     "title_published": "Julkaistu QDN:ään",
-    "title_publishing": "Julkaistaan QDN:ään"
+    "title_publishing": "Julkaistaan QDN:ään",
+    "tx_not_as_shown": "Tämän tapahtuman tyyppi tai maksu ei vastaa näytettyä, joten GO ei allekirjoittanut mitään.",
+    "tx_other_account": "Tämä tapahtuma kuuluu toiselle tilille, joten GO ei allekirjoittanut mitään.",
+    "tx_too_large": "Tämä tapahtuma on liian suuri GO:n allekirjoitettavaksi, joten GO ei allekirjoittanut mitään.",
+    "unknown_service": "GO ei vielä osaa tarkistaa julkaisua palveluun {{service}}, joten mitään ei julkaistu."
   },
   "qortal_card": {
     "avatar": {

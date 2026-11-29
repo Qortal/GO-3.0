@@ -1222,14 +1222,20 @@
     "bubble_label": "Publicando na QDN pelo {{app}}, {{percent}}. Toque para abrir.",
     "bubble_label_failed": "A publicação pelo {{app}} falhou. Toque para ver o motivo.",
     "bubble_label_published": "Publicado na QDN pelo {{app}}. Toque para abrir.",
+    "clock_off": "O relógio do nó e o deste dispositivo estão muito distantes, então o GO não assinou nada. Verifique as configurações de data e hora.",
     "close": "Fechar",
     "done": "Concluído",
     "files_published_one": "{{done}} de {{count}} arquivo publicado",
     "files_published_other": "{{done}} de {{count}} arquivos publicados",
+    "identifier_too_long": "O identificador tem mais de 64 bytes, então nada foi publicado.",
     "keep_using": "Continuar usando {{app}}",
     "keep_using_hint": "O envio continua em uma bolha. Toque na bolha para vê-lo de novo.",
     "minimize": "Minimizar",
+    "name_not_yours": "O nó fez esta transação em nome de outra conta. Verifique se {{name}} é um dos seus nomes. O GO não assinou nada.",
+    "name_too_long": "O nome está vazio ou tem mais de 40 bytes, então nada foi publicado.",
     "node_api_key_needed": "Seu nó precisa da chave API dele para publicar. Adicione-a nas configurações do nó.",
+    "node_changed_transaction": "Seu nó devolveu uma transação diferente da que o GO pediu, então o GO não assinou nada. Tente outro nó.",
+    "node_tx_unconfirmed": "O GO não conseguiu confirmar esta transação com o seu nó, então o GO não assinou nada. Atualize o GO ou tente outro nó.",
     "open_app": "Abrir {{app}}",
     "open_node_settings": "Abrir configurações do nó",
     "percent": "{{percent}} %",
@@ -1255,7 +1261,11 @@
     "title_failed": "A publicação falhou",
     "title_partial": "Alguns arquivos não foram publicados",
     "title_published": "Publicado na QDN",
-    "title_publishing": "Publicando na QDN"
+    "title_publishing": "Publicando na QDN",
+    "tx_not_as_shown": "Esta transação não é do tipo ou da taxa mostrados, então o GO não assinou nada.",
+    "tx_other_account": "Esta transação pertence a outra conta, então o GO não assinou nada.",
+    "tx_too_large": "Esta transação é grande demais para o GO assinar, então o GO não assinou nada.",
+    "unknown_service": "O GO ainda não consegue verificar uma publicação no serviço {{service}}, então nada foi publicado."
   },
   "qortal_card": {
     "avatar": {

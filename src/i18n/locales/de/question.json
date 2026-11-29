@@ -14,10 +14,20 @@
   "deploy_at": "Möchten Sie dieses AT bereitstellen?",
   "description": "Beschreibung: {{ description }}",
   "download_file": "Möchten Sie herunterladen:",
+  "foreign_fees": {
+    "approve": "Die aufgeführten Gebühren der Handelsangebote signieren?",
+    "busy": "Eine Anfrage zum Signieren von Gebühren ist bereits offen.",
+    "changed": "Die Wallet oder Core hat sich geändert. Bitte prüfen Sie die Gebühren erneut.",
+    "declined": "Das Signieren der Gebühren wurde abgelehnt.",
+    "failed": "Das Signieren der Gebühren mit Core konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+    "invalid": "Core hat ungültige Daten zu Fremdwährungsgebühren zurückgegeben. Es wurde nichts signiert.",
+    "review": "Prüfen Sie die AT-Adressen und Gebührenwerte unten. Diese Zustimmung gilt nur für diesen Stapel."
+  },
   "message": {
     "error": {
       "add_to_list": "Fehler beim Hinzufügen zur Liste",
       "app_fee_not_sent": "Die Veröffentlichung war erfolgreich, aber die App-Gebühr wurde nicht gesendet: {{ error }}",
+      "app_fee_outcome_unknown": "Die Veröffentlichung war erfolgreich, aber GO konnte nicht feststellen, ob die App-Gebühr bezahlt wurde. Prüfen Sie das in Ihren Transaktionen.",
       "at_info": "AT-Informationen konnten nicht gefunden werden.",
       "buy_order": "Handelsauftrag konnte nicht übermittelt werden",
       "cancel_sell_order": "Fehler beim Abbrechen des Verkaufsauftrags. Versuchen Sie es erneut!",
@@ -82,6 +92,7 @@
       "node_info": "Knoteninformationen konnten nicht abgerufen werden",
       "node_status": "Knotenstatus konnte nicht abgerufen werden",
       "only_encrypted_data": "Nur verschlüsselte Daten sind für private Dienste zulässig",
+      "payment_outcome_unknown": "GO konnte nicht feststellen, ob diese Zahlung ausgeführt wurde. Prüfen Sie Ihre Transaktionen, bevor Sie es erneut versuchen.",
       "payments_partially_sent": "{{ sent }} von {{ total }} Zahlungen wurden gesendet, dann schlug die nächste fehl: {{ error }}",
       "perform_request": "Anfrage konnte nicht ausgeführt werden",
       "poll_create": "Umfrage konnte nicht erstellt werden",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} Sats pro KB",
   "server_host": "Host: {{ host }}",
   "server_type": "Typ: {{ type }}",
+  "stream_save": {
+    "unavailable": "Schrittweises Speichern von Dateien ist in Qortal GO nicht verfügbar."
+  },
   "to_group": "an: Gruppe {{ group_id }}",
   "to_recipient": "an: {{ recipient }}",
   "total_amount": "Gesamtbetrag: {{ amount }}",

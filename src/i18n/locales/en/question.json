@@ -14,10 +14,20 @@
   "deploy_at": "would you like to deploy this AT?",
   "description": "description: {{ description }}",
   "download_file": "would you like to download:",
+  "foreign_fees": {
+    "approve": "Sign the listed trade-offer fees?",
+    "busy": "A fee-signing request is already pending.",
+    "changed": "The wallet or Core changed. Please review the fees again.",
+    "declined": "Fee signing was declined.",
+    "failed": "Unable to complete fee signing with Core. Please try again.",
+    "invalid": "Core returned invalid foreign-fee data. Nothing was signed.",
+    "review": "Review the AT addresses and fee values below. This approval applies only to this batch."
+  },
   "message": {
     "error": {
       "add_to_list": "failed to add to list",
       "app_fee_not_sent": "the publish went through, but the app fee was not sent: {{ error }}",
+      "app_fee_outcome_unknown": "the publish went through, but GO couldn't tell whether the app fee was paid. Check your transactions to see whether it was.",
       "at_info": "cannot find AT info.",
       "buy_order": "failed to submit trade order",
       "cancel_sell_order": "failed to Cancel Sell Order. Try again!",
@@ -82,6 +92,7 @@
       "node_info": "failed to retrieve node info",
       "node_status": "failed to retrieve node status",
       "only_encrypted_data": "only encrypted data can go into private services",
+      "payment_outcome_unknown": "GO couldn't tell whether this payment went through. Check your transactions before trying again.",
       "payments_partially_sent": "{{ sent }} of {{ total }} payments were sent, then the next one failed: {{ error }}",
       "perform_request": "failed to perform request",
       "poll_create": "failed to create poll",
@@ -222,6 +233,9 @@
   "sats_per_kb": "{{ amount }} sats per KB",
   "server_host": "host: {{ host }}",
   "server_type": "type: {{ type }}",
+  "stream_save": {
+    "unavailable": "Streaming file saves are not available in Qortal GO."
+  },
   "to_group": "to: group {{ group_id }}",
   "to_recipient": "to: {{ recipient }}",
   "total_amount": "total amount: {{ amount }}",

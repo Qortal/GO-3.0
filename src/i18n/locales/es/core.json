@@ -1222,14 +1222,20 @@
     "bubble_label": "Publicando en QDN desde {{app}}, {{percent}}. Toca para abrir.",
     "bubble_label_failed": "La publicación desde {{app}} falló. Toca para ver por qué.",
     "bubble_label_published": "Publicado en QDN desde {{app}}. Toca para abrir.",
+    "clock_off": "El reloj del nodo y el de este dispositivo están demasiado desfasados, así que GO no firmó nada. Revisa la configuración de fecha y hora.",
     "close": "Cerrar",
     "done": "Listo",
     "files_published_one": "{{done}} de {{count}} archivo publicado",
     "files_published_other": "{{done}} de {{count}} archivos publicados",
+    "identifier_too_long": "El identificador tiene más de 64 bytes, así que no se publicó nada.",
     "keep_using": "Seguir usando {{app}}",
     "keep_using_hint": "La subida continúa en una burbuja. Toca la burbuja para volver a verla.",
     "minimize": "Minimizar",
+    "name_not_yours": "El nodo hizo esta transacción a nombre de otra cuenta. Comprueba que {{name}} sea uno de tus nombres. GO no firmó nada.",
+    "name_too_long": "El nombre está vacío o tiene más de 40 bytes, así que no se publicó nada.",
     "node_api_key_needed": "Tu nodo necesita su clave API para publicar. Añádela en la configuración del nodo.",
+    "node_changed_transaction": "Tu nodo devolvió una transacción distinta de la que pidió GO, así que GO no firmó nada. Prueba con otro nodo.",
+    "node_tx_unconfirmed": "GO no pudo confirmar esta transacción con tu nodo, así que GO no firmó nada. Actualiza GO o prueba con otro nodo.",
     "open_app": "Abrir {{app}}",
     "open_node_settings": "Abrir configuración del nodo",
     "percent": "{{percent}} %",
@@ -1255,7 +1261,11 @@
     "title_failed": "La publicación falló",
     "title_partial": "Algunos archivos no se publicaron",
     "title_published": "Publicado en QDN",
-    "title_publishing": "Publicando en QDN"
+    "title_publishing": "Publicando en QDN",
+    "tx_not_as_shown": "Esta transacción no es del tipo o la comisión mostrados, así que GO no firmó nada.",
+    "tx_other_account": "Esta transacción pertenece a otra cuenta, así que GO no firmó nada.",
+    "tx_too_large": "Esta transacción es demasiado grande para que GO la firme, así que GO no firmó nada.",
+    "unknown_service": "GO todavía no puede comprobar una publicación en el servicio {{service}}, así que no se publicó nada."
   },
   "qortal_card": {
     "avatar": {

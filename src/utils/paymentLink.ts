@@ -264,6 +264,9 @@ export function parsePaymentTarget(rawInput: string): ParsedPaymentTarget {
 type PendingPayment = { recipient: string; amount?: number };
 let pendingPayment: PendingPayment | null = null;
 let pendingJoinGroupId: string | null = null;
+// When the waiting join-group link arrived. The lock screen holds the link's
+// event, so the Send overlay hook may never see it arrive.
+let pendingJoinGroupAt: number | null = null;
 
 export const getPendingPaymentRequest = (): PendingPayment | null =>
   pendingPayment;
@@ -275,8 +278,13 @@ export const clearPendingPaymentRequest = (): void => {
 export const getPendingJoinGroupRequest = (): string | null =>
   pendingJoinGroupId;
 
+/** When the waiting join-group link arrived (Date.now), if one waits. */
+export const getPendingJoinGroupArrivedAt = (): number | null =>
+  pendingJoinGroupAt;
+
 export const clearPendingJoinGroupRequest = (): void => {
   pendingJoinGroupId = null;
+  pendingJoinGroupAt = null;
 };
 
 /**
@@ -298,6 +306,7 @@ export function handleQortalDeepLink(rawInput: string): boolean {
   }
   if (parsed.kind === 'joinGroup') {
     pendingJoinGroupId = parsed.groupId;
+    pendingJoinGroupAt = Date.now();
     executeEvent('globalActionJoinGroup', { groupId: parsed.groupId });
     return true;
   }

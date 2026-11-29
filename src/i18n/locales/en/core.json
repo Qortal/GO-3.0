@@ -1227,14 +1227,20 @@
     "bubble_label": "Publishing to QDN from {{app}}, {{percent}}. Tap to open.",
     "bubble_label_failed": "Publishing from {{app}} failed. Tap to see why.",
     "bubble_label_published": "Published to QDN from {{app}}. Tap to open.",
+    "clock_off": "The node's clock and this device's clock are too far apart, so GO signed nothing. Check the date and time settings.",
     "close": "Close",
     "done": "Done",
     "files_published_one": "{{done}} of {{count}} file published",
     "files_published_other": "{{done}} of {{count}} files published",
+    "identifier_too_long": "The identifier is longer than 64 bytes, so nothing was published.",
     "keep_using": "Keep using {{app}}",
     "keep_using_hint": "The upload carries on in a bubble. Tap the bubble to see it again.",
     "minimize": "Minimize",
+    "name_not_yours": "The node made this transaction out to another account. Check that {{name}} is one of your names. GO signed nothing.",
+    "name_too_long": "The name is empty or longer than 40 bytes, so nothing was published.",
     "node_api_key_needed": "Your node needs its API key to publish. Add it in node settings.",
+    "node_changed_transaction": "Your node sent back a different transaction from the one GO asked for, so GO signed nothing. Try another node.",
+    "node_tx_unconfirmed": "GO could not confirm this transaction with your node, so GO signed nothing. Update GO or try another node.",
     "open_app": "Open {{app}}",
     "open_node_settings": "Open node settings",
     "percent": "{{percent}}%",
@@ -1260,7 +1266,11 @@
     "title_failed": "Publish failed",
     "title_partial": "Some files did not publish",
     "title_published": "Published to QDN",
-    "title_publishing": "Publishing to QDN"
+    "title_publishing": "Publishing to QDN",
+    "tx_not_as_shown": "This transaction is not of the type or fee shown, so GO signed nothing.",
+    "tx_other_account": "This transaction belongs to another account, so GO signed nothing.",
+    "tx_too_large": "This transaction is too large for GO to sign, so GO signed nothing.",
+    "unknown_service": "GO cannot check a publish to the {{service}} service yet, so nothing was published."
   },
   "qortal_card": {
     "avatar": {
