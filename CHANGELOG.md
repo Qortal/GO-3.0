@@ -138,8 +138,9 @@ desktop Hub. The format is based on
   itself follows right after, as before. A next tap, a finger on the screen
   or the back button in between waits for it, so each acts on where the tap
   went; should a swipe or a notification get there first, the tap is not
-  taken as a second press of that button. After a swipe from a Q-App to Home or Chat with immersive mode
-  on, the end of the lists no longer jumps a frame after landing.
+  taken as a second press of that button. After a swipe from a Q-App to
+  Home or Chat with immersive mode on, the end of the lists no longer jumps
+  a frame after landing.
 
 ### Fixed
 

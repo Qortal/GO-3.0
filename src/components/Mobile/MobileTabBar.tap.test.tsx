@@ -102,8 +102,10 @@ describe('MobileTabBar taps', () => {
       vi.runOnlyPendingTimers();
     });
     cleanup();
-    vi.useRealTimers();
+    // Stubs first: undone after the fake timers, a stubbed frame would put
+    // back the fake clock's requestAnimationFrame for good.
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it.each(variants)(
@@ -155,7 +157,7 @@ describe('MobileTabBar taps', () => {
   );
 
   it.each(variants)(
-    'takes a tap back to the section showing as a re-tap once the first switch has run (%s)',
+    'takes a tap back to the section left as an arrival, not a re-tap: the first switch runs first (%s)',
     (variant) => {
       renderBar(variant, 'chat');
       tap('Home');
