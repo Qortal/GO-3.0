@@ -21,7 +21,10 @@ vi.mock('../../../utils/chromeStorage', () => ({
 }));
 vi.mock('../../Chat/MessageDisplay', () => ({ extractComponents: vi.fn() }));
 
-import { sortablePinnedAppsAtom } from '../../../atoms/global';
+import {
+  isUsingImportExportSettingsAtom,
+  sortablePinnedAppsAtom,
+} from '../../../atoms/global';
 import {
   savePinnedAppsFor,
   setPinnedAppsAccount,
@@ -49,11 +52,14 @@ import {
   type SavedApps,
   toSavedAppsField,
 } from './savedApps';
+import { defaultPinnedApps } from '../config/officialApps';
 import {
+  RECORD_DELAY_MS,
   savedAppsBaseKey,
   savedAppsReplicaKey,
   savedAppsStateAtom,
   useHasUnsavedSavedApps,
+  useRecordSavedAppsChanges,
   useSavedAppsSync,
 } from './savedAppsSync';
 
@@ -336,5 +342,72 @@ describe('saved apps on a phone', () => {
     expect(storedBookmarks().folders.map((entry: any) => entry.name)).toEqual([
       'Media',
     ]);
+  });
+
+  it("puts the account's pins back from GO's storage where the sign-in shows the default ones", async () => {
+    // QDN's copy, with Quitter pinned, taken in by this phone before.
+    const saved = recordStores(
+      emptySavedApps(),
+      {
+        pins: [pin('Q-Mail'), pin('Quitter')],
+        data: data([folder('f1', 'Media')], [bookmark('b1', 'Q-Blog', 'f1')]),
+        order: ['APP-Q-Mail', 'APP-Quitter', 'folder:f1'],
+      },
+      () => HOUR_AGO
+    ).apps;
+    const found = { settings: copyOf(saved), updated: HOUR_AGO };
+    // Its pins were never changed by hand.
+    localStorage.removeItem(`ext_saved_settings:${ADDRESS}`);
+    const first = render();
+    await act(async () => {
+      await first.sync.takeIn(ADDRESS, found);
+    });
+    await goSavedAppsWritesDone();
+
+    // A new run after the update: no pin list of the phone's own, so the
+    // sign-in shows the new defaults.
+    localStorage.removeItem(`ext_saved_settings:${ADDRESS}`);
+    resetGoSavedAppsStorage();
+    const store = createStore();
+    store.set(sortablePinnedAppsAtom, [...defaultPinnedApps] as never);
+    store.set(isUsingImportExportSettingsAtom, false as never);
+    const { result } = renderHook(
+      () => {
+        useRecordSavedAppsChanges(ADDRESS);
+        return {
+          unsaved: useHasUnsavedSavedApps(ADDRESS, null),
+          sync: useSavedAppsSync(),
+        };
+      },
+      {
+        wrapper: ({ children }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      }
+    );
+    // The recording runs before the sign-in has read QDN.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, RECORD_DELAY_MS + 100));
+    });
+    await goSavedAppsWritesDone();
+
+    expect(store.get(sortablePinnedAppsAtom)).toEqual([
+      pin('Q-Mail'),
+      pin('Quitter'),
+    ]);
+    const replica = readSavedApps(
+      JSON.parse(prefs.get(savedAppsReplicaKey(ADDRESS)) as string)
+    );
+    expect(
+      [...replica!.pins.entries()]
+        .filter(([, entry]) => !isRemoved(entry))
+        .map(([key]) => key)
+    ).toEqual(['APP|q-mail|', 'APP|quitter|']);
+
+    await act(async () => {
+      await result.current.sync.takeIn(ADDRESS, found);
+    });
+    expect(store.get(savedAppsStateAtom).status).toBe('read');
+    expect(result.current.unsaved).toBe(false);
   });
 });
