@@ -349,6 +349,10 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
+  DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
+  1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
+  zeros (0.0000001 QORT), like GO's other amounts.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

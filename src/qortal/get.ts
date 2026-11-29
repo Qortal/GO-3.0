@@ -312,7 +312,16 @@ export const _createPoll = async (
 };
 
 const _deployAt = async (
-  { name, description, tags, creationBytes, amount, assetId, atType },
+  {
+    name,
+    description,
+    tags,
+    creationBytes,
+    amount,
+    amountText,
+    assetId,
+    atType,
+  },
   isFromExtension,
   appInfo?
 ) => {
@@ -332,7 +341,7 @@ const _deployAt = async (
         postProcess: 'capitalizeFirstChar',
       }),
       highlightedText: i18n.t('core:message.generic.amount_qort', {
-        amount: amount,
+        amount: amountText,
         postProcess: 'capitalizeFirstChar',
       }),
       fee: fee.fee,
@@ -3872,10 +3881,10 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
 
   try {
     // Parsed here so the box the user ticks shows the amount the AT is funded
-    // with. `_deployAt` renders `amount` verbatim while DeployAtTransaction does
-    // Math.round(rAmount * 1e8): passing the raw value let '1e3' read as
-    // "1e3 QORT" and fund the AT with 1000 QORT. Zero is allowed because the
-    // required-fields check above treats `0` as present.
+    // with. DeployAtTransaction does Math.round(rAmount * 1e8): passing the raw
+    // value let '1e3' read as "1e3 QORT" and fund the AT with 1000 QORT. The
+    // dialog shows the plain decimal text (0.0000001, not 1e-7). Zero is
+    // allowed because the required-fields check above treats `0` as present.
     const parsedAmount = parseDecimalAmount(data.amount, { allowZero: true });
     const resDeployAt = await _deployAt(
       {
@@ -3884,6 +3893,7 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
         tags: data.tags,
         creationBytes: data.creationBytes,
         amount: parsedAmount.value,
+        amountText: parsedAmount.text,
         assetId: data.assetId,
         atType: data.type,
       },

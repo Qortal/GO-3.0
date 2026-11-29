@@ -129,6 +129,7 @@ import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
 import { executeEvent } from '../../utils/events';
 import { serializeQortalRequestError } from '../qortal-request-errors';
+import { createTransaction } from '../../transactions/transactions';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
@@ -543,7 +544,48 @@ describe('DEPLOY_AT amount (A15)', () => {
 
     expect(payloads).toHaveLength(1);
     expect(payloads[0].highlightedText).toBe(
-      'core:message.generic.amount_qort {"amount":2.5}'
+      'core:message.generic.amount_qort {"amount":"2.5"}'
+    );
+  });
+
+  it.each([
+    ['0.0000001', '0.0000001'],
+    [0.0000001, '0.0000001'],
+    [0.00000005, '0.00000005'],
+    ['0.10000000', '0.1'],
+    [0, '0'],
+  ])(
+    'shows the amount %j as %s, never in exponent form',
+    async (amount, shown) => {
+      const payloads = answerPrompts(false);
+
+      await expect(
+        deployAt({ ...request, amount }, false, OPENED_APP)
+      ).rejects.toThrow();
+
+      expect(payloads[0].highlightedText).toBe(
+        `core:message.generic.amount_qort {"amount":"${shown}"}`
+      );
+    }
+  );
+
+  it('funds the AT with the number the dialog shows', async () => {
+    answerPrompts(true);
+    // Valid Base58, so the keys decode and the transaction is built.
+    vi.mocked(getKeyPair).mockResolvedValue({
+      privateKey: '2',
+      publicKey: '3',
+    });
+
+    // The mocked builder returns nothing, so the request fails after it.
+    await expect(
+      deployAt({ ...request, amount: '0.0000001' }, false, OPENED_APP)
+    ).rejects.toThrow();
+
+    expect(createTransaction).toHaveBeenCalledWith(
+      16,
+      expect.anything(),
+      expect.objectContaining({ rAmount: 0.0000001 })
     );
   });
 });
