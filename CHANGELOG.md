@@ -132,6 +132,14 @@ desktop Hub. The format is based on
   the list or a pinned app leaves less work after the first frame. A swipe
   between sections, or back to the chat list, follows the UI animations
   setting as soon as it is changed.
+- **Home, Apps and Chat buttons answer at once** _(mobile)_ — the round
+  button tapped lights up on the next frame, instead of once the section it
+  goes to has been drawn (up to half a second on a slower phone). The switch
+  itself follows right after, as before. A next tap, a finger on the screen
+  or the back button in between waits for it, so each acts on where the tap
+  went; should a swipe or a notification get there first, the tap is not
+  taken as a second press of that button. After a swipe from a Q-App to Home or Chat with immersive mode
+  on, the end of the lists no longer jumps a frame after landing.
 
 ### Fixed
 
