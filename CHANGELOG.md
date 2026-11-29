@@ -190,6 +190,14 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
+  just published, or updated anywhere on the network, was left out of the
+  Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for
+  up to 30 min, because Core's search lists it with the identifier "default"
+  until its next refill. It now shows with GO's next library fetch (or when
+  You tap Refresh in the library), Your own fresh publish too.
+  Also, on a tablet the Apps home pins Your own Q-App and website first in
+  every language, not only in English.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
