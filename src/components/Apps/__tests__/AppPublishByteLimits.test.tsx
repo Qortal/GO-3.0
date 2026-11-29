@@ -101,4 +101,10 @@ describe('AppPublish – Core metadata limits', () => {
     fireEvent.focus(description);
     expect(screen.getByText('7/240')).toBeInTheDocument();
   });
+
+  it('never leaves part of a flag in a tag', async () => {
+    renderForm();
+    const field = type('Tag 1', `${'x'.repeat(17)}🇵🇱`);
+    expect(field).toHaveValue('x'.repeat(17));
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   QDN_DESCRIPTION_MAX_BYTES,
   QDN_TITLE_MAX_BYTES,
@@ -78,5 +78,40 @@ describe('the QDN limits', () => {
       QDN_DESCRIPTION_MAX_BYTES
     );
     expect(limitQdnTag('a'.repeat(30))).toHaveLength(20);
+  });
+});
+
+describe('characters made of several code points', () => {
+  it('are kept whole or dropped whole, never cut in half', () => {
+    // A flag is 2 code points, 4 UTF-16 units.
+    expect(limitQdnTag(`${'x'.repeat(17)}🇵🇱`)).toBe('x'.repeat(17));
+    expect(limitQdnTag(`${'x'.repeat(16)}🇵🇱`)).toBe(`${'x'.repeat(16)}🇵🇱`);
+    expect(limitQdnDescription(`${'a'.repeat(236)}🇵🇱`)).toBe('a'.repeat(236));
+    // A thumb with its skin tone, 8 bytes.
+    expect(limitQdnTitle(`${'a'.repeat(76)}👍🏽`)).toBe('a'.repeat(76));
+    expect(limitQdnTitle(`${'a'.repeat(72)}👍🏽`)).toBe(`${'a'.repeat(72)}👍🏽`);
+    // A family joined by zero-width joiners, 18 bytes.
+    expect(limitQdnTitle(`${'a'.repeat(66)}👨‍👩‍👧`)).toBe('a'.repeat(66));
+    // A heart with its emoji form selector, and an e with a combining accent.
+    expect(limitQdnTitle(`${'a'.repeat(77)}❤️`)).toBe('a'.repeat(77));
+    expect(limitQdnTitle(`${'a'.repeat(78)}e\u0301`)).toBe('a'.repeat(78));
+  });
+
+  it('fall back to whole code points without Intl.Segmenter', async () => {
+    vi.resetModules();
+    vi.stubGlobal(
+      'Intl',
+      Object.create(Intl, { Segmenter: { value: undefined } })
+    );
+    try {
+      const limits = await import('./qdnMetadataLimits');
+      expect(limits.limitQdnTitle('Ж'.repeat(80))).toBe('Ж'.repeat(40));
+      expect(limits.limitQdnTitle(`${'a'.repeat(77)}😀`)).toBe('a'.repeat(77));
+      expect(limits.limitQdnTag(`${'x'.repeat(19)}😀`)).toBe('x'.repeat(19));
+      expect(limits.limitQdnTag('ab\ud83d')).toBe('ab');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

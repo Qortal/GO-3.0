@@ -184,28 +184,24 @@ export const AppPublish = ({
   });
 
   /**
-   * Fills in the form, except fields the user changed meanwhile. With
-   * `filledOnly`, only fields an earlier prefill filled in: what the user
-   * typed stays.
+   * Fills in the form, except fields the user changed meanwhile. The limited
+   * setters cut the text as Core will. With `filledOnly`, only fields an
+   * earlier prefill filled in: what the user typed stays.
    */
   const applyPrefill = (prefill: PublishPrefill, filledOnly = false) => {
     const edited = editedFieldsRef.current;
     const prefilled = prefilledFieldsRef.current;
     const setters: [string, (value: string) => void, string][] = [
-      ['title', setTitle, prefill.title.slice(0, TITLE_MAX_CHARS)],
-      [
-        'description',
-        setDescription,
-        prefill.description.slice(0, DESCRIPTION_MAX_CHARS),
-      ],
+      ['title', setTitle, prefill.title],
+      ['description', setDescription, prefill.description],
       ['category', setCategory, prefill.category],
       ...[setTag1, setTag2, setTag3, setTag4, setTag5].map(
         (setTag, index) =>
-          [
-            `tag${index + 1}`,
-            setTag,
-            (prefill.tags[index] || '').slice(0, TAG_MAX_CHARS),
-          ] as [string, (value: string) => void, string]
+          [`tag${index + 1}`, setTag, prefill.tags[index] || ''] as [
+            string,
+            (value: string) => void,
+            string,
+          ]
       ),
     ];
     setters.forEach(([field, setValue, value]) => {
@@ -568,7 +564,7 @@ export const AppPublish = ({
           onBlur={() => setActiveField(null)}
           onChange={(e) => {
             markEdited('title');
-            setTitle(e.target.value.slice(0, TITLE_MAX_CHARS));
+            setTitle(e.target.value);
           }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -606,7 +602,7 @@ export const AppPublish = ({
           onBlur={() => setActiveField(null)}
           onChange={(e) => {
             markEdited('description');
-            setDescription(e.target.value.slice(0, DESCRIPTION_MAX_CHARS));
+            setDescription(e.target.value);
           }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -682,7 +678,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag1');
-              setTag1(e.target.value.slice(0, TAG_MAX_CHARS));
+              setTag1(e.target.value);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -705,7 +701,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag2');
-              setTag2(e.target.value.slice(0, TAG_MAX_CHARS));
+              setTag2(e.target.value);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -728,7 +724,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag3');
-              setTag3(e.target.value.slice(0, TAG_MAX_CHARS));
+              setTag3(e.target.value);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -751,7 +747,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag4');
-              setTag4(e.target.value.slice(0, TAG_MAX_CHARS));
+              setTag4(e.target.value);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
@@ -774,7 +770,7 @@ export const AppPublish = ({
             onBlur={() => setActiveField(null)}
             onChange={(e) => {
               markEdited('tag5');
-              setTag5(e.target.value.slice(0, TAG_MAX_CHARS));
+              setTag5(e.target.value);
             }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,

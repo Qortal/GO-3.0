@@ -424,6 +424,35 @@ describe('AppPublish – prefill', () => {
     );
   });
 
+  it('fills in a title and a tag without cutting a character in half', async () => {
+    const { pending } = controllableFetch();
+    renderForm();
+
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => {
+      pending[0].resolve([
+        {
+          name: 'TestApp',
+          service: 'APP',
+          // An e with a combining accent at 80 units, a flag at 20.
+          metadata: {
+            title: `${'a'.repeat(79)}e\u0301`,
+            tags: [`${'x'.repeat(17)}🇵🇱`],
+          },
+        },
+      ]);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'a'.repeat(79)
+      )
+    );
+    expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue(
+      'x'.repeat(17)
+    );
+  });
+
   const field = (name: string) => screen.getByRole('textbox', { name });
   const typeInto = (name: string, value: string) =>
     fireEvent.change(field(name), { target: { value } });
