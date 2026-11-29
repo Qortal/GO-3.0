@@ -38,8 +38,14 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { useTranslation } from 'react-i18next';
-import { useAtom } from 'jotai';
+import { useAtom, useStore } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
+import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
+import {
+  isJoinOnItsWay,
+  joiningGroupRecord,
+} from '../GlobalActions/joinRecords';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
 import qortalWhiteLogo from '../../assets/sidebar/qortal-logo-white.png';
 import {
   ensureReticulumGroupScore,
@@ -72,23 +78,16 @@ export const isOpenGroup = (group) =>
   Number(group?.groupType) === 0 ||
   group?.groupType === 'OPEN';
 
-/** The tx-list entry types that mean "a join for this group is in flight". */
-const PENDING_JOIN_TX_TYPES = ['joined-group', 'joined-group-request'];
-
 /**
  * Whether a join for `groupId` is already in flight, from the tx list.
  *
- * Both types count. A private group writes `joined-group-request`, and matching
- * only `joined-group` left the row looking un-joined: every further click signed
- * and paid for another JOIN_GROUP.
+ * Every join record counts: `joined-group-request` (a private group; matching
+ * only `joined-group` left the row looking un-joined, and every further click
+ * signed and paid for another JOIN_GROUP) and, in GO, `joining-group`, the
+ * record of a join still being sent from here, the join window or a chat
+ * card.
  */
-export const isPendingGroup = (txList, groupId) =>
-  (txList || []).some(
-    (tx) =>
-      PENDING_JOIN_TX_TYPES.includes(tx?.type) &&
-      tx?.done !== true &&
-      String(tx?.groupId) === String(groupId)
-  );
+export const isPendingGroup = isJoinOnItsWay;
 
 export const isJoinedGroup = (memberGroups, groupId) =>
   (memberGroups || []).some(
@@ -109,6 +108,8 @@ export const AddGroupList = ({
   const [memberGroups] = useAtom(memberGroupsAtom);
   const [txList, setTxList] = useAtom(txListAtom);
   const [userInfo] = useAtom(userInfoAtom);
+  // GO: read after a join's waits (the fee lookup, its confirmation).
+  const store = useStore();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
   const [groups, setGroups] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
@@ -442,10 +443,18 @@ export const AddGroupList = ({
     joiningGroupIdRef.current = groupIdKey;
     setJoiningGroupId(groupIdKey);
     setJoinError('');
+    // GO: the join goes on only for the account that pressed Join, as in the
+    // join window (joinAccount.ts).
+    const sameAccount = keepsSignedInAccount(store);
+    // GO: this join's record in the task list while it is being sent.
+    let sending: object | null = null;
     try {
       const groupId = group.groupId;
 
       const fee = await getFee('JOIN_GROUP');
+      // GO: signed out, or another account signed in, meanwhile: no
+      // confirmation.
+      if (!sameAccount()) return;
 
       await show({
         message: t('core:message.question.perform_transaction', {
@@ -454,6 +463,34 @@ export const AddGroupList = ({
         }),
         publishFee: fee.fee + ' QORT',
       });
+      // GO: the same while the confirmation was up: nothing is sent.
+      if (!sameAccount()) return;
+      // GO: another join of this group went out while this one waited (from
+      // the join window or a chat card), or the account is in the group now:
+      // nothing more to send, as in the join window.
+      if (
+        isJoinOnItsWay(store.get(txListAtom), groupId) ||
+        isJoinedGroup(store.get(memberGroupsAtom), groupId)
+      )
+        return;
+      // GO: on the task list from now on, before the node has answered, as
+      // the join window's join is, so no other Join of the group is offered
+      // meanwhile; the record of the join that was sent takes its place, on
+      // the task list of the account that sent it only.
+      const record = joiningGroupRecord(
+        groupId,
+        isOpen
+          ? t('group:message.success.group_join_name', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+          : t('group:message.success.group_join_request', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+      );
+      sending = record;
+      setTxList((prev) => [record, ...prev]);
       setIsLoading(true);
 
       await new Promise((res, rej) => {
@@ -478,7 +515,13 @@ export const AddGroupList = ({
                 }),
               });
 
-              if (isOpen) {
+              const sent = sending;
+              sending = null;
+              if (!sameAccount()) {
+                // Another account's list now: the join isn't one of its
+                // tasks, and its record of the join being sent goes.
+                setTxList((prev) => prev.filter((item) => item !== sent));
+              } else if (isOpen) {
                 setTxList((prev) => [
                   {
                     ...response,
@@ -495,7 +538,7 @@ export const AddGroupList = ({
                     groupId,
                     memberAddress: userInfo?.address,
                   },
-                  ...prev,
+                  ...prev.filter((item) => item !== sent),
                 ]);
               } else {
                 setTxList((prev) => [
@@ -513,7 +556,7 @@ export const AddGroupList = ({
                     done: false,
                     groupId,
                   },
-                  ...prev,
+                  ...prev.filter((item) => item !== sent),
                 ]);
               }
               setOpenSnack(true);
@@ -547,10 +590,21 @@ export const AddGroupList = ({
       setIsLoading(false);
     } catch (error) {
       if (!error?.isCanceled) {
-        setJoinError(t('group:find_groups.join_error'));
+        // GO: a fee GO refuses (above its ceiling, or one it can't read)
+        // says why, as in the join window.
+        setJoinError(
+          error instanceof FeeNotApprovedError
+            ? error.message
+            : t('group:find_groups.join_error')
+        );
         console.log(error);
       }
     } finally {
+      // GO: a join that wasn't sent comes off the task list.
+      if (sending) {
+        const failed = sending;
+        setTxList((prev) => prev.filter((item) => item !== failed));
+      }
       setIsLoading(false);
       joiningGroupIdRef.current = null;
       setJoiningGroupId(null);
