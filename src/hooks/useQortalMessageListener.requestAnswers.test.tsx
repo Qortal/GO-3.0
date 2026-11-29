@@ -296,6 +296,29 @@ describe('an answer with a code', () => {
     expect(second).toEqual([expected]);
   });
 
+  // GO's answer to a transaction it refused to sign (A17): `error` is the
+  // message, as before, with the code beside it.
+  it.each([
+    ['PUBLISH_QDN_RESOURCE', { service: 'DOCUMENT', identifier: 'notes' }],
+    ['SIGN_TRANSACTION', { unsignedBytes: 'abc' }],
+  ])('reaches the app with NODE_TX_REFUSED for %s', async (action, payload) => {
+    const refused = 'The node changed the transaction';
+    answerRequestsAfter(SECOND, () => ({
+      error: refused,
+      code: 'NODE_TX_REFUSED',
+    }));
+    const replies = askFromApp({ action, ...payload });
+
+    await vi.advanceTimersByTimeAsync(SECOND);
+
+    expect(replies).toEqual([
+      {
+        result: null,
+        error: { error: refused, code: 'NODE_TX_REFUSED', message: refused },
+      },
+    ]);
+  });
+
   it('leaves an answer without a code as it was', async () => {
     answerRequestsAfter(SECOND, () => ({ error: 'Not enough QORT' }));
     const replies = askFromApp({ action: 'JOIN_GROUP', groupId: 1 });
