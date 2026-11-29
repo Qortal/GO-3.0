@@ -130,6 +130,13 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **DM unread badges** _(shared)_ — a DM whose sender deleted a message
+  before it was read no longer keeps an unread badge that opening the chat
+  can't clear. Opening a DM right after another no longer marks it read up
+  to the other DM's newest message or call, or with a message just sent in
+  the other DM: a DM is marked read only once its own messages and calls
+  are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
+  chat's own messages, and none for a chat whose messages never loaded.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
