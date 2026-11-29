@@ -13,6 +13,13 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
+  QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
+  Tabs has a restore button while editing tabs and folders. Both ask first,
+  then read the newest settings on QDN and make the pinned apps, folders and
+  bookmarks exactly the layout last saved there, from the desktop Hub or
+  another phone; changes made on the phone that weren't saved are dropped.
+  Nothing is published. Shown only when QDN holds a saved layout.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
   that app to Home's saved apps (the pinned apps and bookmarks the Hub

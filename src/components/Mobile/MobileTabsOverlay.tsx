@@ -69,6 +69,7 @@ import {
   resolveFolderTab,
 } from './mobileTabOrganization';
 import { useMobileTabOrganization } from './useMobileTabOrganization';
+import { RestoreBookmarksButton } from './goLauncher/RestoreBookmarksButton';
 import { TabAvatar, colorFor } from './MobileTabsOverlay.shared';
 import {
   closeAllOpenTabs,
@@ -1194,6 +1195,16 @@ export const MobileTabsOverlay = ({
     setSnackOpen(true);
   }, []);
 
+  const showRestoreSnack = useCallback(
+    (type: 'success' | 'error', message: string) => {
+      // The restored layout may lack the folder that was open: show all.
+      if (type === 'success') selectFolder(null);
+      setSnackInfo({ type, message, duration: 3200 });
+      setSnackOpen(true);
+    },
+    [selectFolder]
+  );
+
   const handleTrashFolder = useCallback(
     async (folderId: string) => {
       const folder = org.folders.find((item) => item.id === folderId);
@@ -1798,6 +1809,12 @@ export const MobileTabsOverlay = ({
                       >
                         <CreateNewFolderRoundedIcon />
                       </IconButton>
+                    ) : null}
+                    {tabsEditMode ? (
+                      <RestoreBookmarksButton
+                        address={org.launcher.address}
+                        onDone={showRestoreSnack}
+                      />
                     ) : null}
                   </Box>
                 </Box>
