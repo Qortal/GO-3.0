@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n/i18n';
-import { NodeError } from '../../qortalCard/cardNode';
+import { NodeError, NodeOutcomeUnknownError } from '../../qortalCard/cardNode';
 import { NodeTxRefusedError } from '../../transactions/nodeTxCheck';
 import { cardErrorText } from './cardErrorText';
 
@@ -18,6 +18,15 @@ describe('card error text', () => {
     ).toMatch(/Switch to your own node/);
     expect(cardErrorText(t, new NodeError('NAME_ALREADY_REGISTERED'))).toBe(
       'The node did not take it: NAME_ALREADY_REGISTERED'
+    );
+  });
+
+  it('says only that GO cannot tell when the node did not say whether it was sent', () => {
+    const t = i18n.t.bind(i18n);
+    const unknown =
+      "GO couldn't tell whether this payment went through. Check your transactions before trying again.";
+    expect(cardErrorText(t, new NodeOutcomeUnknownError(unknown))).toBe(
+      unknown
     );
   });
 

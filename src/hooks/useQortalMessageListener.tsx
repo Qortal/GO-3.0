@@ -43,6 +43,17 @@ import {
   widgetRequestVerdict,
   type QappWidgetPolicy,
 } from '../components/Mobile/widgets/widgetRequests';
+import {
+  isQortPaymentRequest,
+  paymentOutcomeUnknownError,
+} from '../transactions/paymentAnswer';
+
+/** A failed request's answer from the background, with its code if any. */
+type QortalRequestAnswer = {
+  error?: unknown;
+  code?: unknown;
+  message?: unknown;
+};
 
 /** Below this a save is over before a notification would be read. */
 const NOTIFY_SAVE_MIN_BYTES = 4 * 1024 * 1024;
@@ -964,7 +975,7 @@ export const useQortalMessageListener = (
         }
 
         requestPromise
-          .then((response) => {
+          .then((response: QortalRequestAnswer) => {
             if (response.error) {
               eventPort.postMessage({
                 result: null,
@@ -995,10 +1006,12 @@ export const useQortalMessageListener = (
             console.error('Failed qortalRequest', error);
             eventPort.postMessage({
               result: null,
-              error: {
-                error: error?.message || 'Request failed',
-                message: error?.message || 'An error has occurred',
-              },
+              error: serializeQortalRequestError(
+                // GO stopped waiting, yet the payment may still go through.
+                isQortPaymentRequest(message?.payload)
+                  ? paymentOutcomeUnknownError()
+                  : error
+              ),
             });
           });
       };

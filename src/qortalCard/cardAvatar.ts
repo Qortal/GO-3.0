@@ -5,11 +5,11 @@ import {
 } from '../transactions/nodeTxCheck';
 import { cardAddress, cardKeyPairFromSeed, deriveCardSeed } from './cardKeys';
 import {
+  broadcastError,
   broadcastSignedTx,
   CARD_AVATAR_IDENTIFIER,
   CARD_AVATAR_SERVICE,
   convertForSigning,
-  NodeError,
   uploadAvatarForSigning,
   type BroadcastResult,
 } from './cardNode';
@@ -101,5 +101,5 @@ export async function publishCardAvatar(
     )
   );
   const result = await node.broadcast(Base58.encode(signed));
-  if (result.ok === false) throw new NodeError(result.message);
+  if (result.ok === false) throw broadcastError(result);
 }

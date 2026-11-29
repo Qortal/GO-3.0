@@ -244,6 +244,22 @@ desktop Hub. The format is based on
   grants the others instead of being refused. SHOW_PDF_READER now opens PDFs
   whose file type is missing, generic or written another way
   (application/x-pdf, application/pdf;charset=utf-8). In 12 languages.
+- **A QORT payment counts as sent only when the node's answer shows it**
+  _(shared)_ — GO counted a payment as sent unless the node's answer named an
+  error, so an error page from a gateway or from the node counted as sent:
+  Send QORT closed as paid, a Q-App's SEND_COIN got the page back as its
+  result, and QortalLand told the room. Now only an answer that carries the
+  payment's signature counts as sent. When the node refuses the payment, You
+  see its reason. When the answer doesn't say (an error page, no answer in
+  time, or the payment already there), GO says it couldn't tell whether the
+  payment went through and asks You to check Your transactions before trying
+  again; a Q-App's SEND_COIN for QORT then fails with the code
+  PAYMENT_OUTCOME_UNKNOWN, as on the desktop Hub, instead of succeeding. The
+  same goes for the app fee after a Q-App publish, QortalLand and Qortal Card
+  (charges, moving QORT back, avatars); Send again on a card charge sends only
+  the very same signed payment. When Send QORT was closed before the answer
+  came, GO's notification tells You when it was not sent or GO couldn't tell.
+  In 12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

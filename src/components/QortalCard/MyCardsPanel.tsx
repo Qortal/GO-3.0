@@ -34,11 +34,11 @@ import {
 } from '../../qortalCard/cardFlows';
 import { findWalletKeyIndex } from '../../qortalCard/cardKeys';
 import {
+  broadcastError,
   broadcastSignedTx,
   fetchQortBalance,
   fetchUnitFee,
   isAddressUsed,
-  NodeError,
 } from '../../qortalCard/cardNode';
 import { CardError } from '../../qortalCard/cardProtocol';
 import { formatQortUnits } from '../../qortalCard/cardTx';
@@ -354,7 +354,7 @@ export function MyCardsPanel({
 
   const broadcast = async (signed: SignedCharge) => {
     const result = await broadcastSignedTx(signed.signedBase58);
-    if (result.ok === false) throw new NodeError(result.message);
+    if (result.ok === false) throw broadcastError(result);
   };
 
   const topUp = (card: LinkedCard) => {
