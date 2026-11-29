@@ -130,6 +130,7 @@ import {
   getDialogSecondaryButtonSx,
 } from '../App/dialogSurface';
 import { namesOwnResources } from './libraryResources';
+import { pickNextTabFromMru, tabsLeftByCloseAll } from './tabSelection';
 
 const uid = new ShortUniqueId({ length: 8 });
 /**
@@ -140,21 +141,6 @@ const MAX_OPEN_APP_TABS = 30;
 const MIN_LIBRARY_APPS_BEFORE_SLOW_POLL = 10;
 /** Bounded MRU stack (tab ids only) for "last visited" after closing the active tab */
 const MAX_TAB_MRU_DEPTH = 64;
-
-function pickNextTabFromMru(
-  remainingTabs: { tabId: string }[],
-  mruIds: string[]
-): { tabId: string } | null {
-  if (!remainingTabs.length) return null;
-  const ids = new Set(remainingTabs.map((t) => t.tabId));
-  for (let i = mruIds.length - 1; i >= 0; i--) {
-    const id = mruIds[i];
-    if (ids.has(id)) {
-      return remainingTabs.find((t) => t.tabId === id) ?? null;
-    }
-  }
-  return null;
-}
 
 /** Prefer the tab that was to the right of the closed tab; if closed tab was last, use the new last tab */
 function positionalTabAfterClose(
@@ -1675,11 +1661,71 @@ export const AppsDesktop = ({
   );
 
   const closeAllTabs = useCallback(() => {
+    // A locked tab asks before it closes (removeTabFunc), so Close All keeps
+    // it open rather than closing it without asking.
+    const { kept: lockedTabs, nextTab } = tabsLeftByCloseAll(
+      tabs,
+      selectedTab?.tabId,
+      recentTabIdsRef.current
+    );
     tabs.forEach((tab) => {
-      if (tab?.tabId) {
+      if (tab?.tabId && !tab.lock) {
         clearSessionPermissionsByTabId(tab.tabId);
       }
     });
+    if (lockedTabs.length > 0) {
+      const keptIds = new Set(lockedTabs.map((tab) => tab.tabId));
+      // Phones: Close all is tapped on Apps Home or in the Tabs grid, over
+      // whatever page was up. Only a closed tab that was on screen gives way
+      // to a locked one; otherwise that page stays, and the locked tab
+      // waits behind it (as the one Apps brings back).
+      const staysOnPage = isMobile && !(show && qappFrameShowing);
+      const shownTab = staysOnPage && !selectedTab ? null : nextTab;
+      recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
+        keptIds.has(id)
+      );
+      setActivatedTabIds((prev) => {
+        const next = new Set([...prev].filter((id) => keptIds.has(id)));
+        return next.size === prev.size ? prev : next;
+      });
+      setEnteringTabIds((prev) => prev.filter((id) => keptIds.has(id)));
+      setPendingVisualTabActivationId((prev) =>
+        keptIds.has(prev) ? prev : null
+      );
+      setDelayedVisualActiveTabId((prev) => (keptIds.has(prev) ? prev : null));
+      setIsAddTabFocused(false);
+      setIsAddTabWaitingForPointerMove(false);
+      addTabPointerOriginRef.current = null;
+      setTabs(lockedTabs);
+      setSelectedTab(shownTab);
+      if (!staysOnPage) {
+        setIsNewTabWindow(false);
+        if (isLocalDevTab(nextTab)) {
+          setDesktopViewMode('dev');
+          setDevMode('viewer');
+        } else {
+          setDesktopViewMode('apps');
+          setMode('viewer');
+        }
+      }
+      tabsTokenRef.current += 1;
+      executeEvent('setTabsToNav', {
+        data: {
+          tabs: lockedTabs,
+          selectedTab: shownTab,
+          isNewTabWindow: staysOnPage ? isNewTabWindow : false,
+          tabsToken: tabsTokenRef.current,
+        },
+      });
+      setInfoSnack({
+        type: 'info',
+        message: t('core:app_tab.locked_kept_open', {
+          postProcess: 'capitalizeFirstChar',
+        }),
+      });
+      setOpenSnack(true);
+      return;
+    }
     recentTabIdsRef.current = [];
     setActivatedTabIds(new Set());
     setTabs([]);
@@ -1708,7 +1754,20 @@ export const AppsDesktop = ({
       setMode('home');
       setDevMode('home');
     }, 0);
-  }, [tabs, returnFromAppsMode, setIsNewTabWindow, setMode, setDevMode]);
+  }, [
+    tabs,
+    selectedTab,
+    t,
+    isMobile,
+    show,
+    qappFrameShowing,
+    isNewTabWindow,
+    returnFromAppsMode,
+    setIsNewTabWindow,
+    setDesktopViewMode,
+    setMode,
+    setDevMode,
+  ]);
 
   useEffect(() => {
     const closeAllTabsFunc = () => {
