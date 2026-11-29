@@ -35,6 +35,7 @@ import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import {
   QORTAL_PROTOCOL,
   TIME_HOURS_1_IN_MILLISECONDS,
+  TIME_MINUTES_1_IN_MILLISECONDS,
   TIME_MINUTES_30_IN_MILLISECONDS,
   TIME_SECONDS_30_IN_MILLISECONDS,
 } from '../constants/constants';
@@ -897,6 +898,11 @@ export const useQortalMessageListener = (
             TIME_MINUTES_30_IN_MILLISECONDS;
         } else if (message?.action === 'PUBLISH_QDN_RESOURCE') {
           timeout = TIME_HOURS_1_IN_MILLISECONDS;
+        } else if (message?.action === 'SIGN_FOREIGN_FEES') {
+          // Reads the fees, waits up to a minute for the approval, then
+          // submits: GO must not give up first. (An app that keeps the 30 s
+          // of Core's q-apps.js still stops waiting on its own.)
+          timeout = 5 * TIME_MINUTES_1_IN_MILLISECONDS;
         }
 
         // Build deduplication key for read-only actions

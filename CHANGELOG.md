@@ -115,8 +115,25 @@ desktop Hub. The format is based on
   while GO runs. The desktop gets its own wording ("this device"). In 12
   languages.
 
+- **Signing trade-offer fees always asks first** _(shared)_ — when a Q-App
+  asks GO to sign the fees of the account's trade offers, GO now lists them
+  (each offer's AT address and fee) and asks every time, like the desktop Hub.
+  Signing in to an app no longer covers it, and it can't be a session
+  permission any more: a SESSION_PERMISSIONS request that lists it is refused,
+  as on the Hub. GO builds what it signs from the listed values, checks them
+  against the node's data, and signs nothing when the account or node changes
+  meanwhile. With nothing to sign, GO doesn't ask. In 12 languages.
+
 ### Fixed
 
+- **Other coins' keys stay with their own account** _(shared)_ — after an
+  unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
+  the background, which can take up to two minutes on a slower phone. When
+  You logged out and unlocked another account meanwhile, those keys could be
+  added to the other account's stored wallet. GO now adds them only while the
+  same account is still signed in, and drops them otherwise; logging out and
+  unlocking wait for a moment if the keys are being saved right then. After a
+  logout, GO also keeps no copy of the account's keys in memory.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard

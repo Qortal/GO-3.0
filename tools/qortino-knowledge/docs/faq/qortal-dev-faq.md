@@ -670,13 +670,13 @@ Also asked as: GET_USER_ACCOUNT popup every time · skip GET_USER_ACCOUNT popup 
 
 ## Q: What else does accepting GET_USER_ACCOUNT allow for that tab?
 
-A: For that tab's session, Hub then also lets your app run GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_INFO, GET_USER_WALLET_TRANSACTIONS, GET_LIST_ITEMS, SIGN_FOREIGN_FEES and START_CROSSCHAIN_SERVER without asking again (ARRR wallet reads still ask first). Publishes, payments and messages still ask every time unless granted another way.
+A: For that tab's session, Hub then also lets your app run GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_INFO, GET_USER_WALLET_TRANSACTIONS, GET_LIST_ITEMS and START_CROSSCHAIN_SERVER without asking again (ARRR wallet reads still ask first). Publishes, payments and messages still ask every time unless granted another way. SIGN_FOREIGN_FEES always asks.
 
 Also asked as: auto granted permissions authenticate · after authenticate session permissions q-app · GET_USER_ACCOUNT session grant · authenticated q-app tab permissions · wallet read after login q-app
 
 ## Q: Which actions can SESSION_PERMISSIONS grant?
 
-A: JOIN_GROUP, GET_USER_ACCOUNT, GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_TRANSACTIONS, GET_USER_WALLET_INFO, GET_LIST_ITEMS, PUBLISH_QDN_RESOURCE, PUBLISH_MULTIPLE_QDN_RESOURCES, LOCK_TAB, CREATE_GROUP, the group admin actions (invite, kick, ban, cancel ban, add and remove admin), the foreign server and fee settings, SIGN_FOREIGN_FEES, REENCRYPT_GROUP_KEYS, START_CROSSCHAIN_SERVER and NOTIFICATION_PERMISSION. Anything else fails with Invalid permissions. SEND_COIN can't be granted this way.
+A: JOIN_GROUP, GET_USER_ACCOUNT, GET_USER_WALLET, GET_WALLET_BALANCE, GET_USER_WALLET_TRANSACTIONS, GET_USER_WALLET_INFO, GET_LIST_ITEMS, PUBLISH_QDN_RESOURCE, PUBLISH_MULTIPLE_QDN_RESOURCES, LOCK_TAB, CREATE_GROUP, the group admin actions (invite, kick, ban, cancel ban, add and remove admin), the foreign server and fee settings, REENCRYPT_GROUP_KEYS, START_CROSSCHAIN_SERVER and NOTIFICATION_PERMISSION. Anything else fails with Invalid permissions. SEND_COIN and SIGN_FOREIGN_FEES can't be granted this way.
 
 Also asked as: valid session permissions list · SESSION_PERMISSIONS allowed actions · which actions auto approve session q-app · SESSION_PERMISSIONS valid list · invalid permissions error SESSION_PERMISSIONS
 

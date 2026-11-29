@@ -14,6 +14,15 @@
   "deploy_at": "would you like to deploy this AT?",
   "description": "description: {{ description }}",
   "download_file": "would you like to download:",
+  "foreign_fees": {
+    "approve": "Sign the listed trade-offer fees?",
+    "busy": "A fee-signing request is already pending.",
+    "changed": "The wallet or Core changed. Please review the fees again.",
+    "declined": "Fee signing was declined.",
+    "failed": "Unable to complete fee signing with Core. Please try again.",
+    "invalid": "Core returned invalid foreign-fee data. Nothing was signed.",
+    "review": "Review the AT addresses and fee values below. This approval applies only to this batch."
+  },
   "message": {
     "error": {
       "add_to_list": "failed to add to list",
