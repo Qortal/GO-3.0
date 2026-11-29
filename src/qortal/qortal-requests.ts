@@ -86,6 +86,7 @@ import {
   removeNotificationSubscriptions,
 } from './get.ts';
 import { serializeQortalRequestError } from './qortal-request-errors.ts';
+import { qortalRequestErrorFields } from './qortal-request-error-fields.ts';
 import { triggerMemberGroupsFetch } from '../subscriptions/useInitializeMySubscriptions.ts';
 import { getData, storeData } from '../utils/chromeStorage.ts';
 import {
@@ -964,7 +965,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -995,7 +996,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1685,7 +1686,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1715,7 +1716,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1801,7 +1802,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error?.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -2716,6 +2717,9 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
+              // The message only, never NODE_TX_REFUSED: each private-data
+              // publish comes after its payment, so a refused publish does
+              // not mean that nothing was sent.
               error: error?.message,
               type: 'backgroundMessageResponse',
             },
@@ -2953,7 +2957,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin

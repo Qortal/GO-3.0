@@ -7,6 +7,7 @@ import {
   objectToBase64,
 } from '../qdn/encryption/group-encryption.ts';
 import { publishData } from '../qdn/publish/publish.ts';
+import { isNodeTxRefusal } from '../transactions/nodeTxCheck.ts';
 import { getData } from '../utils/chromeStorage.ts';
 import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
 import {
@@ -211,6 +212,9 @@ export const encryptAndPublishSymmetricKeyGroupChat = async ({
       );
     }
   } catch (error: any) {
+    // A17: keeps its code (NODE_TX_REFUSED), which REENCRYPT_GROUP_KEYS
+    // passes on to the Q-App.
+    if (isNodeTxRefusal(error)) throw error;
     throw new Error(error.message);
   }
 };
