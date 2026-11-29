@@ -190,6 +190,23 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Torq Feed on Home** _(shared)_ — four fixes from the desktop Hub:
+  - **"Not following anyone" when the node refused the follow list:** a node
+    that answered the read of Your follows with an error counted as You
+    following nobody, for 5 minutes. Following now shows its error with Try
+    Again, keeps nothing, and asks the node again at the next load.
+  - **An empty feed never showed new posts:** a Following or General feed
+    that had no posts when it loaded (or only posts from users hidden in
+    Torq) was never checked again. It is now checked every 90 s like a feed
+    with posts, and a post that comes in shows at once. Refresh on an empty
+    feed loads it again; before, it did nothing.
+  - **Only the people You follow:** the Following search asks the node for
+    those exact names. It also matched every name that contains one of them
+    (following "Bob" brought in "Bobby"), which used up the search before
+    the feed was full. A very long follow list is kept within the node's
+    request size, newest follows first.
+  - **A follow of Your own name** is left out in any letter case, as
+    Following leaves out Your own posts.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
