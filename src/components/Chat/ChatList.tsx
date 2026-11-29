@@ -12,11 +12,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
 } from 'react';
-import {
-  defaultRangeExtractor,
-  measureElement as measureVirtualRow,
-  useVirtualizer,
-} from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { MessageItem } from './MessageItem';
 import { DirectCallHistoryRow } from './DirectCallHistoryRow';
 import { DirectFriendEventRow } from './DirectFriendEventRow';
@@ -36,6 +32,11 @@ import { useSetAtom } from 'jotai';
 import { ChatOptions } from './ChatOptions';
 import ErrorBoundary from '../../common/ErrorBoundary';
 import { recordAppError } from '../../utils/appErrorRing';
+import {
+  heldVirtualItemSize,
+  measureLaidOutVirtualItem,
+  type MeasuringVirtualizer,
+} from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
@@ -583,21 +584,27 @@ export const ChatList = ({
   // schedules the re-render that moves the rows, so one frame is painted with
   // everything shifted by the size change: a visible jump on phones. Render the
   // rows before that frame is painted instead.
+  // A row out of the layout (the phone's chat pane hidden behind the list,
+  // or Q-Chat built out of sight) measures 0 for no real change: it keeps
+  // the size it has, which moves nothing and draws nothing (it cost one
+  // synchronous render per row on the hide, and again on the show).
   const [, layoutVirtualRows] = useReducer((count: number) => count + 1, 0);
   const virtualRowResizedRef = useRef(false);
   const measureVirtualRowSize = useCallback(
     (
       element: Element,
       entry: ResizeObserverEntry | undefined,
-      instance: Parameters<typeof measureVirtualRow>[2]
+      instance: MeasuringVirtualizer<Element>
     ) => {
+      const size = measureLaidOutVirtualItem(element, entry, instance);
+      if (size === null) return heldVirtualItemSize(element, instance);
       if (entry) {
         virtualRowResizedRef.current = true;
         queueMicrotask(() => {
           virtualRowResizedRef.current = false;
         });
       }
-      return measureVirtualRow(element, entry, instance);
+      return size;
     },
     []
   );

@@ -25,6 +25,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import { useSetAtom } from 'jotai';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
@@ -2185,6 +2186,8 @@ export const GroupsWidget = ({
         effectivePromotions,
       ]
     ),
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 6,
   });
 

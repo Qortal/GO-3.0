@@ -200,6 +200,13 @@ desktop Hub. The format is based on
   again be tapped for its preview after a return, an open Transaction
   history stays open, and the getting-started steps already acknowledged
   stay acknowledged.
+- **Lists out of sight keep their row sizes** _(mobile)_ — a chat left open
+  behind the chat list no longer takes every message as 0 high, and so no
+  longer measures each one again when it shows. It redrew once per message
+  both times, which held up going back to the chat or to Q-Chat on a slower
+  phone; it now comes back as it was left, with nothing to redo. The chat's
+  mentions and search lists, a thread's replies and Home's lists (Group
+  activity, Torq feed, the hotkey app picker) measure the same way.
 
 ### Fixed
 

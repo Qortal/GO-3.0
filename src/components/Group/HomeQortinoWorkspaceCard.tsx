@@ -33,6 +33,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -1962,6 +1963,8 @@ const HotkeyPickerVirtualScroll = memo(function HotkeyPickerVirtualScroll({
     getScrollElement: () => scrollRef.current,
     estimateSize,
     getItemKey,
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
   });
