@@ -30,7 +30,8 @@ const MAX_AT_CREATION_BYTES = 4096;
 const MAX_MESSAGE_DATA_BYTES = 4000;
 export const ADDRESS_BYTES = 25;
 
-interface TxHead {
+/** The part every user transaction starts with. */
+export interface TxHead {
   readonly timestamp: bigint;
   readonly txGroupId: number;
   readonly reference: Uint8Array;
@@ -61,7 +62,8 @@ export interface MessageTx extends TxHead {
   readonly fee: bigint;
 }
 
-function readHead(r: TxReader, type: number): TxHead {
+/** Reads the common head of a transaction of `type`. */
+export function readHead(r: TxReader, type: number): TxHead {
   if (r.int32() !== type) throw new TxBytesError('type');
   return {
     timestamp: r.int64(),
@@ -71,7 +73,8 @@ function readHead(r: TxReader, type: number): TxHead {
   };
 }
 
-function readerFor(unsigned: Uint8Array): TxReader {
+/** The strict reader over `unsigned`, at least a type long. */
+export function readerFor(unsigned: Uint8Array): TxReader {
   if (unsigned.length < 4) throw new TxBytesError('short');
   return new TxReader(unsigned);
 }

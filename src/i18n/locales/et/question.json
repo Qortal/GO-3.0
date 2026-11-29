@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "luba alati rahakoti automaatne kättesaamine",
   "always_retrieve_wallet_transactions": "luba alati rahakoti tehingute automaatne kättesaamine",
   "amount_qty": "kogus: {{ quantity }}",
+  "asset_id": "vara ID: {{ id }}",
   "asset_name": "vara: {{ asset }}",
   "asset_name_id": "vara: {{ asset }} (ID {{ id }})",
   "assets_used_pay": "maksetes kasutatud vara: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "palun lisa krüpteerimiseks andmed",
       "max_retry_transaction": "maksimaalne korduskatsete arv saavutatud. Jätan tehingu vahele.",
       "no_action_public_node": "seda toimingut ei saa avaliku haarde kaudu teha",
+      "node_details_unchecked": "peale tüübi ja tasu on allolevad üksikasjad see, kuidas sinu sõlm seda tehingut loeb. GO ei kontrollinud neid.",
+      "node_details_unchecked_type_only": "peale tüübi on allolevad üksikasjad see, kuidas sinu sõlm seda tehingut loeb. GO ei kontrollinud neid.",
       "private_service": "palun kasuta privaatteenust",
       "provide_group_id": "palun anna rühma ID (groupId)",
       "read_transaction_carefully": "loe tehing enne aktsepteerimist hoolikalt läbi!",
@@ -241,5 +244,6 @@
   "total_amount": "kogusumma: {{ amount }}",
   "total_locking_fee": "lukustustasu kokku:",
   "total_unlocking_fee": "avamistasu kokku:",
+  "transaction_type": "tehingu tüüp: {{ type }}",
   "value": "väärtus: {{ value }}"
 }

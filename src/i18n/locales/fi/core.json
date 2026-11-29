@@ -1259,6 +1259,7 @@
     "title_partial": "Kaikkia tiedostoja ei julkaistu",
     "title_published": "Julkaistu QDN:ään",
     "title_publishing": "Julkaistaan QDN:ään",
+    "tx_fee_above_limit": "Tämän tapahtuman maksu on {{fee}} QORT, mikä ylittää {{limit}} QORT:n rajan, joten GO ei allekirjoittanut mitään.",
     "tx_not_as_shown": "Tämän tapahtuman tyyppi tai maksu ei vastaa näytettyä, joten GO ei allekirjoittanut mitään.",
     "tx_other_account": "Tämä tapahtuma kuuluu toiselle tilille, joten GO ei allekirjoittanut mitään.",
     "tx_too_large": "Tämä tapahtuma on liian suuri GO:n allekirjoitettavaksi, joten GO ei allekirjoittanut mitään.",

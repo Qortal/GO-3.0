@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "始终自动获取钱包",
   "always_retrieve_wallet_transactions": "始终自动获取钱包交易记录",
   "amount_qty": "金额：{{ quantity }}",
+  "asset_id": "资产ID：{{ id }}",
   "asset_name": "资产：{{ asset }}",
   "asset_name_id": "资产：{{ asset }}（ID {{ id }}）",
   "assets_used_pay": "用于支付的资产：{{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "请提供需要加密的数据",
       "max_retry_transaction": "已达到最大重试次数。跳过该交易。",
       "no_action_public_node": "此操作无法通过公共节点执行",
+      "node_details_unchecked": "除类型和手续费外，下面的详细信息是你的节点对这笔交易的解读。GO 没有核对这些内容。",
+      "node_details_unchecked_type_only": "除类型外，下面的详细信息是你的节点对这笔交易的解读。GO 没有核对这些内容。",
       "private_service": "请使用私有服务",
       "provide_group_id": "请提供 groupId",
       "read_transaction_carefully": "请在确认前仔细阅读交易内容！",
@@ -241,5 +244,6 @@
   "total_amount": "总金额：{{ amount }}",
   "total_locking_fee": "总锁仓费用：",
   "total_unlocking_fee": "总解锁费用：",
+  "transaction_type": "交易类型：{{ type }}",
   "value": "数值：{{ value }}"
 }

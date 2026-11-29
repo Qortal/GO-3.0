@@ -1259,6 +1259,7 @@
     "title_partial": "Mõnda faili ei avaldatud",
     "title_published": "Avaldatud QDN-is",
     "title_publishing": "Avaldamine QDN-i",
+    "tx_fee_above_limit": "Selle tehingu tasu on {{fee}} QORT, mis ületab {{limit}} QORT piiri, seega GO ei allkirjastanud midagi.",
     "tx_not_as_shown": "See tehing ei ole näidatud tüüpi või näidatud tasuga, seega GO ei allkirjastanud midagi.",
     "tx_other_account": "See tehing kuulub teisele kontole, seega GO ei allkirjastanud midagi.",
     "tx_too_large": "See tehing on GO jaoks allkirjastamiseks liiga suur, seega GO ei allkirjastanud midagi.",

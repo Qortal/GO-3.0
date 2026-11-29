@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "immer Wallet automatisch abrufen",
   "always_retrieve_wallet_transactions": "immer Wallet-Transaktionen automatisch abrufen",
   "amount_qty": "Betrag: {{ quantity }}",
+  "asset_id": "Asset-ID: {{ id }}",
   "asset_name": "Asset: {{ asset }}",
   "asset_name_id": "Asset: {{ asset }} (ID {{ id }})",
   "assets_used_pay": "Zahlungsmittel: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "Bitte Daten zum Verschlüsseln angeben",
       "max_retry_transaction": "Maximale Anzahl an Versuchen erreicht. Transaktion wird übersprungen.",
       "no_action_public_node": "Diese Aktion kann nicht über einen öffentlichen Node ausgeführt werden",
+      "node_details_unchecked": "abgesehen von Typ und Gebühr zeigen die Details unten, wie dein Node diese Transaktion liest. GO hat sie nicht geprüft.",
+      "node_details_unchecked_type_only": "abgesehen vom Typ zeigen die Details unten, wie dein Node diese Transaktion liest. GO hat sie nicht geprüft.",
       "private_service": "Bitte verwenden Sie einen privaten Dienst",
       "provide_group_id": "Bitte groupId angeben",
       "read_transaction_carefully": "Bitte lesen Sie die Transaktion sorgfältig, bevor Sie sie akzeptieren!",
@@ -241,5 +244,6 @@
   "total_amount": "Gesamtbetrag: {{ amount }}",
   "total_locking_fee": "Gesamte Sperrgebühr:",
   "total_unlocking_fee": "Gesamte Entsperrgebühr:",
+  "transaction_type": "Transaktionstyp: {{ type }}",
   "value": "Wert: {{ value }}"
 }

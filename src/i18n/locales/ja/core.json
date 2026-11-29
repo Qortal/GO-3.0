@@ -1259,6 +1259,7 @@
     "title_partial": "一部のファイルが公開されませんでした",
     "title_published": "QDNに公開しました",
     "title_publishing": "QDNに公開中",
+    "tx_fee_above_limit": "このトランザクションの手数料は {{fee}} QORT で、上限の {{limit}} QORT を超えているため、GOは何も署名していません。",
     "tx_not_as_shown": "このトランザクションは表示された種類または手数料と異なるため、GOは何も署名していません。",
     "tx_other_account": "このトランザクションは別のアカウントのものなので、GOは何も署名していません。",
     "tx_too_large": "このトランザクションはGOが署名するには大きすぎるため、GOは何も署名していません。",

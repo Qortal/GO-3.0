@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "ウォレットを常に自動で取得する",
   "always_retrieve_wallet_transactions": "ウォレット取引を常に自動で取得する",
   "amount_qty": "金額：{{ quantity }}",
+  "asset_id": "アセットID：{{ id }}",
   "asset_name": "アセット：{{ asset }}",
   "asset_name_id": "アセット：{{ asset }}（ID {{ id }}）",
   "assets_used_pay": "支払いに使用されたアセット：{{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "暗号化するデータを含めてください",
       "max_retry_transaction": "最大リトライ回数に達しました。トランザクションをスキップします。",
       "no_action_public_node": "この操作はパブリックノードでは実行できません",
+      "node_details_unchecked": "種類と手数料以外の下の詳細は、ノードによるこのトランザクションの読み取りです。GOはそれらを確認していません。",
+      "node_details_unchecked_type_only": "種類以外の下の詳細は、ノードによるこのトランザクションの読み取りです。GOはそれらを確認していません。",
       "private_service": "プライベートサービスを使用してください",
       "provide_group_id": "groupId を提供してください",
       "read_transaction_carefully": "トランザクションを承認する前に内容をよく確認してください！",
@@ -241,5 +244,6 @@
   "total_amount": "合計金額：{{ amount }}",
   "total_locking_fee": "ロック手数料合計：",
   "total_unlocking_fee": "アンロック手数料合計：",
+  "transaction_type": "トランザクションの種類：{{ type }}",
   "value": "値：{{ value }}"
 }

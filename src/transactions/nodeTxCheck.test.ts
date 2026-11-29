@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
+// src/test/setup.ts stubs asmcrypto out; address checks need the real SHA-256.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
 // Errors carry the i18n key, so a test can tell which refusal it got.
 vi.mock('i18next', () => ({
   default: {
@@ -19,6 +23,12 @@ import {
   makeArbitraryBase58,
   makeArbitraryTx,
 } from './__fixtures__/makeArbitraryTx';
+import {
+  addressBytes,
+  addressOf,
+  paymentTxBytes,
+  transferAssetTxBytes,
+} from './__fixtures__/makeValueTx';
 import {
   arbitraryBytesForSigning,
   serializeArbitraryTx,
@@ -71,6 +81,16 @@ const coreConvert = vi.fn(async (unsigned58: string) => {
   const { parseArbitraryTx } = await import('./arbitraryTxBytes');
   return signingB58(parseArbitraryTx(Base58.decode(unsigned58)));
 });
+
+function refusalOfSync(run: () => unknown) {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof NodeTxRefusedError) return error;
+    throw error;
+  }
+  throw new Error('not refused');
+}
 
 async function refusalOf(run: () => Promise<unknown> | unknown) {
   try {
@@ -561,12 +581,18 @@ describe('qappBytesToSign (SIGN_TRANSACTION)', () => {
     view.setInt32(0, 2);
     view.setBigInt64(4, BigInt(NOW));
     bytes.set(creator, 80);
-    bytes.set(new Uint8Array(25).fill(58), 112);
+    bytes.set(addressBytes(7), 112);
     view.setBigInt64(137, BigInt(5_00000000));
     view.setBigInt64(145, fee);
     return bytes;
   }
-  const shownPayment = { type: 'PAYMENT', fee: '0.01000000' };
+  /** Core's decode of paymentBytes. */
+  const shownPayment = {
+    type: 'PAYMENT',
+    fee: '0.01000000',
+    recipient: addressOf(7),
+    amount: '5.00000000',
+  };
   const echoConvert = vi.fn(async (unsigned58: string) => unsigned58);
 
   it('signs a PAYMENT over the app’s own bytes, after convert agrees', async () => {
@@ -697,6 +723,309 @@ describe('qappBytesToSign (SIGN_TRANSACTION)', () => {
     expect(echoConvert).toHaveBeenCalledWith(text);
   });
 
+  it('hands the dialog what a PAYMENT’s bytes move', () => {
+    const checked = checkQappTransaction(
+      Base58.encode(paymentBytes(KEYS.publicKey)),
+      { ownPublicKey: KEYS.publicKey, shown: shownPayment }
+    );
+    expect(checked.transfer).toEqual({
+      type: 2,
+      recipient: addressOf(7),
+      amount: BigInt(5_00000000),
+      assetId: null,
+      fee: BigInt(1000000),
+    });
+    expect(Object.isFrozen(checked.transfer)).toBe(true);
+    expect(checked.feeChecked).toBe(true);
+  });
+
+  /** A TRANSFER_ASSET of 2.5 of asset 42 to addressOf(9). */
+  const assetBytes = (assetId = BigInt(42)) =>
+    transferAssetTxBytes({
+      creatorPublicKey: KEYS.publicKey,
+      recipient: addressBytes(9),
+      assetId,
+      amount: BigInt(250000000),
+    });
+  /** Core's decode of assetBytes(). */
+  const shownAsset = {
+    type: 'TRANSFER_ASSET',
+    fee: '0.01000000',
+    recipient: addressOf(9),
+    assetId: 42,
+    amount: '2.50000000',
+  };
+
+  it('hands the dialog what a TRANSFER_ASSET’s bytes move', () => {
+    const checked = checkQappTransaction(Base58.encode(assetBytes()), {
+      ownPublicKey: KEYS.publicKey,
+      shown: shownAsset,
+    });
+    expect(checked.transfer).toEqual({
+      type: 12,
+      recipient: addressOf(9),
+      amount: BigInt(250000000),
+      assetId: BigInt(42),
+      fee: BigInt(1000000),
+    });
+  });
+
+  it('hands no transfer for other types', () => {
+    const checked = checkQappTransaction(b58(honestTx()), {
+      ownPublicKey: KEYS.publicKey,
+      shown: { type: 'ARBITRARY', fee: '0.01' },
+    });
+    expect(checked.transfer).toBeNull();
+    expect(checked.feeChecked).toBe(true);
+  });
+
+  it('says a CHAT’s fee was not matched with the decode', () => {
+    // GO does not read a CHAT's fee: its chat reference is written after it.
+    const chat = paymentTxBytes({ type: 18, creatorPublicKey: KEYS.publicKey });
+    const checked = checkQappTransaction(Base58.encode(chat), {
+      ownPublicKey: KEYS.publicKey,
+      shown: { type: 'CHAT', fee: '9' },
+    });
+    expect(checked.feeChecked).toBe(false);
+    expect(checked.transfer).toBeNull();
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['the same recipient and amount', {}],
+    ['the amount without its zeros', { amount: '5' }],
+  ])('signs a PAYMENT whose decode has %s', async (_l, extra) => {
+    const bytes = paymentBytes(KEYS.publicKey);
+    const result = await qappBytesToSign(Base58.encode(bytes), {
+      ownPublicKey: KEYS.publicKey,
+      shown: { ...shownPayment, ...extra },
+      nodeConvert: echoConvert,
+    });
+    expect(result.bytesToSign).toEqual(bytes);
+  });
+
+  it.each(['2.5', '2.50', '2.50000000'])(
+    'signs a PAYMENT of 2.5 QORT the node decodes as "%s"',
+    async (amount) => {
+      const bytes = paymentTxBytes({
+        creatorPublicKey: KEYS.publicKey,
+        amount: BigInt(250000000),
+      });
+      const result = await qappBytesToSign(Base58.encode(bytes), {
+        ownPublicKey: KEYS.publicKey,
+        shown: { ...shownPayment, amount },
+        nodeConvert: echoConvert,
+      });
+      expect(result.bytesToSign).toEqual(bytes);
+    }
+  );
+
+  it.each<[string, Record<string, unknown>]>([
+    ['another recipient', { recipient: addressOf(8) }],
+    ['no recipient', { recipient: undefined }],
+    ['no recipient (null)', { recipient: null }],
+    ['another amount', { amount: '50.00000000' }],
+    ['one unit more', { amount: '5.00000001' }],
+    ['a tenth more', { amount: '5.1' }],
+    ['nine decimal places', { amount: '5.000000000' }],
+    ['an amount as a number', { amount: 5 }],
+    ['an amount in another form', { amount: '5e0' }],
+    ['no amount', { amount: undefined }],
+    ['no amount (null)', { amount: null }],
+  ])(
+    'refuses a PAYMENT the node decodes with %s, before the dialog',
+    async (_l, extra) => {
+      const nodeConvert = vi.fn(async (unsigned58: string) => unsigned58);
+      const error = await refusalOf(() =>
+        qappBytesToSign(Base58.encode(paymentBytes(KEYS.publicKey)), {
+          ownPublicKey: KEYS.publicKey,
+          shown: { ...shownPayment, ...extra },
+          nodeConvert,
+        })
+      );
+      expect(error.reason).toBe('decode');
+      expect(error.message).toBe('core:qdn_publish.node_tx_unconfirmed');
+      expect(nodeConvert).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each<[string, Record<string, unknown>]>([
+    ['the same recipient, asset and amount', {}],
+    ['the amount without its zeros', { amount: '2.5' }],
+    ['the asset id as text', { assetId: '42' }],
+  ])('signs a TRANSFER_ASSET whose decode has %s', async (_l, extra) => {
+    const bytes = assetBytes();
+    const result = await qappBytesToSign(Base58.encode(bytes), {
+      ownPublicKey: KEYS.publicKey,
+      shown: { ...shownAsset, ...extra },
+      nodeConvert: echoConvert,
+    });
+    expect(result.bytesToSign).toEqual(bytes);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['another recipient', { recipient: addressOf(7) }],
+    ['no recipient', { recipient: undefined }],
+    ['another asset', { assetId: 43 }],
+    ['QORT as the asset', { assetId: 0 }],
+    ['no asset', { assetId: undefined }],
+    ['an asset id with a fraction', { assetId: 42.5 }],
+    ['a negative asset id', { assetId: -42 }],
+    ['an asset id in another form', { assetId: '4.2e1' }],
+    ['another amount', { amount: '25.00000000' }],
+    ['the amount as a number', { amount: 2.5 }],
+    ['no amount', { amount: undefined }],
+  ])(
+    'refuses a TRANSFER_ASSET the node decodes with %s, before the dialog',
+    async (_l, extra) => {
+      const nodeConvert = vi.fn(async (unsigned58: string) => unsigned58);
+      const error = await refusalOf(() =>
+        qappBytesToSign(Base58.encode(assetBytes()), {
+          ownPublicKey: KEYS.publicKey,
+          shown: { ...shownAsset, ...extra },
+          nodeConvert,
+        })
+      );
+      expect(error.reason).toBe('decode');
+      expect(error.message).toBe('core:qdn_publish.node_tx_unconfirmed');
+      expect(nodeConvert).not.toHaveBeenCalled();
+    }
+  );
+
+  it('compares an asset id beyond 2^53 exactly', () => {
+    const bytes = Base58.encode(assetBytes(BigInt('9007199254740993')));
+    const options = (assetId: unknown) => ({
+      ownPublicKey: KEYS.publicKey,
+      shown: { ...shownAsset, assetId },
+    });
+    expect(
+      checkQappTransaction(bytes, options('9007199254740993')).transfer?.assetId
+    ).toBe(BigInt('9007199254740993'));
+    // As a JSON number it reads as ...992, so it cannot be confirmed.
+    expect(
+      refusalOfSync(() =>
+        checkQappTransaction(bytes, options(Number('9007199254740993')))
+      ).reason
+    ).toBe('decode');
+  });
+
+  it.each<[string, Uint8Array]>([
+    [
+      'a PAYMENT to a bad address',
+      paymentTxBytes({
+        creatorPublicKey: KEYS.publicKey,
+        recipient: new Uint8Array(25).fill(58),
+      }),
+    ],
+    [
+      'a PAYMENT of nothing',
+      paymentTxBytes({ creatorPublicKey: KEYS.publicKey, amount: BigInt(0) }),
+    ],
+    [
+      'a PAYMENT with a negative fee',
+      paymentTxBytes({ creatorPublicKey: KEYS.publicKey, fee: BigInt(-1) }),
+    ],
+    [
+      'a PAYMENT with a trailing byte',
+      Uint8Array.from([
+        ...paymentTxBytes({ creatorPublicKey: KEYS.publicKey }),
+        0,
+      ]),
+    ],
+    [
+      'a TRANSFER_ASSET of a negative asset',
+      transferAssetTxBytes({
+        creatorPublicKey: KEYS.publicKey,
+        assetId: BigInt(-1),
+      }),
+    ],
+    [
+      'a TRANSFER_ASSET written as a PAYMENT',
+      paymentTxBytes({ type: 12, creatorPublicKey: KEYS.publicKey }),
+    ],
+  ])('refuses %s as undecodable', (_l, bytes) => {
+    const shownType = new DataView(bytes.buffer).getInt32(0) === 2;
+    const error = refusalOfSync(() =>
+      checkQappTransaction(Base58.encode(bytes), {
+        ownPublicKey: KEYS.publicKey,
+        shown: {
+          type: shownType ? 'PAYMENT' : 'TRANSFER_ASSET',
+          fee: '0.01',
+        },
+      })
+    );
+    expect(error.message).toBe('question:message.error.decode_transaction');
+  });
+
+  it('refuses a transfer whose own fee is above 1 QORT, in words for a transaction', () => {
+    const bytes = transferAssetTxBytes({
+      creatorPublicKey: KEYS.publicKey,
+      fee: BigInt(100000001),
+    });
+    const error = refusalOfSync(() =>
+      checkQappTransaction(Base58.encode(bytes), {
+        ownPublicKey: KEYS.publicKey,
+        shown: { type: 'TRANSFER_ASSET', fee: '1.00000001' },
+      })
+    );
+    expect(error.reason).toBe('fee_limit');
+    expect(error.message).toBe(
+      'core:qdn_publish.tx_fee_above_limit {"fee":"1.00000001","limit":"1"}'
+    );
+  });
+
+  it.each<[string, Uint8Array, string, string]>([
+    [
+      'a PAYMENT at exactly 1 QORT',
+      paymentTxBytes({
+        creatorPublicKey: KEYS.publicKey,
+        fee: BigInt(100000000),
+      }),
+      'PAYMENT',
+      '1.00000000',
+    ],
+    [
+      'a TRANSFER_ASSET at exactly 1 QORT',
+      transferAssetTxBytes({
+        creatorPublicKey: KEYS.publicKey,
+        fee: BigInt(100000000),
+      }),
+      'TRANSFER_ASSET',
+      '1.00000000',
+    ],
+    [
+      'a PAYMENT with no fee',
+      paymentTxBytes({ creatorPublicKey: KEYS.publicKey, fee: BigInt(0) }),
+      'PAYMENT',
+      '0.00000000',
+    ],
+  ])('takes the fee of %s', (_l, bytes, type, feeText) => {
+    const fee = new DataView(bytes.buffer).getBigInt64(bytes.length - 8);
+    const checked = checkQappTransaction(Base58.encode(bytes), {
+      ownPublicKey: KEYS.publicKey,
+      shown: {
+        type,
+        fee: feeText,
+        recipient: addressOf(7),
+        amount: '5.00000000',
+        assetId: 0,
+      },
+    });
+    expect(checked.transfer?.fee).toBe(fee);
+  });
+
+  it('holds no other type to the transfer fee ceiling', () => {
+    const joinGroup = paymentTxBytes({
+      type: 31,
+      creatorPublicKey: KEYS.publicKey,
+      fee: BigInt(500000000),
+    });
+    const checked = checkQappTransaction(Base58.encode(joinGroup), {
+      ownPublicKey: KEYS.publicKey,
+      shown: { type: 'JOIN_GROUP', fee: '5.00000000' },
+    });
+    expect(checked.transfer).toBeNull();
+  });
+
   it('a refusal is recognised by its code', () => {
     expect(isNodeTxRefusal(new NodeTxRefusedError('x', 'y'))).toBe(true);
     expect(isNodeTxRefusal({ code: 'NODE_TX_REFUSED' })).toBe(true);
@@ -713,6 +1042,7 @@ describe('i18n', () => {
     'name_too_long',
     'node_changed_transaction',
     'node_tx_unconfirmed',
+    'tx_fee_above_limit',
     'tx_not_as_shown',
     'tx_other_account',
     'tx_too_large',

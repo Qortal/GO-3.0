@@ -1264,6 +1264,7 @@
     "title_partial": "Some files did not publish",
     "title_published": "Published to QDN",
     "title_publishing": "Publishing to QDN",
+    "tx_fee_above_limit": "This transaction carries a fee of {{fee}} QORT, above the {{limit}} QORT limit, so GO signed nothing.",
     "tx_not_as_shown": "This transaction is not of the type or fee shown, so GO signed nothing.",
     "tx_other_account": "This transaction belongs to another account, so GO signed nothing.",
     "tx_too_large": "This transaction is too large for GO to sign, so GO signed nothing.",

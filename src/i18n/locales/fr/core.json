@@ -1259,6 +1259,7 @@
     "title_partial": "Certains fichiers n’ont pas été publiés",
     "title_published": "Publié sur QDN",
     "title_publishing": "Publication sur QDN",
+    "tx_fee_above_limit": "Cette transaction comporte des frais de {{fee}} QORT, au-delà de la limite de {{limit}} QORT, donc GO n’a rien signé.",
     "tx_not_as_shown": "Cette transaction n’est pas du type ou des frais affichés, donc GO n’a rien signé.",
     "tx_other_account": "Cette transaction appartient à un autre compte, donc GO n’a rien signé.",
     "tx_too_large": "Cette transaction est trop volumineuse pour que GO la signe, donc GO n’a rien signé.",

@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "always allow wallet to be retrieved automatically",
   "always_retrieve_wallet_transactions": "always allow wallet transactions to be retrieved automatically",
   "amount_qty": "amount: {{ quantity }}",
+  "asset_id": "asset ID: {{ id }}",
   "asset_name": "asset: {{ asset }}",
   "asset_name_id": "asset: {{ asset }} (ID {{ id }})",
   "assets_used_pay": "asset used in payments: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "please include data to encrypt",
       "max_retry_transaction": "max retries reached. Skipping transaction.",
       "no_action_public_node": "this action cannot be done through a public node",
+      "node_details_unchecked": "apart from the type and fee, the details below are your node's reading of this transaction. GO did not check them.",
+      "node_details_unchecked_type_only": "apart from the type, the details below are your node's reading of this transaction. GO did not check them.",
       "private_service": "please use a private service",
       "provide_group_id": "please provide a groupId",
       "read_transaction_carefully": "read the transaction carefully before accepting!",
@@ -241,5 +244,6 @@
   "total_amount": "total amount: {{ amount }}",
   "total_locking_fee": "total Locking Fee:",
   "total_unlocking_fee": "total Unlocking Fee:",
+  "transaction_type": "transaction type: {{ type }}",
   "value": "value: {{ value }}"
 }

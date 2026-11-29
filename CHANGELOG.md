@@ -339,6 +339,19 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Q-App payments to sign show what is signed** _(shared)_ — when a Q-App
+  asks GO to sign a QORT payment or an asset transfer (SIGN_TRANSACTION), the
+  dialog showed the node's reading of it. It now shows the recipient's
+  address, the amount, the asset and the fee as they are in the transaction
+  GO signs, laid out like SEND_COIN and TRANSFER_ASSET. Asset 0 shows as
+  QORT; another asset shows the node's name for it next to its ID, never
+  "QORT", or its ID alone. GO signs only when the node reads the same
+  recipient, amount and asset; a transfer the node reads another way, or
+  that is malformed (a bad address, nothing moved, extra bytes), is refused
+  before the dialog. A fee above 1 QORT is still refused, now with a message
+  about this transaction's fee. Other transaction types still show the
+  node's reading, with a translated type and a line saying GO checked only
+  the type and fee (only the type for a chat message). In 12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
