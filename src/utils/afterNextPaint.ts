@@ -1,3 +1,12 @@
+export const AFTER_NEXT_PAINT_MAX_WAIT_MS = 500;
+
+export interface AfterNextPaintOptions {
+  /** Run anyway after this long without a frame; null waits for one. */
+  maxWaitMs?: number | null;
+  /** Skip the work when the page is hidden at the moment it would run. */
+  onlyIfVisible?: boolean;
+}
+
 /**
  * Runs work right after the next frame was painted.
  *
@@ -11,20 +20,12 @@
  * `maxWaitMs` anyway; `maxWaitMs: null` waits for a frame however long that
  * takes. With `onlyIfVisible` the work is dropped when the page is hidden by
  * the time it would run (the cap fired after GO went to the background
- * again).
+ * again). The work is then never called, so a caller must not count on it
+ * to clear its own "pending" state (see resumeRefresh.ts).
  *
  * Returns a cancel function. The work runs at most once; an error it throws
  * is logged, not rethrown.
  */
-export const AFTER_NEXT_PAINT_MAX_WAIT_MS = 500;
-
-export interface AfterNextPaintOptions {
-  /** Run anyway after this long without a frame; null waits for one. */
-  maxWaitMs?: number | null;
-  /** Skip the work when the page is hidden at the moment it would run. */
-  onlyIfVisible?: boolean;
-}
-
 export function afterNextPaint(
   fn: () => void,
   options: AfterNextPaintOptions = {}
