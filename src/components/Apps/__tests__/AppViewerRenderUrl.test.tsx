@@ -5,6 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NODE = 'http://127.0.0.1:12391';
 
+// The page Core reported last and the tab's history, as
+// useQortalMessageListener keeps them.
+const reported = vi.hoisted(() => ({
+  path: '',
+  history: { currentIndex: -1, customQDNHistoryPaths: [] as string[] },
+}));
+
 vi.mock('../../../App', () => ({ getBaseApiReact: () => NODE }));
 vi.mock('react-frame-component', () => ({
   useFrame: () => ({ window }),
@@ -12,8 +19,8 @@ vi.mock('react-frame-component', () => ({
 vi.mock('../../../hooks/useQortalMessageListener', () => ({
   useQortalMessageListener: () => ({
     changeCurrentIndex: vi.fn(),
-    history: { currentIndex: -1, customQDNHistoryPaths: [] },
-    path: '',
+    history: reported.history,
+    path: reported.path,
     resetHistory: vi.fn(),
   }),
 }));
@@ -41,13 +48,18 @@ import { AppViewer } from '../AppViewer';
 const store = getDefaultStore();
 const INVALID_LINK = 'auth:message.error.invalid_qortal_link';
 
-const renderViewer = (app: Record<string, unknown>) => {
+beforeEach(() => {
+  reported.path = '';
+  reported.history = { currentIndex: -1, customQDNHistoryPaths: [] };
+});
+
+const renderViewer = (app: Record<string, unknown>, isDevMode = false) => {
   const ref = createRef<HTMLIFrameElement>();
   const view = render(
     <AppViewer
       app={{ tabId: 't1', ...app }}
       hide={false}
-      isDevMode={false}
+      isDevMode={isDevMode}
       ref={ref}
     />
   );
@@ -169,4 +181,293 @@ describe('AppViewer render URL', () => {
     );
     vi.useRealTimers();
   });
+});
+
+// GO's parameters (theme, lang, identifier, ...) go after a page's own query
+// and before its fragment, so the app gets them and its route stays whole.
+describe("AppViewer keeps a page's own query and fragment", () => {
+  const owner = { name: 'Q-Blog', service: 'APP' };
+  const source = (iframe: () => HTMLIFrameElement) =>
+    new URL(iframe().getAttribute('src') ?? '');
+  const fire = (name: string, detail: Record<string, unknown>) =>
+    document.dispatchEvent(new CustomEvent(name, { detail }));
+
+  it("puts GO's parameters before a page's fragment when it first loads", () => {
+    const { iframe } = renderViewer({ ...owner, path: 'page#top' });
+    expect(iframe().getAttribute('src')).toBe(
+      `${NODE}/render/APP/Q-Blog/page?theme=dark&lang=en&identifier=#top`
+    );
+    const url = source(iframe);
+    expect(url.pathname).toBe('/render/APP/Q-Blog/page');
+    expect(url.searchParams.get('theme')).toBe('dark');
+    expect(url.searchParams.get('lang')).toBe('en');
+    expect(url.hash).toBe('#top');
+  });
+
+  it("adds them after a first page's own query", () => {
+    const { iframe } = renderViewer({ ...owner, path: 'search?q=a' });
+    expect(iframe().getAttribute('src')).toBe(
+      `${NODE}/render/APP/Q-Blog/search?q=a&theme=dark&lang=en&identifier=`
+    );
+  });
+
+  it("adds GO's parameters after them when navigation falls back to loading the page", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(1_800_000_000_000));
+      const { iframe } = renderViewer({ ...owner, identifier: 'beta' });
+      // The app never answers NAVIGATE_TO_PATH, so GO loads the page itself.
+      act(() => {
+        fire('navigateToPath-t1', { path: 'search?q=hello#top' });
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+
+      const url = source(iframe);
+      expect(url.pathname).toBe('/render/APP/Q-Blog/search');
+      expect(url.searchParams.get('q')).toBe('hello');
+      expect(url.searchParams.get('theme')).toBe('dark');
+      expect(url.searchParams.get('lang')).toBe('en');
+      expect(url.searchParams.get('identifier')).toBe('beta');
+      expect(url.searchParams.get('isManualNavigation')).toBe('false');
+      // The time itself, not its milliseconds within the second.
+      expect(Number(url.searchParams.get('time'))).toBeGreaterThanOrEqual(
+        1_800_000_000_000
+      );
+      expect(url.hash).toBe('#top');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Once the app has moved, Core reports a page as its path and fragment, so
+  // a hash router's route and query are in the fragment. (The first page a
+  // tab opens on is reported without its fragment or query.)
+  it.each([
+    {
+      page: '/#/search?q=a',
+      pathname: '/render/APP/Q-Blog/',
+      hash: '#/search?q=a',
+    },
+    {
+      page: '/page#top',
+      pathname: '/render/APP/Q-Blog/page',
+      hash: '#top',
+    },
+  ])(
+    "puts GO's parameters before the fragment of $page when the tab is refreshed after the app moved there",
+    ({ page, pathname, hash }) => {
+      reported.path = page;
+      const { iframe } = renderViewer({ ...owner, identifier: 'beta' });
+      expect(iframe().getAttribute('src')).not.toContain('time=');
+
+      act(() => {
+        fire('refreshApp', { tabId: 't1' });
+      });
+
+      const url = source(iframe);
+      expect(url.pathname).toBe(pathname);
+      expect(url.searchParams.get('theme')).toBe('dark');
+      expect(url.searchParams.get('lang')).toBe('en');
+      expect(url.searchParams.get('identifier')).toBe('beta');
+      expect(url.searchParams.get('time')).toMatch(/^\d+$/);
+      expect(url.searchParams.get('q')).toBeNull();
+      expect(url.hash).toBe(hash);
+    }
+  );
+
+  it('sends no "null" identifier when the tab is refreshed', () => {
+    reported.path = '/page';
+    const { iframe } = renderViewer({ ...owner, identifier: 'null' });
+    act(() => {
+      fire('refreshApp', { tabId: 't1' });
+    });
+    const url = source(iframe);
+    expect(url.pathname).toBe('/render/APP/Q-Blog/page');
+    expect(url.searchParams.get('identifier')).toBe('');
+    expect(url.searchParams.get('time')).toMatch(/^\d+$/);
+  });
+
+  it('gives every Refresh a new address, also exactly a second later', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(1_800_000_000_123));
+      reported.path = '/page';
+      const { iframe } = renderViewer(owner);
+      act(() => {
+        fire('refreshApp', { tabId: 't1' });
+      });
+      const first = iframe().getAttribute('src');
+      // The same milliseconds within the second: an equal address would not
+      // reload the page.
+      vi.setSystemTime(new Date(1_800_000_001_123));
+      act(() => {
+        fire('refreshApp', { tabId: 't1' });
+      });
+      expect(iframe().getAttribute('src')).not.toBe(first);
+      expect(source(iframe).pathname).toBe('/render/APP/Q-Blog/page');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts GO's parameters before the fragment of the page Back falls back to", async () => {
+    vi.useFakeTimers();
+    try {
+      reported.history = {
+        currentIndex: 1,
+        customQDNHistoryPaths: ['/#/a?x=1', '/#/b'],
+      };
+      vi.setSystemTime(new Date(1_800_000_000_000));
+      const { iframe } = renderViewer({ ...owner, identifier: 'beta' });
+      const post = vi.spyOn(
+        iframe().contentWindow as Window,
+        'postMessage'
+      ) as unknown as ReturnType<typeof vi.fn>;
+      // The app never answers NAVIGATE_TO_PATH, so GO loads the page itself.
+      act(() => {
+        fire('navigateBackApp-t1', {});
+      });
+      expect(post).toHaveBeenCalledWith(
+        {
+          action: 'NAVIGATE_TO_PATH',
+          path: '/#/a?x=1',
+          requestedHandler: 'UI',
+        },
+        NODE
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+
+      const url = source(iframe);
+      expect(url.pathname).toBe('/render/APP/Q-Blog/');
+      expect(url.searchParams.get('theme')).toBe('dark');
+      expect(url.searchParams.get('lang')).toBe('en');
+      expect(url.searchParams.get('identifier')).toBe('beta');
+      expect(url.searchParams.get('isManualNavigation')).toBe('false');
+      // The time itself, not its milliseconds within the second.
+      expect(Number(url.searchParams.get('time'))).toBeGreaterThanOrEqual(
+        1_800_000_000_000
+      );
+      expect(url.searchParams.get('x')).toBeNull();
+      expect(url.hash).toBe('#/a?x=1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// A private app or a Dev Mode app is shown at its own address (app.url), not
+// at /render/<service>/<name>. When it does not move to a page itself, GO
+// loads no other address for it.
+describe('AppViewer keeps a private or Dev Mode app at its own address', () => {
+  const PREVIEW = `${NODE}/render/hash/abc`;
+  const privateApp = {
+    service: 'APP',
+    name: 'Q-Blog',
+    identifier: 'priv',
+    isPreview: true,
+    url: PREVIEW,
+  };
+  // A Dev Mode tab has no service (AppsDesktop's isLocalDevTab).
+  const devApp = { isPreview: true, url: `${PREVIEW}?secret=s` };
+  const DEV_SERVER = 'http://127.0.0.1:5173';
+  const cases = [
+    {
+      kind: 'a private app',
+      app: privateApp,
+      isDevMode: false,
+      shown: `${PREVIEW}?theme=dark&lang=en`,
+      origin: NODE,
+    },
+    {
+      kind: 'a Dev Mode app',
+      app: devApp,
+      isDevMode: true,
+      shown: `${PREVIEW}?secret=s&theme=dark&lang=en`,
+      origin: NODE,
+    },
+    {
+      kind: 'a Dev Mode app on its own server',
+      app: { isPreview: false, url: `${DEV_SERVER}/` },
+      isDevMode: true,
+      shown: `${DEV_SERVER}/?theme=dark&lang=en`,
+      origin: DEV_SERVER,
+    },
+  ];
+  const fire = (name: string, detail: Record<string, unknown>) =>
+    document.dispatchEvent(new CustomEvent(name, { detail }));
+
+  beforeEach(() => {
+    store.set(infoSnackGlobalAtom, null);
+    store.set(openSnackGlobalAtom, false);
+  });
+
+  it.each(cases)(
+    'stays on the page it shows when $kind does not answer Back',
+    async ({ app, isDevMode, shown, origin }) => {
+      vi.useFakeTimers();
+      try {
+        reported.history = {
+          currentIndex: 1,
+          customQDNHistoryPaths: ['/a', '/b'],
+        };
+        const { iframe } = renderViewer(app, isDevMode);
+        expect(iframe().getAttribute('src')).toBe(shown);
+        const post = vi.spyOn(
+          iframe().contentWindow as Window,
+          'postMessage'
+        ) as unknown as ReturnType<typeof vi.fn>;
+        act(() => {
+          fire('navigateBackApp-t1', {});
+        });
+        // The app is still asked to go back itself.
+        expect(post).toHaveBeenCalledWith(
+          { action: 'NAVIGATE_TO_PATH', path: '/a', requestedHandler: 'UI' },
+          origin
+        );
+        await act(async () => {
+          vi.advanceTimersByTime(300);
+        });
+        expect(iframe().getAttribute('src')).toBe(shown);
+        expect(store.get(openSnackGlobalAtom)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it.each(cases)(
+    'stays on the page it shows when $kind does not answer a page link',
+    async ({ app, isDevMode, shown, origin }) => {
+      vi.useFakeTimers();
+      try {
+        const { iframe } = renderViewer(app, isDevMode);
+        const post = vi.spyOn(
+          iframe().contentWindow as Window,
+          'postMessage'
+        ) as unknown as ReturnType<typeof vi.fn>;
+        act(() => {
+          fire('navigateToPath-t1', { path: 'page#top' });
+        });
+        expect(post).toHaveBeenCalledWith(
+          {
+            action: 'NAVIGATE_TO_PATH',
+            path: 'page#top',
+            requestedHandler: 'UI',
+          },
+          origin
+        );
+        await act(async () => {
+          vi.advanceTimersByTime(300);
+        });
+        expect(iframe().getAttribute('src')).toBe(shown);
+        expect(store.get(openSnackGlobalAtom)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 });

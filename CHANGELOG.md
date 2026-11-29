@@ -339,6 +339,19 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Q-Apps keep their theme, language and page after Refresh or Back**
+  _(shared)_ — a Q-App page with a part after a "#", such as page#top or the
+  #/search?q=a pages of apps that route that way, now gets GO's theme and
+  language when it opens, on Refresh, after Back and after a link to one of
+  its pages. Before, GO put them inside that part, so the app opened in its
+  own default theme and language. A page with its own query, such as
+  search?q=hello, keeps it after Back or a page link instead of getting GO's
+  settings stuck to its last value. Refresh keeps the page the app last moved
+  to and always reloads (about one Refresh in 1000 did nothing). As in the
+  desktop Hub. A private Q-App or a Dev Mode app that does not move to the
+  page itself after Back or a page link now stays on the page it shows,
+  instead of loading the app's encrypted file, a "not found" page or its
+  front page.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

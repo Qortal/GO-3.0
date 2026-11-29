@@ -244,6 +244,76 @@ describe('buildQappRenderUrl', () => {
     expect(build('Q-Wallets', '', '/../../render/APP/Evil')).toBeNull();
   });
 
+  describe('with hubQuery', () => {
+    const hub = 'theme=dark&lang=en';
+    const buildHub = (rest?: string | null, name: unknown = 'Q-Blog') =>
+      buildQappRenderUrl({
+        baseUrl: NODE,
+        service: 'APP',
+        name,
+        rest,
+        hubQuery: hub,
+      });
+
+    it('adds the parameters to an app with no query of its own', () => {
+      expect(buildHub('')).toBe(`${NODE}/render/APP/Q-Blog?${hub}`);
+      expect(buildHub('/video/abc')).toBe(
+        `${NODE}/render/APP/Q-Blog/video/abc?${hub}`
+      );
+    });
+
+    it("puts them before a page's fragment", () => {
+      expect(buildHub('/page#top')).toBe(
+        `${NODE}/render/APP/Q-Blog/page?${hub}#top`
+      );
+      expect(buildHub('/#/search?q=a')).toBe(
+        `${NODE}/render/APP/Q-Blog/?${hub}#/search?q=a`
+      );
+    });
+
+    it("adds them after a page's own query, never as a second '?'", () => {
+      expect(buildHub('/search?q=hello')).toBe(
+        `${NODE}/render/APP/Q-Blog/search?q=hello&${hub}`
+      );
+      expect(buildHub('search?q=hello#top')).toBe(
+        `${NODE}/render/APP/Q-Blog/search?q=hello&${hub}#top`
+      );
+      expect(buildHub('/search?')).toBe(
+        `${NODE}/render/APP/Q-Blog/search?${hub}`
+      );
+    });
+
+    it('still encodes the name and the path', () => {
+      expect(buildHub('/a b#x y', 'Q Blog')).toBe(
+        `${NODE}/render/APP/Q%20Blog/a%20b?${hub}#x y`
+      );
+    });
+
+    it.each(TRAVERSAL_PATHS)('still refuses the path %j', (path) => {
+      expect(buildHub(`/${path}`)).toBeNull();
+      expect(buildHub(`/${path}#top`)).toBeNull();
+    });
+
+    it('still refuses an unsafe name', () => {
+      expect(buildHub('/page#top', '..')).toBeNull();
+    });
+
+    it('leaves `query` as it is when there is no hubQuery', () => {
+      expect(build('Q-Blog', '/page#top', '?t=1')).toBe(
+        `${NODE}/render/APP/Q-Blog/page#top?t=1`
+      );
+      expect(
+        buildQappRenderUrl({
+          baseUrl: NODE,
+          service: 'APP',
+          name: 'Q-Blog',
+          rest: '/page',
+          hubQuery: '',
+        })
+      ).toBe(`${NODE}/render/APP/Q-Blog/page`);
+    });
+  });
+
   it('refuses a service outside the pattern', () => {
     expect(
       buildQappRenderUrl({
