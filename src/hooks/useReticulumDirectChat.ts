@@ -79,6 +79,15 @@ const conversationIdFor = async (addressA: string, addressB: string) => {
   return sha256Hex(`rchat-dm-v1:${a}:${b}`);
 };
 
+const isReticulumDmEventBetween = (
+  event: Pick<ReticulumDmEvent, 'senderAddress' | 'recipientAddress'>,
+  myAddress: string,
+  peerAddress: string
+): boolean =>
+  (event.senderAddress === myAddress &&
+    event.recipientAddress === peerAddress) ||
+  (event.senderAddress === peerAddress && event.recipientAddress === myAddress);
+
 export const isReticulumDmEventForConversation = (
   event: Pick<
     ReticulumDmEvent,
@@ -89,12 +98,7 @@ export const isReticulumDmEventForConversation = (
   peerAddress: string
 ): boolean => {
   if (!conversationId || event.conversationId !== conversationId) return false;
-  return (
-    (event.senderAddress === myAddress &&
-      event.recipientAddress === peerAddress) ||
-    (event.senderAddress === peerAddress &&
-      event.recipientAddress === myAddress)
-  );
+  return isReticulumDmEventBetween(event, myAddress, peerAddress);
 };
 
 const parsePayload = (payload: string): any => {
@@ -449,7 +453,24 @@ export function useReticulumDirectChat(
 
   const valid = Boolean(myAddress && peerAddress);
   const activeHistoryKey = valid ? `${myAddress}:${peerAddress}` : '';
-  const projection = useMemo(() => projectReticulumDmEvents(events), [events]);
+  // `events` is replaced only when a DM's history arrives (or its warm copy
+  // is read). Until then it can still hold another DM's events: the DM open
+  // before, a message sent there that finished sending after the switch, or
+  // a live message of a DM that was left before its history came in. Show
+  // and count only this DM's.
+  const conversationEvents = useMemo(
+    () =>
+      valid
+        ? events.filter((event) =>
+            isReticulumDmEventBetween(event, myAddress, peerAddress)
+          )
+        : [],
+    [events, myAddress, peerAddress, valid]
+  );
+  const projection = useMemo(
+    () => projectReticulumDmEvents(conversationEvents),
+    [conversationEvents]
+  );
   const messages = projection.messages;
 
   const flushPending = useCallback(() => {
@@ -736,12 +757,17 @@ export function useReticulumDirectChat(
     return () => {
       cancelled = true;
       closeWarmChat();
-      // Kept for the next time this chat opens, with what came in live.
+      // Kept for the next time this chat opens, with what came in live (only
+      // this chat's: the list can still hold another DM's late events).
       if (historyShown) {
         writeWarmDirectHistory(
           myAddress,
           peerAddress,
-          eventsRef.current.slice(-RETICULUM_DIRECT_HISTORY_LIMIT)
+          eventsRef.current
+            .filter((event) =>
+              isReticulumDmEventBetween(event, myAddress, peerAddress)
+            )
+            .slice(-RETICULUM_DIRECT_HISTORY_LIMIT)
         );
       }
       document.removeEventListener('visibilitychange', onVisible);
@@ -904,7 +930,13 @@ export function useReticulumDirectChat(
       setEvents((prev) => {
         const next = mergeEvents(prev, [optimisticEvent]);
         if (myAddress && actualPeerAddress) {
-          writeWarmDirectHistory(myAddress, actualPeerAddress, next);
+          writeWarmDirectHistory(
+            myAddress,
+            actualPeerAddress,
+            next.filter((existing) =>
+              isReticulumDmEventBetween(existing, myAddress, actualPeerAddress)
+            )
+          );
         }
         return next;
       });
@@ -1002,7 +1034,7 @@ export function useReticulumDirectChat(
 
   return {
     enabled,
-    events,
+    events: conversationEvents,
     loadHistoryFrom,
     initialHistoryReady:
       activeHistoryKey !== '' && loadedInitialHistoryKey === activeHistoryKey,
