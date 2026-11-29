@@ -153,6 +153,15 @@ desktop Hub. The format is based on
   tab bar no longer redraw for the open-tabs update that follows. A link
   opened from Home or Chat lays the app out with the tap. An app the library
   has just seen on the node is not asked about again.
+- **Chats open with less work** _(shared)_ — a group chat no longer builds
+  its calendar (the whole month grid) with every redraw until the calendar
+  is first opened, and the user card behind each name and avatar (in group
+  chats, DMs and the member list) is made at the first tap on it instead of
+  with every message. A group opened again starts with the admins and owner
+  it had last time, still checked with the node as before, so an unchanged
+  answer redraws nothing and the owner's controls are there at once. On
+  phones, tapping Chat again to go back to the last DM opens it at once
+  instead of 200 ms later.
 
 ### Fixed
 

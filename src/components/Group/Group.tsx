@@ -109,6 +109,16 @@ import { timeDifferenceForNotificationChats } from './groupConstants';
 import { decryptResource } from './groupDataPublishes';
 import { requestQueueMemberNames } from './groupQueues';
 import {
+  groupPrivacyKnown,
+  groupRolesKey,
+  rememberGroupAdmins,
+  rememberGroupOwner,
+  sameAddresses,
+  sameAdminEntries,
+  sameGroupOwner,
+} from './groupRolesCache';
+import type { GroupRolesCache } from './groupRolesCache';
+import {
   groupSectionUsesSecretKey,
   shouldLoadSecretKeyForSection,
   shouldLoadSecretKeyOnGroupEntry,
@@ -1001,6 +1011,9 @@ const GroupInner = ({
   const [adminsWithNames, setAdminsWithNames] = useState([]);
   const [members, setMembers] = useState([]);
   const [groupOwner, setGroupOwner] = useState(null);
+  // Last known admins and owner per account and group: a re-opened group
+  // starts with them, and a refetch that finds them unchanged commits nothing.
+  const groupRolesCacheRef = useRef<GroupRolesCache>(new Map());
   const [triedToFetchSecretKey, setTriedToFetchSecretKey] = useState(false);
   const [openAddGroup, setOpenAddGroup] = useState(false);
   const [openFindGroup, setOpenFindGroup] = useState(false);
@@ -2375,7 +2388,13 @@ const GroupInner = ({
       if (name) {
         data.name = name;
       }
-      setGroupOwner(data);
+      rememberGroupOwner(
+        groupRolesCacheRef.current,
+        groupRolesKey(myAddressRef.current, groupId),
+        data?.owner
+      );
+      // Only the owner's address is read: an unchanged one commits nothing.
+      setGroupOwner((prev) => (sameGroupOwner(prev, data) ? prev : data));
     } catch (error) {
       console.log(error);
     }
@@ -2688,8 +2707,20 @@ const GroupInner = ({
         const { names, addresses, both } =
           adminsFromStorage || (await getGroupAdmins(selectedGroup?.groupId));
         if (!selectedGroupIsCurrent()) return;
-        setAdmins(addresses);
-        setAdminsWithNames(both);
+        const knownAdmins = rememberGroupAdmins(
+          groupRolesCacheRef.current,
+          groupRolesKey(myAddressRef.current, prevGroupId),
+          addresses,
+          both
+        );
+        setAdmins((prev) =>
+          sameAddresses(prev, knownAdmins.addresses)
+            ? prev
+            : knownAdmins.addresses
+        );
+        setAdminsWithNames((prev) =>
+          sameAdminEntries(prev, knownAdmins.both) ? prev : knownAdmins.both
+        );
 
         if (!names.length) throw new Error('Network error');
 
@@ -3213,8 +3244,21 @@ const GroupInner = ({
       ) {
         return;
       }
-      setAdmins(addresses);
-      setAdminsWithNames(both);
+      const knownAdmins = rememberGroupAdmins(
+        groupRolesCacheRef.current,
+        groupRolesKey(myAddressRef.current, groupId),
+        addresses,
+        both
+      );
+      // Unchanged roles (a re-open primed from the cache) commit nothing.
+      setAdmins((prev) =>
+        sameAddresses(prev, knownAdmins.addresses)
+          ? prev
+          : knownAdmins.addresses
+      );
+      setAdminsWithNames((prev) =>
+        sameAdminEntries(prev, knownAdmins.both) ? prev : knownAdmins.both
+      );
     } catch (error) {
       console.log(error);
     }
@@ -3961,6 +4005,7 @@ const GroupInner = ({
     setAdminsWithNames([]);
     setMembers([]);
     setGroupOwner(null);
+    groupRolesCacheRef.current.clear();
     setTriedToFetchSecretKey(false);
     setHideCommonKeyPopup(false);
     setOpenAddGroup(false);
@@ -4151,19 +4196,22 @@ const GroupInner = ({
     } else if (last.kind === 'direct') {
       const direct = displayDirects?.find((d) => d?.address === last.id);
       if (direct) {
+        // Only reached with no conversation open (handleMobileChatTab), so
+        // there is no other DM to take down first: it opens at once, as a tap
+        // on its row does, instead of 200 ms later. The entry times are read
+        // once this entry is stored, as the wait used to allow for.
         setDesktopSideView('directs');
-        setSelectedDirect(null);
         setNewChat(false);
+        setSelectedDirect(direct);
         window
           .sendMessage('addTimestampEnterChat', {
             timestamp: Date.now(),
             groupId: direct.address,
           })
-          .catch(() => {});
-        setTimeout(() => {
-          setSelectedDirect(direct);
-          getTimestampEnterChat();
-        }, 200);
+          .catch(() => {})
+          .then(() => {
+            getTimestampEnterChat();
+          });
       }
     }
   }, [myAddress, displayDirects, getTimestampEnterChat, restoreChatSideView]);
@@ -5218,10 +5266,25 @@ const GroupInner = ({
       setIsLoadingThreadKey(false);
       lastFetchedSecretKey.current = null;
       setSecretKeyPublishDate(null);
-      setAdmins([]);
+      // With Reticulum chat, start from the roles last seen for this group
+      // (the refetch on entry corrects them), so a re-open has them in its
+      // first frame and no extra redraw when they arrive. Not when the
+      // group's privacy is unknown: nothing refetches them on that visit.
+      // The legacy key flows gated on `admins` also wait for
+      // triedToFetchSecretKey and secretKey, both reset above.
+      const cachedRoles =
+        reticulumChatEnabledRef.current &&
+        groupPrivacyKnown(groupsPropertiesRef.current, group?.groupId)
+          ? groupRolesCacheRef.current.get(
+              groupRolesKey(myAddressRef.current, group?.groupId)
+            )
+          : undefined;
+      setAdmins(cachedRoles?.addresses ?? []);
       setSecretKeyDetails(null);
-      setAdminsWithNames([]);
-      setGroupOwner(null);
+      setAdminsWithNames(cachedRoles?.both ?? []);
+      setGroupOwner(
+        cachedRoles?.ownerAddress ? { owner: cachedRoles.ownerAddress } : null
+      );
       setMembers([]);
       setMemberCountFromSecretKeyData(null);
       setHideCommonKeyPopup(false);

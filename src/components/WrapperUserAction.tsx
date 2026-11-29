@@ -18,6 +18,7 @@ import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import { executeEvent } from '../utils/events';
 import { useBlockedAddresses } from '../hooks/useBlockUsers';
 import { useLongPress } from '../hooks/useLongPress';
+import { useMountOnceOpened } from '../hooks/useMountOnceOpened';
 import { useAtom } from 'jotai';
 import { isRunningPublicNodeAtom } from '../atoms/global';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +43,10 @@ export const WrapperUserAction = ({
   const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
   const [anchorEl, setAnchorEl] = useState(null);
   const [cardAnchorEl, setCardAnchorEl] = useState(null);
+  // Mounted on first opening: every message's avatar and name carry one, and
+  // a closed card still ran its hooks and built its JSX with each render.
+  // Once opened it stays, so its avatar preview can outlive the card.
+  const cardMounted = useMountOnceOpened(Boolean(cardAnchorEl));
   const cardInstanceId = useRef(
     crypto.randomUUID?.() || `user-card-${Math.random()}`
   );
@@ -137,7 +142,7 @@ export const WrapperUserAction = ({
         {children}
       </Box>
 
-      {reticulumUserCard && (
+      {reticulumUserCard && cardMounted && (
         <ReticulumUserCard
           anchorEl={cardAnchorEl}
           data={reticulumUserCard}
