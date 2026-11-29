@@ -574,7 +574,7 @@ export const QuitterFeedWidget = ({
         showRefreshIndicator?: boolean;
       } = {}
     ) => {
-      if (isInitialLoading || itemsRef.current.length === 0) {
+      if (isInitialLoading) {
         return;
       }
 
@@ -630,6 +630,37 @@ export const QuitterFeedWidget = ({
         const nextPendingItems = nextPage.items
           .slice(0, cutoffIndex)
           .filter((item) => !knownIds.has(item.id));
+
+        // A feed that shows nothing has no "N new posts" above its posts:
+        // what comes in shows at once.
+        if (itemsRef.current.length === 0) {
+          const freshItems = prependUniqueFeedItems(
+            nextPendingItems,
+            pendingItemsRef.current
+          );
+          if (freshItems.length === 0) {
+            return;
+          }
+          commitPendingItems([]);
+          commitVisibleItems(
+            prependUniqueFeedItems(freshItems, itemsRef.current)
+          );
+          // The reason it was empty no longer holds, as after a full load
+          // that finds posts.
+          setFeedCache((prev) => {
+            if (!prev || prev.feedKey !== pollFeedKey) {
+              return prev;
+            }
+            const next = { ...prev, followingEmptyReason: null };
+            feedCacheRef.current = next;
+            return next;
+          });
+          setRevealedItemIds(freshItems.map((item) => item.id));
+          if (scrollerRef.current) {
+            scrollerRef.current.scrollTop = 0;
+          }
+          return;
+        }
 
         if (nextPendingItems.length === 0) {
           return;
@@ -713,8 +744,10 @@ export const QuitterFeedWidget = ({
       return undefined;
     }
 
+    // An empty feed loads again, with its loading state: a feed that loaded
+    // fine is otherwise kept as it is.
     if (itemsRef.current.length === 0) {
-      setReloadToken((value) => value + 1);
+      handleRetryInitialFeed();
       return undefined;
     }
 
@@ -730,8 +763,9 @@ export const QuitterFeedWidget = ({
     };
   }, [feedMode, initialFeedState, isInitialLoading, refreshToken]);
 
+  // Every 90 s, also while the feed is empty: a first post shows up too.
   useEffect(() => {
-    if (initialFeedState !== 'success' || items.length === 0) {
+    if (initialFeedState !== 'success') {
       return undefined;
     }
 
@@ -782,7 +816,7 @@ export const QuitterFeedWidget = ({
 
       activeController?.abort();
     };
-  }, [feedMode, feedKey, initialFeedState, items.length]);
+  }, [feedMode, feedKey, initialFeedState]);
 
   // Posts already on screen (a cached feed, or a list saved in Torq since)
   // leave as soon as their author turns out to be hidden.
