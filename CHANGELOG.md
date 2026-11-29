@@ -142,6 +142,27 @@ desktop Hub. The format is based on
   "Wird best?tigt" and Spanish "Última transacci?n en los ?ltimos 7 días"
   show their letters again. As in the desktop Hub. The Reticulum status
   help's "same number as Home" is fixed the same way _(mobile)_.
+- **Q-App publish form** _(shared)_ — two fixes from the desktop Hub:
+  - **The right app's details:** picking a name filled in the title,
+    description, category and tags of the first app whose name contained it,
+    under any identifier (picking "Q-Node" brought in "Q-Nodecontrol
+    v1.0.0"), and publishing then saved those details on Your app. The form
+    now loads that name's own app only, with the name sent safely (spaces
+    and "&" too). If the node has the app but not its details, GO asks for
+    them on their own; if they still can't be loaded, the form is cleared
+    and a warning says to fill them in again. A name with no app yet clears
+    the form instead of keeping the previous name's details. A field You
+    change while the details load is kept, a late answer for a name picked
+    before is dropped, Publish waits until the form is filled in, and the
+    loading message stays until the details are in. In 12 languages.
+  - **Titles and descriptions kept as Core keeps them:** Core keeps at most
+    80 bytes of a title and 240 of a description, but the form counted
+    letters, so an 80-letter Cyrillic title lost half of them after
+    publishing, and a Chinese or Japanese one two thirds, without a word.
+    The form now keeps only what Core keeps, however the text gets there
+    (typed, pasted or filled in), and its counters show the bytes used.
+    Latin text is unchanged. A tag still stops at 20 characters, but no
+    longer ends in half an emoji.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
