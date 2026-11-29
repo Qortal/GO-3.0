@@ -65,11 +65,15 @@ desktop Hub. The format is based on
   phone. GO's old Tabs folders become bookmark folders once. Each pin, folder
   and bookmark keeps the time it last changed, and a removal stays as one, so
   GO and the Hub merge their changes item by item: a save on one no longer
-  undoes what was done on the other. A save from GO keeps the Home layout and
-  side panel the desktop Hub saved. Revert puts back the pins, folders and
-  bookmarks as they are saved. What the phone records of them stays in GO's
-  encrypted storage; if that storage can't be read, the phone takes them from
-  QDN again instead of removing them everywhere.
+  undoes what was done on the other. A pin, folder or bookmark that the
+  device saving last never knew (Hub 3.0.3 saves the pin list alone) stays on
+  the phone and is offered for saving, and private apps Hub 3.0.3 saved count
+  as saved. A save from GO keeps the Home layout and side panel the desktop
+  Hub saved. Revert puts back the pins, folders and bookmarks as they are
+  saved. What the phone records of them stays in GO's encrypted storage; if
+  that storage can't be read, the phone takes them from QDN again instead of
+  removing them everywhere. If the node doesn't answer at sign-in, GO asks
+  again three times over about a minute.
 - **Friends can call You while GO is in Your pocket** _(mobile)_ — off screen
   on battery Android freezes GO's page, so its presence stopped and other
   devices showed the phone offline about 2 minutes later, with the call
