@@ -392,7 +392,7 @@
         "title": "Nome della rete"
       },
       "online_accounts": {
-        "body": "Quanti account Qortal questo telefono vede attualmente presenti sulla mesh. Stesso numero di «Casa». Non è il numero di hub o di nodi Reticulum.",
+        "body": "Quanti account Qortal questo telefono vede attualmente presenti sulla mesh. Stesso numero di «Home». Non è il numero di hub o di nodi Reticulum.",
         "title": "Account online"
       },
       "received": {

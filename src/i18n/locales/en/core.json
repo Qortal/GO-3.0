@@ -1911,6 +1911,7 @@
     "no_open_tabs": "no open tabs yet",
     "no_open_tabs_with_folders": "no open tabs. Tap a folder to see its apps."
   },
+  "tag_number": "tag {{number}}",
   "tags": "tags",
   "theme": {
     "dark": "dark",

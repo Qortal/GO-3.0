@@ -392,7 +392,7 @@
         "title": "Netzwerkname"
       },
       "online_accounts": {
-        "body": "Wie viele Qortal-Konten dieses Telefon gerade als im Mesh anwesend sieht. Dieselbe Zahl wie unter „Heim“. Es ist nicht die Anzahl der Hubs oder Reticulum-Knoten.",
+        "body": "Wie viele Qortal-Konten dieses Telefon gerade als im Mesh anwesend sieht. Dieselbe Zahl wie unter „Home“. Es ist nicht die Anzahl der Hubs oder Reticulum-Knoten.",
         "title": "Online-Konten"
       },
       "received": {
