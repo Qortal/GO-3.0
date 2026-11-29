@@ -117,6 +117,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
+  marks "No expiry" now never expires on GO either, in any channel. Before,
+  GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
+  General) while Hub users still saw it. Such posts GO already holds, in
+  General, Q-Land and channels whose settings GO has, lose that expiry once,
+  on the first start after the update, unless it had already passed. One GO
+  had already removed comes back when a history page brings it again, and
+  then stays.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard
