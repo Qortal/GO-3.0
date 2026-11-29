@@ -99,7 +99,10 @@ export const GroupInvites = ({
         setIsLoadingJoinGroup(true);
         await new Promise((res, rej) => {
           window
-            .sendMessage('joinGroup', { groupId: group.groupId })
+            .sendMessage('joinGroup', {
+              groupId: group.groupId,
+              approvedFee: fee.fee,
+            })
             .then((response) => {
               if (!response?.error) {
                 setInfoSnack({

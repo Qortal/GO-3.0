@@ -21,6 +21,7 @@ vi.mock('../qortal-requests', async () =>
 vi.mock('../../background/background', async () => ({
   ...(await import('./common')).backgroundFactory(),
   ensureAltcoinKeyPair: vi.fn(),
+  waitForAltcoinKeys: vi.fn(),
   resolveRecipient: vi.fn(),
 }));
 vi.mock('../../encryption/encryption', async () =>
@@ -133,6 +134,8 @@ import {
 } from '../../qdn/encryption/group-encryption';
 import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
+import tweetnacl from 'tweetnacl';
+import { Base58 } from '../../qortalCard/cryptoDeps';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
@@ -188,7 +191,7 @@ beforeEach(() => {
     privateKey: 'PRIV',
     publicKey: 'PUB',
   });
-  vi.mocked(sendQortFee).mockResolvedValue(FEE as unknown as number);
+  vi.mocked(sendQortFee).mockResolvedValue(FEE);
   vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee: FEE });
   vi.mocked(getBalanceInfo).mockResolvedValue(100);
   vi.mocked(getAssetBalanceInfo).mockResolvedValue(100);
@@ -378,9 +381,19 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
   });
 
   it('SIGN_TRANSACTION', async () => {
-    stubBalance({ type: 'PAYMENT', amount: '1' });
+    // A PAYMENT of this account (A17 refuses anything else before asking).
+    const pair = tweetnacl.sign.keyPair();
+    vi.mocked(getKeyPair).mockResolvedValue({
+      privateKey: Base58.encode(pair.secretKey),
+      publicKey: Base58.encode(pair.publicKey),
+    });
+    const bytes = new Uint8Array(112 + 25 + 8 + 8);
+    new DataView(bytes.buffer).setInt32(0, 2);
+    bytes.set(pair.publicKey, 80);
+    new DataView(bytes.buffer).setBigInt64(145, 1000000n);
+    stubBalance({ type: 'PAYMENT', amount: '1', fee: '0.01000000' });
     const payload = await promptOf(() =>
-      signTransaction({ unsignedBytes: 'BYTES' }, false, APP_INFO)
+      signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
     );
     expect(payload.confirmCheckbox).toBe(true);
   });
@@ -436,9 +449,33 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
     expect(payload.confirmCheckbox).toBe(true);
   });
 
-  it('SIGN_FOREIGN_FEES', async () => {
+  it('SIGN_FOREIGN_FEES, with the fees to sign', async () => {
+    vi.mocked(getSaveWallet).mockResolvedValue({
+      address0: 'QmyAddress',
+      publicKey: 'PUB',
+    });
+    const fee = {
+      timestamp: 1700000000123,
+      atAddress: 'AFsBXShNPGXJCSpxmFnTWEm3UHqyohhEgP',
+      fee: 250,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                ...fee,
+                data: '119wyg1KH1Pbyvqbx5Xe862QJ4bw2Bn66q4A5CV9T4skC4utM',
+              },
+            ])
+          )
+      )
+    );
     const payload = await promptOf(() => signForeignFees({}, APP_INFO, false));
     expect(payload.confirmCheckbox).toBe(true);
+    expect(payload.json).toEqual([fee]);
   });
 
   it('PUBLISH_QDN_RESOURCE with an app fee, and not without one', async () => {

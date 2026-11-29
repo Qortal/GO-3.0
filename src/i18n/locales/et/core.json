@@ -1219,14 +1219,20 @@
     "bubble_label": "Avaldamine QDN-i rakendusest {{app}}, {{percent}}. Puuduta avamiseks.",
     "bubble_label_failed": "Avaldamine rakendusest {{app}} ebaõnnestus. Puuduta, et näha põhjust.",
     "bubble_label_published": "Avaldatud QDN-i rakendusest {{app}}. Puuduta avamiseks.",
+    "clock_off": "Sõlme kell ja selle seadme kell erinevad liiga palju, seega GO ei allkirjastanud midagi. Kontrolli kuupäeva ja kellaaja seadeid.",
     "close": "Sulge",
     "done": "Valmis",
     "files_published_one": "{{done}}/{{count}} fail avaldatud",
     "files_published_other": "{{done}}/{{count}} faili avaldatud",
+    "identifier_too_long": "Identifikaator on pikem kui 64 baiti, seega midagi ei avaldatud.",
     "keep_using": "Kasuta edasi rakendust {{app}}",
     "keep_using_hint": "Üleslaadimine jätkub mullis. Puuduta mulli, et seda uuesti näha.",
     "minimize": "Minimeeri",
+    "name_not_yours": "Sõlm koostas selle tehingu teise konto nimele. Kontrolli, kas {{name}} on üks sinu nimedest. GO ei allkirjastanud midagi.",
+    "name_too_long": "Nimi on tühi või pikem kui 40 baiti, seega midagi ei avaldatud.",
     "node_api_key_needed": "Sinu sõlm vajab avaldamiseks oma API-võtit. Lisa see sõlme seadetes.",
+    "node_changed_transaction": "Sinu sõlm saatis tagasi teistsuguse tehingu kui see, mida GO küsis, seega GO ei allkirjastanud midagi. Proovi teist sõlme.",
+    "node_tx_unconfirmed": "GO ei saanud seda tehingut sinu sõlmega kinnitada, seega GO ei allkirjastanud midagi. Uuenda GO-d või proovi teist sõlme.",
     "open_app": "Ava {{app}}",
     "open_node_settings": "Ava sõlme seaded",
     "percent": "{{percent}} %",
@@ -1252,7 +1258,11 @@
     "title_failed": "Avaldamine ebaõnnestus",
     "title_partial": "Mõnda faili ei avaldatud",
     "title_published": "Avaldatud QDN-is",
-    "title_publishing": "Avaldamine QDN-i"
+    "title_publishing": "Avaldamine QDN-i",
+    "tx_not_as_shown": "See tehing ei ole näidatud tüüpi või näidatud tasuga, seega GO ei allkirjastanud midagi.",
+    "tx_other_account": "See tehing kuulub teisele kontole, seega GO ei allkirjastanud midagi.",
+    "tx_too_large": "See tehing on GO jaoks allkirjastamiseks liiga suur, seega GO ei allkirjastanud midagi.",
+    "unknown_service": "GO ei oska veel kontrollida avaldamist teenusesse {{service}}, seega midagi ei avaldatud."
   },
   "qortal_card": {
     "avatar": {

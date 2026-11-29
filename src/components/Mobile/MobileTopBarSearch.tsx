@@ -33,6 +33,7 @@ import { useAtom, useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { availableQappsAtom, appOpenCountsAtom } from '../../atoms/appsAtoms';
 import { AppThumbnailAvatar } from '../Apps/AppThumbnailAvatar';
+import { namesOwnResources } from '../Apps/libraryResources';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { executeEvent } from '../../utils/events';
 import { getBaseApiReact } from '../../utils/globalApi';
@@ -144,9 +145,10 @@ export const MobileTopBarSearch = ({
           websitesRes.json(),
         ]);
         if (controller.signal.aborted) return;
-        const combined = [...(apps || []), ...(websites || [])].filter(
-          (res) => !res?.identifier
-        );
+        const combined = namesOwnResources([
+          ...(apps || []),
+          ...(websites || []),
+        ]);
         if (combined.length > 0) {
           setAvailableQapps(combined);
         }

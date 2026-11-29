@@ -214,6 +214,7 @@ import {
 import { isDisabledLegacy } from './constants/featureFlags';
 import { roundUpToDecimals } from './utils/numberFunctions.ts';
 import { GlobalQortalNavBar } from './components/Desktop/GlobalQortalNavBar.tsx';
+import { GlobalActions } from './components/GlobalActions/GlobalActions';
 import type { AuthUnlockTransitionSnapshot } from './types/authTransition';
 import { openQWalletsTab } from './utils/openQWalletsTab';
 import {
@@ -227,6 +228,7 @@ import {
   requestQappApproval,
 } from './utils/qappApprovalQueue';
 import { clearLastAuthenticatedWalletAddress } from './utils/lastAuthenticatedWallet';
+import { currentAccountAddress } from './utils/currentAccountAddress';
 import { clearWalletKdfSessionCache } from './utils/walletKdfSessionCache';
 import { clearWalletUnlockSession } from './utils/walletUnlockSession';
 import {
@@ -492,13 +494,6 @@ function App() {
       );
     };
   }, [setReticulumEnabled]);
-  useEffect(() => {
-    const w = window as Window & { __qortalCurrentAddress?: string | null };
-    w.__qortalCurrentAddress = userInfo?.address ?? null;
-    return () => {
-      delete w.__qortalCurrentAddress;
-    };
-  }, [userInfo?.address]);
   const [balance, setBalance] = useAtom(balanceAtom);
   const [sendPaymentError, setSendPaymentError] = useState<string>('');
   const [countdown, setCountdown] = useState<null | number>(null);
@@ -633,14 +628,6 @@ function App() {
   const [hasSettingsChanged, setHasSettingsChanged] = useAtom(
     hasSettingsChangedAtom
   );
-
-  useEffect(() => {
-    const w = window as Window & { __qortalCurrentAddress?: string | null };
-    w.__qortalCurrentAddress = userInfo?.address ?? null;
-    return () => {
-      delete w.__qortalCurrentAddress;
-    };
-  }, [userInfo?.address]);
 
   const downloadResource = useFetchResources();
   const holdRefExtState = useRef<extStates>('not-authenticated');
@@ -1161,6 +1148,18 @@ function App() {
     if (!rawWallet?.address0) return '';
     return rawWallet.address0;
   }, [rawWallet]);
+
+  useEffect(() => {
+    const w = window as Window & { __qortalCurrentAddress?: string | null };
+    w.__qortalCurrentAddress = currentAccountAddress(
+      userInfo?.address,
+      address,
+      extState === 'authenticated'
+    );
+    return () => {
+      delete w.__qortalCurrentAddress;
+    };
+  }, [userInfo?.address, address, extState]);
 
   // Send QORT and the payment / join-group deep links (GO-10): Send opens
   // only in an open, unlocked wallet, and never keeps an old recipient.
@@ -2843,6 +2842,18 @@ function App() {
           desktopViewMode={desktopViewMode}
           utilityNav={titleBarRightNav}
         />
+      )}
+      {extState === 'authenticated' && isMainWindow && (
+        // GO: the join window for group join links (chat, QR codes, links
+        // from outside GO, Qortino), in both layouts instead of the desktop
+        // top bar: one window that stays open, with the join it is sending,
+        // when the screen turns across 900 px. It asks for the fee in
+        // mainContent's dialog.
+        <QORTAL_APP_CONTEXT.Provider
+          value={contextValue as AppContextInterface}
+        >
+          <GlobalActions mobile={isMobile} />
+        </QORTAL_APP_CONTEXT.Provider>
       )}
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box
