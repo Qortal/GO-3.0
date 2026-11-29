@@ -130,6 +130,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Official apps: Torq instead of Quitter** _(shared)_ — the library's
+  Official apps list Torq, SubWire and Subscreen; Quitter moves to Community.
+  Featured has 10 apps (Q-Share, Q-Shop, SubWire and Q-Assets added) and
+  starts with Torq, Q-Tube, SubWire, Q-Share and Q-Assets, then the others by
+  rating. New accounts get the new list as default pins. Existing accounts
+  keep their pins: the default pins a phone shows before sign-in has read
+  QDN are no longer recorded as a change, so one Save can't replace the
+  account's saved pins with the new defaults.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
