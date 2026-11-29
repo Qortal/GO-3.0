@@ -44,6 +44,7 @@ import {
 } from '../../Apps/AppsLauncher/launcherItems';
 import { LauncherSaveWindow } from '../../Apps/AppsLauncher/LauncherSaveWindow';
 import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
+import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import {
   getFolderSize,
   getOpenTabKey,
@@ -143,6 +144,8 @@ export function PinnedHome({
   // Changes left unsaved when GO last closed are offered for saving again.
   useOfferUnsavedLauncher(launcher.address, launcher.bookmarks);
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
+  // The offer can also put back the layout saved on QDN (from Hub, say).
+  const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
   const selectedTab =
@@ -1217,6 +1220,7 @@ export function PinnedHome({
             bookmarks={launcher.bookmarks}
             myAddress={launcher.address}
             myName={myName}
+            onRestore={restoreFromQdn}
           />
         </Box>
       ) : null}
