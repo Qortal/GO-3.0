@@ -126,6 +126,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
+  marks "No expiry" now never expires on GO either, in any channel. Before,
+  GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
+  General) while Hub users still saw it. Such posts GO already holds, in
+  General, Q-Land and channels whose settings GO has, lose that expiry once,
+  on the first start after the update, unless it had already passed. One GO
+  had already removed comes back when a history page brings it again, and
+  then stays.
 - **"Always allow" choices kept per account** _(shared)_ — an "always" box
   ticked in a Q-App's approval window (authenticate, send chat messages,
   wallet address, balance, wallet info and transactions, lists) counted for
