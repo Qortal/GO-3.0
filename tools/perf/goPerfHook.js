@@ -27,6 +27,10 @@
   }
   window.__goCommits = [];
   window.__goTypes = {};
+  // Names as nameOf gives them: a memo() of a named function goes by that
+  // function's name (HomeDesktopInner, not HomeDesktop); a forwardRef shows
+  // as Anonymous without a displayName (AppViewer has one; it renders
+  // whenever its AppViewerContainer does, so it stands for both).
   window.__goWatch = [
     'App',
     'VoiceCallProvider',
@@ -39,7 +43,7 @@
     'AppViewer',
     'MobileTopBar',
     'MobileTabBar',
-    'HomeDesktop',
+    'HomeDesktopInner',
     'ChatGroup',
     'ChatDirect',
     'WebSocketNotifications',

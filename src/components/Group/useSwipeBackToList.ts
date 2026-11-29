@@ -51,6 +51,9 @@ interface Gesture {
   direction: SwipeDirection;
   offset: number;
   originX: number;
+  /** No motion for this swipe (reducedMotion, read once it turns
+   * sideways, not on every move: the setting's read is not free). */
+  reduced: boolean;
   samples: PagerSample[];
   startT: number;
   startX: number;
@@ -222,9 +225,7 @@ export function useSwipeBackToList(
     };
 
     const go = (gesture: Gesture, velocity: number) => {
-      const reducedMotion = pagerMotionReduced(
-        optionsRef.current.reducedMotion
-      );
+      const reducedMotion = gesture.reduced;
       const leave = () => {
         const { onBack, onForward } = optionsRef.current;
         if (gesture.direction === 'back') onBack();
@@ -282,6 +283,7 @@ export function useSwipeBackToList(
         direction: 'back',
         offset: 0,
         originX: touch.clientX,
+        reduced: false,
         samples: [],
         startT: event.timeStamp,
         startX: touch.clientX,
@@ -327,12 +329,15 @@ export function useSwipeBackToList(
         gesture.axis = 'horizontal';
         gesture.direction = direction;
         gesture.originX = touch.clientX;
+        // Read now, as the swipe starts: the UI-animations setting can
+        // change without the page that owns this swipe rendering again.
+        gesture.reduced = pagerMotionReduced(optionsRef.current.reducedMotion);
         clearTimer();
         optionsRef.current.onReveal?.(direction);
         lift(gesture.width, direction);
       }
       const moved = touch.clientX - gesture.originX;
-      gesture.offset = pagerMotionReduced(optionsRef.current.reducedMotion)
+      gesture.offset = gesture.reduced
         ? 0
         : gesture.direction === 'back'
           ? Math.max(0, moved)
@@ -383,9 +388,7 @@ export function useSwipeBackToList(
         velocity,
         width: gesture.width,
       });
-      if (!pagerMotionReduced(optionsRef.current.reducedMotion)) {
-        gesture.offset = travel;
-      }
+      if (!gesture.reduced) gesture.offset = travel;
       if (target !== page) go(gesture, velocity);
       else springBack(gesture);
     };

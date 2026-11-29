@@ -77,6 +77,9 @@ interface Gesture {
   /** The offset last written to the sections (what is on screen). */
   painted: number;
   originX: number;
+  /** No motion for this swipe (reducedMotion, read once it turns
+   * sideways, not on every move: the setting's read is not free). */
+  reduced: boolean;
   samples: PagerSample[];
   /** The list under the finger, found on the first move (not on touch
    * down, which every tap and scroll pays for). */
@@ -567,9 +570,7 @@ export function useSectionSwipe(
       const gesture = gestureRef.current;
       if (gesture?.axis !== 'horizontal') return;
       // (Again, should the last swipe's landing have handed it back.)
-      if (!pagerMotionReduced(optionsRef.current.reducedMotion)) {
-        styledSection(gesture.index, false);
-      }
+      if (!gesture.reduced) styledSection(gesture.index, false);
       gesture.painted = gesture.offset;
       for (const [index, styled] of styledRef.current) {
         setStyle(
@@ -589,7 +590,7 @@ export function useSectionSwipe(
 
     const follow = (gesture: Gesture, x: number) => {
       gesture.travel = x - gesture.originX;
-      if (pagerMotionReduced(optionsRef.current.reducedMotion)) return;
+      if (gesture.reduced) return;
       gesture.offset = pagerDragOffset(
         gesture.index,
         gesture.travel,
@@ -617,7 +618,7 @@ export function useSectionSwipe(
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;
       }
-      if (pagerMotionReduced(optionsRef.current.reducedMotion)) return;
+      if (gesture.reduced) return;
       follow(gesture, gesture.originX + gesture.travel);
       writeFrame();
     };
@@ -628,9 +629,7 @@ export function useSectionSwipe(
       gestureRef.current = null;
       clickGuardUntil = now() + SECTION_CLICK_GUARD_MS;
       const { onNavigate } = optionsRef.current;
-      const reducedMotion = pagerMotionReduced(
-        optionsRef.current.reducedMotion
-      );
+      const reducedMotion = gesture.reduced;
       const finish = () => {
         settleTimerRef.current = null;
         if (target === gesture.index) {
@@ -791,6 +790,7 @@ export function useSectionSwipe(
         offset: 0,
         painted: 0,
         originX: touch.clientX,
+        reduced: false,
         samples: [],
         scroller: undefined,
         scrollTop: 0,
@@ -843,9 +843,10 @@ export function useSectionSwipe(
         }
         gesture.axis = 'horizontal';
         gesture.originX = touch.clientX;
-        if (!pagerMotionReduced(optionsRef.current.reducedMotion)) {
-          styledSection(gesture.index, false);
-        }
+        // Read now, as the swipe starts: the UI-animations setting can
+        // change without the page that owns this swipe rendering again.
+        gesture.reduced = pagerMotionReduced(optionsRef.current.reducedMotion);
+        if (!gesture.reduced) styledSection(gesture.index, false);
       } else if (hasScrolled(gesture)) {
         // The browser scrolled after all: the gesture is its.
         cancelGesture();
@@ -859,7 +860,7 @@ export function useSectionSwipe(
       ) {
         gesture.samples.shift();
       }
-      if (pagerMotionReduced(optionsRef.current.reducedMotion)) return;
+      if (gesture.reduced) return;
       if (frameRef.current === null) {
         frameRef.current = requestAnimationFrame(writeFrame);
       }

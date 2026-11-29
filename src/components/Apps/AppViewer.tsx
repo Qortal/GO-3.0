@@ -535,3 +535,8 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     );
   }
 );
+
+// A forwardRef's render function has no name of its own: without this the
+// measurement build's commit inspector (tools/perf/goPerfHook.js) shows it as
+// "Anonymous".
+AppViewer.displayName = 'AppViewer';
