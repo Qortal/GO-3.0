@@ -13,6 +13,11 @@ import { sharePlainRecord } from '../components/Group/reticulumSummaryRefresh';
  * context) is sent again after these delays.
  */
 export const WATCHED_GROUP_IDS_RESEND_DELAYS_MS = [2_000, 10_000, 30_000];
+/**
+ * Back on screen, the watch list is sent again this long after, so it adds
+ * nothing to the resume itself.
+ */
+export const WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS = 3_000;
 
 /**
  * Registers member group ids with Electron main and subscribes to debounced mesh activity
@@ -145,18 +150,33 @@ export function useQortalGroupCallSidebarActivitySync(): void {
         });
     };
     // Back on screen: send the same list again (cheap, and equal answers
-    // change nothing), in case main lost its watch set meanwhile.
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      failedSends = 0;
-      send();
+    // change nothing), in case main lost its watch set meanwhile. A few
+    // seconds later, not during the resume, and not if hidden again.
+    let shownTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearShown = () => {
+      if (shownTimer) clearTimeout(shownTimer);
+      shownTimer = null;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        clearShown();
+        return;
+      }
+      if (shownTimer) return;
+      shownTimer = setTimeout(() => {
+        shownTimer = null;
+        if (cancelled || document.visibilityState !== 'visible') return;
+        failedSends = 0;
+        send();
+      }, WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS);
     };
     send();
-    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
       clearResend();
-      document.removeEventListener('visibilitychange', onVisible);
+      clearShown();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [
     presenceTransportReadyTick,

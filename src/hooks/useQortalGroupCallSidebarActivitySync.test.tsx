@@ -9,6 +9,7 @@ import {
 } from '../atoms/global';
 import {
   useQortalGroupCallSidebarActivitySync,
+  WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS,
   WATCHED_GROUP_IDS_RESEND_DELAYS_MS,
 } from './useQortalGroupCallSidebarActivitySync';
 
@@ -156,19 +157,60 @@ describe('useQortalGroupCallSidebarActivitySync', () => {
     unmount();
   });
 
-  it('sends the same list again when GO comes back on screen', async () => {
-    const { unmount } = renderWithGroups([{ groupId: 7 }]);
-    await flush();
-    expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(1);
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await flush();
-    expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(2);
-    unmount();
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(2);
+  it('sends the same list again a little after GO comes back on screen', async () => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = 'visible';
+    const visibilitySpy = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockImplementation(() => visibility);
+    try {
+      const { unmount } = renderWithGroups([{ groupId: 7 }]);
+      await flush();
+      expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(1);
+
+      // Not during the resume itself.
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await flush();
+      expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(
+          WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS
+        );
+      });
+      expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(2);
+      expect(setWatchedQortalGroupIds).toHaveBeenLastCalledWith([7]);
+
+      // Hidden again before it is due: nothing is sent.
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      visibility = 'hidden';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(
+          WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS * 2
+        );
+      });
+      expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(2);
+
+      // Unmounted: a later return on screen sends nothing.
+      visibility = 'visible';
+      unmount();
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(
+          WATCHED_GROUP_IDS_RESEND_AFTER_SHOWN_MS * 2
+        );
+      });
+      expect(setWatchedQortalGroupIds).toHaveBeenCalledTimes(2);
+    } finally {
+      visibilitySpy.mockRestore();
+    }
   });
 });
