@@ -42,7 +42,7 @@ import {
 } from '../../atoms/global';
 import {
   getAddressInfo,
-  getNameOrAddress,
+  lookUpUserAddress,
 } from '../../background/background.ts';
 import { getBaseApiReact } from '../../App';
 import { getNameInfo } from '../Group/groupApi';
@@ -447,7 +447,9 @@ export const UserLookup = ({
       lookupInProgressRef.current = true;
 
       try {
-        const owner = await getNameOrAddress(lookupInput);
+        // A name with invisible characters is looked up too: the account
+        // behind it is shown with the name struck through.
+        const owner = await lookUpUserAddress(lookupInput);
 
         if (!owner) {
           throw new Error(

@@ -57,6 +57,29 @@ describe('parsePaymentTarget recipients and amounts', () => {
     expect(parsePaymentTarget(link)).toEqual({ kind: 'none' });
   });
 
+  // Names padded with invisible characters impersonate a real name; the
+  // Send screen refuses them, so a link never pre-fills one.
+  it.each([
+    ['a braille blank (U+2800)', 'Alice\u2800'],
+    ['a zero-width space (U+200B)', 'Al\u200Bice'],
+    ['a Hangul choseong filler (U+115F)', 'Alice\u115F'],
+    ['a Hangul jungseong filler (U+1160)', 'Ali\u1160ce'],
+    ['a Hangul filler (U+3164)', 'Alice\u3164'],
+    ['a halfwidth Hangul filler (U+FFA0)', 'Al\uFFA0ice'],
+  ])('refuses a name with %s', (_label, name) => {
+    const encoded = encodeURIComponent(name);
+    expect(parsePaymentTarget(`qortal://pay?recipient=${encoded}`)).toEqual({
+      kind: 'none',
+    });
+    expect(parsePaymentTarget(`qortal://send?to=${encoded}&amount=1`)).toEqual({
+      kind: 'none',
+    });
+    // The part after "qort:" is taken as written, not percent-decoded.
+    expect(parsePaymentTarget(`qort:${name}?amount=1`)).toEqual({
+      kind: 'none',
+    });
+  });
+
   it.each([
     ['1.5', 1.5],
     ['1,5', 1.5],

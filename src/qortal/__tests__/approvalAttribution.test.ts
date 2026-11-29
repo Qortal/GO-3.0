@@ -13,8 +13,13 @@ import {
 // value-moving requests need the "I have read this request" tick.
 
 // ── Module mocks (hoisted before any import) ────────────────────────────────
-// Same factories as ./paymentRequests.test.ts.
+// Same factories as ./paymentRequests.test.ts, with the real SHA-256 and
+// utils/utils, so the test address is a real one GO's address checks accept.
 
+// src/test/setup.ts stubs asmcrypto out.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
 vi.mock('../qortal-requests', async () =>
   (await import('./common')).qortalRequestsFactory()
 );
@@ -71,9 +76,6 @@ vi.mock('../../utils/memeTypes', async () =>
 );
 vi.mock('../../utils/queue/queue', async () =>
   (await import('./common')).queueFactory()
-);
-vi.mock('../../utils/utils', async () =>
-  (await import('./common')).utilsFactory()
 );
 vi.mock('short-unique-id', async () =>
   (await import('./common')).shortUidFactory()
@@ -136,10 +138,14 @@ import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
 import tweetnacl from 'tweetnacl';
 import { Base58 } from '../../qortalCard/cryptoDeps';
+import publicKeyToAddressUntyped from '../../utils/generateWallet/publicKeyToAddress';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
-const ALICE = 'QAliceAddress000000000000000000001';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const publicKeyToAddress = publicKeyToAddressUntyped as any;
+// Alice's address: a real one, as a multi-payment's recipient must be.
+const ALICE = String(publicKeyToAddress(new Uint8Array(32).fill(31)));
 const FEE = '0.01000000';
 const APP_INFO = { name: 'Q-Wallets', service: 'APP', tabId: 'tab-1' };
 
