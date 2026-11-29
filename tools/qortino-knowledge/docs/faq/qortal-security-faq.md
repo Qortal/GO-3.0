@@ -440,7 +440,7 @@ Also asked as: keep seedphrase and backup together · store seedphrase with back
 
 ## Q: Should I tick "always authenticate automatically"?
 
-A: Only for an app you use often and trust. The tick is remembered for that app's name and the account you are signed in with, so from then on it gets that account's address and the read-only wallet access every time it opens, without asking. Your other accounts are still asked. The other always allow boxes, such as chat messages from this app or your balance, work the same way. Payments and publishes have no such box and always ask.
+A: Only for an app you use often and trust. The tick is remembered for that app's name and the account you are signed in with, so from then on it gets that account's address and the read-only wallet access every time it opens, without asking. Your other accounts are still asked. The other always allow boxes, such as chat messages from this app or your balance, work the same way. The lists box is the exception: one tick there lets every app read lists on that account without asking. Payments and publishes have no such box and always ask.
 
 Also asked as: always authenticate automatically · tick always authenticate · should i let a q-app authenticate automatically · stop authenticate popups · always allow box safe
 

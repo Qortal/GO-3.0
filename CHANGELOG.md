@@ -148,7 +148,9 @@ desktop Hub. The format is based on
   longer undo each other. As in the desktop Hub.
 - **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
   "always" boxes in a Q-App's approval window said the choice is kept for the
-  app. They now say it counts only for the account that ticked it.
+  app. They now say it counts only for the account that ticked it, and that
+  the lists box is the exception: one tick there lets every app read lists on
+  that account without asking.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
