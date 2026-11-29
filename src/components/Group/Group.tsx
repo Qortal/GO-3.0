@@ -125,6 +125,10 @@ import {
 } from './groupSecretKeyPolicy';
 import type { GroupProps } from './groupTypes';
 import { areKeysEqual, validateSecretKey } from './groupValidation';
+import {
+  createDirectNameRetryTimer,
+  dueDirectNameRetries,
+} from './directNameRetry';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
@@ -140,6 +144,7 @@ import {
   addressInfoControllerAtom,
   chatWidgetClosedAtom,
   enabledDevModeAtom,
+  groupAnnouncementSelector,
   groupAnnouncementsAtom,
   groupChatTimestampsAtom,
   groupsOwnerNamesAtom,
@@ -147,6 +152,7 @@ import {
   isDisabledEditorEnterAtom,
   isOpenBlockedModalAtom,
   isRunningPublicNodeAtom,
+  legacyTimestampEnterDataAtom,
   memberGroupsAtom,
   memberDirectsAtom,
   memberGroupsLoadedAddressAtom,
@@ -260,7 +266,10 @@ import { PerfProfiler } from '../../utils/perfProfiler';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { FreezeWhenHidden } from '../Mobile/FreezeWhenHidden';
 import { QortinoMusicPlaybackController } from './HomeQortinoWorkspaceCard';
-import { GlobalChatWidget } from './GlobalChatWidget';
+import {
+  GlobalChatWidget,
+  type GlobalChatWidgetProps,
+} from './GlobalChatWidget';
 import {
   openQChatTab,
   QCHAT_INTERNAL_TAB_ID,
@@ -287,9 +296,12 @@ import {
   noteReticulumSummaryRefreshRun,
   RETICULUM_SUMMARY_REFRESH_GO_DEBOUNCE_MS,
   RETICULUM_SUMMARY_REFRESH_GO_MAX_WAIT_MS,
+  reticulumSummaryValuesEqual,
   runReticulumSummaryRefreshSingleFlight,
   scheduleReticulumSummaryRefresh,
   shareReticulumChatSummaries,
+  sharePlainList,
+  sharePlainRecord,
 } from './reticulumSummaryRefresh';
 import {
   AdminRowBox,
@@ -381,6 +393,9 @@ type ReticulumNotificationSummary = {
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_TTL_MS = 2 * 60 * 60_000;
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_MAX = 10_000;
 const RETICULUM_DIRECT_NAME_RETRY_DELAY_MS = 5 * 60_000;
+/** An empty record that keeps the current one when that is empty already. */
+const keepEmptyRecord = <T,>(previous: Record<string, T>) =>
+  previous && Object.keys(previous).length === 0 ? previous : {};
 // GO: how long a group's notification tapped before the group list arrived
 // still opens its group once the list is in.
 const WAITING_GROUP_MESSAGE_MS = 30_000;
@@ -505,6 +520,21 @@ const authorizedReticulumBroadcastApplies = (
   }
   return false;
 };
+
+/**
+ * The chat widget (wide screens) shows DM dots that are not gated on
+ * Reticulum chat, so it reads the real enter-chat times itself: Group reads
+ * only the legacy copy, which stays one constant while Reticulum chat is on.
+ */
+function GlobalChatWidgetWithEnterTimes(
+  props: Omit<GlobalChatWidgetProps, 'timestampEnterData'>
+) {
+  const timestampEnterData = (useAtomValue(timestampEnterDataAtom) ??
+    {}) as Record<string, number>;
+  return (
+    <GlobalChatWidget {...props} timestampEnterData={timestampEnterData} />
+  );
+}
 
 /** Subscribes to memberGroupsAtom and runs effects (Group does not subscribe). */
 function MemberGroupsEffects({
@@ -1021,9 +1051,10 @@ const GroupInner = ({
   const [openManageMembers, setOpenManageMembers] = useState(false);
   const setMemberGroups = useSetAtom(memberGroupsAtom);
   const setMemberDirects = useSetAtom(memberDirectsAtom);
-  const [timestampEnterData, setTimestampEnterData] = useAtom(
-    timestampEnterDataAtom
-  );
+  const setTimestampEnterData = useSetAtom(timestampEnterDataAtom);
+  // Read only for Core-chat (legacy) unread dots: a constant while Reticulum
+  // chat is on, so the enter-chat refreshes do not re-render Group.
+  const timestampEnterData = useAtomValue(legacyTimestampEnterDataAtom);
   const groupsPropertiesRef = useRef({});
   const [chatMode, setChatMode] = useState('groups');
   const [newChat, setNewChat] = useState(false);
@@ -1036,9 +1067,7 @@ const GroupInner = ({
   const [firstSecretKeyInCreation, setFirstSecretKeyInCreation] =
     useState(false);
   const [groupSection, setGroupSection] = useState('home');
-  const [groupAnnouncements, setGroupAnnouncements] = useAtom(
-    groupAnnouncementsAtom
-  );
+  const setGroupAnnouncements = useSetAtom(groupAnnouncementsAtom);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // GO tablets and wide windows: the chat list pinned beside the chat
@@ -1137,7 +1166,6 @@ const GroupInner = ({
   const [mobileViewMode, setMobileViewMode] = useState('home');
   const [, setMobileViewModeKeepOpen] = useState('');
   const [isQChatTabActive, setIsQChatTabActive] = useState(false);
-  const timestampEnterDataRef = useRef({});
   const myAddressRef = useRef('');
   const selectedGroupRef = useRef(null);
   const selectedDirectRef = useRef(null);
@@ -1179,6 +1207,26 @@ const GroupInner = ({
   const reticulumDirectNamesByAddressRef = useRef<Record<string, string>>({});
   const reticulumDirectNameResolutionsRef = useRef(new Set<string>());
   const reticulumDirectNameRetryAfterRef = useRef(new Map<string, number>());
+  // A lookup that failed (or found no name) is tried again by its own timer,
+  // with no re-render. An unchanged DM list no longer refreshes every 30 s,
+  // which is what used to re-run the lookups.
+  const retryDueReticulumDirectNamesRef = useRef<() => void>(() => {});
+  const [reticulumDirectNameRetry] = useState(() =>
+    createDirectNameRetryTimer(reticulumDirectNameRetryAfterRef.current, () =>
+      retryDueReticulumDirectNamesRef.current()
+    )
+  );
+  useEffect(() => {
+    reticulumDirectNameRetry.start();
+    const onVisibilityChange = () => {
+      if (!document.hidden) reticulumDirectNameRetry.shown();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      reticulumDirectNameRetry.stop();
+    };
+  }, [reticulumDirectNameRetry]);
   const reticulumSubscribedGroupIdsRef = useRef<Set<number>>(new Set());
   // Which events this page has indexed and which mention notifications it
   // has recorded, kept apart: a repeated emission of an indexed event only
@@ -1232,7 +1280,7 @@ const GroupInner = ({
         reticulumSummariesRefreshSequenceRef.current += 1;
         setReticulumChatEnabled(false);
         setReticulumChatSummaries({});
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         void window.reticulumChat?.updateMentionBadge?.(0);
         return;
       }
@@ -1339,10 +1387,6 @@ const GroupInner = ({
   const { confirmCallSwitch } = useCallSwitchGuard();
   const setQcallMinimized = useSetAtom(qortalGroupVoiceCallMinimizedAtom);
   const setQcallPrimaryNames = useSetAtom(qortalGroupCallPrimaryNamesAtom);
-  const meshCallActiveByGroupId = useAtomValue(qortalGroupMeshCallActiveAtom);
-  const meshCallParticipantCountByGroupId = useAtomValue(
-    qortalGroupMeshCallParticipantCountAtom
-  );
 
   const gcallGroupNumericId = useMemo(() => {
     const id = selectedGroup?.groupId;
@@ -1437,7 +1481,15 @@ const GroupInner = ({
     }
     // The group row's call badge: people already in this call. The engine
     // then waits for their root instead of electing itself after a second.
+    // Read here, at join time (after the member fetch), not subscribed: Group
+    // renders nothing from these maps.
     const gcallBadgeKey = String(gcallGroupNumericId);
+    const meshCallActiveByGroupId = jotaiStore.get(
+      qortalGroupMeshCallActiveAtom
+    );
+    const meshCallParticipantCountByGroupId = jotaiStore.get(
+      qortalGroupMeshCallParticipantCountAtom
+    );
     const occupiedRoomParticipantHint = meshCallActiveByGroupId[gcallBadgeKey]
       ? Math.max(1, meshCallParticipantCountByGroupId[gcallBadgeKey] ?? 0)
       : 0;
@@ -1454,9 +1506,8 @@ const GroupInner = ({
     inThisGroupGcall,
     confirmCallSwitch,
     joinGroupCall,
+    jotaiStore,
     leaveGroupCall,
-    meshCallActiveByGroupId,
-    meshCallParticipantCountByGroupId,
     selectedGroup?.groupName,
     setQcallMinimized,
     setQcallPrimaryNames,
@@ -1484,6 +1535,12 @@ const GroupInner = ({
     setReticulumSummariesLoadedMembershipKey,
   ] = useState('');
   const [reticulumTransportReadyRevision, setReticulumTransportReadyRevision] =
+    useState(0);
+  // A membership sync that failed is run again by the next group list push,
+  // even an equal one (equal pushes keep the list, so they no longer re-run
+  // it by themselves).
+  const reticulumMembershipSyncFailedRef = useRef(false);
+  const [reticulumMembershipSyncRetry, setReticulumMembershipSyncRetry] =
     useState(0);
   const [reticulumChatReadinessState, setReticulumChatReadinessState] =
     useState<'idle' | 'starting' | 'ready' | 'failed'>('idle');
@@ -1515,10 +1572,6 @@ const GroupInner = ({
     }
     setIsOpenSideViewGroups((prev) => !prev);
   }, [isOpenSideViewDirects]);
-
-  useEffect(() => {
-    timestampEnterDataRef.current = timestampEnterData;
-  }, [timestampEnterData]);
 
   useEffect(() => {
     groupSectionRef.current = groupSection;
@@ -1693,7 +1746,9 @@ const GroupInner = ({
           .sendMessage('getTimestampEnterChat')
           .then((response) => {
             if (!response?.error) {
-              setTimestampEnterData(response);
+              setTimestampEnterData((previous) =>
+                sharePlainRecord(previous, response as Record<string, number>)
+              );
               res(response);
               return;
             }
@@ -1989,6 +2044,10 @@ const GroupInner = ({
     const groupIds = getGroupIdsFromGroupLikeList(memberGroupsForReticulum);
 
     let cancelled = false;
+    reticulumMembershipSyncFailedRef.current = false;
+    const markSyncFailed = () => {
+      if (!cancelled) reticulumMembershipSyncFailedRef.current = true;
+    };
     setReticulumMembershipsAppliedKey('');
     setReticulumSummariesLoadedMembershipKey('');
     void (async () => {
@@ -1997,6 +2056,7 @@ const GroupInner = ({
           console.error(
             '[ReticulumChat] Membership sync cannot initialize: isEnabled bridge is unavailable'
           );
+          markSyncFailed();
           return;
         }
         const enabled = await window.reticulumChat.isEnabled();
@@ -2019,6 +2079,7 @@ const GroupInner = ({
           console.error(
             '[ReticulumChat] Membership sync cannot initialize: setLocalGroupMemberships bridge is unavailable'
           );
+          markSyncFailed();
           return;
         }
         const resolvedReticulumMemberships = await Promise.all(
@@ -2047,6 +2108,7 @@ const GroupInner = ({
                 ? membershipResult.error
                 : 'unknown',
           });
+          markSyncFailed();
           return;
         }
         await Promise.all(
@@ -2101,6 +2163,7 @@ const GroupInner = ({
             '[ReticulumChat] Activity dashboard did not load after membership sync',
             { groupCount: groupIds.length }
           );
+          markSyncFailed();
           return;
         }
         setReticulumSummariesLoadedMembershipKey(reticulumMembershipsKey);
@@ -2112,6 +2175,7 @@ const GroupInner = ({
             error
           );
         }
+        markSyncFailed();
       }
     })();
 
@@ -2125,6 +2189,7 @@ const GroupInner = ({
     reticulumAdminGroupsLoadedAddress,
     reticulumMemberships,
     reticulumMembershipsKey,
+    reticulumMembershipSyncRetry,
     reticulumTransportReadyRevision,
     refreshReticulumChatSummaries,
     scheduleReticulumChatSummariesRefresh,
@@ -2172,14 +2237,14 @@ const GroupInner = ({
   const refreshReticulumDirectSummaries = useCallback(
     async (enabled = reticulumChatEnabled) => {
       if (!myAddress || !enabled) {
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         return;
       }
       try {
         const summaries =
           await window.reticulumChat?.getDirectSummaries?.(myAddress);
         if (!Array.isArray(summaries)) {
-          setReticulumDirectSummaries({});
+          setReticulumDirectSummaries(keepEmptyRecord);
           return;
         }
         const next = summaries.reduce(
@@ -2191,7 +2256,11 @@ const GroupInner = ({
           },
           {} as Record<string, any>
         );
-        setReticulumDirectSummaries(next);
+        // Equal refreshes (every 30 s, after sign-in, on the DM list) keep
+        // the record, so the DM rows, Group and the warm-up stay still.
+        setReticulumDirectSummaries((previous) =>
+          sharePlainRecord(previous, next)
+        );
       } catch (error) {
         console.error('[ReticulumChat] Failed to refresh DM summaries:', error);
       }
@@ -2215,6 +2284,15 @@ const GroupInner = ({
             )
           : undefined;
         setReticulumDirectSummaries((previous) => {
+          const had =
+            !!previous && Object.prototype.hasOwnProperty.call(previous, peer);
+          if (
+            summary
+              ? had && reticulumSummaryValuesEqual(previous[peer], summary)
+              : !had
+          ) {
+            return previous;
+          }
           const next = { ...previous };
           if (summary) next[peer] = summary;
           else delete next[peer];
@@ -2248,7 +2326,7 @@ const GroupInner = ({
       if (cancelled) return;
       setReticulumChatEnabled(enabled);
       if (!enabled || !myAddress) {
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         return;
       }
       await refreshReticulumDirectSummaries(true);
@@ -2344,7 +2422,9 @@ const GroupInner = ({
           .sendMessage('getGroupNotificationTimestamp')
           .then((response) => {
             if (!response?.error) {
-              setGroupAnnouncements(response);
+              setGroupAnnouncements((previous) =>
+                sharePlainRecord(previous, response as Record<string, any>)
+              );
               res(response);
               return;
             }
@@ -2400,10 +2480,81 @@ const GroupInner = ({
     }
   }, []);
 
+  const lookUpReticulumDirectNames = useCallback(
+    (addresses: string[]) => {
+      addresses.forEach((address) =>
+        reticulumDirectNameResolutionsRef.current.add(address)
+      );
+      void Promise.all(
+        addresses.map(async (address) => {
+          try {
+            const name = await requestQueueMemberNames.enqueue(() =>
+              getNameInfo(address)
+            );
+            return [address, name || null] as const;
+          } catch {
+            return [address, null] as const;
+          } finally {
+            reticulumDirectNameResolutionsRef.current.delete(address);
+          }
+        })
+      ).then((resolved) => {
+        const entries = resolved.filter(
+          (entry): entry is readonly [string, string] => Boolean(entry[1])
+        );
+        for (const [address, name] of resolved) {
+          if (name) {
+            reticulumDirectNameRetryAfterRef.current.delete(address);
+          } else {
+            reticulumDirectNameRetryAfterRef.current.set(
+              address,
+              Date.now() + RETICULUM_DIRECT_NAME_RETRY_DELAY_MS
+            );
+          }
+        }
+        reticulumDirectNameRetry.schedule();
+        if (!entries.length) return;
+        rememberQdnAvatarPrewarmPeerNames(Object.fromEntries(entries));
+        setReticulumDirectNamesByAddress((previous) => {
+          const additions = Object.fromEntries(entries);
+          const changed = Object.entries(additions).some(
+            ([address, name]) => previous[address] !== name
+          );
+          if (!changed) return previous;
+          const next = { ...previous, ...additions };
+          reticulumDirectNamesByAddressRef.current = next;
+          return next;
+        });
+      });
+    },
+    [reticulumDirectNameRetry]
+  );
+
+  useEffect(() => {
+    retryDueReticulumDirectNamesRef.current = () => {
+      if (!reticulumChatEnabledRef.current) return;
+      const summaries = (jotaiStore.get(reticulumDirectSummariesAtom) ||
+        {}) as Record<string, any>;
+      const due = dueDirectNameRetries(
+        Object.values(summaries).map((summary: any) =>
+          String(summary?.peerAddress || '').trim()
+        ),
+        reticulumDirectNameRetryAfterRef.current,
+        (address) =>
+          !!reticulumDirectNamesByAddressRef.current[address] ||
+          reticulumDirectNameResolutionsRef.current.has(address),
+        Date.now()
+      );
+      if (due.length) lookUpReticulumDirectNames(due);
+      else reticulumDirectNameRetry.schedule();
+    };
+  }, [jotaiStore, lookUpReticulumDirectNames, reticulumDirectNameRetry]);
+
   useEffect(() => {
     if (!reticulumChatEnabled) {
       reticulumDirectNameResolutionsRef.current.clear();
       reticulumDirectNameRetryAfterRef.current.clear();
+      reticulumDirectNameRetry.cancel();
       reticulumDirectNamesByAddressRef.current = {};
       setReticulumDirectNamesByAddress((previous) =>
         Object.keys(previous).length ? {} : previous
@@ -2446,54 +2597,17 @@ const GroupInner = ({
           !reticulumDirectNameResolutionsRef.current.has(address) &&
           (reticulumDirectNameRetryAfterRef.current.get(address) || 0) <= now
       );
-    if (!unresolvedAddresses.length) return;
-    unresolvedAddresses.forEach((address) =>
-      reticulumDirectNameResolutionsRef.current.add(address)
-    );
-    void Promise.all(
-      unresolvedAddresses.map(async (address) => {
-        try {
-          const name = await requestQueueMemberNames.enqueue(() =>
-            getNameInfo(address)
-          );
-          return [address, name || null] as const;
-        } catch {
-          return [address, null] as const;
-        } finally {
-          reticulumDirectNameResolutionsRef.current.delete(address);
-        }
-      })
-    ).then((resolved) => {
-      const entries = resolved.filter(
-        (entry): entry is readonly [string, string] => Boolean(entry[1])
-      );
-      for (const [address, name] of resolved) {
-        if (name) {
-          reticulumDirectNameRetryAfterRef.current.delete(address);
-        } else {
-          reticulumDirectNameRetryAfterRef.current.set(
-            address,
-            Date.now() + RETICULUM_DIRECT_NAME_RETRY_DELAY_MS
-          );
-        }
-      }
-      if (!entries.length) return;
-      rememberQdnAvatarPrewarmPeerNames(Object.fromEntries(entries));
-      setReticulumDirectNamesByAddress((previous) => {
-        const additions = Object.fromEntries(entries);
-        const changed = Object.entries(additions).some(
-          ([address, name]) => previous[address] !== name
-        );
-        if (!changed) return previous;
-        const next = { ...previous, ...additions };
-        reticulumDirectNamesByAddressRef.current = next;
-        return next;
-      });
-    });
+    if (!unresolvedAddresses.length) {
+      reticulumDirectNameRetry.schedule();
+      return;
+    }
+    lookUpReticulumDirectNames(unresolvedAddresses);
   }, [
     directs,
     dmFriendsByAddress,
+    lookUpReticulumDirectNames,
     reticulumChatEnabled,
+    reticulumDirectNameRetry,
     reticulumDirectSummaries,
   ]);
 
@@ -3352,39 +3466,43 @@ const GroupInner = ({
     }
   };
 
-  const getLatestRegularChat = useCallback(async (groups) => {
-    try {
-      // Reticulum derives unread state from local summaries, so these legacy
-      // per-group `/chat/messages` probes are pure startup cost — one request
-      // per joined group before the chat list can settle.
-      if (reticulumChatEnabledRef.current) return;
-      const groupData = {};
+  const getLatestRegularChat = useCallback(
+    async (groups) => {
+      try {
+        // Reticulum derives unread state from local summaries, so these legacy
+        // per-group `/chat/messages` probes are pure startup cost — one request
+        // per joined group before the chat list can settle.
+        if (reticulumChatEnabledRef.current) return;
+        const groupData = {};
 
-      const getGroupData = groups.map(async (group) => {
-        if (!group.groupId || !group?.timestamp) return null;
-        if (
-          !groupData[group.groupId] ||
-          groupData[group.groupId] < group.timestamp
-        ) {
-          const hasMoreRecentMsg = await getCountNewMesg(
-            group.groupId,
-            timestampEnterDataRef.current[group?.groupId] ||
-              Date.now() - TIME_DAYS_1_IN_MILLISECONDS
-          );
-          if (hasMoreRecentMsg) {
-            groupData[group.groupId] = hasMoreRecentMsg;
+        const getGroupData = groups.map(async (group) => {
+          if (!group.groupId || !group?.timestamp) return null;
+          if (
+            !groupData[group.groupId] ||
+            groupData[group.groupId] < group.timestamp
+          ) {
+            const hasMoreRecentMsg = await getCountNewMesg(
+              group.groupId,
+              (
+                jotaiStore.get(timestampEnterDataAtom) as Record<string, number>
+              )[group?.groupId] || Date.now() - TIME_DAYS_1_IN_MILLISECONDS
+            );
+            if (hasMoreRecentMsg) {
+              groupData[group.groupId] = hasMoreRecentMsg;
+            }
+          } else {
+            return null;
           }
-        } else {
-          return null;
-        }
-      });
+        });
 
-      await Promise.all(getGroupData);
-      setGroupChatTimestamps(groupData);
-    } catch (error) {
-      console.log(error);
-    }
-  }, []);
+        await Promise.all(getGroupData);
+        setGroupChatTimestamps(groupData);
+      } catch (error) {
+        console.log(error);
+      }
+    },
+    [jotaiStore]
+  );
 
   useEffect(() => {
     groupsPropertiesRef.current = groupsProperties;
@@ -3503,11 +3621,38 @@ const GroupInner = ({
       }
       const message = event.data;
       if (message?.action === 'SET_GROUPS') {
-        const sortedFiltered = applyPinnedGroupOrder(
-          sortArrayByTimestampAndGroupName(message.payload || []).filter(
-            (item: any) => item?.groupId !== '0'
-          )
+        // Every push is a new copy. Equal groups keep their objects, and an
+        // equal list (start-up cache then socket, reconnects, the 10-minute
+        // poll) keeps the list, so rows and effects keyed on it stay still.
+        const previousGroups = jotaiStore.get(memberGroupsAtom) as any[];
+        const sortedFiltered = sharePlainList(
+          previousGroups,
+          applyPinnedGroupOrder(
+            sortArrayByTimestampAndGroupName(message.payload || []).filter(
+              (item: any) => item?.groupId !== '0'
+            )
+          ),
+          (group: any) => String(group?.groupId ?? '')
         );
+        if (sortedFiltered === previousGroups) {
+          // Equal pushes used to retry these through the new list; keep
+          // those retries: group properties still missing, and a failed
+          // membership sync.
+          const address = myAddressRef.current;
+          if (
+            address &&
+            !areKeysEqual(
+              getGroupIdsFromGroupLikeList(sortedFiltered),
+              Object.keys(groupsPropertiesRef.current || {})
+            )
+          ) {
+            void getGroupsProperties(address);
+          }
+          if (reticulumMembershipSyncFailedRef.current) {
+            reticulumMembershipSyncFailedRef.current = false;
+            setReticulumMembershipSyncRetry((retry) => retry + 1);
+          }
+        }
         setMemberGroups(sortedFiltered);
         if (myAddressRef.current) {
           setMemberGroupsLoadedAddress(myAddressRef.current);
@@ -3573,7 +3718,10 @@ const GroupInner = ({
 
       if (message?.action === 'SET_GROUP_ANNOUNCEMENTS') {
         // Update the component state with the received 'sendqort' state
-        setGroupAnnouncements(message.payload);
+        // (an equal record, every 10 minutes, keeps the current one).
+        setGroupAnnouncements((previous) =>
+          sharePlainRecord(previous, message.payload)
+        );
 
         // Only mark announcements as read if user is actually viewing the announcement section
         if (
@@ -3602,8 +3750,17 @@ const GroupInner = ({
       }
 
       if (message?.action === 'SET_DIRECTS') {
-        setDirects(message.payload);
-        setMemberDirects(message.payload ?? []);
+        const payload = message.payload;
+        const directKey = (direct: any) =>
+          String(direct?.address ?? direct?.name ?? '');
+        setDirects((previous) =>
+          Array.isArray(payload)
+            ? sharePlainList(previous, payload, directKey)
+            : payload
+        );
+        setMemberDirects((previous) =>
+          sharePlainList(previous, payload ?? [], directKey)
+        );
       } else if (message?.action === 'PLAY_NOTIFICATION_SOUND') {
         // audio.play();
       }
@@ -3719,12 +3876,13 @@ const GroupInner = ({
     [selectedGroup?.groupName, t]
   );
 
-  const isUnread = useMemo(() => {
-    if (!selectedGroup) return false;
-    return (
-      groupAnnouncements?.[selectedGroup?.groupId]?.seentimestamp === false
-    );
-  }, [groupAnnouncements, selectedGroup]);
+  // Only the open group's entry: other groups' announcements do not
+  // re-render Group.
+  const selectedGroupAnnouncement = useAtomValue(
+    groupAnnouncementSelector(selectedGroup?.groupId)
+  );
+  const isUnread =
+    !!selectedGroup && selectedGroupAnnouncement?.seentimestamp === false;
 
   const openDirectChatFromNotification = useCallback(
     (e) => {
@@ -7076,10 +7234,9 @@ const GroupInner = ({
         <WalletsAppWrapper />
 
         {!chatWidgetClosed && !isMobile && (
-          <GlobalChatWidget
+          <GlobalChatWidgetWithEnterTimes
             directs={displayDirects}
             directChatHasUnread={directChatHasUnread}
-            timestampEnterData={timestampEnterData}
             timeDifferenceForNotificationChats={
               timeDifferenceForNotificationChats
             }

@@ -464,5 +464,32 @@ describe('chat warm cache', () => {
       await new Promise((done) => setTimeout(done, 80));
       expect(getMessageHistoryPage).not.toHaveBeenCalled();
     });
+
+    it('reads a chat again after a failed read, with no new message', async () => {
+      const getMessageHistoryPage = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('engine busy'))
+        .mockResolvedValue({ events: [groupEvent('g', 500)], hasMore: false });
+      window.reticulumChat = {
+        isEnabled: async () => true,
+        getMessageHistoryPage,
+        getDirectHistory: vi.fn(async () => []),
+        getDirectCallHistory: vi.fn(async () => []),
+      } as any;
+      setGroupLatest(42, 500);
+      // No summary write after this: the retry must come from the warm-up.
+      const { unmount } = renderHook(() =>
+        useChatHistoryWarmUp({
+          enabled: true,
+          address: ME,
+          timing: { ...timing, rereadAfterMs: 30 },
+        })
+      );
+      await waitFor(() =>
+        expect(readWarmGroupHistory(42, 'general')?.events).toHaveLength(1)
+      );
+      expect(getMessageHistoryPage).toHaveBeenCalledTimes(2);
+      unmount();
+    });
   });
 });

@@ -6,6 +6,13 @@ import {
   qortalGroupMeshCallMaxParticipantsAtom,
   qortalGroupMeshCallParticipantCountAtom,
 } from '../atoms/global';
+import { sharePlainRecord } from '../components/Group/reticulumSummaryRefresh';
+
+/**
+ * A watch list that was not accepted (call stack not loaded yet, or no
+ * context) is sent again after these delays.
+ */
+export const WATCHED_GROUP_IDS_RESEND_DELAYS_MS = [2_000, 10_000, 30_000];
 
 /**
  * Registers member group ids with Electron main and subscribes to debounced mesh activity
@@ -24,7 +31,9 @@ export function useQortalGroupCallSidebarActivitySync(): void {
     qortalGroupMeshCallMaxParticipantsAtom
   );
 
-  const watchedQortalGroupNumericIds = useMemo(() => {
+  // Keyed on the ids, not the list: a new group list with the same groups
+  // (every group message, reconnect or poll) sends nothing again.
+  const watchedKey = useMemo(() => {
     const out: number[] = [];
     for (const g of groups) {
       const id = g?.groupId;
@@ -33,8 +42,12 @@ export function useQortalGroupCallSidebarActivitySync(): void {
       if (Number.isFinite(n) && n > 0) out.push(n);
     }
     out.sort((a, b) => a - b);
-    return out;
+    return out.join(',');
   }, [groups]);
+  const watchedQortalGroupNumericIds = useMemo(
+    () => (watchedKey ? watchedKey.split(',').map(Number) : []),
+    [watchedKey]
+  );
 
   useEffect(() => {
     const unsub = window.presence?.onStarted?.(() => {
@@ -50,22 +63,32 @@ export function useQortalGroupCallSidebarActivitySync(): void {
     if (!api?.onQortalGroupCallActivity || !api.setWatchedQortalGroupIds) {
       return;
     }
-    const unsub = api.onQortalGroupCallActivity(({
-      activeByGroupId,
-      participantCountByGroupId,
-      maxParticipantsByGroupId,
-    }) => {
-      setMeshCallActive(activeByGroupId);
-      setMeshCallParticipantCount(participantCountByGroupId ?? {});
-      setMeshCallMaxParticipants(maxParticipantsByGroupId ?? {});
-    });
+    // Equal snapshots keep the current maps, so the group rows and Group do
+    // not re-render on every activity emit.
+    const unsub = api.onQortalGroupCallActivity(
+      ({
+        activeByGroupId,
+        participantCountByGroupId,
+        maxParticipantsByGroupId,
+      }) => {
+        setMeshCallActive((previous) =>
+          sharePlainRecord(previous, activeByGroupId ?? {})
+        );
+        setMeshCallParticipantCount((previous) =>
+          sharePlainRecord(previous, participantCountByGroupId ?? {})
+        );
+        setMeshCallMaxParticipants((previous) =>
+          sharePlainRecord(previous, maxParticipantsByGroupId ?? {})
+        );
+      }
+    );
     return () => {
       unsub();
       // Do not clear watched ids here: it races with React Strict remounts and leaves main
       // with an empty watch set until the next setWatchedQortalGroupIds, hiding sidebar call icons.
-      setMeshCallActive({});
-      setMeshCallParticipantCount({});
-      setMeshCallMaxParticipants({});
+      setMeshCallActive((previous) => sharePlainRecord(previous, {}));
+      setMeshCallParticipantCount((previous) => sharePlainRecord(previous, {}));
+      setMeshCallMaxParticipants((previous) => sharePlainRecord(previous, {}));
     };
   }, [
     setMeshCallActive,
@@ -79,17 +102,61 @@ export function useQortalGroupCallSidebarActivitySync(): void {
       return;
     }
     let cancelled = false;
-    void api
-      .setWatchedQortalGroupIds(watchedQortalGroupNumericIds)
-      .then((result) => {
-        if (cancelled || !result?.success) return;
-        setMeshCallActive(result.activeByGroupId ?? {});
-        setMeshCallParticipantCount(result.participantCountByGroupId ?? {});
-        setMeshCallMaxParticipants(result.maxParticipantsByGroupId ?? {});
-      })
-      .catch(() => {});
+    let failedSends = 0;
+    let resendTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearResend = () => {
+      if (resendTimer) clearTimeout(resendTimer);
+      resendTimer = null;
+    };
+    // A list that was not accepted is sent again: before, any new group list
+    // (now only a change of ids) also sent it again.
+    const scheduleResend = () => {
+      const delay = WATCHED_GROUP_IDS_RESEND_DELAYS_MS[failedSends];
+      failedSends += 1;
+      if (delay === undefined || resendTimer) return;
+      resendTimer = setTimeout(() => {
+        resendTimer = null;
+        if (!cancelled) send();
+      }, delay);
+    };
+    const send = () => {
+      clearResend();
+      void api
+        .setWatchedQortalGroupIds(watchedQortalGroupNumericIds)
+        .then((result) => {
+          if (cancelled) return;
+          if (!result?.success) {
+            scheduleResend();
+            return;
+          }
+          failedSends = 0;
+          setMeshCallActive((previous) =>
+            sharePlainRecord(previous, result.activeByGroupId ?? {})
+          );
+          setMeshCallParticipantCount((previous) =>
+            sharePlainRecord(previous, result.participantCountByGroupId ?? {})
+          );
+          setMeshCallMaxParticipants((previous) =>
+            sharePlainRecord(previous, result.maxParticipantsByGroupId ?? {})
+          );
+        })
+        .catch(() => {
+          if (!cancelled) scheduleResend();
+        });
+    };
+    // Back on screen: send the same list again (cheap, and equal answers
+    // change nothing), in case main lost its watch set meanwhile.
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      failedSends = 0;
+      send();
+    };
+    send();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      clearResend();
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [
     presenceTransportReadyTick,

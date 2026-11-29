@@ -162,6 +162,17 @@ desktop Hub. The format is based on
   answer redraws nothing and the owner's controls are there at once. On
   phones, tapping Chat again to go back to the last DM opens it at once
   instead of 200 ms later.
+- **Fewer redraws after a tap and while idle** _(shared)_ — the groups and
+  chats screen no longer redraws for refreshes that change nothing on it:
+  the DM list every 30 s, the times saved on entering a chat (twice after a
+  Q-Chat tap or opening a chat), the group list sent again at start,
+  after a reconnect and every 10 minutes, the group announcements, and the
+  group-call icons on every call update. Only what really changed redraws.
+  So the screen settles sooner after a tap, and idle on Home it no longer
+  redraws twice a minute. What those refreshes used to retry by chance is
+  still retried: a DM name that failed to load (after 5 minutes, not while
+  GO is hidden), a chat kept ready in the background whose reading failed,
+  the call icons' group list, group details and the chat membership setup.
 
 ### Fixed
 
