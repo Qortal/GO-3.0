@@ -108,6 +108,38 @@ describe('AppViewerContainer background pause', () => {
     setHidden(false);
     expect(containerDisplay(container)).toBe('flex');
   });
+
+  // Gone to the background with a fullscreen frame, then back: the frame
+  // shows, and the next full screen there renders nothing again.
+  it('follows the full screen only while GO is off screen', () => {
+    viewerRenders.count = 0;
+    const { container } = renderSelected();
+    const fullscreenChange = (element: Element | null) => {
+      fullscreenElement = element;
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+    };
+
+    // On screen: a video entering and leaving full screen renders nothing.
+    const mounted = viewerRenders.count;
+    fullscreenChange(document.createElement('iframe'));
+    fullscreenChange(null);
+    expect(viewerRenders.count).toBe(mounted);
+
+    fullscreenChange(document.createElement('iframe'));
+    setHidden(true);
+    expect(containerDisplay(container)).toBe('flex');
+    fullscreenChange(null);
+    expect(containerDisplay(container)).toBe('none');
+    setHidden(false);
+    expect(containerDisplay(container)).toBe('flex');
+
+    const back = viewerRenders.count;
+    fullscreenChange(document.createElement('iframe'));
+    fullscreenChange(null);
+    expect(viewerRenders.count).toBe(back);
+  });
 });
 
 // AppsDesktop renders for every tab change; an open Q-App's viewer only for

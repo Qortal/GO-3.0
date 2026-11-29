@@ -1,11 +1,14 @@
 import { act, render } from '@testing-library/react';
 import { getDefaultStore } from 'jotai';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NODE = 'http://127.0.0.1:12391';
 
 // One resetHistory for every render, as the real hook's useCallback.
 const resetHistory = vi.hoisted(() => vi.fn());
+// The theme and language the viewer renders with (changed by some tests).
+const look = vi.hoisted(() => ({ theme: 'dark', language: 'en' }));
 
 vi.mock('../../../App', () => ({ getBaseApiReact: () => NODE }));
 vi.mock('react-frame-component', () => ({
@@ -20,11 +23,14 @@ vi.mock('../../../hooks/useQortalMessageListener', () => ({
   }),
 }));
 vi.mock('../../Theme/ThemeContext', () => ({
-  useThemeContext: () => ({ themeMode: 'dark' }),
+  useThemeContext: () => ({ themeMode: look.theme }),
 }));
 vi.mock('../../Desktop/CustomTitleBar', () => ({ appHeighOffsetPx: '0px' }));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ i18n: { language: 'en' }, t: (k: string) => k }),
+  useTranslation: () => ({
+    i18n: { language: look.language },
+    t: (k: string) => k,
+  }),
 }));
 vi.mock('../../../atoms/global', async () => {
   const { atom } = await import('jotai');
@@ -198,5 +204,78 @@ describe('AppViewer first render', () => {
       ({ seen } = renderViewer({ service: 'APP', name: 'Q-Tube' }));
     });
     expect(seen.posted).toEqual([]);
+  });
+
+  // The mount's effects set nothing else: the frame is not sent to a
+  // second address (a reload) once it has started loading.
+  it('keeps the address it started at after its effects ran', () => {
+    const apps = [
+      { service: 'APP', name: 'Q-Tube', path: 'video/abc' },
+      { service: 'APP', name: 'Q-Wallets', path: 'qortal?authOnMount=true' },
+      { service: 'WEBSITE', name: 'Site', identifier: 'id 1' },
+    ];
+    for (const app of apps) {
+      const { seen, ref, unmount } = renderViewer(app);
+      expect(seen.src).toBeTruthy();
+      expect(ref.current?.getAttribute('src')).toBe(seen.src);
+      unmount();
+    }
+  });
+});
+
+afterEach(() => {
+  look.theme = 'dark';
+  look.language = 'en';
+});
+
+// What the open app is sent once it is there: a theme or language picked
+// later still reaches it, and coming back to a hidden section (an Activity
+// shown again, as Chat's Q-Manager) sends both again, as before.
+describe('AppViewer theme and language after mount', () => {
+  const app = { tabId: 't1', service: 'APP', name: 'Q-Tube' };
+  const actions = (posted: unknown[]) =>
+    posted.map((message) => (message as { action?: string }).action);
+
+  it('sends a theme change, then a language change', () => {
+    const { seen, rerender, ref } = renderViewer(app);
+    const startedAt = seen.src;
+    expect(seen.posted).toEqual([]);
+
+    look.theme = 'light';
+    rerender(
+      <AppViewer app={app} hide={false} isDevMode={false} ref={ref as never} />
+    );
+    expect(seen.posted).toEqual([
+      { action: 'THEME_CHANGED', theme: 'light', requestedHandler: 'UI' },
+    ]);
+
+    look.language = 'de';
+    rerender(
+      <AppViewer app={app} hide={false} isDevMode={false} ref={ref as never} />
+    );
+    expect(actions(seen.posted)).toEqual(['THEME_CHANGED', 'LANGUAGE_CHANGED']);
+    expect(seen.posted[1]).toMatchObject({ language: 'de' });
+    // Told, not reloaded.
+    expect(ref.current?.getAttribute('src')).toBe(startedAt);
+  });
+
+  it('sends both again when its section is shown again', () => {
+    const { ref, seen } = attachRef();
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <AppViewer
+          app={app}
+          hide={false}
+          isDevMode={false}
+          ref={ref as never}
+        />
+      </Activity>
+    );
+    const { rerender } = render(view('visible'));
+    expect(seen.posted).toEqual([]);
+
+    act(() => rerender(view('hidden')));
+    act(() => rerender(view('visible')));
+    expect(actions(seen.posted)).toEqual(['THEME_CHANGED', 'LANGUAGE_CHANGED']);
   });
 });

@@ -12,6 +12,7 @@ const subscribeFullscreen = (onChange: () => void) => {
   document.addEventListener('fullscreenchange', onChange);
   return () => document.removeEventListener('fullscreenchange', onChange);
 };
+const NO_SUBSCRIPTION = () => () => {};
 const isFrameFullscreen = () =>
   typeof document !== 'undefined' &&
   document.fullscreenElement?.tagName === 'IFRAME';
@@ -44,9 +45,12 @@ const AppViewerContainerInner = forwardRef<
     // running. Restored on the next foreground. While a frame is fullscreen
     // (a Q-App video) nothing is hidden.
     const pageVisible = usePageVisible();
+    // Read only while GO is off screen, the one time it matters: on screen
+    // nothing is subscribed, so a video entering or leaving full screen does
+    // not render every open Q-App's viewer at that moment.
     const frameFullscreen = useSyncExternalStore(
-      subscribeFullscreen,
-      isFrameFullscreen,
+      pageVisible ? NO_SUBSCRIPTION : subscribeFullscreen,
+      pageVisible ? NOT_FULLSCREEN : isFrameFullscreen,
       NOT_FULLSCREEN
     );
     const pausedInBackground = !pageVisible && !frameFullscreen;
