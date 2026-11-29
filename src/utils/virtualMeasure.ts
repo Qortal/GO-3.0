@@ -2,13 +2,15 @@ import { measureElement, type Virtualizer } from '@tanstack/react-virtual';
 
 /**
  * Row measuring for TanStack virtualizers whose list can be out of the page
- * layout while still mounted and running: on phones, an open chat left
- * behind the chat list (its pane is display:none), or Q-Chat while it is
- * built out of sight at start. Rows under a display:none ancestor measure 0.
- * Handed to TanStack, each of those zeros wrote a 0 size into the
- * virtualizer, moved its scroll adjustments and asked for a redraw (ChatList
- * draws such a resize at once, one synchronous render per row), and the
- * next show measured every row again and did it all a second time.
+ * layout while still mounted and running: on phones, the chat pane hidden
+ * (display:none) on Back to the chat list, or any other display:none
+ * ancestor. Rows under it measure 0 in the observer pass of the frame that
+ * hides them; the list's own size drops to 0 too, so the next render
+ * unmounts its rows. Handed to TanStack, each of those zeros wrote a 0 size
+ * into the virtualizer, moved its scroll adjustments and asked for a redraw
+ * (ChatList draws such a resize at once: up to one synchronous render per
+ * row on the hide), and the zeros it kept made the next show lay the rows
+ * out wrong and measure them again.
  *
  * A parked <Activity> (Home, Q-Chat) stops the virtualizer's effects, which
  * disconnects its ResizeObserver, so nothing is measured there; lists inside
@@ -27,9 +29,11 @@ const isOutOfLayout = (element: Element): boolean =>
 
 /**
  * TanStack's measurement of `element`, or null when it read 0 only because
- * the row is out of the layout. A row that really is 0 high while shown has
- * a layout box and still measures 0. The layout check runs only for a 0, so a
- * normal resize costs nothing extra.
+ * the row is out of the layout. A row measured at 0 while shown has a layout
+ * box and still measures 0, but a row that becomes 0 high while out of the
+ * layout keeps its previous size until it is measured again (its observer
+ * already reported 0 at the hide, so 0 again on the show reports nothing).
+ * The layout check runs only for a 0, so a normal resize costs nothing extra.
  */
 export function measureLaidOutVirtualItem<TItemElement extends Element>(
   element: TItemElement,

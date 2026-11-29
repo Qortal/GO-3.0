@@ -584,10 +584,12 @@ export const ChatList = ({
   // schedules the re-render that moves the rows, so one frame is painted with
   // everything shifted by the size change: a visible jump on phones. Render the
   // rows before that frame is painted instead.
-  // A row out of the layout (the phone's chat pane hidden behind the list,
-  // or Q-Chat built out of sight) measures 0 for no real change: it keeps
-  // the size it has, which moves nothing and draws nothing (it cost one
-  // synchronous render per row on the hide, and again on the show).
+  // A row out of the layout (the phone's chat pane hidden on Back to the
+  // chat list, or any display:none ancestor while the list keeps running)
+  // measures 0 for no real change: it keeps the size it has, which moves
+  // nothing and draws nothing. Taken as a resize, it cost up to one
+  // synchronous render per row on the hide, and the zeros kept made the next
+  // show of the chat measure those rows again.
   const [, layoutVirtualRows] = useReducer((count: number) => count + 1, 0);
   const virtualRowResizedRef = useRef(false);
   const measureVirtualRowSize = useCallback(

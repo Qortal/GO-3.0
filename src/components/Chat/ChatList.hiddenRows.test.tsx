@@ -8,11 +8,13 @@ import '../../i18n/i18n';
 import { ChatList } from './ChatList';
 
 // ChatList draws a row's resize at once (flushSync), before the frame with
-// the rows shifted is painted. The phone's chat pane hidden behind the chat
-// list (or Q-Chat built out of sight) puts the rows under display:none,
-// where each one measures 0: that must not count as a resize. ChatList's own measuring
-// and redraw are run here by a real TanStack Virtualizer; the one ChatList
-// renders with is a stand-in, as in the other ChatList tests.
+// the rows shifted is painted. The phone's chat pane hidden on Back to the
+// chat list puts the rows under display:none, where each one measures 0 in
+// the observer pass of that frame: that must not count as a resize.
+// ChatList's own measuring and redraw are run here by a real TanStack
+// Virtualizer; the one ChatList renders with is a stand-in, as in the other
+// ChatList tests, so the Back sequence itself (the list dropping to 0 high,
+// its rows unmounting) is not run here.
 
 type ChatListVirtualizerOptions = VirtualizerOptions<
   HTMLDivElement,
