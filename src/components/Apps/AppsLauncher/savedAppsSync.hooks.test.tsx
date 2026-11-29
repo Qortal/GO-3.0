@@ -191,6 +191,10 @@ describe('recording changes as they are made', () => {
     saveSavedAppsBase(ADDRESS, {
       updated: null,
       hasCopy: false,
+      hasBookmarks: false,
+      carried: nothingCarried(),
+      placeholders: [],
+      seenAt: null,
       apps: emptySavedApps(),
     });
     saveSavedAppsReplica(ADDRESS, { seen: START - 2000, apps: mine });
