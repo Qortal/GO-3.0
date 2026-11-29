@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { NodeError } from '../../qortalCard/cardNode';
+import { NodeError, NodeOutcomeUnknownError } from '../../qortalCard/cardNode';
 import { CardError, formatSw } from '../../qortalCard/cardProtocol';
 import { WalletKeyError } from '../../qortalCard/mainKey';
 import {
@@ -15,6 +15,8 @@ export function cardErrorText(t: TFunction, error: unknown): string {
   if (error instanceof WalletKeyError) {
     return t('core:qortal_card.error.wallet_locked');
   }
+  // It may have gone through: the message asks the user to check first.
+  if (error instanceof NodeOutcomeUnknownError) return error.message;
   if (error instanceof NodeError) {
     // Usually a top up the node has not counted yet (or a node a block behind).
     if (/NO_BALANCE/.test(error.message)) {

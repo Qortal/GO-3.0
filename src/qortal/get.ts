@@ -160,6 +160,7 @@ import {
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
+import { paymentNotSentError } from '../transactions/paymentAnswer';
 import {
   foreignCoinPathSegment,
   foreignFeeType,
@@ -1713,27 +1714,46 @@ export const deleteListItems = async (data, isFromExtension, appInfo?) => {
  * Pays the app fee the user approved with a publish, once the publish went
  * through. The publish result is returned without waiting for it, as before.
  * If the payment is refused (a node fee above the approved fee, an unknown
- * fee recipient, a network error), the user is told instead of the failure
- * being lost as an unhandled rejection.
+ * fee recipient, a network error), or the node's answer doesn't show it as
+ * sent, the user is told instead of the failure being lost as an unhandled
+ * rejection.
  */
 export function payAppFeeAfterPublish(payment: {
   amount: unknown;
   receiver: string;
   approvedFee: unknown;
 }): Promise<void> {
+  const tellUser = (reason: string) => {
+    console.warn('[app fee] payment not sent', reason);
+    executeEvent('openGlobalSnackBar', {
+      message: i18n.t('question:message.error.app_fee_not_sent', {
+        error: reason,
+        postProcess: 'capitalizeFirstChar',
+      }),
+      type: 'error',
+      duration: 8000,
+    });
+  };
   return sendCoinFunc({ ...payment }, true).then(
-    () => undefined,
+    (result) => {
+      if (result?.res?.success) return;
+      if (result?.res?.outcome === 'unknown') {
+        // It may have gone through: the user checks before paying again.
+        console.warn('[app fee] the node did not say whether it was sent');
+        executeEvent('openGlobalSnackBar', {
+          message: i18n.t('question:message.error.app_fee_outcome_unknown', {
+            postProcess: 'capitalizeFirstChar',
+          }),
+          type: 'warning',
+          duration: 8000,
+        });
+        return;
+      }
+      const message = (result?.res?.data as { message?: unknown })?.message;
+      tellUser(typeof message === 'string' ? message : '');
+    },
     (error) => {
-      const reason = typeof error?.message === 'string' ? error.message : '';
-      console.warn('[app fee] payment not sent', reason);
-      executeEvent('openGlobalSnackBar', {
-        message: i18n.t('question:message.error.app_fee_not_sent', {
-          error: reason,
-          postProcess: 'capitalizeFirstChar',
-        }),
-        type: 'error',
-        duration: 8000,
-      });
+      tellUser(typeof error?.message === 'string' ? error.message : '');
     }
   );
 }
@@ -6301,7 +6321,11 @@ export const sendCoin = async (data, isFromExtension, appInfo?) => {
         },
         true
       );
-      return makePayment.res?.data;
+      // Only a payment the node's answer shows as sent resolves the request.
+      if (!makePayment.res?.success) {
+        throw paymentNotSentError(makePayment.res);
+      }
+      return makePayment.res.data;
     } else {
       throw new Error(
         i18n.t('question:message.generic.user_declined_request', {

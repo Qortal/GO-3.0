@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 
@@ -184,6 +185,12 @@ function stubNode(script: NodeScript) {
   return fetchMock;
 }
 
+/** The signature of the bytes a POST sent: its last 64 bytes. */
+function signatureOf(init?: RequestInit): string {
+  const bytes = Base58.decode(String(init?.body)) as Uint8Array;
+  return Base58.encode(bytes.slice(bytes.length - 64));
+}
+
 const posts = (fetchMock: ReturnType<typeof stubNode>) =>
   fetchMock.mock.calls.filter(([url]) =>
     String(url).includes('/transactions/process')
@@ -361,7 +368,7 @@ describe('transferAsset (N-24, GO-19)', () => {
 describe('sendCoin fee cap (GO-19)', () => {
   it('signs the approved fee and amount for the given address', async () => {
     const fetchMock = stubNode({
-      process: [(_url, init) => ({ signature: 'x', body: init?.body })],
+      process: [(_url, init) => ({ signature: signatureOf(init) })],
     });
     const { res } = await bg.sendCoin(
       { amount: 1.5, receiver: alice.address, approvedFee: '0.01000000' },
@@ -411,6 +418,81 @@ describe('sendCoin fee cap (GO-19)', () => {
       bg.sendCoin({ amount: 1, receiver: alice.address }, true)
     ).rejects.toThrow();
     expect(posts(fetchMock)).toHaveLength(0);
+  });
+});
+
+describe("sendCoin: the node's answer", () => {
+  // What Core 6.1.9 answers on /transactions/process: the transaction with its
+  // signature when it accepts it, `{ error, message }` when it refuses it. An
+  // error page or no reply at all doesn't say whether the payment went through.
+  const GATEWAY_PAGE =
+    '<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>';
+  const pay = () =>
+    bg.sendCoin(
+      { amount: 1, receiver: alice.address, approvedFee: '0.01000000' },
+      true
+    );
+
+  it('counts the payment as sent when the answer carries its signature', async () => {
+    const fetchMock = stubNode({
+      process: [
+        (_url, init) => ({ type: 'PAYMENT', signature: signatureOf(init) }),
+      ],
+    });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: true, outcome: 'sent' });
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('does not count an error page as sent', async () => {
+    const fetchMock = stubNode({ process: [GATEWAY_PAGE] });
+    const { res } = await pay();
+    expect(res).toEqual({
+      success: false,
+      outcome: 'unknown',
+      data: GATEWAY_PAGE,
+    });
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it('does not count an answer for another transaction as sent', async () => {
+    stubNode({
+      process: [
+        {
+          type: 'PAYMENT',
+          signature: Base58.encode(new Uint8Array(64).fill(7)),
+        },
+      ],
+    });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+  });
+
+  it('does not count an answer without a signature as sent', async () => {
+    stubNode({ process: [{ type: 'PAYMENT', amount: '1.00000000' }] });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+  });
+
+  it("reads the node's refusal as refused", async () => {
+    const refusal = {
+      error: 312,
+      message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+    };
+    stubNode({ process: [refusal] });
+    const { res } = await pay();
+    expect(res).toEqual({ success: false, outcome: 'refused', data: refusal });
+  });
+
+  it('resolves, sent once, when no answer comes back', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+    const fetchMock = stubNode({ process: [new TypeError('Failed to fetch')] });
+    const { res } = await pay();
+    expect(res).toMatchObject({ success: false, outcome: 'unknown' });
+    expect(posts(fetchMock)).toHaveLength(1);
   });
 });
 

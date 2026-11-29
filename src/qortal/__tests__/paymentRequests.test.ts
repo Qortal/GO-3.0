@@ -125,6 +125,7 @@ import {
 import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
 import { executeEvent } from '../../utils/events';
+import { serializeQortalRequestError } from '../qortal-request-errors';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
@@ -205,7 +206,7 @@ describe('SEND_COIN QORT (GO-19, GO-20)', () => {
     stubBalance(100);
     const payloads = answerPrompts(true);
     vi.mocked(sendCoinFunc).mockResolvedValue({
-      res: { success: true, data: { signature: 'SIG' } },
+      res: { success: true, outcome: 'sent', data: { signature: 'SIG' } },
       validApi: null,
     });
 
@@ -237,6 +238,58 @@ describe('SEND_COIN QORT (GO-19, GO-20)', () => {
       expect(sendCoinFunc).not.toHaveBeenCalled();
     }
   );
+
+  // background.ts sendCoin reports `sent` only when the node's answer
+  // carries the payment's signature.
+  it("rejects with the node's reason when it refuses the payment", async () => {
+    stubBalance(100);
+    answerPrompts(true);
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'refused',
+        data: {
+          error: 312,
+          message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+        },
+      },
+      validApi: null,
+    });
+    const error = await sendCoin(
+      { coin: 'QORT', amount: '1', recipient: ALICE },
+      false
+    ).catch((rejected) => rejected);
+    expect(error).toBeInstanceOf(Error);
+    expect(serializeQortalRequestError(error)).toEqual({
+      error: 'transaction invalid: insufficient balance (NO_BALANCE)',
+      message: 'transaction invalid: insufficient balance (NO_BALANCE)',
+    });
+  });
+
+  it('rejects with PAYMENT_OUTCOME_UNKNOWN when the answer does not say whether the payment went through', async () => {
+    stubBalance(100);
+    answerPrompts(true);
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'unknown',
+        data: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+      },
+      validApi: null,
+    });
+    const error = await sendCoin(
+      { coin: 'QORT', amount: '1', recipient: ALICE },
+      false
+    ).catch((rejected) => rejected);
+    expect(error).toBeInstanceOf(Error);
+    // What the Q-App gets back (qortal-requests.ts serializes it).
+    expect(serializeQortalRequestError(error)).toEqual({
+      error: 'PAYMENT_OUTCOME_UNKNOWN',
+      code: 'PAYMENT_OUTCOME_UNKNOWN',
+      message: 'question:message.error.payment_outcome_unknown',
+    });
+    expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+  });
 
   it('resolves the name before asking, so an unknown name never reaches a dialog', async () => {
     stubBalance(100);
@@ -288,12 +341,58 @@ describe('payAppFeeAfterPublish', () => {
 
   it('pays the approved fee and says nothing when it goes through', async () => {
     vi.mocked(sendCoinFunc).mockResolvedValue({
-      res: { success: true, data: {} },
+      res: { success: true, outcome: 'sent', data: {} },
       validApi: null,
     });
     await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
     expect(sendCoinFunc).toHaveBeenCalledWith(payment, true);
     expect(executeEvent).not.toHaveBeenCalled();
+  });
+
+  it("tells the user the node's reason when it refuses the fee payment", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'refused',
+        data: { error: 312, message: 'NO_BALANCE' },
+      },
+      validApi: null,
+    });
+    await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
+    expect(executeEvent).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledWith(
+      'openGlobalSnackBar',
+      expect.objectContaining({
+        type: 'error',
+        message:
+          'question:message.error.app_fee_not_sent {"error":"NO_BALANCE"}',
+      })
+    );
+  });
+
+  it('tells the user to check their transactions when the answer does not say whether the fee was paid', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    vi.mocked(sendCoinFunc).mockResolvedValue({
+      res: {
+        success: false,
+        outcome: 'unknown',
+        data: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+      },
+      validApi: null,
+    });
+    await expect(payAppFeeAfterPublish(payment)).resolves.toBeUndefined();
+    expect(sendCoinFunc).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledTimes(1);
+    expect(executeEvent).toHaveBeenCalledWith(
+      'openGlobalSnackBar',
+      expect.objectContaining({
+        type: 'warning',
+        message: 'question:message.error.app_fee_outcome_unknown',
+      })
+    );
   });
 
   it('tells the user when the fee payment is refused, without throwing', async () => {

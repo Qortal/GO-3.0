@@ -2,8 +2,13 @@ import {
   createEndpoint,
   processTransactionVersion2,
 } from '../background/background';
+import {
+  paymentNotSentError,
+  readPaymentAnswer,
+} from '../transactions/paymentAnswer';
 import { qdnResourcePath } from '../utils/qdnPath';
 import { nodeAmountToUnits, type CardTxKind } from './cardTx';
+import { Base58 } from './cryptoDeps';
 
 /**
  * The node calls Qortal Card needs, through GO's own node connection (the
@@ -15,6 +20,17 @@ export class NodeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'NodeError';
+  }
+}
+
+/**
+ * The node's answer did not say whether a signed transaction went through:
+ * it may have, so a new one must not be sent before the user checked.
+ */
+export class NodeOutcomeUnknownError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NodeOutcomeUnknownError';
   }
 }
 
@@ -86,37 +102,46 @@ export async function fetchUnitFee(kind: FeeKind): Promise<bigint> {
   return BigInt(text);
 }
 
+/**
+ * `refused`: the node did not add it. `unknown`: the answer doesn't say
+ * whether it went through (see transactions/paymentAnswer.ts).
+ */
 export type BroadcastResult =
   | { ok: true; signature: string }
-  | { ok: false; message: string };
+  | { ok: false; outcome: 'refused' | 'unknown'; message: string };
 
-/** Sends a signed transaction (Base58) to the node. */
+/**
+ * Sends a signed transaction (Base58) to the node. It counts as sent only
+ * when the node's answer carries this transaction's signature.
+ */
 export async function broadcastSignedTx(
   signedBase58: string
 ): Promise<BroadcastResult> {
+  // A signed transaction ends with its 64-byte signature.
+  const signature = Base58.encode(Base58.decode(signedBase58).slice(-64));
   let answer: unknown;
   try {
     answer = await processTransactionVersion2(signedBase58);
-  } catch (error) {
-    return { ok: false, message: (error as Error)?.message || String(error) };
+  } catch {
+    // No answer was read, yet the transaction may have reached the node.
   }
-  if (answer && typeof answer === 'object') {
-    const record = answer as Record<string, unknown>;
-    if ('error' in record) {
-      return {
-        ok: false,
-        message: String(record.message ?? record.error),
-      };
-    }
-    if (typeof record.signature === 'string') {
-      return { ok: true, signature: record.signature };
-    }
-  }
-  if (answer === true || answer === 'true') return { ok: true, signature: '' };
+  const outcome = readPaymentAnswer(answer, signature);
+  if (outcome === 'sent') return { ok: true, signature };
   return {
     ok: false,
-    message: typeof answer === 'string' && answer ? answer : 'No answer',
+    outcome,
+    message: paymentNotSentError({ success: false, outcome, data: answer })
+      .message,
   };
+}
+
+/** The error for a broadcast the node's answer doesn't show as sent. */
+export function broadcastError(
+  result: Extract<BroadcastResult, { ok: false }>
+): Error {
+  return result.outcome === 'unknown'
+    ? new NodeOutcomeUnknownError(result.message)
+    : new NodeError(result.message);
 }
 
 /**

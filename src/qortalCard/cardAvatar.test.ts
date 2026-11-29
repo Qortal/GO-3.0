@@ -52,7 +52,11 @@ function fakeNode(
     broadcast: vi.fn(async (_signed: string) =>
       accepted
         ? { ok: true as const, signature: 'sig' }
-        : { ok: false as const, message: 'NAME_UNKNOWN' }
+        : {
+            ok: false as const,
+            outcome: 'refused' as const,
+            message: 'NAME_UNKNOWN',
+          }
     ),
   } satisfies AvatarNode;
   return node;
