@@ -28,7 +28,7 @@
     "accept": "aceitar",
     "access": "acessar",
     "access_app": "acessar app",
-    "add": "edicionar",
+    "add": "adicionar",
     "add_attachment": "add attachment",
     "add_custom_framework": "adicionar framework personalizado",
     "add_reaction": "adicionar reação",
@@ -118,7 +118,7 @@
     "restore": "restaurar",
     "return": "voltar",
     "return_apps_dashboard": "voltar ao Dashboard de Apps",
-    "save": "savar",
+    "save": "salvar",
     "save_disk": "savar no disco",
     "scan_qr_code": "escanear código QR",
     "search": "buscar",
@@ -1906,6 +1906,7 @@
     "no_open_tabs": "nenhuma aba aberta ainda",
     "no_open_tabs_with_folders": "nenhuma aba aberta. Toque em uma pasta para ver seus apps."
   },
+  "tag_number": "tag {{number}}",
   "tags": "tags",
   "theme": {
     "dark": "escuro",

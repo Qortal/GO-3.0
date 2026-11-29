@@ -130,6 +130,18 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
+  form's five tag fields said "Tag 1" to "Tag 5" in English in every
+  language: in the field, in its screen-reader name and in the length
+  counter. They now follow the app's language. Buttons and labels that were
+  translated with the wrong meaning now say what they do, for example
+  Decline (German "Abfall", Japanese and Chinese "衰退"), Save (Spanish
+  "ahorrar", Portuguese "savar", Chinese "节省"), Show (Spanish
+  "espectáculo"), Post, Import, Export, Open, Close and Cancel, and Home
+  reads as a start page instead of a house in eight languages. German
+  "Wird best?tigt" and Spanish "Última transacci?n en los ?ltimos 7 días"
+  show their letters again. As in the desktop Hub. The Reticulum status
+  help's "same number as Home" is fixed the same way _(mobile)_.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
