@@ -1100,7 +1100,7 @@ Also asked as: qortal node lists · followedNames and blockedNames lists · what
 
 ## Q: Why does an app ask to access my list?
 
-A: Lists such as followedNames and blockedNames are kept on your node, and Hub and GO ask before an app reads or changes one: "allow this app to access the list?". Q-Share asks, for example, to show your Following feed or to follow a name. For apps you trust, you can tick "always allow lists to be retrieved automatically".
+A: Lists such as followedNames and blockedNames are kept on your node, and Hub and GO ask before an app reads or changes one: "allow this app to access the list?". Q-Share asks, for example, to show your Following feed or to follow a name. Ticking "always allow lists to be retrieved automatically" lets every app, not only the one that asked, read lists on the account you are signed in with without asking, so tick it only if you trust all your apps with them. Adding or removing items is still asked every time.
 
 Also asked as: allow this app to access the list · why does q-share ask for my list · followedNames permission · list permission popup · app wants to access my list · list access permission · always allow lists to be retrieved
 
