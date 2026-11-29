@@ -721,6 +721,7 @@ const ListOfMembers = ({
         groupId,
         qortalAddress: address,
         ...(action === 'ban' ? { rBanTime: 0 } : {}),
+        approvedFee: fee.fee,
       });
       if (response?.error) {
         throw new Error(

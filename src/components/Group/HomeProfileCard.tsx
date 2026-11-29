@@ -1883,6 +1883,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
             oldName,
             newName,
             description: currentNameDescription,
+            approvedFee: fee.fee,
           })
           .then((messageResponse) => {
             if (!messageResponse?.error) {

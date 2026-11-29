@@ -759,7 +759,10 @@ function EventUnavailableCard({
           : t('core:calendar.requestSourceGroupQuestion'),
         publishFee: `${fee.fee} QORT`,
       });
-      const response = await window.sendMessage('joinGroup', { groupId });
+      const response = await window.sendMessage('joinGroup', {
+        groupId,
+        approvedFee: fee.fee,
+      });
       if (response?.error) throw new Error(response.error);
       setTxList((current: any[]) => [
         {

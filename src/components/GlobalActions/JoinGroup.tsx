@@ -269,6 +269,7 @@ export const JoinGroup = ({ mobile = false }: JoinGroupProps) => {
         window
           .sendMessage('joinGroup', {
             groupId,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

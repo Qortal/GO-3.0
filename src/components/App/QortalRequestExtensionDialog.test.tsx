@@ -214,6 +214,23 @@ describe('QortalRequestExtensionDialog (GO-28 / GO-29)', () => {
     });
   });
 
+  it('shows every value of a list the request is about', () => {
+    renderDialog({
+      message: {
+        ...baseMessage,
+        json: [
+          { atAddress: 'AFsBXShNPGXJCSpxmFnTWEm3UHqyohhEgP', fee: 250 },
+          { atAddress: 'ASecondTradeOffer', fee: 9000 },
+        ],
+      },
+    });
+    const list = screen.getByTestId('qortal-request-json');
+    expect(list).toHaveTextContent('AFsBXShNPGXJCSpxmFnTWEm3UHqyohhEgP');
+    expect(list).toHaveTextContent('250');
+    expect(list).toHaveTextContent('ASecondTradeOffer');
+    expect(list).toHaveTextContent('9000');
+  });
+
   it('starts every request fresh: boxes, tick and the Accept delay', () => {
     const withBoxes = {
       ...baseMessage,
