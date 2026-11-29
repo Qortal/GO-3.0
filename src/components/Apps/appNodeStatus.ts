@@ -192,6 +192,17 @@ const NO_KEY_SUBSCRIBE = () => () => {};
 export const watchAppNodeStatus = (service?: string, name?: string) => {
   if (!service || !name) return;
   const key = keyOf(service, name);
+  // Just seen on the node (its button already says Open): nothing to wait
+  // for, so no request and no re-render of the library 2 s into the load.
+  const known = entries.get(key);
+  if (
+    known &&
+    !known.failed &&
+    classifyNodeStatus(known.status) === 'ready' &&
+    !isStale(known)
+  ) {
+    return;
+  }
   const existing = watches.get(key);
   if (existing) clearTimeout(existing);
   const startedAt = Date.now();

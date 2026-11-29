@@ -141,6 +141,18 @@ desktop Hub. The format is based on
   taken as a second press of that button. After a swipe from a Q-App to
   Home or Chat with immersive mode on, the end of the lists no longer jumps
   a frame after landing.
+- **Q-Apps start loading sooner** _(shared)_ — a Q-App tapped in the
+  library, the Pinned home, the Tabs window or a chat link gets its frame in
+  the redraw of the tap, and asks the node for its page as soon as that frame
+  is ready: two redraws sooner than before. Opening it no longer redraws the
+  Q-Apps screen a second time, nor the other open apps behind it each time
+  that screen redraws (so each extra open window no longer makes the next
+  one slower), nor the Q-Apps screen each time an app reports where it is.
+  On phones the tab strip's animation timers, which only the wide screen
+  shows, no longer redraw the screen while the app loads, and Group and the
+  tab bar no longer redraw for the open-tabs update that follows. A link
+  opened from Home or Chat lays the app out with the tap. An app the library
+  has just seen on the node is not asked about again.
 
 ### Fixed
 

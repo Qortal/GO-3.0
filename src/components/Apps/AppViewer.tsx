@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Box } from '@mui/material';
@@ -26,6 +27,33 @@ const identifierParam = (identifier: unknown): string =>
     ? encodeURIComponent(String(identifier))
     : '';
 
+/**
+ * The address a tab opens at, as the two effects below would set it, so the
+ * frame has it on its first render and starts loading with it. A refused
+ * address gives '' here; the effect then shows the error (once, as before).
+ */
+const initialAppUrl = (
+  app: any,
+  isDevMode: boolean,
+  theme: string,
+  lang: string
+): string => {
+  if (app?.isPreview) {
+    return app?.url ? buildPreviewUrl(app.url, { language: lang, theme }) : '';
+  }
+  if (isDevMode) return app?.url + `?theme=${theme}&lang=${lang}`;
+  const hasQueryParam = !!(app?.path && app.path.includes('?'));
+  return (
+    buildQappRenderUrl({
+      baseUrl: getBaseApiReact(),
+      service: app?.service,
+      name: app?.name,
+      rest: app?.path != null ? `/${app?.path}` : '',
+      query: `${hasQueryParam ? '&' : '?'}theme=${theme}&lang=${lang}&identifier=${identifierParam(app?.identifier)}`,
+    }) ?? ''
+  );
+};
+
 type AppViewerProps = {
   app: any;
   hide: boolean;
@@ -46,10 +74,12 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         app?.identifier
       );
 
-    const [url, setUrl] = useState('');
     const { themeMode } = useThemeContext();
     const { i18n, t } = useTranslation(['auth', 'core', 'group', 'question']);
     const currentLang = i18n.language;
+    const [url, setUrl] = useState(() =>
+      initialAppUrl(app, isDevMode, themeMode, currentLang)
+    );
     const setInfoSnackGlobal = useSetAtom(infoSnackGlobalAtom);
     const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
 
@@ -80,35 +110,38 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
       return built;
     };
 
+    // On mount the address is already set (initialAppUrl); this still runs
+    // then, for a refused address's error, and sets it again on a change.
     useEffect(() => {
       if (app?.isPreview) return;
+      let next: string;
       if (isDevMode) {
-        setUrl(app?.url + `?theme=${themeMode}&lang=${currentLang}`);
-        return;
+        next = app?.url + `?theme=${themeMode}&lang=${currentLang}`;
+      } else {
+        let hasQueryParam = false;
+        if (app?.path && app.path.includes('?')) {
+          hasQueryParam = true;
+        }
+        next =
+          renderUrl(
+            app?.path != null ? `/${app?.path}` : '',
+            `${hasQueryParam ? '&' : '?'}theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}`
+          ) ?? '';
       }
-      let hasQueryParam = false;
-      if (app?.path && app.path.includes('?')) {
-        hasQueryParam = true;
-      }
-
-      setUrl(
-        renderUrl(
-          app?.path != null ? `/${app?.path}` : '',
-          `${hasQueryParam ? '&' : '?'}theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}`
-        ) ?? ''
-      );
+      if (next !== url) setUrl(next);
     }, [app?.service, app?.name, app?.identifier, app?.path, app?.isPreview]);
 
     useEffect(() => {
       if (app?.isPreview && app?.url) {
-        resetHistory();
         // A private app built on the phone has no query of its own yet.
-        setUrl(
-          buildPreviewUrl(app.url, {
-            language: currentLang,
-            theme: themeMode,
-          })
-        );
+        const next = buildPreviewUrl(app.url, {
+          language: currentLang,
+          theme: themeMode,
+        });
+        // Already there (its first render): nothing to reset.
+        if (next === url) return;
+        resetHistory();
+        setUrl(next);
       }
     }, [app?.url, app?.isPreview]);
 
@@ -159,7 +192,12 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
       };
     }, [app, path, isDevMode, themeMode, currentLang]);
 
+    // Not on mount: the address the frame opens at carries both. These used
+    // to find no address there yet; now the frame has it from the start.
+    const pastMountRef = useRef(false);
+
     useEffect(() => {
+      if (!pastMountRef.current) return;
       const iframe = iframeRef?.current;
       if (!iframe || !iframe?.src) return;
 
@@ -175,6 +213,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     }, [themeMode]);
 
     useEffect(() => {
+      if (!pastMountRef.current) return;
       const iframe = iframeRef?.current;
       if (!iframe || !iframe?.src) return;
 
@@ -192,6 +231,11 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         console.error('Failed to send language change to iframe:', err);
       }
     }, [currentLang]);
+
+    // After the two above, so their first run (the mount) passes.
+    useEffect(() => {
+      pastMountRef.current = true;
+    }, []);
 
     const removeTrailingSlash = (str) => str.replace(/\/$/, '');
 
@@ -527,7 +571,9 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
           // Lets a background player notification tap find this tab.
           data-tab-id={app?.tabId}
           tabIndex={-1}
-          src={defaultUrl}
+          // No src attribute until there is an address (as React does for
+          // ''), without React's empty-src warning.
+          src={defaultUrl || undefined}
           sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
           allow="fullscreen; clipboard-read; clipboard-write; screen-wake-lock"
         />

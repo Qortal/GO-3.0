@@ -101,7 +101,7 @@ import {
   privateAppIdFromUrl,
   retainPrivateAppsOnDevice,
 } from '../../plugins/PrivateQappHost';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   mobileQappFrameShowingAtom,
   qappFullScreenTabAtom,
@@ -154,6 +154,33 @@ function pickNextTabFromMru(
     }
   }
   return null;
+}
+
+/**
+ * The handlers that open or pick a tab mark it opened (it may load) and put
+ * it in the viewers' order in their own render, so its viewer mounts with
+ * the tap instead of one render later from the effects below. Both return
+ * `prev` when there is nothing to add.
+ */
+const withActivatedTab = (prev: Set<string>, id?: string | null) =>
+  !id || prev.has(id) ? prev : new Set(prev).add(id);
+const withViewerTab = (prev: string[], id?: string | null) =>
+  !id || prev.includes(id) ? prev : [...prev, id];
+
+/** The viewers' order for `tabs`: kept as it was, new tabs at the end. */
+function viewerOrderFor(tabs: { tabId?: string }[], prev: string[]): string[] {
+  const nextIds = tabs
+    .map((tab) => tab?.tabId)
+    .filter((tabId): tabId is string => !!tabId);
+  const nextIdSet = new Set(nextIds);
+  const kept = prev.filter((tabId) => nextIdSet.has(tabId));
+  const keptSet = new Set(kept);
+  const appended = nextIds.filter((tabId) => !keptSet.has(tabId));
+  const next = [...kept, ...appended];
+  return next.length === prev.length &&
+    next.every((tabId, index) => tabId === prev[index])
+    ? prev
+    : next;
 }
 
 /** Prefer the tab that was to the right of the closed tab; if closed tab was last, use the new last tab */
@@ -258,7 +285,17 @@ const AppsDesktopInner = ({
   // On mobile the open-tabs strip is redundant: the top-bar "Tabs" button opens
   // the full-screen tab grid instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const navigationController = useAtomValue(navigationControllerAtom);
+  // The event handlers below are subscribed again only when `tabs` changes,
+  // so they read these from refs, never from their own (stale) render.
+  const isMobileRef = useRef(isMobile);
+  const desktopViewModeRef = useRef(desktopViewMode);
+  useLayoutEffect(() => {
+    isMobileRef.current = isMobile;
+    desktopViewModeRef.current = desktopViewMode;
+  });
+  // Read when a tab is duplicated only: subscribing re-rendered the whole
+  // Apps screen each time any open Q-App reported a navigation.
+  const store = useStore();
   const userInfo = useAtomValue(userInfoAtom);
   const publishEditTarget = useAtomValue(publishEditTargetAtom);
   const setPublishEditTarget = useSetAtom(publishEditTargetAtom);
@@ -397,16 +434,14 @@ const AppsDesktopInner = ({
     };
   }, [isMobile, myAddress, setIsNewTabWindow]);
 
+  // Catch-all for the paths that pick a tab without marking it opened (a
+  // closed tab's neighbour, restore). Checked against what was rendered
+  // first: a same-value update right after a commit still costs a render.
   useEffect(() => {
     const tabId = selectedTab?.tabId;
-    if (!tabId) return;
-    setActivatedTabIds((prev) => {
-      if (prev.has(tabId)) return prev;
-      const next = new Set(prev);
-      next.add(tabId);
-      return next;
-    });
-  }, [selectedTab?.tabId]);
+    if (!tabId || activatedTabIds.has(tabId)) return;
+    setActivatedTabIds((prev) => withActivatedTab(prev, tabId));
+  }, [activatedTabIds, selectedTab?.tabId]);
 
   useEffect(() => {
     if (!isMobile || !myAddress) {
@@ -479,27 +514,13 @@ const AppsDesktopInner = ({
     );
   }, [myName, availableQapps]);
 
+  // Catch-all for removals and restores; the handlers that open a tab add
+  // it themselves. Only dispatched when the rendered order is off (see the
+  // activation effect above).
   useEffect(() => {
-    setViewerTabOrder((prev) => {
-      const nextIds = tabs
-        .map((tab) => tab?.tabId)
-        .filter((tabId): tabId is string => !!tabId);
-      const nextIdSet = new Set(nextIds);
-      const kept = prev.filter((tabId) => nextIdSet.has(tabId));
-      const keptSet = new Set(kept);
-      const appended = nextIds.filter((tabId) => !keptSet.has(tabId));
-      const next = [...kept, ...appended];
-
-      if (
-        next.length === prev.length &&
-        next.every((tabId, index) => tabId === prev[index])
-      ) {
-        return prev;
-      }
-
-      return next;
-    });
-  }, [tabs]);
+    if (viewerOrderFor(tabs, viewerTabOrder) === viewerTabOrder) return;
+    setViewerTabOrder((prev) => viewerOrderFor(tabs, prev));
+  }, [tabs, viewerTabOrder]);
 
   const tabsById = useMemo(() => {
     const byId = new Map<string, any>();
@@ -550,6 +571,15 @@ const AppsDesktopInner = ({
     setQappFrameShowing(qappFrameShowing);
   }, [qappFrameShowing, setQappFrameShowing]);
   useEffect(() => () => setQappFrameShowing(false), [setQappFrameShowing]);
+  // For the handlers that put a frame on screen (the test above is then
+  // true): coming from another section, the flag goes with the tap's own
+  // render, where App and Group render for the section change anyway, and
+  // spares them the second render the effect would cost. From inside the
+  // section the effect sets it, so the shell's render stays out of the
+  // tap's first frame there.
+  const showFrameWithTap = (section: 'apps' | 'dev') => {
+    if (desktopViewModeRef.current !== section) setQappFrameShowing(true);
+  };
   // A Q-App's full screen (SET_FULL_SCREEN) ends once its tab is left: another
   // tab, the library, or another section.
   const [qappFullScreenTab, setQappFullScreenTab] = useAtom(
@@ -656,10 +686,13 @@ const AppsDesktopInner = ({
   }, [show, tabs.length]);
 
   useLayoutEffect(() => {
+    // Phones show no tab strip: nothing to measure (it cost a render on
+    // every tab opened or closed).
+    if (isMobile) return;
     updateTabStripCompression();
     const id = window.requestAnimationFrame(() => updateTabStripCompression());
     return () => window.cancelAnimationFrame(id);
-  }, [updateTabStripCompression, sidebarOffsetPx]);
+  }, [isMobile, updateTabStripCompression, sidebarOffsetPx]);
 
   useLayoutEffect(() => {
     const scroller = tabScrollerRef.current;
@@ -1065,8 +1098,12 @@ const AppsDesktopInner = ({
         flushSync(() => {
           setDesktopViewMode('apps');
           setSelectedTab(existingTab);
+          setActivatedTabIds((prev) =>
+            withActivatedTab(prev, existingTab.tabId)
+          );
           setMode('viewer');
           setIsNewTabWindow(false);
+          showFrameWithTap('apps');
         });
 
         setTimeout(() => {
@@ -1098,7 +1135,10 @@ const AppsDesktopInner = ({
       ...data,
       tabId: uid.rnd(),
     };
-    const shouldUseSmoothHandoff = isAddTabFocused;
+    // The hand-off only animates the wide screen's tab strip, which phones
+    // do not show: there it cost two or three renders of this screen (85 and
+    // 220 ms later, and at the first finger move) while the app loads.
+    const shouldUseSmoothHandoff = !isMobileRef.current && isAddTabFocused;
     if (!shouldUseSmoothHandoff) {
       setIsAddTabFocused(false);
       setIsAddTabWaitingForPointerMove(false);
@@ -1119,10 +1159,14 @@ const AppsDesktopInner = ({
       nextTabs.splice(sourceIndex + 1, 0, newTab);
       return nextTabs;
     });
+    // Its viewer mounts with this render, so the app starts loading now.
+    setViewerTabOrder((prev) => withViewerTab(prev, newTab.tabId));
+    setActivatedTabIds((prev) => withActivatedTab(prev, newTab.tabId));
     setSelectedTab(newTab);
     setMode('viewer');
     setDesktopViewMode('apps');
     setIsNewTabWindow(false);
+    showFrameWithTap('apps');
     recordMobileAppOpen(newTab);
     // Opening it makes the node fetch whatever it lacks; keep asking so the
     // library's Download button becomes Open once the app is there.
@@ -1208,10 +1252,13 @@ const AppsDesktopInner = ({
       tabId: uid.rnd(),
     };
     setTabs((prev) => [...prev, newTab]);
+    setViewerTabOrder((prev) => withViewerTab(prev, newTab.tabId));
+    setActivatedTabIds((prev) => withActivatedTab(prev, newTab.tabId));
     setSelectedTab(newTab);
     setDevMode('viewer');
     setDesktopViewMode('dev');
     setIsNewTabWindow(false);
+    showFrameWithTap('dev');
   };
 
   useEffect(() => {
@@ -1308,6 +1355,8 @@ const AppsDesktopInner = ({
     setIsAddTabWaitingForPointerMove(false);
     addTabPointerOriginRef.current = null;
     setSelectedTab(data);
+    // A restored tab loads once picked, now with this render.
+    setActivatedTabIds((prev) => withActivatedTab(prev, data?.tabId));
     if (isDev) {
       setDesktopViewMode('dev');
       setDevMode('viewer');
@@ -1329,6 +1378,7 @@ const AppsDesktopInner = ({
       });
     }, 100);
     setIsNewTabWindow(false);
+    if (data) showFrameWithTap(isDev ? 'dev' : 'apps');
   };
 
   useEffect(() => {
@@ -1669,6 +1719,9 @@ const AppsDesktopInner = ({
       if (tab.internal) return;
       if (isLocalDevTab(tab)) return;
 
+      const navigationController = store.get(navigationControllerAtom) as
+        | Record<string, { currentLink?: string } | undefined>
+        | undefined;
       const currentLink = tab?.tabId
         ? navigationController?.[tab.tabId]?.currentLink || ''
         : '';
@@ -1688,7 +1741,7 @@ const AppsDesktopInner = ({
       });
       executeEvent('open-apps-mode', {});
     },
-    [navigationController]
+    [store]
   );
 
   const closeAllTabs = useCallback(() => {
@@ -2231,7 +2284,11 @@ const AppsDesktopInner = ({
               desktopViewMode === 'dev' &&
               devMode === 'home' &&
               !isNewTabWindow;
-            const tabHasBeenOpened = activatedTabIds.has(tab?.tabId);
+            // The selected tab is open by definition (it mounts with the
+            // render that picks it); restored tabs still wait until then.
+            const tabHasBeenOpened =
+              activatedTabIds.has(tab?.tabId) ||
+              (!!selectedTab?.tabId && tab?.tabId === selectedTab.tabId);
             // Skip mounting until the user opens the tab — restored background
             // tabs must not hit /render or start qortalRequest traffic.
             if (!tabHasBeenOpened) {

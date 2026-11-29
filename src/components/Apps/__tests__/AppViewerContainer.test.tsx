@@ -1,7 +1,9 @@
 import { act, render } from '@testing-library/react';
+import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const platform = vi.hoisted(() => ({ native: true }));
+const viewerRenders = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock('../../../utils/platform', () => ({
   isCapacitor: () => platform.native,
@@ -13,7 +15,10 @@ vi.mock('react-frame-component', () => ({
   ),
 }));
 vi.mock('../AppViewer', () => ({
-  AppViewer: () => <div data-testid="viewer" />,
+  AppViewer: () => {
+    viewerRenders.count += 1;
+    return <div data-testid="viewer" />;
+  },
 }));
 
 import AppViewerContainer from '../AppViewerContainer';
@@ -86,5 +91,65 @@ describe('AppViewerContainer background pause', () => {
     const { container } = renderSelected();
     setHidden(true);
     expect(containerDisplay(container)).toBe('flex');
+  });
+
+  // With the container memoized, no parent render re-checks the fullscreen
+  // frame: its end has to reach the pause by itself.
+  it('pauses a frame whose fullscreen ends while GO is off screen', () => {
+    fullscreenElement = document.createElement('iframe');
+    const { container } = renderSelected();
+    setHidden(true);
+    expect(containerDisplay(container)).toBe('flex');
+    fullscreenElement = null;
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    expect(containerDisplay(container)).toBe('none');
+    setHidden(false);
+    expect(containerDisplay(container)).toBe('flex');
+  });
+});
+
+// AppsDesktop renders for every tab change; an open Q-App's viewer only for
+// its own props.
+describe('AppViewerContainer memo', () => {
+  beforeEach(() => {
+    platform.native = true;
+    viewerRenders.count = 0;
+  });
+
+  it('does not render the viewer again for a parent render with the same props', () => {
+    const app = { tabId: 't1', name: 'Q-Tube', service: 'APP' };
+    const ref = createRef<HTMLIFrameElement>();
+    let bump: () => void = () => {};
+    let select: (value: boolean) => void = () => {};
+    const Parent = () => {
+      const [, setCount] = useState(0);
+      const [selected, setSelected] = useState(true);
+      bump = () => setCount((n) => n + 1);
+      select = setSelected;
+      return (
+        <AppViewerContainer
+          app={app}
+          customHeight="100%"
+          fillParent
+          hide={false}
+          isDevMode={false}
+          isSelected={selected}
+          ref={ref}
+        />
+      );
+    };
+    render(<Parent />);
+    const mounted = viewerRenders.count;
+    expect(mounted).toBeGreaterThan(0);
+
+    act(() => bump());
+    act(() => bump());
+    expect(viewerRenders.count).toBe(mounted);
+
+    // A prop of its own still gets through.
+    act(() => select(false));
+    expect(viewerRenders.count).toBeGreaterThan(mounted);
   });
 });
