@@ -65,11 +65,15 @@ desktop Hub. The format is based on
   phone. GO's old Tabs folders become bookmark folders once. Each pin, folder
   and bookmark keeps the time it last changed, and a removal stays as one, so
   GO and the Hub merge their changes item by item: a save on one no longer
-  undoes what was done on the other. A save from GO keeps the Home layout and
-  side panel the desktop Hub saved. Revert puts back the pins, folders and
-  bookmarks as they are saved. What the phone records of them stays in GO's
-  encrypted storage; if that storage can't be read, the phone takes them from
-  QDN again instead of removing them everywhere.
+  undoes what was done on the other. A pin, folder or bookmark that the
+  device saving last never knew (Hub 3.0.3 saves the pin list alone) stays on
+  the phone and is offered for saving, and private apps Hub 3.0.3 saved count
+  as saved. A save from GO keeps the Home layout and side panel the desktop
+  Hub saved. Revert puts back the pins, folders and bookmarks as they are
+  saved. What the phone records of them stays in GO's encrypted storage; if
+  that storage can't be read, the phone takes them from QDN again instead of
+  removing them everywhere. If the node doesn't answer at sign-in, GO asks
+  again three times over about a minute.
 - **Friends can call You while GO is in Your pocket** _(mobile)_ — off screen
   on battery Android freezes GO's page, so its presence stopped and other
   devices showed the phone offline about 2 minutes later, with the call
@@ -323,6 +327,31 @@ desktop Hub. The format is based on
   service's two-minute thread report could release a Java reference on the
   wrong thread, which Android answers by ending the app (on the Galaxy S8+ at
   full relay load about once in 3 hours).
+- **Torq Feed on Home** _(shared)_ — four fixes from the desktop Hub:
+  - **"Not following anyone" when the node refused the follow list:** a node
+    that answered the read of Your follows with an error counted as You
+    following nobody, for 5 minutes. Following now shows its error with Try
+    Again, keeps nothing, and asks the node again at the next load.
+  - **An empty feed never showed new posts:** a Following or General feed
+    that had no posts when it loaded (or only posts from users hidden in
+    Torq) was never checked again. It is now checked every 90 s like a feed
+    with posts, and a post that comes in shows at once. Refresh on an empty
+    feed loads it again; before, it did nothing.
+  - **Only the people You follow:** the Following search asks the node for
+    those exact names. It also matched every name that contains one of them
+    (following "Bob" brought in "Bobby"), which used up the search before
+    the feed was full. A very long follow list is kept within the node's
+    request size, newest follows first.
+  - **A follow of Your own name** is left out in any letter case, as
+    Following leaves out Your own posts.
+- **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
+  just published, or updated anywhere on the network, was left out of the
+  Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for
+  up to 30 min, because Core's search lists it with the identifier "default"
+  until its next refill. It now shows with GO's next library fetch (or when
+  You tap Refresh in the library), Your own fresh publish too.
+  Also, on a tablet the Apps home pins Your own Q-App and website first in
+  every language, not only in English.
 - **Private files saved from a Q-App came out garbled** _(shared)_ — a private
   (encrypted) file a Q-App saves with SAVE_FILE from a QDN location is decrypted
   as it downloads, and a piece of the download that did not start on a 16-byte

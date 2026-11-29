@@ -28,6 +28,14 @@ import {
 import { rememberSettingsCopy } from './qdnSettingsCopy';
 
 /**
+ * When the settings couldn't be read at sign-in (the node not answering yet,
+ * or the resource not there yet), the read is tried again after these waits.
+ * Until it works the launcher's saved state is unknown: no save offer, and
+ * the pins the Tabs move held back wait.
+ */
+export const SIGN_IN_READ_RETRY_MS = [5_000, 15_000, 45_000];
+
+/**
  * Reads the account's settings on QDN at sign-in: the pinned apps, folders
  * and bookmarks (saved apps), merged item by item with this phone's own, as
  * the desktop Hub does. The same as Hub's hook of this name, without Home's
@@ -85,14 +93,15 @@ export const useQortalGetSaveSettings = (
     [savedApps, setLauncherViewOf, store]
   );
 
+  /** Reads them; false when they couldn't be read, to be tried again. */
   const getSavedSettings = useCallback(
-    async (myName, settingsLocalLastUpdated, myAddress) => {
+    async (myName, settingsLocalLastUpdated, myAddress): Promise<boolean> => {
       try {
         const { hasPublishRecord, timestamp } =
           await getExtSavedSettingsRecord(myName);
         if (hasPublishRecord) {
           const settings = await getExtSavedSettings(myName);
-          if (currentNameRef.current !== myName) return;
+          if (currentNameRef.current !== myName) return true;
           if (!myAddress) {
             // No account to keep saved apps for: the pin list alone, as
             // before. Compare with the pins as they are now, not as they were
@@ -114,6 +123,8 @@ export const useQortalGetSaveSettings = (
           if (!settings) {
             // set -100 to indicate that it couldn't fetch the publish
             setSettingsQDNLastUpdated(-100);
+            setCanSave(true);
+            return false;
           } else {
             setSettingsQDNLastUpdated(timestamp || 0);
             const found = { settings, updated: timestamp || 0 };
@@ -126,8 +137,10 @@ export const useQortalGetSaveSettings = (
           await takeInLauncher(myAddress, null);
         }
         setCanSave(true);
+        return true;
       } catch (error) {
         console.log(error);
+        return false;
       }
     },
     [takeInLauncher]
@@ -142,7 +155,24 @@ export const useQortalGetSaveSettings = (
     )
       return;
     if (isUsingImportExportSettings) return;
-    getSavedSettings(myName, settingsLocalLastUpdated, myAddress);
+    // Read once, and again a few times if that fails. Another account, a
+    // change here or signing out starts over or stops it.
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = async (tries: number) => {
+      const done = await getSavedSettings(
+        myName,
+        settingsLocalLastUpdated,
+        myAddress
+      );
+      if (done || stopped || tries >= SIGN_IN_READ_RETRY_MS.length) return;
+      retry = setTimeout(() => read(tries + 1), SIGN_IN_READ_RETRY_MS[tries]);
+    };
+    read(0);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+    };
   }, [
     getSavedSettings,
     myAddress,
