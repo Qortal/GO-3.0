@@ -164,6 +164,8 @@
     "by_developer": "par @{{developer}}",
     "category": "catégorie",
     "details": "détails",
+    "listing_failed": "votre nœud n'a pas répondu au sujet de cette application ou de ce site.",
+    "not_listed": "votre nœud ne connaît pas cette application ou ce site. Il a peut-être été supprimé, ou votre nœud ne l'a pas encore trouvé.",
     "published": "publié",
     "rate_this_app": "évaluer cette app",
     "rating_stars_label": "{{score}} sur 5 étoiles",

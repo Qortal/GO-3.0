@@ -164,6 +164,8 @@
     "by_developer": "由 @{{developer}}",
     "category": "分类",
     "details": "详情",
+    "listing_failed": "你的节点没有返回此应用或网站的信息。",
+    "not_listed": "你的节点没有列出此应用或网站。它可能已被移除，或者你的节点还没有找到它。",
     "published": "发布于",
     "rate_this_app": "为此应用评分",
     "rating_stars_label": "{{score}}/5 星",

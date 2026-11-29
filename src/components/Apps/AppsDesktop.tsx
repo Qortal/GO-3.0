@@ -29,6 +29,8 @@ import { AppsDevModeHome } from './AppsDevModeHome';
 import { Spacer } from '../../common/Spacer';
 import { getBaseApiReact } from '../../App';
 import { AppInfo } from './AppInfo';
+import { AppInfoFromLink } from './AppPage/AppInfoFromLink';
+import { normalizeAppService } from './AppPage/appPageIds';
 import {
   executeEvent,
   subscribeToEvent,
@@ -271,6 +273,8 @@ export const AppsDesktop = ({
   const myAddress = userInfo?.address;
   const [availableQapps, setAvailableQapps] = useState([]);
   const availableQappsCountRef = useRef(0);
+  const availableQappsRef = useRef([]);
+  availableQappsRef.current = availableQapps;
 
   useEffect(() => {
     setAvailableQappsAtom(availableQapps);
@@ -291,6 +295,9 @@ export const AppsDesktop = ({
   );
 
   const [selectedAppInfo, setSelectedAppInfo] = useState(null);
+  // An app's page from a link, for an app the library doesn't list (yet): its
+  // listing is asked of the node first (AppInfoFromLink).
+  const [appInfoFromLink, setAppInfoFromLink] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [tabs, setTabs] = useState([]);
   const [viewerTabOrder, setViewerTabOrder] = useState<string[]>([]);
@@ -842,6 +849,7 @@ export const AppsDesktop = ({
 
   const selectedAppInfoFunc = (e) => {
     const data = e.detail?.data;
+    setAppInfoFromLink(false);
     setSelectedAppInfo(data);
     setMode('appInfo');
   };
@@ -856,6 +864,7 @@ export const AppsDesktop = ({
 
   const selectedAppInfoCategoryFunc = (e) => {
     const data = e.detail?.data;
+    setAppInfoFromLink(false);
     setSelectedAppInfo(data);
     setMode('appInfo-from-category');
   };
@@ -1602,6 +1611,38 @@ export const AppsDesktop = ({
     };
   }, [openAppsLibrarySearchFunc]);
 
+  // An app's page from a link (qortal://use-app-page/…, appPageLink.ts): its
+  // info in front of any tab that was on screen, from the library's entry
+  // when the library lists it. Back goes to the library, as from a card.
+  const openAppPageFunc = useCallback(
+    (e) => {
+      const name = e.detail?.data?.name;
+      if (typeof name !== 'string' || !name) return;
+      const service = normalizeAppService(e.detail?.data?.service);
+      const listed = availableQappsRef.current.find(
+        (app) =>
+          normalizeAppService(app?.service) === service &&
+          String(app?.name ?? '').toLowerCase() === name.toLowerCase()
+      );
+      setDesktopViewMode('apps');
+      setIsAddTabFocused(true);
+      setSelectedTab(null);
+      setIsNewTabWindow(false);
+      setAppInfoFromLink(!listed);
+      setSelectedAppInfo(listed ?? { name, service });
+      setMode('appInfo');
+    },
+    [setDesktopViewMode, setIsNewTabWindow, setMode]
+  );
+
+  useEffect(() => {
+    subscribeToEvent('openAppPage', openAppPageFunc);
+
+    return () => {
+      unsubscribeFromEvent('openAppPage', openAppPageFunc);
+    };
+  }, [openAppPageFunc]);
+
   useEffect(() => {
     const handleSidebarOverlayVisibility = (e: CustomEvent) => {
       const isVisible = !!e.detail?.data?.isVisible;
@@ -2144,7 +2185,11 @@ export const AppsDesktop = ({
                 width: '100%',
               }}
             >
-              <AppInfo app={selectedAppInfo} myName={myName} />
+              {appInfoFromLink ? (
+                <AppInfoFromLink app={selectedAppInfo} myName={myName} />
+              ) : (
+                <AppInfo app={selectedAppInfo} myName={myName} />
+              )}
             </Box>
           )}
 

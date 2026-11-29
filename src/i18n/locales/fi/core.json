@@ -164,6 +164,8 @@
     "by_developer": "tekijä @{{developer}}",
     "category": "kategoria",
     "details": "tiedot",
+    "listing_failed": "solmusi ei vastannut tästä sovelluksesta tai sivustosta.",
+    "not_listed": "solmusi ei tunne tätä sovellusta tai sivustoa. Se on ehkä poistettu, tai solmusi ei ole vielä löytänyt sitä.",
     "published": "julkaistu",
     "rate_this_app": "arvostele tämä sovellus",
     "rating_stars_label": "{{score}}/5 tähteä",

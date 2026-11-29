@@ -1,7 +1,8 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { getDefaultStore } from 'jotai';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
+import { buildAppPageLink } from '../Apps/AppPage/appPageLink';
 import { extractComponents, MessageDisplay } from './MessageDisplay';
 
 // Audit GO-21: links that climb out of /render/APP/<name>/ so another
@@ -174,4 +175,74 @@ describe('chat qortal:// link clicks', () => {
       /invalid_qortal_link|invalid qortal link/i
     );
   });
+
+  it("opens nothing for an app's page whose name could leave its app, and says why", () => {
+    clickLink('qortal://use-app-page/APP/%2E%2E');
+    expect(opened).toEqual([]);
+    expect(store.get(openSnackGlobalAtom)).toBe(true);
+    expect(store.get(infoSnackGlobalAtom)?.message).toMatch(
+      /invalid_qortal_link|invalid qortal link/i
+    );
+  });
+
+  it("opens a group's join link through the join window", () => {
+    const joins: unknown[] = [];
+    const onJoin = (e: Event) => joins.push((e as CustomEvent).detail);
+    document.addEventListener('globalActionJoinGroup', onJoin);
+    try {
+      clickLink('qortal://use-group/action-join/groupid-694');
+    } finally {
+      document.removeEventListener('globalActionJoinGroup', onJoin);
+    }
+    expect(joins).toEqual([{ groupId: '694' }]);
+    expect(store.get(openSnackGlobalAtom)).toBe(false);
+  });
+
+  it('leaves other "use-" links alone, as before', () => {
+    clickLink('qortal://use-poll/x');
+    expect(opened).toEqual([]);
+    expect(store.get(openSnackGlobalAtom)).toBe(false);
+  });
+});
+
+describe('a page link in a chat message', () => {
+  let pagesShown: unknown[] = [];
+  const onPage = (event: Event) => {
+    pagesShown.push((event as CustomEvent).detail?.data);
+  };
+
+  beforeEach(() => {
+    pagesShown = [];
+    getDefaultStore().set(openSnackGlobalAtom, false);
+    document.addEventListener('openAppPage', onPage);
+  });
+
+  afterEach(() => {
+    document.removeEventListener('openAppPage', onPage);
+    vi.useRealTimers();
+  });
+
+  it.each(['Q-Blog', 'Publisher!', 'Publisher v2.', 'Publisher (QORT)'])(
+    'opens the page of %s, with the sentence around it',
+    async (name) => {
+      vi.useFakeTimers();
+      // As written into a sentence, after the page's own link.
+      const link = buildAppPageLink('APP', name);
+      const { container } = render(
+        <MessageDisplay htmlContent={`<p>Have a look: ${link}!</p>`} />
+      );
+      const shown = container.querySelector<HTMLElement>('[data-url]');
+      expect(shown?.getAttribute('data-url')).toBe(`${link}!`);
+
+      await act(async () => {
+        fireEvent.click(shown!);
+      });
+      // The page is asked for once the apps view shows (a 0 ms timer).
+      await act(async () => {
+        vi.runAllTimers();
+      });
+      expect(pagesShown).toEqual([{ name, service: 'APP' }]);
+      expect(getDefaultStore().get(openSnackGlobalAtom)).toBe(false);
+    }
+  );
 });

@@ -27,6 +27,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { extractComponents } from '../Chat/MessageDisplay';
+import { openNavBarInput } from './navBarInput';
 import {
   balanceAtom,
   infoSnackGlobalAtom,
@@ -810,28 +811,10 @@ export function GlobalQortalNavBar({
     setInputValue('');
   }, [currentLink, desktopViewMode]);
 
+  // Every kind of qortal:// link opens as such; other text searches the
+  // library (navBarInput.ts).
   const handleOpenInput = useCallback(() => {
-    const trimmed = inputValue.trim();
-    if (!trimmed) return;
-
-    const isExplicitQortalLink = /^qortal:\/\//i.test(trimmed);
-    const parsedLink = isExplicitQortalLink
-      ? extractComponents(normalizeQortalInput(trimmed))
-      : null;
-
-    if (parsedLink) {
-      const { service, name, identifier, path } = parsedLink;
-      executeEvent('addTab', { data: { service, name, identifier, path } });
-      executeEvent('open-apps-mode', {});
-      return;
-    }
-
-    executeEvent('openAppsLibrarySearch', {
-      data: {
-        query: trimmed,
-      },
-    });
-    executeEvent('open-apps-mode', {});
+    openNavBarInput(inputValue);
   }, [inputValue]);
 
   const canCopyCurrentLink = Boolean(currentLink);

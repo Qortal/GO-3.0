@@ -15,6 +15,8 @@
 const APP_LOCK_GATED_EVENTS = [
   'addTab',
   'open-apps-mode',
+  // An app's page from a link (qortal://use-app-page/…, appPageLink.ts).
+  'openAppPage',
   'openPdf',
   'openUserLookupDrawer',
   'globalActionJoinGroup',

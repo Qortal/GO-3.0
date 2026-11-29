@@ -1,16 +1,22 @@
 import { QORTAL_PROTOCOL } from '../../constants/constants';
+import { buildQortalResourceLink } from '../../utils/qortalLink';
 import { getTabAppIdentity } from './privateAppTabIdentity';
 import type { OpenTab } from './useOpenTabs';
 
+/**
+ * A tab's address, spelled as its live address is (buildQortalResourceLink),
+ * so the top bar, the tab's details and its preview card show and copy one
+ * link for it.
+ */
 export function buildTabQortalUrl(tab: OpenTab): string {
   if (tab.internal) return `${QORTAL_PROTOCOL}${tab.internal}`;
   const { service, name, identifier, path } = getTabAppIdentity(tab);
-  const encodedName = name.replace(/ /g, '%20');
-  const pathPart = path ? String(path) : '';
-  const identifierPart = identifier
-    ? `${pathPart.includes('?') ? '&' : '?'}identifier=${encodeURIComponent(identifier)}`
-    : '';
-  return `${QORTAL_PROTOCOL}${service}/${encodedName}${pathPart}${identifierPart}`;
+  return buildQortalResourceLink({
+    service,
+    name,
+    path: path ? String(path) : '',
+    identifier,
+  });
 }
 
 /** Prefer the live QDN_RESOURCE_DISPLAYED path Hub already stores on the tab. */
