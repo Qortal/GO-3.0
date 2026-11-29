@@ -15,6 +15,7 @@ import {
 } from '../AppBookmarks/bookmarkStorage';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
 import { saveToLocalStorage } from '../AppsNavBarDesktop';
+import { defaultPinnedApps } from '../config/officialApps';
 import {
   emptySavedApps,
   olderFieldsOf,
@@ -155,6 +156,76 @@ describe('recording changes as they are made', () => {
     await settle();
 
     expect(recordedPins().map((entry) => entry.k)).toEqual(['APP|q-mail|']);
+  });
+
+  it("puts the account's saved pins back where the sign-in shows the default ones", async () => {
+    signedInWith(['Q-Mail', 'Quitter']);
+    // No pin list of this device's own: the sign-in shows the defaults.
+    const { store, result } = render({
+      pins: defaultPinnedApps.map((app) => app.name),
+    });
+    await settle();
+    await act(async () => {
+      await result.current.sync.takeIn(ADDRESS, null);
+    });
+
+    expect(store.get(sortablePinnedAppsAtom)).toEqual([
+      pin('Q-Mail'),
+      pin('Quitter'),
+    ]);
+    expect(recordedPins().map((entry) => entry.k)).toEqual([
+      'APP|q-mail|',
+      'APP|quitter|',
+    ]);
+    // Kept as this device's own list, so the next sign-in shows it.
+    expect(
+      JSON.parse(localStorage.getItem('ext_saved_settings:Qaccount') ?? 'null')
+        ?.sortablePinnedApps
+    ).toEqual([pin('Q-Mail'), pin('Quitter')]);
+    expect(result.current.unsaved).toBe(false);
+  });
+
+  it('waits for the sign-in to read QDN before it records the default pins shown', async () => {
+    // This device last read QDN while it held nothing.
+    const mine = savedWith(['Q-Mail', 'Quitter'], START - 2000);
+    saveSavedAppsBase(ADDRESS, {
+      updated: null,
+      hasCopy: false,
+      apps: emptySavedApps(),
+    });
+    saveSavedAppsReplica(ADDRESS, { seen: START - 2000, apps: mine });
+    // No pin list of this device's own: the sign-in shows the defaults.
+    const { store, result } = render({
+      pins: defaultPinnedApps.map((app) => app.name),
+    });
+    await settle();
+    expect(recordedPins().map((entry) => entry.k)).toEqual([
+      'APP|q-mail|',
+      'APP|quitter|',
+    ]);
+
+    // Another device saved the account's settings since.
+    const theirs = savedWith(['Q-Mail', 'Quitter'], START - 1000);
+    await act(async () => {
+      await result.current.sync.takeIn(ADDRESS, {
+        settings: {
+          ...olderFieldsOf(theirs),
+          savedApps: toSavedAppsField(theirs),
+        },
+        updated: START - 500,
+      });
+    });
+    await settle();
+
+    expect(store.get(sortablePinnedAppsAtom)).toEqual([
+      pin('Q-Mail'),
+      pin('Quitter'),
+    ]);
+    expect(recordedPins().map((entry) => entry.k)).toEqual([
+      'APP|q-mail|',
+      'APP|quitter|',
+    ]);
+    expect(result.current.unsaved).toBe(false);
   });
 });
 

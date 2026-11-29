@@ -10,6 +10,7 @@ import type {
   AppBookmarkFolder,
   AppBookmarksForAddress,
 } from '../AppBookmarks/bookmarkTypes';
+import { defaultPinnedApps } from '../config/officialApps';
 import type { LauncherView } from './launcherItems';
 import type { LauncherSyncMark } from './launcherQdn';
 import { deriveLauncher, launcherContent, readSavedApps } from './savedApps';
@@ -1447,5 +1448,105 @@ describe('two devices, in the harder cases', () => {
     qdn = older;
     await a.read();
     expect(a.pinNames()).toEqual(['Q-Mail', 'Q-Tube']);
+  });
+});
+
+describe('when the default pins change', () => {
+  // The default pins of a version before: Quitter where Torq is now, and
+  // without SubWire and Subscreen.
+  const earlierDefaults = defaultPinnedApps
+    .filter((pin) => pin.name !== 'SubWire' && pin.name !== 'Subscreen')
+    .map((pin) => (pin.name === 'Torq' ? app('Quitter') : app(pin.name)));
+  const earlierNames = earlierDefaults.map((pin) => pin.name);
+  const qdnPinNames = () =>
+    (
+      qdn!.settings as { sortablePinnedApps: PinnedApp[] }
+    ).sortablePinnedApps.map((pin) => pin.name);
+
+  it('keeps the pins saved on QDN when the device has no pin list of its own and shows the new defaults', async () => {
+    // The earlier defaults, never changed on this phone, saved with the
+    // account's settings.
+    const a = device({ pins: earlierDefaults });
+    await a.read();
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).toEqual(earlierNames);
+
+    // After the update, the sign-in shows the new defaults in place of a
+    // list of its own.
+    clock += 1000;
+    a.state.pins = [...defaultPinnedApps];
+    a.state.pinsTime = -1;
+    await recordLocalChanges(ADDRESS, a.stores);
+    // Put back before QDN is read again.
+    expect(a.pinNames()).toEqual(earlierNames);
+    await a.read();
+    expect(a.pinNames()).toEqual(earlierNames);
+    expect(a.pinNames()).not.toContain('Torq');
+
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).toEqual(earlierNames);
+    expect(qdnPinNames()).toContain('Quitter');
+    expect(qdnPinNames()).not.toContain('SubWire');
+  });
+
+  it('keeps the pins another device saved after this one last found nothing on QDN', async () => {
+    // This phone read QDN while it held nothing yet.
+    const a = device({ pins: earlierDefaults });
+    await a.read();
+    // The account's settings were then saved on another device, with the
+    // earlier defaults.
+    clock += 1000;
+    const b = device({ pins: earlierDefaults });
+    await b.read();
+    clock += 1000;
+    await b.save();
+
+    // After the update, this phone shows the new defaults, and what it last
+    // read of QDN says there is no copy. Changes are recorded before the
+    // sign-in has read QDN, as the app does.
+    clock += 1000;
+    a.state.pins = [...defaultPinnedApps];
+    a.state.pinsTime = -1;
+    await recordLocalChanges(ADDRESS, a.stores, 'unread');
+    expect(a.pinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
+    await a.read();
+    expect(a.pinNames()).toEqual(earlierNames);
+
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).toEqual(earlierNames);
+  });
+
+  it('takes the new defaults where nothing is saved on QDN', async () => {
+    const a = device({ pins: earlierDefaults });
+    await a.read();
+    clock += 1000;
+    a.state.pins = [...defaultPinnedApps];
+    a.state.pinsTime = -1;
+    // Before the sign-in has read QDN they wait; once it found nothing they
+    // are recorded.
+    await recordLocalChanges(ADDRESS, a.stores, 'unread');
+    await a.read();
+    expect(a.pinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
+    // What the user sees is what a save publishes.
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
+  });
+
+  it('keeps a pin list made here that is the same as the defaults', async () => {
+    const a = device({ pins: [app('Q-Mail')], pinsTime: clock });
+    await a.read();
+    await a.save();
+
+    clock += 1000;
+    await a.change((s) => {
+      s.pins = [...defaultPinnedApps];
+      s.pinsTime = clock;
+    });
+    await a.save();
+    expect(qdnPinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
   });
 });
