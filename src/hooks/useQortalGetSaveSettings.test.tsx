@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 
 const qdn = vi.hoisted(() => ({ settings: null as unknown }));
@@ -36,10 +36,14 @@ vi.mock('../components/Chat/MessageDisplay', () => ({
   extractComponents: vi.fn(),
 }));
 
-import { useQortalGetSaveSettings } from './useQortalGetSaveSettings';
+import {
+  SIGN_IN_READ_RETRY_MS,
+  useQortalGetSaveSettings,
+} from './useQortalGetSaveSettings';
 import { useRetrieveDataLocalStorage } from './useRetrieveDataLocalStorage';
 import {
   canSaveSettingToQdnAtom,
+  settingsQDNLastUpdatedAtom,
   sortablePinnedAppsAtom,
 } from '../atoms/global';
 import { saveToLocalStorage } from '../components/Apps/AppsNavBarDesktop';
@@ -53,6 +57,7 @@ import {
   toSavedAppsField,
 } from '../components/Apps/AppsLauncher/savedApps';
 import {
+  oneAtATime,
   savedAppsBaseKey,
   savedAppsReplicaKey,
   savedAppsStateAtom,
@@ -63,6 +68,7 @@ import {
   goSavedAppsWritesDone,
   resetGoSavedAppsStorage,
 } from '../components/Mobile/goLauncher/goSavedAppsStorage';
+import { isPinListSettled } from '../components/Mobile/goLauncher/goLauncherStore';
 import {
   forgetSettingsCopies,
   rememberedSettingsCopy,
@@ -370,5 +376,225 @@ describe('useQortalGetSaveSettings on a phone', () => {
       expect.arrayContaining(['f1', 'folder_1'])
     );
     expect(prefs.get(savedAppsBaseKey(ADDRESS))).toEqual(expect.any(String));
+  });
+});
+
+describe('useQortalGetSaveSettings as App renders', () => {
+  /** App, which renders again for whatever else it shows. */
+  const App = ({ tick }: { tick: number }) => {
+    useRetrieveDataLocalStorage('QAlice');
+    useQortalGetSaveSettings('Alice', true, 'QAlice');
+    return <span>{tick}</span>;
+  };
+
+  /** The account's settings looked up on the node so far. */
+  const reads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) =>
+        String(url).includes('identifier=ext_saved_settings')
+      ).length;
+
+  it('reads the settings once at sign-in, not again at each render', async () => {
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    const store = createStore();
+    const page = render(
+      <Provider store={store}>
+        <App tick={0} />
+      </Provider>
+    );
+    await waitFor(() => expect(store.get(canSaveSettingToQdnAtom)).toBe(true));
+    await act(async () => {
+      await oneAtATime(async () => undefined);
+    });
+    expect(reads()).toBe(1);
+
+    for (const tick of [1, 2, 3]) {
+      page.rerender(
+        <Provider store={store}>
+          <App tick={tick} />
+        </Provider>
+      );
+    }
+    await act(async () => {
+      await oneAtATime(async () => undefined);
+    });
+    expect(reads()).toBe(1);
+  });
+
+  it('reads the settings once on a phone too, where GO readies its launcher first', async () => {
+    phone.on = true;
+    // GO on a phone keeps the bookmarks in its own storage.
+    vi.stubGlobal('appStorage', undefined);
+    savedLocally('QAlice', pins('Q-Mail'));
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    const store = createStore();
+    const page = render(
+      <Provider store={store}>
+        <App tick={0} />
+      </Provider>
+    );
+    await waitFor(() => expect(store.get(canSaveSettingToQdnAtom)).toBe(true));
+    await act(async () => {
+      await oneAtATime(async () => undefined);
+      await goSavedAppsWritesDone();
+    });
+    expect(reads()).toBe(1);
+
+    for (const tick of [1, 2, 3]) {
+      page.rerender(
+        <Provider store={store}>
+          <App tick={tick} />
+        </Provider>
+      );
+    }
+    await act(async () => {
+      await oneAtATime(async () => undefined);
+      await goSavedAppsWritesDone();
+    });
+    expect(reads()).toBe(1);
+  });
+});
+
+describe('useQortalGetSaveSettings when the first read fails', () => {
+  /** App, rendered once: nothing else makes it read again. */
+  const App = ({ address }: { address: string }) => {
+    useRetrieveDataLocalStorage(address);
+    useQortalGetSaveSettings('Retry', true, address);
+    return null;
+  };
+
+  const reads = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) =>
+        String(url).includes('identifier=ext_saved_settings')
+      ).length;
+
+  /** The node doesn't answer the first `failures` look-ups. */
+  const nodeDownFor = (failures: number) => {
+    const answer = fetch;
+    let failed = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (
+          url.includes('identifier=ext_saved_settings') &&
+          failed < failures
+        ) {
+          failed += 1;
+          throw new TypeError('Failed to fetch');
+        }
+        return answer(url);
+      })
+    );
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    phone.on = true;
+    // GO on a phone keeps the bookmarks in its own storage.
+    vi.stubGlobal('appStorage', undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads them again a little later, takes them in and settles the pin list', async () => {
+    savedLocally('QRetry1', pins('Q-Mail'));
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    nodeDownFor(1);
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <App address="QRetry1" />
+      </Provider>
+    );
+    await waitFor(() => expect(reads()).toBe(1));
+    expect(store.get(savedAppsStateAtom).status).toBe('unknown');
+    expect(isPinListSettled('QRetry1')).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SIGN_IN_READ_RETRY_MS[0]);
+    });
+
+    await waitFor(() => expect(store.get(canSaveSettingToQdnAtom)).toBe(true));
+    await waitFor(() =>
+      expect(store.get(savedAppsStateAtom)).toMatchObject({
+        address: 'QRetry1',
+        status: 'read',
+      })
+    );
+    expect(isPinListSettled('QRetry1')).toBe(true);
+    expect(reads()).toBe(2);
+  });
+
+  it('reads them again when the settings came back unreadable', async () => {
+    savedLocally('QRetry2', pins('Q-Mail'));
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    qdn.settings = null;
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <App address="QRetry2" />
+      </Provider>
+    );
+    // As before: Save isn't held up, though QDN's copy is unknown.
+    await waitFor(() => expect(store.get(canSaveSettingToQdnAtom)).toBe(true));
+    expect(store.get(settingsQDNLastUpdatedAtom)).toBe(-100);
+    await act(async () => {
+      await oneAtATime(async () => undefined);
+    });
+    expect(store.get(savedAppsStateAtom).status).toBe('unknown');
+
+    qdn.settings = { sortablePinnedApps: pins('Saved on QDN') };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SIGN_IN_READ_RETRY_MS[0]);
+    });
+
+    await waitFor(() =>
+      expect(store.get(savedAppsStateAtom).status).toBe('read')
+    );
+    expect(store.get(settingsQDNLastUpdatedAtom)).toBeGreaterThan(0);
+    expect(isPinListSettled('QRetry2')).toBe(true);
+  });
+
+  it('gives up after the last retry', async () => {
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    nodeDownFor(Infinity);
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <App address="QRetry3" />
+      </Provider>
+    );
+    await waitFor(() => expect(reads()).toBe(1));
+    for (const wait of SIGN_IN_READ_RETRY_MS) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(wait);
+      });
+    }
+    await waitFor(() => expect(reads()).toBe(1 + SIGN_IN_READ_RETRY_MS.length));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    expect(reads()).toBe(1 + SIGN_IN_READ_RETRY_MS.length);
+  });
+
+  it('stops trying when the account signs out', async () => {
+    publishedOnQdn(Date.now() - 60_000, pins('Saved on QDN'));
+    nodeDownFor(Infinity);
+    const store = createStore();
+    const page = render(
+      <Provider store={store}>
+        <App address="QRetry4" />
+      </Provider>
+    );
+    await waitFor(() => expect(reads()).toBe(1));
+    page.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    expect(reads()).toBe(1);
   });
 });
