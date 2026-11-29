@@ -32,13 +32,10 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
-import {
-  QORTAL_PROTOCOL,
-  TIME_HOURS_1_IN_MILLISECONDS,
-  TIME_MINUTES_1_IN_MILLISECONDS,
-  TIME_MINUTES_30_IN_MILLISECONDS,
-  TIME_SECONDS_30_IN_MILLISECONDS,
-} from '../constants/constants';
+import { QORTAL_PROTOCOL } from '../constants/constants';
+import { qappRequestTimeoutMs } from '../qortal/qappRequestTimeout';
+import { serializeQortalRequestError } from '../qortal/qortal-request-errors';
+import { unavailableQappActionError } from '../qortal/qappUnavailableActions';
 import { buildQortalResourceLink } from '../utils/qortalLink';
 import { isSafeQappPath, pickQappTabTarget } from '../utils/qappPath';
 import {
@@ -888,25 +885,15 @@ export const useQortalMessageListener = (
       const sendMessageToRuntime = (message, eventPort) => {
         if (!eventPort) return;
 
-        let timeout: number = TIME_SECONDS_30_IN_MILLISECONDS;
-        if (
-          message?.action === 'PUBLISH_MULTIPLE_QDN_RESOURCES' &&
-          message?.payload?.resources?.length > 0
-        ) {
-          timeout =
-            message?.payload?.resources?.length *
-            TIME_MINUTES_30_IN_MILLISECONDS;
-        } else if (message?.action === 'PUBLISH_QDN_RESOURCE') {
-          timeout = TIME_HOURS_1_IN_MILLISECONDS;
-        } else if (message?.action === 'SIGN_FOREIGN_FEES') {
-          // Reads the fees, waits up to a minute for the approval, then
-          // submits: GO must not give up first. (An app that keeps the 30 s
-          // of Core's q-apps.js still stops waiting on its own.)
-          timeout = 5 * TIME_MINUTES_1_IN_MILLISECONDS;
-        }
-
         // Build deduplication key for read-only actions
         const isDeduplicable = deduplicableActions.has(message?.action);
+        // Long enough for an approval and the work after it, and never less
+        // than the app itself waits.
+        const timeout = qappRequestTimeoutMs(
+          message?.action,
+          message?.payload,
+          isDeduplicable
+        );
         let requestKey = '';
         if (isDeduplicable) {
           requestKey = `${message.action}-${JSON.stringify(message.payload || {})}`;
@@ -922,12 +909,18 @@ export const useQortalMessageListener = (
                   result: null,
                   error: {
                     error: response?.error,
+                    ...(typeof response?.code === 'string'
+                      ? { code: response.code }
+                      : {}),
                     message:
-                      typeof response?.error === 'string'
-                        ? response?.error
-                        : typeof response?.message === 'string'
-                          ? response?.message
-                          : 'An error has occurred',
+                      typeof response?.code === 'string' &&
+                      typeof response?.message === 'string'
+                        ? response?.message
+                        : typeof response?.error === 'string'
+                          ? response?.error
+                          : typeof response?.message === 'string'
+                            ? response?.message
+                            : 'An error has occurred',
                   },
                 });
               } else {
@@ -949,7 +942,7 @@ export const useQortalMessageListener = (
           return;
         }
 
-        const requestPromise = window.sendMessage(
+        const requestPromise: Promise<any> = window.sendMessage(
           message.action,
           message.payload,
           timeout,
@@ -964,9 +957,10 @@ export const useQortalMessageListener = (
         // Store the promise for deduplication
         if (isDeduplicable) {
           pendingRequests.set(requestKey, requestPromise);
-          requestPromise.finally(() => {
-            pendingRequests.delete(requestKey);
-          });
+          // Forget it once settled. A failure reaches the app below, so the
+          // cleanup must not leave a rejected promise of its own behind.
+          const forget = () => pendingRequests.delete(requestKey);
+          requestPromise.then(forget, forget);
         }
 
         requestPromise
@@ -976,12 +970,18 @@ export const useQortalMessageListener = (
                 result: null,
                 error: {
                   error: response?.error,
+                  ...(typeof response?.code === 'string'
+                    ? { code: response.code }
+                    : {}),
                   message:
-                    typeof response?.error === 'string'
-                      ? response?.error
-                      : typeof response?.message === 'string'
-                        ? response?.message
-                        : 'An error has occurred',
+                    typeof response?.code === 'string' &&
+                    typeof response?.message === 'string'
+                      ? response?.message
+                      : typeof response?.error === 'string'
+                        ? response?.error
+                        : typeof response?.message === 'string'
+                          ? response?.message
+                          : 'An error has occurred',
                 },
               });
             } else {
@@ -1191,6 +1191,16 @@ export const useQortalMessageListener = (
         // Respond to close the MessageChannel and prevent pending connections
         if (event.ports[0]) {
           event.ports[0].postMessage({ result: true, error: null });
+        }
+      } else {
+        // A desktop Hub action GO does not offer: answered at once, so the
+        // app can fall back instead of waiting for its own timeout.
+        const unavailable = unavailableQappActionError(event?.data?.action);
+        if (unavailable) {
+          eventPort?.postMessage({
+            result: null,
+            error: serializeQortalRequestError(unavailable),
+          });
         }
       }
     };

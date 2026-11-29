@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats por KB",
   "server_host": "servidor: {{ host }}",
   "server_type": "tipo: {{ type }}",
+  "stream_save": {
+    "unavailable": "A gravação progressiva de ficheiros não está disponível no Qortal GO."
+  },
   "to_group": "para: grupo {{ group_id }}",
   "to_recipient": "para: {{ recipient }}",
   "total_amount": "valor total: {{ amount }}",

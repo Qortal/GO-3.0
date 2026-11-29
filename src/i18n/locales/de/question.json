@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} Sats pro KB",
   "server_host": "Host: {{ host }}",
   "server_type": "Typ: {{ type }}",
+  "stream_save": {
+    "unavailable": "Schrittweises Speichern von Dateien ist in Qortal GO nicht verfügbar."
+  },
   "to_group": "an: Gruppe {{ group_id }}",
   "to_recipient": "an: {{ recipient }}",
   "total_amount": "Gesamtbetrag: {{ amount }}",

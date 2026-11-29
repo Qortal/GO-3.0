@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats／KB",
   "server_host": "ホスト：{{ host }}",
   "server_type": "タイプ：{{ type }}",
+  "stream_save": {
+    "unavailable": "Qortal GOではファイルの逐次保存は利用できません。"
+  },
   "to_group": "宛先：グループ {{ group_id }}",
   "to_recipient": "宛先：{{ recipient }}",
   "total_amount": "合計金額：{{ amount }}",

@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} ساتوشي لكل كيلوبايت",
   "server_host": "السيرفر: {{ host }}",
   "server_type": "النوع: {{ type }}",
+  "stream_save": {
+    "unavailable": "حفظ الملفات تدريجيًا غير متاح في Qortal GO."
+  },
   "to_group": "ل: جروب {{ group_id }}",
   "to_recipient": "ل: {{ recipient }}",
   "total_amount": "المبلغ الإجمالي: {{ amount }}",

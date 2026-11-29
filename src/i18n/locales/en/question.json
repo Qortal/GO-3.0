@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} sats per KB",
   "server_host": "host: {{ host }}",
   "server_type": "type: {{ type }}",
+  "stream_save": {
+    "unavailable": "Streaming file saves are not available in Qortal GO."
+  },
   "to_group": "to: group {{ group_id }}",
   "to_recipient": "to: {{ recipient }}",
   "total_amount": "total amount: {{ amount }}",

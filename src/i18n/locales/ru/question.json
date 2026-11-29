@@ -231,6 +231,9 @@
   "sats_per_kb": "{{ amount }} сатоши за KB",
   "server_host": "хост: {{ host }}",
   "server_type": "тип: {{ type }}",
+  "stream_save": {
+    "unavailable": "Потоковое сохранение файлов недоступно в Qortal GO."
+  },
   "to_group": "в: группа {{ group_id }}",
   "to_recipient": "кому: {{ recipient }}",
   "total_amount": "общая сумма: {{ amount }}",
