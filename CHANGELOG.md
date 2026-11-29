@@ -117,6 +117,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **"Always allow" choices kept per account** _(shared)_ — an "always" box
+  ticked in a Q-App's approval window (authenticate, send chat messages,
+  wallet address, balance, wallet info and transactions, lists) counted for
+  every account signed in on the device. It now counts only for the account
+  that ticked it; another account is asked itself. The choices stay through
+  sign-out, as before. Choices made before this update no longer count, so
+  each account is asked once more. Two choices saved at the same moment no
+  longer undo each other. As in the desktop Hub.
 - **Joining a group call already in progress made a second call** _(shared)_ —
   the newcomer could make itself the call's host with its own key while the
   people already in the call kept theirs: You heard nobody and nobody heard
