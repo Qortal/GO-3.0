@@ -7,6 +7,9 @@ import { ChatDirect } from './ChatDirect';
 import {
   readWarmDirectHistory,
   resetChatWarmCacheForTests,
+  setKnownReticulumChatEnabled,
+  writeWarmDirectCalls,
+  writeWarmDirectHistory,
 } from '../../reticulumChat/chatWarmCache';
 
 // ChatDirect marking a Reticulum DM read, through switches from one DM to
@@ -163,6 +166,7 @@ const call = (callId: string, peer: string, endedAt: number) => ({
 const storedHistory: Record<string, unknown[]> = {};
 const storedCalls: Record<string, unknown[]> = {};
 let queuedHistory: Record<string, Array<Promise<unknown[]>>> = {};
+let queuedCalls: Record<string, Array<Promise<unknown[]>>> = {};
 let publishAnswer: ReturnType<typeof deferred<{ success: boolean }>>;
 const directHandlers = new Set<(payload: { event: unknown }) => void>();
 const markDirectRead =
@@ -190,6 +194,7 @@ beforeEach(() => {
   storedCalls[FIRST] = [call('first-call', FIRST, FIRST_CALL_ENDED_AT)];
   storedCalls[SECOND] = [];
   queuedHistory = {};
+  queuedCalls = {};
   publishAnswer = deferred();
   directHandlers.clear();
   markDirectRead.mockClear();
@@ -202,9 +207,10 @@ beforeEach(() => {
       const next = queuedHistory[peer]?.shift();
       return next ?? Promise.resolve(storedHistory[peer] ?? []);
     }),
-    getDirectCallHistory: vi.fn((_me: string, peer: string) =>
-      Promise.resolve(storedCalls[peer] ?? [])
-    ),
+    getDirectCallHistory: vi.fn((_me: string, peer: string) => {
+      const next = queuedCalls[peer]?.shift();
+      return next ?? Promise.resolve(storedCalls[peer] ?? []);
+    }),
     markDirectRead,
     publishDirectEvent,
     dismissNotifications: vi.fn(),
@@ -460,13 +466,38 @@ describe('ChatDirect (GO): the warm copy of a DM', () => {
     expect(onlyBetween(firstCopy, FIRST)).toBe(true);
   });
 
-  it('keeps the previous DM out of the copy written when a message is sent', async () => {
+  it('keeps only the DM’s own events in the copy written when a message is sent', async () => {
     const view = render(inTheme(FIRST));
     await waitFor(() =>
       expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
     );
-    // The second DM's history never comes in: the list still holds the
-    // first DM's events when a message is sent in the second.
+    // The second DM's history is merged into what the list holds (the first
+    // DM's events); a message is then sent in the second DM.
+    view.rerender(inTheme(SECOND));
+    await waitFor(() =>
+      expect(readCallsFor(SECOND)).toContain(SECOND_MESSAGE_AT)
+    );
+    await waitFor(() => expect(captured.onEnter).toBeTypeOf('function'));
+    await act(async () => {
+      void captured.onEnter!();
+    });
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    const [sent] = publishDirectEvent.mock.calls[0];
+
+    const secondCopy = readWarmDirectHistory<any>(ME, SECOND);
+    expect(secondCopy?.map((event) => Number(event.timestamp))).toEqual(
+      expect.arrayContaining([SECOND_MESSAGE_AT, sent.timestamp])
+    );
+    expect(onlyBetween(secondCopy, SECOND)).toBe(true);
+    expect(shownTimes()).not.toContain(FIRST_MESSAGE_AT);
+  });
+
+  it('keeps no copy of a DM whose history never loaded, so opening it again marks nothing early', async () => {
+    const view = render(inTheme(FIRST));
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+    // The second DM's history never comes in; a message is sent there.
     queuedHistory[SECOND] = [new Promise<unknown[]>(() => undefined)];
     view.rerender(inTheme(SECOND));
     await settle();
@@ -475,11 +506,122 @@ describe('ChatDirect (GO): the warm copy of a DM', () => {
       void captured.onEnter!();
     });
     await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    const [sent] = publishDirectEvent.mock.calls[0];
+    // A copy holding only the sent message would read as current.
+    expect(readWarmDirectHistory<any>(ME, SECOND)).toBeNull();
 
-    const secondCopy = readWarmDirectHistory<any>(ME, SECOND);
-    expect(secondCopy?.length).toBeGreaterThan(0);
-    expect(onlyBetween(secondCopy, SECOND)).toBe(true);
-    // Nor does the first DM's message show in the second DM.
-    expect(shownTimes()).not.toContain(FIRST_MESSAGE_AT);
+    // Back to the first DM, then the second again, whose history (with an
+    // older unread message) is slow to come in.
+    view.rerender(inTheme(FIRST));
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+    const secondAgain = deferred<unknown[]>();
+    queuedHistory[SECOND] = [secondAgain.promise];
+    markDirectRead.mockClear();
+    view.rerender(inTheme(SECOND));
+    await settle();
+    expect(readCallsFor(SECOND)).toEqual([]);
+
+    await act(async () => {
+      secondAgain.resolve(storedHistory[SECOND]);
+    });
+    await waitFor(() =>
+      expect(readCallsFor(SECOND)).toContain(SECOND_MESSAGE_AT)
+    );
+    expect(readCallsFor(SECOND)).not.toContain(sent.timestamp);
+  });
+});
+
+describe('ChatDirect (GO): a DM opened from its warm copy', () => {
+  it('marks a DM read at once from its warm copy, before the phone answers', async () => {
+    setKnownReticulumChatEnabled(true);
+    writeWarmDirectHistory(ME, FIRST, storedHistory[FIRST]);
+    writeWarmDirectCalls(ME, FIRST, storedCalls[FIRST]);
+    queuedHistory[FIRST] = [new Promise<unknown[]>(() => undefined)];
+    queuedCalls[FIRST] = [new Promise<unknown[]>(() => undefined)];
+
+    render(inTheme(FIRST));
+
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+  });
+
+  it('marks the DM switched to at once when both its copies are warm', async () => {
+    const view = render(inTheme(SECOND));
+    await waitFor(() =>
+      expect(readCallsFor(SECOND)).toContain(SECOND_MESSAGE_AT)
+    );
+    writeWarmDirectHistory(ME, FIRST, storedHistory[FIRST]);
+    writeWarmDirectCalls(ME, FIRST, storedCalls[FIRST]);
+    queuedHistory[FIRST] = [new Promise<unknown[]>(() => undefined)];
+    queuedCalls[FIRST] = [new Promise<unknown[]>(() => undefined)];
+
+    view.rerender(inTheme(FIRST));
+
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+    expect(Math.max(...readCallsFor(FIRST))).toBe(FIRST_CALL_ENDED_AT);
+  });
+
+  it('waits for the history when only the calls are warm', async () => {
+    const view = render(inTheme(SECOND));
+    await waitFor(() =>
+      expect(readCallsFor(SECOND)).toContain(SECOND_MESSAGE_AT)
+    );
+    writeWarmDirectCalls(ME, FIRST, storedCalls[FIRST]);
+    const firstHistory = deferred<unknown[]>();
+    queuedHistory[FIRST] = [firstHistory.promise];
+    queuedCalls[FIRST] = [new Promise<unknown[]>(() => undefined)];
+
+    view.rerender(inTheme(FIRST));
+    await settle();
+    expect(readCallsFor(FIRST)).toEqual([]);
+
+    await act(async () => {
+      firstHistory.resolve(storedHistory[FIRST]);
+    });
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+  });
+
+  it('does not mark a DM read with a live message of the DM that was still loading, with no warm copy', async () => {
+    // Hub's case above, on GO's cold path: no warm copy replaces the list,
+    // so the live message of the other DM is still in it.
+    const view = render(inTheme(FIRST));
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+    queuedHistory[SECOND] = [new Promise<unknown[]>(() => undefined)];
+    view.rerender(inTheme(SECOND));
+    await settle();
+    const LIVE_AT = BASE + 20_000;
+    act(() => {
+      for (const handler of directHandlers) {
+        handler({ event: message('second-live', SECOND, ME, LIVE_AT) });
+      }
+    });
+    await settle(400);
+
+    resetChatWarmCacheForTests();
+    const firstAgain = deferred<unknown[]>();
+    queuedHistory[FIRST] = [firstAgain.promise];
+    markDirectRead.mockClear();
+    view.rerender(inTheme(FIRST));
+    await settle();
+    expect(readCallsFor(FIRST)).not.toContain(LIVE_AT);
+    expect(shownTimes()).not.toContain(LIVE_AT);
+
+    await act(async () => {
+      firstAgain.resolve(storedHistory[FIRST]);
+    });
+    await waitFor(() =>
+      expect(readCallsFor(FIRST)).toContain(FIRST_CALL_ENDED_AT)
+    );
+    expect(Math.max(...readCallsFor(FIRST))).toBe(FIRST_CALL_ENDED_AT);
+    expect(shownTimes()).not.toContain(LIVE_AT);
   });
 });

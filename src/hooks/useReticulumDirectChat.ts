@@ -442,6 +442,10 @@ export function useReticulumDirectChat(
   const [loadedInitialHistoryKey, setLoadedInitialHistoryKey] = useState(() =>
     warmStart ? `${myAddress}:${peerAddress}` : ''
   );
+  // The DM whose history is on screen, for the copy kept when a message is
+  // sent (a DM whose history never loaded must not get a partial copy).
+  const loadedInitialHistoryKeyRef = useRef(loadedInitialHistoryKey);
+  loadedInitialHistoryKeyRef.current = loadedInitialHistoryKey;
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
   const pendingRef = useRef<ReticulumDmEvent[]>([]);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -453,11 +457,11 @@ export function useReticulumDirectChat(
 
   const valid = Boolean(myAddress && peerAddress);
   const activeHistoryKey = valid ? `${myAddress}:${peerAddress}` : '';
-  // `events` is replaced only when a DM's history arrives (or its warm copy
-  // is read). Until then it can still hold another DM's events: the DM open
+  // `events` can hold another DM's events: GO merges a DM's history into
+  // what the list already held (only a warm copy replaces it), so the DM open
   // before, a message sent there that finished sending after the switch, or
-  // a live message of a DM that was left before its history came in. Show
-  // and count only this DM's.
+  // a live message of a DM that was left before its history came in can
+  // stay in it. Show and count only this DM's.
   const conversationEvents = useMemo(
     () =>
       valid
@@ -929,7 +933,16 @@ export function useReticulumDirectChat(
       let optimisticApplied = true;
       setEvents((prev) => {
         const next = mergeEvents(prev, [optimisticEvent]);
-        if (myAddress && actualPeerAddress) {
+        // Kept as this DM's copy only when its history is the one on screen:
+        // a copy holding just the sent message would read as current (its
+        // newest event is the DM's latest), and opening the DM again would
+        // then mark older unread messages read before they show.
+        if (
+          myAddress &&
+          actualPeerAddress &&
+          loadedInitialHistoryKeyRef.current ===
+            `${myAddress}:${actualPeerAddress}`
+        ) {
           writeWarmDirectHistory(
             myAddress,
             actualPeerAddress,
