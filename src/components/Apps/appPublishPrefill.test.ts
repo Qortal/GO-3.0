@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  PREFILL_TIMEOUT_MS,
   buildPrefillMetadataUrl,
   buildPrefillSearchUrl,
   findOwnDefaultResource,
@@ -192,5 +193,51 @@ describe('loadPublishPrefill', () => {
         signal: controller.signal,
       })
     ).rejects.toThrow('aborted');
+  });
+
+  it("reports 'unavailable' when the node doesn't answer in time, and stops the read", async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: (AbortSignal | undefined)[] = [];
+      const stalled = vi.fn((_url: string, init?: { signal?: AbortSignal }) => {
+        signals.push(init?.signal);
+        return new Promise<never>(() => {});
+      });
+      let result: unknown;
+      loadPublishPrefill(NODE, 'APP', 'Q-Node', { fetchFn: stalled }).then(
+        (value) => {
+          result = value;
+        }
+      );
+
+      await vi.advanceTimersByTimeAsync(PREFILL_TIMEOUT_MS - 1);
+      expect(result).toBeUndefined();
+      expect(signals[0]?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toEqual({ kind: 'unavailable' });
+      expect(signals[0]?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up at once when aborted, even if a read ignores it', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const stalled = vi.fn(() => new Promise<never>(() => {}));
+      const load = loadPublishPrefill(NODE, 'APP', 'Q-Node', {
+        fetchFn: stalled,
+        signal: controller.signal,
+      });
+
+      controller.abort();
+      await expect(load).rejects.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

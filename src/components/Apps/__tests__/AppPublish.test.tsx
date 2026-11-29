@@ -44,6 +44,7 @@ vi.mock('../../../background/background.ts', () => ({
 }));
 
 import { AppPublish } from '../AppPublish';
+import { PREFILL_TIMEOUT_MS } from '../appPublishPrefill';
 import { executeEvent } from '../../../utils/events';
 
 const mockCategories = [
@@ -603,6 +604,36 @@ describe('AppPublish – prefill', () => {
 
     expect(pending[0].signal?.aborted).toBe(true);
     expect(pending[1].signal?.aborted).toBe(false);
+  });
+
+  it('turns Publish on and warns when the node never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const { pending } = controllableFetch();
+      renderForm();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(pending).toHaveLength(1);
+      const publish = screen.getByRole('button', { name: /action\.publish/i });
+      expect(publish).toBeDisabled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PREFILL_TIMEOUT_MS);
+      });
+
+      expect(publish).not.toBeDisabled();
+      expect(executeEvent).toHaveBeenCalledWith(
+        'openGlobalSnackBar',
+        expect.objectContaining({
+          type: 'warning',
+          message: expect.stringMatching(/app_details_unavailable/),
+        })
+      );
+      expect(pending[0].signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

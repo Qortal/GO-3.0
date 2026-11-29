@@ -127,17 +127,18 @@ type FetchLike = (
 ) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 
 /**
- * Loads what to fill in for `name`'s default `service` resource. An abort is
- * passed on as a rejection; any other failure is reported as 'unavailable'.
+ * How long the form waits for the node's answer. A read that hangs (a dead
+ * connection after a network switch, a stalled node) is then reported as
+ * 'unavailable', so the form warns and Publish turns on again.
  */
-export const loadPublishPrefill = async (
+export const PREFILL_TIMEOUT_MS = 15_000;
+
+const readPublishPrefill = async (
   baseUrl: string,
   service: string,
   name: string,
-  {
-    fetchFn = fetch as unknown as FetchLike,
-    signal,
-  }: { fetchFn?: FetchLike; signal?: AbortSignal } = {}
+  fetchFn: FetchLike,
+  signal: AbortSignal
 ): Promise<PublishPrefillResult> => {
   let resource: SearchResult | null;
   try {
@@ -148,7 +149,7 @@ export const loadPublishPrefill = async (
     if (!response.ok) return { kind: 'unavailable' };
     resource = findOwnDefaultResource(await response.json(), service, name);
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (signal.aborted) throw error;
     return { kind: 'unavailable' };
   }
   if (!resource) return { kind: 'none' };
@@ -169,7 +170,52 @@ export const loadPublishPrefill = async (
       }
     }
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (signal.aborted) throw error;
   }
   return { kind: 'unavailable' };
+};
+
+/**
+ * Loads what to fill in for `name`'s default `service` resource. An abort is
+ * passed on as a rejection; any other failure, or no answer within
+ * `timeoutMs`, is reported as 'unavailable'.
+ */
+export const loadPublishPrefill = async (
+  baseUrl: string,
+  service: string,
+  name: string,
+  {
+    fetchFn = fetch as unknown as FetchLike,
+    signal,
+    timeoutMs = PREFILL_TIMEOUT_MS,
+  }: { fetchFn?: FetchLike; signal?: AbortSignal; timeoutMs?: number } = {}
+): Promise<PublishPrefillResult> => {
+  // Stops the reads when the caller aborts or the node takes too long.
+  const reads = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const timedOut = new Promise<PublishPrefillResult>((resolve) => {
+    timer = setTimeout(() => {
+      reads.abort();
+      resolve({ kind: 'unavailable' });
+    }, timeoutMs);
+  });
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      reads.abort();
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort);
+  });
+  try {
+    return await Promise.race([
+      readPublishPrefill(baseUrl, service, name, fetchFn, reads.signal),
+      timedOut,
+      aborted,
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 };

@@ -149,13 +149,13 @@ desktop Hub. The format is based on
     v1.0.0"), and publishing then saved those details on Your app. The form
     now loads that name's own app only, with the name sent safely (spaces
     and "&" too). If the node has the app but not its details, GO asks for
-    them on their own; if they still can't be loaded, what the form filled
-    in is cleared and a warning says to fill them in again. A name with no
-    app yet clears what was filled in for the name before, but keeps what
-    You typed. A field You change while the details load is kept, a late
-    answer for a name picked before is dropped, Publish waits until the
-    form is filled in, and the loading message stays until the details are
-    in. In 12 languages.
+    them on their own; if they still can't be loaded, or the node doesn't
+    answer within 15 seconds, what the form filled in is cleared and a
+    warning says to fill them in again. A name with no app yet clears what
+    was filled in for the name before, but keeps what You typed. A field
+    You change while the details load is kept, a late answer for a name
+    picked before is dropped, Publish is off while the details load, and
+    the loading message stays until the details are in. In 12 languages.
   - **Titles and descriptions kept as Core keeps them:** Core keeps at most
     80 bytes of a title and 240 of a description, but the form counted
     letters, so an 80-letter Cyrillic title lost half of them after
