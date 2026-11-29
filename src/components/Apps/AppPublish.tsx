@@ -148,7 +148,12 @@ export const AppPublish = ({
   const prefillRunRef = useRef(0);
   // Fields the user changed since that prefill started: it never overwrites them.
   const editedFieldsRef = useRef(new Set<string>());
-  const markEdited = (field: string) => editedFieldsRef.current.add(field);
+  // Fields that hold what a prefill filled in, not what the user typed.
+  const prefilledFieldsRef = useRef(new Set<string>());
+  const markEdited = (field: string) => {
+    editedFieldsRef.current.add(field);
+    prefilledFieldsRef.current.delete(field);
+  };
   const maxFileSize = appType === 'APP' ? 50 * 1024 * 1024 : 400 * 1024 * 1024; // 50MB or 400MB
   const { getRootProps, getInputProps } = useDropzone({
     accept: {
@@ -178,9 +183,14 @@ export const AppPublish = ({
     },
   });
 
-  /** Fills in the form, except fields the user changed meanwhile. */
-  const applyPrefill = (prefill: PublishPrefill) => {
+  /**
+   * Fills in the form, except fields the user changed meanwhile. With
+   * `filledOnly`, only fields an earlier prefill filled in: what the user
+   * typed stays.
+   */
+  const applyPrefill = (prefill: PublishPrefill, filledOnly = false) => {
     const edited = editedFieldsRef.current;
+    const prefilled = prefilledFieldsRef.current;
     const setters: [string, (value: string) => void, string][] = [
       ['title', setTitle, prefill.title.slice(0, TITLE_MAX_CHARS)],
       [
@@ -199,7 +209,9 @@ export const AppPublish = ({
       ),
     ];
     setters.forEach(([field, setValue, value]) => {
-      if (!edited.has(field)) setValue(value);
+      if (edited.has(field) || (filledOnly && !prefilled.has(field))) return;
+      setValue(value);
+      prefilled.add(field);
     });
   };
 
@@ -215,7 +227,10 @@ export const AppPublish = ({
     })
       .then((result) => {
         if (run !== prefillRunRef.current) return;
-        applyPrefill(result.kind === 'found' ? result.prefill : EMPTY_PREFILL);
+        // No app for this name yet, or details the node can't give: what was
+        // filled in for the name before goes, what the user typed stays.
+        if (result.kind === 'found') applyPrefill(result.prefill);
+        else applyPrefill(EMPTY_PREFILL, true);
         if (result.kind === 'unavailable') {
           setInfoSnack({
             type: 'warning',

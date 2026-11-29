@@ -473,6 +473,60 @@ describe('AppPublish – prefill', () => {
     expect(screen.queryByDisplayValue('games')).toBeNull();
   });
 
+  it("clears what it filled in for the name before and warns when the next name's details can't be loaded, keeping what the user typed", async () => {
+    const { pending } = controllableFetch();
+    const { rerender } = renderForm();
+    await loadTestApp(pending);
+    typeInto('Tag 2', 'mine');
+
+    pickName(rerender, 'OtherApp');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[1].resolve([
+        { name: 'OtherApp', service: 'APP', metadata: null },
+      ]);
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () => {
+      pending[2].resolve(null);
+    });
+
+    await waitFor(() =>
+      expect(executeEvent).toHaveBeenCalledWith(
+        'openGlobalSnackBar',
+        expect.objectContaining({
+          type: 'warning',
+          message: expect.stringMatching(/app_details_unavailable/),
+        })
+      )
+    );
+    expect(field('Title')).toHaveValue('');
+    expect(field('Description')).toHaveValue('');
+    expect(field('Tag 1')).toHaveValue('');
+    expect(screen.queryByDisplayValue('games')).toBeNull();
+    expect(field('Tag 2')).toHaveValue('mine');
+  });
+
+  it('keeps what the user typed before picking a name that has no app yet', async () => {
+    const { pending } = controllableFetch();
+    const { rerender } = renderForm({ initialName: '' });
+    typeInto('Title', 'My first app');
+    typeInto('Description', 'Typed first');
+    typeInto('Tag 1', 'games');
+
+    pickName(rerender, 'OtherApp');
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => {
+      pending[0].resolve([]);
+    });
+
+    const publish = screen.getByRole('button', { name: /action\.publish/i });
+    await waitFor(() => expect(publish).not.toBeDisabled());
+    expect(field('Title')).toHaveValue('My first app');
+    expect(field('Description')).toHaveValue('Typed first');
+    expect(field('Tag 1')).toHaveValue('games');
+  });
+
   it('fills in the next name over a field typed while the name before loaded', async () => {
     const { pending } = controllableFetch();
     const { rerender } = renderForm();
