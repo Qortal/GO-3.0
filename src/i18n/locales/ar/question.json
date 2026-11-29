@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "جيب المحفظة اوتوماتيك كل مرة",
   "always_retrieve_wallet_transactions": "جيب حركات المحفظة اوتوماتيك كل مرة",
   "amount_qty": "المبلغ: {{ quantity }}",
+  "asset_id": "معرّف الأصل: {{ id }}",
   "asset_name": "الأصل: {{ asset }}",
   "asset_name_id": "الأصل: {{ asset }} (المعرّف {{ id }})",
   "assets_used_pay": "الأصل المستخدم في الدفع: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "يا ريت تضيف بيانات عشان تشفرها",
       "max_retry_transaction": "وصلت لأقصى عدد محاولات. بنسحب من الترانزاكشن دي.",
       "no_action_public_node": "الحركة دي مش هتعمل على نود عام",
+      "node_details_unchecked": "باستثناء النوع والرسوم، التفاصيل أدناه هي قراءة عقدتك لهذه المعاملة. لم يتحقق GO منها.",
+      "node_details_unchecked_type_only": "باستثناء النوع، التفاصيل أدناه هي قراءة عقدتك لهذه المعاملة. لم يتحقق GO منها.",
       "private_service": "يا ريت تستخدم خدمة خاصة",
       "provide_group_id": "يا ريت تحط آيدي الجروب",
       "read_transaction_carefully": "اقرأ الترانزاكشن كويس قبل ما توافق!",
@@ -241,5 +244,6 @@
   "total_amount": "المبلغ الإجمالي: {{ amount }}",
   "total_locking_fee": "إجمالي عمولة القفل:",
   "total_unlocking_fee": "إجمالي عمولة الفتح:",
+  "transaction_type": "نوع المعاملة: {{ type }}",
   "value": "القيمة: {{ value }}"
 }

@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "всегда автоматически получать кошелек",
   "always_retrieve_wallet_transactions": "всегда автоматически получать транзакции кошелька",
   "amount_qty": "сумма: {{ quantity }}",
+  "asset_id": "ID актива: {{ id }}",
   "asset_name": "актив: {{ asset }}",
   "asset_name_id": "актив: {{ asset }} (ID {{ id }})",
   "assets_used_pay": "используемый актив для оплаты: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "пожалуйста, добавьте данные для шифрования",
       "max_retry_transaction": "достигнуто максимальное количество попыток. Транзакция пропущена.",
       "no_action_public_node": "это действие невозможно через публичный узел",
+      "node_details_unchecked": "кроме типа и комиссии, сведения ниже — это то, как ваш узел прочитал эту транзакцию. GO их не проверял.",
+      "node_details_unchecked_type_only": "кроме типа, сведения ниже — это то, как ваш узел прочитал эту транзакцию. GO их не проверял.",
       "private_service": "пожалуйста, используйте приватный сервис",
       "provide_group_id": "пожалуйста, укажите groupId",
       "read_transaction_carefully": "внимательно прочитайте транзакцию перед подтверждением!",
@@ -241,5 +244,6 @@
   "total_amount": "общая сумма: {{ amount }}",
   "total_locking_fee": "общая комиссия за блокировку:",
   "total_unlocking_fee": "общая комиссия за разблокировку:",
+  "transaction_type": "тип транзакции: {{ type }}",
   "value": "значение: {{ value }}"
 }

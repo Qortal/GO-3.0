@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "toujours autoriser la récupération automatique du portefeuille",
   "always_retrieve_wallet_transactions": "toujours autoriser la récupération automatique des transactions du portefeuille",
   "amount_qty": "montant : {{ quantity }}",
+  "asset_id": "ID d'actif : {{ id }}",
   "asset_name": "actif : {{ asset }}",
   "asset_name_id": "actif : {{ asset }} (ID {{ id }})",
   "assets_used_pay": "actif utilisé pour le paiement : {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "veuillez inclure les données à chiffrer",
       "max_retry_transaction": "nombre maximal de tentatives atteint. Transaction ignorée.",
       "no_action_public_node": "cette action ne peut pas être effectuée via un nœud public",
+      "node_details_unchecked": "hormis le type et les frais, les détails ci-dessous sont la lecture de cette transaction par votre nœud. GO ne les a pas vérifiés.",
+      "node_details_unchecked_type_only": "hormis le type, les détails ci-dessous sont la lecture de cette transaction par votre nœud. GO ne les a pas vérifiés.",
       "private_service": "veuillez utiliser un service privé",
       "provide_group_id": "veuillez fournir un groupId",
       "read_transaction_carefully": "lisez attentivement la transaction avant d'accepter !",
@@ -241,5 +244,6 @@
   "total_amount": "montant total : {{ amount }}",
   "total_locking_fee": "frais de verrouillage totaux :",
   "total_unlocking_fee": "frais de déverrouillage totaux :",
+  "transaction_type": "type de transaction : {{ type }}",
   "value": "valeur : {{ value }}"
 }

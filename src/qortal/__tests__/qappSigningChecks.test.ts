@@ -14,6 +14,11 @@ import {
 // ── Module mocks (hoisted before any import) ────────────────────────────────
 // As in ./approvalAttribution.test.ts, except utils stays real (appendBuffer).
 
+// src/test/setup.ts stubs asmcrypto out; address checks need the real SHA-256.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
+
 vi.mock('../qortal-requests', async () =>
   (await import('./common')).qortalRequestsFactory()
 );
@@ -99,6 +104,12 @@ import Base58Untyped from '../../encryption/Base58';
 import { nacl } from '../../qortalCard/cryptoDeps';
 import { makeArbitraryTx } from '../../transactions/__fixtures__/makeArbitraryTx';
 import {
+  addressBytes,
+  addressOf,
+  paymentTxBytes,
+  transferAssetTxBytes,
+} from '../../transactions/__fixtures__/makeValueTx';
+import {
   arbitraryBytesForSigning,
   serializeArbitraryTx,
   type ArbitraryTx,
@@ -110,9 +121,11 @@ import {
 } from '../get';
 import {
   createEndpoint,
+  getAssetInfo,
   getBalanceInfo,
   getFee,
   getKeyPair,
+  getNameInfoForOthers,
   processTransactionVersion2,
 } from '../../background/background';
 import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
@@ -150,18 +163,26 @@ function acceptPrompts() {
   return shown;
 }
 
-/** A PAYMENT of 5 QORT: common part, recipient, amount, fee. */
+/** A PAYMENT of 5 QORT to addressOf(7): common part, recipient, amount, fee. */
 function paymentBytes(creator: Uint8Array, fee = 1000000n) {
   const bytes = new Uint8Array(112 + 25 + 8 + 8);
   const view = new DataView(bytes.buffer);
   view.setInt32(0, 2);
   view.setBigInt64(4, BigInt(Date.now()));
   bytes.set(creator, 80);
-  bytes.set(new Uint8Array(25).fill(58), 112);
+  bytes.set(addressBytes(7), 112);
   view.setBigInt64(137, 500000000n);
   view.setBigInt64(145, fee);
   return bytes;
 }
+
+/** Core's decode of paymentBytes (or of a default paymentTxBytes). */
+const paymentDecode = (fee = '0.01000000') => ({
+  type: 'PAYMENT',
+  fee,
+  recipient: addressOf(7),
+  amount: '5.00000000',
+});
 
 const arbitrary = (overrides: Partial<ArbitraryTx> = {}) =>
   makeArbitraryTx({
@@ -228,7 +249,7 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
   it('signs a PAYMENT over its own bytes once convert agrees', async () => {
     const bytes = paymentBytes(PAIR.publicKey);
     const fetchMock = stubNode({
-      decoded: { type: 'PAYMENT', fee: '0.01000000' },
+      decoded: paymentDecode(),
       convert: (unsigned58) => unsigned58,
     });
 
@@ -307,7 +328,7 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
       () => ({
         bytes: paymentBytes(PAIR.publicKey),
         plan: {
-          decoded: { type: 'PAYMENT', fee: '0.01' },
+          decoded: paymentDecode('0.01'),
           convert: () => null,
         },
       }),
@@ -344,6 +365,139 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
       'core:qdn_publish.tx_other_account',
       0,
     ],
+    [
+      'the node decodes another recipient',
+      () => ({
+        bytes: paymentBytes(PAIR.publicKey),
+        plan: {
+          decoded: { ...paymentDecode(), recipient: addressOf(8) },
+          convert: (u) => u,
+        },
+      }),
+      'core:qdn_publish.node_tx_unconfirmed',
+      0,
+    ],
+    [
+      'the node decodes another amount',
+      () => ({
+        bytes: paymentBytes(PAIR.publicKey),
+        plan: {
+          decoded: { ...paymentDecode(), amount: '0.50000000' },
+          convert: (u) => u,
+        },
+      }),
+      'core:qdn_publish.node_tx_unconfirmed',
+      0,
+    ],
+    [
+      'the node leaves the recipient out',
+      () => ({
+        bytes: paymentBytes(PAIR.publicKey),
+        plan: {
+          decoded: { ...paymentDecode(), recipient: undefined },
+          convert: (u) => u,
+        },
+      }),
+      'core:qdn_publish.node_tx_unconfirmed',
+      0,
+    ],
+    [
+      'the node decodes another asset',
+      () => ({
+        bytes: transferAssetTxBytes({
+          creatorPublicKey: PAIR.publicKey,
+          assetId: 42n,
+        }),
+        plan: {
+          decoded: {
+            type: 'TRANSFER_ASSET',
+            fee: '0.01',
+            recipient: addressOf(7),
+            assetId: 43,
+            amount: '5',
+          },
+          convert: (u) => u,
+        },
+      }),
+      'core:qdn_publish.node_tx_unconfirmed',
+      0,
+    ],
+    ...(
+      [
+        [
+          'a PAYMENT’s recipient has a bad checksum',
+          () => {
+            const recipient = addressBytes(7);
+            recipient[24] ^= 1;
+            return paymentTxBytes({
+              creatorPublicKey: PAIR.publicKey,
+              recipient,
+            });
+          },
+        ],
+        [
+          'a PAYMENT has a trailing byte',
+          () =>
+            Uint8Array.from([
+              ...paymentTxBytes({ creatorPublicKey: PAIR.publicKey }),
+              0,
+            ]),
+        ],
+        [
+          'a PAYMENT moves nothing',
+          () =>
+            paymentTxBytes({ creatorPublicKey: PAIR.publicKey, amount: 0n }),
+        ],
+        [
+          'a PAYMENT has a negative fee',
+          () => paymentTxBytes({ creatorPublicKey: PAIR.publicKey, fee: -1n }),
+        ],
+        [
+          'a TRANSFER_ASSET names a negative asset',
+          () =>
+            transferAssetTxBytes({
+              creatorPublicKey: PAIR.publicKey,
+              assetId: -1n,
+            }),
+        ],
+        [
+          'a TRANSFER_ASSET moves nothing',
+          () =>
+            transferAssetTxBytes({
+              creatorPublicKey: PAIR.publicKey,
+              amount: 0n,
+            }),
+        ],
+      ] as [string, () => Uint8Array][]
+    ).map(
+      ([label, bytes]) =>
+        [
+          label,
+          () => ({
+            bytes: bytes(),
+            // The node's decode would agree; GO's own reading refuses first.
+            plan: {
+              decoded: label.includes('TRANSFER_ASSET')
+                ? {
+                    type: 'TRANSFER_ASSET',
+                    fee: '0.01',
+                    recipient: addressOf(7),
+                    assetId: 0,
+                    amount: '5',
+                  }
+                : paymentDecode(),
+              convert: (u: string) => u,
+            },
+          }),
+          'question:message.error.decode_transaction',
+          0,
+        ] as [
+          string,
+          () => { bytes: Uint8Array; plan: NodePlan },
+          string,
+          number,
+        ]
+    ),
   ])(
     'signs and sends nothing when %s',
     async (_label, make, message, asked) => {
@@ -366,15 +520,17 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
   );
 
   it.each([
-    ['PAYMENT', 2, 50000000000n, '500.00000000'],
-    ['PAYMENT', 2, 100000001n, '1.00000001'],
-    ['TRANSFER_ASSET', 12, 50000000000n, '500.00000000'],
+    ['PAYMENT', 2, 50000000000n, '500.00000000', '500'],
+    ['PAYMENT', 2, 100000001n, '1.00000001', '1.00000001'],
+    ['TRANSFER_ASSET', 12, 50000000000n, '500.00000000', '500'],
   ])(
     'refuses a %s whose own bytes carry a fee above 1 QORT, before the dialog (A15)',
-    async (typeName, typeNumber, fee, feeText) => {
+    async (typeName, typeNumber, fee, feeText, feeSaid) => {
       // The node's decode agrees with the bytes, so only the fee cap stops it.
-      const bytes = paymentBytes(PAIR.publicKey, fee);
-      new DataView(bytes.buffer).setInt32(0, typeNumber);
+      const bytes =
+        typeNumber === 2
+          ? paymentBytes(PAIR.publicKey, fee)
+          : transferAssetTxBytes({ creatorPublicKey: PAIR.publicKey, fee });
       const fetchMock = stubNode({
         decoded: { type: typeName, fee: feeText },
         convert: (u) => u,
@@ -386,7 +542,9 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
           false,
           APP_INFO
         )
-      ).rejects.toThrow('question:message.error.fee_above_limit');
+      ).rejects.toThrow(
+        `core:qdn_publish.tx_fee_above_limit {"fee":"${feeSaid}","limit":"1"}`
+      );
 
       expect(prompts).toHaveLength(0);
       expect(convertCalls(fetchMock)).toHaveLength(0);
@@ -405,7 +563,7 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
 
     await expect(
       signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
-    ).rejects.toThrow('question:message.error.fee_above_limit');
+    ).rejects.toThrow('core:qdn_publish.tx_fee_above_limit');
     expect(prompts).toHaveLength(0);
     expect(detached).not.toHaveBeenCalled();
   });
@@ -413,7 +571,7 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
   it('signs a PAYMENT at exactly the 1 QORT ceiling (A15)', async () => {
     const bytes = paymentBytes(PAIR.publicKey, 100000000n);
     stubNode({
-      decoded: { type: 'PAYMENT', fee: '1.00000000' },
+      decoded: paymentDecode('1.00000000'),
       convert: (u) => u,
     });
 
@@ -453,7 +611,7 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
 
   it('signs nothing when the account changed while the dialog was open', async () => {
     const bytes = paymentBytes(PAIR.publicKey);
-    stubNode({ decoded: { type: 'PAYMENT', fee: '0.01' }, convert: (u) => u });
+    stubNode({ decoded: paymentDecode('0.01'), convert: (u) => u });
     const other = tweetnacl.sign.keyPair();
     vi.mocked(getKeyPair)
       .mockResolvedValueOnce({
@@ -485,6 +643,281 @@ describe('SIGN_TRANSACTION signs the app’s bytes (A17)', () => {
     expect(prompts).toHaveLength(0);
     expect(convertCalls(fetchMock)).toHaveLength(0);
     expect(detached).not.toHaveBeenCalled();
+  });
+});
+
+describe('SIGN_TRANSACTION shows what the bytes move', () => {
+  const RECIPIENT = addressOf(7);
+  const shown = (index = 0) =>
+    (prompts[index] as { payload: Record<string, unknown> }).payload;
+  const t = (key: string, params: Record<string, unknown>) =>
+    `${key} ${JSON.stringify(params)}`;
+  /** Core's decode of a default transferAssetTxBytes of `assetId`. */
+  const assetDecode = (assetId: number | string) => ({
+    type: 'TRANSFER_ASSET',
+    fee: '0.01000000',
+    recipient: RECIPIENT,
+    assetId,
+    amount: '5.00000000',
+  });
+  const signAsset = (assetId: bigint) =>
+    signTransaction(
+      {
+        unsignedBytes: Base58.encode(
+          transferAssetTxBytes({ creatorPublicKey: PAIR.publicKey, assetId })
+        ),
+      },
+      false,
+      APP_INFO
+    );
+
+  it('shows a PAYMENT’s recipient, amount and fee from its bytes, not the node’s JSON', async () => {
+    const bytes = paymentBytes(PAIR.publicKey);
+    stubNode({
+      decoded: { ...paymentDecode(), note: 'node text' },
+      convert: (u) => u,
+    });
+
+    await signTransaction(
+      { unsignedBytes: Base58.encode(bytes) },
+      false,
+      APP_INFO
+    );
+
+    expect(shown()).toEqual({
+      text1: 'question:permission.sign_transaction',
+      text2: t('question:to_recipient', { recipient: RECIPIENT }),
+      highlightedText: '5 QORT',
+      fee: '0.01',
+      confirmCheckbox: true,
+    });
+    // As SEND_COIN to an address: no name from the node in front of it.
+    expect(getNameInfoForOthers).not.toHaveBeenCalled();
+    expect(detached).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks to sign and send a PAYMENT the app wants processed', async () => {
+    stubNode({ decoded: paymentDecode(), convert: (u) => u });
+
+    await signTransaction(
+      {
+        unsignedBytes: Base58.encode(paymentBytes(PAIR.publicKey)),
+        process: true,
+      },
+      false,
+      APP_INFO
+    );
+
+    expect(shown().text1).toBe('question:permission.sign_process_transaction');
+    expect(shown().text2).toBe(
+      t('question:to_recipient', { recipient: RECIPIENT })
+    );
+  });
+
+  it('shows a TRANSFER_ASSET’s asset, recipient, amount and fee from its bytes', async () => {
+    vi.mocked(getAssetInfo).mockResolvedValueOnce({ name: 'GOLD' });
+    const bytes = transferAssetTxBytes({
+      creatorPublicKey: PAIR.publicKey,
+      timestamp: BigInt(Date.now()),
+      recipient: addressBytes(9),
+      assetId: 42n,
+      amount: 250000000n,
+    });
+    stubNode({
+      decoded: {
+        ...assetDecode(42),
+        recipient: addressOf(9),
+        amount: '2.50000000',
+      },
+      convert: (u) => u,
+    });
+
+    await signTransaction(
+      { unsignedBytes: Base58.encode(bytes) },
+      false,
+      APP_INFO
+    );
+
+    expect(getAssetInfo).toHaveBeenCalledWith(42);
+    expect(shown()).toEqual({
+      text1: 'question:permission.sign_transaction',
+      text2: t('question:asset_name_id', { asset: 'GOLD', id: '42' }),
+      text3: t('question:to_recipient', { recipient: addressOf(9) }),
+      highlightedText: t('question:amount_qty', { quantity: '2.5' }),
+      fee: '0.01',
+      confirmCheckbox: true,
+    });
+  });
+
+  it('shows asset 0 as QORT without asking the node', async () => {
+    stubNode({ decoded: assetDecode(0), convert: (u) => u });
+
+    await signAsset(0n);
+
+    expect(getAssetInfo).not.toHaveBeenCalled();
+    expect(shown().text2).toBe(
+      t('question:asset_name_id', { asset: 'QORT', id: '0' })
+    );
+  });
+
+  it.each<[string, () => void]>([
+    [
+      'the lookup fails',
+      () => vi.mocked(getAssetInfo).mockRejectedValueOnce(new Error('none')),
+    ],
+    [
+      'the node has no name for it',
+      () => vi.mocked(getAssetInfo).mockResolvedValueOnce({}),
+    ],
+    [
+      'the node calls it QORT',
+      () => vi.mocked(getAssetInfo).mockResolvedValueOnce({ name: 'QORT' }),
+    ],
+    [
+      'the node calls it qort',
+      () => vi.mocked(getAssetInfo).mockResolvedValueOnce({ name: 'qort' }),
+    ],
+    [
+      'the name has an invisible character',
+      () => vi.mocked(getAssetInfo).mockResolvedValueOnce({ name: 'GO​LD' }),
+    ],
+  ])('shows the asset as an ID alone when %s', async (_label, arrange) => {
+    arrange();
+    stubNode({ decoded: assetDecode(7), convert: (u) => u });
+
+    await signAsset(7n);
+
+    expect(getAssetInfo).toHaveBeenCalledWith(7);
+    expect(shown().text2).toBe(t('question:asset_id', { id: '7' }));
+  });
+
+  it('does not ask the node about an asset id beyond 2^53', async () => {
+    stubNode({ decoded: assetDecode('9007199254740993'), convert: (u) => u });
+
+    await signAsset(9007199254740993n);
+
+    expect(getAssetInfo).not.toHaveBeenCalled();
+    expect(shown().text2).toBe(
+      t('question:asset_id', { id: '9007199254740993' })
+    );
+  });
+
+  it('shows other types with the node’s JSON, saying GO did not check it', async () => {
+    const bytes = paymentBytes(PAIR.publicKey);
+    new DataView(bytes.buffer).setInt32(0, 31);
+    const decoded = { type: 'JOIN_GROUP', fee: '0.01000000', groupId: 5 };
+    stubNode({ decoded, convert: (u) => u });
+
+    await signTransaction(
+      { unsignedBytes: Base58.encode(bytes) },
+      false,
+      APP_INFO
+    );
+
+    expect(shown()).toEqual({
+      text1: 'question:permission.sign_transaction',
+      highlightedText: 'question:message.generic.read_transaction_carefully',
+      text2: t('question:transaction_type', { type: 'JOIN_GROUP' }),
+      text3: 'question:message.generic.node_details_unchecked',
+      json: decoded,
+      confirmCheckbox: true,
+    });
+    expect(getNameInfoForOthers).not.toHaveBeenCalled();
+  });
+
+  it('does not claim it checked a CHAT’s fee', async () => {
+    // GO does not read a CHAT's fee (its chat reference is written after it).
+    const bytes = paymentBytes(PAIR.publicKey);
+    new DataView(bytes.buffer).setInt32(0, 18);
+    const decoded = { type: 'CHAT', fee: '0.00000000' };
+    stubNode({ decoded, convert: (u) => u });
+
+    await signTransaction(
+      { unsignedBytes: Base58.encode(bytes) },
+      false,
+      APP_INFO
+    );
+
+    expect(shown().text2).toBe(
+      t('question:transaction_type', { type: 'CHAT' })
+    );
+    expect(shown().text3).toBe(
+      'question:message.generic.node_details_unchecked_type_only'
+    );
+    expect(shown().json).toEqual(decoded);
+  });
+
+  it('never shows a PAYMENT the node decodes another way', async () => {
+    const fetchMock = stubNode({
+      decoded: { ...paymentDecode(), amount: '50.00000000' },
+      convert: (u) => u,
+    });
+
+    await expect(
+      signTransaction(
+        { unsignedBytes: Base58.encode(paymentBytes(PAIR.publicKey)) },
+        false,
+        APP_INFO
+      )
+    ).rejects.toThrow('core:qdn_publish.node_tx_unconfirmed');
+    expect(prompts).toHaveLength(0);
+    expect(convertCalls(fetchMock)).toHaveLength(0);
+    expect(detached).not.toHaveBeenCalled();
+  });
+});
+
+describe('i18n of the SIGN_TRANSACTION lines', () => {
+  const LANGUAGES = [
+    'ar',
+    'de',
+    'es',
+    'et',
+    'fi',
+    'fr',
+    'it',
+    'ja',
+    'pt',
+    'ru',
+    'zh',
+  ];
+  interface Question {
+    asset_id: string;
+    transaction_type: string;
+    message: {
+      generic: {
+        node_details_unchecked: string;
+        node_details_unchecked_type_only: string;
+      };
+    };
+  }
+  const lines = (q: Question) => ({
+    unchecked: q.message.generic.node_details_unchecked,
+    typeOnly: q.message.generic.node_details_unchecked_type_only,
+    assetId: q.asset_id,
+    txType: q.transaction_type,
+  });
+
+  it.each(LANGUAGES)('%s has the lines, translated', async (lang) => {
+    const en = lines(
+      (await import('../../i18n/locales/en/question.json')).default
+    );
+    const locale = lines(
+      (await import(`../../i18n/locales/${lang}/question.json`)).default
+    );
+    for (const [key, text] of Object.entries(locale)) {
+      expect(text, key).toBeTruthy();
+      expect(text, key).not.toBe(en[key as keyof typeof en]);
+    }
+    for (const text of [en.unchecked, en.typeOnly, locale.unchecked]) {
+      expect(text).toContain('GO');
+    }
+    expect(locale.typeOnly).toContain('GO');
+    expect(locale.typeOnly).not.toBe(locale.unchecked);
+    expect(locale.assetId).toContain('{{ id }}');
+    expect(locale.txType).toContain('{{ type }}');
+    // The dialog would split "label: value" lines.
+    expect(locale.unchecked).not.toMatch(/^[^:\n]{1,32}:[ \t]/);
+    expect(locale.typeOnly).not.toMatch(/^[^:\n]{1,32}:[ \t]/);
   });
 });
 

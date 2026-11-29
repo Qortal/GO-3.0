@@ -158,9 +158,11 @@ import {
 import {
   checkValueTransferFee,
   formatAtomicAmount,
+  isLookupSafeName,
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
+import type { ValueTransfer } from '../transactions/valueTxBytes';
 import { paymentNotSentError } from '../transactions/paymentAnswer';
 import {
   foreignCoinPathSegment,
@@ -7610,6 +7612,73 @@ export const adminAction = async (data, isFromExtension, appInfo?) => {
   }
 };
 
+/**
+ * "Asset: name (ID id)" or, with no name, "Asset ID: id". Asset 0 is QORT and
+ * is asked of no node; another asset's name comes from the node, only shown
+ * next to its id, and never as "QORT".
+ */
+async function assetLineToShow(assetId: bigint): Promise<string> {
+  const id = assetId.toString();
+  let name = '';
+  if (assetId === BigInt(0)) {
+    name = 'QORT';
+  } else if (assetId <= BigInt(Number.MAX_SAFE_INTEGER)) {
+    try {
+      const nodeName = (await getAssetInfo(Number(assetId)))?.name;
+      if (isLookupSafeName(nodeName) && nodeName.toUpperCase() !== 'QORT') {
+        name = nodeName;
+      }
+    } catch {
+      name = '';
+    }
+  }
+  return name
+    ? i18n.t('question:asset_name_id', {
+        asset: name,
+        id,
+        postProcess: 'capitalizeFirstChar',
+      })
+    : i18n.t('question:asset_id', {
+        id,
+        postProcess: 'capitalizeFirstChar',
+      });
+}
+
+/**
+ * The SIGN_TRANSACTION dialog of a PAYMENT or TRANSFER_ASSET, laid out like
+ * SEND_COIN and TRANSFER_ASSET to an address. Recipient, asset id, amount and
+ * fee are the ones in the bytes GO signs; only an asset's name comes from the
+ * node, next to its id.
+ */
+async function transferPermission(text1: string, transfer: ValueTransfer) {
+  const toRecipient = i18n.t('question:to_recipient', {
+    recipient: transfer.recipient,
+    postProcess: 'capitalizeFirstChar',
+  });
+  const amount = formatAtomicAmount(transfer.amount);
+  const fee = formatAtomicAmount(transfer.fee);
+  if (transfer.assetId === null) {
+    return {
+      text1,
+      text2: toRecipient,
+      highlightedText: `${amount} QORT`,
+      fee,
+      confirmCheckbox: true,
+    };
+  }
+  return {
+    text1,
+    text2: await assetLineToShow(transfer.assetId),
+    text3: toRecipient,
+    highlightedText: i18n.t('question:amount_qty', {
+      quantity: amount,
+      postProcess: 'capitalizeFirstChar',
+    }),
+    fee,
+    confirmCheckbox: true,
+  };
+}
+
 export const signTransaction = async (data, isFromExtension, appInfo?) => {
   const requiredFields = ['unsignedBytes'];
   const missingFields: string[] = [];
@@ -7649,29 +7718,44 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
     );
   const decodedData = await response.json();
   // A17: GO signs only bytes it worked out from the app's own unsignedBytes,
-  // for this account and of the type and fee the dialog shows; anything else
-  // is refused before the dialog.
+  // for this account and of the type and fee the node's decode has; anything
+  // else is refused before the dialog.
   const checkedTransaction = checkQappTransaction(data.unsignedBytes, {
     ownPublicKey: (await getKeyPair()).publicKey,
     shown: decodedData,
   });
+  const text1 = shouldProcess
+    ? i18n.t('question:permission.sign_process_transaction', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    : i18n.t('question:permission.sign_transaction', {
+        postProcess: 'capitalizeFirstChar',
+      });
+  // A PAYMENT or TRANSFER_ASSET shows what its bytes move, not the node's
+  // JSON. Other types show the node's JSON, saying GO did not check it (a
+  // CHAT's fee included).
   const resPermission = await getUserPermission(
-    {
-      text1: shouldProcess
-        ? i18n.t('question:permission.sign_process_transaction', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        : i18n.t('question:permission.sign_transaction', {
+    checkedTransaction.transfer
+      ? await transferPermission(text1, checkedTransaction.transfer)
+      : {
+          text1,
+          highlightedText: i18n.t(
+            'question:message.generic.read_transaction_carefully',
+            { postProcess: 'capitalizeFirstChar' }
+          ),
+          text2: i18n.t('question:transaction_type', {
+            type: decodedData.type,
             postProcess: 'capitalizeFirstChar',
           }),
-      highlightedText: i18n.t(
-        'question:message.generic.read_transaction_carefully',
-        { postProcess: 'capitalizeFirstChar' }
-      ),
-      text2: `Tx type: ${decodedData.type}`,
-      json: decodedData,
-      confirmCheckbox: true,
-    },
+          text3: i18n.t(
+            checkedTransaction.feeChecked
+              ? 'question:message.generic.node_details_unchecked'
+              : 'question:message.generic.node_details_unchecked_type_only',
+            { postProcess: 'capitalizeFirstChar' }
+          ),
+          json: decodedData,
+          confirmCheckbox: true,
+        },
     isFromExtension,
     appInfo
   );

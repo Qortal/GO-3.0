@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "salli aina lompakon nouto automaattisesti",
   "always_retrieve_wallet_transactions": "salli aina lompakon transaktioiden nouto automaattisesti",
   "amount_qty": "määrä: {{ quantity }}",
+  "asset_id": "omaisuuden tunnus: {{ id }}",
   "asset_name": "omaisuus: {{ asset }}",
   "asset_name_id": "omaisuus: {{ asset }} (tunnus {{ id }})",
   "assets_used_pay": "maksuissa käytetty omaisuus: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "sisällytä tiedot salaamiseksi",
       "max_retry_transaction": "enimmäismäärä uudelleenyrityksiä saavutettu. Ohitetaan transaktio.",
       "no_action_public_node": "tätä toimenpidettä ei voi suorittaa julkisen solmun kautta",
+      "node_details_unchecked": "tyyppiä ja maksua lukuun ottamatta alla olevat tiedot ovat solmusi tulkinta tästä tapahtumasta. GO ei tarkistanut niitä.",
+      "node_details_unchecked_type_only": "tyyppiä lukuun ottamatta alla olevat tiedot ovat solmusi tulkinta tästä tapahtumasta. GO ei tarkistanut niitä.",
       "private_service": "käytä yksityistä palvelua",
       "provide_group_id": "anna groupId",
       "read_transaction_carefully": "lue transaktio huolellisesti ennen hyväksymistä!",
@@ -241,5 +244,6 @@
   "total_amount": "kokonaismäärä: {{ amount }}",
   "total_locking_fee": "lukitusmaksu yhteensä:",
   "total_unlocking_fee": "lukituksen avausmaksu yhteensä:",
+  "transaction_type": "tapahtuman tyyppi: {{ type }}",
   "value": "arvo: {{ value }}"
 }

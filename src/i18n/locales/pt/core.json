@@ -1259,6 +1259,7 @@
     "title_partial": "Alguns arquivos não foram publicados",
     "title_published": "Publicado na QDN",
     "title_publishing": "Publicando na QDN",
+    "tx_fee_above_limit": "Esta transação tem uma taxa de {{fee}} QORT, acima do limite de {{limit}} QORT, então o GO não assinou nada.",
     "tx_not_as_shown": "Esta transação não é do tipo ou da taxa mostrados, então o GO não assinou nada.",
     "tx_other_account": "Esta transação pertence a outra conta, então o GO não assinou nada.",
     "tx_too_large": "Esta transação é grande demais para o GO assinar, então o GO não assinou nada.",

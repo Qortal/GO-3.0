@@ -7,6 +7,7 @@
   "always_retrieve_wallet": "siempre permitir la recuperación automática del monedero",
   "always_retrieve_wallet_transactions": "siempre permitir la recuperación automática de transacciones del monedero",
   "amount_qty": "cantidad: {{ quantity }}",
+  "asset_id": "ID de activo: {{ id }}",
   "asset_name": "activo: {{ asset }}",
   "asset_name_id": "activo: {{ asset }} (ID {{ id }})",
   "assets_used_pay": "activo usado para pagos: {{ asset }}",
@@ -135,6 +136,8 @@
       "include_data_encrypt": "por favor incluya los datos para cifrar",
       "max_retry_transaction": "se alcanzó el número máximo de reintentos. Saltando transacción.",
       "no_action_public_node": "esta acción no se puede realizar a través de un nodo público",
+      "node_details_unchecked": "aparte del tipo y la comisión, los detalles de abajo son la lectura que hace tu nodo de esta transacción. GO no los comprobó.",
+      "node_details_unchecked_type_only": "aparte del tipo, los detalles de abajo son la lectura que hace tu nodo de esta transacción. GO no los comprobó.",
       "private_service": "por favor utilice un servicio privado",
       "provide_group_id": "por favor proporcione un groupId",
       "read_transaction_carefully": "¡lea cuidadosamente la transacción antes de aceptar!",
@@ -241,5 +244,6 @@
   "total_amount": "cantidad total: {{ amount }}",
   "total_locking_fee": "cuota total de bloqueo:",
   "total_unlocking_fee": "cuota total de desbloqueo:",
+  "transaction_type": "tipo de transacción: {{ type }}",
   "value": "valor: {{ value }}"
 }
