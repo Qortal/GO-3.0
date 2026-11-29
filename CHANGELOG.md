@@ -34,8 +34,8 @@ desktop Hub. The format is based on
   (Q-Apps, QDN websites, GO itself: voice messages, Home videos) now show in
   Android's media controls: the notification, the lock screen, headset and
   Bluetooth buttons. The player shows the title and artist (from the page's
-  media session when it sets one, else the file name or the page title), the
-  Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
+  media session when it sets one, else what GO finds for the file: see the
+  background player entries under Fixed), the Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
   (Previous / Next when the Q-App has a playlist), and a settings gear. The
   cover is the media's own picture, a video's poster or a frame of the video,
   else the Q-App's icon, with a small Qortal logo in its bottom-right corner;
