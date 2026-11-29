@@ -204,6 +204,11 @@
   "app_other": "app",
   "app_private": "privata",
   "app_service_type": "tipo di servizio app",
+  "app_tab": {
+    "close_all": "chiudi tutte le schede",
+    "duplicate": "duplica scheda",
+    "locked_kept_open": "le schede bloccate restano aperte. Chiudile una alla volta per confermare."
+  },
   "approval_dialog": {
     "app_fee": "Commissione dell'app",
     "decline_all_one": "Rifiuta {{count}} richiesta da questa app",

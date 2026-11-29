@@ -1374,6 +1374,15 @@ export const MobileTabsOverlay = ({
       closeOpenTab(shownFor(stack).tabId);
       return;
     }
+    // A locked tab asks first and may stay open: no shrink-away, or a
+    // Cancel would leave its card hidden until the open tabs change.
+    if (stack.tabs.some((tab) => tab.lock)) {
+      flipBefore();
+      stack.tabs.forEach((tab) => {
+        if (!isSavedOnlyTab(tab)) closeOpenTab(tab.tabId);
+      });
+      return;
+    }
     if (closingStackKeys.has(stack.key)) return;
     setClosingStackKeys((prev) => new Set(prev).add(stack.key));
     window.setTimeout(() => {
@@ -1749,8 +1758,14 @@ export const MobileTabsOverlay = ({
                       <ButtonBase
                         onClick={(event) => {
                           event.stopPropagation();
+                          // A locked tab stays open (it asks before it
+                          // closes): the grid stays up to show what is left.
+                          // This list trails a lock change by up to 100 ms;
+                          // a tap in that time closes the grid as before,
+                          // or leaves it up with no cards.
+                          const keepsLockedTab = tabs.some((tab) => tab.lock);
                           closeAllOpenTabs();
-                          onClose();
+                          if (!keepsLockedTab) onClose();
                         }}
                         sx={{
                           alignItems: 'center',

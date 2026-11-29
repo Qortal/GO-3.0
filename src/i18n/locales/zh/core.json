@@ -204,6 +204,11 @@
   "app_other": "应用",
   "app_private": "私人的",
   "app_service_type": "应用服务类型",
+  "app_tab": {
+    "close_all": "关闭所有标签页",
+    "duplicate": "复制标签页",
+    "locked_kept_open": "已锁定的标签页保持打开。请逐个关闭以确认。"
+  },
   "approval_dialog": {
     "app_fee": "应用费用",
     "decline_all_one": "拒绝此应用的{{count}}个请求",

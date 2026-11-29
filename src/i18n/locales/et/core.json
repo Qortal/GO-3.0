@@ -204,6 +204,11 @@
   "app_other": "rakendused",
   "app_private": "privaatne",
   "app_service_type": "rakenduse teenuse tüüp",
+  "app_tab": {
+    "close_all": "sulge kõik vahelehed",
+    "duplicate": "dubleeri vaheleht",
+    "locked_kept_open": "lukustatud vahelehed jäävad avatuks. Sulge need ükshaaval, et kinnitada."
+  },
   "approval_dialog": {
     "app_fee": "Rakenduse tasu",
     "decline_all_one": "Keeldu {{count}} selle rakenduse päringust",

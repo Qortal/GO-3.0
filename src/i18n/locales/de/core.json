@@ -204,6 +204,11 @@
   "app_other": "Apps",
   "app_private": "Privat",
   "app_service_type": "App -Service -Typ",
+  "app_tab": {
+    "close_all": "alle Tabs schließen",
+    "duplicate": "Tab duplizieren",
+    "locked_kept_open": "gesperrte Tabs bleiben offen. Schließe jeden einzeln, um es zu bestätigen."
+  },
   "approval_dialog": {
     "app_fee": "App-Gebühr",
     "decline_all_one": "{{count}} Anfrage dieser App ablehnen",

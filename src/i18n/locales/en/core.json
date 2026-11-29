@@ -204,6 +204,11 @@
   "app_other": "apps",
   "app_private": "private",
   "app_service_type": "app service type",
+  "app_tab": {
+    "close_all": "close all tabs",
+    "duplicate": "duplicate tab",
+    "locked_kept_open": "locked tabs stay open. Close each one on its own to confirm."
+  },
   "approval_dialog": {
     "app_fee": "App fee",
     "decline_all_one": "Decline {{count}} request from this app",

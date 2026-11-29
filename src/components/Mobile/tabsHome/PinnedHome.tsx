@@ -567,6 +567,12 @@ export function PinnedHome({
       closeOneTab(shownFor(stack));
       return;
     }
+    // A locked tab asks first and may stay open: no shrink-away, or a
+    // Cancel would leave its card hidden until the open tabs change.
+    if (stack.tabs.some((tab) => tab.lock)) {
+      stack.tabs.forEach((tab) => closeOneTab(tab));
+      return;
+    }
     if (closingStackKeys.has(stack.key)) return;
     setClosingStackKeys((prev) => new Set(prev).add(stack.key));
     window.setTimeout(() => {
