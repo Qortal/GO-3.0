@@ -103,6 +103,85 @@ desktop Hub. The format is based on
   failed while reading worked. GO now always asks Core's own key test, which
   runs the same check as a publish, and asks for the key when Core would
   refuse it. A tunnel Core does see as loopback still works with no key.
+- **Background player names what plays** _(mobile)_ — apps that tell Android
+  nothing about their media (Torq, Q-Tube, Q-Music, Ear-Bump) showed the
+  Q-App's page title ("Qortal Q-App", "Q-Music 2.0.4"). GO now asks the node
+  that serves the file: the published title for AUDIO and VIDEO, the file
+  name for FILE (a share gives all its files one title) unless that name only
+  adds to the title ("… Official Video mp3"), with the artist when it is
+  published; then the tags inside the audio file. File extensions are left
+  out. The page title counts for websites only. Private chat files keep
+  "Audio" / "Video". Home music and the post composer name their songs too.
+  GO looks up the title and cover of players on the page before they start
+  (a few at a time), and waits up to 1.5 s while a file still loads, so the
+  player shows them from its first moment.
+- **Ear-Bump's songs never reached the background player** _(mobile)_ —
+  Ear-Bump plays through Howler.js in Web Audio mode, without a media element
+  GO can see: no notification, lock-screen controls or title. GO now asks
+  Howler for its HTML5 mode when the sound is a QDN media file (not sprites or
+  the app's own sound effects), so the song plays through an audio element,
+  streamed instead of downloaded first. The player's buttons go through
+  Howler, so the app's own player stays in step.
+- **vivo's music card kept "Audio" and the default cover** _(mobile)_ — the
+  OriginOS control centre reads an app's title once, when its player first
+  appears, and a new cover only along with a new title; it shows no card at
+  all when the sound already plays by then. Titles and covers now arrive
+  before the player shows, and on vivo phones GO posts its player anew after
+  15 s of pause when the card is behind (a new track) or may be missing.
+- **The background player vanished at every track change** _(mobile)_ — an
+  app that plays a whole album through one audio element (Q-Share) has no
+  song length for about 1.5 s while the next file loads, so GO took its
+  player down and put it back once the song played. On vivo the music card
+  went with it and stayed away until a long pause; elsewhere the player
+  flickered. The player now stays, loading, until the next song starts (up to
+  30 s), and GO waits 4 s before it takes a player down mid-play, for apps
+  that start each song in a new element.
+- **vivo's music card kept the first video's title and picture** _(mobile)_
+  — in Torq, after a video, music started from another post left the card
+  showing the video. GO waited for 15 s of silence by the page's own state,
+  and the page says "playing" before its sound comes out, so the moment
+  vivo's card could still take a new player passed. GO now asks Android
+  whether its sound already runs when another player starts, and if not,
+  gives the card the new player at once (a better title or cover that comes
+  while it is still quiet is given again).
+- **Torq's music showed as "Audio"** _(mobile)_ — Torq plays a song from a
+  copy of the file in the page (a `blob:` address), which names no QDN file,
+  so GO had no title or publisher for it. GO now reads them from the
+  player's own box (Torq's title and publisher lines) when the address says
+  nothing.
+- **vivo's music card missed music that starts at once** _(mobile)_ — music
+  already loaded in the page (Torq) sounds about 20 ms after Play, but vivo's
+  card needs about 0.3 s after GO posts the player, with GO's sound still
+  off, to take it. So the card kept the previous video. On vivo phones a
+  start that GO would show now waits until GO has posted the player and the
+  card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
+  start, as a browser does. Other phones play at once, as before.
+- **The background player and GO calls got in each other's way** _(mobile)_
+  — while a GO call rings, dials or runs:
+  - Play from a headset or car, the notification, the lock screen or "Now
+    playing" no longer restarts the music the call paused. Pause still works.
+  - A ring that wakes the screen no longer resumes music that "pause when
+    leaving GO / when the screen locks" paused, so declining the call no
+    longer leaves it playing on the locked phone.
+  - vivo's music card is no longer posted anew during the call, where it was
+    ignored and then counted as done.
+  - A song started in Ear-Bump plays the way it did before (Web Audio), which
+    doesn't take the call's audio.
+
+  An Ear-Bump song a call paused now resumes from the player's Play button
+  (Howler still thought it was playing and ignored it).
+
+- **Background player shows the file's own cover** _(mobile)_ — the QDN
+  thumbnail (Q-Tube's, a song's, a share's), the poster a player removes when
+  it starts, the picture inside an audio file (mp3, flac, m4a, Ogg), or the
+  one in the app's player box (Torq), before the app's icon. Pictures given
+  as `data:` addresses work too: the node's policy for Q-Apps refuses to
+  fetch those.
+- **The player's settings button did nothing on Android 13 and newer**
+  _(mobile)_ — Android hands GO the tap there without letting it close the
+  notification panel, or open anything from off screen. It now puts a silent
+  "Player settings" card in that panel; a tap on the card closes the panel
+  and opens the settings. Gone after 30 s. In 12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 /**
  * android/app/src/main/res/raw/go_media_watch.js: the script GO injects into
@@ -19,6 +27,8 @@ type Sent = Record<string, unknown>;
 const posted: string[] = [];
 let commandListener: ((event: { data: string }) => void) | null = null;
 const playStub = vi.fn(() => Promise.resolve());
+// The page's pause(), under GO's own (which drops a held start first).
+const pauseStub = vi.fn();
 
 function sent(): Sent[] {
   return posted.map((raw) => JSON.parse(raw) as Sent);
@@ -72,7 +82,7 @@ function command(c: string, id: unknown, extra: Record<string, unknown> = {}) {
 describe('go_media_watch.js', () => {
   beforeAll(() => {
     HTMLMediaElement.prototype.play = playStub as never;
-    HTMLMediaElement.prototype.pause = vi.fn();
+    HTMLMediaElement.prototype.pause = pauseStub as never;
     (window as unknown as Record<string, unknown>).goMediaWatch = {
       postMessage: (data: string) => posted.push(data),
       addEventListener: (
@@ -87,6 +97,10 @@ describe('go_media_watch.js', () => {
   });
 
   beforeEach(() => {
+    // A page's media-session title belongs to that test's player only.
+    (
+      navigator as unknown as { mediaSession: { metadata: unknown } }
+    ).mediaSession.metadata = null;
     posted.length = 0;
     document.body.innerHTML = '';
   });
@@ -273,6 +287,52 @@ describe('go_media_watch.js', () => {
     expect(el.pause).toHaveBeenCalledTimes(1);
   });
 
+  it('names a blob: player from its box, as Torq plays its music', () => {
+    document.body.innerHTML =
+      '<span data-testid="audio-title">Not this one</span>' +
+      '<div data-audio-player="true"><audio></audio>' +
+      '<div data-testid="audio-title"><div><span>Bob Sinclar  World\n Hold On</span></div></div>' +
+      '<span data-testid="audio-publisher">Simon James</span></div>';
+    const el = document.querySelector('audio') as HTMLMediaElement;
+    fakeMedia(el, {
+      currentSrc: 'blob:http://localhost:3000/fc9e2d78-8b36-489c',
+      paused: false,
+    });
+    el.dispatchEvent(new Event('playing'));
+    expect(lastState()).toMatchObject({
+      ok: true,
+      ti: 'Bob Sinclar World Hold On',
+      ar: 'Simon James',
+    });
+  });
+
+  it('takes no name from a box that holds two players', () => {
+    document.body.innerHTML =
+      '<div data-audio-player="true"><audio id="a"></audio><audio id="b"></audio>' +
+      '<span data-testid="audio-title">Whose?</span>' +
+      '<span data-testid="audio-publisher">Someone</span></div>';
+    const el = document.getElementById('a') as HTMLMediaElement;
+    fakeMedia(el, {
+      currentSrc: 'blob:http://localhost:3000/x',
+      paused: false,
+    });
+    el.dispatchEvent(new Event('playing'));
+    expect(lastState()).toMatchObject({ ok: true, ti: '', ar: '' });
+  });
+
+  it('keeps the element’s own name before its box’s', () => {
+    document.body.innerHTML =
+      '<div data-audio-player="true"><audio title="Own name"></audio>' +
+      '<span data-testid="audio-title">Box name</span></div>';
+    const el = document.querySelector('audio') as HTMLMediaElement;
+    fakeMedia(el, {
+      currentSrc: 'blob:http://localhost:3000/y',
+      paused: false,
+    });
+    el.dispatchEvent(new Event('playing'));
+    expect(lastState()).toMatchObject({ ti: 'Own name' });
+  });
+
   it('says goodbye when the frame unloads', () => {
     const el = document.createElement('audio');
     document.body.appendChild(el);
@@ -280,5 +340,335 @@ describe('go_media_watch.js', () => {
     el.dispatchEvent(new Event('playing'));
     window.dispatchEvent(new Event('pagehide'));
     expect(sent().pop()).toMatchObject({ t: 'u' });
+  });
+
+  describe('loading the next file', () => {
+    const ONE = 'http://localhost:3000/music/one.mp3';
+    const TWO = 'http://localhost:3000/music/two.mp3';
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+
+    // Q-Share plays a whole album through one element it never adds to the page.
+    function playingAlbum(): HTMLAudioElement {
+      const el = new Audio();
+      fakeMedia(el, { currentSrc: ONE, paused: false, error: null });
+      el.setAttribute('src', ONE);
+      void el.play();
+      el.dispatchEvent(new Event('playing'));
+      return el;
+    }
+
+    // A new src, then play(): the element empties and has no length yet.
+    function nextTrack(
+      el: HTMLMediaElement,
+      props: Record<string, unknown> = {}
+    ) {
+      el.setAttribute('src', TWO);
+      setMedia(el, {
+        duration: NaN,
+        readyState: 0,
+        currentTime: 0,
+        currentSrc: TWO,
+        ...props,
+      });
+      el.dispatchEvent(new Event('emptied'));
+    }
+
+    it('keeps a playing player while it loads its next file', () => {
+      const el = playingAlbum();
+      const id = lastState()?.id;
+      nextTrack(el);
+      expect(lastState()).toMatchObject({ id, ok: true, st: 'buffering' });
+      setMedia(el, { duration: 200, readyState: 4 });
+      el.dispatchEvent(new Event('durationchange'));
+      expect(lastState()).toMatchObject({
+        id,
+        ok: true,
+        st: 'playing',
+        d: 200,
+      });
+    });
+
+    it('also right after a track ended', async () => {
+      const el = playingAlbum();
+      setMedia(el, { paused: true, ended: true });
+      el.dispatchEvent(new Event('pause'));
+      el.dispatchEvent(new Event('ended'));
+      await tick();
+      expect(lastState()).toMatchObject({ ok: true, st: 'ended' });
+      setMedia(el, { paused: false, ended: false });
+      nextTrack(el);
+      expect(lastState()).toMatchObject({ ok: true, st: 'buffering' });
+    });
+
+    it('lets it go when the next file fails, is taken away or pauses', async () => {
+      const failed = playingAlbum();
+      nextTrack(failed);
+      setMedia(failed, { error: { code: 4 } });
+      failed.dispatchEvent(new Event('error'));
+      expect(lastState()).toMatchObject({ ok: false });
+
+      const emptied = playingAlbum();
+      nextTrack(emptied);
+      emptied.removeAttribute('src');
+      emptied.dispatchEvent(new Event('waiting'));
+      expect(lastState()).toMatchObject({ ok: false });
+
+      const paused = playingAlbum();
+      nextTrack(paused);
+      setMedia(paused, { paused: true });
+      paused.dispatchEvent(new Event('pause'));
+      await tick();
+      expect(lastState()).toMatchObject({ ok: false, st: 'paused' });
+    });
+
+    it('does not hold a player that was paused', () => {
+      const el = playingAlbum();
+      setMedia(el, { paused: true });
+      el.dispatchEvent(new Event('pause'));
+      return tick().then(() => {
+        nextTrack(el, { paused: true });
+        expect(lastState()).toMatchObject({ ok: false, st: 'paused' });
+      });
+    });
+
+    it('gives up when play() never comes or the file takes too long', () => {
+      vi.useFakeTimers();
+      try {
+        const silent = playingAlbum();
+        const silentId = lastState()?.id;
+        // The new src paused it, and the page never calls play().
+        nextTrack(silent, { paused: true });
+        expect(lastState(silentId as string)).toMatchObject({
+          ok: true,
+          st: 'buffering',
+        });
+        vi.advanceTimersByTime(1100);
+        expect(lastState(silentId as string)).toMatchObject({
+          ok: false,
+          st: 'paused',
+        });
+
+        const slow = playingAlbum();
+        const slowId = lastState()?.id;
+        nextTrack(slow);
+        vi.advanceTimersByTime(29_000);
+        expect(lastState(slowId as string)).toMatchObject({ ok: true });
+        vi.advanceTimersByTime(1100);
+        expect(lastState(slowId as string)).toMatchObject({ ok: false });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('holding a start for vivo’s music card', () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+
+    function player(props: Record<string, unknown> = {}) {
+      const el = document.createElement('audio');
+      document.body.appendChild(el);
+      fakeMedia(el, { currentSrc: 'blob:http://localhost:3000/z', ...props });
+      return el;
+    }
+
+    beforeEach(() => {
+      playStub.mockClear();
+      command('card', undefined, { hold: true });
+    });
+
+    afterEach(() => {
+      command('card', undefined, { hold: false });
+      vi.useRealTimers();
+    });
+
+    it('plays at once on other phones', () => {
+      command('card', undefined, { hold: false });
+      void player().play();
+      expect(playStub).toHaveBeenCalledTimes(1);
+      expect(sent().some((m) => m.hs === true)).toBe(false);
+    });
+
+    it('tells GO it starts and plays when GO says go', async () => {
+      const el = player();
+      let done = false;
+      void el.play().then(() => {
+        done = true;
+      });
+      expect(playStub).not.toHaveBeenCalled();
+      const state = lastState();
+      expect(state).toMatchObject({ hs: true, st: 'buffering', ok: true });
+      // A second play() meanwhile is the same start.
+      void el.play();
+      command('go', state?.id);
+      await flush();
+      expect(playStub).toHaveBeenCalledTimes(1);
+      expect(done).toBe(true);
+      // A stray go does nothing.
+      command('go', state?.id);
+      expect(playStub).toHaveBeenCalledTimes(1);
+    });
+
+    it('plays anyway when GO never answers', () => {
+      vi.useFakeTimers();
+      void player().play();
+      vi.advanceTimersByTime(1199);
+      expect(playStub).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(playStub).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the start when the page pauses meanwhile', async () => {
+      const el = player();
+      let error: unknown = null;
+      el.play().catch((e) => {
+        error = e;
+      });
+      const id = lastState()?.id;
+      el.pause();
+      await flush();
+      expect((error as { name?: string })?.name).toBe('AbortError');
+      expect(lastState()).toMatchObject({ st: 'paused', hs: false });
+      command('go', id);
+      expect(playStub).not.toHaveBeenCalled();
+    });
+
+    it('does not hold what GO would not show', () => {
+      void player({ muted: true }).play();
+      void player({ duration: 2 }).play();
+      expect(playStub).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Howler.js', () => {
+    type Opts = Record<string, unknown>;
+    const w = window as unknown as Record<string, unknown>;
+
+    it('asks Howler for its HTML5 mode for a QDN media file only', () => {
+      const seen: Opts[] = [];
+      function Howl(this: { init: (o: Opts) => unknown }, o: Opts) {
+        this.init(o);
+      }
+      Howl.prototype.init = function (o: Opts) {
+        seen.push(o);
+        return this;
+      };
+      // Howler's UMD build ends with window.Howl = Howl.
+      w.Howl = Howl;
+      expect(w.Howl).toBe(Howl);
+      // GO hears of this frame, to tell it about calls.
+      expect(sent().filter((m) => m.t === 'h')).toHaveLength(1);
+      // Its spatial plugin wraps init after that: still asked.
+      const inner = Howl.prototype.init;
+      Howl.prototype.init = function (o: Opts) {
+        return inner.call(this, o);
+      };
+      const make = (o: Opts) => new (w.Howl as new (o: Opts) => unknown)(o);
+      make({ src: '/arbitrary/AUDIO/Hermes/earbump_song_x', format: ['mp3'] });
+      make({ src: ['/arbitrary/APP/Game/default?filepath=click.mp3'] });
+      make({ src: ['/render/APP/Game/click.mp3'] });
+      make({ src: ['/arbitrary/AUDIO/Me/fx'], sprite: { hit: [0, 300] } });
+      make({ src: ['data:audio/mp3;base64,AAAA'] });
+      const page = { src: ['/arbitrary/AUDIO/Me/b'] };
+      make(page);
+      expect(seen.map((o) => o.html5)).toEqual([
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      ]);
+      expect(seen[0]).toMatchObject({ format: ['mp3'] });
+      // The page's own options are left as they were.
+      expect('html5' in page).toBe(false);
+    });
+
+    it('sends GO’s buttons through Howler for the sounds it plays', () => {
+      for (const action of ['play', 'pause', 'seekto', 'seekforward']) {
+        navigator.mediaSession.setActionHandler(
+          action as MediaSessionAction,
+          null
+        );
+      }
+      // Howler's HTML5 audio is not in the page.
+      const el = document.createElement('audio');
+      fakeMedia(el, {
+        currentSrc: 'http://localhost:3000/arbitrary/AUDIO/Me/song',
+        paused: false,
+        currentTime: 30,
+      });
+      const howl = {
+        _sounds: [{ _node: el, _id: 1001 }],
+        play: vi.fn(),
+        pause: vi.fn(),
+        seek: vi.fn(),
+      };
+      w.Howler = { _howls: [howl] };
+      void el.play();
+      el.dispatchEvent(new Event('playing'));
+      const id = lastState()?.id;
+      const elementPause = pauseStub;
+      const before = elementPause.mock.calls.length;
+      command('pause', id);
+      expect(howl.pause).toHaveBeenCalledWith(1001);
+      expect(elementPause.mock.calls.length).toBe(before);
+      command('play', id);
+      expect(howl.play).toHaveBeenCalledWith(1001);
+      command('seek', id, { to: 50 });
+      expect(howl.seek).toHaveBeenLastCalledWith(50, 1001);
+      command('skip', id, { by: 10 });
+      expect(howl.seek).toHaveBeenLastCalledWith(40, 1001);
+      delete w.Howler;
+    });
+
+    it('starts a song a call paused, which Howler thinks still plays', () => {
+      const el = document.createElement('audio');
+      fakeMedia(el, {
+        currentSrc: 'http://localhost:3000/music/song.mp3',
+        paused: false,
+      });
+      const sound = { _node: el, _id: 7, _paused: false };
+      const howl = {
+        _sounds: [sound],
+        play: vi.fn(),
+        pause: vi.fn(),
+        seek: vi.fn(),
+      };
+      w.Howler = { _howls: [howl] };
+      void el.play();
+      el.dispatchEvent(new Event('playing'));
+      const id = lastState()?.id;
+      // The call took the audio focus: the element paused, Howler never heard.
+      setMedia(el, { paused: true });
+      playStub.mockClear();
+      command('play', id);
+      expect(playStub).toHaveBeenCalledTimes(1);
+      expect(howl.play).not.toHaveBeenCalled();
+      // Paused through Howler: Howler plays it.
+      sound._paused = true;
+      playStub.mockClear();
+      command('play', id);
+      expect(howl.play).toHaveBeenCalledWith(7);
+      expect(playStub).not.toHaveBeenCalled();
+      delete w.Howler;
+    });
+
+    it('leaves songs in Web Audio while a GO call is up', () => {
+      const seen: Opts[] = [];
+      function Howl(this: { init: (o: Opts) => unknown }, o: Opts) {
+        this.init(o);
+      }
+      Howl.prototype.init = function (o: Opts) {
+        seen.push(o);
+        return this;
+      };
+      w.Howl = Howl;
+      const make = (o: Opts) => new (w.Howl as new (o: Opts) => unknown)(o);
+      command('call', undefined, { on: true });
+      make({ src: '/arbitrary/AUDIO/Me/in-call' });
+      command('call', undefined, { on: false });
+      make({ src: '/arbitrary/AUDIO/Me/after-call' });
+      expect(seen.map((o) => o.html5)).toEqual([undefined, true]);
+    });
   });
 });

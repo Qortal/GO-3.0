@@ -699,6 +699,7 @@
       "previous": "前へ",
       "settings": "プレーヤーの設定",
       "settings_hint": "プレーヤーをタップすると設定が開きます",
+      "settings_open": "タップして開く",
       "video": "動画"
     },
     "now_playing": "再生中",

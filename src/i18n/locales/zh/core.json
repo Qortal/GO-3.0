@@ -699,6 +699,7 @@
       "previous": "上一个",
       "settings": "播放器设置",
       "settings_hint": "点按播放器即可打开其设置",
+      "settings_open": "点按打开",
       "video": "视频"
     },
     "now_playing": "正在播放",

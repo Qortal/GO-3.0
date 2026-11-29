@@ -36,4 +36,5 @@
     <string name="media_title_audio">Аудио</string>
     <string name="media_title_video">Видео</string>
     <string name="media_settings_hint">Нажмите на плеер, чтобы открыть его настройки</string>
+    <string name="media_settings_open">Нажмите, чтобы открыть</string>
 </resources>

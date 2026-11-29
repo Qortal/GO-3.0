@@ -699,6 +699,7 @@
       "previous": "Eelmine",
       "settings": "Mängija seaded",
       "settings_hint": "Puuduta mängijat, et avada selle seaded",
+      "settings_open": "Puuduta avamiseks",
       "video": "Video"
     },
     "now_playing": "Praegu mängib",

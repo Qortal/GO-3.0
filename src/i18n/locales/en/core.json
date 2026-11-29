@@ -699,6 +699,7 @@
       "previous": "Previous",
       "settings": "Player settings",
       "settings_hint": "Tap the player to open its settings",
+      "settings_open": "Tap to open",
       "video": "Video"
     },
     "now_playing": "Now playing",

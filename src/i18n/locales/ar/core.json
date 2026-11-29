@@ -723,6 +723,7 @@
       "previous": "السابق",
       "settings": "إعدادات المشغل",
       "settings_hint": "اضغط على المشغل لفتح إعداداته",
+      "settings_open": "اضغط للفتح",
       "video": "فيديو"
     },
     "now_playing": "قيد التشغيل",
