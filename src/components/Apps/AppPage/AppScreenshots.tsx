@@ -16,6 +16,8 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import AddPhotoAlternateRoundedIcon from '@mui/icons-material/AddPhotoAlternateRounded';
 import { useTranslation } from 'react-i18next';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
 import { SectionTitle } from './AppPageParts';
 
 export interface GalleryShot {
@@ -61,6 +63,16 @@ const ShotLightbox = ({
   // GO has no launcher tabs: the lightbox shows while it is open.
   const isShown = open;
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  // Android's Back closes it, before it would leave the apps view; so do
+  // GO's other windows closing (a share from another app).
+  useAndroidBack(
+    () => {
+      onClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
+  useCloseWithGoWindows(open, onClose);
   const go = useCallback(
     (delta: number) => {
       if (index === null || shots.length === 0) return;

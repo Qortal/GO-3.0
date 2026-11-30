@@ -24,6 +24,7 @@ import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useTranslation } from 'react-i18next';
 import LogoSelected from '../../../assets/svgs/LogoSelected.svg';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { ReturnIcon } from '../../../assets/Icons/ReturnIcon';
 import { executeEvent } from '../../../utils/events';
 import { AppAvailabilityLabel } from '../AppAvailabilityLabel';
@@ -84,6 +85,14 @@ export const AppPageHero = ({
   // The cache can swap a bundled icon for the published one: try that too.
   useEffect(() => setIconFailed(false), [iconUrl]);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
+  // Android's Back closes the Share menu first.
+  useAndroidBack(
+    () => {
+      setShareAnchor(null);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: !!shareAnchor }
+  );
   const glow = accent || theme.palette.primary.main;
   const isWebsite = app?.service === 'WEBSITE';
   const title = app?.metadata?.title || app?.name;
@@ -461,7 +470,9 @@ export const AppPageHero = ({
               postProcess: 'capitalizeFirstChar',
             })}
             secondary={buildAppOpenLink(app?.service, app?.name)}
-            secondaryTypographyProps={{ sx: { overflowWrap: 'anywhere' } }}
+            secondaryTypographyProps={{
+              sx: { fontSize: '12.5px', overflowWrap: 'anywhere' },
+            }}
           />
         </MenuItem>
         <MenuItem
@@ -475,7 +486,9 @@ export const AppPageHero = ({
               postProcess: 'capitalizeFirstChar',
             })}
             secondary={buildAppPageLink(app?.service, app?.name)}
-            secondaryTypographyProps={{ sx: { overflowWrap: 'anywhere' } }}
+            secondaryTypographyProps={{
+              sx: { fontSize: '12.5px', overflowWrap: 'anywhere' },
+            }}
           />
         </MenuItem>
       </Menu>

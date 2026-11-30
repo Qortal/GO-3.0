@@ -23,7 +23,11 @@ vi.mock('../../../App', () => ({
     show: (...args: unknown[]) => show(...args),
   }),
 }));
-vi.mock('../../../utils/events', () => ({ executeEvent: vi.fn() }));
+vi.mock('../../../utils/events', () => ({
+  executeEvent: vi.fn(),
+  subscribeToEvent: vi.fn(),
+  unsubscribeFromEvent: vi.fn(),
+}));
 vi.mock('../../../background/background', () => ({
   getFee: (...args: unknown[]) => getFee(...args),
   createEndpoint: vi.fn(async (path: string) => `http://node${path}`),
@@ -57,6 +61,7 @@ import { AppInfo } from '../AppInfo';
 import { userInfoAtom } from '../../../atoms/global';
 import { executeEvent } from '../../../utils/events';
 import { resetAppNodeStatusForTests } from '../appNodeStatus';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { appReviewKey, replyIdentifier, replyPrefixOf } from './appPageIds';
 import { clearAppPageCache } from './useAppPage';
 import { clearReviewRecordCache } from './useAppReviews';
@@ -1006,6 +1011,40 @@ describe("GO's own parts", () => {
     pointer(true);
     renderPage();
     expect(await voteAndFindPrompt()).toHaveFocus();
+  });
+
+  it("closes the screenshot, the voters list and Share with Android's Back", async () => {
+    /** Android's Back; true when something on the page took it. */
+    const pressBack = () => {
+      const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    routes();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Home' }));
+    await screen.findByRole('dialog');
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'app_page.voters.open' })
+    );
+    await screen.findByRole('dialog');
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'app_page.share.title' })
+    );
+    await screen.findByRole('menu');
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    // With nothing open, Back is left to the rest of GO.
+    expect(pressBack()).toBe(false);
   });
 
   it('shows the next screenshot when swiped', async () => {

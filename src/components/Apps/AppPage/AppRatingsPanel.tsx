@@ -23,6 +23,8 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../../../utils/events';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../../utils/mobileSafeArea';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
 import {
   NameAvatar,
   SectionCard,
@@ -61,8 +63,16 @@ export const AppVotersDialog = ({
   const countFor = (value: number) =>
     voters.filter((voter) => voter.rating === value).length;
   // On a phone the list takes the whole screen (GO), clear of the system
-  // bars that Android draws over it.
+  // bars that Android draws over it; Android's Back closes it.
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
+  useAndroidBack(
+    () => {
+      onClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
+  useCloseWithGoWindows(open, onClose);
 
   return (
     <Dialog
@@ -183,6 +193,8 @@ export const AppVotersDialog = ({
                           })
                         : undefined
                     }
+                    // The theme's body2 (18px) would be larger than the name.
+                    secondaryTypographyProps={{ sx: { fontSize: '12.5px' } }}
                   />
                   <StarRow
                     label={t('core:app_page.rating.stars_label', {
