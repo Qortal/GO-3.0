@@ -77,7 +77,7 @@ import {
   setNotificationOsPushDisabled,
   setPermission,
 } from '../qortal/qortal-requests';
-import { extractComponents } from './Chat/MessageDisplay';
+import { openQortalLink } from '../utils/qortalLink/openQortalLink';
 import {
   executeEvent,
   subscribeToEvent,
@@ -466,15 +466,13 @@ export const GeneralNotifications = forwardRef<
       return;
     }
     if (!notification?.link) return;
-    // A Q-App's notification opens that Q-App, whatever app its rule names.
-    void pinNotificationToOwnerAppSpelled(notification).then((owned) => {
-      const data = extractComponents(owned?.link);
-      if (!data) return;
-      executeEvent('addTab', {
-        data: { ...data, navigateIfAlreadyOpen: true },
-      });
-      executeEvent('open-apps-mode', {});
-    });
+    // A Q-App's notification opens that Q-App, whatever app its rule names:
+    // even a page link in it opens the Q-App's start page. Any other
+    // notification's link opens as it is, of any kind (openQortalLink.ts); an
+    // app that is open shows the link's page.
+    void pinNotificationToOwnerAppSpelled(notification).then((owned) =>
+      openQortalLink(owned?.link, { navigateIfAlreadyOpen: true })
+    );
   };
 
   useImperativeHandle(ref, () => ({

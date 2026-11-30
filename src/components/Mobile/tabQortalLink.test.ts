@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { splitTextLinks } from '../Apps/AppPage/appPageLink';
+import { buildQortalResourceLink } from '../../utils/qortalLink';
+import { parseQortalLink } from '../../utils/qortalLink/parseQortalLink';
 import { buildTabQortalUrl, liveTabQortalUrl } from './tabQortalLink';
 import type { OpenTab } from './useOpenTabs';
 
@@ -21,5 +24,34 @@ describe('tabQortalLink', () => {
 
   it('falls back to the tab root when Hub has not reported a path yet', () => {
     expect(liveTabQortalUrl(tab, '')).toBe('qortal://APP/Torq');
+  });
+
+  // The tab's details, its preview card and the top bar before the app
+  // reports its path: one spelling with the live address, which reads back
+  // whole even after a sentence's ")" or "." is cut off it.
+  it.each([
+    ['Publisher (QORT)', 'v2.', undefined],
+    ["Bob's app!", 'a b', '/post/1'],
+  ])('spells %s as the live address does', (name, identifier, path) => {
+    const named = { ...tab, name, identifier, path } as OpenTab;
+    const link = buildTabQortalUrl(named);
+    expect(link).toBe(
+      buildQortalResourceLink({
+        service: 'APP',
+        name,
+        identifier,
+        path: path ?? '',
+      })
+    );
+    expect(link).not.toMatch(/[ !'()]|\.$/);
+    const [inText] = splitTextLinks(`Open ${link}.`).filter(
+      (part) => part.kind === 'link'
+    );
+    expect(parseQortalLink(inText.value)).toMatchObject({
+      kind: 'resource',
+      service: 'APP',
+      name,
+      identifier,
+    });
   });
 });

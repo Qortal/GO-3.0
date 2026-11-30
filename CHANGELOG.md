@@ -89,6 +89,21 @@ desktop Hub. The format is based on
 - **Missed-call notification** _(mobile)_ — a 1:1 call missed while You aren't
   looking at GO posts "Missed call from …" in Android; tapping it opens the
   chat. It goes away once the missed call is read. In 12 languages.
+- **Links to an app's page** _(shared)_ — a link to an app's or website's
+  page (`qortal://use-app-page/APP/<name>`, as the desktop Hub copies it) now
+  opens that app's info in GO, in front of any tab on screen: from chat, a
+  Q-App's or widget's "open link" request, notifications, Qortino, links
+  from other apps, QR codes and gateway pages, the phone's search bar and
+  the tablet's top bar and apps home. An app the library doesn't list is
+  looked up on the node (a spinner meanwhile); if the node doesn't list it,
+  or doesn't answer, GO says so and offers Open (and Retry). Back goes to
+  the library. Every qortal:// link now opens the same way from all of
+  these: a group's link from a Q-App opens only its join window, a calendar
+  event's link from outside GO opens its group (or the join window), and a
+  link written `QORTAL://` opens too (not yet in chat text). While GO is
+  locked, these links wait until it is unlocked. A tab's address escapes the
+  app's name in full (`!'()*` and a final dot too), so it reads back whole
+  after a sentence's punctuation. In 12 languages.
 
 ### Changed
 
