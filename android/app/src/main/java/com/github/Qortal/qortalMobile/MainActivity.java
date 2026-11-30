@@ -49,9 +49,19 @@ public class MainActivity extends BridgeActivity {
      * lastWindowMetrics, so a new document always gets its variables.
      */
     private SafeAreaInsetsPolicy.Result lastCssInsets = null;
+    /**
+     * Whether GO is in multi-window mode, for SafeAreaInsetsPolicy.inMultiWindow
+     * below Android 11, where asking Android each time is a binder call. Set
+     * in onCreate and onMultiWindowModeChanged; the manifest lets this
+     * activity handle screen size and layout changes itself, so a mode change
+     * always comes through that callback rather than a new activity.
+     */
+    private boolean inMultiWindow = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Before anything can write the insets (one call, see inMultiWindow).
+        inMultiWindow = isInMultiWindowMode();
         // Must run before super.onCreate, which builds the Bridge and reads it.
         clearPersistedServerBasePath();
         registerPlugin(NativeBcrypt.class);
@@ -310,6 +320,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onMultiWindowModeChanged(boolean isInMultiWindowMode, Configuration newConfig) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig);
+        inMultiWindow = isInMultiWindowMode;
         // The top inset counts the status bar again in multi-window (and
         // leaves it out again outside it while the page hides it); the
         // insets dispatch of the resize can come before the mode changes.
@@ -317,6 +328,11 @@ public class MainActivity extends BridgeActivity {
             final WebView webView = this.bridge.getWebView();
             webView.post(() -> applySafeAreaInsets(webView, null));
         }
+    }
+
+    /** Multi-window mode as last reported to this activity (see inMultiWindow). */
+    boolean isInMultiWindowCached() {
+        return inMultiWindow;
     }
 
     /**

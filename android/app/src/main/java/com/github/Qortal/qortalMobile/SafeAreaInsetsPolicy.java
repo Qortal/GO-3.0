@@ -246,10 +246,32 @@ final class SafeAreaInsetsPolicy {
             insets,
             config.orientation == Configuration.ORIENTATION_LANDSCAPE,
             activity.getResources().getDisplayMetrics().density,
-            // Multi-window is only asked when it matters (a binder call on
-            // older Android versions).
-            statusBarOverlays(hidden, hidden && activity.isInMultiWindowMode())
+            // Multi-window only matters while the page hides the bar.
+            statusBarOverlays(hidden, hidden && inMultiWindow(activity))
         );
+    }
+
+    /**
+     * Whether the activity is in multi-window mode, without a call to the
+     * system server where Android would make one. Below Android 11
+     * Activity.isInMultiWindowMode() is a blocking binder call (it waits on
+     * the system server's global lock), and on Apps every writer asks it:
+     * several times on each return, right when that lock is busiest. So
+     * MainActivity keeps the answer there (set in onCreate and
+     * onMultiWindowModeChanged). From Android 11 the activity keeps it
+     * itself, so it is read directly.
+     */
+    static boolean inMultiWindow(Activity activity) {
+        if (multiWindowModeIsBinderCall(Build.VERSION.SDK_INT)
+                && activity instanceof MainActivity) {
+            return ((MainActivity) activity).isInMultiWindowCached();
+        }
+        return activity.isInMultiWindowMode();
+    }
+
+    /** Below Android 11 (R), Activity.isInMultiWindowMode() asks the system server. */
+    static boolean multiWindowModeIsBinderCall(int sdkInt) {
+        return sdkInt < Build.VERSION_CODES.R;
     }
 
     static Result fromInsets(

@@ -358,6 +358,18 @@ public class SafeAreaInsetsPolicyTest {
     }
 
     @Test
+    public void multiWindowIsKeptByGoOnlyWhereAskingAndroidIsABinderCall() {
+        // Android 8-10 (the S8+ is 9): MainActivity's own copy.
+        for (int sdk : new int[] {26, 27, 28, 29}) {
+            assertTrue(SafeAreaInsetsPolicy.multiWindowModeIsBinderCall(sdk));
+        }
+        // Android 11+: the activity keeps it itself and is asked directly.
+        for (int sdk : new int[] {30, 33, 34, 35, 36}) {
+            assertFalse(SafeAreaInsetsPolicy.multiWindowModeIsBinderCall(sdk));
+        }
+    }
+
+    @Test
     public void theOldOverloadsCountTheStatusBar() {
         SafeAreaInsetsPolicy.Result old =
             SafeAreaInsetsPolicy.compute(true, true, 66, 0, 0, 0, 0, 0, 132, 0, false, D);
