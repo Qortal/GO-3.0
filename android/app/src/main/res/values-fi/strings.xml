@@ -36,4 +36,5 @@
     <string name="media_title_audio">Ääni</string>
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Napauta soitinta avataksesi sen asetukset</string>
+    <string name="media_settings_open">Avaa napauttamalla</string>
 </resources>

@@ -703,6 +703,7 @@
       "previous": "Précédent",
       "settings": "Réglages du lecteur",
       "settings_hint": "Touche le lecteur pour ouvrir ses réglages",
+      "settings_open": "Touche pour ouvrir",
       "video": "Vidéo"
     },
     "now_playing": "En cours de lecture",

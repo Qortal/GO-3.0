@@ -34,8 +34,8 @@ desktop Hub. The format is based on
   (Q-Apps, QDN websites, GO itself: voice messages, Home videos) now show in
   Android's media controls: the notification, the lock screen, headset and
   Bluetooth buttons. The player shows the title and artist (from the page's
-  media session when it sets one, else the file name or the page title), the
-  Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
+  media session when it sets one, else what GO finds for the file: see the
+  background player entries under Fixed), the Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
   (Previous / Next when the Q-App has a playlist), and a settings gear. The
   cover is the media's own picture, a video's poster or a frame of the video,
   else the Q-App's icon, with a small Qortal logo in its bottom-right corner;
@@ -339,6 +339,116 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Background player names what plays** _(mobile)_ — apps that tell Android
+  nothing about their media (Torq, Q-Tube, Q-Music, Ear-Bump) showed the
+  Q-App's page title ("Qortal Q-App", "Q-Music 2.0.4"). GO now asks the node
+  that serves the file: the published title for AUDIO and VIDEO, the file
+  name for FILE (a share gives all its files one title) unless that name only
+  adds to the title ("… Official Video mp3"), with the artist when it is
+  published; then the tags inside the audio file. File extensions are left
+  out. The page title counts for websites only. Private chat files keep
+  "Audio" / "Video". Home music and the post composer name their songs too.
+  GO looks up the title and cover of players on the page before they start
+  (a few at a time), and waits up to 1.5 s while a file still loads, so the
+  player shows them from its first moment.
+- **Ear-Bump's songs never reached the background player** _(mobile)_ —
+  Ear-Bump plays through Howler.js in Web Audio mode, without a media element
+  GO can see: no notification, lock-screen controls or title. GO now asks
+  Howler for its HTML5 mode when the sound is a QDN media file (not sprites or
+  the app's own sound effects), so the song plays through an audio element,
+  streamed instead of downloaded first. The player's buttons go through
+  Howler, so the app's own player stays in step.
+- **vivo's music card kept "Audio" and the default cover** _(mobile)_ — the
+  OriginOS control centre reads an app's title once, when its player first
+  appears, and a new cover only along with a new title; it shows no card at
+  all when the sound already plays by then. Titles and covers now arrive
+  before the player shows, and on vivo phones GO posts its player anew after
+  15 s of pause when the card is behind (a new track) or may be missing.
+- **The background player vanished at every track change** _(mobile)_ — an
+  app that plays a whole album through one audio element (Q-Share) has no
+  song length for about 1.5 s while the next file loads, so GO took its
+  player down and put it back once the song played. On vivo the music card
+  went with it and stayed away until a long pause; elsewhere the player
+  flickered. The player now stays, loading, until the next song starts (up to
+  30 s), and GO waits 4 s before it takes a player down mid-play, for apps
+  that start each song in a new element.
+- **vivo's music card kept the first video's title and picture** _(mobile)_
+  — in Torq, after a video, music started from another post left the card
+  showing the video. GO waited for 15 s of silence by the page's own state,
+  and the page says "playing" before its sound comes out, so the moment
+  vivo's card could still take a new player passed. GO now asks Android
+  whether its sound already runs when another player starts, and if not,
+  gives the card the new player at once (a better title or cover that comes
+  while it is still quiet is given again).
+- **Torq's music showed as "Audio"** _(mobile)_ — Torq plays a song from a
+  copy of the file in the page (a `blob:` address), which names no QDN file,
+  so GO had no title or publisher for it. GO now reads them from the
+  player's own box (Torq's title and publisher lines) when the address says
+  nothing.
+- **vivo's music card missed music that starts at once** _(mobile)_ — music
+  already loaded in the page (Torq) sounds about 20 ms after Play, but vivo's
+  card needs about 0.3 s after GO posts the player, with GO's sound still
+  off, to take it. So the card kept the previous video. On vivo phones a
+  start that GO would show now waits until GO has posted the player and the
+  card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
+  start, as a browser does. Other phones play at once, as before.
+- **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
+  — that wait only held a Play for a file whose length was already known.
+  Q-Tube's player (video.js) starts a video with Play as the file starts
+  loading (and with the `autoplay` attribute, which starts it with no Play
+  at all). As soon as the length is in, it jumps to where the video was
+  left, and that jump already starts GO's sound output, so vivo's card
+  refused the player. On vivo a QDN song or video started before its length
+  is in is now shown to GO at once, while it loads and nothing sounds, and
+  plays when GO says go, once the card has had its 0.45 s. An `autoplay`
+  start becomes the same held start as the file begins loading, and the
+  attribute goes back once it plays. Other files wait for their length, then
+  are held as before. A song that loads after another (Q-Share) keeps its
+  player while its Play waits. The hold also covers a page's very first
+  start, before GO has heard from it, and with a slow node GO posts the
+  player 0.65 s into the hold with what it has instead of waiting 1.5 s for
+  the title.
+- **Two players played at once** _(mobile)_ — starting audio or video in one
+  Q-App (or a website, or GO's own page) while another played left both
+  playing, since Android sees every Q-App in GO as one app. The new one now
+  takes the old one's place: the one that played pauses, as when another
+  music app starts. Two players inside one Q-App are left to that app, and
+  short sounds and muted videos neither stop anything nor are stopped. On
+  vivo phones the music card then shows the new cover with the earlier title
+  until a pause of 15 s: vivo reads a card's title only once, and the earlier
+  app's sound output stays open about 10 s after its pause.
+- **The player's cover was a shrunk 16:9 picture** _(mobile)_ — a video's
+  thumbnail was shrunk whole into the player's square, with bars. Covers are
+  now cut to their middle square, like an album cover.
+- **Background player settings showed no cover** _(mobile)_ — the Now
+  playing tile showed a note or film icon. It now shows the media's own
+  picture, cut to its middle square, as the notification does.
+- **The background player and GO calls got in each other's way** _(mobile)_
+  — while a GO call rings, dials or runs:
+  - Play from a headset or car, the notification, the lock screen or "Now
+    playing" no longer restarts the music the call paused. Pause still works.
+  - A ring that wakes the screen no longer resumes music that "pause when
+    leaving GO / when the screen locks" paused, so declining the call no
+    longer leaves it playing on the locked phone.
+  - vivo's music card is no longer posted anew during the call, where it was
+    ignored and then counted as done.
+  - A song started in Ear-Bump plays the way it did before (Web Audio), which
+    doesn't take the call's audio.
+
+  An Ear-Bump song a call paused now resumes from the player's Play button
+  (Howler still thought it was playing and ignored it).
+
+- **Background player shows the file's own cover** _(mobile)_ — the QDN
+  thumbnail (Q-Tube's, a song's, a share's), the poster a player removes when
+  it starts, the picture inside an audio file (mp3, flac, m4a, Ogg), or the
+  one in the app's player box (Torq), before the app's icon. Pictures given
+  as `data:` addresses work too: the node's policy for Q-Apps refuses to
+  fetch those.
+- **The player's settings button did nothing on Android 13 and newer**
+  _(mobile)_ — Android hands GO the tap there without letting it close the
+  notification panel, or open anything from off screen. It now puts a silent
+  "Player settings" card in that panel; a tap on the card closes the panel
+  and opens the settings. Gone after 30 s. In 12 languages.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

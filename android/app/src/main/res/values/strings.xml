@@ -63,4 +63,5 @@
     <string name="media_title_audio">Audio</string>
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Tap the player to open its settings</string>
+    <string name="media_settings_open">Tap to open</string>
 </resources>

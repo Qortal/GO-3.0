@@ -296,10 +296,28 @@ function Segmented<T extends number>({
   );
 }
 
-/** The cover tile: what plays (audio / video) with the Qortal logo bottom right, like the notification. */
-function CoverTile({ kind }: { kind?: 'audio' | 'video' }) {
+/** A cover GO can show: a picture GO decoded (data:image/…), nothing else. */
+function coverSrc(cover?: string): string | null {
+  return typeof cover === 'string' && cover.startsWith('data:image/')
+    ? cover
+    : null;
+}
+
+/**
+ * The cover tile, like the notification's: the media's own picture cut to
+ * its middle square (else what plays, audio or video), with the Qortal logo
+ * bottom right.
+ */
+function CoverTile({
+  kind,
+  cover,
+}: {
+  kind?: 'audio' | 'video';
+  cover?: string;
+}) {
   const theme = useTheme();
   const Icon = kind === 'video' ? MovieRoundedIcon : MusicNoteRoundedIcon;
+  const picture = coverSrc(cover);
   return (
     <Box
       aria-hidden
@@ -316,11 +334,28 @@ function CoverTile({ kind }: { kind?: 'audio' | 'video' }) {
         flexShrink: 0,
         height: 72,
         justifyContent: 'center',
+        overflow: 'hidden',
         position: 'relative',
         width: 72,
       }}
     >
-      <Icon sx={{ fontSize: 34 }} />
+      {picture ? (
+        <Box
+          component="img"
+          src={picture}
+          alt=""
+          data-testid="background-player-cover"
+          sx={{
+            height: '100%',
+            inset: 0,
+            objectFit: 'cover',
+            position: 'absolute',
+            width: '100%',
+          }}
+        />
+      ) : (
+        <Icon sx={{ fontSize: 34 }} />
+      )}
       <Box
         component="img"
         src={qortalLogo}
@@ -402,7 +437,7 @@ function NowPlaying({
       data-testid="background-player-now-playing"
     >
       <Box sx={{ alignItems: 'center', display: 'flex', gap: 1.5 }}>
-        <CoverTile kind={state.kind} />
+        <CoverTile kind={state.kind} cover={state.cover} />
         <Box sx={{ minWidth: 0 }}>
           <Typography sx={sectionLabelSx(theme)} component="p">
             {t('core:go_player.now_playing')}

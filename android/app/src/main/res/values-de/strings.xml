@@ -36,4 +36,5 @@
     <string name="media_title_audio">Audio</string>
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Tippe auf den Player, um seine Einstellungen zu öffnen</string>
+    <string name="media_settings_open">Zum Öffnen tippen</string>
 </resources>

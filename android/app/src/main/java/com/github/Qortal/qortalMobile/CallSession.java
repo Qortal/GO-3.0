@@ -1064,6 +1064,8 @@ public final class CallSession {
 
     private void applyCallStateToSystem() {
         BackgroundKeepAlive.get(app).setCallState(active != null, ring != null);
+        // The background player holds its Play, resume and vivo card while a call is up.
+        GoMediaHub.get(app).onCallState(active != null || ring != null);
         applyWindowFlags();
     }
 

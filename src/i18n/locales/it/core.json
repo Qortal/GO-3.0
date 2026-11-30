@@ -703,6 +703,7 @@
       "previous": "Precedente",
       "settings": "Impostazioni lettore",
       "settings_hint": "Tocca il lettore per aprire le sue impostazioni",
+      "settings_open": "Tocca per aprire",
       "video": "Video"
     },
     "now_playing": "In riproduzione",

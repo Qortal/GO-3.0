@@ -703,6 +703,7 @@
       "previous": "Anterior",
       "settings": "Ajustes del reproductor",
       "settings_hint": "Toca el reproductor para abrir sus ajustes",
+      "settings_open": "Toca para abrir",
       "video": "Vídeo"
     },
     "now_playing": "Reproduciendo",

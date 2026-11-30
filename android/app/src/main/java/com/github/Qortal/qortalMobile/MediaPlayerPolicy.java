@@ -202,6 +202,253 @@ public final class MediaPlayerPolicy {
         return layout;
     }
 
+    // ── The gear ────────────────────────────────────────────────────────────
+
+    /** Android 10: from here on an app off screen may not open a screen on its own. */
+    private static final int SDK_NO_BACKGROUND_START = 29;
+    /** Android 13: the system draws the player from the media session. */
+    private static final int SDK_SESSION_BUTTONS = 33;
+
+    /** What a tap on the player's settings gear does. */
+    public static final class GearPlan {
+        /** Open the settings right away (behind the notification panel when it is open). */
+        public boolean openNow;
+        /** Post the "Player settings" card: a tap on it closes the panel and opens the settings. */
+        public boolean card;
+        /** No card possible: a tap on the player opens the settings, and its second line says so. */
+        public boolean hint;
+
+        @Override
+        public String toString() {
+            return (openNow ? "open " : "") + (card ? "card " : "") + (hint ? "hint" : "");
+        }
+    }
+
+    /**
+     * Android 13+ sends the gear as a media session action: it carries no
+     * PendingIntent, so GO may neither close the notification panel nor (off
+     * screen) open a screen. A notification of its own can do both, with the
+     * user's tap. Android 12 and older never ask: there the gear is a
+     * notification button that opens the settings itself, and only a remote
+     * (a watch, a car) sends it this way. GO's window still has the focus
+     * when no panel covers it (a remote again): the settings show at once.
+     */
+    public static GearPlan gearPlan(int sdk, boolean onScreen, boolean focused, boolean canPostCard) {
+        GearPlan plan = new GearPlan();
+        plan.openNow = onScreen || sdk < SDK_NO_BACKGROUND_START;
+        plan.card = sdk >= SDK_SESSION_BUTTONS && canPostCard && !(onScreen && focused);
+        plan.hint = !plan.openNow && !plan.card;
+        return plan;
+    }
+
+    // ── When the player first shows, and vivo's music card ─────────────────
+
+    /** Longest wait for a title and cover before the player first shows. */
+    public static final long FIRST_SHOW_WAIT_MS = 1_500L;
+    /** The same for a player the page loaded but nobody started yet. */
+    public static final long UNPLAYED_SHOW_WAIT_MS = 5_000L;
+    /**
+     * Chromium keeps a paused page's audio output open about 10 s (seen on
+     * the vivo: pause at :10.9, output stopped at :20.8); this is past that.
+     */
+    public static final long SOUND_CLOSED_AFTER_MS = 15_000L;
+
+    /**
+     * How long to keep the player hidden yet, in ms; 0 shows it now. Only
+     * while the page is still finding its title and cover and no sound
+     * plays: the media still loads after a start ({@code sinceMs} from the
+     * start), or nobody started it yet ({@code sinceMs} from when the page
+     * loaded it). Once sound plays, wait no more.
+     */
+    public static long firstShowWait(boolean shown, boolean finding, String state,
+                                     boolean everPlayed, long sinceMs) {
+        if (shown || !finding) return 0L;
+        if (sinceMs < 0) sinceMs = 0;
+        if ("buffering".equals(state)) return Math.max(0L, FIRST_SHOW_WAIT_MS - sinceMs);
+        if ("paused".equals(state) && !everPlayed) {
+            return Math.max(0L, UNPLAYED_SHOW_WAIT_MS - sinceMs);
+        }
+        return 0L;
+    }
+
+    /**
+     * vivo phones show players in their own music card (com.vivo.musicwidgetmix).
+     * For apps it does not know it reads the title and artist once, when the
+     * player's notification first appears and only if the app plays no sound
+     * then, and takes a new cover only along with a new title or artist.
+     */
+    public static boolean musicCardReadsOnce(String manufacturer) {
+        return manufacturer != null && "vivo".equalsIgnoreCase(manufacturer.trim());
+    }
+
+    /**
+     * True when GO should post its player notification anew so vivo's card
+     * reads it again: it shows something else than GO has now ({@code stale}),
+     * or it may show nothing (the first post came while sound played), and
+     * GO's sound has been off long enough for its audio output to close.
+     */
+    public static boolean postCardAgain(boolean readsOnce, boolean shown, boolean soundOn,
+                                        long silentForMs, boolean stale, boolean postedWithSound) {
+        if (!readsOnce || !shown || soundOn) return false;
+        if (!stale && !postedWithSound) return false;
+        return silentForMs >= SOUND_CLOSED_AFTER_MS;
+    }
+
+    /**
+     * After a player starts, how long its sound may still be on the way
+     * (seen on the vivo: 0.1-1.5 s from the start to GO's audio output).
+     */
+    public static final long CARD_START_WINDOW_MS = 3_000L;
+    /** How soon after such a post GO looks whether the sound beat vivo's card to it. */
+    public static final long CARD_RACE_CHECK_MS = 200L;
+
+    /**
+     * True when GO should post its player notification anew right now, as a
+     * player starts: vivo's card shows another player or track ({@code stale})
+     * or may show nothing, the player started less than
+     * {@link #CARD_START_WINDOW_MS} ago, GO's audio output does not run yet
+     * (once it does, the card takes nothing until the sound has been off a
+     * while) and no GO call rings or runs (its voice is GO's output too).
+     * GO does not wait for the title or cover then: a better one that comes
+     * while the output is still off is posted again.
+     */
+    public static boolean postCardAtStart(boolean readsOnce, boolean shown, boolean stale,
+                                          boolean postedWithSound, long sinceStartMs,
+                                          boolean outputOn, boolean callUp) {
+        if (!readsOnce || !shown || outputOn || callUp) return false;
+        if (!stale && !postedWithSound) return false;
+        return sinceStartMs >= 0 && sinceStartMs < CARD_START_WINDOW_MS;
+    }
+
+    /**
+     * How long vivo's card needs after GO posts its player, with GO's sound
+     * still off, to make the card. Timed on the vivo (V2511, 2026-11-27):
+     * sound 127-253 ms after the post made a card 1 time in 7, 264-295 ms 3
+     * in 5, 331 ms or more 9 in 9.
+     */
+    public static final long CARD_SETTLE_MS = 450L;
+
+    /**
+     * vivo: a page holds a start back until GO has posted the player (the
+     * page's own limit is 1.2 s). Returns how long it should still wait, in
+     * ms: until {@link #CARD_SETTLE_MS} after the last post, or -1 to wait
+     * for a post that is coming (the title or cover is still on its way),
+     * else 0 (no post needed, or it could not help).
+     */
+    public static long heldStartWait(long sinceCardPostMs, boolean postComing) {
+        if (sinceCardPostMs >= 0 && sinceCardPostMs < CARD_SETTLE_MS) {
+            return CARD_SETTLE_MS - sinceCardPostMs;
+        }
+        return postComing ? -1L : 0L;
+    }
+
+    /**
+     * How soon after a page began holding a start GO posts the player at the
+     * latest, with what it has, though the title or cover may still be on
+     * its way: the page plays after 1.2 s anyway (its HOLD_MAX_MS), and
+     * vivo's card needs {@link #CARD_SETTLE_MS} of silence after the post.
+     * Waiting the full {@link #FIRST_SHOW_WAIT_MS} for a slow node let the
+     * sound come first, and then vivo showed no player at all.
+     */
+    public static final long HELD_POST_BY_MS = 650L;
+
+    /**
+     * {@link #firstShowWait}, shortened while a page holds a start that has
+     * waited {@code heldForMs} (-1: no start is held).
+     */
+    public static long firstShowWaitWhileHeld(long wait, long heldForMs) {
+        if (wait <= 0 || heldForMs < 0) return wait;
+        return Math.min(wait, Math.max(0L, HELD_POST_BY_MS - heldForMs));
+    }
+
+    /** go_media_watch.js's own switch for holding starts from the first moment. */
+    public static final String CARD_HOLD_SWITCH_OFF = "var CARD_HOLD_AT_START = false;";
+    public static final String CARD_HOLD_SWITCH_ON = "var CARD_HOLD_AT_START = true;";
+
+    /**
+     * The watcher script GO injects: on vivo with its start hold switched on,
+     * so a frame's first start (often an autoplay video) is held too, before
+     * GO has heard from the frame and told it so.
+     */
+    public static String watchScriptFor(String script, boolean readsOnce) {
+        if (script == null || !readsOnce) return script;
+        return script.replace(CARD_HOLD_SWITCH_OFF, CARD_HOLD_SWITCH_ON);
+    }
+
+    // ── One player at a time ────────────────────────────────────────────────
+
+    /**
+     * A player GO shows started: one still playing in another frame (another
+     * Q-App, a website, GO's own page) pauses, so the new one takes its
+     * place, as when another music app starts. Android can't do it: every
+     * frame is the same app to it. Two players inside one page are that
+     * page's to handle (an album, a preview), and what GO doesn't show (short
+     * sounds, muted videos) neither stops anything nor is stopped.
+     */
+    public static boolean pausedByNewStart(boolean sameFrame, boolean otherShown,
+                                           boolean otherPlaying) {
+        return !sameFrame && otherShown && otherPlaying;
+    }
+
+    // ── A GO call, and the gap between two tracks ───────────────────────────
+
+    /**
+     * GO's own Play (headset and car keys, the notification, the lock
+     * screen, "Now playing") starts the player, except while a GO call rings
+     * or runs: the music the call paused stays paused. Pause always works.
+     */
+    public static boolean mayPlayFromControls(boolean callUp) {
+        return !callUp;
+    }
+
+    /**
+     * Back on GO's screen, what leaving it paused plays again (with the
+     * setting on), but not when a ring or call brought GO's screen up.
+     */
+    public static boolean resumeOnReturn(boolean setting, boolean callUp) {
+        return setting && !callUp;
+    }
+
+    /**
+     * The sound vivo's music card sees: the page's media, or a GO call (its
+     * voice plays through GO too). The card is never posted anew during a
+     * call, and GO's quiet time starts when the call ends.
+     */
+    public static boolean soundForCard(boolean pageSound, boolean callUp) {
+        return pageSound || callUp;
+    }
+
+    /**
+     * How long GO keeps showing a player whose media dropped out between two
+     * tracks (an app that makes a new element for the next track: GO knows it
+     * only once its length is known).
+     */
+    public static final long TRACK_GAP_HOLD_MS = 4_000L;
+
+    /**
+     * The player GO shows stopped being media, or left the page, right after
+     * it played or ended: the next track is likely on its way, so GO holds
+     * its notification ({@link #TRACK_GAP_HOLD_MS}) instead of taking it down
+     * (vivo's card goes with it, and a new one isn't made while sound plays).
+     * Not when its frame or GO's page went, or it was paused.
+     */
+    public static boolean holdForNextTrack(boolean wasCurrent, boolean wasEligible, String wasState,
+                                           boolean frameGone) {
+        if (!wasCurrent || !wasEligible || frameGone) return false;
+        return "playing".equals(wasState) || "buffering".equals(wasState) || "ended".equals(wasState);
+    }
+
+    /**
+     * During that hold, GO leaves its notification as it is while nothing
+     * plays: no teardown, and no switch to another, paused player. A playing
+     * player, a dismiss or the end of the hold ends it.
+     */
+    public static boolean keepThroughGap(long nowMs, long holdUntilMs, boolean shown, boolean dismissed,
+                                         boolean somethingPlays) {
+        if (!shown || dismissed || somethingPlays) return false;
+        return nowMs < holdUntilMs;
+    }
+
     // ── Seeking and position ────────────────────────────────────────────────
 
     /** Where a seek lands, in seconds: never below 0 or past the end (when known). */
@@ -311,6 +558,19 @@ public final class MediaPlayerPolicy {
         String x = a.replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT);
         String y = b.replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT);
         return !x.isEmpty() && x.equals(y);
+    }
+
+    /**
+     * The player's title: what the frame says plays, else the title of the
+     * page it plays in, else "" ("Audio" / "Video"). A Q-App's page title is
+     * the app's name ("Q-Music 2.0.4") and the second line says that already;
+     * GO's own page has no title to show.
+     */
+    public static String titleText(String title, String pageTitle, Source source, boolean goPage) {
+        if (title != null && !title.isEmpty()) return title;
+        if (goPage || pageTitle == null || pageTitle.isEmpty() || source == null) return "";
+        if ("APP".equals(source.service) || sameName(pageTitle, source.label)) return "";
+        return pageTitle;
     }
 
     // ── Where the media comes from ──────────────────────────────────────────
@@ -443,6 +703,18 @@ public final class MediaPlayerPolicy {
     // ── Cover ───────────────────────────────────────────────────────────────
 
     /** {left, top, size} of the Qortal logo in a w × h cover: bottom right, about a quarter wide. */
+    /**
+     * The middle square of a picture, as {left, top, size}. The player shows
+     * covers square: a video's 16:9 picture is cut to its middle, as an
+     * album cover, instead of shrunk whole into the square.
+     */
+    public static int[] squareCrop(int width, int height) {
+        int w = Math.max(1, width);
+        int h = Math.max(1, height);
+        int size = Math.min(w, h);
+        return new int[] {(w - size) / 2, (h - size) / 2, size};
+    }
+
     public static int[] logoBadgeRect(int width, int height) {
         int min = Math.max(1, Math.min(width, height));
         int size = Math.max(12, Math.round(min * 0.24f));

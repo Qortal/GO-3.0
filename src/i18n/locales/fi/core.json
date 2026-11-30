@@ -703,6 +703,7 @@
       "previous": "Edellinen",
       "settings": "Soittimen asetukset",
       "settings_hint": "Napauta soitinta avataksesi sen asetukset",
+      "settings_open": "Avaa napauttamalla",
       "video": "Video"
     },
     "now_playing": "Nyt soi",

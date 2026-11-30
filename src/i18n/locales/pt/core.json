@@ -703,6 +703,7 @@
       "previous": "Anterior",
       "settings": "Configurações do player",
       "settings_hint": "Toque no player para abrir as configurações",
+      "settings_open": "Toque para abrir",
       "video": "Vídeo"
     },
     "now_playing": "Tocando agora",

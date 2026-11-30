@@ -51,6 +51,8 @@ export type BackgroundPlayerState = {
   /** -1 when unknown or live. */
   durationSec?: number;
   positionSec?: number;
+  /** The media's own picture (a data: URL), when GO has one: the notification's cover. */
+  cover?: string;
   sleepMode: number;
   /** Epoch ms when the sleep timer pauses, 0 = none or end of track. */
   sleepEndsAt: number;
@@ -77,6 +79,7 @@ export const NATIVE_MEDIA_STRING_KEYS = [
   'media_title_audio',
   'media_title_video',
   'media_settings_hint',
+  'media_settings_open',
 ] as const;
 
 export type NativeMediaStringKey = (typeof NATIVE_MEDIA_STRING_KEYS)[number];
