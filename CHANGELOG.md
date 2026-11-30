@@ -263,8 +263,12 @@ desktop Hub. The format is based on
   out of sight and shows the newest status in one redraw right after the
   first frame back. The wallet card's "5 minutes ago" no longer ticks in the
   background either, and catches up the same way when it missed a minute.
-  On screen both update as before, and the status notification still follows
-  the node in the background.
+  Home's Quitter / Torq feed stops checking for new posts every 90 s in the
+  background (a node search and a redraw each time) and checks right after
+  the first frame back when a check is due, or as soon as Home shows when GO
+  came back to another section. On screen all three
+  update as before, and the status notification still follows the node in
+  the background.
 
 ### Fixed
 
