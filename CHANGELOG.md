@@ -227,6 +227,12 @@ desktop Hub. The format is based on
   values that did not change, and a group's menu no longer reports itself
   closed to its row on every return. Group invite cards and event links in
   the chat no longer flash their loading placeholder on each return.
+- **A chat's messages are not redrawn on a return** _(mobile)_ — marking a
+  chat's messages as seen gave every message a new copy, so each one was
+  drawn twice more: once as Chat showed again and once as its last message
+  came into view. Seen is now kept apart from the messages, so going back to
+  Chat redraws none of them when nothing new came in. Unread markers, the
+  new-messages button and read state work as before.
 
 ### Fixed
 

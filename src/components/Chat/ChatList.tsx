@@ -1404,6 +1404,8 @@ export const ChatList = ({
     appliedInitialMessagesRef.current = initialMessages;
     appliedTempMessagesRef.current = tempMessages;
     reticulumMessageInputsReadyRef.current = true;
+    // The rows hold the parent's own objects (marking seen copies nothing),
+    // so this also holds when the effect runs again as a parked chat shows.
     setMessages((currentMessages) =>
       currentMessages.length === totalMessages.length &&
       currentMessages.every(
@@ -1664,13 +1666,15 @@ export const ChatList = ({
     if (markSeen) handleMessageSeen();
   };
 
+  // What has been seen is kept in lastSeenUnreadMessageTimestamp: the sync
+  // effect reads `unread` only from the parent's messages, together with that
+  // time, and nothing reads it from this list's own rows. So marking the chat
+  // seen leaves the messages as they are. Copying each one with unread:false
+  // gave every row a new object, so each row drew again and once more through
+  // MessageItem's useDeferredValue. And the sync effect, which keeps rows only
+  // when they are the parent's own objects, put the parent's back on every
+  // return to the chat, ahead of the next copy.
   const handleMessageSeen = useCallback(() => {
-    setMessages((prevMessages) =>
-      prevMessages.map((msg) => ({
-        ...msg,
-        unread: false,
-      }))
-    );
     setShowScrollButton(false);
     lastSeenUnreadMessageTimestamp.current = Date.now();
   }, []);
