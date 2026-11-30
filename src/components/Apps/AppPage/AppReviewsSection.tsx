@@ -12,6 +12,7 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
   useTheme,
 } from '@mui/material';
 import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
@@ -583,6 +584,9 @@ export const AppReviewsSection = ({
   const [sort, setSort] = useState<Sort>('newest');
   const [composing, setComposing] = useState(false);
   const promptRef = useRef<HTMLDivElement>(null);
+  // The review asked for after a vote takes the focus only with a mouse: on
+  // a touch screen it would open the keyboard unasked (GO).
+  const finePointer = useMediaQuery('(pointer: fine)');
   const canWrite = !!myName;
   const owners = useNameOwners(threads.map((thread) => thread.review.name));
   const ratingFor = (name: string) => {
@@ -825,7 +829,7 @@ export const AppReviewsSection = ({
             <YourReviewFailed onRetry={onRetryMyReview} />
           ) : (
             <Composer
-              autoFocus
+              autoFocus={finePointer}
               initial={myReview?.text || ''}
               key={composerKey}
               limit={REVIEW_LIMITS.review}

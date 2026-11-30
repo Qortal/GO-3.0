@@ -974,6 +974,40 @@ describe("GO's own parts", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks for a review after a vote without opening a phone's keyboard", async () => {
+    /** A touch screen (coarse pointer), or one with a mouse. */
+    const pointer = (fine: boolean) => {
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('pointer: fine') ? fine : false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+    };
+    const voteAndFindPrompt = async () => {
+      await screen.findByText('4.3');
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole('radio')[0]);
+      });
+      await screen.findByText('app_page.reviews.prompt_title');
+      return screen.getAllByPlaceholderText('app_page.reviews.placeholder')[0];
+    };
+    routes();
+    pointer(false);
+    const view = renderPage();
+    expect(await voteAndFindPrompt()).not.toHaveFocus();
+    view.unmount();
+
+    clearAppPageCache();
+    pointer(true);
+    renderPage();
+    expect(await voteAndFindPrompt()).toHaveFocus();
+  });
+
   it('shows the next screenshot when swiped', async () => {
     routes();
     renderPage();
