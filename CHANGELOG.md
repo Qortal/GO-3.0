@@ -247,9 +247,12 @@ desktop Hub. The format is based on
   it once. Channel rows, category headers, the channel opener and group
   rows now redraw only for their own changes: the drag-reorder sensors are
   made once, so a redraw of the list or a row joining it no longer redraws
-  every row. Auto-delete times no longer build a number formatter on each
-  draw, the group list is no longer sorted again on each return when the
-  pins are the same, and Home keeps its own panels the same way while
+  every row. The channels loaded again on each return keep their rows when
+  nothing changed (one renamed channel redraws only its row), and a new
+  message or a read in one group redraws only that group's row, not the
+  whole group list. Auto-delete times no longer build a number formatter on
+  each draw, the group list is no longer sorted again on each return when
+  the pins are the same, and Home keeps its own panels the same way while
   parked. Drag-reorder, long-press menus, tooltips, unread, mention and
   draft marks work as before.
 

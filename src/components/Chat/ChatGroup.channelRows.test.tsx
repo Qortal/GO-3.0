@@ -52,6 +52,8 @@ vi.mock('./reticulumChannelListLayout', async (importOriginal) => {
 });
 
 import {
+  keepEqualReticulumCategories,
+  keepEqualReticulumChannels,
   ReticulumSortableCategory,
   ReticulumSortableChannelButton,
 } from './ChatGroup';
@@ -93,10 +95,19 @@ const onContextMenu = () => undefined;
 const onCreateChannel = () => undefined;
 const onToggleCollapsed = () => undefined;
 
+// What the metadata bridge answers: a fresh copy each time (on phones a
+// worker reply), also when nothing changed.
+const copied = <T,>(value: T): T => structuredClone(value);
+
 type Controls = {
   rerender: () => void;
   setUnread: (unread: Record<string, number>) => void;
   setChannels: (channels: typeof CHANNELS) => void;
+  // As ChatGroup stores a metadata answer.
+  loadMetadata: (
+    channels: typeof CHANNELS,
+    categories: [typeof CATEGORY]
+  ) => void;
 };
 
 // The probe records what dnd-kit hands a sortable row, as the rows see it.
@@ -121,9 +132,18 @@ const renderDrawer = (onActive: (id: unknown) => void = () => undefined) => {
     const [, setTick] = useState(0);
     const [unread, setUnread] = useState<Record<string, number>>({});
     const [channels, setChannels] = useState(CHANNELS);
+    const [categories, setCategories] = useState([CATEGORY]);
     controls.rerender = () => setTick((tick) => tick + 1);
     controls.setUnread = setUnread;
     controls.setChannels = setChannels;
+    controls.loadMetadata = (nextChannels, nextCategories) => {
+      setCategories((previous) =>
+        keepEqualReticulumCategories(previous, nextCategories)
+      );
+      setChannels((previous) =>
+        keepEqualReticulumChannels(previous, nextChannels)
+      );
+    };
     const sensors = useReticulumChannelDndSensors();
     const items = useMemo(
       () => [
@@ -138,7 +158,7 @@ const renderDrawer = (onActive: (id: unknown) => void = () => undefined) => {
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
           <Probe />
           <ReticulumSortableCategory
-            category={CATEGORY}
+            category={categories[0]}
             isAdmin
             isCollapsed={false}
             onContextMenu={onContextMenu}
@@ -226,6 +246,47 @@ describe('the channel drawer rows', () => {
 
     expect(new Set(daysOf(rowRenders))).toEqual(new Set([4]));
     expect(headerRenders.count).toBe(0);
+  });
+
+  it('render no row or header for a fresh metadata answer with nothing changed', () => {
+    const { controls } = renderDrawer();
+    rowRenders.length = 0;
+    headerRenders.count = 0;
+
+    act(() => controls.loadMetadata(copied(CHANNELS), copied([CATEGORY])));
+    act(() => controls.loadMetadata(copied(CHANNELS), copied([CATEGORY])));
+
+    expect(rowRenders).toEqual([]);
+    expect(headerRenders.count).toBe(0);
+  });
+
+  it('render only the changed row for a fresh metadata answer', () => {
+    const { controls } = renderDrawer();
+    rowRenders.length = 0;
+    headerRenders.count = 0;
+
+    const answer = copied(CHANNELS);
+    answer[1] = { ...answer[1], name: 'developers' };
+    act(() => controls.loadMetadata(answer, copied([CATEGORY])));
+
+    expect(daysOf(rowRenders)).toEqual([2]);
+    expect(headerRenders.count).toBe(0);
+  });
+
+  it('render the header again when its category changes', () => {
+    const { controls, view } = renderDrawer();
+    rowRenders.length = 0;
+    headerRenders.count = 0;
+
+    act(() =>
+      controls.loadMetadata(copied(CHANNELS), [
+        { ...copied(CATEGORY), name: 'Chat' },
+      ])
+    );
+
+    expect(headerRenders.count).toBeGreaterThan(0);
+    expect(rowRenders).toEqual([]);
+    expect(view.getByText('Chat')).toBeTruthy();
   });
 
   it('still mark the row being dragged', () => {

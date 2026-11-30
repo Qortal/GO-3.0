@@ -214,6 +214,7 @@ import {
   ReticulumUnreadCountBadge,
 } from '../common/ReticulumUnreadCountBadge';
 import { ReticulumModePill } from '../Group/ReticulumModePill';
+import { sharePlainList } from '../Group/reticulumSummaryRefresh';
 import {
   ReticulumDiscussionDialog,
   type ReticulumDiscussionDraft,
@@ -563,6 +564,23 @@ export const reticulumChannelToOpen = (
     latestGroupDraftChannel(account, groupId) ?? DEFAULT_RETICULUM_CHANNEL_ID
   );
 };
+/**
+ * Every channel-metadata answer is a fresh copy (on phones a worker reply),
+ * also when nothing changed, as on each return to Chat. Channels and
+ * categories equal to the ones shown keep their objects, and an equal answer
+ * keeps the whole list, so the memoized rows and category headers render only
+ * when their own channel or category changed.
+ */
+export const keepEqualReticulumChannels = <T extends { channelId: string }>(
+  previous: readonly T[],
+  next: T[]
+): T[] => sharePlainList(previous, next, (channel) => channel.channelId);
+
+export const keepEqualReticulumCategories = <T extends { categoryId: string }>(
+  previous: readonly T[],
+  next: T[]
+): T[] => sharePlainList(previous, next, (category) => category.categoryId);
+
 const RETICULUM_CHANNEL_LOAD_RETRY_DELAYS_MS = [100, 250, 500, 1_000];
 const RETICULUM_CHANNEL_DRAG_PREFIX = 'reticulum-channel:';
 const RETICULUM_CATEGORY_DRAG_PREFIX = 'reticulum-category-drag:';
@@ -3123,8 +3141,12 @@ export const ChatGroup = ({
     const availableChannels = parsedChannels.filter(
       (channel) => !channel.archived
     );
-    setReticulumCategories(parsedCategories);
-    setReticulumChannels(availableChannels);
+    setReticulumCategories((previous) =>
+      keepEqualReticulumCategories(previous, parsedCategories)
+    );
+    setReticulumChannels((previous) =>
+      keepEqualReticulumChannels(previous, availableChannels)
+    );
     const metadataReady = metadata?.ready === true;
     // The channel a draft opened stays while only a stand-in layout is in.
     const opening = reticulumDraftChannelOpeningRef.current;

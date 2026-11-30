@@ -158,6 +158,19 @@ const KEYBOARD_SENSOR_OPTIONS: KeyboardSensorOptions = {
   coordinateGetter: sortableKeyboardCoordinates,
 };
 
+/**
+ * The ids, as the same array while they stay the same. SortableContext hands
+ * its items to every row by identity, and for a new array, even with the
+ * same ids, dnd-kit gives each row a "no transition" for one render: every
+ * row then drew twice on any group's unread or read change. Group ids never
+ * hold a line break.
+ */
+const useSameIdList = (ids: string[]): string[] => {
+  const count = ids.length;
+  const key = ids.join('\n');
+  return useMemo(() => (count === 0 ? [] : key.split('\n')), [count, key]);
+};
+
 export const ReticulumChatSettingsDialog = ({
   open,
   onClose,
@@ -937,9 +950,8 @@ const GroupListInner = ({
     useSensor(PointerSensor, PINNED_POINTER_SENSOR_OPTIONS),
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
-  const pinnedGroupSortIds = useMemo(
-    () => pinnedGroups.map((group: any) => String(group.groupId)),
-    [pinnedGroups]
+  const pinnedGroupSortIds = useSameIdList(
+    pinnedGroups.map((group: any) => String(group.groupId))
   );
   const requestPinReorder = useCallback(() => setPinnedReorderMode(true), []);
   const handlePinnedDragEnd = useCallback(
@@ -954,9 +966,8 @@ const GroupListInner = ({
     },
     [pinnedGroups]
   );
-  const orderedGroupIds = useMemo(
-    () => orderedGroups.map((group: any) => String(group?.groupId)),
-    [orderedGroups]
+  const orderedGroupIds = useSameIdList(
+    orderedGroups.map((group: any) => String(group?.groupId))
   );
 
   const persistManualGroupOrder = useCallback((nextOrder: string[]) => {

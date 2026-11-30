@@ -11,11 +11,11 @@ import { darkTheme } from '../../styles/theme-dark';
 // the group rows' avatar hook and the list's draft-keys hook. The rows are
 // the real sortable ones in the rail's DndContext: dnd-kit's own state does
 // not render them on a show while nothing is dragged.
-const { rowRenders, listRenders, noPins } = vi.hoisted(() => ({
+const { rowRenders, listRenders, pins } = vi.hoisted(() => ({
   rowRenders: [] as string[],
   listRenders: { count: 0 },
   // The real hook keeps the same array while the pins are the same.
-  noPins: [] as string[],
+  pins: { current: [] as string[] },
 }));
 
 vi.mock('./useGroupRowAvatar', async (importOriginal) => {
@@ -50,7 +50,7 @@ vi.mock('./ReticulumGroupAbout', () => ({
 vi.mock('./QChatWhatsNewDialog', () => ({ QChatWhatsNewDialog: () => null }));
 vi.mock('../../utils/pinnedGroups', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/pinnedGroups')>()),
-  usePinnedGroupIds: () => noPins,
+  usePinnedGroupIds: () => pins.current,
 }));
 
 import {
@@ -133,6 +133,7 @@ describe('GroupList parked in the Chat section', () => {
     }));
     rowRenders.length = 0;
     listRenders.count = 0;
+    pins.current = [];
   });
 
   afterEach(() => {
@@ -162,6 +163,40 @@ describe('GroupList parked in the Chat section', () => {
     show();
 
     const rendered = rowRenders.slice(rowsWhileHidden);
+    expect(rendered.length).toBeGreaterThan(0);
+    expect(new Set(rendered)).toEqual(new Set(['12']));
+  });
+
+  // A new message or a read in one group brings the groups as a new sorted
+  // list, with the same ids in the same order.
+  const newUnreadIn12 = (store: ReturnType<typeof createStore>) =>
+    act(() =>
+      store.set(reticulumChatSummariesAtom, (previous) => ({
+        ...previous,
+        '12': { groupId: 12, unreadCount: 5 },
+      }))
+    );
+
+  it('renders only the row whose group changed while the list is shown', () => {
+    const { store } = renderParked();
+    const rowsBefore = rowRenders.length;
+
+    newUnreadIn12(store);
+
+    // Group 12's rail row and its list-panel row.
+    const rendered = rowRenders.slice(rowsBefore);
+    expect(rendered.length).toBeGreaterThan(0);
+    expect(new Set(rendered)).toEqual(new Set(['12']));
+  });
+
+  it('renders no pinned row when another group changes', () => {
+    pins.current = ['11'];
+    const { store } = renderParked();
+    const rowsBefore = rowRenders.length;
+
+    newUnreadIn12(store);
+
+    const rendered = rowRenders.slice(rowsBefore);
     expect(rendered.length).toBeGreaterThan(0);
     expect(new Set(rendered)).toEqual(new Set(['12']));
   });
