@@ -1,8 +1,14 @@
 import { act } from '@testing-library/react';
+import { Activity, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { samePopupSize, useWindowSizeWhileOpen } from './qManagerWindowSize';
+import {
+  type PopupSize,
+  samePopupSize,
+  useClampedPopupSize,
+  useWindowSizeWhileOpen,
+} from './qManagerWindowSize';
 
 const renders: string[] = [];
 
@@ -92,5 +98,90 @@ describe('useWindowSizeWhileOpen', () => {
     expect(
       samePopupSize({ width: 1, height: 2 }, { width: 2, height: 2 })
     ).toBe(false);
+  });
+});
+
+// The chat's Q-Manager size, as ChatGroup keeps it: state, a ref to its
+// latest value, a clamp to the window, and the saved size. A memo, as the
+// chat is.
+const clampRenders: string[] = [];
+const ClampedPopup = memo(
+  ({ maxWidth, saved }: { maxWidth: number; saved: PopupSize | null }) => {
+    const [size, setSize] = useState<PopupSize>({ width: 300, height: 300 });
+    const sizeRef = useRef(size);
+    sizeRef.current = size;
+    const clamp = useCallback(
+      (next: PopupSize) => ({
+        width: Math.min(maxWidth, next.width),
+        height: next.height,
+      }),
+      [maxWidth]
+    );
+    useClampedPopupSize(sizeRef, setSize, clamp, saved);
+    clampRenders.push(`${size.width}x${size.height}`);
+    return <div>{`${size.width}x${size.height}`}</div>;
+  }
+);
+
+describe('useClampedPopupSize', () => {
+  const actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean })
+    .IS_REACT_ACT_ENVIRONMENT;
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    clampRenders.length = 0;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    (
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('clamps the saved size to the window before the paint', () => {
+    (
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = false;
+    flushSync(() =>
+      root.render(
+        <ClampedPopup maxWidth={500} saved={{ width: 900, height: 400 }} />
+      )
+    );
+    expect(container.textContent).toBe('500x400');
+
+    // The window narrows: clamped again in the same commit.
+    flushSync(() =>
+      root.render(
+        <ClampedPopup maxWidth={450} saved={{ width: 900, height: 400 }} />
+      )
+    );
+    expect(container.textContent).toBe('450x400');
+  });
+
+  it('keeps the size, and renders nothing, when it is already right', () => {
+    const Section = ({ visible }: { visible: boolean }) => {
+      const saved = useMemo(() => ({ width: 320, height: 300 }), []);
+      const popup = useMemo(
+        () => <ClampedPopup maxWidth={500} saved={saved} />,
+        [saved]
+      );
+      return <Activity mode={visible ? 'visible' : 'hidden'}>{popup}</Activity>;
+    };
+    act(() => root.render(<Section visible />));
+    expect(container.textContent).toBe('320x300');
+
+    // A show of the parked chat runs the clamp again.
+    act(() => root.render(<Section visible={false} />));
+    const rendersWhileHidden = clampRenders.length;
+    act(() => root.render(<Section visible />));
+
+    expect(clampRenders.length).toBe(rendersWhileHidden);
+    expect(container.textContent).toBe('320x300');
   });
 });

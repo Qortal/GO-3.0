@@ -8,20 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { darkTheme } from '../../styles/theme-dark';
 
 // Renders counted through one hook each component calls once per render:
-// the group rows' avatar hook and the list's draft-keys hook.
-const { rowRenders, listRenders, sortable } = vi.hoisted(() => ({
+// the group rows' avatar hook and the list's draft-keys hook. The rows are
+// the real sortable ones in the rail's DndContext: dnd-kit's own state does
+// not render them on a show while nothing is dragged.
+const { rowRenders, listRenders } = vi.hoisted(() => ({
   rowRenders: [] as string[],
   listRenders: { count: 0 },
-  // dnd-kit re-registers each row on a show, which is a separate cost; the
-  // rows here read a fixed sortable state so only their atoms count.
-  sortable: {
-    attributes: {},
-    listeners: undefined,
-    setNodeRef: () => undefined,
-    isDragging: false,
-    transform: null,
-    transition: undefined,
-  },
 }));
 
 vi.mock('./useGroupRowAvatar', async (importOriginal) => {
@@ -49,10 +41,6 @@ vi.mock('../../hooks/useChatDraftKeys', async (importOriginal) => {
 });
 vi.mock('../ContextMenu', () => ({
   ContextMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.mock('@dnd-kit/sortable', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@dnd-kit/sortable')>()),
-  useSortable: () => sortable,
 }));
 vi.mock('./ReticulumGroupAbout', () => ({
   prefetchReticulumGroupAboutMetadata: vi.fn(),

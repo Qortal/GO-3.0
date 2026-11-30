@@ -7,17 +7,23 @@ const api = vi.hoisted(() => ({
   admins: {} as Record<number, string[]>,
   details: {} as Record<number, { owner: string; ownerPrimaryName: string }>,
   failMembers: false,
+  // An answer without a members list (a node error body).
+  membersBody: null as unknown,
+  failAdmins: false,
+  failDetails: false,
 }));
 
 vi.mock('../../App', () => ({ getBaseApiReact: () => 'http://node' }));
 vi.mock('../Group/groupApi', () => ({
   getGroupMembers: vi.fn(async (groupId: number) => {
     if (api.failMembers) throw new Error('node down');
+    if (api.membersBody) return api.membersBody;
     return { members: api.members[groupId] ?? [] };
   }),
-  getGroupAdminsAddress: vi.fn(async (groupId: number) => [
-    ...(api.admins[groupId] ?? []),
-  ]),
+  getGroupAdminsAddress: vi.fn(async (groupId: number) => {
+    if (api.failAdmins) throw new Error('node down');
+    return [...(api.admins[groupId] ?? [])];
+  }),
 }));
 
 import {
@@ -85,7 +91,15 @@ describe('useReticulumGroupMembers', () => {
       7: { owner: BOB, ownerPrimaryName: 'bob' },
     };
     api.failMembers = false;
+    api.membersBody = null;
+    api.failAdmins = false;
+    api.failDetails = false;
     global.fetch = vi.fn(async (url: string) => {
+      if (api.failDetails) {
+        return new Response(JSON.stringify({ error: 'busy' }), {
+          status: 502,
+        });
+      }
       const groupId = Number(String(url).split('/').pop());
       return new Response(JSON.stringify(api.details[groupId] ?? null));
     }) as unknown as typeof fetch;
@@ -170,6 +184,71 @@ describe('useReticulumGroupMembers', () => {
 
     expect(latest()).toBe(before);
     expect(latest().reticulumMemberRolesReady).toBe(true);
+  });
+
+  it('keeps everything when the members answer on a show has no list', async () => {
+    const { latest, hide, show } = renderParked(5);
+    await flush();
+    const before = latest();
+    hide();
+    api.membersBody = { error: 'busy' };
+    api.admins[5] = [];
+    show();
+    await flush();
+
+    expect(latest()).toBe(before);
+  });
+
+  it('keeps the owner when the group details fail on a show, and still shows a changed admin', async () => {
+    const { latest, hide, show } = renderParked(5);
+    await flush();
+    hide();
+    api.failDetails = true;
+    api.admins[5] = [ALICE, BOB];
+    show();
+    await flush();
+
+    expect(latest()).toMatchObject({
+      reticulumGroupOwnerName: 'owner',
+      reticulumMemberRolesReady: true,
+      reticulumPrivilegedMemberRolesByAddress: {
+        [OWNER]: 'owner',
+        [ALICE]: 'admin',
+        [BOB]: 'admin',
+      },
+    });
+    expect(latest().groupMentionMembers.map((m) => m.role)).toEqual([
+      'owner',
+      'admin',
+      'admin',
+    ]);
+  });
+
+  it('keeps the admins when their read fails on a show', async () => {
+    const { seen, latest, hide, show } = renderParked(5);
+    await flush();
+    const before = latest();
+    hide();
+    api.failAdmins = true;
+    const rendersWhileHidden = seen.length;
+    show();
+    await flush();
+
+    expect(seen.length).toBe(rendersWhileHidden);
+    expect(latest()).toBe(before);
+  });
+
+  it('still makes the roles ready when a first read gets no group details', async () => {
+    api.failDetails = true;
+    const { latest } = renderParked(5);
+    await flush();
+
+    expect(latest()).toMatchObject({
+      reticulumGroupOwnerName: '',
+      reticulumMemberDataGroupId: 5,
+      reticulumMemberRolesReady: true,
+      reticulumPrivilegedMemberRolesByAddress: { [ALICE]: 'admin' },
+    });
   });
 
   it('drops the previous group first on a group change, then loads the new one', async () => {

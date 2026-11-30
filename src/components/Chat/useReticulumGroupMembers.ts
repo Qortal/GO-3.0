@@ -18,6 +18,9 @@ export const RETICULUM_MEMBER_REFRESH_MS = 60_000;
 const NO_MEMBERS: ReticulumGroupMember[] = [];
 const NO_ROLES: ReticulumPrivilegedRoles = {};
 
+// A read that failed, told apart from one that answered with nothing.
+const READ_FAILED = Symbol('read failed');
+
 const groupIdOf = (selectedGroup: unknown): number | null => {
   const groupId = Number(selectedGroup);
   return Number.isInteger(groupId) && groupId > 0 ? groupId : null;
@@ -57,9 +60,11 @@ export const sameReticulumPrivilegedRoles = (
  * runs every effect anew. The reset (owner, the group the data is for, roles
  * ready) therefore runs on a group change only, still before the new
  * group's data is asked for. The fetch still runs on every show, so roles
- * changed meanwhile do show, but it stores only what changed, and one that
- * fails on a show keeps what the group already has: a return to Chat with
- * nothing new changes nothing, so the chat and its rows do not render again.
+ * changed meanwhile do show, but it stores only what changed, and a part of
+ * it that fails on a show (the members, the admins or the group's details)
+ * keeps what that part already had: a return to Chat with nothing new
+ * changes nothing, so the hook sets no state and the chat does not render
+ * for it again.
  */
 export function useReticulumGroupMembers(
   selectedGroup: unknown,
@@ -147,20 +152,54 @@ export function useReticulumGroupMembers(
     void getGroupMembers(groupId)
       .then(async (data) => {
         if (cancelled) return;
-        const [adminAddresses, groupDetails] = await Promise.all([
-          getGroupAdminsAddress(groupId).catch(() => []),
+        // A re-read of the group already shown (a show of the parked chat)
+        // whose members answer is not a list (an error body): keep what it
+        // shows, as for a members read that fails outright.
+        if (
+          !Array.isArray(data?.members) &&
+          heldRef.current.dataGroupId === groupId
+        ) {
+          return;
+        }
+        const [adminRead, detailsRead] = await Promise.all([
+          getGroupAdminsAddress(groupId).catch(
+            (): typeof READ_FAILED => READ_FAILED
+          ),
           fetch(`${getBaseApiReact()}/groups/${groupId}`)
-            .then((response) => (response.ok ? response.json() : null))
-            .catch(() => null),
+            .then((response) => (response.ok ? response.json() : READ_FAILED))
+            .catch((): typeof READ_FAILED => READ_FAILED),
         ]);
         if (cancelled) return;
+        const held = heldRef.current;
+        // On a re-read, a part that failed keeps what that part had (the
+        // owner, or the admins) instead of dropping those badges until the
+        // next read. On a first read it counts as empty, as before.
+        const reread = held.dataGroupId === groupId;
+        const heldAddressesWith = (role: 'owner' | 'admin') =>
+          Object.keys(held.roles).filter(
+            (address) => held.roles[address] === role
+          );
+        const adminAddresses: unknown[] =
+          adminRead !== READ_FAILED
+            ? adminRead
+            : reread
+              ? heldAddressesWith('admin')
+              : [];
+        const detailsFailed = detailsRead === READ_FAILED;
+        const groupDetails = detailsFailed ? null : detailsRead;
         const adminAddressSet = new Set(adminAddresses);
         const ownerAddress =
-          typeof groupDetails?.owner === 'string' ? groupDetails.owner : '';
+          detailsFailed && reread
+            ? (heldAddressesWith('owner')[0] ?? '')
+            : typeof groupDetails?.owner === 'string'
+              ? groupDetails.owner
+              : '';
         const ownerName =
-          typeof groupDetails?.ownerPrimaryName === 'string'
-            ? groupDetails.ownerPrimaryName.trim()
-            : '';
+          detailsFailed && reread
+            ? held.ownerName
+            : typeof groupDetails?.ownerPrimaryName === 'string'
+              ? groupDetails.ownerPrimaryName.trim()
+              : '';
         const privilegedRoles: ReticulumPrivilegedRoles = {};
         if (ownerAddress) {
           privilegedRoles[ownerAddress] = 'owner';

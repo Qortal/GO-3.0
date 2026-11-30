@@ -6,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -167,7 +166,10 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useSelectedGroupAvatar } from './useSelectedGroupAvatar';
 import { useReticulumGroupMembers } from './useReticulumGroupMembers';
-import { samePopupSize, useWindowSizeWhileOpen } from './qManagerWindowSize';
+import {
+  useClampedPopupSize,
+  useWindowSizeWhileOpen,
+} from './qManagerWindowSize';
 import EmojiEmotionsRoundedIcon from '@mui/icons-material/EmojiEmotionsRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import ImageIcon from '@mui/icons-material/Image';
@@ -2889,18 +2891,14 @@ export const ChatGroup = ({
     reticulumChatEnabledRef.current = reticulumChatEnabled;
   }, [reticulumChatEnabled]);
 
-  // The saved size (else the current one), kept within the window. Before
-  // the paint, so a popup opened after the window changed size shows the
-  // clamped size on its first frame. A size that is already right is not
-  // set again: a show of the parked chat runs this again, and a new object
-  // there rendered the whole chat once more.
-  useLayoutEffect(() => {
-    const current = qManagerSizeRef.current;
-    const next = clampQManagerSize(qManagerPopupSize ?? current);
-    if (samePopupSize(current, next)) return;
-    qManagerSizeRef.current = next;
-    setQManagerSize(next);
-  }, [qManagerPopupSize, clampQManagerSize]);
+  // The saved size (else the current one), kept within the window before
+  // the paint; an unchanged size is not set again (see the hook).
+  useClampedPopupSize(
+    qManagerSizeRef,
+    setQManagerSize,
+    clampQManagerSize,
+    qManagerPopupSize
+  );
 
   const handleQManagerResizeStart = useCallback(() => {
     qManagerResizeInitialSizeRef.current = qManagerSize;

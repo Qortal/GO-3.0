@@ -218,12 +218,15 @@ desktop Hub. The format is based on
   Its members, owner and roles are kept instead of being reset and
   loaded again: they are still checked with the node on each return, and
   only what changed is redrawn, so role badges and welcome rows no longer
-  drop out and back; a check that fails keeps them. The Q-Manager's size
-  follows the window only while it is open and is read again as it opens,
-  so it fits from its first frame. The group list, its long-press menus,
-  the names in the chat and the composer no longer redraw for settings that
-  did not change, and a group's menu no longer reports itself closed to its
-  row on every return.
+  drop out and back; a check that fails keeps them, and so does a part of
+  it that fails (the owner, the admins or the member list). The Q-Manager's
+  size follows the window only while it is open and is read again as it
+  opens, so it fits from its first frame. The group list, its long-press
+  menus, the names in the chat, the composer and the chat's own settings
+  (group avatar, unread badges, full-screen composer) no longer redraw for
+  values that did not change, and a group's menu no longer reports itself
+  closed to its row on every return. Group invite cards and event links in
+  the chat no longer flash their loading placeholder on each return.
 
 ### Fixed
 

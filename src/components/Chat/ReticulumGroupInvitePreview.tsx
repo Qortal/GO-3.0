@@ -24,10 +24,12 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
-import { useAtomValue, useStore } from 'jotai';
+import { useStore } from 'jotai';
 import { QORTAL_APP_CONTEXT } from '../../App';
 import { getFee } from '../../background/background';
 import { memberGroupsAtom } from '../../atoms/global';
+import { useEffectUntilDone } from '../../hooks/useEffectOnKeyChange';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
 import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
 import { getNameInfo } from '../Group/groupApi';
@@ -147,7 +149,8 @@ function InviteCard({ groupId }: { groupId: string }) {
   const theme = useTheme();
   const { t } = useTranslation(['core', 'group', 'reticulum']);
   const { show } = useContext(QORTAL_APP_CONTEXT);
-  const memberGroups = useAtomValue(memberGroupsAtom);
+  // Parked: the card sits in the chat of the phone's Chat section.
+  const memberGroups = useParkedAtomValue(memberGroupsAtom);
   const store = useStore();
   const [state, setState] = useState<'loading' | 'ready' | 'invalid' | 'error'>(
     'loading'
@@ -162,12 +165,15 @@ function InviteCard({ groupId }: { groupId: string }) {
   const descriptionRef = useRef<HTMLParagraphElement | null>(null);
   const [descriptionOverflowing, setDescriptionOverflowing] = useState(false);
 
+  // `onSettled` is told once the card shows its group, or that the group
+  // does not exist; not after an error, so that one is tried again.
   const load = useCallback(
-    async (force = false) => {
+    async (force = false, onSettled?: () => void) => {
       setState('loading');
       const next = await getReticulumGroupMetadata(groupId, force);
       if (next?.__reticulumGroupMissing) {
         setState('invalid');
+        onSettled?.();
         return;
       }
       if (next?.__reticulumGroupLoadError && !next?.groupName) {
@@ -176,6 +182,7 @@ function InviteCard({ groupId }: { groupId: string }) {
       }
       setGroup(next);
       setState('ready');
+      onSettled?.();
       const resolvedOwner =
         next?.ownerPrimaryName ||
         (next?.owner ? await getNameInfo(next.owner).catch(() => '') : '');
@@ -184,9 +191,15 @@ function InviteCard({ groupId }: { groupId: string }) {
     [groupId]
   );
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Once per group: a show of the parked Chat section does not load it
+  // again, which swapped the card for its skeleton and back (two row
+  // resizes) on every return.
+  useEffectUntilDone(
+    (done) => {
+      void load(false, done);
+    },
+    [load]
+  );
   useEffect(() => {
     const element = descriptionRef.current;
     if (!element) return;
