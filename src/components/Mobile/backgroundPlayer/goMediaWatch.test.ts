@@ -537,6 +537,199 @@ describe('go_media_watch.js', () => {
       void player({ duration: 2 }).play();
       expect(playStub).toHaveBeenCalledTimes(2);
     });
+
+    it('GO can switch the hold on in the script itself (vivo)', () => {
+      // GoMediaHub replaces exactly this line (MediaPlayerPolicy.watchScriptFor).
+      expect(SCRIPT.split('var CARD_HOLD_AT_START = false;')).toHaveLength(2);
+    });
+
+    describe('a start before the file’s length is known (Q-Tube)', () => {
+      const QDN_VIDEO =
+        'http://localhost:12391/arbitrary/VIDEO/Ben/qtube_vid_x';
+
+      function loadingVideo(
+        props: Record<string, unknown> = {},
+        src = QDN_VIDEO
+      ) {
+        const el = document.createElement('video');
+        el.setAttribute('src', src);
+        document.body.appendChild(el);
+        fakeMedia(el, {
+          currentSrc: src,
+          duration: NaN,
+          readyState: 0,
+          videoWidth: 640,
+          ...props,
+        });
+        return el;
+      }
+
+      function autoplayVideo(props: Record<string, unknown> = {}) {
+        const el = loadingVideo(props);
+        el.autoplay = true;
+        return el;
+      }
+
+      function metadataIn(el: HTMLMediaElement, duration: number) {
+        setMedia(el, { duration, readyState: 1 });
+        el.dispatchEvent(new Event('loadedmetadata'));
+      }
+
+      it('a QDN video is shown to GO while it loads, and plays on GO’s go', async () => {
+        const el = loadingVideo();
+        el.setAttribute('preload', 'metadata');
+        let done = false;
+        void el.play().then(() => {
+          done = true;
+        });
+        expect(playStub).not.toHaveBeenCalled();
+        // Shown now, before its length: once the length is in, Q-Tube jumps
+        // to where it was left, which starts GO's sound output.
+        const state = lastState();
+        expect(state).toMatchObject({ hs: true, ok: true, st: 'buffering' });
+        // The file loads on meanwhile, as it would while playing.
+        expect(el.getAttribute('preload')).toBe('auto');
+        command('go', state?.id);
+        await flush();
+        expect(playStub).toHaveBeenCalledTimes(1);
+        await flush();
+        expect(done).toBe(true);
+        expect(el.getAttribute('preload')).toBe('metadata');
+        // Its length later starts nothing again.
+        metadataIn(el, 600);
+        expect(playStub).toHaveBeenCalledTimes(1);
+      });
+
+      it('another file waits for its length, then is held as any start', async () => {
+        const el = loadingVideo({}, 'blob:http://localhost:3000/z');
+        void el.play();
+        expect(lastState()).toMatchObject({ ok: false, hs: false });
+        metadataIn(el, 600);
+        const state = lastState();
+        expect(state).toMatchObject({ hs: true, ok: true });
+        expect(playStub).not.toHaveBeenCalled();
+        command('go', state?.id);
+        await flush();
+        expect(playStub).toHaveBeenCalledTimes(1);
+        await flush();
+        expect(el.hasAttribute('preload')).toBe(false);
+      });
+
+      it('another short file plays at once once its length is in', () => {
+        const el = loadingVideo({}, 'blob:http://localhost:3000/z');
+        void el.play();
+        metadataIn(el, 2);
+        expect(playStub).toHaveBeenCalledTimes(1);
+      });
+
+      it('drops the start when the page pauses meanwhile', async () => {
+        const el = loadingVideo();
+        let error: unknown = null;
+        el.play().catch((e) => {
+          error = e;
+        });
+        const id = lastState()?.id;
+        el.pause();
+        await flush();
+        expect((error as { name?: string })?.name).toBe('AbortError');
+        expect(lastState()).toMatchObject({ st: 'paused', hs: false });
+        command('go', id);
+        metadataIn(el, 600);
+        expect(playStub).not.toHaveBeenCalled();
+        expect(el.hasAttribute('preload')).toBe(false);
+      });
+
+      it('plays anyway when GO never answers and the length never comes', () => {
+        vi.useFakeTimers();
+        const el = loadingVideo();
+        void el.play();
+        vi.advanceTimersByTime(19_999);
+        expect(playStub).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(playStub).toHaveBeenCalledTimes(1);
+      });
+
+      it('plays at once on other phones', () => {
+        command('card', undefined, { hold: false });
+        void loadingVideo().play();
+        expect(playStub).toHaveBeenCalledTimes(1);
+      });
+
+      it('an autoplay video is started as it begins loading, held the same way', async () => {
+        const el = autoplayVideo();
+        el.dispatchEvent(new Event('loadstart'));
+        // The browser must not start it on its own before GO posts.
+        expect(el.autoplay).toBe(false);
+        // video.js plays it too as it starts loading: the same start.
+        void el.play();
+        expect(playStub).not.toHaveBeenCalled();
+        const state = lastState();
+        expect(state).toMatchObject({ hs: true, ok: true, st: 'buffering' });
+        command('go', state?.id);
+        await flush();
+        expect(playStub).toHaveBeenCalledTimes(1);
+        await flush();
+        // The page's own attribute is back once it started.
+        expect(el.autoplay).toBe(true);
+      });
+
+      it('leaves autoplay to the browser on other phones, and when muted', () => {
+        const muted = autoplayVideo({ muted: true });
+        muted.dispatchEvent(new Event('loadstart'));
+        expect(muted.autoplay).toBe(true);
+        command('card', undefined, { hold: false });
+        const el = autoplayVideo();
+        el.dispatchEvent(new Event('loadstart'));
+        expect(el.autoplay).toBe(true);
+        expect(playStub).not.toHaveBeenCalled();
+        expect(sent().some((m) => m.hs === true)).toBe(false);
+      });
+
+      it('an autoplay start the page pauses stays paused, attribute back', async () => {
+        const el = autoplayVideo();
+        el.dispatchEvent(new Event('loadstart'));
+        el.pause();
+        await flush();
+        expect(el.autoplay).toBe(true);
+        metadataIn(el, 2337);
+        expect(playStub).not.toHaveBeenCalled();
+      });
+
+      it('a file that fails gets the browser’s own play(), attribute back', async () => {
+        const el = autoplayVideo();
+        el.dispatchEvent(new Event('loadstart'));
+        el.dispatchEvent(new Event('error'));
+        expect(playStub).toHaveBeenCalledTimes(1);
+        await flush();
+        expect(el.autoplay).toBe(true);
+      });
+
+      it('keeps a playing player through its next file while play() waits (Q-Share)', () => {
+        vi.useFakeTimers();
+        const el = document.createElement('audio');
+        el.setAttribute('src', 'blob:http://localhost:3000/one');
+        document.body.appendChild(el);
+        fakeMedia(el, { currentSrc: el.src, paused: false, duration: 180 });
+        el.dispatchEvent(new Event('playing'));
+        expect(lastState()).toMatchObject({ st: 'playing', ok: true });
+        // The next song: a new src (the element pauses, no length yet), then play().
+        el.setAttribute('src', 'blob:http://localhost:3000/two');
+        setMedia(el, {
+          currentSrc: el.src,
+          paused: true,
+          duration: NaN,
+          readyState: 0,
+        });
+        el.dispatchEvent(new Event('emptied'));
+        void el.play();
+        // Past the 1 s GO gives play() to come: it came, GO only holds it.
+        vi.advanceTimersByTime(1_100);
+        expect(lastState()).toMatchObject({ st: 'buffering', ok: true });
+        // GO keeps its player and says go: the song plays as soon as it can.
+        command('go', lastState()?.id);
+        expect(playStub).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   describe('Howler.js', () => {

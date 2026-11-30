@@ -231,10 +231,14 @@
       rec.frameShotAt = 0;
       startNextFile(rec);
     }
+    // The browser's own play() then fails as it would have.
+    if (type === 'error' && rec.lengthHold) rec.lengthHold.go();
     var force =
       type === 'seeked' || type === 'ratechange' || type === 'playing';
     // Looked up first, so this report already says GO should wait for it.
     if (el.paused) prefetch(rec);
+    // A start that waited for the length (vivo): held now as any start.
+    if (type === 'loadedmetadata' && rec.lengthHold) rec.lengthHold.length();
     report(rec, force);
   }
 
@@ -306,11 +310,13 @@
     if (!next) return false;
     var el = rec.el;
     var age = Date.now() - next.at;
+    // A play() GO holds (vivo) came: the element only looks paused.
+    var held = !!(rec.startHold || rec.lengthHold);
     if (
       age > NEXT_FILE_WAIT_MS ||
       el.error ||
       !wantedSrc(el) ||
-      (el.paused && age > NEXT_FILE_PLAY_WAIT_MS) ||
+      (el.paused && !held && age > NEXT_FILE_PLAY_WAIT_MS) ||
       !eligible(rec, MIN_MEDIA_SEC)
     ) {
       rec.nextFile = null;
@@ -510,9 +516,13 @@
     else if (!ok && nextFileLoading(rec)) {
       ok = true;
       st = 'buffering';
+    } else if (!ok && rec.lengthHold && audible(el) && knownMedia(el)) {
+      // A held start of a QDN song or video that still loads (vivo): shown
+      // now, while GO's sound is surely off (see holdForLength).
+      ok = true;
     }
     // A start GO holds back a moment for vivo's card: already starting.
-    if (rec.startHold && st === 'paused') st = 'buffering';
+    if ((rec.startHold || rec.lengthHold) && st === 'paused') st = 'buffering';
     rec.lastOk = ok;
     rec.lastSt = st;
     var meta = metaFor(rec);
@@ -535,7 +545,8 @@
       sk: d > 0 && isFinite(d),
       ak: rec.art.sent,
       pd: false,
-      hs: !!rec.startHold,
+      // Held for GO's go: a start, or a QDN file's start while it loads.
+      hs: !!(rec.startHold || (rec.lengthHold && ok)),
     };
     // Same picture as last time: only send when something but the clock moved.
     var shape = [
@@ -2100,6 +2111,7 @@
     if (msg.c === 'go') {
       var held = players.get(msg.id);
       if (held && held.startHold) held.startHold.go();
+      else if (held && held.lengthHold) held.lengthHold.go();
       return;
     }
     var rec = players.get(msg.id);
@@ -2172,7 +2184,10 @@
   // sounds 20 ms after play(), too soon. So on vivo (GO says so) a start
   // waits until GO has posted the player and says go, HOLD_MAX_MS at most.
   var HOLD_MAX_MS = 1200;
-  var cardHold = false;
+  // On vivo GO turns this on in the script it injects (GoMediaHub), so a
+  // frame's first start is held too, before GO has heard from the frame.
+  var CARD_HOLD_AT_START = false;
+  var cardHold = CARD_HOLD_AT_START;
 
   function abortError() {
     var text = 'The play() request was interrupted by a call to pause().';
@@ -2231,6 +2246,171 @@
     return eligible(rec, durationOf(rec));
   }
 
+  // A start that comes before the file's length is known could not be held:
+  // GO can't tell yet whether it shows the player, and the sound may follow
+  // the length at once. Q-Tube starts its videos so (video.js calls play() as
+  // the file starts loading, besides the autoplay attribute): the sound came
+  // 0.1 s before GO heard of the video, and vivo showed no player. While GO
+  // holds starts, such a start waits (the file can't play before its length
+  // anyway), with the file loading on as if it played:
+  // - a QDN song or video is shown to GO at once, while GO's sound is surely
+  //   off, and plays when GO says go. Its length can't be waited for: Q-Tube
+  //   jumps to where the video was left as soon as the length is in, and
+  //   that jump starts GO's sound output, still paused (vivo, 2026-11-30:
+  //   length 45.411, output started 45.469, so the card refused the player);
+  // - anything else waits for its length, then goes on as any start: held
+  //   when GO shows it, else at once.
+  // A pause drops it, as a browser drops a pending play().
+  var LENGTH_WAIT_MAX_MS = 20000;
+
+  // A file GO knows is a song or a video before its length is in: a QDN
+  // AUDIO or VIDEO resource, never a page's sound effect.
+  function knownMedia(el) {
+    var a = qdnAddress(srcOf(el) || wantedSrc(el));
+    return !!a && (a.service === 'AUDIO' || a.service === 'VIDEO');
+  }
+
+  // Media GO may show once its length is known: heard, not a call, not GO's
+  // own sound.
+  function audible(el) {
+    try {
+      if (el.muted || !(el.volume > 0)) return false;
+      if (el.srcObject) return false;
+      return !el.hasAttribute('data-go-no-media-session');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function waitsForLength(rec) {
+    if (!cardHold || !rec || rec.gone) return false;
+    var el = rec.el;
+    if (!el.paused || el.readyState >= 1 || !audible(el)) return false;
+    return !!(srcOf(el) || wantedSrc(el));
+  }
+
+  function holdForLength(rec, args) {
+    var el = rec.el;
+    var hold = {};
+    hold.promise = new Promise(function (resolve, reject) {
+      var timer = 0;
+      function finish(how) {
+        if (rec.lengthHold !== hold) return;
+        rec.lengthHold = null;
+        clearTimeout(timer);
+        if (how === 'cancel') {
+          report(rec, true);
+          reject(abortError());
+          return;
+        }
+        var started;
+        try {
+          started =
+            how === 'length' && wantsHold(rec)
+              ? holdStart(rec, args)
+              : origPlay.apply(el, args);
+        } catch (e) {
+          reject(e);
+          return;
+        }
+        if (started && typeof started.then === 'function') {
+          started.then(resolve, reject);
+        } else {
+          resolve();
+        }
+      }
+      hold.length = function () {
+        finish('length');
+      };
+      // GO posted the player (a QDN song or video): play now. Or GO never
+      // answered, or the file failed (the browser's own play() then fails).
+      hold.go = function () {
+        finish('play');
+      };
+      hold.cancel = function () {
+        finish('cancel');
+      };
+      rec.lengthHold = hold;
+      timer = setTimeout(hold.go, LENGTH_WAIT_MAX_MS);
+    });
+    loadOn(rec);
+    report(rec, true);
+    return hold.promise;
+  }
+
+  // The autoplay attribute starts a file without any play() at all. While GO
+  // holds starts, it comes off as such an element starts loading, and the
+  // file is started with play() right then, held as above, as autoplay would
+  // start it once it can; the attribute goes back once it started, or the
+  // page paused it, or it failed.
+  function onLoadStart(event) {
+    var el = event.target;
+    if (!cardHold || !(el instanceof HTMLMediaElement)) return;
+    var rec = byElement.get(el);
+    // A new file while a start still waits: that start plays this file.
+    if (rec && rec.lengthHold) return;
+    if (el.autoplay !== true || !el.paused || !audible(el)) return;
+    rec = rec || track(el);
+    if (!rec) return;
+    try {
+      el.autoplay = false;
+    } catch (e) {
+      return;
+    }
+    rec.autoplayTaken = true;
+    try {
+      heldPlay.call(el);
+    } catch (e) {
+      putBack(rec);
+    }
+  }
+
+  // While a start waits, the file loads on as if it played: autoplay and
+  // play() load the whole file, where preload="metadata" stops at its length.
+  function loadOn(rec) {
+    if (rec.preloadTaken) return;
+    try {
+      var was = rec.el.getAttribute('preload');
+      if (was !== null && was.toLowerCase() === 'auto') return;
+      rec.preloadWas = was;
+      rec.el.setAttribute('preload', 'auto');
+      rec.preloadTaken = true;
+    } catch (e) {
+      /* loads as the page set it */
+    }
+  }
+
+  // Once the start went through (or failed): the page's own attributes back.
+  function afterStart(rec, started) {
+    if (started && typeof started.then === 'function') {
+      started.then(
+        function () {
+          putBack(rec);
+        },
+        function () {
+          putBack(rec);
+        }
+      );
+    } else {
+      putBack(rec);
+    }
+  }
+
+  function putBack(rec) {
+    var el = rec.el;
+    try {
+      if (rec.autoplayTaken) el.autoplay = true;
+      if (rec.preloadTaken) {
+        if (rec.preloadWas === null) el.removeAttribute('preload');
+        else el.setAttribute('preload', rec.preloadWas);
+      }
+    } catch (e) {
+      /* the page's element refused */
+    }
+    rec.autoplayTaken = false;
+    rec.preloadTaken = false;
+  }
+
   // ── Wiring ───────────────────────────────────────────────────────────
 
   try {
@@ -2243,20 +2423,33 @@
     return;
   }
 
-  HTMLMediaElement.prototype.play = function play() {
+  function heldPlay() {
     var rec = null;
     try {
       rec = track(this);
       if (rec && rec.startHold) return rec.startHold.promise;
-      if (wantsHold(rec)) return holdStart(rec, arguments);
+      if (rec && rec.lengthHold) return rec.lengthHold.promise;
+      var held = null;
+      if (wantsHold(rec)) held = holdStart(rec, arguments);
+      else if (waitsForLength(rec)) held = holdForLength(rec, arguments);
+      if (held) {
+        if (rec.autoplayTaken || rec.preloadTaken) afterStart(rec, held);
+        return held;
+      }
     } catch (e) {
       /* still play */
     }
-    return origPlay.apply(this, arguments);
-  };
+    var started = origPlay.apply(this, arguments);
+    if (rec && (rec.autoplayTaken || rec.preloadTaken))
+      afterStart(rec, started);
+    return started;
+  }
+
+  HTMLMediaElement.prototype.play = heldPlay;
 
   HTMLMediaElement.prototype.pause = function pause() {
     var rec = byElement.get(this);
+    if (rec && rec.lengthHold) rec.lengthHold.cancel();
     if (rec && rec.startHold) rec.startHold.cancel();
     return origPause.apply(this, arguments);
   };
@@ -2264,6 +2457,7 @@
   for (var i = 0; i < DISCOVERY.length; i++) {
     window.addEventListener(DISCOVERY[i], onDiscovery, true);
   }
+  window.addEventListener('loadstart', onLoadStart, true);
   hookSession();
   watchPosters();
   watchHowler();

@@ -250,6 +250,30 @@ public class MediaPlayerPolicyTest {
     }
 
     @Test
+    public void aNewPlayerInAnotherAppPausesTheOneThatPlayed() {
+        assertTrue(MediaPlayerPolicy.pausedByNewStart(false, true, true));
+        // Two players in one page: the page's own business (an album, a preview).
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(true, true, true));
+        // Already paused: nothing to do.
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(false, true, false));
+        // Not media GO shows (a short sound, a muted video): left alone.
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(false, false, true));
+    }
+
+    @Test
+    public void coversAreCutToTheirMiddleSquare() {
+        // A video's 16:9 picture: its middle, full height.
+        assertArrayEquals(new int[] {112, 0, 288}, MediaPlayerPolicy.squareCrop(512, 288));
+        // A tall poster: its middle, full width.
+        assertArrayEquals(new int[] {0, 100, 300}, MediaPlayerPolicy.squareCrop(300, 500));
+        // An album cover stays whole.
+        assertArrayEquals(new int[] {0, 0, 400}, MediaPlayerPolicy.squareCrop(400, 400));
+        // Odd sizes and nothing at all never fail.
+        assertArrayEquals(new int[] {0, 1, 1}, MediaPlayerPolicy.squareCrop(1, 3));
+        assertArrayEquals(new int[] {0, 0, 1}, MediaPlayerPolicy.squareCrop(0, 0));
+    }
+
+    @Test
     public void theLogoSitsBottomRight() {
         assertArrayEquals(new int[] {512 - 23 - 123, 512 - 23 - 123, 123},
             MediaPlayerPolicy.logoBadgeRect(512, 512));
@@ -400,6 +424,35 @@ public class MediaPlayerPolicyTest {
         assertEquals(-1L, MediaPlayerPolicy.heldStartWait(settle + 5_000, true));
         // The page plays anyway after its own limit (1.2 s).
         assertTrue(settle < 1_200);
+    }
+
+    @Test
+    public void aHeldStartIsPostedInTimeThoughTheTitleIsSlow() {
+        long by = MediaPlayerPolicy.HELD_POST_BY_MS;
+        // Posted, then vivo's card gets its time, all before the page's 1.2 s.
+        assertTrue(by + MediaPlayerPolicy.CARD_SETTLE_MS < 1_200);
+        long full = MediaPlayerPolicy.FIRST_SHOW_WAIT_MS;
+        // Nothing held: the full wait for the title and cover, as before.
+        assertEquals(full, MediaPlayerPolicy.firstShowWaitWhileHeld(full, -1));
+        // Held: no later than HELD_POST_BY_MS after the hold began.
+        assertEquals(by, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 0));
+        assertEquals(by - 600, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 600));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(full, by));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 5_000));
+        // A shorter wait stays as it is; no wait stays none.
+        assertEquals(300L, MediaPlayerPolicy.firstShowWaitWhileHeld(300, 100));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(0, 100));
+    }
+
+    @Test
+    public void vivoGetsTheWatcherWithItsHoldOnFromTheStart() {
+        String script = "var HOLD_MAX_MS = 1200;\n  var CARD_HOLD_AT_START = false;\n  var cardHold = CARD_HOLD_AT_START;";
+        String vivo = MediaPlayerPolicy.watchScriptFor(script, true);
+        assertTrue(vivo.contains("var CARD_HOLD_AT_START = true;"));
+        assertFalse(vivo.contains("var CARD_HOLD_AT_START = false;"));
+        // Other phones get the script as it is.
+        assertEquals(script, MediaPlayerPolicy.watchScriptFor(script, false));
+        assertNull(MediaPlayerPolicy.watchScriptFor(null, true));
     }
 
     @Test

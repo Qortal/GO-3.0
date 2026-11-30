@@ -103,6 +103,8 @@ public final class GoMediaHub {
     private static final long PAGE_WAKE_MS = 15_000L;
     private static final long WAKE_LOCK_TIMEOUT_MS = 30L * 60_000L;
     private static final int MAX_ID_CHARS = 48;
+    /** Largest cover (data: URL) handed on to GO's page; 512 px JPEGs are far below. */
+    private static final int MAX_PAGE_COVER_CHARS = 400_000;
 
     /** Events for the page (QortalMediaPlugin). */
     public interface Listener {
@@ -132,10 +134,13 @@ public final class GoMediaHub {
     private static final class HeldStart {
         final Frame frame;
         final String id;
+        /** When the page began holding it (elapsed clock). */
+        final long heldAtMs;
 
-        HeldStart(Frame frame, String id) {
+        HeldStart(Frame frame, String id, long heldAtMs) {
             this.frame = frame;
             this.id = id;
+            this.heldAtMs = heldAtMs;
         }
     }
 
@@ -164,6 +169,8 @@ public final class GoMediaHub {
         String artKey = "";
         String decodedArtKey = "";
         Bitmap art;
+        /** That picture as the frame sent it (a data: URL), for GO's settings window. */
+        String artData = "";
         boolean pausedByLeave;
         /** The page still looks for this media's title or cover. */
         boolean finding;
@@ -402,7 +409,8 @@ public final class GoMediaHub {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            script = MediaPlayerPolicy.watchScriptFor(
+                new String(out.toByteArray(), StandardCharsets.UTF_8), musicCardReadsOnce);
         } catch (Exception e) {
             Log.w(TAG, "Media watcher script missing", e);
         }
@@ -552,6 +560,8 @@ public final class GoMediaHub {
             if (activityStopped && MediaPlayerPolicy.shouldPauseOnLeave(settings(), p.video(), !isInteractive())) {
                 p.pausedByLeave = true;
                 command(p, "pause", null);
+            } else {
+                pauseOthersFor(p);
             }
         }
         if (nowPlaying) dismissed = false;
@@ -559,7 +569,7 @@ public final class GoMediaHub {
             // The page holds this start until GO says go: post the player
             // now, then let it play once vivo's card has had time for it.
             if (heldStarts.size() >= MAX_HELD_STARTS) releaseHeldStarts();
-            heldStarts.add(new HeldStart(frame, p.id));
+            heldStarts.add(new HeldStart(frame, p.id, now));
             applySession();
             answerHeldStarts();
             return;
@@ -606,6 +616,8 @@ public final class GoMediaHub {
                 }
                 still.art = bitmap;
                 still.decodedArtKey = artKey;
+                // Decoded above, so it is a picture; a huge one stays out of the page.
+                still.artData = data.length() <= MAX_PAGE_COVER_CHARS ? data : "";
                 requestUpdate();
             });
         });
@@ -744,6 +756,19 @@ public final class GoMediaHub {
     }
 
     /** Pause everything that plays; {@code byLeave} marks it to play again when GO is back. */
+    /** A new player took over: what plays in another frame pauses (MediaPlayerPolicy.pausedByNewStart). */
+    private void pauseOthersFor(Player started) {
+        for (Player other : players.values()) {
+            if (other == started) continue;
+            if (!MediaPlayerPolicy.pausedByNewStart(
+                    other.frame == started.frame, other.eligible, other.playing())) {
+                continue;
+            }
+            Log.i(TAG, "A player started in another app or page: pausing the one that played");
+            command(other, "pause", null);
+        }
+    }
+
     private void pauseAllPlaying(boolean byLeave) {
         for (Player p : players.values()) {
             if (!p.eligible || !p.playing()) continue;
@@ -1100,6 +1125,12 @@ public final class GoMediaHub {
         // or the page's own limit lets it play.
     }
 
+    /** How long the oldest held start has waited, -1 when none is held. */
+    private long heldForMs(long now) {
+        if (heldStarts.isEmpty()) return -1L;
+        return Math.max(0L, now - heldStarts.get(0).heldAtMs);
+    }
+
     private void releaseHeldStarts() {
         main.removeCallbacks(releaseHeldRunnable);
         if (heldStarts.isEmpty()) return;
@@ -1333,6 +1364,9 @@ public final class GoMediaHub {
         boolean everPlayed = p.playingSinceMs > 0;
         long wait = MediaPlayerPolicy.firstShowWait(sessionShown, p.finding || coverDecoding,
             p.state, everPlayed, now - (everPlayed ? p.playingSinceMs : p.eligibleSinceMs));
+        // A page holds a start meanwhile (vivo): posted in time for vivo's
+        // card, before the page's own limit plays it anyway.
+        wait = MediaPlayerPolicy.firstShowWaitWhileHeld(wait, heldForMs(now));
         if (wait > 0) {
             recheckIn(wait);
             cardPostComing = true;
@@ -1620,6 +1654,12 @@ public final class GoMediaHub {
         if (!p.artist.isEmpty()) return p.artist;
         if (!p.source.label.isEmpty()) return p.source.label;
         return appContext.getString(R.string.app_name);
+    }
+
+    /** The picture the notification's cover is made from, as the frame sent it; "" none. */
+    private static String pageCoverOf(Player p) {
+        boolean current = p.art != null && !p.artKey.isEmpty() && p.artKey.equals(p.decodedArtKey);
+        return current && p.artData != null ? p.artData : "";
     }
 
     private Bitmap coverOf(Player p) {
@@ -2008,6 +2048,9 @@ public final class GoMediaHub {
                 out.put("durationSec", p.durationSec > 0 && !Double.isInfinite(p.durationSec) ? p.durationSec : -1);
                 out.put("positionSec", MediaPlayerPolicy.positionNow(
                     p.positionSec, p.reportedAtMs, now, p.playing(), p.rate, p.durationSec));
+                // The media's own picture for the settings window's cover tile.
+                String cover = pageCoverOf(p);
+                if (!cover.isEmpty()) out.put("cover", cover);
             }
             out.put("sleepMode", sleepMode);
             out.put("sleepEndsAt", sleepAtWallMs > 0 ? sleepAtWallMs : 0);
@@ -2026,7 +2069,10 @@ public final class GoMediaHub {
         try {
             for (Iterator<String> it = state.keys(); it.hasNext(); ) {
                 String k = it.next();
-                if (!"positionSec".equals(k)) shape.put(k, state.get(k));
+                if ("positionSec".equals(k)) continue;
+                // A picture is compared by its hash (cached in the string), not its text.
+                if ("cover".equals(k)) shape.put(k, state.getString(k).hashCode());
+                else shape.put(k, state.get(k));
             }
         } catch (Exception ignored) {
             /* best effort */

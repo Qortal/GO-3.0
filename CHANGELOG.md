@@ -392,6 +392,37 @@ desktop Hub. The format is based on
   start that GO would show now waits until GO has posted the player and the
   card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
   start, as a browser does. Other phones play at once, as before.
+- **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
+  — that wait only held a Play for a file whose length was already known.
+  Q-Tube's player (video.js) starts a video with Play as the file starts
+  loading (and with the `autoplay` attribute, which starts it with no Play
+  at all). As soon as the length is in, it jumps to where the video was
+  left, and that jump already starts GO's sound output, so vivo's card
+  refused the player. On vivo a QDN song or video started before its length
+  is in is now shown to GO at once, while it loads and nothing sounds, and
+  plays when GO says go, once the card has had its 0.45 s. An `autoplay`
+  start becomes the same held start as the file begins loading, and the
+  attribute goes back once it plays. Other files wait for their length, then
+  are held as before. A song that loads after another (Q-Share) keeps its
+  player while its Play waits. The hold also covers a page's very first
+  start, before GO has heard from it, and with a slow node GO posts the
+  player 0.65 s into the hold with what it has instead of waiting 1.5 s for
+  the title.
+- **Two players played at once** _(mobile)_ — starting audio or video in one
+  Q-App (or a website, or GO's own page) while another played left both
+  playing, since Android sees every Q-App in GO as one app. The new one now
+  takes the old one's place: the one that played pauses, as when another
+  music app starts. Two players inside one Q-App are left to that app, and
+  short sounds and muted videos neither stop anything nor are stopped. On
+  vivo phones the music card then shows the new cover with the earlier title
+  until a pause of 15 s: vivo reads a card's title only once, and the earlier
+  app's sound output stays open about 10 s after its pause.
+- **The player's cover was a shrunk 16:9 picture** _(mobile)_ — a video's
+  thumbnail was shrunk whole into the player's square, with bars. Covers are
+  now cut to their middle square, like an album cover.
+- **Background player settings showed no cover** _(mobile)_ — the Now
+  playing tile showed a note or film icon. It now shows the media's own
+  picture, cut to its middle square, as the notification does.
 - **The background player and GO calls got in each other's way** _(mobile)_
   — while a GO call rings, dials or runs:
   - Play from a headset or car, the notification, the lock screen or "Now

@@ -342,6 +342,54 @@ public final class MediaPlayerPolicy {
         return postComing ? -1L : 0L;
     }
 
+    /**
+     * How soon after a page began holding a start GO posts the player at the
+     * latest, with what it has, though the title or cover may still be on
+     * its way: the page plays after 1.2 s anyway (its HOLD_MAX_MS), and
+     * vivo's card needs {@link #CARD_SETTLE_MS} of silence after the post.
+     * Waiting the full {@link #FIRST_SHOW_WAIT_MS} for a slow node let the
+     * sound come first, and then vivo showed no player at all.
+     */
+    public static final long HELD_POST_BY_MS = 650L;
+
+    /**
+     * {@link #firstShowWait}, shortened while a page holds a start that has
+     * waited {@code heldForMs} (-1: no start is held).
+     */
+    public static long firstShowWaitWhileHeld(long wait, long heldForMs) {
+        if (wait <= 0 || heldForMs < 0) return wait;
+        return Math.min(wait, Math.max(0L, HELD_POST_BY_MS - heldForMs));
+    }
+
+    /** go_media_watch.js's own switch for holding starts from the first moment. */
+    public static final String CARD_HOLD_SWITCH_OFF = "var CARD_HOLD_AT_START = false;";
+    public static final String CARD_HOLD_SWITCH_ON = "var CARD_HOLD_AT_START = true;";
+
+    /**
+     * The watcher script GO injects: on vivo with its start hold switched on,
+     * so a frame's first start (often an autoplay video) is held too, before
+     * GO has heard from the frame and told it so.
+     */
+    public static String watchScriptFor(String script, boolean readsOnce) {
+        if (script == null || !readsOnce) return script;
+        return script.replace(CARD_HOLD_SWITCH_OFF, CARD_HOLD_SWITCH_ON);
+    }
+
+    // ── One player at a time ────────────────────────────────────────────────
+
+    /**
+     * A player GO shows started: one still playing in another frame (another
+     * Q-App, a website, GO's own page) pauses, so the new one takes its
+     * place, as when another music app starts. Android can't do it: every
+     * frame is the same app to it. Two players inside one page are that
+     * page's to handle (an album, a preview), and what GO doesn't show (short
+     * sounds, muted videos) neither stops anything nor is stopped.
+     */
+    public static boolean pausedByNewStart(boolean sameFrame, boolean otherShown,
+                                           boolean otherPlaying) {
+        return !sameFrame && otherShown && otherPlaying;
+    }
+
     // ── A GO call, and the gap between two tracks ───────────────────────────
 
     /**
@@ -655,6 +703,18 @@ public final class MediaPlayerPolicy {
     // ── Cover ───────────────────────────────────────────────────────────────
 
     /** {left, top, size} of the Qortal logo in a w × h cover: bottom right, about a quarter wide. */
+    /**
+     * The middle square of a picture, as {left, top, size}. The player shows
+     * covers square: a video's 16:9 picture is cut to its middle, as an
+     * album cover, instead of shrunk whole into the square.
+     */
+    public static int[] squareCrop(int width, int height) {
+        int w = Math.max(1, width);
+        int h = Math.max(1, height);
+        int size = Math.min(w, h);
+        return new int[] {(w - size) / 2, (h - size) / 2, size};
+    }
+
     public static int[] logoBadgeRect(int width, int height) {
         int min = Math.max(1, Math.min(width, height));
         int size = Math.max(12, Math.round(min * 0.24f));

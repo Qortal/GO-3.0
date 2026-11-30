@@ -141,6 +141,44 @@ describe('Background player window', () => {
     expect(store.get(backgroundPlayerStateAtom).playing).toBe(false);
   });
 
+  it('shows the media’s own cover in its tile, as the notification does', async () => {
+    const cover = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    const playing = {
+      active: true,
+      title: 'Night Drive',
+      source: 'Q-Tube',
+      kind: 'video' as const,
+      playing: true,
+      cover,
+      sleepMode: 0,
+      sleepEndsAt: 0,
+    };
+    plugin.getState.mockResolvedValue(playing);
+    store.set(backgroundPlayerStateAtom, playing);
+    store.set(backgroundPlayerWindowOpenAtom, true);
+    const { rerender } = render(<BackgroundPlayerWindow />);
+    await act(async () => {});
+    const img = screen.getByTestId(
+      'background-player-cover'
+    ) as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe(cover);
+    // Cut to the tile's square, not shrunk whole into it.
+    expect(getComputedStyle(img).objectFit).toBe('cover');
+
+    // No picture yet, or something that is not a picture: the kind's icon.
+    for (const other of [
+      undefined,
+      'https://example.com/a.jpg',
+      'javascript:1',
+    ]) {
+      await act(async () => {
+        store.set(backgroundPlayerStateAtom, { ...playing, cover: other });
+      });
+      rerender(<BackgroundPlayerWindow />);
+      expect(screen.queryByTestId('background-player-cover')).toBeNull();
+    }
+  });
+
   it('sets the sleep timer', async () => {
     store.set(backgroundPlayerWindowOpenAtom, true);
     render(<BackgroundPlayerWindow />);
