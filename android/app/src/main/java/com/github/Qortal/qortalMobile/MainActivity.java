@@ -43,6 +43,12 @@ public class MainActivity extends BridgeActivity {
     private boolean recoveringRenderProcess = false;
     /** Last window metrics handed to the page; identical pushes are skipped. */
     private SafeAreaInsetsPolicy.Metrics lastWindowMetrics = null;
+    /**
+     * Last --safe-area-inset-* values written into this document; identical
+     * writes are skipped (SafeAreaInsetsPolicy.sameCssInsets). Reset with
+     * lastWindowMetrics, so a new document always gets its variables.
+     */
+    private SafeAreaInsetsPolicy.Result lastCssInsets = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -177,10 +183,11 @@ public class MainActivity extends BridgeActivity {
                     CallSession.get(MainActivity.this).onPageGone("page-started");
                     // Its frames, and the media playing in them, are gone too.
                     GoMediaHub.get(MainActivity.this).onPageGone();
-                    // The new document has no metrics yet; the next push must
-                    // not be skipped as a repeat (SafeArea.getInsets also
-                    // hands them over at boot).
+                    // The new document has no metrics or variables yet; the
+                    // next push must not be skipped as a repeat
+                    // (SafeArea.getInsets also hands them over at boot).
                     lastWindowMetrics = null;
+                    lastCssInsets = null;
                 }
 
                 @Override
@@ -268,10 +275,58 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        keepEdgeToEdge();
         // The WebView/Chromium compositor surface can stall after the screen
         // turns off/on or the app returns from background, leaving a blank
         // (dark base color) view until the user touches it. Force a repaint.
         forceWebViewRedraw();
+    }
+
+    /**
+     * GO's window must stay edge-to-edge (onCreate). If something cleared it,
+     * the WebView would end below the status bar while the variables still
+     * pad for it (an empty band on Home), and on Apps every return would
+     * resize the WebView twice. @capacitor/splash-screen did that on every
+     * pause while splashFullScreen/splashImmersive were on (capacitor.config.ts
+     * now has them off). Below Android 11 the decor's flags tell, so it is put
+     * back only when they are missing: one flag read otherwise. Android 11-14
+     * have no getter, and setting it on every resume would add an insets pass
+     * (requestFitSystemWindows), so there it rests on the config alone;
+     * Android 15+ ignores the setting (edge-to-edge is enforced).
+     */
+    @SuppressWarnings("deprecation") // getSystemUiVisibility is the only getter below 11.
+    private void keepEdgeToEdge() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return;
+        android.view.Window window = getWindow();
+        View decor = window == null ? null : window.getDecorView();
+        if (decor == null) return;
+        if (SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(
+                Build.VERSION.SDK_INT, decor.getSystemUiVisibility())) {
+            Log.w(TAG, "Window left edge-to-edge; restoring it");
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+        }
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean isInMultiWindowMode, Configuration newConfig) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig);
+        // The top inset counts the status bar again in multi-window (and
+        // leaves it out again outside it while the page hides it); the
+        // insets dispatch of the resize can come before the mode changes.
+        if (this.bridge != null && this.bridge.getWebView() != null && !recoveringRenderProcess) {
+            final WebView webView = this.bridge.getWebView();
+            webView.post(() -> applySafeAreaInsets(webView, null));
+        }
+    }
+
+    /**
+     * The page changed its status-bar request (ImmersivePlugin): write the
+     * top inset under the new rule now. Skipped when nothing changed.
+     */
+    void reapplySafeAreaInsets() {
+        if (this.bridge == null || recoveringRenderProcess) return;
+        WebView webView = this.bridge.getWebView();
+        if (webView != null) applySafeAreaInsets(webView, null);
     }
 
     @Override
@@ -364,6 +419,10 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         recoveringRenderProcess = true;
+        // Whatever comes next is a new document: nothing it has may be
+        // skipped as a repeat.
+        lastWindowMetrics = null;
+        lastCssInsets = null;
         // Never dispatch to the dead view; the recreated Activity attaches anew.
         BackgroundKeepAlive.get(this).detachWebView(deadWebView);
         try {
@@ -495,8 +554,7 @@ public class MainActivity extends BridgeActivity {
             // shows behind the buttons. Gesture navigation is unchanged.
             // NOTE: must be a layout margin — WebView ignores padding for
             // content layout.
-            SafeAreaInsetsPolicy.Result r =
-                SafeAreaInsetsPolicy.fromInsets(insets, isLandscape(), density());
+            SafeAreaInsetsPolicy.Result r = SafeAreaInsetsPolicy.fromInsets(this, insets);
             android.view.ViewGroup.LayoutParams rawParams = v.getLayoutParams();
             if (rawParams instanceof android.view.ViewGroup.MarginLayoutParams) {
                 android.view.ViewGroup.MarginLayoutParams params =
@@ -528,10 +586,6 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private boolean isLandscape() {
-        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-    }
-
     /** WindowInsets are physical pixels; CSS needs density-independent px. */
     private float density() {
         float density = getResources().getDisplayMetrics().density;
@@ -543,25 +597,21 @@ public class MainActivity extends BridgeActivity {
         if (insets == null) {
             return;
         }
-        // Immersive mode hides the status bar; the camera cutout still keeps
-        // content clear of the punch hole. With the keyboard open, or a nav
+        // While the page hides the status bar (immersive mode), only the
+        // camera cutout counts at the top, so the bar Android shows on return
+        // or by a swipe lies over the page. With the keyboard open, or a nav
         // bar with buttons, the WebView already ends above it, so no bottom
         // inset. In landscape the side margins cover the nav bar and cutout,
         // so the sides are 0.
-        SafeAreaInsetsPolicy.Result r =
-            SafeAreaInsetsPolicy.fromInsets(insets, isLandscape(), density());
-        // Redraw and focus callbacks can land before the WebView has a document,
-        // so bail out rather than throwing on a null documentElement.
-        String js = String.format(
-            java.util.Locale.ROOT,
-            "(function(){var r=document.documentElement;if(!r)return;"
-                + "r.style.setProperty('--safe-area-inset-top','%dpx');"
-                + "r.style.setProperty('--safe-area-inset-bottom','%dpx');"
-                + "r.style.setProperty('--safe-area-inset-left','%dpx');"
-                + "r.style.setProperty('--safe-area-inset-right','%dpx');})();",
-            r.cssTop, r.cssBottom, r.cssLeft, r.cssRight
-        );
-        webView.evaluateJavascript(js, null);
+        SafeAreaInsetsPolicy.Result r = SafeAreaInsetsPolicy.fromInsets(this, insets);
+        // The listener, the resume nudge and SafeArea.getInsets all write
+        // these; once they agree, most calls would write what is already
+        // there, and each write is a script task in the page.
+        if (SafeAreaInsetsPolicy.sameCssInsets(r, lastCssInsets)) {
+            return;
+        }
+        lastCssInsets = r;
+        webView.evaluateJavascript(SafeAreaInsetsPolicy.insetsScript(r), null);
     }
 
     /**
@@ -586,7 +636,7 @@ public class MainActivity extends BridgeActivity {
         SafeAreaInsetsPolicy.Metrics m = SafeAreaInsetsPolicy.metrics(
             parent.getWidth(),
             parent.getHeight(),
-            SafeAreaInsetsPolicy.fromInsets(insets, isLandscape(), density),
+            SafeAreaInsetsPolicy.fromInsets(this, insets),
             density,
             getResources().getConfiguration().smallestScreenWidthDp
         );

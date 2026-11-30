@@ -1,5 +1,8 @@
 package com.github.Qortal.qortalMobile;
 
+import android.app.Activity;
+import android.content.res.Configuration;
+import android.os.Build;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
 import java.util.Locale;
@@ -20,15 +23,16 @@ import java.util.Locale;
  *       before them, so no part of the phone shell has to pad for a side it
  *       was never laid out for. Portrait, waterfall screens included, keeps
  *       margins 0 and passes the cutout to CSS as before.</li>
- *   <li>CSS variables: top is the status bar or cutout (the cutout still
- *       counts while immersive mode hides the status bar); bottom is the nav
+ *   <li>CSS variables: top is the status bar or cutout, and only the cutout
+ *       while the page keeps the status bar hidden (immersive mode, outside
+ *       multi-window: see statusBarOverlays); bottom is the nav
  *       bar unless the keyboard or a button nav bar is below the WebView (it
  *       already ends above them); sides are 0 whenever margins cover them.</li>
  * </ul>
  *
- * MainActivity and SafeAreaPlugin both go through here, so the two writers of
- * the CSS variables can never disagree. The math takes plain ints so the JVM
- * tests can cover it.
+ * MainActivity and SafeAreaPlugin both go through here (fromInsets(Activity,
+ * ...)), so the writers of the CSS variables can never disagree. The math
+ * takes plain ints so the JVM tests can cover it.
  */
 final class SafeAreaInsetsPolicy {
     /** Kill switch: false gives the old behaviour (no side margins). */
@@ -136,7 +140,35 @@ final class SafeAreaInsetsPolicy {
         boolean landscape,
         float density
     ) {
+        return compute(
+            sideMargins, navButtons, false, statusTop, cutoutTop, cutoutLeft, cutoutRight,
+            navLeft, navRight, navBottom, imeBottom, landscape, density
+        );
+    }
+
+    /**
+     * statusBarOverlays: the page has the status bar hidden (see
+     * statusBarOverlays(boolean, boolean)), so the top inset is the cutout
+     * only. A status bar Android shows anyway (for a moment on return, or by a
+     * swipe from the top) then lies over the page instead of pushing it down.
+     */
+    static Result compute(
+        boolean sideMargins,
+        boolean navButtons,
+        boolean statusBarOverlays,
+        int statusTop,
+        int cutoutTop,
+        int cutoutLeft,
+        int cutoutRight,
+        int navLeft,
+        int navRight,
+        int navBottom,
+        int imeBottom,
+        boolean landscape,
+        float density
+    ) {
         float d = density > 0 ? density : 1f;
+        int top = statusBarOverlays ? Math.max(0, cutoutTop) : Math.max(statusTop, cutoutTop);
         boolean sides = sideMargins && landscape;
         int mL = sides ? Math.max(0, Math.max(cutoutLeft, navLeft)) : 0;
         int mR = sides ? Math.max(0, Math.max(cutoutRight, navRight)) : 0;
@@ -148,7 +180,7 @@ final class SafeAreaInsetsPolicy {
             // The keyboard's inset runs to the screen bottom, nav bar included.
             Math.max(ime, navMargin),
             navMargin,
-            Math.round(Math.max(statusTop, cutoutTop) / d),
+            Math.round(top / d),
             ime > 0 || navMargin > 0 ? 0 : Math.round(navBottom / d),
             sides ? 0 : Math.round(cutoutLeft / d),
             sides ? 0 : Math.round(cutoutRight / d)
@@ -190,7 +222,42 @@ final class SafeAreaInsetsPolicy {
         navButtonsSeen = false;
     }
 
-    static Result fromInsets(WindowInsetsCompat insets, boolean landscape, float density) {
+    /**
+     * Whether the top inset leaves the status bar out: while the page keeps
+     * it hidden (immersive mode on Apps). Android 9-14 show the bar again
+     * while GO is away, and on return it is there until ImmersivePlugin hides
+     * it again; counting it would move the page down and back up (two full
+     * re-layouts on every return). In multi-window the window may not be
+     * able to hide it at all, so it still counts there.
+     */
+    static boolean statusBarOverlays(boolean pageHidesStatusBar, boolean inMultiWindow) {
+        return pageHidesStatusBar && !inMultiWindow;
+    }
+
+    /**
+     * Every writer of the CSS variables and window metrics comes here
+     * (MainActivity's insets listener and nudge, SafeAreaPlugin.getInsets), so
+     * they all apply the same status-bar rule and never disagree.
+     */
+    static Result fromInsets(Activity activity, WindowInsetsCompat insets) {
+        Configuration config = activity.getResources().getConfiguration();
+        boolean hidden = ImmersivePlugin.isStatusBarHidden();
+        return fromInsets(
+            insets,
+            config.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            activity.getResources().getDisplayMetrics().density,
+            // Multi-window is only asked when it matters (a binder call on
+            // older Android versions).
+            statusBarOverlays(hidden, hidden && activity.isInMultiWindowMode())
+        );
+    }
+
+    static Result fromInsets(
+        WindowInsetsCompat insets,
+        boolean landscape,
+        float density,
+        boolean statusBarOverlays
+    ) {
         Insets status = insets.getInsets(WindowInsetsCompat.Type.statusBars());
         Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
         Insets nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
@@ -201,9 +268,56 @@ final class SafeAreaInsetsPolicy {
             ime.bottom > 0, nav.bottom, tappable.bottom, gestures.left, gestures.right
         );
         return compute(
-            SIDE_MARGINS, navButtons, status.top, cutout.top, cutout.left, cutout.right,
-            nav.left, nav.right, nav.bottom, ime.bottom, landscape, density
+            SIDE_MARGINS, navButtons, statusBarOverlays, status.top, cutout.top, cutout.left,
+            cutout.right, nav.left, nav.right, nav.bottom, ime.bottom, landscape, density
         );
+    }
+
+    /**
+     * Whether the CSS variables a writer would set are the ones it set last,
+     * so the evaluateJavascript can be skipped. Null (nothing written yet in
+     * this document) never matches.
+     */
+    static boolean sameCssInsets(Result a, Result b) {
+        return a != null && b != null
+            && a.cssTop == b.cssTop && a.cssBottom == b.cssBottom
+            && a.cssLeft == b.cssLeft && a.cssRight == b.cssRight;
+    }
+
+    /** The script that writes the --safe-area-inset-* variables (CSS px). */
+    static String insetsScript(Result r) {
+        // Redraw and focus callbacks can land before the WebView has a
+        // document, so bail out rather than throwing on a null documentElement.
+        return String.format(
+            Locale.ROOT,
+            "(function(){var r=document.documentElement;if(!r)return;"
+                + "r.style.setProperty('--safe-area-inset-top','%dpx');"
+                + "r.style.setProperty('--safe-area-inset-bottom','%dpx');"
+                + "r.style.setProperty('--safe-area-inset-left','%dpx');"
+                + "r.style.setProperty('--safe-area-inset-right','%dpx');})();",
+            r.cssTop, r.cssBottom, r.cssLeft, r.cssRight
+        );
+    }
+
+    /**
+     * SYSTEM_UI_FLAG_LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN:
+     * what WindowCompat.setDecorFitsSystemWindows(window, false) sets on the
+     * decor below Android 11 (androidx core 1.12).
+     */
+    static final int EDGE_TO_EDGE_FLAGS = 0x700;
+
+    /**
+     * Whether GO's window has dropped out of edge-to-edge and needs
+     * setDecorFitsSystemWindows(false) again. Below Android 11 the decor's
+     * flags tell; something that clears them (the splash screen plugin's pause
+     * teardown did, with splashFullScreen/splashImmersive on) would otherwise
+     * leave the WebView below the status bar for the rest of the session.
+     * Android 11+ has no getter, and setting it again there costs an extra
+     * insets pass on every resume, so it is never re-applied there.
+     */
+    static boolean needsEdgeToEdgeReassert(int sdkInt, int decorSystemUiFlags) {
+        return sdkInt < Build.VERSION_CODES.R
+            && (decorSystemUiFlags & EDGE_TO_EDGE_FLAGS) != EDGE_TO_EDGE_FLAGS;
     }
 
     /**

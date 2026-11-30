@@ -18,6 +18,17 @@ describe('capacitor.config', () => {
     expect(config.android?.webContentsDebuggingEnabled).toBe(false);
   });
 
+  it('keeps the splash plugin from undoing edge-to-edge on every pause', async () => {
+    // With either flag on, @capacitor/splash-screen's pause teardown calls
+    // setDecorFitsSystemWindows(true); the splash itself never shows.
+    const splash = (await load()).plugins?.SplashScreen as
+      | Record<string, unknown>
+      | undefined;
+    expect(splash?.launchShowDuration).toBe(0);
+    expect(splash?.splashFullScreen).toBe(false);
+    expect(splash?.splashImmersive).toBe(false);
+  });
+
   it('keeps DisableDeploy in the generated config.xml (N-18)', async () => {
     const config = await load();
     expect(config.cordova?.preferences?.DisableDeploy).toBe('true');

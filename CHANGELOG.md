@@ -445,6 +445,13 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **No empty band under the status bar after leaving GO** _(mobile)_ — on
+  Android 9-14, once GO had been in the background, Home showed an empty
+  strip under the status bar, and every return to Apps resized the whole page
+  twice (down, then back up half a second later). GO now stays edge to edge,
+  the status bar Android shows for a moment on a return to Apps lies over the
+  page as the swipe-down one does, and insets that did not change are no
+  longer written again.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
