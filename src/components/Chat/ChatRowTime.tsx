@@ -3,11 +3,24 @@ import { formatTimestamp } from '../../utils/time';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
+// The longest wait setTimeout holds (32 bits); a longer one fires at once.
+const MAX_TIMER_MS = 2_147_483_647;
 
 const reticulumTimestampMs = (timestamp: unknown): number | null => {
   const value = Number(timestamp);
   if (!Number.isFinite(value) || value <= 0) return null;
   return value < 1_000_000_000_000 ? value * 1000 : value;
+};
+
+/** The row's time in ms, as its label reads it; null when it has none. */
+const rowTimestampMs = (
+  timestamp: unknown,
+  reticulumChatEnabled: boolean
+): number | null => {
+  if (reticulumChatEnabled) return reticulumTimestampMs(timestamp);
+  return typeof timestamp === 'number' && Number.isFinite(timestamp)
+    ? timestamp
+    : null;
 };
 
 const isSameLocalDay = (a: Date, b: Date) =>
@@ -98,12 +111,21 @@ export const ChatRowTime = memo(function ChatRowTime({
       nowMs
     );
     if (nextChange === null) return;
-    const delay = nextChange - Date.now();
+    const currentMs = Date.now();
+    const delay = nextChange - currentMs;
     if (delay <= 0) {
-      setNowMs(Date.now());
+      setNowMs(currentMs);
       return;
     }
-    const timer = window.setTimeout(() => setNowMs(Date.now()), delay);
+    // A row stamped ahead of this device's clock (a clock set wrong) keeps
+    // its label until that time, however far off. It looks again hourly, in
+    // case the clock is put right, instead of a wait too long for setTimeout,
+    // which would fire at once, again and again, for every such row.
+    const stampedAhead =
+      (rowTimestampMs(timestamp, reticulumChatEnabled) ?? -Infinity) >
+      currentMs;
+    const wait = Math.min(delay, stampedAhead ? HOUR_MS : MAX_TIMER_MS);
+    const timer = window.setTimeout(() => setNowMs(Date.now()), wait);
     return () => window.clearTimeout(timer);
   }, [nowMs, reticulumChatEnabled, timestamp]);
   return <>{chatRowTimeLabel(timestamp, reticulumChatEnabled, nowMs)}</>;

@@ -1,4 +1,4 @@
-import { Activity, type ReactNode } from 'react';
+import { Activity, Profiler, type ReactNode } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
@@ -45,6 +45,7 @@ vi.mock('./AvatarPreviewModal', () => ({ AvatarPreviewModal: () => null }));
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 // Local times, so "today" does not depend on the machine's time zone.
 const TEN_AM = new Date(2026, 10, 30, 10, 0, 0).getTime();
 
@@ -148,6 +149,80 @@ describe('ChatRowTime', () => {
       screen.getByText(new RegExp(new Date(TEN_AM).toLocaleDateString()))
     ).toBeInTheDocument();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // A device clock set a month slow: every row is stamped far ahead of it.
+  // A wait that long does not fit in setTimeout, which fired it at once, so
+  // each row drew itself again and again.
+  it('looks again hourly, with no loop, for a row stamped far ahead of the clock', () => {
+    for (const reticulum of [true, false]) {
+      vi.setSystemTime(TEN_AM);
+      let renders = 0;
+      const { container, unmount } = render(
+        <Profiler
+          id="row-time"
+          onRender={() => {
+            renders += 1;
+          }}
+        >
+          <ChatRowTime
+            timestamp={TEN_AM + 30 * DAY}
+            reticulumChatEnabled={reticulum}
+          />
+        </Profiler>
+      );
+      const label = container.textContent;
+      expect(label).toMatch(reticulum ? /\(0min ago\)$/ : /^Just now$/);
+      expect(vi.getTimerCount()).toBe(1);
+      const mounted = renders;
+
+      // A few ms, one at a time, so each draw can set its next timer.
+      for (let ms = 0; ms < 5; ms += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+      }
+      expect(renders).toBe(mounted);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // One look at the clock after an hour; the label holds.
+      act(() => {
+        vi.advanceTimersByTime(HOUR);
+      });
+      expect(renders).toBe(mounted + 1);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(container.textContent).toBe(label);
+      unmount();
+    }
+  });
+
+  it('counts a row stamped a little ahead from its own time, as before', () => {
+    for (const reticulum of [true, false]) {
+      vi.setSystemTime(TEN_AM);
+      const { container, unmount } = render(
+        <ChatRowTime
+          timestamp={TEN_AM + 2 * MINUTE}
+          reticulumChatEnabled={reticulum}
+        />
+      );
+      const label = container.textContent;
+      expect(label).toBe(
+        chatRowTimeLabel(TEN_AM + 2 * MINUTE, reticulum, TEN_AM)
+      );
+      expect(label).toMatch(reticulum ? /\(0min ago\)$/ : /^Just now$/);
+      // Its time comes, and a minute after it the label moves on.
+      act(() => {
+        vi.advanceTimersByTime(3 * MINUTE - 1);
+      });
+      expect(container.textContent).toBe(label);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(container.textContent).toMatch(
+        reticulum ? /\(1min ago\)$/ : /^1m ago$/
+      );
+      unmount();
+    }
   });
 
   const peerPost = {
