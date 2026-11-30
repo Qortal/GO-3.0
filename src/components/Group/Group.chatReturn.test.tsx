@@ -8,11 +8,14 @@ import { I18nextProvider } from 'react-i18next';
 
 // Group on a phone, with the open group chat recorded instead of drawn. The
 // rest of the window is left out as in Group.joinLink.test.tsx.
-const { none, wrap, chatRenders, groupCall, callSwitchGuard } = vi.hoisted(
-  () => ({
+const { none, wrap, chatRenders, groupRenders, groupCall, callSwitchGuard } =
+  vi.hoisted(() => ({
     none: () => null,
     wrap: ({ children }: { children?: ReactNode }) => children ?? null,
     chatRenders: [] as Record<string, unknown>[],
+    // Group's renders, through the swipe-back hook it calls once in each,
+    // with the two phone panels it hands that hook.
+    groupRenders: [] as (HTMLElement | null)[][],
     // The real providers hand out memoized values.
     groupCall: {
       joinGroupCall: () => undefined,
@@ -21,8 +24,7 @@ const { none, wrap, chatRenders, groupCall, callSwitchGuard } = vi.hoisted(
       roomState: null,
     },
     callSwitchGuard: { confirmCallSwitch: async () => false },
-  })
-);
+  }));
 
 vi.mock('../../App', () => ({
   clearAllQueues: vi.fn(),
@@ -121,6 +123,17 @@ vi.mock('../../lib/group-call/gcallAudioSurfaceTrace', () => ({
   traceGcallAudioSurface: vi.fn(),
 }));
 vi.mock('./useWebsocketStatus', () => ({ useWebsocketStatus: vi.fn() }));
+vi.mock('./useSwipeBackToList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./useSwipeBackToList')>();
+  return {
+    useSwipeBackToList: (
+      ...args: Parameters<typeof actual.useSwipeBackToList>
+    ) => {
+      groupRenders.push([args[0], args[1]]);
+      return actual.useSwipeBackToList(...args);
+    },
+  };
+});
 vi.mock('./DirectsSidebar', () => ({ DirectsSidebar: none }));
 vi.mock('./GlobalChatWidget', () => ({ GlobalChatWidget: none }));
 vi.mock('../Onboarding/HubOnboardingTour', () => ({ HubOnboardingTour: none }));
@@ -146,6 +159,9 @@ import { lightTheme } from '../../styles/theme-light';
 import { executeEvent } from '../../utils/events';
 import { Group } from './Group';
 
+const last = <T,>(items: readonly T[]): T | undefined =>
+  items[items.length - 1];
+
 i18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { core: {} } } });
 
 const ME = 'QtestAddressOfTheSignedInAccount00';
@@ -158,6 +174,7 @@ const settle = () =>
 describe('the open group chat on a return to Chat (phone)', () => {
   beforeEach(() => {
     chatRenders.length = 0;
+    groupRenders.length = 0;
     // Reticulum chat on (the bridge answers that it is).
     (window as unknown as { reticulumChat: unknown }).reticulumChat = {
       isEnabled: async () => true,
@@ -200,7 +217,8 @@ describe('the open group chat on a return to Chat (phone)', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps every prop of the chat, so it does not render again', async () => {
+  // Group with group 5 open in the phone's Chat section.
+  const renderWithOpenChat = async () => {
     const store = createStore();
     const setDesktopViewMode = vi.fn();
     const shell = (desktopViewMode: string) => (
@@ -238,6 +256,11 @@ describe('the open group chat on a return to Chat (phone)', () => {
       timeout: 3_000,
     });
     await settle();
+    return { view, shell };
+  };
+
+  it('keeps every prop of the chat, so it does not render again', async () => {
+    const { view, shell } = await renderWithOpenChat();
     const rendersBefore = chatRenders.length;
     const propsBefore = chatRenders[rendersBefore - 1];
     expect(propsBefore.onGroupCallClick).toBeTypeOf('function');
@@ -266,5 +289,43 @@ describe('the open group chat on a return to Chat (phone)', () => {
       'ui.Group: header call icon clicked',
       expect.objectContaining({ desktopViewMode: 'chat' })
     );
+  });
+
+  it('renders Group once per switch, and marks the chat entered once', async () => {
+    const { view, shell } = await renderWithOpenChat();
+    const sendMessage = vi.mocked(
+      (window as unknown as { sendMessage: (...args: unknown[]) => unknown })
+        .sendMessage
+    );
+    const entered = () =>
+      sendMessage.mock.calls.filter(
+        ([action, payload]) =>
+          action === 'addTimestampEnterChat' &&
+          (payload as { groupId?: unknown })?.groupId === 5
+      ).length;
+    const [chatPane, listPanel] = last(groupRenders) ?? [];
+    expect(chatPane).toBeInstanceOf(HTMLElement);
+    expect(listPanel).toBeInstanceOf(HTMLElement);
+
+    const keptPanels = (from: number) =>
+      groupRenders
+        .slice(from)
+        .every(([chat, list]) => chat === chatPane && list === listPanel);
+
+    // Chat -> Apps: the section hides. Neither the panels' refs (nulled by
+    // the hide) nor the Q-Chat flag render Group a second time.
+    const beforeApps = groupRenders.length;
+    act(() => view.rerender(shell('apps')));
+    await settle();
+    expect(groupRenders.length - beforeApps).toBe(1);
+
+    // Apps -> Chat: the same panels come back, in Group's one render.
+    const beforeChat = groupRenders.length;
+    const enteredBefore = entered();
+    act(() => view.rerender(shell('chat')));
+    await settle();
+    expect(groupRenders.length - beforeChat).toBe(1);
+    expect(keptPanels(beforeApps)).toBe(true);
+    expect(entered() - enteredBefore).toBe(1);
   });
 });

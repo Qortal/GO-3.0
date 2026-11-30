@@ -3,6 +3,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -92,6 +93,7 @@ import {
 } from '../../utils/chatPersistence';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
+import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { useMountOnceOpened } from '../../hooks/useMountOnceOpened';
 import { DraftBadge } from './DraftBadge';
 import { useCoverMobileTabBar } from '../Mobile/mobileTabBarCover';
@@ -235,18 +237,13 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragOverEvent,
-  KeyboardSensor,
-  TouchSensor,
+  type DraggableAttributes,
+  type DraggableSyntheticListeners,
   useDroppable,
-  useSensor,
-  useSensors,
 } from '@dnd-kit/core';
 import {
   createReticulumChannelDragTracker,
-  RETICULUM_CHANNEL_POINTER_DRAG_DISTANCE_PX,
-  RETICULUM_CHANNEL_TOUCH_DRAG_DELAY_MS,
-  RETICULUM_CHANNEL_TOUCH_DRAG_TOLERANCE_PX,
-  ReticulumMousePointerSensor,
+  useReticulumChannelDndSensors,
 } from './reticulumChannelDragSensors';
 import {
   RETICULUM_CATEGORY_CONTENT_GAP_PX,
@@ -270,7 +267,6 @@ import { formatReticulumDurationLabel } from './reticulumDurationLabel';
 import { reticulumSearchChipSx } from './reticulumSearchChipSx';
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
@@ -1294,28 +1290,63 @@ function ReticulumChannelAutoDeleteIcon({ size = 13 }: { size?: number }) {
   );
 }
 
-// Exported for the dev preview (tools/preview/group-channels.html).
-export function ReticulumSortableChannelButton({
+/** What a sortable row takes from dnd-kit's useSortable. */
+type ReticulumSortableRowDnd = {
+  attributes: DraggableAttributes;
+  isDragging: boolean;
+  listeners: DraggableSyntheticListeners;
+  setNodeRef: (element: HTMLElement | null) => void;
+};
+
+/**
+ * A channel row: only useSortable here, the row itself in a memoized body.
+ * dnd-kit's contexts change whenever a row registers, or drops out on a hide
+ * of the Chat section, and every row rendered for each change; the body now
+ * renders only when its own props or dnd-kit's values for it change (they
+ * stay the same while nothing is dragged, see useReticulumChannelDndSensors).
+ * Exported for the dev preview (tools/preview/group-channels.html).
+ */
+export const ReticulumSortableChannelButton = memo(
+  function ReticulumSortableChannelButton(
+    props: ReticulumSortableChannelButtonProps
+  ) {
+    const { attributes, listeners, setNodeRef, isDragging } = useSortable({
+      id: reticulumChannelDragId(props.channel.channelId),
+      disabled: !props.isAdmin,
+    });
+    return (
+      <ReticulumChannelButtonBody
+        {...props}
+        attributes={attributes}
+        isDragging={isDragging}
+        listeners={listeners}
+        setNodeRef={setNodeRef}
+      />
+    );
+  }
+);
+
+const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
+  attributes,
   channel,
   dropPosition,
   hasUnreadMention,
   isAdmin,
+  isDragging,
+  listeners,
   mentionCount,
   onContextMenu,
   onSelect,
   phone,
   selected,
+  setNodeRef,
   textScale,
   unreadCount,
   replyCount,
   disabledReason,
   hasDraft = false,
-}: ReticulumSortableChannelButtonProps) {
+}: ReticulumSortableChannelButtonProps & ReticulumSortableRowDnd) {
   const { i18n, t } = useTranslation(['group']);
-  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
-    id: reticulumChannelDragId(channel.channelId),
-    disabled: !isAdmin,
-  });
   const metrics = reticulumChannelRowMetrics(textScale, phone);
   const disabled = Boolean(disabledReason);
   const hasUnread = !disabled && (unreadCount > 0 || hasUnreadMention);
@@ -1550,7 +1581,7 @@ export function ReticulumSortableChannelButton({
       </Box>
     </ButtonBase>
   );
-}
+});
 
 function ReticulumCategoryDropZone({
   children,
@@ -1635,154 +1666,159 @@ export function getReticulumOtherChannelsUnread(
  * RETICULUM_PHONE_CHAT_HEADER so the names keep their width next to the 44px
  * header buttons. Exported for the dev preview.
  */
-export function ReticulumPhoneChannelOpener({
-  avatarSrc,
-  channelName,
-  groupName,
-  onToggle,
-  open,
-  otherChannelsUnread = 'none',
-  sx,
-}: {
-  avatarSrc?: string;
-  channelName: string;
-  groupName: string;
-  onToggle: () => void;
-  open: boolean;
-  /**
-   * Something new in a channel other than the open one: a dot by the
-   * chevron, so the way to it is visible from the conversation. Red for a
-   * mention, like the group list.
-   */
-  otherChannelsUnread?: ReticulumOtherChannelsUnread;
-  sx?: SxProps<MuiTheme>;
-}) {
-  const theme = useTheme();
-  const { t } = useTranslation(['group']);
-  const h = RETICULUM_PHONE_CHAT_HEADER;
-  const showChannelsLabel = t('group:chat_group.show_channels');
+export const ReticulumPhoneChannelOpener = memo(
+  function ReticulumPhoneChannelOpener({
+    avatarSrc,
+    channelName,
+    groupName,
+    onToggle,
+    open,
+    otherChannelsUnread = 'none',
+    sx,
+  }: {
+    avatarSrc?: string;
+    channelName: string;
+    groupName: string;
+    onToggle: () => void;
+    open: boolean;
+    /**
+     * Something new in a channel other than the open one: a dot by the
+     * chevron, so the way to it is visible from the conversation. Red for a
+     * mention, like the group list.
+     */
+    otherChannelsUnread?: ReticulumOtherChannelsUnread;
+    sx?: SxProps<MuiTheme>;
+  }) {
+    const theme = useTheme();
+    const { t } = useTranslation(['group']);
+    const h = RETICULUM_PHONE_CHAT_HEADER;
+    const showChannelsLabel = t('group:chat_group.show_channels');
 
-  return (
-    <ButtonBase
-      aria-expanded={open}
-      aria-label={
-        otherChannelsUnread === 'none'
-          ? showChannelsLabel
-          : `${showChannelsLabel}, ${t(
-              'group:chat_group.unread_in_other_channels'
-            )}`
-      }
-      onClick={onToggle}
-      sx={[
-        {
-          alignItems: 'center',
-          borderRadius: '10px',
-          display: { xs: 'flex', md: 'none' },
-          flex: 1,
-          gap: `${h.openerGap}px`,
-          // ButtonBase centres its content by default, which floats the
-          // group name away from the edge when the header has room.
-          justifyContent: 'flex-start',
-          minHeight: h.actionSize,
-          minWidth: 0,
-          ml: `-${h.openerPullLeft}px`,
-          px: `${h.openerPaddingX}px`,
-          py: 0.5,
-          textAlign: 'left',
-        },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-    >
-      <Avatar
-        alt={groupName}
-        src={avatarSrc}
-        sx={{
-          bgcolor: alpha(theme.palette.text.primary, 0.08),
-          color: theme.palette.text.primary,
-          flexShrink: 0,
-          fontSize: 15,
-          fontWeight: 700,
-          height: h.avatarSize,
-          width: h.avatarSize,
-        }}
-      >
-        {groupName.charAt(0).toUpperCase()}
-      </Avatar>
-      <Box sx={{ minWidth: 0, textAlign: 'left' }}>
-        <Box
-          sx={{
-            color: theme.palette.text.primary,
-            fontSize: h.groupNameFontSize,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {groupName}
-        </Box>
-        <Box
-          sx={{
+    return (
+      <ButtonBase
+        aria-expanded={open}
+        aria-label={
+          otherChannelsUnread === 'none'
+            ? showChannelsLabel
+            : `${showChannelsLabel}, ${t(
+                'group:chat_group.unread_in_other_channels'
+              )}`
+        }
+        onClick={onToggle}
+        sx={[
+          {
             alignItems: 'center',
-            color: theme.palette.text.secondary,
-            display: 'flex',
-            fontSize: h.channelFontSize,
-            fontWeight: 600,
-            gap: `${h.channelLineGap}px`,
-            lineHeight: 1.25,
-            mt: '1px',
-            overflow: 'hidden',
+            borderRadius: '10px',
+            display: { xs: 'flex', md: 'none' },
+            flex: 1,
+            gap: `${h.openerGap}px`,
+            // ButtonBase centres its content by default, which floats the
+            // group name away from the edge when the header has room.
+            justifyContent: 'flex-start',
+            minHeight: h.actionSize,
+            minWidth: 0,
+            ml: `-${h.openerPullLeft}px`,
+            px: `${h.openerPaddingX}px`,
+            py: 0.5,
+            textAlign: 'left',
+          },
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
+      >
+        <Avatar
+          alt={groupName}
+          src={avatarSrc}
+          sx={{
+            bgcolor: alpha(theme.palette.text.primary, 0.08),
+            color: theme.palette.text.primary,
+            flexShrink: 0,
+            fontSize: 15,
+            fontWeight: 700,
+            height: h.avatarSize,
+            width: h.avatarSize,
           }}
         >
-          <TagRoundedIcon sx={{ flexShrink: 0, fontSize: h.channelIconSize }} />
+          {groupName.charAt(0).toUpperCase()}
+        </Avatar>
+        <Box sx={{ minWidth: 0, textAlign: 'left' }}>
           <Box
-            component="span"
             sx={{
+              color: theme.palette.text.primary,
+              fontSize: h.groupNameFontSize,
+              fontWeight: 700,
+              lineHeight: 1.2,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
             }}
           >
-            {channelName}
+            {groupName}
           </Box>
-          <ExpandMoreRoundedIcon
+          <Box
             sx={{
-              flexShrink: 0,
-              fontSize: h.channelChevronSize,
-              transform: open ? 'rotate(180deg)' : 'none',
-              transition: 'transform 200ms ease',
+              alignItems: 'center',
+              color: theme.palette.text.secondary,
+              display: 'flex',
+              fontSize: h.channelFontSize,
+              fontWeight: 600,
+              gap: `${h.channelLineGap}px`,
+              lineHeight: 1.25,
+              mt: '1px',
+              overflow: 'hidden',
             }}
-          />
-          {otherChannelsUnread !== 'none' && (
+          >
+            <TagRoundedIcon
+              sx={{ flexShrink: 0, fontSize: h.channelIconSize }}
+            />
             <Box
-              aria-hidden
-              data-other-channels-unread={otherChannelsUnread}
+              component="span"
               sx={{
-                backgroundColor:
-                  otherChannelsUnread === 'mention'
-                    ? RETICULUM_NOTIFICATION_RED
-                    : theme.palette.primary.main,
-                borderRadius: '50%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {channelName}
+            </Box>
+            <ExpandMoreRoundedIcon
+              sx={{
                 flexShrink: 0,
-                height: 9,
-                width: 9,
+                fontSize: h.channelChevronSize,
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 200ms ease',
               }}
             />
-          )}
+            {otherChannelsUnread !== 'none' && (
+              <Box
+                aria-hidden
+                data-other-channels-unread={otherChannelsUnread}
+                sx={{
+                  backgroundColor:
+                    otherChannelsUnread === 'mention'
+                      ? RETICULUM_NOTIFICATION_RED
+                      : theme.palette.primary.main,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  height: 9,
+                  width: 9,
+                }}
+              />
+            )}
+          </Box>
         </Box>
-      </Box>
-    </ButtonBase>
-  );
-}
+      </ButtonBase>
+    );
+  }
+);
 
 /**
  * A channel category's header row: its name, the fold chevron and, for
  * admins, the "Create channel" button. The default category and the
  * sortable ones share it so they size and truncate the same way (the
- * onboarding anchor relies on its height). Exported for the dev preview.
+ * onboarding anchor relies on its height). Memoized: the channel list
+ * hands it stable props. Exported for the dev preview.
  */
-export function ReticulumCategoryHeader({
+export const ReticulumCategoryHeader = memo(function ReticulumCategoryHeader({
   dragHandleProps,
   draggable,
   isAdmin,
@@ -1928,21 +1964,9 @@ export function ReticulumCategoryHeader({
       )}
     </Box>
   );
-}
+});
 
-// Exported for the dev preview (tools/preview/group-channels.html).
-export function ReticulumSortableCategory({
-  category,
-  channelDropPosition,
-  children,
-  dropPosition,
-  isAdmin,
-  isCollapsed,
-  onContextMenu,
-  onCreateChannel,
-  onToggleCollapsed,
-  phone,
-}: {
+type ReticulumSortableCategoryProps = {
   category: ReticulumGroupCategory;
   channelDropPosition?: ReticulumDragInsertionPosition;
   children: ReactNode;
@@ -1957,55 +1981,112 @@ export function ReticulumSortableCategory({
   onToggleCollapsed: (categoryId: string) => void;
   /** Phone drawer: taller header, readable label, visible create button. */
   phone: boolean;
-}) {
-  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
-    id: reticulumCategoryDragId(category.categoryId),
-    disabled: !isAdmin,
-  });
-  const listPadding = reticulumChannelListPadding(phone);
+};
 
+const SORTABLE_CATEGORY_HEADER_SX = { mt: '14px' } as const;
+
+/**
+ * A category with its channels: useSortable here, the rest in a memoized
+ * body, as for the channel rows. Exported for the dev preview
+ * (tools/preview/group-channels.html).
+ */
+export function ReticulumSortableCategory(
+  props: ReticulumSortableCategoryProps
+) {
+  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
+    id: reticulumCategoryDragId(props.category.categoryId),
+    disabled: !props.isAdmin,
+  });
   return (
-    <ReticulumCategoryDropZone
-      disabled={!isAdmin}
-      dropPosition={channelDropPosition}
-      id={reticulumCategoryDropId(category.categoryId)}
-    >
-      <Box
-        ref={setNodeRef}
-        sx={{
-          opacity: isDragging ? 0.55 : 1,
-          position: 'relative',
-          zIndex: isDragging ? 3 : 'auto',
-        }}
-      >
-        {dropPosition && <ReticulumDropIndicator position={dropPosition} />}
-        <ReticulumCategoryHeader
-          dragHandleProps={{ ...attributes, ...listeners }}
-          draggable={isAdmin}
-          isAdmin={isAdmin}
-          isCollapsed={isCollapsed}
-          name={category.name}
-          onContextMenu={(event) => onContextMenu(event, category)}
-          onCreateChannel={() => onCreateChannel(category.categoryId)}
-          onToggle={() => onToggleCollapsed(category.categoryId)}
-          phone={phone}
-          sx={{ mt: '14px' }}
-        />
-        {!isCollapsed && (
-          <Box
-            sx={{
-              pb: 0,
-              pt: `${RETICULUM_CATEGORY_CONTENT_GAP_PX}px`,
-              px: `${listPadding.inner}px`,
-            }}
-          >
-            {children}
-          </Box>
-        )}
-      </Box>
-    </ReticulumCategoryDropZone>
+    <ReticulumSortableCategoryBody
+      {...props}
+      attributes={attributes}
+      isDragging={isDragging}
+      listeners={listeners}
+      setNodeRef={setNodeRef}
+    />
   );
 }
+
+const ReticulumSortableCategoryBody = memo(
+  function ReticulumSortableCategoryBody({
+    attributes,
+    category,
+    channelDropPosition,
+    children,
+    dropPosition,
+    isAdmin,
+    isCollapsed,
+    isDragging,
+    listeners,
+    onContextMenu,
+    onCreateChannel,
+    onToggleCollapsed,
+    phone,
+    setNodeRef,
+  }: ReticulumSortableCategoryProps & ReticulumSortableRowDnd) {
+    const listPadding = reticulumChannelListPadding(phone);
+    // Stable while nothing changes, for the memoized header.
+    const dragHandleProps = useMemo(
+      () => ({ ...attributes, ...listeners }),
+      [attributes, listeners]
+    );
+    const handleContextMenu = useCallback(
+      (event: ReactMouseEvent<HTMLElement>) => onContextMenu(event, category),
+      [category, onContextMenu]
+    );
+    const handleCreateChannel = useCallback(
+      () => onCreateChannel(category.categoryId),
+      [category.categoryId, onCreateChannel]
+    );
+    const handleToggle = useCallback(
+      () => onToggleCollapsed(category.categoryId),
+      [category.categoryId, onToggleCollapsed]
+    );
+
+    return (
+      <ReticulumCategoryDropZone
+        disabled={!isAdmin}
+        dropPosition={channelDropPosition}
+        id={reticulumCategoryDropId(category.categoryId)}
+      >
+        <Box
+          ref={setNodeRef}
+          sx={{
+            opacity: isDragging ? 0.55 : 1,
+            position: 'relative',
+            zIndex: isDragging ? 3 : 'auto',
+          }}
+        >
+          {dropPosition && <ReticulumDropIndicator position={dropPosition} />}
+          <ReticulumCategoryHeader
+            dragHandleProps={dragHandleProps}
+            draggable={isAdmin}
+            isAdmin={isAdmin}
+            isCollapsed={isCollapsed}
+            name={category.name}
+            onContextMenu={handleContextMenu}
+            onCreateChannel={handleCreateChannel}
+            onToggle={handleToggle}
+            phone={phone}
+            sx={SORTABLE_CATEGORY_HEADER_SX}
+          />
+          {!isCollapsed && (
+            <Box
+              sx={{
+                pb: 0,
+                pt: `${RETICULUM_CATEGORY_CONTENT_GAP_PX}px`,
+                px: `${listPadding.inner}px`,
+              }}
+            >
+              {children}
+            </Box>
+          )}
+        </Box>
+      </ReticulumCategoryDropZone>
+    );
+  }
+);
 
 const mentionNodeIdsFromHtml = (html: string): Set<string> => {
   if (!html || typeof DOMParser === 'undefined') return new Set();
@@ -9877,22 +9958,7 @@ export const ChatGroup = ({
 
   // Mouse: a short move drags. Touch: hold still first, so a tap selects and
   // a swipe scrolls (see reticulumChannelDragSensors).
-  const reticulumChannelDndSensors = useSensors(
-    useSensor(ReticulumMousePointerSensor, {
-      activationConstraint: {
-        distance: RETICULUM_CHANNEL_POINTER_DRAG_DISTANCE_PX,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: RETICULUM_CHANNEL_TOUCH_DRAG_DELAY_MS,
-        tolerance: RETICULUM_CHANNEL_TOUCH_DRAG_TOLERANCE_PX,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
+  const reticulumChannelDndSensors = useReticulumChannelDndSensors();
 
   const reticulumChannelDragItems = useMemo(
     () =>
@@ -10233,29 +10299,49 @@ export const ChatGroup = ({
     return () => cancelAnimationFrame(frame);
   }, [reticulumChannelSettingsOpen, reticulumChannelSettingsView]);
 
-  const selectReticulumChannelFromList = (channelId: string) => {
-    // On phones the list is an overlay, so picking a channel should
-    // reveal the conversation rather than leave the panel covering it.
-    if (isMobile) setReticulumChannelSidebarOpen(false);
-    if (channelId === selectedReticulumChannelId) return;
-    setSelectedReticulumChannelId(channelId);
-    setMessages([]);
-    setChatReferences({});
-    appliedReticulumEventIdsRef.current.clear();
-  };
+  // Stable (useLatestCallback) so the memoized channel rows keep their props.
+  const selectReticulumChannelFromList = useLatestCallback(
+    (channelId: string) => {
+      // On phones the list is an overlay, so picking a channel should
+      // reveal the conversation rather than leave the panel covering it.
+      if (isMobile) setReticulumChannelSidebarOpen(false);
+      if (channelId === selectedReticulumChannelId) return;
+      setSelectedReticulumChannelId(channelId);
+      setMessages([]);
+      setChatReferences({});
+      appliedReticulumEventIdsRef.current.clear();
+    }
+  );
 
   // The click that follows a held tap is normally swallowed by dnd-kit; if it
   // ever gets through, it must not fold the same category straight back.
-  const toggleReticulumCategoryFromList = (categoryId: string) => {
-    if (
-      reticulumChannelDrag.isRepeatOfHeldTap(
-        reticulumCategoryDragId(categoryId)
-      )
-    ) {
-      return;
+  const toggleReticulumCategoryFromList = useLatestCallback(
+    (categoryId: string) => {
+      if (
+        reticulumChannelDrag.isRepeatOfHeldTap(
+          reticulumCategoryDragId(categoryId)
+        )
+      ) {
+        return;
+      }
+      toggleReticulumCategoryCollapsed(categoryId);
     }
-    toggleReticulumCategoryCollapsed(categoryId);
-  };
+  );
+  // The default category's header, with the same stable props.
+  const openReticulumDefaultCategoryContextMenu = useLatestCallback(
+    (event: ReactMouseEvent<HTMLElement>) =>
+      openReticulumCategoryContextMenu(event, reticulumDefaultCategoryUi)
+  );
+  const openCreateReticulumDefaultChannelDialog = useLatestCallback(() =>
+    openCreateReticulumChannelDialog()
+  );
+  const toggleReticulumDefaultCategoryFromList = useLatestCallback(() =>
+    toggleReticulumCategoryFromList('')
+  );
+  const toggleReticulumChannelSidebar = useCallback(
+    () => setReticulumChannelSidebarOpen((open) => !open),
+    []
+  );
 
   const trackReticulumChannelDrag = (event: DragMoveEvent) => {
     if (!reticulumChannelDrag.move(event.delta)) return;
@@ -11040,16 +11126,11 @@ export const ChatGroup = ({
                         isAdmin={isReticulumChannelAdmin}
                         isCollapsed={collapsedReticulumCategoryIds.has('')}
                         name={reticulumDefaultCategoryName}
-                        onContextMenu={(event) =>
-                          openReticulumCategoryContextMenu(
-                            event,
-                            reticulumDefaultCategoryUi
-                          )
+                        onContextMenu={openReticulumDefaultCategoryContextMenu}
+                        onCreateChannel={
+                          openCreateReticulumDefaultChannelDialog
                         }
-                        onCreateChannel={() =>
-                          openCreateReticulumChannelDialog()
-                        }
-                        onToggle={() => toggleReticulumCategoryFromList('')}
+                        onToggle={toggleReticulumDefaultCategoryFromList}
                         phone={isMobile}
                       />
                     )}
@@ -11418,7 +11499,7 @@ export const ChatGroup = ({
                 avatarSrc={selectedGroupAvatarSrc}
                 channelName={selectedReticulumChannelName}
                 groupName={selectedGroupDisplayName}
-                onToggle={() => setReticulumChannelSidebarOpen((open) => !open)}
+                onToggle={toggleReticulumChannelSidebar}
                 open={reticulumChannelSidebarOpen}
                 otherChannelsUnread={reticulumOtherChannelsUnread}
               />

@@ -30,6 +30,7 @@ import { HomeQortinoWorkspaceCard } from '../HomeQortinoWorkspaceCard';
 import { HomeQuickToolsPad } from '../HomeQuickToolsPad';
 import { HomeFeaturedApps } from '../HomeFeaturedApps';
 import { useTranslation } from 'react-i18next';
+import { useKeptElement } from '../../../hooks/useKeptElement';
 import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import {
   LazyMotion,
@@ -132,7 +133,9 @@ const HomeDesktopInner = ({
   const moduleVisibility = useHomeModuleVisibility();
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
-  const [homeScroller, setHomeScroller] = useState<HTMLDivElement | null>(null);
+  // Kept while Home is parked: hiding it nulled this ref and rendered all of
+  // Home again (in the background, and once more on the way back).
+  const [homeScroller, setHomeScroller] = useKeptElement<HTMLDivElement>();
   const [groupWidgetRefreshToken, setGroupWidgetRefreshToken] = useState(0);
   const [isGroupWidgetRefreshing, setIsGroupWidgetRefreshing] = useState(false);
   const [quitterWidgetRefreshToken, setQuitterWidgetRefreshToken] = useState(0);

@@ -264,6 +264,8 @@ import { ChatShareChannelStep } from '../Chat/share/ChatShareChannelStep';
 import { getChatListPanelSx } from './chatListRowStyles';
 import { useSwipeBackToList } from './useSwipeBackToList';
 import { PerfProfiler } from '../../utils/perfProfiler';
+import { useKeptElement } from '../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { FreezeWhenHidden } from '../Mobile/FreezeWhenHidden';
 import { QortinoMusicPlaybackController } from './HomeQortinoWorkspaceCard';
@@ -682,7 +684,11 @@ function ReticulumGroupSectionHeader({
   sectionLabel: string;
 }) {
   const theme = useTheme();
-  const legacyThreadsEnabled = useAtomValue(reticulumLegacyThreadsEnabledAtom);
+  // Parked reader (see useParkedAtomValue): the header sits in the parked
+  // Chat section, and a plain one rendered it again on every return.
+  const legacyThreadsEnabled = useParkedAtomValue(
+    reticulumLegacyThreadsEnabledAtom
+  );
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [isQManagerOpen, setIsQManagerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -1155,11 +1161,12 @@ const GroupInner = ({
   const phoneChatListPagerRef = useRef<MobileChatListPagerHandle>(null);
   const [directMessageSearchOpen, setDirectMessageSearchOpen] = useState(false);
   // Phones: the open conversation and the list panel, for the swipe back from
-  // a DM to the DM list.
+  // a DM to the DM list. Kept while the Chat section is parked: hiding and
+  // showing it rendered all of Group twice per switch through these refs.
   const [phoneChatDetailEl, setPhoneChatDetailEl] =
-    useState<HTMLElement | null>(null);
+    useKeptElement<HTMLElement>();
   const [phoneChatListPanelEl, setPhoneChatListPanelEl] =
-    useState<HTMLElement | null>(null);
+    useKeptElement<HTMLElement>();
   const setDirectMessageJump = useSetAtom(directMessageJumpAtom);
   const [reticulumSearchOverlayOpen, setReticulumSearchOverlayOpen] =
     useState(false);
@@ -1634,14 +1641,25 @@ const GroupInner = ({
     mobileViewModeRef.current = mobileViewMode;
   }, [mobileViewMode]);
 
-  useEffect(() => {
-    qChatTabActiveRef.current = isQChatTabActive;
-  }, [isQChatTabActive]);
+  // On phones Q-Chat is the Chat section, so the flag is the section itself,
+  // worked out in render: set from an effect it rendered Group (and the
+  // section it had just shown) a second time on every switch, and marked a
+  // return to the chat entered twice. Desktop sets it from the Apps tab's
+  // visibility.
+  const [layoutWasPhone, setLayoutWasPhone] = useState(isMobile);
+  if (layoutWasPhone !== isMobile) {
+    // Leaving the phone layout (a rotation past the breakpoint): desktop
+    // starts from the section's flag, as the phone's effect left it.
+    setLayoutWasPhone(isMobile);
+    if (!isMobile) setIsQChatTabActive(desktopViewMode === 'chat');
+  }
+  const qChatTabActive = isMobile
+    ? desktopViewMode === 'chat'
+    : isQChatTabActive;
 
   useEffect(() => {
-    if (!isMobile) return;
-    setIsQChatTabActive(desktopViewMode === 'chat');
-  }, [desktopViewMode, isMobile]);
+    qChatTabActiveRef.current = qChatTabActive;
+  }, [qChatTabActive]);
 
   // Track previous view mode to detect when user returns to chat
   const prevDesktopViewModeRef = useRef(desktopViewMode);
@@ -1654,7 +1672,7 @@ const GroupInner = ({
       prevQChatTabActiveRef.current || prevMobileViewModeRef.current === 'chat';
 
     const isNowInChatMode =
-      isQChatTabActive ||
+      qChatTabActive ||
       mobileViewMode === 'chat' ||
       (isMobile && desktopViewMode === 'chat');
 
@@ -1707,8 +1725,8 @@ const GroupInner = ({
     // Update previous view mode refs
     prevDesktopViewModeRef.current = desktopViewMode;
     prevMobileViewModeRef.current = mobileViewMode;
-    prevQChatTabActiveRef.current = isQChatTabActive;
-  }, [desktopViewMode, isMobile, isQChatTabActive, mobileViewMode]);
+    prevQChatTabActiveRef.current = qChatTabActive;
+  }, [desktopViewMode, isMobile, qChatTabActive, mobileViewMode]);
 
   const getUserSettings = useCallback(async () => {
     try {
@@ -4549,7 +4567,7 @@ const GroupInner = ({
     reticulumSummariesLoadedMembershipKey === reticulumMembershipsKey;
   useEffect(() => {
     if (
-      !isQChatTabActive ||
+      !qChatTabActive ||
       !hasConfirmedReticulumGroups ||
       reticulumChatReadinessState !== 'ready' ||
       reticulumActivityDashboardReady ||
@@ -4577,7 +4595,7 @@ const GroupInner = ({
     return () => window.clearTimeout(timeout);
   }, [
     hasConfirmedReticulumGroups,
-    isQChatTabActive,
+    qChatTabActive,
     memberGroupsForReticulum,
     myAddress,
     newChat,

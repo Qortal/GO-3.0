@@ -61,6 +61,7 @@ import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
 import { useSwipeBetweenTabs } from '../../hooks/useSwipeBetweenTabs';
 import { useSetAtom } from 'jotai';
+import { useKeptElement } from '../../hooks/useKeptElement';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import {
@@ -2239,9 +2240,8 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       if (!isChangeNameLoading) setSettingsDialogsKey((key) => key + 1);
     }
   );
-  const [settingsPageEl, setSettingsPageEl] = useState<HTMLElement | null>(
-    null
-  );
+  // Kept while Home is parked (see useKeptElement).
+  const [settingsPageEl, setSettingsPageEl] = useKeptElement<HTMLElement>();
   const activeSettingsIndex = Math.max(
     0,
     accountSettingsTabs.findIndex((tab) => tab.key === activeSettingsTab)

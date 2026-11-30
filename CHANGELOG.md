@@ -238,6 +238,20 @@ desktop Hub. The format is based on
   A message stuck on "invalid data" gets another try on each return, as
   before. Unread markers, the new-messages button and read state work as
   before.
+- **Switching to Chat redraws less around the chat** _(mobile)_ — leaving
+  or going back to Chat drew the whole group screen twice: hiding Chat let
+  go of the two panels the swipe back uses and showing it took them again,
+  and the Q-Chat flag was set a moment after each switch (which also marked
+  a return to the chat entered twice; now once). The panels are kept while
+  Chat is parked and the flag is worked out at once, so each switch draws
+  it once. Channel rows, category headers, the channel opener and group
+  rows now redraw only for their own changes: the drag-reorder sensors are
+  made once, so a redraw of the list or a row joining it no longer redraws
+  every row. Auto-delete times no longer build a number formatter on each
+  draw, the group list is no longer sorted again on each return when the
+  pins are the same, and Home keeps its own panels the same way while
+  parked. Drag-reorder, long-press menus, tooltips, unread, mention and
+  draft marks work as before.
 
 ### Fixed
 

@@ -11,9 +11,11 @@ import { darkTheme } from '../../styles/theme-dark';
 // the group rows' avatar hook and the list's draft-keys hook. The rows are
 // the real sortable ones in the rail's DndContext: dnd-kit's own state does
 // not render them on a show while nothing is dragged.
-const { rowRenders, listRenders } = vi.hoisted(() => ({
+const { rowRenders, listRenders, noPins } = vi.hoisted(() => ({
   rowRenders: [] as string[],
   listRenders: { count: 0 },
+  // The real hook keeps the same array while the pins are the same.
+  noPins: [] as string[],
 }));
 
 vi.mock('./useGroupRowAvatar', async (importOriginal) => {
@@ -48,7 +50,7 @@ vi.mock('./ReticulumGroupAbout', () => ({
 vi.mock('./QChatWhatsNewDialog', () => ({ QChatWhatsNewDialog: () => null }));
 vi.mock('../../utils/pinnedGroups', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/pinnedGroups')>()),
-  usePinnedGroupIds: () => [],
+  usePinnedGroupIds: () => noPins,
 }));
 
 import {
@@ -162,5 +164,35 @@ describe('GroupList parked in the Chat section', () => {
     const rendered = rowRenders.slice(rowsWhileHidden);
     expect(rendered.length).toBeGreaterThan(0);
     expect(new Set(rendered)).toEqual(new Set(['12']));
+  });
+
+  it('renders no row when the list renders for something the rows do not show', () => {
+    const store = createStore();
+    store.set(memberGroupsAtom, groups as any);
+    let setUnread: (count: number) => void = () => undefined;
+    const Shell = () => {
+      const [count, setCount] = useState(0);
+      setUnread = setCount;
+      return <GroupList {...props} directChatUnreadCount={count} />;
+    };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Provider store={store}>
+          <ThemeProvider theme={darkTheme}>
+            <Shell />
+          </ThemeProvider>
+        </Provider>
+      </I18nextProvider>
+    );
+    expect(rowRenders.length).toBeGreaterThan(0);
+    const rowsBefore = rowRenders.length;
+    const listBefore = listRenders.count;
+
+    // A new DM unread count: the list renders, its dnd-kit sensors and so
+    // the rows' listeners stay the same, and no row renders.
+    act(() => setUnread(1));
+
+    expect(listRenders.count).toBeGreaterThan(listBefore);
+    expect(rowRenders.slice(rowsBefore)).toEqual([]);
   });
 });

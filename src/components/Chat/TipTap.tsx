@@ -93,6 +93,7 @@ import type { LibraryGif } from './gifs/libraryGifs';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 import { fileToBase64 } from '../../utils/fileReading/index.js';
 import { useSoftKeyboardOpen } from '../../hooks/useSoftKeyboardOpen';
+import { useKeptElement } from '../../hooks/useKeptElement';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   getLastSoftKeyboardHeight,
@@ -1225,8 +1226,10 @@ const Tiptap = ({
   const attachResumeTypingRef = useRef(false);
   const [showFormattingTray, setShowFormattingTray] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  // Kept while the Chat section is parked (hiding it nulls the ref and
+  // showing it sets the same node again, a render each time).
   const [formattingTrayHost, setFormattingTrayHost] =
-    useState<HTMLDivElement | null>(null);
+    useKeptElement<HTMLDivElement>();
   const editorRef = useRef(null);
   const compactRowRef = useRef<HTMLDivElement | null>(null);
   const composerRootRef = useRef<HTMLDivElement | null>(null);
