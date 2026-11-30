@@ -339,6 +339,32 @@ describe('go_media_watch.js: what plays', () => {
       expect(asked.some((url) => url.includes('/metadata/'))).toBe(false);
     });
 
+    it('ends quietly when the page is gone by the time the title comes', async () => {
+      // The lookup answers after the page (or the test's document) went away:
+      // reporting the title then throws, and nothing may be left unhandled.
+      replies['/arbitrary/resources/search?service=AUDIO'] = {
+        json: [row('AUDIO', 'Someone', 'enjoymusic_song_2', { title: 'Late' })],
+      };
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        play('audio', '/arbitrary/AUDIO/Someone/enjoymusic_song_2?async=true');
+        // As after the page is gone: reading the document throws.
+        Object.defineProperty(document, 'title', {
+          configurable: true,
+          get: () => {
+            throw new ReferenceError('document is not defined');
+          },
+        });
+        await settle();
+        await new Promise((r) => setTimeout(r, 20));
+      } finally {
+        delete (document as unknown as { title?: string }).title;
+        process.off('unhandledRejection', unhandled);
+      }
+      expect(unhandled).not.toHaveBeenCalled();
+    });
+
     it('takes the file name when the song has no title', async () => {
       replies['/arbitrary/resources/search?service=AUDIO'] = {
         json: [row('AUDIO', 'A3', 'qpodcasts-1')],

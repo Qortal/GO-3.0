@@ -490,7 +490,17 @@
     return t.length > max ? t.slice(0, max) : t;
   }
 
+  // Never throws: a late answer (a title, a cover) can come after the page
+  // went away, and reading it then fails; nothing is left to tell GO.
   function report(rec, force) {
+    try {
+      reportNow(rec, force);
+    } catch (e) {
+      /* the page is closing */
+    }
+  }
+
+  function reportNow(rec, force) {
     if (rec.gone) return;
     var el = rec.el;
     var d = durationOf(rec);
@@ -899,6 +909,9 @@
         tell();
         // It started playing while the early look found nothing: the full one.
         if (early && !info.title && !el.paused) loadInfo(rec, false);
+      })
+      .catch(function () {
+        /* the page went away while the lookup ran */
       });
   }
 
@@ -1682,7 +1695,10 @@
             set
           );
         })
-        .catch(next);
+        .catch(next)
+        .catch(function () {
+          /* the page went away meanwhile */
+        });
       return;
     }
     pictureBlob(c)
@@ -1701,7 +1717,10 @@
         if (!data) throw new Error('no picture');
         if (rec.art === set) sendArt(rec, c.key, data);
       })
-      .catch(next);
+      .catch(next)
+      .catch(function () {
+        /* the page went away meanwhile */
+      });
   }
 
   function pictureBlob(c) {
