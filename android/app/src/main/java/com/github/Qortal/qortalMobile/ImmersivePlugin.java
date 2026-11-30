@@ -117,12 +117,32 @@ public class ImmersivePlugin extends Plugin {
     instance = this;
   }
 
+  /**
+   * Whether the page keeps the status bar hidden. SafeAreaInsetsPolicy then
+   * leaves it out of the top inset (outside multi-window), so the bar Android
+   * shows on return, or on a swipe from the top, lies over the page.
+   */
+  static boolean isStatusBarHidden() {
+    return statusBarHidden;
+  }
+
   @PluginMethod
   public void setStatusBarHidden(PluginCall call) {
-    statusBarHidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+    boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false));
+    boolean changed = hidden != statusBarHidden;
+    statusBarHidden = hidden;
     Activity activity = getActivity();
     if (activity != null) {
-      activity.runOnUiThread(() -> applyStatusBar(activity));
+      activity.runOnUiThread(() -> {
+        applyStatusBar(activity);
+        // The top inset follows the new rule at once. Hiding the bar no
+        // longer resizes GO's edge-to-edge WebView, and a bar Android showed
+        // while GO was away is already there when the page asks for it again
+        // (leaving Apps), so no insets change may come to update it.
+        if (changed && activity instanceof MainActivity) {
+          ((MainActivity) activity).reapplySafeAreaInsets();
+        }
+      });
     }
     call.resolve();
   }
