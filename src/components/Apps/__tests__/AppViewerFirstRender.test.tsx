@@ -221,6 +221,23 @@ describe('AppViewer first render', () => {
       unmount();
     }
   });
+
+  // The first render and the effects build the address in one place, so a
+  // page with its own fragment or query starts where the effects leave it,
+  // not at an address they then change (a second load).
+  it.each([
+    ['fragment', 'page#top'],
+    ['query', 'page?x=1'],
+  ])('starts a path with its own %s where its effects leave it', (_, path) => {
+    const { seen, ref } = renderViewer({
+      service: 'APP',
+      name: 'Q-Blog',
+      path,
+    });
+    expect(seen.src).toMatch(new RegExp(`^${NODE}/render/APP/Q-Blog/page`));
+    expect(seen.src).toContain('theme=dark&lang=en&identifier=');
+    expect(ref.current?.getAttribute('src')).toBe(seen.src);
+  });
 });
 
 afterEach(() => {
