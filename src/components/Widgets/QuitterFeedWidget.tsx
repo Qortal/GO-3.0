@@ -24,6 +24,7 @@ import {
   userInfoAtom,
 } from '../../atoms/global';
 import { executeEvent } from '../../utils/events';
+import { onVisibleAfterNextPaint } from '../../utils/afterNextPaint';
 import type { WidgetDisplayMode } from './DashboardWidgetFrame';
 import {
   QAppWidgetContainer,
@@ -766,6 +767,10 @@ export const QuitterFeedWidget = ({
     };
   }, [feedMode, initialFeedState, isInitialLoading, refreshToken]);
 
+  // A check that fell due while GO was in the background and had not run yet
+  // when Home hid (GO came back to another section): it runs once Home shows.
+  const pollOwedForKeyRef = useRef<string | null>(null);
+
   // Every 90 s, also while the feed is empty: a first post shows up too.
   useEffect(() => {
     if (initialFeedState !== 'success') {
@@ -775,7 +780,20 @@ export const QuitterFeedWidget = ({
     let isCancelled = false;
     let timeoutId: number | null = null;
     let activeController: AbortController | null = null;
+    let stopWaitingForReturn: (() => void) | null = null;
     const pollKey = feedKey;
+
+    const poll = () => {
+      pollOwedForKeyRef.current = null;
+      activeController = new AbortController();
+
+      void checkForNewPosts(activeController.signal, {
+        feedMode,
+      }).finally(() => {
+        activeController = null;
+        scheduleNextPoll();
+      });
+    };
 
     const scheduleNextPoll = () => {
       if (isCancelled) {
@@ -788,23 +806,30 @@ export const QuitterFeedWidget = ({
           : null;
       const now = Date.now();
       const delay =
-        lastPollAt == null
-          ? FEED_POLL_INTERVAL_MS
-          : Math.max(0, FEED_POLL_INTERVAL_MS - (now - lastPollAt));
+        pollOwedForKeyRef.current === pollKey
+          ? 0
+          : lastPollAt == null
+            ? FEED_POLL_INTERVAL_MS
+            : Math.max(0, FEED_POLL_INTERVAL_MS - (now - lastPollAt));
 
       timeoutId = window.setTimeout(() => {
         if (isCancelled) {
           return;
         }
 
-        activeController = new AbortController();
+        // In the background nobody sees the feed: check once GO is back,
+        // right after its first frame, instead of every 90 s meanwhile.
+        if (document.hidden) {
+          pollOwedForKeyRef.current = pollKey;
+          stopWaitingForReturn = onVisibleAfterNextPaint(() => {
+            stopWaitingForReturn?.();
+            stopWaitingForReturn = null;
+            poll();
+          });
+          return;
+        }
 
-        void checkForNewPosts(activeController.signal, {
-          feedMode,
-        }).finally(() => {
-          activeController = null;
-          scheduleNextPoll();
-        });
+        poll();
       }, delay);
     };
 
@@ -817,6 +842,7 @@ export const QuitterFeedWidget = ({
         window.clearTimeout(timeoutId);
       }
 
+      stopWaitingForReturn?.();
       activeController?.abort();
     };
   }, [feedMode, feedKey, initialFeedState]);
