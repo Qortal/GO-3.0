@@ -25,6 +25,7 @@ import {
   getDialogPaperSx,
 } from '../App/dialogSurface';
 import { useAppRating } from '../../hooks/useAppRatings';
+import { useRatingWithPendingVote } from '../Apps/AppPage/libraryRating';
 import { fetchTabAppDetails, type TabAppDetails } from './fetchTabAppDetails';
 import { TabAvatar, colorFor } from './MobileTabsOverlay.shared';
 import { buildTabQortalUrl } from './tabQortalLink';
@@ -80,13 +81,22 @@ export function MobileTabAppDetailsDialog({
   const [details, setDetails] = useState<TabAppDetails | null>(null);
   const [loading, setLoading] = useState(false);
   const [copyHint, setCopyHint] = useState('');
-  const { rating, containerRef, refresh } = useAppRating(
-    open && tab && !tab.internal && tab.name
-      ? String(tab.name)
-      : undefined,
+  const ratedName =
+    open && tab && !tab.internal && tab.name ? String(tab.name) : undefined;
+  const ratedService =
     open && tab && !tab.internal && tab.service
       ? String(tab.service)
-      : undefined
+      : undefined;
+  const {
+    rating: storedRating,
+    containerRef,
+    refresh,
+  } = useAppRating(ratedName, ratedService);
+  // A vote the account just sent from the app's page counts at once.
+  const rating = useRatingWithPendingVote(
+    storedRating,
+    ratedName,
+    ratedService
   );
 
   const link = useMemo(() => (tab ? buildTabQortalUrl(tab) : ''), [tab]);

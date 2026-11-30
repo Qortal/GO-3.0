@@ -54,6 +54,7 @@ import {
   RatingsCacheInitializer,
   useAppRatings,
 } from '../../hooks/useAppRatings';
+import { PendingVotesWatcher } from './AppPage/PendingVotesWatcher';
 import { AppsLibraryDesktop } from './AppsLibraryDesktop';
 import { AppsCategoryDesktop } from './AppsCategoryDesktop';
 import { invalidateAppNodeStatuses, watchAppNodeStatus } from './appNodeStatus';
@@ -2058,6 +2059,8 @@ const AppsDesktopInner = ({
       }}
     >
       <RatingsCacheInitializer />
+      {/* A vote whose app page closed before the node had it. */}
+      <PendingVotesWatcher />
       <Box
         sx={{
           display: 'flex',
