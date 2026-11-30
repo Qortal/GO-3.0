@@ -381,6 +381,22 @@ export const ChatList = ({
     positionedReticulumScrollTargetKey,
     setPositionedReticulumScrollTargetKey,
   ] = useState('');
+  // Counts the shows of a parked chat (an <Activity> show runs effects again;
+  // the first mount is not one), once any row has fallen on its error
+  // fallback. Only the rows' error boundaries read it: a row left on
+  // "invalid data" by something it is not keyed on (member roles, mention
+  // users) gets another try on each return, as it did when marking the chat
+  // seen gave every row a new message object. Healthy rows ignore it.
+  const [rowRevealEpoch, setRowRevealEpoch] = useState(0);
+  const rowRevealMountedRef = useRef(false);
+  const rowFaultCaughtRef = useRef(false);
+  useEffect(() => {
+    if (!rowRevealMountedRef.current) {
+      rowRevealMountedRef.current = true;
+      return;
+    }
+    if (rowFaultCaughtRef.current) setRowRevealEpoch((epoch) => epoch + 1);
+  }, []);
 
   // DM friend banners: who has an "added as a friend" event in this chat,
   // so an old "add them back" banner reads plainly once both did.
@@ -2331,9 +2347,10 @@ export const ChatList = ({
                       }}
                     >
                       {/* A row that throws is drawn again, at once a few
-                          times, then whenever its data changes (at most 3
-                          times a minute); the fault and the row's
-                          content-free shape go to Copy diagnostics. */}
+                          times, then whenever its data changes or a parked
+                          chat shows again (at most 3 times a minute); the
+                          fault and the row's content-free shape go to Copy
+                          diagnostics. */}
                       <ErrorBoundary
                         name="chat-row"
                         isRecoverable={recoverChatRowFault}
@@ -2343,8 +2360,10 @@ export const ChatList = ({
                           reply,
                           replyExpiredMeta,
                           isUpdating,
+                          rowRevealEpoch,
                         ]}
-                        onCatch={(error, componentStack) =>
+                        onCatch={(error, componentStack) => {
+                          rowFaultCaughtRef.current = true;
                           recordAppError({
                             kind: 'caught',
                             error,
@@ -2361,8 +2380,8 @@ export const ChatList = ({
                               total: messages.length,
                               chatIdentity,
                             }),
-                          })
-                        }
+                          });
+                        }}
                         fallback={
                           <Typography>
                             {t('group:message.generic.invalid_data', {

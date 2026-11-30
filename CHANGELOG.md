@@ -231,8 +231,13 @@ desktop Hub. The format is based on
   chat's messages as seen gave every message a new copy, so each one was
   drawn twice more: once as Chat showed again and once as its last message
   came into view. Seen is now kept apart from the messages, so going back to
-  Chat redraws none of them when nothing new came in. Unread markers, the
-  new-messages button and read state work as before.
+  Chat no longer redraws them for being seen; when nothing new came in, only
+  the unread marker clearing on the first return redraws a few rows. A
+  message's time ("5min ago", "2h ago") now counts up on its own, also
+  while the chat stays open, and a return redraws only times that changed.
+  A message stuck on "invalid data" gets another try on each return, as
+  before. Unread markers, the new-messages button and read state work as
+  before.
 
 ### Fixed
 

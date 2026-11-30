@@ -38,7 +38,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { formatTimestamp } from '../../utils/time';
+import { ChatRowTime } from './ChatRowTime';
 import { QORTAL_APP_CONTEXT, getBaseApiReact } from '../../App';
 import { generateHTML } from '@tiptap/react';
 import Highlight from '@tiptap/extension-highlight';
@@ -2655,32 +2655,6 @@ export const MessageItemComponent = ({
   const isRepliedToMe =
     reply?.sender === myAddress || replyExpiredMeta?.sender === myAddress;
   const isQchatFileOffer = qchatFileTransfer?.data?.status === 'offer';
-  const displayTimestamp = reticulumChatEnabled
-    ? (() => {
-        const timestamp = Number(message?.timestamp);
-        if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-        const timestampMs =
-          timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp;
-        const date = new Date(timestampMs);
-        const now = new Date();
-        const isToday =
-          date.getFullYear() === now.getFullYear() &&
-          date.getMonth() === now.getMonth() &&
-          date.getDate() === now.getDate();
-        const time = date.toLocaleTimeString(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-        });
-        const minutesAgo = Math.max(
-          0,
-          Math.floor((Date.now() - timestampMs) / 60_000)
-        );
-        if (minutesAgo < 60) {
-          return `${time} (${minutesAgo}min ago)`;
-        }
-        return isToday ? time : `${date.toLocaleDateString()} ${time}`;
-      })()
-    : formatTimestamp(message.timestamp);
   const hasReticulumDiscussion =
     reticulumChatEnabled && reticulumDiscussionReplyCount > 0;
   const collapseGroupedHeader = isGroupedWithPrevious;
@@ -3654,7 +3628,14 @@ export const MessageItemComponent = ({
                             : 1,
                         }}
                       >
-                        {displayTimestamp}
+                        {/* Keyed so a new time starts from the clock. */}
+                        <ChatRowTime
+                          key={`${reticulumChatEnabled ? 'r' : 'c'}:${String(
+                            message?.timestamp
+                          )}`}
+                          timestamp={message?.timestamp}
+                          reticulumChatEnabled={reticulumChatEnabled}
+                        />
                       </Typography>
                     )}
 
