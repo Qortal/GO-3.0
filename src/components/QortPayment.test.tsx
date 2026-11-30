@@ -22,6 +22,11 @@ function withParams(key: string, options?: Record<string, unknown>) {
   return Object.keys(params).length ? `${key} ${JSON.stringify(params)}` : key;
 }
 
+// recipientDisplayLabel translates through the app's i18next instance (the
+// confirmation shows "name (address)"), so load it here instead of relying on
+// another module importing it.
+import '../i18n/i18n';
+
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: withParams, i18n: { language: 'en' } }),
