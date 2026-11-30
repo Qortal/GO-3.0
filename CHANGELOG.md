@@ -311,6 +311,12 @@ desktop Hub. The format is based on
   and an answer with nothing new keeps what is shown. The notification
   history the node sends when its socket opens, and a payment it sends
   twice, no longer redraw the bell and the top bar either.
+- **The top bar keeps still in the background** _(mobile)_ — the node's
+  sync flag turns on for a moment every minute or so, and each time the
+  whole top bar was redrawn while GO was out of sight, its search field
+  included. The core dot now waits while GO is hidden and shows the newest
+  state right after the first frame back (nothing at all when the flag
+  turned off again meanwhile). On screen it follows the node as before.
 
 ### Fixed
 
