@@ -1,0 +1,178 @@
+import { act, cleanup, render } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { I18nextProvider } from 'react-i18next';
+import { createInstance } from 'i18next';
+import { Provider, createStore } from 'jotai';
+import { Activity, type ReactNode, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { darkTheme } from '../../styles/theme-dark';
+
+// Renders counted through one hook each component calls once per render:
+// the group rows' avatar hook and the list's draft-keys hook.
+const { rowRenders, listRenders, sortable } = vi.hoisted(() => ({
+  rowRenders: [] as string[],
+  listRenders: { count: 0 },
+  // dnd-kit re-registers each row on a show, which is a separate cost; the
+  // rows here read a fixed sortable state so only their atoms count.
+  sortable: {
+    attributes: {},
+    listeners: undefined,
+    setNodeRef: () => undefined,
+    isDragging: false,
+    transform: null,
+    transition: undefined,
+  },
+}));
+
+vi.mock('./useGroupRowAvatar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./useGroupRowAvatar')>();
+  return {
+    ...actual,
+    useGroupRowAvatar: (
+      ...args: Parameters<typeof actual.useGroupRowAvatar>
+    ) => {
+      rowRenders.push(String(args[1]));
+      return actual.useGroupRowAvatar(...args);
+    },
+  };
+});
+vi.mock('../../hooks/useChatDraftKeys', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../hooks/useChatDraftKeys')>();
+  return {
+    ...actual,
+    useChatDraftKeys: (account?: string | null) => {
+      listRenders.count += 1;
+      return actual.useChatDraftKeys(account);
+    },
+  };
+});
+vi.mock('../ContextMenu', () => ({
+  ContextMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('@dnd-kit/sortable', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dnd-kit/sortable')>()),
+  useSortable: () => sortable,
+}));
+vi.mock('./ReticulumGroupAbout', () => ({
+  prefetchReticulumGroupAboutMetadata: vi.fn(),
+}));
+vi.mock('./QChatWhatsNewDialog', () => ({ QChatWhatsNewDialog: () => null }));
+vi.mock('../../utils/pinnedGroups', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/pinnedGroups')>()),
+  usePinnedGroupIds: () => [],
+}));
+
+import {
+  groupsPropertiesAtom,
+  memberGroupsAtom,
+  reticulumChatSummariesAtom,
+} from '../../atoms/global';
+import { GroupList } from './GroupList';
+
+const i18n = createInstance();
+void i18n.init({ lng: 'en', resources: { en: {} } });
+
+const groups = [
+  { groupId: '11', groupName: 'Hikers', timestamp: Date.now() - 60_000 },
+  { groupId: '12', groupName: 'Painters', timestamp: Date.now() - 60_000 },
+  { groupId: '13', groupName: 'Readers', timestamp: Date.now() - 60_000 },
+];
+
+const props = {
+  selectGroupFunc: () => undefined,
+  setDesktopSideView: () => undefined,
+  desktopSideView: 'groups',
+  directChatHasUnread: false,
+  directChatUnreadCount: 0,
+  chatMode: 'groups',
+  selectedGroup: null,
+  getUserSettings: async () => null,
+  setOpenAddGroup: () => undefined,
+  setOpenFindGroup: () => undefined,
+  setIsOpenBlockedUserModal: () => undefined,
+  myAddress: 'QMe',
+  reticulumChatEnabled: true,
+};
+
+// Only the <Activity> renders on a hide or show, with the same list element,
+// as Group's FreezeWhenHidden hands it in; the providers above stay put.
+const renderParked = () => {
+  const store = createStore();
+  store.set(memberGroupsAtom, groups as any);
+  store.set(reticulumChatSummariesAtom, {
+    '11': { groupId: 11, unreadCount: 2 },
+  });
+  const list = <GroupList {...props} />;
+  let setVisible: (visible: boolean) => void = () => undefined;
+  const Section = () => {
+    const [visible, setVisibleState] = useState(true);
+    setVisible = setVisibleState;
+    return <Activity mode={visible ? 'visible' : 'hidden'}>{list}</Activity>;
+  };
+  render(
+    <I18nextProvider i18n={i18n}>
+      <Provider store={store}>
+        <ThemeProvider theme={darkTheme}>
+          <Section />
+        </ThemeProvider>
+      </Provider>
+    </I18nextProvider>
+  );
+  return {
+    store,
+    hide: () => act(() => setVisible(false)),
+    show: () => act(() => setVisible(true)),
+  };
+};
+
+describe('GroupList parked in the Chat section', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    // A phone: the rail and the list panel.
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: !query.includes('orientation'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    rowRenders.length = 0;
+    listRenders.count = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('renders neither the list nor a row again on a show with nothing changed', () => {
+    const { hide, show } = renderParked();
+    expect(rowRenders.length).toBeGreaterThan(0);
+
+    hide();
+    const rowsWhileHidden = rowRenders.length;
+    const listWhileHidden = listRenders.count;
+    show();
+
+    expect(rowRenders.slice(rowsWhileHidden)).toEqual([]);
+    expect(listRenders.count).toBe(listWhileHidden);
+  });
+
+  it('renders only the row whose data changed while hidden', () => {
+    const { hide, show, store } = renderParked();
+
+    hide();
+    act(() => store.set(groupsPropertiesAtom, { '12': { isOpen: false } }));
+    const rowsWhileHidden = rowRenders.length;
+    show();
+
+    const rendered = rowRenders.slice(rowsWhileHidden);
+    expect(rendered.length).toBeGreaterThan(0);
+    expect(new Set(rendered)).toEqual(new Set(['12']));
+  });
+});

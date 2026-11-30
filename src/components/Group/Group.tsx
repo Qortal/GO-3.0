@@ -1404,6 +1404,12 @@ const GroupInner = ({
   const inOtherGcall =
     gcallRoomState !== 'idle' && gcallActiveRoomId !== gcallRoomIdForGroup;
 
+  // The section on screen, for code that reads it only when it runs.
+  const desktopViewModeRef = useRef(desktopViewMode);
+
+  // Reads the section for its trace from the ref: with desktopViewMode in its
+  // deps, every return to Chat handed the open chat a new handler, so the chat
+  // (a memo) rendered again with everything in it.
   const handleGroupCallHeaderClick = useCallback(async () => {
     traceGcallAudioSurface('ui.Group: header call icon clicked', {
       gcallGroupNumericId,
@@ -1412,7 +1418,7 @@ const GroupInner = ({
         typeof window !== 'undefined' &&
         (window as Window & { audioSurface?: unknown }).audioSurface
       ),
-      desktopViewMode,
+      desktopViewMode: desktopViewModeRef.current,
     });
     if (gcallGroupNumericId === null || !gcallRoomIdForGroup) {
       traceGcallAudioSurface(
@@ -1501,7 +1507,6 @@ const GroupInner = ({
       occupiedRoomParticipantHint,
     });
   }, [
-    desktopViewMode,
     gcallGroupNumericId,
     gcallRoomIdForGroup,
     inThisGroupGcall,
@@ -1610,7 +1615,6 @@ const GroupInner = ({
   }, [myAddress, reticulumBackgroundEventTracker]);
 
   // Track view modes to prevent marking messages as read when not viewing chat
-  const desktopViewModeRef = useRef(desktopViewMode);
   const mobileViewModeRef = useRef(mobileViewMode);
   const qChatTabActiveRef = useRef(false);
   const lastNonQappDesktopViewModeRef = useRef(

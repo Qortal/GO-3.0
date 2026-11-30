@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -165,6 +166,8 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useSelectedGroupAvatar } from './useSelectedGroupAvatar';
+import { useReticulumGroupMembers } from './useReticulumGroupMembers';
+import { samePopupSize, useWindowSizeWhileOpen } from './qManagerWindowSize';
 import EmojiEmotionsRoundedIcon from '@mui/icons-material/EmojiEmotionsRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import ImageIcon from '@mui/icons-material/Image';
@@ -196,7 +199,6 @@ import {
   isDisabledTyping,
   useReticulumGroupChat,
 } from '../../hooks/useReticulumGroupChat';
-import { writeWarmNames } from '../../reticulumChat/chatWarmCache';
 import { usePageVisible } from '../../hooks/usePageVisible';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
@@ -214,11 +216,7 @@ import {
   type ReticulumDiscussionFile,
 } from './ReticulumDiscussionDialog';
 import { fileToBase64 } from '../../utils/fileReading';
-import {
-  getGroupAdminsAddress,
-  getGroupMembers,
-  getPrimaryNamesForAddresses,
-} from '../Group/groupApi';
+import { getPrimaryNamesForAddresses } from '../Group/groupApi';
 import {
   compressReticulumImageFile,
   convertReticulumGifFile,
@@ -606,7 +604,6 @@ const Q_MANAGER_MIN_HEIGHT = 560;
 const Q_MANAGER_HEADER_HEIGHT = 40;
 const RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES = 1_000_000;
 const RETICULUM_TYPING_IDLE_STOP_MS = 5_000;
-const RETICULUM_MEMBER_REFRESH_MS = 60_000;
 const RETICULUM_CALENDAR_SYSTEM_RANGE_MS = 365 * 24 * 60 * 60 * 1000;
 const RETICULUM_CALENDAR_TEN_MINUTES_MS = 10 * 60 * 1000;
 const RETICULUM_CALENDAR_TIMER_MAX_DELAY_MS = 2_147_000_000;
@@ -2182,33 +2179,7 @@ export const ChatGroup = ({
   const [onEditMessage, setOnEditMessage] = useState(null);
   const onEditMessageRef = useRef(onEditMessage);
   onEditMessageRef.current = onEditMessage;
-  const [groupMentionMembers, setGroupMentionMembers] = useState<
-    {
-      name: string;
-      address: string;
-      joined?: number;
-      role?: 'owner' | 'admin';
-    }[]
-  >([]);
-  const [reticulumGroupOwnerName, setReticulumGroupOwnerName] = useState('');
-  const [reticulumMemberDataGroupId, setReticulumMemberDataGroupId] = useState<
-    number | null
-  >(null);
-  const {
-    ownerName: selectedGroupAvatarOwnerName,
-    src: selectedGroupAvatarSrc,
-  } = useSelectedGroupAvatar(
-    selectedGroup,
-    reticulumGroupOwnerName,
-    reticulumMemberDataGroupId
-  );
   const reticulumWelcomePublishInFlightRef = useRef<Set<string>>(new Set());
-  const [
-    reticulumPrivilegedMemberRolesByAddress,
-    setReticulumPrivilegedMemberRolesByAddress,
-  ] = useState<Record<string, 'owner' | 'admin'>>({});
-  const [reticulumMemberRolesReady, setReticulumMemberRolesReady] =
-    useState(false);
   const [reticulumHiddenAuthorAddresses, setReticulumHiddenAuthorAddresses] =
     useState<Set<string>>(() => new Set());
   const [
@@ -2691,6 +2662,22 @@ export const ChatGroup = ({
     discussionIndex: reticulumDiscussionIndex,
     getDiscussionMessages: getReticulumDiscussionMessages,
   } = useReticulumGroupChat(selectedGroup, selectedReticulumChannelId);
+  // Kept on a return to the parked Chat section; reset on a group change.
+  const {
+    groupMentionMembers,
+    reticulumGroupOwnerName,
+    reticulumMemberDataGroupId,
+    reticulumPrivilegedMemberRolesByAddress,
+    reticulumMemberRolesReady,
+  } = useReticulumGroupMembers(selectedGroup, reticulumChatEnabled);
+  const {
+    ownerName: selectedGroupAvatarOwnerName,
+    src: selectedGroupAvatarSrc,
+  } = useSelectedGroupAvatar(
+    selectedGroup,
+    reticulumGroupOwnerName,
+    reticulumMemberDataGroupId
+  );
   const [reticulumProcessedHistoryKey, setReticulumProcessedHistoryKey] =
     useState('');
   const shouldSuppressLegacyGroupChat =
@@ -2809,14 +2796,8 @@ export const ChatGroup = ({
   // Only the open group's per-channel badge fields: a refresh that changes
   // another group does not re-render the open chat.
   const reticulumOpenGroupSummary = useReticulumOpenGroupSummary(selectedGroup);
-  const [windowSize, setWindowSize] = useState(() =>
-    typeof window !== 'undefined'
-      ? {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        }
-      : { width: 800, height: 600 }
-  );
+  // Read only for the Q-Manager popup, so followed only while it is open.
+  const windowSize = useWindowSizeWhileOpen(isOpenQManager === true);
   const [qManagerSize, setQManagerSize] = useState(() => {
     const maxWidth =
       typeof window !== 'undefined'
@@ -2843,6 +2824,8 @@ export const ChatGroup = ({
       ),
     };
   });
+  const qManagerSizeRef = useRef(qManagerSize);
+  qManagerSizeRef.current = qManagerSize;
   const [isResizingQManager, setIsResizingQManager] = useState(false);
   const qManagerResizeInitialSizeRef = useRef(qManagerSize);
 
@@ -2906,31 +2889,18 @@ export const ChatGroup = ({
     reticulumChatEnabledRef.current = reticulumChatEnabled;
   }, [reticulumChatEnabled]);
 
-  useEffect(() => {
-    // A resize event with an unchanged size (keyboard and inset animations,
-    // the resume nudge) must not re-render the whole chat.
-    const onResize = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      setWindowSize((prev) =>
-        prev.width === width && prev.height === height
-          ? prev
-          : { width, height }
-      );
-    };
-
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
-    if (!qManagerPopupSize) return;
-    setQManagerSize(clampQManagerSize(qManagerPopupSize));
+  // The saved size (else the current one), kept within the window. Before
+  // the paint, so a popup opened after the window changed size shows the
+  // clamped size on its first frame. A size that is already right is not
+  // set again: a show of the parked chat runs this again, and a new object
+  // there rendered the whole chat once more.
+  useLayoutEffect(() => {
+    const current = qManagerSizeRef.current;
+    const next = clampQManagerSize(qManagerPopupSize ?? current);
+    if (samePopupSize(current, next)) return;
+    qManagerSizeRef.current = next;
+    setQManagerSize(next);
   }, [qManagerPopupSize, clampQManagerSize]);
-
-  useEffect(() => {
-    setQManagerSize((current) => clampQManagerSize(current));
-  }, [clampQManagerSize]);
 
   const handleQManagerResizeStart = useCallback(() => {
     qManagerResizeInitialSizeRef.current = qManagerSize;
@@ -4087,178 +4057,6 @@ export const ChatGroup = ({
   // edit and draft code keep using its editor.
   const showReadOnlyComposerNotice =
     reticulumChatEnabled && isMobile && !canWriteSelectedReticulumChannel;
-
-  useEffect(() => {
-    const groupId = Number(selectedGroup);
-    if (!Number.isInteger(groupId) || groupId <= 0) {
-      setGroupMentionMembers([]);
-      setReticulumGroupOwnerName('');
-      setReticulumMemberDataGroupId(null);
-      setReticulumPrivilegedMemberRolesByAddress({});
-      setReticulumMemberRolesReady(false);
-      return;
-    }
-    let cancelled = false;
-    // The owner name is only used for the group avatar: drop the previous
-    // group's owner so no THUMBNAIL/<old owner>/<new group> avatar is asked.
-    setReticulumGroupOwnerName('');
-    setReticulumMemberDataGroupId(null);
-    setReticulumMemberRolesReady(false);
-    void getGroupMembers(groupId)
-      .then(async (data) => {
-        if (cancelled) return;
-        const [adminAddresses, groupDetails] = await Promise.all([
-          getGroupAdminsAddress(groupId).catch(() => []),
-          fetch(`${getBaseApiReact()}/groups/${groupId}`)
-            .then((response) => (response.ok ? response.json() : null))
-            .catch(() => null),
-        ]);
-        if (cancelled) return;
-        const adminAddressSet = new Set(adminAddresses);
-        const ownerAddress =
-          typeof groupDetails?.owner === 'string' ? groupDetails.owner : '';
-        const ownerName =
-          typeof groupDetails?.ownerPrimaryName === 'string'
-            ? groupDetails.ownerPrimaryName.trim()
-            : '';
-        const privilegedRoles: Record<string, 'owner' | 'admin'> = {};
-        if (ownerAddress) {
-          privilegedRoles[ownerAddress] = 'owner';
-        }
-        for (const adminAddress of adminAddressSet) {
-          const normalizedAdminAddress =
-            typeof adminAddress === 'string' ? adminAddress.trim() : '';
-          if (
-            normalizedAdminAddress &&
-            normalizedAdminAddress !== ownerAddress
-          ) {
-            privilegedRoles[normalizedAdminAddress] = 'admin';
-          }
-        }
-        const membersWithNames = Array.isArray(data?.members)
-          ? data.members
-              .map((member: any) => ({
-                address:
-                  typeof member?.member === 'string'
-                    ? member.member.trim()
-                    : '',
-                name:
-                  typeof member?.primaryName === 'string'
-                    ? member.primaryName.trim()
-                    : '',
-                joined: Number.isFinite(Number(member?.joined))
-                  ? Number(member.joined)
-                  : undefined,
-                role:
-                  member?.member === ownerAddress
-                    ? ('owner' as const)
-                    : member?.isAdmin || adminAddressSet.has(member?.member)
-                      ? ('admin' as const)
-                      : undefined,
-              }))
-              .filter((member) => member.address)
-          : [];
-        setReticulumGroupOwnerName(ownerName);
-        setReticulumPrivilegedMemberRolesByAddress(privilegedRoles);
-        setGroupMentionMembers(membersWithNames);
-        // Known for the next chat that opens (shown at once, see
-        // chatWarmCache), and for this one's next open.
-        writeWarmNames(membersWithNames);
-        if (ownerAddress && ownerName) {
-          writeWarmNames([{ address: ownerAddress, name: ownerName }]);
-        }
-        setReticulumMemberDataGroupId(groupId);
-        setReticulumMemberRolesReady(true);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          console.error('Failed to load group members for mentions:', error);
-          setGroupMentionMembers([]);
-          setReticulumGroupOwnerName('');
-          setReticulumMemberDataGroupId(null);
-          setReticulumPrivilegedMemberRolesByAddress({});
-          setReticulumMemberRolesReady(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedGroup]);
-
-  useEffect(() => {
-    const groupId = Number(selectedGroup);
-    if (!reticulumChatEnabled || !Number.isInteger(groupId) || groupId <= 0) {
-      return;
-    }
-    let cancelled = false;
-    let refreshInFlight = false;
-    const refreshMembers = async () => {
-      if (
-        cancelled ||
-        refreshInFlight ||
-        document.visibilityState === 'hidden'
-      ) {
-        return;
-      }
-      refreshInFlight = true;
-      try {
-        const data = await getGroupMembers(groupId);
-        if (cancelled || !Array.isArray(data?.members)) return;
-        setGroupMentionMembers((current) => {
-          const currentByAddress = new Map(
-            current.map((member) => [member.address, member])
-          );
-          const next = data.members
-            .map((member: any) => {
-              const address =
-                typeof member?.member === 'string' ? member.member.trim() : '';
-              const previous = currentByAddress.get(address);
-              return {
-                address,
-                name:
-                  typeof member?.primaryName === 'string'
-                    ? member.primaryName.trim()
-                    : previous?.name || '',
-                joined: Number.isFinite(Number(member?.joined))
-                  ? Number(member.joined)
-                  : previous?.joined,
-                role: previous?.role,
-              };
-            })
-            .filter((member) => member.address);
-          const unchanged =
-            next.length === current.length &&
-            next.every((member, index) => {
-              const previous = current[index];
-              return (
-                previous?.address === member.address &&
-                previous?.name === member.name &&
-                previous?.joined === member.joined &&
-                previous?.role === member.role
-              );
-            });
-          return unchanged ? current : next;
-        });
-      } catch (error) {
-        console.error('Failed to refresh Reticulum group members:', error);
-      } finally {
-        refreshInFlight = false;
-      }
-    };
-    const interval = window.setInterval(
-      () => void refreshMembers(),
-      RETICULUM_MEMBER_REFRESH_MS
-    );
-    const refreshOnVisible = () => {
-      if (document.visibilityState === 'visible') void refreshMembers();
-    };
-    document.addEventListener('visibilitychange', refreshOnVisible);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshOnVisible);
-    };
-  }, [reticulumChatEnabled, selectedGroup]);
 
   const reticulumMemberRolesReadyForSelectedGroup =
     reticulumMemberRolesReady &&

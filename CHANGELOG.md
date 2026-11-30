@@ -212,6 +212,18 @@ desktop Hub. The format is based on
   mentions and search lists, a thread's replies and Home's lists (Group
   activity, Torq feed, the hotkey app picker) measure the same way, as a
   guard.
+- **Chat keeps its state on a return** _(mobile)_ — going back to Chat with a
+  group chat open (the group list slid over it) no longer redraws that chat
+  as a whole (its call button was handed a new handler on each return).
+  Its members, owner and roles are kept instead of being reset and
+  loaded again: they are still checked with the node on each return, and
+  only what changed is redrawn, so role badges and welcome rows no longer
+  drop out and back; a check that fails keeps them. The Q-Manager's size
+  follows the window only while it is open and is read again as it opens,
+  so it fits from its first frame. The group list, its long-press menus,
+  the names in the chat and the composer no longer redraw for settings that
+  did not change, and a group's menu no longer reports itself closed to its
+  row on every return.
 
 ### Fixed
 

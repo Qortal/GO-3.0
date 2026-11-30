@@ -78,9 +78,10 @@ import {
 } from '../../atoms/global';
 import { timeDifferenceForNotificationChats } from './groupConstants';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { groupIdsWithDrafts } from '../../utils/chatPersistence';
 import { DraftBadge } from '../Chat/DraftBadge';
-import { useAtom, useAtomValue } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
 import { getClickableAvatarSx } from '../Chat/clickableAvatarStyles';
@@ -164,12 +165,16 @@ export const ReticulumChatSettingsDialog = ({
   const accessibilityExpanded = isNarrow || accessibilityOpen;
   const notificationsExpanded = isNarrow || notificationsOpen;
   const legacyExpanded = isNarrow || legacyOpen;
-  const [highlightOwnMessages, setHighlightOwnMessages] = useAtom(
+  // Parked readers (the Chat section is parked in an <Activity>): see
+  // useParkedAtomValue. Both stores read synchronously.
+  const highlightOwnMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
   );
-  const [legacyThreadsEnabled, setLegacyThreadsEnabled] = useAtom(
+  const setHighlightOwnMessages = useSetAtom(reticulumHighlightOwnMessagesAtom);
+  const legacyThreadsEnabled = useParkedAtomValue(
     reticulumLegacyThreadsEnabledAtom
   );
+  const setLegacyThreadsEnabled = useSetAtom(reticulumLegacyThreadsEnabledAtom);
   const [mentionNotificationsEnabled, setMentionNotificationsEnabled] =
     useState(true);
 
@@ -857,12 +862,13 @@ const GroupListInner = ({
     'reticulum',
     'tutorial',
   ]);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
+  // Parked readers: a return to Chat with nothing changed renders nothing.
+  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [reticulumSettingsOpen, setReticulumSettingsOpen] = useState(false);
   const [reticulumWhatsNewOpen, setReticulumWhatsNewOpen] = useState(false);
-  const groups = useAtomValue(memberGroupsWithReticulumChatAtom);
-  const groupChatHasUnread = useAtomValue(groupChatHasUnreadAtom);
-  const groupsAnnHasUnread = useAtomValue(groupsAnnHasUnreadAtom);
+  const groups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
+  const groupChatHasUnread = useParkedAtomValue(groupChatHasUnreadAtom);
+  const groupsAnnHasUnread = useParkedAtomValue(groupsAnnHasUnreadAtom);
   const draftKeys = useChatDraftKeys(myAddress);
   // A draft in any of a group's channels marks the group.
   const draftGroupIds = useMemo(
@@ -1881,25 +1887,32 @@ const GroupItem = memo(
       id: String(group?.groupId),
       disabled: !railMode && !pinDragEnabled,
     });
-    const ownerName = useAtomValue(groupsOwnerNamesSelector(group?.groupId));
-    const announcement = useAtomValue(
+    // Parked readers: every row rendered once more on each return to Chat.
+    const ownerName = useParkedAtomValue(
+      groupsOwnerNamesSelector(group?.groupId)
+    );
+    const announcement = useParkedAtomValue(
       groupAnnouncementSelector(group?.groupId)
     );
-    const groupProperty = useAtomValue(groupPropertySelector(group?.groupId));
-    const groupChatTimestamp = useAtomValue(
+    const groupProperty = useParkedAtomValue(
+      groupPropertySelector(group?.groupId)
+    );
+    const groupChatTimestamp = useParkedAtomValue(
       groupChatTimestampSelector(group?.groupId)
     );
-    const timestampEnterData = useAtomValue(
+    const timestampEnterData = useParkedAtomValue(
       timestampEnterDataSelector(group?.groupId)
     );
-    const meshCallActiveByGroup = useAtomValue(qortalGroupMeshCallActiveAtom);
-    const meshCallParticipantCountByGroup = useAtomValue(
+    const meshCallActiveByGroup = useParkedAtomValue(
+      qortalGroupMeshCallActiveAtom
+    );
+    const meshCallParticipantCountByGroup = useParkedAtomValue(
       qortalGroupMeshCallParticipantCountAtom
     );
-    const meshCallMaxParticipantsByGroup = useAtomValue(
+    const meshCallMaxParticipantsByGroup = useParkedAtomValue(
       qortalGroupMeshCallMaxParticipantsAtom
     );
-    const selfGcallRoomId = useAtomValue(qortalGroupSelfGcallRoomIdAtom);
+    const selfGcallRoomId = useParkedAtomValue(qortalGroupSelfGcallRoomIdAtom);
     const [isGroupTooltipOpen, setIsGroupTooltipOpen] = useState(false);
     const [isGroupContextMenuOpen, setIsGroupContextMenuOpen] = useState(false);
     // Cached on the device, so it shows at once also on a slow node.
