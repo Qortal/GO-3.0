@@ -8,6 +8,7 @@ import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { balanceAtom, userInfoAtom } from '../../../atoms/global';
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
+import { onVisibleAfterNextPaint } from '../../../utils/afterNextPaint';
 import { useEffectOnKeyChange } from '../../../hooks/useEffectOnKeyChange';
 import { useTranslation } from 'react-i18next';
 import { DashboardUtilityPanel } from './DashboardUtilityPanel';
@@ -27,6 +28,7 @@ import {
 } from './utils';
 
 const HOME_RIGHT_RAIL_DATA_ATTR = '[data-home-right-rail]';
+const WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS = 60_000;
 // Home shown again within this long, with the balance unchanged, keeps the
 // entry it has: a payment changes the balance, which reloads it.
 const WALLET_ACTIVITY_RESHOW_RELOAD_MS = 60_000;
@@ -309,13 +311,27 @@ export const HomeDesktopWalletActivity = () => {
     }
   }, [buildWalletActivityEntry, userAddress]);
 
+  // "5 minutes ago": a tick a minute while GO is on screen, none in the
+  // background, and the tick it skipped right after the first frame back.
   useEffect(() => {
+    let skippedTick = false;
     const intervalId = window.setInterval(() => {
+      if (document.hidden) {
+        skippedTick = true;
+        return;
+      }
+      skippedTick = false;
       setWalletActivityRelativeTimeNow(Date.now());
-    }, 60000);
+    }, WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS);
+    const stopCatchUp = onVisibleAfterNextPaint(() => {
+      if (!skippedTick) return;
+      skippedTick = false;
+      setWalletActivityRelativeTimeNow(Date.now());
+    });
 
     return () => {
       window.clearInterval(intervalId);
+      stopCatchUp();
     };
   }, []);
 

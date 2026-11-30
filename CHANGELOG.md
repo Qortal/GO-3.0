@@ -255,6 +255,16 @@ desktop Hub. The format is based on
   the pins are the same, and Home keeps its own panels the same way while
   parked. Drag-reorder, long-press menus, tooltips, unread, mention and
   draft marks work as before.
+- **Home keeps still while GO is in the background** _(shared)_ — the node
+  sends its status about once a second (its peer and QDN connection counts
+  move all the time), and Home's node panel drew itself again for each one
+  while GO was in the background or the screen was off: about 45 redraws a
+  minute, some 3% of a core on a Galaxy S8+. The panel now waits while GO is
+  out of sight and shows the newest status in one redraw right after the
+  first frame back. The wallet card's "5 minutes ago" no longer ticks in the
+  background either, and catches up the same way when it missed a minute.
+  On screen both update as before, and the status notification still follows
+  the node in the background.
 
 ### Fixed
 
