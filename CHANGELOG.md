@@ -301,7 +301,16 @@ desktop Hub. The format is based on
   redrawn (100-200 ms on a Galaxy S8+). Hidden, GO now pings every 25 s, so
   the sockets stay open and nothing is fetched again; on screen every 20 s
   as before. An open chat's own socket is kept the same way.
-
+- **A group list with nothing new redraws nothing** _(shared)_ — each time
+  the node sent the group list (with every new chat message, and each time
+  its socket opened), GO fetched the properties of every group again: the
+  check for "already loaded" compared the group ids as numbers with the
+  loaded ones as text, so it never matched, and the answer redrew the group
+  screen, the groups widget and the tour even when it was the same. The
+  properties are now fetched when the groups change (one joined or left),
+  and an answer with nothing new keeps what is shown. The notification
+  history the node sends when its socket opens, and a payment it sends
+  twice, no longer redraw the bell and the top bar either.
 
 ### Fixed
 

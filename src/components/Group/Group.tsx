@@ -414,6 +414,22 @@ const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
   ];
 };
 
+/**
+ * Whether the group properties loaded (keyed by group id, as strings) are
+ * those of exactly these groups. The ids from the list are numbers: compared
+ * as they were, the two never matched, and every group list the node sent
+ * (each new chat message, each reconnect of its socket) fetched the
+ * properties again.
+ */
+const groupsPropertiesCoverGroups = (
+  groups: unknown,
+  groupsProperties: Record<string, unknown> | null | undefined
+): boolean =>
+  areKeysEqual(
+    getGroupIdsFromGroupLikeList(groups).map(String),
+    Object.keys(groupsProperties || {})
+  );
+
 const parseReticulumPublicPayload = (value: unknown): unknown => {
   if (typeof value !== 'string') return null;
   try {
@@ -575,10 +591,7 @@ function MemberGroupsEffects({
   useEffect(() => {
     if (!myAddress) return;
     if (
-      !areKeysEqual(
-        getGroupIdsFromGroupLikeList(memberGroups),
-        Object.keys(groupsPropertiesRef.current || {})
-      )
+      !groupsPropertiesCoverGroups(memberGroups, groupsPropertiesRef.current)
     ) {
       getGroupsProperties(myAddress);
     }
@@ -3542,7 +3555,10 @@ const GroupInner = ({
           result[item.groupId] = item;
           return result;
         }, {});
-        setGroupsProperties(transformToObject);
+        // An answer with nothing new keeps the record (and its readers still).
+        setGroupsProperties((previous) =>
+          sharePlainRecord(previous, transformToObject)
+        );
 
         const ownerNamesFromApi: Record<string, string> = {};
         const addressesToResolve: string[] = [];
@@ -3581,7 +3597,13 @@ const GroupInner = ({
         }
 
         if (Object.keys(ownerNamesFromApi).length > 0) {
-          setGroupsOwnerNames((prev) => ({ ...prev, ...ownerNamesFromApi }));
+          setGroupsOwnerNames((prev) =>
+            Object.keys(ownerNamesFromApi).every(
+              (groupId) => prev?.[groupId] === ownerNamesFromApi[groupId]
+            )
+              ? prev
+              : { ...prev, ...ownerNamesFromApi }
+          );
         }
       } catch (error) {
         console.log(error);
@@ -3664,9 +3686,9 @@ const GroupInner = ({
           const address = myAddressRef.current;
           if (
             address &&
-            !areKeysEqual(
-              getGroupIdsFromGroupLikeList(sortedFiltered),
-              Object.keys(groupsPropertiesRef.current || {})
+            !groupsPropertiesCoverGroups(
+              sortedFiltered,
+              groupsPropertiesRef.current
             )
           ) {
             void getGroupsProperties(address);
