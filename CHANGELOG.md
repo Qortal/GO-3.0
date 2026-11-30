@@ -291,6 +291,17 @@ desktop Hub. The format is based on
   came back to another section. On screen all three
   update as before, and the status notification still follows the node in
   the background.
+- **The chat and notification sockets stay open in the background**
+  _(shared)_ — a public node closes a socket that has said nothing for 30 s.
+  Out of sight, GO pinged its active-chats and notifications sockets only
+  every 45 s, so the node closed both and GO opened them again 10 s later,
+  every 40 s for as long as it stayed in the background: each time the node
+  sent the whole group list again, GO looked up its names and the
+  notification history again, and the group screen and the top bar were
+  redrawn (100-200 ms on a Galaxy S8+). Hidden, GO now pings every 25 s, so
+  the sockets stay open and nothing is fetched again; on screen every 20 s
+  as before. An open chat's own socket is kept the same way.
+
 
 ### Fixed
 
