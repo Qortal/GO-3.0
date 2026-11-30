@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { useAtomValue } from 'jotai';
-import { executeEvent } from '../../utils/events';
+import {
+  executeEvent,
+  subscribeToEvent,
+  unsubscribeFromEvent,
+} from '../../utils/events';
 import {
   filterAppTabsForMobile,
   isQChatOpenTab,
   openMobileChatPanel,
 } from '../../utils/openQChatTab';
-import { useOpenTabs, type OpenTab } from './useOpenTabs';
+import type { OpenTab } from './useOpenTabs';
 import {
   isNewTabWindowAtom,
   qortinoAgentOpenAtom,
@@ -67,16 +71,32 @@ export function useMobileTabNavigation(
   const isNewTabWindow = useAtomValue(isNewTabWindowAtom);
   const qortinoOpen = useAtomValue(qortinoAgentOpenAtom);
   const qortinoParked = useAtomValue(qortinoAgentParkedAtom);
-  const { tabs, selectedTab } = useOpenTabs();
+  // The open tabs as AppsDesktop last broadcast them (as useOpenTabs reads
+  // them). Only go() needs them, at the tap: kept in refs, so Group and the
+  // bar do not render for each broadcast, one of them 100 ms after a Q-App
+  // opens, while it loads.
+  const openTabsRef = useRef<{ tabs: OpenTab[]; selectedTab: OpenTab | null }>({
+    tabs: [],
+    selectedTab: null,
+  });
   // Remember the last real app the user viewed so a later Apps tap can return
   // to it after the Explore/library window has been shown.
   const lastAppTabRef = useRef<OpenTab | null>(null);
 
   useEffect(() => {
-    if (selectedTab && !isQChatOpenTab(selectedTab)) {
-      lastAppTabRef.current = selectedTab;
-    }
-  }, [selectedTab]);
+    const onTabs = (e: CustomEvent) => {
+      const data = e.detail?.data;
+      if (!data) return;
+      const tabs: OpenTab[] = Array.isArray(data.tabs) ? data.tabs : [];
+      const selectedTab: OpenTab | null = data.selectedTab ?? null;
+      openTabsRef.current = { tabs, selectedTab };
+      if (selectedTab && !isQChatOpenTab(selectedTab)) {
+        lastAppTabRef.current = selectedTab;
+      }
+    };
+    subscribeToEvent('setTabsToNav', onTabs);
+    return () => unsubscribeFromEvent('setTabsToNav', onTabs);
+  }, []);
 
   const go = (tab: MobileTabKey) => {
     switch (tab) {
@@ -103,6 +123,7 @@ export function useMobileTabNavigation(
         //    Explore/library window if nothing is open yet);
         //  - already on an app: tap opens the Explore/library window;
         //  - already on the library: tap returns to the most-recent app.
+        const { tabs, selectedTab } = openTabsRef.current;
         const appTabs = filterAppTabsForMobile(tabs);
         const hasOpenApp =
           appTabs.length > 0 ||

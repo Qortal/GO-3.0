@@ -1,3 +1,4 @@
+import { afterNextPaint } from '../../utils/afterNextPaint';
 import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
 
 /**
@@ -432,15 +433,13 @@ export const waitForReticulumPrefetchFirstPaintThenIdle = (
   timeoutMs = 5_000
 ): Promise<void> =>
   new Promise<void>((resolve) => {
-    const afterPaint = () => {
-      void waitForReticulumPrefetchIdle(timeoutMs).then(resolve);
-    };
-    if (typeof globalThis.requestAnimationFrame === 'function') {
-      // rAF runs just before the paint; the task after it runs once painted.
-      globalThis.requestAnimationFrame(() => setTimeout(afterPaint, 0));
-    } else {
-      setTimeout(afterPaint, 0);
-    }
+    // No cap: a hidden page gets no frame, so the work waits for GO.
+    afterNextPaint(
+      () => {
+        void waitForReticulumPrefetchIdle(timeoutMs).then(resolve);
+      },
+      { maxWaitMs: null }
+    );
   });
 
 /**

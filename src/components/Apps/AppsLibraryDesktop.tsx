@@ -1,4 +1,5 @@
 import {
+  memo,
   useState,
   useEffect,
   useCallback,
@@ -75,7 +76,7 @@ const SearchContainer = styled(Box)(({ theme }) => ({
   minWidth: '200px',
 }));
 
-export const AppsLibraryDesktop = ({
+const AppsLibraryDesktopInner = ({
   availableQapps,
   setMode,
   myName,
@@ -146,6 +147,11 @@ export const AppsLibraryDesktop = ({
       return next;
     });
   }, []);
+  // The Pinned home's "browse apps" (memoized there too).
+  const browseOfficialApps = useCallback(
+    () => handleTabChange('official'),
+    [handleTabChange]
+  );
 
   const handleTabReselect = useCallback(() => {
     scrollParent?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -315,7 +321,7 @@ export const AppsLibraryDesktop = ({
                 isTabActive('pinned') &&
                 !isSearchResultsActive
               }
-              onBrowseApps={() => handleTabChange('official')}
+              onBrowseApps={browseOfficialApps}
               scrollParent={scrollParent}
             />
           </LibraryTabPanel>
@@ -658,3 +664,10 @@ export const AppsLibraryDesktop = ({
     </AppsLibraryContainer>
   );
 };
+
+/**
+ * Memoized: AppsDesktop renders for its tabs, the selected tab and its mode
+ * (opening a Q-App goes through several of those), and the library and
+ * Pinned home behind the app need none of them.
+ */
+export const AppsLibraryDesktop = memo(AppsLibraryDesktopInner);

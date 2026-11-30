@@ -13,6 +13,7 @@ import {
   PAGER_SETTLE_MAX_MS,
   PAGER_SETTLE_MIN_MS,
   isInPagerEdgeZone,
+  pagerMotionReduced,
   isPagerScrollSettling,
   pagerDragOffset,
   pagerLiftVelocity,
@@ -318,5 +319,21 @@ describe('pagerTrackTransform', () => {
   it('rests in percent of the page width', () => {
     expect(pagerTrackTransform(0)).toBe('translate3d(0%, 0, 0)');
     expect(pagerTrackTransform(1)).toBe('translate3d(-100%, 0, 0)');
+  });
+});
+
+describe('pagerMotionReduced', () => {
+  it('takes a fixed value as it is', () => {
+    expect(pagerMotionReduced(true)).toBe(true);
+    expect(pagerMotionReduced(false)).toBe(false);
+    expect(pagerMotionReduced(undefined)).toBe(false);
+  });
+
+  it('reads a function each time it is asked', () => {
+    let reduced = false;
+    const read = () => reduced;
+    expect(pagerMotionReduced(read)).toBe(false);
+    reduced = true;
+    expect(pagerMotionReduced(read)).toBe(true);
   });
 });

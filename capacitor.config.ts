@@ -47,8 +47,14 @@ const config: CapacitorConfig = {
       backgroundColor: '#0E0F14',
       androidScaleType: 'CENTER_INSIDE',
       showSpinner: false,
-      splashFullScreen: true,
-      splashImmersive: true,
+      // Off: the splash never shows (launchShowDuration 0), and with either
+      // flag on the plugin's pause teardown calls
+      // setDecorFitsSystemWindows(true) on every pause. That takes GO out of
+      // edge-to-edge on Android 9-14 for the rest of the session: an empty
+      // band under the status bar on Home, and two WebView resizes on every
+      // return to Apps. MainActivity.keepEdgeToEdge also guards below 11.
+      splashFullScreen: false,
+      splashImmersive: false,
     },
     CapacitorHttp: {
       enabled: false,

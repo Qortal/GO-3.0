@@ -31,6 +31,7 @@ import {
 } from '../utils/nativeFileOpen';
 import { cleanFileName } from '../utils/receivedFileName';
 import { setUnlockDeviceProbe } from '../utils/unlockTimings';
+import { afterNextPaint } from '../utils/afterNextPaint';
 import { P2P_HEALTH_RECEIVING_STABLE_MS } from '../lib/p2pHealth';
 import {
   encodeLeaveWire,
@@ -747,7 +748,9 @@ const RECEIVING_PEER_TTL_MS = 90_000;
 const asString = (v: unknown): string | undefined =>
   typeof v === 'string' ? v : undefined;
 const asObject = (v: unknown): Record<string, unknown> | undefined =>
-  v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
+  v !== null && typeof v === 'object'
+    ? (v as Record<string, unknown>)
+    : undefined;
 const asUserStatus = (v: unknown): UserStatus | null =>
   v === 'online' || v === 'busy' || v === 'idle' ? v : null;
 
@@ -991,8 +994,7 @@ export const fetchMobileReticulumIdentity = async (): Promise<{
 // pending-promise map keyed by the command id we pass to the native plugin.
 
 let ensureBridgeStartedRef: (() => Promise<void>) | null = null;
-let waitForBridgeReadyRef: ((timeoutMs: number) => Promise<void>) | null =
-  null;
+let waitForBridgeReadyRef: ((timeoutMs: number) => Promise<void>) | null = null;
 
 /**
  * Frame taps for the mobile Reticulum chat engine: every python event frame
@@ -1444,7 +1446,10 @@ const handleQchatFileAuth = async (
   const pending = qchatPendingSends.get(transferId);
   if (!pending) {
     if (qchatCompletedSends.has(transferId)) {
-      console.log('[QchatFile] duplicate auth for completed transfer', transferId);
+      console.log(
+        '[QchatFile] duplicate auth for completed transfer',
+        transferId
+      );
       return;
     }
     rejectQchatFileAuth(linkId, transferId, 'no_pending_transfer');
@@ -1654,7 +1659,10 @@ export const mobileQchatFileSend = async (payload: {
     persistQchatPendingSends();
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 };
 
@@ -1687,7 +1695,10 @@ export const mobileQchatFileAccept = async (payload: {
       };
     }
     if (!reticulumIdentityPublicKeyBase64) {
-      return { ok: false, error: 'Missing sender Reticulum public key in offer' };
+      return {
+        ok: false,
+        error: 'Missing sender Reticulum public key in offer',
+      };
     }
     if (!payload.authMessage || typeof payload.authMessage !== 'object') {
       return { ok: false, error: 'Missing Reticulum link auth message' };
@@ -1716,7 +1727,10 @@ export const mobileQchatFileAccept = async (payload: {
       ),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 };
 
@@ -2028,7 +2042,8 @@ export function installReticulumBridges(): void {
   let syncInFlight = false;
   let syncQueuedAgain = false;
 
-  const neighborList = (): string[] => [...neighborHashes].slice(0, MAX_NEIGHBORS);
+  const neighborList = (): string[] =>
+    [...neighborHashes].slice(0, MAX_NEIGHBORS);
 
   // Mirror the desktop reticulumGetStatus snapshot for CoreSyncStatus/p2pHealth.
   let onlineRemoteHubInterfaces = 0;
@@ -2489,7 +2504,13 @@ export function installReticulumBridges(): void {
     const str = (v: unknown): v is string => typeof v === 'string';
     switch (wire.t) {
       case CALL_WIRE.REQUEST: {
-        if (!str(wire.c) || !str(wire.a) || !str(wire.k) || !str(wire.g) || !num(wire.m))
+        if (
+          !str(wire.c) ||
+          !str(wire.a) ||
+          !str(wire.k) ||
+          !str(wire.g) ||
+          !num(wire.m)
+        )
           return null;
         const chatId = str(wire.H)
           ? wire.H
@@ -2508,7 +2529,8 @@ export function installReticulumBridges(): void {
         };
       }
       case CALL_WIRE.ACCEPT:
-        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m)) return null;
+        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m))
+          return null;
         return {
           type: 'CALL_ACCEPT',
           callId: wire.c,
@@ -2517,7 +2539,8 @@ export function installReticulumBridges(): void {
           timestamp: wire.m,
         };
       case CALL_WIRE.REJECT:
-        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m)) return null;
+        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m))
+          return null;
         return {
           type: 'CALL_REJECT',
           callId: wire.c,
@@ -2527,7 +2550,8 @@ export function installReticulumBridges(): void {
           timestamp: wire.m,
         };
       case CALL_WIRE.HANGUP:
-        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m)) return null;
+        if (!str(wire.c) || !str(wire.k) || !str(wire.g) || !num(wire.m))
+          return null;
         return {
           type: 'CALL_HANGUP',
           callId: wire.c,
@@ -2674,10 +2698,7 @@ export function installReticulumBridges(): void {
     }
   };
 
-  const handleCallEnvelope = (
-    env: CallEnvelope,
-    senderHash: string
-  ): void => {
+  const handleCallEnvelope = (env: CallEnvelope, senderHash: string): void => {
     if (env.type === 'CALL_REQUEST') {
       const skew = Date.now() - env.timestamp;
       if (skew > 30_000 || skew < -10_000) return;
@@ -3085,7 +3106,10 @@ export function installReticulumBridges(): void {
         timeoutMs
       );
       if (resp.ok === false) {
-        console.warn('[Presence] publish rejected by bridge:', resp.error ?? resp);
+        console.warn(
+          '[Presence] publish rejected by bridge:',
+          resp.error ?? resp
+        );
         return { success: false };
       }
       firstPublishDone = true;
@@ -3520,7 +3544,11 @@ export function installReticulumBridges(): void {
         const timer = setTimeout(() => {
           call.repeatTimers?.delete(timer);
           const latest = activeCalls.get(callId);
-          if (latest && latest.state === 'active' && latest.direction === 'inbound') {
+          if (
+            latest &&
+            latest.state === 'active' &&
+            latest.direction === 'inbound'
+          ) {
             sendCallEnvelope(latest.remoteAddress, env);
           }
         }, CALL_ACCEPT_REPEAT_MS * i);
@@ -3718,7 +3746,11 @@ export function installReticulumBridges(): void {
   let audioSendFailLastLogAt = 0;
   const seenGcOverlayIds = new Map<string, number>();
   // Fragment reassembly buffers, keyed by digest `z`.
-  type FragBuf = { meta: FragmentMeta; parts: Map<number, string>; expiresAt: number };
+  type FragBuf = {
+    meta: FragmentMeta;
+    parts: Map<number, string>;
+    expiresAt: number;
+  };
   const gkFragments = new Map<string, FragBuf>();
   const gqFragments = new Map<string, FragBuf>();
 
@@ -3765,7 +3797,11 @@ export function installReticulumBridges(): void {
   const attachGcOverlayMeta = (
     wire: Record<string, unknown>
   ): Record<string, unknown> => {
-    const overlayId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`.slice(0, 13);
+    const overlayId =
+      `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`.slice(
+        0,
+        13
+      );
     // Mark our own id as seen so relayed echoes of our wires are dropped
     // instead of being processed as if a peer sent them (e.g. our own GJ).
     seenGcOverlayId(overlayId);
@@ -3950,7 +3986,8 @@ export function installReticulumBridges(): void {
           linkId: link.linkId,
           roomId,
           peerPresenceHash: link.peerPresenceHash || link.peerDestinationHash,
-          peerDestinationHash: link.peerDestinationHash || link.peerPresenceHash,
+          peerDestinationHash:
+            link.peerDestinationHash || link.peerPresenceHash,
           // Control frames are not live audio: 0 skips python's 320 ms
           // deadline (a late room key is still a room key).
           receivedAtWallMs: 0,
@@ -3986,7 +4023,11 @@ export function installReticulumBridges(): void {
   const linkAuthStateFor = (roomId: string): GcLinkAuthState => {
     let state = gcLinkAuthByRoom.get(roomId);
     if (!state) {
-      state = { attemptsByLink: new Map(), acceptedLinks: new Set(), timer: null };
+      state = {
+        attemptsByLink: new Map(),
+        acceptedLinks: new Set(),
+        timer: null,
+      };
       gcLinkAuthByRoom.set(roomId, state);
     }
     return state;
@@ -4206,7 +4247,9 @@ export function installReticulumBridges(): void {
     startLinkAuthForNewLink(link);
   };
 
-  const handleGroupAudioLinkClosed = (payload: Record<string, unknown>): void => {
+  const handleGroupAudioLinkClosed = (
+    payload: Record<string, unknown>
+  ): void => {
     const peer = (asString(payload.peerPresenceHash) ?? '').toLowerCase();
     const linkId = asString(payload.linkId);
     const closed = linkId ? gcAudioLinks.get(linkId) : undefined;
@@ -4221,7 +4264,10 @@ export function installReticulumBridges(): void {
       }
     }
     const peerKey = peer || closed?.peerPresenceHash || '';
-    if (peerKey && (!linkId || establishedLinkIdByPeer.get(peerKey) === linkId)) {
+    if (
+      peerKey &&
+      (!linkId || establishedLinkIdByPeer.get(peerKey) === linkId)
+    ) {
       let next = '';
       for (const link of gcAudioLinks.values()) {
         if (link.peerPresenceHash === peerKey) next = link.linkId;
@@ -4232,7 +4278,8 @@ export function installReticulumBridges(): void {
     // The opener of a DM room re-opens (python also re-arms its own
     // desired link); a waiter waits for the peer again.
     for (const roomId of gcRooms.keys()) {
-      if (peerKey && roomPeerHashes(roomId).has(peerKey)) ensureRoomLinks(roomId);
+      if (peerKey && roomPeerHashes(roomId).has(peerKey))
+        ensureRoomLinks(roomId);
     }
   };
 
@@ -4372,7 +4419,10 @@ export function installReticulumBridges(): void {
     }
   };
 
-  const peerDestForRoom = (roomId: string, toAddress: string): string | null => {
+  const peerDestForRoom = (
+    roomId: string,
+    toAddress: string
+  ): string | null => {
     const pinned = gcRooms.get(roomId)?.dmPeerDestinationHash;
     if (pinned) return pinned;
     const byAddr = gcPeersByRoom.get(roomId);
@@ -4440,7 +4490,11 @@ export function installReticulumBridges(): void {
       if (!part) return;
       let buf = store.get(part.z);
       if (!buf) {
-        buf = { meta: { roomId: part.R, z: part.z, n: part.n, f: 0 }, parts: new Map(), expiresAt: now + 15_000 };
+        buf = {
+          meta: { roomId: part.R, z: part.z, n: part.n, f: 0 },
+          parts: new Map(),
+          expiresAt: now + 15_000,
+        };
         store.set(part.z, buf);
       }
       buf.parts.set(part.x, part.p);
@@ -4455,21 +4509,36 @@ export function installReticulumBridges(): void {
       buf.meta.n || 0
     );
     if (buf.meta.f <= 0 || buf.parts.size < buf.meta.n) return;
-    const json = await reassembleBody(buf.meta.n, buf.meta.f, buf.meta.z, buf.parts);
+    const json = await reassembleBody(
+      buf.meta.n,
+      buf.meta.f,
+      buf.meta.z,
+      buf.parts
+    );
     store.delete(buf.meta.z);
     if (!json) {
-      console.warn('[GCall] %s reassembly FAILED z=%s', kind, buf.meta.z.slice(0, 8));
+      console.warn(
+        '[GCall] %s reassembly FAILED z=%s',
+        kind,
+        buf.meta.z.slice(0, 8)
+      );
       return;
     }
     console.log('[GCall] %s reassembled OK z=%s', kind, buf.meta.z.slice(0, 8));
     if (kind === 'GK') {
       const key = decodeKeyBody(buf.meta.roomId, json);
-      if (key && (gcLocalAddresses.size === 0 || gcLocalAddresses.has(key.toAddress))) {
+      if (
+        key &&
+        (gcLocalAddresses.size === 0 || gcLocalAddresses.has(key.toAddress))
+      ) {
         emitGcKey(key);
       }
     } else {
       const req = decodeKeyRequestBody(buf.meta.roomId, json);
-      if (req && (gcLocalAddresses.size === 0 || gcLocalAddresses.has(req.toAddress))) {
+      if (
+        req &&
+        (gcLocalAddresses.size === 0 || gcLocalAddresses.has(req.toAddress))
+      ) {
         emitGcKeyRequest(req);
       }
     }
@@ -4477,7 +4546,10 @@ export function installReticulumBridges(): void {
 
   // A GJ for a room this side has not joined yet, kept briefly: the Hub
   // sends its link-auth GJ once per link, and the link can beat our join.
-  const holdEarlyJoin = (roomId: string, payload: Record<string, unknown>): void => {
+  const holdEarlyJoin = (
+    roomId: string,
+    payload: Record<string, unknown>
+  ): void => {
     const now = Date.now();
     for (const [rid, list] of [...gcEarlyJoinsByRoom]) {
       const fresh = list.filter((e) => now - e.at <= GC_EARLY_JOIN_TTL_MS);
@@ -4514,7 +4586,9 @@ export function installReticulumBridges(): void {
     const wire = asObject(payload.wire);
     if (!wire) return;
     if (typeof wire.X === 'string' && seenGcOverlayId(wire.X)) return;
-    const peerPresenceHash = (asString(payload.peerPresenceHash) ?? '').toLowerCase();
+    const peerPresenceHash = (
+      asString(payload.peerPresenceHash) ?? ''
+    ).toLowerCase();
     const t = asString(wire.t);
     const inLinkId = asString(payload.linkId);
     const inRoom = asString(wire.R);
@@ -4604,14 +4678,20 @@ export function installReticulumBridges(): void {
     }
     if (t === 'GK') {
       const key = decodeKeyWireSingle(wire);
-      if (key && (gcLocalAddresses.size === 0 || gcLocalAddresses.has(key.toAddress))) {
+      if (
+        key &&
+        (gcLocalAddresses.size === 0 || gcLocalAddresses.has(key.toAddress))
+      ) {
         emitGcKey(key);
       }
       return;
     }
     if (t === 'GQ') {
       const req = decodeKeyRequestWireSingle(wire);
-      if (req && (gcLocalAddresses.size === 0 || gcLocalAddresses.has(req.toAddress))) {
+      if (
+        req &&
+        (gcLocalAddresses.size === 0 || gcLocalAddresses.has(req.toAddress))
+      ) {
         emitGcKeyRequest(req);
       }
       return;
@@ -4631,7 +4711,10 @@ export function installReticulumBridges(): void {
       // sendRtcSignal) and the Hub falls back to its overlay hang-up; drop
       // instead of handing them on as audio.
       gcDroppedLinkControlCount += 1;
-      if (gcDroppedLinkControlCount === 1 || gcDroppedLinkControlCount % 50 === 0) {
+      if (
+        gcDroppedLinkControlCount === 1 ||
+        gcDroppedLinkControlCount % 50 === 0
+      ) {
         console.log(
           '[GCall] link control %s dropped (not supported yet) total=%d',
           t,
@@ -4648,8 +4731,12 @@ export function installReticulumBridges(): void {
     const roomId = asString(payload.roomId) ?? '';
     const dataB64 = asString(payload.data);
     const inLinkId = asString(payload.linkId);
-    const peerPresenceHash = (asString(payload.peerPresenceHash) ?? '').toLowerCase();
-    const explicitDest = (asString(payload.peerDestinationHash) ?? '').toLowerCase();
+    const peerPresenceHash = (
+      asString(payload.peerPresenceHash) ?? ''
+    ).toLowerCase();
+    const explicitDest = (
+      asString(payload.peerDestinationHash) ?? ''
+    ).toLowerCase();
     let newLink: GcAudioLink | null = null;
     if (inLinkId && roomId) {
       const linkPeer = peerPresenceHash || explicitDest;
@@ -4715,7 +4802,10 @@ export function installReticulumBridges(): void {
     }
     if (classified.kind === 'drop') {
       gcDroppedLinkControlCount += 1;
-      if (gcDroppedLinkControlCount === 1 || gcDroppedLinkControlCount % 50 === 0) {
+      if (
+        gcDroppedLinkControlCount === 1 ||
+        gcDroppedLinkControlCount % 50 === 0
+      ) {
         console.log(
           '[GCall] link control dropped reason=%s total=%d',
           classified.reason,
@@ -4800,7 +4890,8 @@ export function installReticulumBridges(): void {
             callPeerDestinationHash(args.dmVoiceCallId) ??
             args.dmVoicePeerDestinationHash;
           if (pinned) room.dmPeerDestinationHash = pinned;
-          if (args.dmVoiceAudioLinkRole) room.dmRole = args.dmVoiceAudioLinkRole;
+          if (args.dmVoiceAudioLinkRole)
+            room.dmRole = args.dmVoiceAudioLinkRole;
           if (chatId.startsWith('direct:')) {
             room.dmPeerAddress = chatId
               .slice('direct:'.length)
@@ -4824,7 +4915,8 @@ export function installReticulumBridges(): void {
           timestamp,
           reticulumDestinationHash,
           signedJoinGeneration,
-          reticulumIdentityPublicKeyBase64: args.reticulumIdentityPublicKeyBase64,
+          reticulumIdentityPublicKeyBase64:
+            args.reticulumIdentityPublicKeyBase64,
           joinRkSignature: args.joinRkSignature,
         });
         const messages: Record<string, unknown>[] = [joinWire];
@@ -5011,7 +5103,10 @@ export function installReticulumBridges(): void {
     getLinkStats: async (roomId: string) => {
       const byAddr = gcPeersByRoom.get(roomId);
       if (!byAddr) {
-        return { success: true, stats: { establishedLinks: 0, participants: 0 } };
+        return {
+          success: true,
+          stats: { establishedLinks: 0, participants: 0 },
+        };
       }
       let established = 0;
       let routable = 0;
@@ -5109,11 +5204,24 @@ export function installReticulumBridges(): void {
   // Android throttles WebView timers while backgrounded, so after a wake the
   // bridge can be running on a neighbour list the sweep below won't refresh for
   // another 20 s. Chat subscription fanouts fail outright with no route in that
-  // window, so re-sync the overlay as soon as the app is in front again.
+  // window, so re-sync the overlay as soon as the app is in front again: right
+  // after the first frame back, so the status listeners' renders and the
+  // native round trip do not hold that frame. Dropped if GO left again.
+  let resumeSyncCancel: (() => void) | null = null;
   document.addEventListener('visibilitychange', () => {
+    resumeSyncCancel?.();
+    resumeSyncCancel = null;
     if (document.visibilityState === 'visible') {
-      refreshMobileStatus();
-      if (bridgeReady) void pushOverlaySync();
+      resumeSyncCancel = afterNextPaint(
+        () => {
+          resumeSyncCancel = null;
+          refreshMobileStatus();
+          if (bridgeReady) void pushOverlaySync();
+          // The cadence depends on the refreshed receiving-peer numbers.
+          armStatusRefresh();
+        },
+        { onlyIfVisible: true }
+      );
     }
     armStatusRefresh();
   });

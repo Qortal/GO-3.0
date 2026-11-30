@@ -253,3 +253,65 @@ export const shareReticulumChatSummaries = <T>(
   }
   return unchanged && previous ? previous : next;
 };
+
+/**
+ * Keeps the previous record, and the previous value of every key whose value
+ * did not change, when a refresh brings equal data (every bridge answer is a
+ * new object). Atoms and memo'ed readers then see no change.
+ */
+export const sharePlainRecord = <T>(
+  previous: Record<string, T> | null | undefined,
+  next: Record<string, T>
+): Record<string, T> => {
+  if (
+    !previous ||
+    typeof previous !== 'object' ||
+    Array.isArray(previous) ||
+    !next ||
+    typeof next !== 'object' ||
+    Array.isArray(next)
+  ) {
+    return next;
+  }
+  const out: Record<string, T> = {};
+  let unchanged = Object.keys(previous).length === Object.keys(next).length;
+  for (const key of Object.keys(next)) {
+    if (
+      Object.prototype.hasOwnProperty.call(previous, key) &&
+      reticulumSummaryValuesEqual(previous[key], next[key])
+    ) {
+      out[key] = previous[key];
+    } else {
+      out[key] = next[key];
+      unchanged = false;
+    }
+  }
+  return unchanged ? previous : out;
+};
+
+/**
+ * The same for a list: items equal to the previous item with the same key keep
+ * their identity, and the previous list is kept when nothing changed (order
+ * included). An item is reused only when it is deep-equal, so duplicate keys
+ * are safe.
+ */
+export const sharePlainList = <T>(
+  previous: readonly T[] | null | undefined,
+  next: T[],
+  keyOf: (item: T) => string
+): T[] => {
+  if (!Array.isArray(previous) || !Array.isArray(next)) return next;
+  const byKey = new Map<string, T>();
+  for (const item of previous) byKey.set(keyOf(item), item);
+  let unchanged = previous.length === next.length;
+  const out = next.map((item, index) => {
+    const prior = byKey.get(keyOf(item));
+    const kept =
+      prior !== undefined && reticulumSummaryValuesEqual(prior, item)
+        ? prior
+        : item;
+    if (kept !== previous[index]) unchanged = false;
+    return kept;
+  });
+  return unchanged ? (previous as T[]) : out;
+};

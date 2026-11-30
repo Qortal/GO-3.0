@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Activity } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 import { setQdnAvatarCacheForTests } from '../../lib/qdnAvatars/defaultCache';
@@ -195,5 +196,52 @@ describe('MessageItem sender avatar', () => {
       fullLoad?.onload?.();
     });
     expect(preview()).toBe(fullUrl);
+  });
+  it('keeps the loaded avatar after the parked chat is shown again', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) {}
+      }
+    );
+    const h = createAvatarTestHarness({ handler: () => imageResponse() });
+    setQdnAvatarCacheForTests(h.cache);
+    const props = {
+      handleReaction: vi.fn(),
+      isLast: false,
+      isPrivate: false,
+      message: incoming(),
+      myAddress: ME,
+      onReply: vi.fn(),
+      onSeen: vi.fn(),
+      reactions: {},
+      reticulumChatEnabled: false,
+    } as any;
+    const tree = (visible: boolean) => (
+      <Activity mode={visible ? 'visible' : 'hidden'}>
+        <MessageItem {...props} />
+      </Activity>
+    );
+    const view = render(tree(true));
+    await act(async () => {
+      await flushAsync();
+    });
+    const [img] = avatarImages(view.container);
+    fireEvent.load(img);
+
+    act(() => view.rerender(tree(false)));
+    act(() => view.rerender(tree(true)));
+    await act(async () => {
+      await flushAsync();
+    });
+
+    // The same <img> fires no second onLoad: the avatar must still count as
+    // loaded, or its preview stays off.
+    const [shown] = avatarImages(view.container);
+    expect(shown).toBe(img);
+    fireEvent.click(shown.parentElement as HTMLElement);
+    expect(screen.getByTestId('avatar-preview')).toBeInTheDocument();
   });
 });

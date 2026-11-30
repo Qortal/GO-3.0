@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useAtomValue } from 'jotai';
 import { mobileFullscreenComposerActiveAtom } from '../../atoms/global';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 
 /**
  * DOM id of the row the full-screen composer keeps for pending attachments.
@@ -13,7 +13,9 @@ export const FULLSCREEN_COMPOSER_ATTACHMENTS_SLOT_ID =
 
 /** That row, while the full-screen composer is up; null when it is not. */
 export const useFullscreenComposerAttachmentSlot = (): HTMLElement | null => {
-  const fullscreenComposerActive = useAtomValue(
+  // Parked: read by the chat in the phone's Chat section (see
+  // useParkedAtomValue).
+  const fullscreenComposerActive = useParkedAtomValue(
     mobileFullscreenComposerActiveAtom
   );
   const [slot, setSlot] = useState<HTMLElement | null>(null);

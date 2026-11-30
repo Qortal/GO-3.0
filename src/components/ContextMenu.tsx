@@ -23,7 +23,8 @@ import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../utils/events';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { mutedGroupsAtom, txListAtom } from '../atoms/global';
-import { useAtom, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../hooks/useParkedAtomValue';
 import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../App';
 import { getFee } from '../background/background.ts';
 import { QORTAL_PROTOCOL } from '../constants/constants.ts';
@@ -128,7 +129,10 @@ export const ContextMenu = ({
     crypto.randomUUID?.() || `group-menu-${Math.random()}`
   );
   const theme = useTheme();
-  const [mutedGroups, setMutedGroups] = useAtom(mutedGroupsAtom);
+  // Parked reader (see useParkedAtomValue): with jotai's own, every group
+  // row's menu rendered again on each return to the parked Chat section.
+  const mutedGroups = useParkedAtomValue(mutedGroupsAtom);
+  const setMutedGroups = useSetAtom(mutedGroupsAtom);
   const setTxList = useSetAtom(txListAtom);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation(['core', 'group', 'reticulum']);
@@ -380,10 +384,20 @@ export const ContextMenu = ({
     };
   }, [reticulumGroup]);
 
+  // Tells the row only of a change. Sending the false on mount and on every
+  // show of the parked Chat section rendered every row again. The false sent
+  // on a hide or unmount counts as told, so a menu still open on the next
+  // show is reported open again.
+  const reportedMenuOpenRef = useRef(false);
   useEffect(() => {
-    onMenuOpenChange?.(isMenuOpen);
+    if (reportedMenuOpenRef.current !== isMenuOpen) {
+      reportedMenuOpenRef.current = isMenuOpen;
+      onMenuOpenChange?.(isMenuOpen);
+    }
     return () => {
-      if (isMenuOpen) onMenuOpenChange?.(false);
+      if (!reportedMenuOpenRef.current) return;
+      reportedMenuOpenRef.current = false;
+      onMenuOpenChange?.(false);
     };
   }, [isMenuOpen, onMenuOpenChange]);
 

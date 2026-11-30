@@ -189,6 +189,40 @@ describe('watchAppNodeStatus', () => {
     await settle(30_000);
     expect(fetchMock.mock.calls.length).toBe(calls);
   });
+
+  it('asks nothing about an app the node was just seen to have', async () => {
+    liveStatus.Known = { status: 'READY' };
+    const { result } = renderHook(() => useAppNodeStatus(app('Known')));
+    await settle();
+    expect(result.current.availability).toBe('ready');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    act(() => watchAppNodeStatus('APP', 'Known'));
+    await settle(10_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still watches an app whose last answer is old or failed', async () => {
+    liveStatus.Old = { status: 'READY' };
+    liveStatus.Failed = 'ERROR';
+    renderHook(() => useAppNodeStatus(app('Old')));
+    renderHook(() => useAppNodeStatus(app('Failed')));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Older than the five minutes an answer is trusted for.
+    await settle(5 * 60_000 + 1_000);
+    const before = fetchMock.mock.calls.length;
+    act(() => {
+      watchAppNodeStatus('APP', 'Old');
+      watchAppNodeStatus('APP', 'Failed');
+    });
+    await settle(2_000);
+    const asked = fetchMock.mock.calls
+      .slice(before)
+      .map(([url]) => decodeURIComponent(String(url).split('/').pop()!));
+    expect(asked).toEqual(expect.arrayContaining(['Old', 'Failed']));
+  });
 });
 
 describe('isAppProbablyOnNode', () => {

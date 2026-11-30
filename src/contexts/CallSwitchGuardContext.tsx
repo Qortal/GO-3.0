@@ -84,11 +84,7 @@ function waitForCondition(
   });
 }
 
-export function CallSwitchGuardProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function CallSwitchGuardProvider({ children }: { children: ReactNode }) {
   const directCall = useVoiceCallContext();
   const groupCall = useGroupCallContext();
   const theme = useTheme();
@@ -119,6 +115,17 @@ export function CallSwitchGuardProvider({
     groupRoomIdRef.current = groupCall.roomId;
   }, [groupCall.roomId, groupCall.roomState]);
 
+  // Read when a switch drops the calls, so dropCurrentCalls, and with it the
+  // value below, never changes: Group reads this context, and a value that
+  // followed the call objects would re-render it (memo or not) every second
+  // of a call.
+  const directHangUpRef = useRef(directCall.hangUp);
+  const groupLeaveRef = useRef(groupCall.leaveGroupCall);
+  useEffect(() => {
+    directHangUpRef.current = directCall.hangUp;
+    groupLeaveRef.current = groupCall.leaveGroupCall;
+  }, [directCall.hangUp, groupCall.leaveGroupCall]);
+
   const currentLabel = useMemo(() => {
     if (isDirectActive(directCall.callState)) return 'direct message call';
     if (isGroupActive(groupCall.roomState)) return 'group call';
@@ -137,8 +144,8 @@ export function CallSwitchGuardProvider({
     });
 
     const drops: Promise<unknown>[] = [];
-    if (shouldDropDirect) drops.push(directCall.hangUp());
-    if (shouldDropGroup) drops.push(groupCall.leaveGroupCall());
+    if (shouldDropDirect) drops.push(directHangUpRef.current());
+    if (shouldDropGroup) drops.push(groupLeaveRef.current());
     await Promise.allSettled(drops);
 
     await waitForCondition(
@@ -146,7 +153,7 @@ export function CallSwitchGuardProvider({
         (!shouldDropDirect || directStateRef.current === 'idle') &&
         (!shouldDropGroup || groupStateRef.current === 'idle')
     );
-  }, [directCall, groupCall]);
+  }, []);
 
   const closePrompt = useCallback((confirmed: boolean) => {
     resolverRef.current?.(confirmed);
@@ -186,10 +193,7 @@ export function CallSwitchGuardProvider({
     [closePrompt, dropCurrentCalls]
   );
 
-  const value = useMemo(
-    () => ({ confirmCallSwitch }),
-    [confirmCallSwitch]
-  );
+  const value = useMemo(() => ({ confirmCallSwitch }), [confirmCallSwitch]);
 
   return (
     <CallSwitchGuardContext.Provider value={value}>

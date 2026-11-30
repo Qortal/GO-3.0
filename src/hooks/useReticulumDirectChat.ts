@@ -4,6 +4,7 @@ import { mergeReticulumPayloadWithVerifiedEnvelope } from '../utils/reticulumEve
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
 import { TIME_MONTHS_1_IN_MILLISECONDS } from '../constants/constants';
+import { afterNextPaint } from '../utils/afterNextPaint';
 import {
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
@@ -400,6 +401,33 @@ const keepDeliveryProgress = (
   return next;
 };
 
+const sameFields = (left: object, right: object) => {
+  if (left === right) return true;
+  const leftKeys = Object.keys(left);
+  if (leftKeys.length !== Object.keys(right).length) return false;
+  return leftKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      Object.is(
+        (left as Record<string, unknown>)[key],
+        (right as Record<string, unknown>)[key]
+      )
+  );
+};
+
+/**
+ * `previous` itself when `next` holds the same events with the same fields:
+ * a re-read that changed nothing does not draw the whole conversation again.
+ */
+export const keepIfSame = (
+  previous: ReticulumDmEvent[],
+  next: ReticulumDmEvent[]
+) =>
+  previous.length === next.length &&
+  previous.every((event, index) => sameFields(event, next[index]))
+    ? previous
+    : next;
+
 export const mergeEvents = (
   prev: ReticulumDmEvent[],
   incoming: ReticulumDmEvent[]
@@ -435,6 +463,8 @@ export function useReticulumDirectChat(
   );
   const eventsRef = useRef(events);
   eventsRef.current = events;
+  /** The chat the subscription below last ran for (refs outlive a parked <Activity>). */
+  const lastRunKeyRef = useRef<string | null>(null);
   const [loadedInitialHistoryKey, setLoadedInitialHistoryKey] = useState(() =>
     warmStart ? `${myAddress}:${peerAddress}` : ''
   );
@@ -507,6 +537,7 @@ export function useReticulumDirectChat(
 
   useEffect(() => {
     if (!enabled || !valid || !myAddress || !peerAddress) {
+      lastRunKeyRef.current = null;
       if (!valid) {
         activeConversationGenerationRef.current += 1;
         setEvents([]);
@@ -523,9 +554,18 @@ export function useReticulumDirectChat(
       myAddress,
       peerAddress
     );
+    // Shown again by the <Activity> it is parked in: the copy kept on hiding
+    // holds the very events still on screen, and publishing it again drew
+    // the whole conversation anew.
+    const reshown =
+      lastRunKeyRef.current === cacheKey &&
+      !!cached?.length &&
+      cached.length === eventsRef.current.length &&
+      cached.every((event, index) => event === eventsRef.current[index]);
+    lastRunKeyRef.current = cacheKey;
     let historyShown = false;
     if (cached?.length) {
-      setEvents(cached);
+      if (!reshown) setEvents(cached);
       setLoadedInitialHistoryKey(cacheKey);
       historyShown = true;
     }
@@ -569,15 +609,20 @@ export function useReticulumDirectChat(
           if (reconcileExpiry) {
             const now = Date.now();
             setEvents((previous) =>
-              mergeEvents(
-                named.events,
-                previous.filter(
-                  (event) => event.expiresAt == null || event.expiresAt > now
+              keepIfSame(
+                previous,
+                mergeEvents(
+                  named.events,
+                  previous.filter(
+                    (event) => event.expiresAt == null || event.expiresAt > now
+                  )
                 )
               )
             );
           } else {
-            setEvents((previous) => mergeEvents(previous, named.events));
+            setEvents((previous) =>
+              keepIfSame(previous, mergeEvents(previous, named.events))
+            );
           }
           writeWarmDirectHistory(myAddress, peerAddress, named.events);
           setLoadedInitialHistoryKey(`${myAddress}:${peerAddress}`);
@@ -588,7 +633,9 @@ export function useReticulumDirectChat(
             primaryNameCacheRef.current
           ).then((enriched) => {
             if (!stillCurrent()) return;
-            setEvents((previous) => mergeEvents(previous, enriched));
+            setEvents((previous) =>
+              keepIfSame(previous, mergeEvents(previous, enriched))
+            );
           });
         })
         .catch((error) => {
@@ -615,9 +662,20 @@ export function useReticulumDirectChat(
         });
     };
     void refreshHistory();
+    // Coming back re-reads the history, and its answer re-renders the open
+    // chat: after the first frame back, and not at all if GO left again.
+    let resumeRefreshCancel: (() => void) | null = null;
     const onVisible = () => {
+      resumeRefreshCancel?.();
+      resumeRefreshCancel = null;
       if (document.visibilityState !== 'visible' || cancelled) return;
-      void refreshHistory(true);
+      resumeRefreshCancel = afterNextPaint(
+        () => {
+          resumeRefreshCancel = null;
+          if (!cancelled) void refreshHistory(true);
+        },
+        { onlyIfVisible: true }
+      );
     };
     document.addEventListener('visibilitychange', onVisible);
     const off = window.reticulumChat?.onDirectEvent?.(({ event }) => {
@@ -745,6 +803,8 @@ export function useReticulumDirectChat(
         );
       }
       document.removeEventListener('visibilitychange', onVisible);
+      resumeRefreshCancel?.();
+      resumeRefreshCancel = null;
       activeConversationGenerationRef.current += 1;
       off?.();
       offTyping?.();

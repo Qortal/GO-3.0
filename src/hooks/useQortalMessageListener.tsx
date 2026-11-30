@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import i18n from 'i18next';
 import { executeEvent } from '../utils/events';
 import {
@@ -751,24 +757,38 @@ export const useQortalMessageListener = (
       setHasSettingsChangedAtom((prev) => {
         // Preserve identifier in qortal:// links when present because QDN
         // targeting depends on it. Links without identifier must still work.
+        const entry = {
+          hasBack: history?.currentIndex > 0,
+          hasForward:
+            history?.currentIndex >= 0 &&
+            history?.currentIndex <
+              (history?.customQDNHistoryPaths?.length || 0) - 1,
+          currentLink:
+            appService && appName
+              ? buildQortalResourceLink({
+                  service: appService,
+                  name: appName,
+                  path: path || '',
+                  identifier: appIdentifier,
+                })
+              : '',
+        };
+        // The same report again (an app's load sends several): the same
+        // value, so nothing that reads it renders for it.
+        const current = (
+          prev as Record<string, typeof entry | undefined> | undefined
+        )?.[tabId];
+        if (
+          current &&
+          current.hasBack === entry.hasBack &&
+          current.hasForward === entry.hasForward &&
+          current.currentLink === entry.currentLink
+        ) {
+          return prev;
+        }
         return {
           ...prev,
-          [tabId]: {
-            hasBack: history?.currentIndex > 0,
-            hasForward:
-              history?.currentIndex >= 0 &&
-              history?.currentIndex <
-                (history?.customQDNHistoryPaths?.length || 0) - 1,
-            currentLink:
-              appService && appName
-                ? buildQortalResourceLink({
-                    service: appService,
-                    name: appName,
-                    path: path || '',
-                    identifier: appIdentifier,
-                  })
-                : '',
-          },
+          [tabId]: entry,
         };
       });
     }
@@ -800,7 +820,10 @@ export const useQortalMessageListener = (
     });
   }, []);
 
-  useEffect(() => {
+  // A layout effect: the tab's frame gets its address in the render that
+  // mounts it (AppViewer), so the listener is on before the app can post,
+  // as it was when the address came one render later.
+  useLayoutEffect(() => {
     // Deduplication map: prevents identical concurrent requests from piling up
     const pendingRequests = new Map<string, Promise<any>>();
 

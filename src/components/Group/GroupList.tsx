@@ -23,7 +23,9 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
+  type KeyboardSensorOptions,
   PointerSensor,
+  type PointerSensorOptions,
   type DragEndEvent,
   type DragOverEvent,
   useSensor,
@@ -78,9 +80,10 @@ import {
 } from '../../atoms/global';
 import { timeDifferenceForNotificationChats } from './groupConstants';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { groupIdsWithDrafts } from '../../utils/chatPersistence';
 import { DraftBadge } from '../Chat/DraftBadge';
-import { useAtom, useAtomValue } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
 import { getClickableAvatarSx } from '../Chat/clickableAvatarStyles';
@@ -142,6 +145,31 @@ const RETICULUM_CALL_GREEN = '#22c55e';
 /** Finger travel that turns a hold on a group's pin into a swipe or scroll
  * (same as the row's long-press menu). */
 const PIN_HOLD_SLOP_PX = 10;
+// The sensors' options are module constants: useSensor memoizes on them,
+// and inline objects gave every row new dnd-kit listeners on each render of
+// the list, so the memoized rows rendered again anyway.
+const GROUP_POINTER_SENSOR_OPTIONS: PointerSensorOptions = {
+  activationConstraint: { distance: 6 },
+};
+const PINNED_POINTER_SENSOR_OPTIONS: PointerSensorOptions = {
+  activationConstraint: { distance: 4 },
+};
+const KEYBOARD_SENSOR_OPTIONS: KeyboardSensorOptions = {
+  coordinateGetter: sortableKeyboardCoordinates,
+};
+
+/**
+ * The ids, as the same array while they stay the same. SortableContext hands
+ * its items to every row by identity, and for a new array, even with the
+ * same ids, dnd-kit gives each row a "no transition" for one render: every
+ * row then drew twice on any group's unread or read change. Group ids never
+ * hold a line break.
+ */
+const useSameIdList = (ids: string[]): string[] => {
+  const count = ids.length;
+  const key = ids.join('\n');
+  return useMemo(() => (count === 0 ? [] : key.split('\n')), [count, key]);
+};
 
 export const ReticulumChatSettingsDialog = ({
   open,
@@ -164,12 +192,16 @@ export const ReticulumChatSettingsDialog = ({
   const accessibilityExpanded = isNarrow || accessibilityOpen;
   const notificationsExpanded = isNarrow || notificationsOpen;
   const legacyExpanded = isNarrow || legacyOpen;
-  const [highlightOwnMessages, setHighlightOwnMessages] = useAtom(
+  // Parked readers (the Chat section is parked in an <Activity>): see
+  // useParkedAtomValue. Both stores read synchronously.
+  const highlightOwnMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
   );
-  const [legacyThreadsEnabled, setLegacyThreadsEnabled] = useAtom(
+  const setHighlightOwnMessages = useSetAtom(reticulumHighlightOwnMessagesAtom);
+  const legacyThreadsEnabled = useParkedAtomValue(
     reticulumLegacyThreadsEnabledAtom
   );
+  const setLegacyThreadsEnabled = useSetAtom(reticulumLegacyThreadsEnabledAtom);
   const [mentionNotificationsEnabled, setMentionNotificationsEnabled] =
     useState(true);
 
@@ -857,12 +889,13 @@ const GroupListInner = ({
     'reticulum',
     'tutorial',
   ]);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
+  // Parked readers: a return to Chat with nothing changed renders nothing.
+  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [reticulumSettingsOpen, setReticulumSettingsOpen] = useState(false);
   const [reticulumWhatsNewOpen, setReticulumWhatsNewOpen] = useState(false);
-  const groups = useAtomValue(memberGroupsWithReticulumChatAtom);
-  const groupChatHasUnread = useAtomValue(groupChatHasUnreadAtom);
-  const groupsAnnHasUnread = useAtomValue(groupsAnnHasUnreadAtom);
+  const groups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
+  const groupChatHasUnread = useParkedAtomValue(groupChatHasUnreadAtom);
+  const groupsAnnHasUnread = useParkedAtomValue(groupsAnnHasUnreadAtom);
   const draftKeys = useChatDraftKeys(myAddress);
   // A draft in any of a group's channels marks the group.
   const draftGroupIds = useMemo(
@@ -883,8 +916,8 @@ const GroupListInner = ({
     useState<GroupDragTarget | null>(null);
   const groupDragTargetRef = useRef<GroupDragTarget | null>(null);
   const groupDndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, GROUP_POINTER_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
   const pinnedGroupIds = usePinnedGroupIds();
   const orderedGroups = useMemo(() => {
@@ -914,9 +947,13 @@ const GroupListInner = ({
     if (pinnedGroups.length < 2) setPinnedReorderMode(false);
   }, [pinnedGroups.length]);
   const pinnedDragSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, PINNED_POINTER_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
+  const pinnedGroupSortIds = useSameIdList(
+    pinnedGroups.map((group: any) => String(group.groupId))
+  );
+  const requestPinReorder = useCallback(() => setPinnedReorderMode(true), []);
   const handlePinnedDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
@@ -929,9 +966,8 @@ const GroupListInner = ({
     },
     [pinnedGroups]
   );
-  const orderedGroupIds = useMemo(
-    () => orderedGroups.map((group: any) => String(group?.groupId)),
-    [orderedGroups]
+  const orderedGroupIds = useSameIdList(
+    orderedGroups.map((group: any) => String(group?.groupId))
   );
 
   const persistManualGroupOrder = useCallback((nextOrder: string[]) => {
@@ -1440,9 +1476,7 @@ const GroupListInner = ({
                   sensors={pinnedDragSensors}
                 >
                   <SortableContext
-                    items={pinnedGroups.map((group: any) =>
-                      String(group.groupId)
-                    )}
+                    items={pinnedGroupSortIds}
                     strategy={verticalListSortingStrategy}
                   >
                     {pinnedGroups.map((group: any, index: number) => (
@@ -1459,7 +1493,7 @@ const GroupListInner = ({
                         isPinned
                         canReorderPins={pinnedGroups.length > 1}
                         pinDragEnabled={pinnedReorderMode}
-                        onRequestPinReorder={() => setPinnedReorderMode(true)}
+                        onRequestPinReorder={requestPinReorder}
                       />
                     ))}
                   </SortableContext>
@@ -1851,7 +1885,50 @@ interface GroupItemProps {
   avatarPriority?: QdnAvatarPriority;
 }
 
-const GroupItem = memo(
+/** What a group row takes from dnd-kit's useSortable. */
+type GroupItemDnd = Pick<
+  ReturnType<typeof useSortable>,
+  | 'attributes'
+  | 'isDragging'
+  | 'listeners'
+  | 'setNodeRef'
+  | 'transform'
+  | 'transition'
+>;
+
+/**
+ * A group row: only useSortable here, the row itself in a memoized body.
+ * dnd-kit's contexts change whenever a row registers (or drops out as the
+ * Chat section hides), and every row rendered for each change; the body now
+ * renders only when its own props or dnd-kit's values for it change (they
+ * stay the same while nothing is dragged).
+ */
+const GroupItem = memo((props: GroupItemProps) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    isDragging,
+    transform,
+    transition,
+  } = useSortable({
+    id: String(props.group?.groupId),
+    disabled: !props.railMode && !props.pinDragEnabled,
+  });
+  return (
+    <GroupItemBody
+      {...props}
+      attributes={attributes}
+      isDragging={isDragging}
+      listeners={listeners}
+      setNodeRef={setNodeRef}
+      transform={transform}
+      transition={transition}
+    />
+  );
+});
+
+const GroupItemBody = memo(
   ({
     selectGroupFunc,
     group,
@@ -1867,39 +1944,41 @@ const GroupItem = memo(
     pinDragEnabled = false,
     onRequestPinReorder,
     avatarPriority = 'normal',
-  }: GroupItemProps) => {
+    attributes,
+    listeners,
+    setNodeRef,
+    isDragging,
+    transform,
+    transition,
+  }: GroupItemProps & GroupItemDnd) => {
     const theme = useTheme();
     const { t } = useTranslation(['core', 'group', 'reticulum']);
-    const {
-      attributes,
-      listeners,
-      setNodeRef,
-      isDragging,
-      transform,
-      transition,
-    } = useSortable({
-      id: String(group?.groupId),
-      disabled: !railMode && !pinDragEnabled,
-    });
-    const ownerName = useAtomValue(groupsOwnerNamesSelector(group?.groupId));
-    const announcement = useAtomValue(
+    // Parked readers: every row rendered once more on each return to Chat.
+    const ownerName = useParkedAtomValue(
+      groupsOwnerNamesSelector(group?.groupId)
+    );
+    const announcement = useParkedAtomValue(
       groupAnnouncementSelector(group?.groupId)
     );
-    const groupProperty = useAtomValue(groupPropertySelector(group?.groupId));
-    const groupChatTimestamp = useAtomValue(
+    const groupProperty = useParkedAtomValue(
+      groupPropertySelector(group?.groupId)
+    );
+    const groupChatTimestamp = useParkedAtomValue(
       groupChatTimestampSelector(group?.groupId)
     );
-    const timestampEnterData = useAtomValue(
+    const timestampEnterData = useParkedAtomValue(
       timestampEnterDataSelector(group?.groupId)
     );
-    const meshCallActiveByGroup = useAtomValue(qortalGroupMeshCallActiveAtom);
-    const meshCallParticipantCountByGroup = useAtomValue(
+    const meshCallActiveByGroup = useParkedAtomValue(
+      qortalGroupMeshCallActiveAtom
+    );
+    const meshCallParticipantCountByGroup = useParkedAtomValue(
       qortalGroupMeshCallParticipantCountAtom
     );
-    const meshCallMaxParticipantsByGroup = useAtomValue(
+    const meshCallMaxParticipantsByGroup = useParkedAtomValue(
       qortalGroupMeshCallMaxParticipantsAtom
     );
-    const selfGcallRoomId = useAtomValue(qortalGroupSelfGcallRoomIdAtom);
+    const selfGcallRoomId = useParkedAtomValue(qortalGroupSelfGcallRoomIdAtom);
     const [isGroupTooltipOpen, setIsGroupTooltipOpen] = useState(false);
     const [isGroupContextMenuOpen, setIsGroupContextMenuOpen] = useState(false);
     // Cached on the device, so it shows at once also on a slow node.

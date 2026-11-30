@@ -15,7 +15,8 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
@@ -32,6 +33,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -73,6 +75,7 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../utils/events';
+import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
 import { handleQortalDeepLink } from '../../utils/paymentLink';
 import { openHttpUrlExternally } from '../../utils/openExternalHttp';
 import {
@@ -611,9 +614,13 @@ const persistWorkspaceState = async (
   }
 };
 
-const loadWorkspaceState = async (
+/**
+ * The account's saved workspace, or the local copy when the account has none
+ * (or cannot be read): `fromAccount` says which.
+ */
+const loadWorkspaceStateWithSource = async (
   userAddress: string | undefined
-): Promise<WorkspaceState> => {
+): Promise<{ state: WorkspaceState; fromAccount: boolean }> => {
   try {
     if (typeof window.sendMessage === 'function') {
       const stored = await window.sendMessage('getUserSettings', {
@@ -621,15 +628,23 @@ const loadWorkspaceState = async (
       });
 
       if (stored && !stored.error) {
-        return sanitizeWorkspaceState(stored);
+        return { state: sanitizeWorkspaceState(stored), fromAccount: true };
       }
     }
   } catch {
     // Fallback local storage below.
   }
 
-  return loadWorkspaceStateFromFallbackStorage(userAddress);
+  return {
+    state: loadWorkspaceStateFromFallbackStorage(userAddress),
+    fromAccount: false,
+  };
 };
+
+const loadWorkspaceState = async (
+  userAddress: string | undefined
+): Promise<WorkspaceState> =>
+  (await loadWorkspaceStateWithSource(userAddress)).state;
 
 const resetQortinoWorkspaceOnboardingCelebration = async (
   userAddress: string | undefined
@@ -752,16 +767,28 @@ export const QortinoMusicPlaybackController = memo(
       audioRef.current = getSharedEarbumpAudio();
     }, []);
 
+    // The workspace as read, when the account and the local copy both hold
+    // it: this mounts on every switch away from Home, and saved what it had
+    // just read back to both.
+    const hydratedJsonRef = useRef<string | null>(null);
+
     useEffect(() => {
       let active = true;
-      setWorkspaceState(loadWorkspaceStateFromFallbackStorage(userAddress));
+      const local = loadWorkspaceStateFromFallbackStorage(userAddress);
+      hydratedJsonRef.current = null;
+      setWorkspaceState(local);
       setWorkspaceHydrated(false);
 
-      void loadWorkspaceState(userAddress).then((nextState) => {
-        if (!active) return;
-        setWorkspaceState(nextState);
-        setWorkspaceHydrated(true);
-      });
+      void loadWorkspaceStateWithSource(userAddress).then(
+        ({ state: nextState, fromAccount }) => {
+          if (!active) return;
+          const json = JSON.stringify(nextState);
+          hydratedJsonRef.current =
+            fromAccount && json === JSON.stringify(local) ? json : null;
+          setWorkspaceState(nextState);
+          setWorkspaceHydrated(true);
+        }
+      );
 
       return () => {
         active = false;
@@ -772,10 +799,12 @@ export const QortinoMusicPlaybackController = memo(
 
     useEffect(() => {
       if (!workspaceHydrated) return;
-      void persistWorkspaceState(workspaceState, userAddress);
       emitSharedEarbumpActivity(
         workspaceState.mode === 'music' && workspaceState.musicPlaying
       );
+      if (JSON.stringify(workspaceState) === hydratedJsonRef.current) return;
+      hydratedJsonRef.current = null;
+      void persistWorkspaceState(workspaceState, userAddress);
     }, [userAddress, workspaceHydrated, workspaceState]);
 
     useEffect(() => {
@@ -1935,6 +1964,8 @@ const HotkeyPickerVirtualScroll = memo(function HotkeyPickerVirtualScroll({
     getScrollElement: () => scrollRef.current,
     estimateSize,
     getItemKey,
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
   });
@@ -2048,9 +2079,9 @@ export const HomeQortinoWorkspaceCard = ({
 
   const isDarkMode = theme.palette.mode === 'dark';
   const panelRef = useDashboardPanelMouseLight<HTMLDivElement>();
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
-  const txList = useAtomValue(txListAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
+  const txList = useParkedAtomValue(txListAtom);
   const userAddress = userInfo?.address;
   const name = userInfo?.name;
   const openApp = useCallback(
@@ -2177,8 +2208,9 @@ export const HomeQortinoWorkspaceCard = ({
     setShowOnboardingCompletionConfetti,
   ] = useState(false);
   const [isQortinoTickled, setIsQortinoTickled] = useState(false);
-  const [qortinoSheetOpen, setQortinoAgentOpen] = useAtom(qortinoAgentOpenAtom);
-  const [, setQortinoAgentParked] = useAtom(qortinoAgentParkedAtom);
+  const qortinoSheetOpen = useParkedAtomValue(qortinoAgentOpenAtom);
+  const setQortinoAgentOpen = useSetAtom(qortinoAgentOpenAtom);
+  const setQortinoAgentParked = useSetAtom(qortinoAgentParkedAtom);
   // Qortino AI on Home: now and then a line from his mouth and, once Qortino
   // AI is on the phone, a box next to him to ask it something.
   const qortinoAiPossible = isQortinoLlmInferenceAvailable();
@@ -2712,7 +2744,9 @@ export const HomeQortinoWorkspaceCard = ({
     };
   }, []);
 
-  useEffect(() => {
+  // Another account, not each show of Home's <Activity>: that undid the
+  // getting-started steps acknowledged on this one.
+  useEffectOnKeyChange(String(userAddress ?? ''), () => {
     if (userAddress == null) {
       setDismissed(null);
       setAvatarStepCompleted(false);
@@ -2731,18 +2765,62 @@ export const HomeQortinoWorkspaceCard = ({
     setShowRegisterNameDelayHint(false);
     setShowOnboardingCompletionConfetti(false);
     avatarCompletionAfterPanelCloseRef.current = false;
-  }, [userAddress]);
+  });
+
+  // Leaving Home stops the confetti's timer (the unmount cleanup above runs
+  // on each hide), so each show still ends a celebration cut short, as the
+  // reset above did on every show. Before the effect that starts it.
+  useEffect(() => {
+    setShowOnboardingCompletionConfetti(false);
+  }, []);
+
+  // What the account's settings and the local copy both hold (refs outlive
+  // Home's parked <Activity>).
+  const workspaceSyncedRef = useRef<{
+    address: string | undefined;
+    json: string;
+  } | null>(null);
+  // Set while the read below runs. The save effect waits for it: on a show
+  // of Home's <Activity> (or another account) it first runs with the state
+  // from before, and saving that would write over what the music controller
+  // saved while Home was hidden (or into the other account).
+  const workspaceHydratingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    setWorkspaceState(loadWorkspaceStateFromFallbackStorage(userAddress));
+    const local = loadWorkspaceStateFromFallbackStorage(userAddress);
+    const synced = workspaceSyncedRef.current;
+    if (
+      synced &&
+      synced.address === userAddress &&
+      synced.json === JSON.stringify(local)
+    ) {
+      // Shown again with nothing changed in storage: every show read the
+      // account's settings, set it all again and saved it back. Music the
+      // controller played on while Home was hidden saves to the local copy
+      // first, so a change there still loads.
+      return;
+    }
+    workspaceSyncedRef.current = null;
+    workspaceHydratingRef.current = true;
+    setWorkspaceState(local);
     setWorkspaceHydrated(false);
 
-    void loadWorkspaceState(userAddress).then((nextState) => {
-      if (!active) return;
-      setWorkspaceState(nextState);
-      setWorkspaceHydrated(true);
-    });
+    void loadWorkspaceStateWithSource(userAddress).then(
+      ({ state: nextState, fromAccount }) => {
+        if (!active) return;
+        const json = JSON.stringify(nextState);
+        // Only when the account holds it too; otherwise the save below
+        // writes it there (a first run, or an older local copy).
+        workspaceSyncedRef.current =
+          fromAccount && json === JSON.stringify(local)
+            ? { address: userAddress, json }
+            : null;
+        workspaceHydratingRef.current = false;
+        setWorkspaceState(nextState);
+        setWorkspaceHydrated(true);
+      }
+    );
 
     return () => {
       active = false;
@@ -2750,7 +2828,13 @@ export const HomeQortinoWorkspaceCard = ({
   }, [userAddress]);
 
   useEffect(() => {
-    if (!workspaceHydrated) return;
+    if (!workspaceHydrated || workspaceHydratingRef.current) return;
+    const json = JSON.stringify(workspaceState);
+    const synced = workspaceSyncedRef.current;
+    if (synced && synced.address === userAddress && synced.json === json) {
+      return;
+    }
+    workspaceSyncedRef.current = { address: userAddress, json };
     void persistWorkspaceState(workspaceState, userAddress);
   }, [userAddress, workspaceHydrated, workspaceState]);
 
@@ -2784,7 +2868,19 @@ export const HomeQortinoWorkspaceCard = ({
     }
   }, [name]);
 
+  // Once per name, and again on each show only while the getting-started
+  // avatar step still waits for one (it may be published elsewhere).
+  const avatarCheckedForRef = useRef<string | null>(null);
+  const avatarStillAwaitedRef = useRef(false);
+  avatarStillAwaitedRef.current = dismissed === false && !hasAvatar;
   useEffect(() => {
+    if (
+      avatarCheckedForRef.current === (name ?? '') &&
+      !avatarStillAwaitedRef.current
+    ) {
+      return;
+    }
+    avatarCheckedForRef.current = name ?? '';
     void checkAvatar();
   }, [checkAvatar]);
 
@@ -3552,7 +3648,7 @@ export const HomeQortinoWorkspaceCard = ({
     () => buildTrackResourceKey(activeTrack),
     [activeTrack]
   );
-  const activeTrackResource = useAtomValue(
+  const activeTrackResource = useParkedAtomValue(
     resourceKeySelector(activeTrackResourceKey)
   );
   const activeTrackResourceStatus =

@@ -18,7 +18,8 @@ import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import { executeEvent } from '../utils/events';
 import { useBlockedAddresses } from '../hooks/useBlockUsers';
 import { useLongPress } from '../hooks/useLongPress';
-import { useAtom } from 'jotai';
+import { useMountOnceOpened } from '../hooks/useMountOnceOpened';
+import { useParkedAtomValue } from '../hooks/useParkedAtomValue';
 import { isRunningPublicNodeAtom } from '../atoms/global';
 import { useTranslation } from 'react-i18next';
 import { CustomStyledMenu } from './ContextMenu';
@@ -39,9 +40,16 @@ export const WrapperUserAction = ({
 }) => {
   const theme = useTheme();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
+  // Parked reader (see useParkedAtomValue): with jotai's own, the one for
+  // each message author rendered again on every return to the parked Chat
+  // section.
+  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [anchorEl, setAnchorEl] = useState(null);
   const [cardAnchorEl, setCardAnchorEl] = useState(null);
+  // Mounted on first opening: every message's avatar and name carry one, and
+  // a closed card still ran its hooks and built its JSX with each render.
+  // Once opened it stays, so its avatar preview can outlive the card.
+  const cardMounted = useMountOnceOpened(Boolean(cardAnchorEl));
   const cardInstanceId = useRef(
     crypto.randomUUID?.() || `user-card-${Math.random()}`
   );
@@ -137,7 +145,7 @@ export const WrapperUserAction = ({
         {children}
       </Box>
 
-      {reticulumUserCard && (
+      {reticulumUserCard && cardMounted && (
         <ReticulumUserCard
           anchorEl={cardAnchorEl}
           data={reticulumUserCard}

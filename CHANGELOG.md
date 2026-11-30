@@ -127,6 +127,134 @@ desktop Hub. The format is based on
   as on the Hub. GO builds what it signs from the listed values, checks them
   against the node's data, and signs nothing when the account or node changes
   meanwhile. With nothing to sign, GO doesn't ask. In 12 languages.
+- **Less redrawing behind each tap** _(shared)_ — the groups and chats no
+  longer redraw as a whole each time the bars, the keyboard or a running call
+  change around them (the call state was handed out anew on every redraw of
+  the window). The Q-Apps screen (library, Pinned home and the open apps
+  behind it) is no longer redrawn while You move between Home, Chat and the
+  widgets or while a chat opens. On phones, tapping Home, Q-Chat, a chat in
+  the list or a pinned app leaves less work after the first frame. A swipe
+  between sections, or back to the chat list, follows the UI animations
+  setting as soon as it is changed.
+- **Home, Apps and Chat buttons answer at once** _(mobile)_ — the round
+  button tapped lights up on the next frame, instead of once the section it
+  goes to has been drawn (up to half a second on a slower phone). The switch
+  itself follows right after, as before. A next tap, a finger on the screen
+  or the back button in between waits for it, so each acts on where the tap
+  went; should a swipe or a notification get there first, the tap is not
+  taken as a second press of that button. After a swipe from a Q-App to
+  Home or Chat with immersive mode on, the end of the lists no longer jumps
+  a frame after landing.
+- **Q-Apps start loading sooner** _(shared)_ — a Q-App tapped in the
+  library, the Pinned home, the Tabs window or a chat link gets its frame in
+  the redraw of the tap, and asks the node for its page as soon as that frame
+  is ready: two redraws sooner than before. Opening it no longer redraws the
+  Q-Apps screen a second time, nor the other open apps behind it each time
+  that screen redraws (so each extra open window no longer makes the next
+  one slower), nor the Q-Apps screen each time an app reports where it is.
+  On phones the tab strip's animation timers, which only the wide screen
+  shows, no longer redraw the screen while the app loads, and Group and the
+  tab bar no longer redraw for the open-tabs update that follows. A link
+  opened from Home or Chat lays the app out with the tap. An app the library
+  has just seen on the node is not asked about again.
+- **Chats open with less work** _(shared)_ — a group chat no longer builds
+  its calendar (the whole month grid) with every redraw until the calendar
+  is first opened, and the user card behind each name and avatar (in group
+  chats, DMs and the member list) is made at the first tap on it instead of
+  with every message. A group opened again starts with the admins and owner
+  it had last time, still checked with the node as before, so an unchanged
+  answer redraws nothing and the owner's controls are there at once. On
+  phones, tapping Chat again to go back to the last DM opens it at once
+  instead of 200 ms later.
+- **Fewer redraws after a tap and while idle** _(shared)_ — the groups and
+  chats screen no longer redraws for refreshes that change nothing on it:
+  the DM list every 30 s, the times saved on entering a chat (twice after a
+  Q-Chat tap or opening a chat), the group list sent again at start,
+  after a reconnect and every 10 minutes, the group announcements, and the
+  group-call icons on every call update. Only what really changed redraws.
+  So the screen settles sooner after a tap, and idle on Home it no longer
+  redraws twice a minute. What those refreshes used to retry by chance is
+  still retried: a DM name that failed to load (after 5 minutes, not while
+  GO is hidden), a chat kept ready in the background whose reading failed,
+  the call icons' group list, group details and the chat membership setup.
+- **Coming back to GO draws sooner** _(shared)_ — the first frame after GO
+  returns from the background or the screen turns on no longer waits for
+  the catching up: the Reticulum status and neighbour refresh, the transport
+  status check, the open DM's history re-read and a private group's
+  join-request count start right after that frame, and are skipped if GO
+  has left the screen again by then. The join-request count is fetched once
+  per return, not twice. On phones the looping animations frozen after 10 s
+  without a touch start again one frame later instead of making the first
+  frame restyle the whole screen (a touch still starts them at once). An
+  open group chat no longer redraws as a whole for a resize event that
+  leaves the window size as it was.
+- **Home and Q-Chat come back without redoing their work** _(mobile)_ —
+  going back to Home or Q-Chat no longer reloads and redraws what is still on
+  screen. An open group chat or DM keeps its messages as they are when
+  nothing new came in (it still checks, and shows what arrived meanwhile)
+  instead of converting and drawing every message again; avatars, minter
+  badges and pictures no longer flash out and back, and encrypted pictures
+  are not decrypted again. Home no longer reads and saves Qortino's
+  workspace, looks up the avatar, reloads the Wallet Activity entry or reads
+  the group invites and join requests again on each return when nothing
+  changed (a payment, a track the music changed to, or invites older than 3
+  minutes still reload), and drops a layout-measuring loop that did nothing
+  on phones. The parts of Home and the chat rows that read settings or the
+  account redraw only when those changed. Along the way: a chat avatar can
+  again be tapped for its preview after a return, an open Transaction
+  history stays open, and the getting-started steps already acknowledged
+  stay acknowledged.
+- **Lists out of sight keep their row sizes** _(mobile)_ — going Back from
+  a chat to the chat list no longer takes the chat's messages as 0 high. As
+  it hid, that could redraw the chat once per message, and opening the chat
+  again then had to measure those messages a second time; now the hide
+  redraws nothing and the chat reopens with the sizes it had. The chat's
+  mentions and search lists, a thread's replies and Home's lists (Group
+  activity, Torq feed, the hotkey app picker) measure the same way, as a
+  guard.
+- **Chat keeps its state on a return** _(mobile)_ — going back to Chat with a
+  group chat open (the group list slid over it) no longer redraws that chat
+  as a whole (its call button was handed a new handler on each return).
+  Its members, owner and roles are kept instead of being reset and
+  loaded again: they are still checked with the node on each return, and
+  only what changed is redrawn, so role badges and welcome rows no longer
+  drop out and back; a check that fails keeps them, and so does a part of
+  it that fails (the owner, the admins or the member list). The Q-Manager's
+  size follows the window only while it is open and is read again as it
+  opens, so it fits from its first frame. The group list, its long-press
+  menus, the names in the chat, the composer and the chat's own settings
+  (group avatar, unread badges, full-screen composer) no longer redraw for
+  values that did not change, and a group's menu no longer reports itself
+  closed to its row on every return. Group invite cards and event links in
+  the chat no longer flash their loading placeholder on each return.
+- **A chat's messages are not redrawn on a return** _(mobile)_ — marking a
+  chat's messages as seen gave every message a new copy, so each one was
+  drawn twice more: once as Chat showed again and once as its last message
+  came into view. Seen is now kept apart from the messages, so going back to
+  Chat no longer redraws them for being seen; when nothing new came in, only
+  the unread marker clearing on the first return redraws a few rows. A
+  message's time ("5min ago", "2h ago") now counts up on its own, also
+  while the chat stays open, and a return redraws only times that changed.
+  A message stuck on "invalid data" gets another try on each return, as
+  before. Unread markers, the new-messages button and read state work as
+  before.
+- **Switching to Chat redraws less around the chat** _(mobile)_ — leaving
+  or going back to Chat drew the whole group screen twice: hiding Chat let
+  go of the two panels the swipe back uses and showing it took them again,
+  and the Q-Chat flag was set a moment after each switch (which also marked
+  a return to the chat entered twice; now once). The panels are kept while
+  Chat is parked and the flag is worked out at once, so each switch draws
+  it once. Channel rows, category headers, the channel opener and group
+  rows now redraw only for their own changes: the drag-reorder sensors are
+  made once, so a redraw of the list or a row joining it no longer redraws
+  every row. The channels loaded again on each return keep their rows when
+  nothing changed (one renamed channel redraws only its row), and a new
+  message or a read in one group redraws only that group's row, not the
+  whole group list. Auto-delete times no longer build a number formatter on
+  each draw, the group list is no longer sorted again on each return when
+  the pins are the same, and Home keeps its own panels the same way while
+  parked. Drag-reorder, long-press menus, tooltips, unread, mention and
+  draft marks work as before.
 
 ### Fixed
 
@@ -339,6 +467,13 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **No empty band under the status bar after leaving GO** _(mobile)_ — on
+  Android 9-14, once GO had been in the background, Home showed an empty
+  strip under the status bar, and every return to Apps resized the whole page
+  twice (down, then back up half a second later). GO now stays edge to edge,
+  the status bar Android shows for a moment on a return to Apps lies over the
+  page as the swipe-down one does, and insets that did not change are no
+  longer written again.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

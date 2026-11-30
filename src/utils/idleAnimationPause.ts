@@ -1,3 +1,4 @@
+import { afterNextPaint } from './afterNextPaint';
 import { isCapacitor } from './platform';
 
 /**
@@ -16,6 +17,10 @@ import { isCapacitor } from './platform';
  * paused animation costs nothing, so the user only pays while actually
  * looking at and using the screen. Progress indicators and skeletons are
  * excluded so a pending action never looks stuck. Transitions are untouched.
+ *
+ * Coming back to GO (the page turning visible, window focus) is not input:
+ * the loops restart right after the first frame back, because un-freezing
+ * them restyles the whole document and that frame should not wait for it.
  *
  * One-shot animations must never be frozen, though. An entrance such as the
  * dashboard's post-login fade starts at opacity 0 and, when the document is
@@ -39,7 +44,6 @@ const RESUME_EVENTS: (keyof WindowEventMap)[] = [
   'keydown',
   'wheel',
   'scroll',
-  'focus',
 ];
 
 const IDLE_CSS = `
@@ -189,24 +193,51 @@ export function installIdleAnimationPause(): void {
   // pointermove/scroll fire at input rate while the user is active; re-arming
   // the timer once a second is plenty.
   let lastArmedAt = 0;
-  const onActivity = () => {
-    setIdle(false);
+  const rearm = () => {
     const now = Date.now();
     if (timer != null && now - lastArmedAt < 1_000) return;
     lastArmedAt = now;
     arm();
   };
+
+  // Coming back un-freezes the loops after the first frame back: removing
+  // the attribute restyles every element (the rule above matches them all).
+  let softWakeCancel: (() => void) | null = null;
+  const cancelSoftWake = () => {
+    softWakeCancel?.();
+    softWakeCancel = null;
+  };
+
+  const onActivity = () => {
+    cancelSoftWake();
+    setIdle(false);
+    rearm();
+  };
   noteActivity = onActivity;
+
+  const onSoftActivity = () => {
+    rearm();
+    if (!idle || softWakeCancel) return;
+    softWakeCancel = afterNextPaint(() => {
+      softWakeCancel = null;
+      setIdle(false);
+    });
+  };
 
   for (const name of RESUME_EVENTS) {
     window.addEventListener(name, onActivity, { passive: true, capture: true });
   }
+  window.addEventListener('focus', onSoftActivity, {
+    passive: true,
+    capture: true,
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      cancelSoftWake();
       if (timer != null) window.clearTimeout(timer);
       timer = null;
     } else {
-      onActivity();
+      onSoftActivity();
     }
   });
 

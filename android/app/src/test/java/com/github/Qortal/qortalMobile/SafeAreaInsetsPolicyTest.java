@@ -297,6 +297,158 @@ public class SafeAreaInsetsPolicyTest {
         assertTrue(js.contains("new CustomEvent('go:window-metrics',{detail:m})"));
     }
 
+    // ---- Status bar the page hides (immersive mode on Apps).
+
+    /** Galaxy S8+ (2.625x): status bar 63 px, no cutout, no nav bar. */
+    private static SafeAreaInsetsPolicy.Result s8(boolean overlays, int statusTop) {
+        return SafeAreaInsetsPolicy.compute(
+            true, false, overlays, statusTop, 0, 0, 0, 0, 0, 0, 0, false, 2.625f
+        );
+    }
+
+    @Test
+    public void aStatusBarThePageHidesIsLeftOutOfTheTopInset() {
+        // Android shows the bar again while GO is away; until ImmersivePlugin
+        // hides it on return, it lies over the page instead of moving it.
+        assertEquals(0, s8(true, 63).cssTop);
+        assertEquals(0, s8(true, 0).cssTop);
+        assertTrue(SafeAreaInsetsPolicy.sameCssInsets(s8(true, 63), s8(true, 0)));
+        // Shown by the page (Home): the bar counts as before.
+        assertEquals(24, s8(false, 63).cssTop);
+    }
+
+    @Test
+    public void theCutoutStillCountsWhileThePageHidesTheStatusBar() {
+        SafeAreaInsetsPolicy.Result r =
+            SafeAreaInsetsPolicy.compute(true, false, true, 66, 80, 0, 0, 0, 0, 66, 0, false, D);
+        assertEquals(29, r.cssTop); // 80 / 2.75
+        // A punch hole lower than the bar: only the hole counts.
+        SafeAreaInsetsPolicy.Result low =
+            SafeAreaInsetsPolicy.compute(true, false, true, 80, 55, 0, 0, 0, 0, 66, 0, false, D);
+        assertEquals(20, low.cssTop);
+    }
+
+    @Test
+    public void aHiddenStatusBarChangesNothingButTheTop() {
+        for (int ime : new int[] {0, 880}) {
+            SafeAreaInsetsPolicy.Result counted =
+                SafeAreaInsetsPolicy.compute(true, true, false, 66, 0, 0, 0, 0, 0, 132, ime, false, D);
+            SafeAreaInsetsPolicy.Result overlaid =
+                SafeAreaInsetsPolicy.compute(true, true, true, 66, 0, 0, 0, 0, 0, 132, ime, false, D);
+            assertEquals(24, counted.cssTop);
+            assertEquals(0, overlaid.cssTop);
+            assertEquals(counted.marginBottom, overlaid.marginBottom);
+            assertEquals(counted.navMarginBottom, overlaid.navMarginBottom);
+            assertEquals(counted.cssBottom, overlaid.cssBottom);
+            assertEquals(
+                SafeAreaInsetsPolicy.metrics(1080, 2400, counted, D, 392),
+                SafeAreaInsetsPolicy.metrics(1080, 2400, overlaid, D, 392)
+            );
+        }
+    }
+
+    @Test
+    public void multiWindowKeepsCountingTheStatusBar() {
+        assertTrue(SafeAreaInsetsPolicy.statusBarOverlays(true, false));
+        assertFalse(SafeAreaInsetsPolicy.statusBarOverlays(true, true));
+        assertFalse(SafeAreaInsetsPolicy.statusBarOverlays(false, false));
+        assertFalse(SafeAreaInsetsPolicy.statusBarOverlays(false, true));
+        // Split screen with immersive mode on: the old maths.
+        assertEquals(24, s8(SafeAreaInsetsPolicy.statusBarOverlays(true, true), 63).cssTop);
+    }
+
+    @Test
+    public void multiWindowIsKeptByGoOnlyWhereAskingAndroidIsABinderCall() {
+        // Android 8-10 (the S8+ is 9): MainActivity's own copy.
+        for (int sdk : new int[] {26, 27, 28, 29}) {
+            assertTrue(SafeAreaInsetsPolicy.multiWindowModeIsBinderCall(sdk));
+        }
+        // Android 11+: the activity keeps it itself and is asked directly.
+        for (int sdk : new int[] {30, 33, 34, 35, 36}) {
+            assertFalse(SafeAreaInsetsPolicy.multiWindowModeIsBinderCall(sdk));
+        }
+    }
+
+    @Test
+    public void theOldOverloadsCountTheStatusBar() {
+        SafeAreaInsetsPolicy.Result old =
+            SafeAreaInsetsPolicy.compute(true, true, 66, 0, 0, 0, 0, 0, 132, 0, false, D);
+        SafeAreaInsetsPolicy.Result now =
+            SafeAreaInsetsPolicy.compute(true, true, false, 66, 0, 0, 0, 0, 0, 132, 0, false, D);
+        assertEquals(24, old.cssTop);
+        assertTrue(SafeAreaInsetsPolicy.sameCssInsets(old, now));
+        assertEquals(old.marginBottom, now.marginBottom);
+    }
+
+    // ---- Edge-to-edge guard (MainActivity.keepEdgeToEdge).
+
+    @Test
+    @SuppressWarnings("deprecation")
+    public void edgeToEdgeFlagsAreWhatAndroidxSets() {
+        assertEquals(
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN,
+            SafeAreaInsetsPolicy.EDGE_TO_EDGE_FLAGS
+        );
+    }
+
+    @Test
+    public void edgeToEdgeIsPutBackOnlyWhenItWasLost() {
+        // S8+ after a pause with the splash flags on: FULLSCREEN | LIGHT_NAV |
+        // IMMERSIVE_STICKY, the three layout flags gone.
+        assertTrue(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(28, 0x1014));
+        // A fresh start (or after the fix): nothing to do.
+        assertFalse(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(28, 0x1714));
+        assertFalse(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(26, 0x0700));
+        // Any one of the three missing counts.
+        assertTrue(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(29, 0x1614));
+        assertTrue(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(29, 0x0500));
+        assertTrue(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(26, 0));
+    }
+
+    @Test
+    public void edgeToEdgeIsNeverReassertedFromAndroid11() {
+        // No getter there; setting it again on every resume costs an insets pass.
+        for (int sdk : new int[] {30, 33, 34, 35, 36}) {
+            assertFalse(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(sdk, 0));
+            assertFalse(SafeAreaInsetsPolicy.needsEdgeToEdgeReassert(sdk, 0x1014));
+        }
+    }
+
+    // ---- The write cache for the CSS variables.
+
+    @Test
+    public void sameCssInsetsComparesOnlyTheVariables() {
+        SafeAreaInsetsPolicy.Result a = portrait(0, 0, 0);
+        assertTrue(SafeAreaInsetsPolicy.sameCssInsets(a, portrait(0, 0, 0)));
+        // Keyboard heights differ (margins), the variables do not.
+        assertTrue(SafeAreaInsetsPolicy.sameCssInsets(portrait(0, 0, 880), portrait(0, 0, 600)));
+        // Each variable on its own counts.
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(a, portrait(0, 0, 880))); // bottom
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(a, portrait(55, 0, 0))); // left
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(a, portrait(0, 55, 0))); // right
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(s8(false, 63), s8(true, 63))); // top
+    }
+
+    @Test
+    public void nothingWrittenYetNeverMatches() {
+        SafeAreaInsetsPolicy.Result a = portrait(0, 0, 0);
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(a, null));
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(null, a));
+        assertFalse(SafeAreaInsetsPolicy.sameCssInsets(null, null));
+    }
+
+    @Test
+    public void insetsScriptWritesAllFourVariables() {
+        String js = SafeAreaInsetsPolicy.insetsScript(portrait(55, 0, 0));
+        assertTrue(js.contains("if(!r)return;"));
+        assertTrue(js.contains("r.style.setProperty('--safe-area-inset-top','29px');"));
+        assertTrue(js.contains("r.style.setProperty('--safe-area-inset-bottom','24px');"));
+        assertTrue(js.contains("r.style.setProperty('--safe-area-inset-left','20px');"));
+        assertTrue(js.contains("r.style.setProperty('--safe-area-inset-right','0px');"));
+    }
+
     @Test
     public void barBackgroundParsesOnlyRrggbb() {
         assertEquals(Integer.valueOf(0xffddd6ca), ImmersivePlugin.parseRgb("#DDD6CA"));

@@ -66,7 +66,9 @@ export async function movePinnedGroup(
   return next;
 }
 
-export function isGroupPinned(groupId: string | number | null | undefined): boolean {
+export function isGroupPinned(
+  groupId: string | number | null | undefined
+): boolean {
   const id = normalizeId(groupId);
   return !!id && (cachedPinnedIds || []).includes(id);
 }
@@ -89,17 +91,29 @@ export function applyPinnedGroupOrder<T extends { groupId?: string | number }>(
   return [...pinned, ...unpinned];
 }
 
-/** Live view of the pinned ids that re-renders whenever the pin set changes. */
+const sameIds = (left: string[], right: string[]) =>
+  left.length === right.length &&
+  left.every((id, index) => id === right[index]);
+
+/**
+ * Live view of the pinned ids that re-renders whenever the pin set changes.
+ * The same ids keep the same array: the load runs again each time a parked
+ * section shows the reader (the phone's Chat), and a fresh copy every time
+ * re-sorted the group list and drew all its rows on each return to Chat.
+ */
 export function usePinnedGroupIds(): string[] {
   const [ids, setIds] = useState<string[]>(getPinnedGroupIdsSync);
   useEffect(() => {
     let cancelled = false;
+    const refresh = () =>
+      setIds((previous) => {
+        const next = getPinnedGroupIdsSync();
+        return sameIds(previous, next) ? previous : next;
+      });
     void loadPinnedGroupIds().then(() => {
-      if (!cancelled) setIds(getPinnedGroupIdsSync());
+      if (!cancelled) refresh();
     });
-    const unsubscribe = subscribePinnedGroups(() =>
-      setIds(getPinnedGroupIdsSync())
-    );
+    const unsubscribe = subscribePinnedGroups(refresh);
     return () => {
       cancelled = true;
       unsubscribe();

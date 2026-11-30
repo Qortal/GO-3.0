@@ -179,6 +179,58 @@ describe('installIdleAnimationPause', () => {
     expect(loop.play).not.toHaveBeenCalled();
   });
 
+  it('restarts the loops after the first frame back, not before it', async () => {
+    await install();
+    vi.advanceTimersByTime(10_000);
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+    // The visible edge of a resume is not input: the first frame back does
+    // not pay for the whole-document restyle.
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+    vi.advanceTimersByTime(0);
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBeNull();
+  });
+
+  it('treats window focus as a resume, not as input', async () => {
+    await install();
+    vi.advanceTimersByTime(10_000);
+    window.dispatchEvent(new Event('focus'));
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+    vi.advanceTimersByTime(0);
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBeNull();
+    vi.advanceTimersByTime(10_000);
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+  });
+
+  it('un-freezes at once on a touch while a resume wake is pending', async () => {
+    await install();
+    vi.advanceTimersByTime(10_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBeNull();
+    vi.advanceTimersByTime(0);
+    expect(document.documentElement.getAttribute(IDLE_ATTR)).toBeNull();
+  });
+
+  it('drops a pending resume wake when GO goes off screen again', async () => {
+    await install();
+    vi.advanceTimersByTime(10_000);
+    window.requestAnimationFrame = (() => 1) as typeof requestAnimationFrame;
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => true,
+    });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(1_000);
+      expect(document.documentElement.getAttribute(IDLE_ATTR)).toBe('on');
+    } finally {
+      delete (document as { hidden?: boolean }).hidden;
+    }
+  });
+
   it('noteIdlePauseActivity counts as input', async () => {
     const mod = await install();
     vi.advanceTimersByTime(10_000);

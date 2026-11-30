@@ -12,11 +12,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
 } from 'react';
-import {
-  defaultRangeExtractor,
-  measureElement as measureVirtualRow,
-  useVirtualizer,
-} from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { MessageItem } from './MessageItem';
 import { DirectCallHistoryRow } from './DirectCallHistoryRow';
 import { DirectFriendEventRow } from './DirectFriendEventRow';
@@ -36,6 +32,11 @@ import { useSetAtom } from 'jotai';
 import { ChatOptions } from './ChatOptions';
 import ErrorBoundary from '../../common/ErrorBoundary';
 import { recordAppError } from '../../utils/appErrorRing';
+import {
+  heldVirtualItemSize,
+  measureLaidOutVirtualItem,
+  type MeasuringVirtualizer,
+} from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
@@ -380,6 +381,22 @@ export const ChatList = ({
     positionedReticulumScrollTargetKey,
     setPositionedReticulumScrollTargetKey,
   ] = useState('');
+  // Counts the shows of a parked chat (an <Activity> show runs effects again;
+  // the first mount is not one), once any row has fallen on its error
+  // fallback. Only the rows' error boundaries read it: a row left on
+  // "invalid data" by something it is not keyed on (member roles, mention
+  // users) gets another try on each return, as it did when marking the chat
+  // seen gave every row a new message object. Healthy rows ignore it.
+  const [rowRevealEpoch, setRowRevealEpoch] = useState(0);
+  const rowRevealMountedRef = useRef(false);
+  const rowFaultCaughtRef = useRef(false);
+  useEffect(() => {
+    if (!rowRevealMountedRef.current) {
+      rowRevealMountedRef.current = true;
+      return;
+    }
+    if (rowFaultCaughtRef.current) setRowRevealEpoch((epoch) => epoch + 1);
+  }, []);
 
   // DM friend banners: who has an "added as a friend" event in this chat,
   // so an old "add them back" banner reads plainly once both did.
@@ -583,21 +600,29 @@ export const ChatList = ({
   // schedules the re-render that moves the rows, so one frame is painted with
   // everything shifted by the size change: a visible jump on phones. Render the
   // rows before that frame is painted instead.
+  // A row out of the layout (the phone's chat pane hidden on Back to the
+  // chat list, or any display:none ancestor while the list keeps running)
+  // measures 0 for no real change: it keeps the size it has, which moves
+  // nothing and draws nothing. Taken as a resize, it cost up to one
+  // synchronous render per row on the hide, and the zeros kept made the next
+  // show of the chat measure those rows again.
   const [, layoutVirtualRows] = useReducer((count: number) => count + 1, 0);
   const virtualRowResizedRef = useRef(false);
   const measureVirtualRowSize = useCallback(
     (
       element: Element,
       entry: ResizeObserverEntry | undefined,
-      instance: Parameters<typeof measureVirtualRow>[2]
+      instance: MeasuringVirtualizer<Element>
     ) => {
+      const size = measureLaidOutVirtualItem(element, entry, instance);
+      if (size === null) return heldVirtualItemSize(element, instance);
       if (entry) {
         virtualRowResizedRef.current = true;
         queueMicrotask(() => {
           virtualRowResizedRef.current = false;
         });
       }
-      return measureVirtualRow(element, entry, instance);
+      return size;
     },
     []
   );
@@ -1395,6 +1420,8 @@ export const ChatList = ({
     appliedInitialMessagesRef.current = initialMessages;
     appliedTempMessagesRef.current = tempMessages;
     reticulumMessageInputsReadyRef.current = true;
+    // The rows hold the parent's own objects (marking seen copies nothing),
+    // so this also holds when the effect runs again as a parked chat shows.
     setMessages((currentMessages) =>
       currentMessages.length === totalMessages.length &&
       currentMessages.every(
@@ -1655,13 +1682,15 @@ export const ChatList = ({
     if (markSeen) handleMessageSeen();
   };
 
+  // What has been seen is kept in lastSeenUnreadMessageTimestamp: the sync
+  // effect reads `unread` only from the parent's messages, together with that
+  // time, and nothing reads it from this list's own rows. So marking the chat
+  // seen leaves the messages as they are. Copying each one with unread:false
+  // gave every row a new object, so each row drew again and once more through
+  // MessageItem's useDeferredValue. And the sync effect, which keeps rows only
+  // when they are the parent's own objects, put the parent's back on every
+  // return to the chat, ahead of the next copy.
   const handleMessageSeen = useCallback(() => {
-    setMessages((prevMessages) =>
-      prevMessages.map((msg) => ({
-        ...msg,
-        unread: false,
-      }))
-    );
     setShowScrollButton(false);
     lastSeenUnreadMessageTimestamp.current = Date.now();
   }, []);
@@ -2318,9 +2347,10 @@ export const ChatList = ({
                       }}
                     >
                       {/* A row that throws is drawn again, at once a few
-                          times, then whenever its data changes (at most 3
-                          times a minute); the fault and the row's
-                          content-free shape go to Copy diagnostics. */}
+                          times, then whenever its data changes or a parked
+                          chat shows again (at most 3 times a minute); the
+                          fault and the row's content-free shape go to Copy
+                          diagnostics. */}
                       <ErrorBoundary
                         name="chat-row"
                         isRecoverable={recoverChatRowFault}
@@ -2330,8 +2360,10 @@ export const ChatList = ({
                           reply,
                           replyExpiredMeta,
                           isUpdating,
+                          rowRevealEpoch,
                         ]}
-                        onCatch={(error, componentStack) =>
+                        onCatch={(error, componentStack) => {
+                          rowFaultCaughtRef.current = true;
                           recordAppError({
                             kind: 'caught',
                             error,
@@ -2348,8 +2380,8 @@ export const ChatList = ({
                               total: messages.length,
                               chatIdentity,
                             }),
-                          })
-                        }
+                          });
+                        }}
                         fallback={
                           <Typography>
                             {t('group:message.generic.invalid_data', {
