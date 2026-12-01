@@ -717,7 +717,11 @@ export const AppReviewsSection = ({
                     <RateReviewRoundedIcon />
                   )
                 }
-                sx={{ borderRadius: '10px', textTransform: 'none' }}
+                sx={{
+                  borderRadius: '10px',
+                  textTransform: 'none',
+                  whiteSpace: 'nowrap',
+                }}
                 title={
                   myReviewLoading
                     ? t('core:app_page.reviews.loading_yours', {

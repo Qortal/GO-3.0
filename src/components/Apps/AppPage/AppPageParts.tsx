@@ -59,6 +59,8 @@ export const SectionTitle = ({
     sx={{
       alignItems: 'center',
       display: 'flex',
+      // On a phone the buttons go below the title rather than squeeze (GO).
+      flexWrap: 'wrap',
       gap: 1,
       justifyContent: 'space-between',
       mb: 1.5,
