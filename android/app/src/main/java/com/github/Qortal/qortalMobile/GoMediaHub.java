@@ -486,6 +486,11 @@ public final class GoMediaHub {
                 // Howler loaded in this frame: it hears about calls from now on.
                 if (callUp) tellCall(frame);
                 break;
+            case "fs":
+                // The shape of a video going full screen (see
+                // QortalWebChromeClient): a tall video stays upright.
+                QortalWebChromeClient.noteFullscreenShape(msg.optString("o", ""));
+                break;
             default:
                 break;
         }

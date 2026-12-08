@@ -356,6 +356,13 @@ desktop Hub. The format is based on
   the other DM: a DM is marked read only once its own messages and calls
   are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
   chat's own messages, and none for a chat whose messages never loaded.
+- **Full-screen video: Back and portrait videos** _(mobile)_ — on Android 16
+  (GO targets SDK 36), Back in a Q-App video shown full screen did not close
+  it: the video stayed full screen while GO switched to Home under it, or
+  went to the background when already on Home. Back now closes the full
+  screen first, as on Android 15 and older. A portrait video shown full
+  screen no longer turns the phone to landscape: GO turns it the way the
+  video is shaped.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

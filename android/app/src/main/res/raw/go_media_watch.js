@@ -2411,6 +2411,58 @@
     rec.preloadTaken = false;
   }
 
+  // ── Full screen ──────────────────────────────────────────────────────
+  // A phone turns sideways for a full-screen video; one taller than wide
+  // (filmed on a phone) stays upright instead. GO can't see the video, so
+  // its shape is sent just before the page asks for full screen, and again
+  // once full screen has started (QortalWebChromeClient).
+
+  function videoIn(el) {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.tagName === 'VIDEO') return el;
+    var list;
+    try {
+      list = el.querySelectorAll('video');
+    } catch (e) {
+      return null;
+    }
+    var best = null;
+    var bestArea = -1;
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      if (!v.videoWidth || !v.videoHeight) continue;
+      // The one playing wins, then the biggest on the page.
+      var area = (v.paused ? 0 : 1e9) + v.clientWidth * v.clientHeight;
+      if (area > bestArea) {
+        best = v;
+        bestArea = area;
+      }
+    }
+    return best;
+  }
+
+  function sendFullscreenShape(el) {
+    var v = videoIn(el);
+    if (!v || !v.videoWidth || !v.videoHeight) return;
+    send({
+      t: 'fs',
+      o: v.videoHeight > v.videoWidth ? 'portrait' : 'landscape',
+    });
+  }
+
+  function wrapFullscreen(proto, name) {
+    var orig = proto && proto[name];
+    if (typeof orig !== 'function') return;
+    proto[name] = function () {
+      try {
+        sendFullscreenShape(this);
+      } catch (e) {
+        /* still go full screen */
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+
   // ── Wiring ───────────────────────────────────────────────────────────
 
   try {
@@ -2458,6 +2510,24 @@
     window.addEventListener(DISCOVERY[i], onDiscovery, true);
   }
   window.addEventListener('loadstart', onLoadStart, true);
+
+  if (typeof Element !== 'undefined') {
+    wrapFullscreen(Element.prototype, 'requestFullscreen');
+    wrapFullscreen(Element.prototype, 'webkitRequestFullscreen');
+  }
+  document.addEventListener(
+    'fullscreenchange',
+    function () {
+      try {
+        if (document.fullscreenElement) {
+          sendFullscreenShape(document.fullscreenElement);
+        }
+      } catch (e) {
+        /* nothing to tell */
+      }
+    },
+    true
+  );
   hookSession();
   watchPosters();
   watchHowler();
