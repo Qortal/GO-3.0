@@ -166,6 +166,39 @@ public final class MediaPlayerPolicy {
         return newestUpdated != null ? newestUpdated.key : null;
     }
 
+    // ── Between two tracks ──────────────────────────────────────────────────
+
+    /**
+     * How long the notification stays as "Loading…" after a playing player
+     * leaves its page. Q-Apps (Q-Tube) take the old video out while the next
+     * one downloads from QDN, which can take 40 s on a slow phone.
+     */
+    public static final long LOADING_HOLD_MS = 60_000L;
+
+    /**
+     * A player left the page: keep it shown as loading (true) when it was the
+     * one in the notification and was playing or had just ended (the app is
+     * moving on to its next one), so the notification, the lock screen player
+     * and the keep-alive stay until the next one plays. A paused one is not
+     * held, and a held player that goes again is not held twice. For a player
+     * that left the page this takes the place of {@link #holdForNextTrack}'s
+     * few seconds, which a video still coming from QDN outlasts.
+     */
+    public static boolean holdWhileLoading(boolean eligible, boolean movingOn,
+                                           boolean isCurrent, boolean alreadyHeld) {
+        return eligible && movingOn && isCurrent && !alreadyHeld;
+    }
+
+    /** Playing, waiting for data, or just ended: not stopped by a pause. */
+    public static boolean movingOn(String state) {
+        return "playing".equals(state) || "buffering".equals(state) || "ended".equals(state);
+    }
+
+    /** A pause pressed while loading holds this long for the next player. */
+    public static boolean pauseNextStill(long pauseUntilMs, long nowMs) {
+        return pauseUntilMs > 0 && nowMs <= pauseUntilMs;
+    }
+
     // ── Buttons ─────────────────────────────────────────────────────────────
 
     public static final String CUSTOM_BACK = "go.media.back";

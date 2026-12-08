@@ -536,4 +536,39 @@ public class MediaPlayerPolicyTest {
         assertFalse(MediaPlayerPolicy.gearPlan(31, false, false, true).card);
         assertTrue(MediaPlayerPolicy.gearPlan(31, false, false, true).hint);
     }
+
+    @Test
+    public void aPlayingPlayerThatLeavesIsHeldAsLoading() {
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, true, true, false));
+    }
+
+    @Test
+    public void onlyThePlayingOneInTheNotificationIsHeld_once() {
+        // Paused, not the one shown, not media, or already a stand-in: gone at once.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, false, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, false, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(false, true, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, true));
+        assertEquals(60_000L, MediaPlayerPolicy.LOADING_HOLD_MS);
+        // Outlasts the short wait for an app that starts each track anew.
+        assertTrue(MediaPlayerPolicy.LOADING_HOLD_MS > MediaPlayerPolicy.TRACK_GAP_HOLD_MS);
+    }
+
+    @Test
+    public void aPlayerThatEndedOrPlaysIsMovingOn_aPausedOneIsNot() {
+        // Auto-next: the old video ends, then the app takes it out.
+        assertTrue(MediaPlayerPolicy.movingOn("ended"));
+        assertTrue(MediaPlayerPolicy.movingOn("playing"));
+        assertTrue(MediaPlayerPolicy.movingOn("buffering"));
+        assertFalse(MediaPlayerPolicy.movingOn("paused"));
+        assertFalse(MediaPlayerPolicy.movingOn(null));
+    }
+
+    @Test
+    public void aPauseWhileLoadingCountsForTheNextPlayerOnlyForAWhile() {
+        assertFalse(MediaPlayerPolicy.pauseNextStill(0L, 5_000L));
+        assertTrue(MediaPlayerPolicy.pauseNextStill(10_000L, 9_000L));
+        assertTrue(MediaPlayerPolicy.pauseNextStill(10_000L, 10_000L));
+        assertFalse(MediaPlayerPolicy.pauseNextStill(10_000L, 10_001L));
+    }
 }

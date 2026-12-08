@@ -37,4 +37,5 @@
     <string name="media_title_video">Vídeo</string>
     <string name="media_settings_hint">Toque no player para abrir as configurações</string>
     <string name="media_settings_open">Toque para abrir</string>
+    <string name="media_loading">Carregando…</string>
 </resources>

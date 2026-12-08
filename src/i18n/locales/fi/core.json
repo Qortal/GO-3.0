@@ -832,6 +832,7 @@
       "audio": "Ääni",
       "back": "Taaksepäin {{n}} s",
       "forward": "Eteenpäin {{n}} s",
+      "loading": "Ladataan…",
       "next": "Seuraava",
       "pause": "Tauko",
       "play": "Toista",

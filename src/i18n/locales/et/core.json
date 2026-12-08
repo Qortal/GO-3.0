@@ -832,6 +832,7 @@
       "audio": "Heli",
       "back": "{{n}} s tagasi",
       "forward": "{{n}} s edasi",
+      "loading": "Laadimine…",
       "next": "Järgmine",
       "pause": "Paus",
       "play": "Esita",

@@ -37,4 +37,5 @@
     <string name="media_title_video">视频</string>
     <string name="media_settings_hint">点按播放器即可打开其设置</string>
     <string name="media_settings_open">点按打开</string>
+    <string name="media_loading">加载中…</string>
 </resources>

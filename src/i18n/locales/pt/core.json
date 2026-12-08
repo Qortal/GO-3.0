@@ -832,6 +832,7 @@
       "audio": "Áudio",
       "back": "Voltar {{n}} s",
       "forward": "Avançar {{n}} s",
+      "loading": "Carregando…",
       "next": "Próximo",
       "pause": "Pausar",
       "play": "Reproduzir",

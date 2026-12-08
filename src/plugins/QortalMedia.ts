@@ -80,6 +80,7 @@ export const NATIVE_MEDIA_STRING_KEYS = [
   'media_title_video',
   'media_settings_hint',
   'media_settings_open',
+  'media_loading',
 ] as const;
 
 export type NativeMediaStringKey = (typeof NATIVE_MEDIA_STRING_KEYS)[number];
