@@ -586,6 +586,9 @@
     "stage_gathering": "Reunindo da QDN",
     "stage_saving": "Salvando no telefone",
     "storage_permission": "O GO precisa de permissão de armazenamento para salvar arquivos em Documents.",
+    "storage_permission_ask": "Para salvar arquivos em Documents, o GO precisa de acesso ao armazenamento: toque em Permitir quando o Android pedir.",
+    "storage_permission_open": "Toque para abrir as configurações do app GO",
+    "storage_permission_settings": "O acesso ao armazenamento está desativado para o GO, então ele não pode salvar arquivos em Documents. Ative-o nas Configurações do Android: Apps → GO → Permissões → Armazenamento.",
     "tap_to_open": "Toque para abrir · {{location}}",
     "tap_to_open_or_share": "Toque para abrir ou compartilhar"
   },

@@ -356,6 +356,12 @@ desktop Hub. The format is based on
   the other DM: a DM is marked read only once its own messages and calls
   are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
   chat's own messages, and none for a chat whose messages never loaded.
+- **Saving a file from a Q-App** _(mobile)_ — `SAVE_FILE` told the app the
+  file was saved as soon as the save started, even when it then failed. It
+  now answers once the file is written, or with the error. On Android 8 and
+  9 GO says what the storage permission is for before Android asks. Refused
+  for good, GO says the permission is off and a tap opens GO's App info to
+  allow it; before, each save only said GO needs storage permission.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

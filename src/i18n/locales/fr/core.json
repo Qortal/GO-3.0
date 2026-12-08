@@ -586,6 +586,9 @@
     "stage_gathering": "Collecte depuis QDN",
     "stage_saving": "Enregistrement sur le téléphone",
     "storage_permission": "GO a besoin de l'autorisation de stockage pour enregistrer des fichiers dans Documents.",
+    "storage_permission_ask": "Pour enregistrer des fichiers dans Documents, GO a besoin d'accéder au stockage : appuyez sur Autoriser quand Android le demande.",
+    "storage_permission_open": "Appuyez pour ouvrir les paramètres de l'application GO",
+    "storage_permission_settings": "L'accès au stockage est désactivé pour GO, il ne peut donc pas enregistrer de fichiers dans Documents. Activez-le dans les Paramètres d'Android : Applications → GO → Autorisations → Stockage.",
     "tap_to_open": "Touchez pour ouvrir · {{location}}",
     "tap_to_open_or_share": "Touchez pour ouvrir ou partager"
   },

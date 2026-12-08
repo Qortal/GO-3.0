@@ -640,7 +640,11 @@ export async function retryQdnSave(id: string): Promise<void> {
   retries.delete(id);
   clearExpiry(id);
   update(id, { minimized: false }, true);
-  await retry();
+  try {
+    await retry();
+  } catch {
+    // The save path has already shown the failure and marked the card.
+  }
 }
 
 // ---------------------------------------------------------------------------

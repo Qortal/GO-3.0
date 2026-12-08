@@ -161,7 +161,29 @@ public class FileWriter extends Plugin {
             resolveStoragePermission(call, true);
             return;
         }
+        // "Don't ask again": Android would refuse at once without a word, so
+        // GO says so itself (only Settings can allow it now).
+        if (getPermissionState("storage") == PermissionState.DENIED) {
+            resolveStoragePermission(call, false);
+            return;
+        }
         requestPermissionForAlias("storage", call, "storagePermissionCallback");
+    }
+
+    /**
+     * Whether saving to Documents needs the storage permission here (Android
+     * 8/9 only), and where it stands: "granted", "prompt" (never asked),
+     * "prompt-with-rationale" (refused once, Android asks again) or "denied"
+     * (refused for good: only Settings can allow it).
+     */
+    @PluginMethod
+    public void storagePermissionState(PluginCall call) {
+        boolean needed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q;
+        PermissionState state = needed ? getPermissionState("storage") : PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("needed", needed);
+        ret.put("state", state == null ? PermissionState.PROMPT.toString() : state.toString());
+        call.resolve(ret);
     }
 
     @PermissionCallback
@@ -172,6 +194,8 @@ public class FileWriter extends Plugin {
     private void resolveStoragePermission(PluginCall call, boolean granted) {
         JSObject ret = new JSObject();
         ret.put("granted", granted);
+        // false: refused for good; Android won't show its dialog again.
+        ret.put("canAsk", granted || getPermissionState("storage") != PermissionState.DENIED);
         call.resolve(ret);
     }
 
