@@ -571,4 +571,20 @@ public class MediaPlayerPolicyTest {
         assertTrue(MediaPlayerPolicy.pauseNextStill(10_000L, 10_000L));
         assertFalse(MediaPlayerPolicy.pauseNextStill(10_000L, 10_001L));
     }
+
+    @Test
+    public void onVivoTheVideoAfterLoadingLeavesTheForegroundSoTheCardTakesIt() {
+        // The stand-in kept the service in the foreground, where the player
+        // is never posted anew: vivo's card kept the last video's title.
+        assertTrue(MediaPlayerPolicy.leaveForegroundForNext(true, true));
+        // Other phones, or no stand-in went: the service stays as it is.
+        assertFalse(MediaPlayerPolicy.leaveForegroundForNext(false, true));
+        assertFalse(MediaPlayerPolicy.leaveForegroundForNext(true, false));
+        // Out of the foreground, the new title is posted anew as it starts,
+        // before its sound...
+        assertTrue(MediaPlayerPolicy.postCardAtStart(true, true, true, false, 0L, false, false));
+        // ...and its held start waits for vivo's card instead of playing at once.
+        assertEquals(MediaPlayerPolicy.CARD_SETTLE_MS, MediaPlayerPolicy.heldStartWait(0L, false));
+        assertEquals(0L, MediaPlayerPolicy.heldStartWait(60_000L, false));
+    }
 }

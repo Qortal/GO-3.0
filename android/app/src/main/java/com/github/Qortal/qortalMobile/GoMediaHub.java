@@ -567,7 +567,14 @@ public final class GoMediaHub {
         if (nowPlaying && !wasPlaying) {
             p.playingSinceMs = now;
             // The next track plays: the "Loading…" stand-in has done its job.
-            dropLoading();
+            boolean standInGone = dropLoading();
+            if (MediaPlayerPolicy.leaveForegroundForNext(musicCardReadsOnce, standInGone)) {
+                // vivo: the stand-in kept the service in the foreground, where
+                // the player is never posted anew. Out of it, this start is
+                // posted anew for vivo's card before its sound comes, and a
+                // held start waits for the card.
+                QortalMediaService.detach();
+            }
             // Playing again: no longer waiting to be resumed.
             p.pausedByLeave = false;
             if (MediaPlayerPolicy.pauseNextStill(frame.pauseNextUntilMs, now)) {
@@ -685,7 +692,8 @@ public final class GoMediaHub {
         requestUpdate();
     }
 
-    private void dropLoading() {
+    /** Takes the "Loading…" stand-ins away; true when there was one. */
+    private boolean dropLoading() {
         boolean changed = false;
         for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
             if (it.next().loading()) {
@@ -694,6 +702,7 @@ public final class GoMediaHub {
             }
         }
         if (changed) requestUpdate();
+        return changed;
     }
 
     private void dropExpiredLoading() {

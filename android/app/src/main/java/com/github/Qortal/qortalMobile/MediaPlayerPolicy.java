@@ -199,6 +199,19 @@ public final class MediaPlayerPolicy {
         return pauseUntilMs > 0 && nowMs <= pauseUntilMs;
     }
 
+    /**
+     * The next player took the place of a "Loading…" stand-in. On vivo
+     * (true) GO's media service leaves the foreground first: the stand-in
+     * kept it there, and while it is there the player is never posted anew,
+     * so vivo's card kept the last video's title and cover, and a held start
+     * played at once. Out of the foreground the start is posted anew before
+     * its sound, as after a pause, and a held start waits
+     * {@link #CARD_SETTLE_MS} for the card.
+     */
+    public static boolean leaveForegroundForNext(boolean readsOnce, boolean standInGone) {
+        return readsOnce && standInGone;
+    }
+
     // ── Buttons ─────────────────────────────────────────────────────────────
 
     public static final String CUSTOM_BACK = "go.media.back";
