@@ -2,6 +2,7 @@ import { Box, Rating, Typography, alpha, useTheme } from '@mui/material';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import { useTranslation } from 'react-i18next';
 import { useAppRating } from '../../../hooks/useAppRatings';
+import { useRatingWithPendingVote } from '../AppPage/libraryRating';
 
 // One score format per language, not one per render of every banner.
 const scoreFormats = new Map<string, Intl.NumberFormat>();
@@ -21,7 +22,16 @@ const scoreFormat = (language: string): Intl.NumberFormat => {
 export const FeaturedAppStars = ({ app }: { app: any }) => {
   const theme = useTheme();
   const { t, i18n } = useTranslation(['core']);
-  const { rating, containerRef } = useAppRating(app?.name, app?.service);
+  const { rating: storedRating, containerRef } = useAppRating(
+    app?.name,
+    app?.service
+  );
+  // A vote the account just sent from the app's page counts at once.
+  const rating = useRatingWithPendingVote(
+    storedRating,
+    app?.name,
+    app?.service
+  );
   const gold = theme.palette.other?.rating ?? theme.palette.warning.light;
 
   const votes = rating?.totalVotes ?? 0;

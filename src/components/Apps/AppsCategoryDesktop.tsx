@@ -28,7 +28,8 @@ import { executeEvent } from '../../utils/events';
 import { ReturnIcon } from '../../assets/Icons/ReturnIcon';
 import { useAtom, useAtomValue } from 'jotai';
 import { appSortAtom, filterAndSortApps } from '../../atoms/appsAtoms';
-import { getCacheKey, ratingsStoreAtom } from '../../hooks/useAppRatings';
+import { getCacheKey } from '../../hooks/useAppRatings';
+import { ratingsWithPendingVotesAtom } from './AppPage/optimisticRatings';
 import { pickTopRated } from '../../utils/appRatingScore';
 import type { AppRatingData } from '../../types/ratings';
 import { SortDropdown } from './Filters';
@@ -96,7 +97,8 @@ export const AppsCategoryDesktop = ({
   // by rating.
   const isRatingSort =
     sortOption === 'highest_rated' || sortOption === 'most_rated';
-  const ratingsStore = useAtomValue(ratingsStoreAtom);
+  // With the votes the account just sent counted at once.
+  const ratingsStore = useAtomValue(ratingsWithPendingVotesAtom);
   const ratingsForSort = isRatingSort ? ratingsStore : EMPTY_RATINGS_MAP;
 
   const searchedAndSortedList = useMemo(

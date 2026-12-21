@@ -111,6 +111,22 @@ desktop Hub. The format is based on
   locked, these links wait until it is unlocked. A tab's address escapes the
   app's name in full (`!'()*` and a final dot too), so it reads back whole
   after a sentence's punctuation. In 12 languages.
+- **Pages for Q-Apps and websites** _(shared)_ — an app's or website's page
+  in the library now shows what the desktop Hub shows, read from the same QDN
+  records and polls: the publisher's screenshots (tap one to see it whole,
+  swipe for the next), the longer About, What's new with its version (and a
+  note when the app was published again after it), the publisher's website,
+  source code and support links, and a details card. Ratings show who voted
+  and how (votes are public on the chain). A vote shows at once while it
+  waits for a block: on the page, and on the library's cards, in Featured
+  and in the "Highest rated" sorts, for the account that sent it. After a
+  vote the page asks for a review. Reviews and their replies can be read,
+  sorted, written, edited, removed and answered; each is a small QDN publish
+  whose fee is asked first. On phones the icon sits beside the name and Open
+  and Pin take the whole width; a tablet held sideways shows two columns.
+  Icons come from GO's icon cache. The publisher's page editor, screenshot
+  capture and hiding an app from the library are not in GO yet. In 12
+  languages.
 
 ### Changed
 
