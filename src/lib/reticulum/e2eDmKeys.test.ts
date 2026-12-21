@@ -25,6 +25,7 @@ import {
   dropReticulumDmKeys,
   getReticulumDmKey,
   hasReticulumDmKey,
+  hasReticulumDmKeyInMain,
   markReticulumDmKeysNotInMain,
   resendReticulumDmKeysToMain,
   setReticulumDmKeyAccount,
@@ -352,6 +353,28 @@ describe('getReticulumDmKey', () => {
     await expect(getReticulumDmKey(args)).resolves.toMatchObject({ ok: true });
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(setE2eKeys).toHaveBeenCalledTimes(3);
+  });
+
+  it('counts a cached key as in main only while main holds it', async () => {
+    background();
+    const args = {
+      account: ACCOUNT,
+      peerAddress: PEER,
+      peerPublicKey: PEER_KEY,
+    };
+    const conversationId = expectedConversationId(ACCOUNT, PEER);
+    setE2eKeys.mockResolvedValueOnce({
+      success: false,
+      error: 'account_changed',
+    });
+    await getReticulumDmKey(args);
+    expect(hasReticulumDmKey(ACCOUNT, conversationId)).toBe(true);
+    expect(hasReticulumDmKeyInMain(ACCOUNT, conversationId)).toBe(false);
+    await expect(resendReticulumDmKeysToMain(ACCOUNT)).resolves.toBe(0);
+    expect(hasReticulumDmKeyInMain(ACCOUNT, conversationId)).toBe(true);
+    markReticulumDmKeysNotInMain();
+    expect(hasReticulumDmKey(ACCOUNT, conversationId)).toBe(true);
+    expect(hasReticulumDmKeyInMain(ACCOUNT, conversationId)).toBe(false);
   });
 
   it('needs an account and a peer key', async () => {

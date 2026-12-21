@@ -20,6 +20,8 @@ import {
 import {
   getReticulumDmKey,
   hasReticulumDmKey,
+  hasReticulumDmKeyInMain,
+  resendReticulumDmKeysToMain,
 } from '../lib/reticulum/e2eDmKeys';
 import {
   RETICULUM_DM_PAYLOAD_MAX_BYTES,
@@ -334,7 +336,13 @@ const reticulumDmE2eReady = async (
   conversationId: string,
   peerPublicKeys: string[]
 ): Promise<boolean> => {
-  if (hasReticulumDmKey(account, conversationId)) return true;
+  if (hasReticulumDmKeyInMain(account, conversationId)) return true;
+  if (hasReticulumDmKey(account, conversationId)) {
+    // Cached here, but the engine started again or refused it: only once
+    // it holds the key again.
+    await resendReticulumDmKeysToMain(account);
+    return hasReticulumDmKeyInMain(account, conversationId);
+  }
   for (const peerPublicKey of peerPublicKeys) {
     const result = await getReticulumDmKey({
       account,

@@ -281,6 +281,17 @@ export function hasReticulumDmKey(
   return cache.has(cacheKeyOf(account, conversationId));
 }
 
+/**
+ * Whether a key for this conversation is cached here and the chat engine
+ * holds it too (it holds none after it starts again, and none it refused).
+ */
+export function hasReticulumDmKeyInMain(
+  account: string,
+  conversationId: string
+): boolean {
+  return cache.get(cacheKeyOf(account, conversationId))?.inMain === true;
+}
+
 /** Main started again and holds no keys: every key must be handed over. */
 export function markReticulumDmKeysNotInMain(): void {
   for (const entry of cache.values()) entry.inMain = false;

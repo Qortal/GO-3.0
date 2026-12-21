@@ -23,6 +23,8 @@ vi.mock('../constants/featureFlags', async (importOriginal) => ({
 const dmKeys = vi.hoisted(() => ({
   getReticulumDmKey: vi.fn(),
   hasReticulumDmKey: vi.fn(),
+  hasReticulumDmKeyInMain: vi.fn(),
+  resendReticulumDmKeysToMain: vi.fn(),
   dropReticulumDmKeys: vi.fn(),
 }));
 vi.mock('../lib/reticulum/e2eDmKeys', () => dmKeys);
@@ -78,6 +80,10 @@ beforeEach(() => {
   handedKeys = [];
   dmKeys.hasReticulumDmKey.mockReset();
   dmKeys.hasReticulumDmKey.mockReturnValue(false);
+  dmKeys.hasReticulumDmKeyInMain.mockReset();
+  dmKeys.hasReticulumDmKeyInMain.mockReturnValue(false);
+  dmKeys.resendReticulumDmKeysToMain.mockReset();
+  dmKeys.resendReticulumDmKeysToMain.mockResolvedValue(0);
   dmKeys.getReticulumDmKey.mockReset();
   dmKeys.getReticulumDmKey.mockImplementation(
     async ({ account, peerAddress, peerPublicKey }) => {
@@ -177,9 +183,35 @@ describe('plain DMs', () => {
 
   it('carry e2eReady once GO holds the conversation key', async () => {
     dmKeys.hasReticulumDmKey.mockReturnValue(true);
+    dmKeys.hasReticulumDmKeyInMain.mockReturnValue(true);
     const hook = await mountHook();
     await send(hook);
     expect(sealed(published[0])).toBe(false);
+    expect(JSON.parse(published[0].payload).e2eReady).toBe(1);
+    expect(dmKeys.resendReticulumDmKeysToMain).not.toHaveBeenCalled();
+  });
+
+  it("don't carry e2eReady while the chat engine hasn't taken the cached key back", async () => {
+    // Cached here, but the engine started again (or refused it) and the
+    // hand-over doesn't get through.
+    dmKeys.hasReticulumDmKey.mockReturnValue(true);
+    dmKeys.resendReticulumDmKeysToMain.mockResolvedValue(1);
+    const hook = await mountHook();
+    await send(hook, { peerPublicKey: PEER_KEY });
+    expect(dmKeys.resendReticulumDmKeysToMain).toHaveBeenCalledWith(ME);
+    expect(sealed(published[0])).toBe(false);
+    expect(JSON.parse(published[0].payload).e2eReady).toBeUndefined();
+  });
+
+  it('carry e2eReady once the cached key is handed to the chat engine again', async () => {
+    dmKeys.hasReticulumDmKey.mockReturnValue(true);
+    dmKeys.resendReticulumDmKeysToMain.mockImplementation(async () => {
+      dmKeys.hasReticulumDmKeyInMain.mockReturnValue(true);
+      return 0;
+    });
+    const hook = await mountHook();
+    await send(hook);
+    expect(dmKeys.resendReticulumDmKeysToMain).toHaveBeenCalledWith(ME);
     expect(JSON.parse(published[0].payload).e2eReady).toBe(1);
   });
 
