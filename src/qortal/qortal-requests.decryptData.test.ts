@@ -20,8 +20,14 @@ vi.mock('../components/Chat/AdminSpaceInner', async () =>
 vi.mock('../components/Chat/MessageDisplay', async () =>
   (await import('./__tests__/common')).messageDisplayFactory()
 );
-vi.mock('../components/Group/Group', async () =>
-  (await import('./__tests__/common')).groupFactory()
+vi.mock('../components/Group/groupApi', async () =>
+  (await import('./__tests__/common')).groupApiFactory()
+);
+vi.mock('../components/Group/groupDataPublishes', async () =>
+  (await import('./__tests__/common')).groupDataPublishesFactory()
+);
+vi.mock('../components/Group/groupValidation', async () =>
+  (await import('./__tests__/common')).groupValidationFactory()
 );
 vi.mock('../qdn/publish/publish', async () =>
   (await import('./__tests__/common')).publishFactory()
