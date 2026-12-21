@@ -173,7 +173,7 @@ Also asked as: pin app qortal go · pin to tabs go · save favourite app go · u
 
 A: It is the first section of the Apps window. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window, and the number on the Apps button shows how many tabs are open.
 
-Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs
+Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO?
 
 ## Q: How do I close a Q-App in GO?
 
@@ -686,7 +686,7 @@ Also asked as: accept greyed out go · approval delay go · cant tap accept q-ap
 
 A: Open the Apps window: tap the Apps button, and if it brings back a Q-App, tap Apps again. The window opens on Open tabs whenever a tab is open. From another section of the window, tap Open tabs, the first of its section buttons, or the line at the top of Pinned that counts your open tabs. The old Tabs button and the pull-down from the top of the screen are gone.
 
-Also asked as: open tabs go · pull down for tabs go · show my open apps go · tabs gesture qortal go · go pull down tabs · how do I open tabs · where is the tabs button go · tabs button top bar go
+Also asked as: open tabs go · pull down for tabs go · show my open apps go · tabs gesture qortal go · how do I open tabs · where is the tabs button go · tabs button top bar go · How do I open Tabs in GO?
 
 ## Q: How do I close the Tabs window in GO?
 
@@ -1040,7 +1040,7 @@ Also asked as: tabs screenshots stored go · tab pictures privacy go · go tab p
 
 ## Q: What does edit mode in GO's Tabs window do?
 
-A: GO no longer has a Tabs window or its edit mode. Arrange things in Pinned in the Apps window: hold an app or folder and drag it to a new place, drop an app on another app to make a folder, or onto a folder to put it there. Long-press an app and let go for its options, such as Remove from folder or Unpin app. To put an open tab in a folder, long-press its card in Open tabs and use Add to folder.
+A: GO no longer has a Tabs window or its edit mode. Arrange things in Pinned in the Apps window: hold an app or folder and drag it to a new place, drop an app on another app to make a folder, or onto a folder to put it there. Long-press an app and let go for its options, such as Unpin app; inside an open folder they also include Remove from folder. To put an open tab in a folder, long-press its card in Open tabs and use Add to folder.
 
 Also asked as: edit tabs go · edit folders tabs window · rearrange tabs go · done editing tabs go · drag apps onto folders go
 

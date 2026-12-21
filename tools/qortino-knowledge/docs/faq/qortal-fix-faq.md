@@ -879,7 +879,7 @@ Also asked as: invalid qortal link · qortal link not working · qortal link err
 
 ## Q: Hub asks whether to overwrite my QDN-saved pinned apps. What should I answer?
 
-A: Hub could not download the pinned-app list you saved to QDN before, so it cannot tell whether that list is newer. Answer no if you want to keep the saved list, and try again later when your node has it; answer yes only if the pins on this computer are the ones you want. GO does not offer this backup, so a phone cannot overwrite Hub's pins.
+A: Hub could not download the pinned-app list you saved to QDN before, so it cannot tell whether that list is newer. Answer no if you want to keep the saved list, and try again later when your node has it; answer yes only if the pins on this computer are the ones you want. GO saves the same pinned apps, folders and bookmarks to QDN when you accept its offer to save the layout, so the saved list can hold changes made on your phone that this computer has not read yet, and yes writes over them. When the saved list can be read, GO and Hub merge changes item by item, and the later change to each app, folder or bookmark wins; Hub 3.0.3 and older save their whole pin list instead.
 
 Also asked as: overwrite pinned apps hub · unable to download your existing qdn-saved pinned apps · hub pinned apps backup · pinned q-apps overwrite question
 
