@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Box, Button, Paper, Slide, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import { useAtomValue } from 'jotai';
@@ -10,6 +11,7 @@ import {
   isUsingImportExportSettingsAtom,
   settingsQDNLastUpdatedAtom,
 } from '../../../atoms/global';
+import type { RestoreSettingsOutcome } from '../../Save/useRestoreSettingsFromQdn';
 import { useSaveSettingsToQdn } from '../../Save/useSaveSettingsToQdn';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
 import { launcherEditsAtom } from './launcherQdnSync';
@@ -24,20 +26,35 @@ interface LauncherSaveWindowProps {
   myAddress?: string | null;
   /** The account's name: saving to QDN needs one. */
   myName?: string | null;
+  /**
+   * GO: also offers to restore the layout saved on QDN instead (from the
+   * desktop Hub or another phone), asking first, since changes made here
+   * that aren't saved are dropped.
+   */
+  onRestore?: () => Promise<RestoreSettingsOutcome>;
 }
 
-type Phase = 'idle' | 'saving' | 'saved' | 'failed';
+type Phase =
+  | 'idle'
+  | 'saving'
+  | 'saved'
+  | 'failed'
+  | 'confirm-restore'
+  | 'restoring'
+  | 'restored';
 
 /**
  * Offers to save the launcher to QDN once it was rearranged: the pinned apps,
  * the bookmarks and folders, and their order, so every device the account
  * signs in on shows the same. It stays until it is saved or put off; the next
- * change brings it back.
+ * change brings it back. Given `onRestore` (GO), it also offers to put the
+ * layout saved on QDN back instead, after asking.
  */
 export const LauncherSaveWindow = ({
   bookmarks,
   myAddress,
   myName,
+  onRestore,
 }: LauncherSaveWindowProps) => {
   const { t } = useTranslation(['core']);
   const titleId = useId();
@@ -51,6 +68,8 @@ export const LauncherSaveWindow = ({
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState('');
+  /** What failed: the retry does it again. */
+  const [failedAction, setFailedAction] = useState<'save' | 'restore'>('save');
   /** The changes counted when the window was put off. */
   const [putOffAt, setPutOffAt] = useState(0);
 
@@ -65,17 +84,27 @@ export const LauncherSaveWindow = ({
     saved.address === account &&
     saved.status !== 'unknown';
   const isAsked = editCount > putOffAt && hasUnsaved && canSave;
+  // Only with a layout on QDN to restore.
+  const canRestore = !!onRestore && canSave && saved.hasCopy;
+  const isDone = phase === 'saved' || phase === 'restored';
+  const isBusy = phase === 'saving' || phase === 'restoring';
+  const isConfirming = phase === 'confirm-restore' || phase === 'restoring';
+  const showsRestore =
+    canRestore &&
+    !isConfirming &&
+    !(phase === 'failed' && failedAction === 'restore');
   const isOpen =
-    phase === 'saving' ||
-    phase === 'saved' ||
+    isBusy ||
+    isDone ||
+    (phase === 'confirm-restore' && canRestore) ||
     (phase === 'failed' && editCount > putOffAt) ||
     isAsked;
 
   useEffect(() => {
-    if (phase !== 'saved') return;
+    if (!isDone) return;
     const timer = window.setTimeout(() => setPhase('idle'), SAVED_NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [phase]);
+  }, [isDone]);
 
   const handleSave = async () => {
     setPhase('saving');
@@ -85,8 +114,31 @@ export const LauncherSaveWindow = ({
       setPhase(outcome === 'saved' ? 'saved' : 'idle');
     } catch (reason) {
       setError((reason as Error)?.message || '');
+      setFailedAction('save');
       setPhase('failed');
     }
+  };
+
+  const handleRestore = async () => {
+    if (!onRestore) return;
+    setPhase('restoring');
+    setError('');
+    try {
+      const outcome = await onRestore();
+      if (outcome === 'restored') {
+        setPhase('restored');
+        return;
+      }
+      setError(
+        t('core:launcher.restore_no_copy', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    } catch (reason) {
+      setError((reason as Error)?.message || '');
+    }
+    setFailedAction('restore');
+    setPhase('failed');
   };
 
   const putOff = () => {
@@ -100,22 +152,37 @@ export const LauncherSaveWindow = ({
       ? t('core:message.success.published_qdn', {
           postProcess: 'capitalizeFirstChar',
         })
-      : phase === 'failed'
-        ? t('core:message.error.save_qdn', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        : t('core:launcher.save_title', {
-            postProcess: 'capitalizeFirstChar',
-          });
+      : phase === 'restored'
+        ? t('core:launcher.restored', { postProcess: 'capitalizeFirstChar' })
+        : phase === 'failed'
+          ? failedAction === 'restore'
+            ? t('core:launcher.restore_failed', {
+                postProcess: 'capitalizeFirstChar',
+              })
+            : t('core:message.error.save_qdn', {
+                postProcess: 'capitalizeFirstChar',
+              })
+          : isConfirming
+            ? t('core:launcher.restore_title', {
+                postProcess: 'capitalizeFirstChar',
+              })
+            : t('core:launcher.save_title', {
+                postProcess: 'capitalizeFirstChar',
+              });
   const text =
     phase === 'failed' && error
       ? error
-      : t('core:launcher.save_text', { postProcess: 'capitalizeFirstChar' });
-  const Icon =
-    phase === 'saved'
-      ? CheckRoundedIcon
-      : phase === 'failed'
-        ? ErrorOutlineRoundedIcon
+      : isConfirming
+        ? t('core:launcher.restore_text', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        : t('core:launcher.save_text', { postProcess: 'capitalizeFirstChar' });
+  const Icon = isDone
+    ? CheckRoundedIcon
+    : phase === 'failed'
+      ? ErrorOutlineRoundedIcon
+      : isConfirming
+        ? CloudDownloadOutlinedIcon
         : CloudUploadOutlinedIcon;
 
   return (
@@ -134,11 +201,11 @@ export const LauncherSaveWindow = ({
     >
       <Slide direction="up" in={isOpen} mountOnEnter unmountOnExit>
         <Paper
-          aria-describedby={phase === 'saved' ? undefined : textId}
+          aria-describedby={isDone ? undefined : textId}
           aria-labelledby={titleId}
-          aria-modal={phase === 'saved' ? undefined : false}
+          aria-modal={isDone ? undefined : false}
           elevation={8}
-          role={phase === 'saved' ? 'status' : 'dialog'}
+          role={isDone ? 'status' : 'dialog'}
           sx={(theme) => ({
             alignItems: 'center',
             backgroundImage: 'none',
@@ -156,12 +223,11 @@ export const LauncherSaveWindow = ({
           <Box
             aria-hidden
             sx={(theme) => {
-              const tone =
-                phase === 'saved'
-                  ? theme.palette.success.main
-                  : phase === 'failed'
-                    ? theme.palette.error.main
-                    : theme.palette.primary.main;
+              const tone = isDone
+                ? theme.palette.success.main
+                : phase === 'failed'
+                  ? theme.palette.error.main
+                  : theme.palette.primary.main;
               return {
                 alignItems: 'center',
                 backgroundColor: alpha(tone, 0.14),
@@ -184,7 +250,7 @@ export const LauncherSaveWindow = ({
             >
               {title}
             </Typography>
-            {phase === 'saved' ? null : (
+            {isDone ? null : (
               <Typography
                 id={textId}
                 sx={(theme) => ({
@@ -198,41 +264,115 @@ export const LauncherSaveWindow = ({
               </Typography>
             )}
           </Box>
-          {phase === 'saved' ? null : (
+          {isDone ? null : (
             <Box
-              sx={{
-                display: 'flex',
-                flexShrink: 0,
-                gap: '8px',
-                justifyContent: 'flex-end',
-                marginLeft: 'auto',
-              }}
+              sx={
+                showsRestore
+                  ? {
+                      // Three buttons don't fit beside each other on a
+                      // narrow phone: Restore goes on a line of its own.
+                      alignItems: 'center',
+                      display: 'flex',
+                      flex: '1 1 100%',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      justifyContent: 'flex-end',
+                      minWidth: 0,
+                    }
+                  : {
+                      display: 'flex',
+                      flexShrink: 0,
+                      gap: '8px',
+                      justifyContent: 'flex-end',
+                      marginLeft: 'auto',
+                    }
+              }
             >
-              <Button
-                color="inherit"
-                disabled={phase === 'saving'}
-                onClick={putOff}
-                sx={{ textTransform: 'none' }}
-              >
-                {t('core:launcher.save_later', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
-              </Button>
-              <Button
-                disableElevation
-                loading={phase === 'saving'}
-                onClick={handleSave}
-                sx={{ borderRadius: '10px', textTransform: 'none' }}
-                variant="contained"
-              >
-                {phase === 'failed'
-                  ? t('core:launcher.save_retry', {
-                      postProcess: 'capitalizeFirstChar',
-                    })
-                  : t('core:message.generic.save_qdn', {
+              {isConfirming ? (
+                <>
+                  <Button
+                    color="inherit"
+                    disabled={phase === 'restoring'}
+                    onClick={() => setPhase('idle')}
+                    sx={{ textTransform: 'none' }}
+                  >
+                    {t('core:action.cancel', {
                       postProcess: 'capitalizeFirstChar',
                     })}
-              </Button>
+                  </Button>
+                  <Button
+                    disableElevation
+                    loading={phase === 'restoring'}
+                    onClick={handleRestore}
+                    sx={{ borderRadius: '10px', textTransform: 'none' }}
+                    variant="contained"
+                  >
+                    {t('core:launcher.restore_action', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {showsRestore ? (
+                    <Button
+                      disabled={phase === 'saving'}
+                      onClick={() => {
+                        setError('');
+                        setPhase('confirm-restore');
+                      }}
+                      startIcon={<CloudDownloadOutlinedIcon />}
+                      sx={{
+                        borderRadius: '10px',
+                        marginRight: 'auto',
+                        textTransform: 'none',
+                      }}
+                    >
+                      {t('core:launcher.restore', {
+                        postProcess: 'capitalizeFirstChar',
+                      })}
+                    </Button>
+                  ) : null}
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      gap: '8px',
+                      justifyContent: 'flex-end',
+                      marginLeft: 'auto',
+                    }}
+                  >
+                    <Button
+                      color="inherit"
+                      disabled={phase === 'saving'}
+                      onClick={putOff}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      {t('core:launcher.save_later', {
+                        postProcess: 'capitalizeFirstChar',
+                      })}
+                    </Button>
+                    <Button
+                      disableElevation
+                      loading={phase === 'saving'}
+                      onClick={
+                        phase === 'failed' && failedAction === 'restore'
+                          ? handleRestore
+                          : handleSave
+                      }
+                      sx={{ borderRadius: '10px', textTransform: 'none' }}
+                      variant="contained"
+                    >
+                      {phase === 'failed'
+                        ? t('core:launcher.save_retry', {
+                            postProcess: 'capitalizeFirstChar',
+                          })
+                        : t('core:message.generic.save_qdn', {
+                            postProcess: 'capitalizeFirstChar',
+                          })}
+                    </Button>
+                  </Box>
+                </>
+              )}
             </Box>
           )}
         </Paper>
