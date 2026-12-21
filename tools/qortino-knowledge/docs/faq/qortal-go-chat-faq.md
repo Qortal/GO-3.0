@@ -661,7 +661,7 @@ Also asked as: go call ring background · calls when go closed · incoming call 
 
 ## Q: Does GO work on tablets?
 
-A: Yes. GO keeps its phone layout at every size, and on screens 760 pixels wide or more the chat list and the open chat show side by side. In landscape the Home, Apps and Chat buttons move into the top bar, and dialogs, viewers and Tabs fit shorter screens.
+A: Yes. GO keeps its phone layout at every size, and on screens 760 pixels wide or more the chat list and the open chat show side by side. In landscape the Home, Apps and Chat buttons move into the top bar, and dialogs and viewers fit shorter screens.
 
 Also asked as: go on tablet · qortal go tablet layout · tablet chat side by side · android tablet go app
 

@@ -153,7 +153,7 @@ Also asked as: post to torq from go · go home composer torq · write torq post 
 
 ## Q: How do I open the Q-Apps library in GO?
 
-A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If a Q-App is open, Apps shows that app first; tap Apps again for the library. The library has six tabs: Pinned, Official apps, Community apps, Categories, My apps and + private app, and each remembers where you scrolled.
+A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its sections are Open tabs, Pinned, Official apps, Community apps, Categories, My apps and + private app, and each remembers where you scrolled. It opens on Open tabs while any tab is open, otherwise on Pinned.
 
 Also asked as: q-apps library go · open apps library qortal go · go 3.0 app store · where is the q-apps library go · go library tabs
 
@@ -165,19 +165,19 @@ Also asked as: search q-apps go · find an app qortal go · go top bar search ·
 
 ## Q: How do I pin a Q-App in GO?
 
-A: Tap the pin icon on the app in the library, or Pin to Tabs on its info page. GO adds it to a Library folder in Tabs, which also shows in the library's Pinned tab. Tap the pin again (Unpin from Tabs) to take it out.
+A: Tap the pin icon on the app in the library, or Pin on its info page. The app joins your pinned apps in Pinned, the second section of the Apps window. To take it out, tap the pin again (Unpin on the info page), or long-press its tile in Pinned and tap Unpin app.
 
 Also asked as: pin app qortal go · pin to tabs go · save favourite app go · unpin app go · go library pin icon
 
-## Q: What is the Tabs window in GO?
+## Q: What is Open tabs in GO's Apps window?
 
-A: Tabs shows every Q-App and website you have open as cards with a picture of each page, like a browser's tab switcher, together with your folders. Tap a card to switch to it, × to close it, or Close all. The Tabs button in the top bar opens it and shows how many tabs are open.
+A: It is the first section of the Apps window. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window, and the number on the Apps button shows how many tabs are open.
 
-Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · tabs button top bar go · go 3.0 tabs
+Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO?
 
 ## Q: How do I close a Q-App in GO?
 
-A: Open Tabs and tap × on the app's card, or Close all to close every tab. The library's Pinned tab also lists Open tabs with a close button.
+A: In the Apps window's Open tabs, tap × on the app's card, or Close all to close every tab. An app can lock its tab: then × asks first, and Close all leaves that tab open.
 
 Also asked as: close q-app go · quit app qortal go · close tab go · close all tabs go · stop running app go
 
@@ -228,7 +228,7 @@ Also asked as: qortino privacy · is qortino private · qortino cloud · does qo
 
 ## Q: How do I open a Q-App in GO?
 
-A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it in the top bar, or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Tabs shows everything you have open.
+A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it in the top bar, or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Open tabs in the Apps window shows everything you have open.
 
 Also asked as: open q-app qortal go · start an app in go · launch q-app phone · go 3.0 open app · run a q-app go
 
@@ -366,7 +366,7 @@ Also asked as: qortal go api key · go node api key needed · api key private no
 
 ## Q: What does Android's back button do in GO?
 
-A: Back closes GO's own windows and panels first, newest first: Settings, Tabs, menus, viewers. With nothing open, it takes you to Home from Apps or Chat, and on Home it sends GO to the background. In a full-screen Q-App it leaves full screen first. The Q-App itself stays open in Tabs; use its own buttons to go back inside it.
+A: Back closes GO's own windows and panels first, newest first: Settings, menus, viewers. With nothing open, it takes you to Home from Apps or Chat, and on Home it sends GO to the background. In a full-screen Q-App it leaves full screen first. The Q-App itself stays open, as a card under Open tabs in the Apps window; use its own buttons to go back inside it.
 
 Also asked as: back button qortal go · go android back · back gesture go 3.0 · go back closes window · back from q-app go
 
@@ -450,7 +450,7 @@ Also asked as: go stuck on logo · qortal go won't start · go is having trouble
 
 ## Q: Do my GO Home and pinned apps sync with Qortal Hub?
 
-A: No, they stay on the phone: hotkeys and Tabs folders are kept in GO for each account, and the Home order for the phone. To copy your Hub's pinned apps into GO once, tap Import Hub dashboard in Tabs; they land in a folder named Hub. GO never writes its folders back, so it can't overwrite Hub's pins.
+A: Your pinned apps, folders and bookmarks do, through QDN: Pinned in the Apps window is the desktop Hub's launcher, read from your account's encrypted settings on QDN. After a change on the phone GO offers to save the layout to QDN, and Restore from QDN in Pinned puts back the layout last saved there, from Hub or another device. Hotkeys stay in GO for each account, and the Home order stays on the phone.
 
 Also asked as: go hub pinned apps sync · go hotkeys sync hub · hub pins on my phone · go folders on hub · pinned q-app backup go
 
@@ -600,7 +600,7 @@ Also asked as: status window go home · go home node status · go balance sync m
 
 ## Q: How do I get back to the Q-Apps library when a Q-App is open in GO?
 
-A: Tap the Apps button again: on an open app it shows the library, and on the library it brings back the app you used last. The app stays open in Tabs meanwhile.
+A: Tap the Apps button again: on an open app it opens the Apps window with the library, and in the window it brings back the app you used last. The app stays open meanwhile, as a card under Open tabs.
 
 Also asked as: back to library from app go · apps button again go · leave q-app to library go · go library while app open · switch app and library go
 
@@ -612,9 +612,9 @@ Also asked as: quick tools go home · go home tool buttons · backup wallet butt
 
 ## Q: What are the buttons in GO's top bar?
 
-A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for Q-Apps, websites and qortal:// links, Tabs with the number of open tabs, and your avatar for the account menu. While a Q-App is open, tap the search field for its address with Share link, Copy link and Refresh.
+A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for Q-Apps, websites and qortal:// links, and your avatar for the account menu. In landscape the Home, Apps and Chat buttons sit there too, before your avatar. While a Q-App is open, tap the search field for its address with Share link, Copy link and Refresh. Your open tabs are in the Apps window.
 
-Also asked as: go top bar buttons · qortal logo top left go · tabs button avatar go · search field top go · core and settings go
+Also asked as: go top bar buttons · qortal logo top left go · avatar account menu top bar go · search field top go · core and settings go
 
 ## Q: What do Open and Download mean in GO's Q-Apps library?
 
@@ -648,13 +648,13 @@ Also asked as: community apps go · go community q-apps · all q-apps list go ·
 
 ## Q: What does a Q-App's info page in GO show?
 
-A: Tap an app in the library (not its button) to see who published it, About, its rating with Rate this app, and Details: category, service, tags, size, whether it is ready on your node, and when it was published and updated. On phones the page also has Pin to Tabs.
+A: Tap an app in the library (not its button) to see who published it, About, its rating with Rate this app, and Details: category, service, tags, size, whether it is ready on your node, and when it was published and updated. On phones the page also has Pin, which adds the app to Pinned in the Apps window.
 
 Also asked as: q-app info page go · app details go · tap app in library go · app publisher and size go · go app page rating
 
 ## Q: What is the Pinned tab in GO's library?
 
-A: It is your home screen for apps: your Tabs folders laid out as a grid, the same folders as in the Tabs window. A folder can be small or large; a large one shows its apps so you can tap them directly. Open tabs below lists what is running. Tap the pin on any app in the library to add it here.
+A: It is your home screen for apps, in the Apps window: your pinned apps, bookmarks and folders laid out as a grid, the same ones the desktop Hub keeps. A folder can be small or large; a large one shows its apps so you can tap them directly. An app that is open has a dot, and while tabs are open a line at the top counts them and leads to Open tabs. Tap the pin on any app in the library to add it here.
 
 Also asked as: pinned tab go · go pinned apps · go home screen of apps · pinned folders go library · open tabs in pinned go
 
@@ -682,23 +682,23 @@ A: GO keeps Accept disabled for about a second so a stray tap can't approve anyt
 
 Also asked as: accept greyed out go · approval delay go · cant tap accept q-app · i have read this request go · more requests waiting go
 
-## Q: How do I open Tabs in GO?
+## Q: How do I see my open tabs in GO?
 
-A: Tap Tabs in the top bar, next to your avatar. On Home, the Q-Apps library and the chat lists you can also pull down from the top of the page: let go past about a third of the way, or flick down, and Tabs stays open.
+A: Open the Apps window: tap the Apps button, and if it brings back a Q-App, tap Apps again. The window opens on Open tabs whenever a tab is open. From another section of the window, tap Open tabs, the first of its section buttons, or the line at the top of Pinned that counts your open tabs. The old Tabs button and the pull-down from the top of the screen are gone.
 
-Also asked as: open tabs go · pull down for tabs go · show my open apps go · tabs gesture qortal go · go pull down tabs · how do I open tabs
+Also asked as: open tabs go · pull down for tabs go · show my open apps go · tabs gesture qortal go · how do I open tabs · where is the tabs button go · tabs button top bar go · How do I open Tabs in GO?
 
 ## Q: How do I close the Tabs window in GO?
 
-A: Slide it up. On the list of tabs a short swipe scrolls them and a long one closes the window; a swipe on the header, the folder row or the bottom handle closes it at once. Android back closes it too. Tabs always reopens on all tabs, not inside a folder.
+A: GO no longer has a Tabs window: your open tabs are the Open tabs section of the Apps window. To leave it, tap Home or Chat, or press Back to go to Home. Tapping Apps again brings back the app you used last.
 
-Also asked as: close tabs window go · swipe up tabs go · tabs wont close go · dismiss tabs qortal go · small swipe big swipe tabs
+Also asked as: close tabs window go · leave open tabs go · tabs wont close go · dismiss tabs qortal go · close apps window go
 
-## Q: What does Import Hub dashboard in GO's Tabs do?
+## Q: What does Restore from QDN in GO's Pinned do?
 
-A: It reads the pinned apps your Hub saved to QDN for this account and puts them into a folder named Hub in Tabs, replacing that folder if it already exists. It works one way: changes you make in GO don't go back to Hub.
+A: It puts back the pinned apps, folders and bookmarks last saved on QDN for this account, from the desktop Hub or another device. The pill next to New folder in Pinned (a button under Browse apps while nothing is pinned) opens a sheet with when that layout was saved, how many pinned apps, folders and bookmarks QDN holds next to this phone, and Restore. Changes made on the phone that weren't saved are dropped, and nothing is published. It shows only when QDN holds a saved layout. GO no longer has Import Hub dashboard: Pinned shows the Hub's pinned apps itself.
 
-Also asked as: import hub dashboard go · hub folder in tabs · bring hub pinned apps to phone · copy hub apps to go · go hub dashboard import
+Also asked as: restore from qdn go · restore layout qdn go · import hub dashboard go · bring hub pinned apps to phone · copy hub apps to go · go hub dashboard import
 
 ## Q: How do I move, resize or remove a widget in GO?
 
@@ -962,7 +962,7 @@ Also asked as: q-app categories go · go library categories tab · browse apps b
 
 ## Q: How do I rename a tab or change its address in GO?
 
-A: In the Tabs window, long-press the tab and tap Tab options; in an open folder of the Pinned tab, long-press the app. The options are Rename tab, Change qortal:// address, Restore original name, Remove from folder, and the folders you can move it to (New folder & add makes one).
+A: In the Apps window's Open tabs, long-press the tab's card. Tab options has Rename tab, Change qortal:// address, Restore original name after a rename, Remove from folder when it is in one, and App details. Under Add to folder are the folders you can put it in; New folder with this tab makes one.
 
 Also asked as: rename tab go · change qortal address tab go · restore original name go · remove from folder go · tab options go
 
@@ -1008,47 +1008,47 @@ A: Yes. A Q-App can ask GO to hide its bars and fill the screen, for example for
 
 Also asked as: q-app full screen go · hide bars in app go · exit full screen go · go app fullscreen video · full screen story go
 
-## Q: How do I see an app's details from the Tabs window in GO?
+## Q: How do I see an open app's details in GO?
 
-A: Long-press the app's card in Tabs. GO shows its description, publisher, rating and qortal:// link with Copy link, and a Tab options button for renaming, changing the address or moving it to a folder.
+A: In the Apps window's Open tabs, long-press the app's card and tap App details. GO shows its description, publisher, rating and qortal:// link with Copy link, and a Tab options button for renaming, changing the address or putting it in a folder.
 
-Also asked as: tab details go · long press tab go · copy qortal link from tabs · tab options button go · app publisher in tabs go
+Also asked as: tab details go · long press tab go · copy qortal link open tab go · tab options button go · app publisher open tabs go
 
 ## Q: How do I add an open tab to a folder in GO?
 
-A: Long-press the tab in Tabs, tap Tab options and pick a folder, or New folder & add to make one. In the library, the pin icon puts an app in the Library folder.
+A: In the Apps window's Open tabs, long-press the tab's card and pick a folder under Add to folder, or tap New folder with this tab to make one; GO says which folder it went into. Private apps can't go into folders. In the library, the pin icon pins an app to Pinned instead.
 
 Also asked as: add tab to folder go · move tab into folder go · new folder and add go · save open app to folder · folder for open tab go
 
-## Q: Why does Tabs show one card for several windows of the same app?
+## Q: Why does Open tabs show one card for several windows of the same app?
 
-A: When an app is open in more than one window, Tabs groups them into one card with a small avatar for each window underneath. Tap an avatar to show that window's picture, tap the card to switch to it; × closes only the window shown.
+A: When an app is open in more than one window, Open tabs in the Apps window groups them into one card with a small avatar for each window underneath. Tap an avatar to show that window's picture, tap the card to switch to it; × closes only the window shown.
 
 Also asked as: same app windows one card go · small avatars under tab card · go tabs stacked windows · several windows one app go · window avatars tabs go
 
 ## Q: Can I open the same Q-App twice in GO?
 
-A: Yes. Tapping an app's icon in a Pinned or Tabs folder opens it again in a new window, even when it is already open. Its card in Tabs still switches to the window that is open.
+A: Yes. Tapping an app's icon in Pinned or in one of its folders opens it again in a new window, even when it is already open. Its card in Open tabs still switches to the window that is open.
 
 Also asked as: open app twice go · two windows same app go · new window q-app go · duplicate tab go · open again in new window
 
-## Q: Are the page pictures in GO's Tabs saved anywhere?
+## Q: Are the page pictures on GO's open tab cards saved anywhere?
 
-A: No. GO takes the picture for each Tabs card itself and keeps it in memory only; it is never written to storage. No picture is taken while a protected screen, such as an approval or your seed phrase, is showing.
+A: No. GO takes the picture for each card in Open tabs itself and keeps it in memory only; it is never written to storage, and it is dropped when the tab closes, the account changes or GO locks. No picture is taken while a protected screen, such as an approval or your seed phrase, is showing.
 
 Also asked as: tabs screenshots stored go · tab pictures privacy go · go tab preview images · does go save screenshots of apps · tab card picture memory
 
 ## Q: What does edit mode in GO's Tabs window do?
 
-A: Tap the edit button in Tabs to arrange things: drag apps onto folders, tap × to take an app out, or drag folders to reorder them. Inside a folder, drag apps to reorder them or tap × to remove them. Tap the button again when you are done.
+A: GO no longer has a Tabs window or its edit mode. Arrange things in Pinned in the Apps window: hold an app or folder and drag it to a new place, drop an app on another app to make a folder, or onto a folder to put it there. Long-press an app and let go for its options, such as Unpin app; inside an open folder they also include Remove from folder. To put an open tab in a folder, long-press its card in Open tabs and use Add to folder.
 
 Also asked as: edit tabs go · edit folders tabs window · rearrange tabs go · done editing tabs go · drag apps onto folders go
 
 ## Q: What happens when I delete a folder in GO?
 
-A: GO asks first. Deleting removes the folder and the apps saved in it from Tabs and the Pinned tab; tabs that are open stay open.
+A: GO asks first. Deleting removes only the folder: the apps in it stay in Pinned, where the folder was, and tabs that are open stay open.
 
-Also asked as: delete folder qortal go · remove folder tabs go · go folder deleted apps · delete pinned folder go · folder delete confirm go
+Also asked as: delete folder qortal go · remove folder pinned go · go folder deleted apps · delete pinned folder go · folder delete confirm go
 
 ## Q: What happens when I tap a widget while arranging the widgets screen?
 
@@ -1112,7 +1112,7 @@ Also asked as: widget asks for account go · widget wants my balance · widget a
 
 ## Q: Why does GO's top bar look see-through in some Q-Apps?
 
-A: With immersive mode on, the top bar takes the Q-App's own background colour while it shows, so the search field, Tabs and your avatar float on the app. On a light page the controls switch so they stay readable.
+A: With immersive mode on, the top bar takes the Q-App's own background colour while it shows, so the search field and your avatar float on the app. On a light page the controls switch so they stay readable.
 
 Also asked as: top bar transparent q-app go · see-through top bar go · top bar colour q-app · go bar takes app colour · immersive top bar light page
 
@@ -1148,7 +1148,7 @@ Also asked as: open post from go home feed · new posts button go feed · torq f
 
 ## Q: Are my tabs, folders and hotkeys separate for each account in GO?
 
-A: Yes. Tabs folders, hotkeys and the open tabs GO brings back after a restart are kept for each account on this phone, so another account shows its own set. The Home order and screen options such as bottom buttons, immersive mode and widgets apply to the whole phone.
+A: Yes. Pinned apps, folders and bookmarks are the account's own, the layout it saves on QDN. Hotkeys and the open tabs GO brings back after a restart are kept for each account on this phone, so another account shows its own set. The Home order and screen options such as bottom buttons, immersive mode and widgets apply to the whole phone.
 
 Also asked as: tabs per account go · folders per account qortal go · hotkeys per account go · switch account tabs go · go settings per phone
 

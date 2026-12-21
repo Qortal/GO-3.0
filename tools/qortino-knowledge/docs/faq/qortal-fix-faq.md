@@ -705,9 +705,9 @@ Also asked as: swipe between sections not working · cant swipe out of q-app · 
 
 ## Q: I pinned an app in the library but can't find it. Where did it go?
 
-A: On phones the pin adds the app to a Library folder in Tabs. Open Tabs, by pulling down on Home or tapping the Tabs button, and look in the Library folder.
+A: It is in Pinned, the second section of the Apps window: tap Apps (again if a Q-App comes up), then Pinned. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it.
 
-Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go
+Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go · where are pinned apps go
 
 ## Q: Avatars and app icons in GO look old or don't load. Why?
 
@@ -867,7 +867,7 @@ Also asked as: first tap after swipe not working · tap ignored after swipe go �
 
 ## Q: The Tabs window closes when I try to scroll it. How do I scroll?
 
-A: On the Tabs window a short swipe up scrolls the tabs and a long one closes the window. Use short swipes to scroll, and update GO if yours is older than v0.0.16.
+A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs in Open tabs, the first section of the Apps window, which scrolls up and down like any list.
 
 Also asked as: tabs window closes when scrolling · cant scroll tabs go · tabs closes on swipe · scroll tabs list go
 
@@ -879,7 +879,7 @@ Also asked as: invalid qortal link · qortal link not working · qortal link err
 
 ## Q: Hub asks whether to overwrite my QDN-saved pinned apps. What should I answer?
 
-A: Hub could not download the pinned-app list you saved to QDN before, so it cannot tell whether that list is newer. Answer no if you want to keep the saved list, and try again later when your node has it; answer yes only if the pins on this computer are the ones you want. GO does not offer this backup, so a phone cannot overwrite Hub's pins.
+A: Hub could not download the pinned-app list you saved to QDN before, so it cannot tell whether that list is newer. Answer no if you want to keep the saved list, and try again later when your node has it; answer yes only if the pins on this computer are the ones you want. GO saves the same pinned apps, folders and bookmarks to QDN when you accept its offer to save the layout, so the saved list can hold changes made on your phone that this computer has not read yet, and yes writes over them. When the saved list can be read, GO and Hub merge changes item by item, and the later change to each app, folder or bookmark wins; Hub 3.0.3 and older save their whole pin list instead.
 
 Also asked as: overwrite pinned apps hub · unable to download your existing qdn-saved pinned apps · hub pinned apps backup · pinned q-apps overwrite question
 

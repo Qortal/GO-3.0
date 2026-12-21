@@ -287,7 +287,9 @@ desktop Hub. The format is based on
   apps' folders with **Add to folder**. The folder row and dragging a tab
   onto a folder, which only the old tabs panel had, are gone; Add to folder
   in a card's options does the same. The tab options and app details are
-  now in all 12 languages.
+  now in all 12 languages. Qortino's built-in answers about tabs, pins,
+  folders and Restore from QDN describe the Apps window now, and those about
+  the old Tabs window say where the tabs went.
 - **Videos on Torq in one tap** _(mobile)_ — a video picked or shared to the
   Home composer goes on the post at once and starts compressing: its title
   comes from the file name (a camera's `VID_…`, `PXL_…` or Samsung
@@ -377,7 +379,7 @@ desktop Hub. The format is based on
   Home or Chat with immersive mode on, the end of the lists no longer jumps
   a frame after landing.
 - **Q-Apps start loading sooner** _(shared)_ — a Q-App tapped in the
-  library, the Pinned home, the Tabs window or a chat link gets its frame in
+  library, the Pinned home, Open tabs or a chat link gets its frame in
   the redraw of the tap, and asks the node for its page as soon as that frame
   is ready: two redraws sooner than before. Opening it no longer redraws the
   Q-Apps screen a second time, nor the other open apps behind it each time
@@ -601,9 +603,8 @@ desktop Hub. The format is based on
   tabs now stay open, with a note to close each one on its own to confirm;
   the other tabs close as before. On wide screens the view then goes to a
   locked tab (the one on screen, else the one used last), as in the desktop
-  Hub. On a phone, Apps Home and a page under the Tabs grid stay where they
-  are unless the app on screen was closed, and the grid stays open to show
-  the locked cards that are left; Cancel on a locked card's close no longer
+  Hub. On a phone, the Apps window stays open, and its Open tabs shows the
+  locked cards that are left; Cancel on a locked card's close no longer
   leaves the card hidden, Android Back answers that question with Cancel
   instead of closing the grid under it, and a card closed just before Close
   all no longer comes back in the grid _(mobile)_. Duplicate Tab no longer
@@ -687,18 +688,18 @@ desktop Hub. The format is based on
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
-  window, which fits a small screen, opens over the Tabs grid, closes with Back
-  and stays open, with its join, when You turn the screen. A link that arrives
-  at the login or lock screen opens it after the login or unlock, unless it is
-  more than 10 minutes old. If You are already in the group, the link takes You
-  to its chat instead, and a group's notification tapped while GO starts opens
-  the group once Your groups have loaded. On wider screens the window now shows
-  the fee before it joins, as everywhere else in GO. Join says "Pending" while a
-  join of that group is on its way, instead of asking for a second fee, and
-  Escape or Close leaves the window. A join, from the window or from an invite
-  card in chat, goes ahead only for the account that pressed Join: if another
-  account is signed in by the time the fee is shown or accepted, nothing is
-  sent.
+  window, which fits a small screen, opens over the Apps window, closes with
+  Back and stays open, with its join, when You turn the screen. A link that
+  arrives at the login or lock screen opens it after the login or unlock, unless
+  it is more than 10 minutes old. If You are already in the group, the link
+  takes You to its chat instead, and a group's notification tapped while GO
+  starts opens the group once Your groups have loaded. On wider screens the
+  window now shows the fee before it joins, as everywhere else in GO. Join says
+  "Pending" while a join of that group is on its way, instead of asking for a
+  second fee, and Escape or Close leaves the window. A join, from the window or
+  from an invite card in chat, goes ahead only for the account that pressed
+  Join: if another account is signed in by the time the fee is shown or
+  accepted, nothing is sent.
 - **Other coins' keys stay with their own account** _(shared)_ — after an
   unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
   the background, which can take up to two minutes on a slower phone. When
