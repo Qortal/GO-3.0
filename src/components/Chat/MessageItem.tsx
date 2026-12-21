@@ -56,6 +56,8 @@ import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import { ReactionPicker } from '../ReactionPicker';
 import KeyOffIcon from '@mui/icons-material/KeyOff';
+import { GroupKeyUpdateNotice } from '../Group/GroupKeyUpdateNotice';
+import { parseGroupKeyUpdateSystem } from '../Group/groupKeyUpdateNotice';
 import EditIcon from '@mui/icons-material/Edit';
 import { canEditOwnReticulumMessage } from './reticulumMessagePermissions';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -708,9 +710,34 @@ export const MessageItemComponent = ({
     Number(message.qchatSystem.groupId) === Number(message?.groupId)
       ? message.qchatSystem
       : null;
-  const officialGroupSystem = groupWelcomeSystem || calendarSystem;
+  // A group key or admin key update note (groupKeyUpdateNotice.ts): drawn as
+  // the group's, in orange, only when its sender is an admin of the group;
+  // otherwise its text shows as the sender's message.
+  const keyUpdateMessage = message as any;
+  const signedKeyUpdate =
+    keyUpdateMessage?.qchatSystem?.type === 'group-key-update'
+      ? keyUpdateMessage.qchatSystem
+      : keyUpdateMessage?.decryptedData?.qchatSystem?.type ===
+          'group-key-update'
+        ? keyUpdateMessage.decryptedData.qchatSystem
+        : null;
+  const keyUpdateSenderRole =
+    reticulumMemberRolesByAddress?.[keyUpdateMessage?.sender];
+  const keyUpdateSystem =
+    reticulumChatEnabled &&
+    reticulumMemberRolesReady &&
+    signedKeyUpdate &&
+    (keyUpdateSenderRole === 'admin' || keyUpdateSenderRole === 'owner')
+      ? parseGroupKeyUpdateSystem(
+          signedKeyUpdate,
+          keyUpdateMessage?.sender,
+          keyUpdateMessage?.groupId
+        )
+      : null;
+  const officialGroupSystem =
+    groupWelcomeSystem || keyUpdateSystem || calendarSystem;
   const isOfficialGroupSystem = Boolean(
-    isOfficialGroupWelcome || calendarSystem
+    isOfficialGroupWelcome || keyUpdateSystem || calendarSystem
   );
   const displaySenderName = isOfficialGroupSystem
     ? reticulumGroupDisplayName || officialGroupSystem?.groupName || 'Group'
@@ -981,6 +1008,9 @@ export const MessageItemComponent = ({
   }, [message?.id]);
 
   const theme = useTheme();
+  const officialGroupTone = keyUpdateSystem
+    ? theme.palette.warning.main
+    : theme.palette.primary.main;
   const isMobileLayout = useMediaQuery(theme.breakpoints.down('md'));
   const reactionListRef = useRef<HTMLDivElement | null>(null);
   const closeReactionList = useCallback(() => {
@@ -3434,11 +3464,8 @@ export const MessageItemComponent = ({
             minWidth: 0,
             boxSizing: 'border-box',
             ...(isOfficialGroupSystem && {
-              backgroundColor: alpha(theme.palette.primary.main, 0.085),
-              boxShadow: `inset 3px 0 0 ${alpha(
-                theme.palette.primary.main,
-                0.9
-              )}`,
+              backgroundColor: alpha(officialGroupTone, 0.085),
+              boxShadow: `inset 3px 0 0 ${alpha(officialGroupTone, 0.9)}`,
             }),
             ...(isCurrentUserMentioned && {
               backgroundColor: alpha(theme.palette.warning.main, 0.06),
@@ -4306,6 +4333,8 @@ export const MessageItemComponent = ({
                 }
                 reticulumChannelLinkAccess={reticulumChannelLinkAccess}
               />
+            ) : keyUpdateSystem ? (
+              <GroupKeyUpdateNotice system={keyUpdateSystem} />
             ) : hasNoMessage || reticulumPayloadPending ? null : htmlText ? (
               <MessageDisplay
                 fitContent={ownAligned}
