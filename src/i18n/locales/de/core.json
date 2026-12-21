@@ -164,6 +164,8 @@
     "by_developer": "von @{{developer}}",
     "category": "Kategorie",
     "details": "Details",
+    "listing_failed": "dein Node hat zu dieser App oder Website nicht geantwortet.",
+    "not_listed": "dein Node führt diese App oder Website nicht. Vielleicht wurde sie entfernt, oder dein Node hat sie noch nicht gefunden.",
     "published": "veröffentlicht",
     "rate_this_app": "diese App bewerten",
     "rating_stars_label": "{{score}} von 5 Sternen",
