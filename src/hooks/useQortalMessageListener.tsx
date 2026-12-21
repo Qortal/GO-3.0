@@ -7,6 +7,7 @@ import {
 } from 'react';
 import i18n from 'i18next';
 import { executeEvent } from '../utils/events';
+import { listenOnFrameWindow } from '../utils/frameWindowListener';
 import {
   infoSnackGlobalAtom,
   navigationControllerAtom,
@@ -19,6 +20,7 @@ import FileSaver from 'file-saver';
 import { isCapacitor } from '../utils/platform';
 import {
   describeMobileSave,
+  ensureStorageAccess,
   isSilentSaveFile,
   mobileSaveLocationLabelFor,
   saveBlobToMobileDocuments,
@@ -63,6 +65,42 @@ type QortalRequestAnswer = {
 
 /** Below this a save is over before a notification would be read. */
 const NOTIFY_SAVE_MIN_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The origin a Q-App frame was opened on, or null when its src is empty,
+ * unreadable or has no origin of its own (about:blank, data:). Q-Apps are
+ * always served over http(s) (the node, or a local dev server in Dev Mode),
+ * and every Q-App on one node shares this origin.
+ */
+export const qappFrameOrigin = (
+  frame: HTMLIFrameElement | null | undefined
+): string | null => {
+  const src = frame?.src;
+  if (!src) return null;
+  try {
+    const url = new URL(src);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A save that failed after GO already told the person (snack or card): the
+ * error still goes back to the Q-App, but nothing shows or cancels it again.
+ */
+const markSaveReported = (error: unknown): Error => {
+  const reported =
+    error instanceof Error
+      ? error
+      : new Error(String((error as { message?: unknown })?.message ?? error));
+  (reported as Error & { saveReported?: boolean }).saveReported = true;
+  return reported;
+};
+
+export const isSaveReported = (error: unknown): boolean =>
+  Boolean((error as { saveReported?: boolean } | null)?.saveReported);
 
 export const saveFileInChunks = async (
   blob: Blob,
@@ -500,6 +538,14 @@ export const showSaveFilePicker = async (
       // card and the tray. A Q-App download already on the card (the app
       // fetched the file itself first) carries straight on into the save.
       const notificationId = transferId || `qdn-save:${filename}:${Date.now()}`;
+      // Android 8/9 ask for storage first, so GO's word on why is not covered
+      // by "Saving file…".
+      try {
+        await ensureStorageAccess();
+      } catch (error: any) {
+        if (transferId) failQdnSaveNotification(transferId, error?.message);
+        throw error;
+      }
       const announce =
         !silent &&
         (transferId
@@ -590,17 +636,24 @@ export const showSaveFilePicker = async (
 
     setOpenSnackGlobal(true);
   } catch (error) {
-    setInfoSnackCustom({
-      type: 'error',
-      message: error?.message
-        ? i18n.t('core:file_transfer.save_error', {
-            message: error.message,
-          })
-        : i18n.t('core:file_transfer.save_error_generic'),
-    });
+    // Storage refused for good: GO already said where to allow it.
+    const permissionShown =
+      error?.name === 'StoragePermissionError' && error?.canAsk === false;
+    if (!permissionShown) {
+      setInfoSnackCustom({
+        type: 'error',
+        message: error?.message
+          ? i18n.t('core:file_transfer.save_error', {
+              message: error.message,
+            })
+          : i18n.t('core:file_transfer.save_error_generic'),
+      });
 
-    setOpenSnackGlobal(true);
+      setOpenSnackGlobal(true);
+    }
     console.error('Error saving file:', error);
+    // The asking Q-App learns it failed (SAVE_FILE answers with the error).
+    throw markSaveReported(error);
   }
 };
 
@@ -877,15 +930,13 @@ export const useQortalMessageListener = (
       const appWindow = iframeRef.current?.contentWindow;
       if (!appWindow || event.source !== appWindow) return;
 
-      let appOrigin = null;
-      try {
-        appOrigin = iframeRef.current?.src
-          ? new URL(iframeRef.current.src).origin
-          : null;
-      } catch {
-        return;
-      }
-      if (appOrigin && event.origin !== appOrigin) return;
+      // Only documents from the origin this tab's frame was opened on are
+      // answered. Every Q-App on one node shares that origin, so this does
+      // not tell one app from another. A frame with no http(s) address
+      // (being reset, or between two apps) may still hold the previous
+      // document, which must not ask under this tab's name.
+      const appOrigin = qappFrameOrigin(iframeRef.current);
+      if (!appOrigin || event.origin !== appOrigin) return;
 
       const eventPort = event.ports?.[0];
 
@@ -1074,7 +1125,7 @@ export const useQortalMessageListener = (
             error: null,
           });
         } catch (error) {
-          if (transferId) {
+          if (transferId && !isSaveReported(error)) {
             const declined =
               error?.message ===
               i18n.t('question:message.generic.user_declined_save_file', {
@@ -1241,13 +1292,9 @@ export const useQortalMessageListener = (
       }
     };
 
-    // Add the listener for messages coming from the frameWindow
-    frameWindow.addEventListener('message', listener);
-
-    // Cleanup function to remove the event listener when the component is unmounted
-    return () => {
-      frameWindow.removeEventListener('message', listener);
-    };
+    // Messages from the Q-App arrive at the wrapper frame's window. Removing
+    // the listener must not throw if that frame went to another origin.
+    return listenOnFrameWindow(frameWindow, 'message', listener);
   }, [isDevMode, appName, appService, tabId, setFullScreenTab]); // Empty dependency array to run once when the component mounts
 
   return { path, history, resetHistory, changeCurrentIndex };

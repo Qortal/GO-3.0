@@ -1083,6 +1083,8 @@ export const paymentNotificationsAtom = atom(
     if (!address) return;
     const prev = (byAddress[address] ?? []) as any[];
     const next = typeof update === 'function' ? update(prev) : update;
+    // An update that kept the list changes nothing.
+    if (next === prev) return;
     set(notificationsByAddressAtom, { ...byAddress, [address]: next });
   }
 );

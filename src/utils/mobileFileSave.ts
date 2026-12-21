@@ -5,9 +5,11 @@ import {
   writeNativeDocumentBlob,
   writeNativeDocumentBytes,
   downloadNativeDocument,
-  ensureNativeStoragePermission,
+  nativeStoragePermissionState,
+  requestNativeStoragePermission,
   type DownloadProgressEvent,
 } from '../plugins/FileWriter';
+import { executeEvent } from './events';
 import {
   hasNativeFileSink,
   NativeFileSinkUnavailableError,
@@ -200,16 +202,81 @@ function assertNative() {
 let storageAccess: Promise<void> | null = null;
 
 /**
+ * A save on Android 8/9 without the storage permission. `canAsk` false: it
+ * was refused for good, and only Android's Settings can allow it now.
+ */
+export class StoragePermissionError extends Error {
+  readonly canAsk: boolean;
+
+  constructor(canAsk: boolean) {
+    super(
+      i18n.t(
+        canAsk
+          ? 'core:file_transfer.storage_permission'
+          : 'core:file_transfer.storage_permission_settings'
+      )
+    );
+    this.name = 'StoragePermissionError';
+    this.canAsk = canAsk;
+  }
+}
+
+/** Marks GO's word on the storage permission, so only that one is closed. */
+const STORAGE_ASK_SOURCE = 'storage-permission-ask';
+
+const openGoAppSettings = () => {
+  void import('./mobileBackgroundService')
+    .then(({ openAppBatterySettings }) => openAppBatterySettings())
+    .catch(() => {});
+};
+
+/**
  * Android 8/9 need the storage permission at runtime before anything can be
  * written to Documents; later versions answer at once. Asked once per run.
+ * Before Android's own dialog GO says what it is for; refused for good, GO
+ * says where to allow it, and a tap on that message opens GO's App info.
  */
-async function ensureStorageAccess(): Promise<void> {
+export async function ensureStorageAccess(): Promise<void> {
   if (!storageAccess) {
-    storageAccess = ensureNativeStoragePermission().then((granted) => {
-      if (!granted) {
-        storageAccess = null;
-        throw new Error(i18n.t('core:file_transfer.storage_permission'));
+    storageAccess = (async () => {
+      const { needed, state } = await nativeStoragePermissionState();
+      if (!needed || state === 'granted') return;
+      const explained = state !== 'denied';
+      if (explained) {
+        executeEvent('openGlobalSnackBar', {
+          type: 'info',
+          message: i18n.t('core:file_transfer.storage_permission_ask'),
+          duration: 10000,
+          sourceId: STORAGE_ASK_SOURCE,
+        });
       }
+      let answer: { granted: boolean; canAsk: boolean };
+      try {
+        answer = await requestNativeStoragePermission();
+      } finally {
+        // Android has answered, so "tap Allow" is out of date. A save shown
+        // on the progress card puts up no message of its own to replace it.
+        if (explained) {
+          executeEvent('closeGlobalSnackBar', {
+            sourceId: STORAGE_ASK_SOURCE,
+          });
+        }
+      }
+      const { granted, canAsk } = answer;
+      if (granted) return;
+      if (!canAsk) {
+        executeEvent('openGlobalSnackBar', {
+          type: 'error',
+          message: i18n.t('core:file_transfer.storage_permission_settings'),
+          duration: 12000,
+          tapHint: i18n.t('core:file_transfer.storage_permission_open'),
+          onTap: openGoAppSettings,
+        });
+      }
+      throw new StoragePermissionError(canAsk);
+    })().catch((error) => {
+      storageAccess = null;
+      throw error;
     });
   }
   return storageAccess;
