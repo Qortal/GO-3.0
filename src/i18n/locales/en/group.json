@@ -115,6 +115,8 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "admins only",
+    "admins_only_tooltip": "Only the group's admins can read this",
     "message": {
       "not_encrypted_tooltip": "This message was sent without encryption."
     }

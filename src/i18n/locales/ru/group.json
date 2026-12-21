@@ -115,6 +115,8 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "только админы",
+    "admins_only_tooltip": "Это могут читать только админы группы",
     "message": {
       "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
     }

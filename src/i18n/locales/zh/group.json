@@ -115,6 +115,8 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "仅管理员",
+    "admins_only_tooltip": "只有群组管理员可以阅读",
     "message": {
       "not_encrypted_tooltip": "此消息未加密发送。"
     }

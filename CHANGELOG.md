@@ -11,6 +11,18 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **"Admins only" on messages only admins can read** _(shared)_ — in an
+  encrypted Q-Chat group, a message sealed with the admin key (one in an
+  admins-only channel, one a Hub admin marked "Admins only", or a reply to
+  either) looked like any other. It now shows a small orange shield and
+  "Admins only" beside its time. A message grouped under the one before
+  it, which has no time line, shows the shield alone after its text, so
+  the label never adds a line or moves the text. A message still waiting
+  for the admin key is marked too. Holding the mark says that only the
+  group's admins can read it.
+
 ### Fixed
 
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
