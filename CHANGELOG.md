@@ -13,6 +13,20 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Notification levels and mutes for groups, categories and channels**
+  _(shared)_ — the menu of a Q-Chat group, of a category and of a channel
+  now has **Notification Settings** (All Messages, Only @Mentions or None,
+  plus switches for @everyone and @here, replies to you, reactions to your
+  posts and, for a group, new members' welcome posts) and **Mute**
+  for 15 minutes, 1, 3, 8 or 24 hours or until you turn it back on; a muted
+  channel is drawn quieter and shows no unread dot, but a mention of you
+  still comes through. Q-Chat's settings choose the same for all of your
+  groups at once, with a switch that hides muted channels from the list.
+  Besides mentions, GO can now notify you of replies to your posts,
+  reactions to them, new members and, at All Messages, every post, while
+  GO is not on screen; each post gives at most one notification, and the
+  ones for a group go once you have read it. Group mutes and the old
+  Mentions switch carry over once. Android Back closes the menus.
 - **Send posts with "No expiry"** _(shared)_ — the expiry button of a
   Q-Chat group composer and of a thread reply now offers **No expiry**
   under the fixed times: such a post stays in every channel, whatever the
