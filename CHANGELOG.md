@@ -121,8 +121,9 @@ desktop Hub. The format is based on
 ### Changed
 
 - **Open tabs are in the Apps window** _(mobile)_ — the top bar has no Tabs
-  button any more, and pulling down on the top bar no longer opens a tabs
-  panel. The open tabs are the first section of the Apps window instead,
+  button any more, and pulling down from the top of Home, the widgets
+  screen, the Apps library or the chat lists no longer opens a tabs panel.
+  The open tabs are the first section of the Apps window instead,
   **Open tabs**, with their number on its button and on the Apps button in
   the bottom bar. Opening the Apps window shows the open tabs when there
   are any, otherwise the pinned apps; Pinned has an "N open tabs" line that
