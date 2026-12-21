@@ -84,6 +84,9 @@ const AppsLibraryDesktopInner = ({
   myName,
   myAddress,
   isShow,
+  // GO: the Apps window is up (no app over it), whichever of its pages
+  // shows: the library, an app's info, a category or a publish form.
+  isWindowOpen = isShow,
   isMobile = false,
   // Apps is the section on screen (phones keep the library laid out while
   // another section shows).
@@ -161,12 +164,14 @@ const AppsLibraryDesktopInner = ({
     [showSection]
   );
 
-  // GO: each time the Apps window comes on screen on a phone, it opens on
-  // the open tabs if there are any, else on the pinned apps. A search from
-  // the top bar that opened it keeps its results; the section is picked
-  // under them. The count is read, not watched, so the library does not
-  // render for the tab broadcasts.
-  const windowOnScreen = Boolean(isShow) && isSectionActive;
+  // GO: each time the Apps window comes on screen on a phone (over an app,
+  // or Apps coming back from another section), it opens on the open tabs if
+  // there are any, else on the pinned apps. Going to an app's info, a
+  // category or a publish form and back is not opening it: the section the
+  // user was in stays. A search from the top bar that opened it keeps its
+  // results; the section is picked under them. The count is read, not
+  // watched, so the library does not render for the tab broadcasts.
+  const windowOnScreen = Boolean(isWindowOpen) && isSectionActive;
   const wasOnScreenRef = useRef(windowOnScreen);
   useLayoutEffect(() => {
     const wasOnScreen = wasOnScreenRef.current;

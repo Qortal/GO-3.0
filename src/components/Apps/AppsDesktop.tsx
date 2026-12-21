@@ -2288,6 +2288,7 @@ const AppsDesktopInner = ({
             getQapps={refreshLibrary}
             hasPublishApp={!!(myApp || myWebsite)}
             isShow={appsPagesLive && mode === 'library' && !selectedTab}
+            isWindowOpen={appsPagesLive && !selectedTab}
             isMobile={isMobile}
             isSectionActive={desktopViewMode === 'apps'}
             myName={myName}

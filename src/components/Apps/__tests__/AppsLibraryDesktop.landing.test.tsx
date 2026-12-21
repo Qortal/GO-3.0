@@ -66,6 +66,8 @@ import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
 
 type Props = {
   isShow: boolean;
+  /** The window is up, on any of its pages (the library's own by default). */
+  isWindowOpen?: boolean;
   isSectionActive?: boolean;
   externalSearchRequest?: { query: string; nonce: number } | null;
 };
@@ -80,6 +82,7 @@ const renderLibrary = (initial: Props) => {
   const store = createStore();
   const ui = ({
     isShow,
+    isWindowOpen = isShow,
     isSectionActive = true,
     externalSearchRequest = null,
   }: Props) => (
@@ -94,6 +97,7 @@ const renderLibrary = (initial: Props) => {
           isMobile
           isSectionActive={isSectionActive}
           isShow={isShow}
+          isWindowOpen={isWindowOpen}
           myAddress="QPhone"
           myName="alice"
           setMode={vi.fn()}
@@ -182,6 +186,43 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     view.rerender({ isShow: true, isSectionActive: false });
     showTabs([APP_TAB]);
     view.rerender({ isShow: true, isSectionActive: true });
+
+    expect(shown()).toBe('open-tabs');
+  });
+
+  it("keeps the section when an app's info opens and closes", () => {
+    const view = renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+
+    // An app card: its info page replaces the library, the window stays.
+    view.rerender({ isShow: false, isWindowOpen: true });
+    showTabs([APP_TAB]);
+    // Return.
+    view.rerender({ isShow: true, isWindowOpen: true });
+
+    expect(shown()).toBe('official');
+  });
+
+  it('keeps the section after a category and back', () => {
+    const view = renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.categories'));
+
+    view.rerender({ isShow: false, isWindowOpen: true });
+    view.rerender({ isShow: true, isWindowOpen: true });
+
+    expect(shown()).toBe('categories');
+  });
+
+  it("lands when the window opens on an app's info (from a link)", () => {
+    const view = renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+
+    // An app opens, then a link brings up another app's info page.
+    view.rerender({ isShow: false, isWindowOpen: false });
+    showTabs([APP_TAB]);
+    view.rerender({ isShow: false, isWindowOpen: true });
+    // Return goes to the library.
+    view.rerender({ isShow: true, isWindowOpen: true });
 
     expect(shown()).toBe('open-tabs');
   });
