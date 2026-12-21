@@ -815,6 +815,12 @@ public final class GoMediaHub {
         // The system just let GO start a foreground service for this button
         // (media session callback): take it now, before the page answers.
         promoteService();
+        if (p.loading()) {
+            // A stand-in paused by leaving GO: loading again, nothing to play yet.
+            p.state = "buffering";
+            requestUpdate();
+            return;
+        }
         command(p, "play", null);
     }
 
@@ -879,7 +885,7 @@ public final class GoMediaHub {
     }
 
     private void pauseAllPlaying(boolean byLeave) {
-        boolean dropped = false;
+        boolean changed = false;
         for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
             Player p = it.next();
             if (!p.eligible || !p.playing()) continue;
@@ -889,13 +895,20 @@ public final class GoMediaHub {
                 p.frame.pauseNextUntilMs =
                     SystemClock.elapsedRealtime() + MediaPlayerPolicy.LOADING_HOLD_MS;
                 it.remove();
-                dropped = true;
+                changed = true;
                 continue;
             }
             p.pausedByLeave = byLeave;
+            if (MediaPlayerPolicy.pausedInPlace(p.loading(), byLeave)) {
+                // Nothing to pause in its page: paused here, and the leave
+                // rules pause the next player there.
+                p.state = "paused";
+                changed = true;
+                continue;
+            }
             command(p, "pause", null);
         }
-        if (dropped) requestUpdate();
+        if (changed) requestUpdate();
     }
 
     /** Buttons from the notification (receiver) and the media session's custom actions. */
@@ -1163,7 +1176,9 @@ public final class GoMediaHub {
             if (!p.eligible || !p.playing()) continue;
             if (MediaPlayerPolicy.shouldPauseOnLeave(s, p.video(), screenOff)) {
                 p.pausedByLeave = true;
-                command(p, "pause", null);
+                // A stand-in has no element left to pause: paused here.
+                if (MediaPlayerPolicy.pausedInPlace(p.loading(), true)) p.state = "paused";
+                else command(p, "pause", null);
             }
         }
         applySession();
@@ -1180,7 +1195,8 @@ public final class GoMediaHub {
         }
         for (Player p : players.values()) {
             if (p.pausedByLeave && resume && p.eligible && !p.playing()) {
-                command(p, "play", null);
+                if (p.loading()) p.state = "buffering";
+                else command(p, "play", null);
             }
             p.pausedByLeave = false;
         }

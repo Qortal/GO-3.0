@@ -210,12 +210,23 @@ public final class MediaPlayerPolicy {
      * GO pauses all that plays (headphones out, the sleep timer): a
      * "Loading…" stand-in has no element left in its page to pause, so it
      * goes and the next player of its page starts paused (true), as when
-     * Pause is pressed on it. Not for the screen lock: the stand-in is marked
-     * paused by leaving, so the leave rules pause the next player and it
-     * plays again when GO is back.
+     * Pause is pressed on it. Not for the screen lock: see
+     * {@link #pausedInPlace}.
      */
     public static boolean pauseNextInstead(boolean loading, boolean byLeave) {
         return loading && !byLeave;
+    }
+
+    /**
+     * GO pauses what plays as it leaves the screen (the screen lock, or
+     * background audio or video off): a "Loading…" stand-in has no element
+     * left to pause, so GO marks it paused itself (true) and keeps it, still
+     * marked paused by leaving. The notification then no longer shows it
+     * loading and can leave the foreground; the leave rules pause the next
+     * player of its page, and it plays again when GO is back.
+     */
+    public static boolean pausedInPlace(boolean loading, boolean byLeave) {
+        return loading && byLeave;
     }
 
     /**

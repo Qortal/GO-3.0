@@ -615,6 +615,19 @@ public class MediaPlayerPolicyTest {
     }
 
     @Test
+    public void leavingGoPausesALoadingStandInWhereItIs() {
+        // Screen lock, or background audio or video off: GO marks the
+        // stand-in paused itself, so it no longer shows as loading and the
+        // notification can leave the foreground.
+        assertTrue(MediaPlayerPolicy.pausedInPlace(true, true));
+        // Headphones out, the sleep timer: it goes instead.
+        assertFalse(MediaPlayerPolicy.pausedInPlace(true, false));
+        // A real player is paused by its page.
+        assertFalse(MediaPlayerPolicy.pausedInPlace(false, true));
+        assertFalse(MediaPlayerPolicy.pausedInPlace(false, false));
+    }
+
+    @Test
     public void headphonesOutOrTheSleepTimerWhileLoadingPauseTheNextPlayer() {
         // A stand-in has no element left to pause: the next player starts paused.
         assertTrue(MediaPlayerPolicy.pauseNextInstead(true, false));
