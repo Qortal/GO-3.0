@@ -868,11 +868,23 @@ public final class GoMediaHub {
     }
 
     private void pauseAllPlaying(boolean byLeave) {
-        for (Player p : players.values()) {
+        boolean dropped = false;
+        for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
+            Player p = it.next();
             if (!p.eligible || !p.playing()) continue;
+            if (MediaPlayerPolicy.pauseNextInstead(p.loading(), byLeave)) {
+                // Its page has nothing to pause yet: the next player there
+                // starts paused.
+                p.frame.pauseNextUntilMs =
+                    SystemClock.elapsedRealtime() + MediaPlayerPolicy.LOADING_HOLD_MS;
+                it.remove();
+                dropped = true;
+                continue;
+            }
             p.pausedByLeave = byLeave;
             command(p, "pause", null);
         }
+        if (dropped) requestUpdate();
     }
 
     /** Buttons from the notification (receiver) and the media session's custom actions. */

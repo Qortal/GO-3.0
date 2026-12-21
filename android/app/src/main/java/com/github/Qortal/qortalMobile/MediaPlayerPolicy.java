@@ -200,6 +200,18 @@ public final class MediaPlayerPolicy {
     }
 
     /**
+     * GO pauses all that plays (headphones out, the sleep timer): a
+     * "Loading…" stand-in has no element left in its page to pause, so it
+     * goes and the next player of its page starts paused (true), as when
+     * Pause is pressed on it. Not for the screen lock: the stand-in is marked
+     * paused by leaving, so the leave rules pause the next player and it
+     * plays again when GO is back.
+     */
+    public static boolean pauseNextInstead(boolean loading, boolean byLeave) {
+        return loading && !byLeave;
+    }
+
+    /**
      * The next player took the place of a "Loading…" stand-in. On vivo
      * (true) GO's media service leaves the foreground first: the stand-in
      * kept it there, and while it is there the player is never posted anew,

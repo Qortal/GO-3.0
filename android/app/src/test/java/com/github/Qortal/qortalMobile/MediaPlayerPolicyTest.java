@@ -587,4 +587,16 @@ public class MediaPlayerPolicyTest {
         assertEquals(MediaPlayerPolicy.CARD_SETTLE_MS, MediaPlayerPolicy.heldStartWait(0L, false));
         assertEquals(0L, MediaPlayerPolicy.heldStartWait(60_000L, false));
     }
+
+    @Test
+    public void headphonesOutOrTheSleepTimerWhileLoadingPauseTheNextPlayer() {
+        // A stand-in has no element left to pause: the next player starts paused.
+        assertTrue(MediaPlayerPolicy.pauseNextInstead(true, false));
+        // A real player gets the pause itself.
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(false, false));
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(false, true));
+        // The screen lock marks it paused by leaving: the leave rules pause
+        // the next one, and it plays again when GO is back.
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(true, true));
+    }
 }
