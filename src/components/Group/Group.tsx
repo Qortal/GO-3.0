@@ -221,6 +221,7 @@ import {
   type MentionBroadcastScope,
 } from './reticulumMentionNotificationTitle';
 import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 import {
   RETICULUM_GO_PREFETCH_CONCURRENCY,
   createReticulumBackgroundEventTracker,
@@ -389,6 +390,9 @@ type ReticulumBackgroundEvent = {
   eventType?: string;
   groupId?: number;
   mentionTargets?: Array<Record<string, unknown>>;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: string;
   privilegedMentionAuthorized?: boolean;
   targetEventId?: string;
   timestamp?: number;
@@ -607,13 +611,18 @@ const reticulumNotificationSenderName = async (
   }
 };
 
-/** The reaction a `reaction_add` carries (its `content`). */
+/**
+ * The reaction a `reaction_add` carries (its `content`), or null while it
+ * can't be read: in a group that encrypts it is read from the text the
+ * engine opened, never from the envelope.
+ */
 const reticulumReactionFromEvent = (
   event: ReticulumBackgroundEvent
-): string => {
-  const raw = String(event.encryptedPayload || '');
+): string | null => {
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) return null;
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(payloadText);
     return String(
       parsed?.content || parsed?.message || parsed?.messageText || ''
     ).trim();
@@ -3490,7 +3499,9 @@ const GroupInner = ({
       const processingAccount = myAddressRef.current;
       const groupId = Number(event.groupId);
       const targetEventId = String(event.targetEventId || '');
+      const reactionEmoji = reticulumReactionFromEvent(event);
       if (
+        reactionEmoji === null ||
         !processingAccount ||
         event.readByOwner === true ||
         event.authorAddress === processingAccount ||
@@ -3529,8 +3540,9 @@ const GroupInner = ({
 
       let messageText = '';
       try {
+        // A post still sealed for its key shows no text.
         messageText = reticulumVisibleSearchTextFromPayload(
-          JSON.parse(String(parent.encryptedPayload || ''))
+          JSON.parse(reticulumGroupPayloadText(parent) ?? '')
         );
       } catch {
         messageText = '';
@@ -3546,7 +3558,7 @@ const GroupInner = ({
         // Unknown yet: the alert names it "Group <id>" in the reader's language.
         groupName: group?.groupName || group?.name || '',
         messageText,
-        reactionEmoji: reticulumReactionFromEvent(event),
+        reactionEmoji,
         senderName,
         timestamp: Number(event.timestamp || Date.now()),
       });
@@ -3559,11 +3571,14 @@ const GroupInner = ({
       event: ReticulumBackgroundEvent,
       options: { recordMentionNotification?: boolean } = {}
     ): Promise<void> => {
-      // Live reactions only (the prefetch never notifies), once each.
+      // Live reactions only (the prefetch never notifies), once each. One
+      // still sealed for its key is left until the engine has opened it (it
+      // comes again then), so its alert can name the emoji.
       if (
         event?.eventType === 'reaction_add' &&
         options.recordMentionNotification === true &&
         event.eventId &&
+        reticulumGroupPayloadText(event) !== null &&
         reticulumBackgroundEventTracker.claimNotification(String(event.eventId))
       ) {
         void recordReticulumReactionNotification(event).catch((error) => {
