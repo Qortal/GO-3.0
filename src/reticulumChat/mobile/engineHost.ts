@@ -9,7 +9,9 @@
  *    the preload-twin subscribers exactly like sendToRenderer did),
  *  - implements signing via RPC to the renderer's existing
  *    `signReticulumChatEvent` background case, and Qortal group member/admin
- *    validation via direct core API calls.
+ *    validation and join-request checks via direct core API calls,
+ *  - takes Q-Chat keys from the page (setE2eKeys and the rest of Hub's
+ *    reticulum-chat-e2e-ipc) and keeps them in the engine's memory only.
  */
 import {
   getBootFaultLogs,
@@ -39,6 +41,7 @@ import {
   recordGroupValidationBatch,
   recordGroupValidationUnsent,
   redactDiagnosticText,
+  runGroupJoinRequestsRequest,
   runGroupValidationBatchRequest,
   runGroupValidationRequest,
   toWorkerNodeConfig,
@@ -53,6 +56,13 @@ import {
   stopReticulumChatManager,
   getReticulumChatManager,
 } from '../../../electron/src/reticulum-chat';
+import {
+  registerReticulumChatE2eIpc,
+  reticulumChatAdminGroupsStaleForRenderer,
+  reticulumChatGroupKeyNoticeForRenderer,
+  reticulumChatKeysNeededForRenderer,
+  type ReticulumChatE2eIpcManager,
+} from '../../../electron/src/reticulum-chat-e2e-ipc';
 import type {
   ReticulumChatAuthorGapScannerDiagnostics,
   ReticulumChatChannelMetadataDiagnostics,
@@ -1642,6 +1652,74 @@ async function validateGroupAdmin(
 }
 
 /**
+ * Core's membership answer for many accounts of one group at once (the
+ * engine picks the Hubs a key notice goes to directly with it). Each account
+ * goes through the same cache and per-group batches as a single check, so
+ * one call of up to GROUP_VALIDATION_BATCH_MAX new accounts is one request.
+ * The map holds the accounts Core answered (true: member); one it left
+ * unanswered is left out, which the engine reads as "not confirmed". Null
+ * when Core answered none.
+ */
+async function validateGroupMembers(
+  groupId: number,
+  addresses: string[]
+): Promise<Map<string, boolean> | null> {
+  if (!Number.isInteger(groupId) || groupId <= 0) return null;
+  const normalized = [
+    ...new Set(
+      (Array.isArray(addresses) ? addresses : [])
+        .map((address) => (typeof address === 'string' ? address.trim() : ''))
+        .filter(Boolean)
+    ),
+  ];
+  if (normalized.length === 0) return new Map();
+  const answers = await Promise.all(
+    normalized.map((address) => validateGroupRole(groupId, address, 'member'))
+  );
+  const members = new Map<string, boolean>();
+  normalized.forEach((address, index) => {
+    const answer = answers[index];
+    if (answer !== null) members.set(address, answer);
+  });
+  return members.size > 0 ? members : null;
+}
+
+/** One join-request list read per group at a time; callers share it. */
+const groupJoinRequestsInFlight = new Map<
+  number,
+  Promise<Set<string> | null>
+>();
+
+/**
+ * Whether the selected Core lists an open join request from `address` (the
+ * engine asks before it shows an admin a "Notify the admins" note from
+ * someone who asked to join). The engine caches answers for a minute. Null
+ * when Core can't tell, also while a cold boot still holds checks back
+ * (validatorConfigSettled): the answer comes from the user's own Core or not
+ * at all.
+ */
+async function validateGroupJoinRequest(
+  groupId: number,
+  address: string
+): Promise<boolean | null> {
+  const normalized = typeof address === 'string' ? address.trim() : '';
+  if (!Number.isInteger(groupId) || groupId <= 0 || !normalized) return false;
+  if (!validatorConfigSettled()) return null;
+  let request = groupJoinRequestsInFlight.get(groupId);
+  if (!request) {
+    request = runGroupJoinRequestsRequest(config.apiBase, groupId)
+      .then((outcome) => outcome.joiners)
+      .catch(() => null)
+      .finally(() => {
+        groupJoinRequestsInFlight.delete(groupId);
+      });
+    groupJoinRequestsInFlight.set(groupId, request);
+  }
+  const joiners = await request;
+  return joiners ? joiners.has(normalized) : null;
+}
+
+/**
  * The local signer's address for `groupId`, or for the first group it signs
  * in when none is given: what the diagnostics membership probe checks.
  */
@@ -1975,7 +2053,9 @@ export function startEngine(initial: unknown): void {
   const manager = startReticulumChatManager(bridge as any, undefined, {
     signLocalFields,
     validateGroupMember,
+    validateGroupMembers,
     validateGroupAdmin,
+    validateGroupJoinRequest,
     getVerifiedReticulumPeers: () => presencePeers as any,
     getAccountEndpointLeases: () => presenceLeases as any,
     hasGoodOverlayHealth: () => isOverlayUsable(),
@@ -2049,12 +2129,42 @@ const MANAGER_EVENTS = [
   'calendarChanged',
   'calendarReminderDue',
   'ownPostDelivery',
+  'groupAccessRequest',
+] as const;
+
+/**
+ * Q-Chat key events (docs/qchat-encryption.md, "How a Hub gets its keys"):
+ * each passes the same check as on desktop before it reaches the page, so
+ * none goes out while locked, none with a bad shape, and none about the
+ * admin key list of a group the account doesn't administer.
+ */
+const E2E_MANAGER_EVENTS = [
+  ['keysNeeded', reticulumChatKeysNeededForRenderer],
+  ['groupKeyNotice', reticulumChatGroupKeyNoticeForRenderer],
+  ['adminGroupsStale', reticulumChatAdminGroupsStaleForRenderer],
 ] as const;
 
 function attachManagerListeners(manager: any): void {
   for (const eventName of MANAGER_EVENTS) {
     manager.on(eventName, (payload: unknown) => {
       post({ t: 'evt', channel: `reticulumChat:${eventName}`, payload });
+    });
+  }
+  for (const [eventName, forRenderer] of E2E_MANAGER_EVENTS) {
+    manager.on(eventName, (payload: unknown) => {
+      let checked: unknown = null;
+      try {
+        checked = forRenderer(payload, manager);
+      } catch (err) {
+        console.warn(`[MobileChat] ${eventName} check failed`, err);
+      }
+      if (checked) {
+        post({
+          t: 'evt',
+          channel: `reticulumChat:${eventName}`,
+          payload: checked,
+        });
+      }
     });
   }
   // Own messages still waiting to leave the phone: the native keep-alive
@@ -2109,6 +2219,15 @@ function ensureDeviceStateOwner(m: any, ownerAddress: unknown): string {
   return owner;
 }
 
+/**
+ * The account lifecycle generation, bumped at each sign-out
+ * (clearLocalAccountState), and the one an account was last registered in
+ * (setLocalDmAddresses). Q-Chat keys are taken only while the two match: after
+ * a sign-out, none until an account registers again (setup.ts in Hub).
+ */
+let accountLifecycleGeneration = 0;
+let e2eKeysAccountGeneration: number | null = null;
+
 const handlers: Record<string, Handler> = {
   setLocalGroupMemberships: (groupIds) => {
     const m = manager();
@@ -2144,13 +2263,63 @@ const handlers: Record<string, Handler> = {
   setLocalDmAddresses: (addresses) => {
     const m = manager();
     if (!m) return notRunning;
-    m.setLocalDmAddresses(Array.isArray(addresses) ? addresses : []);
+    const list = Array.isArray(addresses) ? addresses : [];
+    m.setLocalDmAddresses(list);
+    e2eKeysAccountGeneration =
+      list.length > 0 ? accountLifecycleGeneration : null;
     return { success: true };
   },
   clearLocalAccountState: async () => {
+    accountLifecycleGeneration += 1;
     const m = manager();
     if (m) await m.clearLocalAccountState();
     return { success: true };
+  },
+  // Whether a DM conversation encrypts, and the peer's streams' readiness
+  // (docs/qchat-encryption.md, "Encrypted DMs").
+  getDirectE2eState: (localAddress, peerAddress) => {
+    const m = manager();
+    if (!m) return notRunning;
+    const state = m.getDirectE2eState(
+      String(localAddress ?? ''),
+      String(peerAddress ?? '')
+    );
+    if (!state) return { success: false, error: 'not_local_account' };
+    return { success: true, ...state };
+  },
+  // The app's lock state. While locked the engine holds no Q-Chat keys or
+  // opened text and takes none (docs/qchat-encryption.md).
+  setLocked: (locked) => {
+    if (typeof locked !== 'boolean') {
+      return { success: false, error: 'locked must be a boolean' };
+    }
+    manager()?.setLocked(locked);
+    return { success: true };
+  },
+  // "Notify the admins": `j` = a join request waits, `r` = waiting for the
+  // key. The page answers `not-ready` itself while chat is off.
+  sendGroupAccessPing: async (groupId, reason, targetAddresses) => {
+    const m = manager();
+    if (!m) return { ok: false, reason: 'not-ready' };
+    if (
+      typeof groupId !== 'number' ||
+      (reason !== 'j' && reason !== 'r') ||
+      !Array.isArray(targetAddresses)
+    ) {
+      return { ok: false, reason: 'invalid' };
+    }
+    try {
+      return await m.sendGroupAccessPing(
+        groupId,
+        reason,
+        targetAddresses.filter(
+          (address): address is string => typeof address === 'string'
+        )
+      );
+    } catch (err) {
+      console.warn('[MobileChat] group access note failed', err);
+      return { ok: false, reason: 'unsent' };
+    }
   },
   getSilence: (ownerAddress, targetAddress, scopeType, groupId) =>
     manager()?.getSilence(ownerAddress, targetAddress, scopeType, groupId) ??
@@ -2484,10 +2653,15 @@ const handlers: Record<string, Handler> = {
       stored: result.stored === true,
     };
   },
-  reserveAuthorSequence: async (groupId, authorAddress) => {
+  reserveAuthorSequence: async (groupId, authorAddress, scope) => {
     const m = manager();
     if (!m) throw new Error('Reticulum chat manager is not running');
-    return m.reserveAuthorSequence(groupId, authorAddress);
+    // `a`: an admins-only event, on the account's admin stream.
+    return m.reserveAuthorSequence(
+      groupId,
+      authorAddress,
+      scope === 'a' ? 'a' : null
+    );
   },
   releaseAuthorSequence: (
     groupId,
@@ -2756,11 +2930,13 @@ const handlers: Record<string, Handler> = {
         )
       : fallback;
   },
-  applyChannelMetadata: async (eventId, payload) => {
+  // The engine reads the settings from its own stored copy of the event
+  // (opened there when sealed); nothing the page passes besides the ID.
+  applyChannelMetadata: async (eventId) => {
     if (typeof eventId !== 'string' || !eventId) return { success: false };
     const m = manager();
     if (!m) return { success: false };
-    const applied = await m.applyChannelMetadataEvent(eventId, payload);
+    const applied = await m.applyChannelMetadataEvent(eventId);
     return { success: applied };
   },
   getSyncState: (groupId) => {
@@ -3128,6 +3304,37 @@ const resourceHandlers: Record<string, Handler> = {
 
 Object.assign(handlers, resourceHandlers);
 
+// ── Q-Chat keys and the group marker (docs/qchat-encryption.md) ──────────────
+// setE2eKeys, getE2eGroups, markE2eGroup and sendGroupKeyNotice, with the
+// same checks as desktop's IPC. Keys stay in the engine's memory; nothing
+// here stores or logs them. Only GO's own page reaches this worker:
+// window.reticulumChat exists in the top page alone, and Q-App iframes load
+// from the node's origin with no path to it, so there is no frame to check.
+
+const RETICULUM_CHAT_CHANNEL_PREFIX = 'reticulumChat:';
+
+registerReticulumChatE2eIpc(
+  {
+    handle: (channel, listener) => {
+      if (!channel.startsWith(RETICULUM_CHAT_CHANNEL_PREFIX)) {
+        throw new Error(`Unexpected chat channel: ${channel}`);
+      }
+      handlers[channel.slice(RETICULUM_CHAT_CHANNEL_PREFIX.length)] = (
+        ...args: unknown[]
+      ) => listener(null, ...args);
+    },
+  },
+  {
+    assertHubMainFrame: () => {},
+    getManager: () =>
+      (manager() as ReticulumChatE2eIpcManager | undefined) ?? null,
+    accountGeneration: () => accountLifecycleGeneration,
+    registeredAccountGeneration: () => e2eKeysAccountGeneration,
+    // The page answers `not_running` itself while chat is off (index.ts).
+    isChatEnabled: () => true,
+  }
+);
+
 // ── worker message pump ──────────────────────────────────────────────────────
 
 /**
@@ -3305,6 +3512,8 @@ export function handleMainMessage(data: any): void {
     return;
   }
   if (data.t === 'stop') {
+    // The stopping engine's keys go with it; a new one waits for an account.
+    e2eKeysAccountGeneration = null;
     closeBridgeSocket();
     // Frames still queued were for the engine that is stopping now.
     socketEvents.clear();

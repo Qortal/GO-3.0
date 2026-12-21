@@ -140,6 +140,15 @@ const INVOKE_METHODS = [
   'markGroupsRead',
   'getSubscriptions',
   'updateMentionBadge',
+  // Q-Chat encryption (docs/qchat-encryption.md). setLocked, setE2eKeys,
+  // sendGroupKeyNotice and sendGroupAccessPing are wrapped below.
+  'getDirectE2eState',
+  'setLocked',
+  'setE2eKeys',
+  'getE2eGroups',
+  'markE2eGroup',
+  'sendGroupKeyNotice',
+  'sendGroupAccessPing',
 ] as const;
 
 /** preload `onX` name → worker event channel */
@@ -161,13 +170,23 @@ const EVENT_SUBSCRIPTIONS: Record<string, string> = {
   onLandChat: 'reticulumChat:landChat',
   onLandAction: 'reticulumChat:landAction',
   onLandCall: 'reticulumChat:landCall',
+  onKeysNeeded: 'reticulumChat:keysNeeded',
+  onGroupKeyNotice: 'reticulumChat:groupKeyNotice',
+  onAdminGroupsStale: 'reticulumChat:adminGroupsStale',
+  onGroupAccessRequest: 'reticulumChat:groupAccessRequest',
 };
 
 /**
  * Subscriptions that do not start the engine: their events only exist while
  * it runs for another reason anyway.
  */
-const PASSIVE_EVENT_SUBSCRIPTIONS = new Set(['onOwnPostDelivery']);
+const PASSIVE_EVENT_SUBSCRIPTIONS = new Set([
+  'onOwnPostDelivery',
+  'onKeysNeeded',
+  'onGroupKeyNotice',
+  'onAdminGroupsStale',
+  'onGroupAccessRequest',
+]);
 
 // Boot budget for the engine worker. Covers sqlite-wasm instantiation plus
 // schema migration of a large history DB; hardened WebViews that run wasm in
@@ -227,6 +246,11 @@ const pendingRpc = new Map<
 >();
 
 let startPromise: Promise<void> | null = null;
+/**
+ * The app's lock state as the page last set it (setLocked). Kept here so an
+ * engine that boots or restarts while the app is locked starts locked too.
+ */
+let appLocked = false;
 let untapPython: (() => void) | null = null;
 /**
  * True while the worker holds its own loopback socket to the native bridge
@@ -566,6 +590,9 @@ function handleWorkerMessage(event: MessageEvent): void {
       void answerNativeFsRequest(data.id, data.op, data.args);
       break;
     case 'engine-ready':
+      // Before any RPC that waited for the boot (they go out once readiness
+      // flips), so a key handed over at `ready` meets a locked engine.
+      if (appLocked) postEngineLock();
       setReadiness('ready');
       pushLocalIdentity();
       break;
@@ -683,6 +710,20 @@ function bindEngineLifecycleForwarders(): void {
   // Charging on an unmetered network: relay group control like a desktop.
   subscribeRelayProfile((profile) => {
     (rpcPort || worker)?.postMessage({ t: 'relay-profile', profile });
+  });
+}
+
+/**
+ * Tell a booted engine the app is locked, ahead of everything queued behind
+ * the boot. Nobody waits for the answer.
+ */
+function postEngineLock(): void {
+  const target = rpcPort || worker;
+  target?.postMessage({
+    t: 'rpc',
+    id: nextRpcId++,
+    method: 'setLocked',
+    args: [true],
   });
 }
 
@@ -1179,6 +1220,43 @@ export function installMobileReticulumChat(): void {
     return startPromise
       ? rpc('clearLocalAccountState', [])
       : Promise.resolve({ success: true });
+  };
+  // The lock state never boots the engine: one that is not running holds no
+  // keys, and a later boot starts locked (engine-ready above). The lock
+  // screen must not start the worker and the Python bridge.
+  api.setLocked = (locked: unknown) => {
+    appLocked = locked === true;
+    if (!startPromise) return Promise.resolve({ success: true });
+    return rpc('setLocked', [appLocked]).catch(() => ({
+      success: false,
+      error: 'not_running',
+    }));
+  };
+  // Keys go only to a running engine; before it is ready the answer is
+  // `not_running` (as on desktop) and the page hands them over again once
+  // readiness turns `ready`. Nothing is sent while the app is locked.
+  api.setE2eKeys = (...args: unknown[]) => {
+    if (appLocked) {
+      return Promise.resolve({ success: false, error: 'locked' });
+    }
+    if (!worker || readiness.state !== 'ready') {
+      return Promise.resolve({ success: false, error: 'not_running' });
+    }
+    return rpc('setE2eKeys', args);
+  };
+  // Signed sends go out only while chat is on (desktop checks the same
+  // setting in main).
+  api.sendGroupKeyNotice = async (...args: unknown[]) => {
+    if (!(await (api.isEnabled as () => Promise<boolean>)())) {
+      return { success: false, error: 'not_running' };
+    }
+    return rpc('sendGroupKeyNotice', args);
+  };
+  api.sendGroupAccessPing = async (...args: unknown[]) => {
+    if (!(await (api.isEnabled as () => Promise<boolean>)())) {
+      return { ok: false, reason: 'not-ready' };
+    }
+    return rpc('sendGroupAccessPing', args);
   };
   // Diagnostics (read-only): self-DM state as the engine sees it.
   api.debugSelfDm = () => rpc('debug:selfDm', []);
