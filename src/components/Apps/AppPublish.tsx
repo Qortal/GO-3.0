@@ -1,4 +1,13 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  ChangeEvent,
+  CompositionEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AppLibrarySubTitle,
   AppPublishTagsContainer,
@@ -24,6 +33,15 @@ import { useDropzone } from 'react-dropzone';
 import { LoadingSnackbar } from '../Snackbar/LoadingSnackbar';
 import { CustomizedSnackbars } from '../Snackbar/Snackbar';
 import { getFee } from '../../background/background.ts';
+import {
+  QDN_DESCRIPTION_MAX_BYTES,
+  QDN_TITLE_MAX_BYTES,
+  fitEdit,
+  limitQdnDescription,
+  limitQdnTag,
+  limitQdnTitle,
+  utf8ByteLength,
+} from '../../utils/qdnMetadataLimits';
 import { useTranslation } from 'react-i18next';
 import { useSortedMyNames } from '../../hooks/useSortedMyNames';
 import {
@@ -31,10 +49,64 @@ import {
   ShowMessageReturnButton,
 } from '../Group/Forum/Mail-styles.ts';
 import { ReturnIcon } from '../../assets/Icons/ReturnIcon.tsx';
+import {
+  EMPTY_PREFILL,
+  PublishPrefill,
+  loadPublishPrefill,
+} from './appPublishPrefill';
 
 const TITLE_MAX_CHARS = 80;
 const DESCRIPTION_MAX_CHARS = 240;
 const TAG_MAX_CHARS = 20;
+
+/**
+ * Text state that applies Core's metadata limit, so the form shows what Core
+ * will keep: it cuts the title and description by UTF-8 bytes, not
+ * characters (see utils/qdnMetadataLimits.ts). The setter limits any text, as
+ * a prefill sets it. The input handlers are for the field: an edit that
+ * doesn't fit loses only what was typed or pasted, never the text already
+ * there, and nothing is cut while an input method (IME) is still composing.
+ */
+const useLimitedText = (limit: (value: string) => string) => {
+  const [value, setValue] = useState('');
+  // What the field held when an input method started composing; null while
+  // none is.
+  const composedFromRef = useRef<string | null>(null);
+  const setLimited = useCallback(
+    (next: string) => setValue(limit(next)),
+    [limit]
+  );
+  const fit = (input: HTMLInputElement, previous: string) => {
+    const { text, caret } = fitEdit(previous, input.value, limit);
+    setValue(text);
+    if (caret === null) return;
+    // React writes the cut text back into the field, which puts the caret at
+    // the end: it goes back after what was kept of the edit.
+    queueMicrotask(() => {
+      if (input.value === text && document.activeElement === input) {
+        input.setSelectionRange(caret, caret);
+      }
+    });
+  };
+  const input = {
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (composedFromRef.current === null) {
+        fit(event.target as HTMLInputElement, value);
+      } else {
+        setValue(event.target.value);
+      }
+    },
+    onCompositionStart: () => {
+      composedFromRef.current = value;
+    },
+    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => {
+      const previous = composedFromRef.current ?? value;
+      composedFromRef.current = null;
+      fit(event.currentTarget, previous);
+    },
+  };
+  return [value, setLimited, input] as const;
+};
 
 const CustomSelect = styled(Select)({
   border: '0.5px solid var(--50-white, #FFFFFF80)',
@@ -92,23 +164,35 @@ export const AppPublish = ({
 }: AppPublishProps) => {
   const [names, setNames] = useState([]);
   const [name, setName] = useState(initialName);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle, titleInput] = useLimitedText(limitQdnTitle);
+  const [description, setDescription, descriptionInput] =
+    useLimitedText(limitQdnDescription);
   const [category, setCategory] = useState('');
   const [appType, setAppType] = useState(initialAppType);
   const [file, setFile] = useState(null);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const theme = useTheme();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-  const [tag1, setTag1] = useState('');
-  const [tag2, setTag2] = useState('');
-  const [tag3, setTag3] = useState('');
-  const [tag4, setTag4] = useState('');
-  const [tag5, setTag5] = useState('');
+  const [tag1, setTag1, tag1Input] = useLimitedText(limitQdnTag);
+  const [tag2, setTag2, tag2Input] = useLimitedText(limitQdnTag);
+  const [tag3, setTag3, tag3Input] = useLimitedText(limitQdnTag);
+  const [tag4, setTag4, tag4Input] = useLimitedText(limitQdnTag);
+  const [tag5, setTag5, tag5Input] = useLimitedText(limitQdnTag);
   const [openSnack, setOpenSnack] = useState(false);
   const [infoSnack, setInfoSnack] = useState(null);
   const [isLoading, setIsLoading] = useState('');
+  const [prefillPending, setPrefillPending] = useState(false);
   const [activeField, setActiveField] = useState<string | null>(null);
+  // The latest prefill; an answer for an earlier name or type is dropped.
+  const prefillRunRef = useRef(0);
+  // Fields the user changed since that prefill started: it never overwrites them.
+  const editedFieldsRef = useRef(new Set<string>());
+  // Fields that hold what a prefill filled in, not what the user typed.
+  const prefilledFieldsRef = useRef(new Set<string>());
+  const markEdited = (field: string) => {
+    editedFieldsRef.current.add(field);
+    prefilledFieldsRef.current.delete(field);
+  };
   const maxFileSize = appType === 'APP' ? 50 * 1024 * 1024 : 400 * 1024 * 1024; // 50MB or 400MB
   const { getRootProps, getInputProps } = useDropzone({
     accept: {
@@ -138,58 +222,76 @@ export const AppPublish = ({
     },
   });
 
-  const getQapp = useCallback(async (name, appType) => {
-    try {
-      setIsLoading('Loading app information');
-      const url = `${getBaseApiReact()}/arbitrary/resources/search?service=${appType}&mode=ALL&name=${name}&includemetadata=true`;
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!response?.ok) return;
-      const responseData = await response.json();
-
-      if (responseData?.length > 0) {
-        const myApp = responseData[0];
-        setTitle((myApp?.metadata?.title || '').slice(0, TITLE_MAX_CHARS));
-        setDescription(
-          (myApp?.metadata?.description || '').slice(0, DESCRIPTION_MAX_CHARS)
-        );
-        setCategory(myApp?.metadata?.category || '');
-        const rawTags = myApp?.metadata?.tags;
-        const tags: string[] = Array.isArray(rawTags)
-          ? rawTags
-          : typeof rawTags === 'string'
-            ? rawTags
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            : [];
-        setTag1((tags[0] || '').slice(0, TAG_MAX_CHARS));
-        setTag2((tags[1] || '').slice(0, TAG_MAX_CHARS));
-        setTag3((tags[2] || '').slice(0, TAG_MAX_CHARS));
-        setTag4((tags[3] || '').slice(0, TAG_MAX_CHARS));
-        setTag5((tags[4] || '').slice(0, TAG_MAX_CHARS));
-      }
-    } catch (error) {
-      console.log(error);
-    } finally {
-      setIsLoading('');
-    }
-  }, []);
+  /**
+   * Fills in the form, except fields the user changed meanwhile. The limited
+   * setters cut the text as Core will. With `filledOnly`, only fields an
+   * earlier prefill filled in: what the user typed stays.
+   */
+  const applyPrefill = (prefill: PublishPrefill, filledOnly = false) => {
+    const edited = editedFieldsRef.current;
+    const prefilled = prefilledFieldsRef.current;
+    const setters: [string, (value: string) => void, string][] = [
+      ['title', setTitle, prefill.title],
+      ['description', setDescription, prefill.description],
+      ['category', setCategory, prefill.category],
+      ...[setTag1, setTag2, setTag3, setTag4, setTag5].map(
+        (setTag, index) =>
+          [`tag${index + 1}`, setTag, prefill.tags[index] || ''] as [
+            string,
+            (value: string) => void,
+            string,
+          ]
+      ),
+    ];
+    setters.forEach(([field, setValue, value]) => {
+      if (edited.has(field) || (filledOnly && !prefilled.has(field))) return;
+      setValue(value);
+      prefilled.add(field);
+    });
+  };
 
   useEffect(() => {
     if (!name || !appType) return;
-    getQapp(name, appType);
+    const run = ++prefillRunRef.current;
+    editedFieldsRef.current = new Set();
+    const controller = new AbortController();
+    setPrefillPending(true);
+
+    loadPublishPrefill(getBaseApiReact(), appType, name, {
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (run !== prefillRunRef.current) return;
+        // No app for this name yet, or details the node can't give: what was
+        // filled in for the name before goes, what the user typed stays.
+        if (result.kind === 'found') applyPrefill(result.prefill);
+        else applyPrefill(EMPTY_PREFILL, true);
+        if (result.kind === 'unavailable') {
+          setInfoSnack({
+            type: 'warning',
+            message: t('core:message.generic.app_details_unavailable', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+          });
+          setOpenSnack(true);
+        }
+      })
+      .catch(() => {
+        // Aborted: a newer name or type, or the form closed.
+      })
+      .finally(() => {
+        if (run === prefillRunRef.current) setPrefillPending(false);
+      });
+
+    return () => controller.abort();
   }, [name, appType]);
 
   const getNames = useCallback(async () => {
     if (!myAddress) return;
     try {
-      setIsLoading('Loading names');
+      setIsLoading(
+        t('core:loading.generic', { postProcess: 'capitalizeFirstChar' })
+      );
       const res = await fetch(
         `${getBaseApiReact()}/names/address/${myAddress}?limit=0`
       );
@@ -237,6 +339,8 @@ export const AppPublish = ({
   ]);
 
   const publishApp = async () => {
+    // Publishing before the form is filled in would replace the app's details.
+    if (prefillPending) return;
     try {
       const data = {
         name,
@@ -489,7 +593,7 @@ export const AppPublish = ({
             })}
           </InputLabel>
           {activeField === 'title' && (
-            <CounterText>{`${title.length}/${TITLE_MAX_CHARS}`}</CounterText>
+            <CounterText>{`${utf8ByteLength(title)}/${QDN_TITLE_MAX_BYTES}`}</CounterText>
           )}
         </LabelRow>
 
@@ -497,7 +601,10 @@ export const AppPublish = ({
           value={title}
           onFocus={() => setActiveField('title')}
           onBlur={() => setActiveField(null)}
-          onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX_CHARS))}
+          onChange={(e) => {
+            markEdited('title');
+            titleInput.onChange(e);
+          }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
             padding: '0px 15px',
@@ -512,6 +619,8 @@ export const AppPublish = ({
             fontSize: '14px',
             fontWeight: 400,
             maxLength: TITLE_MAX_CHARS,
+            onCompositionStart: titleInput.onCompositionStart,
+            onCompositionEnd: titleInput.onCompositionEnd,
           }}
         />
 
@@ -524,7 +633,7 @@ export const AppPublish = ({
             })}
           </InputLabel>
           {activeField === 'description' && (
-            <CounterText>{`${description.length}/${DESCRIPTION_MAX_CHARS}`}</CounterText>
+            <CounterText>{`${utf8ByteLength(description)}/${QDN_DESCRIPTION_MAX_BYTES}`}</CounterText>
           )}
         </LabelRow>
 
@@ -532,9 +641,10 @@ export const AppPublish = ({
           value={description}
           onFocus={() => setActiveField('description')}
           onBlur={() => setActiveField(null)}
-          onChange={(e) =>
-            setDescription(e.target.value.slice(0, DESCRIPTION_MAX_CHARS))
-          }
+          onChange={(e) => {
+            markEdited('description');
+            descriptionInput.onChange(e);
+          }}
           sx={{
             border: `0.5px solid ${theme.palette.action.disabled}`,
             padding: '0px 15px',
@@ -551,6 +661,8 @@ export const AppPublish = ({
             fontSize: '14px',
             fontWeight: 400,
             maxLength: DESCRIPTION_MAX_CHARS,
+            onCompositionStart: descriptionInput.onCompositionStart,
+            onCompositionEnd: descriptionInput.onCompositionEnd,
           }}
         />
 
@@ -568,7 +680,10 @@ export const AppPublish = ({
             postProcess: 'capitalizeFirstChar',
           })}
           value={category}
-          onChange={(event) => setCategory(event?.target.value)}
+          onChange={(event) => {
+            markEdited('category');
+            setCategory(event?.target.value);
+          }}
         >
           <MenuItem value="">
             <em
@@ -604,7 +719,10 @@ export const AppPublish = ({
             value={tag1}
             onFocus={() => setActiveField('tag1')}
             onBlur={() => setActiveField(null)}
-            onChange={(e) => setTag1(e.target.value.slice(0, TAG_MAX_CHARS))}
+            onChange={(e) => {
+              markEdited('tag1');
+              tag1Input.onChange(e);
+            }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
               padding: '0px 15px',
@@ -618,13 +736,18 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag1Input.onCompositionStart,
+              onCompositionEnd: tag1Input.onCompositionEnd,
             }}
           />
           <InputBase
             value={tag2}
             onFocus={() => setActiveField('tag2')}
             onBlur={() => setActiveField(null)}
-            onChange={(e) => setTag2(e.target.value.slice(0, TAG_MAX_CHARS))}
+            onChange={(e) => {
+              markEdited('tag2');
+              tag2Input.onChange(e);
+            }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
               padding: '0px 15px',
@@ -638,13 +761,18 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag2Input.onCompositionStart,
+              onCompositionEnd: tag2Input.onCompositionEnd,
             }}
           />
           <InputBase
             value={tag3}
             onFocus={() => setActiveField('tag3')}
             onBlur={() => setActiveField(null)}
-            onChange={(e) => setTag3(e.target.value.slice(0, TAG_MAX_CHARS))}
+            onChange={(e) => {
+              markEdited('tag3');
+              tag3Input.onChange(e);
+            }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
               padding: '0px 15px',
@@ -658,13 +786,18 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag3Input.onCompositionStart,
+              onCompositionEnd: tag3Input.onCompositionEnd,
             }}
           />
           <InputBase
             value={tag4}
             onFocus={() => setActiveField('tag4')}
             onBlur={() => setActiveField(null)}
-            onChange={(e) => setTag4(e.target.value.slice(0, TAG_MAX_CHARS))}
+            onChange={(e) => {
+              markEdited('tag4');
+              tag4Input.onChange(e);
+            }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
               padding: '0px 15px',
@@ -678,13 +811,18 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag4Input.onCompositionStart,
+              onCompositionEnd: tag4Input.onCompositionEnd,
             }}
           />
           <InputBase
             value={tag5}
             onFocus={() => setActiveField('tag5')}
             onBlur={() => setActiveField(null)}
-            onChange={(e) => setTag5(e.target.value.slice(0, TAG_MAX_CHARS))}
+            onChange={(e) => {
+              markEdited('tag5');
+              tag5Input.onChange(e);
+            }}
             sx={{
               border: `0.5px solid ${theme.palette.action.disabled}`,
               padding: '0px 15px',
@@ -698,6 +836,8 @@ export const AppPublish = ({
               fontSize: '14px',
               fontWeight: 400,
               maxLength: TAG_MAX_CHARS,
+              onCompositionStart: tag5Input.onCompositionStart,
+              onCompositionEnd: tag5Input.onCompositionEnd,
             }}
           />
         </AppPublishTagsContainer>
@@ -735,7 +875,9 @@ export const AppPublish = ({
         <PublishQAppCTAButton
           sx={{
             alignSelf: 'center',
+            '&.Mui-disabled': { opacity: 0.5 },
           }}
+          disabled={prefillPending}
           onClick={publishApp}
         >
           {t('core:action.publish', { postProcess: 'capitalizeFirstChar' })}
@@ -743,9 +885,11 @@ export const AppPublish = ({
       </AppsWidthLimiter>
 
       <LoadingSnackbar
-        open={!!isLoading}
+        open={!!isLoading || prefillPending}
         info={{
-          message: isLoading,
+          message:
+            isLoading ||
+            t('core:loading.generic', { postProcess: 'capitalizeFirstChar' }),
         }}
       />
       <CustomizedSnackbars
