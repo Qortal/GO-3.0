@@ -2022,6 +2022,23 @@ export const ChatList = ({
                 isEdit: true,
                 editTimestamp:
                   chatReferences[message.signature]?.edit?.timestamp,
+                // A Reticulum DM's "Not encrypted" mark follows the edit shown.
+                ...(typeof chatReferences[message.signature]?.edit
+                  ?.reticulumNotEncrypted === 'boolean'
+                  ? {
+                      reticulumNotEncrypted:
+                        chatReferences[message.signature].edit
+                          .reticulumNotEncrypted,
+                    }
+                  : {}),
+                // So does a Reticulum group message's, when the edit says.
+                ...(typeof chatReferences[message.signature]?.edit
+                  ?.isNotEncrypted === 'boolean'
+                  ? {
+                      isNotEncrypted:
+                        chatReferences[message.signature].edit.isNotEncrypted,
+                    }
+                  : {}),
               };
             }
           }
