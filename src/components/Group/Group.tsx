@@ -46,10 +46,7 @@ import {
 } from '../Mobile/useMobileTabNavigation';
 import { WidgetsScreen } from '../Mobile/widgets/WidgetsScreen';
 import { GoWidgetAppsKeeper } from '../Mobile/widgets/GoWidgetAppsKeeper';
-import {
-  goWidgetsEditingAtom,
-  goWidgetsEnabledAtom,
-} from '../Mobile/widgets/goWidgets';
+import { goWidgetsEnabledAtom } from '../Mobile/widgets/goWidgets';
 import {
   nativeSwipeZoneAtom,
   widgetSwipeFeed,
@@ -132,7 +129,7 @@ import {
 } from './directNameRetry';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
-import { goHomeEditingAtom } from './HomeDesktop/goHomeEditing';
+import { useMobileSectionSwipeEnabled } from './useMobileSectionSwipeEnabled';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
 import {
   AppsDesktop,
@@ -5317,8 +5314,6 @@ const GroupInner = ({
   const mobileTabOrder = useAtomValue(mobileTabOrderAtom);
   const widgetsEnabled = useAtomValue(goWidgetsEnabledAtom);
   const showWidgets = isMobile && widgetsEnabled && isGoApp();
-  const widgetsEditing = useAtomValue(goWidgetsEditingAtom);
-  const homeEditing = useAtomValue(goHomeEditingAtom);
   // Where Android takes swipes over widgets (the widgets screen, Home's
   // widget windows), read at each touch: it comes and goes with them, and
   // Group needn't render again for it.
@@ -5346,16 +5341,15 @@ const GroupInner = ({
       setDesktopViewMode('home');
     }
   }, [desktopViewMode, showWidgets, setDesktopViewMode]);
+  const sectionSwipeEnabled = useMobileSectionSwipeEnabled({
+    isMobile,
+    section: currentMobileTab,
+    devMode: desktopViewMode === 'dev',
+    qappFrameOnScreen,
+    groupPanelOpen: mobileGroupPanelOpen,
+  });
   useSectionSwipe(mainContentRef, {
-    enabled:
-      isMobile &&
-      currentMobileTab !== null &&
-      desktopViewMode !== 'dev' &&
-      !(currentMobileTab === 'apps' && qappFrameOnScreen) &&
-      !mobileGroupPanelOpen &&
-      // Arranging widgets or editing Home: drags are the windows'.
-      !(currentMobileTab === 'widgets' && widgetsEditing) &&
-      !(currentMobileTab === 'home' && homeEditing),
+    enabled: sectionSwipeEnabled,
     bar: mobileTabBarElement,
     barEnabled:
       isMobile &&

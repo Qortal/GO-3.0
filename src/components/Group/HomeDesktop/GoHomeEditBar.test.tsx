@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material';
@@ -137,6 +138,36 @@ describe('Edit Home bar', () => {
     });
     unmount();
     expect(store.get(goHomeEditingAtom)).toBe(false);
+  });
+
+  it('ends when Home is parked in its <Activity> (another section shows)', () => {
+    const home = (mode: 'visible' | 'hidden') => (
+      <JotaiProvider store={store}>
+        <ThemeProvider theme={createTheme()}>
+          <Activity mode={mode}>
+            <GoHomeEditButton />
+            <GoHomeEditBar address={ADDRESS} widgets />
+          </Activity>
+        </ThemeProvider>
+      </JotaiProvider>
+    );
+    store.set(goHomeEditingAtom, true);
+    const view = render(home('visible'));
+    expect(toolbar()).not.toBeNull();
+    act(() => {
+      view.rerender(home('hidden'));
+    });
+    expect(store.get(goHomeEditingAtom)).toBe(false);
+    // Back on Home: not editing, and Back is free for other things.
+    act(() => {
+      view.rerender(home('visible'));
+    });
+    expect(toolbar()).toBeNull();
+    const back = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(false);
   });
 
   it('shows a hidden window again', () => {
