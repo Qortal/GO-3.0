@@ -105,6 +105,10 @@ import {
   getNotificationPermission,
   getServerConnectionHistory,
   getUserAccount,
+  getUserWallet,
+  getUserWalletInfo,
+  getUserWalletTransactions,
+  getWalletBalance,
   inviteToGroupRequest,
   notificationHasPermission,
   startCrossChainServer,
@@ -229,7 +233,10 @@ afterEach(async () => {
 describe('an account\'s "always allow" boxes', () => {
   it('are listed for that account only, by the keys their callers use', async () => {
     await setPermission('qAPPAutoAuth-Opened-App', true);
-    await setPermission('qAPPAutoWalletBalance-Opened-App-BTC', false);
+    await turnOffAccountChoice(
+      ACCOUNT_A,
+      'qAPPAutoWalletBalance-Opened-App-BTC'
+    );
     signIn(ACCOUNT_B);
     await setPermission('qAPPSendChatMessage-Opened-App', true);
 
@@ -272,6 +279,103 @@ describe('an account\'s "always allow" boxes', () => {
       address: ACCOUNT_B,
     });
     expect(prompts).toHaveLength(1);
+  });
+});
+
+describe('what an answer to the window keeps', () => {
+  // Answers the request's window, approved or declined, with no box ticked.
+  const answerUnticked = async (
+    request: Promise<unknown>,
+    accepted: boolean
+  ) => {
+    const asked = prompts.length;
+    await settle();
+    expect(prompts).toHaveLength(asked + 1);
+    answer(prompts[asked], accepted);
+    await request.catch(() => null);
+    await settle();
+  };
+  const otherApp = (tabId: string) => ({
+    tabId,
+    name: 'Other-App',
+    service: 'APP',
+  });
+
+  it('keeps nothing for an "always" box left unticked, approved or declined', async () => {
+    // A node of the user's own: lists can be read.
+    vi.mocked(getApiKeyFromStorage).mockResolvedValue({
+      url: 'http://127.0.0.1:12391',
+    } as never);
+    // The panel has been open before: nothing earlier is left to tidy.
+    await expect(accountChoices(ACCOUNT_A)).resolves.toEqual([]);
+
+    await answerUnticked(signInFrom('t1'), false);
+    await answerUnticked(signInFrom('t2'), true);
+    await answerUnticked(
+      getListItems({ list_name: 'blockedNames' }, otherApp('t3'), true),
+      false
+    );
+    await answerUnticked(
+      getUserWallet({ coin: 'BTC' }, true, otherApp('t4')),
+      false
+    );
+    await answerUnticked(
+      getWalletBalance({ coin: 'BTC' }, false, true, otherApp('t5')),
+      false
+    );
+    await answerUnticked(
+      getUserWalletInfo({ coin: 'BTC' }, true, otherApp('t6')),
+      false
+    );
+    await answerUnticked(
+      getUserWalletTransactions({ coin: 'BTC' }, true, otherApp('t7')),
+      false
+    );
+
+    await expect(accountChoices(ACCOUNT_A)).resolves.toEqual([]);
+  });
+
+  it('drops the unticked answers earlier versions kept, once, and keeps ticks and Turn offs', async () => {
+    const notifications = getNotificationPermissionKey('Old-App', ACCOUNT_A);
+    hubStore.qortalRequestPermissions = {
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Old-App`]: false,
+      [`account:${ACCOUNT_A}:qAPPAutoLists`]: false,
+      [`account:${ACCOUNT_A}:qAPPAutoWalletBalance-Old-App-BTC`]: false,
+      [`account:${ACCOUNT_B}:getUserWalletInfo-Old-App-BTC`]: false,
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Ticked-App`]: true,
+      // Not one of the boxes: left as it is.
+      [`account:${ACCOUNT_A}:someOtherChoice`]: false,
+      // Declined notifications stay declined.
+      [notifications]: false,
+    };
+
+    await expect(accountChoices(ACCOUNT_A)).resolves.toEqual([
+      { key: 'qAPPAutoAuth-Ticked-App', value: true },
+      { key: 'someOtherChoice', value: false },
+    ]);
+    expect(hubStore.qortalRequestPermissions).toEqual({
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Ticked-App`]: true,
+      [`account:${ACCOUNT_A}:someOtherChoice`]: false,
+      [notifications]: false,
+    });
+
+    // A Turn off from then on is listed as off.
+    await turnOffAccountChoice(ACCOUNT_A, 'qAPPAutoAuth-Ticked-App');
+    await expect(accountChoices(ACCOUNT_A)).resolves.toContainEqual({
+      key: 'qAPPAutoAuth-Ticked-App',
+      value: false,
+    });
+  });
+
+  it('keeps a Turn off made before anything was tidied', async () => {
+    hubStore.qortalRequestPermissions = {
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Old-App`]: false,
+      [`account:${ACCOUNT_A}:qAPPAutoAuth-Opened-App`]: true,
+    };
+    await turnOffAccountChoice(ACCOUNT_A, 'qAPPAutoAuth-Opened-App');
+    await expect(accountChoices(ACCOUNT_A)).resolves.toEqual([
+      { key: 'qAPPAutoAuth-Opened-App', value: false },
+    ]);
   });
 });
 

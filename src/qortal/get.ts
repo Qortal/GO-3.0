@@ -716,7 +716,9 @@ export const getUserAccount = async ({ isFromExtension, appInfo }) => {
     }
 
     const { accepted = false, checkbox1 = false } = resPermission || {};
-    if (resPermission) {
+    // Only a tick is stored: an unticked answer must not undo an "always"
+    // given to a request just before this one.
+    if (resPermission && checkbox1) {
       setPermission(`qAPPAutoAuth-${appInfo?.name}`, checkbox1);
     }
     if (accepted || skip) {
@@ -1592,7 +1594,7 @@ export const getListItems = async (data, appInfo, isFromExtension) => {
     const { accepted, checkbox1 } = resPermission;
     acceptedVar = accepted;
     checkbox1Var = checkbox1;
-    setPermission('qAPPAutoLists', checkbox1);
+    if (checkbox1) setPermission('qAPPAutoLists', checkbox1);
   }
 
   if (acceptedVar || skip) {
@@ -3124,7 +3126,7 @@ export const sendChatMessage = async (data, isFromExtension, appInfo) => {
     );
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
-  if (resPermission && accepted) {
+  if (resPermission && accepted && checkbox1) {
     setPermission(`qAPPSendChatMessage-${appInfo?.name}`, checkbox1);
   }
   if (accepted || skip) {
@@ -4131,7 +4133,7 @@ export const getUserWallet = async (data, isFromExtension, appInfo) => {
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `qAPPAutoGetUserWallet-${appInfo?.name}-${data.coin}`,
       checkbox1
@@ -4295,7 +4297,7 @@ export const getWalletBalance = async (
     );
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `qAPPAutoWalletBalance-${appInfo?.name}-${data.coin}`,
       checkbox1
@@ -4563,7 +4565,7 @@ export const getUserWalletInfo = async (data, isFromExtension, appInfo) => {
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(`getUserWalletInfo-${appInfo?.name}-${data.coin}`, checkbox1);
   }
 
@@ -4692,7 +4694,7 @@ export const getUserWalletTransactions = async (
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `getUserWalletTransactions-${appInfo?.name}-${data.coin}`,
       checkbox1

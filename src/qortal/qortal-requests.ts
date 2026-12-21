@@ -95,6 +95,7 @@ import {
   clearForeignKeyConsentForTab,
 } from './foreignKeySessionConsent.ts';
 import { executeEvent } from '../utils/events.ts';
+import { alwaysAllowChoiceOf } from './alwaysAllowChoices';
 
 function getLocalStorage(key) {
   return getData(key).catch((error) => {
@@ -379,6 +380,52 @@ export async function getAppsWithNotificationPermission(
   return apps;
 }
 
+// GO: earlier versions stored every answer to an "always allow" box, an
+// unticked one as `false`, so a stored `false` could not tell a Turn off from
+// a plain answer. Those are dropped once on each device; from then on only a
+// tick or a Turn off is stored.
+const UNTICKED_CHOICES_DROPPED_KEY = 'qortalRequestPermissionsUntickedDropped';
+
+async function dropUntickedChoices() {
+  try {
+    const appStorage = getAppStorage();
+    const read = (key: string) =>
+      appStorage ? appStorage.get(key) : getLocalStorage(key);
+    const write = (key: string, value: unknown) =>
+      appStorage ? appStorage.set(key, value) : setLocalStorage(key, value);
+    if ((await read(UNTICKED_CHOICES_DROPPED_KEY)) === true) return;
+    const permissions = toPermissionRecord(
+      await read('qortalRequestPermissions')
+    );
+    const kept = { ...permissions };
+    let dropped = false;
+    for (const key of Object.keys(kept)) {
+      if (kept[key] !== false || !key.startsWith(ACCOUNT_PERMISSION_PREFIX)) {
+        continue;
+      }
+      const rest = key.slice(ACCOUNT_PERMISSION_PREFIX.length);
+      const colon = rest.indexOf(':');
+      if (colon <= 0 || !alwaysAllowChoiceOf(rest.slice(colon + 1))) continue;
+      delete kept[key];
+      dropped = true;
+    }
+    if (dropped) await write('qortalRequestPermissions', kept);
+    await write(UNTICKED_CHOICES_DROPPED_KEY, true);
+  } catch (error) {
+    console.error('Error tidying permissions:', error);
+  }
+}
+
+/**
+ * GO: drops the unticked answers earlier versions stored, once, in turn with
+ * the saves (so a Turn off saved after it stays).
+ */
+function dropUntickedChoicesOnce(): Promise<void> {
+  const dropped = permissionSaves.then(dropUntickedChoices);
+  permissionSaves = dropped;
+  return dropped;
+}
+
 /**
  * The choices stored for one account ("always allow" boxes), by the key their
  * callers use, for listing them and turning them off.
@@ -387,6 +434,7 @@ export async function accountChoices(
   address: string
 ): Promise<{ key: string; value: unknown }[]> {
   if (!address) return [];
+  await dropUntickedChoicesOnce();
   const prefix = `${ACCOUNT_PERMISSION_PREFIX}${address}:`;
   const permissions = toPermissionRecord(await getQortalRequestPermissions());
   return Object.keys(permissions)
@@ -403,6 +451,8 @@ export async function turnOffAccountChoice(
   key: string
 ): Promise<boolean> {
   if (!address || getCurrentAddress() !== address) return false;
+  // GO: before it, so the tidy-up never takes this Turn off for an old answer.
+  void dropUntickedChoicesOnce();
   await setPermission(key, false);
   return true;
 }

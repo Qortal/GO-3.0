@@ -26,6 +26,7 @@ import {
   hasSessionPermission,
   setPermission,
   setSessionPermissions,
+  turnOffAccountChoice,
   VALID_SESSION_PERMISSIONS,
 } from '../../qortal/qortal-requests';
 import { lightTheme } from '../../styles/theme-light';
@@ -179,7 +180,10 @@ describe('what the app on screen may do without asking', () => {
       )
     ).toBeNull();
 
-    await act(async () => waiting.forEach((release) => release()));
+    await act(async () => {
+      w.appStorage.get = read;
+      waiting.forEach((release) => release());
+    });
     expect(await within(allowed).findByText('Authenticate')).toBeTruthy();
   });
 
@@ -266,7 +270,7 @@ describe('what the app on screen may do without asking', () => {
   it('lists a box turned off earlier, to turn on again', async () => {
     await tick('qAPPAutoAuth-Opened-App');
     await act(async () => {
-      await setPermission('qAPPAutoAuth-Opened-App', false);
+      await turnOffAccountChoice(ACCOUNT, 'qAPPAutoAuth-Opened-App');
     });
     // An authentication approved in the window since: the box no longer
     // stands for it.
@@ -746,7 +750,7 @@ describe('boxes for every app and for other apps', () => {
   it("doesn't list another app's box that is off when the panel opens", async () => {
     await tick('qAPPAutoAuth-Another-App');
     await act(async () => {
-      await setPermission('qAPPAutoAuth-Another-App', false);
+      await turnOffAccountChoice(ACCOUNT, 'qAPPAutoAuth-Another-App');
     });
     await tick('qAPPAutoAuth-Third-App');
     renderBar('home');
