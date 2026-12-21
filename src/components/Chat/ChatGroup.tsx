@@ -10787,7 +10787,7 @@ export const ChatGroup = ({
   const saveReticulumCategory = useCallback(async () => {
     const name = normalizeReticulumDisplayName(reticulumCategoryName);
     if (!name) {
-      setReticulumCategoryError('Enter a category name');
+      setReticulumCategoryError(t('group:chat_group.category_placeholder'));
       return;
     }
     const duplicate = [
@@ -10800,7 +10800,7 @@ export const ChatGroup = ({
         category.categoryId !== editingReticulumCategory?.categoryId
     );
     if (duplicate) {
-      setReticulumCategoryError('Category already exists');
+      setReticulumCategoryError(t('group:chat_group.category_exists'));
       return;
     }
     if (reticulumCategoryDialogMode === 'rename' && editingReticulumCategory) {

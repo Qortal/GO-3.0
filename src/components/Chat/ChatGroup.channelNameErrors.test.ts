@@ -3,8 +3,8 @@ import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import componentSource from './ChatGroup.tsx?raw';
 
-// The create and settings dialogs' name errors (no name, a name another
-// channel has) go through i18next, under the keys Hub uses. Read from
+// The channel and category dialogs' name errors (no name, a name another
+// channel or category has) go through i18next, under the keys Hub uses. Read from
 // ChatGroup's own code with the TS AST, as ChatGroup.channelAudience.test.ts
 // does.
 const source = ts.createSourceFile(
@@ -46,7 +46,7 @@ const helpers = {
   t,
 };
 
-describe('channel name errors', () => {
+describe('channel and category name errors', () => {
   it('in the create dialog', async () => {
     const setNewReticulumChannelError = vi.fn();
     const create = (name: string) =>
@@ -85,5 +85,37 @@ describe('channel name errors', () => {
     expect(setReticulumChannelError).toHaveBeenLastCalledWith(
       't:group:chat_group.channel_exists'
     );
+  });
+
+  it('in the category dialog', async () => {
+    const setReticulumCategoryError = vi.fn();
+    const save = (name: string) =>
+      callbackOf('saveReticulumCategory', {
+        ...helpers,
+        editingReticulumCategory: null,
+        reticulumCategoryName: name,
+        reticulumDefaultCategoryUi: {
+          categoryId: 'cat-qchat-default',
+          name: 'Channels',
+        },
+        reticulumCategoriesForSelectedGroup: [
+          { categoryId: 'cat-news', name: 'News' },
+        ],
+        setReticulumCategoryError,
+      })();
+
+    await save('  ');
+    expect(setReticulumCategoryError).toHaveBeenLastCalledWith(
+      't:group:chat_group.category_placeholder'
+    );
+    await save('news');
+    expect(setReticulumCategoryError).toHaveBeenLastCalledWith(
+      't:group:chat_group.category_exists'
+    );
+    await save('CHANNELS');
+    expect(setReticulumCategoryError).toHaveBeenLastCalledWith(
+      't:group:chat_group.category_exists'
+    );
+    expect(setReticulumCategoryError).toHaveBeenCalledTimes(3);
   });
 });
