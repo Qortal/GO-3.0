@@ -216,6 +216,7 @@ import { isDisabledLegacy } from './constants/featureFlags';
 import { roundUpToDecimals } from './utils/numberFunctions.ts';
 import { GlobalQortalNavBar } from './components/Desktop/GlobalQortalNavBar.tsx';
 import { GlobalActions } from './components/GlobalActions/GlobalActions';
+import { PhoneOngoingTransactions } from './components/TaskManager/PhoneOngoingTransactions';
 import type { AuthUnlockTransitionSnapshot } from './types/authTransition';
 import { openQWalletsTab } from './utils/openQWalletsTab';
 import {
@@ -2858,6 +2859,12 @@ function App() {
         >
           <GlobalActions mobile={isMobile} />
         </QORTAL_APP_CONTEXT.Provider>
+      )}
+      {isMobile && extState === 'authenticated' && isMainWindow && (
+        // GO: the one TaskManager of the phone shell (the wide layout's is
+        // in its nav bar). Here, not in the top bar, so it keeps following
+        // transactions while the bar is away.
+        <PhoneOngoingTransactions getUserInfo={getUserInfo} />
       )}
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box

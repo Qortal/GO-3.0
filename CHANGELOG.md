@@ -13,6 +13,19 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Ongoing transactions** _(mobile)_ — every transaction GO sends (payments,
+  transfers, votes, names, groups, trades, QDN publishes; not chat messages)
+  is followed until it is in a block. While one is confirming, a thin orange
+  ring goes round the account avatar at the top right, filling like a timer
+  towards the block that should hold it (turning slowly when no time is
+  known yet); when it is confirmed the ring closes in green for 5 seconds and
+  fades away. A send the node dropped turns it red until the window has shown
+  it. The new **Ongoing transactions** tile under Notifications in the
+  account panel counts those on their way and opens the list: each one's
+  status, block and confirmations, and a tap shows its details (amount,
+  recipient, fee, signature to copy). Android Back closes it. Joining a group,
+  registering a name and reward shares are now marked done on the phone once
+  confirmed, which they never were before.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,
@@ -294,6 +307,11 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **A QDN publish whose answer was lost counted as failed** _(shared)_ — when
+  the node took a publish but its answer never arrived, the retry heard that
+  the node already had it and GO showed the publish as failed, though it had
+  gone through (and trying again would have paid a second fee). It now counts
+  as published.
 - **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
   form's five tag fields said "Tag 1" to "Tag 5" in English in every
   language: in the field, in its screen-reader name and in the length

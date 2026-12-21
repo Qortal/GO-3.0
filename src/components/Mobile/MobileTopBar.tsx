@@ -36,6 +36,7 @@ import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsAct
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import ContactlessRoundedIcon from '@mui/icons-material/ContactlessRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
 import {
   openQortalCardWindow,
@@ -95,6 +96,11 @@ import { MobileAccountPanel, type AccountAction } from './MobileAccountPanel';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
+import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
+import {
+  taskWindowOpenAtom,
+  txPendingCountAtom,
+} from '../TaskManager/taskWindowState';
 import { dialogContentSx, getDialogPaperSx } from '../App/dialogSurface';
 import { MOBILE_CHAT_TOOLBAR_SLOT_ID } from './mobileChatCompose';
 import {
@@ -124,6 +130,9 @@ const MOBILE_TOP_BAR_TABS_OPEN_Z = 2001;
 // Defined in mobileBarHeights.ts to break an import cycle; re-exported for
 // existing importers.
 export { MOBILE_TOP_BAR_HEIGHT_PX };
+
+/** The ring's words for the ongoing transactions, describing the avatar. */
+const AVATAR_TX_STATE_ID = 'go-avatar-tx-state';
 
 type MobileTopBarProps = {
   userInfo: { name?: string; primaryName?: string; address?: string } | null;
@@ -305,6 +314,10 @@ export const MobileTopBar = ({
   const updateRelease = useAtomValue(appUpdateReleaseAtom);
   const updateSeenVersion = useAtomValue(appUpdateSeenVersionAtom);
   const updateAvailable = Boolean(updateRelease);
+  // Ongoing transactions: the tile counts those on their way (the ring
+  // around the avatar shows how far they are, on its own clock).
+  const txPending = useAtomValue(txPendingCountAtom);
+  const setTaskWindowOpen = useSetAtom(taskWindowOpenAtom);
   const updateUnseen = Boolean(
     updateRelease && updateSeenVersion !== updateRelease.version
   );
@@ -503,6 +516,15 @@ export const MobileTopBar = ({
       onClick: () => notifRef.current?.open(),
       accent: hasNewNotifications,
       ...(hasNewNotifications ? { badge: unseenCount } : {}),
+    },
+    {
+      icon: ReceiptLongRoundedIcon,
+      label: t('core:message.generic.ongoing_transactions', {
+        postProcess: 'capitalizeFirstChar',
+      }),
+      onClick: () => setTaskWindowOpen(true),
+      accent: txPending > 0,
+      ...(txPending > 0 ? { badge: txPending } : {}),
     },
     ...(qortalCardEnabled
       ? [
@@ -816,6 +838,7 @@ export const MobileTopBar = ({
                 ref={avatarButtonRef}
                 size="small"
                 aria-label="Account menu"
+                aria-describedby={AVATAR_TX_STATE_ID}
                 aria-expanded={accountOpen}
                 onClick={toggleAccount}
                 sx={{
@@ -848,6 +871,10 @@ export const MobileTopBar = ({
                   }}
                 />
               </IconButton>
+
+              {/* Ongoing transactions: a thin ring around the avatar, under
+                  the badges, taking no taps. */}
+              <AvatarTxRing labelId={AVATAR_TX_STATE_ID} />
 
               {hasNewNotifications && (
                 <Box
