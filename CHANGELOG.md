@@ -21,12 +21,16 @@ desktop Hub. The format is based on
   direct message is encrypted once both sides can open encrypted messages,
   and stays encrypted from then on. A message whose key GO doesn't hold
   yet shows "Waiting for the key to show this message" (or "This message
-  can't be opened") instead of its encrypted text, and plain messages in
-  an encrypted group or conversation are marked as not encrypted. While a
-  key is missing, nothing is sent plain in its place: the message stays in
-  the box with the reason (GO is locked, the key is still being fetched,
-  an admin has not added you to the newest key yet, or no group key exists
-  and an admin needs to make one).
+  can't be opened") instead of its encrypted text, and opens by itself
+  once the key arrives (also after a restart or an unlock, in an open
+  discussion and in a reply's quote). Plain messages in an encrypted group
+  or conversation are marked as not encrypted. The DM search finds
+  encrypted messages by their text too (the newest 1,000 encrypted ones
+  whose conversation key GO holds). While a key is missing, nothing is
+  sent plain in its place: the message stays in the box with the reason
+  (GO is locked, the key is still being fetched, an admin has not added
+  you to the newest key yet, or no group key exists and an admin needs to
+  make one).
   Admins can create the group key and the admin key, or publish a new one
   for the current members, from the group's admin panel; Q-Apps' key
   update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub.
