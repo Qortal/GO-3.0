@@ -165,6 +165,8 @@ public final class GoMediaHub {
         long reportedAtMs;
         long playingSinceMs;
         long updatedAtMs;
+        /** When it ended (elapsed clock); 0 while it is not ended. */
+        long endedAtMs;
         boolean canNext;
         boolean canPrev;
         boolean seekable;
@@ -538,6 +540,8 @@ public final class GoMediaHub {
             state = "paused";
         }
         p.state = state;
+        if (!"ended".equals(state)) p.endedAtMs = 0L;
+        else if (!"ended".equals(wasState)) p.endedAtMs = now;
         p.kind = "video".equals(msg.optString("k", "audio")) ? "video" : "audio";
         boolean wasEligible = p.eligible;
         p.eligible = msg.optBoolean("ok", false);
@@ -670,7 +674,7 @@ public final class GoMediaHub {
 
     /**
      * A player left its page. The one playing in the notification, when it
-     * had ended or GO is off screen, stays as "Loading…" (same title and
+     * had just ended or GO is off screen, stays as "Loading…" (same title and
      * cover) while its page loads the next track, up to
      * {@link MediaPlayerPolicy#LOADING_HOLD_MS}; its frame unloading ends
      * that at once. Any other goes, with the short wait for a next track.
@@ -680,14 +684,16 @@ public final class GoMediaHub {
         if (p == null) return;
         // A playing element taken out sends no pause first: it still looks
         // as playing here, whether its app moves on or its page was left.
-        boolean endedOrOffScreen = "ended".equals(p.state) || activityStopped;
-        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, MediaPlayerPolicy.movingOn(p.state),
-                key.equals(currentKey), p.loading(), endedOrOffScreen, p.frame.goPage)) {
+        boolean justEnded = MediaPlayerPolicy.justEnded(p.state, p.endedAtMs, now);
+        boolean endedOrOffScreen = justEnded || activityStopped;
+        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, MediaPlayerPolicy.movingOn(p.state, p.endedAtMs, now),
+                key.equals(currentKey), p.loading(), endedOrOffScreen, p.frame.goPage, dismissed)) {
             removePlayer(key, now);
             return;
         }
         p.loadingUntilMs = now + MediaPlayerPolicy.LOADING_HOLD_MS;
         p.state = "buffering";
+        p.endedAtMs = 0L;
         p.positionSec = 0;
         p.reportedAtMs = now;
         p.updatedAtMs = now;

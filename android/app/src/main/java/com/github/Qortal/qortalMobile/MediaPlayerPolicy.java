@@ -178,27 +178,49 @@ public final class MediaPlayerPolicy {
     /**
      * A player left the page: keep it shown as loading (true) when it was the
      * one in the notification, was playing or had just ended, and the app is
-     * most likely moving on to its next one: the video had ended (autoplay),
-     * or GO is off screen, so no page or video window was left by a tap. The
-     * notification, the lock screen player and the keep-alive then stay until
-     * the next one plays, which from QDN can take far longer than
-     * {@link #holdForNextTrack}'s few seconds.
+     * most likely moving on to its next one: the video had just ended
+     * (autoplay, see {@link #justEnded}), or GO is off screen, so no page or
+     * video window was left by a tap. The notification, the lock screen
+     * player and the keep-alive then stay until the next one plays, which
+     * from QDN can take far longer than {@link #holdForNextTrack}'s few
+     * seconds.
      *
      * <p>With GO on screen, a player taken out while it plays is mostly a
      * page or video window that was left or closed, and no next one comes:
      * it gets those few seconds, as before. Never for GO's own page (a voice
-     * or video message in a chat), nor for a paused player, nor twice for a
-     * player that is already held.
+     * or video message in a chat), nor for a paused player, nor for one whose
+     * notification was swiped away, nor twice for a player that is already
+     * held.
      */
     public static boolean holdWhileLoading(boolean eligible, boolean movingOn,
                                            boolean isCurrent, boolean alreadyHeld,
-                                           boolean endedOrOffScreen, boolean goPage) {
-        return eligible && movingOn && isCurrent && !alreadyHeld && endedOrOffScreen && !goPage;
+                                           boolean endedOrOffScreen, boolean goPage,
+                                           boolean dismissed) {
+        return eligible && movingOn && isCurrent && !alreadyHeld && endedOrOffScreen && !goPage
+                && !dismissed;
+    }
+
+    /**
+     * How long after a player ended its leaving the page still counts as its
+     * app moving on to the next one. The page tells GO about a paused or
+     * ended player taken out only through a check every 20 s, so this is a
+     * little longer.
+     */
+    public static final long ENDED_MOVE_ON_MS = 25_000L;
+
+    /**
+     * Ended at most {@link #ENDED_MOVE_ON_MS} ago. A video that ended longer
+     * ago was watched to its end and left there (GO goes on showing it, as a
+     * paused one): when its page is left later, no next video comes.
+     */
+    public static boolean justEnded(String state, long endedAtMs, long nowMs) {
+        return "ended".equals(state) && endedAtMs > 0 && nowMs >= endedAtMs
+                && nowMs - endedAtMs <= ENDED_MOVE_ON_MS;
     }
 
     /** Playing, waiting for data, or just ended: not stopped by a pause. */
-    public static boolean movingOn(String state) {
-        return "playing".equals(state) || "buffering".equals(state) || "ended".equals(state);
+    public static boolean movingOn(String state, long endedAtMs, long nowMs) {
+        return "playing".equals(state) || "buffering".equals(state) || justEnded(state, endedAtMs, nowMs);
     }
 
     /** A pause pressed while loading holds this long for the next player. */

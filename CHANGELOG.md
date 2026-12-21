@@ -426,8 +426,8 @@ desktop Hub. The format is based on
   most tabs open it did not open at all. The new build now opens in the tab
   already showing that app.
 - **Media notification while the next video loads** _(mobile)_ — when a
-  Q-App took its video out to load the next one, after the video ended or
-  with GO off screen, the media notification went away within seconds and
+  Q-App took its video out to load the next one, just after the video ended
+  or with GO off screen, the media notification went away within seconds and
   stayed away until the new video played, which from QDN can take most of a
   minute, and GO's hold on background playback went with it. It now stays
   as "Loading…" with the last title for up to a minute, and goes at once
