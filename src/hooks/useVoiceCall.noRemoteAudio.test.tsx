@@ -210,6 +210,25 @@ describe('1:1 call: link up, no sound from the other side', () => {
     hook.unmount();
   });
 
+  it('goes from the normal start straight to "no sound", never "still setting up"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { hook } = await answeredCallWithLinkUp();
+    const seen: string[] = [];
+    // Every tick of the status clock, from the link coming up until the
+    // "no sound" state is there.
+    for (let ms = 0; ms < DIRECT_VOICE_NO_REMOTE_AUDIO_MS + 2_000; ms += 250) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      const { stage, delayed } = hook.result.current.startupStatus;
+      seen.push(`${stage}${delayed ? ':delayed' : ''}`);
+    }
+    expect(seen).not.toContain('starting-audio:delayed');
+    expect(seen[0]).toBe('starting-audio');
+    expect(seen[seen.length - 1]).toBe('no-remote-audio');
+    hook.unmount();
+  });
+
   it('sound within the wait never shows the state', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { hook, remoteSoundArrives } = await answeredCallWithLinkUp();

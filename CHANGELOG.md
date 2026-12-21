@@ -469,9 +469,10 @@ desktop Hub. The format is based on
   the other side for 5 s (a desktop Hub with no microphone, or a muted phone
   on a relayed call), the call screen says "Connected — no sound from <name>
   yet", with a line that their microphone may be off, muted or missing, and
-  the call strip says "No sound yet". The call stays open; the timer starts
-  with the first sound. The Android call notification shows "Ongoing call"
-  with its timer meanwhile. In 12 languages.
+  the call strip says "No sound yet". The call stays open; the call timer
+  counts from the answer and shows from the first sound. The Android call
+  notification shows "Ongoing call" with its timer meanwhile. In 12
+  languages.
 - **Friend rows in DMs** _(shared)_ — they no longer say "Add them back to
   enable calls" once both added each other. In 12 languages.
 - **Calls survive network trouble** _(mobile)_ — switching between Wi-Fi and
