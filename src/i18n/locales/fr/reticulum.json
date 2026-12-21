@@ -392,7 +392,7 @@
         "title": "Nom du réseau"
       },
       "online_accounts": {
-        "body": "Nombre de comptes Qortal que ce téléphone voit actuellement présents sur le maillage. Même nombre que dans « Maison ». Ce n'est pas le nombre de hubs ni de nœuds Reticulum.",
+        "body": "Nombre de comptes Qortal que ce téléphone voit actuellement présents sur le maillage. Même nombre que dans « Accueil ». Ce n'est pas le nombre de hubs ni de nœuds Reticulum.",
         "title": "Comptes en ligne"
       },
       "received": {
