@@ -32,7 +32,7 @@ describe('useImmersiveBarTheme', () => {
     half();
     expect(result.current).toBeUndefined();
 
-    // Over the Tabs grid (not on the page colour): GO's own, at once.
+    // Over GO's own screens (not on the page colour): GO's own, at once.
     rerender({ color: '#ffffff', enabled: true });
     half();
     expect(result.current?.palette.mode).toBe('light');

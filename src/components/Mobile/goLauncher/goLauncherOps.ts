@@ -31,8 +31,8 @@ import type { OpenTab } from '../useOpenTabs';
 /**
  * GO's saved apps are the desktop Hub's launcher: the pinned apps, the
  * bookmarks and the bookmark folders, in the launcher's order. The Pinned
- * tab shows them as Hub's launcher does; the Tabs panel shows the folders.
- * These helpers turn the launcher's tiles into what GO's Tabs work with
+ * tab shows them as Hub's launcher does; an open tab's options put it in a
+ * folder. These helpers turn the launcher's tiles into what GO's tabs work with
  * (saved tabs, keyed like open tabs), and back.
  */
 

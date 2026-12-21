@@ -1351,7 +1351,7 @@ describe('the join window on a phone (GO)', () => {
     expect(pressAndroidBack().defaultPrevented).toBe(false);
   });
 
-  it('opens over the Tabs grid, and fits a 360 px screen', async () => {
+  it('opens over the Apps window, and fits a 360 px screen', async () => {
     renderJoinGroup([], { mobile: true });
     await act(async () => {
       await openJoinLink(7);

@@ -22,7 +22,7 @@
  * redrawn on every frame and kept the phone's GPU fully busy (vivo, Nov 2026:
  * GPU 100%, GO at 32 fps, each screen draw 29 ms; with it still: GPU 1%, GO
  * at 60 fps, 8 ms). GO's frames waited on it wherever the page was on screen,
- * under the Tabs panel too, so dragging Tabs over such an app stuttered.
+ * under a panel too, so dragging a panel over such an app stuttered.
  * Capping it at 15 fps still left the GPU at 66%. The spinner, status and
  * progress are page elements and keep moving.
  */

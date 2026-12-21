@@ -189,7 +189,7 @@ describe.each([
     // One join window, never one from each layout.
     const windows = screen.getAllByRole('dialog');
     expect(windows).toHaveLength(1);
-    // The phone layout's window, over the Tabs grid.
+    // The phone layout's window, over the Apps window's open tabs.
     if (phone) {
       expect(windows[0].closest('.MuiDialog-root')).toHaveStyle({
         zIndex: '2100',

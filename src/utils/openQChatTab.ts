@@ -14,7 +14,7 @@ export const shouldUseMobileChatPanel = () =>
 export const isQChatOpenTab = (tab?: QChatOpenTabLike | null) =>
   tab?.internal === QCHAT_INTERNAL_TAB_ID;
 
-/** Hide Q-Chat from the mobile tabs grid — it lives on the bottom Chat panel only. */
+/** Hide Q-Chat from the mobile open tabs — it lives on the bottom Chat panel only. */
 export const filterAppTabsForMobile = <T extends QChatOpenTabLike>(tabs: T[]) =>
   tabs.filter((tab) => !isQChatOpenTab(tab));
 
