@@ -32,7 +32,9 @@ desktop Hub. The format is based on
   switched off, **Add** on Home can take its widgets over. The widget may
   choose its window's size until you resize it. It loads when its window
   first comes into view and is told to pause while the window is out of
-  sight, Home isn't showing or GO is in the background.
+  sight, Home isn't showing or GO is in the background. As on the widgets
+  screen, a sideways swipe across a widget's window switches screens and a
+  long press on it picks the window up to move it.
 - **Home is arranged per account** _(mobile)_ — what Home shows (the
   switches under Settings → Profile → On Home) and the order of its windows
   are now kept for each account on the phone, as the desktop Hub does. An

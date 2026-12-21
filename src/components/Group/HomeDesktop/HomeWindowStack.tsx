@@ -18,6 +18,10 @@ import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
 import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
+import {
+  homeWidgetHoldFeed,
+  useWidgetSwipeZone,
+} from '../../Mobile/widgets/widgetSwipeZone';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
 import {
   HOME_WINDOW_DRAG_HANDLE_ATTR,
@@ -25,7 +29,11 @@ import {
 } from './HomeWindowEditOverlay';
 import { goHomeEditingAtom } from './goHomeEditing';
 import { orderShownWindows } from './homeLayout';
-import { type GoHomeWindowId, useGoHomeArrangement } from './goHomeArrangement';
+import {
+  type GoHomeWindowId,
+  isGoHomeWidgetWindowId,
+  useGoHomeArrangement,
+} from './goHomeArrangement';
 import {
   GO_HOME_COLUMN_GAP_PX,
   GO_HOME_GRID_ATTR,
@@ -170,6 +178,9 @@ type Press = {
   y: number;
   timer: number | null;
   lifted: boolean;
+  /** Android's long press on a widget (homeWidgetHoldFeed): the page's own
+   * events for that touch (its cancel) are not its. */
+  external?: boolean;
 };
 
 type Props = {
@@ -379,6 +390,33 @@ export const HomeWindowStack = ({
     scrollerOverflow: null,
     timers: [],
   });
+
+  // A widget's frame takes every touch on it: while Home shows widget
+  // windows, Android hands sideways swipes over them to the section swipe
+  // and long presses to this stack (homeWidgetHoldFeed), as on the widgets
+  // screen (widgetSwipeZone). Not while Home is edited (the windows take
+  // no touches then) or a window is lifted.
+  const hasWidgetWindows = windows.some((item) =>
+    isGoHomeWidgetWindowId(item.id)
+  );
+  const canClaimSwipes = useCallback(
+    () => !editingRef.current && !live.current.session,
+    []
+  );
+  const overWidgetWindow = useCallback((element: Element) => {
+    const windowEl = element.closest(`[${HOME_WINDOW_ATTR}]`);
+    return Boolean(
+      windowEl &&
+      containerRef.current?.contains(windowEl) &&
+      isGoHomeWidgetWindowId(windowEl.getAttribute(HOME_WINDOW_ATTR))
+    );
+  }, []);
+  useWidgetSwipeZone(
+    scrollerRef,
+    hasWidgetWindows && !editing && scroller !== null,
+    canClaimSwipes,
+    { claims: overWidgetWindow, holdFeed: homeWidgetHoldFeed }
+  );
 
   const later = (fn: () => void, ms: number) => {
     live.current.timers.push(window.setTimeout(fn, ms));
@@ -716,6 +754,15 @@ export const HomeWindowStack = ({
       press = null;
     };
 
+    /** The window under a point, any part of it (a widget's frame too). */
+    const windowAt = (x: number, y: number) => {
+      const element = document
+        .elementFromPoint?.(x, y)
+        ?.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
+      if (!element || !container.contains(element)) return null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
+    };
+
     const begin = (
       x: number,
       y: number,
@@ -782,6 +829,8 @@ export const HomeWindowStack = ({
 
     const onTouchStart = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      // Android has the finger (a long press on a widget): not the page's.
+      if (press?.external) return;
       if (event.touches.length !== 1) {
         // A second finger: a lifted window goes back where it was.
         if (press) end(true);
@@ -792,11 +841,14 @@ export const HomeWindowStack = ({
     };
     const onTouchMove = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      if (press?.external) return;
       const touch = event.touches[0];
       if (touch) move(touch.clientX, touch.clientY);
     };
     const onTouchEnd = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      // The page's cancel when Android took the long press: not its end.
+      if (press?.external) return;
       if (event.touches.length > 0) return;
       end(event.type === 'touchcancel');
     };
@@ -829,6 +881,35 @@ export const HomeWindowStack = ({
       if (press || live.current.session) event.preventDefault();
     };
 
+    // Android's long press on a widget's window (widgetSwipeZone): lifted
+    // at once (Android waited already), then moved and let go by Android.
+    const unsubscribeHold = homeWidgetHoldFeed.subscribe((touch) => {
+      lastTouchAt = performance.now();
+      if (touch.type === 'hold') {
+        cancelPress();
+        if (live.current.session) return;
+        const id = windowAt(touch.x, touch.y);
+        if (!id) return;
+        const current: Press = {
+          id,
+          startX: touch.x,
+          startY: touch.y,
+          stamp: performance.now(),
+          y: touch.y,
+          timer: null,
+          lifted: true,
+          external: true,
+        };
+        press = current;
+        holdSelection(true);
+        lift(current);
+        return;
+      }
+      if (!press?.external) return;
+      if (touch.type === 'move') move(touch.x, touch.y);
+      else end(touch.type === 'cancel');
+    });
+
     const passive = { passive: true };
     container.addEventListener('touchstart', onTouchStart, passive);
     // On the document: the finger may leave the window it pressed.
@@ -839,6 +920,7 @@ export const HomeWindowStack = ({
     container.addEventListener('click', onClick, true);
     container.addEventListener('contextmenu', onContextMenu);
     return () => {
+      unsubscribeHold();
       container.removeEventListener('touchstart', onTouchStart);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd);

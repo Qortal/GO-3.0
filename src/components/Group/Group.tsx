@@ -5319,7 +5319,16 @@ const GroupInner = ({
   const showWidgets = isMobile && widgetsEnabled && isGoApp();
   const widgetsEditing = useAtomValue(goWidgetsEditingAtom);
   const homeEditing = useAtomValue(goHomeEditingAtom);
-  const widgetSwipeZone = useAtomValue(nativeSwipeZoneAtom);
+  // Where Android takes swipes over widgets (the widgets screen, Home's
+  // widget windows), read at each touch: it comes and goes with them, and
+  // Group needn't render again for it.
+  const widgetSwipeZone = useMemo(
+    () => ({
+      contains: (node: Node | null) =>
+        jotaiStore.get(nativeSwipeZoneAtom)?.contains(node) ?? false,
+    }),
+    [jotaiStore]
+  );
   const mobileSectionOrder = useMemo(
     () => mobileSectionOrderFor(mobileTabOrder, showWidgets),
     [showWidgets, mobileTabOrder]
