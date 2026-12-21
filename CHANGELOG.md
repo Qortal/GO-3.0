@@ -356,6 +356,17 @@ desktop Hub. The format is based on
   the other DM: a DM is marked read only once its own messages and calls
   are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
   chat's own messages, and none for a chat whose messages never loaded.
+- **A Q-App frame sent to another site** _(shared)_ — when the frame GO
+  wraps a Q-App in was sent to another origin (from a debugger, for
+  instance), GO stopped with "The authenticated shell crashed" as it let go of
+  that frame. It now lets go of it quietly.
+- **Q-App messages from the wrong page** _(shared)_ — when the app's frame
+  had no web address (empty, `about:blank` or `data:`), GO answered a Q-App
+  request without a real check on where it came from, so another page
+  loaded in that frame could ask in the app's name. A request is now
+  answered only when the app's frame has a web address and the request
+  comes from that address's origin (the node serving the app, or the dev
+  server in Dev Mode).
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
