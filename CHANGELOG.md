@@ -13,6 +13,14 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Send posts with "No expiry"** _(shared)_ — the expiry button of a
+  Q-Chat group composer and of a thread reply now offers **No expiry**
+  under the fixed times: such a post stays in every channel, whatever the
+  channel's own expiry, on GO and on the desktop Hub. The expiry you pick
+  in a channel now stays that channel's choice for your next posts there,
+  in the chat and in its threads, until you change it; the choice is kept
+  per account, group and channel. Editing a post still keeps its own
+  expiry. Direct messages are unchanged.
 - **Mark a channel or a section as read** _(shared)_ — a long press (or a
   right click) on a Q-Chat channel or on a section's header now opens its
   menu for every member, not only admins, with **Mark as read** at the top.

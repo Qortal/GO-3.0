@@ -297,8 +297,10 @@ import { GO_INTERNAL_APP_INFO } from '../../utils/qappApproval';
 import {
   buildReticulumMessageExpiryPayload,
   formatReticulumExpiryDuration,
-  isReticulumMessageExpiryOptionAllowed,
+  loadReticulumMessageExpiryPreference,
   RETICULUM_MESSAGE_EXPIRY_OPTIONS,
+  resolveReticulumPreferredMessageExpiryDurationMs,
+  saveReticulumMessageExpiryPreference,
 } from './reticulumMessageExpiry';
 import {
   COMPOSER_SAFE_BOTTOM,
@@ -2380,10 +2382,11 @@ export const ChatGroup = ({
   const [isReticulumAttachmentDragActive, setIsReticulumAttachmentDragActive] =
     useState(false);
   const reticulumAttachmentDragDepthRef = useRef(0);
+  // `null` sends "No expiry"; `undefined` keeps the channel's default.
   const [
     reticulumMessageExpiryDurationMs,
     setReticulumMessageExpiryDurationMs,
-  ] = useState<number | undefined>(undefined);
+  ] = useState<number | null | undefined>(undefined);
   const [reticulumChannels, setReticulumChannels] = useState<
     ReticulumGroupChannel[]
   >([]);
@@ -3521,25 +3524,44 @@ export const ChatGroup = ({
         ? TIME_DAYS_1_IN_MILLISECONDS
         : undefined);
 
-  useEffectOnKeyChange(`${selectedGroup}:${selectedReticulumChannelId}`, () => {
-    setReticulumMessageExpiryDurationMs(undefined);
-  });
-
-  useEffect(() => {
-    setReticulumMessageExpiryDurationMs((current) =>
-      current === undefined ||
-      isReticulumMessageExpiryOptionAllowed(
-        current,
+  // The expiry chosen last in a channel stays its choice (per account,
+  // group and channel) until changed; an edit keeps the post's own.
+  const preferredReticulumMessageExpiryDurationMs = useCallback(
+    () =>
+      resolveReticulumPreferredMessageExpiryDurationMs(
+        loadReticulumMessageExpiryPreference(
+          myAddress,
+          selectedGroup,
+          selectedReticulumChannelId
+        ),
         selectedReticulumChannelExpiryDurationMs
-      )
-        ? current
-        : undefined
-    );
-  }, [selectedReticulumChannelExpiryDurationMs]);
+      ),
+    [
+      myAddress,
+      selectedGroup,
+      selectedReticulumChannelExpiryDurationMs,
+      selectedReticulumChannelId,
+    ]
+  );
 
   useEffect(() => {
-    if (onEditMessage) setReticulumMessageExpiryDurationMs(undefined);
-  }, [onEditMessage]);
+    setReticulumMessageExpiryDurationMs(
+      onEditMessage ? undefined : preferredReticulumMessageExpiryDurationMs()
+    );
+  }, [onEditMessage, preferredReticulumMessageExpiryDurationMs]);
+
+  const handleReticulumExpiryChange = useCallback(
+    (durationMs: number | null | undefined) => {
+      saveReticulumMessageExpiryPreference(
+        myAddress,
+        selectedGroup,
+        durationMs,
+        selectedReticulumChannelId
+      );
+      setReticulumMessageExpiryDurationMs(durationMs);
+    },
+    [myAddress, selectedGroup, selectedReticulumChannelId]
+  );
   const reticulumVisibleChannelIds = useMemo(
     () =>
       new Set(
@@ -7919,7 +7941,9 @@ export const ChatGroup = ({
           setPendingLibraryGif(null);
           closeMobileCompose();
           clearPendingReticulumFiles();
-          setReticulumMessageExpiryDurationMs(undefined);
+          setReticulumMessageExpiryDurationMs(
+            preferredReticulumMessageExpiryDurationMs()
+          );
         }
       }
       // send chat message
@@ -10765,7 +10789,9 @@ export const ChatGroup = ({
     setChatImagesToSave([]);
     setPendingLibraryGif(null);
     clearPendingReticulumFiles();
-    setReticulumMessageExpiryDurationMs(undefined);
+    setReticulumMessageExpiryDurationMs(
+      preferredReticulumMessageExpiryDurationMs()
+    );
     clearEditorContent({ focus: false });
     restoreComposerTyping(editorRef.current);
   };
@@ -10805,7 +10831,7 @@ export const ChatGroup = ({
           keepFocus={() => {
             restoreComposerTyping(editorRef.current);
           }}
-          onChange={setReticulumMessageExpiryDurationMs}
+          onChange={handleReticulumExpiryChange}
           value={reticulumMessageExpiryDurationMs}
         />
       </Box>
@@ -12702,7 +12728,7 @@ export const ChatGroup = ({
                                 ? t('group:chat_group.expiry_locked_editing')
                                 : t('group:chat_group.write_not_allowed')
                             }
-                            onChange={setReticulumMessageExpiryDurationMs}
+                            onChange={handleReticulumExpiryChange}
                             segmented
                             value={reticulumMessageExpiryDurationMs}
                           />
@@ -15688,6 +15714,7 @@ export const ChatGroup = ({
       <ReticulumDiscussionDialog
         canWrite={canWriteSelectedReticulumChannel}
         channelExpiryDurationMs={selectedReticulumChannelExpiryDurationMs}
+        channelId={selectedReticulumChannelId}
         compressingGif={isCompressingReticulumDiscussionGif}
         files={reticulumDiscussionFiles}
         loading={isReticulumDiscussionLoading}
