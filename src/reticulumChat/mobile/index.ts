@@ -251,6 +251,17 @@ let startPromise: Promise<void> | null = null;
  * engine that boots or restarts while the app is locked starts locked too.
  */
 let appLocked = false;
+/**
+ * The account addresses the page last registered (setLocalDmAddresses), kept
+ * so an engine that boots again (after a restart) registers them before
+ * anything queued behind the boot: keys handed over at `ready` are taken
+ * only for a registered account. A registration made during the boot is
+ * queued ahead of those keys already.
+ */
+let registeredDmAddresses: string[] = [];
+let registeredDmAddressesBoot = 0;
+/** Counts engine boots (ensureStarted). */
+let engineBootSerial = 0;
 let untapPython: (() => void) | null = null;
 /**
  * True while the worker holds its own loopback socket to the native bridge
@@ -593,6 +604,7 @@ function handleWorkerMessage(event: MessageEvent): void {
       // Before any RPC that waited for the boot (they go out once readiness
       // flips), so a key handed over at `ready` meets a locked engine.
       if (appLocked) postEngineLock();
+      if (registeredDmAddressesBoot !== engineBootSerial) postEngineAccount();
       setReadiness('ready');
       pushLocalIdentity();
       break;
@@ -727,6 +739,22 @@ function postEngineLock(): void {
   });
 }
 
+/**
+ * Register the page's account with a booted engine, ahead of everything
+ * queued behind the boot (the keys handed over at `ready` among them).
+ * Nobody waits for the answer.
+ */
+function postEngineAccount(): void {
+  if (registeredDmAddresses.length === 0) return;
+  const target = rpcPort || worker;
+  target?.postMessage({
+    t: 'rpc',
+    id: nextRpcId++,
+    method: 'setLocalDmAddresses',
+    args: [registeredDmAddresses.slice()],
+  });
+}
+
 function rpc(
   method: string,
   args: unknown[],
@@ -792,6 +820,7 @@ async function getNodeApiConfig(): Promise<{
 
 function ensureStarted(): Promise<void> {
   if (startPromise) return startPromise;
+  engineBootSerial += 1;
   setReadiness('starting');
   startPromise = (async () => {
     if (!webViewJitChecked) {
@@ -1203,10 +1232,18 @@ export function installMobileReticulumChat(): void {
   api.setLocalDmAddresses = (...args: unknown[]) => {
     const [addresses] = args;
     const clearing = !Array.isArray(addresses) || addresses.length === 0;
+    registeredDmAddresses = clearing
+      ? []
+      : addresses.filter(
+          (address): address is string => typeof address === 'string'
+        );
     if (clearing && !startPromise) return Promise.resolve({ success: true });
-    return rpc('setLocalDmAddresses', args);
+    const registered = rpc('setLocalDmAddresses', args);
+    registeredDmAddressesBoot = engineBootSerial;
+    return registered;
   };
   api.clearLocalAccountState = () => {
+    registeredDmAddresses = [];
     // Desktop clears the call managers at this same boundary
     // (setup.ts reticulumChat:clearLocalAccountState); GO hosts them in the
     // page (src/bridge/hubCall), so clear them here, engine running or not.

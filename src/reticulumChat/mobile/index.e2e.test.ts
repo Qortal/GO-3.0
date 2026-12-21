@@ -204,6 +204,37 @@ describe('setE2eKeys', () => {
   });
 });
 
+describe('the account after the engine starts again', () => {
+  it('is registered with the new engine before keys handed over at ready', async () => {
+    const first = await bootEngine();
+    const registered = api().setLocalDmAddresses([ACCOUNT]);
+    await answerRpcs(first);
+    await expect(registered).resolves.toEqual({ success: true });
+    // The key loaders hand their keys over as readiness turns `ready`.
+    api().onReadinessChanged((status: { state: string }) => {
+      if (status.state === 'ready') void api().setE2eKeys(KEYS);
+    });
+    mod.stopMobileReticulumChat();
+    portPosts.length = 0;
+    await bootEngine();
+    const methods = rpcs().map((m) => m.method);
+    expect(methods.indexOf('setLocalDmAddresses')).toBe(0);
+    expect(rpcs('setLocalDmAddresses')[0].args).toEqual([[ACCOUNT]]);
+    expect(methods).toContain('setE2eKeys');
+  });
+
+  it('is not registered again once the page cleared it', async () => {
+    const first = await bootEngine();
+    void api().setLocalDmAddresses([ACCOUNT]);
+    void api().setLocalDmAddresses([]);
+    await answerRpcs(first);
+    mod.stopMobileReticulumChat();
+    portPosts.length = 0;
+    await bootEngine();
+    expect(rpcs('setLocalDmAddresses')).toHaveLength(0);
+  });
+});
+
 describe('the other encryption calls', () => {
   it('go to the engine with their arguments', async () => {
     const worker = await bootEngine();
