@@ -229,6 +229,7 @@ import { useGroupCallContext } from '../../contexts/GroupCallContext';
 import { useCallSwitchGuard } from '../../contexts/CallSwitchGuardContext';
 import { traceGcallAudioSurface } from '../../lib/group-call/gcallAudioSurfaceTrace';
 import {
+  TIME_MINUTES_1_IN_MILLISECONDS,
   TIME_MINUTES_10_IN_MILLISECONDS,
   TIME_MINUTES_2_IN_MILLISECONDS,
   TIME_DAYS_1_IN_MILLISECONDS,
@@ -414,6 +415,44 @@ const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
   ];
 };
 
+/**
+ * Whether the group properties loaded (keyed by group id, as strings) are
+ * those of exactly these groups. The ids from the list are numbers: compared
+ * as they were, the two never matched, and every group list the node sent
+ * (each new chat message, each reconnect of its socket) fetched the
+ * properties again.
+ */
+const groupsPropertiesCoverGroups = (
+  groups: unknown,
+  groupsProperties: Record<string, unknown> | null | undefined
+): boolean =>
+  areKeysEqual(
+    getGroupIdsFromGroupLikeList(groups).map(String),
+    Object.keys(groupsProperties || {})
+  );
+
+/**
+ * How long group properties (open or closed, owner) and the owner names are
+ * kept before the next group list fetches them again. A group's admins can
+ * close it or hand it to a new owner, and an owner can register a name, while
+ * GO stays open for days; an answer with nothing new redraws nothing.
+ */
+const GROUPS_PROPERTIES_MAX_AGE_MS = TIME_MINUTES_10_IN_MILLISECONDS;
+
+/**
+ * How long after a failed owner name lookup the next group list asks again.
+ * A node without POST /names/list fails every time, and the node sends a
+ * group list with each new chat message.
+ */
+const GROUPS_OWNER_NAMES_RETRY_MS = TIME_MINUTES_1_IN_MILLISECONDS;
+
+/**
+ * How old the group properties may be when a group is opened before they are
+ * fetched again. Whether the group is open or closed decides if its chat is
+ * encrypted.
+ */
+const GROUPS_PROPERTIES_OPEN_RECHECK_MS = TIME_MINUTES_1_IN_MILLISECONDS;
+
 const parseReticulumPublicPayload = (value: unknown): unknown => {
   if (typeof value !== 'string') return null;
   try {
@@ -544,13 +583,13 @@ function MemberGroupsEffects({
   getGroupsWhereIAmAMember,
   getGroupsProperties,
   myAddress,
-  groupsPropertiesRef,
+  groupsPropertiesNeedFetch,
   hasInitializedWebsocketRef,
 }: {
   getGroupsWhereIAmAMember: (groups: any[]) => Promise<boolean>;
   getGroupsProperties: (address: string) => void;
   myAddress: string;
-  groupsPropertiesRef: React.MutableRefObject<Record<string, unknown>>;
+  groupsPropertiesNeedFetch: (groups: unknown) => boolean;
   hasInitializedWebsocketRef: React.MutableRefObject<boolean>;
 }) {
   const memberGroups = useAtomValue(memberGroupsAtom);
@@ -574,15 +613,10 @@ function MemberGroupsEffects({
   }, [memberGroups, myAddress, getGroupsWhereIAmAMember]);
   useEffect(() => {
     if (!myAddress) return;
-    if (
-      !areKeysEqual(
-        getGroupIdsFromGroupLikeList(memberGroups),
-        Object.keys(groupsPropertiesRef.current || {})
-      )
-    ) {
+    if (groupsPropertiesNeedFetch(memberGroups)) {
       getGroupsProperties(myAddress);
     }
-  }, [memberGroups, myAddress, getGroupsProperties, groupsPropertiesRef]);
+  }, [memberGroups, myAddress, getGroupsProperties, groupsPropertiesNeedFetch]);
   useEffect(() => {
     if (
       !myAddress ||
@@ -1561,14 +1595,19 @@ const GroupInner = ({
     () => new Set(getGroupIdsFromGroupLikeList(myGroupsWhereIAmAdmin)),
     [myGroupsWhereIAmAdmin]
   );
+  // The open group's open or closed flag. isPrivate follows it, so an answer
+  // that finds the group closed (or opened) applies while it stays open too.
+  const selectedGroupId = selectedGroup?.groupId;
+  const selectedGroupIsOpen = selectedGroupId
+    ? (groupsProperties?.[selectedGroupId] as { isOpen?: unknown } | undefined)
+        ?.isOpen
+    : undefined;
   const isPrivate = useMemo(() => {
-    if (selectedGroup?.groupId === '0') return false;
-    if (!selectedGroup?.groupId || !groupsProperties[selectedGroup?.groupId])
-      return null;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === true) return false;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === false) return true;
+    if (selectedGroupId === '0') return false;
+    if (selectedGroupIsOpen === true) return false;
+    if (selectedGroupIsOpen === false) return true;
     return null;
-  }, [selectedGroup]);
+  }, [selectedGroupId, selectedGroupIsOpen]);
 
   const setSelectedGroupId = useSetAtom(selectedGroupIdAtom);
 
@@ -3531,8 +3570,40 @@ const GroupInner = ({
     groupsPropertiesRef.current = groupsProperties;
   }, [groupsProperties]);
 
+  // When the last answer came (0: none yet), how many requests are out, and
+  // when the owner names last could not be looked up (0: they could).
+  const groupsPropertiesFetchedAtRef = useRef(0);
+  const groupsPropertiesLoadingRef = useRef(0);
+  const groupsOwnerNamesFailedAtRef = useRef(0);
+
+  /**
+   * Whether a group list should fetch the group properties: when they are
+   * not those of exactly these groups (one joined or left, or the node left
+   * one out), and otherwise when the last answer is 10 minutes old, or a
+   * minute after the owner names could not be looked up.
+   */
+  const groupsPropertiesNeedFetch = useCallback((groups: unknown) => {
+    if (!groupsPropertiesCoverGroups(groups, groupsPropertiesRef.current)) {
+      return true;
+    }
+    if (
+      groupsPropertiesLoadingRef.current > 0 ||
+      groupsPropertiesFetchedAtRef.current === 0
+    ) {
+      return false;
+    }
+    const now = Date.now();
+    const ownerNamesFailedAt = groupsOwnerNamesFailedAtRef.current;
+    return (
+      (ownerNamesFailedAt > 0 &&
+        now - ownerNamesFailedAt >= GROUPS_OWNER_NAMES_RETRY_MS) ||
+      now - groupsPropertiesFetchedAtRef.current >= GROUPS_PROPERTIES_MAX_AGE_MS
+    );
+  }, []);
+
   const getGroupsProperties = useCallback(
     async (address) => {
+      groupsPropertiesLoadingRef.current += 1;
       try {
         const url = `${getBaseApiReact()}/groups/member/${address}`;
         const response = await fetch(url);
@@ -3542,7 +3613,11 @@ const GroupInner = ({
           result[item.groupId] = item;
           return result;
         }, {});
-        setGroupsProperties(transformToObject);
+        groupsPropertiesFetchedAtRef.current = Date.now();
+        // An answer with nothing new keeps the record (and its readers still).
+        setGroupsProperties((previous) =>
+          sharePlainRecord(previous, transformToObject)
+        );
 
         const ownerNamesFromApi: Record<string, string> = {};
         const addressesToResolve: string[] = [];
@@ -3562,6 +3637,7 @@ const GroupInner = ({
           }
         });
 
+        let ownerNamesLookupFailed = false;
         if (addressesToResolve.length > 0) {
           try {
             const namesByAddress =
@@ -3576,19 +3652,47 @@ const GroupInner = ({
               }
             });
           } catch (resolveError) {
+            ownerNamesLookupFailed = true;
             console.log(resolveError);
           }
         }
+        groupsOwnerNamesFailedAtRef.current = ownerNamesLookupFailed
+          ? Date.now()
+          : 0;
 
         if (Object.keys(ownerNamesFromApi).length > 0) {
-          setGroupsOwnerNames((prev) => ({ ...prev, ...ownerNamesFromApi }));
+          setGroupsOwnerNames((prev) =>
+            Object.keys(ownerNamesFromApi).every(
+              (groupId) => prev?.[groupId] === ownerNamesFromApi[groupId]
+            )
+              ? prev
+              : { ...prev, ...ownerNamesFromApi }
+          );
         }
       } catch (error) {
         console.log(error);
+      } finally {
+        groupsPropertiesLoadingRef.current -= 1;
       }
     },
     [setGroupsOwnerNames, setGroupsProperties]
   );
+
+  // Opening a group fetches the group properties again when the last answer
+  // is a minute old or more, so a group closed since then reads as private.
+  useEffect(() => {
+    const address = myAddressRef.current;
+    if (!address || !selectedGroupId || String(selectedGroupId) === '0') return;
+    if (groupsPropertiesLoadingRef.current > 0) return;
+    const fetchedAt = groupsPropertiesFetchedAtRef.current;
+    if (
+      fetchedAt > 0 &&
+      Date.now() - fetchedAt < GROUPS_PROPERTIES_OPEN_RECHECK_MS
+    ) {
+      return;
+    }
+    void getGroupsProperties(address);
+  }, [selectedGroupId, getGroupsProperties]);
 
   const getGroupsWhereIAmAMember = useCallback(
     async (_groups) => {
@@ -3659,16 +3763,10 @@ const GroupInner = ({
         );
         if (sortedFiltered === previousGroups) {
           // Equal pushes used to retry these through the new list; keep
-          // those retries: group properties still missing, and a failed
+          // those retries: group properties missing or old, and a failed
           // membership sync.
           const address = myAddressRef.current;
-          if (
-            address &&
-            !areKeysEqual(
-              getGroupIdsFromGroupLikeList(sortedFiltered),
-              Object.keys(groupsPropertiesRef.current || {})
-            )
-          ) {
+          if (address && groupsPropertiesNeedFetch(sortedFiltered)) {
             void getGroupsProperties(address);
           }
           if (reticulumMembershipSyncFailedRef.current) {
@@ -5450,7 +5548,7 @@ const GroupInner = ({
       // With Reticulum chat, start from the roles last seen for this group
       // (the refetch on entry corrects them), so a re-open has them in its
       // first frame and no extra redraw when they arrive. Not when the
-      // group's privacy is unknown: nothing refetches them on that visit.
+      // group's privacy is unknown: nothing refetches them until it is known.
       // The legacy key flows gated on `admins` also wait for
       // triedToFetchSecretKey and secretKey, both reset above.
       const cachedRoles =
@@ -7118,7 +7216,7 @@ const GroupInner = ({
           getGroupsWhereIAmAMember={getGroupsWhereIAmAMember}
           getGroupsProperties={getGroupsProperties}
           myAddress={myAddress}
-          groupsPropertiesRef={groupsPropertiesRef}
+          groupsPropertiesNeedFetch={groupsPropertiesNeedFetch}
           hasInitializedWebsocketRef={hasInitializedWebsocket}
         />
         {!isMobile && (

@@ -37,6 +37,7 @@ import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import ContactlessRoundedIcon from '@mui/icons-material/ContactlessRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   openQortalCardWindow,
   qortalCardEnabledAtom,
@@ -419,8 +420,15 @@ export const MobileTopBar = ({
     };
   }, [address, effectivePrimaryName, cachedAvatarEntry?.dataUrl]);
 
-  const syncPercent = useAtomValue(coreSyncPercentAtom);
-  const isSynchronizing = useAtomValue(coreSynchronizingAtom);
+  // Out of sight the dot waits for the first frame back: the node's sync
+  // flag flips for a moment every minute or so, and each flip redrew the
+  // whole bar (and rewrote the search field's attributes) in the background.
+  const syncPercent = useParkedAtomValue(coreSyncPercentAtom, {
+    pauseInBackground: true,
+  });
+  const isSynchronizing = useParkedAtomValue(coreSynchronizingAtom, {
+    pauseInBackground: true,
+  });
   const coreDotColor =
     syncPercent === 100 && !isSynchronizing
       ? theme.palette.success.main

@@ -291,6 +291,37 @@ desktop Hub. The format is based on
   came back to another section. On screen all three
   update as before, and the status notification still follows the node in
   the background.
+- **The chat and notification sockets stay open in the background**
+  _(shared)_ — a public node closes a socket that has said nothing for 30 s.
+  Out of sight, GO pinged its active-chats and notifications sockets only
+  every 45 s, so the node closed both and GO opened them again 10 s later,
+  every 40 s for as long as it stayed in the background: each time the node
+  sent the whole group list again, GO looked up its names and the
+  notification history again, and the group screen and the top bar were
+  redrawn (100-200 ms on a Galaxy S8+). Hidden, GO now pings every 25 s, so
+  the sockets stay open and nothing is fetched again; on screen every 20 s
+  as before. An open chat's own socket is kept the same way.
+- **A group list with nothing new redraws nothing** _(shared)_ — each time
+  the node sent the group list (with every new chat message, and each time
+  its socket opened), GO fetched the properties of every group again: the
+  check for "already loaded" compared the group ids as numbers with the
+  loaded ones as text, so it never matched, and the answer redrew the group
+  screen, the groups widget and the tour even when it was the same. The
+  properties are now fetched when the groups change (one joined or left),
+  and again with the next list once they are 10 minutes old, or a minute
+  after the owner names could not be looked up, so a group closed or handed
+  to a new owner shows up while GO stays open. Opening a group checks again
+  when the last answer is a minute old, and a group found closed is read as
+  private at once, its open chat included. An answer with nothing new keeps
+  what is shown. The notification history the node sends when its socket
+  opens, and a payment it sends twice, no longer redraw the bell and the top
+  bar either.
+- **The top bar keeps still in the background** _(mobile)_ — the node's
+  sync flag turns on for a moment every minute or so, and each time the
+  whole top bar was redrawn while GO was out of sight, its search field
+  included. The core dot now waits while GO is hidden and shows the newest
+  state right after the first frame back (nothing at all when the flag
+  turned off again meanwhile). On screen it follows the node as before.
 
 ### Fixed
 
@@ -802,6 +833,12 @@ desktop Hub. The format is based on
   marked read while You looked at the list or the members, so their badge went
   before You saw them. They now stay unread, with their badge, until You are
   back in the chat.
+- **Missed calls and calendar reminders stay in the bell** _(shared)_ — each
+  time the notifications socket opened, the node's notification history
+  replaced the list in the bell, keeping only Q-Chat mentions. Missed calls
+  and calendar reminders, which GO adds itself, were dropped, the missed
+  calls found at start too when the history came in after them. They are
+  now kept.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
