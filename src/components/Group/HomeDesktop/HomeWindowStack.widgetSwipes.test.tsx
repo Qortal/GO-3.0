@@ -268,6 +268,37 @@ describe("Android's swipes and long presses over Home's widget windows", () => {
     expect(strips()).toHaveLength(0);
   });
 
+  it("puts the window back if Android's end never comes", async () => {
+    const { getByTestId } = renderHome();
+    await flush();
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+      ],
+    });
+    document.elementFromPoint = () => getByTestId('clock');
+    act(() => {
+      native.send('swipe', { phase: 'hold', x: 180, y: 760, t: 0, now: 0 });
+    });
+    expect(strips()).toHaveLength(4);
+    // A new touch on the page: Android has let go.
+    const start = new Event('touchstart', { bubbles: true });
+    Object.defineProperty(start, 'touches', {
+      value: [{ clientX: 100, clientY: 100 }],
+    });
+    act(() => {
+      getByTestId('wallet').dispatchEvent(start);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(strips()).toHaveLength(0);
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
   it('takes no swipe while a window is lifted', async () => {
     const { getByTestId } = renderHome();
     await flush();

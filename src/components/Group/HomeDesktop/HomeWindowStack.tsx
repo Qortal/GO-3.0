@@ -829,8 +829,9 @@ export const HomeWindowStack = ({
 
     const onTouchStart = (event: TouchEvent) => {
       lastTouchAt = performance.now();
-      // Android has the finger (a long press on a widget): not the page's.
-      if (press?.external) return;
+      // Android keeps the page's touches while it has a long press, so a
+      // new one means its end never came: the window goes back.
+      if (press?.external) end(true);
       if (event.touches.length !== 1) {
         // A second finger: a lifted window goes back where it was.
         if (press) end(true);
