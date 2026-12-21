@@ -3931,6 +3931,8 @@ export const ChatDirect = ({
   // has to stop it, or it arrives in the emptied composer as a new message.
   const editLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onEdit = useCallback((message) => {
+    // A message still sealed for its key can't be edited: its text isn't here.
+    if (message?.reticulumPayloadPending) return;
     setOnEditMessage(message);
     setReplyMessage(null);
     setIsFocusedParent(true);
