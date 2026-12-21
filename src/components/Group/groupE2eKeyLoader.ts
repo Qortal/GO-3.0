@@ -27,7 +27,9 @@ import {
 
 /**
  * Keeps the keys of every private group the account is in loaded, and hands
- * them to main (which opens stored envelopes with them).
+ * them to main (which opens stored envelopes with them). A list main refuses
+ * is handed over again from the keys held here, with no load: every 15
+ * seconds for the first tries, then every 2 minutes until main takes it.
  *
  * For each private group: the group key, and the admin key when the account
  * is an admin. Each list is loaded again every 10 to 15 minutes; every 2
@@ -186,7 +188,10 @@ export const GROUP_KEY_RETRY_MS = 2 * 60_000;
 export const GROUP_KEY_NEEDED_INTERVAL_MS = 3 * 60_000;
 /** How long a key main asked for is looked for every 2 minutes. */
 export const GROUP_KEY_NEEDED_RETRY_LIMIT_MS = 30 * 60_000;
-/** A hand-over main refused is tried again this often, this many times. */
+/**
+ * A hand-over main refused is tried again this often, this many times; then
+ * every `GROUP_KEY_RETRY_MS` until main takes the list.
+ */
 export const GROUP_KEY_HANDOVER_RETRY_MS = 15_000;
 export const GROUP_KEY_HANDOVER_RETRIES = 8;
 /** Loads running at the same time (each asks the node several things). */
@@ -950,8 +955,8 @@ export class GroupE2eKeyLoader {
   }
 
   /**
-   * Hands a list's keys to main. A refusal (main starting, the account not
-   * registered there yet) is tried again shortly.
+   * Hands a list's keys to main. A refusal (main starting or busy, the
+   * account not registered there yet) is tried again (`retryHandOver`).
    */
   private async handOver(slot: Slot, isCurrent: () => boolean): Promise<void> {
     if (slot.entries.length === 0) return;
@@ -973,9 +978,20 @@ export class GroupE2eKeyLoader {
     this.retryHandOver();
   }
 
+  /**
+   * Hands every list main doesn't hold over again, from the keys held here
+   * (nothing is loaded): every 15 seconds for the first tries, then every 2
+   * minutes, as main can refuse for longer than the first tries last (a
+   * busy first start) with no `ready` to follow. It stops once main holds
+   * every list (only a refusal sets it again), on lock, sign-out, account
+   * switch and unmount (`dropKeys`), and for a list no longer loaded here.
+   */
   private retryHandOver() {
     if (this.handoverTimer || !this.active()) return;
-    if (this.handoverTries >= GROUP_KEY_HANDOVER_RETRIES) return;
+    const delay =
+      this.handoverTries < GROUP_KEY_HANDOVER_RETRIES
+        ? GROUP_KEY_HANDOVER_RETRY_MS
+        : GROUP_KEY_RETRY_MS;
     const generation = this.generation;
     this.handoverTimer = setTimeout(() => {
       this.handoverTimer = null;
@@ -985,7 +1001,7 @@ export class GroupE2eKeyLoader {
         if (slot.inMain || slot.entries.length === 0) continue;
         void this.handOver(slot, () => this.slotCurrent(slot, generation));
       }
-    }, GROUP_KEY_HANDOVER_RETRY_MS);
+    }, delay);
   }
 
   private slotCurrent(slot: Slot, generation: number) {
@@ -1306,6 +1322,10 @@ export class GroupE2eKeyLoader {
   async resendKeys(): Promise<void> {
     if (!this.active()) return;
     const generation = this.generation;
+    // Every list is handed over now: a refusal starts the quick tries again,
+    // not the 2-minute wait of a retry set before.
+    if (this.handoverTimer) clearTimeout(this.handoverTimer);
+    this.handoverTimer = null;
     this.handoverTries = 0;
     const sends: Promise<void>[] = [];
     for (const slot of this.slots.values()) {

@@ -1126,7 +1126,11 @@ desktop Hub. The format is based on
   gets chats ready after GO starts, or a chat You had open and left) kept
   showing "Waiting for the key to show this message" on its encrypted
   messages after the key came, every time You opened it, until GO was closed
-  and started again. They now open when You open the chat.
+  and started again. They now open when You open the chat. Keys the chat
+  could not take while it was busy starting were offered to it again for 2
+  minutes only; after that, its encrypted messages waited for the next key
+  check, 10 to 15 minutes later. The keys are now offered every 2 minutes
+  until the chat takes them.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
