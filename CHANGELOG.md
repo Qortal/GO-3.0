@@ -29,6 +29,13 @@ desktop Hub. The format is based on
   open channel's name, and the wider two-pane layout shows an "Admins only"
   chip beside it. Nothing in the header grows. Members never see these
   channels, and General and Qortal Land are never admins only.
+- **The message box says when a message goes to the admins only**
+  _(shared)_ — writing in an admins-only channel, or replying to or editing
+  an admins-only message, gave no sign that only the admins would see it.
+  The empty message box now reads "Message the admins (only admins will see
+  it)" while the admin key can seal it, and the wider two-pane layout also
+  shows the "Admins only" chip beside the send controls. On a phone nothing
+  is added beside the box, so it keeps its size.
 
 ### Fixed
 

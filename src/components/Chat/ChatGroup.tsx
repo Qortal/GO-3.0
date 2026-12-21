@@ -3838,6 +3838,28 @@ export const ChatGroup = ({
       onEditMessage ? onEditMessage?.e2eScope : replyMessage?.e2eScope
     ),
   });
+  // The composer's message goes to admins only (in a channel only admins
+  // read, or as a reply to or edit of an admins-only message) and can be
+  // sealed with the admin key now: its placeholder says so, and the wider
+  // layout shows the "Admins only" chip beside the send controls.
+  const reticulumComposerAdminsOnly = useMemo(() => {
+    if (!reticulumChatEnabled || reticulumComposerScope !== 'a') return false;
+    const groupId = Number(selectedGroup);
+    if (!Number.isInteger(groupId) || groupId <= 0) return false;
+    return previewGroupSend(decideGroupSendNow(groupId, 'a')).mode === 'seal';
+    // groupKeyState, isPrivate, groupSendingKeysRevision, groupSendClock and
+    // chatKeysLocked stand for what the decision reads without naming them.
+  }, [
+    chatKeysLocked,
+    decideGroupSendNow,
+    groupKeyState,
+    groupSendClock,
+    groupSendingKeysRevision,
+    isPrivate,
+    reticulumChatEnabled,
+    reticulumComposerScope,
+    selectedGroup,
+  ]);
   // Why a message from the composer can't go now (null: it can): a wait of
   // the send policy other than a newer key's, or an edit or reply to an
   // encrypted message in a group that doesn't encrypt. Read when Send is
@@ -13837,7 +13859,9 @@ export const ChatGroup = ({
                         placeholder={
                           reticulumChatEnabled
                             ? canWriteSelectedReticulumChannel
-                              ? t('group:chat_group.message_placeholder')
+                              ? reticulumComposerAdminsOnly
+                                ? t('group:chat_e2e.composer_admins_only')
+                                : t('group:chat_group.message_placeholder')
                               : t('group:chat_group.admins_only_write')
                             : undefined
                         }
@@ -13886,6 +13910,11 @@ export const ChatGroup = ({
                         paddingBottom: reticulumChatEnabled ? 0 : '2px',
                       }}
                     >
+                      {reticulumChatEnabled &&
+                        !isMobile &&
+                        reticulumComposerAdminsOnly && (
+                          <AdminsOnlyBadge variant="chip" />
+                        )}
                       {/* Phone keyboards already carry an emoji key, so the
                         picker only costs composer width here. */}
                       {reticulumChatEnabled && !isMobile && (

@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Kanal, mida saavad lugeda ainult administraatorid, vajab enne administraatorite võtit.",
     "channel_unavailable": "See kanal pole enam saadaval, seega midagi ei saadetud.",
+    "composer_admins_only": "Sõnum administraatoritele (näevad ainult administraatorid)",
     "seal_failed": "Seda ei õnnestunud krüpteerida, seega seda ei saadetud.",
     "send_wait": {
       "awaiting_admin_key": "Uus administraatorite võti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",

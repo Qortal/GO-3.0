@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Ein Kanal, den nur Admins lesen können, braucht zuerst den Admin-Schlüssel.",
     "channel_unavailable": "Dieser Kanal ist nicht mehr verfügbar, daher wurde nichts gesendet.",
+    "composer_admins_only": "Nachricht an die Admins (nur Admins sehen sie)",
     "seal_failed": "Das konnte nicht verschlüsselt werden und wurde daher nicht gesendet.",
     "send_wait": {
       "awaiting_admin_key": "Der neue Admin-Schlüssel kam nicht rechtzeitig an, daher wurde nichts gesendet.",

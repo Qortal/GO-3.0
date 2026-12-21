@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Um canal que só os administradores podem ler precisa primeiro da chave dos administradores.",
     "channel_unavailable": "Este canal já não está disponível, por isso nada foi enviado.",
+    "composer_admins_only": "Mensagem para os administradores (só os administradores a verão)",
     "seal_failed": "Não foi possível cifrar isto, por isso não foi enviado.",
     "send_wait": {
       "awaiting_admin_key": "A nova chave dos administradores não chegou a tempo, por isso nada foi enviado.",
