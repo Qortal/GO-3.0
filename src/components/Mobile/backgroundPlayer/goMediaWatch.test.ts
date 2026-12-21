@@ -29,6 +29,7 @@ let commandListener: ((event: { data: string }) => void) | null = null;
 const playStub = vi.fn(() => Promise.resolve());
 // The page's pause(), under GO's own (which drops a held start first).
 const pauseStub = vi.fn();
+const requestFullscreenStub = vi.fn(() => Promise.resolve());
 
 function sent(): Sent[] {
   return posted.map((raw) => JSON.parse(raw) as Sent);
@@ -92,6 +93,10 @@ describe('go_media_watch.js', () => {
         if (type === 'message') commandListener = fn;
       },
     };
+    // jsdom has no full screen: a stand-in the script can wrap.
+    (
+      Element.prototype as unknown as Record<string, unknown>
+    ).requestFullscreen = requestFullscreenStub;
     // Same as a document-start script: runs in the page's own world.
     new Function(SCRIPT)();
   });
@@ -102,6 +107,7 @@ describe('go_media_watch.js', () => {
       navigator as unknown as { mediaSession: { metadata: unknown } }
     ).mediaSession.metadata = null;
     posted.length = 0;
+    requestFullscreenStub.mockClear();
     document.body.innerHTML = '';
   });
 
@@ -331,6 +337,70 @@ describe('go_media_watch.js', () => {
     });
     el.dispatchEvent(new Event('playing'));
     expect(lastState()).toMatchObject({ ti: 'Own name' });
+  });
+
+  describe('full screen', () => {
+    const shapes = () => sent().filter((m) => m.t === 'fs');
+
+    it('says a tall video is portrait before asking for full screen', async () => {
+      const box = document.createElement('div');
+      const video = document.createElement('video');
+      box.appendChild(video);
+      document.body.appendChild(box);
+      fakeMedia(video, { videoWidth: 720, videoHeight: 1280, paused: false });
+      await box.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+      expect(requestFullscreenStub).toHaveBeenCalledTimes(1);
+    });
+
+    it('says a wide video is landscape', async () => {
+      const video = document.createElement('video');
+      document.body.appendChild(video);
+      fakeMedia(video, { videoWidth: 1920, videoHeight: 1080 });
+      await video.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'landscape' })]);
+    });
+
+    it('says nothing while the video has no size yet, or there is none', async () => {
+      const box = document.createElement('div');
+      const video = document.createElement('video');
+      box.appendChild(video);
+      document.body.appendChild(box);
+      fakeMedia(video, { videoWidth: 0, videoHeight: 0 });
+      await box.requestFullscreen();
+      await document.body.requestFullscreen();
+      expect(shapes()).toEqual([]);
+      expect(requestFullscreenStub).toHaveBeenCalledTimes(2);
+    });
+
+    it('picks the playing video when there are several', async () => {
+      const box = document.createElement('div');
+      const preview = document.createElement('video');
+      const main = document.createElement('video');
+      box.append(preview, main);
+      document.body.appendChild(box);
+      fakeMedia(preview, { videoWidth: 1920, videoHeight: 1080 });
+      fakeMedia(main, { videoWidth: 1080, videoHeight: 1920, paused: false });
+      await box.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+    });
+
+    it('tells again once full screen has started', () => {
+      const video = document.createElement('video');
+      document.body.appendChild(video);
+      fakeMedia(video, { videoWidth: 1080, videoHeight: 1920 });
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get: () => video,
+      });
+      try {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      } finally {
+        delete (document as unknown as Record<string, unknown>)
+          .fullscreenElement;
+      }
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+    });
   });
 
   it('says goodbye when the frame unloads', () => {

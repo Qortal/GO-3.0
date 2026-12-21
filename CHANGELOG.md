@@ -656,6 +656,13 @@ desktop Hub. The format is based on
   first, so it was easy to go back to the old build by mistake, and with the
   most tabs open it did not open at all. The new build now opens in the tab
   already showing that app.
+- **Full-screen video: Back and portrait videos** _(mobile)_ — on Android 16
+  (GO targets SDK 36), Back in a Q-App video shown full screen did not close
+  it: the video stayed full screen while GO switched to Home under it, or
+  went to the background when already on Home. Back now closes the full
+  screen first, as on Android 15 and older. A portrait video shown full
+  screen no longer turns the phone to landscape: GO turns it the way the
+  video is shaped.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

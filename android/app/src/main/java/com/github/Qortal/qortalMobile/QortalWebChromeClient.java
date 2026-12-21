@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,6 +13,8 @@ import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.widget.FrameLayout;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -19,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebChromeClient;
 
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 
 /**
@@ -27,7 +31,8 @@ import java.util.Arrays;
  * letterboxed inside the page with the status bar still showing. This subclass
  * implements true fullscreen: the video's custom view fills the whole screen,
  * the system bars hide (immersive), and phones rotate to landscape while
- * playing (tablets are left as they are held).
+ * playing, or stay upright for a video taller than wide (tablets are left as
+ * they are held). Back leaves full screen on every Android version.
  *
  * It also limits what pages may ask for (N-19): only GO's own page gets the
  * microphone and camera, and nobody gets location, DRM ids or MIDI.
@@ -41,12 +46,49 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
     private CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
     private int originalOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-    /** True while this client turned a phone to landscape for a video. */
+    /** True while this client turned a phone for a video. */
     private boolean orientationForced = false;
+    /**
+     * Back while a video is full screen. Android 16 no longer sends the Back
+     * key to the WebView's full-screen view (target SDK 36), so without this
+     * Back went to GO's page, which switched to Home under the video.
+     * Added last and tied to the activity's lifecycle, it runs before
+     * Capacitor's own Back callback, also after GO stopped and started again.
+     */
+    private OnBackPressedCallback exitOnBack;
+    /** The shape go_media_watch.js last said a full-screen video has. */
+    private String shapeHint = "";
+    private long shapeHintAtMs = 0;
+
+    /** The client of GO's WebView, for hints from the media watcher. */
+    private static WeakReference<QortalWebChromeClient> current = new WeakReference<>(null);
 
     public QortalWebChromeClient(Bridge bridge) {
         super(bridge);
         this.bridge = bridge;
+        current = new WeakReference<>(this);
+    }
+
+    /**
+     * The page's watcher says what shape the video going (or gone) full
+     * screen has. Called on the main thread (GoMediaHub). Used when full
+     * screen starts within {@link FullscreenOrientationPolicy#HINT_MAX_AGE_MS},
+     * or at once while it is already showing (the hint came late).
+     */
+    static void noteFullscreenShape(String shape) {
+        QortalWebChromeClient client = current.get();
+        if (client != null) client.onShapeHint(shape);
+    }
+
+    private void onShapeHint(String raw) {
+        String shape = FullscreenOrientationPolicy.cleanShape(raw);
+        if (shape.isEmpty()) return;
+        shapeHint = shape;
+        shapeHintAtMs = SystemClock.elapsedRealtime();
+        Activity activity = bridge.getActivity();
+        if (customView != null && orientationForced && activity != null) {
+            activity.setRequestedOrientation(FullscreenOrientationPolicy.orientationFor(shape));
+        }
     }
 
     /**
@@ -126,19 +168,34 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
         }
 
         activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        // Video reads best landscape on a phone; let the sensor pick the side.
-        // Tablets fit a video either way, and forcing them would re-lay out
-        // the whole page under the video for nothing.
+        // Video reads best landscape on a phone, unless it is taller than
+        // wide; let the sensor pick the side. Tablets fit a video either way,
+        // and forcing them would re-lay out the whole page under the video
+        // for nothing.
         if (activity.getResources().getConfiguration().smallestScreenWidthDp < 600) {
             originalOrientation = activity.getRequestedOrientation();
             orientationForced = true;
-            activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            String shape = FullscreenOrientationPolicy.freshShape(
+                shapeHint, shapeHintAtMs, SystemClock.elapsedRealtime());
+            activity.setRequestedOrientation(FullscreenOrientationPolicy.orientationFor(shape));
         }
         setSystemBarsVisible(activity, false);
+
+        if (activity instanceof ComponentActivity) {
+            ComponentActivity ca = (ComponentActivity) activity;
+            exitOnBack = FullscreenBackCallback.add(
+                ca.getOnBackPressedDispatcher(), ca, this::onHideCustomView);
+        }
     }
 
     @Override
     public void onHideCustomView() {
+        if (exitOnBack != null) {
+            exitOnBack.remove();
+            exitOnBack = null;
+        }
+        // A shape is for one full screen only.
+        shapeHint = "";
         Activity activity = bridge.getActivity();
         if (customView == null || activity == null) {
             return;
@@ -153,6 +210,10 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
 
         if (bridge.getWebView() != null) {
             bridge.getWebView().setVisibility(View.VISIBLE);
+            // The full-screen view had focus and is gone; without this no
+            // view has focus afterwards, and the next full screen's view
+            // can't take Back (or keys) itself.
+            bridge.getWebView().requestFocus();
         }
 
         activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
