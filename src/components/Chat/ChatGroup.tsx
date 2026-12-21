@@ -11903,7 +11903,10 @@ export const ChatGroup = ({
 
   // The notice says it right above the card, so the card does not repeat it.
   const messageSizeInNotices =
-    reticulumChatEnabled && isMobile && messageSize > MAX_SIZE_MESSAGE;
+    reticulumChatEnabled &&
+    isMobile &&
+    messageSize > MAX_SIZE_MESSAGE &&
+    composerSplitParts !== 1;
 
   // On phones this cluster is handed to the editor instead of sitting beside
   // it, so the attach/format buttons can tuck underneath it once the message
@@ -13449,9 +13452,13 @@ export const ChatGroup = ({
               </Typography>
             )}
 
-            {isMobile && messageSizeLimitLip && !showReadOnlyComposerNotice && (
-              <ComposerNotices>{messageSizeLimitLip}</ComposerNotices>
-            )}
+            {/* The full-screen composer covers this and shows it itself. */}
+            {isMobile &&
+              messageSizeLimitLip &&
+              !composerAttachmentSlot &&
+              !showReadOnlyComposerNotice && (
+                <ComposerNotices>{messageSizeLimitLip}</ComposerNotices>
+              )}
 
             {!shouldSuppressLegacyGroupChat &&
               (reticulumChatEnabled || !!secretKey || isPrivate === false) && (
@@ -13803,6 +13810,9 @@ export const ChatGroup = ({
                           Boolean(replyMessage || onEditMessage)
                         }
                         collapseFormattingTraySignal={formattingTrayResetKey}
+                        fullscreenNotice={
+                          messageSizeInNotices && messageSizeLimitLip
+                        }
                         placeholder={
                           reticulumChatEnabled
                             ? canWriteSelectedReticulumChannel

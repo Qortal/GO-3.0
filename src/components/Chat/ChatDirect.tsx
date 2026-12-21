@@ -4012,6 +4012,16 @@ export const ChatDirect = ({
     composerNoticesInFlow &&
     messageOverLimit &&
     messageSplitParts !== 1;
+  const messageSizeLimitLip = reticulumDirectUiEnabled && (
+    <MessageSizeLimitLip
+      floating={!composerNoticesInFlow}
+      maximum={directMessageBudget}
+      shakeKey={messageSizeLimitShakeKey}
+      size={messageSize}
+      splitParts={messageSplitParts}
+      splitError={messageSplitError}
+    />
+  );
   const composerNotices = reticulumDirectUiEnabled && (
     <>
       {showDmExpiryNotice && !messageSizeInNotices && (
@@ -4052,14 +4062,8 @@ export const ChatDirect = ({
           />
         </Box>
       )}
-      <MessageSizeLimitLip
-        floating={!composerNoticesInFlow}
-        maximum={directMessageBudget}
-        shakeKey={messageSizeLimitShakeKey}
-        size={messageSize}
-        splitParts={messageSplitParts}
-        splitError={messageSplitError}
-      />
+      {/* The full-screen composer covers this and shows it itself. */}
+      {!(messageSizeInNotices && composerAttachmentSlot) && messageSizeLimitLip}
     </>
   );
 
@@ -4838,6 +4842,7 @@ export const ChatDirect = ({
                   insertGif={insertLibraryGif}
                   compactChat={reticulumDirectUiEnabled}
                   collapseFormattingTraySignal={formattingTrayResetKey}
+                  fullscreenNotice={messageSizeInNotices && messageSizeLimitLip}
                   placeholder={
                     reticulumDirectUiEnabled
                       ? t('group:dm.send_placeholder')

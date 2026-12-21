@@ -31,7 +31,8 @@ desktop Hub. The format is based on
   _(mobile)_ — in groups and direct messages the warning that a text will go
   out as several messages, or is too long to send, was cut off the same way
   and left only a small line under the text. It now sits above the message
-  box, and the small line no longer repeats it.
+  box, and the small line no longer repeats it. The full-screen message box,
+  which covered both, shows the warning at its top.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

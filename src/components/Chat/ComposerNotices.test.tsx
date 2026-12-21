@@ -278,6 +278,31 @@ const expectFloatingOnTheBand = (notice: HTMLElement, box: HTMLElement) => {
   expect(styleOf(notice).position).toBe('absolute');
 };
 
+/** Opens the full-screen composer over the chat, then closes it again. */
+const expectInTheFullScreenComposer = async (box: HTMLElement) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+  await waitFor(() =>
+    expect(box.closest('.tiptap-chat-composer--expanded')).toContainElement(
+      splitNotice() as HTMLElement
+    )
+  );
+  // Only there: the one above the composer is covered.
+  expect(screen.getAllByText(SPLIT_NOTICE)).toHaveLength(1);
+  const warning = splitNotice() as HTMLElement;
+  expect(styleOf(warning).position).toBe('relative');
+  // Not among the attachments, which scroll when there are many.
+  expect(
+    document.getElementById('fullscreen-composer-attachments')
+  ).not.toContainElement(warning);
+
+  // The rail's own copy of the button is hidden by the style sheet.
+  fireEvent.click(screen.getAllByRole('button', { name: 'Shrink' })[0]);
+  await waitFor(() =>
+    expectAboveTheComposer(splitNotice() as HTMLElement, box)
+  );
+  expect(screen.getAllByText(SPLIT_NOTICE)).toHaveLength(1);
+};
+
 const expiryNotice = () =>
   screen
     .queryAllByRole('status')
@@ -348,6 +373,13 @@ describe('the notices over a direct message composer', () => {
     );
   });
 
+  it('phone: the full-screen composer shows the size warning itself', async () => {
+    setScreen(true);
+    const box = await open(direct());
+    await type(box, LONG_TEXT);
+    await expectInTheFullScreenComposer(box);
+  });
+
   it('phone: under the limit the size stays inside the composer', async () => {
     setScreen(true);
     const box = await open(direct());
@@ -390,6 +422,13 @@ describe('the size warning over a group composer', () => {
 
     expectAboveTheComposer(splitNotice() as HTMLElement, box);
     expect(screen.getAllByText(SPLIT_NOTICE)).toHaveLength(1);
+  });
+
+  it('phone: the full-screen composer shows it itself', async () => {
+    setScreen(true);
+    const box = await open(group());
+    await type(box, LONG_TEXT);
+    await expectInTheFullScreenComposer(box);
   });
 
   it('phone: is not shown where only admins may write', async () => {
