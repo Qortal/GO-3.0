@@ -55,6 +55,7 @@ import {
 } from './qortalLandOptimizedAssets';
 import { collectQortalLandRoomAssetIds } from './qortalLandRoomAssetPolicy';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 import { sendLandQortPayment } from './landQortPayment';
 import {
   publishQortalLandPresence,
@@ -2324,6 +2325,8 @@ type ReticulumChatEventForLand = {
   timestamp?: unknown;
   eventType?: unknown;
   encryptedPayload?: unknown;
+  openedPayload?: unknown;
+  payloadState?: unknown;
   payloadHash?: unknown;
   mentionAddressHashes?: unknown;
   signature?: unknown;
@@ -2389,9 +2392,12 @@ const parseQortalLandChatEvent = (
     return null;
   }
 
+  // An end-to-end envelope counts once the engine has opened it.
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) return null;
   let decoded: Record<string, unknown>;
   try {
-    decoded = JSON.parse(event.encryptedPayload) as Record<string, unknown>;
+    decoded = JSON.parse(payloadText) as Record<string, unknown>;
   } catch {
     return null;
   }
