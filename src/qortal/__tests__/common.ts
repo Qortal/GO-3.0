@@ -77,6 +77,7 @@ export const backgroundFactory = () => ({
 });
 
 export const encryptionFactory = () => ({
+  assertSignedInGroupAdmin: vi.fn(),
   encryptAndPublishSymmetricKeyGroupChat: vi.fn(),
   getAllUserNames: vi.fn(),
   getNameInfo: vi.fn(),

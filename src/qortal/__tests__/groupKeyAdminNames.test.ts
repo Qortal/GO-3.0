@@ -90,6 +90,9 @@ vi.mock('../../hooks/useQortalMessageListener', async () =>
 vi.mock('../qapp-save-file', async () =>
   (await import('./common')).messageListenerFactory()
 );
+vi.mock('../../components/Group/groupKeyUnionLoader', () => ({
+  loadGroupKeyUnion: vi.fn(),
+}));
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
@@ -104,13 +107,18 @@ import {
   sendChatGroup,
   sendChatNotification,
 } from '../../background/background';
-import { encryptAndPublishSymmetricKeyGroupChat } from '../../encryption/encryption';
+import {
+  assertSignedInGroupAdmin,
+  encryptAndPublishSymmetricKeyGroupChat,
+} from '../../encryption/encryption';
+import { loadGroupKeyUnion } from '../../components/Group/groupKeyUnionLoader';
 import { getPublishesFromAdminsAdminSpace } from '../../components/Chat/AdminSpaceInner';
 import {
   getGroupAdmins,
   getPublishesFromAdmins,
 } from '../../components/Group/groupApi';
 import { noAdminNames } from '../../components/Group/adminKeyFiles';
+import { NodeTxRefusedError } from '../../transactions/nodeTxCheck';
 import { simulatePermission } from './common';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -195,7 +203,19 @@ describe('REENCRYPT_GROUP_KEYS for a group whose admins have no registered name'
   it('answers that no admin has a registered name and publishes no key', async () => {
     const groupId = nextGroupId++;
     vi.mocked(getSaveWallet).mockResolvedValue({ address0: 'Q-owner' });
-    vi.mocked(getGroupAdmins).mockResolvedValue(adminsWithoutNames);
+    vi.mocked(assertSignedInGroupAdmin).mockResolvedValue({
+      address: 'Q-owner',
+      admins: ['Q-owner'],
+    });
+    // The merged key list answers as the loader does when no admin has a
+    // name: no search was made.
+    vi.mocked(loadGroupKeyUnion).mockResolvedValue({
+      status: 'no_admin_names',
+      groupId,
+      scope: 'g',
+      entries: [],
+      collisions: [],
+    } as any);
     const fetch = vi.fn(async (url: string) => {
       if (url === `http://localhost/groups/${groupId}`) {
         return {
@@ -211,10 +231,60 @@ describe('REENCRYPT_GROUP_KEYS for a group whose admins have no registered name'
     await expect(reEncryptQortalKeys({ groupId }, false, {})).rejects.toThrow(
       'group:message.error.no_admin_names'
     );
-    expect(getPublishesFromAdmins).toHaveBeenCalledWith([], groupId);
+    expect(loadGroupKeyUnion).toHaveBeenCalledWith(
+      groupId,
+      'g',
+      expect.objectContaining({ account: 'Q-owner' })
+    );
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(encryptAndPublishSymmetricKeyGroupChat).not.toHaveBeenCalled();
     expect(sendChatGroup).not.toHaveBeenCalled();
     expect(sendChatNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe("REENCRYPT_GROUP_KEYS when GO refuses the node's key publish", () => {
+  it('answers the Q-App with the NODE_TX_REFUSED code and the reason', async () => {
+    const groupId = nextGroupId++;
+    vi.mocked(getSaveWallet).mockResolvedValue({ address0: 'Q-owner' });
+    vi.mocked(assertSignedInGroupAdmin).mockResolvedValue({
+      address: 'Q-owner',
+      admins: ['Q-owner'],
+    });
+    // No key file yet: the first key is published.
+    vi.mocked(loadGroupKeyUnion).mockResolvedValue({
+      status: 'no_file',
+      groupId,
+      scope: 'g',
+      entries: [],
+      collisions: [],
+    } as any);
+    vi.mocked(encryptAndPublishSymmetricKeyGroupChat).mockRejectedValueOnce(
+      new NodeTxRefusedError('identifier', 'The node changed the transaction')
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ owner: 'Q-owner', groupName: 'Test group' }),
+      }))
+    );
+    simulatePermission(true);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(
+      reEncryptQortalKeys({ groupId }, false, {})
+    ).rejects.toMatchObject({
+      code: 'NODE_TX_REFUSED',
+      message: 'The node changed the transaction',
+    });
+    expect(encryptAndPublishSymmetricKeyGroupChat).toHaveBeenCalledWith({
+      groupId,
+      previousData: null,
+      account: 'Q-owner',
+    });
+    consoleError.mockRestore();
   });
 });
