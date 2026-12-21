@@ -355,12 +355,12 @@ export const DEFAULT_GLOBAL_NOTIF_FORM: GlobalNotificationFormState = {
   hideMutedChannels: false,
 };
 
+/**
+ * GO: held in memory and loaded for each account (utils/qChatNotificationForm),
+ * not stored once per device: the settings it shows are the account's.
+ */
 export const globalNotificationFormAtom =
-  atomWithStorage<GlobalNotificationFormState>(
-    'qortal_global_notification_form',
-    DEFAULT_GLOBAL_NOTIF_FORM,
-    electronStorage as any
-  );
+  atomWithReset<GlobalNotificationFormState>(DEFAULT_GLOBAL_NOTIF_FORM);
 
 /** Persisted: true = Q-Wallets embedded workspace opens edge-to-edge. */
 export const qWalletsWorkspaceFullScreenAtom = atomWithStorage<boolean>(

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useSetAtom, useAtomValue } from 'jotai';
+import { useSetAtom, useAtomValue, useStore } from 'jotai';
+import { RESET } from 'jotai/utils';
 import {
   notificationSettingsCacheAtom,
   globalNotificationSettingsAtom,
+  globalNotificationFormAtom,
   memberGroupsAtom,
 } from '../atoms/global';
 import {
@@ -13,8 +15,11 @@ import {
   type GroupNotificationStore,
 } from '../utils/qChatNotificationSettings';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
+import { loadGlobalNotificationForm } from '../utils/qChatNotificationForm';
 
 export interface NotificationSettingsCacheOptions {
+  /** GO: the account signed in; Q-Chat settings' form is loaded for it. */
+  account?: string;
   /**
    * GO: Group's `reticulumMembershipsAppliedKey`: '' until the chat engine
    * knows the account's group memberships, then a key for them.
@@ -25,6 +30,7 @@ export interface NotificationSettingsCacheOptions {
 export function useNotificationSettingsCache(
   options: NotificationSettingsCacheOptions = {}
 ) {
+  const account = options.account ?? '';
   const membershipsAppliedKey = options.membershipsAppliedKey ?? '';
   const setCache = useSetAtom(notificationSettingsCacheAtom);
   const setGlobalCache = useSetAtom(globalNotificationSettingsAtom);
@@ -163,6 +169,29 @@ export function useNotificationSettingsCache(
       cancelled = true;
     };
   }, [membershipsAppliedKey, runPass]);
+
+  // GO: the Notifications page of Q-Chat settings shows the account's own
+  // choices (utils/qChatNotificationForm): load them for each account. A
+  // form applied while they load is newer and stays.
+  const jotaiStore = useStore();
+  useEffect(() => {
+    jotaiStore.set(globalNotificationFormAtom, RESET);
+    if (!account) return;
+    let cancelled = false;
+    const before = jotaiStore.get(globalNotificationFormAtom);
+    void loadGlobalNotificationForm()
+      .then((form) => {
+        if (cancelled) return;
+        if (jotaiStore.get(globalNotificationFormAtom) !== before) return;
+        jotaiStore.set(globalNotificationFormAtom, form);
+      })
+      .catch((error) => {
+        console.error('Failed to load notification settings form:', error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [account, jotaiStore]);
 
   // GO: no 30 s tick and no visibility listener here. Hub's unread atoms
   // read such a tick to end timed mutes; GO's do not, and ChatGroup draws a

@@ -3,6 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import {
+  DEFAULT_GLOBAL_NOTIF_FORM,
+  globalNotificationFormAtom,
   memberGroupsAtom,
   notificationSettingsCacheAtom,
 } from '../atoms/global';
@@ -43,8 +45,13 @@ const renderCache = (memberGroups: unknown[] = [{ groupId: 1 }]) => {
     <Provider store={store}>{children}</Provider>
   );
   const hook = renderHook(
-    ({ membershipsAppliedKey }: { membershipsAppliedKey: string }) =>
-      useNotificationSettingsCache({ membershipsAppliedKey }),
+    ({
+      account,
+      membershipsAppliedKey,
+    }: {
+      account?: string;
+      membershipsAppliedKey: string;
+    }) => useNotificationSettingsCache({ account, membershipsAppliedKey }),
     { wrapper, initialProps: { membershipsAppliedKey: '' } }
   );
   return { store, ...hook };
@@ -138,5 +145,87 @@ describe('useNotificationSettingsCache', () => {
     finishFirst(unresolved(['1']));
     await flush();
     expect(settings.migrateNotificationSettings).toHaveBeenCalledTimes(2);
+  });
+
+  describe('the Q-Chat settings notification form', () => {
+    // Each account's stored settings ('getUserSettings' reads the account
+    // signed in now).
+    const stored: Record<string, Record<string, unknown>> = {
+      Qa: {
+        'q-chat-notif-global': {
+          pushLevel: 'none',
+          suppressEveryoneHere: true,
+          notifyOnReplies: false,
+          notifyOnReactions: true,
+          version: 3,
+        },
+        'q-chat-notification-group-defaults': {
+          notifyOnWelcomePosts: false,
+          hideMutedChannels: true,
+        },
+      },
+      Qb: {},
+    };
+    let signedIn = 'Qa';
+
+    beforeEach(() => {
+      signedIn = 'Qa';
+      settings.getGlobalNotificationSettings.mockImplementation(async () => ({
+        pushLevel: 'mentions',
+        suppressEveryoneHere: false,
+        notifyOnReplies: true,
+        notifyOnReactions: true,
+        version: 1,
+        ...(stored[signedIn]['q-chat-notif-global'] as object),
+      }));
+      window.sendMessage = vi.fn(async (action: string, data?: unknown) =>
+        action === 'getUserSettings'
+          ? (stored[signedIn][(data as { key: string }).key] ?? null)
+          : null
+      );
+    });
+
+    afterEach(() => {
+      delete (window as { sendMessage?: unknown }).sendMessage;
+    });
+
+    it("shows each account's own choices", async () => {
+      const { rerender, store } = renderCache([]);
+      rerender({ account: 'Qa', membershipsAppliedKey: '' });
+      await flush();
+      expect(store.get(globalNotificationFormAtom)).toEqual({
+        pushLevel: 'none',
+        suppressEveryoneHere: true,
+        notifyOnReplies: false,
+        notifyOnReactions: true,
+        notifyOnWelcomePosts: false,
+        hideMutedChannels: true,
+      });
+
+      signedIn = 'Qb';
+      rerender({ account: 'Qb', membershipsAppliedKey: '' });
+      await flush();
+      expect(store.get(globalNotificationFormAtom)).toEqual(
+        DEFAULT_GLOBAL_NOTIF_FORM
+      );
+
+      rerender({ account: '', membershipsAppliedKey: '' });
+      await flush();
+      expect(store.get(globalNotificationFormAtom)).toEqual(
+        DEFAULT_GLOBAL_NOTIF_FORM
+      );
+    });
+
+    it('keeps a form applied while it loaded', async () => {
+      const { rerender, store } = renderCache([]);
+      rerender({ account: 'Qa', membershipsAppliedKey: '' });
+      const applied = {
+        ...DEFAULT_GLOBAL_NOTIF_FORM,
+        pushLevel: 'all' as const,
+      };
+      store.set(globalNotificationFormAtom, applied);
+      await flush();
+      expect(store.get(globalNotificationFormAtom)).toBe(applied);
+    });
   });
 });

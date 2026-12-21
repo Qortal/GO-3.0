@@ -31,6 +31,7 @@ import {
   mutedGroupsAtom,
   notificationSettingsCacheAtom,
   globalNotificationSettingsAtom,
+  globalNotificationFormAtom,
   myGroupsWhereIAmAdminAtom,
   myMemberGroupsAtom,
   myMemberGroupsLastFetchedAtom,
@@ -105,6 +106,9 @@ export function useAppReset() {
   );
   const resetGlobalNotificationSettingsAtom = useResetAtom(
     globalNotificationSettingsAtom
+  );
+  const resetGlobalNotificationFormAtom = useResetAtom(
+    globalNotificationFormAtom
   );
   const resetMobileChatComposeActiveAtom = useResetAtom(
     mobileChatComposeActiveAtom
@@ -200,6 +204,7 @@ export function useAppReset() {
     resetMutedGroupsAtom();
     resetNotificationSettingsCacheAtom();
     resetGlobalNotificationSettingsAtom();
+    resetGlobalNotificationFormAtom();
     resetMobileChatComposeActiveAtom();
     resetMobileEmojiPanelOpenAtom();
     resetMobileFullscreenComposerActiveAtom();
@@ -259,6 +264,7 @@ export function useAppReset() {
     resetMutedGroupsAtom,
     resetNotificationSettingsCacheAtom,
     resetGlobalNotificationSettingsAtom,
+    resetGlobalNotificationFormAtom,
     resetMobileChatComposeActiveAtom,
     resetMobileEmojiPanelOpenAtom,
     resetMobileFullscreenComposerActiveAtom,

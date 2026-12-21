@@ -1596,6 +1596,7 @@ const GroupInner = ({
   // and mention switch over once (again once the chat engine has the
   // memberships), and keeps the cache atom current.
   useNotificationSettingsCache({
+    account: myAddress,
     membershipsAppliedKey: reticulumMembershipsAppliedKey,
   });
   const [

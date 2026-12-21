@@ -112,6 +112,7 @@ import {
   setGlobalNotificationSettings,
   wipeAllChannelOverrides,
 } from '../../utils/qChatNotificationSettings';
+import { saveNotificationGroupDefaults } from '../../utils/qChatNotificationForm';
 import { GO_VERSION } from '../../appVersion';
 import {
   ReticulumUnreadCountBadge,
@@ -279,6 +280,8 @@ export const ReticulumChatSettingsDialog = ({
         groupOnly.hideMutedChannels = form.hideMutedChannels;
       }
       await wipeAllChannelOverrides(memberGroupIds(), groupOnly);
+      // GO: kept with the account's settings (utils/qChatNotificationForm).
+      await saveNotificationGroupDefaults(form);
       setNotifForm(form);
       setApplyError('');
       onClose();

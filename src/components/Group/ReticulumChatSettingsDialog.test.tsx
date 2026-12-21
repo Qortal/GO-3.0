@@ -80,7 +80,9 @@ function openNotifications() {
 }
 
 beforeEach(() => {
-  (window as any).sendMessage = vi.fn(async () => null);
+  (window as any).sendMessage = vi.fn(async (action: string) =>
+    action === 'addUserSettings' ? true : null
+  );
 });
 
 afterEach(() => {
@@ -268,6 +270,25 @@ describe('ReticulumChatSettingsDialog — Notifications section', () => {
 
     expect(store.get(globalNotificationFormAtom)).toMatchObject({
       pushLevel: 'none',
+    });
+  });
+
+  it("keeps the group options with the account's settings on Apply", async () => {
+    renderDialog();
+    openNotifications();
+    fireEvent.click(screen.getAllByRole('checkbox')[4]);
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByText('reticulum:settings.notifications.apply_button')
+      );
+    });
+
+    expect(window.sendMessage).toHaveBeenCalledWith('addUserSettings', {
+      keyValue: {
+        key: 'q-chat-notification-group-defaults',
+        value: { notifyOnWelcomePosts: true, hideMutedChannels: true },
+      },
     });
   });
 
