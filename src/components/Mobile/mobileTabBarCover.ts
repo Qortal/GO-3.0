@@ -22,6 +22,14 @@ export const mobileTabBarCoveredAtom = atom(
 );
 
 /**
+ * True while GO's own screens (Home, Chat, the Apps library) run on behind
+ * the floating tab buttons, as with immersive mode on (App's
+ * contentBehindTabBar). Otherwise the page ends above the buttons, so
+ * nothing on it is under them.
+ */
+export const mobileContentBehindTabBarAtom = atom(false);
+
+/**
  * For a panel that opens over the bottom of the phone screen: the floating
  * tab buttons step aside while `covering` holds and the caller is mounted.
  * Pass false while the panel's screen is not the one on show (a parked

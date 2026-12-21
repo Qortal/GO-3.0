@@ -119,7 +119,10 @@ i18n.init({
 
 import { getDefaultStore } from 'jotai';
 import { userInfoAtom } from '../../../atoms/global';
-import { mobileTabBarCoveredAtom } from '../../Mobile/mobileTabBarCover';
+import {
+  mobileContentBehindTabBarAtom,
+  mobileTabBarCoveredAtom,
+} from '../../Mobile/mobileTabBarCover';
 import { HomeQuitterComposer } from './HomeQuitterComposer';
 import {
   clearQuitterComposerSession,
@@ -304,6 +307,13 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
 describe('HomeQuitterComposer and the floating tab buttons', () => {
   const covered = () => getDefaultStore().get(mobileTabBarCoveredAtom);
   const editor = () => screen.getByRole('textbox', { name: 'post text' });
+  // Immersive mode on: Home runs on behind the buttons.
+  const setContentBehind = (behind: boolean) =>
+    act(() => getDefaultStore().set(mobileContentBehindTabBarAtom, behind));
+
+  beforeEach(() => {
+    getDefaultStore().set(mobileContentBehindTabBarAtom, true);
+  });
 
   it('moves them aside while typing in it with the keyboard up', () => {
     renderComposer();
@@ -348,6 +358,21 @@ describe('HomeQuitterComposer and the floating tab buttons', () => {
     fireEvent.focus(editor());
     expect(covered()).toBe(true);
     fireEvent.blur(editor());
+    expect(covered()).toBe(false);
+  });
+
+  it('leaves them in place when Home ends above them', () => {
+    getDefaultStore().set(mobileContentBehindTabBarAtom, false);
+    renderComposer();
+    fireEvent.click(entry());
+    fireEvent.focus(editor());
+    setKeyboard(300);
+    expect(covered()).toBe(false);
+
+    // Immersive mode comes on while typing: now they would be in the way.
+    setContentBehind(true);
+    expect(covered()).toBe(true);
+    setContentBehind(false);
     expect(covered()).toBe(false);
   });
 
