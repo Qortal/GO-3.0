@@ -834,6 +834,8 @@ export const HomeQuitterComposer = ({
     } else {
       setCompressPercent(100);
       setVideoProgress(null);
+      // An earlier preset's "compressing in the background" is over.
+      setStatus('');
     }
     const job = startBackgroundVideoPrepare({
       file: draft.file,

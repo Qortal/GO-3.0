@@ -122,6 +122,7 @@ i18n.init({
         video_publisher: {
           eta: { minutes: '{{minutes}} min left' },
           fields: { title: 'Title', characters: '{{count}} / {{max}}' },
+          quality: { keep: 'Keep as is' },
           status: { probing: 'Reading the file…' },
         },
       },
@@ -344,5 +345,23 @@ describe('Home composer video, one tap', () => {
       await screen.findByText('The compressed video came out damaged')
     ).toBeInTheDocument();
     expect(screen.queryByText(/too small/)).toBeNull();
+  });
+
+  it('stops saying it compresses once Keep as is is chosen', async () => {
+    // H.264 that plays as it is, but big enough to start at Recommended.
+    native.probe.mockResolvedValue(clipProbe({ videoMime: 'video/avc' }));
+    shareVideo();
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByText('Compressing in the background.')
+    ).toBeInTheDocument();
+
+    await chooseQuality(/^Keep as is/);
+
+    await waitFor(() =>
+      expect(screen.queryByText('Compressing in the background.')).toBeNull()
+    );
+    expect(native.compress).toHaveBeenCalledTimes(1);
   });
 });
