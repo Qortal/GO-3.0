@@ -25,6 +25,8 @@ desktop Hub. The format is based on
   was drawn just outside the message box, where the phone layout cuts
   everything off, so You never saw it. It now sits between the messages and
   the message box until You close it, and closing it keeps the keyboard up.
+  While a text is too long for one message, the long-message warning takes
+  its place.
 - **The long-message warning shows above the message box on phones**
   _(mobile)_ — in groups and direct messages the warning that a text will go
   out as several messages, or is too long to send, was cut off the same way

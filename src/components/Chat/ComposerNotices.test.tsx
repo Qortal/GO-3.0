@@ -318,16 +318,34 @@ describe('the notices over a direct message composer', () => {
     expect(screen.queryByText(EXPIRY_NOTICE)).toBeNull();
   });
 
-  it('phone: the size warning joins it above the composer, said once', async () => {
+  it('phone: the size warning takes its place while the text is too long', async () => {
     setScreen(true);
     const box = await open(direct());
     await type(box, LONG_TEXT);
 
     const warning = splitNotice() as HTMLElement;
     expectAboveTheComposer(warning, box);
-    expectAboveTheComposer(expiryNotice() as HTMLElement, box);
-    expect(warning.previousElementSibling).toBe(expiryNotice());
     expect(screen.getAllByText(SPLIT_NOTICE)).toHaveLength(1);
+    // With the keyboard up there is no room for both: the expiry notice would
+    // push the warning out of view.
+    expect(expiryNotice()).toBeUndefined();
+
+    (box as any).editor.commands.clearContent();
+    await type(box, 'Hi');
+    expect(splitNotice()).toBeUndefined();
+    expectAboveTheComposer(expiryNotice() as HTMLElement, box);
+  });
+
+  it('phone: it stays when only blank lines make the text too long', async () => {
+    setScreen(true);
+    const box = await open(direct());
+    await type(box, `<p>Hi</p>${'<p></p>'.repeat(700)}`);
+
+    // Sent without them, so there is nothing to warn about.
+    expect(expiryNotice()).toBeDefined();
+    expect(document.querySelector('[data-composer-notices]')).toHaveTextContent(
+      /^DMs expire after 1 month by default[^]*period\.$/
+    );
   });
 
   it('phone: under the limit the size stays inside the composer', async () => {

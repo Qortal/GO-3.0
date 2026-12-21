@@ -4005,11 +4005,16 @@ export const ChatDirect = ({
   // floating landscape card (never on GO) has no flow above it to sit in.
   const composerNoticesInFlow = isMobile && !composerFabMode;
   // The notice says it right above the card, so the card does not repeat it.
+  // It takes the expiry notice's place: with the keyboard up there is no room
+  // for both, and the expiry notice would push it out of view.
   const messageSizeInNotices =
-    reticulumDirectUiEnabled && composerNoticesInFlow && messageOverLimit;
+    reticulumDirectUiEnabled &&
+    composerNoticesInFlow &&
+    messageOverLimit &&
+    messageSplitParts !== 1;
   const composerNotices = reticulumDirectUiEnabled && (
     <>
-      {showDmExpiryNotice && (
+      {showDmExpiryNotice && !messageSizeInNotices && (
         <Box
           role="status"
           sx={{
