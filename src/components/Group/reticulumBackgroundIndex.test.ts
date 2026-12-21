@@ -177,6 +177,67 @@ describe('processReticulumBackgroundIndexEvent', () => {
     );
     expect(bridge.indexSearchText).toHaveBeenCalledWith('e1', 'hello edit1');
   });
+
+  describe('end-to-end envelopes', () => {
+    const SEALED =
+      '{"e2e":1,"s":"g","kn":1,"kf":"0123456789abcdef","n":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","c":"AAAAAAAAAAAAAAAAAAAAAA=="}';
+
+    it('never indexes an envelope waiting for its key, and indexes it once opened', async () => {
+      const { deps, bridge } = makeDeps();
+      const waiting = message('s1', 1_000, {
+        encryptedPayload: SEALED,
+        payloadState: 'waiting_key',
+        directMentionAuthorized: true,
+      });
+
+      await processReticulumBackgroundIndexEvent(waiting, live, deps);
+      expect(bridge.indexSearchText).not.toHaveBeenCalled();
+      expect(bridge.replaceMentions).not.toHaveBeenCalled();
+      expect(deps.recordMentionNotification).not.toHaveBeenCalled();
+      // Not taken as done: the opened copy comes again.
+      expect(deps.tracker.isIndexed('s1')).toBe(false);
+
+      await processReticulumBackgroundIndexEvent(
+        {
+          ...waiting,
+          payloadState: 'opened',
+          openedPayload: JSON.stringify({ message: 'opened text' }),
+        },
+        live,
+        deps
+      );
+      expect(bridge.indexSearchText).toHaveBeenCalledTimes(1);
+      expect(bridge.indexSearchText).toHaveBeenCalledWith('s1', 'opened text');
+      expect(deps.recordMentionNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it('never indexes one that cannot be opened', async () => {
+      const { deps, bridge } = makeDeps();
+      await processReticulumBackgroundIndexEvent(
+        message('s2', 1_000, {
+          encryptedPayload: SEALED,
+          payloadState: 'unreadable',
+        }),
+        live,
+        deps
+      );
+      expect(bridge.indexSearchText).not.toHaveBeenCalled();
+    });
+
+    it('never indexes the envelope text, whatever the copy says', async () => {
+      const { deps, bridge } = makeDeps();
+      // "plain" on an envelope is not believed: it still needs opened text.
+      await processReticulumBackgroundIndexEvent(
+        message('s3', 1_000, {
+          encryptedPayload: SEALED,
+          payloadState: 'plain',
+        }),
+        live,
+        deps
+      );
+      expect(bridge.indexSearchText).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('createReticulumBackgroundEventTracker', () => {
