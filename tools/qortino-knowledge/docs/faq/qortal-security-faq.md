@@ -337,11 +337,11 @@ A: No. Your balance, names and history live on the blockchain, not in the file. 
 
 Also asked as: update backup after receiving qort · backup again after registering a name · does my backup file change · backup file out of date · new backup after transactions
 
-## Q: Does my backup file include my chats, settings or Tabs?
+## Q: Does my backup file include my chats, settings or pinned apps?
 
-A: No. The file holds only your account key. Everything on the blockchain, such as your QORT and names, comes back with it. Things GO keeps only on the phone, such as Tabs folders and most settings, are not in the file.
+A: No. The file holds only your account key. Everything on the blockchain, such as your QORT and names, comes back with it, and so does what the account saved on QDN, such as its pinned apps, folders and bookmarks. Things GO keeps only on the phone, such as open tabs and most settings, are not in the file.
 
-Also asked as: backup file include chats · backup my go settings · backup tabs folders · does backup save my messages · what is not in the backup file
+Also asked as: backup file include chats · backup my go settings · backup pinned apps folders · does backup save my messages · what is not in the backup file
 
 ## Q: How do I change my wallet password in GO?
 

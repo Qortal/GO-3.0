@@ -705,9 +705,9 @@ Also asked as: swipe between sections not working · cant swipe out of q-app · 
 
 ## Q: I pinned an app in the library but can't find it. Where did it go?
 
-A: On phones the pin adds the app to a Library folder in Tabs. Open Tabs, by pulling down on Home or tapping the Tabs button, and look in the Library folder.
+A: It is in Pinned, the second section of the Apps window: tap Apps (again if a Q-App comes up), then Pinned. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it.
 
-Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go
+Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go · where are pinned apps go
 
 ## Q: Avatars and app icons in GO look old or don't load. Why?
 
@@ -867,7 +867,7 @@ Also asked as: first tap after swipe not working · tap ignored after swipe go �
 
 ## Q: The Tabs window closes when I try to scroll it. How do I scroll?
 
-A: On the Tabs window a short swipe up scrolls the tabs and a long one closes the window. Use short swipes to scroll, and update GO if yours is older than v0.0.16.
+A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs in Open tabs, the first section of the Apps window, which scrolls up and down like any list.
 
 Also asked as: tabs window closes when scrolling · cant scroll tabs go · tabs closes on swipe · scroll tabs list go
 

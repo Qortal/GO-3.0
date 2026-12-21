@@ -135,7 +135,9 @@ desktop Hub. The format is based on
   apps' folders with **Add to folder**. The folder row and dragging a tab
   onto a folder, which only the old tabs panel had, are gone; Add to folder
   in a card's options does the same. The tab options and app details are
-  now in all 12 languages.
+  now in all 12 languages. Qortino's built-in answers about tabs, pins,
+  folders and Restore from QDN describe the Apps window now, and those about
+  the old Tabs window say where the tabs went.
 - **Widget list shows only current widgets** _(mobile)_ — the Add a widget
   list now takes only APPs tagged `go-widget`; the `go-widget…` identifier
   stays the fast way to find them. A widget republished without the tag (a
