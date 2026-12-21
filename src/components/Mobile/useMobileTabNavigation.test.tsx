@@ -43,6 +43,13 @@ const Nav = ({ viewMode }: { viewMode: string }) => {
   return null;
 };
 
+// A second user of the hook, as Group's sideways swipe is.
+let swipeGo: (tab: 'home' | 'apps' | 'chat') => void = () => {};
+const Swipe = ({ viewMode }: { viewMode: string }) => {
+  ({ go: swipeGo } = useMobileTabNavigation(viewMode, setDesktopViewMode));
+  return null;
+};
+
 const broadcast = (tabs: unknown[], selectedTab: unknown = null) => {
   act(() => {
     document.dispatchEvent(
@@ -139,6 +146,59 @@ describe('useMobileTabNavigation', () => {
 
     expect(captureVisibleTabSnapshot).toHaveBeenCalledTimes(1);
     expect(fired.map((e) => e.type)).toEqual(['newTabWindow']);
+  });
+
+  it('stays on another section tapped while the picture is taken', async () => {
+    render(<Nav viewMode="apps" />);
+    broadcast([Q_TUBE], Q_TUBE);
+    act(() => go('apps'));
+    act(() => go('home'));
+    await act(async () => {
+      snapshot.resolve?.();
+    });
+
+    expect(fired).toEqual([]);
+  });
+
+  it('stays on a section swiped to while the picture is taken', async () => {
+    render(
+      <>
+        <Nav viewMode="apps" />
+        <Swipe viewMode="apps" />
+      </>
+    );
+    broadcast([Q_TUBE], Q_TUBE);
+    act(() => go('apps'));
+    act(() => swipeGo('chat'));
+    await act(async () => {
+      snapshot.resolve?.();
+    });
+
+    expect(fired).toEqual([]);
+  });
+
+  it('stays when the section changed some other way meanwhile', async () => {
+    const view = render(<Nav viewMode="apps" />);
+    broadcast([Q_TUBE], Q_TUBE);
+    act(() => go('apps'));
+    view.rerender(<Nav viewMode="chat" />);
+    await act(async () => {
+      snapshot.resolve?.();
+    });
+
+    expect(fired).toEqual([]);
+  });
+
+  it('does not cover another app that came up meanwhile', async () => {
+    render(<Nav viewMode="apps" />);
+    broadcast([Q_TUBE, Q_MAIL], Q_TUBE);
+    act(() => go('apps'));
+    broadcast([Q_TUBE, Q_MAIL], Q_MAIL);
+    await act(async () => {
+      snapshot.resolve?.();
+    });
+
+    expect(fired).toEqual([]);
   });
 
   it('takes no picture when the library opens with nothing open', () => {
