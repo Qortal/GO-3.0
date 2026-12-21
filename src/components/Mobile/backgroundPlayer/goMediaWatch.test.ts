@@ -532,6 +532,39 @@ describe('go_media_watch.js', () => {
       expect(playStub).not.toHaveBeenCalled();
     });
 
+    it('drops the start when the page takes the player out meanwhile', async () => {
+      const el = player();
+      let error: unknown = null;
+      el.play().catch((e) => {
+        error = e;
+      });
+      const id = lastState()?.id;
+      // The page closed its player (Back) while the start was held.
+      el.remove();
+      command('go', id);
+      await flush();
+      expect(playStub).not.toHaveBeenCalled();
+      expect((error as { name?: string })?.name).toBe('AbortError');
+    });
+
+    it('also when GO never answers', () => {
+      vi.useFakeTimers();
+      const el = player();
+      el.play().catch(() => undefined);
+      el.remove();
+      vi.advanceTimersByTime(1200);
+      expect(playStub).not.toHaveBeenCalled();
+    });
+
+    it('still plays a held player that was never in the page (new Audio())', async () => {
+      const el = document.createElement('audio');
+      fakeMedia(el, { currentSrc: 'blob:http://localhost:3000/z' });
+      void el.play();
+      command('go', lastState()?.id);
+      await flush();
+      expect(playStub).toHaveBeenCalledTimes(1);
+    });
+
     it('does not hold what GO would not show', () => {
       void player({ muted: true }).play();
       void player({ duration: 2 }).play();
@@ -637,6 +670,29 @@ describe('go_media_watch.js', () => {
         metadataIn(el, 600);
         expect(playStub).not.toHaveBeenCalled();
         expect(el.hasAttribute('preload')).toBe(false);
+      });
+
+      it('drops the start when the page takes the player out meanwhile', async () => {
+        const el = loadingVideo();
+        let error: unknown = null;
+        el.play().catch((e) => {
+          error = e;
+        });
+        const id = lastState()?.id;
+        el.remove();
+        command('go', id);
+        await flush();
+        expect(playStub).not.toHaveBeenCalled();
+        expect((error as { name?: string })?.name).toBe('AbortError');
+      });
+
+      it('also when its length comes after it was taken out', async () => {
+        const el = loadingVideo({}, 'blob:http://localhost:3000/z');
+        el.play().catch(() => undefined);
+        el.remove();
+        metadataIn(el, 2);
+        await flush();
+        expect(playStub).not.toHaveBeenCalled();
       });
 
       it('plays anyway when GO never answers and the length never comes', () => {

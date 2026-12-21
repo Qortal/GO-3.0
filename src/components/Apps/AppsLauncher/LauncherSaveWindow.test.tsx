@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { createStore, Provider } from 'jotai';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 
 const saveSettings = vi.fn();
 
@@ -302,8 +303,22 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
   it('asks first, restores, says so and then goes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const onRestore = vi.fn().mockResolvedValue('restored');
-    setUp({ onRestore });
+    const onRestore = vi.fn();
+    const { store } = setUp({ onRestore });
+    // The restore puts back what is saved: nothing is left to save after it.
+    onRestore.mockImplementation(async () => {
+      store.set(savedAppsStateAtom, {
+        address: ADDRESS,
+        status: 'read',
+        saved: {
+          pins: [],
+          data: bookmarks(['Q-Tube', 'Q-Mail']),
+          order: [],
+        },
+        hasCopy: true,
+      });
+      return 'restored';
+    });
 
     await user.click(screen.getByRole('button', { name: RESTORE }));
 
@@ -323,7 +338,11 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
       vi.advanceTimersByTime(SAVED_NOTICE_MS + 500);
     });
 
-    await waitFor(() => expect(screen.queryByText(RESTORED)).toBeNull());
+    // Gone, and not back as the offer to save.
+    await waitFor(() => {
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('goes back to the offer when the restore is called off', async () => {
@@ -339,7 +358,7 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
     expect(screen.getByRole('button', { name: SAVE })).toBeVisible();
   });
 
-  it('says what went wrong and offers to try the restore again', async () => {
+  it('says what went wrong, still offers Save, and asks again before another restore', async () => {
     const user = userEvent.setup();
     const onRestore = vi
       .fn()
@@ -352,12 +371,76 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
 
     expect(await screen.findByText(RESTORE_FAILED)).toBeVisible();
     expect(screen.getByText('node said no')).toBeVisible();
+    // What is here can still be saved instead.
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: RETRY }));
+    // Another restore drops changes made since: it asks again first.
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(RESTORE_TITLE)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
 
     expect(onRestore).toHaveBeenCalledTimes(2);
     expect(saveSettings).not.toHaveBeenCalled();
     expect(await screen.findByText(RESTORED)).toBeVisible();
+  });
+
+  it('saves what is here after a restore failed', async () => {
+    const user = userEvent.setup();
+    const onRestore = vi.fn().mockRejectedValue(new Error('node said no'));
+    setUp({ onRestore });
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
+    expect(await screen.findByText(RESTORE_FAILED)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(SAVED)).toBeVisible();
+  });
+
+  it('closes the restore question on Android back, and keeps the card while restoring', async () => {
+    const user = userEvent.setup();
+    let finish: (value: 'restored' | 'no-copy') => void = () => undefined;
+    const onRestore = vi.fn().mockReturnValue(
+      new Promise<'restored' | 'no-copy'>((resolve) => {
+        finish = resolve;
+      })
+    );
+    setUp({ onRestore });
+    const back = () => {
+      const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+
+    // Nothing to close while only the offer shows: Back goes on.
+    expect(back()).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    expect(back()).toBe(true);
+    await waitFor(() => expect(screen.queryByText(RESTORE_TITLE)).toBeNull());
+    expect(screen.getByText(TITLE)).toBeVisible();
+    expect(onRestore).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
+    // Consumed, so Pinned stays and the restore's outcome is shown.
+    expect(back()).toBe(true);
+    expect(screen.getByText(RESTORE_TITLE)).toBeVisible();
+
+    await act(async () => {
+      finish('restored');
+    });
+    expect(await screen.findByText(RESTORED)).toBeVisible();
+    expect(back()).toBe(false);
   });
 
   it('says so when QDN turns out to hold nothing', async () => {

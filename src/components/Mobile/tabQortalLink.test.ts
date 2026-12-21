@@ -26,6 +26,19 @@ describe('tabQortalLink', () => {
     expect(liveTabQortalUrl(tab, '')).toBe('qortal://APP/Torq');
   });
 
+  // A tab opened from a link keeps the path as the link reader gives it,
+  // with no leading '/'.
+  it('puts a / between the name and the path a tab keeps', () => {
+    const opened = { ...tab, name: 'Q-Tube', path: 'video/abc' } as OpenTab;
+    const link = buildTabQortalUrl(opened);
+    expect(link).toBe('qortal://APP/Q-Tube/video/abc');
+    expect(parseQortalLink(link)).toMatchObject({
+      kind: 'resource',
+      service: 'APP',
+      name: 'Q-Tube',
+    });
+  });
+
   // The tab's details, its preview card and the top bar before the app
   // reports its path: one spelling with the live address, which reads back
   // whole even after a sentence's ")" or "." is cut off it.

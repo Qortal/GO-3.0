@@ -849,6 +849,11 @@ export async function joinGroupCase(request, event) {
         requestId: request.requestId,
         action: 'joinGroup',
         error: error?.message,
+        // GO: its own fee refusal, whose message is in GO's language
+        // and says why; other errors are the node's or the connection's.
+        ...(error?.name === 'FeeNotApprovedError'
+          ? { code: 'FEE_NOT_APPROVED' }
+          : {}),
         type: 'backgroundMessageResponse',
       },
       event.origin

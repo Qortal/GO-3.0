@@ -1463,6 +1463,20 @@ describe('when the default pins change', () => {
       qdn!.settings as { sortablePinnedApps: PinnedApp[] }
     ).sortablePinnedApps.map((pin) => pin.name);
 
+  /**
+   * Whether the Save button offers something: the launcher against what
+   * QDN's copy holds, as read here.
+   */
+  const unsavedPins = (a: ReturnType<typeof device>) =>
+    launcherContent({
+      pins: a.state.pins,
+      data: a.state.bookmarks!,
+      order: a.state.view.order,
+    }) !==
+    launcherContent(
+      deriveLauncher(savedOnQdn(loadSavedAppsBase(ADDRESS, a.storage)!))
+    );
+
   it('keeps the pins saved on QDN when the device has no pin list of its own and shows the new defaults', async () => {
     // The earlier defaults, never changed on this phone, saved with the
     // account's settings.
@@ -1496,12 +1510,20 @@ describe('when the default pins change', () => {
     const a = device({ pins: earlierDefaults });
     await a.read();
     // The account's settings were then saved on another device, with the
-    // earlier defaults.
+    // earlier defaults less Q-Blog, unpinned there by hand: not what this
+    // phone holds, so only a copy taken in gives it.
     clock += 1000;
     const b = device({ pins: earlierDefaults });
     await b.read();
     clock += 1000;
+    await b.change((s) => {
+      s.pins = s.pins.filter((pin) => pin.name !== 'Q-Blog');
+      s.pinsTime = clock;
+    });
+    clock += 1000;
     await b.save();
+    const theirs = earlierNames.filter((name) => name !== 'Q-Blog');
+    expect(qdnPinNames()).toEqual(theirs);
 
     // After the update, this phone shows the new defaults, and what it last
     // read of QDN says there is no copy. Changes are recorded before the
@@ -1512,11 +1534,130 @@ describe('when the default pins change', () => {
     await recordLocalChanges(ADDRESS, a.stores, 'unread');
     expect(a.pinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
     await a.read();
-    expect(a.pinNames()).toEqual(earlierNames);
+    expect(a.pinNames()).toEqual(theirs);
+    expect(unsavedPins(a)).toBe(false);
 
     clock += 1000;
     await a.save();
-    expect(qdnPinNames()).toEqual(earlierNames);
+    expect(qdnPinNames()).toEqual(theirs);
+  });
+
+  it.each([
+    ['never changed there', false],
+    ['changed there by hand', true],
+  ])(
+    "keeps the pins another device saved when this phone's node listed nothing yet after the update (%s)",
+    async (_case, byHand) => {
+      // This phone read QDN while it held nothing yet.
+      const a = device({ pins: earlierDefaults });
+      await a.read();
+      // The account's settings were then saved on another device, with the
+      // earlier defaults (Quitter among them).
+      clock += 1000;
+      const b = device({ pins: earlierDefaults });
+      await b.read();
+      if (byHand) {
+        clock += 1000;
+        await b.change((s) => {
+          s.pins = s.pins.filter((pin) => pin.name !== 'Q-Blog');
+          s.pinsTime = clock;
+        });
+      }
+      clock += 1000;
+      await b.save();
+      const saved = qdn;
+      const theirs = b.pinNames();
+      expect(theirs).toContain('Quitter');
+
+      // After the update this phone shows the new defaults, and its node
+      // doesn't list that save yet: the sign-in finds nothing on QDN.
+      clock += 1000;
+      qdn = null;
+      a.state.pins = [...defaultPinnedApps];
+      a.state.pinsTime = -1;
+      await recordLocalChanges(ADDRESS, a.stores, 'unread');
+      await a.read();
+      expect(a.pinNames()).toEqual(defaultPinnedApps.map((pin) => pin.name));
+
+      // The next sign-in finds the other device's save.
+      clock += 1000;
+      qdn = saved;
+      await recordLocalChanges(ADDRESS, a.stores, 'unread');
+      await a.read();
+      expect(a.pinNames()).toEqual(theirs);
+      expect(unsavedPins(a)).toBe(false);
+
+      clock += 1000;
+      await a.save();
+      expect(qdnPinNames()).toEqual(theirs);
+      expect(qdnPinNames()).toContain('Quitter');
+    }
+  );
+
+  it('keeps a pin made while the sign-in that finds the first copy waited', async () => {
+    // This phone read QDN while it held nothing yet.
+    const a = device({ pins: earlierDefaults });
+    await a.read();
+    // The account's settings were then saved on another device.
+    clock += 1000;
+    const b = device({ pins: earlierDefaults });
+    await b.read();
+    clock += 1000;
+    await b.save();
+    const saved = qdn;
+    const theirs = b.pinNames();
+
+    // After the update this phone shows the new defaults, and its node
+    // doesn't list that save yet.
+    clock += 1000;
+    qdn = null;
+    a.state.pins = [...defaultPinnedApps];
+    a.state.pinsTime = -1;
+    await a.read();
+
+    // The next sign-in finds the save; while it reads this phone's
+    // bookmarks, an app is pinned here.
+    clock += 1000;
+    qdn = saved;
+    a.state.whileReading = () => {
+      a.state.whileReading = () => {};
+      a.state.pins = [...a.state.pins, app('Q-Poll')];
+      a.state.pinsTime = clock;
+    };
+    await a.read();
+
+    expect(a.pinNames()).toEqual([...theirs, 'Q-Poll']);
+    expect(unsavedPins(a)).toBe(true);
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).toEqual([...theirs, 'Q-Poll']);
+  });
+
+  it("removes no pin from another device's own list by saving the new defaults where nothing was saved", async () => {
+    const a = device({ pins: earlierDefaults });
+    await a.read();
+    // Another device has a list of its own with Quitter, never saved.
+    const b = device({
+      pins: [app('Q-Mail'), app('Quitter')],
+      pinsTime: clock,
+    });
+    await b.read();
+
+    // After the update this phone shows the new defaults, finds nothing on
+    // QDN, and saves them.
+    clock += 1000;
+    a.state.pins = [...defaultPinnedApps];
+    a.state.pinsTime = -1;
+    await a.read();
+    clock += 1000;
+    await a.save();
+    expect(qdnPinNames()).not.toContain('Quitter');
+
+    // The defaults chose nothing: Quitter stays on the device that has it.
+    clock += 1000;
+    await b.read();
+    expect(b.pinNames()).toContain('Quitter');
+    expect(b.pinNames()).toContain('Q-Mail');
   });
 
   it('takes the new defaults where nothing is saved on QDN', async () => {

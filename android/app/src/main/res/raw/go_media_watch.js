@@ -2200,8 +2200,17 @@
     }
   }
 
+  // A held element is still paused, so taking it out of the page pauses
+  // nothing and drops no start, as it would drop a browser's pending play().
+  // A start asked for in the page is dropped once its element left the page;
+  // a player never in the page (new Audio()) plays as asked.
+  function leftPage(el, inPage) {
+    return inPage && !el.isConnected;
+  }
+
   function holdStart(rec, args) {
     var el = rec.el;
+    var inPage = el.isConnected;
     var hold = {};
     hold.promise = new Promise(function (resolve, reject) {
       var timer = 0;
@@ -2209,8 +2218,9 @@
         if (rec.startHold !== hold) return;
         rec.startHold = null;
         clearTimeout(timer);
-        if (!play) {
-          // pause() while held: what a browser does to a pending play().
+        if (!play || leftPage(el, inPage)) {
+          // pause() while held, or the element was taken out of the page:
+          // what a browser does to a pending play().
           report(rec, true);
           reject(abortError());
           return;
@@ -2291,6 +2301,7 @@
 
   function holdForLength(rec, args) {
     var el = rec.el;
+    var inPage = el.isConnected;
     var hold = {};
     hold.promise = new Promise(function (resolve, reject) {
       var timer = 0;
@@ -2298,7 +2309,7 @@
         if (rec.lengthHold !== hold) return;
         rec.lengthHold = null;
         clearTimeout(timer);
-        if (how === 'cancel') {
+        if (how === 'cancel' || leftPage(el, inPage)) {
           report(rec, true);
           reject(abortError());
           return;

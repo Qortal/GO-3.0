@@ -19,7 +19,10 @@ desktop Hub. The format is based on
   then read the newest settings on QDN and make the pinned apps, folders and
   bookmarks exactly the layout last saved there, from the desktop Hub or
   another phone; changes made on the phone that weren't saved are dropped.
-  Nothing is published. Shown only when QDN holds a saved layout.
+  Nothing is published. Shown only when QDN holds a saved layout. When a
+  restore fails, the offer keeps **Save** and asks again before another
+  restore; Android Back closes the question and waits for a restore under
+  way.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
   that app to Home's saved apps (the pinned apps and bookmarks the Hub
@@ -110,7 +113,10 @@ desktop Hub. The format is based on
   link written `QORTAL://` opens too (not yet in chat text). While GO is
   locked, these links wait until it is unlocked. A tab's address escapes the
   app's name in full (`!'()*` and a final dot too), so it reads back whole
-  after a sentence's punctuation. In 12 languages.
+  after a sentence's punctuation. The address of a tab opened from a link to
+  one of an app's pages no longer runs the name into the page
+  (`qortal://APP/Q-Tubevideo/abc`), which named another app when saved
+  unchanged as the tab's address. In 12 languages.
 
 ### Changed
 
@@ -248,7 +254,8 @@ desktop Hub. The format is based on
   (group avatar, unread badges, full-screen composer) no longer redraw for
   values that did not change, and a group's menu no longer reports itself
   closed to its row on every return. Group invite cards and event links in
-  the chat no longer flash their loading placeholder on each return.
+  the chat no longer flash their loading placeholder on each return; one
+  whose group could not be loaded still tries again on the next return.
 - **A chat's messages are not redrawn on a return** _(mobile)_ — marking a
   chat's messages as seen gave every message a new copy, so each one was
   drawn twice more: once as Chat showed again and once as its last message
@@ -284,7 +291,8 @@ desktop Hub. The format is based on
   minute, some 3% of a core on a Galaxy S8+. The panel now waits while GO is
   out of sight and shows the newest status in one redraw right after the
   first frame back. The wallet card's "5 minutes ago" no longer ticks in the
-  background either, and catches up the same way when it missed a minute.
+  background either, and catches up the same way when it missed a minute,
+  also a minute that passed while Home was hidden behind another section.
   Home's Quitter / Torq feed stops checking for new posts every 90 s in the
   background (a node search and a redraw each time) and checks right after
   the first frame back when a check is due, or as soon as Home shows when GO
@@ -339,8 +347,12 @@ desktop Hub. The format is based on
   Hub. On a phone, Apps Home and a page under the Tabs grid stay where they
   are unless the app on screen was closed, and the grid stays open to show
   the locked cards that are left; Cancel on a locked card's close no longer
-  leaves the card hidden _(mobile)_. The wide-screen tab menu's Duplicate Tab
-  and Close All Tabs are translated now. In 12 languages.
+  leaves the card hidden, Android Back answers that question with Cancel
+  instead of closing the grid under it, and a card closed just before Close
+  all no longer comes back in the grid _(mobile)_. Duplicate Tab no longer
+  copies the lock, so the copy closes without asking unless its own Q-App
+  locks it. The wide-screen tab menu's Duplicate Tab and Close All Tabs are
+  translated now. In 12 languages.
 - **Official apps: Torq instead of Quitter** _(shared)_ — the library's
   Official apps list Torq, SubWire and Subscreen; Quitter moves to Community.
   Featured has 10 apps (Q-Share, Q-Shop, SubWire and Q-Assets added) and
@@ -348,7 +360,10 @@ desktop Hub. The format is based on
   rating. New accounts get the new list as default pins. Existing accounts
   keep their pins: the default pins a phone shows before sign-in has read
   QDN are no longer recorded as a change, so one Save can't replace the
-  account's saved pins with the new defaults.
+  account's saved pins with the new defaults. That also holds when the
+  node lists the account's saved settings only at a later sign-in: they
+  then replace the defaults shown, and new defaults saved where nothing was
+  saved yet take no pin off another device's own list.
 - **DM unread badges** _(shared)_ — a DM whose sender deleted a message
   before it was read no longer keeps an unread badge that opening the chat
   can't clear. Opening a DM right after another no longer marks it read up
@@ -379,14 +394,17 @@ desktop Hub. The format is based on
   accepted, shows "Pending" for a join any of them sent, and checks again
   after the fee prompt. When GO refuses the node's fee (above the 1 QORT
   limit, or unreadable), all four say why instead of failing silently or
-  with a generic text. Find groups and the calendar card now also send
-  nothing, and write nothing, for an account that signed in after Join was
-  pressed.
+  with a generic text, also for a Join pressed in Find groups' list with no
+  group open. An invite card whose join the node or the connection refused
+  says the join didn't go, in GO's language, instead of the node's
+  English text. Find groups and the calendar card now also send nothing,
+  and write nothing, for an account that signed in after Join was pressed.
 - **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
   "always" boxes in a Q-App's approval window said the choice is kept for the
   app. They now say it counts only for the account that ticked it, and that
-  the lists box is the exception: one tick there lets every app read lists on
-  that account without asking.
+  the lists box is the exception: one tick there lets every app read the
+  node's lists without asking while that account is signed in. The lists
+  themselves are the node's, shared by every account that uses it.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
@@ -466,9 +484,10 @@ desktop Hub. The format is based on
   the other side for 5 s (a desktop Hub with no microphone, or a muted phone
   on a relayed call), the call screen says "Connected — no sound from <name>
   yet", with a line that their microphone may be off, muted or missing, and
-  the call strip says "No sound yet". The call stays open; the timer starts
-  with the first sound. The Android call notification shows "Ongoing call"
-  with its timer meanwhile. In 12 languages.
+  the call strip says "No sound yet". The call stays open; the call timer
+  counts from the answer and shows from the first sound. The Android call
+  notification shows "Ongoing call" with its timer meanwhile. In 12
+  languages.
 - **Friend rows in DMs** _(shared)_ — they no longer say "Add them back to
   enable calls" once both added each other. In 12 languages.
 - **Calls survive network trouble** _(mobile)_ — switching between Wi-Fi and
@@ -648,7 +667,9 @@ desktop Hub. The format is based on
   off, to take it. So the card kept the previous video. On vivo phones a
   start that GO would show now waits until GO has posted the player and the
   card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
-  start, as a browser does. Other phones play at once, as before.
+  start, as a browser does, and so does closing the player (the page takes
+  it away), so its sound no longer starts after it is gone. Other phones
+  play at once, as before.
 - **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
   — that wait only held a Play for a file whose length was already known.
   Q-Tube's player (video.js) starts a video with Play as the file starts
@@ -724,9 +745,15 @@ desktop Hub. The format is based on
   says how many payments went through and then why the next step failed. In
   12 languages.
 - **Q-Apps can tell that GO refused the node's transaction** _(shared)_ —
-  when GO signs nothing because the transaction the node built is not the one
-  asked for, or its fee is missing or above the limit, the Q-App's request now
-  fails with the code NODE_TX_REFUSED beside the message: PUBLISH_QDN_RESOURCE,
+  when GO refuses a transaction before signing it, the Q-App's request now
+  fails with the code NODE_TX_REFUSED beside the message. The code means
+  nothing was signed; the message says why. Not every cause is the node's,
+  so another node does not always help: the transaction the node built is
+  not the one asked for, its fee is missing or above the limit, or GO could
+  not confirm it; the app's own SIGN_TRANSACTION bytes are for another
+  account, too large or unreadable; a publish has a name or identifier that
+  is too long, or a service GO cannot check yet; or the device's clock is
+  off. The requests: PUBLISH_QDN_RESOURCE,
   PUBLISH_MULTIPLE_QDN_RESOURCES (when refused before the dialog),
   SIGN_TRANSACTION, CREATE_TRADE_SELL_ORDER, CANCEL_TRADE_SELL_ORDER and
   REENCRYPT_GROUP_KEYS. In PUBLISH_MULTIPLE_QDN_RESOURCES, each resource GO
@@ -748,7 +775,8 @@ desktop Hub. The format is based on
   desktop Hub. A private Q-App or a Dev Mode app that does not move to the
   page itself after Back or a page link now stays on the page it shows,
   instead of loading the app's encrypted file, a "not found" page or its
-  front page.
+  front page; a route after a "#" (#/a), which needs no file, is loaded at
+  the app's own address.
 - **Q-App payments to sign show what is signed** _(shared)_ — when a Q-App
   asks GO to sign a QORT payment or an asset transfer (SIGN_TRANSACTION), the
   dialog showed the node's reading of it. It now shows the recipient's
@@ -765,7 +793,10 @@ desktop Hub. The format is based on
 - **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
   DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
   1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
-  zeros (0.0000001 QORT), like GO's other amounts.
+  zeros (0.0000001 QORT), like GO's other amounts. A DEPLOY_AT that funds
+  the AT with another asset showed that amount as QORT; it now shows the
+  asset's name and ID (the ID alone when the node gives no name), and an
+  asset ID that is not a whole number is refused before the window opens.
 - **No empty band under the status bar after leaving GO** _(mobile)_ — on
   Android 9-14, once GO had been in the background, Home showed an empty
   strip under the status bar, and every return to Apps resized the whole page
