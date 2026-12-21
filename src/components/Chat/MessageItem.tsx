@@ -1981,7 +1981,9 @@ export const MessageItemComponent = ({
       progress?: number;
       complete?: boolean;
       failed?: boolean;
-      failureReason?: 'verification_failed';
+      canceled?: boolean;
+      // `disk_full` shows as an ordinary failed download.
+      failureReason?: 'verification_failed' | 'disk_full';
       latestRangeUpdatedAt?: number | null;
       checkedAt?: number;
       runtime?: {
