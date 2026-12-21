@@ -461,8 +461,14 @@ const sameObjectKey = (() => {
 })();
 
 /** The account's whole arrangement, kept in sync. */
-export const useGoHomeArrangement = (address: string | null | undefined) =>
-  useGoHomeArrangementPart(address, wholeArrangement, sameObjectKey);
+export const useGoHomeArrangement = (
+  address: string | null | undefined
+): GoHomeArrangement =>
+  useGoHomeArrangementPart<GoHomeArrangement>(
+    address,
+    wholeArrangement,
+    sameObjectKey
+  );
 
 /** Which modules Home shows for the account. */
 export const goHomeModuleVisibility = (

@@ -174,7 +174,7 @@ describe('order and hiding', () => {
     ]);
     // Tools stays third, the workspace moved to the end.
     expect(arrangement.order[2]).toBe('tools');
-    expect(arrangement.order.at(-1)).toBe('workspace');
+    expect(arrangement.order[arrangement.order.length - 1]).toBe('workspace');
     arrangement = withGoHomeHidden(arrangement, 'tools', false);
     expect(arrangement.hidden).toEqual([]);
     expect(arrangement.order[2]).toBe('tools');
@@ -197,7 +197,9 @@ describe('widget windows', () => {
     );
     const again = addGoHomeWidgetWindow(arrangement, clock);
     expect(again).toBe(arrangement);
-    expect(arrangement.order.at(-1)).toBe(homeWidgetWindowId(clock));
+    expect(arrangement.order[arrangement.order.length - 1]).toBe(
+      homeWidgetWindowId(clock)
+    );
     expect(arrangement.widgetWindows).toEqual([
       { ...clock, w: 4, h: 5, sizedBy: 'default' },
     ]);
