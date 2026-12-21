@@ -25,6 +25,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useTranslation } from 'react-i18next';
 import LogoSelected from '../../../assets/svgs/LogoSelected.svg';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
 import { ReturnIcon } from '../../../assets/Icons/ReturnIcon';
 import { executeEvent } from '../../../utils/events';
 import { AppAvailabilityLabel } from '../AppAvailabilityLabel';
@@ -85,7 +86,8 @@ export const AppPageHero = ({
   // The cache can swap a bundled icon for the published one: try that too.
   useEffect(() => setIconFailed(false), [iconUrl]);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
-  // Android's Back closes the Share menu first.
+  // Android's Back closes the Share menu first; so do GO's other windows
+  // closing (a share from another app), or the menu stays over the chats.
   useAndroidBack(
     () => {
       setShareAnchor(null);
@@ -93,6 +95,7 @@ export const AppPageHero = ({
     },
     { priority: BACK_PRIORITY.dialog, enabled: !!shareAnchor }
   );
+  useCloseWithGoWindows(!!shareAnchor, () => setShareAnchor(null));
   const glow = accent || theme.palette.primary.main;
   const isWebsite = app?.service === 'WEBSITE';
   const title = app?.metadata?.title || app?.name;

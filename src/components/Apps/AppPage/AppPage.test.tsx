@@ -23,10 +23,10 @@ vi.mock('../../../App', () => ({
     show: (...args: unknown[]) => show(...args),
   }),
 }));
-vi.mock('../../../utils/events', () => ({
+// Listeners are real, so a test can close GO's windows; nothing else sends.
+vi.mock('../../../utils/events', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../utils/events')>()),
   executeEvent: vi.fn(),
-  subscribeToEvent: vi.fn(),
-  unsubscribeFromEvent: vi.fn(),
 }));
 vi.mock('../../../background/background', () => ({
   getFee: (...args: unknown[]) => getFee(...args),
@@ -62,6 +62,7 @@ import { userInfoAtom } from '../../../atoms/global';
 import { executeEvent } from '../../../utils/events';
 import { resetAppNodeStatusForTests } from '../appNodeStatus';
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
+import { CLOSE_GO_WINDOWS_EVENT } from '../../../utils/closeGoWindows';
 import { appReviewKey, replyIdentifier, replyPrefixOf } from './appPageIds';
 import { clearAppPageCache } from './useAppPage';
 import { clearReviewRecordCache } from './useAppReviews';
@@ -1035,6 +1036,11 @@ describe("GO's own parts", () => {
   };
   const sortMenu = () =>
     screen.findByRole('combobox', { name: 'app_page.reviews.sort' });
+  /** GO's windows close, as a share from another app closes them. */
+  const closeGoWindows = () =>
+    act(() => {
+      document.dispatchEvent(new CustomEvent(CLOSE_GO_WINDOWS_EVENT));
+    });
 
   it('lets the sort menu and the review button take two lines on a narrow phone', async () => {
     routes(twoReviews);
@@ -1081,6 +1087,17 @@ describe("GO's own parts", () => {
 
     // With nothing open, Back is left to the rest of GO.
     expect(pressBack()).toBe(false);
+  });
+
+  it("closes Share with GO's other windows", async () => {
+    routes();
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'app_page.share.title' })
+    );
+    await screen.findByRole('menu');
+    closeGoWindows();
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
   it('shows the next screenshot when swiped', async () => {
