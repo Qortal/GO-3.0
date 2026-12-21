@@ -208,8 +208,14 @@ describe('recording changes as they are made', () => {
       'APP|quitter|',
     ]);
 
-    // Another device saved the account's settings since.
-    const theirs = savedWith(['Q-Mail', 'Quitter'], START - 1000);
+    // Another device saved the account's settings since, with Quitter
+    // unpinned there: what this device holds differs, so only the copy
+    // taken in gives the list below.
+    const theirs = recordStores(
+      savedWith(['Q-Mail', 'Quitter'], START - 1500),
+      { pins: [pin('Q-Mail')], data: null, order: null },
+      () => START - 1000
+    ).apps;
     await act(async () => {
       await result.current.sync.takeIn(ADDRESS, {
         settings: {
@@ -221,14 +227,8 @@ describe('recording changes as they are made', () => {
     });
     await settle();
 
-    expect(store.get(sortablePinnedAppsAtom)).toEqual([
-      pin('Q-Mail'),
-      pin('Quitter'),
-    ]);
-    expect(recordedPins().map((entry) => entry.k)).toEqual([
-      'APP|q-mail|',
-      'APP|quitter|',
-    ]);
+    expect(store.get(sortablePinnedAppsAtom)).toEqual([pin('Q-Mail')]);
+    expect(recordedPins().map((entry) => entry.k)).toEqual(['APP|q-mail|']);
     expect(result.current.unsaved).toBe(false);
   });
 });

@@ -355,7 +355,10 @@ desktop Hub. The format is based on
   rating. New accounts get the new list as default pins. Existing accounts
   keep their pins: the default pins a phone shows before sign-in has read
   QDN are no longer recorded as a change, so one Save can't replace the
-  account's saved pins with the new defaults.
+  account's saved pins with the new defaults. That also holds when the
+  node lists the account's saved settings only at a later sign-in: they
+  then replace the defaults shown, and new defaults saved where nothing was
+  saved yet take no pin off another device's own list.
 - **DM unread badges** _(shared)_ — a DM whose sender deleted a message
   before it was read no longer keeps an unread badge that opening the chat
   can't clear. Opening a DM right after another no longer marks it read up

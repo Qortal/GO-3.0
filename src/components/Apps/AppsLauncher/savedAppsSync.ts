@@ -435,7 +435,11 @@ export async function recordLocalChanges(
       data,
       order: orderWith(address, data, stores),
     },
-    () => at
+    // With no copy known, the default pins are recorded as pins never
+    // chosen here are (see startSavedApps): at the lowest time, so any copy
+    // found later wins over them, here and on the devices that take in a
+    // copy saved from here.
+    ({ kind }) => (kind === 'pin' && defaultsShown ? 1 : at)
   );
   if (!result.isChanged) return replica;
   const next = { seen: Math.max(replica.seen, at), apps: result.apps };
@@ -707,6 +711,10 @@ export async function takeInSavedApps(
   if (!stores.readReplica(address) || !base) {
     return startSavedApps(address, found, stores);
   }
+  // Read first: with a copy found, the account's own pins may be put in
+  // place of the defaults below.
+  const shownPins = stores.readPins(address);
+  const showsDefaultsOnly = !!shownPins && showsDefaultPinsOnly(shownPins);
   const replica = await recordLocalChanges(
     address,
     stores,
@@ -724,7 +732,23 @@ export async function takeInSavedApps(
   }
 
   const copy = copyFrom(found, base);
-  let apps = mergeSavedApps(replica.apps, copy.changes);
+  // A device that never found a copy and shows the default pins in place of
+  // a list of its own chose no pins: all it holds of them are defaults,
+  // recorded at the lowest time. The first copy found has the account's
+  // pins, which then show as they are, with none of the defaults added or
+  // taken away (a tie at the lowest time would otherwise keep a default's
+  // removal). A pin added, moved or removed here while this sign-in waited
+  // was recorded later, as a change made here, and stays.
+  const mine =
+    !base.hasCopy && showsDefaultsOnly && copy.apps.pins.size > 0
+      ? {
+          ...replica.apps,
+          pins: new Map(
+            [...replica.apps.pins].filter(([, entry]) => entry.at > 1)
+          ),
+        }
+      : replica.apps;
+  let apps = mergeSavedApps(mine, copy.changes);
   // An item gone from a newer copy with no record left: its removal can only
   // have expired if the copy this device last took in or saved listed it
   // longer ago than removals are kept. Otherwise whoever saved didn't know it.
