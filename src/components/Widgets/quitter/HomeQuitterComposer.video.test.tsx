@@ -107,11 +107,15 @@ i18n.init({
             waiting_compression: 'waiting for video compression',
           },
           video: {
+            big_hint:
+              'over 100 MB, viewers wait. “Smaller, posts faster” would be about {{size}}.',
+            big_hint_wait: 'over 100 MB, viewers wait.',
             dated_title: 'video {{date}}',
             stop: 'stop compressing',
             preset: {
               recommended: 'recommended for Torq',
               smaller: 'smaller, posts faster',
+              smallest: 'smallest',
             },
             notification: { cancel: 'cancel' },
           },
@@ -363,6 +367,36 @@ describe('Home composer video, one tap', () => {
       expect(screen.queryByText('Compressing in the background.')).toBeNull()
     );
     expect(native.compress).toHaveBeenCalledTimes(1);
+  });
+
+  it('suggests Smaller only as a way down from a larger choice', async () => {
+    // Half an hour of 1080p: Smallest is still over 100 MB.
+    native.probe.mockResolvedValue(
+      clipProbe({ durationSec: 1800, size: 1200 * MB })
+    );
+    shareVideo(1200 * MB);
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video details' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Smallest/ }));
+
+    expect(screen.getByText('Over 100 MB, viewers wait.')).toBeInTheDocument();
+    expect(screen.queryByText(/would be about/)).toBeNull();
+  });
+
+  it('offers Smaller with its size from Recommended', async () => {
+    native.probe.mockResolvedValue(
+      clipProbe({ durationSec: 1000, size: 700 * MB })
+    );
+    shareVideo(700 * MB);
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video details' }));
+    await screen.findByRole('radio', { name: /^Recommended for Torq/ });
+
+    expect(screen.getByText(/would be about 1\d\d MB/)).toBeInTheDocument();
   });
 
   it('finishes reading a video when the composer remounts meanwhile', async () => {

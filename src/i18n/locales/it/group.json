@@ -864,6 +864,7 @@
     "torq_placeholder": "Che succede?",
     "video": {
       "big_hint": "oltre i 100 MB chi guarda aspetta che l’intero video sia scaricato prima che parta. «Più piccolo, si pubblica prima» sarebbe circa {{size}}.",
+      "big_hint_wait": "oltre i 100 MB chi guarda aspetta che l’intero video sia scaricato prima che parta.",
       "converts_format": "Torq non può riprodurre il formato di questo video, quindi viene convertito in MP4.",
       "converts_hevc": "questo video è in HEVC, che Torq non può riprodurre, quindi viene convertito in H.264.",
       "dated_title": "video del {{date}}",

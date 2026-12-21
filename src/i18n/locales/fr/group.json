@@ -864,6 +864,7 @@
     "torq_placeholder": "Quoi de neuf ?",
     "video": {
       "big_hint": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture. « Plus petit, publié plus vite » ferait environ {{size}}.",
+      "big_hint_wait": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture.",
       "converts_format": "Torq ne peut pas lire le format de cette vidéo, elle est donc convertie en MP4.",
       "converts_hevc": "cette vidéo est en HEVC, que Torq ne peut pas lire, elle est donc convertie en H.264.",
       "dated_title": "vidéo du {{date}}",

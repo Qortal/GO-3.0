@@ -146,6 +146,13 @@ export const QuitterVideoEditorDialog = ({
     () => planTorqVideo(planInput, 'smaller'),
     [planInput]
   );
+  // "Smaller" is offered as the way down only from a larger choice, and
+  // only when it really is smaller.
+  const suggestSmaller =
+    (plan.preset === 'recommended' ||
+      plan.preset === 'sharper' ||
+      plan.preset === 'keep') &&
+    smallerPlan.estimatedBytes < plan.estimatedBytes;
   const playability = useMemo(
     () => torqPlayability(probe, mimeType, fileName),
     [probe, mimeType, fileName]
@@ -809,9 +816,11 @@ export const QuitterVideoEditorDialog = ({
             <Typography
               sx={{ color: theme.palette.text.secondary, fontSize: 12.5 }}
             >
-              {tc('video.big_hint', {
-                size: formatBytes(smallerPlan.estimatedBytes),
-              })}
+              {suggestSmaller
+                ? tc('video.big_hint', {
+                    size: formatBytes(smallerPlan.estimatedBytes),
+                  })
+                : tc('video.big_hint_wait')}
             </Typography>
           ) : null}
           <Typography

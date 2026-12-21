@@ -864,6 +864,7 @@
     "torq_placeholder": "Was gibt's Neues?",
     "video": {
       "big_hint": "über 100 MB warten Zuschauer, bis das ganze Video geladen ist, bevor es abspielt. „Kleiner, schneller gepostet“ wäre etwa {{size}}.",
+      "big_hint_wait": "über 100 MB warten Zuschauer, bis das ganze Video geladen ist, bevor es abspielt.",
       "converts_format": "Torq kann das Format dieses Videos nicht abspielen, daher wird es in MP4 umgewandelt.",
       "converts_hevc": "dieses Video ist HEVC, das Torq nicht abspielen kann, daher wird es in H.264 umgewandelt.",
       "dated_title": "Video {{date}}",

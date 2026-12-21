@@ -864,6 +864,7 @@
     "torq_placeholder": "有什么新鲜事？",
     "video": {
       "big_hint": "超过 100 MB 时，观众需要等整个视频下载完才能播放。选择“更小，发布更快”约为 {{size}}。",
+      "big_hint_wait": "超过 100 MB 时，观众需要等整个视频下载完才能播放。",
       "converts_format": "Torq 无法播放此视频的格式，因此会转换为 MP4。",
       "converts_hevc": "此视频为 HEVC 格式，Torq 无法播放，因此会转换为 H.264。",
       "dated_title": "{{date}} 的视频",

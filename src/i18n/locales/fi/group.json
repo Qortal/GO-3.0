@@ -864,6 +864,7 @@
     "torq_placeholder": "Mitä tapahtuu?",
     "video": {
       "big_hint": "yli 100 Mt:n videossa katsojat odottavat koko videon latautumista ennen kuin se alkaa. ”Pienempi, julkaistaan nopeammin” olisi noin {{size}}.",
+      "big_hint_wait": "yli 100 Mt:n videossa katsojat odottavat koko videon latautumista ennen kuin se alkaa.",
       "converts_format": "Torq ei voi toistaa tämän videon muotoa, joten se muunnetaan MP4-muotoon.",
       "converts_hevc": "tämä video on HEVC-muodossa, jota Torq ei voi toistaa, joten se muunnetaan H.264-muotoon.",
       "dated_title": "video {{date}}",

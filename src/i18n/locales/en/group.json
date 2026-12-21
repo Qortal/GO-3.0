@@ -868,6 +868,7 @@
     "torq_placeholder": "What's happening?",
     "video": {
       "big_hint": "over 100 MB, viewers wait for the whole video to download before it plays. “Smaller, posts faster” would be about {{size}}.",
+      "big_hint_wait": "over 100 MB, viewers wait for the whole video to download before it plays.",
       "converts_format": "Torq can't play this video's format, so it is converted to MP4.",
       "converts_hevc": "this video is HEVC, which Torq can't play, so it is converted to H.264.",
       "dated_title": "video {{date}}",

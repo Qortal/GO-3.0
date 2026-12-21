@@ -864,6 +864,7 @@
     "torq_placeholder": "Mis toimub?",
     "video": {
       "big_hint": "üle 100 MB puhul ootavad vaatajad, kuni kogu video on alla laaditud, enne kui see mängima hakkab. „Väiksem, postitub kiiremini“ oleks umbes {{size}}.",
+      "big_hint_wait": "üle 100 MB puhul ootavad vaatajad, kuni kogu video on alla laaditud, enne kui see mängima hakkab.",
       "converts_format": "Torq ei saa selle video vormingut esitada, seega teisendatakse see MP4-ks.",
       "converts_hevc": "see video on HEVC-vormingus, mida Torq esitada ei saa, seega teisendatakse see H.264-ks.",
       "dated_title": "video {{date}}",
