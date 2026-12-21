@@ -774,7 +774,7 @@
       "images_too_large": "هذه الصور كبيرة جدًا لنشرها معًا. أزل صورة وحاول مرة أخرى.",
       "name_required": "يلزم وجود اسم Qortal للنشر",
       "not_a_video": "يرجى اختيار ملف فيديو",
-      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه Quitter. اختصره أو أزل صورة.",
+      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه {{app}}. اختصره أو أزل صورة.",
       "publish_failed": "فشل النشر",
       "thumbnail_not_image": "اختر صورة JPEG أو PNG أو WebP لتكون الصورة المصغرة",
       "thumbnail_too_large": "هذه الصورة كبيرة جدًا لتكون صورة مصغرة",
@@ -784,7 +784,7 @@
       "video_invalid": "ملف الفيديو غير صالح للنشر ({{size}} بايت)",
       "video_pick_failed": "تعذّر اختيار الفيديو",
       "video_publish_failed": "فشل نشر الفيديو، لذا لم يكتمل المنشور",
-      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Quitter وQ-Tube",
+      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Torq وQ-Tube",
       "video_title_required": "عنوان الفيديو مطلوب"
     },
     "format_bold": "غامق",

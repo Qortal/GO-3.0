@@ -204,7 +204,10 @@ describe('publishTorqPost', () => {
     expect(postResource.identifier).toBe(
       'MhNiRYdzkaP9dz-kX47dT-XrFXaYetyErMdF-abcdefghijklmno-v1'
     );
-    expect(postResource.description).toBe('~#qortal~,~@hash(Bob)~');
+    // Keywords first, then the post's words for Torq's search.
+    expect(postResource.description).toBe(
+      '~#qortal~,~@hash(Bob)~\nVote! #Qortal @Bob'
+    );
 
     const post = decode(String(postResource.base64));
     const postLink =
@@ -275,6 +278,68 @@ describe('publishTorqPost', () => {
       /^qortal:\/\/APP\/Torq\/post\/Alice\//
     );
     expect(textPost.text).toBe('Just words');
+  });
+
+  it('posts an uploaded video as a Torq card with its full title', async () => {
+    const longTitle = `${'A long holiday title '.repeat(5)}`
+      .trim()
+      .slice(0, 100);
+    const frame = 'data:image/webp;base64,AAAA';
+    const clip = new File([new Uint8Array(40 * 1024)], 'IMG_0042.MOV', {
+      type: 'video/quicktime',
+    });
+    await publishTorqPost({
+      text: 'Our trip',
+      userName: 'Alice',
+      video: {
+        file: clip,
+        metadata: {
+          title: longTitle,
+          category: 17,
+          duration: 12,
+          videoImage: frame,
+          extracts: [frame, frame, frame, frame],
+        },
+      },
+    });
+
+    const resources = published[published.length - 1];
+    const [videoResource, metadataResource, postResource] = resources;
+    expect(videoResource.service).toBe('VIDEO');
+    expect(String(videoResource.identifier).length).toBeLessThanOrEqual(64);
+    expect(String(metadataResource.identifier).length).toBeLessThanOrEqual(64);
+    // QDN keeps 50 characters of a resource title; the metadata has it all.
+    expect(videoResource.title).toBe(longTitle.slice(0, 50));
+    expect(metadataResource.title).toBe(longTitle.slice(0, 50));
+    expect(String(videoResource.filename)).toMatch(/\.mp4$/);
+    const metadata = decode(String(metadataResource.base64));
+    expect(metadata.title).toBe(longTitle);
+    expect(metadata.videoType).toBe('video/mp4');
+    expect(metadata.filename).toMatch(/\.mp4$/);
+
+    const post = decode(String(postResource.base64));
+    expect(post.videos).toEqual([
+      {
+        identifier: metadataResource.identifier,
+        service: 'DOCUMENT',
+        name: 'Alice',
+        mimeType: 'video/mp4',
+        source: 'upload',
+        display: 'card',
+      },
+    ]);
+    expect(postResource.description).toBe('Our trip');
+  });
+
+  it('keeps every description within 240 bytes', async () => {
+    const text = `#qortal @Bob ${'Ünïcödé words 日本語のテキスト '.repeat(40)}`;
+    await publishTorqPost({ text, userName: 'Alice' });
+    const resources = published[published.length - 1];
+    const description = String(resources[resources.length - 1].description);
+    expect(description.startsWith('~#qortal~,~@hash(Bob)~,~+~')).toBe(true);
+    expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(
+      240
+    );
   });
 
   it('refuses an empty post', async () => {

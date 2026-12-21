@@ -766,7 +766,7 @@
       "images_too_large": "estas imagens são grandes demais para postar juntas. Remova uma imagem e tente novamente.",
       "name_required": "é necessário um nome Qortal para publicar",
       "not_a_video": "escolha um arquivo de vídeo",
-      "post_too_large": "esta postagem tem mais de 5 MB, então o Quitter não a mostraria. Encurte-a ou remova uma imagem.",
+      "post_too_large": "esta postagem tem mais de 5 MB, então o {{app}} não a mostraria. Encurte-a ou remova uma imagem.",
       "publish_failed": "falha ao publicar",
       "thumbnail_not_image": "escolha uma imagem JPEG, PNG ou WebP como miniatura",
       "thumbnail_too_large": "esta imagem é grande demais para uma miniatura",
@@ -776,7 +776,7 @@
       "video_invalid": "o arquivo de vídeo é inválido para publicação ({{size}} bytes)",
       "video_pick_failed": "falha ao selecionar o vídeo",
       "video_publish_failed": "o vídeo não foi publicado, então a postagem não foi concluída",
-      "video_thumbnail_required": "é necessária uma miniatura do vídeo para o Quitter e o Q-Tube",
+      "video_thumbnail_required": "é necessária uma miniatura do vídeo para o Torq e o Q-Tube",
       "video_title_required": "o título do vídeo é obrigatório"
     },
     "format_bold": "negrito",

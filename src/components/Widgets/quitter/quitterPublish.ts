@@ -224,6 +224,40 @@ export type QtubeVideoResources = {
   stashedFileId: string;
 };
 
+/**
+ * Torq's video dialog takes titles up to 100 characters; they go whole into
+ * the metadata, while the QDN resource titles keep their 50.
+ */
+export const TORQ_VIDEO_TITLE_MAX_LENGTH = 100;
+const QDN_RESOURCE_TITLE_MAX_LENGTH = 50;
+
+/**
+ * The type a published video is labelled with, as Torq does (its E4): MP4,
+ * QuickTime, M4V and 3GPP are MP4, WebM stays WebM, anything else is MP4.
+ */
+export function normalizeTorqVideoType(type?: string, name?: string): string {
+  const mime = String(type || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (mime === 'video/webm') return 'video/webm';
+  if (
+    [
+      'video/mp4',
+      'video/quicktime',
+      'video/x-quicktime',
+      'video/x-m4v',
+      'video/m4v',
+      'video/3gpp',
+    ].includes(mime)
+  ) {
+    return 'video/mp4';
+  }
+  const ext = /\.([^.]+)$/.exec(String(name || ''))?.[1]?.toLowerCase() || '';
+  if (ext === 'webm') return 'video/webm';
+  return 'video/mp4';
+}
+
 /** Q-Tube VIDEO identifier: `qtube_vid_<title-slug>_<id8>`. */
 export function buildQtubeVideoIdentifier(title: string): string {
   const slug = title
@@ -237,8 +271,8 @@ export function buildQtubeVideoIdentifier(title: string): string {
 }
 
 /**
- * Build the Q-Tube VIDEO + metadata DOCUMENT pair shared by Quitter and Torq
- * posts. The file is stashed (not cloned through postMessage); a streamed
+ * Build the Q-Tube VIDEO + metadata DOCUMENT pair of a Torq video post.
+ * The file is stashed (not cloned through postMessage); a streamed
  * upload rides along on the same Blob so publishData can finish it.
  */
 export async function buildQtubeVideoResources({
@@ -269,7 +303,9 @@ export async function buildQtubeVideoResources({
     );
   }
 
-  const title = video.metadata.title.trim();
+  const title = video.metadata.title
+    .trim()
+    .slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
   const videoIdentifier = video.identifier || buildQtubeVideoIdentifier(title);
   const id = videoIdentifier.slice(videoIdentifier.lastIndexOf('_') + 1);
   const metadataIdentifier = `${videoIdentifier}_metadata`;
@@ -337,15 +373,15 @@ export async function buildQtubeVideoResources({
     while (extracts.length < 4) extracts.push(videoImage);
   }
 
+  // Players only take the registered types; a phone's MOV or 3GP is an MP4.
+  const mimeType = normalizeTorqVideoType(video.file.type, video.file.name);
   // Match Q-Tube filename sanitization (alphanumeric + underscore + ext).
-  const fileExt =
-    (video.file.name.split('.').pop() || 'mp4').replace(/[^\w]/g, '') || 'mp4';
+  const fileExt = mimeType === 'video/webm' ? 'webm' : 'mp4';
   const safeBase = title
     .slice(0, 15)
     .replace(/[\s\uFEFF\xA0]+/g, '_')
     .replace(/[^a-zA-Z0-9_]/g, '');
   const publishFilename = `${safeBase || 'video'}.${fileExt}`;
-  const mimeType = video.file.type || 'video/mp4';
 
   const videoMetadataDoc = {
     title,
@@ -391,7 +427,7 @@ export async function buildQtubeVideoResources({
         service: 'VIDEO',
         fileId: stashedFileId,
         name: userName,
-        title: title.slice(0, 50),
+        title: title.slice(0, QDN_RESOURCE_TITLE_MAX_LENGTH),
         description: metadescription,
         filename: publishFilename,
         tag1: QTUBE_VIDEO_BASE,
@@ -401,7 +437,7 @@ export async function buildQtubeVideoResources({
         service: 'DOCUMENT',
         base64: metadataBase64,
         name: userName,
-        title: title.slice(0, 50),
+        title: title.slice(0, QDN_RESOURCE_TITLE_MAX_LENGTH),
         description: metadescription,
         filename: 'video_metadata.json',
         tag1: QTUBE_VIDEO_BASE,
@@ -495,7 +531,7 @@ export async function shrinkPostImagesToBudget(
       // known to be gone may replace the photo already encoded.
       const clean = await ensureImageMetadataFree(smaller);
       if (clean.ok === false) continue;
-      const src = await fileToRawBase64(clean.file);
+      const src = await fileToRawBase64(clean.file).catch(() => '');
       if (src && src.length < out[i].length) out[i] = src;
     }
   }
@@ -509,11 +545,12 @@ export async function shrinkPostImagesToBudget(
   return out;
 }
 
-/** Refuse a post that Quitter would silently leave out of its feed. */
+/** Refuse a post that Torq and Quitter would silently leave out of a feed. */
 export function assertPostFitsQuitter(postBase64: string): void {
   if (Math.ceil((postBase64.length * 3) / 4) >= QUITTER_MAX_POST_BYTES) {
     throw new Error(
       i18n.t('group:home_composer.error.post_too_large', {
+        app: 'Torq',
         postProcess: 'capitalizeFirstChar',
       })
     );
@@ -546,7 +583,7 @@ export async function encodeImageForPost(
       })
     );
   }
-  const base64 = await fileToRawBase64(clean.file);
+  const base64 = await fileToRawBase64(clean.file).catch(() => '');
   if (!base64) {
     throw new Error(
       i18n.t('group:home_composer.error.image_encode_failed', {

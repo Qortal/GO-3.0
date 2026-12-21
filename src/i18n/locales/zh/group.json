@@ -766,7 +766,7 @@
       "images_too_large": "这些图片太大，无法一起发布。请删除一张图片后重试。",
       "name_required": "需要Qortal名称才能发布",
       "not_a_video": "请选择视频文件",
-      "post_too_large": "此帖子超过5 MB，Quitter不会显示它。请缩短内容或删除一张图片。",
+      "post_too_large": "此帖子超过5 MB，{{app}}不会显示它。请缩短内容或删除一张图片。",
       "publish_failed": "发布失败",
       "thumbnail_not_image": "请选择 JPEG、PNG 或 WebP 图片作为缩略图",
       "thumbnail_too_large": "这张图片太大，不能用作缩略图",
@@ -776,7 +776,7 @@
       "video_invalid": "视频文件无效，无法发布（{{size}}字节）",
       "video_pick_failed": "选择视频失败",
       "video_publish_failed": "视频发布失败，因此帖子未能完成发布",
-      "video_thumbnail_required": "Quitter和Q-Tube需要视频缩略图",
+      "video_thumbnail_required": "Torq和Q-Tube需要视频缩略图",
       "video_title_required": "视频标题为必填项"
     },
     "format_bold": "粗体",

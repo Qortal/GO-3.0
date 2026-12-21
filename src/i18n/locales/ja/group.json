@@ -766,7 +766,7 @@
       "images_too_large": "画像が大きすぎるため、まとめて投稿できません。画像を1枚削除して、もう一度お試しください。",
       "name_required": "公開するにはQortal名が必要です",
       "not_a_video": "動画ファイルを選択してください",
-      "post_too_large": "この投稿は5 MBを超えているため、Quitterに表示されません。短くするか、画像を削除してください。",
+      "post_too_large": "この投稿は5 MBを超えているため、{{app}}に表示されません。短くするか、画像を削除してください。",
       "publish_failed": "公開に失敗しました",
       "thumbnail_not_image": "サムネイルには JPEG、PNG、WebP の画像を選んでください",
       "thumbnail_too_large": "この画像はサムネイルには大きすぎます",
@@ -776,7 +776,7 @@
       "video_invalid": "動画ファイルは公開に使用できません（{{size}}バイト）",
       "video_pick_failed": "動画を選択できませんでした",
       "video_publish_failed": "動画の公開に失敗したため、投稿は完了しませんでした",
-      "video_thumbnail_required": "QuitterとQ-Tubeでは動画のサムネイルが必要です",
+      "video_thumbnail_required": "TorqとQ-Tubeでは動画のサムネイルが必要です",
       "video_title_required": "動画のタイトルは必須です"
     },
     "format_bold": "太字",

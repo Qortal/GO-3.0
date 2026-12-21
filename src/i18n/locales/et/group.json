@@ -766,7 +766,7 @@
       "images_too_large": "need pildid on koos postitamiseks liiga suured. Eemalda üks pilt ja proovi uuesti.",
       "name_required": "avaldamiseks on vaja Qortali nime",
       "not_a_video": "vali videofail",
-      "post_too_large": "see postitus on üle 5 MB, seega Quitter seda ei näitaks. Lühenda seda või eemalda pilt.",
+      "post_too_large": "see postitus on üle 5 MB, seega {{app}} seda ei näitaks. Lühenda seda või eemalda pilt.",
       "publish_failed": "avaldamine ebaõnnestus",
       "thumbnail_not_image": "vali pisipildiks JPEG-, PNG- või WebP-pilt",
       "thumbnail_too_large": "see pilt on pisipildiks liiga suur",
@@ -776,7 +776,7 @@
       "video_invalid": "videofail ei sobi avaldamiseks ({{size}} baiti)",
       "video_pick_failed": "video valimine ebaõnnestus",
       "video_publish_failed": "video avaldamine ebaõnnestus, seega postitust ei lõpetatud",
-      "video_thumbnail_required": "Quitteri ja Q-Tube'i jaoks on vaja video pisipilti",
+      "video_thumbnail_required": "Torqi ja Q-Tube'i jaoks on vaja video pisipilti",
       "video_title_required": "video pealkiri on kohustuslik"
     },
     "format_bold": "paks kiri",

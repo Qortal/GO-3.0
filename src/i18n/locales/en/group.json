@@ -770,7 +770,7 @@
       "images_too_large": "these images are too large to post together. Remove an image and try again.",
       "name_required": "a Qortal name is required to publish",
       "not_a_video": "please choose a video file",
-      "post_too_large": "this post is over 5 MB, so Quitter would not show it. Shorten it or remove an image.",
+      "post_too_large": "this post is over 5 MB, so {{app}} would not show it. Shorten it or remove an image.",
       "publish_failed": "failed to publish",
       "thumbnail_not_image": "choose a JPEG, PNG or WebP picture for the thumbnail",
       "thumbnail_too_large": "this picture is too large for a thumbnail",
@@ -780,7 +780,7 @@
       "video_invalid": "video file is invalid for publish ({{size}} bytes)",
       "video_pick_failed": "failed to pick video",
       "video_publish_failed": "the video failed to publish, so the post was not completed",
-      "video_thumbnail_required": "a video thumbnail is required for Quitter and Q-Tube",
+      "video_thumbnail_required": "a video thumbnail is required for Torq and Q-Tube",
       "video_title_required": "video title is required"
     },
     "format_bold": "bold",

@@ -766,7 +766,7 @@
       "images_too_large": "nämä kuvat ovat liian suuria julkaistavaksi yhdessä. Poista yksi kuva ja yritä uudelleen.",
       "name_required": "julkaiseminen vaatii Qortal-nimen",
       "not_a_video": "valitse videotiedosto",
-      "post_too_large": "tämä julkaisu on yli 5 Mt, joten Quitter ei näyttäisi sitä. Lyhennä sitä tai poista kuva.",
+      "post_too_large": "tämä julkaisu on yli 5 Mt, joten {{app}} ei näyttäisi sitä. Lyhennä sitä tai poista kuva.",
       "publish_failed": "julkaisu epäonnistui",
       "thumbnail_not_image": "valitse pikkukuvaksi JPEG-, PNG- tai WebP-kuva",
       "thumbnail_too_large": "tämä kuva on liian suuri pikkukuvaksi",
@@ -776,7 +776,7 @@
       "video_invalid": "videotiedosto ei kelpaa julkaistavaksi ({{size}} tavua)",
       "video_pick_failed": "videon valinta epäonnistui",
       "video_publish_failed": "videon julkaiseminen epäonnistui, joten julkaisu jäi kesken",
-      "video_thumbnail_required": "Quitter ja Q-Tube vaativat videon pikkukuvan",
+      "video_thumbnail_required": "Torq ja Q-Tube vaativat videon pikkukuvan",
       "video_title_required": "videon otsikko on pakollinen"
     },
     "format_bold": "lihavointi",
