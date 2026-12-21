@@ -167,6 +167,10 @@ export const naclFactory = () => ({ default: {} });
 export const asmcryptoFactory = () => ({ Sha256: {} });
 export const messageListenerFactory = () => ({
   showSaveFilePicker: vi.fn(),
+  // The same rule as the real one: a failed save GO has already shown.
+  isSaveReported: vi.fn((error: unknown) =>
+    Boolean((error as { saveReported?: boolean } | null)?.saveReported)
+  ),
   listOfAllQortalRequests: [],
   UIQortalRequests: [],
 });
