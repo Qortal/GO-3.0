@@ -294,6 +294,13 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **No reaction buttons where only admins write** _(mobile)_ — in a Q-Chat
+  channel where only admins may post, members were offered React (the quick
+  reactions in the tap and long-press popup, the emoji picker, a double tap
+  and a tap on a reaction), but the reaction was refused and the message
+  greyed out. Members no longer get those buttons in such a channel;
+  reactions already there stay visible, and a tap on one shows who reacted.
+  Admins react as before.
 - **No more "Threads will be removed" notice** _(shared)_ — the Threads
   section of Q-Chat settings warned that Threads would be removed in the
   upcoming release. Threads are staying, so the notice is gone in all 12

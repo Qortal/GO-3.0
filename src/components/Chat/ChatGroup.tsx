@@ -4158,6 +4158,11 @@ export const ChatGroup = ({
   // edit and draft code keep using its editor.
   const showReadOnlyComposerNotice =
     reticulumChatEnabled && isMobile && !canWriteSelectedReticulumChannel;
+  // GO: the chat engine refuses a member's reaction in an admins-only
+  // channel (reactions are writes there), so members get no React button,
+  // quick reactions, emoji picker or chip toggle in such a channel. Reactions
+  // already there stay visible.
+  const canReactInSelectedReticulumChannel = canWriteSelectedReticulumChannel;
 
   const reticulumMemberRolesReadyForSelectedGroup =
     reticulumMemberRolesReady &&
@@ -11998,7 +12003,11 @@ export const ChatGroup = ({
                     }
                     chatReferences={renderedChatReferences}
                     enableMentions
-                    handleReaction={handleReaction}
+                    handleReaction={
+                      canReactInSelectedReticulumChannel
+                        ? handleReaction
+                        : undefined
+                    }
                     hasSecretKey={!!secretKey}
                     initialMessages={renderedMessages}
                     isPrivate={isPrivate}
