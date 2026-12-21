@@ -174,6 +174,16 @@ desktop Hub. The format is based on
     Chinese, Gboard) finishes the word first. Latin text is unchanged. A
     tag still stops at 20 characters. A flag, an emoji with a skin tone or
     a letter with an accent is kept whole or left out, never cut in half.
+- **Close all keeps locked tabs** _(shared)_ — a Q-App can lock its tab so
+  that closing it asks first, but Close all closed it without asking. Locked
+  tabs now stay open, with a note to close each one on its own to confirm;
+  the other tabs close as before. On wide screens the view then goes to a
+  locked tab (the one on screen, else the one used last), as in the desktop
+  Hub. On a phone, Apps Home and a page under the Tabs grid stay where they
+  are unless the app on screen was closed, and the grid stays open to show
+  the locked cards that are left; Cancel on a locked card's close no longer
+  leaves the card hidden _(mobile)_. The wide-screen tab menu's Duplicate Tab
+  and Close All Tabs are translated now. In 12 languages.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

@@ -204,6 +204,11 @@
   "app_other": "アプリ",
   "app_private": "プライベート",
   "app_service_type": "アプリサービスタイプ",
+  "app_tab": {
+    "close_all": "すべてのタブを閉じる",
+    "duplicate": "タブを複製",
+    "locked_kept_open": "ロックされたタブは開いたままです。確認するには、1つずつ閉じてください。"
+  },
   "approval_dialog": {
     "app_fee": "アプリ手数料",
     "decline_all_one": "このアプリからのリクエスト{{count}}件を拒否",
