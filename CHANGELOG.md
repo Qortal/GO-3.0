@@ -400,8 +400,9 @@ desktop Hub. The format is based on
 - **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
   "always" boxes in a Q-App's approval window said the choice is kept for the
   app. They now say it counts only for the account that ticked it, and that
-  the lists box is the exception: one tick there lets every app read lists on
-  that account without asking.
+  the lists box is the exception: one tick there lets every app read the
+  node's lists without asking while that account is signed in. The lists
+  themselves are the node's, shared by every account that uses it.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
@@ -790,7 +791,10 @@ desktop Hub. The format is based on
 - **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
   DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
   1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
-  zeros (0.0000001 QORT), like GO's other amounts.
+  zeros (0.0000001 QORT), like GO's other amounts. A DEPLOY_AT that funds
+  the AT with another asset showed that amount as QORT; it now shows the
+  asset's name and ID (the ID alone when the node gives no name), and an
+  asset ID that is not a whole number is refused before the window opens.
 - **No empty band under the status bar after leaving GO** _(mobile)_ — on
   Android 9-14, once GO had been in the background, Home showed an empty
   strip under the status bar, and every return to Apps resized the whole page

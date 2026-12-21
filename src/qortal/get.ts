@@ -336,6 +336,9 @@ const _deployAt = async (
   appInfo?
 ) => {
   const fee = await getFee('DEPLOY_AT');
+  // Core funds the AT with `amount` of asset `assetId`: asset 0 is QORT;
+  // another asset shows by its ID and the node's name for it, never as QORT.
+  const fundsWithQort = assetId === 0;
 
   const resPermission = await getUserPermission(
     {
@@ -350,10 +353,18 @@ const _deployAt = async (
         description: description,
         postProcess: 'capitalizeFirstChar',
       }),
-      highlightedText: i18n.t('core:message.generic.amount_qort', {
-        amount: amountText,
-        postProcess: 'capitalizeFirstChar',
-      }),
+      ...(fundsWithQort
+        ? {}
+        : { text4: await assetLineToShow(BigInt(assetId)) }),
+      highlightedText: fundsWithQort
+        ? i18n.t('core:message.generic.amount_qort', {
+            amount: amountText,
+            postProcess: 'capitalizeFirstChar',
+          })
+        : i18n.t('question:amount_qty', {
+            quantity: amountText,
+            postProcess: 'capitalizeFirstChar',
+          }),
       fee: fee.fee,
       confirmCheckbox: true,
     },
@@ -3915,6 +3926,23 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
     // dialog shows the plain decimal text (0.0000001, not 1e-7). Zero is
     // allowed because the required-fields check above treats `0` as present.
     const parsedAmount = parseDecimalAmount(data.amount, { allowZero: true });
+    // The asset the AT is funded with, as a whole number: the transaction
+    // writes anything else as some other asset (`'abc'` as QORT), so the
+    // dialog could not show the one funded.
+    const assetIdText = String(data.assetId).trim();
+    const assetId =
+      typeof data.assetId === 'number'
+        ? data.assetId
+        : /^\d+$/.test(assetIdText)
+          ? Number(assetIdText)
+          : NaN;
+    if (!Number.isSafeInteger(assetId) || assetId < 0) {
+      throw new Error(
+        i18n.t('question:message.error.invalid_asset_id', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
     const resDeployAt = await _deployAt(
       {
         name: data.name,
@@ -3923,7 +3951,7 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
         creationBytes: data.creationBytes,
         amount: parsedAmount.value,
         amountText: parsedAmount.text,
-        assetId: data.assetId,
+        assetId,
         atType: data.type,
       },
       isFromExtension,
