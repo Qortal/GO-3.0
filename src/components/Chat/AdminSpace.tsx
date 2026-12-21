@@ -1,5 +1,3 @@
-import { useAtomValue } from 'jotai';
-import { balanceAtom } from '../../atoms/global';
 import { Box, Typography } from '@mui/material';
 import { AdminSpaceInner } from './AdminSpaceInner';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +9,6 @@ export const AdminSpace = ({
   hide,
   isOwner,
 }) => {
-  const balance = useAtomValue(balanceAtom);
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
 
   return (
@@ -50,7 +47,6 @@ export const AdminSpace = ({
         <AdminSpaceInner
           adminsWithNames={adminsWithNames}
           selectedGroup={selectedGroup}
-          balance={balance}
           isOwner={isOwner}
         />
       )}
