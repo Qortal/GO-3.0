@@ -204,6 +204,7 @@ import {
   isDisabledTyping,
   useReticulumGroupChat,
 } from '../../hooks/useReticulumGroupChat';
+import { useReticulumDiscussionReopen } from '../../hooks/useReticulumDiscussionReopen';
 import { usePageVisible } from '../../hooks/usePageVisible';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
@@ -6571,6 +6572,21 @@ export const ChatGroup = ({
     loadReticulumDiscussion,
     reticulumDiscussionRootId,
   ]);
+
+  // A reply shown waiting for its key opens once the key comes: same count.
+  const reloadOpenedReticulumDiscussion = useCallback(
+    (rootEventId: string) => {
+      void loadReticulumDiscussion(rootEventId, false);
+    },
+    [loadReticulumDiscussion]
+  );
+  useReticulumDiscussionReopen({
+    enabled: reticulumChatEnabled,
+    groupId: selectedGroup,
+    rootEventId: reticulumDiscussionRootId,
+    messages: reticulumDiscussionMessages,
+    reload: reloadOpenedReticulumDiscussion,
+  });
 
   const sendReticulumDiscussionReply = useCallback(
     async (draft: ReticulumDiscussionDraft) => {
