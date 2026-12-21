@@ -536,6 +536,19 @@ desktop Hub. The format is based on
   recipient, and when a later step fails after a payment went through, GO
   says how many payments went through and then why the next step failed. In
   12 languages.
+- **Q-Apps can tell that GO refused the node's transaction** _(shared)_ —
+  when GO signs nothing because the transaction the node built is not the one
+  asked for, or its fee is missing or above the limit, the Q-App's request now
+  fails with the code NODE_TX_REFUSED beside the message: PUBLISH_QDN_RESOURCE,
+  PUBLISH_MULTIPLE_QDN_RESOURCES (when refused before the dialog),
+  SIGN_TRANSACTION, CREATE_TRADE_SELL_ORDER, CANCEL_TRADE_SELL_ORDER and
+  REENCRYPT_GROUP_KEYS. In PUBLISH_MULTIPLE_QDN_RESOURCES, each resource GO
+  refused also has the code in unsuccessfulPublishes. The code used to get
+  lost on the way. The message stays where it was, so an app that reads only
+  the message sees no change; an error with no message now says "Unknown
+  error" in GO's language. MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA still answers
+  with the message only, since its payments may have gone through before a
+  refused publish.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

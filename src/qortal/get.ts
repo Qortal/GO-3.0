@@ -2080,6 +2080,8 @@ export const publishQDNResource = async (
     } catch (error) {
       publishTracker?.rowFailed(0, error);
       publishTracker?.finish();
+      // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
+      if (isNodeTxRefusal(error)) throw error;
       throw new Error(error?.message || 'Upload failed');
     }
   } else {
@@ -2465,6 +2467,8 @@ export const publishMultipleQDNResources = async (
     identifier: any;
     service: any;
     name?: any;
+    /** NODE_TX_REFUSED when GO refused the node's transaction (A17). */
+    code?: string;
   };
 
   // GO's publish window (qdn/publish/publishJobs.ts) follows it from here.
@@ -2473,7 +2477,9 @@ export const publishMultipleQDNResources = async (
 
   const failedPublishesIdentifiers: FailedPublish[] = [];
   const recordFailed = (failure: FailedPublish, cause?: unknown) => {
-    failedPublishesIdentifiers.push(failure);
+    failedPublishesIdentifiers.push(
+      isNodeTxRefusal(cause) ? { ...failure, code: 'NODE_TX_REFUSED' } : failure
+    );
     publishTracker?.rowFailed(resourceIndex, failure.reason, cause);
   };
   const publishedResponses = [];
@@ -7245,6 +7251,8 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
       );
     }
   } catch (error) {
+    // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
+    if (isNodeTxRefusal(error)) throw error;
     throw new Error(
       error?.message ||
         i18n.t('question:message.error.submit_sell_order', {
@@ -7334,6 +7342,8 @@ export const cancelSellOrder = async (data, isFromExtension, appInfo?) => {
       );
     }
   } catch (error) {
+    // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
+    if (isNodeTxRefusal(error)) throw error;
     throw new Error(
       error?.message ||
         i18n.t('question:message.error.submit_sell_order', {
