@@ -45,6 +45,7 @@ import {
   type MobileSectionKey,
 } from '../Mobile/useMobileTabNavigation';
 import { WidgetsScreen } from '../Mobile/widgets/WidgetsScreen';
+import { GoWidgetAppsKeeper } from '../Mobile/widgets/GoWidgetAppsKeeper';
 import {
   goWidgetsEditingAtom,
   goWidgetsEnabledAtom,
@@ -7231,6 +7232,8 @@ const GroupInner = ({
               />
             </PerfProfiler>
           ) : null}
+          {/* With the widgets screen switched off too: Home has widgets. */}
+          {isGoApp() ? <GoWidgetAppsKeeper /> : null}
 
           {desktopViewMode !== 'home' ? (
             <QortinoMusicPlaybackController />

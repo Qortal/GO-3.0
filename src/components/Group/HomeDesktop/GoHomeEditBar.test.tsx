@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { Provider as JotaiProvider, createStore } from 'jotai';
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
-import { savedGoWidgetsAtom } from '../../Mobile/widgets/goWidgets';
+import {
+  type SavedGoWidget,
+  goWidgetsEnabledAtom,
+  savedGoWidgetsAtom,
+} from '../../Mobile/widgets/goWidgets';
 import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
 import {
   addGoHomeWidgetWindow,
@@ -32,6 +36,8 @@ vi.mock('react-i18next', async (importOriginal) => {
 type PickerProps = {
   open: boolean;
   added: { name: string }[];
+  count?: number;
+  movable?: { name: string }[];
   onAdd: (listing: {
     name: string;
     identifier: string | null;
@@ -49,6 +55,25 @@ vi.mock('../../Mobile/widgets/WidgetPicker', () => ({
 }));
 
 const ADDRESS = 'QEditBarTester';
+const OTHER_ACCOUNT = 'QOtherAccount';
+
+const screenWidget = (name: string, y = 0): SavedGoWidget => ({
+  name,
+  identifier: null,
+  x: 0,
+  y,
+  w: 4,
+  h: 2,
+  sizedBy: 'default',
+});
+
+const listing = (name: string) => ({
+  name,
+  identifier: null,
+  title: name,
+  description: '',
+  updated: 1,
+});
 
 describe('Edit Home bar', () => {
   let store: ReturnType<typeof createStore>;
@@ -228,5 +253,61 @@ describe('Edit Home bar', () => {
     expect((getByLabelText('Add widget') as HTMLButtonElement).disabled).toBe(
       true
     );
+  });
+  it("counts every account's Home widgets on the phone, and marks them added", () => {
+    // Another account's Home has a widget: it is in its one place, and
+    // counts towards the phone's limit.
+    updateGoHomeArrangement(OTHER_ACCOUNT, (arrangement) =>
+      addGoHomeWidgetWindow(arrangement, { name: 'Clock', identifier: null })
+    );
+    store.set(
+      savedGoWidgetsAtom,
+      Array.from({ length: 11 }, (_, index) =>
+        screenWidget(`W${index}`, index * 2)
+      )
+    );
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar(true);
+    expect(picker.props?.added.map((widget) => widget.name)).toContain('Clock');
+    expect(picker.props?.count).toBe(12);
+    expect((getByLabelText('Add widget') as HTMLButtonElement).disabled).toBe(
+      true
+    );
+  });
+
+  it('moves a widget off the switched-off widgets screen when it is added', () => {
+    store.set(goWidgetsEnabledAtom, false);
+    store.set(
+      savedGoWidgetsAtom,
+      Array.from({ length: 12 }, (_, index) =>
+        screenWidget(`W${index}`, index * 2)
+      )
+    );
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar(true);
+    // Nobody sees them: not added anywhere, and they can still come over
+    // at the limit (each is moved).
+    expect(picker.props?.added).toEqual([]);
+    expect(picker.props?.count).toBe(12);
+    expect(picker.props?.movable).toHaveLength(12);
+    expect((getByLabelText('Add widget') as HTMLButtonElement).disabled).toBe(
+      false
+    );
+    fireEvent.click(getByLabelText('Add widget'));
+    act(() => {
+      picker.props?.onAdd(listing('W3'));
+    });
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toMatchObject([
+      { name: 'W3', identifier: null },
+    ]);
+    expect(
+      store.get(savedGoWidgetsAtom).map((widget) => widget.name)
+    ).not.toContain('W3');
+    expect(store.get(savedGoWidgetsAtom)).toHaveLength(11);
+    // A new one still doesn't fit.
+    act(() => {
+      picker.props?.onAdd(listing('Fresh'));
+    });
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toHaveLength(1);
   });
 });

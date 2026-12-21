@@ -26,11 +26,13 @@ desktop Hub. The format is based on
   own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
   one, and a widget's menu on the widgets screen has **Move to Home**. While
   editing Home, a tap on a widget's window offers **Move to the widgets
-  screen**, reload, open its app and remove. Each widget is in one place, and
-  Home and the widgets screen share the limit of 12. The widget may choose
-  its window's size until you resize it. It loads when its window first
-  comes into view and is told to pause while the window is out of sight,
-  Home isn't showing or GO is in the background.
+  screen**, reload, open its app and remove. Each widget is in one place on
+  the phone, and the phone runs no more than 12: the widgets screen's and
+  those on the Home of every account on it together. With the widgets screen
+  switched off, **Add** on Home can take its widgets over. The widget may
+  choose its window's size until you resize it. It loads when its window
+  first comes into view and is told to pause while the window is out of
+  sight, Home isn't showing or GO is in the background.
 - **Home is arranged per account** _(mobile)_ — what Home shows (the
   switches under Settings → Profile → On Home) and the order of its windows
   are now kept for each account on the phone, as the desktop Hub does. An

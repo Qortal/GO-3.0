@@ -16,7 +16,7 @@ import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import type { TFunction } from 'i18next';
 import { useSetAtom } from 'jotai';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
@@ -26,6 +26,9 @@ import { WidgetPicker } from '../../Mobile/widgets/WidgetPicker';
 import {
   GO_WIDGET_LIMIT,
   type GoWidgetListing,
+  goWidgetKey,
+  goWidgetsEnabledAtom,
+  removeSavedWidget,
   savedGoWidgetsAtom,
 } from '../../Mobile/widgets/goWidgets';
 import { HOME_WINDOW_ATTR } from './HomeWindowStack';
@@ -33,6 +36,7 @@ import {
   type GoHomeArrangement,
   type GoHomeHideableId,
   addGoHomeWidgetWindow,
+  goWidgetsElsewhere,
   homeWidgetWindowId,
   isDefaultGoHomeArrangement,
   isGoHomeHideable,
@@ -41,6 +45,7 @@ import {
   saveGoHomeArrangement,
   updateGoHomeArrangement,
   useGoHomeArrangement,
+  useGoHomeWidgetsOnDevice,
   withGoHomeHidden,
 } from './goHomeArrangement';
 import { goHomeEditingAtom } from './goHomeEditing';
@@ -127,18 +132,48 @@ type BarProps = {
 };
 
 export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
+  const editing = useParkedAtomValue(goHomeEditingAtom);
+  const setEditing = useSetAtom(goHomeEditingAtom);
+
+  // Home hidden (another section) or gone: editing ends with it.
+  useEffect(() => () => setEditing(false), [setEditing]);
+
+  // Only while Home is edited: nothing of it re-renders with Home otherwise.
+  return editing ? (
+    <GoHomeEditBarOpen address={address} widgets={widgets} />
+  ) : null;
+};
+
+const GoHomeEditBarOpen = ({ address, widgets = false }: BarProps) => {
   const theme = useTheme();
   const { t } = useTranslation(['group', 'core']);
-  const editing = useParkedAtomValue(goHomeEditingAtom);
   const setEditing = useSetAtom(goHomeEditingAtom);
   const arrangement = useGoHomeArrangement(address);
   const [showMenu, setShowMenu] = useState<HTMLElement | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  // The widgets screen's, for the one limit both share: read only here.
-  const screenWidgets = useParkedAtomValue(savedGoWidgetsAtom);
   const [undo, setUndo] = useState<GoHomeArrangement | null>(null);
   const resetResult = useRef<GoHomeArrangement | null>(null);
   const isDark = theme.palette.mode === 'dark';
+
+  // One place per widget on the phone, and GO_WIDGET_LIMIT at most on it:
+  // the widgets screen's (kept while it is switched off, they come back
+  // with it) and the Home windows of every account.
+  const screenOn = useParkedAtomValue(goWidgetsEnabledAtom);
+  const screenWidgets = useParkedAtomValue(savedGoWidgetsAtom);
+  const setScreenWidgets = useSetAtom(savedGoWidgetsAtom);
+  const homeWidgets = useGoHomeWidgetsOnDevice();
+  const { added, movable, count } = useMemo(() => {
+    const homeKeys = new Set(homeWidgets.map(goWidgetKey));
+    const screenOnly = screenWidgets.filter(
+      (widget) => !homeKeys.has(goWidgetKey(widget))
+    );
+    return {
+      added: [...homeWidgets, ...(screenOn ? screenOnly : [])],
+      // On the switched-off screen nobody sees them: adding one moves it.
+      movable: screenOn ? [] : screenOnly,
+      count: homeWidgets.length + screenOnly.length,
+    };
+  }, [homeWidgets, screenOn, screenWidgets]);
 
   const done = () => {
     setShowMenu(null);
@@ -151,24 +186,13 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
       done();
       return true;
     },
-    { enabled: editing, priority: BACK_PRIORITY.overlay }
+    { priority: BACK_PRIORITY.overlay }
   );
-
-  // Home hidden (another section) or gone: editing ends with it.
-  useEffect(() => () => setEditing(false), [setEditing]);
 
   // An undo is for the reset just made: any other change, or Done, ends it.
   useEffect(() => {
     if (undo && arrangement !== resetResult.current) setUndo(null);
   }, [arrangement, undo]);
-  useEffect(() => {
-    if (!editing) {
-      setUndo(null);
-      setPickerOpen(false);
-    }
-  }, [editing]);
-
-  if (!editing) return null;
 
   const hidden = HOME_WINDOW_ORDER_DEFAULT.filter(
     (id): id is GoHomeHideableId =>
@@ -198,8 +222,7 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
     scrollWindowIntoView(id);
   };
 
-  const added = [...arrangement.widgetWindows, ...screenWidgets];
-  const canAddWidget = added.length < GO_WIDGET_LIMIT;
+  const canAddWidget = count < GO_WIDGET_LIMIT || movable.length > 0;
 
   const addWidget = (listing: GoWidgetListing) => {
     const widget = {
@@ -207,9 +230,23 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
       identifier: listing.identifier,
       title: listing.title,
     };
-    updateGoHomeArrangement(address, (current) =>
-      addGoHomeWidgetWindow(current, widget, screenWidgets.length)
+    const key = goWidgetKey(widget);
+    const fromScreen = movable.some((saved) => goWidgetKey(saved) === key);
+    const elsewhere = goWidgetsElsewhere(
+      address,
+      screenWidgets,
+      fromScreen ? widget : undefined
     );
+    let placed = false;
+    updateGoHomeArrangement(address, (current) => {
+      const next = addGoHomeWidgetWindow(current, widget, elsewhere);
+      placed = next.widgetWindows.some((entry) => goWidgetKey(entry) === key);
+      return next;
+    });
+    // From the switched-off widgets screen: moved, still in one place.
+    if (placed && fromScreen) {
+      setScreenWidgets((list) => removeSavedWidget(list, key));
+    }
     setPickerOpen(false);
     // At the end of Home: show it.
     scrollWindowIntoView(homeWidgetWindowId(widget));
@@ -341,6 +378,8 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
       {widgets ? (
         <WidgetPicker
           added={added}
+          count={count}
+          movable={movable}
           onAdd={addWidget}
           onClose={() => setPickerOpen(false)}
           open={pickerOpen}

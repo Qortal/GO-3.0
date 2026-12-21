@@ -1,5 +1,7 @@
+import { Profiler } from 'react';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -85,12 +87,19 @@ vi.mock('./fetchGoWidgets', () => ({
 
 import { WidgetsScreen } from './WidgetsScreen';
 import {
+  addGoHomeWidgetWindow,
+  applyGoHomeWidgetAskedSize,
   goHomeLayoutStorageKey,
+  homeWidgetWindowId,
   readGoHomeArrangement,
+  resetGoHomeArrangement,
+  updateGoHomeArrangement,
+  withGoHomeWindowSize,
 } from '../../Group/HomeDesktop/goHomeArrangement';
 import { widgetHoldFeed } from './widgetSwipeZone';
 import {
   GO_WIDGETS_STORAGE_KEY,
+  GO_WIDGET_LIMIT,
   goWidgetsEditingAtom,
   savedGoWidgetsAtom,
 } from './goWidgets';
@@ -337,6 +346,79 @@ describe('WidgetsScreen', () => {
         { name: 'Added' }
       )
     ).toBeDisabled();
+    window.localStorage.removeItem(goHomeLayoutStorageKey(address));
+  });
+
+  it("counts every account's Home widgets: one place each, one limit for the phone", async () => {
+    // The widgets screen is the whole phone's: a widget on another
+    // account's Home is in its place, and counts.
+    updateGoHomeArrangement('QSomeoneElse', (arrangement) =>
+      addGoHomeWidgetWindow(arrangement, { name: 'Clock', identifier: null })
+    );
+    setup(true, 'QWidgetsScreenTester');
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Torq news');
+    expect(
+      within(within(dialog).getByText('Clock').closest('li')!).getByRole(
+        'button',
+        { name: 'Added' }
+      )
+    ).toBeDisabled();
+    cleanup();
+
+    window.localStorage.setItem(
+      GO_WIDGETS_STORAGE_KEY,
+      JSON.stringify(
+        Array.from({ length: GO_WIDGET_LIMIT - 1 }, (_, index) => ({
+          name: `W${index}`,
+          identifier: null,
+          x: 0,
+          y: index * 2,
+          w: 4,
+          h: 2,
+        }))
+      )
+    );
+    setup(true, 'QWidgetsScreenTester');
+    await holdEmptySpot();
+    expect(screen.getByRole('button', { name: 'Add widget' })).toBeDisabled();
+    window.localStorage.removeItem(goHomeLayoutStorageKey('QSomeoneElse'));
+  });
+
+  it('is not re-rendered when a Home widget window only changes size', () => {
+    const address = 'QResizeTester';
+    const clock = { name: 'Clock', identifier: null };
+    updateGoHomeArrangement(address, (arrangement) =>
+      addGoHomeWidgetWindow(arrangement, clock)
+    );
+    const onRender = vi.fn();
+    render(
+      <Provider store={createStore()}>
+        <Profiler id="widgets" onRender={onRender}>
+          <WidgetsScreen active={false} address={address} />
+        </Profiler>
+      </Provider>
+    );
+    const commits = onRender.mock.calls.length;
+    act(() => {
+      updateGoHomeArrangement(address, (arrangement) =>
+        withGoHomeWindowSize(arrangement, homeWidgetWindowId(clock), {
+          w: 2,
+          h: 3,
+        })
+      );
+    });
+    act(() => {
+      updateGoHomeArrangement(address, (arrangement) =>
+        applyGoHomeWidgetAskedSize(
+          resetGoHomeArrangement(arrangement),
+          homeWidgetWindowId(clock),
+          { w: 3, h: 4 }
+        )
+      );
+    });
+    expect(onRender.mock.calls.length).toBe(commits);
     window.localStorage.removeItem(goHomeLayoutStorageKey(address));
   });
 

@@ -8,7 +8,8 @@ import {
   applyGoHomeWidgetAskedSize,
   goHomeLayoutStorageKey,
   goHomeModuleVisibility,
-  goHomeWidgetKeysOnDevice,
+  goHomeWidgetsOnDevice,
+  goWidgetsElsewhere,
   homeWidgetWindowId,
   isDefaultGoHomeArrangement,
   normalizeGoHomeArrangement,
@@ -20,7 +21,7 @@ import {
   useGoHomeArrangement,
   useGoHomeHidden,
   useGoHomeModuleVisibility,
-  useGoHomeWidgetKeysOnDevice,
+  useGoHomeWidgetsOnDevice,
   useGoHomeWidgetWindowNames,
   withGoHomeHidden,
   withGoHomeShownOrder,
@@ -269,13 +270,38 @@ describe('widget windows', () => {
     );
   });
 
-  it('lists every account’s widget windows on the device', () => {
+  it('lists every account’s widget windows on the device, once each', () => {
     updateGoHomeArrangement(ALICE, (a) => addGoHomeWidgetWindow(a, clock));
-    updateGoHomeArrangement(BOB, (a) => addGoHomeWidgetWindow(a, news));
+    updateGoHomeArrangement(BOB, (a) =>
+      addGoHomeWidgetWindow(addGoHomeWidgetWindow(a, news), clock)
+    );
     localStorage.setItem(goHomeLayoutStorageKey('broken'), '{');
-    expect(goHomeWidgetKeysOnDevice(goWidgetKey).sort()).toEqual(
+    expect(goHomeWidgetsOnDevice().map(goWidgetKey).sort()).toEqual(
       [goWidgetKey(clock), goWidgetKey(news)].sort()
     );
+  });
+
+  it('counts the widgets elsewhere on the phone for the one limit', () => {
+    const screen = [
+      { name: 'Weather', identifier: null },
+      { name: 'Prices', identifier: 'go-widget-prices' },
+    ];
+    updateGoHomeArrangement(ALICE, (a) => addGoHomeWidgetWindow(a, clock));
+    updateGoHomeArrangement(BOB, (a) => addGoHomeWidgetWindow(a, news));
+    // The screen's two and Bob's news: not Alice's own clock.
+    expect(goWidgetsElsewhere(ALICE, screen)).toBe(3);
+    expect(goWidgetsElsewhere(BOB, screen)).toBe(3);
+    // A widget on its way to this Home is not counted where it was.
+    expect(goWidgetsElsewhere(ALICE, screen, screen[0])).toBe(2);
+    // Another account's widgets fill the phone too.
+    const full = Array.from({ length: GO_WIDGET_LIMIT - 2 }, (_, index) => ({
+      name: `W${index}`,
+      identifier: null,
+    }));
+    const elsewhere = goWidgetsElsewhere(ALICE, full);
+    expect(elsewhere).toBe(GO_WIDGET_LIMIT - 1);
+    const alice = readGoHomeArrangement(ALICE);
+    expect(addGoHomeWidgetWindow(alice, screen[0], elsewhere)).toBe(alice);
   });
 });
 
@@ -350,9 +376,9 @@ describe('hooks', () => {
 
   it('list the widget windows by name, the same list while sizes change', () => {
     const names = renderHook(() => useGoHomeWidgetWindowNames(ALICE));
-    const keys = renderHook(() => useGoHomeWidgetKeysOnDevice(goWidgetKey));
+    const device = renderHook(() => useGoHomeWidgetsOnDevice());
     expect(names.result.current).toEqual([]);
-    expect(keys.result.current).toBe('');
+    expect(device.result.current).toEqual([]);
     act(() => {
       updateGoHomeArrangement(ALICE, (a) => addGoHomeWidgetWindow(a, clock));
     });
@@ -365,18 +391,22 @@ describe('hooks', () => {
         title: 'Clock',
       },
     ]);
-    expect(keys.result.current).toBe(goWidgetKey(clock));
+    const onDevice = device.result.current;
+    expect(onDevice).toEqual([
+      { name: 'Clock', identifier: 'go-widget-clock' },
+    ]);
     act(() => {
       updateGoHomeArrangement(ALICE, (a) =>
         withGoHomeWindowSize(a, homeWidgetWindowId(clock), { w: 2, h: 3 })
       );
     });
     expect(names.result.current).toBe(list);
+    expect(device.result.current).toBe(onDevice);
     // Another account's widgets count on the device too.
     act(() => {
       updateGoHomeArrangement(BOB, (a) => addGoHomeWidgetWindow(a, news));
     });
-    expect(keys.result.current.split('\n').sort()).toEqual(
+    expect(device.result.current.map(goWidgetKey).sort()).toEqual(
       [goWidgetKey(clock), goWidgetKey(news)].sort()
     );
   });

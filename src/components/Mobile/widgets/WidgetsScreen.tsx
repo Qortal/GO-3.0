@@ -38,9 +38,9 @@ import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import { dashboardPanelSx } from '../../Group/dashboardPanelEffects';
 import {
   addGoHomeWidgetWindow,
+  goWidgetsElsewhere,
   updateGoHomeArrangement,
-  useGoHomeWidgetKeysOnDevice,
-  useGoHomeWidgetWindows,
+  useGoHomeWidgetsOnDevice,
 } from '../../Group/HomeDesktop/goHomeArrangement';
 import { GO_TAB_BAR_SPACE, withTabBarSpace } from '../mobileBarHeights';
 import {
@@ -64,7 +64,6 @@ import {
   type SavedGoWidget,
 } from './goWidgets';
 import { GoWidgetFrame } from './GoWidgetFrame';
-import { pruneWidgetAppsOnDevice } from './widgetAppOnDevice';
 import {
   GRID_GAP_PX,
   GRID_MAX_H,
@@ -165,23 +164,18 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
   const pageVisible = usePageVisible();
   const live = active && pageVisible;
 
-  // Widgets in Home's windows: each widget is in one place, and both places
-  // share one limit.
-  const homeWidgets = useGoHomeWidgetWindows(address);
-  const allWidgets = useMemo(
-    () => [...widgets, ...homeWidgets],
-    [widgets, homeWidgets]
-  );
+  // Widgets in Home's windows, of every account on the phone: each widget
+  // is in one place, and the phone runs no more than GO_WIDGET_LIMIT. The
+  // same list while those windows are only resized.
+  const homeWidgets = useGoHomeWidgetsOnDevice();
+  const allWidgets = useMemo(() => {
+    const keys = new Set(widgets.map(goWidgetKey));
+    return [
+      ...widgets,
+      ...homeWidgets.filter((widget) => !keys.has(goWidgetKey(widget))),
+    ];
+  }, [widgets, homeWidgets]);
   const full = allWidgets.length >= GO_WIDGET_LIMIT;
-
-  // A widget taken away also leaves the phone (its kept app, see
-  // widgetAppOnDevice), unless a Home window of any account still has it.
-  const widgetKeys = widgets.map(goWidgetKey).join('\n');
-  const homeWidgetKeys = useGoHomeWidgetKeysOnDevice(goWidgetKey);
-  useEffect(() => {
-    const keep = [widgetKeys, homeWidgetKeys].join('\n').split('\n');
-    void pruneWidgetAppsOnDevice(keep.filter(Boolean));
-  }, [widgetKeys, homeWidgetKeys]);
 
   // Loaded soon after start, out of sight (at once should the screen show
   // first), so they are there when the user swipes to them, then kept while
@@ -580,6 +574,7 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
   };
 
   const addWidget = (listing: GoWidgetListing) => {
+    if (full) return;
     setWidgets((list) =>
       addSavedWidget(list, {
         name: listing.name,
@@ -612,6 +607,7 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
     const widget = widgets.find((saved) => goWidgetKey(saved) === key);
     if (!widget || !address) return;
     let moved = false;
+    const elsewhere = goWidgetsElsewhere(address, widgets, widget);
     updateGoHomeArrangement(address, (arrangement) => {
       const next = addGoHomeWidgetWindow(
         arrangement,
@@ -620,7 +616,7 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
           identifier: widget.identifier,
           ...(widget.title ? { title: widget.title } : {}),
         },
-        widgets.length - 1
+        elsewhere
       );
       moved = next.widgetWindows.some((entry) => goWidgetKey(entry) === key);
       return next;

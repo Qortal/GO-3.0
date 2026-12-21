@@ -589,8 +589,9 @@ export const withGoHomeWindowSize = (
 
 /**
  * Adds a widget's window at the end of Home. `elsewhere` is how many
- * widgets the Widgets screen has: both share one limit. Unchanged when the
- * widget already has a window or the limit is reached.
+ * widgets the phone has outside this Home (goWidgetsElsewhere): all of
+ * them share one limit. Unchanged when the widget already has a window or
+ * the limit is reached.
  */
 export const addGoHomeWidgetWindow = (
   arrangement: GoHomeArrangement,
@@ -701,15 +702,18 @@ export const resetGoHomeArrangement = (
 export const isDefaultGoHomeArrangement = (arrangement: GoHomeArrangement) =>
   sameGoHomeArrangement(arrangement, resetGoHomeArrangement(arrangement));
 
+/** A widget, by what makes it one: its app's name and its identifier. */
+export type GoWidgetRef = { name: string; identifier: string | null };
+
 /**
- * Every widget with a Home window in any account on this device: their
- * apps kept on the phone stay (see widgetAppOnDevice).
+ * Every widget in a Home window of any account on this device, once each
+ * (by homeWidgetWindowId), in a fixed order. A widget has one place on the
+ * phone, and the phone runs no more than GO_WIDGET_LIMIT of them: the
+ * widgets screen is the whole device's, and so is this list.
  */
-export const goHomeWidgetKeysOnDevice = (
-  keyOf: (widget: { name: string; identifier: string | null }) => string
-): string[] => {
+export const goHomeWidgetsOnDevice = (): GoWidgetRef[] => {
   if (typeof window === 'undefined') return [];
-  const keys = new Set<string>();
+  const found = new Map<string, GoWidgetRef>();
   try {
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const storageKey = window.localStorage.key(index);
@@ -718,45 +722,67 @@ export const goHomeWidgetKeysOnDevice = (
       if (!raw) continue;
       try {
         normalizeWidgetWindows(JSON.parse(raw)?.widgetWindows).forEach(
-          (widget) => keys.add(keyOf(widget))
+          ({ name, identifier }) => {
+            const id = homeWidgetWindowId({ name, identifier });
+            if (!found.has(id)) found.set(id, { name, identifier });
+          }
         );
       } catch {
-        // Not readable: nothing of it to keep.
+        // Not readable: no widget of it runs.
       }
     }
   } catch {
-    return [...keys];
+    // Storage not readable: what was found so far.
   }
-  return [...keys];
+  return [...found.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, widget]) => widget);
+};
+
+const widgetRefsKey = (widgets: readonly GoWidgetRef[]) =>
+  widgets.map(homeWidgetWindowId).join('\n');
+
+/**
+ * goHomeWidgetsOnDevice, kept in sync: the same list until a widget window
+ * comes or goes in some account (a resize changes nothing here).
+ */
+export const useGoHomeWidgetsOnDevice = (): GoWidgetRef[] => {
+  const [widgets, setWidgets] = useState(goHomeWidgetsOnDevice);
+  useEffect(() => {
+    const read = () => {
+      const next = goHomeWidgetsOnDevice();
+      setWidgets((current) =>
+        widgetRefsKey(current) === widgetRefsKey(next) ? current : next
+      );
+    };
+    read();
+    return subscribeGoHomeLayout(read);
+  }, []);
+  return widgets;
 };
 
 /**
- * goHomeWidgetKeysOnDevice, kept in sync: the same string (keys one per
- * line) until a widget window comes or goes in some account.
+ * How many widgets this phone has outside the account's Home: on the
+ * widgets screen (switched off too: they come back with it) and in other
+ * accounts' Home windows, each once. `except`, a widget on its way to this
+ * Home, is not counted. For the one limit (addGoHomeWidgetWindow).
  */
-export const useGoHomeWidgetKeysOnDevice = (
-  keyOf: (widget: { name: string; identifier: string | null }) => string
-): string => {
-  const read = () => goHomeWidgetKeysOnDevice(keyOf).sort().join('\n');
-  const [keys, setKeys] = useState(read);
-  useEffect(() => {
-    setKeys(read());
-    return subscribeGoHomeLayout(() => setKeys(read()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyOf]);
-  return keys;
+export const goWidgetsElsewhere = (
+  address: string | null | undefined,
+  screen: readonly GoWidgetRef[],
+  except?: GoWidgetRef
+): number => {
+  const here = new Set(
+    readGoHomeArrangement(address).widgetWindows.map(homeWidgetWindowId)
+  );
+  if (except) here.add(homeWidgetWindowId(except));
+  const elsewhere = new Set<string>();
+  for (const widget of [...screen, ...goHomeWidgetsOnDevice()]) {
+    const id = homeWidgetWindowId(widget);
+    if (!here.has(id)) elsewhere.add(id);
+  }
+  return elsewhere.size;
 };
-
-const selectWidgetWindows = (arrangement: GoHomeArrangement) =>
-  arrangement.widgetWindows;
-const widgetWindowsKey = (windows: GoHomeWidgetWindow[]) =>
-  JSON.stringify(windows);
-
-/** The account's widget windows, kept in sync. */
-export const useGoHomeWidgetWindows = (
-  address: string | null | undefined
-): GoHomeWidgetWindow[] =>
-  useGoHomeArrangementPart(address, selectWidgetWindows, widgetWindowsKey);
 
 export type GoHomeWidgetWindowName = Pick<
   GoHomeWidgetWindow,
