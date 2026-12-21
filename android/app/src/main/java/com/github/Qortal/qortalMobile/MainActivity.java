@@ -277,6 +277,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        // The notification panel closed (or opened) over GO.
+        GoMediaHub.get(this).onWindowFocus(hasFocus);
         // Returning from the lock screen or the recents switcher can regain
         // focus without another onResume, and that path blanks just as often.
         if (hasFocus) {
