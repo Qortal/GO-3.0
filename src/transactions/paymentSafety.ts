@@ -41,7 +41,7 @@ const DECIMAL_TEXT = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
  */
 export const MAX_VALUE_TRANSFER_FEE_QORT = '1';
 
-type ParsedAmount = {
+export type ParsedAmount = {
   /** Amount in 1e-8 units. */
   atomic: bigint;
   /** Normalised decimal text, without trailing zeros ("1.5", "0.00000001"). */
@@ -271,6 +271,33 @@ export function checkSignedTransactionFee<
   return decoded;
 }
 
+export class InvalidAssetIdError extends Error {
+  constructor() {
+    super(
+      i18n.t('question:message.error.invalid_asset_id', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'InvalidAssetIdError';
+  }
+}
+
+/**
+ * A Core asset id: a non-negative safe integer, given as a number or as a
+ * string of digits. Anything else is refused with InvalidAssetIdError before
+ * the transaction is built: the signer writes the id as an int64, so text
+ * such as "abc" would become 0, which is QORT.
+ */
+export function parseAssetId(value: unknown): number {
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value) && value >= 0) return value;
+  } else if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const id = Number(value);
+    if (Number.isSafeInteger(id)) return id;
+  }
+  throw new InvalidAssetIdError();
+}
+
 /** Core's limit for a registered name, in UTF-8 bytes. */
 const MAX_NAME_BYTES = 40;
 
@@ -328,6 +355,34 @@ export class RecipientNameNotFoundError extends Error {
       })
     );
     this.name = 'RecipientNameNotFoundError';
+  }
+}
+
+/** A recipient name with characters that utils/hasInvisibleCharacters flags. */
+export class RecipientInvisibleCharactersError extends Error {
+  constructor() {
+    super(
+      i18n.t('question:message.error.recipient_invisible_characters', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'RecipientInvisibleCharactersError';
+  }
+}
+
+/**
+ * The node gave no usable answer for a name: an error other than its answer
+ * for an unknown name, a reply that isn't JSON, or no reply at all.
+ */
+export class RecipientLookupFailedError extends Error {
+  constructor(name: string) {
+    super(
+      i18n.t('question:message.error.recipient_lookup_failed', {
+        name,
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'RecipientLookupFailedError';
   }
 }
 
