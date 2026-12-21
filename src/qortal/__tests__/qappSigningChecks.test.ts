@@ -98,6 +98,7 @@ import tweetnacl from 'tweetnacl';
 import Base58Untyped from '../../encryption/Base58';
 import { nacl } from '../../qortalCard/cryptoDeps';
 import { makeArbitraryTx } from '../../transactions/__fixtures__/makeArbitraryTx';
+import { NodeTxRefusedError } from '../../transactions/nodeTxCheck';
 import {
   arbitraryBytesForSigning,
   serializeArbitraryTx,
@@ -573,4 +574,76 @@ describe('Q-App publishes sign the fee their dialog showed (A17)', () => {
       expect(publishData).not.toHaveBeenCalled();
     }
   );
+
+  // The Q-App's answer carries the code (qortal-requests.ts).
+  describe('a transaction GO refused keeps its code NODE_TX_REFUSED', () => {
+    const REFUSED = 'core:qdn_publish.node_changed_transaction';
+
+    beforeEach(() => {
+      vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee: '0.01000000' });
+    });
+
+    it('PUBLISH_QDN_RESOURCE rejects with the refusal itself', async () => {
+      vi.mocked(publishData).mockRejectedValue(
+        new NodeTxRefusedError('identifier', REFUSED)
+      );
+
+      await expect(publishes[0][1]()).rejects.toMatchObject({
+        code: 'NODE_TX_REFUSED',
+        message: REFUSED,
+      });
+    });
+
+    it('PUBLISH_QDN_RESOURCE rejects with the message alone for another failure', async () => {
+      vi.mocked(publishData).mockRejectedValue(new Error('Not enough QORT'));
+
+      const error = await publishes[0][1]().then(
+        () => null,
+        (reason: Error) => reason
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toBe('Not enough QORT');
+      expect(error).not.toHaveProperty('code');
+    });
+
+    it('PUBLISH_MULTIPLE_QDN_RESOURCES gives the refused resource the code', async () => {
+      vi.mocked(publishData)
+        .mockRejectedValueOnce(new NodeTxRefusedError('identifier', REFUSED))
+        .mockRejectedValueOnce(new Error('Not enough QORT'));
+
+      const result = await publishMultipleQDNResources(
+        {
+          resources: [
+            { service: 'DOCUMENT', identifier: 'one', data64: 'QQ==' },
+            { service: 'DOCUMENT', identifier: 'two', data64: 'QQ==' },
+          ],
+        },
+        null,
+        false,
+        APP_INFO
+      );
+
+      expect(result).toEqual({
+        message: 'question:message.error.resources_publish',
+        error: {
+          unsuccessfulPublishes: [
+            {
+              reason: REFUSED,
+              code: 'NODE_TX_REFUSED',
+              identifier: 'one',
+              service: 'DOCUMENT',
+              name: 'myname',
+            },
+            {
+              reason: 'Not enough QORT',
+              identifier: 'two',
+              service: 'DOCUMENT',
+              name: 'myname',
+            },
+          ],
+        },
+      });
+    });
+  });
 });
