@@ -9,18 +9,24 @@ import { I18nextProvider } from 'react-i18next';
 // Group on a phone with the rest of the window left out, as in
 // Group.chatReturn.test.tsx: what it does with the group list the node's
 // active-chats socket sends (SET_GROUPS).
-const { none, wrap, groupCall, callSwitchGuard } = vi.hoisted(() => ({
-  none: () => null,
-  wrap: ({ children }: { children?: ReactNode }) => children ?? null,
-  // The real providers hand out memoized values.
-  groupCall: {
-    joinGroupCall: () => undefined,
-    leaveGroupCall: () => undefined,
-    roomId: null,
-    roomState: null,
-  },
-  callSwitchGuard: { confirmCallSwitch: async () => false },
-}));
+const { none, wrap, groupCall, callSwitchGuard, primaryNames } = vi.hoisted(
+  () => ({
+    none: () => null,
+    wrap: ({ children }: { children?: ReactNode }) => children ?? null,
+    // The real providers hand out memoized values.
+    groupCall: {
+      joinGroupCall: () => undefined,
+      leaveGroupCall: () => undefined,
+      roomId: null,
+      roomState: null,
+    },
+    callSwitchGuard: { confirmCallSwitch: async () => false },
+    // POST /names/list: owner names by address.
+    primaryNames: vi.fn(
+      async (_addresses: string[]): Promise<Record<string, string>> => ({})
+    ),
+  })
+);
 
 vi.mock('../../App', () => ({
   clearAllQueues: vi.fn(),
@@ -55,6 +61,7 @@ vi.mock('./groupApi', () => ({
   getNameInfo: vi.fn(async () => ''),
   getNames: vi.fn(async () => []),
   getNamesForAdmins: vi.fn(async () => []),
+  getPrimaryNamesForAddresses: (addresses: string[]) => primaryNames(addresses),
   getPublishesFromAdmins: vi.fn(async () => []),
 }));
 vi.mock('./groupDataPublishes', () => ({
@@ -181,6 +188,8 @@ describe('Group and the group list the node sends', () => {
   beforeEach(() => {
     memberGroupIds = [5, 7];
     propertyFetches = 0;
+    primaryNames.mockReset();
+    primaryNames.mockResolvedValue({});
     (window as unknown as { reticulumChat: unknown }).reticulumChat = {
       isEnabled: async () => true,
     };
@@ -308,5 +317,124 @@ describe('Group and the group list the node sends', () => {
     expect(propertyFetches).toBe(fetchesBefore + 2);
     expect(store.get(groupsPropertiesAtom)).toBe(properties);
     expect(store.get(groupsOwnerNamesAtom)).toBe(ownerNames);
+  });
+
+  it('fetches the group properties again once they are 10 minutes old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const store = await renderGroup();
+      const properties = store.get(groupsPropertiesAtom);
+
+      // Within 10 minutes neither a reopen nor a new message asks again.
+      vi.setSystemTime(Date.now() + 9 * 60_000);
+      await pushGroups(activeGroups(1));
+      await settle();
+      await pushGroups(activeGroups(2));
+      await settle();
+      expect(propertyFetches).toBe(1);
+
+      // 10 minutes on, the next list the socket sends (here a reopen with the
+      // same list) asks again. Nothing changed, so the record is kept.
+      vi.setSystemTime(Date.now() + 60_000);
+      await pushGroups(activeGroups(2));
+      await settle();
+      expect(propertyFetches).toBe(2);
+      expect(
+        (
+          store.get(groupsPropertiesAtom) as Record<string, { isOpen: boolean }>
+        )['7'].isOpen
+      ).toBe(true);
+      expect(store.get(groupsPropertiesAtom)).toBe(properties);
+
+      // The admins closed group 7 (UPDATE_GROUP). A new message 10 minutes
+      // later asks again too, and brings the change.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      const previousAnswer = vi.mocked(global.fetch).getMockImplementation()!;
+      vi.mocked(global.fetch).mockImplementation(async (input, init) => {
+        if (String(input) === `http://node/groups/member/${ME}`) {
+          propertyFetches += 1;
+          return new Response(
+            JSON.stringify([
+              groupProperties(5),
+              { ...groupProperties(7), isOpen: false },
+            ])
+          );
+        }
+        return previousAnswer(input, init);
+      });
+      await pushGroups(activeGroups(3));
+      await settle();
+      expect(propertyFetches).toBe(3);
+      expect(
+        (
+          store.get(groupsPropertiesAtom) as Record<string, { isOpen: boolean }>
+        )['7'].isOpen
+      ).toBe(false);
+
+      // Fresh again: the next list asks for nothing.
+      await pushGroups(activeGroups(4));
+      await settle();
+      expect(propertyFetches).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for the owner names again after their lookup failed', async () => {
+    // The node gives no primary name for the owner, so it is looked up by
+    // address; the first lookup fails.
+    const answerFor = vi.mocked(global.fetch).getMockImplementation()!;
+    vi.mocked(global.fetch).mockImplementation(async (input, init) => {
+      if (String(input) === `http://node/groups/member/${ME}`) {
+        propertyFetches += 1;
+        return new Response(
+          JSON.stringify(
+            memberGroupIds.map((groupId) => ({
+              ...groupProperties(groupId),
+              ownerPrimaryName: '',
+            }))
+          )
+        );
+      }
+      return answerFor(input, init);
+    });
+    primaryNames
+      .mockRejectedValueOnce(new Error('Request failed: 503'))
+      .mockResolvedValue({ [OWNER]: 'Owner' });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <I18nextProvider i18n={i18n}>
+            <Group
+              desktopViewMode="home"
+              myAddress={ME}
+              setDesktopViewMode={vi.fn()}
+            />
+          </I18nextProvider>
+        </ThemeProvider>
+      </Provider>
+    );
+    await pushGroups(activeGroups(1));
+    await settle();
+    expect(propertyFetches).toBe(1);
+    expect(primaryNames).toHaveBeenCalledTimes(1);
+    expect(store.get(groupsOwnerNamesAtom)).toEqual({});
+
+    // The socket reopens with the same list: the names are asked for again.
+    await pushGroups(activeGroups(1));
+    await settle();
+    expect(propertyFetches).toBe(2);
+    expect(primaryNames).toHaveBeenCalledTimes(2);
+    expect(store.get(groupsOwnerNamesAtom)).toEqual({
+      '5': 'Owner',
+      '7': 'Owner',
+    });
+
+    // With the names in, a new message asks for nothing.
+    await pushGroups(activeGroups(2));
+    await settle();
+    expect(propertyFetches).toBe(2);
+    expect(primaryNames).toHaveBeenCalledTimes(2);
   });
 });
