@@ -16,12 +16,13 @@ desktop Hub. The format is based on
 - **Edit Home** _(mobile)_ — the new **Edit Home** button at the end of Home
   (also under Settings → Profile → On Home) lets you arrange Home by touch,
   as in Hub 3.1: drag a window by its handle to move it, drag its corner to
-  make it narrower, wider, shorter or taller, tap the eye to hide it, and
-  bring a hidden one back with **Show a window**. Sizes snap to a grid of 4
-  columns on a phone and 8 on a tablet, so Quick Tools can take half the
-  width with another window beside it, and a taller Featured Q-Apps window
-  shows more official apps. **Reset layout** puts everything back (with an
-  undo); Back or **Done** ends editing. Sizes are kept per account.
+  make it narrower, wider, shorter or taller, tap the eye to hide it (all
+  but the account card, which holds the settings), and bring a hidden one
+  back with **Show a window**. Sizes snap to a grid of 4 columns on a phone
+  and 8 on a tablet, so Quick Tools can take half the width with another
+  window beside it, and a taller Featured Q-Apps window shows more official
+  apps. **Reset layout** puts everything back (with an undo); Back or
+  **Done** ends editing. Sizes are kept per account.
 - **Widgets on Home** _(mobile)_ — a widget can now sit in a window of Home's
   own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
   one, and a widget's menu on the widgets screen has **Move to Home**. While
