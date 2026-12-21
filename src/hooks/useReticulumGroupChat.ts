@@ -702,7 +702,8 @@ export function useReticulumGroupChat(
         showingWarmCopy = false;
         // The copy shown stands in for this read: the read replaces it
         // (whatever left the channel since goes too), keeping what arrived
-        // live meanwhile. The same events: nothing to redo on screen.
+        // live meanwhile. The same events: only what changed in them since
+        // the copy was made is redone on screen.
         const concurrentEvents = concurrentEventsForReplacement(
           eventsRef.current as ReticulumChatHookEvent[],
           historyEvents,
@@ -717,6 +718,12 @@ export function useReticulumGroupChat(
           if (concurrentEvents.length > 0) {
             mergeEvents(concurrentEvents, expectedChatKey);
           }
+        } else {
+          // A message the copy holds sealed may have opened since (its key
+          // reached the engine after the copy was made, with no chat open to
+          // take the opened copy the engine sent), or no longer open after
+          // the engine dropped its keys: it shows as the read has it.
+          mergeEvents(historyEvents, expectedChatKey);
         }
       } else {
         mergeEvents(historyEvents, expectedChatKey);

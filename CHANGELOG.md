@@ -1121,6 +1121,12 @@ desktop Hub. The format is based on
   and calendar reminders, which GO adds itself, were dropped, the missed
   calls found at start too when the history came in after them. They are
   now kept.
+- **Encrypted group messages kept waiting for a key that had arrived**
+  _(shared)_ — a private group read before its key arrived (by the read that
+  gets chats ready after GO starts, or a chat You had open and left) kept
+  showing "Waiting for the key to show this message" on its encrypted
+  messages after the key came, every time You opened it, until GO was closed
+  and started again. They now open when You open the chat.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
