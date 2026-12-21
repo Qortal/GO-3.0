@@ -1065,10 +1065,12 @@
     "try_again": "Повторить",
     "unencrypted": "Не зашифровано",
     "verification_failed": "Проверка не пройдена",
+    "waiting_for_key": "Ожидание ключа для показа этого сообщения",
     "view_replies_few": "показать {{count}} ответа",
     "view_replies_many": "показать {{count}} ответов",
     "view_replies_one": "показать {{count}} ответ",
-    "view_replies_other": "показать {{count}} ответа"
+    "view_replies_other": "показать {{count}} ответа",
+    "cannot_open": "Это сообщение невозможно открыть"
   },
   "onboarding": {
     "action": {
@@ -1353,5 +1355,10 @@
     "resize": "Изменить размер",
     "retry": "Повторить",
     "title": "Виджеты"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
+    }
   }
 }

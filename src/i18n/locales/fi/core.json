@@ -1042,7 +1042,8 @@
       "unread_messages": "lukemattomat viestit alla",
       "unsaved_changes": "sinulla on tallentamattomia muutoksia kiinnitettyihin sovelluksiin. Tallenna ne QDN:ään.",
       "updating": "päivitetään",
-      "wait": "odota hetki"
+      "wait": "odota hetki",
+      "dm_not_encrypted_tooltip": "Ei salattu: lähetetty ennen kuin tämä keskustelu salattiin, tai sovelluksesta, joka ei salaa viestejä."
     },
     "message": "viesti",
     "promotion_text": "mainosteksti",

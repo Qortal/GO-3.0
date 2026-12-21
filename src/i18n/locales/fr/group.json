@@ -1059,8 +1059,10 @@
     "try_again": "Réessayer",
     "unencrypted": "Non chiffré",
     "verification_failed": "Échec de la vérification",
+    "waiting_for_key": "En attente de la clé pour afficher ce message",
     "view_replies_one": "voir {{count}} réponse",
-    "view_replies_other": "voir {{count}} réponses"
+    "view_replies_other": "voir {{count}} réponses",
+    "cannot_open": "Ce message ne peut pas être ouvert"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "Redimensionner",
     "retry": "Réessayer",
     "title": "Widgets"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Ce message a été envoyé sans chiffrement."
+    }
   }
 }

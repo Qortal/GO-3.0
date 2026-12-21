@@ -1042,7 +1042,8 @@
       "unread_messages": "下面未读消息",
       "unsaved_changes": "您对固定应用程序有未保存的更改。将它们保存到QDN。",
       "updating": "更新",
-      "wait": "请稍等"
+      "wait": "请稍等",
+      "dm_not_encrypted_tooltip": "未加密：在此对话开始加密之前发送，或来自不加密消息的应用。"
     },
     "message": "信息",
     "promotion_text": "促销文本",

@@ -1059,8 +1059,10 @@
     "try_again": "Proovi uuesti",
     "unencrypted": "Krüpteerimata",
     "verification_failed": "Kontrollimine ebaõnnestus",
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata",
     "view_replies_one": "vaata {{count}} vastust",
-    "view_replies_other": "vaata {{count}} vastust"
+    "view_replies_other": "vaata {{count}} vastust",
+    "cannot_open": "Seda sõnumit ei saa avada"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "Muuda suurust",
     "retry": "Proovi uuesti",
     "title": "Vidinad"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
+    }
   }
 }

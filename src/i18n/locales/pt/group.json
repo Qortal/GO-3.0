@@ -1059,8 +1059,10 @@
     "try_again": "Tentar novamente",
     "unencrypted": "Não encriptado",
     "verification_failed": "A verificação falhou",
+    "waiting_for_key": "Aguardando a chave para mostrar esta mensagem",
     "view_replies_one": "ver {{count}} resposta",
-    "view_replies_other": "ver {{count}} respostas"
+    "view_replies_other": "ver {{count}} respostas",
+    "cannot_open": "Esta mensagem não pode ser aberta"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "Redimensionar",
     "retry": "Tentar novamente",
     "title": "Widgets"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Esta mensagem foi enviada sem criptografia."
+    }
   }
 }

@@ -1042,7 +1042,8 @@
       "unread_messages": "messaggi non letti qua sotto",
       "unsaved_changes": "hai cambiato modifiche alle app bloccate. Salvali su QDN.",
       "updating": "aggiornamento",
-      "wait": "attendere per favore"
+      "wait": "attendere per favore",
+      "dm_not_encrypted_tooltip": "Non crittografato: inviato prima che questa conversazione fosse crittografata, o da un'app che non crittografa i messaggi."
     },
     "message": "messaggio",
     "promotion_text": "testo di promozione",

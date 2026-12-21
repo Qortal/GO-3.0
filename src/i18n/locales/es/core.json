@@ -1042,7 +1042,8 @@
       "unread_messages": "mensajes no leídos a continuación",
       "unsaved_changes": "tiene cambios no salvos en sus aplicaciones fijadas. Guárdelos a QDN.",
       "updating": "actualización",
-      "wait": "espera por favor"
+      "wait": "espera por favor",
+      "dm_not_encrypted_tooltip": "No cifrado: enviado antes de que esta conversación se cifrara, o desde una aplicación que no cifra los mensajes."
     },
     "message": "mensaje",
     "promotion_text": "texto de promoción",

@@ -1059,8 +1059,10 @@
     "try_again": "Erneut versuchen",
     "unencrypted": "Unverschlüsselt",
     "verification_failed": "Überprüfung fehlgeschlagen",
+    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen",
     "view_replies_one": "{{count}} Antwort anzeigen",
-    "view_replies_other": "{{count}} Antworten anzeigen"
+    "view_replies_other": "{{count}} Antworten anzeigen",
+    "cannot_open": "Diese Nachricht kann nicht geöffnet werden"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "Größe ändern",
     "retry": "Erneut versuchen",
     "title": "Widgets"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
+    }
   }
 }

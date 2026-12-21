@@ -1071,12 +1071,14 @@
     "try_again": "حاول مرة أخرى",
     "unencrypted": "غير مشفّر",
     "verification_failed": "فشل التحقق",
+    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة",
     "view_replies_few": "عرض {{count}} ردود",
     "view_replies_many": "عرض {{count}} ردًا",
     "view_replies_one": "عرض {{count}} رد",
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
-    "view_replies_zero": "عرض الردود ({{count}})"
+    "view_replies_zero": "عرض الردود ({{count}})",
+    "cannot_open": "لا يمكن فتح هذه الرسالة"
   },
   "onboarding": {
     "action": {
@@ -1361,5 +1363,10 @@
     "resize": "تغيير الحجم",
     "retry": "حاول مرة أخرى",
     "title": "الأدوات"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
+    }
   }
 }

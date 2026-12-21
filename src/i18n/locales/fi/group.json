@@ -1059,8 +1059,10 @@
     "try_again": "Yritä uudelleen",
     "unencrypted": "Salaamaton",
     "verification_failed": "Vahvistus epäonnistui",
+    "waiting_for_key": "Odotetaan avainta tämän viestin näyttämiseksi",
     "view_replies_one": "näytä {{count}} vastaus",
-    "view_replies_other": "näytä {{count}} vastausta"
+    "view_replies_other": "näytä {{count}} vastausta",
+    "cannot_open": "Tätä viestiä ei voi avata"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "Muuta kokoa",
     "retry": "Yritä uudelleen",
     "title": "Widgetit"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
+    }
   }
 }

@@ -1042,7 +1042,8 @@
       "unread_messages": "ungelesene Nachrichten unten",
       "unsaved_changes": "sie haben nicht gespeicherte Änderungen an Ihren angestellten Apps. Speichern Sie sie bei QDN.",
       "updating": "aktualisierung",
-      "wait": "bitte warten"
+      "wait": "bitte warten",
+      "dm_not_encrypted_tooltip": "Nicht verschlüsselt: gesendet, bevor diese Unterhaltung verschlüsselt wurde, oder aus einer App, die Nachrichten nicht verschlüsselt."
     },
     "message": "Nachricht",
     "promotion_text": "Promotionstext",

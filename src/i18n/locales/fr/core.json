@@ -1042,7 +1042,8 @@
       "unread_messages": "messages non lus ci-dessous",
       "unsaved_changes": "vous avez des modifications non enregistrées à vos applications épinglées. Enregistrez-les sur QDN.",
       "updating": "mise à jour",
-      "wait": "attendez s'il vous plaît"
+      "wait": "attendez s'il vous plaît",
+      "dm_not_encrypted_tooltip": "Non chiffré : envoyé avant que cette conversation soit chiffrée, ou depuis une application qui ne chiffre pas les messages."
     },
     "message": "message",
     "promotion_text": "texte de promotion",

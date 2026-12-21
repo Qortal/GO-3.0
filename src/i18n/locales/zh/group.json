@@ -1059,8 +1059,10 @@
     "try_again": "重试",
     "unencrypted": "未加密",
     "verification_failed": "验证失败",
+    "waiting_for_key": "正在等待密钥以显示此消息",
     "view_replies_one": "查看 {{count}} 条回复",
-    "view_replies_other": "查看 {{count}} 条回复"
+    "view_replies_other": "查看 {{count}} 条回复",
+    "cannot_open": "无法打开此消息"
   },
   "onboarding": {
     "action": {
@@ -1345,5 +1347,10 @@
     "resize": "调整大小",
     "retry": "重试",
     "title": "小组件"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "此消息未加密发送。"
+    }
   }
 }
