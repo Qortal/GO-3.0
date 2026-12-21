@@ -294,8 +294,7 @@
         "aria": "Näytä vanhat Threads",
         "description": "Näyttää vanhat Threads- ja Admin-kuvakkeet.",
         "label": "Threads"
-      },
-      "warning": "Threads poistetaan tulevassa julkaisussa. Siirrä tärkeät ketjujen tiedot turvalliseen paikkaan tai uudelle Q-Chat-kanavalle ennen päivitystä."
+      }
     },
     "messages": {
       "description": "Säädä, miten omat viestisi näkyvät Reticulum Q-Chatissa.",

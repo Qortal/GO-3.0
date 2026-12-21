@@ -294,8 +294,7 @@
         "aria": "Alte Threads anzeigen",
         "description": "Zeigt die alten Threads- und Admin-Symbole an.",
         "label": "Threads"
-      },
-      "warning": "Threads werden in der kommenden Version entfernt. Verschiebe wichtige Thread-Informationen vor dem Update an einen sicheren Ort oder in einen neuen Kanal in Q-Chat."
+      }
     },
     "messages": {
       "description": "Passe an, wie deine eigenen Nachrichten in Reticulum Q-Chat erscheinen.",
