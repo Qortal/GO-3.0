@@ -32,7 +32,10 @@ vi.mock('../../../utils/chromeStorage', () => ({
 vi.mock('../../Chat/MessageDisplay', () => ({ extractComponents: vi.fn() }));
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    i18n: { language: 'en' },
+    t: (key: string) => key,
+  }),
 }));
 
 import {
@@ -242,6 +245,42 @@ describe('PinnedHome', () => {
           .folderId
       ).toBe('f1');
     });
+  });
+
+  it('offers Restore from QDN once QDN holds a layout, with what it holds', async () => {
+    const store = await renderPinned();
+    expect(
+      screen.queryByRole('button', { name: 'core:launcher.restore' })
+    ).toBeNull();
+
+    act(() => {
+      store.set(savedAppsStateAtom, {
+        address: ADDRESS,
+        status: 'read',
+        saved: {
+          pins: [{ name: 'Q-Mail', service: 'APP' }],
+          data: { folders: [], bookmarks: [] },
+          order: [],
+        } as never,
+        hasCopy: true,
+      });
+    });
+    // The pill (the save offer, which shows now too, has its own).
+    const pill = screen
+      .getAllByRole('button', { name: 'core:launcher.restore' })
+      .find((button) => !button.className.includes('MuiButton-root'))!;
+    fireEvent.click(pill);
+
+    expect(
+      await screen.findByText('core:launcher.restore_title')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('restore-qdn-pins')).toHaveTextContent('1');
+    // This phone: three pinned apps, the Media folder, two bookmarks.
+    expect(screen.getByTestId('restore-phone-pins')).toHaveTextContent('3');
+    expect(screen.getByTestId('restore-phone-folders')).toHaveTextContent('1');
+    expect(screen.getByTestId('restore-phone-bookmarks')).toHaveTextContent(
+      '2'
+    );
   });
 
   describe('open tabs', () => {

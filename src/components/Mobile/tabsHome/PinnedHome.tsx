@@ -35,7 +35,7 @@ import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
-import { userInfoAtom } from '../../../atoms/global';
+import { sortablePinnedAppsAtom, userInfoAtom } from '../../../atoms/global';
 import {
   filterAppTabsForMobile,
   isQChatOpenTab,
@@ -47,6 +47,12 @@ import {
 import { LauncherSaveWindow } from '../../Apps/AppsLauncher/LauncherSaveWindow';
 import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
 import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
+import {
+  RestoreLayoutButton,
+  RestoreLayoutSheet,
+  useCanRestoreLayout,
+  type LayoutCounts,
+} from '../goLauncher/RestoreLayoutFromQdn';
 import {
   getFolderSize,
   getOpenTabKey,
@@ -79,6 +85,8 @@ import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
 
 const TILE_ATTR = 'data-home-tile';
 const FLIP_STALE_MS = 700;
+/** A restore from QDN waits for the node first. */
+const RESTORE_FLIP_STALE_MS = 15000;
 const DROP_OVER_ATTR = 'data-carry-over';
 /** A carried app counts as over a tile this far around it. */
 const CARRY_HIT_SLOP_PX = 10;
@@ -139,6 +147,18 @@ function PinnedHomeInner({
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
   // The offer can also put back the layout saved on QDN (from Hub, say).
   const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
+  // So can the Restore from QDN pill (or, with nothing pinned yet, the
+  // empty page's button) and its sheet.
+  const canRestore = useCanRestoreLayout(launcher.address);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const openRestore = useCallback(() => setRestoreOpen(true), []);
+  const closeRestore = useCallback(() => setRestoreOpen(false), []);
+  const pinnedApps = useAtomValue(sortablePinnedAppsAtom) as unknown[];
+  const layoutOnPhone: LayoutCounts = {
+    pins: pinnedApps?.length ?? 0,
+    folders: launcher.bookmarks?.folders.length ?? 0,
+    bookmarks: launcher.bookmarks?.bookmarks.length ?? 0,
+  };
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
   // The open tabs: the running dots, the folders' live apps, the count.
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
@@ -163,7 +183,7 @@ function PinnedHomeInner({
   // change that moves nothing leaves them unused; they go stale after a
   // moment so a later, unrelated change does not replay them.
   const pendingFlip = useRef<{
-    at: number;
+    until: number;
     boxes: Map<string, DOMRect>;
   } | null>(null);
   const [openFolder, setOpenFolder] = useState<OpenFolderState>(null);
@@ -266,22 +286,26 @@ function PinnedHomeInner({
   useLayoutEffect(() => {
     const before = pendingFlip.current;
     pendingFlip.current = null;
-    if (!before || performance.now() - before.at > FLIP_STALE_MS) return;
+    if (!before || performance.now() > before.until) return;
     playFlip(gridRef.current, TILE_ATTR, before.boxes, { duration: 300 });
   }, [layoutKey]);
 
-  const captureLayout = () => {
+  const captureLayout = (staleMs = FLIP_STALE_MS) => {
     pendingFlip.current = {
-      at: performance.now(),
+      until: performance.now() + staleMs,
       boxes: measureBoxes(gridRef.current, TILE_ATTR),
     };
   };
 
   // A folder can only be open while its tab is on screen; leaving (an app
-  // opened, another library tab, another section) drops it at once.
+  // opened, another library tab, another section) drops it at once. So
+  // does the Restore from QDN sheet.
   useEffect(() => {
     if (!isVisible && openFolder) setOpenFolder(null);
   }, [isVisible, openFolder]);
+  useEffect(() => {
+    if (!isVisible) setRestoreOpen(false);
+  }, [isVisible]);
   useEffect(() => {
     // Deleted (here or by a save from Hub) while open.
     if (openFolder && !foldersById.has(openFolder.id)) setOpenFolder(null);
@@ -725,7 +749,10 @@ function PinnedHomeInner({
       ) : (
         <Box ref={bindGrid}>
           {launcher.ready ? (
-            <PinnedEmptyState onBrowseApps={onBrowseApps} />
+            <PinnedEmptyState
+              onBrowseApps={onBrowseApps}
+              onRestore={canRestore ? openRestore : undefined}
+            />
           ) : null}
         </Box>
       )}
@@ -748,6 +775,13 @@ function PinnedHomeInner({
                 postProcess: 'capitalizeFirstChar',
               })}
             </ButtonBase>
+          ) : null}
+          {hasTiles && canRestore ? (
+            <RestoreLayoutButton
+              onClick={openRestore}
+              sx={pillSx}
+              variant="pill"
+            />
           ) : null}
           {/* Settings → System: open a Q-App zip from the phone. */}
           {showDevMode ? <DevModeButton sx={pillSx} /> : null}
@@ -997,6 +1031,14 @@ function PinnedHomeInner({
         </DialogActions>
       </Dialog>
 
+      <RestoreLayoutSheet
+        address={launcher.address}
+        onBeforeRestore={() => captureLayout(RESTORE_FLIP_STALE_MS)}
+        onClose={closeRestore}
+        onPhone={layoutOnPhone}
+        open={restoreOpen}
+      />
+
       {/* After a change: offer to save the arrangement to QDN, for Hub. */}
       {isVisible ? (
         <Box
@@ -1025,7 +1067,14 @@ function PinnedHomeInner({
  * hands it a visibility flag, its scroller and a stable callback. */
 export const PinnedHome = memo(PinnedHomeInner);
 
-function PinnedEmptyState({ onBrowseApps }: { onBrowseApps: () => void }) {
+function PinnedEmptyState({
+  onBrowseApps,
+  onRestore,
+}: {
+  onBrowseApps: () => void;
+  /** A layout saved on QDN can be put back: a second button for it. */
+  onRestore?: () => void;
+}) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   return (
@@ -1091,6 +1140,9 @@ function PinnedEmptyState({ onBrowseApps }: { onBrowseApps: () => void }) {
           postProcess: 'capitalizeFirstChar',
         })}
       </Button>
+      {onRestore ? (
+        <RestoreLayoutButton onClick={onRestore} variant="button" />
+      ) : null}
     </Box>
   );
 }
