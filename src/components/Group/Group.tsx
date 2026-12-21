@@ -6424,11 +6424,15 @@ const GroupInner = ({
                     getSecretKey={getNoReticulumGroupSecretKey}
                     secretKey={null}
                     isPrivate={isPrivate}
+                    // Phones: the list slid over the chat keeps it open but
+                    // unread, so new messages keep their badges until the
+                    // chat is in front again.
                     isActive={
                       isVisible &&
                       groupSection === 'chat' &&
                       !isReticulumDirectOverlayOpen &&
-                      !mobileDirectConversationOpen
+                      !mobileDirectConversationOpen &&
+                      !chatPane.listOverlayOpen
                     }
                     handleNewEncryptionNotification={
                       setNewEncryptionNotification
