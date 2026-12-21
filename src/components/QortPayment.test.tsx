@@ -6,11 +6,20 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 // The Send screen resolves the recipient before the confirmation, shows name
 // and full address there, and sends to that address with the fee it showed
-// (GO-19, GO-20).
+// (GO-19, GO-20). The tests of names with invisible characters use the real
+// resolveRecipient from background.ts.
 
 const ALICE = 'QP9Jj4S3jpCgvPnaABMx8VWzND3qpji6rP';
 const FEE = '0.01000000';
@@ -36,12 +45,53 @@ vi.mock('./Group/groupApi', () => ({
 vi.mock('../utils/qrScanner', () => ({ isQrScannerAvailable: () => false }));
 vi.mock('./QrScannerOverlay', () => ({ QrScannerOverlay: () => null }));
 vi.mock('../utils/events', () => ({ executeEvent: vi.fn() }));
+// src/test/setup.ts stubs asmcrypto out; addresses need the real SHA-256.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
+// The real background.ts is loaded below without its worker, its handlers
+// for GO's own messages, the Q-App request module and the QDN publish module.
+vi.mock('../qortal/qortal-requests', () => ({
+  getNotificationOsPushDisabled: vi.fn(() => false),
+}));
+vi.mock('../background/background-cases', () => ({}));
+vi.mock('../qdn/publish/publish', () => ({ reusableGet: vi.fn() }));
+vi.mock('../chatComputePow.worker.js?worker', () => ({
+  default: class {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    postMessage() {}
+  },
+}));
 
 import { QortPayment } from './QortPayment';
 import { lightTheme } from '../styles/theme-light';
 import { getFee, resolveRecipient } from '../background/background.ts';
 import { getPrimaryNameForAvatar } from './Group/groupApi';
 import { executeEvent } from '../utils/events';
+import {
+  checkValueTransferFee,
+  RecipientInvisibleCharactersError,
+} from '../transactions/paymentSafety';
+
+type Background = typeof import('../background/background');
+/** The real resolveRecipient; the module mock above stands in for it. */
+let realResolveRecipient: Background['resolveRecipient'];
+
+beforeAll(async () => {
+  realResolveRecipient = (
+    await vi.importActual<Background>('../background/background')
+  ).resolveRecipient;
+});
+
+/** The message GO refuses `fee` with. */
+function feeRefusal(fee: string): string {
+  try {
+    checkValueTransferFee(fee);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error(`${fee} is not refused`);
+}
 
 const sendMessage = vi.fn();
 
@@ -82,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   delete (window as unknown as { sendMessage?: unknown }).sendMessage;
 });
@@ -122,6 +173,66 @@ describe('QortPayment', () => {
     expect(show).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['above the limit', '5.00000000'],
+    ['that cannot be read', 'NaN'],
+  ])(
+    'shows the refusal and asks nothing when the node fee is one %s',
+    async (_label, fee) => {
+      vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee });
+      const { show } = renderPayment();
+      clickSend();
+
+      expect(await screen.findByText(feeRefusal(fee))).toBeTruthy();
+      expect(show).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+    }
+  );
+
+  it('says so, without a raw "Failed to fetch", when the node does not answer the fee lookup', async () => {
+    vi.mocked(getFee).mockRejectedValue(new TypeError('Failed to fetch'));
+    const { show } = renderPayment();
+    clickSend();
+
+    expect(
+      await screen.findByText('question:message.error.fee_lookup_failed')
+    ).toBeTruthy();
+    expect(screen.queryByText('Failed to fetch')).toBeNull();
+    expect(show).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a braille blank (U+2800)', 'alice\u2800'],
+    ['a zero-width space (U+200B)', 'al\u200Bice'],
+    ['a Hangul choseong filler (U+115F)', 'alice\u115F'],
+    ['a Hangul jungseong filler (U+1160)', 'ali\u1160ce'],
+    ['a Hangul filler (U+3164)', 'alice\u3164'],
+    ['a halfwidth Hangul filler (U+FFA0)', 'al\uFFA0ice'],
+  ])(
+    'refuses a name with %s, asks nothing and sends nothing',
+    async (_label, name) => {
+      vi.mocked(resolveRecipient).mockImplementation(realResolveRecipient);
+      // The node would answer that another account owns the name.
+      const fetchMock = vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ name, owner: ALICE }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const { show } = renderPayment({ defaultPaymentTo: name });
+      clickSend();
+
+      expect(
+        await screen.findByText(new RecipientInvisibleCharactersError().message)
+      ).toBeTruthy();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getFee).not.toHaveBeenCalled();
+      expect(show).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+    }
+  );
 
   it('shows the registered name for a typed or prefilled address', async () => {
     renderPayment({ defaultPaymentTo: ALICE });
