@@ -401,40 +401,56 @@ describe('Group and the group list the node sends', () => {
     primaryNames
       .mockRejectedValueOnce(new Error('Request failed: 503'))
       .mockResolvedValue({ [OWNER]: 'Owner' });
-    const store = createStore();
-    render(
-      <Provider store={store}>
-        <ThemeProvider theme={lightTheme}>
-          <I18nextProvider i18n={i18n}>
-            <Group
-              desktopViewMode="home"
-              myAddress={ME}
-              setDesktopViewMode={vi.fn()}
-            />
-          </I18nextProvider>
-        </ThemeProvider>
-      </Provider>
-    );
-    await pushGroups(activeGroups(1));
-    await settle();
-    expect(propertyFetches).toBe(1);
-    expect(primaryNames).toHaveBeenCalledTimes(1);
-    expect(store.get(groupsOwnerNamesAtom)).toEqual({});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const store = createStore();
+      render(
+        <Provider store={store}>
+          <ThemeProvider theme={lightTheme}>
+            <I18nextProvider i18n={i18n}>
+              <Group
+                desktopViewMode="home"
+                myAddress={ME}
+                setDesktopViewMode={vi.fn()}
+              />
+            </I18nextProvider>
+          </ThemeProvider>
+        </Provider>
+      );
+      await pushGroups(activeGroups(1));
+      await settle();
+      expect(propertyFetches).toBe(1);
+      expect(primaryNames).toHaveBeenCalledTimes(1);
+      expect(store.get(groupsOwnerNamesAtom)).toEqual({});
 
-    // The socket reopens with the same list: the names are asked for again.
-    await pushGroups(activeGroups(1));
-    await settle();
-    expect(propertyFetches).toBe(2);
-    expect(primaryNames).toHaveBeenCalledTimes(2);
-    expect(store.get(groupsOwnerNamesAtom)).toEqual({
-      '5': 'Owner',
-      '7': 'Owner',
-    });
+      // Within a minute of the failure, a new message asks for nothing: a
+      // lookup that keeps failing is not tried again with every list.
+      vi.setSystemTime(Date.now() + 30_000);
+      await pushGroups(activeGroups(2));
+      await settle();
+      expect(propertyFetches).toBe(1);
+      expect(primaryNames).toHaveBeenCalledTimes(1);
 
-    // With the names in, a new message asks for nothing.
-    await pushGroups(activeGroups(2));
-    await settle();
-    expect(propertyFetches).toBe(2);
-    expect(primaryNames).toHaveBeenCalledTimes(2);
+      // A minute on, the socket reopens with the same list: the names are
+      // asked for again.
+      vi.setSystemTime(Date.now() + 30_000);
+      await pushGroups(activeGroups(2));
+      await settle();
+      expect(propertyFetches).toBe(2);
+      expect(primaryNames).toHaveBeenCalledTimes(2);
+      expect(store.get(groupsOwnerNamesAtom)).toEqual({
+        '5': 'Owner',
+        '7': 'Owner',
+      });
+
+      // With the names in, a new message a minute later asks for nothing.
+      vi.setSystemTime(Date.now() + 60_000);
+      await pushGroups(activeGroups(3));
+      await settle();
+      expect(propertyFetches).toBe(2);
+      expect(primaryNames).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

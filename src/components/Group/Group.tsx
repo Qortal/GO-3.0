@@ -229,6 +229,7 @@ import { useGroupCallContext } from '../../contexts/GroupCallContext';
 import { useCallSwitchGuard } from '../../contexts/CallSwitchGuardContext';
 import { traceGcallAudioSurface } from '../../lib/group-call/gcallAudioSurfaceTrace';
 import {
+  TIME_MINUTES_1_IN_MILLISECONDS,
   TIME_MINUTES_10_IN_MILLISECONDS,
   TIME_MINUTES_2_IN_MILLISECONDS,
   TIME_DAYS_1_IN_MILLISECONDS,
@@ -437,6 +438,13 @@ const groupsPropertiesCoverGroups = (
  * GO stays open for days; an answer with nothing new redraws nothing.
  */
 const GROUPS_PROPERTIES_MAX_AGE_MS = TIME_MINUTES_10_IN_MILLISECONDS;
+
+/**
+ * How long after a failed owner name lookup the next group list asks again.
+ * A node without POST /names/list fails every time, and the node sends a
+ * group list with each new chat message.
+ */
+const GROUPS_OWNER_NAMES_RETRY_MS = TIME_MINUTES_1_IN_MILLISECONDS;
 
 const parseReticulumPublicPayload = (value: unknown): unknown => {
   if (typeof value !== 'string') return null;
@@ -3551,16 +3559,16 @@ const GroupInner = ({
   }, [groupsProperties]);
 
   // When the last answer came (0: none yet), how many requests are out, and
-  // whether the owner names could not be looked up.
+  // when the owner names last could not be looked up (0: they could).
   const groupsPropertiesFetchedAtRef = useRef(0);
   const groupsPropertiesLoadingRef = useRef(0);
-  const groupsOwnerNamesLookupFailedRef = useRef(false);
+  const groupsOwnerNamesFailedAtRef = useRef(0);
 
   /**
    * Whether a group list should fetch the group properties: when they are
    * not those of exactly these groups (one joined or left, or the node left
-   * one out), and otherwise when the last answer is 10 minutes old or the
-   * owner names could not be looked up then.
+   * one out), and otherwise when the last answer is 10 minutes old, or a
+   * minute after the owner names could not be looked up.
    */
   const groupsPropertiesNeedFetch = useCallback((groups: unknown) => {
     if (!groupsPropertiesCoverGroups(groups, groupsPropertiesRef.current)) {
@@ -3572,10 +3580,12 @@ const GroupInner = ({
     ) {
       return false;
     }
+    const now = Date.now();
+    const ownerNamesFailedAt = groupsOwnerNamesFailedAtRef.current;
     return (
-      groupsOwnerNamesLookupFailedRef.current ||
-      Date.now() - groupsPropertiesFetchedAtRef.current >=
-        GROUPS_PROPERTIES_MAX_AGE_MS
+      (ownerNamesFailedAt > 0 &&
+        now - ownerNamesFailedAt >= GROUPS_OWNER_NAMES_RETRY_MS) ||
+      now - groupsPropertiesFetchedAtRef.current >= GROUPS_PROPERTIES_MAX_AGE_MS
     );
   }, []);
 
@@ -3634,7 +3644,9 @@ const GroupInner = ({
             console.log(resolveError);
           }
         }
-        groupsOwnerNamesLookupFailedRef.current = ownerNamesLookupFailed;
+        groupsOwnerNamesFailedAtRef.current = ownerNamesLookupFailed
+          ? Date.now()
+          : 0;
 
         if (Object.keys(ownerNamesFromApi).length > 0) {
           setGroupsOwnerNames((prev) =>

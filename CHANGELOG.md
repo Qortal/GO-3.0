@@ -308,10 +308,10 @@ desktop Hub. The format is based on
   loaded ones as text, so it never matched, and the answer redrew the group
   screen, the groups widget and the tour even when it was the same. The
   properties are now fetched when the groups change (one joined or left),
-  and again with the next list once they are 10 minutes old or the owner
-  names could not be looked up, so a group closed or handed to a new owner
-  shows up while GO stays open. An answer with nothing new keeps what is
-  shown. The notification history the node sends when its socket opens,
+  and again with the next list once they are 10 minutes old, or a minute
+  after the owner names could not be looked up, so a group closed or handed
+  to a new owner shows up while GO stays open. An answer with nothing new
+  keeps what is shown. The notification history the node sends when its socket opens,
   and a payment it sends twice, no longer redraw the bell and the top bar
   either.
 - **The top bar keeps still in the background** _(mobile)_ — the node's
