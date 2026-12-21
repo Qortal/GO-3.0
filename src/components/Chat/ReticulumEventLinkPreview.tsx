@@ -1020,15 +1020,21 @@ function EventPreview({ link }: { link: ReticulumEventLink }) {
         return undefined;
       }
       let active = true;
+      // Done once the group, or that it does not exist, is known; not after
+      // a failed load, which the next show tries again (as the invite card).
+      let settled = false;
       setGroupLoadFinished(false);
       void getReticulumGroupMetadata(link.groupId)
         .then((next) => {
           if (active) setGroup(next);
+          settled =
+            !!next?.__reticulumGroupMissing ||
+            !(next?.__reticulumGroupLoadError && !next?.groupName);
         })
         .finally(() => {
           if (!active) return;
           setGroupLoadFinished(true);
-          done();
+          if (settled) done();
         });
       return () => {
         active = false;

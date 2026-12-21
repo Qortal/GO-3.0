@@ -254,7 +254,8 @@ desktop Hub. The format is based on
   (group avatar, unread badges, full-screen composer) no longer redraw for
   values that did not change, and a group's menu no longer reports itself
   closed to its row on every return. Group invite cards and event links in
-  the chat no longer flash their loading placeholder on each return.
+  the chat no longer flash their loading placeholder on each return; one
+  whose group could not be loaded still tries again on the next return.
 - **A chat's messages are not redrawn on a return** _(mobile)_ — marking a
   chat's messages as seen gave every message a new copy, so each one was
   drawn twice more: once as Chat showed again and once as its last message
