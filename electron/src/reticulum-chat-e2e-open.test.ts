@@ -215,10 +215,8 @@ describe('reticulum chat: opening payloads in main', () => {
     const { manager } = makeManager();
     const hello = (manager as any).buildHelloWire();
     expect(hello.f).toContain('e2');
+    expect(hello.f).toContain('ds1');
     expect(wireFitsReticulumChat(hello)).toBe(true);
-    expect(wireFitsReticulumChat({ ...hello, f: [...hello.f, 'ds1'] })).toBe(
-      true
-    );
     manager.handleWire(
       { t: 'RCHAT', k: 'hello_v3', v: 3, f: hello.f },
       'b'.repeat(32)

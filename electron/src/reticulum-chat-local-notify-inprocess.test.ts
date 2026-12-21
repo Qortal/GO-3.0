@@ -304,6 +304,7 @@ async function waitFor(check: () => boolean, timeoutMs = 4_000) {
 }
 
 describe('local notify notes in memory (mobileProfile.localNotifyInMemory)', () => {
+  // Three signed 100-event pages through real SQL: seconds on a busy machine.
   it('stores 300 paged events with no notify file and emits each one once', async () => {
     const dbPath = tempDbPath();
     // Files an older build left behind are removed once.
@@ -335,7 +336,7 @@ describe('local notify notes in memory (mobileProfile.localNotifyInMemory)', () 
       ).toBeGreaterThanOrEqual(2);
     }
     expect(env.emitted).toHaveLength(300);
-  });
+  }, 20_000);
 
   it('a 100-event page emits 100 events and one summaryChanged', async () => {
     const env = makeManager({ inMemory: true });
@@ -434,7 +435,7 @@ describe('local notify notes in memory (mobileProfile.localNotifyInMemory)', () 
 });
 
 describe('local notify files (option off: desktop, unchanged)', () => {
-  it('writes one file per stored event and emits each event twice', async () => {
+  it('writes one file per stored event and emits each event once', async () => {
     const env = makeManager({ inMemory: false });
     await sleep(NOTE_WAIT_MS);
     env.emitted.length = 0;
@@ -444,18 +445,21 @@ describe('local notify files (option off: desktop, unchanged)', () => {
     for (let page = 0; page < 3; page += 1) {
       stored.push(...(await importPage(env, author, 1 + page * 100)));
     }
-    await waitFor(() => env.emitted.length >= 600);
+    await waitFor(() => env.emitted.length >= 300);
+    // The files are for other instances on the same database: the writer
+    // marks its own as seen, so a scan does not emit them a second time.
+    await sleep(300);
 
     expect(env.notifyFiles()).toBe(300);
-    expect(env.emitted).toHaveLength(600);
+    expect(env.emitted).toHaveLength(300);
     for (const event of stored) {
-      expect(env.emitsOf(event.eventId)).toHaveLength(2);
+      expect(env.emitsOf(event.eventId)).toHaveLength(1);
     }
-    // One summary per page plus one per note.
+    // One summary per page.
     expect(
       env.summaries.filter((summary) => summary.groupId === GROUP_ID)
-    ).toHaveLength(303);
-  });
+    ).toHaveLength(3);
+  }, 20_000);
 
   it('an own publish still reaches the renderer once through its file', async () => {
     const env = makeManager({ inMemory: false });

@@ -694,8 +694,10 @@ describe('serving policy: a recent Core "member" answer while Core is down', () 
     phone.deliver(staffPage);
     phone.deliver(generalPage);
     await waitForAnswers(phone, [staffPage.transferId, generalPage.transferId]);
+    // Withheld: a page with nothing the requester may read is answered as
+    // no history, not as forbidden.
     expect(phone.outcome(staffPage.transferId)).toBe(
-      'reject:channel_read_forbidden'
+      'reject:no_history_events'
     );
     expect(phone.outcome(generalPage.transferId)).toBe('authorize');
 

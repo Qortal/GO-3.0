@@ -180,6 +180,38 @@ describe('getOwnDirectFriendEvents', () => {
     ]);
   });
 
+  it('also returns own sealed DMs, whose text may be a friend notice', () => {
+    const db = openDb();
+    const sealed = (eventId: string, senderAddress = ME) =>
+      event({
+        eventId,
+        senderAddress,
+        payload: JSON.stringify({
+          e2e: 1,
+          s: 'd',
+          n: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          c: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        }),
+      });
+    db.insertDirectEvent(friendAdd('own-add'), true);
+    db.insertDirectEvent(sealed('own-sealed'), true);
+    db.insertDirectEvent(sealed('their-sealed', PEER), false);
+    db.insertDirectEvent(event({ eventId: 'own-plain-chat' }), true);
+    db.insertDirectEvent(
+      event({
+        eventId: 'own-delete-of-sealed',
+        eventType: 'delete',
+        targetEventId: 'own-sealed',
+        payload: '{}',
+      }),
+      true
+    );
+
+    expect(
+      db.getOwnDirectFriendEvents(conversationId, ME).map((e) => e.eventId)
+    ).toEqual(['own-add', 'own-sealed', 'own-delete-of-sealed']);
+  });
+
   it('is empty without an own add', () => {
     const db = openDb();
     db.insertDirectEvent(event({ eventId: 'chat' }), true);

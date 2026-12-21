@@ -1706,10 +1706,12 @@ describe('saying it takes them', () => {
     const { manager, sent } = makeManager();
     const atHub = manager as any;
     const hello = atHub.buildHelloWire() as { f: string[] };
-    // The hello has no room left: with GO's ds1 it still fits.
+    // The hello has no room left: it carries GO's ds1 and still fits.
     expect(hello.f).not.toContain('mr1');
-    expect(wireFitsReticulumChat({ ...hello, f: [...hello.f, 'ds1'] })).toBe(
-      true
+    expect(hello.f).toContain('ds1');
+    expect(wireFitsReticulumChat(hello)).toBe(true);
+    expect(wireFitsReticulumChat({ ...hello, f: [...hello.f, 'mr1'] })).toBe(
+      false
     );
     expect(atHub.isCompatibleHello(helloFrom(manager, false))).toBe(true);
 
