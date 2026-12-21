@@ -164,6 +164,8 @@
     "by_developer": "by @{{developer}}",
     "category": "category",
     "details": "details",
+    "listing_failed": "your node did not answer about this app or website.",
+    "not_listed": "your node does not list this app or website. It may have been removed, or your node has not found it yet.",
     "published": "published",
     "rate_this_app": "rate this app",
     "rating_stars_label": "{{score}} out of 5 stars",
@@ -204,6 +206,11 @@
   "app_other": "apps",
   "app_private": "private",
   "app_service_type": "app service type",
+  "app_tab": {
+    "close_all": "close all tabs",
+    "duplicate": "duplicate tab",
+    "locked_kept_open": "locked tabs stay open. Close each one on its own to confirm."
+  },
   "approval_dialog": {
     "app_fee": "App fee",
     "decline_all_one": "Decline {{count}} request from this app",
@@ -632,6 +639,9 @@
     "missed_call_title": "Missed call from {{name}}",
     "mute": "Mute",
     "muted": "Muted",
+    "no_sound_from": "Connected — no sound from {{name}} yet",
+    "no_sound_help": "Their microphone may be off, muted or missing. The call stays open.",
+    "no_sound_short": "No sound yet",
     "ongoing_call": "Ongoing call",
     "participants_count": "{{n}} in call",
     "participants_title": "In this call · {{n}}/{{max}}",
@@ -703,6 +713,7 @@
       "previous": "Previous",
       "settings": "Player settings",
       "settings_hint": "Tap the player to open its settings",
+      "settings_open": "Tap to open",
       "video": "Video"
     },
     "now_playing": "Now playing",
@@ -836,6 +847,15 @@
   "launcher": {
     "bookmark_remove": "remove bookmark",
     "folder_move_to": "move to folder",
+    "restore": "restore from QDN",
+    "restore_action": "restore",
+    "restore_bookmarks": "restore bookmarks from QDN",
+    "restore_failed": "couldn't restore the layout from QDN",
+    "restore_failed_text": "the node didn't answer, or the layout saved there couldn't be read. Try again in a moment.",
+    "restore_no_copy": "nothing is saved on QDN for this account yet.",
+    "restore_text": "your pinned apps, bookmarks and folders go back to the layout last saved on QDN, from Hub or another device. Changes made here that aren't saved are dropped.",
+    "restore_title": "restore the layout saved on QDN?",
+    "restored": "layout restored from QDN",
     "save_later": "not now",
     "save_retry": "try again",
     "save_text": "your pinned apps, bookmarks and folders, arranged like this, on every device you sign in on.",
@@ -914,6 +934,7 @@
       "address_copied": "address copied to clipboard.",
       "already_voted": "you've already voted.",
       "amount_qort": "amount: {{ amount }} QORT",
+      "app_details_unavailable": "this app's current title, description and tags couldn't be loaded. Fill them in again before publishing, or they will be replaced.",
       "app_notifications_hint": "Q-App notifications will appear here",
       "authenticated_account": "Authenticated account",
       "avatar_publish_fee": "publishing an avatar requires a fee of {{fee}} QORT",
@@ -1264,6 +1285,7 @@
     "title_partial": "Some files did not publish",
     "title_published": "Published to QDN",
     "title_publishing": "Publishing to QDN",
+    "tx_fee_above_limit": "This transaction carries a fee of {{fee}} QORT, above the {{limit}} QORT limit, so GO signed nothing.",
     "tx_not_as_shown": "This transaction is not of the type or fee shown, so GO signed nothing.",
     "tx_other_account": "This transaction belongs to another account, so GO signed nothing.",
     "tx_too_large": "This transaction is too large for GO to sign, so GO signed nothing.",
@@ -1911,6 +1933,7 @@
     "no_open_tabs": "no open tabs yet",
     "no_open_tabs_with_folders": "no open tabs. Tap a folder to see its apps."
   },
+  "tag_number": "tag {{number}}",
   "tags": "tags",
   "theme": {
     "dark": "dark",

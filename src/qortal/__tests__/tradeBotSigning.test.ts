@@ -287,9 +287,11 @@ describe('CREATE_TRADE_SELL_ORDER (A17)', () => {
     ],
   ])('signs nothing when the node answers %s', async (_label, make) => {
     stubNode(make);
-    await expect(createSellOrder(SELL, false, APP_INFO)).rejects.toThrow(
-      'core:qdn_publish.node_changed_transaction'
-    );
+    // With its code, which the Q-App gets too.
+    await expect(createSellOrder(SELL, false, APP_INFO)).rejects.toMatchObject({
+      code: 'NODE_TX_REFUSED',
+      message: 'core:qdn_publish.node_changed_transaction',
+    });
     expect(detached).not.toHaveBeenCalled();
     expect(processTransactionVersion2).not.toHaveBeenCalled();
   });
@@ -359,9 +361,13 @@ describe('CANCEL_TRADE_SELL_ORDER (A17)', () => {
     ['a fee above the dialog', () => honestCancel(BigInt(5_000_000))],
   ])('signs nothing when the node answers %s', async (_label, make) => {
     stubNode(make);
+    // With its code, which the Q-App gets too.
     await expect(
       cancelSellOrder({ atAddress: AT_ADDRESS }, false, APP_INFO)
-    ).rejects.toThrow('core:qdn_publish.node_changed_transaction');
+    ).rejects.toMatchObject({
+      code: 'NODE_TX_REFUSED',
+      message: 'core:qdn_publish.node_changed_transaction',
+    });
     expect(detached).not.toHaveBeenCalled();
     expect(processTransactionVersion2).not.toHaveBeenCalled();
   });

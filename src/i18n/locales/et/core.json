@@ -164,6 +164,8 @@
     "by_developer": "@{{developer}} poolt",
     "category": "kategooria",
     "details": "üksikasjad",
+    "listing_failed": "sinu sõlm ei vastanud selle rakenduse või veebisaidi kohta.",
+    "not_listed": "sinu sõlm ei tunne seda rakendust ega veebisaiti. See võib olla eemaldatud või pole sinu sõlm seda veel leidnud.",
     "published": "avaldatud",
     "rate_this_app": "hinda seda rakendust",
     "rating_stars_label": "{{score}} tärni 5-st",
@@ -204,6 +206,11 @@
   "app_other": "rakendused",
   "app_private": "privaatne",
   "app_service_type": "rakenduse teenuse tüüp",
+  "app_tab": {
+    "close_all": "sulge kõik vahelehed",
+    "duplicate": "dubleeri vaheleht",
+    "locked_kept_open": "lukustatud vahelehed jäävad avatuks. Sulge need ükshaaval, et kinnitada."
+  },
   "approval_dialog": {
     "app_fee": "Rakenduse tasu",
     "decline_all_one": "Keeldu {{count}} selle rakenduse päringust",
@@ -632,6 +639,9 @@
     "missed_call_title": "Vastamata kõne: {{name}}",
     "mute": "Vaigista",
     "muted": "Vaigistatud",
+    "no_sound_from": "Ühendatud — kasutajalt {{name}} pole veel heli",
+    "no_sound_help": "Teise poole mikrofon võib olla välja lülitatud, vaigistatud või puududa. Kõne jääb avatuks.",
+    "no_sound_short": "Heli pole veel",
     "ongoing_call": "Käimasolev kõne",
     "participants_count": "{{n}} kõnes",
     "participants_title": "Selles kõnes · {{n}}/{{max}}",
@@ -703,6 +713,7 @@
       "previous": "Eelmine",
       "settings": "Mängija seaded",
       "settings_hint": "Puuduta mängijat, et avada selle seaded",
+      "settings_open": "Puuduta avamiseks",
       "video": "Video"
     },
     "now_playing": "Praegu mängib",
@@ -836,6 +847,15 @@
   "launcher": {
     "bookmark_remove": "eemalda järjehoidja",
     "folder_move_to": "teisalda kausta",
+    "restore": "taasta QDN-ist",
+    "restore_action": "taasta",
+    "restore_bookmarks": "taasta järjehoidjad QDN-ist",
+    "restore_failed": "paigutust ei õnnestunud QDN-ist taastada",
+    "restore_failed_text": "sõlm ei vastanud või sinna salvestatud paigutust ei õnnestunud lugeda. Proovi hetke pärast uuesti.",
+    "restore_no_copy": "selle konto kohta pole QDN-i veel midagi salvestatud.",
+    "restore_text": "sinu kinnitatud rakendused, järjehoidjad ja kaustad lähevad tagasi QDN-i viimati salvestatud paigutusele, Hubist või teisest seadmest. Siin tehtud salvestamata muudatused kaovad.",
+    "restore_title": "kas taastada QDN-i salvestatud paigutus?",
+    "restored": "paigutus taastati QDN-ist",
     "save_later": "mitte praegu",
     "save_retry": "proovi uuesti",
     "save_text": "sinu kinnitatud rakendused, järjehoidjad ja kaustad selles järjekorras igas seadmes, kuhu sisse logid.",
@@ -914,6 +934,7 @@
       "address_copied": "aadress kopeeriti lõikelauale.",
       "already_voted": "oled juba hääletanud.",
       "amount_qort": "summa: {{ amount }} QORT",
+      "app_details_unavailable": "selle rakenduse praegust pealkirja, kirjeldust ja silte ei õnnestunud laadida. Sisesta need enne avaldamist uuesti, muidu need asendatakse.",
       "app_notifications_hint": "Q-rakenduse teavitused kuvatakse siin",
       "authenticated_account": "Autenditud konto",
       "avatar_publish_fee": "avatari avaldamine nõuab tasu {{fee}} QORT",
@@ -1259,6 +1280,7 @@
     "title_partial": "Mõnda faili ei avaldatud",
     "title_published": "Avaldatud QDN-is",
     "title_publishing": "Avaldamine QDN-i",
+    "tx_fee_above_limit": "Selle tehingu tasu on {{fee}} QORT, mis ületab {{limit}} QORT piiri, seega GO ei allkirjastanud midagi.",
     "tx_not_as_shown": "See tehing ei ole näidatud tüüpi või näidatud tasuga, seega GO ei allkirjastanud midagi.",
     "tx_other_account": "See tehing kuulub teisele kontole, seega GO ei allkirjastanud midagi.",
     "tx_too_large": "See tehing on GO jaoks allkirjastamiseks liiga suur, seega GO ei allkirjastanud midagi.",
@@ -1906,6 +1928,7 @@
     "no_open_tabs": "avatud vahelehti veel pole",
     "no_open_tabs_with_folders": "avatud vahelehti pole. Puuduta kausta, et näha selle rakendusi."
   },
+  "tag_number": "silt {{number}}",
   "tags": "sildid",
   "theme": {
     "dark": "tume",

@@ -45,6 +45,7 @@ import {
 } from '../../Apps/AppsLauncher/launcherItems';
 import { LauncherSaveWindow } from '../../Apps/AppsLauncher/LauncherSaveWindow';
 import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
+import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import {
   getFolderSize,
   getOpenTabKey,
@@ -144,6 +145,8 @@ function PinnedHomeInner({
   // Changes left unsaved when GO last closed are offered for saving again.
   useOfferUnsavedLauncher(launcher.address, launcher.bookmarks);
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
+  // The offer can also put back the layout saved on QDN (from Hub, say).
+  const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
   const selectedTab =
@@ -566,6 +569,12 @@ function PinnedHomeInner({
   const closeStack = (stack: TabStack) => {
     if (stack.tabs.length > 1) {
       closeOneTab(shownFor(stack));
+      return;
+    }
+    // A locked tab asks first and may stay open: no shrink-away, or a
+    // Cancel would leave its card hidden until the open tabs change.
+    if (stack.tabs.some((tab) => tab.lock)) {
+      stack.tabs.forEach((tab) => closeOneTab(tab));
       return;
     }
     if (closingStackKeys.has(stack.key)) return;
@@ -1218,6 +1227,7 @@ function PinnedHomeInner({
             bookmarks={launcher.bookmarks}
             myAddress={launcher.address}
             myName={myName}
+            onRestore={restoreFromQdn}
           />
         </Box>
       ) : null}

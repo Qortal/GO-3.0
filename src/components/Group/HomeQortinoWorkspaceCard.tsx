@@ -141,6 +141,7 @@ import {
   emitSharedEarbumpActivity,
   getSharedEarbumpAudio,
   getSharedEarbumpTrackSnapshot,
+  labelSharedEarbumpAudio,
   setSharedEarbumpTrackSnapshot,
   stopSharedEarbumpPlayback,
 } from './earbumpSharedAudio';
@@ -1141,6 +1142,11 @@ export const QortinoMusicPlaybackController = memo(
         audio.src = activeTrackPlaybackUrl;
         audio.load();
       }
+      labelSharedEarbumpAudio(audio, {
+        artist: activeTrack.artist,
+        id: activeTrack.id,
+        title: activeTrack.title,
+      });
 
       if (workspaceState.mode !== 'music' || !workspaceState.musicPlaying) {
         audio.pause();
@@ -1155,7 +1161,9 @@ export const QortinoMusicPlaybackController = memo(
         }));
       });
     }, [
+      activeTrack.artist,
       activeTrack.id,
+      activeTrack.title,
       activeTrackPlaybackUrl,
       applyWorkspaceState,
       isResolvingSelectedTrack,
@@ -4348,6 +4356,11 @@ export const HomeQortinoWorkspaceCard = ({
       audio.src = activeTrackPlaybackUrl;
       audio.load();
     }
+    labelSharedEarbumpAudio(audio, {
+      artist: activeTrack.artist,
+      id: activeTrack.id,
+      title: activeTrack.title,
+    });
 
     if (workspaceState.mode !== 'music' || !workspaceState.musicPlaying) {
       audio.pause();
@@ -4362,7 +4375,9 @@ export const HomeQortinoWorkspaceCard = ({
       }));
     });
   }, [
+    activeTrack.artist,
     activeTrack.id,
+    activeTrack.title,
     activeTrackPlaybackUrl,
     applyWorkspaceState,
     isResolvingSelectedTrack,

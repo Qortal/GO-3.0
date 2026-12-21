@@ -13,6 +13,13 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
+  QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
+  Tabs has a restore button while editing tabs and folders. Both ask first,
+  then read the newest settings on QDN and make the pinned apps, folders and
+  bookmarks exactly the layout last saved there, from the desktop Hub or
+  another phone; changes made on the phone that weren't saved are dropped.
+  Nothing is published. Shown only when QDN holds a saved layout.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
   that app to Home's saved apps (the pinned apps and bookmarks the Hub
@@ -34,8 +41,8 @@ desktop Hub. The format is based on
   (Q-Apps, QDN websites, GO itself: voice messages, Home videos) now show in
   Android's media controls: the notification, the lock screen, headset and
   Bluetooth buttons. The player shows the title and artist (from the page's
-  media session when it sets one, else the file name or the page title), the
-  Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
+  media session when it sets one, else what GO finds for the file: see the
+  background player entries under Fixed), the Q-App or site it comes from, a seek bar, Play / Pause, Back and Forward
   (Previous / Next when the Q-App has a playlist), and a settings gear. The
   cover is the media's own picture, a video's poster or a frame of the video,
   else the Q-App's icon, with a small Qortal logo in its bottom-right corner;
@@ -89,6 +96,21 @@ desktop Hub. The format is based on
 - **Missed-call notification** _(mobile)_ — a 1:1 call missed while You aren't
   looking at GO posts "Missed call from …" in Android; tapping it opens the
   chat. It goes away once the missed call is read. In 12 languages.
+- **Links to an app's page** _(shared)_ — a link to an app's or website's
+  page (`qortal://use-app-page/APP/<name>`, as the desktop Hub copies it) now
+  opens that app's info in GO, in front of any tab on screen: from chat, a
+  Q-App's or widget's "open link" request, notifications, Qortino, links
+  from other apps, QR codes and gateway pages, the phone's search bar and
+  the tablet's top bar and apps home. An app the library doesn't list is
+  looked up on the node (a spinner meanwhile); if the node doesn't list it,
+  or doesn't answer, GO says so and offers Open (and Retry). Back goes to
+  the library. Every qortal:// link now opens the same way from all of
+  these: a group's link from a Q-App opens only its join window, a calendar
+  event's link from outside GO opens its group (or the join window), and a
+  link written `QORTAL://` opens too (not yet in chat text). While GO is
+  locked, these links wait until it is unlocked. A tab's address escapes the
+  app's name in full (`!'()*` and a final dot too), so it reads back whole
+  after a sentence's punctuation. In 12 languages.
 
 ### Changed
 
@@ -258,6 +280,68 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
+  form's five tag fields said "Tag 1" to "Tag 5" in English in every
+  language: in the field, in its screen-reader name and in the length
+  counter. They now follow the app's language. Buttons and labels that were
+  translated with the wrong meaning now say what they do, for example
+  Decline (German "Abfall", Japanese and Chinese "衰退"), Save (Spanish
+  "ahorrar", Portuguese "savar", Chinese "节省"), Show (Spanish
+  "espectáculo"), Post, Import, Export, Open, Close and Cancel, and Home
+  reads as a start page instead of a house in eight languages. German
+  "Wird best?tigt" and Spanish "Última transacci?n en los ?ltimos 7 días"
+  show their letters again. As in the desktop Hub. The Reticulum status
+  help's "same number as Home" is fixed the same way _(mobile)_.
+- **Q-App publish form** _(shared)_ — two fixes from the desktop Hub:
+  - **The right app's details:** picking a name filled in the title,
+    description, category and tags of the first app whose name contained it,
+    under any identifier (picking "Q-Node" brought in "Q-Nodecontrol
+    v1.0.0"), and publishing then saved those details on Your app. The form
+    now loads that name's own app only, with the name sent safely (spaces
+    and "&" too). If the node has the app but not its details, GO asks for
+    them on their own; if they still can't be loaded, or the node doesn't
+    answer within 15 seconds, what the form filled in is cleared and a
+    warning says to fill them in again. A name with no app yet clears what
+    was filled in for the name before, but keeps what You typed. A field
+    You change while the details load is kept, a late answer for a name
+    picked before is dropped, Publish is off while the details load, and
+    the loading message stays until the details are in. In 12 languages.
+  - **Titles and descriptions kept as Core keeps them:** Core keeps at most
+    80 bytes of a title and 240 of a description, but the form counted
+    letters, so an 80-letter Cyrillic title lost half of them after
+    publishing, and a Chinese or Japanese one two thirds, without a word.
+    The form now keeps only what Core keeps, however the text gets there
+    (typed, pasted or filled in), and its counters show the bytes used.
+    When a field is full, only what You type or paste is cut, never the
+    text already there, and a keyboard that composes words (Japanese,
+    Chinese, Gboard) finishes the word first. Latin text is unchanged. A
+    tag still stops at 20 characters. A flag, an emoji with a skin tone or
+    a letter with an accent is kept whole or left out, never cut in half.
+- **Close all keeps locked tabs** _(shared)_ — a Q-App can lock its tab so
+  that closing it asks first, but Close all closed it without asking. Locked
+  tabs now stay open, with a note to close each one on its own to confirm;
+  the other tabs close as before. On wide screens the view then goes to a
+  locked tab (the one on screen, else the one used last), as in the desktop
+  Hub. On a phone, Apps Home and a page under the Tabs grid stay where they
+  are unless the app on screen was closed, and the grid stays open to show
+  the locked cards that are left; Cancel on a locked card's close no longer
+  leaves the card hidden _(mobile)_. The wide-screen tab menu's Duplicate Tab
+  and Close All Tabs are translated now. In 12 languages.
+- **Official apps: Torq instead of Quitter** _(shared)_ — the library's
+  Official apps list Torq, SubWire and Subscreen; Quitter moves to Community.
+  Featured has 10 apps (Q-Share, Q-Shop, SubWire and Q-Assets added) and
+  starts with Torq, Q-Tube, SubWire, Q-Share and Q-Assets, then the others by
+  rating. New accounts get the new list as default pins. Existing accounts
+  keep their pins: the default pins a phone shows before sign-in has read
+  QDN are no longer recorded as a change, so one Save can't replace the
+  account's saved pins with the new defaults.
+- **DM unread badges** _(shared)_ — a DM whose sender deleted a message
+  before it was read no longer keeps an unread badge that opening the chat
+  can't clear. Opening a DM right after another no longer marks it read up
+  to the other DM's newest message or call, or with a message just sent in
+  the other DM: a DM is marked read only once its own messages and calls
+  are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
+  chat's own messages, and none for a chat whose messages never loaded.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
@@ -274,6 +358,21 @@ desktop Hub. The format is based on
   sign-out, as before. Choices made before this update no longer count, so
   each account is asked once more. Two choices saved at the same moment no
   longer undo each other. As in the desktop Hub.
+- **One fee per group join** _(shared)_ — Find groups, the join window, a
+  group invite card and a calendar event card in chat no longer each offer a
+  second paid Join while a join of the same group is being sent or awaits
+  confirmation: each puts its join on GO's task list as soon as the fee is
+  accepted, shows "Pending" for a join any of them sent, and checks again
+  after the fee prompt. When GO refuses the node's fee (above the 1 QORT
+  limit, or unreadable), all four say why instead of failing silently or
+  with a generic text. Find groups and the calendar card now also send
+  nothing, and write nothing, for an account that signed in after Join was
+  pressed.
+- **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
+  "always" boxes in a Q-App's approval window said the choice is kept for the
+  app. They now say it counts only for the account that ticked it, and that
+  the lists box is the exception: one tick there lets every app read lists on
+  that account without asking.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
@@ -348,6 +447,14 @@ desktop Hub. The format is based on
   the servers GO knows, waiting at most 1.5 s when it knows only one or two.
 - **"No answer from …"** _(shared)_ — a call that rings out says so instead of
   just closing. In 12 languages.
+- **"No sound from … yet" instead of "still setting up"** _(mobile)_ — when a
+  call is answered and its audio link is up but nothing has been heard from
+  the other side for 5 s (a desktop Hub with no microphone, or a muted phone
+  on a relayed call), the call screen says "Connected — no sound from <name>
+  yet", with a line that their microphone may be off, muted or missing, and
+  the call strip says "No sound yet". The call stays open; the timer starts
+  with the first sound. The Android call notification shows "Ongoing call"
+  with its timer meanwhile. In 12 languages.
 - **Friend rows in DMs** _(shared)_ — they no longer say "Add them back to
   enable calls" once both added each other. In 12 languages.
 - **Calls survive network trouble** _(mobile)_ — switching between Wi-Fi and
@@ -387,6 +494,14 @@ desktop Hub. The format is based on
     request size, newest follows first.
   - **A follow of Your own name** is left out in any letter case, as
     Following leaves out Your own posts.
+- **Torq's follow list and Hidden users on the public node** _(mobile)_ — GO's
+  check of the public node (ext-node.qortal.link) now also hears how the node
+  answered the Following feed's read of Your follow list and the Torq feed's
+  read of Your Hidden users, as it already did for the feed's searches and
+  post reads. If either read gets no answer, GO checks the node and shows the
+  "Public node unavailable" window when it is down (at most once per outage);
+  an answer there while the node counts as down makes GO check whether it is
+  back.
 - **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
   just published, or updated anywhere on the network, was left out of the
   Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for
@@ -467,6 +582,176 @@ desktop Hub. The format is based on
   is refused). Sending exactly Your whole balance minus the fee is no longer
   refused. In Find groups, a private group You asked to join shows as pending,
   so a second tap no longer pays for a second join request.
+- **Background player names what plays** _(mobile)_ — apps that tell Android
+  nothing about their media (Torq, Q-Tube, Q-Music, Ear-Bump) showed the
+  Q-App's page title ("Qortal Q-App", "Q-Music 2.0.4"). GO now asks the node
+  that serves the file: the published title for AUDIO and VIDEO, the file
+  name for FILE (a share gives all its files one title) unless that name only
+  adds to the title ("… Official Video mp3"), with the artist when it is
+  published; then the tags inside the audio file. File extensions are left
+  out. The page title counts for websites only. Private chat files keep
+  "Audio" / "Video". Home music and the post composer name their songs too.
+  GO looks up the title and cover of players on the page before they start
+  (a few at a time), and waits up to 1.5 s while a file still loads, so the
+  player shows them from its first moment.
+- **Ear-Bump's songs never reached the background player** _(mobile)_ —
+  Ear-Bump plays through Howler.js in Web Audio mode, without a media element
+  GO can see: no notification, lock-screen controls or title. GO now asks
+  Howler for its HTML5 mode when the sound is a QDN media file (not sprites or
+  the app's own sound effects), so the song plays through an audio element,
+  streamed instead of downloaded first. The player's buttons go through
+  Howler, so the app's own player stays in step.
+- **vivo's music card kept "Audio" and the default cover** _(mobile)_ — the
+  OriginOS control centre reads an app's title once, when its player first
+  appears, and a new cover only along with a new title; it shows no card at
+  all when the sound already plays by then. Titles and covers now arrive
+  before the player shows, and on vivo phones GO posts its player anew after
+  15 s of pause when the card is behind (a new track) or may be missing.
+- **The background player vanished at every track change** _(mobile)_ — an
+  app that plays a whole album through one audio element (Q-Share) has no
+  song length for about 1.5 s while the next file loads, so GO took its
+  player down and put it back once the song played. On vivo the music card
+  went with it and stayed away until a long pause; elsewhere the player
+  flickered. The player now stays, loading, until the next song starts (up to
+  30 s), and GO waits 4 s before it takes a player down mid-play, for apps
+  that start each song in a new element.
+- **vivo's music card kept the first video's title and picture** _(mobile)_
+  — in Torq, after a video, music started from another post left the card
+  showing the video. GO waited for 15 s of silence by the page's own state,
+  and the page says "playing" before its sound comes out, so the moment
+  vivo's card could still take a new player passed. GO now asks Android
+  whether its sound already runs when another player starts, and if not,
+  gives the card the new player at once (a better title or cover that comes
+  while it is still quiet is given again).
+- **Torq's music showed as "Audio"** _(mobile)_ — Torq plays a song from a
+  copy of the file in the page (a `blob:` address), which names no QDN file,
+  so GO had no title or publisher for it. GO now reads them from the
+  player's own box (Torq's title and publisher lines) when the address says
+  nothing.
+- **vivo's music card missed music that starts at once** _(mobile)_ — music
+  already loaded in the page (Torq) sounds about 20 ms after Play, but vivo's
+  card needs about 0.3 s after GO posts the player, with GO's sound still
+  off, to take it. So the card kept the previous video. On vivo phones a
+  start that GO would show now waits until GO has posted the player and the
+  card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
+  start, as a browser does. Other phones play at once, as before.
+- **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
+  — that wait only held a Play for a file whose length was already known.
+  Q-Tube's player (video.js) starts a video with Play as the file starts
+  loading (and with the `autoplay` attribute, which starts it with no Play
+  at all). As soon as the length is in, it jumps to where the video was
+  left, and that jump already starts GO's sound output, so vivo's card
+  refused the player. On vivo a QDN song or video started before its length
+  is in is now shown to GO at once, while it loads and nothing sounds, and
+  plays when GO says go, once the card has had its 0.45 s. An `autoplay`
+  start becomes the same held start as the file begins loading, and the
+  attribute goes back once it plays. Other files wait for their length, then
+  are held as before. A song that loads after another (Q-Share) keeps its
+  player while its Play waits. The hold also covers a page's very first
+  start, before GO has heard from it, and with a slow node GO posts the
+  player 0.65 s into the hold with what it has instead of waiting 1.5 s for
+  the title.
+- **Two players played at once** _(mobile)_ — starting audio or video in one
+  Q-App (or a website, or GO's own page) while another played left both
+  playing, since Android sees every Q-App in GO as one app. The new one now
+  takes the old one's place: the one that played pauses, as when another
+  music app starts. Two players inside one Q-App are left to that app, and
+  short sounds and muted videos neither stop anything nor are stopped. On
+  vivo phones the music card then shows the new cover with the earlier title
+  until a pause of 15 s: vivo reads a card's title only once, and the earlier
+  app's sound output stays open about 10 s after its pause.
+- **The player's cover was a shrunk 16:9 picture** _(mobile)_ — a video's
+  thumbnail was shrunk whole into the player's square, with bars. Covers are
+  now cut to their middle square, like an album cover.
+- **Background player settings showed no cover** _(mobile)_ — the Now
+  playing tile showed a note or film icon. It now shows the media's own
+  picture, cut to its middle square, as the notification does.
+- **The background player and GO calls got in each other's way** _(mobile)_
+  — while a GO call rings, dials or runs:
+  - Play from a headset or car, the notification, the lock screen or "Now
+    playing" no longer restarts the music the call paused. Pause still works.
+  - A ring that wakes the screen no longer resumes music that "pause when
+    leaving GO / when the screen locks" paused, so declining the call no
+    longer leaves it playing on the locked phone.
+  - vivo's music card is no longer posted anew during the call, where it was
+    ignored and then counted as done.
+  - A song started in Ear-Bump plays the way it did before (Web Audio), which
+    doesn't take the call's audio.
+
+  An Ear-Bump song a call paused now resumes from the player's Play button
+  (Howler still thought it was playing and ignored it).
+
+- **Background player shows the file's own cover** _(mobile)_ — the QDN
+  thumbnail (Q-Tube's, a song's, a share's), the poster a player removes when
+  it starts, the picture inside an audio file (mp3, flac, m4a, Ogg), or the
+  one in the app's player box (Torq), before the app's icon. Pictures given
+  as `data:` addresses work too: the node's policy for Q-Apps refuses to
+  fetch those.
+- **The player's settings button did nothing on Android 13 and newer**
+  _(mobile)_ — Android hands GO the tap there without letting it close the
+  notification panel, or open anything from off screen. It now puts a silent
+  "Player settings" card in that panel; a tap on the card closes the panel
+  and opens the settings. Gone after 30 s. In 12 languages.
+- **Who gets paid, and names that only look right** _(shared)_ — when a Q-App
+  publishes with an app fee, the box You tick now names who gets it ("accept
+  app fee, paid to Name (address)"): the name is looked up before the dialog,
+  and exactly that address is paid the amount shown. An app fee that is not a
+  plain amount ("1e3", "0x10") or whose recipient does not exist is refused
+  before the dialog. A name padded with invisible characters, a way to pass
+  for someone else, is refused before anything is looked up or sent: in Send
+  QORT and payment links, Q-App SEND_COIN, TRANSFER_ASSET and payments with
+  private data, app fees, direct messages started by name and group invites.
+  User lookup still opens such a name, with the name struck through. When the
+  node can't be asked about a name, GO says so instead of saying the name
+  does not exist. Send QORT now says why when the node's fee is refused
+  (above 1 QORT, or unreadable) or GO can't get it, instead of doing nothing.
+  A Q-App payment with private data names an AT address as an invalid
+  recipient, and when a later step fails after a payment went through, GO
+  says how many payments went through and then why the next step failed. In
+  12 languages.
+- **Q-Apps can tell that GO refused the node's transaction** _(shared)_ —
+  when GO signs nothing because the transaction the node built is not the one
+  asked for, or its fee is missing or above the limit, the Q-App's request now
+  fails with the code NODE_TX_REFUSED beside the message: PUBLISH_QDN_RESOURCE,
+  PUBLISH_MULTIPLE_QDN_RESOURCES (when refused before the dialog),
+  SIGN_TRANSACTION, CREATE_TRADE_SELL_ORDER, CANCEL_TRADE_SELL_ORDER and
+  REENCRYPT_GROUP_KEYS. In PUBLISH_MULTIPLE_QDN_RESOURCES, each resource GO
+  refused also has the code in unsuccessfulPublishes. The code used to get
+  lost on the way. The message stays where it was, so an app that reads only
+  the message sees no change; an error with no message now says "Unknown
+  error" in GO's language. MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA still answers
+  with the message only, since its payments may have gone through before a
+  refused publish.
+- **Q-Apps keep their theme, language and page after Refresh or Back**
+  _(shared)_ — a Q-App page with a part after a "#", such as page#top or the
+  #/search?q=a pages of apps that route that way, now gets GO's theme and
+  language when it opens, on Refresh, after Back and after a link to one of
+  its pages. Before, GO put them inside that part, so the app opened in its
+  own default theme and language. A page with its own query, such as
+  search?q=hello, keeps it after Back or a page link instead of getting GO's
+  settings stuck to its last value. Refresh keeps the page the app last moved
+  to and always reloads (about one Refresh in 1000 did nothing). As in the
+  desktop Hub. A private Q-App or a Dev Mode app that does not move to the
+  page itself after Back or a page link now stays on the page it shows,
+  instead of loading the app's encrypted file, a "not found" page or its
+  front page.
+- **Q-App payments to sign show what is signed** _(shared)_ — when a Q-App
+  asks GO to sign a QORT payment or an asset transfer (SIGN_TRANSACTION), the
+  dialog showed the node's reading of it. It now shows the recipient's
+  address, the amount, the asset and the fee as they are in the transaction
+  GO signs, laid out like SEND_COIN and TRANSFER_ASSET. Asset 0 shows as
+  QORT; another asset shows the node's name for it next to its ID, never
+  "QORT", or its ID alone. GO signs only when the node reads the same
+  recipient, amount and asset; a transfer the node reads another way, or
+  that is malformed (a bad address, nothing moved, extra bytes), is refused
+  before the dialog. A fee above 1 QORT is still refused, now with a message
+  about this transaction's fee. Other transaction types still show the
+  node's reading, with a translated type and a line saying GO checked only
+  the type and fee (only the type for a chat message). In 12 languages.
+- **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
+  DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
+  1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
+  zeros (0.0000001 QORT), like GO's other amounts.
 - **No empty band under the status bar after leaving GO** _(mobile)_ — on
   Android 9-14, once GO had been in the background, Home showed an empty
   strip under the status bar, and every return to Apps resized the whole page

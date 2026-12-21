@@ -29,6 +29,26 @@ export const setSharedEarbumpTrackSnapshot = (
   sharedEarbumpTrackSnapshot = track ? { ...track } : null;
 };
 
+/**
+ * Tells GO's background player (notification, lock screen) what plays. Its
+ * cover is found on QDN (go_media_watch.js).
+ */
+export const labelSharedEarbumpAudio = (
+  audio: HTMLAudioElement,
+  track: Pick<EarbumpTrack, 'artist' | 'id' | 'title'> | null
+) => {
+  const title = track?.title?.trim();
+  const labels = {
+    'data-media-artist': track?.artist?.trim(),
+    // A song without a title is listed by its identifier: not a name to show.
+    'data-media-title': title === track?.id ? '' : title,
+  };
+  for (const [name, value] of Object.entries(labels)) {
+    if (value) audio.setAttribute(name, value);
+    else audio.removeAttribute(name);
+  }
+};
+
 export const emitSharedEarbumpActivity = (isActive: boolean) => {
   sharedEarbumpActivityActive = isActive;
 
@@ -50,6 +70,7 @@ export const stopSharedEarbumpAudio = (audio: HTMLAudioElement | null) => {
 
   audio.pause();
   audio.removeAttribute('src');
+  labelSharedEarbumpAudio(audio, null);
   audio.load();
 };
 

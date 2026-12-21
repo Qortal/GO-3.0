@@ -180,6 +180,64 @@ describe('MobileCallScreen (1:1)', () => {
     ).toBe(true);
   });
 
+  it('link up but no sound from them: says so, keeps the call, then goes live', () => {
+    const h = handlers();
+    const { rerender } = render(
+      <MobileCallScreen
+        view={direct({
+          phase: 'no-sound',
+          transport: 'relayed',
+          durationSec: 9,
+        })}
+        locked={false}
+        zIndex={2050}
+        audio={audio}
+        {...h}
+      />
+    );
+    expect(screen.getByTestId('call-status').textContent).toBe(
+      'Connected — no sound from alice yet'
+    );
+    expect(
+      screen.getByText(
+        'Their microphone may be off, muted or missing. The call stays open.'
+      )
+    ).toBeTruthy();
+    expect(
+      screen.queryByText('Still setting up the secure audio link…')
+    ).toBeNull();
+    // The link is up, so its kind shows, and the call can still be used.
+    expect(screen.getByTestId('call-transport-chip').textContent).toContain(
+      'Relayed'
+    );
+    expect(
+      (screen.getByRole('button', { name: 'Mute' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
+    expect(
+      (screen.getByTestId('call-hangup-button') as HTMLButtonElement).disabled
+    ).toBe(false);
+    rerender(
+      <MobileCallScreen
+        view={direct({
+          phase: 'active',
+          transport: 'relayed',
+          durationSec: 10,
+        })}
+        locked={false}
+        zIndex={2050}
+        audio={audio}
+        {...h}
+      />
+    );
+    expect(screen.getByTestId('call-status').textContent).toBe('00:10');
+    expect(
+      screen.queryByText(
+        'Their microphone may be off, muted or missing. The call stays open.'
+      )
+    ).toBeNull();
+  });
+
   it('over the lock: no minimize, no Message, a lock note', () => {
     const h = handlers();
     render(
@@ -434,6 +492,24 @@ describe('MobileCallStrip', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onToggleMute).toHaveBeenCalledTimes(1);
     expect(onHangUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a short "no sound" next to the name', () => {
+    render(
+      <MobileCallStrip
+        view={direct({ phase: 'no-sound' })}
+        variant="bar"
+        onOpen={vi.fn()}
+        onToggleMute={vi.fn()}
+        onHangUp={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('call-strip-status').textContent).toBe(
+      'No sound yet'
+    );
+    expect(screen.getByTestId('call-strip-bar').dataset.callPhase).toBe(
+      'no-sound'
+    );
   });
 
   it('floating pill for a group call', () => {

@@ -76,19 +76,24 @@ final class MediaArtwork {
     }
 
     /**
-     * The cover the notification shows: the media's own picture with the
-     * Qortal logo bottom right ({@code withLogo}), or GO's cover (the logo
-     * on a dark blue gradient) when there is no picture.
+     * The cover the notification shows: the middle square of the media's own
+     * picture (a video's 16:9 picture is cut, not shrunk whole into the
+     * player's square) with the Qortal logo bottom right ({@code withLogo}),
+     * or GO's cover (the logo on a dark blue gradient) when there is none.
      */
     static Bitmap compose(Context context, Bitmap cover, boolean withLogo) {
         try {
             if (cover == null) return defaultCover(context);
-            int w = cover.getWidth();
-            int h = cover.getHeight();
-            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            int[] crop = MediaPlayerPolicy.squareCrop(cover.getWidth(), cover.getHeight());
+            int size = crop[2];
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(out);
-            canvas.drawBitmap(cover, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG));
-            if (withLogo) drawBadge(context, canvas, w, h);
+            canvas.drawBitmap(
+                cover,
+                new Rect(crop[0], crop[1], crop[0] + size, crop[1] + size),
+                new Rect(0, 0, size, size),
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+            if (withLogo) drawBadge(context, canvas, size, size);
             return out;
         } catch (RuntimeException | OutOfMemoryError e) {
             Log.w(TAG, "Cover could not be drawn", e);
