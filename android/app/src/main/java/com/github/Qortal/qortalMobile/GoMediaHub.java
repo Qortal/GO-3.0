@@ -2180,6 +2180,8 @@ public final class GoMediaHub {
                 out.put("service", p.source.service);
                 out.put("kind", p.kind);
                 out.put("playing", p.playing());
+                // A stand-in while its app loads the next video.
+                out.put("loading", p.loading());
                 out.put("canNext", p.canNext);
                 out.put("canPrevious", p.canPrev);
                 out.put("seekable", p.seekable);

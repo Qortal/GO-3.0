@@ -45,6 +45,8 @@ export type BackgroundPlayerState = {
   service?: string;
   kind?: 'audio' | 'video';
   playing?: boolean;
+  /** Its app took the video out to load the next one: shown as "Loading…". */
+  loading?: boolean;
   canNext?: boolean;
   canPrevious?: boolean;
   seekable?: boolean;

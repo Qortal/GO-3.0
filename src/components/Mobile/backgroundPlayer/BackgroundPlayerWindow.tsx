@@ -430,6 +430,7 @@ function NowPlaying({
     state.kind === 'video'
       ? t('core:go_player.kind_video')
       : t('core:go_player.kind_audio');
+  const loadingLabel = t('core:go_player.notification.loading');
 
   return (
     <Box
@@ -468,15 +469,27 @@ function NowPlaying({
               px: 0.5,
             }}
           >
-            {state.artist && state.artist !== source
-              ? `${state.artist} · ${source}`
-              : `${source} · ${kindLabel}`}
+            {state.loading
+              ? `${loadingLabel} · ${source}`
+              : state.artist && state.artist !== source
+                ? `${state.artist} · ${source}`
+                : `${source} · ${kindLabel}`}
           </Typography>
         </Box>
       </Box>
 
       <Box sx={{ mt: 1.4, px: 0.25 }}>
-        {duration > 0 ? (
+        {state.loading ? (
+          <LinearProgress
+            aria-label={loadingLabel}
+            sx={{
+              backgroundColor: alpha(theme.palette.text.primary, 0.1),
+              borderRadius: 999,
+              height: 4,
+              '& .MuiLinearProgress-bar': { borderRadius: 999 },
+            }}
+          />
+        ) : duration > 0 ? (
           <>
             <LinearProgress
               variant="determinate"
