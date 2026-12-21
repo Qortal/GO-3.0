@@ -272,8 +272,8 @@ const AppsDesktopInner = ({
   show,
 }: AppsDesktopProps) => {
   const theme = useTheme();
-  // On mobile the open-tabs strip is redundant: the top-bar "Tabs" button opens
-  // the full-screen tab grid instead, so we hide the horizontal strip entirely.
+  // On mobile the open-tabs strip is redundant: the Apps window's Open tabs
+  // section shows them instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // The event handlers below are subscribed again only when `tabs` changes,
   // so they read these from refs, never from their own (stale) render.
@@ -1502,6 +1502,9 @@ const AppsDesktopInner = ({
       });
       executeEvent('forceNavClear', { data: { tabsToken } });
       executeEvent('clearNavInput', {});
+      // GO: the last tab closed from the phone's Apps window (its Open tabs
+      // section): the window stays, and moves on to the pinned apps.
+      if (isMobile && show && isNewTabWindow) return;
       returnFromAppsMode();
       window.setTimeout(() => {
         setMode('home');
@@ -1587,7 +1590,7 @@ const AppsDesktopInner = ({
   };
 
   // Android back answers the question "close the locked tab?" with no, before
-  // the Tabs grid or the section under it go.
+  // the Apps window or the section under it go.
   useAndroidBack(
     () => {
       handleCloseTabDialogCancel();
@@ -1794,10 +1797,10 @@ const AppsDesktopInner = ({
     });
     if (lockedTabs.length > 0) {
       const keptIds = new Set(lockedTabs.map((tab) => tab.tabId));
-      // Phones: Close all is tapped on Apps Home or in the Tabs grid, over
-      // whatever page was up. Only a closed tab that was on screen gives way
-      // to a locked one; otherwise that page stays, and the locked tab
-      // waits behind it (as the one Apps brings back).
+      // Phones: Close all is tapped in the Apps window, over whatever page
+      // was up. Only a closed tab that was on screen gives way to a locked
+      // one; otherwise that page stays, and the locked tab waits behind it
+      // (as the one Apps brings back).
       const staysOnPage = isMobile && !(show && qappFrameShowing);
       const shownTab = staysOnPage && !selectedTab ? null : nextTab;
       recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
@@ -1845,6 +1848,9 @@ const AppsDesktopInner = ({
       setOpenSnack(true);
       return;
     }
+    // GO: tapped in the phone's Apps window, which stays open (its Open
+    // tabs section moves on to the pinned apps) instead of going Home.
+    const staysInWindow = isMobile && show && isNewTabWindow;
     recentTabIdsRef.current = [];
     setActivatedTabIds(new Set());
     setTabs([]);
@@ -1852,20 +1858,21 @@ const AppsDesktopInner = ({
     setIsAddTabFocused(false);
     setIsAddTabWaitingForPointerMove(false);
     addTabPointerOriginRef.current = null;
-    setIsNewTabWindow(false);
+    if (!staysInWindow) setIsNewTabWindow(false);
     executeEvent('clearNavInput', {});
     tabsTokenRef.current += 1;
     executeEvent('setTabsToNav', {
       data: {
         tabs: [],
         selectedTab: null,
-        isNewTabWindow: false,
+        isNewTabWindow: staysInWindow,
         tabsToken: tabsTokenRef.current,
       },
     });
     executeEvent('forceNavClear', {
       data: { tabsToken: tabsTokenRef.current },
     });
+    if (staysInWindow) return;
     setMode('home');
     setDevMode('home');
     returnFromAppsMode();
@@ -2298,6 +2305,10 @@ const AppsDesktopInner = ({
             getQapps={refreshLibrary}
             hasPublishApp={!!(myApp || myWebsite)}
             isShow={appsPagesLive && mode === 'library' && !selectedTab}
+            // Only a phone's Apps window lands on a section when it opens.
+            // Elsewhere it stays false, so a Q-App opening changes nothing
+            // the (memoized) library takes.
+            isWindowOpen={isMobile && appsPagesLive && !selectedTab}
             isMobile={isMobile}
             isSectionActive={desktopViewMode === 'apps'}
             myName={myName}

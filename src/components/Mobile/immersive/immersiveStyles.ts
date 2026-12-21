@@ -44,7 +44,7 @@ export const immersiveTopBarSx = (
     };
   }
   return {
-    // The bar's search field, Tabs button and avatar keep their own
+    // The bar's search field, buttons and avatar keep their own
     // backgrounds and float on the page colour.
     ...(transparent ? barColor('transparent') : {}),
     left: 0,

@@ -1,6 +1,6 @@
 /**
  * Reads what the avatar prewarm needs from the signed-in app state: the
- * account's name, the Tabs overlay (open tabs, folders, pins), the most
+ * account's name, the open tabs, the pinned apps and their folders, the most
  * opened Q-Apps, recent DM partners and the user's groups. Only lists GO
  * already shows the user; nothing here asks the node anything.
  *

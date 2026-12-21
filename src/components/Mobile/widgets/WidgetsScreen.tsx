@@ -617,8 +617,8 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
   return (
     <Box
       {...{ [SECTION_ATTR]: 'widgets' }}
-      // While arranging, a drag here moves or resizes a widget: no pull down
-      // for Tabs (tabsPull) and no swipe to the next section.
+      // While arranging, a drag here moves or resizes a widget: no swipe to
+      // the next section.
       {...(editing ? { [SECTION_SWIPE_IGNORE_ATTR]: '' } : {})}
       // React's own hiding (the section swipe shows it beside the others).
       style={active ? undefined : { display: 'none' }}

@@ -27,14 +27,15 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useAtomValue } from 'jotai';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ClearAllRoundedIcon from '@mui/icons-material/ClearAllRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileRenameOutlineRoundedIcon from '@mui/icons-material/DriveFileRenameOutlineRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
+import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
-import { userInfoAtom } from '../../../atoms/global';
+import { sortablePinnedAppsAtom, userInfoAtom } from '../../../atoms/global';
 import {
   filterAppTabsForMobile,
   isQChatOpenTab,
@@ -47,21 +48,19 @@ import { LauncherSaveWindow } from '../../Apps/AppsLauncher/LauncherSaveWindow';
 import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
 import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import {
+  RestoreLayoutButton,
+  RestoreLayoutSheet,
+  useCanRestoreLayout,
+  type LayoutCounts,
+} from '../goLauncher/RestoreLayoutFromQdn';
+import {
   getFolderSize,
   getOpenTabKey,
   resolveFolderTab,
   type FolderSize,
 } from '../mobileTabOrganization';
 import { useMobileTabOrganization } from '../useMobileTabOrganization';
-import {
-  closeAllOpenTabs,
-  closeOpenTab,
-  launchAppWindow,
-  openOrSelectTab,
-  useOpenTabs,
-  type OpenTab,
-} from '../useOpenTabs';
-import { MobileTabOptionsDialog } from '../MobileTabOptionsDialog';
+import { launchAppWindow, useOpenTabs, type OpenTab } from '../useOpenTabs';
 import { MOBILE_TABS_DIALOG_Z } from '../mobileLayout';
 import { GO_TAB_BAR_SPACE } from '../mobileBarHeights';
 import { shellOfBookmark, shellOfPin } from '../goLauncher/goLauncherOps';
@@ -78,9 +77,6 @@ import {
   type PinnedLeaf,
   type PinnedTileMenuTarget,
 } from './PinnedTileMenu';
-import { TabPreviewCard } from './TabPreviewCard';
-import { useShownWindows } from './useShownWindows';
-import { groupTabsIntoStacks, type TabStack } from './tabStacks';
 import { measureBoxes, playFlip } from './flip';
 import { hitTestSlot, homeGridMetrics, moveId } from './homeGrid';
 import { edgeScrollStep, useLongPressReorder } from './useLongPressReorder';
@@ -89,7 +85,8 @@ import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
 
 const TILE_ATTR = 'data-home-tile';
 const FLIP_STALE_MS = 700;
-const CARD_ATTR = 'data-home-tab';
+/** A restore from QDN waits for the node first. */
+const RESTORE_FLIP_STALE_MS = 15000;
 const DROP_OVER_ATTR = 'data-carry-over';
 /** A carried app counts as over a tile this far around it. */
 const CARRY_HIT_SLOP_PX = 10;
@@ -105,6 +102,8 @@ type PinnedHomeProps = {
   scrollParent: HTMLElement | null;
   /** Leaves for the Official apps tab (empty state). */
   onBrowseApps: () => void;
+  /** GO: the "N open tabs" line, to the Open tabs section. */
+  onShowOpenTabs: () => void;
 };
 
 /** `carried`: closed by dragging an app out; its tile shows at once. */
@@ -113,8 +112,7 @@ type OpenFolderState = { id: string; open: boolean; carried?: boolean } | null;
 type CarryState = { tabKey: string; fromId: string } | null;
 type Renaming =
   | { kind: 'folder'; id: string; value: string }
-  | { kind: 'bookmark'; id: string; value: string }
-  | { kind: 'tab'; tab: OpenTab; value: string };
+  | { kind: 'bookmark'; id: string; value: string };
 
 const isLeaf = (item: LauncherItem | undefined): item is PinnedLeaf =>
   !!item && item.type !== 'folder';
@@ -126,8 +124,9 @@ const isPrivateLeaf = (item: LauncherItem | undefined) =>
  * The Q-Apps library's first tab on phones: the desktop Hub's launcher, laid
  * out like a phone's home screen. The pinned apps and the bookmarks are app
  * tiles, the bookmark folders are folder tiles (small ones take a cell,
- * large ones two by two), all in the order the launcher keeps, and the open
- * tabs are cards with a picture of each page under them.
+ * large ones two by two), all in the order the launcher keeps. A tile of
+ * an app that is open has a dot; the open tabs themselves are cards in the
+ * Open tabs section, which a line at the top leads to.
  *
  * Long-press a tile to move it, or let go for its options. Dropping an app
  * on another one makes a folder of the two, onto a folder puts it there.
@@ -137,6 +136,7 @@ function PinnedHomeInner({
   isVisible,
   scrollParent,
   onBrowseApps,
+  onShowOpenTabs,
 }: PinnedHomeProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -147,7 +147,20 @@ function PinnedHomeInner({
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
   // The offer can also put back the layout saved on QDN (from Hub, say).
   const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
+  // So can the Restore from QDN pill (or, with nothing pinned yet, the
+  // empty page's button) and its sheet.
+  const canRestore = useCanRestoreLayout(launcher.address);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const openRestore = useCallback(() => setRestoreOpen(true), []);
+  const closeRestore = useCallback(() => setRestoreOpen(false), []);
+  const pinnedApps = useAtomValue(sortablePinnedAppsAtom) as unknown[];
+  const layoutOnPhone: LayoutCounts = {
+    pins: pinnedApps?.length ?? 0,
+    folders: launcher.bookmarks?.folders.length ?? 0,
+    bookmarks: launcher.bookmarks?.bookmarks.length ?? 0,
+  };
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
+  // The open tabs: the running dots, the folders' live apps, the count.
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
   const selectedTab =
     rawSelectedTab && !isQChatOpenTab(rawSelectedTab) ? rawSelectedTab : null;
@@ -155,18 +168,12 @@ function PinnedHomeInner({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
-  const cardsRef = useRef<HTMLDivElement | null>(null);
-  // Elements too: the grids come and go (first tile, first open tab) and
-  // the long-press listeners must follow them.
+  // The element too: the grid comes and goes (first tile) and the long-press
+  // listeners must follow it.
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null);
-  const [cardsEl, setCardsEl] = useState<HTMLDivElement | null>(null);
   const bindGrid = useCallback((node: HTMLDivElement | null) => {
     gridRef.current = node;
     setGridEl(node);
-  }, []);
-  const bindCards = useCallback((node: HTMLDivElement | null) => {
-    cardsRef.current = node;
-    setCardsEl(node);
   }, []);
   const [width, setWidth] = useState(0);
   const metrics = useMemo(() => homeGridMetrics(width), [width]);
@@ -176,11 +183,7 @@ function PinnedHomeInner({
   // change that moves nothing leaves them unused; they go stale after a
   // moment so a later, unrelated change does not replay them.
   const pendingFlip = useRef<{
-    at: number;
-    boxes: Map<string, DOMRect>;
-  } | null>(null);
-  const pendingCardFlip = useRef<{
-    at: number;
+    until: number;
     boxes: Map<string, DOMRect>;
   } | null>(null);
   const [openFolder, setOpenFolder] = useState<OpenFolderState>(null);
@@ -189,7 +192,6 @@ function PinnedHomeInner({
     anchor: HTMLElement;
   } | null>(null);
   const [tileMenu, setTileMenu] = useState<PinnedTileMenuTarget | null>(null);
-  const [optionsTab, setOptionsTab] = useState<OpenTab | null>(null);
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
@@ -198,9 +200,6 @@ function PinnedHomeInner({
   } | null>(null);
   const lastPendingDelete = useRef(pendingDelete);
   if (pendingDelete) lastPendingDelete.current = pendingDelete;
-  const [closingStackKeys, setClosingStackKeys] = useState<Set<string>>(
-    () => new Set()
-  );
   const [carry, setCarry] = useState<CarryState>(null);
   // The tile a dragged or carried app would drop into.
   const [dropOverKey, setDropOverKey] = useState<string | null>(null);
@@ -227,11 +226,6 @@ function PinnedHomeInner({
     return map;
   }, [tabs]);
   const openKeys = useMemo(() => new Set(tabsByKey.keys()), [tabsByKey]);
-  const stacks = useMemo(
-    () => groupTabsIntoStacks(tabs, selectedTab?.tabId ?? null),
-    [selectedTab?.tabId, tabs]
-  );
-  const { shownFor, pick } = useShownWindows(isVisible);
 
   const { items } = launcher;
   const itemsByKey = useMemo(
@@ -292,41 +286,28 @@ function PinnedHomeInner({
   useLayoutEffect(() => {
     const before = pendingFlip.current;
     pendingFlip.current = null;
-    if (!before || performance.now() - before.at > FLIP_STALE_MS) return;
+    if (!before || performance.now() > before.until) return;
     playFlip(gridRef.current, TILE_ATTR, before.boxes, { duration: 300 });
   }, [layoutKey]);
 
-  const tabsKey = tabs.map((tab) => tab.tabId).join('|');
-  useLayoutEffect(() => {
-    const before = pendingCardFlip.current;
-    pendingCardFlip.current = null;
-    if (before && performance.now() - before.at < FLIP_STALE_MS * 2) {
-      playFlip(cardsRef.current, CARD_ATTR, before.boxes, { duration: 300 });
-    }
-    setClosingStackKeys((prev) => {
-      if (prev.size === 0) return prev;
-      const open = new Set(stacks.map((stack) => stack.key));
-      const next = new Set([...prev].filter((key) => open.has(key)));
-      return next.size === prev.size ? prev : next;
-    });
-    // Only a change in which tabs are open plays it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabsKey]);
-
-  const captureLayout = () => {
+  const captureLayout = (staleMs = FLIP_STALE_MS) => {
     pendingFlip.current = {
-      at: performance.now(),
+      until: performance.now() + staleMs,
       boxes: measureBoxes(gridRef.current, TILE_ATTR),
     };
   };
 
   // A folder can only be open while its tab is on screen; leaving (an app
-  // opened, another library tab, another section) drops it at once.
+  // opened, another library tab, another section) drops it at once. So
+  // does the Restore from QDN sheet.
   useEffect(() => {
     if (!isVisible && openFolder) setOpenFolder(null);
   }, [isVisible, openFolder]);
   useEffect(() => {
-    // Deleted (here, in the Tabs overlay or by a save from Hub) while open.
+    if (!isVisible) setRestoreOpen(false);
+  }, [isVisible]);
+  useEffect(() => {
+    // Deleted (here or by a save from Hub) while open.
     if (openFolder && !foldersById.has(openFolder.id)) setOpenFolder(null);
   }, [foldersById, openFolder]);
 
@@ -551,51 +532,6 @@ function PinnedHomeInner({
     },
   });
 
-  useLongPressReorder({
-    container: cardsEl,
-    itemAttr: CARD_ATTR,
-    enabled: isVisible,
-    allowDrag: false,
-    onMenu: (stackKey) => {
-      const stack = stacks.find((item) => item.key === stackKey);
-      if (stack) setOptionsTab(shownFor(stack));
-    },
-    onMove: () => undefined,
-    onDrop: () => undefined,
-  });
-
-  // Closing a card closes its last window with the card; with several
-  // windows the card stays and shows the next one.
-  const closeStack = (stack: TabStack) => {
-    if (stack.tabs.length > 1) {
-      closeOneTab(shownFor(stack));
-      return;
-    }
-    // A locked tab asks first and may stay open: no shrink-away, or a
-    // Cancel would leave its card hidden until the open tabs change.
-    if (stack.tabs.some((tab) => tab.lock)) {
-      stack.tabs.forEach((tab) => closeOneTab(tab));
-      return;
-    }
-    if (closingStackKeys.has(stack.key)) return;
-    setClosingStackKeys((prev) => new Set(prev).add(stack.key));
-    window.setTimeout(() => {
-      pendingCardFlip.current = {
-        at: performance.now(),
-        boxes: measureBoxes(cardsRef.current, CARD_ATTR),
-      };
-      stack.tabs.forEach((tab) => closeOpenTab(String(tab.tabId || '')));
-    }, 170);
-  };
-
-  const closeOneTab = (tab: OpenTab) => {
-    pendingCardFlip.current = {
-      at: performance.now(),
-      boxes: measureBoxes(cardsRef.current, CARD_ATTR),
-    };
-    closeOpenTab(String(tab.tabId || ''));
-  };
-
   const setSize = (folderId: string, size: FolderSize) => {
     captureLayout();
     org.setFolderSize(folderId, size);
@@ -628,10 +564,8 @@ function PinnedHomeInner({
     if (!current || !current.value.trim()) return;
     if (current.kind === 'folder') {
       void org.renameFolder(current.id, current.value);
-    } else if (current.kind === 'bookmark') {
-      launcher.renameBookmark(current.id, current.value);
     } else {
-      void org.renameTab(current.tab, current.value);
+      launcher.renameBookmark(current.id, current.value);
     }
   };
 
@@ -690,6 +624,47 @@ function PinnedHomeInner({
           },
       }}
     >
+      {tabs.length > 0 ? (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
+          <ButtonBase
+            onClick={onShowOpenTabs}
+            sx={{
+              alignItems: 'center',
+              borderRadius: 999,
+              color: 'primary.main',
+              display: 'inline-flex',
+              fontSize: 13,
+              fontWeight: 600,
+              gap: 0.5,
+              maxWidth: '100%',
+              pl: 1,
+              pr: 0.5,
+              py: 0.5,
+              '&:active': {
+                backgroundColor: alpha(theme.palette.primary.main, 0.12),
+              },
+            }}
+          >
+            <LayersRoundedIcon sx={{ fontSize: 17 }} />
+            <Box
+              component="span"
+              sx={{
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {t('core:tabs_home.open_tabs_count', {
+                count: tabs.length,
+                postProcess: 'capitalizeFirstChar',
+              })}
+            </Box>
+            <ChevronRightRoundedIcon sx={{ fontSize: 18 }} />
+          </ButtonBase>
+        </Box>
+      ) : null}
+
       {hasTiles ? (
         <Box
           ref={bindGrid}
@@ -774,7 +749,10 @@ function PinnedHomeInner({
       ) : (
         <Box ref={bindGrid}>
           {launcher.ready ? (
-            <PinnedEmptyState onBrowseApps={onBrowseApps} />
+            <PinnedEmptyState
+              onBrowseApps={onBrowseApps}
+              onRestore={canRestore ? openRestore : undefined}
+            />
           ) : null}
         </Box>
       )}
@@ -798,117 +776,15 @@ function PinnedHomeInner({
               })}
             </ButtonBase>
           ) : null}
+          {hasTiles && canRestore ? (
+            <RestoreLayoutButton
+              onClick={openRestore}
+              sx={pillSx}
+              variant="pill"
+            />
+          ) : null}
           {/* Settings → System: open a Q-App zip from the phone. */}
           {showDevMode ? <DevModeButton sx={pillSx} /> : null}
-        </Box>
-      ) : null}
-
-      {tabs.length > 0 ? (
-        <Box sx={{ mt: hasTiles ? 2.5 : 1 }}>
-          <Box
-            sx={{
-              alignItems: 'center',
-              display: 'flex',
-              justifyContent: 'space-between',
-              mb: 1.25,
-              px: 0.5,
-            }}
-          >
-            <Box sx={{ alignItems: 'center', display: 'flex', gap: 0.75 }}>
-              <Typography sx={{ fontSize: 15, fontWeight: 700 }}>
-                {t('core:tabs_home.open_tabs', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
-              </Typography>
-              <Box
-                component="span"
-                sx={{
-                  backgroundColor: alpha(theme.palette.primary.main, 0.16),
-                  borderRadius: 999,
-                  color: 'primary.main',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  lineHeight: '20px',
-                  minWidth: 20,
-                  px: 0.75,
-                  textAlign: 'center',
-                }}
-              >
-                {tabs.length}
-              </Box>
-            </Box>
-            <ButtonBase
-              onClick={() => closeAllOpenTabs()}
-              sx={{
-                alignItems: 'center',
-                borderRadius: 999,
-                color: 'error.main',
-                display: 'inline-flex',
-                fontSize: 13,
-                fontWeight: 600,
-                gap: 0.4,
-                px: 1,
-                py: 0.5,
-                '&:active': {
-                  backgroundColor: alpha(theme.palette.error.main, 0.12),
-                },
-              }}
-            >
-              <ClearAllRoundedIcon sx={{ fontSize: 18 }} />
-              {t('core:tabs_home.close_all', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </ButtonBase>
-          </Box>
-          <Box
-            ref={bindCards}
-            sx={{
-              display: 'grid',
-              gap: '14px 12px',
-              gridTemplateColumns:
-                metrics.columns > 4
-                  ? 'repeat(auto-fill, minmax(170px, 1fr))'
-                  : 'repeat(2, minmax(0, 1fr))',
-              position: 'relative',
-            }}
-          >
-            {stacks.map((stack, index) => {
-              const shown = shownFor(stack);
-              const title = org.getTabTitle(shown);
-              return (
-                <Box
-                  key={stack.key}
-                  {...{ [CARD_ATTR]: stack.key }}
-                  sx={{ minWidth: 0 }}
-                >
-                  <TabPreviewCard
-                    activeWindowId={
-                      selectedTab?.tabId ? String(selectedTab.tabId) : null
-                    }
-                    closeLabel={t('core:tabs_home.close_tab', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    closing={closingStackKeys.has(stack.key)}
-                    colorKey={org.getTabTitle(stack.lead)}
-                    index={index}
-                    isActive={selectedTab?.tabId === shown.tabId}
-                    onClose={() => closeStack(stack)}
-                    onPickWindow={(tab) => pick(stack.key, tab)}
-                    onSelect={() => openOrSelectTab(shown)}
-                    tab={shown}
-                    title={title}
-                    windowLabel={(position) =>
-                      t('core:tabs_home.window_n', {
-                        amount: position,
-                        postProcess: 'capitalizeFirstChar',
-                      })
-                    }
-                    windows={stack.tabs}
-                  />
-                </Box>
-              );
-            })}
-          </Box>
         </Box>
       ) : null}
 
@@ -1067,7 +943,7 @@ function PinnedHomeInner({
         sx={{ zIndex: MOBILE_TABS_DIALOG_Z }}
       >
         <DialogTitle>
-          {renaming?.kind === 'bookmark' || renaming?.kind === 'tab'
+          {renaming?.kind === 'bookmark'
             ? t('core:tabs_home.rename_app', {
                 postProcess: 'capitalizeFirstChar',
               })
@@ -1080,7 +956,7 @@ function PinnedHomeInner({
             autoFocus
             fullWidth
             label={
-              renaming?.kind === 'bookmark' || renaming?.kind === 'tab'
+              renaming?.kind === 'bookmark'
                 ? t('core:tabs_home.app_name', {
                     postProcess: 'capitalizeFirstChar',
                   })
@@ -1155,60 +1031,12 @@ function PinnedHomeInner({
         </DialogActions>
       </Dialog>
 
-      <MobileTabOptionsDialog
-        currentFolderId={
-          optionsTab ? (org.getFolderForTab(optionsTab)?.id ?? null) : null
-        }
-        folders={org.folders}
-        hasCustomLabel={
-          optionsTab
-            ? Boolean(
-                org.organization.tabOverrides[getOpenTabKey(optionsTab)]
-                  ?.customLabel
-              )
-            : false
-        }
-        onAddToFolder={(folderId) => {
-          if (optionsTab) {
-            captureLayout();
-            void org.addTabToFolder(optionsTab, folderId);
-          }
-          setOptionsTab(null);
-        }}
-        onClose={() => setOptionsTab(null)}
-        onCreateFolder={() => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (!tab) return;
-          captureLayout();
-          const name = t('core:tabs_home.new_folder_name', {
-            postProcess: 'capitalizeFirstChar',
-          });
-          void org.createFolder(name, tab).then((id) => {
-            if (id) setRenaming({ kind: 'folder', id, value: name });
-          });
-        }}
-        onRemoveFromFolder={() => {
-          if (optionsTab) void org.removeTabFromFolder(optionsTab);
-          setOptionsTab(null);
-        }}
-        onRename={() => {
-          if (optionsTab) {
-            setRenaming({
-              kind: 'tab',
-              tab: optionsTab,
-              value: org.getTabTitle(optionsTab),
-            });
-          }
-          setOptionsTab(null);
-        }}
-        onRestoreName={() => {
-          if (optionsTab) void org.restoreTabName(optionsTab);
-          setOptionsTab(null);
-        }}
-        open={Boolean(optionsTab)}
-        tab={optionsTab}
-        tabTitle={optionsTab ? org.getTabTitle(optionsTab) : ''}
+      <RestoreLayoutSheet
+        address={launcher.address}
+        onBeforeRestore={() => captureLayout(RESTORE_FLIP_STALE_MS)}
+        onClose={closeRestore}
+        onPhone={layoutOnPhone}
+        open={restoreOpen}
       />
 
       {/* After a change: offer to save the arrangement to QDN, for Hub. */}
@@ -1239,7 +1067,14 @@ function PinnedHomeInner({
  * hands it a visibility flag, its scroller and a stable callback. */
 export const PinnedHome = memo(PinnedHomeInner);
 
-function PinnedEmptyState({ onBrowseApps }: { onBrowseApps: () => void }) {
+function PinnedEmptyState({
+  onBrowseApps,
+  onRestore,
+}: {
+  onBrowseApps: () => void;
+  /** A layout saved on QDN can be put back: a second button for it. */
+  onRestore?: () => void;
+}) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   return (
@@ -1305,6 +1140,9 @@ function PinnedEmptyState({ onBrowseApps }: { onBrowseApps: () => void }) {
           postProcess: 'capitalizeFirstChar',
         })}
       </Button>
+      {onRestore ? (
+        <RestoreLayoutButton onClick={onRestore} variant="button" />
+      ) : null}
     </Box>
   );
 }

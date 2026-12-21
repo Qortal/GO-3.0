@@ -48,14 +48,19 @@ desktop Hub. The format is based on
   Android Back closes it.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
-  Tabs has a restore button while editing tabs and folders. Both ask first,
-  then read the newest settings on QDN and make the pinned apps, folders and
-  bookmarks exactly the layout last saved there, from the desktop Hub or
-  another phone; changes made on the phone that weren't saved are dropped.
-  Nothing is published. Shown only when QDN holds a saved layout. When a
-  restore fails, the offer keeps **Save** and asks again before another
-  restore; Android Back closes the question and waits for a restore under
-  way.
+  so does a Restore from QDN pill next to New folder in the Apps window's
+  Pinned section (a button under Browse apps while nothing is pinned yet,
+  as on a new phone). The pill opens a sheet that says when the layout was
+  saved on QDN, how many pinned apps, folders and bookmarks it holds next to
+  what this phone has, and what restoring does. Restore then reads the
+  newest settings on QDN and makes the pinned apps, folders and bookmarks
+  exactly the layout last saved there, from the desktop Hub or another
+  phone; changes made on the phone that weren't saved are dropped, and the
+  tiles glide to their new places. If the node doesn't answer, the sheet
+  says so and stays open for another try. When a restore from the offer
+  fails, the offer keeps **Save** and asks again before another restore;
+  Android Back closes its question and waits for a restore under way.
+  Nothing is published. Shown only when QDN holds a saved layout.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
   that app to Home's saved apps (the pinned apps and bookmarks the Hub
@@ -153,6 +158,22 @@ desktop Hub. The format is based on
 
 ### Changed
 
+- **Open tabs are in the Apps window** _(mobile)_ — the top bar has no Tabs
+  button any more, and pulling down from the top of Home, the widgets
+  screen, the Apps library or the chat lists no longer opens a tabs panel.
+  The open tabs are the first section of the Apps window instead,
+  **Open tabs**, with their number on its button and on the Apps button in
+  the bottom bar. Opening the Apps window shows the open tabs when there
+  are any, otherwise the pinned apps; Pinned has an "N open tabs" line that
+  leads there, and the window moves on to Pinned when the last tab closes.
+  Each open app is a card with a picture of its page: tap it to go back, ×
+  closes it, and Close all closes every tab but the locked ones, with the
+  window staying open. Long-press a card to rename the tab, change its
+  qortal:// address, see the app's details, or put it in one of the pinned
+  apps' folders with **Add to folder**. The folder row and dragging a tab
+  onto a folder, which only the old tabs panel had, are gone; Add to folder
+  in a card's options does the same. The tab options and app details are
+  now in all 12 languages.
 - **Widget list shows only current widgets** _(mobile)_ — the Add a widget
   list now takes only APPs tagged `go-widget`; the `go-widget…` identifier
   stays the fast way to find them. A widget republished without the tag (a

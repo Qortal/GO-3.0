@@ -46,7 +46,7 @@ const forgetWaitingLink = (groupId) => {
 };
 
 type JoinGroupProps = {
-  /** GO: drawn on a phone (App's phone layout), over the Tabs grid. */
+  /** GO: drawn on a phone (App's phone layout), over the bars. */
   mobile?: boolean;
 };
 
@@ -393,7 +393,8 @@ export const JoinGroup = ({ mobile = false }: JoinGroupProps) => {
         // Named after its group, or what went wrong; "loading" while the
         // group is read.
         aria-labelledby={groupInfo || loadError ? titleId : undefined}
-        // GO: over the Tabs grid on a phone (a link can open while it is up).
+        // GO: on a phone, over the bars as the Apps window's dialogs are (a
+        // link can open while one is up).
         sx={mobile ? { zIndex: MOBILE_TABS_DIALOG_Z } : undefined}
         slotProps={{
           paper: {

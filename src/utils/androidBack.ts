@@ -45,7 +45,7 @@ export const BACK_PRIORITY = {
   call: 100,
   /** Modal dialogs (settings, request prompts). */
   dialog: 80,
-  /** Slide-in overlays (tabs grid, drawers, minting). */
+  /** Slide-in overlays (drawers, minting). */
   overlay: 70,
   /**
    * Screens stacked on an open conversation (the phone member list). Below

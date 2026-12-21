@@ -34,7 +34,7 @@ type StoredPins = ExtractAtomValue<typeof sortablePinnedAppsAtom>;
 
 /**
  * The signed-in account's bookmarks and bookmark folders, shared by the
- * Pinned tab and the Tabs panel. `data` is null until read, and stays null
+ * Pinned tab and the open tabs' options. `data` is null until read, and stays null
  * when they could not be read: then nothing is written over them.
  */
 export type GoBookmarksState = {

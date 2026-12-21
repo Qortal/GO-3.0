@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   CircularProgress,
@@ -75,15 +76,16 @@ export function MobileTabAppDetailsDialog({
   onOpenTabOptions,
 }: MobileTabAppDetailsDialogProps) {
   const theme = useTheme();
+  const { t } = useTranslation(['core']);
+  const label = (key: string) =>
+    t(key, { postProcess: 'capitalizeFirstChar' }) as string;
   useCloseWithGoWindows(open, onClose);
   const isLight = theme.palette.mode === 'light';
   const [details, setDetails] = useState<TabAppDetails | null>(null);
   const [loading, setLoading] = useState(false);
   const [copyHint, setCopyHint] = useState('');
   const { rating, containerRef, refresh } = useAppRating(
-    open && tab && !tab.internal && tab.name
-      ? String(tab.name)
-      : undefined,
+    open && tab && !tab.internal && tab.name ? String(tab.name) : undefined,
     open && tab && !tab.internal && tab.service
       ? String(tab.service)
       : undefined
@@ -127,10 +129,10 @@ export function MobileTabAppDetailsDialog({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setCopyHint('Link copied');
+      setCopyHint(label('core:tabs_home.link_copied'));
       window.setTimeout(() => setCopyHint(''), 1800);
     } catch {
-      setCopyHint('Copy failed');
+      setCopyHint(label('core:tabs_home.copy_failed'));
       window.setTimeout(() => setCopyHint(''), 1800);
     }
   };
@@ -172,14 +174,17 @@ export function MobileTabAppDetailsDialog({
         }}
       >
         <IconButton
-          aria-label="Close"
+          aria-label={label('core:action.close')}
           onClick={onClose}
           size="small"
           sx={{
             position: 'absolute',
             right: 8,
             top: 8,
-            bgcolor: alpha(theme.palette.background.paper, isLight ? 0.75 : 0.35),
+            bgcolor: alpha(
+              theme.palette.background.paper,
+              isLight ? 0.75 : 0.35
+            ),
           }}
         >
           <CloseRoundedIcon fontSize="small" />
@@ -237,20 +242,30 @@ export function MobileTabAppDetailsDialog({
             </Typography>
             {!details?.isInternal && details?.qortalName ? (
               <Box sx={{ mt: 0.55 }}>
-                <Typography sx={{ color: 'text.secondary', fontSize: '0.84rem' }}>
+                <Typography
+                  sx={{ color: 'text.secondary', fontSize: '0.84rem' }}
+                >
                   @{details.qortalName}
                 </Typography>
                 {details.primaryName ? (
-                  <Typography sx={{ color: 'text.secondary', fontSize: '0.8rem', mt: 0.2 }}>
+                  <Typography
+                    sx={{
+                      color: 'text.secondary',
+                      fontSize: '0.8rem',
+                      mt: 0.2,
+                    }}
+                  >
                     {details.primaryName}
                   </Typography>
                 ) : null}
               </Box>
-            ) : (
-              <Typography sx={{ color: 'text.secondary', fontSize: '0.84rem', mt: 0.55 }}>
-                Built-in Qortal GO tab
+            ) : details?.isInternal ? (
+              <Typography
+                sx={{ color: 'text.secondary', fontSize: '0.84rem', mt: 0.55 }}
+              >
+                {label('core:tabs_home.built_in_tab_short')}
               </Typography>
-            )}
+            ) : null}
             {!details?.isInternal ? (
               <Box
                 sx={{
@@ -269,8 +284,12 @@ export function MobileTabAppDetailsDialog({
                   icon={<StarFilledIcon />}
                   emptyIcon={<StarEmptyIcon />}
                 />
-                <Typography sx={{ color: 'text.secondary', fontSize: '0.82rem' }}>
-                  {averageRating > 0 ? averageRating.toFixed(1) : 'No rating yet'}
+                <Typography
+                  sx={{ color: 'text.secondary', fontSize: '0.82rem' }}
+                >
+                  {averageRating > 0
+                    ? averageRating.toFixed(1)
+                    : label('core:tabs_home.no_rating')}
                   {totalVotes > 0 ? ` · ${totalVotes}` : ''}
                 </Typography>
               </Box>
@@ -282,7 +301,9 @@ export function MobileTabAppDetailsDialog({
       {tab && (!loading || details) ? (
         <Box sx={{ maxHeight: '52vh', overflowY: 'auto', px: 2, py: 1.75 }}>
           <Box sx={{ ...infoCardSx, mb: 1.25 }}>
-            <SectionLabel icon={InfoOutlinedIcon}>Description</SectionLabel>
+            <SectionLabel icon={InfoOutlinedIcon}>
+              {label('core:description')}
+            </SectionLabel>
             <Typography
               sx={{
                 color: theme.palette.text.primary,
@@ -293,18 +314,22 @@ export function MobileTabAppDetailsDialog({
             >
               {details?.description?.trim() ||
                 (details?.isInternal
-                  ? 'This is a built-in Qortal GO tab.'
-                  : 'No description available.')}
+                  ? label('core:tabs_home.built_in_tab')
+                  : label('core:tabs_home.no_description'))}
             </Typography>
           </Box>
 
           {!details?.isInternal && details?.primaryName ? (
             <Box sx={{ ...infoCardSx, mb: 1.25 }}>
-              <SectionLabel icon={PersonOutlineRoundedIcon}>Publisher</SectionLabel>
+              <SectionLabel icon={PersonOutlineRoundedIcon}>
+                {label('core:tabs_home.publisher')}
+              </SectionLabel>
               <Typography sx={{ fontSize: '0.9rem', fontWeight: 600 }}>
                 {details.primaryName}
               </Typography>
-              <Typography sx={{ color: 'text.secondary', fontSize: '0.82rem', mt: 0.25 }}>
+              <Typography
+                sx={{ color: 'text.secondary', fontSize: '0.82rem', mt: 0.25 }}
+              >
                 @{details.qortalName}
               </Typography>
             </Box>
@@ -312,7 +337,9 @@ export function MobileTabAppDetailsDialog({
 
           {!details?.isInternal && averageRating > 0 ? (
             <Box sx={{ ...infoCardSx, mb: 1.25 }}>
-              <SectionLabel icon={StarOutlineRoundedIcon}>Rating</SectionLabel>
+              <SectionLabel icon={StarOutlineRoundedIcon}>
+                {label('core:tabs_home.rating')}
+              </SectionLabel>
               <Box sx={{ alignItems: 'center', display: 'flex', gap: 1 }}>
                 <Rating
                   value={averageRating}
@@ -324,14 +351,20 @@ export function MobileTabAppDetailsDialog({
                 />
                 <Typography sx={{ fontSize: '0.9rem', fontWeight: 600 }}>
                   {averageRating.toFixed(1)}
-                  {totalVotes > 0 ? ` (${totalVotes} ratings)` : ''}
+                  {totalVotes > 0
+                    ? ` (${t('core:tabs_home.ratings_count', {
+                        count: totalVotes,
+                      })})`
+                    : ''}
                 </Typography>
               </Box>
             </Box>
           ) : null}
 
           <Box sx={{ ...infoCardSx, mb: copyHint ? 0.5 : 1.5 }}>
-            <SectionLabel icon={LinkRoundedIcon}>Qortal link</SectionLabel>
+            <SectionLabel icon={LinkRoundedIcon}>
+              {label('core:bookmarks.qortal_link')}
+            </SectionLabel>
             <Box
               sx={{
                 alignItems: 'flex-start',
@@ -352,7 +385,7 @@ export function MobileTabAppDetailsDialog({
                 {link}
               </Typography>
               <IconButton
-                aria-label="Copy link"
+                aria-label={label('core:action.copy_link')}
                 onClick={() => void handleCopyLink()}
                 size="small"
                 sx={{
@@ -390,9 +423,11 @@ export function MobileTabAppDetailsDialog({
               primary
               prominence="subtle"
             >
-              <Box sx={{ alignItems: 'center', display: 'inline-flex', gap: 0.75 }}>
+              <Box
+                sx={{ alignItems: 'center', display: 'inline-flex', gap: 0.75 }}
+              >
                 <TuneRoundedIcon sx={{ fontSize: 18 }} />
-                Tab options
+                {label('core:tabs_home.tab_options')}
               </Box>
             </AuthButton>
           ) : null}

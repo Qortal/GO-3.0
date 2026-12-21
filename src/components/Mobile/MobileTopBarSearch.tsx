@@ -41,7 +41,6 @@ import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
 import { isGoLayout, useGoLayout } from '../../layout/goLayout';
 import { computeSearchResultsMaxHeight } from './goShellLayout';
-import { MOBILE_TABS_OVERLAY_Z } from './mobileLayout';
 import type { TopBarPin } from './useTopBarPin';
 import {
   SAFE_AREA_LEFT,
@@ -82,7 +81,6 @@ type MobileTopBarSearchProps = {
   /** Pins the app on screen to the pinned apps and bookmarks, as the
    * desktop Hub's search bar does; shown with the address. */
   pin?: TopBarPin | null;
-  tabsOverlayOpen?: boolean;
   /** The bar floats see-through on a page's own colour (immersive mode):
    * the field is a neutral tint of it, not GO's paper. */
   floating?: boolean;
@@ -97,7 +95,6 @@ export const MobileTopBarSearch = ({
   onExpandedChange,
   showActiveTabUrl = false,
   pin = null,
-  tabsOverlayOpen = false,
   floating = false,
 }: MobileTopBarSearchProps) => {
   const theme = useTheme();
@@ -627,7 +624,7 @@ export const MobileTopBarSearch = ({
     </Paper>
   );
 
-  const searchChromeZ = (tabsOverlayOpen ? MOBILE_TABS_OVERLAY_Z : 1300) + 4;
+  const searchChromeZ = 1300 + 4;
   const resultsTop = showUrlActions
     ? `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP} + 48px)`
     : `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP})`;

@@ -22,7 +22,7 @@ vi.mock('../AppsHomeDesktop', () => ({ AppsHomeDesktop: () => null }));
 vi.mock('../AppsDevModeHome', () => ({ AppsDevModeHome: () => null }));
 vi.mock('../AppInfo', () => ({ AppInfo: () => null }));
 vi.mock('../AppPublish', () => ({ AppPublish: () => null }));
-// The phone's Apps Home (PinnedHome) lives in the library.
+// The phone's Apps window (open tabs, pinned apps) is the library.
 vi.mock('../AppsLibraryDesktop', () => ({
   AppsLibraryDesktop: ({ isShow }: { isShow: boolean }) =>
     isShow ? <div data-testid="apps-home" /> : null,
@@ -351,16 +351,67 @@ describe('AppsDesktop Close All', () => {
   });
 
   describe('on a phone', () => {
-    it('Close all on Apps Home stays on Home, with the locked tab still open', async () => {
+    it('Close all with none locked on the Apps window stays in the window', async () => {
       await renderApps(true);
-      const ids = await openApps('Q-Tube', 'Q-Mail');
-      lock(ids['Q-Tube']);
-      // The Apps button over an app opens Apps Home (the library).
+      await openApps('Q-Tube', 'Q-Mail');
       fire('newTabWindow');
       await settle();
       expect(screen.getByTestId('apps-home')).toBeTruthy();
 
-      // PinnedHome's Close all.
+      // The Open tabs section's Close all.
+      act(() => closeAllOpenTabs());
+      expect(lastNav).toMatchObject({
+        isNewTabWindow: true,
+        selectedTab: null,
+        tabs: [],
+      });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(screen.queryAllByTestId('app-viewer')).toHaveLength(0);
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+      expect(shell()).toEqual({ mode: 'library', section: 'apps' });
+      expect(store.get(isNewTabWindowAtom)).toBe(true);
+      expect(screen.queryByTestId('apps-snack')).toBeNull();
+    });
+
+    it('closing the last tab by its × on the Apps window stays in the window', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube');
+      fire('newTabWindow');
+      await settle();
+
+      fire('removeTab', { tabId: ids['Q-Tube'] });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+      expect(shell()).toEqual({ mode: 'library', section: 'apps' });
+      expect(store.get(isNewTabWindowAtom)).toBe(true);
+    });
+
+    it('closing the last tab while its app is on screen still leaves Apps', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube');
+      expect(shownApps()).toEqual(['Q-Tube']);
+
+      fire('removeTab', { tabId: ids['Q-Tube'] });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(shell().section).toBe('home');
+    });
+
+    it('Close all on the Apps window keeps it open, with the locked tab still open', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube', 'Q-Mail');
+      lock(ids['Q-Tube']);
+      // The Apps button over an app opens the Apps window (the library).
+      fire('newTabWindow');
+      await settle();
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+
+      // The Open tabs section's Close all.
       act(() => closeAllOpenTabs());
       // Told at once, before the nav's own catch-up.
       expect(lastNav).toMatchObject({
@@ -381,7 +432,7 @@ describe('AppsDesktop Close All', () => {
       );
     });
 
-    it('with every tab locked, Close all on Apps Home keeps them all and stays on Home', async () => {
+    it('with every tab locked, Close all on the Apps window keeps them all and the window', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
@@ -405,7 +456,7 @@ describe('AppsDesktop Close All', () => {
       expect(clearSessionPermissionsByTabId).not.toHaveBeenCalled();
     });
 
-    it('Close all from the Tabs grid over a closed app shows the locked one', async () => {
+    it('Close all sent over an app that closes shows the locked one', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
@@ -438,7 +489,7 @@ describe('AppsDesktop Close All', () => {
       expect(shownApps()).toEqual(['Draft']);
     });
 
-    it('Close all from the Tabs grid over Home stays on Home; Apps then brings back the locked tab', async () => {
+    it('Close all sent over Home stays on Home; Apps then brings back the locked tab', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
