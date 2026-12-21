@@ -73,6 +73,8 @@
   var positionState = null;
   var activeId = null;
   var announced = false;
+  // A player of this page was shown to GO: its unload is GO's to hear.
+  var reported = false;
   var goneTimer = 0;
   var origPlay = HTMLMediaElement.prototype.play;
   var origPause = HTMLMediaElement.prototype.pause;
@@ -109,6 +111,7 @@
   function send(msg) {
     msg.v = 1;
     msg.f = fid;
+    if (msg.t === 'p') reported = true;
     try {
       bridge.postMessage(JSON.stringify(msg));
     } catch (e) {
@@ -2543,8 +2546,9 @@
   watchPosters();
   watchHowler();
 
+  // Also after the last player left: GO may still show it as loading.
   window.addEventListener('pagehide', function () {
-    if (players.size) send({ t: 'u' });
+    if (players.size || reported) send({ t: 'u' });
   });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) reportAll();

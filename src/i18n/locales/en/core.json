@@ -957,6 +957,7 @@
       "audio": "Audio",
       "back": "Back {{n}} s",
       "forward": "Forward {{n}} s",
+      "loading": "Loading…",
       "next": "Next",
       "pause": "Pause",
       "play": "Play",

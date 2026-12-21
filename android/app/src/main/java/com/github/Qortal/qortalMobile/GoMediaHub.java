@@ -96,6 +96,7 @@ public final class GoMediaHub {
         "media_title_video",
         "media_settings_hint",
         "media_settings_open",
+        "media_loading",
     };
 
     private static final long UPDATE_DEBOUNCE_MS = 120L;
@@ -123,6 +124,8 @@ public final class GoMediaHub {
         String fid = "";
         String origin = "";
         boolean goPage;
+        /** Pause was pressed while loading: the next player here starts paused. */
+        long pauseNextUntilMs;
 
         Frame(int seq, JavaScriptReplyProxy proxy) {
             this.seq = seq;
@@ -162,6 +165,8 @@ public final class GoMediaHub {
         long reportedAtMs;
         long playingSinceMs;
         long updatedAtMs;
+        /** When it ended (elapsed clock); 0 while it is not ended. */
+        long endedAtMs;
         boolean canNext;
         boolean canPrev;
         boolean seekable;
@@ -179,6 +184,15 @@ public final class GoMediaHub {
          * a player before its file is known (Torq sets the volume first).
          */
         long eligibleSinceMs;
+        /**
+         * Left the page while playing: shown as "Loading…" until a player
+         * plays again or this time passes (0: a real player).
+         */
+        long loadingUntilMs;
+
+        boolean loading() {
+            return loadingUntilMs > 0;
+        }
 
         boolean playing() {
             return "playing".equals(state) || "buffering".equals(state);
@@ -213,6 +227,8 @@ public final class GoMediaHub {
     private MediaSession session;
     private boolean dismissed;
     private boolean activityStopped;
+    /** When GO last left the screen (elapsed clock). */
+    private long stoppedAtMs;
     private long pausedSinceMs;
     private boolean updatePosted;
     private String script;
@@ -273,6 +289,7 @@ public final class GoMediaHub {
     /** Looks again later: the player may show now, or vivo's card wants a new notification. */
     private final Runnable recheckRunnable = this::requestUpdate;
     private final Runnable closePausedRunnable = this::closePausedPlayer;
+    private final Runnable loadingExpiredRunnable = this::dropExpiredLoading;
     private final Runnable sleepRunnable = this::onSleepTimer;
     private final Runnable releaseHeldRunnable = this::releaseHeldStarts;
     /**
@@ -476,7 +493,7 @@ public final class GoMediaHub {
                 onPlayerArt(frame, msg);
                 break;
             case "g":
-                removePlayer(keyOf(frame, msg.optString("id", "")), now);
+                playerGone(keyOf(frame, msg.optString("id", "")), now);
                 break;
             case "u":
                 removeFramePlayers(frame);
@@ -516,7 +533,7 @@ public final class GoMediaHub {
         String key = keyOf(frame, id);
         Player p = players.get(key);
         if (p == null) {
-            if (countPlayers(frame) >= MediaPlayerPolicy.MAX_PLAYERS_PER_FRAME) return;
+            if (!MediaPlayerPolicy.roomForPlayer(countPlayers(frame), countStandIns(frame))) return;
             p = new Player();
             p.key = key;
             p.frame = frame;
@@ -530,6 +547,8 @@ public final class GoMediaHub {
             state = "paused";
         }
         p.state = state;
+        if (!"ended".equals(state)) p.endedAtMs = 0L;
+        else if (!"ended".equals(wasState)) p.endedAtMs = now;
         p.kind = "video".equals(msg.optString("k", "audio")) ? "video" : "audio";
         boolean wasEligible = p.eligible;
         p.eligible = msg.optBoolean("ok", false);
@@ -558,11 +577,26 @@ public final class GoMediaHub {
         boolean nowPlaying = p.playing() && p.eligible;
         if (nowPlaying && !wasPlaying) {
             p.playingSinceMs = now;
+            // The next track plays: the "Loading…" stand-in has done its job.
+            boolean standInGone = dropLoading();
+            if (MediaPlayerPolicy.leaveForegroundForNext(musicCardReadsOnce, standInGone)) {
+                // vivo: the stand-in kept the service in the foreground, where
+                // the player is never posted anew. Out of it, this start is
+                // posted anew for vivo's card before its sound comes, and a
+                // held start waits for the card.
+                QortalMediaService.detach();
+            }
             // Playing again: no longer waiting to be resumed.
             p.pausedByLeave = false;
-            // Started while GO is off screen (next track, a timer in the
-            // page) with a pause-on-leave setting: pause it again.
-            if (activityStopped && MediaPlayerPolicy.shouldPauseOnLeave(settings(), p.video(), !isInteractive())) {
+            if (MediaPlayerPolicy.pauseNextStill(frame.pauseNextUntilMs, now)) {
+                // Pause was pressed while it loaded: it stays paused, and
+                // takes nothing else's place.
+                frame.pauseNextUntilMs = 0L;
+                command(p, "pause", null);
+            } else if (activityStopped
+                    && MediaPlayerPolicy.shouldPauseOnLeave(settings(), p.video(), !isInteractive())) {
+                // Started while GO is off screen (next track, a timer in the
+                // page) with a pause-on-leave setting: pause it again.
                 p.pausedByLeave = true;
                 command(p, "pause", null);
             } else {
@@ -603,6 +637,13 @@ public final class GoMediaHub {
         return n;
     }
 
+    /** Its "Loading…" stand-ins: their elements already left the page. */
+    private int countStandIns(Frame frame) {
+        int n = 0;
+        for (Player p : players.values()) if (p.frame == frame && p.loading()) n++;
+        return n;
+    }
+
     private void onPlayerArt(Frame frame, JSONObject msg) {
         String key = keyOf(frame, msg.optString("id", ""));
         Player p = players.get(key);
@@ -636,6 +677,77 @@ public final class GoMediaHub {
             holdForNextTrack(now);
         }
         requestUpdate();
+    }
+
+    /**
+     * A player left its page. The one playing in the notification, when it
+     * had just ended or GO is off screen, stays as "Loading…" (same title and
+     * cover) while its page loads the next track, up to
+     * {@link MediaPlayerPolicy#LOADING_HOLD_MS}; its frame unloading ends
+     * that at once. Any other goes, with the short wait for a next track.
+     */
+    private void playerGone(String key, long now) {
+        Player p = players.get(key);
+        if (p == null) return;
+        // A playing element taken out sends no pause first: it still looks
+        // as playing here, whether its app moves on or its page was left.
+        boolean justEnded = MediaPlayerPolicy.justEnded(p.state, p.endedAtMs, now);
+        boolean endedOrOffScreen = justEnded || activityStopped;
+        // Off screen an end since GO left counts however late its page says
+        // so: the page's check waits while the phone sleeps.
+        boolean movingOn = MediaPlayerPolicy.movingOn(p.state, p.endedAtMs, now, activityStopped, stoppedAtMs);
+        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, movingOn,
+                key.equals(currentKey), p.loading(), endedOrOffScreen, p.frame.goPage, dismissed)) {
+            removePlayer(key, now);
+            return;
+        }
+        p.loadingUntilMs = now + MediaPlayerPolicy.LOADING_HOLD_MS;
+        p.state = "buffering";
+        p.endedAtMs = 0L;
+        p.positionSec = 0;
+        p.reportedAtMs = now;
+        p.updatedAtMs = now;
+        p.durationSec = -1;
+        p.seekable = false;
+        // Its page no longer looks for its title or cover.
+        p.finding = false;
+        // Its page can't take these until the next player is there.
+        p.canNext = false;
+        p.canPrev = false;
+        main.removeCallbacks(loadingExpiredRunnable);
+        main.postDelayed(loadingExpiredRunnable, MediaPlayerPolicy.LOADING_HOLD_MS + 50L);
+        requestUpdate();
+    }
+
+    /** Takes the "Loading…" stand-ins away; true when there was one. */
+    private boolean dropLoading() {
+        boolean changed = false;
+        for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
+            if (it.next().loading()) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) requestUpdate();
+        return changed;
+    }
+
+    private void dropExpiredLoading() {
+        long now = SystemClock.elapsedRealtime();
+        long next = 0L;
+        boolean changed = false;
+        for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
+            Player p = it.next();
+            if (!p.loading()) continue;
+            if (now >= p.loadingUntilMs) {
+                it.remove();
+                changed = true;
+            } else if (next == 0L || p.loadingUntilMs < next) {
+                next = p.loadingUntilMs;
+            }
+        }
+        if (next > 0L) main.postDelayed(loadingExpiredRunnable, next - now + 50L);
+        if (changed) requestUpdate();
     }
 
     /** Its frame closed or loaded another document: no next track comes from it. */
@@ -719,6 +831,12 @@ public final class GoMediaHub {
         // The system just let GO start a foreground service for this button
         // (media session callback): take it now, before the page answers.
         promoteService();
+        if (p.loading()) {
+            // A stand-in paused by leaving GO: loading again, nothing to play yet.
+            p.state = "buffering";
+            requestUpdate();
+            return;
+        }
         command(p, "play", null);
     }
 
@@ -726,6 +844,14 @@ public final class GoMediaHub {
         Player p = current();
         if (p == null) return;
         p.pausedByLeave = false;
+        if (p.loading()) {
+            // Nothing plays yet: the next player of that page starts paused.
+            p.frame.pauseNextUntilMs =
+                SystemClock.elapsedRealtime() + MediaPlayerPolicy.LOADING_HOLD_MS;
+            players.remove(p.key);
+            requestUpdate();
+            return;
+        }
         command(p, "pause", null);
     }
 
@@ -775,11 +901,30 @@ public final class GoMediaHub {
 
     /** Pause everything that plays; {@code byLeave} marks it to play again when GO is back. */
     private void pauseAllPlaying(boolean byLeave) {
-        for (Player p : players.values()) {
+        boolean changed = false;
+        for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) {
+            Player p = it.next();
             if (!p.eligible || !p.playing()) continue;
+            if (MediaPlayerPolicy.pauseNextInstead(p.loading(), byLeave)) {
+                // Its page has nothing to pause yet: the next player there
+                // starts paused.
+                p.frame.pauseNextUntilMs =
+                    SystemClock.elapsedRealtime() + MediaPlayerPolicy.LOADING_HOLD_MS;
+                it.remove();
+                changed = true;
+                continue;
+            }
             p.pausedByLeave = byLeave;
+            if (MediaPlayerPolicy.pausedInPlace(p.loading(), byLeave)) {
+                // Nothing to pause in its page: paused here, and the leave
+                // rules pause the next player there.
+                p.state = "paused";
+                changed = true;
+                continue;
+            }
             command(p, "pause", null);
         }
+        if (changed) requestUpdate();
     }
 
     /** Buttons from the notification (receiver) and the media session's custom actions. */
@@ -1041,13 +1186,16 @@ public final class GoMediaHub {
     /** MainActivity.onStop: GO left the screen (home, another app, screen off). */
     public void onActivityStop() {
         activityStopped = true;
+        stoppedAtMs = SystemClock.elapsedRealtime();
         boolean screenOff = !isInteractive();
         MediaPlayerPolicy.Settings s = settings();
         for (Player p : players.values()) {
             if (!p.eligible || !p.playing()) continue;
             if (MediaPlayerPolicy.shouldPauseOnLeave(s, p.video(), screenOff)) {
                 p.pausedByLeave = true;
-                command(p, "pause", null);
+                // A stand-in has no element left to pause: paused here.
+                if (MediaPlayerPolicy.pausedInPlace(p.loading(), true)) p.state = "paused";
+                else command(p, "pause", null);
             }
         }
         applySession();
@@ -1064,7 +1212,8 @@ public final class GoMediaHub {
         }
         for (Player p : players.values()) {
             if (p.pausedByLeave && resume && p.eligible && !p.playing()) {
-                command(p, "play", null);
+                if (p.loading()) p.state = "buffering";
+                else command(p, "play", null);
             }
             p.pausedByLeave = false;
         }
@@ -1652,6 +1801,7 @@ public final class GoMediaHub {
      */
     private String artistOf(Player p) {
         if (settingsTapActive()) return text("media_settings_hint", R.string.media_settings_hint);
+        if (p.loading()) return text("media_loading", R.string.media_loading);
         return realArtistOf(p);
     }
 
@@ -2047,6 +2197,8 @@ public final class GoMediaHub {
                 out.put("service", p.source.service);
                 out.put("kind", p.kind);
                 out.put("playing", p.playing());
+                // A stand-in while its app loads the next video.
+                out.put("loading", p.loading());
                 out.put("canNext", p.canNext);
                 out.put("canPrevious", p.canPrev);
                 out.put("seekable", p.seekable);

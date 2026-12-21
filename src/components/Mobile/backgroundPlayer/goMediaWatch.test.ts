@@ -116,6 +116,60 @@ describe('go_media_watch.js', () => {
     expect(commandListener).toBeTypeOf('function');
   });
 
+  describe('when its frame unloads', () => {
+    /**
+     * The script in a frame of its own, as GO injects it into each frame:
+     * what it says on unload depends on all that frame did before, so no
+     * other test's players count.
+     */
+    function freshFrame() {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const win = iframe.contentWindow as unknown as Window & {
+        eval(code: string): unknown;
+        Event: typeof Event;
+      };
+      const out: string[] = [];
+      (win as unknown as Record<string, unknown>).goMediaWatch = {
+        postMessage: (data: string) => out.push(data),
+        addEventListener: () => undefined,
+      };
+      win.eval(SCRIPT);
+      return {
+        win,
+        doc: iframe.contentDocument as Document,
+        sent: () => out.map((raw) => JSON.parse(raw) as Sent),
+      };
+    }
+
+    it('says nothing when the frame had no media', () => {
+      const frame = freshFrame();
+      frame.win.dispatchEvent(new frame.win.Event('pagehide'));
+      expect(frame.sent()).toEqual([]);
+    });
+
+    it('says goodbye after its last player left', async () => {
+      const frame = freshFrame();
+      const el = frame.doc.createElement('video');
+      frame.doc.body.appendChild(el);
+      fakeMedia(el, { paused: false, videoWidth: 640 });
+      el.dispatchEvent(new frame.win.Event('playing'));
+      const id = frame
+        .sent()
+        .filter((m) => m.t === 'p')
+        .pop()?.id;
+      expect(id).toBeTruthy();
+      // The app takes the video out to load the next one, then is closed.
+      el.remove();
+      setMedia(el, { paused: true });
+      el.dispatchEvent(new frame.win.Event('pause'));
+      await new Promise((r) => setTimeout(r, 5));
+      expect(frame.sent().pop()).toMatchObject({ t: 'g', id });
+      frame.win.dispatchEvent(new frame.win.Event('pagehide'));
+      expect(frame.sent().pop()).toMatchObject({ t: 'u' });
+    });
+  });
+
   it('reports audible media that plays, with a title from its file name', () => {
     const el = document.createElement('audio');
     document.body.appendChild(el);

@@ -166,6 +166,125 @@ public final class MediaPlayerPolicy {
         return newestUpdated != null ? newestUpdated.key : null;
     }
 
+    // ── Between two tracks ──────────────────────────────────────────────────
+
+    /**
+     * How long the notification stays as "Loading…" after a playing player
+     * leaves its page. Q-Apps (Q-Tube) take the old video out while the next
+     * one downloads from QDN, which can take 40 s on a slow phone.
+     */
+    public static final long LOADING_HOLD_MS = 60_000L;
+
+    /**
+     * A player left the page: keep it shown as loading (true) when it was the
+     * one in the notification, was playing or had just ended, and the app is
+     * most likely moving on to its next one: the video had just ended
+     * (autoplay, see {@link #justEnded}), or GO is off screen, so no page or
+     * video window was left by a tap. The notification, the lock screen
+     * player and the keep-alive then stay until the next one plays, which
+     * from QDN can take far longer than {@link #holdForNextTrack}'s few
+     * seconds.
+     *
+     * <p>With GO on screen, a player taken out while it plays is mostly a
+     * page or video window that was left or closed, and no next one comes:
+     * it gets those few seconds, as before. Never for GO's own page (a voice
+     * or video message in a chat), nor for a paused player, nor for one whose
+     * notification was swiped away, nor twice for a player that is already
+     * held.
+     */
+    public static boolean holdWhileLoading(boolean eligible, boolean movingOn,
+                                           boolean isCurrent, boolean alreadyHeld,
+                                           boolean endedOrOffScreen, boolean goPage,
+                                           boolean dismissed) {
+        return eligible && movingOn && isCurrent && !alreadyHeld && endedOrOffScreen && !goPage
+                && !dismissed;
+    }
+
+    /**
+     * How long after a player ended its leaving the page still counts as its
+     * app moving on to the next one. The page tells GO about a paused or
+     * ended player taken out only through a check every 20 s, so this is a
+     * little longer.
+     */
+    public static final long ENDED_MOVE_ON_MS = 25_000L;
+
+    /**
+     * Ended at most {@link #ENDED_MOVE_ON_MS} ago. A video that ended longer
+     * ago was watched to its end and left there (GO goes on showing it, as a
+     * paused one): when its page is left later, no next video comes.
+     */
+    public static boolean justEnded(String state, long endedAtMs, long nowMs) {
+        return "ended".equals(state) && endedAtMs > 0 && nowMs >= endedAtMs
+                && nowMs - endedAtMs <= ENDED_MOVE_ON_MS;
+    }
+
+    /**
+     * Ended after GO left the screen, and GO is still off it. With the screen
+     * off on battery the page's 20 s check is a timer that stops while the
+     * phone sleeps, so word that the ended video left can come long after
+     * {@link #ENDED_MOVE_ON_MS} by GO's clock, which counts the sleep. Off
+     * screen only the app itself takes its video out, so an end since GO
+     * left still means a next video is on its way. One that ended before GO
+     * left was watched to its end and left there.
+     */
+    public static boolean endedOffScreen(String state, long endedAtMs, boolean offScreen,
+                                         long offScreenSinceMs) {
+        return offScreen && "ended".equals(state) && endedAtMs > 0 && offScreenSinceMs > 0
+                && endedAtMs >= offScreenSinceMs;
+    }
+
+    /**
+     * Playing, waiting for data, just ended, or ended since GO left the
+     * screen ({@link #endedOffScreen}): not stopped by a pause.
+     * {@code offScreenSinceMs} is when GO last left the screen.
+     */
+    public static boolean movingOn(String state, long endedAtMs, long nowMs,
+                                   boolean offScreen, long offScreenSinceMs) {
+        return "playing".equals(state) || "buffering".equals(state) || justEnded(state, endedAtMs, nowMs)
+                || endedOffScreen(state, endedAtMs, offScreen, offScreenSinceMs);
+    }
+
+    /** A pause pressed while loading holds this long for the next player. */
+    public static boolean pauseNextStill(long pauseUntilMs, long nowMs) {
+        return pauseUntilMs > 0 && nowMs <= pauseUntilMs;
+    }
+
+    /**
+     * GO pauses all that plays (headphones out, the sleep timer): a
+     * "Loading…" stand-in has no element left in its page to pause, so it
+     * goes and the next player of its page starts paused (true), as when
+     * Pause is pressed on it. Not for the screen lock: see
+     * {@link #pausedInPlace}.
+     */
+    public static boolean pauseNextInstead(boolean loading, boolean byLeave) {
+        return loading && !byLeave;
+    }
+
+    /**
+     * GO pauses what plays as it leaves the screen (the screen lock, or
+     * background audio or video off): a "Loading…" stand-in has no element
+     * left to pause, so GO marks it paused itself (true) and keeps it, still
+     * marked paused by leaving. The notification then no longer shows it
+     * loading and can leave the foreground; the leave rules pause the next
+     * player of its page, and it plays again when GO is back.
+     */
+    public static boolean pausedInPlace(boolean loading, boolean byLeave) {
+        return loading && byLeave;
+    }
+
+    /**
+     * The next player took the place of a "Loading…" stand-in. On vivo
+     * (true) GO's media service leaves the foreground first: the stand-in
+     * kept it there, and while it is there the player is never posted anew,
+     * so vivo's card kept the last video's title and cover, and a held start
+     * played at once. Out of the foreground the start is posted anew before
+     * its sound, as after a pause, and a held start waits
+     * {@link #CARD_SETTLE_MS} for the card.
+     */
+    public static boolean leaveForegroundForNext(boolean readsOnce, boolean standInGone) {
+        return readsOnce && standInGone;
+    }
+
     // ── Buttons ─────────────────────────────────────────────────────────────
 
     public static final String CUSTOM_BACK = "go.media.back";
@@ -678,7 +797,19 @@ public final class MediaPlayerPolicy {
     public static final int MAX_STATE_MESSAGE_CHARS = 8_000;
     /** Longest artwork message: a 512 px JPEG as a data: URL is about 60 KB. */
     public static final int MAX_ART_MESSAGE_CHARS = 1_200_000;
+    /** The watcher's own MAX_PLAYERS (go_media_watch.js). */
     public static final int MAX_PLAYERS_PER_FRAME = 16;
+
+    /**
+     * GO takes one more player from a frame while it has fewer than
+     * {@link #MAX_PLAYERS_PER_FRAME} there. "Loading…" stand-ins don't
+     * count: their element already left the page, which keeps as many as GO
+     * does, so counting one would refuse the very player that takes its
+     * place, and "Loading…" would stay until its time is up.
+     */
+    public static boolean roomForPlayer(int tracked, int standIns) {
+        return tracked - standIns < MAX_PLAYERS_PER_FRAME;
+    }
     public static final int MAX_FRAMES = 32;
     /** Messages a frame may send per second; more are dropped. */
     public static final int MAX_MESSAGES_PER_SECOND = 30;

@@ -37,6 +37,7 @@
     <string name="media_title_video">Vídeo</string>
     <string name="media_settings_hint">Toque no player para abrir as configurações</string>
     <string name="media_settings_open">Toque para abrir</string>
+    <string name="media_loading">Carregando…</string>
     <string name="video_compress_channel_name">Compressão de vídeo</string>
     <string name="video_compress_channel_description">Mostra o progresso enquanto o GO reduz um vídeo para o Torq, com um botão Cancelar.</string>
 </resources>

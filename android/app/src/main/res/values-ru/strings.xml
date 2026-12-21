@@ -37,6 +37,7 @@
     <string name="media_title_video">Видео</string>
     <string name="media_settings_hint">Нажмите на плеер, чтобы открыть его настройки</string>
     <string name="media_settings_open">Нажмите, чтобы открыть</string>
+    <string name="media_loading">Загрузка…</string>
     <string name="video_compress_channel_name">Сжатие видео</string>
     <string name="video_compress_channel_description">Показывает ход работы, пока GO уменьшает видео для Torq, с кнопкой «Отмена».</string>
 </resources>
