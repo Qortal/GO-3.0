@@ -181,7 +181,7 @@ export const useAppPageData = (app: { service?: string; name?: string }) => {
           });
           void fetchHiddenState(base, ref, signal)
             .then((hidden) => {
-              if (!hidden) return;
+              if (!hidden || signal.aborted) return;
               update({ hidden });
               // Read after the rest: the page kept for reopening gets it too.
               const kept = pageCache.get(key);
@@ -199,9 +199,13 @@ export const useAppPageData = (app: { service?: string; name?: string }) => {
             const shots = resources.shots
               ? await fetchShotsManifest(base, ref, signal).catch(() => null)
               : null;
+            if (signal.aborted) return;
             update({ shots, shotsLoading: false });
           })(),
         ]);
+        // Closed (or reloaded) before it had loaded: the reads above were cut
+        // short, not empty, so nothing is shown or kept for reopening (GO).
+        if (signal.aborted) return;
         update({ page, loading: false });
         pageCache.set(key, { at: Date.now(), state: current });
       } catch (error) {

@@ -922,6 +922,35 @@ describe("GO's own parts", () => {
     expect(executeEvent).toHaveBeenCalledWith('navigateBack', {});
   });
 
+  it('loads the page again when it was closed before it had loaded', async () => {
+    // The node is still fetching the page's record when the page closes.
+    let ready = false;
+    const status =
+      '/arbitrary/resource/status/JSON/Q-Blog/qhub_app_page_v1_APP';
+    routes({
+      [status]: (url: string, init?: RequestInit) =>
+        ready ? { status: 'READY' } : never(url, init),
+    });
+    const asked = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => String(url).includes(status)).length;
+    const first = renderPage();
+    await waitFor(() => expect(asked()).toBe(1));
+    first.unmount();
+    // The cut-short load has settled before the page opens again.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    ready = true;
+    renderPage();
+    expect(
+      await screen.findByText('A longer story about Q-Blog.')
+    ).toBeInTheDocument();
+    expect(asked()).toBe(2);
+  });
+
   it('says on Open how far the node has fetched the app', async () => {
     routes({
       // The node's own answer about the app, not the listing's old status.
