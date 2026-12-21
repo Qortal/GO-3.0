@@ -373,6 +373,11 @@ desktop Hub. The format is based on
   9 GO says what the storage permission is for before Android asks. Refused
   for good, GO says the permission is off and a tap opens GO's App info to
   allow it; before, each save only said GO needs storage permission.
+- **Dev Mode: picking a zip again** _(mobile)_ — a zip picked again under the
+  same name opened its new build in a second tab that looked just like the
+  first, so it was easy to go back to the old build by mistake, and with the
+  most tabs open it did not open at all. The new build now opens in the tab
+  already showing that app.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

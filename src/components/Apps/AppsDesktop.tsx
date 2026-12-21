@@ -97,7 +97,7 @@ import {
   type PersistedOpenTab,
 } from '../Mobile/mobileOpenTabsSession';
 import { getPrivateAppIdentity } from '../Mobile/privateAppTabIdentity';
-import { isDevZipTab } from '../Mobile/devMode/devModeApp';
+import { devZipTabToReplace, isDevZipTab } from '../Mobile/devMode/devModeApp';
 import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
 import {
   privateAppIdFromUrl,
@@ -1058,6 +1058,29 @@ const AppsDesktopInner = ({
         type: 'error',
       });
       setOpenSnack(true);
+      return;
+    }
+    // Dev Mode: a zip picked again under the same name opens its new build
+    // in the tab already showing that app. Duplicate (afterTabId) still
+    // opens a copy next to it.
+    const devTab = data?.afterTabId ? null : devZipTabToReplace(tabs, data);
+    if (devTab) {
+      const rebuilt = { ...devTab, ...data, tabId: devTab.tabId };
+      setTabs((prev) =>
+        prev.map((tab) => (tab?.tabId === devTab.tabId ? rebuilt : tab))
+      );
+      setPendingVisualTabActivationId(null);
+      setDelayedVisualActiveTabId(null);
+      setEnteringTabIds((prev) => prev.filter((id) => id !== devTab.tabId));
+      setIsAddTabFocused(false);
+      setIsAddTabWaitingForPointerMove(false);
+      addTabPointerOriginRef.current = null;
+      setSelectedTab(rebuilt);
+      setActivatedTabIds((prev) => withActivatedTab(prev, devTab.tabId));
+      setMode('viewer');
+      setDesktopViewMode('apps');
+      setIsNewTabWindow(false);
+      showFrameWithTap('apps');
       return;
     }
     if (tabs.length >= MAX_OPEN_APP_TABS) {

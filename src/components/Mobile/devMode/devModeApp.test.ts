@@ -19,6 +19,7 @@ import {
   buildDevZip,
   devAppLabelFromFileName,
   devAppName,
+  devZipTabToReplace,
   isDevZipTab,
   looksLikeZipBase64,
   readFileAsBase64,
@@ -87,6 +88,39 @@ describe('isDevZipTab', () => {
     expect(
       serializeTabForSession({ tabId: 't2', service: 'APP', name: 'Q-Tube' })
     ).toMatchObject({ tabId: 't2', name: 'Q-Tube' });
+  });
+});
+
+describe('devZipTabToReplace', () => {
+  const tabs = [
+    { tabId: 't1', service: 'APP', name: 'Q-Tube' },
+    { tabId: 't2', isDevZip: true, service: 'APP', name: 'Dev: other' },
+    { tabId: 't3', isDevZip: true, service: 'APP', name: 'Dev: my-app' },
+  ];
+
+  it('finds the open tab of a zip picked again under the same name', () => {
+    expect(
+      devZipTabToReplace(tabs, {
+        isDevZip: true,
+        name: 'Dev: my-app',
+        url: `${NODE}/render/hash/new`,
+      })
+    ).toBe(tabs[2]);
+  });
+
+  it('leaves other names, and tabs that are not from a zip, alone', () => {
+    expect(
+      devZipTabToReplace(tabs, { isDevZip: true, name: 'Dev: new-app' })
+    ).toBeNull();
+    // A published app of that name is never replaced by a zip.
+    expect(
+      devZipTabToReplace(tabs, { isDevZip: true, name: 'Q-Tube' })
+    ).toBeNull();
+    // Only a zip replaces a zip's tab.
+    expect(
+      devZipTabToReplace(tabs, { service: 'APP', name: 'Dev: my-app' })
+    ).toBeNull();
+    expect(devZipTabToReplace(tabs, { isDevZip: true })).toBeNull();
   });
 });
 
