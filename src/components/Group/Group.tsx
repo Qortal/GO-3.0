@@ -55,7 +55,7 @@ import {
 } from '../Mobile/widgets/widgetSwipeZone';
 import { mobileQappFrameShowingAtom } from '../Mobile/mobileQappFrame';
 import { immersiveMotionReduced } from '../Mobile/immersive/useImmersiveBars';
-import { CreateCommonSecret } from '../Chat/CreateCommonSecret';
+import { isNoAdminNames } from './adminKeyFiles';
 import { base64ToUint8Array } from '../../qdn/encryption/group-encryption';
 import { uint8ArrayToObject } from '../../encryption/encryption';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -311,7 +311,6 @@ import {
   CenterBox,
   ChatContentBox,
   EncryptionKeyMessageDiv,
-  FloatingButtonContainerBox,
   InnerChatBox,
   MainContentBox,
   NewChatOverlay,
@@ -2864,6 +2863,7 @@ const GroupInner = ({
         const publish =
           publishFromStorage ||
           (await getPublishesFromAdmins(names, selectedGroup?.groupId));
+        if (isNoAdminNames(publish)) throw new Error('Network error');
 
         if (!selectedGroupIsCurrent()) {
           if (settimeoutForRefetchSecretKey.current) {
@@ -3055,6 +3055,7 @@ const GroupInner = ({
         const { names, addresses, both } = await getGroupAdmins(groupIdNum);
         if (!names?.length) return null;
         const publish = await getPublishesFromAdmins(names, groupIdStr);
+        if (isNoAdminNames(publish)) return null;
         if (publish === false) {
           return new Promise((resolve) => {
             setTimeout(
@@ -6846,35 +6847,6 @@ const GroupInner = ({
                     </CenterBox>
                   </PersistentSectionLayer>
                 )}
-
-              <FloatingButtonContainerBox>
-                {activeSectionUsesSecretKey &&
-                  ((isPrivate &&
-                    admins.includes(myAddress) &&
-                    shouldReEncrypt &&
-                    triedToFetchSecretKey &&
-                    !firstSecretKeyInCreation &&
-                    !hideCommonKeyPopup) ||
-                    isForceShowCreationKeyPopup) && (
-                    <CreateCommonSecret
-                      isForceShowCreationKeyPopup={isForceShowCreationKeyPopup}
-                      setHideCommonKeyPopup={setHideCommonKeyPopup}
-                      groupId={selectedGroup?.groupId}
-                      secretKey={secretKey}
-                      secretKeyDetails={secretKeyDetails}
-                      myAddress={myAddress}
-                      isOwner={groupOwner?.owner === myAddress}
-                      setIsForceShowCreationKeyPopup={
-                        setIsForceShowCreationKeyPopup
-                      }
-                      noSecretKey={
-                        admins.includes(myAddress) &&
-                        !secretKey &&
-                        triedToFetchSecretKey
-                      }
-                    />
-                  )}
-              </FloatingButtonContainerBox>
             </ChatContentBox>
 
             {reticulumChatEnabled &&
