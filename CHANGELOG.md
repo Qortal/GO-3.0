@@ -25,8 +25,10 @@ desktop Hub. The format is based on
   Besides mentions, GO can now notify you of replies to your posts,
   reactions to them, new members and, at All Messages, every post, while
   GO is not on screen; each post gives at most one notification, and the
-  ones for a group go once you have read it. Group mutes and the old
-  Mentions switch carry over once. Android Back closes the menus.
+  ones for a group go once you have read it. Each account on the phone
+  keeps its own choices. Group mutes and the old Mentions switch carry
+  over once (as None), and keep working until they have. Android Back
+  closes the menus.
 - **Send posts with "No expiry"** _(shared)_ — the expiry button of a
   Q-Chat group composer and of a thread reply now offers **No expiry**
   under the fixed times: such a post stays in every channel, whatever the
