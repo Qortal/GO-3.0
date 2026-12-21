@@ -59,11 +59,50 @@ export function isNodeApiKeyRequiredError(error: unknown): boolean {
   );
 }
 
+/**
+ * The node's final "no" to a call: its message is the answer's body, as
+ * before, with Core's own error number (`{ error }`) when it gave one.
+ */
+export class NodeRefusalError extends Error {
+  readonly status: number;
+  readonly coreCode: number | null;
+
+  constructor(body: string, status: number) {
+    super(body);
+    this.name = 'NodeRefusalError';
+    this.status = status;
+    this.coreCode = coreErrorCode(body);
+  }
+}
+
+/** Core's error number in its JSON answer (`{ error }`), or null. */
+function coreErrorCode(text: string): number | null {
+  try {
+    const code = Number(JSON.parse(text)?.error);
+    return Number.isInteger(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Core already holds the transaction: it answers TRANSACTION_INVALID (312)
+ * with the reason's name in brackets, in every language. An earlier try
+ * reached it even though its answer was lost.
+ */
+export function isAlreadyOnNode(error: unknown): boolean {
+  return (
+    error instanceof NodeRefusalError &&
+    error.coreCode === 312 &&
+    error.message.includes('(TRANSACTION_ALREADY_EXISTS)')
+  );
+}
+
 /** The error for an answer that is not ok, from its status and body. */
 export function nodeAnswerError(status: number, body: string): Error {
   if (isNodeKeyRefusal(status, body)) return new NodeApiKeyRequiredError();
   if (isNodeBusyStatus(status)) return new NodeNoAnswerError(body);
-  return new Error(body);
+  return new NodeRefusalError(body, status);
 }
 
 /** fetch, with a request that got no answer at all marked as such. */

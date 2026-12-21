@@ -7,7 +7,17 @@ type ModalEntry = {
   groupKey: string | null;
   resolve: (value: any) => void;
   reject: (reason: any) => void;
+  turnCheck?: ModalShowOptions['turnCheck'];
+  turnAnswer?: any;
 };
+
+/** What a request that waited asks when its turn comes. */
+export type ModalTurnCheck = () => Promise<{
+  /** True: answer with `turnAnswer` instead of showing the request. */
+  allowed: boolean;
+  /** The data to show instead, when it is still shown. */
+  data?: any;
+}>;
 
 export type ModalShowOptions = {
   /**
@@ -24,6 +34,14 @@ export type ModalShowOptions = {
    * already open or queued.
    */
   maxPerGroup?: number;
+  /**
+   * For a request that waits behind another one: asked when its turn comes,
+   * before it is shown. Nothing is on screen meanwhile, and the requests
+   * behind it keep waiting.
+   */
+  turnCheck?: ModalTurnCheck;
+  /** The answer when `turnCheck` says the request is allowed. */
+  turnAnswer?: any;
 };
 
 export type ModalOptions = {
@@ -106,6 +124,40 @@ export const useModal = (options?: ModalOptions) => {
     [syncQueue]
   );
 
+  /**
+   * Shows the next request in the queue. One that has a turn check holds the
+   * turn, with nothing on screen, until the check answers: allowed, it is
+   * answered and the one after it comes; not, it is shown (with the data the
+   * check gives).
+   */
+  const presentNext = useCallback(() => {
+    const next = queueRef.current.shift() ?? null;
+    const check = next?.turnCheck;
+    if (!next || !check) {
+      present(next);
+      return;
+    }
+    next.turnCheck = undefined;
+    currentRef.current = next;
+    setCurrent(null);
+    syncQueue();
+    void Promise.resolve()
+      .then(check)
+      .catch(() => null)
+      .then((answer) => {
+        // Declined meanwhile (it was answered already).
+        if (currentRef.current !== next) return;
+        if (answer?.allowed === true) {
+          currentRef.current = null;
+          next.resolve(next.turnAnswer);
+          presentNext();
+          return;
+        }
+        if (answer && answer.data !== undefined) next.data = answer.data;
+        present(next);
+      });
+  }, [present, syncQueue]);
+
   const show = useCallback(
     (data, showOptions?: ModalShowOptions) =>
       new Promise<any>((resolve, reject) => {
@@ -145,6 +197,8 @@ export const useModal = (options?: ModalOptions) => {
           groupKey,
           resolve,
           reject,
+          turnCheck: showOptions?.turnCheck,
+          turnAnswer: showOptions?.turnAnswer,
         };
         if (currentRef.current) {
           queueRef.current.push(entry);
@@ -162,10 +216,10 @@ export const useModal = (options?: ModalOptions) => {
       const entry = currentRef.current;
       if (!entry) return null;
       if (requestId !== undefined && requestId !== entry.id) return null;
-      present(queueRef.current.shift() ?? null);
+      presentNext();
       return entry;
     },
-    [present]
+    [presentNext]
   );
 
   const onOk = useCallback(
@@ -225,14 +279,14 @@ export const useModal = (options?: ModalOptions) => {
       const open = currentRef.current;
       if (open && picks(open)) {
         declined.unshift(open);
-        present(queueRef.current.shift() ?? null);
+        presentNext();
       } else {
         syncQueue();
       }
       declined.forEach((entry) => entry.reject(canceled()));
       return declined.length;
     },
-    [present, syncQueue]
+    [presentNext, syncQueue]
   );
 
   /** Declines the open request and every queued one. */

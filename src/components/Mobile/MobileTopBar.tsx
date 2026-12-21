@@ -36,6 +36,8 @@ import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsAct
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import ContactlessRoundedIcon from '@mui/icons-material/ContactlessRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
 import {
   openQortalCardWindow,
@@ -95,6 +97,18 @@ import { MobileAccountPanel, type AccountAction } from './MobileAccountPanel';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
+import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
+import { useAppBudgetNotice } from '../AppBudgets/AppBudgetNotices';
+import {
+  budgetAppOfTab,
+  openAppBudgetsWindow,
+} from '../AppBudgets/appBudgetsWindowState';
+import { useAppBudgets } from '../AppBudgets/useAppBudgets';
+import { budgetState, isSameBudgetApp } from '../../qortal/appBudgets';
+import {
+  taskWindowOpenAtom,
+  txPendingCountAtom,
+} from '../TaskManager/taskWindowState';
 import { dialogContentSx, getDialogPaperSx } from '../App/dialogSurface';
 import { MOBILE_CHAT_TOOLBAR_SLOT_ID } from './mobileChatCompose';
 import {
@@ -124,6 +138,9 @@ const MOBILE_TOP_BAR_TABS_OPEN_Z = 2001;
 // Defined in mobileBarHeights.ts to break an import cycle; re-exported for
 // existing importers.
 export { MOBILE_TOP_BAR_HEIGHT_PX };
+
+/** The ring's words for the ongoing transactions, describing the avatar. */
+const AVATAR_TX_STATE_ID = 'go-avatar-tx-state';
 
 type MobileTopBarProps = {
   userInfo: { name?: string; primaryName?: string; address?: string } | null;
@@ -290,21 +307,44 @@ export const MobileTopBar = ({
   // "GO runs slower with WebView JIT off" (GrapheneOS): 1 until seen; it
   // never pops the bell (advice, not news).
   const webViewJitBadge = useWebViewJitNoticeBellBadge();
+  // An app that used its budget for many actions in a day: 1 until answered.
+  const budgetNoticeBadge = useAppBudgetNotice().budget ? 1 : 0;
   const unseenCount =
     appUnseenCount +
     downloadsBadge.unseen +
     vendorFreezeBadge +
-    webViewJitBadge;
+    webViewJitBadge +
+    budgetNoticeBadge;
   const hasNewNotifications =
     hasNewAppNotifications ||
     downloadsBadge.unseen > 0 ||
     vendorFreezeBadge > 0 ||
-    webViewJitBadge > 0;
+    webViewJitBadge > 0 ||
+    budgetNoticeBadge > 0;
   // A newer GO build rings its own bell on GO 3.0 Updates in the account
   // menu (and marks the avatar until that screen has shown it).
   const updateRelease = useAtomValue(appUpdateReleaseAtom);
   const updateSeenVersion = useAtomValue(appUpdateSeenVersionAtom);
   const updateAvailable = Boolean(updateRelease);
+  // Ongoing transactions: the tile counts those on their way (the ring
+  // around the avatar shows how far they are, on its own clock).
+  const txPending = useAtomValue(txPendingCountAtom);
+  // App budgets: the Q-App or website on screen (not one of GO's own pages,
+  // a private app or a preview) is listed first, and the tile is marked
+  // while it has a budget running. Read when the bar renders: no clock of
+  // its own.
+  const budgetApp = useMemo(
+    () => budgetAppOfTab(activeAppTab, desktopViewMode),
+    [desktopViewMode, activeAppTab]
+  );
+  const budgets = useAppBudgets(address || null);
+  const currentAppBudget = budgetApp
+    ? budgets.find((budget) => isSameBudgetApp(budget, budgetApp))
+    : null;
+  const budgetRunning =
+    !!currentAppBudget &&
+    budgetState(currentAppBudget, Date.now()) === 'active';
+  const setTaskWindowOpen = useSetAtom(taskWindowOpenAtom);
   const updateUnseen = Boolean(
     updateRelease && updateSeenVersion !== updateRelease.version
   );
@@ -503,6 +543,27 @@ export const MobileTopBar = ({
       onClick: () => notifRef.current?.open(),
       accent: hasNewNotifications,
       ...(hasNewNotifications ? { badge: unseenCount } : {}),
+    },
+    {
+      icon: DonutLargeRoundedIcon,
+      label: t('core:app_budgets.tile', {
+        postProcess: 'capitalizeFirstChar',
+      }),
+      onClick: () =>
+        openAppBudgetsWindow({
+          app: budgetApp,
+          tabId: activeAppTab?.tabId ? String(activeAppTab.tabId) : null,
+        }),
+      accent: budgetRunning,
+    },
+    {
+      icon: ReceiptLongRoundedIcon,
+      label: t('core:message.generic.ongoing_transactions', {
+        postProcess: 'capitalizeFirstChar',
+      }),
+      onClick: () => setTaskWindowOpen(true),
+      accent: txPending > 0,
+      ...(txPending > 0 ? { badge: txPending } : {}),
     },
     ...(qortalCardEnabled
       ? [
@@ -816,6 +877,7 @@ export const MobileTopBar = ({
                 ref={avatarButtonRef}
                 size="small"
                 aria-label="Account menu"
+                aria-describedby={AVATAR_TX_STATE_ID}
                 aria-expanded={accountOpen}
                 onClick={toggleAccount}
                 sx={{
@@ -848,6 +910,10 @@ export const MobileTopBar = ({
                   }}
                 />
               </IconButton>
+
+              {/* Ongoing transactions: a thin ring around the avatar, under
+                  the badges, taking no taps. */}
+              <AvatarTxRing labelId={AVATAR_TX_STATE_ID} />
 
               {hasNewNotifications && (
                 <Box

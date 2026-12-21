@@ -691,8 +691,13 @@ export const useQortalMessageListener = (
    * A GO widget's frame (widgets screen): only the requests widgetRequests
    * allows get through, and its own GO_WIDGET_* ones are answered by it.
    */
-  widget?: QappWidgetPolicy
+  widget?: QappWidgetPolicy,
+  // What the tab is, for app budgets: a private app and a preview of an
+  // unpublished app never use one.
+  tabKind: { isPrivate?: boolean; isPreview?: boolean } = {}
 ) => {
+  const isPrivateApp = !!tabKind.isPrivate;
+  const isPreviewApp = !!tabKind.isPreview;
   const widgetRef = useRef(widget);
   widgetRef.current = widget;
   const [path, setPath] = useState('');
@@ -985,6 +990,11 @@ export const useQortalMessageListener = (
             name: appName,
             service: appService,
             tabId,
+            // A private app, a preview or an app in Dev Mode never uses an
+            // app budget.
+            ...(isPrivateApp ? { isPrivate: true } : {}),
+            ...(isPreviewApp ? { isPreview: true } : {}),
+            ...(isDevMode ? { isDevMode: true } : {}),
           }
         );
 
@@ -1248,7 +1258,15 @@ export const useQortalMessageListener = (
     return () => {
       frameWindow.removeEventListener('message', listener);
     };
-  }, [isDevMode, appName, appService, tabId, setFullScreenTab]); // Empty dependency array to run once when the component mounts
+  }, [
+    isDevMode,
+    appName,
+    appService,
+    tabId,
+    setFullScreenTab,
+    isPrivateApp,
+    isPreviewApp,
+  ]); // Empty dependency array to run once when the component mounts
 
   return { path, history, resetHistory, changeCurrentIndex };
 };

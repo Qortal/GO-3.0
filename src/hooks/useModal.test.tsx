@@ -279,3 +279,105 @@ describe('useModal request queue (GO-28)', () => {
     expect(result.current.cancelWhere).toBe(first.cancelWhere);
   });
 });
+
+describe('a request that waited and is allowed by its turn', () => {
+  it('is answered without being shown, and the next one comes', async () => {
+    const { result } = renderHook(() => useModal());
+    const answers: unknown[] = [];
+    act(() => {
+      result.current.show('A').then((v) => answers.push(`A ${v}`));
+      result.current
+        .show('B', {
+          turnCheck: async () => ({ allowed: true }),
+          turnAnswer: { accepted: true },
+        })
+        .then((v) => answers.push(v));
+      result.current.show('C').then((v) => answers.push(`C ${v}`));
+    });
+    act(() => result.current.okRequest(1, 'ok'));
+    await act(settle);
+    expect(answers).toEqual(['A ok', { accepted: true }]);
+    // C is on screen; B never was.
+    expect(result.current.message).toBe('C');
+    expect(result.current.requestId).toBe(3);
+  });
+
+  it('is shown with the data its check gives when it is still not allowed', async () => {
+    const { result } = renderHook(() => useModal());
+    act(() => {
+      result.current.show('A').catch(() => {});
+      result.current
+        .show(
+          { text1: 'B', budget: { state: 'used_up' } },
+          { turnCheck: async () => ({ allowed: false, data: { text1: 'B2' } }) }
+        )
+        .catch(() => {});
+    });
+    act(() => result.current.cancelRequest(1));
+    await act(settle);
+    expect(result.current.requestId).toBe(2);
+    expect(result.current.message).toEqual({ text1: 'B2' });
+  });
+
+  it('shows nothing while the check runs, and new requests wait behind it', async () => {
+    const { result } = renderHook(() => useModal());
+    let allow: (value: { allowed: boolean }) => void = () => {};
+    const answers: unknown[] = [];
+    act(() => {
+      result.current.show('A').catch(() => {});
+      result.current
+        .show('B', {
+          turnCheck: () =>
+            new Promise((resolve) => {
+              allow = resolve;
+            }),
+        })
+        .catch(() => answers.push('B declined'));
+    });
+    act(() => result.current.cancelRequest(1));
+    await act(settle);
+    expect(result.current.isShow).toBe(false);
+    act(() => {
+      result.current.show('C').then((v) => answers.push(`C ${v}`));
+    });
+    expect(result.current.isShow).toBe(false);
+    expect(result.current.pendingCount).toBe(1);
+    await act(async () => allow({ allowed: false }));
+    expect(result.current.message).toBe('B');
+  });
+
+  it('is shown as it was when its check fails', async () => {
+    const { result } = renderHook(() => useModal());
+    act(() => {
+      result.current.show('A').catch(() => {});
+      result.current
+        .show('B', {
+          turnCheck: async () => {
+            throw new Error('no answer');
+          },
+        })
+        .catch(() => {});
+    });
+    act(() => result.current.cancelRequest(1));
+    await act(settle);
+    expect(result.current.message).toBe('B');
+  });
+
+  it('never checks a request that did not wait', async () => {
+    const { result } = renderHook(() => useModal());
+    let checked = false;
+    act(() => {
+      result.current
+        .show('A', {
+          turnCheck: async () => {
+            checked = true;
+            return { allowed: true };
+          },
+        })
+        .catch(() => {});
+    });
+    await act(settle);
+    expect(checked).toBe(false);
+    expect(result.current.message).toBe('A');
+  });
+});

@@ -536,12 +536,12 @@ describe('on GO', () => {
     const second = signInRequest();
     await settle();
     expect(prompts).toHaveLength(2);
-    answer(prompts[1], true);
+    answer(prompts[1], true, true);
     await expect(second).resolves.toMatchObject({ address: ACCOUNT_B });
-    // B's answer (box not ticked) is kept as B's; A's choice is unchanged.
+    // B's tick is kept as B's; A's choice is unchanged.
     expect(storedChoices()).toEqual({
       [`account:${ACCOUNT_A}:qAPPAutoAuth-Opened-App`]: true,
-      [`account:${ACCOUNT_B}:qAPPAutoAuth-Opened-App`]: false,
+      [`account:${ACCOUNT_B}:qAPPAutoAuth-Opened-App`]: true,
     });
   });
 });

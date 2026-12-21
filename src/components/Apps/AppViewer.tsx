@@ -22,6 +22,7 @@ import { withHubQuery } from './appRenderUrl';
 import { useSetAtom } from 'jotai';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import { useQappPublishWindowBridge } from './useQappPublishWindowBridge';
+import { isPrivateAppTab } from '../Mobile/privateAppTabIdentity';
 
 const identifierParam = (identifier: unknown): string =>
   identifier != null && identifier != 'null'
@@ -78,7 +79,12 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         isDevMode,
         isDevMode ? 'devapp' : app?.name,
         app?.service,
-        app?.identifier
+        app?.identifier,
+        undefined,
+        {
+          isPrivate: isPrivateAppTab(app),
+          isPreview: !!app?.isPreview,
+        }
       );
 
     const { themeMode } = useThemeContext();

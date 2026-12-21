@@ -108,6 +108,11 @@ import {
 } from './Mobile/vendorFreezeHintStore';
 import { WebViewJitNotice } from './Mobile/WebViewJitNotice';
 import {
+  AppBudgetNotices,
+  dismissAllAppBudgetNotices,
+  useAppBudgetNotice,
+} from './AppBudgets/AppBudgetNotices';
+import {
   useWebViewJitNotice,
   webViewJitNoticeActions,
 } from './Mobile/webViewJitNoticeStore';
@@ -213,6 +218,11 @@ export const GeneralNotifications = forwardRef<
   const webViewJitCard = useWebViewJitNotice().card;
   const webViewJitCardShown = webViewJitCard != null;
   const webViewJitBadge = webViewJitCard?.badge ? 1 : 0;
+  // An app that used its budget for many actions in a day: +1 until "See
+  // them" or OK (never while GO is locked).
+  const budgetNotice = useAppBudgetNotice();
+  const budgetNoticeShown = budgetNotice.budget != null;
+  const budgetNoticeBadge = budgetNoticeShown ? 1 : 0;
   const theme = useTheme();
   const isDarkMode = theme.palette.mode === 'dark';
   // Phones (and short GO windows) get the settings full screen, like GO's
@@ -329,6 +339,8 @@ export const GeneralNotifications = forwardRef<
     // The "GO was stopped" card goes too (X), like every other card.
     if (vendorFreezeCardShown) void vendorFreezeHintActions.closeCard();
     if (webViewJitCardShown) void webViewJitNoticeActions.closeCard();
+    // Every budget's notice, not only the one on show.
+    if (budgetNoticeShown) dismissAllAppBudgetNotices(budgetNotice.address);
     setLastSeenTimestamp(Date.now());
   };
   const unseenCount = useMemo(() => {
@@ -351,17 +363,23 @@ export const GeneralNotifications = forwardRef<
   // have their own screen (GO 3.0 Updates), not a card here.
   const downloadsBadge = useQdnDownloadsBadge();
   const totalUnseenCount =
-    unseenCount + downloadsBadge.unseen + vendorFreezeBadge + webViewJitBadge;
+    unseenCount +
+    downloadsBadge.unseen +
+    vendorFreezeBadge +
+    webViewJitBadge +
+    budgetNoticeBadge;
   const hasAnyNotifications =
     resourceNotifications.length > 0 ||
     downloadsBadge.hasAny ||
     vendorFreezeCardShown ||
-    webViewJitCardShown;
+    webViewJitCardShown ||
+    budgetNoticeShown;
   const canClearAll =
     resourceNotifications.length > 0 ||
     downloadsBadge.clearable > 0 ||
     vendorFreezeCardShown ||
-    webViewJitCardShown;
+    webViewJitCardShown ||
+    budgetNoticeShown;
 
   const hasNewNotifications = totalUnseenCount > 0;
   const notificationsLabel = t('message.generic.notifications', {
@@ -842,6 +860,7 @@ export const GeneralNotifications = forwardRef<
           >
             <BackgroundStopNotice variant="bell" />
             <WebViewJitNotice />
+            <AppBudgetNotices onShow={() => setAnchorEl(null)} />
 
             <Box
               sx={{
@@ -854,7 +873,8 @@ export const GeneralNotifications = forwardRef<
                 mt:
                   resourceNotifications.length ||
                   vendorFreezeCardShown ||
-                  webViewJitCardShown
+                  webViewJitCardShown ||
+                  budgetNoticeShown
                     ? 0
                     : 1.5,
                 px: 1.25,

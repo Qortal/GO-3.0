@@ -135,6 +135,7 @@ import { useAppMessageHandler } from './hooks/useAppMessageHandler';
 import { QortinoNotificationHost } from './components/Snackbar/QortinoNotificationHost';
 import { SavedFileActionsSheet } from './components/Mobile/SavedFileActionsSheet';
 import { AppUpdateWindow } from './components/AppUpdate/AppUpdateWindow';
+import { AppBudgetsWindow } from './components/AppBudgets/AppBudgetsWindow';
 import { BackgroundPlayerHost } from './components/Mobile/backgroundPlayer/BackgroundPlayerHost';
 import { QortalCardWindow } from './components/QortalCard/QortalCardWindow';
 import { useAppUpdateWatcher } from './appUpdate/useAppUpdateWatcher';
@@ -216,6 +217,7 @@ import { isDisabledLegacy } from './constants/featureFlags';
 import { roundUpToDecimals } from './utils/numberFunctions.ts';
 import { GlobalQortalNavBar } from './components/Desktop/GlobalQortalNavBar.tsx';
 import { GlobalActions } from './components/GlobalActions/GlobalActions';
+import { PhoneOngoingTransactions } from './components/TaskManager/PhoneOngoingTransactions';
 import type { AuthUnlockTransitionSnapshot } from './types/authTransition';
 import { openQWalletsTab } from './utils/openQWalletsTab';
 import {
@@ -223,6 +225,7 @@ import {
   isApprovalAcceptable,
   type ApprovalDecision,
 } from './utils/qappApproval';
+import { permissionTurnCheckFor } from './qortal/permissionTurnChecks';
 import {
   DECLINE_ALL_MUTE_MS,
   createApprovalMuteList,
@@ -1293,6 +1296,9 @@ function App() {
       show: showQortalRequestExtension,
       now: Date.now(),
       muteList: approvalMuteListRef.current,
+      // A request that waited may be paid for by an app budget by then.
+      // Only one with a check is held off screen while it is checked.
+      turnCheck: permissionTurnCheckFor(message?.requestId),
       respond: (result) => {
         event.source.postMessage(
           {
@@ -2755,6 +2761,8 @@ function App() {
         <SavedFileActionsSheet />
 
         <AppUpdateWindow />
+        {/* GO: app budgets (account panel's Budgets tile, bell notice). */}
+        <AppBudgetsWindow />
 
         {/* Background player: notification + lock screen media controls,
             opened from Settings → System or the notification's gear. */}
@@ -2858,6 +2866,12 @@ function App() {
         >
           <GlobalActions mobile={isMobile} />
         </QORTAL_APP_CONTEXT.Provider>
+      )}
+      {isMobile && extState === 'authenticated' && isMainWindow && (
+        // GO: the one TaskManager of the phone shell (the wide layout's is
+        // in its nav bar). Here, not in the top bar, so it keeps following
+        // transactions while the bar is away.
+        <PhoneOngoingTransactions getUserInfo={getUserInfo} />
       )}
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box
