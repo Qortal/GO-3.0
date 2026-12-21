@@ -11,89 +11,27 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { ReticulumUserCard } from './ReticulumUserCard';
 import type { ReticulumUserCardData } from './ReticulumUserCard';
-import { parseQortalUseGroupLink } from '../../utils/qortalGroupLinks';
 import { useSetAtom } from 'jotai';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import {
-  decodeQappName,
-  isSafeQappName,
-  isSafeQappPath,
-  isSafeQappService,
-} from '../../utils/qappPath';
+  extractComponents,
+  parseQortalLink,
+} from '../../utils/qortalLink/parseQortalLink';
+import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
+
+// Moved to utils/qortalLink; still importable from here.
+export { extractComponents };
 
 const stripTrailingQortalLinkPunctuation = (value: string) =>
   value.replace(/[),.;!?]+$/g, '');
 
-/** "Name?x=1" → ["Name", "?x=1"], "Name#x" → ["Name", "#x"]. */
-const splitNameSuffix = (value: string): [string, string] => {
-  const cut = value.search(/[?#]/);
-  return cut === -1 ? [value, ''] : [value.slice(0, cut), value.slice(cut)];
-};
+// "qortal://use-<kind>/…" links of kinds GO doesn't read here, such as
+// embeds, are left to their own readers.
+const OTHER_USE_LINK = /^qortal:\/\/use-(?!app-page\/|group\/)/i;
 
-export const extractComponents = (url: string) => {
-  if (!url || !url.startsWith(QORTAL_PROTOCOL)) {
-    return null;
-  }
-
-  // Skip links starting with "qortal://use-"
-  if (url.startsWith(QORTAL_PROTOCOL + 'use-')) {
-    return null;
-  }
-
-  // Remove protocol prefix
-  url = url.replace(/^qortal:\/\/?/i, '').trim();
-
-  // If nothing meaningful left (e.g., "qortal://", "qortal:////"), return null
-  if (!/[^/]/.test(url)) return null;
-
-  // Case 1: url contains a slash -> already service-based
-  if (url.includes('/')) {
-    // Identifier is part of QDN resource identity when present. Keep older
-    // links without identifier working, and route future reopen flows here.
-    const [basePart, queryString = ''] = url.split('?');
-    const parts = basePart.split('/');
-    const service = parts[0].toUpperCase();
-    parts.shift();
-    const [name, fragment] = splitNameSuffix(parts[0] ?? '');
-    parts.shift();
-
-    const params = new URLSearchParams(queryString);
-    const identifier = params.get('identifier') || undefined;
-    if (identifier) {
-      params.delete('identifier');
-    }
-
-    const remainingQuery = params.toString();
-    // "qortal://APP/Q-Blog#/post/x": everything after the "#" is the fragment.
-    const basePath = fragment
-      ? [fragment, ...parts].join('/')
-      : parts.join('/');
-    const path = `${basePath}${remainingQuery ? `?${remainingQuery}` : ''}`;
-
-    // GO-21: a name or path that could leave /render/<SERVICE>/<name>/
-    // ("..", "%2e%2e", "\", "..;") would open another app under this name.
-    if (
-      !isSafeQappService(service) ||
-      !isSafeQappName(name) ||
-      !isSafeQappPath(basePath)
-    ) {
-      return null;
-    }
-
-    return { service, name: decodeQappName(name), identifier, path };
-  }
-
-  // Case 2: url is just a username -> default to WEBSITE. A "?query" or
-  // "#fragment" after it stays with the site, as the browser always read it.
-  const [name, suffix] = splitNameSuffix(url);
-  if (!isSafeQappName(name)) return null;
-  return {
-    service: 'WEBSITE',
-    name: decodeQappName(name),
-    identifier: undefined,
-    path: suffix,
-  };
-};
+/** A qortal:// link GO reads, though it may not open this one. */
+const isLinkGoReads = (url: string | null) =>
+  /^qortal:\/\//i.test(url ?? '') && !OTHER_USE_LINK.test(url ?? '');
 
 function processText(input) {
   const linkRegex = /(qortal:\/\/\S+)/g;
@@ -661,41 +599,12 @@ export const MessageDisplay = ({
       openHttpUrlExternally(target.getAttribute('href'));
     } else if (target.getAttribute('data-url')) {
       const url = target.getAttribute('data-url');
-
-      try {
-        const groupAction = parseQortalUseGroupLink(url);
-        if (groupAction?.action === 'join') {
-          executeEvent('globalActionJoinGroup', {
-            groupId: String(groupAction.groupId),
-          });
-          return;
-        }
-        if (groupAction?.action === 'calendar') {
-          const occurrence = await window.reticulumChat
-            ?.getCalendarEvent(groupAction.groupId, groupAction.eventId)
-            .catch(() => null);
-          executeEvent('openGroupMessage', {
-            eventId: groupAction.eventId,
-            from: groupAction.groupId,
-            occurrenceStart: occurrence?.occurrenceStart ?? Date.now(),
-            openCalendar: true,
-            timezone: occurrence?.timezone ?? '',
-          });
-          return;
-        }
-      } catch (error) {
-        console.log(error);
-      }
-
-      const res = extractComponents(url);
-      if (res) {
-        const { service, name, identifier, path } = res;
-        executeEvent('addTab', { data: { service, name, identifier, path } });
-        executeEvent('open-apps-mode', {});
-      } else if (
-        url?.startsWith(QORTAL_PROTOCOL) &&
-        !url.startsWith(`${QORTAL_PROTOCOL}use-`)
-      ) {
+      // Every kind of qortal:// link: a Q-App or website, an app's page, or
+      // a group's link (openQortalLink.ts).
+      const link = parseQortalLink(url);
+      if (link) {
+        await openQortalLink(link);
+      } else if (isLinkGoReads(url)) {
         // GO-21: say why nothing opens (for example a link whose path climbs
         // into another app) instead of ignoring the tap.
         setInfoSnackGlobal({

@@ -340,7 +340,7 @@ Also asked as: qortal://pay link parameter names · qortal://pay parameters · q
 
 ## Q: Which fields does SEND_CHAT_MESSAGE need?
 
-A: message, plus groupId for a group chat or destinationAddress (or recipient) for a private chat; without either it fails with Please provide a recipient or groupId. The account needs at least 4 QORT, and the user approves each message unless they ticked always allow for your app.
+A: message, plus groupId for a group chat or destinationAddress (or recipient) for a private chat; without either it fails with Please provide a recipient or groupId. The account needs at least 4 QORT, and the user approves each message unless they ticked always allow for your app on that account.
 
 Also asked as: SEND_CHAT_MESSAGE fields · send chat from q-app parameters · groupId message chat app · destinationAddress chat message · chat message request fields
 
@@ -664,7 +664,7 @@ Also asked as: q-app approval window timeout · qortalRequest approval expires �
 
 ## Q: Will my app get the authenticate popup on every GET_USER_ACCOUNT call?
 
-A: No. Once the user accepts, later GET_USER_ACCOUNT calls in that tab return without asking. If they also ticked Always authenticate automatically, Hub remembers that for your app's name, and even new tabs skip the popup. Still call it only after a user action, and keep the result for the session.
+A: No. Once the user accepts, later GET_USER_ACCOUNT calls in that tab return without asking. If they also ticked Always authenticate automatically, Hub remembers that for your app's name and their account, and even new tabs skip the popup while that account is signed in. Still call it only after a user action, and keep the result for the session.
 
 Also asked as: GET_USER_ACCOUNT popup every time · skip GET_USER_ACCOUNT popup · authenticate prompt repeats q-app · remember authenticate app hub · authenticate tick box q-app
 
@@ -994,7 +994,7 @@ Also asked as: cannot send encrypted message publickey · dm fails no public key
 
 ## Q: What happens when a user ticks always allow chat messages for my app?
 
-A: Hub remembers it for your app's name, and later SEND_CHAT_MESSAGE calls are sent without asking. That trust is easy to lose, so send messages only when the user has just pressed a send button.
+A: Hub remembers it for your app's name and the account that ticked it, and later SEND_CHAT_MESSAGE calls from that account are sent without asking. That trust is easy to lose, so send messages only when the user has just pressed a send button.
 
 Also asked as: always allow chat messages tick · chat without approval q-app · qAPPSendChatMessage permission · skip chat approval q-app · auto send chat app
 

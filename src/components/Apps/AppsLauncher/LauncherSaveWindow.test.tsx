@@ -42,6 +42,13 @@ const LATER = 'core:launcher.save_later';
 const RETRY = 'core:launcher.save_retry';
 const SAVED = 'core:message.success.published_qdn';
 const FAILED = 'core:message.error.save_qdn';
+const RESTORE = 'core:launcher.restore';
+const RESTORE_TITLE = 'core:launcher.restore_title';
+const RESTORE_TEXT = 'core:launcher.restore_text';
+const RESTORE_ACTION = 'core:launcher.restore_action';
+const RESTORED = 'core:launcher.restored';
+const RESTORE_FAILED = 'core:launcher.restore_failed';
+const CANCEL = 'core:action.cancel';
 
 const bookmarks = (names: string[]): AppBookmarksForAddress => ({
   folders: [],
@@ -67,6 +74,7 @@ const setUp = ({
   name = NAME as string | null,
   importExport = false as boolean | null,
   qdnLastUpdated = 100,
+  onRestore = undefined as (() => Promise<'restored' | 'no-copy'>) | undefined,
 }: {
   data?: AppBookmarksForAddress | null;
   edits?: number;
@@ -74,6 +82,7 @@ const setUp = ({
   name?: string | null;
   importExport?: boolean | null;
   qdnLastUpdated?: number;
+  onRestore?: () => Promise<'restored' | 'no-copy'>;
 } = {}) => {
   const store = createStore();
   store.set(isUsingImportExportSettingsAtom, importExport);
@@ -100,6 +109,7 @@ const setUp = ({
           bookmarks={data}
           myAddress={ADDRESS}
           myName={name}
+          onRestore={onRestore}
         />
       </ThemeProvider>
     </Provider>
@@ -271,5 +281,93 @@ describe('LauncherSaveWindow', () => {
     expect(
       useSaveSettingsToQdnArgs[useSaveSettingsToQdnArgs.length - 1]
     ).toEqual([ADDRESS, NAME]);
+  });
+});
+
+describe('LauncherSaveWindow: restore from QDN (GO)', () => {
+  it('offers no restore where it is not asked for (the desktop Hub)', () => {
+    setUp();
+
+    expect(screen.getByText(TITLE)).toBeVisible();
+    expect(screen.queryByRole('button', { name: RESTORE })).toBeNull();
+  });
+
+  it('offers no restore while QDN holds no layout', () => {
+    setUp({ savedBookmarks: null, onRestore: vi.fn() });
+
+    expect(screen.getByText(TITLE)).toBeVisible();
+    expect(screen.queryByRole('button', { name: RESTORE })).toBeNull();
+  });
+
+  it('asks first, restores, says so and then goes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const onRestore = vi.fn().mockResolvedValue('restored');
+    setUp({ onRestore });
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+
+    // Unsaved changes here are dropped: nothing happens before a yes.
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(screen.getByText(RESTORE_TITLE)).toBeVisible();
+    expect(screen.getByText(RESTORE_TEXT)).toBeVisible();
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
+
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(await screen.findByText(RESTORED)).toBeVisible();
+
+    act(() => {
+      vi.advanceTimersByTime(SAVED_NOTICE_MS + 500);
+    });
+
+    await waitFor(() => expect(screen.queryByText(RESTORED)).toBeNull());
+  });
+
+  it('goes back to the offer when the restore is called off', async () => {
+    const user = userEvent.setup();
+    const onRestore = vi.fn();
+    setUp({ onRestore });
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    await user.click(screen.getByRole('button', { name: CANCEL }));
+
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(screen.getByText(TITLE)).toBeVisible();
+    expect(screen.getByRole('button', { name: SAVE })).toBeVisible();
+  });
+
+  it('says what went wrong and offers to try the restore again', async () => {
+    const user = userEvent.setup();
+    const onRestore = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('node said no'))
+      .mockResolvedValue('restored');
+    setUp({ onRestore });
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
+
+    expect(await screen.findByText(RESTORE_FAILED)).toBeVisible();
+    expect(screen.getByText('node said no')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: RETRY }));
+
+    expect(onRestore).toHaveBeenCalledTimes(2);
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(await screen.findByText(RESTORED)).toBeVisible();
+  });
+
+  it('says so when QDN turns out to hold nothing', async () => {
+    const user = userEvent.setup();
+    setUp({ onRestore: vi.fn().mockResolvedValue('no-copy') });
+
+    await user.click(screen.getByRole('button', { name: RESTORE }));
+    await user.click(screen.getByRole('button', { name: RESTORE_ACTION }));
+
+    expect(await screen.findByText(RESTORE_FAILED)).toBeVisible();
+    expect(screen.getByText('core:launcher.restore_no_copy')).toBeVisible();
   });
 });

@@ -392,7 +392,7 @@
         "title": "网络名称"
       },
       "online_accounts": {
-        "body": "这台手机当前在网状网络上看到的 Qortal 账户数量。与“家”中的数字相同。它不是枢纽或 Reticulum 节点的数量。",
+        "body": "这台手机当前在网状网络上看到的 Qortal 账户数量。与“主页”中的数字相同。它不是枢纽或 Reticulum 节点的数量。",
         "title": "在线账户"
       },
       "received": {

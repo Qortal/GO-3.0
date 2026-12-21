@@ -69,6 +69,7 @@ import {
   resolveFolderTab,
 } from './mobileTabOrganization';
 import { useMobileTabOrganization } from './useMobileTabOrganization';
+import { RestoreBookmarksButton } from './goLauncher/RestoreBookmarksButton';
 import { TabAvatar, colorFor } from './MobileTabsOverlay.shared';
 import {
   closeAllOpenTabs,
@@ -1194,6 +1195,16 @@ export const MobileTabsOverlay = ({
     setSnackOpen(true);
   }, []);
 
+  const showRestoreSnack = useCallback(
+    (type: 'success' | 'error', message: string) => {
+      // The restored layout may lack the folder that was open: show all.
+      if (type === 'success') selectFolder(null);
+      setSnackInfo({ type, message, duration: 3200 });
+      setSnackOpen(true);
+    },
+    [selectFolder]
+  );
+
   const handleTrashFolder = useCallback(
     async (folderId: string) => {
       const folder = org.folders.find((item) => item.id === folderId);
@@ -1372,6 +1383,15 @@ export const MobileTabsOverlay = ({
     if (stack.tabs.length > 1) {
       flipBefore();
       closeOpenTab(shownFor(stack).tabId);
+      return;
+    }
+    // A locked tab asks first and may stay open: no shrink-away, or a
+    // Cancel would leave its card hidden until the open tabs change.
+    if (stack.tabs.some((tab) => tab.lock)) {
+      flipBefore();
+      stack.tabs.forEach((tab) => {
+        if (!isSavedOnlyTab(tab)) closeOpenTab(tab.tabId);
+      });
       return;
     }
     if (closingStackKeys.has(stack.key)) return;
@@ -1749,8 +1769,14 @@ export const MobileTabsOverlay = ({
                       <ButtonBase
                         onClick={(event) => {
                           event.stopPropagation();
+                          // A locked tab stays open (it asks before it
+                          // closes): the grid stays up to show what is left.
+                          // This list trails a lock change by up to 100 ms;
+                          // a tap in that time closes the grid as before,
+                          // or leaves it up with no cards.
+                          const keepsLockedTab = tabs.some((tab) => tab.lock);
                           closeAllOpenTabs();
-                          onClose();
+                          if (!keepsLockedTab) onClose();
                         }}
                         sx={{
                           alignItems: 'center',
@@ -1798,6 +1824,12 @@ export const MobileTabsOverlay = ({
                       >
                         <CreateNewFolderRoundedIcon />
                       </IconButton>
+                    ) : null}
+                    {tabsEditMode ? (
+                      <RestoreBookmarksButton
+                        address={org.launcher.address}
+                        onDone={showRestoreSnack}
+                      />
                     ) : null}
                   </Box>
                 </Box>

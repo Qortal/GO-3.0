@@ -56,13 +56,16 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     // GO-21: every node /render URL is built here, with the name and each path
     // segment encoded. A name or path that would leave /render/<SERVICE>/<name>
     // gives null, and the tab does not load another publisher's app.
-    const renderUrl = (rest: string, query: string): string | null => {
+    // GO's parameters (`hubQuery`) go after the page's own query and before
+    // its fragment, so `page#top`, `/#/search?q=a` and `search?q=a` keep their
+    // route and query and the app still gets theme, lang and identifier.
+    const renderUrl = (rest: string, hubQuery: string): string | null => {
       const built = buildQappRenderUrl({
         baseUrl: getBaseApiReact(),
         service: app?.service,
         name: app?.name,
         rest,
-        query,
+        hubQuery,
       });
       if (built === null) {
         console.warn('Refused a Q-App URL outside its own path', {
@@ -80,21 +83,24 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
       return built;
     };
 
+    // A private app or a Dev Mode app is shown at its own address (app.url),
+    // not at /render/<service>/<name>: that address would show another
+    // resource (a private app's encrypted file), and a preview has no page
+    // for a route it does not hold as a file. When such an app does not move
+    // to a page itself, GO does not load one for it: the tab stays on the
+    // page it shows.
+    const showsOwnAddress = Boolean(app?.isPreview) || isDevMode;
+
     useEffect(() => {
       if (app?.isPreview) return;
       if (isDevMode) {
         setUrl(app?.url + `?theme=${themeMode}&lang=${currentLang}`);
         return;
       }
-      let hasQueryParam = false;
-      if (app?.path && app.path.includes('?')) {
-        hasQueryParam = true;
-      }
-
       setUrl(
         renderUrl(
           app?.path != null ? `/${app?.path}` : '',
-          `${hasQueryParam ? '&' : '?'}theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}`
+          `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}`
         ) ?? ''
       );
     }, [app?.service, app?.name, app?.identifier, app?.path, app?.isPreview]);
@@ -143,9 +149,13 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
           );
           return;
         }
+        // Once the app has moved, Core reports the page with its fragment
+        // (`/page#top`, or a hash router's `/#/search?q=a`), so GO's
+        // parameters go before it. `time` is new on every Refresh, so the
+        // address always changes and the page reloads.
         const constructUrl = renderUrl(
           path != null ? path : '',
-          `?theme=${themeMode}&lang=${currentLang}&identifier=${app?.identifier != null ? encodeURIComponent(app.identifier) : ''}&time=${new Date().getMilliseconds()}`
+          `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}`
         );
         if (constructUrl) setUrl(constructUrl);
       }
@@ -346,15 +356,10 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         try {
           await navigationPromise;
         } catch (error) {
-          if (isDevMode) {
-            setUrl(
-              `${url}${previousPath != null ? previousPath : ''}?theme=${themeMode}&lang=${currentLang}&time=${new Date().getMilliseconds()}&isManualNavigation=false`
-            );
-            return;
-          }
+          if (showsOwnAddress) return;
           const previousUrl = renderUrl(
             previousPath != null ? previousPath : '',
-            `?theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${new Date().getMilliseconds()}&isManualNavigation=false`
+            `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
           );
           if (previousUrl) setUrl(previousUrl);
           // iframeRef.current.contentWindow.location.href = previousPath; // Fallback URL update
@@ -429,20 +434,15 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         try {
           await navigationPromise;
         } catch {
-          if (isDevMode) {
-            setUrl(
-              `${url}${targetPath}?theme=${themeMode}&lang=${currentLang}&time=${new Date().getMilliseconds()}&isManualNavigation=false`
-            );
-            return;
-          }
+          if (showsOwnAddress) return;
           const targetUrl = renderUrl(
             `/${targetPath}`,
-            `?theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${new Date().getMilliseconds()}&isManualNavigation=false`
+            `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
           );
           if (targetUrl) setUrl(targetUrl);
         }
       },
-      [app, frameWindow, iframeRef, isDevMode, url, themeMode, currentLang]
+      [app, frameWindow, iframeRef, showsOwnAddress, themeMode, currentLang]
     );
 
     // A message from GO itself (sendToApp in AppsDesktop), to the app's

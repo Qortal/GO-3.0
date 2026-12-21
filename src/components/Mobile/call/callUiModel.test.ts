@@ -4,6 +4,7 @@ import {
   callDetailText,
   callStatusText,
   callTone,
+  controlsLive,
   deriveDirectPhase,
   deriveGroupPhase,
   directTransport,
@@ -70,6 +71,68 @@ describe('deriveDirectPhase', () => {
       })
     ).toBe('reconnecting');
     expect(deriveDirectPhase({ ...base, callState: 'ended' })).toBe('ended');
+  });
+});
+
+describe('1:1 call with the link up but no sound from the other side', () => {
+  const connected = {
+    callState: 'connected' as const,
+    callMediaReady: false,
+    hadMediaReady: false,
+  };
+
+  it('reads "no sound" only once the hook reports it', () => {
+    expect(deriveDirectPhase(connected)).toBe('connecting');
+    expect(deriveDirectPhase({ ...connected, noRemoteAudio: false })).toBe(
+      'connecting'
+    );
+    expect(deriveDirectPhase({ ...connected, noRemoteAudio: true })).toBe(
+      'no-sound'
+    );
+  });
+
+  it('goes back to normal as soon as sound arrives', () => {
+    expect(
+      deriveDirectPhase({
+        ...connected,
+        callMediaReady: true,
+        noRemoteAudio: true,
+      })
+    ).toBe('active');
+    // Audio that flowed and stopped stays "reconnecting".
+    expect(
+      deriveDirectPhase({
+        ...connected,
+        hadMediaReady: true,
+        noRemoteAudio: true,
+      })
+    ).toBe('reconnecting');
+    // Only a connected call can be silent.
+    expect(
+      deriveDirectPhase({
+        ...connected,
+        callState: 'calling',
+        noRemoteAudio: true,
+      })
+    ).toBe('calling');
+  });
+
+  it('names the other side and says why, without "still setting up"', () => {
+    const silent = view({ phase: 'no-sound', title: 'alice', delayed: true });
+    expect(callStatusText(t, silent)).toBe(
+      'core:go_call.no_sound_from{"name":"alice"}'
+    );
+    expect(callStatusText(t, silent, { compact: true })).toBe(
+      'core:go_call.no_sound_short'
+    );
+    expect(callDetailText(t, silent)).toBe('core:go_call.no_sound_help');
+    expect(callDetailText(t, { ...silent, delayed: false })).toBe(
+      'core:go_call.no_sound_help'
+    );
+    expect(callTone('no-sound')).toBe('warning');
+    expect(controlsLive('no-sound')).toBe(true);
+    // Android's call notification treats it as a connected call.
+    expect(nativeStateForView(silent, false)).toBe('connected');
   });
 });
 

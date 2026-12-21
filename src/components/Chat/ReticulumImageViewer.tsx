@@ -1052,6 +1052,8 @@ export const ReticulumImageViewer = ({
           <Box
             component="video"
             controls
+            // Its name stays off the notification and the lock screen.
+            data-media-private=""
             key={slideSrc}
             onClick={(event) => event.stopPropagation()}
             playsInline

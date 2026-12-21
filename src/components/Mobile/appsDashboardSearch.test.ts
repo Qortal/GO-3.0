@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   splitFirstMatch,
   appMatchesSearchQuery,
   buildAppsSearchSuggestions,
+  canOpenQueryAsQortalLink,
   isBareQortalNameQuery,
+  openAppsSearchLink,
   scoreAppSearchMatch,
   titleAcronym,
 } from './appsDashboardSearch';
@@ -87,6 +89,76 @@ describe('appsDashboardSearch matching', () => {
     expect(isBareQortalNameQuery('qortal://QWB')).toBe(true);
     expect(isBareQortalNameQuery('APP/QWB')).toBe(false);
     expect(isBareQortalNameQuery('qortal://APP/QWB')).toBe(false);
+  });
+});
+
+// The top bar's search opens every kind of qortal:// link GO opens.
+describe('appsDashboardSearch qortal:// links', () => {
+  const WATCHED = ['addTab', 'open-apps-mode', 'openAppPage'];
+  let events: [string, unknown][] = [];
+  const record = (e: Event) => events.push([e.type, (e as CustomEvent).detail]);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    events = [];
+    WATCHED.forEach((name) => document.addEventListener(name, record));
+  });
+
+  afterEach(() => {
+    WATCHED.forEach((name) => document.removeEventListener(name, record));
+    vi.useRealTimers();
+  });
+
+  it.each([
+    'qortal://use-app-page/APP/Q-Blog',
+    'use-app-page/website/My%20Site',
+    'qortal://use-group/action-join/groupid-5',
+    'QORTAL://APP/Q-Tube',
+  ])('offers to open %s as a link', (query) => {
+    expect(canOpenQueryAsQortalLink(query)).toBe(true);
+    const suggestions = buildAppsSearchSuggestions(
+      query,
+      [qwb],
+      'Open as Qortal link'
+    );
+    expect(suggestions).toContainEqual({
+      type: 'link',
+      label: 'Open as Qortal link',
+    });
+  });
+
+  it.each(['qortal://use-app-page/APP/..', 'qortal://APP/Q-Wallets/../Evil'])(
+    "doesn't offer %s",
+    (query) => {
+      expect(canOpenQueryAsQortalLink(query)).toBe(false);
+      expect(openAppsSearchLink(query)).toBe(false);
+    }
+  );
+
+  it("opens an app's page, not the app", () => {
+    expect(openAppsSearchLink('qortal://use-app-page/APP/QWB', [qwb])).toBe(
+      true
+    );
+    vi.runAllTimers();
+    expect(events).toEqual([
+      ['open-apps-mode', {}],
+      ['openAppPage', { data: { name: 'QWB', service: 'APP' } }],
+    ]);
+  });
+
+  it('still opens a bare name as the published APP', () => {
+    expect(openAppsSearchLink('qwb', [qwb])).toBe(true);
+    expect(events[0]).toEqual([
+      'addTab',
+      {
+        data: {
+          service: 'APP',
+          name: 'QWB',
+          identifier: undefined,
+          path: '',
+        },
+      },
+    ]);
   });
 });
 

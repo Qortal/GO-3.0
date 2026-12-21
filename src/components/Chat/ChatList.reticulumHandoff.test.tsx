@@ -22,6 +22,17 @@ const virtualizer = vi.hoisted(() => ({
       start: index * 80,
     })),
   isScrolling: false,
+  // How often ChatList rendered, and the options it gave the virtualizer.
+  renders: 0,
+  useAnimationFrameWithResizeObserver: undefined as boolean | undefined,
+  measureRowOption: null as
+    | null
+    | ((
+        element: Element,
+        entry: ResizeObserverEntry | undefined,
+        instance: unknown
+      ) => number),
+  onChange: null as null | ((instance: unknown, sync: boolean) => void),
   getOffsetForIndex: vi.fn(
     (index: number, align: 'start' | 'end') => [index * 80, align] as const
   ),
@@ -62,13 +73,23 @@ vi.mock('@tanstack/react-virtual', () => ({
       (_, offset) => start + offset
     );
   },
+  // The library's own row measurement, which ChatList's measureElement wraps.
+  measureElement: () => 96,
   useVirtualizer: (options: {
     count: number;
     rangeExtractor?: typeof virtualizer.rangeExtractor;
     shouldAdjustScrollPositionOnItemSizeChange?: typeof virtualizer.shouldAdjustScrollPositionOnItemSizeChange;
+    useAnimationFrameWithResizeObserver?: boolean;
+    measureElement?: typeof virtualizer.measureRowOption;
+    onChange?: typeof virtualizer.onChange;
   }) => {
     const { count } = options;
     virtualizer.count = count;
+    virtualizer.renders += 1;
+    virtualizer.useAnimationFrameWithResizeObserver =
+      options.useAnimationFrameWithResizeObserver;
+    virtualizer.measureRowOption = options.measureElement ?? null;
+    virtualizer.onChange = options.onChange ?? null;
     virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
       options.shouldAdjustScrollPositionOnItemSizeChange ?? null;
     virtualizer.rangeExtractor = options.rangeExtractor ?? null;
@@ -250,6 +271,67 @@ describe('Reticulum ChatList channel handoff', () => {
       />
     );
     expect(virtualizer.measureElement).not.toHaveBeenCalled();
+  });
+
+  it('measures a resized row at once, not on the next animation frame', () => {
+    render(
+      <ChatList
+        {...baseProps}
+        chatId="group-1:resize-channel"
+        initialMessages={[message('message-1')]}
+      />
+    );
+    // A size held back to the next frame can overwrite a newer measurement
+    // after a row changed (a welcome, an unread divider, a grouped header),
+    // so the next row keeps the old height and overlaps it (desktop Hub #350).
+    expect(virtualizer.useAnimationFrameWithResizeObserver).toBe(false);
+  });
+
+  it('moves the rows before paint when a row reports a new size', () => {
+    const { container } = render(
+      <ChatList
+        {...baseProps}
+        chatId="group-1:resize-channel"
+        initialMessages={[message('message-1'), message('message-2')]}
+      />
+    );
+    const measureRow = virtualizer.measureRowOption!;
+    const onChange = virtualizer.onChange!;
+    const row = container.querySelector('[data-index="0"]') as Element;
+    expect(row).not.toBeNull();
+
+    act(() => {
+      const before = virtualizer.renders;
+      // The virtualizer's ResizeObserver reports the row, then tells ChatList.
+      expect(measureRow(row, {} as ResizeObserverEntry, virtualizer)).toBe(96);
+      onChange(virtualizer, false);
+      // Rendered before this returns, so no frame shows the old positions.
+      expect(virtualizer.renders).toBeGreaterThan(before);
+    });
+  });
+
+  it('leaves other virtualizer updates to the normal render', () => {
+    const { container } = render(
+      <ChatList
+        {...baseProps}
+        chatId="group-1:resize-channel"
+        initialMessages={[message('message-1'), message('message-2')]}
+      />
+    );
+    const measureRow = virtualizer.measureRowOption!;
+    const onChange = virtualizer.onChange!;
+    const row = container.querySelector('[data-index="0"]') as Element;
+
+    act(() => {
+      const before = virtualizer.renders;
+      // A row measured when it mounts (no ResizeObserver entry).
+      measureRow(row, undefined, virtualizer);
+      onChange(virtualizer, false);
+      // An update the virtualizer already renders synchronously.
+      measureRow(row, {} as ResizeObserverEntry, virtualizer);
+      onChange(virtualizer, true);
+      expect(virtualizer.renders).toBe(before);
+    });
   });
 
   it('does not remeasure reaction rows while replacing a channel window', () => {

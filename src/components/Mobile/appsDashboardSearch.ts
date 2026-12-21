@@ -1,4 +1,5 @@
-import { extractComponents } from '../Chat/MessageDisplay';
+import { parseQortalLink } from '../../utils/qortalLink/parseQortalLink';
+import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { officialAppList } from '../Apps/config/officialApps';
 import { executeEvent } from '../../utils/events';
@@ -20,10 +21,11 @@ export function normalizeQortalInput(value: string) {
   return `${QORTAL_PROTOCOL}${trimmed}`;
 }
 
+/** Any qortal:// link GO opens: an app or website, an app's page, a group. */
 export function canOpenQueryAsQortalLink(query: string) {
   const normalized = normalizeQortalInput(query);
   if (!normalized) return false;
-  return !!extractComponents(normalized);
+  return !!parseQortalLink(normalized);
 }
 
 /** True when the query is a bare name (no service/path), e.g. "QWB". */
@@ -183,16 +185,21 @@ export function openAppsSearchApp(app: any) {
 
 /**
  * Resolve a typed query to a tab. Bare names that match a published APP open
- * as APP (not the default WEBSITE guess from extractComponents).
+ * as APP (not the default WEBSITE guess from extractComponents). An app's
+ * page or a group's link opens as such (openQortalLink.ts).
  */
 export function openAppsSearchLink(
   query: string,
   availableQapps: any[] = []
 ): boolean {
   const normalized = normalizeQortalInput(query);
-  const res = extractComponents(normalized);
-  if (!res) return false;
-  let { service, name, identifier, path } = res;
+  const link = parseQortalLink(normalized);
+  if (!link) return false;
+  if (link.kind !== 'resource') {
+    void openQortalLink(link);
+    return true;
+  }
+  let { service, name, identifier, path } = link;
 
   if (
     isBareQortalNameQuery(query) &&
