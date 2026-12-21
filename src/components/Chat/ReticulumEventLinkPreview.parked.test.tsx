@@ -121,6 +121,31 @@ describe('an event link preview parked in the Chat section', () => {
     expect(previewRenders.count).toBe(rendersWhileHidden);
   });
 
+  it('loads the group again on a show after its load failed', async () => {
+    // The node didn't answer: GO's metadata reader says so instead of
+    // throwing.
+    vi.mocked(getReticulumGroupMetadata).mockResolvedValueOnce({
+      groupId: 42,
+      __reticulumGroupLoadError: true,
+    } as never);
+    const { hide, show } = renderParked();
+    await flush();
+    expect(getReticulumGroupMetadata).toHaveBeenCalledTimes(1);
+
+    hide();
+    show();
+    await flush();
+
+    expect(getReticulumGroupMetadata).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('calendar.eventUnavailable')).toBeInTheDocument();
+
+    // Loaded now: the next show loads nothing.
+    hide();
+    show();
+    await flush();
+    expect(getReticulumGroupMetadata).toHaveBeenCalledTimes(2);
+  });
+
   it('follows a join made while hidden', async () => {
     const { hide, show, store } = renderParked();
     await flush();

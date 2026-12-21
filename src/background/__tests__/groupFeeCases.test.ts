@@ -51,6 +51,7 @@ import {
   removeAdmin,
   updateName,
 } from '../background';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Handler = (request: any, event: any) => Promise<void>;
@@ -146,5 +147,32 @@ describe('group and name cases pass on the fee the dialog showed', () => {
       expect.objectContaining({ action, payload: { signature: 'SIG' } }),
       'http://localhost'
     );
+  });
+});
+
+describe("joinGroup's refusal", () => {
+  const answerTo = async (error: Error) => {
+    vi.mocked(joinGroup).mockRejectedValueOnce(error);
+    const postMessage = vi.fn();
+    await joinGroupCase(
+      { requestId: 'r1', payload: { groupId: 7, approvedFee: SHOWN_FEE } },
+      { source: { postMessage }, origin: 'http://localhost' }
+    );
+    return postMessage.mock.calls[0][0];
+  };
+
+  it("says when it is GO's own fee refusal, whose message is in GO's language", async () => {
+    const refusal = new FeeNotApprovedError('The fee went up.');
+    expect(await answerTo(refusal)).toMatchObject({
+      action: 'joinGroup',
+      error: 'The fee went up.',
+      code: 'FEE_NOT_APPROVED',
+    });
+  });
+
+  it('carries no code for anything else', async () => {
+    const answer = await answerTo(new TypeError('Failed to fetch'));
+    expect(answer).toMatchObject({ error: 'Failed to fetch' });
+    expect(answer).not.toHaveProperty('code');
   });
 });

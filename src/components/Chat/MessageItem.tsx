@@ -56,6 +56,8 @@ import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import { ReactionPicker } from '../ReactionPicker';
 import KeyOffIcon from '@mui/icons-material/KeyOff';
+import { GroupKeyUpdateNotice } from '../Group/GroupKeyUpdateNotice';
+import { parseGroupKeyUpdateSystem } from '../Group/groupKeyUpdateNotice';
 import EditIcon from '@mui/icons-material/Edit';
 import { canEditOwnReticulumMessage } from './reticulumMessagePermissions';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -99,6 +101,8 @@ import level9Img from '../../assets/badges/level-9.png';
 import level10Img from '../../assets/badges/level-10.png';
 import { Embed } from '../Embeds/Embed';
 import CommentsDisabledIcon from '@mui/icons-material/CommentsDisabled';
+import LockClockRoundedIcon from '@mui/icons-material/LockClockRounded';
+import NoEncryptionGmailerrorredRoundedIcon from '@mui/icons-material/NoEncryptionGmailerrorredRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import {
   buildImageEmbedLink,
@@ -495,6 +499,17 @@ type MessageItemProps = {
   scrollToItem: (index: number) => void;
 };
 
+/** A Reticulum item's payload state as the engine set it, else null. */
+const reticulumItemPayloadState = (
+  value: unknown
+): 'plain' | 'opened' | 'waiting_key' | 'unreadable' | null =>
+  value === 'plain' ||
+  value === 'opened' ||
+  value === 'waiting_key' ||
+  value === 'unreadable'
+    ? value
+    : null;
+
 export const MessageItemComponent = ({
   handleReaction,
   isLast,
@@ -695,9 +710,34 @@ export const MessageItemComponent = ({
     Number(message.qchatSystem.groupId) === Number(message?.groupId)
       ? message.qchatSystem
       : null;
-  const officialGroupSystem = groupWelcomeSystem || calendarSystem;
+  // A group key or admin key update note (groupKeyUpdateNotice.ts): drawn as
+  // the group's, in orange, only when its sender is an admin of the group;
+  // otherwise its text shows as the sender's message.
+  const keyUpdateMessage = message as any;
+  const signedKeyUpdate =
+    keyUpdateMessage?.qchatSystem?.type === 'group-key-update'
+      ? keyUpdateMessage.qchatSystem
+      : keyUpdateMessage?.decryptedData?.qchatSystem?.type ===
+          'group-key-update'
+        ? keyUpdateMessage.decryptedData.qchatSystem
+        : null;
+  const keyUpdateSenderRole =
+    reticulumMemberRolesByAddress?.[keyUpdateMessage?.sender];
+  const keyUpdateSystem =
+    reticulumChatEnabled &&
+    reticulumMemberRolesReady &&
+    signedKeyUpdate &&
+    (keyUpdateSenderRole === 'admin' || keyUpdateSenderRole === 'owner')
+      ? parseGroupKeyUpdateSystem(
+          signedKeyUpdate,
+          keyUpdateMessage?.sender,
+          keyUpdateMessage?.groupId
+        )
+      : null;
+  const officialGroupSystem =
+    groupWelcomeSystem || keyUpdateSystem || calendarSystem;
   const isOfficialGroupSystem = Boolean(
-    isOfficialGroupWelcome || calendarSystem
+    isOfficialGroupWelcome || keyUpdateSystem || calendarSystem
   );
   const displaySenderName = isOfficialGroupSystem
     ? reticulumGroupDisplayName || officialGroupSystem?.groupName || 'Group'
@@ -968,6 +1008,9 @@ export const MessageItemComponent = ({
   }, [message?.id]);
 
   const theme = useTheme();
+  const officialGroupTone = keyUpdateSystem
+    ? theme.palette.warning.main
+    : theme.palette.primary.main;
   const isMobileLayout = useMediaQuery(theme.breakpoints.down('md'));
   const reactionListRef = useRef<HTMLDivElement | null>(null);
   const closeReactionList = useCallback(() => {
@@ -1169,6 +1212,62 @@ export const MessageItemComponent = ({
     'question',
     'tutorial',
   ]);
+  // A plain DM in a conversation that encrypts (set by useReticulumDirectChat
+  // after the payload's own fields), a plain Reticulum group message in a
+  // group that encrypts (never a local calendar reminder), or the legacy
+  // group mark. The `message` prop is typed loosely, so its fields are read
+  // through a record type.
+  const markFields = message as unknown as Record<string, unknown> | null;
+  const messagePayloadState =
+    reticulumItemPayloadState(markFields?.payloadState) ??
+    reticulumItemPayloadState(markFields?.reticulumPayloadState);
+  const isNotEncryptedDirect =
+    markFields?.reticulumDirect === true &&
+    markFields?.reticulumNotEncrypted === true;
+  const isSyntheticReticulumItem =
+    markFields?.syntheticReticulumCalendarSystem === true ||
+    markFields?.eventType === 'calendar_system';
+  const isNotEncryptedGroup =
+    reticulumChatEnabled &&
+    markFields?.reticulumChat === true &&
+    markFields?.reticulumDirect !== true &&
+    !isSyntheticReticulumItem &&
+    markFields?.isNotEncrypted === true &&
+    (messagePayloadState === null || messagePayloadState === 'plain');
+  const showNotEncryptedMark =
+    isNotEncryptedDirect ||
+    isNotEncryptedGroup ||
+    Boolean(markFields?.isNotEncrypted && isPrivate && !reticulumChatEnabled);
+  const notEncryptedMarkLabel =
+    isNotEncryptedDirect || isNotEncryptedGroup
+      ? t('core:message.generic.encrypted_not', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      : t('group:message_item.unencrypted');
+  const notEncryptedMarkText = isNotEncryptedDirect
+    ? t('core:message.generic.dm_not_encrypted_tooltip')
+    : isNotEncryptedGroup
+      ? t('group:chat_e2e_ui.message.not_encrypted_tooltip')
+      : notEncryptedMarkLabel;
+  // An end-to-end encrypted message the engine hasn't opened (yet).
+  const payloadPendingField =
+    messagePayloadState ?? markFields?.reticulumPayloadPending;
+  const reticulumPayloadPending =
+    payloadPendingField === 'waiting_key' ||
+    payloadPendingField === 'unreadable'
+      ? payloadPendingField
+      : null;
+  // The quoted message, when it is still sealed here: its card says so
+  // instead of showing an empty quote (as the composer's reply strip does).
+  const replyFields = reply as unknown as Record<string, unknown> | null;
+  const replyPayloadField =
+    reticulumItemPayloadState(replyFields?.payloadState) ??
+    reticulumItemPayloadState(replyFields?.reticulumPayloadState) ??
+    replyFields?.reticulumPayloadPending;
+  const replyPayloadPending =
+    replyPayloadField === 'waiting_key' || replyPayloadField === 'unreadable'
+      ? replyPayloadField
+      : null;
   const hasUnsafeSenderName = Boolean(
     message?.senderName && hasInvisibleCharacters(message.senderName)
   );
@@ -1923,7 +2022,9 @@ export const MessageItemComponent = ({
       progress?: number;
       complete?: boolean;
       failed?: boolean;
-      failureReason?: 'verification_failed';
+      canceled?: boolean;
+      // `disk_full` shows as an ordinary failed download.
+      failureReason?: 'verification_failed' | 'disk_full';
       latestRangeUpdatedAt?: number | null;
       checkedAt?: number;
       runtime?: {
@@ -2479,6 +2580,7 @@ export const MessageItemComponent = ({
     reticulumFileSize
   )}`;
   const hasNoMessage =
+    !reticulumPayloadPending &&
     !qchatFileTransfer &&
     !reticulumDownloadAttachment &&
     (!message.decryptedData?.data?.message ||
@@ -3131,6 +3233,7 @@ export const MessageItemComponent = ({
       >
         <Box sx={toolbarGroupSx}>
           {reticulumChatEnabled &&
+            handleReaction &&
             RETICULUM_QUICK_REACTIONS.map((emoji) => (
               <Tooltip
                 key={emoji}
@@ -3362,11 +3465,8 @@ export const MessageItemComponent = ({
             minWidth: 0,
             boxSizing: 'border-box',
             ...(isOfficialGroupSystem && {
-              backgroundColor: alpha(theme.palette.primary.main, 0.085),
-              boxShadow: `inset 3px 0 0 ${alpha(
-                theme.palette.primary.main,
-                0.9
-              )}`,
+              backgroundColor: alpha(officialGroupTone, 0.085),
+              boxShadow: `inset 3px 0 0 ${alpha(officialGroupTone, 0.9)}`,
             }),
             ...(isCurrentUserMentioned && {
               backgroundColor: alpha(theme.palette.warning.main, 0.06),
@@ -3855,7 +3955,23 @@ export const MessageItemComponent = ({
                     </Typography>
                   </Box>
 
-                  {htmlReply ? (
+                  {replyPayloadPending ? (
+                    <Typography
+                      data-testid="reply-payload-pending"
+                      sx={{
+                        color: 'text.secondary',
+                        fontSize: reticulumChatEnabled
+                          ? qchatTextSize(14)
+                          : '13px',
+                        fontStyle: 'italic',
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {replyPayloadPending === 'unreadable'
+                        ? t('group:message_item.cannot_open')
+                        : t('group:message_item.waiting_for_key')}
+                    </Typography>
+                  ) : htmlReply ? (
                     <MessageDisplay
                       isReply
                       htmlContent={htmlReply}
@@ -4218,7 +4334,9 @@ export const MessageItemComponent = ({
                 }
                 reticulumChannelLinkAccess={reticulumChannelLinkAccess}
               />
-            ) : hasNoMessage ? null : htmlText ? (
+            ) : keyUpdateSystem ? (
+              <GroupKeyUpdateNotice system={keyUpdateSystem} />
+            ) : hasNoMessage || reticulumPayloadPending ? null : htmlText ? (
               <MessageDisplay
                 fitContent={ownAligned}
                 htmlContent={htmlText}
@@ -4260,6 +4378,34 @@ export const MessageItemComponent = ({
                     : undefined
                 }
               />
+            )}
+
+            {reticulumPayloadPending && (
+              <Box
+                data-testid="reticulum-payload-pending"
+                sx={{
+                  alignItems: 'center',
+                  color: theme.palette.text.secondary,
+                  display: 'flex',
+                  gap: '8px',
+                }}
+              >
+                {reticulumPayloadPending === 'unreadable' ? (
+                  <NoEncryptionGmailerrorredRoundedIcon
+                    aria-hidden
+                    sx={{ fontSize: '18px' }}
+                  />
+                ) : (
+                  <LockClockRoundedIcon aria-hidden sx={{ fontSize: '18px' }} />
+                )}
+                <Typography
+                  sx={{ fontSize: qchatTextSize(14), fontStyle: 'italic' }}
+                >
+                  {reticulumPayloadPending === 'unreadable'
+                    ? t('group:message_item.cannot_open')
+                    : t('group:message_item.waiting_for_key')}
+                </Typography>
+              </Box>
             )}
 
             {hasNoMessage && (
@@ -5012,22 +5158,18 @@ export const MessageItemComponent = ({
                   marginTop: touchSizedChips ? '6px' : '4px',
                 }}
               >
-                {message?.isNotEncrypted &&
-                  isPrivate &&
-                  !reticulumChatEnabled && (
-                    <Tooltip
-                      title={t('group:message_item.unencrypted')}
-                      disableFocusListener
-                    >
-                      <KeyOffIcon
-                        sx={{
-                          color: theme.palette.text.secondary,
-                          fontSize: '16px',
-                          mr: '4px',
-                        }}
-                      />
-                    </Tooltip>
-                  )}
+                {showNotEncryptedMark && (
+                  <Tooltip title={notEncryptedMarkText} disableFocusListener>
+                    <KeyOffIcon
+                      titleAccess={notEncryptedMarkLabel}
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: '16px',
+                        mr: '4px',
+                      }}
+                    />
+                  </Tooltip>
+                )}
 
                 {Object.entries(reactions || {}).map(([reaction, reactors]) => {
                   if (!Array.isArray(reactors) || reactors.length === 0) {
@@ -5051,8 +5193,10 @@ export const MessageItemComponent = ({
                         setAnchorEl(anchor);
                         setSelectedReaction(reaction);
                       }}
-                      onToggle={() =>
-                        handleReaction(reaction, message, !isMine)
+                      onToggle={
+                        handleReaction
+                          ? () => handleReaction(reaction, message, !isMine)
+                          : undefined
                       }
                       onTouchEnd={endReactionHold}
                       onTouchMove={moveReactionHold}
@@ -5070,23 +5214,18 @@ export const MessageItemComponent = ({
             )}
 
             {/* KeyOff when no reactions to show it beside */}
-            {message?.isNotEncrypted &&
-              isPrivate &&
-              !reticulumChatEnabled &&
-              !hasVisibleReactions && (
-                <Tooltip
-                  title={t('group:message_item.unencrypted')}
-                  disableFocusListener
-                >
-                  <KeyOffIcon
-                    sx={{
-                      color: theme.palette.text.secondary,
-                      fontSize: '16px',
-                      marginTop: '2px',
-                    }}
-                  />
-                </Tooltip>
-              )}
+            {showNotEncryptedMark && !hasVisibleReactions && (
+              <Tooltip title={notEncryptedMarkText} disableFocusListener>
+                <KeyOffIcon
+                  titleAccess={notEncryptedMarkLabel}
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    fontSize: '16px',
+                    marginTop: '2px',
+                  }}
+                />
+              </Tooltip>
+            )}
 
             {/* Reaction popover — zIndex 1400 so it appears above GlobalChatWidget (1300).
                 Own (right-aligned) messages use top-end so the panel opens left of
@@ -5594,63 +5733,65 @@ export const MessageItemComponent = ({
           },
         }}
       >
-        <Box
-          aria-label={t('group:message_item.quick_reactions')}
-          role="group"
-          sx={{
-            alignItems: 'center',
-            backgroundColor: theme.palette.background.surface,
-            border: '1px solid',
-            borderColor: theme.palette.divider,
-            borderRadius: '8px',
-            boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
-            display: 'flex',
-            gap: '8px',
-            justifyContent: 'center',
-            boxSizing: 'border-box',
-            minWidth: `${menuSizes.menuMinWidthPx}px`,
-            padding: '7px 10px',
-            width: '100%',
-          }}
-        >
-          {RETICULUM_QUICK_REACTIONS.map((emoji) => (
-            <Tooltip
-              key={emoji}
-              title={t('group:message_item.react_with', {
-                defaultValue: 'react with {{emoji}}',
-                emoji,
-                postProcess: 'capitalizeFirstChar',
-              })}
-              disableFocusListener
-            >
-              <ButtonBase
-                aria-label={t('group:message_item.react_with', {
+        {handleReaction && (
+          <Box
+            aria-label={t('group:message_item.quick_reactions')}
+            role="group"
+            sx={{
+              alignItems: 'center',
+              backgroundColor: theme.palette.background.surface,
+              border: '1px solid',
+              borderColor: theme.palette.divider,
+              borderRadius: '8px',
+              boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
+              display: 'flex',
+              gap: '8px',
+              justifyContent: 'center',
+              boxSizing: 'border-box',
+              minWidth: `${menuSizes.menuMinWidthPx}px`,
+              padding: '7px 10px',
+              width: '100%',
+            }}
+          >
+            {RETICULUM_QUICK_REACTIONS.map((emoji) => (
+              <Tooltip
+                key={emoji}
+                title={t('group:message_item.react_with', {
                   defaultValue: 'react with {{emoji}}',
                   emoji,
                   postProcess: 'capitalizeFirstChar',
                 })}
-                sx={{
-                  borderRadius: '6px',
-                  fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
-                  lineHeight: 1,
-                  padding: '5px 8px',
-                  '&:hover': {
-                    backgroundColor: theme.palette.action.hover,
-                  },
-                }}
-                onClick={() => {
-                  const hasReacted = reactions?.[emoji]?.some(
-                    (item) => item?.sender === myAddress
-                  );
-                  setReticulumMessageMenuPosition(null);
-                  handleReaction(emoji, message, !hasReacted);
-                }}
+                disableFocusListener
               >
-                {emoji}
-              </ButtonBase>
-            </Tooltip>
-          ))}
-        </Box>
+                <ButtonBase
+                  aria-label={t('group:message_item.react_with', {
+                    defaultValue: 'react with {{emoji}}',
+                    emoji,
+                    postProcess: 'capitalizeFirstChar',
+                  })}
+                  sx={{
+                    borderRadius: '6px',
+                    fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
+                    lineHeight: 1,
+                    padding: '5px 8px',
+                    '&:hover': {
+                      backgroundColor: theme.palette.action.hover,
+                    },
+                  }}
+                  onClick={() => {
+                    const hasReacted = reactions?.[emoji]?.some(
+                      (item) => item?.sender === myAddress
+                    );
+                    setReticulumMessageMenuPosition(null);
+                    handleReaction(emoji, message, !hasReacted);
+                  }}
+                >
+                  {emoji}
+                </ButtonBase>
+              </Tooltip>
+            ))}
+          </Box>
+        )}
         <Box
           sx={{
             backgroundColor: theme.palette.background.surface,

@@ -23,7 +23,8 @@ type ReactionChipProps = {
   messageKey: string;
   /** When the message row mounted (ms), to tell loaded from live chips. */
   mountedAt: number;
-  onToggle: () => void;
+  /** Absent where the viewer may not react: a tap shows who reacted. */
+  onToggle?: () => void;
   onShowWho: (anchor: HTMLElement) => void;
   onTouchStart: (event: TouchEvent<HTMLElement>) => void;
   onTouchMove: (event: TouchEvent<HTMLElement>) => void;
@@ -143,7 +144,8 @@ export const ReactionChip = ({
       }}
       onClick={(event) => {
         event.stopPropagation();
-        onToggle();
+        if (onToggle) onToggle();
+        else onShowWho(event.currentTarget);
       }}
       onContextMenu={(event) => {
         event.preventDefault();

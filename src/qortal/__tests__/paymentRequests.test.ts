@@ -693,6 +693,9 @@ describe('DEPLOY_AT amount (A15)', () => {
     expect(payloads[0].highlightedText).toBe(
       'core:message.generic.amount_qort {"amount":"2.5"}'
     );
+    // QORT, asked of no node.
+    expect(payloads[0].text4).toBeUndefined();
+    expect(getAssetInfo).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -713,6 +716,51 @@ describe('DEPLOY_AT amount (A15)', () => {
       expect(payloads[0].highlightedText).toBe(
         `core:message.generic.amount_qort {"amount":"${shown}"}`
       );
+    }
+  );
+
+  it("shows another asset's name and ID with the amount, never QORT", async () => {
+    vi.mocked(getAssetInfo).mockResolvedValue({ name: 'TESTASSET' });
+    const payloads = answerPrompts(false);
+
+    await expect(
+      deployAt({ ...request, assetId: 1, amount: '5' }, false, OPENED_APP)
+    ).rejects.toThrow();
+
+    expect(getAssetInfo).toHaveBeenCalledWith(1);
+    expect(payloads[0].highlightedText).toBe(
+      'question:amount_qty {"quantity":"5"}'
+    );
+    expect(payloads[0].text4).toBe(
+      'question:asset_name_id {"asset":"TESTASSET","id":"1"}'
+    );
+    expect(JSON.stringify(payloads[0])).not.toContain('amount_qort');
+  });
+
+  it("shows another asset's ID alone when the node gives no name for it", async () => {
+    vi.mocked(getAssetInfo).mockRejectedValue(new Error('offline'));
+    const payloads = answerPrompts(false);
+
+    await expect(
+      deployAt({ ...request, assetId: '7', amount: '5' }, false, OPENED_APP)
+    ).rejects.toThrow();
+
+    expect(payloads[0].highlightedText).toBe(
+      'question:amount_qty {"quantity":"5"}'
+    );
+    expect(payloads[0].text4).toBe('question:asset_id {"id":"7"}');
+  });
+
+  it.each(['abc', '1.5', -1, 2 ** 53])(
+    'refuses the asset ID %j, which the transaction would write as another asset',
+    async (assetId) => {
+      const payloads = answerPrompts(false);
+
+      await expect(
+        deployAt({ ...request, assetId, amount: '5' }, false, OPENED_APP)
+      ).rejects.toThrow('question:message.error.invalid_asset_id');
+
+      expect(payloads).toHaveLength(0);
     }
   );
 
@@ -1375,6 +1423,104 @@ describe('MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA (N-24)', () => {
     expect(payloads).toHaveLength(0);
     expect(transferAsset).not.toHaveBeenCalled();
   });
+
+  // Its private data is published under the account's name with the
+  // identifier given: a group key file's would replace that file on QDN.
+  it.each([
+    ['without a payment', 'symmetric-qchat-group-7'],
+    ['without a payment', 'admins-symmetric-qchat-group-7'],
+    ['with a payment', 'symmetric-qchat-group-7'],
+    ['with a payment', ' Admins-Symmetric-Qchat-Group-7'],
+  ])(
+    'refuses a group key file (%s, %j) before asking, and pays and publishes nothing',
+    async (how, identifier) => {
+      const payloads = answerPrompts(true);
+      vi.mocked(transferAsset).mockResolvedValue({ signature: 'PAY_1' });
+      const resource = {
+        service: 'DOCUMENT_PRIVATE',
+        identifier,
+        base64: 'QQ==',
+      };
+      const data =
+        how === 'with a payment'
+          ? {
+              assetId: 0,
+              payments: [
+                { recipient: 'bob', amount: 1, arbitraryTxs: [resource] },
+              ],
+            }
+          : {
+              assetId: 0,
+              payments: [],
+              additionalArbitraryTxsWithoutPayment: [resource],
+            };
+
+      await expect(
+        multiPaymentWithPrivateData(data, false, OPENED_APP)
+      ).rejects.toThrow('group:message.generic.invalid_data');
+      expect(payloads).toHaveLength(0);
+      expect(transferAsset).not.toHaveBeenCalled();
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
+});
+
+// ── Group key files ──────────────────────────────────────────────────────────
+
+describe('Q-App publishes never use a group key file identifier', () => {
+  beforeEach(() => {
+    vi.mocked(getNameInfo).mockResolvedValue('myname');
+    vi.mocked(getAllUserNames).mockResolvedValue(['myname']);
+    vi.mocked(publishData).mockResolvedValue({ signature: 'PUBLISH_SIG' });
+  });
+
+  it.each([
+    'symmetric-qchat-group-7',
+    'admins-symmetric-qchat-group-7',
+    ' Symmetric-QChat-Group-7',
+    ' ADMINS-symmetric-qchat-group-7 ',
+  ])('PUBLISH_QDN_RESOURCE refuses %j before asking', async (identifier) => {
+    const payloads = answerPrompts(true);
+
+    await expect(
+      publishQDNResource(
+        {
+          service: 'DOCUMENT_PRIVATE',
+          identifier,
+          data64: 'QQ==',
+          name: 'myname',
+        },
+        null,
+        false,
+        OPENED_APP
+      )
+    ).rejects.toThrow('group:message.generic.invalid_data');
+    expect(payloads).toHaveLength(0);
+    expect(publishData).not.toHaveBeenCalled();
+  });
+
+  it.each(['admins-symmetric-qchat-group-7', ' Symmetric-QChat-Group-7'])(
+    'PUBLISH_MULTIPLE_QDN_RESOURCES refuses %j among other resources, before asking',
+    async (identifier) => {
+      const payloads = answerPrompts(true);
+
+      await expect(
+        publishMultipleQDNResources(
+          {
+            resources: [
+              { service: 'DOCUMENT', identifier: 'notes', data64: 'QQ==' },
+              { service: 'DOCUMENT_PRIVATE', identifier, data64: 'QQ==' },
+            ],
+          },
+          null,
+          false,
+          OPENED_APP
+        )
+      ).rejects.toThrow('group:message.generic.invalid_data');
+      expect(payloads).toHaveLength(0);
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
 });
 
 // ── Names with invisible characters ─────────────────────────────────────────

@@ -95,11 +95,8 @@
     "channel_default_no_expiry": "kanalstandard (kein ablauf)",
     "channel_default_with": "kanalstandard ({{duration}})",
     "do_not_auto_delete": "nicht automatisch löschen",
-    "lock_preferred": "{{duration}} als bevorzugte Ablaufzeit festlegen",
     "maximum": "maximal {{duration}}",
     "no_expiry": "kein ablauf",
-    "preferred_locked": "Bevorzugte Ablaufzeit festgelegt",
-    "remove_preferred": "Bevorzugte Ablaufzeit {{duration}} entfernen",
     "set": "ablaufzeit der nachricht festlegen",
     "title": "nachrichtenablauf",
     "tooltip_value": "nachrichtenablauf: {{value}}",
@@ -192,6 +189,15 @@
     "chat": "Chat",
     "enter_qortal_land": "Qortal Land betreten",
     "return_to_chat": "Zurück zum Chat"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} hat {{target}} in {{groupName}} erwähnt",
+    "mention_you_in_group": "{{sender}} hat dich in {{groupName}} erwähnt",
+    "posted_in_group": "{{sender}} hat in {{groupName}} gepostet",
+    "reacted_in_group": "{{sender}} hat mit {{reaction}} auf deinen Beitrag in {{groupName}} reagiert",
+    "reply_you_in_group": "{{sender}} hat dir in {{groupName}} geantwortet",
+    "someone": "jemand",
+    "welcome_joined": "{{name}} ist der Gruppe {{groupName}} beigetreten"
   },
   "onboarding": {
     "find_communities": "Communitys finden",
@@ -294,8 +300,7 @@
         "aria": "Alte Threads anzeigen",
         "description": "Zeigt die alten Threads- und Admin-Symbole an.",
         "label": "Threads"
-      },
-      "warning": "Threads werden in der kommenden Version entfernt. Verschiebe wichtige Thread-Informationen vor dem Update an einen sicheren Ort oder in einen neuen Kanal in Q-Chat."
+      }
     },
     "messages": {
       "description": "Passe an, wie deine eigenen Nachrichten in Reticulum Q-Chat erscheinen.",
@@ -306,18 +311,17 @@
       "title": "Nachrichten"
     },
     "nav": {
-      "mentions": "Erwähnungen",
       "messages": "Nachrichten",
+      "notifications": "Benachrichtigungen",
       "text_size": "Textgröße",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Zeige Reticulum-Q-Chat-Erwähnungen im Benachrichtigungsbereich des Hubs an. Normale ungelesene Nachrichten erzeugen keine Hub-Benachrichtigungen.",
-      "mentions": {
-        "description": "Benachrichtige mich, wenn mich jemand in einem Kanal erwähnt.",
-        "label": "Erwähnungsbenachrichtigungen"
-      },
-      "title": "Benachrichtigungen"
+      "apply_button": "Auf alle Gruppen anwenden",
+      "description": "Lege fest, wie Q-Chat dich in all deinen Gruppen benachrichtigt. Beim Anwenden werden die Einstellungen einzelner Kategorien und Kanäle ersetzt; stummgeschaltete Kanäle bleiben stumm.",
+      "revert_button": "Auf Standard zurücksetzen",
+      "title": "Benachrichtigungen",
+      "where_to_set": "Q-Chat-Benachrichtigungen legst du in den Q-Chat-Einstellungen fest, für eine einzelne Gruppe, Kategorie oder einen Kanal über dessen Menü."
     },
     "text_size": {
       "default": {

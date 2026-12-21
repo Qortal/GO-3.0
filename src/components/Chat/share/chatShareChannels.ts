@@ -5,6 +5,11 @@
  * which of them can take the share. A group with only one channel the user
  * can post in skips the step.
  */
+import {
+  isAdminsOnlyCategory,
+  isAdminsOnlyChannel,
+  orderByAudience,
+} from '../groupChannelAudience';
 
 /** The fields of a Reticulum group channel the step reads. */
 export type ShareChannelLike = {
@@ -20,6 +25,7 @@ export type ShareChannelLike = {
 type ShareCategoryLike = {
   categoryId: string;
   name?: string;
+  position?: number;
 };
 
 export type ShareChannelBundle<T extends ShareChannelLike> = {
@@ -59,50 +65,83 @@ const byPosition = (a: ShareChannelLike, b: ShareChannelLike) =>
  * The channels as the group's channel list shows them: archived ones and
  * (for members) admins-only ones left out, the default category first, then
  * the others in their order; categories without a channel are left out.
+ * Admins see admins-only channels and categories at their place in the whole
+ * list, as the channel list puts them (groupChannelAudience).
  */
 export function shareChannelSections<T extends ShareChannelLike>(
   bundle: ShareChannelBundle<T> | null | undefined,
   {
     isAdmin,
     defaultCategoryName,
+    adminKeyFileExists = false,
   }: {
     isAdmin: boolean;
     /** Shown for the default category when it has no name of its own. */
     defaultCategoryName: string;
+    /**
+     * The group has an admin key file: a category whose channels are all
+     * admins only is then for admins only, and numbered among those.
+     */
+    adminKeyFileExists?: boolean;
   }
 ): ShareChannelSection<T>[] {
-  const channels = (Array.isArray(bundle?.channels) ? bundle.channels : [])
-    .filter(
-      (channel) =>
-        typeof channel?.channelId === 'string' &&
-        channel.channelId !== '' &&
-        !channel.archived &&
-        (channel.readMode !== ADMINS || isAdmin)
-    )
-    .sort(byPosition);
+  const shownChannels = (
+    Array.isArray(bundle?.channels) ? bundle.channels : []
+  ).filter(
+    (channel) =>
+      typeof channel?.channelId === 'string' &&
+      channel.channelId !== '' &&
+      !channel.archived &&
+      (channel.readMode !== ADMINS || isAdmin)
+  );
   const allCategories = (
     Array.isArray(bundle?.categories) ? bundle.categories : []
   ).filter((category) => typeof category?.categoryId === 'string');
   const defaultCategory = allCategories.find(
     (category) => category.categoryId === DEFAULT_CATEGORY_METADATA_ID
   );
-  const categories = allCategories.filter(
+  const otherCategories = allCategories.filter(
     (category) =>
       category.categoryId !== '' &&
       category.categoryId !== DEFAULT_CATEGORY_METADATA_ID
   );
+  const categories = isAdmin
+    ? orderByAudience<ShareCategoryLike>(otherCategories, (category) =>
+        isAdminsOnlyCategory({
+          channelsInCategory: shownChannels.filter(
+            (channel) => (channel.categoryId || '') === category.categoryId
+          ),
+          adminKeyFileExists,
+        })
+      )
+    : otherCategories;
   const knownCategoryIds = new Set(
     categories.map((category) => category.categoryId)
   );
-  const rowsByCategory = new Map<string, ShareChannelRow<T>[]>();
-  for (const channel of channels) {
+  const channelsByCategory = new Map<string, T[]>();
+  for (const channel of shownChannels) {
     const categoryId =
       channel.categoryId && knownCategoryIds.has(channel.categoryId)
         ? channel.categoryId
         : '';
-    const rows = rowsByCategory.get(categoryId) ?? [];
-    rows.push({ channel, canWrite: channel.writeMode !== ADMINS || isAdmin });
-    rowsByCategory.set(categoryId, rows);
+    const inCategory = channelsByCategory.get(categoryId) ?? [];
+    inCategory.push(channel);
+    channelsByCategory.set(categoryId, inCategory);
+  }
+  // Each category by position, then name; for admins with admins-only
+  // channels put back at their place among the channels members read.
+  const rowsByCategory = new Map<string, ShareChannelRow<T>[]>();
+  for (const [categoryId, inCategory] of channelsByCategory) {
+    const ordered = isAdmin
+      ? orderByAudience<T>(inCategory, isAdminsOnlyChannel)
+      : [...inCategory].sort(byPosition);
+    rowsByCategory.set(
+      categoryId,
+      ordered.map((channel) => ({
+        channel,
+        canWrite: channel.writeMode !== ADMINS || isAdmin,
+      }))
+    );
   }
 
   const sections: ShareChannelSection<T>[] = [];
@@ -124,7 +163,8 @@ export function shareChannelSections<T extends ShareChannelLike>(
       rows: defaultRows,
     });
   }
-  // Categories come in the group's order (position, then name).
+  // Categories come in the group's order (position, then name; for admins
+  // with admins-only ones put back at their place).
   for (const category of categories) {
     const rows = rowsByCategory.get(category.categoryId);
     if (!rows?.length) continue;

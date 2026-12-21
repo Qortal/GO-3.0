@@ -39,28 +39,22 @@ import {
   getPublicKey,
   resolveRecipient,
   transferAsset,
-  sendChatNotification,
-  sendChatGroup,
 } from '../background/background.ts';
 import { getSigningContextRevision } from '../utils/chromeStorage.ts';
 import { encodeQdnPathSegment, qdnResourcePath } from '../utils/qdnPath';
 import {
+  assertSignedInGroupAdmin,
   encryptAndPublishSymmetricKeyGroupChat,
   getAllUserNames,
   getNameInfo,
-  uint8ArrayToObject,
 } from '../encryption/encryption.ts';
+import { sendLegacyGroupKeyNotices } from '../background/groupKeyLegacyNotices';
 import {
   isSaveReported,
   showSaveFilePicker,
 } from '../hooks/useQortalMessageListener.tsx';
-import { getPublishesFromAdminsAdminSpace } from '../components/Chat/AdminSpaceInner.tsx';
 import { openQortalLink } from '../utils/qortalLink/openQortalLink.ts';
-import { decryptResource } from '../components/Group/groupDataPublishes.ts';
-import {
-  getGroupAdmins,
-  getPublishesFromAdmins,
-} from '../components/Group/groupApi.ts';
+import { getGroupAdmins } from '../components/Group/groupApi.ts';
 import { validateSecretKey } from '../components/Group/groupValidation.ts';
 import {
   BTC_FEE_PER_BYTE,
@@ -70,13 +64,11 @@ import {
   MAX_SIZE_PUBLIC_NODE,
   MAX_SIZE_PUBLISH,
   MIN_REQUIRED_QORTS,
-  PUBLIC_NOTIFICATION_CODE_FIRST_SECRET_KEY,
   QORT_DECIMALS,
   QORTAL_PROTOCOL,
   RVN_FEE_PER_BYTE,
   SELLER_FOREIGN_FEE,
   TIME_MINUTES_1_IN_MILLISECONDS,
-  TIME_MINUTES_20_IN_MILLISECONDS,
   TIME_SECONDS_10_IN_MILLISECONDS,
   TIME_SECONDS_1_IN_MILLISECONDS,
   TIME_SECONDS_2_IN_MILLISECONDS,
@@ -91,7 +83,7 @@ import {
   decryptDeprecatedSingle,
   decryptGroupDataQortalRequest,
   decryptGroupEncryptionWithSharingKey,
-  decryptSingle,
+  decryptSingleWithEntriesAsync,
   encryptDataGroup,
   encryptSingle,
   hasPrivateString,
@@ -116,6 +108,7 @@ import {
   setPermission,
   setSessionPermissions,
   hasSessionPermission,
+  isSessionPermissionTakenBack,
   VALID_SESSION_PERMISSIONS,
   AUTO_GRANTED_PERMISSIONS_ON_AUTH,
 } from './qortal-requests.ts';
@@ -128,12 +121,16 @@ import { executeEvent } from '../utils/events.ts';
 import { getElectronPersistentStorage } from '../utils/electronPersistentStorage';
 import { fileToBase64 } from '../utils/fileReading/index.ts';
 import { mimeToExtensionMap } from '../utils/memeTypes.ts';
+import { holdsGroupKeyList } from './group-key-list';
+import { sendingEntry } from '../components/Group/groupKeyUnion';
+import { GROUP_KEY_MAX_PER_LIST } from '../components/Group/groupE2eKeyLoader';
+import type { QappGroupKeys } from './qappGroupKeys';
+import { isGroupKeyFileIdentifier } from '../components/Group/groupKeyFileIdentifiers';
 import { filterSeenInAppKeysForApp } from '../utils/notificationSeenInAppScope.ts';
 import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
 import utils from '../utils/utils.ts';
 import ShortUniqueId from 'short-unique-id';
 import {
-  isValidBase64,
   isValidBase64WithDecode,
   validateAesCtrIvAndKey,
 } from '../utils/decode.ts';
@@ -188,6 +185,13 @@ import {
   ensureForeignKeyConsent,
   foreignKeyConsentScope,
 } from './foreignKeySessionConsent';
+import {
+  askUnlessBudgeted,
+  BudgetAccountChangedError,
+  checkBudgetSigner,
+  resourcesOnNode,
+} from './appBudgetApproval';
+import { notePermissionRequest } from './permissionTurnChecks';
 import { validateAddress } from '../utils/validateAddress.ts';
 import i18n from 'i18next';
 import { decryptAesCtrChunk } from '../qdn/encryption/aes-ctr-stream';
@@ -339,6 +343,9 @@ const _deployAt = async (
   appInfo?
 ) => {
   const fee = await getFee('DEPLOY_AT');
+  // Core funds the AT with `amount` of asset `assetId`: asset 0 is QORT;
+  // another asset shows by its ID and the node's name for it, never as QORT.
+  const fundsWithQort = assetId === 0;
 
   const resPermission = await getUserPermission(
     {
@@ -353,10 +360,18 @@ const _deployAt = async (
         description: description,
         postProcess: 'capitalizeFirstChar',
       }),
-      highlightedText: i18n.t('core:message.generic.amount_qort', {
-        amount: amountText,
-        postProcess: 'capitalizeFirstChar',
-      }),
+      ...(fundsWithQort
+        ? {}
+        : { text4: await assetLineToShow(BigInt(assetId)) }),
+      highlightedText: fundsWithQort
+        ? i18n.t('core:message.generic.amount_qort', {
+            amount: amountText,
+            postProcess: 'capitalizeFirstChar',
+          })
+        : i18n.t('question:amount_qty', {
+            quantity: amountText,
+            postProcess: 'capitalizeFirstChar',
+          }),
       fee: fee.fee,
       confirmCheckbox: true,
     },
@@ -419,10 +434,16 @@ export const _voteOnPoll = async (
 ) => {
   const fee = await getFee('VOTE_ON_POLL');
   let resPermission = {};
+  // Set when the app's budget pays for this vote instead of the window.
+  let budgetTicket = null;
 
   if (!skipPermission) {
-    resPermission = await getUserPermission(
-      {
+    const asked = await askUnlessBudgeted({
+      appInfo,
+      kind: 'vote',
+      fee: fee.fee,
+      poll: pollName,
+      payload: {
         text1: i18n.t('question:request_vote_poll', {
           postProcess: 'capitalizeFirstChar',
         }),
@@ -436,18 +457,39 @@ export const _voteOnPoll = async (
         }),
         fee: fee.fee,
       },
-      isFromExtension,
-      appInfo
-    );
+      ask: (payload, isAlreadyAllowed) =>
+        getUserPermission(payload, isFromExtension, appInfo, isAlreadyAllowed),
+    });
+    resPermission = asked.answer || {};
+    budgetTicket = asked.ticket;
   }
 
   const { accepted = false } = resPermission;
 
-  if (accepted || skipPermission) {
+  if (!accepted && !skipPermission) {
+    // Nothing is held for a declined vote; given back in case.
+    budgetTicket?.release();
+    throw new Error(
+      i18n.t('question:message.generic.user_declined_request', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
+  try {
+    const res = await signAndSendVote();
+    budgetTicket?.done({ poll: pollName });
+    return res;
+  } finally {
+    budgetTicket?.release();
+  }
+
+  async function signAndSendVote() {
     const wallet = await getSaveWallet();
     const address = wallet.address0;
     const resKeyPair = await getKeyPair();
     const parsedData = resKeyPair;
+    // Signed by the account whose budget took the vote, or not at all.
+    checkBudgetSigner(budgetTicket, parsedData.publicKey);
     const uint8PrivateKey = Base58.decode(parsedData.privateKey);
     const uint8PublicKey = Base58.decode(parsedData.publicKey);
     const keyPair = {
@@ -463,6 +505,8 @@ export const _voteOnPoll = async (
       rOptionIndex: optionIndex,
       lastReference: lastRef,
     });
+    // Again after the waits above: reading the bytes signs them.
+    checkBudgetSigner(budgetTicket, parsedData.publicKey);
     const signedBytes = Base58.encode(tx.signedBytes);
     const res = await processTransactionVersion2(signedBytes);
     if (!res?.signature)
@@ -473,12 +517,6 @@ export const _voteOnPoll = async (
           })
       );
     return res;
-  } else {
-    throw new Error(
-      i18n.t('question:message.generic.user_declined_request', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
   }
 };
 
@@ -584,11 +622,28 @@ window.addEventListener('message', handleMessage);
  * the tab the request came from; the dialog names the app from it, never from
  * the payload (GO-28). `expiresAt` lets a request that waits behind another
  * one show the time it really has left.
+ *
+ * `isAlreadyAllowed`: for a request that waits behind another one, true when
+ * it no longer needs asking (the app's budget pays for it now); the dialog
+ * asks it when the request's turn comes (qortal/permissionTurnChecks.ts).
  */
-async function getUserPermission(payload, isFromExtension, appInfo?) {
+async function getUserPermission(
+  payload,
+  isFromExtension,
+  appInfo?,
+  isAlreadyAllowed?: (signal?: AbortSignal) => boolean | Promise<boolean>
+) {
   return new Promise((resolve) => {
     const requestId = generatePermissionRequestId();
-    responseResolvers.set(requestId, resolve); // Store resolver by requestId
+    const answered = notePermissionRequest(
+      requestId,
+      isAlreadyAllowed ? { isAlreadyAllowed, payload } : undefined
+    );
+    // Store resolver by requestId
+    responseResolvers.set(requestId, (result) => {
+      answered();
+      resolve(result);
+    });
     const targetOrigin = window.location.origin;
 
     // Send the request message
@@ -673,16 +728,28 @@ export const getUserAccount = async ({ isFromExtension, appInfo }) => {
     }
 
     const { accepted = false, checkbox1 = false } = resPermission || {};
-    if (resPermission) {
+    // Only a tick is stored: an unticked answer must not undo an "always"
+    // given to a request just before this one.
+    if (resPermission && checkbox1) {
       setPermission(`qAPPAutoAuth-${appInfo?.name}`, checkbox1);
     }
     if (accepted || skip) {
-      // Auto-grant read-only permissions for authenticated session
+      // Auto-grant read-only permissions for authenticated session, but not
+      // the ones the user took back from this tab: those wait until the user
+      // allows them again or the tab closes. The sign-in itself just happened.
       if (!hadSessionPermissions && appInfo?.tabId && appInfo?.name) {
         setSessionPermissions(
           appInfo.tabId,
           appInfo.name,
-          AUTO_GRANTED_PERMISSIONS_ON_AUTH
+          AUTO_GRANTED_PERMISSIONS_ON_AUTH.filter(
+            (permission) =>
+              permission === 'GET_USER_ACCOUNT' ||
+              !isSessionPermissionTakenBack(
+                appInfo.tabId,
+                appInfo.name,
+                permission
+              )
+          )
         );
       }
 
@@ -924,6 +991,89 @@ export const encryptData = async (data, sender) => {
   }
 };
 
+// A key-file search names the group's admins. When Core lists admins but none
+// has a registered name, the group can have no key file to find; when it lists
+// none (an unknown group, or a failed read), there's no group key either.
+const noAdminNamesError = (adminAddresses: string[]) =>
+  new Error(
+    adminAddresses?.length
+      ? i18n.t('group:message.error.no_admin_names', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      : i18n.t('question:message.error.no_group_key', {
+          postProcess: 'capitalizeFirstChar',
+        })
+  );
+
+const groupDataError = (key: string) =>
+  new Error(i18n.t(key, { postProcess: 'capitalizeFirstChar' }));
+
+/**
+ * A Q-App's group ID as one number however it is written (5, "5", "05"), or
+ * an error: a group's key list is kept and read by that number.
+ */
+const qappGroupIdOf = (value: unknown): number => {
+  const groupId =
+    typeof value === 'number' ||
+    (typeof value === 'string' && /^\d{1,15}$/.test(value))
+      ? Number(value)
+      : NaN;
+  if (!Number.isSafeInteger(groupId) || groupId <= 0)
+    throw groupDataError('question:message.error.fetch_group');
+  return groupId;
+};
+
+/** Why a group's list (as it loaded) gives no key to use. */
+const qappGroupKeysError = async (
+  status: string,
+  groupId: number
+): Promise<Error> => {
+  switch (status) {
+    case 'no_admin_names': {
+      const { addresses } = await getGroupAdmins(groupId);
+      return noAdminNamesError(addresses);
+    }
+    case 'no_file':
+      return groupDataError('question:message.error.no_group_key');
+    case 'not_in_file':
+      return groupDataError('question:message.error.decrypt');
+    default:
+      // Core or QDN didn't answer, or a key file didn't download (a public
+      // node often can't serve one).
+      return groupDataError('question:message.error.group_key_unavailable');
+  }
+};
+
+/**
+ * A group's merged key list for a Q-App's group data request: every current
+ * admin's key file and the files this account kept (the group key, or with
+ * `isAdmins` the admin key). See qappGroupKeys.ts for how it is kept.
+ */
+const loadQappGroupKeyList = async (
+  groupId: number,
+  isAdmins: boolean,
+  refreshCache: boolean,
+  options: {
+    keyNumber?: number;
+    forSealing?: boolean;
+    notOpened?: boolean;
+  } = {}
+): Promise<QappGroupKeys & { account: string }> => {
+  const wallet = await getSaveWallet();
+  const account = wallet?.address0;
+  // Loaded here: the key list's loader brings the app shell with it.
+  const { loadQappGroupKeys } = await import('./qappGroupKeys');
+  const keys = await loadQappGroupKeys({
+    account,
+    groupId,
+    scope: isAdmins ? 'a' : 'g',
+    refresh: refreshCache,
+    owner: groupSecretkeys,
+    ...options,
+  });
+  return { ...keys, account };
+};
+
 export const encryptQortalGroupData = async (data, sender) => {
   let data64 = data?.data64 || data?.base64;
   const groupId = data?.groupId;
@@ -948,99 +1098,41 @@ export const encryptQortalGroupData = async (data, sender) => {
     );
   }
 
+  const numericGroupId = qappGroupIdOf(groupId);
+  const keys = await loadQappGroupKeyList(
+    numericGroupId,
+    !!isAdmins,
+    refreshCache,
+    { forSealing: true }
+  );
+  // Only a list whose newest current admin's file opened gives a key to
+  // seal with.
+  if (keys.status !== 'ok')
+    throw await qappGroupKeysError(keys.status, numericGroupId);
+  // New data is sealed with the highest key a current admin's file holds; a
+  // key known only from a former admin's kept file never seals.
+  const sending = sendingEntry(keys.entries);
+  if (!sending) throw groupDataError('question:message.error.no_group_key');
+  // A newer key GO was told of (or published) is on its way, and the
+  // list (read again for it) doesn't hold it yet: nothing is sealed with the
+  // key it replaces until it comes or the wait runs out, as for chat.
+  const { awaitedGroupKey } = await import('./qappGroupKeys');
+  if (
+    awaitedGroupKey(keys.account, numericGroupId, isAdmins ? 'a' : 'g') >
+    sending.keyNumber
+  )
+    throw groupDataError('group:chat_keys.getting_new_key');
   let secretKeyObject;
-  if (!isAdmins) {
-    if (
-      !refreshCache &&
-      groupSecretkeys[groupId] &&
-      groupSecretkeys[groupId].secretKeyObject &&
-      groupSecretkeys[groupId]?.timestamp &&
-      Date.now() - groupSecretkeys[groupId]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[groupId].secretKeyObject;
-    }
-
-    if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdmins(names, groupId);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[groupId] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
+  if (!Object.prototype.hasOwnProperty.call(sending.entry, 'nonce')) {
+    secretKeyObject = {
+      [sending.keyNumber]: { messageKey: sending.entry.messageKey },
+    };
   } else {
-    if (
-      !refreshCache &&
-      groupSecretkeys[`admins-${groupId}`] &&
-      groupSecretkeys[`admins-${groupId}`].secretKeyObject &&
-      groupSecretkeys[`admins-${groupId}`]?.timestamp &&
-      Date.now() - groupSecretkeys[`admins-${groupId}`]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[`admins-${groupId}`].secretKeyObject;
-    }
-
-    if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[`admins-${groupId}`] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
+    // An entry with a fixed nonce (older key files) is used only as GO used
+    // it before: from the newest admin file's own list.
+    if (!keys.newestFileKeys || !validateSecretKey(keys.newestFileKeys))
+      throw groupDataError('auth:message.error.invalid_secret_key');
+    secretKeyObject = keys.newestFileKeys;
   }
 
   const resGroupEncryptedResource = encryptSingle({
@@ -1059,28 +1151,14 @@ export const encryptQortalGroupData = async (data, sender) => {
   }
 };
 
-/**
- * A group key publish (base64) from the node. A node that cannot get the
- * publish answers with an error, and a public node often does (404 "Data
- * unavailable. Please try again later."); decoding that text as the key used
- * to fail with "Failed to execute 'atob'".
- */
-export const fetchGroupKeyPublish = async (url: string): Promise<string> => {
-  let text = '';
+/** The key number group data names (its first 10 characters), or NaN. */
+const groupDataKeyNumber = (data64: string) => {
   try {
-    const res = await fetch(url);
-    text = res.ok ? (await res.text()).trim() : '';
+    const keyStr = atob(data64).slice(0, 10);
+    return /^\d{10}$/.test(keyStr) ? parseInt(keyStr, 10) : NaN;
   } catch {
-    text = '';
+    return NaN;
   }
-  if (!text || !isValidBase64(text)) {
-    throw new Error(
-      i18n.t('question:message.error.group_key_unavailable', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  return text;
 };
 
 export const decryptQortalGroupData = async (data, sender) => {
@@ -1104,124 +1182,73 @@ export const decryptQortalGroupData = async (data, sender) => {
     );
   }
 
-  let secretKeyObject;
-  if (!isAdmins) {
-    if (
-      !refreshCache &&
-      groupSecretkeys[groupId] &&
-      groupSecretkeys[groupId].secretKeyObject &&
-      groupSecretkeys[groupId]?.timestamp &&
-      Date.now() - groupSecretkeys[groupId]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[groupId].secretKeyObject;
-    }
-
-    if (secretKeyObject) {
-      const decodeForNumber = atob(data64);
-
-      // Extract the key (assuming it's always the first 10 characters)
-      const keyStr = decodeForNumber.slice(0, 10);
-
-      // Convert the key string back to a number
-      const highestKey = parseInt(keyStr, 10);
-      if (!secretKeyObject[highestKey]) {
-        secretKeyObject = null;
-      }
-    }
-    if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdmins(names, groupId);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[groupId] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
-  } else {
-    if (
-      !refreshCache &&
-      groupSecretkeys[`admins-${groupId}`] &&
-      groupSecretkeys[`admins-${groupId}`].secretKeyObject &&
-      groupSecretkeys[`admins-${groupId}`]?.timestamp &&
-      Date.now() - groupSecretkeys[`admins-${groupId}`]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[`admins-${groupId}`].secretKeyObject;
-    }
-    if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[`admins-${groupId}`] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
-  }
-
-  const resGroupDecryptResource = decryptSingle({
-    data64,
-    secretKeyObject: secretKeyObject,
-    skipDecodeBase64: true,
-  });
-  if (resGroupDecryptResource) {
-    return resGroupDecryptResource;
-  } else {
-    throw new Error(
-      i18n.t('question:message.error.encrypt', {
-        postProcess: 'capitalizeFirstChar',
-      })
+  const numericGroupId = qappGroupIdOf(groupId);
+  const keyNumber = groupDataKeyNumber(data64);
+  let keys = await loadQappGroupKeyList(
+    numericGroupId,
+    !!isAdmins,
+    refreshCache,
+    Number.isSafeInteger(keyNumber) ? { keyNumber } : {}
+  );
+  // Whatever the list's status, the keys this account holds are tried (a
+  // member not in the newest file, or a list that didn't fully load, still
+  // opens what its keys open); the status says why when none does.
+  const failure = () =>
+    keys.status === 'ok'
+      ? null
+      : qappGroupKeysError(keys.status, numericGroupId);
+  if (!Number.isSafeInteger(keyNumber))
+    throw (
+      (await failure()) ?? groupDataError('auth:message.error.find_secret_key')
     );
+  // Every key with the number the data names, then the rest (a renumbered
+  // key, or one two admins published under one number): the secretbox tag
+  // tells which opens it. The rest are the highest keys main keeps for chat
+  // (GROUP_KEY_MAX_PER_LIST), so a huge list can't make one request try
+  // thousands. An entry with a nonce is also tried without it, as a copy of
+  // that key without its nonce may have sealed the data. The data is decoded
+  // once for all of them, and the tries give the window time between them.
+  const candidatesOf = (list: QappGroupKeys) => [
+    ...list.entries.filter((item) => item.keyNumber === keyNumber),
+    ...list.entries
+      .filter((item) => item.keyNumber !== keyNumber)
+      .slice(0, GROUP_KEY_MAX_PER_LIST),
+  ];
+  const openWith = async (candidates: QappGroupKeys['entries']) => {
+    const tries: { messageKey: string; nonce?: string }[] = [];
+    for (const candidate of candidates) {
+      tries.push(candidate.entry);
+      if (Object.prototype.hasOwnProperty.call(candidate.entry, 'nonce'))
+        tries.push({ messageKey: candidate.entry.messageKey });
+    }
+    return tries.length
+      ? await decryptSingleWithEntriesAsync({ data64, entries: tries })
+      : null;
+  };
+  let candidates = candidatesOf(keys);
+  let opened = await openWith(candidates);
+  if (!opened && !refreshCache) {
+    // A list kept from an earlier read may lack a key another admin
+    // published since, also under a number it holds: it is read again once
+    // (at most once a minute, see qappGroupKeys.ts) and tried again.
+    const again = await loadQappGroupKeyList(
+      numericGroupId,
+      !!isAdmins,
+      false,
+      { keyNumber, notOpened: true }
+    );
+    if (again.entries !== keys.entries) {
+      keys = again;
+      candidates = candidatesOf(keys);
+      opened = await openWith(candidates);
+    }
   }
+  if (opened) return opened;
+  const reason = await failure();
+  if (reason) throw reason;
+  if (candidates.length === 0)
+    throw groupDataError('auth:message.error.find_secret_key');
+  throw groupDataError('question:message.error.decryption_failed');
 };
 
 export const encryptDataWithSharingKey = async (data, sender) => {
@@ -1477,6 +1504,21 @@ export const decryptData = async (data) => {
   );
 };
 
+// DECRYPT_DATA for a Q-App: decryptData, except that a group's key list stays
+// in the app. Q-Apps use those keys through ENCRYPT_QORTAL_GROUP_DATA and
+// DECRYPT_QORTAL_GROUP_DATA.
+export const decryptDataForQapp = async (data) => {
+  const decrypted = await decryptData(data);
+  if (holdsGroupKeyList(decrypted)) {
+    throw new Error(
+      i18n.t('question:message.error.group_key_not_for_apps', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
+  return decrypted;
+};
+
 export const getListItems = async (data, appInfo, isFromExtension) => {
   const isGateway = await isRunningGateway();
   if (isGateway) {
@@ -1539,7 +1581,7 @@ export const getListItems = async (data, appInfo, isFromExtension) => {
     const { accepted, checkbox1 } = resPermission;
     acceptedVar = accepted;
     checkbox1Var = checkbox1;
-    setPermission('qAPPAutoLists', checkbox1);
+    if (checkbox1) setPermission('qAPPAutoLists', checkbox1);
   }
 
   if (acceptedVar || skip) {
@@ -1860,10 +1902,7 @@ export const publishQDNResource = async (
     );
   }
 
-  if (
-    typeof data.identifier === 'string' &&
-    data.identifier.trim().startsWith('symmetric-qchat-group-')
-  ) {
+  if (isGroupKeyFileIdentifier(data.identifier)) {
     throw new Error(
       i18n.t('group:message.generic.invalid_data', {
         postProcess: 'capitalizeFirstChar',
@@ -2021,9 +2060,18 @@ export const publishQDNResource = async (
   // shown.
   let acceptVar = (hasPermission && !hasAppFee) || false;
   let checkbox1Var = false;
+  // The app's budget's hold, or the publish approved in the window, kept
+  // track of so no budget publishes the same resource meanwhile.
+  let budgetTicket = null;
   if (!hasPermission || hasAppFee) {
-    const resPermission = await getUserPermission(
-      {
+    const resPermission = await askUnlessBudgeted({
+      appInfo,
+      kind: 'publish',
+      fee: fee.fee,
+      resources: [{ service, name, identifier }],
+      // A publish with an app fee always asks.
+      allowed: !hasAppFee,
+      payload: {
         text1: i18n.t('question:permission.publish_qdn', {
           postProcess: 'capitalizeFirstChar',
         }),
@@ -2033,10 +2081,13 @@ export const publishQDNResource = async (
         fee: fee.fee,
         ...handleDynamicValues,
       },
-      isFromExtension,
-      appInfo
-    );
-    const { accepted, checkbox1 = false } = resPermission || {
+      ask: (payload, isAlreadyAllowed) =>
+        getUserPermission(payload, isFromExtension, appInfo, isAlreadyAllowed),
+      resourcesOnNode: (resources, signal) =>
+        resourcesOnNode(resources, createEndpoint, undefined, signal),
+    });
+    budgetTicket = resPermission.ticket;
+    const { accepted, checkbox1 = false } = resPermission.answer || {
       accepted: false,
       checkbox1: false,
     };
@@ -2077,14 +2128,19 @@ export const publishQDNResource = async (
         tag5,
         apiVersion: 2,
         withFee: true,
-        // The fee the dialog showed, in the atomic unit `publishData` sends to
-        // Core as `?fee=`. Without it publishData re-reads the ARBITRARY fee at
-        // signing time and the amount the user approved is discarded.
-        feeAmount: Number(
-          parseDecimalAmount(fee.fee, { allowZero: true }).atomic
-        ),
+        // The fee the dialog showed, or the fee the budget counted when it
+        // paid, in the atomic unit `publishData` sends to Core as `?fee=`.
+        // Without it publishData re-reads the ARBITRARY fee at signing time
+        // and the amount the user approved is discarded.
+        feeAmount: budgetTicket?.paid
+          ? Number(budgetTicket.fee)
+          : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
         encryption: isStreamedEncryption ? encryption : null,
+        // Signed by the account whose budget took the publish, or not at all.
+        beforeSigning: (publicKey: string) =>
+          checkBudgetSigner(budgetTicket, publicKey),
       });
+      budgetTicket?.done({ service, name, identifier });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
       publishTracker?.finish();
       if (resPublish?.signature && appFeePayment && checkbox1Var) {
@@ -2097,8 +2153,12 @@ export const publishQDNResource = async (
       // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
       if (isNodeTxRefusal(error)) throw error;
       throw new Error(error?.message || 'Upload failed');
+    } finally {
+      budgetTicket?.release();
     }
   } else {
+    // Nothing is held for a declined publish; given back in case.
+    budgetTicket?.release();
     throw new Error(
       i18n.t('question:message.generic.user_declined_request', {
         postProcess: 'capitalizeFirstChar',
@@ -2255,11 +2315,8 @@ export const publishMultipleQDNResources = async (
     );
   }
 
-  const FORBIDDEN_IDENTIFIER_PREFIX = 'symmetric-qchat-group-';
-  const hasForbiddenIdentifier = resources.some(
-    (resource) =>
-      typeof resource?.identifier === 'string' &&
-      resource.identifier.trim().startsWith(FORBIDDEN_IDENTIFIER_PREFIX)
+  const hasForbiddenIdentifier = resources.some((resource) =>
+    isGroupKeyFileIdentifier(resource?.identifier)
   );
   if (hasForbiddenIdentifier) {
     throw new Error(
@@ -2435,9 +2492,23 @@ export const publishMultipleQDNResources = async (
   // the app fee was never paid.
   let acceptVar = (hasPermission && !hasAppFee) || false;
   let checkbox1Var = false;
+  // The app's budget's hold, or the publishes approved in the window, kept
+  // track of so no budget publishes the same resources meanwhile.
+  let budgetTicket = null;
   if (!hasPermission || hasAppFee) {
-    const resPermission = await getUserPermission(
-      {
+    const resPermission = await askUnlessBudgeted({
+      appInfo,
+      kind: 'publish',
+      count: resources.length,
+      fee: fee.fee,
+      resources: resources.map((resource) => ({
+        service: resource?.service,
+        name: resource?.name || name,
+        identifier: resource?.identifier,
+      })),
+      // A publish with an app fee always asks.
+      allowed: !hasAppFee,
+      payload: {
         text1: i18n.t('question:permission.publish_qdn', {
           postProcess: 'capitalizeFirstChar',
         }),
@@ -2453,10 +2524,13 @@ export const publishMultipleQDNResources = async (
         fee: +fee.fee * resources.length,
         ...handleDynamicValues,
       },
-      isFromExtension,
-      appInfo
-    );
-    const { accepted, checkbox1 = false } = resPermission || {
+      ask: (payload, isAlreadyAllowed) =>
+        getUserPermission(payload, isFromExtension, appInfo, isAlreadyAllowed),
+      resourcesOnNode: (resourcesToCheck, signal) =>
+        resourcesOnNode(resourcesToCheck, createEndpoint, undefined, signal),
+    });
+    budgetTicket = resPermission.ticket;
+    const { accepted, checkbox1 = false } = resPermission.answer || {
       accepted: false,
       checkbox1: false,
     };
@@ -2469,6 +2543,8 @@ export const publishMultipleQDNResources = async (
   }
 
   if (!acceptVar) {
+    // Nothing is held for a declined publish; given back in case.
+    budgetTicket?.release();
     throw new Error(
       i18n.t('question:message.generic.user_declined_request', {
         postProcess: 'capitalizeFirstChar',
@@ -2503,6 +2579,9 @@ export const publishMultipleQDNResources = async (
     identifier: string;
   }[] = [];
   let aborted = false;
+  // Set when the account changed before a resource the budget pays for was
+  // signed: the resources after it aren't published either.
+  let accountChanged: BudgetAccountChangedError | null = null;
 
   const cleanupPublishedOnAbort = async () => {
     // Best-effort: remove anything already finalized in this batch so cancel
@@ -2524,6 +2603,15 @@ export const publishMultipleQDNResources = async (
     if (isPublishAborted() || aborted) {
       aborted = true;
       break;
+    }
+    if (accountChanged) {
+      recordFailed({
+        reason: accountChanged.message,
+        identifier: resource.identifier,
+        service: resource.service,
+        name: resource?.name || name,
+      });
+      continue;
     }
     publishTracker?.rowStarted(resourceIndex);
     try {
@@ -2697,14 +2785,22 @@ export const publishMultipleQDNResources = async (
           title,
           uploadType: dataType,
           withFee: true,
-          // As in the single-resource path: pass the fee that was shown, in
-          // atomic units, so signing does not re-read it.
-          feeAmount: Number(
-            parseDecimalAmount(fee.fee, { allowZero: true }).atomic
-          ),
+          // As in the single-resource path: pass the fee that was shown, or
+          // the fee the budget counted when it paid, in atomic units, so
+          // signing does not re-read it.
+          feeAmount: budgetTicket?.paid
+            ? Number(budgetTicket.fee)
+            : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
           appInfo,
           encryption: encryption || null,
           onProgress: publishTracker?.progressFor(resourceIndex),
+          beforeSigning: (publicKey: string) =>
+            checkBudgetSigner(budgetTicket, publicKey),
+        });
+        budgetTicket?.done({
+          service: resource.service,
+          name: resource?.name || name,
+          identifier: resource.identifier,
         });
         if (response?.signature) {
           publishedResponses.push(response);
@@ -2735,6 +2831,7 @@ export const publishMultipleQDNResources = async (
           });
           break;
         }
+        if (error instanceof BudgetAccountChangedError) accountChanged = error;
         const errorMsg =
           error.message ||
           i18n.t('question:message.error.upload', {
@@ -2781,6 +2878,9 @@ export const publishMultipleQDNResources = async (
     }
   }
   publishTracker?.finish({ aborted: aborted || isPublishAborted() });
+  // Each resource catches its own failure: what failed or was not reached
+  // goes back to the budget.
+  budgetTicket?.release();
 
   if (aborted || isPublishAborted()) {
     await cleanupPublishedOnAbort();
@@ -3011,7 +3111,7 @@ export const sendChatMessage = async (data, isFromExtension, appInfo) => {
     );
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
-  if (resPermission && accepted) {
+  if (resPermission && accepted && checkbox1) {
     setPermission(`qAPPSendChatMessage-${appInfo?.name}`, checkbox1);
   }
   if (accepted || skip) {
@@ -3920,6 +4020,23 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
     // dialog shows the plain decimal text (0.0000001, not 1e-7). Zero is
     // allowed because the required-fields check above treats `0` as present.
     const parsedAmount = parseDecimalAmount(data.amount, { allowZero: true });
+    // The asset the AT is funded with, as a whole number: the transaction
+    // writes anything else as some other asset (`'abc'` as QORT), so the
+    // dialog could not show the one funded.
+    const assetIdText = String(data.assetId).trim();
+    const assetId =
+      typeof data.assetId === 'number'
+        ? data.assetId
+        : /^\d+$/.test(assetIdText)
+          ? Number(assetIdText)
+          : NaN;
+    if (!Number.isSafeInteger(assetId) || assetId < 0) {
+      throw new Error(
+        i18n.t('question:message.error.invalid_asset_id', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
     const resDeployAt = await _deployAt(
       {
         name: data.name,
@@ -3928,7 +4045,7 @@ export const deployAt = async (data, isFromExtension, appInfo?) => {
         creationBytes: data.creationBytes,
         amount: parsedAmount.value,
         amountText: parsedAmount.text,
-        assetId: data.assetId,
+        assetId,
         atType: data.type,
       },
       isFromExtension,
@@ -4020,7 +4137,7 @@ export const getUserWallet = async (data, isFromExtension, appInfo) => {
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `qAPPAutoGetUserWallet-${appInfo?.name}-${data.coin}`,
       checkbox1
@@ -4184,7 +4301,7 @@ export const getWalletBalance = async (
     );
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `qAPPAutoWalletBalance-${appInfo?.name}-${data.coin}`,
       checkbox1
@@ -4452,7 +4569,7 @@ export const getUserWalletInfo = async (data, isFromExtension, appInfo) => {
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(`getUserWalletInfo-${appInfo?.name}-${data.coin}`, checkbox1);
   }
 
@@ -4581,7 +4698,7 @@ export const getUserWalletTransactions = async (
   }
   const { accepted = false, checkbox1 = false } = resPermission || {};
 
-  if (resPermission) {
+  if (resPermission && checkbox1) {
     setPermission(
       `getUserWalletTransactions-${appInfo?.name}-${data.coin}`,
       checkbox1
@@ -7762,6 +7879,15 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
     ownPublicKey: (await getKeyPair()).publicKey,
     shown: decodedData,
   });
+  // A publish (ARBITRARY) goes out under the signer's name: never as a group
+  // key file.
+  if (isGroupKeyFileIdentifier(decodedData?.identifier)) {
+    throw new Error(
+      i18n.t('group:message.generic.invalid_data', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
   const text1 = shouldProcess
     ? i18n.t('question:permission.sign_process_transaction', {
         postProcess: 'capitalizeFirstChar',
@@ -9312,6 +9438,15 @@ export const multiPaymentWithPrivateData = async (
           }
         }
 
+        // Published under the account's name: never as a group key file.
+        if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+          throw new Error(
+            i18n.t('group:message.generic.invalid_data', {
+              postProcess: 'capitalizeFirstChar',
+            })
+          );
+        }
+
         if (!name) {
           const getName = await getNameInfo();
           if (!getName)
@@ -9368,6 +9503,15 @@ export const multiPaymentWithPrivateData = async (
             })
           );
         }
+      }
+
+      // Published under the account's name: never as a group key file.
+      if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+        throw new Error(
+          i18n.t('group:message.generic.invalid_data', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
       }
 
       if (!name) {
@@ -9751,8 +9895,21 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     }
   });
 
+  // One group ID however the request writes it ("5", 5, "05"): the cooldown
+  // and every request below use the number.
+  const groupId =
+    typeof data.groupId === 'number' ||
+    (typeof data.groupId === 'string' && /^\d{1,15}$/.test(data.groupId))
+      ? Number(data.groupId)
+      : NaN;
+  if (!Number.isSafeInteger(groupId) || groupId <= 0)
+    throw new Error(
+      i18n.t('question:message.error.fetch_group', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+
   // Check if re-encryption was done recently for this groupId
-  const groupId = data.groupId;
   const lastTime = lastReEncryptionTime.get(groupId);
   const currentTime = Date.now();
 
@@ -9761,13 +9918,33 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
       (RE_ENCRYPTION_COOLDOWN_MS - (currentTime - lastTime)) / 1000
     );
     throw new Error(
-      `Re-encryption cooldown in effect. Please wait ${remainingTime} seconds before re-encrypting keys for this group again.`
+      i18n.t('question:message.error.reencrypt_cooldown', {
+        seconds: remainingTime,
+        postProcess: 'capitalizeFirstChar',
+      })
     );
   }
+  // Taken now, before anything is awaited, so a second request made at the
+  // same time waits out the cooldown too; given back when nothing was
+  // published.
+  lastReEncryptionTime.set(groupId, currentTime);
+  try {
+    return await reEncryptGroupKeys(groupId, isFromExtension, appInfo);
+  } catch (error) {
+    if (lastReEncryptionTime.get(groupId) === currentTime) {
+      if (lastTime === undefined) lastReEncryptionTime.delete(groupId);
+      else lastReEncryptionTime.set(groupId, lastTime);
+    }
+    throw error;
+  }
+};
 
-  const urlGroupInfo = await createEndpoint(
-    `/groups/${nodePathSegment(data?.groupId)}`
-  );
+const reEncryptGroupKeys = async (
+  groupId: number,
+  isFromExtension,
+  appInfo
+): Promise<true> => {
+  const urlGroupInfo = await createEndpoint(`/groups/${groupId}`);
   const response = await fetch(urlGroupInfo);
   if (!response.ok)
     throw new Error(
@@ -9777,11 +9954,9 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     );
 
   const groupInfo = await response.json();
-  const wallet = await getSaveWallet();
-  const address = wallet.address0;
-  if (groupInfo?.owner !== address) {
-    throw new Error('Only the group owner can perform this request');
-  }
+  // Any admin of the group may add a key, as Core lists them now; the publish
+  // checks again, and publishes only for the account asked here.
+  const { address: account } = await assertSignedInGroupAdmin(groupId);
   let skip = false;
   let acceptedVar = false;
   if (
@@ -9800,7 +9975,10 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
         text1: i18n.t('question:permission.reencrypt_keys', {
           postProcess: 'capitalizeFirstChar',
         }),
-        highlightedText: `Group: ${groupName}`,
+        highlightedText: i18n.t('group:group.group_name', {
+          name: groupName,
+          postProcess: 'capitalizeFirstChar',
+        }),
       },
       isFromExtension,
       appInfo
@@ -9810,64 +9988,67 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     acceptedVar = accepted;
   }
   if (acceptedVar || skip) {
-    const groupId = data.groupId;
-    const addKey = data?.addKey || false;
-
-    const { names } = await getGroupAdmins(groupId);
-
-    const publish = await getPublishesFromAdmins(names, groupId);
-    if (publish === false) {
-      // create new key
-
-      await encryptAndPublishSymmetricKeyGroupChat({
-        groupId,
-        previousData: null,
-        addKey: true,
-      });
-
-      sendChatGroup({
-        groupId,
-        typeMessage: undefined,
-        chatReference: undefined,
-        messageText: PUBLIC_NOTIFICATION_CODE_FIRST_SECRET_KEY,
-      });
-
-      // Update last re-encryption timestamp
-      lastReEncryptionTime.set(groupId, Date.now());
-      return true;
-    }
-
-    const url = await createEndpoint(
-      `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-        publish.identifier
-      }?encoding=base64&rebuild=true`
+    // Every key update adds a key on the merged key list (a Q-App's `addKey`
+    // no longer matters), and sends the key notice and the legacy notices.
+    // A publish GO refused to sign keeps its NODE_TX_REFUSED code for the
+    // Q-App.
+    // Loaded here: the key list's loader brings the app shell with it.
+    const { groupKeyPublishFailureKey, publishGroupKeyUpdate } =
+      await import('../components/Group/groupKeyPublish');
+    let refusal: unknown = null;
+    const result = await publishGroupKeyUpdate(
+      { groupId, scope: 'g', account },
+      {
+        publish: async (request) => {
+          let published;
+          try {
+            published = await encryptAndPublishSymmetricKeyGroupChat({
+              groupId: request.groupId,
+              previousData: request.previousData,
+              account: request.account,
+            });
+          } catch (error) {
+            if (isNodeTxRefusal(error)) refusal = error;
+            throw error;
+          }
+          sendLegacyGroupKeyNotices(
+            request.groupId,
+            published,
+            request.legacyNoticeKeys
+          );
+          return {
+            ...(published.data && typeof published.data === 'object'
+              ? published.data
+              : {}),
+            groupKey: {
+              keyNumber: published.keyNumber,
+              fingerprint: published.fingerprint,
+              memberCount: published.memberCount,
+              first: published.first,
+            },
+          };
+        },
+      }
     );
-
-    const resData = await fetchGroupKeyPublish(url);
-
-    const decryptedKey: any = await decryptResource(resData, true);
-
-    const dataint8Array = base64ToUint8Array(decryptedKey.data);
-    const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-    if (!validateSecretKey(decryptedKeyToObject))
+    if (result.ok === false) {
+      if (refusal) throw refusal;
+      const failure = result as { code: string; message?: string };
+      if (failure.code === 'publish_failed' && failure.message)
+        throw new Error(failure.message);
+      // Core lists admins (this account is one) but none has a registered
+      // name: said as Q-Apps were told before.
+      if (failure.code === 'no_admin_names')
+        throw new Error(
+          i18n.t('group:message.error.no_admin_names', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
       throw new Error(
-        i18n.t('auth:message.error.invalid_secret_key', {
+        i18n.t(groupKeyPublishFailureKey(failure.code), {
           postProcess: 'capitalizeFirstChar',
         })
       );
-    const { data: responseData, numberOfMembers } =
-      await encryptAndPublishSymmetricKeyGroupChat({
-        groupId,
-        previousData: decryptedKeyToObject,
-        addKey: addKey,
-      });
-
-    sendChatNotification(
-      responseData,
-      groupId,
-      decryptedKeyToObject,
-      numberOfMembers
-    );
+    }
 
     // Update last re-encryption timestamp
     lastReEncryptionTime.set(groupId, Date.now());

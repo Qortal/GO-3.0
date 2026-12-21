@@ -95,11 +95,8 @@
     "channel_default_no_expiry": "настройка канала по умолчанию (без срока)",
     "channel_default_with": "настройка канала по умолчанию ({{duration}})",
     "do_not_auto_delete": "не удалять автоматически",
-    "lock_preferred": "Установить {{duration}} как предпочтительный срок",
     "maximum": "максимум {{duration}}",
     "no_expiry": "без срока",
-    "preferred_locked": "Предпочтительный срок установлен",
-    "remove_preferred": "Убрать предпочтительный срок {{duration}}",
     "set": "задать срок хранения сообщения",
     "title": "срок хранения сообщения",
     "tooltip_value": "срок хранения сообщения: {{value}}",
@@ -192,6 +189,15 @@
     "chat": "Чат",
     "enter_qortal_land": "Войти в Qortal Land",
     "return_to_chat": "Вернуться в чат"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} упомянул {{target}} в {{groupName}}",
+    "mention_you_in_group": "{{sender}} упомянул вас в {{groupName}}",
+    "posted_in_group": "{{sender}} написал(а) в {{groupName}}",
+    "reacted_in_group": "{{sender}} отреагировал(а) {{reaction}} на ваше сообщение в {{groupName}}",
+    "reply_you_in_group": "{{sender}} ответил вам в {{groupName}}",
+    "someone": "кто-то",
+    "welcome_joined": "{{name}} присоединился к группе {{groupName}}"
   },
   "onboarding": {
     "find_communities": "Найти сообщества",
@@ -294,8 +300,7 @@
         "aria": "Показывать прежние Threads",
         "description": "Отображает прежние значки Threads и Admin.",
         "label": "Threads"
-      },
-      "warning": "Threads будут удалены в следующем выпуске. Перед обновлением перенесите важную информацию из тем в надёжное место или в новый канал Q-Chat."
+      }
     },
     "messages": {
       "description": "Настройте вид ваших собственных сообщений в Reticulum Q-Chat.",
@@ -306,18 +311,17 @@
       "title": "Сообщения"
     },
     "nav": {
-      "mentions": "Упоминания",
       "messages": "Сообщения",
+      "notifications": "Уведомления",
       "text_size": "Размер текста",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Показывать упоминания из Reticulum Q-Chat на панели уведомлений Hub. Обычные непрочитанные сообщения не создают уведомлений Hub.",
-      "mentions": {
-        "description": "Уведомлять меня, когда кто-то упоминает меня в канале.",
-        "label": "Уведомления об упоминаниях"
-      },
-      "title": "Уведомления"
+      "apply_button": "Применить ко всем группам",
+      "description": "Выберите, как Q-Chat будет уведомлять вас во всех ваших группах. Применение заменяет настройки отдельных категорий и каналов; заглушённые каналы остаются заглушёнными.",
+      "revert_button": "Вернуть настройки по умолчанию",
+      "title": "Уведомления",
+      "where_to_set": "Уведомления Q-Chat выбираются в настройках Q-Chat, а для отдельной группы, категории или канала — в их меню."
     },
     "text_size": {
       "default": {

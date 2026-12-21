@@ -141,6 +141,43 @@ describe('Background player window', () => {
     expect(store.get(backgroundPlayerStateAtom).playing).toBe(false);
   });
 
+  it('shows a player waiting for its next video as loading', async () => {
+    // The app took its video out to load the next one: GO keeps it as
+    // "Loading…" with the last title, as in the notification.
+    const loading = {
+      active: true,
+      title: 'Night Drive',
+      artist: '',
+      source: 'Q-Tube',
+      service: 'APP',
+      kind: 'video' as const,
+      playing: true,
+      loading: true,
+      canNext: false,
+      canPrevious: false,
+      seekable: false,
+      durationSec: -1,
+      positionSec: 0,
+      sleepMode: 0,
+      sleepEndsAt: 0,
+    };
+    plugin.getState.mockResolvedValue(loading);
+    store.set(backgroundPlayerStateAtom, loading);
+    store.set(backgroundPlayerWindowOpenAtom, true);
+    render(<BackgroundPlayerWindow />);
+    await act(async () => {});
+    const card = screen.getByTestId('background-player-now-playing');
+    expect(card.textContent).toContain('Night Drive');
+    expect(card.textContent).toContain('Loading… · Q-Tube');
+    // No length yet, but not a live stream either.
+    expect(card.textContent).not.toContain('Live');
+    expect(
+      within(card).getByRole('progressbar', { name: 'Loading…' })
+    ).toBeTruthy();
+    // Pause stays: pressed here, the next video starts paused.
+    expect(within(card).getByLabelText('Pause')).toBeTruthy();
+  });
+
   it('shows the media’s own cover in its tile, as the notification does', async () => {
     const cover = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
     const playing = {

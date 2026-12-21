@@ -3,52 +3,19 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import {
   isNativeVideoCompressAvailable,
   VideoCompress,
+  type VideoCompressLabels,
   type VideoCompressResult,
+  type VideoProbeResult,
 } from '../../../plugins/VideoCompress';
 import { scrubVideoFileMetadata } from '../../../utils/stripVideoMetadata';
 import { isAndroidApp } from '../../../utils/androidApp';
+import {
+  MAX_SIZE_PUBLIC_NODE,
+  MAX_SIZE_PUBLISH,
+} from '../../../constants/constants';
+import type { TorqVideoPlan } from './torqVideoPlan';
 
 const MB = 1024 * 1024;
-
-const INEFFICIENT_EXT =
-  /\.(webm|mkv|avi|3gp|3gpp|ogv|ogg|wmv|flv|mts|m2ts|mpeg|mpg|mov|hevc|h265)$/i;
-
-export type CompressLevel = 'high' | 'medium' | 'max' | 'none';
-
-type CompressPlan = {
-  shouldCompress: boolean;
-  /** Always true when source is not already an efficient MP4 container. */
-  forceTranscode: boolean;
-  level: CompressLevel;
-  targetMaxBytes: number;
-  maxHeight: number;
-  frameRate: number;
-  keyFrameInterval: number;
-  audioBitRate: number;
-  /** 0 = keep input channels; 1 = mono when re-encoding. */
-  audioChannels: number;
-  /** Remux audio (skip AAC re-encode) for faster compress. */
-  passThroughAudio: boolean;
-  label: string;
-  /** Soft estimate shown in the UI (bytes). */
-  estimatedBytes: number;
-  /** Clip length the estimate assumed; native needs it to derive bitrate. */
-  durationSec: number;
-};
-
-type CompressPresetOption = {
-  level: Exclude<CompressLevel, 'none'>;
-  label: string;
-  detail: string;
-  estimatedBytes: number;
-  maxHeight: number;
-  frameRate: number;
-  keyFrameInterval: number;
-  audioBitRate: number;
-  audioChannels: number;
-  passThroughAudio: boolean;
-  targetMaxBytes: number;
-};
 
 export class VideoPrepareCancelledError extends Error {
   constructor(message = 'Compression canceled') {
@@ -57,9 +24,58 @@ export class VideoPrepareCancelledError extends Error {
   }
 }
 
+/**
+ * Why a video could not be prepared, for the composer to say in GO's
+ * language (`message` keeps the detail for the log).
+ */
+export type VideoPrepareErrorCode =
+  | 'missing'
+  | 'read_failed'
+  | 'invalid_output';
+
+export class VideoPrepareError extends Error {
+  code: VideoPrepareErrorCode;
+  constructor(code: VideoPrepareErrorCode, detail: string) {
+    super(detail);
+    this.name = 'VideoPrepareError';
+    this.code = code;
+  }
+}
+
+/** What the composer shows while a video is prepared (it words it). */
+export type VideoPrepareProgress =
+  | {
+      stage: 'compressing';
+      percent: number;
+      /** Seconds left, null while too early to tell. */
+      etaSec: number | null;
+    }
+  | {
+      stage: 'ready';
+      /** Bytes that will be published. */
+      bytes: number;
+      /** The original's size (0 when the picker did not say). */
+      originalBytes: number;
+      compressed: boolean;
+    }
+  | {
+      stage: 'original';
+      /**
+       * The original is posted: `needs_android` (no encoder here),
+       * `needs_picker` (no file path to encode from), `not_smaller` (the
+       * compressed one was not smaller).
+       */
+      reason: 'needs_android' | 'needs_picker' | 'not_smaller';
+    }
+  | { stage: 'failed' | 'canceled' };
+
 export type VideoPrepareJob = {
   promise: Promise<PrepareVideoResult>;
-  /** Stop native compression + progress listeners. */
+  /**
+   * Stop native compression + progress listeners. Native is told only while
+   * this job's own compression runs there, so a finished job (or one kept
+   * as it is) never cancels the next one.
+   */
   cancel: () => void;
   /**
    * Native compression only: follow the file the encoder is writing, so the
@@ -71,203 +87,34 @@ export type VideoPrepareJob = {
   getOutputPath: () => string | null;
 };
 
-function isEfficientQuitterVideoFormat(
-  mimeType?: string,
-  fileName?: string
-): boolean {
-  const mime = (mimeType || '').toLowerCase();
-  const name = fileName || '';
-  if (mime === 'video/mp4' || mime === 'video/x-m4v') {
-    return !INEFFICIENT_EXT.test(name);
+/**
+ * What native `probe` reads from the video (codecs, size, length), or null
+ * where there is no native encoder or the file can't be read.
+ */
+export async function probeVideo(
+  nativePath?: string
+): Promise<VideoProbeResult | null> {
+  if (!nativePath || !isNativeVideoCompressAvailable()) return null;
+  try {
+    const result = await VideoCompress.probe({ path: nativePath });
+    return result && Number(result.width) > 0 ? result : null;
+  } catch {
+    return null;
   }
-  if (!mime && /\.(mp4|m4v)$/i.test(name)) return true;
-  return false;
 }
 
 /**
- * Match VideoCompressPlugin.estimateBitrate() mid-band targets.
- * These are what DeepMedia actually tends to hit per preset.
+ * The most a video may weigh on the node GO publishes through: 500 MB on a
+ * public node, 2 GB on a node of one's own.
  */
-function estimateOutputVideoBitrate(
-  maxHeight: number,
-  frameRate: number
-): number {
-  // Native clamps: 360→0.35–1.0M, 480→0.6–1.6M, 720→1.0–3.2M (+0.4M @30fps)
-  if (maxHeight <= 360) return 700_000;
-  if (maxHeight <= 480) return 1_100_000;
-  return frameRate >= 30 ? 2_200_000 : 1_800_000;
-}
-
-/** Infer length when the editor hasn't loaded duration yet. */
-function inferDurationSec(fileSize: number, durationSec?: number): number {
-  if (durationSec && durationSec > 0.5) return durationSec;
-  // Phone-camera originals are typically ~10–16 Mbps, not 5.
-  // Using 12 Mbps keeps High/Medium/Max estimates close to real DeepMedia output.
-  if (fileSize > 0) {
-    return Math.max(8, Math.min(1800, (fileSize * 8) / 12_000_000));
+export async function torqVideoNodeLimit(): Promise<number> {
+  try {
+    const { isRunningGateway } =
+      await import('../../../qortal/qortal-requests');
+    return (await isRunningGateway()) ? MAX_SIZE_PUBLIC_NODE : MAX_SIZE_PUBLISH;
+  } catch {
+    return MAX_SIZE_PUBLIC_NODE;
   }
-  return 60;
-}
-
-function estimateCompressedBytes(
-  fileSize: number,
-  maxHeight: number,
-  frameRate: number,
-  audioBitRate: number,
-  durationSec?: number
-): number {
-  const size = Math.max(0, fileSize);
-  const seconds = inferDurationSec(size, durationSec);
-  const videoBps = estimateOutputVideoBitrate(maxHeight, frameRate);
-  const audioBps = Math.max(48_000, Math.min(160_000, audioBitRate));
-  // ~3% mux/container overhead
-  let bytes = Math.round(((videoBps + audioBps) * seconds * 1.03) / 8);
-  if (size > 0) bytes = Math.min(size, bytes);
-  return Math.max(300_000, bytes);
-}
-
-/** User-facing High / Medium / Max options with soft size estimates. */
-export function listCompressPresets(
-  fileSize: number,
-  durationSec?: number
-): CompressPresetOption[] {
-  const highAudio = 128_000;
-  const mediumAudio = 96_000;
-  const maxAudio = 64_000;
-
-  const highBytes = estimateCompressedBytes(
-    fileSize,
-    720,
-    30,
-    highAudio,
-    durationSec
-  );
-  let mediumBytes = estimateCompressedBytes(
-    fileSize,
-    480,
-    30,
-    mediumAudio,
-    durationSec
-  );
-  let maxBytes = estimateCompressedBytes(
-    fileSize,
-    360,
-    24,
-    maxAudio,
-    durationSec
-  );
-
-  // Keep a clear High > Medium > Max ladder even when duration is unknown.
-  if (mediumBytes >= highBytes) {
-    mediumBytes = Math.max(300_000, Math.round(highBytes * 0.55));
-  }
-  if (maxBytes >= mediumBytes) {
-    maxBytes = Math.max(300_000, Math.round(mediumBytes * 0.65));
-  }
-
-  return [
-    {
-      level: 'high',
-      label: 'High quality',
-      detail: '720p · 30fps · best quality',
-      estimatedBytes: highBytes,
-      maxHeight: 720,
-      frameRate: 30,
-      // Longer GOP = fewer I-frames = faster MediaCodec encode
-      keyFrameInterval: 4,
-      audioBitRate: highAudio,
-      audioChannels: 0,
-      // Re-encode AAC — pass-through caused bad muxes on some devices
-      passThroughAudio: false,
-      targetMaxBytes: highBytes,
-    },
-    {
-      level: 'medium',
-      label: 'Medium compression',
-      detail: '480p · 30fps · balanced',
-      estimatedBytes: mediumBytes,
-      maxHeight: 480,
-      frameRate: 30,
-      keyFrameInterval: 5,
-      audioBitRate: mediumAudio,
-      audioChannels: 0,
-      passThroughAudio: false,
-      targetMaxBytes: mediumBytes,
-    },
-    {
-      level: 'max',
-      label: 'Max compression',
-      detail: '360p · 24fps · smallest file',
-      estimatedBytes: maxBytes,
-      maxHeight: 360,
-      frameRate: 24,
-      keyFrameInterval: 6,
-      audioBitRate: maxAudio,
-      // Keep stereo — mono AAC fails on some OEM encoders; size comes from video.
-      audioChannels: 0,
-      passThroughAudio: false,
-      targetMaxBytes: maxBytes,
-    },
-  ];
-}
-
-/** Adaptive plan + format conversion to Quitter-efficient H.264 MP4. */
-export function planVideoCompression(
-  fileSize: number,
-  mimeType?: string,
-  fileName?: string,
-  level: CompressLevel = 'high',
-  durationSec?: number
-): CompressPlan {
-  const efficient = isEfficientQuitterVideoFormat(mimeType, fileName);
-  const size = Math.max(0, fileSize);
-  const forceTranscode = !efficient;
-  const tinyEfficient = efficient && size > 0 && size < 5 * MB;
-
-  const assumedDurationSec = inferDurationSec(size, durationSec);
-
-  if (level === 'none' || tinyEfficient) {
-    return {
-      shouldCompress: false,
-      forceTranscode: false,
-      level: tinyEfficient ? 'none' : level,
-      targetMaxBytes: size,
-      maxHeight: 1080,
-      frameRate: 30,
-      keyFrameInterval: 4,
-      audioBitRate: 128_000,
-      audioChannels: 0,
-      passThroughAudio: false,
-      label: tinyEfficient ? 'Already efficient MP4' : 'Compression skipped',
-      estimatedBytes: size,
-      durationSec: assumedDurationSec,
-    };
-  }
-
-  const presets = listCompressPresets(size, durationSec);
-  const preset = presets.find((item) => item.level === level) || presets[0];
-
-  const labelByLevel: Record<Exclude<CompressLevel, 'none'>, string> = {
-    high: 'High quality compress for publish',
-    medium: 'Medium compression for faster publish',
-    max: 'Max compression for faster publish',
-  };
-
-  return {
-    shouldCompress: true,
-    forceTranscode,
-    level: preset.level,
-    targetMaxBytes: preset.targetMaxBytes,
-    maxHeight: preset.maxHeight,
-    frameRate: preset.frameRate,
-    keyFrameInterval: preset.keyFrameInterval,
-    audioBitRate: preset.audioBitRate,
-    audioChannels: preset.audioChannels,
-    passThroughAudio: preset.passThroughAudio,
-    label: labelByLevel[preset.level],
-    estimatedBytes: preset.estimatedBytes,
-    durationSec: assumedDurationSec,
-  };
 }
 
 /**
@@ -283,8 +130,9 @@ function createPublishFile(
   const type = mimeType || 'video/mp4';
   const byteLength = buffer.byteLength;
   if (byteLength < 1024) {
-    throw new Error(
-      `Compressed video file is invalid (too small: ${byteLength} bytes)`
+    throw new VideoPrepareError(
+      'invalid_output',
+      `Video file is invalid (too small: ${byteLength} bytes)`
     );
   }
 
@@ -300,8 +148,9 @@ function createPublishFile(
 
   const blob = new Blob([buffer], { type });
   if (blob.size !== byteLength) {
-    throw new Error(
-      `Compressed video read failed (blob ${blob.size}, buffer ${byteLength})`
+    throw new VideoPrepareError(
+      'read_failed',
+      `Video read failed (blob ${blob.size}, buffer ${byteLength})`
     );
   }
   Object.defineProperties(blob, {
@@ -323,7 +172,10 @@ async function fileFromNativeUri(
   expectedSize?: number
 ): Promise<File> {
   if (!isNativeVideoCompressAvailable()) {
-    throw new Error('Native video read is only available on Android');
+    throw new VideoPrepareError(
+      'read_failed',
+      'Native video read is only available on Android'
+    );
   }
 
   const path = pathOrUri.replace(/^file:\/\//, '');
@@ -333,8 +185,9 @@ async function fileFromNativeUri(
     servedUrl = served.url;
     const diskSize = Number(served.size) || 0;
     if (diskSize < 1024) {
-      throw new Error(
-        `Compressed video file is invalid (too small: ${diskSize} bytes)`
+      throw new VideoPrepareError(
+        'invalid_output',
+        `Video file is invalid (too small: ${diskSize} bytes)`
       );
     }
     if (
@@ -342,8 +195,9 @@ async function fileFromNativeUri(
       expectedSize > 32 * 1024 &&
       Math.abs(diskSize - expectedSize) > Math.max(4096, expectedSize * 0.05)
     ) {
-      throw new Error(
-        `Compressed video size mismatch (disk ${diskSize}, expected ~${expectedSize})`
+      throw new VideoPrepareError(
+        'read_failed',
+        `Video size mismatch (disk ${diskSize}, expected ~${expectedSize})`
       );
     }
 
@@ -387,8 +241,9 @@ async function fileFromNativeUri(
     }
 
     if (!buffer || buffer.byteLength < 1024) {
-      throw new Error(
-        `Compressed video read failed (disk ${diskSize} bytes)` +
+      throw new VideoPrepareError(
+        'read_failed',
+        `Video read failed (disk ${diskSize} bytes)` +
           (lastError
             ? `: ${String((lastError as any)?.message || lastError)}`
             : '')
@@ -399,8 +254,9 @@ async function fileFromNativeUri(
       diskSize > 32 * 1024 &&
       Math.abs(buffer.byteLength - diskSize) > Math.max(4096, diskSize * 0.02)
     ) {
-      throw new Error(
-        `Compressed video read failed (got ${buffer.byteLength} bytes, disk ${diskSize})`
+      throw new VideoPrepareError(
+        'read_failed',
+        `Video read failed (got ${buffer.byteLength} bytes, disk ${diskSize})`
       );
     }
 
@@ -415,7 +271,7 @@ async function fileFromNativeUri(
 
 export type PrepareVideoResult = {
   file: File;
-  plan: CompressPlan;
+  plan: TorqVideoPlan;
   compressed: boolean;
   skipped: boolean;
 };
@@ -426,16 +282,13 @@ type PrepareVideoOptions = {
   name: string;
   mimeType?: string;
   nativePath?: string;
-  compressLevel?: CompressLevel;
-  /** Clip length from the editor; keeps the bitrate matched to the estimate. */
-  durationSec?: number;
+  /** From planTorqVideo (preset, size and bitrate for this video). */
+  plan: TorqVideoPlan;
   notificationTitle?: string;
-  onProgress?: (message: string, percent?: number) => void;
+  /** The notification's texts in GO's language. */
+  labels?: VideoCompressLabels;
+  onProgress?: (progress: VideoPrepareProgress) => void;
 };
-
-function resolveCompressLevel(options: PrepareVideoOptions): CompressLevel {
-  return options.compressLevel || 'high';
-}
 
 /**
  * Start compression in the background (OS notification + progress events).
@@ -446,6 +299,13 @@ export function startBackgroundVideoPrepare(
 ): VideoPrepareJob {
   let progressHandle: PluginListenerHandle | null = null;
   let cancelled = false;
+  /** Native compress was called for this job and has not answered yet. */
+  let nativeRunning = false;
+  // Native sends it back with this job's progress: a cancelled job's late
+  // "canceled" must not land on the next job's card.
+  const jobId = `torq-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
   let settleCancel: ((error: Error) => void) | null = null;
   let outputPath: string | null = null;
   const outputListeners = new Set<(path: string) => void>();
@@ -467,22 +327,22 @@ export function startBackgroundVideoPrepare(
   };
 
   const promise = (async (): Promise<PrepareVideoResult> => {
-    const level = resolveCompressLevel(options);
-    const plan = planVideoCompression(
-      options.size,
-      options.mimeType,
-      options.name,
-      level,
-      options.durationSec
-    );
-    const wantCompress = plan.shouldCompress || plan.forceTranscode;
+    const plan = options.plan;
+    const wantCompress = plan.transcode;
     const fallbackName =
       options.name.replace(/\.\w+$/, '') + '.mp4' || 'video.mp4';
+    const ready = (file: File, compressed: boolean) =>
+      options.onProgress?.({
+        stage: 'ready',
+        bytes: file.size,
+        originalBytes: options.size,
+        compressed,
+      });
 
     const ensureFile = async (): Promise<File> => {
       if (options.file) return options.file;
       if (!options.nativePath) {
-        throw new Error('Video file is missing');
+        throw new VideoPrepareError('missing', 'Video file is missing');
       }
       return fileFromNativeUri(
         options.nativePath,
@@ -498,37 +358,19 @@ export function startBackgroundVideoPrepare(
 
     if (!wantCompress) {
       throwIfCancelled();
-      options.onProgress?.('Video ready', 100);
-      return {
-        file: await originalFile(),
-        plan,
-        compressed: false,
-        skipped: true,
-      };
+      const file = await originalFile();
+      ready(file, false);
+      return { file, plan, compressed: false, skipped: true };
     }
 
-    if (!isNativeVideoCompressAvailable()) {
+    if (!isNativeVideoCompressAvailable() || !options.nativePath) {
       throwIfCancelled();
-      options.onProgress?.(
-        plan.forceTranscode
-          ? 'Format conversion needs Android — using original'
-          : 'Native compression unavailable — using original',
-        undefined
-      );
-      return {
-        file: await originalFile(),
-        plan,
-        compressed: false,
-        skipped: false,
-      };
-    }
-
-    if (!options.nativePath) {
-      throwIfCancelled();
-      options.onProgress?.(
-        'Pick the video via the system picker to enable conversion',
-        undefined
-      );
+      options.onProgress?.({
+        stage: 'original',
+        reason: isNativeVideoCompressAvailable()
+          ? 'needs_picker'
+          : 'needs_android',
+      });
       return {
         file: await originalFile(),
         plan,
@@ -538,44 +380,61 @@ export function startBackgroundVideoPrepare(
     }
 
     throwIfCancelled();
-    options.onProgress?.('Compressing Your Video', 0);
+    options.onProgress?.({ stage: 'compressing', percent: 0, etaSec: null });
     progressHandle = await VideoCompress.addProgressListener((event) => {
       if (cancelled) return;
+      if (event.jobId && event.jobId !== jobId) return;
       if (typeof event.path === 'string' && event.path) {
         setOutputPath(event.path);
       }
       if (event.progress < 0) {
-        options.onProgress?.(
-          event.state === 'canceled'
-            ? 'Compression canceled'
-            : 'Compression failed',
-          -1
-        );
+        options.onProgress?.({
+          stage: event.state === 'canceled' ? 'canceled' : 'failed',
+        });
         return;
       }
-      options.onProgress?.(
-        event.progress >= 100 ? 'Video ready' : 'Compressing Your Video',
-        event.progress
-      );
+      if (event.progress >= 100) return;
+      const eta = Number(event.etaSec);
+      options.onProgress?.({
+        stage: 'compressing',
+        percent: event.progress,
+        etaSec: Number.isFinite(eta) && eta >= 0 ? eta : null,
+      });
     });
+
+    if (cancelled) {
+      // Cancelled while the listener was being added: never start native.
+      await progressHandle?.remove();
+      progressHandle = null;
+      throw new VideoPrepareCancelledError();
+    }
 
     let result: VideoCompressResult;
     try {
+      nativeRunning = true;
       const compressPromise = VideoCompress.compress({
+        jobId,
         path: options.nativePath,
-        // Never skip by a fixed MB gate — plan already decided compression.
+        // Never skip by a fixed MB gate — the plan already decided.
         skipIfBelowBytes: 0,
-        forceTranscode: plan.forceTranscode,
-        targetMaxBytes: plan.targetMaxBytes,
-        maxHeight: plan.maxHeight,
+        forceTranscode: plan.mustConvert,
+        shortSide: plan.shortSide,
+        videoBitRate: plan.videoBitRate,
         frameRate: plan.frameRate,
         keyFrameInterval: plan.keyFrameInterval,
         audioBitRate: plan.audioBitRate,
         audioChannels: plan.audioChannels,
-        passThroughAudio: plan.passThroughAudio,
-        notificationTitle: options.notificationTitle || 'Compressing video',
-        durationSec: plan.durationSec,
+        notificationTitle: options.notificationTitle,
+        labels: options.labels,
       });
+      void compressPromise.then(
+        () => {
+          nativeRunning = false;
+        },
+        () => {
+          nativeRunning = false;
+        }
+      );
       result = await Promise.race([
         compressPromise,
         new Promise<never>((_, reject) => {
@@ -606,19 +465,18 @@ export function startBackgroundVideoPrepare(
     throwIfCancelled();
 
     if (result.skipped || !result.compressed) {
-      options.onProgress?.('Video ready', 100);
-      return {
-        file: await originalFile(),
-        plan,
-        compressed: false,
-        skipped: true,
-      };
+      const file = await originalFile();
+      ready(file, false);
+      return { file, plan, compressed: false, skipped: true };
     }
 
     // Prefer absolute filesystem path — content:// fetch in WebView is unreliable.
     const readPath = result.path || result.uri;
     if (!readPath) {
-      throw new Error('Compressed video path missing');
+      throw new VideoPrepareError(
+        'invalid_output',
+        'Compressed video path missing'
+      );
     }
     const compressedFile = await fileFromNativeUri(
       readPath,
@@ -635,17 +493,21 @@ export function startBackgroundVideoPrepare(
       Number(result.size) || 0
     );
     if (effectiveSize < 32 * 1024) {
-      throw new Error(`Compressed video is invalid (${effectiveSize} bytes)`);
+      throw new VideoPrepareError(
+        'invalid_output',
+        `Compressed video is invalid (${effectiveSize} bytes)`
+      );
     }
 
     // options.size is 0 when the picker/share sheet did not report a size;
-    // without this guard every such video fell back to the uncompressed original.
+    // without this guard every such video fell back to the uncompressed
+    // original. An original Torq can't play is never posted instead.
     if (
-      !plan.forceTranscode &&
+      !plan.mustConvert &&
       options.size > 0 &&
       effectiveSize >= options.size * 0.95
     ) {
-      options.onProgress?.('Video ready', 100);
+      options.onProgress?.({ stage: 'original', reason: 'not_smaller' });
       return {
         file: await originalFile(),
         plan,
@@ -654,7 +516,12 @@ export function startBackgroundVideoPrepare(
       };
     }
 
-    options.onProgress?.(`Ready · ${formatBytes(effectiveSize)}`, 100);
+    options.onProgress?.({
+      stage: 'ready',
+      bytes: effectiveSize,
+      originalBytes: options.size,
+      compressed: true,
+    });
     return {
       file: compressedFile,
       plan,
@@ -672,7 +539,10 @@ export function startBackgroundVideoPrepare(
     progressHandle = null;
     settleCancel?.(new VideoPrepareCancelledError());
     settleCancel = null;
-    void VideoCompress.cancel().catch(() => undefined);
+    if (nativeRunning) {
+      nativeRunning = false;
+      void VideoCompress.cancel().catch(() => undefined);
+    }
   };
 
   // Listeners only matter while encoding.
@@ -707,7 +577,7 @@ export function isCapacitorAndroid(): boolean {
   return isAndroidApp();
 }
 
-export async function pickVideoForQuitter(): Promise<{
+export async function pickVideoFile(): Promise<{
   file: File | null;
   nativePath: string;
   size: number;

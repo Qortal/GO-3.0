@@ -280,10 +280,10 @@ export function useHomeWindowOrder(): HomeWindowId[] {
  * The shown windows in the saved order: those the order knows first, in
  * its order, then any it doesn't (in the order given).
  */
-export const orderShownWindows = (
-  shown: readonly HomeWindowId[],
-  order: readonly HomeWindowId[]
-): HomeWindowId[] => {
+export const orderShownWindows = <Id extends string = HomeWindowId>(
+  shown: readonly Id[],
+  order: readonly Id[]
+): Id[] => {
   const shownSet = new Set(shown);
   const known = order.filter((id) => shownSet.has(id));
   const knownSet = new Set(known);

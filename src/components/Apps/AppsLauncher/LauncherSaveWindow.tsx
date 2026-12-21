@@ -13,6 +13,7 @@ import {
 } from '../../../atoms/global';
 import type { RestoreSettingsOutcome } from '../../Save/useRestoreSettingsFromQdn';
 import { useSaveSettingsToQdn } from '../../Save/useSaveSettingsToQdn';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
 import { launcherEditsAtom } from './launcherQdnSync';
 import { savedAppsStateAtom, useHasUnsavedSavedApps } from './savedAppsSync';
@@ -68,7 +69,10 @@ export const LauncherSaveWindow = ({
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState('');
-  /** What failed: the retry does it again. */
+  /**
+   * What failed. A failed save offers to try again; a failed restore offers
+   * Save and the restore again, which asks first again.
+   */
   const [failedAction, setFailedAction] = useState<'save' | 'restore'>('save');
   /** The changes counted when the window was put off. */
   const [putOffAt, setPutOffAt] = useState(0);
@@ -89,16 +93,24 @@ export const LauncherSaveWindow = ({
   const isDone = phase === 'saved' || phase === 'restored';
   const isBusy = phase === 'saving' || phase === 'restoring';
   const isConfirming = phase === 'confirm-restore' || phase === 'restoring';
-  const showsRestore =
-    canRestore &&
-    !isConfirming &&
-    !(phase === 'failed' && failedAction === 'restore');
+  const showsRestore = canRestore && !isConfirming;
   const isOpen =
     isBusy ||
     isDone ||
     (phase === 'confirm-restore' && canRestore) ||
     (phase === 'failed' && editCount > putOffAt) ||
     isAsked;
+
+  // Back closes the restore question, as Cancel does. While restoring it
+  // only stays: leaving Pinned would take the card, and what the restore
+  // did, off the screen.
+  useAndroidBack(
+    () => {
+      if (phase !== 'restoring') setPhase('idle');
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isOpen && isConfirming }
+  );
 
   useEffect(() => {
     if (!isDone) return;
@@ -354,15 +366,11 @@ export const LauncherSaveWindow = ({
                     <Button
                       disableElevation
                       loading={phase === 'saving'}
-                      onClick={
-                        phase === 'failed' && failedAction === 'restore'
-                          ? handleRestore
-                          : handleSave
-                      }
+                      onClick={handleSave}
                       sx={{ borderRadius: '10px', textTransform: 'none' }}
                       variant="contained"
                     >
-                      {phase === 'failed'
+                      {phase === 'failed' && failedAction === 'save'
                         ? t('core:launcher.save_retry', {
                             postProcess: 'capitalizeFirstChar',
                           })

@@ -11,6 +11,7 @@ import {
   dmFriendsByAddressAtom,
   notificationPanelDismissalsAtom,
   reticulumChatEnabledAtom,
+  globalNotificationFormAtom,
 } from '../../atoms/global';
 import {
   dismissOsNotificationByKey,
@@ -25,7 +26,10 @@ import {
   rememberShownAlert,
   reticulumDmAlertKey,
   reticulumDmMissedCallAlertKey,
+  reticulumGroupPostAlertKey,
   reticulumMentionAlertKey,
+  reticulumReactionAlertKey,
+  reticulumReplyAlertKey,
   unreadDirectMessageCount,
   wasAlertShown,
   writeChatAlertLastRunMark,
@@ -39,11 +43,27 @@ import {
 } from '../../qortal/qortal-requests';
 import LogoSelected from '../../assets/svgs/LogoSelected.svg';
 import {
-  getQChatMentionNotificationsEnabled,
   QCHAT_MENTION_NOTIFICATION_APP_NAME,
   QCHAT_MENTION_NOTIFICATION_EVENT,
-  QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
 } from '../../utils/qChatMentionNotifications';
+import {
+  getEffectiveNotificationSettings,
+  getGroupNotificationStore,
+  isScopeMuted,
+  shouldSuppressForMutedChannel,
+  type EffectiveNotificationSettings,
+} from '../../utils/qChatNotificationSettings';
+import { withLegacyNotificationFallback } from '../../utils/qChatLegacyNotificationFallback';
+import {
+  OsNotificationClaims,
+  type OsNotificationFacts,
+  type OsNotificationKind,
+} from './reticulumNotificationPrecedence';
+import {
+  mentionTitleKey,
+  mentionTitleTarget,
+  normalizeMentionBroadcastScope,
+} from './reticulumMentionNotificationTitle';
 import {
   isHubBeingViewed,
   shouldNotifyForReticulumDm,
@@ -83,6 +103,35 @@ const isReticulumCalendarNotification = (notification: any) =>
   notification?.data?.reticulumCalendarReminder === true;
 
 /**
+ * Asks the shared gate (reticulumNotificationPrecedence.ts) whether this kind
+ * may show for this post: one tray alert per post, the most specific kind.
+ */
+const mayPresentQChatOsNotification = (
+  claims: OsNotificationClaims,
+  eventId: string,
+  settings: EffectiveNotificationSettings | null | undefined,
+  facts: OsNotificationFacts,
+  kind: OsNotificationKind
+): boolean => {
+  if (!settings) return false;
+  return claims.claimIfPermitted(eventId, settings, facts, kind);
+};
+
+/** Longest message text a Q-Chat tray alert shows. */
+const QCHAT_OS_NOTIFICATION_PREVIEW_CHARS = 200;
+
+const qChatPreview = (channelName: string, text: string): string => {
+  const flat = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const preview =
+    flat.length > QCHAT_OS_NOTIFICATION_PREVIEW_CHARS
+      ? `${flat.slice(0, QCHAT_OS_NOTIFICATION_PREVIEW_CHARS - 1)}…`
+      : flat;
+  return preview ? `#${channelName}\n${preview}` : `#${channelName}`;
+};
+
+/**
  * What GO adds to the list itself (Q-Chat mentions, missed calls, calendar
  * reminders). The node's notification history does not hold these, so they
  * are kept when it arrives.
@@ -93,7 +142,6 @@ const isAddedByGo = (notification: any) =>
   isReticulumCalendarNotification(notification);
 
 const NOTIFICATION_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-const QCHAT_MENTION_OS_NOTIFICATION_MAX_TRACKED = 500;
 const RETICULUM_DM_OS_NOTIFICATION_MAX_TRACKED = 500;
 const RETICULUM_DM_ALERT_DISMISS_DEBOUNCE_MS = 250;
 /** A missed call reported later than this after it ended stays in the bell only. */
@@ -187,7 +235,12 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
   const namesAbortControllerRef = useRef<AbortController | null>(null);
   const listOfMyNamesRef = useRef<string[]>([]);
   const initWebsocketRef = useRef<(() => Promise<void>) | null>(null);
-  const qChatMentionOsNotifiedEventIdsRef = useRef<Set<string>>(new Set());
+  // One tray alert per Q-Chat post, whichever handler gets it (mention,
+  // reply, welcome, reaction, post).
+  const qChatOsNotificationClaimsRef = useRef(new OsNotificationClaims());
+  const globalNotifForm = useAtomValue(globalNotificationFormAtom);
+  const globalNotifFormRef = useRef(globalNotifForm);
+  globalNotifFormRef.current = globalNotifForm;
   const reticulumDmOsNotifiedEventIdsRef = useRef<Set<string>>(new Set());
   const missedCallOsNotifiedRef = useRef<Set<string>>(new Set());
   // Catch-up DM and mention tray alerts (phone only) share one coalescer: at
@@ -658,16 +711,135 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
   }, [setCustomSubscriptions]);
 
   useEffect(() => {
+    qChatOsNotificationClaimsRef.current.reset();
+  }, [myAddress]);
+
+  useEffect(() => {
+    type QChatAlertDetail = {
+      channelId?: string;
+      eventId?: string;
+      groupId?: number;
+      groupName?: string;
+      messageText?: string;
+      senderName?: string;
+      timestamp?: number;
+    };
+
+    /** The channel's name for the alert body (its ID while metadata syncs). */
+    const channelLabel = async (groupId: number, channelId: string) => {
+      try {
+        const channels = await window.reticulumChat?.getChannels?.(
+          groupId,
+          true
+        );
+        return getReticulumNotificationChannelLabel(channelId, channels);
+      } catch {
+        return getReticulumNotificationChannelLabel(channelId, null);
+      }
+    };
+
+    const groupMuted = async (groupId: number, channelId: string) => {
+      const store = await getGroupNotificationStore(groupId).catch(() => null);
+      return store ? isScopeMuted(store, undefined, channelId) : false;
+    };
+
+    const effectiveSettings = async (groupId: number, channelId: string) => {
+      const settings = await getEffectiveNotificationSettings(
+        groupId,
+        undefined,
+        channelId,
+        globalNotifFormRef.current
+      ).catch(() => null);
+      if (!settings) return null;
+      // GO: a group whose GO 3.0 mute or Mentions switch has not moved to
+      // these settings yet keeps it.
+      const store = await getGroupNotificationStore(groupId).catch(() => null);
+      return withLegacyNotificationFallback(groupId, settings, store);
+    };
+
+    const groupLabel = (detail: QChatAlertDetail, groupId: number) =>
+      String(detail?.groupName || '').trim() ||
+      i18n.t('group:activity_dashboard.group_fallback_name', { groupId });
+
+    const someone = () =>
+      i18n.t('reticulum:notification.someone', {
+        postProcess: 'capitalizeFirstChar',
+      });
+
+    /**
+     * Posts a Q-Chat tray alert. Live posts alert at once; on the phone a
+     * catch-up (posts that came while GO was away) waits a short settle and
+     * joins the shared coalescer, so a burst sounds once. A read sync can
+     * cancel the waiting alert. `whileViewed: false` skips the alert while
+     * GO is on screen: the chat itself shows the news.
+     */
+    const presentGroupAlert = ({
+      alertKey,
+      groupId,
+      timestamp,
+      title,
+      body,
+      payload,
+      whileViewed,
+    }: {
+      alertKey: string;
+      groupId: number;
+      timestamp: number;
+      title: string;
+      body: string;
+      payload: Record<string, unknown>;
+      whileViewed: boolean;
+    }) => {
+      const alertWindow = chatAlertWindowRef.current;
+      const catchUpAlerts = alertWindow?.catchUpAlerts === true;
+      // On the phone, posts older than the catch-up window are history.
+      if (catchUpAlerts && timestamp < chatAlertFloor(alertWindow)) return;
+      const post = () => {
+        void fireOsNotificationPayment(
+          {
+            appName: QCHAT_MENTION_NOTIFICATION_APP_NAME,
+            appService: 'INTERNAL',
+            event: QCHAT_MENTION_NOTIFICATION_EVENT,
+          },
+          title,
+          body,
+          LogoSelected,
+          undefined,
+          { ...payload, from: groupId },
+          {
+            alertKey,
+            fromAddress: String(groupId),
+            notificationType: 'group',
+          }
+        );
+      };
+      if (!catchUpAlerts || !isChatAlertCatchUp({ timestamp })) {
+        if (!whileViewed && isHubBeingViewed()) return;
+        post();
+        return;
+      }
+      // The timer may fire on resume, so the screen is checked at post time.
+      chatAlertCoalescer.offer(
+        alertKey,
+        (isCancelled) => {
+          if (isCancelled() || isHubBeingViewed()) return false;
+          post();
+          return true;
+        },
+        { settleMs: CHAT_ALERT_CATCH_UP_SETTLE_MS }
+      );
+    };
+
     const handleQChatMention = async (
-      event: CustomEvent<{
-        channelId?: string;
-        eventId?: string;
-        groupId?: number;
-        groupName?: string;
-        mentionCount?: number;
-        syncUnreadCount?: boolean;
-        timestamp?: number;
-      }>
+      event: CustomEvent<
+        QChatAlertDetail & {
+          broadcastScope?: 'here' | 'everyone' | null;
+          isEveryoneOrHere?: boolean;
+          mentionCount?: number;
+          syncUnreadCount?: boolean;
+          unreadCount?: number;
+        }
+      >
     ) => {
       const detail = event.detail;
       const eventId = String(detail?.eventId || '');
@@ -676,15 +848,29 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       if ((!eventId && !isUnreadCountSync) || !Number.isFinite(groupId)) {
         return;
       }
+      const account = myAddressRef.current;
       // Mentions were read (here or on another device): drop the tray alert.
-      // Runs before the enabled check so an alert shown earlier still clears
-      // after mention notifications get disabled.
       if (
         isUnreadCountSync &&
         Math.max(0, Number(detail?.mentionCount) || 0) === 0
       ) {
         chatAlertCoalescer.cancel(reticulumMentionAlertKey(groupId));
         dismissOsNotificationByKey(reticulumMentionAlertKey(groupId));
+      }
+      // The whole group was read: its reply, reaction and post alerts go too.
+      if (
+        isUnreadCountSync &&
+        detail?.unreadCount !== undefined &&
+        Math.max(0, Number(detail.unreadCount) || 0) === 0
+      ) {
+        for (const alertKey of [
+          reticulumReplyAlertKey(groupId),
+          reticulumReactionAlertKey(groupId),
+          reticulumGroupPostAlertKey(groupId),
+        ]) {
+          chatAlertCoalescer.cancel(alertKey);
+          dismissOsNotificationByKey(alertKey);
+        }
       }
       // A mention card swiped out of the bell panel stays hidden until the
       // group has more unread mentions than it had then; reads lower that bar.
@@ -695,27 +881,15 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
           mentionCount: Math.max(0, Number(detail?.mentionCount) || 0),
         });
       }
-      if (!(await getQChatMentionNotificationsEnabled())) return;
 
       const timestamp = Number(detail?.timestamp || Date.now());
-      const groupName =
-        String(detail?.groupName || '').trim() || `Group ${groupId}`;
+      const groupName = groupLabel(detail, groupId);
       const channelId = String(detail?.channelId || 'general');
       let channelName = getReticulumNotificationChannelLabel(channelId, null);
       if (!isUnreadCountSync || Number(detail?.mentionCount || 0) > 0) {
-        try {
-          const channels = await window.reticulumChat?.getChannels?.(
-            groupId,
-            true
-          );
-          channelName = getReticulumNotificationChannelLabel(
-            channelId,
-            channels
-          );
-        } catch {
-          // The stable ID remains a useful fallback while metadata is syncing.
-        }
+        channelName = await channelLabel(groupId, channelId);
       }
+      if (myAddressRef.current !== account) return;
       setPaymentNotifications((previous) => {
         const trimmed = trimNotificationsToLast3Days(previous);
         const existing = trimmed.find(
@@ -813,110 +987,226 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
         ];
       });
 
-      // Unread-count synchronization rebuilds the Hub notification state and
-      // must not replay old mentions as OS notifications. On the phone,
-      // mentions older than the catch-up window (see chatAlertFloor) are
-      // history, not news; desktop is unchanged.
-      const alertWindow = chatAlertWindowRef.current;
-      const catchUpAlerts = alertWindow?.catchUpAlerts === true;
-      const withinAlertWindow =
-        !alertWindow?.catchUpAlerts || timestamp >= chatAlertFloor(alertWindow);
+      // Unread-count synchronization rebuilds the bell and must not replay
+      // old mentions as tray alerts.
+      if (isUnreadCountSync) return;
+
+      // The reader's levels and mutes decide whether a mention reaches the
+      // tray; the bell keeps it either way.
+      const channelMuted = await groupMuted(groupId, channelId);
+      const settings = await effectiveSettings(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      const broadcastScope = normalizeMentionBroadcastScope(
+        detail?.broadcastScope
+      );
       if (
-        !isUnreadCountSync &&
-        withinAlertWindow &&
-        !qChatMentionOsNotifiedEventIdsRef.current.has(eventId)
-      ) {
-        qChatMentionOsNotifiedEventIdsRef.current.add(eventId);
-        if (
-          qChatMentionOsNotifiedEventIdsRef.current.size >
-          QCHAT_MENTION_OS_NOTIFICATION_MAX_TRACKED
-        ) {
-          const oldestEventId = qChatMentionOsNotifiedEventIdsRef.current
-            .values()
-            .next().value;
-          if (oldestEventId) {
-            qChatMentionOsNotifiedEventIdsRef.current.delete(oldestEventId);
-          }
-        }
-        const alertKey = reticulumMentionAlertKey(groupId);
-        const postMentionAlert = () => {
-          void fireOsNotificationPayment(
-            {
-              appName: QCHAT_MENTION_NOTIFICATION_APP_NAME,
-              appService: 'INTERNAL',
-              event: QCHAT_MENTION_NOTIFICATION_EVENT,
-            },
-            `Mention in ${groupName}`,
-            `You were mentioned in #${channelName}`,
-            LogoSelected,
-            undefined,
-            {
-              channelId,
-              eventId,
-              from: groupId,
-              qChatMention: true,
-            },
-            {
-              alertKey,
-              fromAddress: String(groupId),
-              notificationType: 'group',
-            }
-          );
-        };
-        if (!catchUpAlerts || !isChatAlertCatchUp({ timestamp })) {
-          postMentionAlert();
-          return;
-        }
-        // Catch-up: wait a short settle; an unread sync with no mentions
-        // left (read on another device) cancels the waiting alert. The
-        // timer may fire on resume, so re-check the screen at post time.
-        chatAlertCoalescer.offer(
-          alertKey,
-          (isCancelled) => {
-            if (isCancelled() || isHubBeingViewed()) return false;
-            postMentionAlert();
-            return true;
+        !settings ||
+        shouldSuppressForMutedChannel(channelMuted, settings.pushLevel, true) ||
+        !mayPresentQChatOsNotification(
+          qChatOsNotificationClaimsRef.current,
+          eventId,
+          settings,
+          {
+            isMentionOfMe: true,
+            isEveryoneOrHere: detail?.isEveryoneOrHere === true,
           },
-          { settleMs: CHAT_ALERT_CATCH_UP_SETTLE_MS }
-        );
+          'mention'
+        )
+      ) {
+        return;
       }
+      const sender = String(detail?.senderName || '').trim() || someone();
+      presentGroupAlert({
+        alertKey: reticulumMentionAlertKey(groupId),
+        groupId,
+        timestamp,
+        title: i18n.t(mentionTitleKey(broadcastScope), {
+          groupName,
+          sender,
+          target: mentionTitleTarget(broadcastScope),
+        }),
+        body: qChatPreview(channelName, String(detail?.messageText || '')),
+        payload: { channelId, eventId, qChatMention: true },
+        // As before: a mention alerts even while GO is open.
+        whileViewed: true,
+      });
     };
 
-    const handleMentionSettingUpdated = (
-      event: CustomEvent<{ enabled?: boolean }>
+    const handleQChatReply = async (event: CustomEvent<QChatAlertDetail>) => {
+      const detail = event.detail;
+      const eventId = String(detail?.eventId || '');
+      const groupId = Number(detail?.groupId);
+      if (!eventId || !Number.isFinite(groupId)) return;
+      const account = myAddressRef.current;
+      const channelId = String(detail?.channelId || 'general');
+      if (await groupMuted(groupId, channelId)) return;
+      const settings = await effectiveSettings(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      if (
+        !mayPresentQChatOsNotification(
+          qChatOsNotificationClaimsRef.current,
+          eventId,
+          settings,
+          { isReplyToMe: true },
+          'reply'
+        )
+      ) {
+        return;
+      }
+      const channelName = await channelLabel(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      presentGroupAlert({
+        alertKey: reticulumReplyAlertKey(groupId),
+        groupId,
+        timestamp: Number(detail?.timestamp || Date.now()),
+        title: i18n.t('reticulum:notification.reply_you_in_group', {
+          groupName: groupLabel(detail, groupId),
+          sender: String(detail?.senderName || '').trim() || someone(),
+        }),
+        body: qChatPreview(channelName, String(detail?.messageText || '')),
+        payload: { channelId, eventId, qChatReply: true },
+        whileViewed: false,
+      });
+    };
+
+    const handleQChatWelcome = async (
+      event: CustomEvent<QChatAlertDetail & { joinedName?: string }>
     ) => {
-      if (event.detail?.enabled !== false) return;
-      setPaymentNotifications((previous) =>
-        previous.filter(
-          (notification) => !isQChatMentionNotification(notification)
+      const detail = event.detail;
+      const eventId = String(detail?.eventId || '');
+      const groupId = Number(detail?.groupId);
+      if (!eventId || !Number.isFinite(groupId)) return;
+      const account = myAddressRef.current;
+      const channelId = String(detail?.channelId || 'general');
+      if (await groupMuted(groupId, channelId)) return;
+      const settings = await effectiveSettings(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      if (
+        !mayPresentQChatOsNotification(
+          qChatOsNotificationClaimsRef.current,
+          eventId,
+          settings,
+          { isWelcomePost: true },
+          'welcome'
         )
-      );
+      ) {
+        return;
+      }
+      presentGroupAlert({
+        alertKey: reticulumGroupPostAlertKey(groupId),
+        groupId,
+        timestamp: Number(detail?.timestamp || Date.now()),
+        // One sentence in the title (word order differs by language); the
+        // body would only repeat it.
+        title: i18n.t('reticulum:notification.welcome_joined', {
+          groupName: groupLabel(detail, groupId),
+          name:
+            String(detail?.joinedName || detail?.senderName || '').trim() ||
+            someone(),
+        }),
+        body: '',
+        payload: { channelId, eventId, qChatWelcome: true },
+        whileViewed: false,
+      });
     };
 
-    subscribeToEvent(
-      'q-chat-mention-notification',
-      handleQChatMention as EventListener
-    );
-    subscribeToEvent(
-      QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-      handleMentionSettingUpdated as EventListener
-    );
-    void getQChatMentionNotificationsEnabled().then((enabled) => {
-      if (enabled) return;
-      setPaymentNotifications((previous) =>
-        previous.filter(
-          (notification) => !isQChatMentionNotification(notification)
+    const handleQChatReaction = async (
+      event: CustomEvent<QChatAlertDetail & { reactionEmoji?: string }>
+    ) => {
+      const detail = event.detail;
+      const eventId = String(detail?.eventId || '');
+      const groupId = Number(detail?.groupId);
+      if (!eventId || !Number.isFinite(groupId)) return;
+      const account = myAddressRef.current;
+      const channelId = String(detail?.channelId || 'general');
+      if (await groupMuted(groupId, channelId)) return;
+      const settings = await effectiveSettings(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      if (
+        !mayPresentQChatOsNotification(
+          qChatOsNotificationClaimsRef.current,
+          eventId,
+          settings,
+          { isReactionToMe: true },
+          'reaction'
         )
-      );
-    });
+      ) {
+        return;
+      }
+      const channelName = await channelLabel(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      const messageText = String(detail?.messageText || '');
+      presentGroupAlert({
+        alertKey: reticulumReactionAlertKey(groupId),
+        groupId,
+        timestamp: Number(detail?.timestamp || Date.now()),
+        title: i18n.t('reticulum:notification.reacted_in_group', {
+          groupName: groupLabel(detail, groupId),
+          reaction: String(detail?.reactionEmoji || '').trim(),
+          sender: String(detail?.senderName || '').trim() || someone(),
+        }),
+        body: messageText ? qChatPreview(channelName, messageText) : '',
+        payload: { channelId, eventId, qChatReaction: true },
+        whileViewed: false,
+      });
+    };
+
+    const handleQChatMessage = async (event: CustomEvent<QChatAlertDetail>) => {
+      const detail = event.detail;
+      const eventId = String(detail?.eventId || '');
+      const groupId = Number(detail?.groupId);
+      if (!eventId || !Number.isFinite(groupId)) return;
+      const account = myAddressRef.current;
+      const channelId = String(detail?.channelId || 'general');
+      const channelMuted = await groupMuted(groupId, channelId);
+      const settings = await effectiveSettings(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      if (
+        !settings ||
+        shouldSuppressForMutedChannel(channelMuted, settings.pushLevel, false)
+      ) {
+        return;
+      }
+      // The fallback kind: refused when the same post merits a reply or
+      // mention alert.
+      if (
+        !mayPresentQChatOsNotification(
+          qChatOsNotificationClaimsRef.current,
+          eventId,
+          settings,
+          {},
+          'message'
+        )
+      ) {
+        return;
+      }
+      const channelName = await channelLabel(groupId, channelId);
+      if (myAddressRef.current !== account) return;
+      presentGroupAlert({
+        alertKey: reticulumGroupPostAlertKey(groupId),
+        groupId,
+        timestamp: Number(detail?.timestamp || Date.now()),
+        title: i18n.t('reticulum:notification.posted_in_group', {
+          groupName: groupLabel(detail, groupId),
+          sender: String(detail?.senderName || '').trim() || someone(),
+        }),
+        body: qChatPreview(channelName, String(detail?.messageText || '')),
+        payload: { channelId, eventId, qChatMessage: true },
+        whileViewed: false,
+      });
+    };
+
+    const handlers: Array<[string, EventListener]> = [
+      ['q-chat-mention-notification', handleQChatMention as EventListener],
+      ['q-chat-reply-notification', handleQChatReply as EventListener],
+      ['q-chat-welcome-notification', handleQChatWelcome as EventListener],
+      ['q-chat-reaction-notification', handleQChatReaction as EventListener],
+      ['q-chat-message-notification', handleQChatMessage as EventListener],
+    ];
+    handlers.forEach(([name, handler]) => subscribeToEvent(name, handler));
     return () => {
-      unsubscribeFromEvent(
-        'q-chat-mention-notification',
-        handleQChatMention as EventListener
-      );
-      unsubscribeFromEvent(
-        QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-        handleMentionSettingUpdated as EventListener
+      handlers.forEach(([name, handler]) =>
+        unsubscribeFromEvent(name, handler)
       );
     };
   }, [chatAlertCoalescer, setPaymentNotifications, updatePanelDismissals]);

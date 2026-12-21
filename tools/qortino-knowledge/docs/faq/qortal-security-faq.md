@@ -337,11 +337,11 @@ A: No. Your balance, names and history live on the blockchain, not in the file. 
 
 Also asked as: update backup after receiving qort · backup again after registering a name · does my backup file change · backup file out of date · new backup after transactions
 
-## Q: Does my backup file include my chats, settings or Tabs?
+## Q: Does my backup file include my chats, settings or pinned apps?
 
-A: No. The file holds only your account key. Everything on the blockchain, such as your QORT and names, comes back with it. Things GO keeps only on the phone, such as Tabs folders and most settings, are not in the file.
+A: No. The file holds only your account key. Everything on the blockchain, such as your QORT and names, comes back with it, and so does what the account saved on QDN, such as its pinned apps, folders and bookmarks. Things GO keeps only on the phone, such as open tabs and most settings, are not in the file.
 
-Also asked as: backup file include chats · backup my go settings · backup tabs folders · does backup save my messages · what is not in the backup file
+Also asked as: backup file include chats · backup my go settings · backup pinned apps folders · does backup save my messages · what is not in the backup file
 
 ## Q: How do I change my wallet password in GO?
 
@@ -440,7 +440,7 @@ Also asked as: keep seedphrase and backup together · store seedphrase with back
 
 ## Q: Should I tick "always authenticate automatically"?
 
-A: Only for an app you use often and trust. The tick is remembered for that app's name and the account you are signed in with, so from then on it gets that account's address and the read-only wallet access every time it opens, without asking. Your other accounts are still asked. The other always allow boxes, such as chat messages from this app or your balance, work the same way. The lists box is the exception: one tick there lets every app read lists on that account without asking. Payments and publishes have no such box and always ask.
+A: Only for an app you use often and trust. The tick is remembered for that app's name and the account you are signed in with, so from then on it gets that account's address and the read-only wallet access every time it opens, without asking. Your other accounts are still asked. The other always allow boxes, such as chat messages from this app or your balance, work the same way. The lists box is the exception: one tick there lets every app read your node's lists without asking while you are signed in with that account. The lists themselves are the node's, shared by every account that uses it. Payments and publishes have no such box and always ask.
 
 Also asked as: always authenticate automatically · tick always authenticate · should i let a q-app authenticate automatically · stop authenticate popups · always allow box safe
 

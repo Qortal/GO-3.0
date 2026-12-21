@@ -135,11 +135,11 @@ interface SectionSwipeOptions {
    */
   externalTouches?: ExternalTouchSource;
   /**
-   * Where Android watches for those (the widgets screen): the page's own
-   * touches starting in it are left to the native swipe, so none is taken
-   * twice.
+   * Where Android watches for those (the widgets screen, Home's widget
+   * windows): the page's own touches starting in it are left to the native
+   * swipe, so none is taken twice. Read at each touch.
    */
-  nativeZone?: HTMLElement | null;
+  nativeZone?: { contains(node: Node | null): boolean } | null;
 }
 
 const pxTransform = (x: number) =>

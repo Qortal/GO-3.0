@@ -4611,7 +4611,14 @@ export function useVoiceCall(
   void startupClock;
 
   const startupStatusNow: DirectVoiceCallStartupStatus = (() => {
-    const delayed = Date.now() - startupStageSinceRef.current >= 4_000;
+    // With the link up and no sound yet, the next line is "no sound from
+    // them yet", which comes DIRECT_VOICE_NO_REMOTE_AUDIO_MS after the link:
+    // "still setting up" may not show for the second before it.
+    const delayed =
+      Date.now() - startupStageSinceRef.current >=
+      (mediaLinkUp && !callMediaReady
+        ? DIRECT_VOICE_NO_REMOTE_AUDIO_MS
+        : 4_000);
     if (callState === 'calling') {
       return {
         stage: 'calling',

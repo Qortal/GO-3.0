@@ -2,8 +2,7 @@ import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 
 export { SAFE_AREA_TOP, SAFE_AREA_BOTTOM };
 
-export const MOBILE_TABS_OVERLAY_Z = 2000;
-/** Dialogs/menus opened from the tabs overlay must sit above it. */
+/** Dialogs and menus of the open tabs and pinned apps, over the bars. */
 export const MOBILE_TABS_DIALOG_Z = 2100;
 
 /**

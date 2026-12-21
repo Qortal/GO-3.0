@@ -238,6 +238,7 @@ export function nativeMediaStrings(
     media_title_video: t('core:go_player.notification.video'),
     media_settings_hint: t('core:go_player.notification.settings_hint'),
     media_settings_open: t('core:go_player.notification.settings_open'),
+    media_loading: t('core:go_player.notification.loading'),
   };
 }
 

@@ -24,6 +24,7 @@ vi.mock('../../atoms/global', async () => {
     mobileFullscreenComposerActiveAtom: a(false),
     mobileGroupPanelOpenAtom: a(false),
     navigationControllerAtom: a({}),
+    userInfoAtom: a(null),
   };
 });
 vi.mock('../../appUpdate/appUpdateAtoms', async () => {
@@ -193,7 +194,6 @@ describe('MobileTopBar while GO is in the background', () => {
           onOpenMinting={vi.fn()}
           onOpenSettings={vi.fn()}
           onLogout={vi.fn()}
-          onOpenTabs={vi.fn()}
           desktopViewMode="home"
           setDesktopViewMode={vi.fn()}
         />

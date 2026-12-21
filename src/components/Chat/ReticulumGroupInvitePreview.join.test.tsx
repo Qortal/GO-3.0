@@ -247,16 +247,37 @@ describe("a chat invite card says why its join didn't go (GO)", () => {
     expect(snacks).toEqual([]);
   });
 
-  it("says the node's refusal once", async () => {
-    window.sendMessage = vi.fn(async () => ({ error: 'refused' })) as never;
+  it("says once, in GO's words, that the join didn't go when the node or the connection refuses it", async () => {
+    window.sendMessage = vi.fn(async () => ({
+      error: 'Failed to fetch',
+      message: 'Failed to fetch',
+    })) as never;
     renderCard();
     await pressJoin();
     await act(async () => {
       fireEvent.click(await screen.findByText('accept fee'));
     });
 
-    expect(snacks).toEqual([{ message: 'refused', type: 'error' }]);
+    expect(snacks).toEqual([
+      { message: 'find_groups.join_error', type: 'error' },
+    ]);
     expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+  });
+
+  it('says why when GO refuses the fee the node asks at sending', async () => {
+    const refusal = refusalOf('2.5');
+    window.sendMessage = vi.fn(async () => ({
+      error: refusal.message,
+      code: 'FEE_NOT_APPROVED',
+      message: refusal.message,
+    })) as never;
+    renderCard();
+    await pressJoin();
+    await act(async () => {
+      fireEvent.click(await screen.findByText('accept fee'));
+    });
+
+    expect(snacks).toEqual([{ message: refusal.message, type: 'error' }]);
   });
 
   it('says nothing to another account signed in by the time the fee lookup failed', async () => {

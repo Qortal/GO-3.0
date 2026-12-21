@@ -4,7 +4,9 @@ import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import {
   type CSSProperties,
   type ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,14 +15,35 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
+import {
+  homeWidgetHoldFeed,
+  useWidgetSwipeZone,
+} from '../../Mobile/widgets/widgetSwipeZone';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
 import {
-  type HomeWindowId,
-  orderShownWindows,
-  useHomeWindowOrder,
-} from './homeLayout';
+  HOME_WINDOW_DRAG_HANDLE_ATTR,
+  HomeWindowEditOverlay,
+} from './HomeWindowEditOverlay';
+import { goHomeEditingAtom } from './goHomeEditing';
+import { orderShownWindows } from './homeLayout';
+import {
+  type GoHomeWindowId,
+  isGoHomeWidgetWindowId,
+  useGoHomeArrangement,
+} from './goHomeArrangement';
+import {
+  GO_HOME_COLUMN_GAP_PX,
+  GO_HOME_GRID_ATTR,
+  GO_HOME_ROW_UNIT_PX,
+  type GoHomeWindowLayout,
+  goHomeColumnsFor,
+  goHomeEstimatedGridWidth,
+  goHomeRowSpan,
+  goHomeWindowLayout,
+} from './goHomeGrid';
 import {
   arrangeWithHeld,
   clampNumber,
@@ -29,7 +52,11 @@ import {
 } from './homeWindowStackLayout';
 
 /**
- * Home's windows on a phone, one under the other, in the user's order.
+ * Home's windows on a phone, in the user's order and sizes, on GO's Home
+ * grid (goHomeGrid): 4 columns on a phone, 8 on a wider screen. A window is
+ * as wide as its size says and as tall as its content or its set height;
+ * the grid's rows are 4 px, so a half-width window sits beside the one
+ * before it and the next one packs under whichever ends first.
  *
  * Long press the background of a window (not a button, link or field) and
  * every window folds into a short labelled strip, the held one under the
@@ -43,16 +70,25 @@ import {
  * windows take their new places through CSS `order`, so no window is
  * re-rendered or moved in the page.
  *
+ * While Home is edited (goHomeEditingAtom) each window's content takes no
+ * touches (HomeWindowEditOverlay): its handle lifts it at once, its corner
+ * resizes it, and a long press anywhere on it still lifts it.
+ *
  * Listeners are passive, as everywhere on Home: a press that moves before
  * the long press is a scroll and is left alone. Once lifted, the page is held
- * still (overflow hidden) and the gesture is claimed, so neither the swipe
- * between sections nor the pull for Tabs take it.
+ * still (overflow hidden) and the gesture is claimed, so the swipe between
+ * sections does not take it.
  */
 export type HomeWindow = {
-  id: HomeWindowId;
+  id: GoHomeWindowId;
   label: string;
   icon: ReactNode;
   node: ReactNode;
+  /**
+   * A frame window's height at its default (Group Activity, the feed):
+   * what a resize starts from before it has a set height.
+   */
+  defaultHeightPx?: number;
 };
 
 export const HOME_WINDOW_ATTR = 'data-home-window';
@@ -116,8 +152,8 @@ const isWindowBackground = (target: Element, windowEl: Element) => {
 
 type Session = {
   /** The shown windows, in their order when the press lifted. */
-  ids: HomeWindowId[];
-  heldId: HomeWindowId;
+  ids: GoHomeWindowId[];
+  heldId: GoHomeWindowId;
   heldIndex: number;
   /** Where each window's top was on screen at the lift. */
   from: Record<string, number>;
@@ -135,20 +171,25 @@ type Session = {
 };
 
 type Press = {
-  id: HomeWindowId;
+  id: GoHomeWindowId;
   startX: number;
   startY: number;
   stamp: number;
   y: number;
   timer: number | null;
   lifted: boolean;
+  /** Android's long press on a widget (homeWidgetHoldFeed): the page's own
+   * events for that touch (its cancel) are not its. */
+  external?: boolean;
 };
 
 type Props = {
+  /** The account whose arrangement (goHomeArrangement) applies. */
+  address?: string | null;
   /** Every window that is shown, in any order: the saved order applies. */
   windows: HomeWindow[];
   /** The shown windows in their new order, after a drag. */
-  onReorder: (order: HomeWindowId[]) => void;
+  onReorder: (order: GoHomeWindowId[]) => void;
   /** Home's scroller: held still while a window is lifted. */
   scroller: HTMLElement | null;
   gap: number;
@@ -156,29 +197,65 @@ type Props = {
 
 const translateY = (y: number) => `0 ${Math.round(y)}px`;
 
-/** Each window as wide as the column. */
+/** Set on a window that has a set height: its content fills it. */
+const HOME_WINDOW_SIZED_ATTR = 'data-home-sized';
+
+/**
+ * Each window a container ("home-window") for the content's container
+ * queries: of its width, and of its height too when that is set. Its top
+ * at its grid area's top, as tall as it is (the area is taller by the gap).
+ */
 const STACK_SX = {
-  display: 'flex',
-  flexDirection: 'column',
+  alignItems: 'start',
+  display: 'grid',
+  gridAutoFlow: 'row',
+  gridAutoRows: `${GO_HOME_ROW_UNIT_PX}px`,
   minWidth: 0,
+  rowGap: 0,
   width: '100%',
   [`& > [${HOME_WINDOW_ATTR}]`]: {
+    alignSelf: 'start',
+    containerName: 'home-window',
+    containerType: 'inline-size',
     display: 'block',
     minWidth: 0,
     position: 'relative',
     width: '100%',
   },
+  [`& > [${HOME_WINDOW_ATTR}][${HOME_WINDOW_SIZED_ATTR}]`]: {
+    containerType: 'size',
+  },
   [`& > [${HOME_WINDOW_ATTR}] > *`]: { width: '100%' },
+  [`& > [${HOME_WINDOW_ATTR}][${HOME_WINDOW_SIZED_ATTR}] > *`]: {
+    height: '100%',
+  },
 } as const;
 
+/**
+ * A window's set height in px, for content that sizes itself by it (a
+ * frame's list, Quick Tools filling its window); null at its default.
+ */
+const HomeWindowSizeContext = createContext<{ heightPx: number | null }>({
+  heightPx: null,
+});
+
+export const useHomeWindowHeight = () =>
+  useContext(HomeWindowSizeContext).heightPx;
+
 export const HomeWindowStack = ({
+  address,
   windows,
   onReorder,
   scroller,
   gap,
 }: Props) => {
   const theme = useTheme();
-  const savedOrder = useHomeWindowOrder();
+  // Parked with Home: showing Home again re-renders nothing here.
+  const editing = useParkedAtomValue(goHomeEditingAtom);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  const arrangement = useGoHomeArrangement(address);
+  const savedOrder = arrangement.order;
   const ids = useMemo(
     () =>
       orderShownWindows(
@@ -190,8 +267,98 @@ export const HomeWindowStack = ({
   // Kept while Home is parked (see useKeptElement).
   const [container, setContainer] = useKeptElement<HTMLDivElement>();
   const [session, setSession] = useState<Session | null>(null);
-  const tileRefs = useRef(new Map<HomeWindowId, HTMLDivElement>());
+  const tileRefs = useRef(new Map<GoHomeWindowId, HTMLDivElement>());
   const backdropRef = useRef<HTMLDivElement | null>(null);
+
+  // The grid's width: its columns, and the widths windows may have here.
+  const [gridWidth, setGridWidth] = useState(goHomeEstimatedGridWidth);
+  useLayoutEffect(() => {
+    if (!container) return;
+    const measure = () => {
+      const width = container.clientWidth;
+      // Hidden with Home (parked) it measures 0: keep the last width.
+      if (width > 0) {
+        setGridWidth((current) =>
+          Math.abs(current - width) < 1 ? current : width
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [container]);
+  const columns = goHomeColumnsFor(gridWidth);
+  const layouts = useMemo(
+    () =>
+      new Map<GoHomeWindowId, GoHomeWindowLayout>(
+        windows.map((item) => [
+          item.id,
+          goHomeWindowLayout(arrangement, item.id, columns, gridWidth),
+        ])
+      ),
+    [windows, arrangement, columns, gridWidth]
+  );
+
+  // Each window takes the grid rows its height and the gap under it need,
+  // written straight to it as it changes size: nothing re-renders.
+  const gapRef = useRef(gap);
+  gapRef.current = gap;
+  const rowObserver = useRef<ResizeObserver | null>(null);
+  const observedWindows = useRef(new Set<HTMLElement>());
+  const observeWindows = () => {
+    const observer = rowObserver.current;
+    const host = containerRef.current;
+    if (!observer || !host) return;
+    observedWindows.current.forEach((element) => {
+      if (element.isConnected && host.contains(element)) return;
+      observer.unobserve(element);
+      observedWindows.current.delete(element);
+    });
+    host
+      .querySelectorAll<HTMLElement>(`:scope > [${HOME_WINDOW_ATTR}]`)
+      .forEach((element) => {
+        if (observedWindows.current.has(element)) return;
+        observedWindows.current.add(element);
+        observer.observe(element);
+      });
+  };
+  useLayoutEffect(() => {
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      entries.forEach((entry) => {
+        const element = entry.target as HTMLElement;
+        const height = entry.contentRect.height;
+        // Hidden with Home: keep its rows until it shows again.
+        if (!(height > 0)) return;
+        const rows = `span ${goHomeRowSpan(height, gapRef.current)}`;
+        if (element.style.gridRowEnd !== rows) {
+          element.style.gridRowEnd = rows;
+        }
+      });
+    });
+    rowObserver.current = observer;
+    observeWindows();
+    return () => {
+      observer.disconnect();
+      rowObserver.current = null;
+      observedWindows.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [container]);
+  // Windows shown since: watched too.
+  useLayoutEffect(observeWindows);
+
+  // One context value per window, the same while its height is.
+  const sizeValues = useRef(new Map<string, { heightPx: number | null }>());
+  const sizeValueFor = (id: GoHomeWindowId, heightPx: number | null) => {
+    const current = sizeValues.current.get(id);
+    if (current && current.heightPx === heightPx) return current;
+    const value = { heightPx };
+    sizeValues.current.set(id, value);
+    return value;
+  };
 
   // Latest values for the listeners, which are bound once per container.
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -224,6 +391,33 @@ export const HomeWindowStack = ({
     timers: [],
   });
 
+  // A widget's frame takes every touch on it: while Home shows widget
+  // windows, Android hands sideways swipes over them to the section swipe
+  // and long presses to this stack (homeWidgetHoldFeed), as on the widgets
+  // screen (widgetSwipeZone). Not while Home is edited (the windows take
+  // no touches then) or a window is lifted.
+  const hasWidgetWindows = windows.some((item) =>
+    isGoHomeWidgetWindowId(item.id)
+  );
+  const canClaimSwipes = useCallback(
+    () => !editingRef.current && !live.current.session,
+    []
+  );
+  const overWidgetWindow = useCallback((element: Element) => {
+    const windowEl = element.closest(`[${HOME_WINDOW_ATTR}]`);
+    return Boolean(
+      windowEl &&
+      containerRef.current?.contains(windowEl) &&
+      isGoHomeWidgetWindowId(windowEl.getAttribute(HOME_WINDOW_ATTR))
+    );
+  }, []);
+  useWidgetSwipeZone(
+    scrollerRef,
+    hasWidgetWindows && !editing && scroller !== null,
+    canClaimSwipes,
+    { claims: overWidgetWindow, holdFeed: homeWidgetHoldFeed }
+  );
+
   const later = (fn: () => void, ms: number) => {
     live.current.timers.push(window.setTimeout(fn, ms));
   };
@@ -249,7 +443,7 @@ export const HomeWindowStack = ({
    * finger at once while its size still eases.
    */
   const place = (
-    id: HomeWindowId,
+    id: GoHomeWindowId,
     y: number,
     {
       ms,
@@ -529,12 +723,21 @@ export const HomeWindowStack = ({
     let lastTouchAt = 0;
     let swallowClickUntil = 0;
 
+    /** A press on a window's handle (Edit Home) lifts it at once. */
+    const handleFrom = (target: EventTarget | null) => {
+      if (!editingRef.current || !(target instanceof Element)) return null;
+      const handle = target.closest(`[${HOME_WINDOW_DRAG_HANDLE_ATTR}]`);
+      const element = handle?.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
+      if (!element || !container.contains(element)) return null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
+    };
+
     const windowFrom = (target: EventTarget | null) => {
       if (!(target instanceof Element)) return null;
       const element = target.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
       if (!element || !container.contains(element)) return null;
       if (!isWindowBackground(target, element)) return null;
-      return element.getAttribute(HOME_WINDOW_ATTR) as HomeWindowId | null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
     };
 
     // Android's own long press selects text: not on a window being held.
@@ -551,6 +754,15 @@ export const HomeWindowStack = ({
       press = null;
     };
 
+    /** The window under a point, any part of it (a widget's frame too). */
+    const windowAt = (x: number, y: number) => {
+      const element = document
+        .elementFromPoint?.(x, y)
+        ?.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
+      if (!element || !container.contains(element)) return null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
+    };
+
     const begin = (
       x: number,
       y: number,
@@ -559,7 +771,8 @@ export const HomeWindowStack = ({
     ) => {
       cancelPress();
       if (live.current.session) return;
-      const id = windowFrom(target);
+      const handleId = handleFrom(target);
+      const id = handleId ?? windowFrom(target);
       if (!id) return;
       const current: Press = {
         id,
@@ -570,14 +783,19 @@ export const HomeWindowStack = ({
         timer: null,
         lifted: false,
       };
+      press = current;
+      holdSelection(true);
+      if (handleId) {
+        current.lifted = true;
+        lift(current);
+        return;
+      }
       current.timer = window.setTimeout(() => {
         current.timer = null;
         if (press !== current) return;
         current.lifted = true;
         lift(current);
       }, HOME_WINDOW_LONG_PRESS_MS);
-      press = current;
-      holdSelection(true);
     };
 
     const move = (x: number, y: number) => {
@@ -611,6 +829,9 @@ export const HomeWindowStack = ({
 
     const onTouchStart = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      // Android keeps the page's touches while it has a long press, so a
+      // new one means its end never came: the window goes back.
+      if (press?.external) end(true);
       if (event.touches.length !== 1) {
         // A second finger: a lifted window goes back where it was.
         if (press) end(true);
@@ -621,11 +842,14 @@ export const HomeWindowStack = ({
     };
     const onTouchMove = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      if (press?.external) return;
       const touch = event.touches[0];
       if (touch) move(touch.clientX, touch.clientY);
     };
     const onTouchEnd = (event: TouchEvent) => {
       lastTouchAt = performance.now();
+      // The page's cancel when Android took the long press: not its end.
+      if (press?.external) return;
       if (event.touches.length > 0) return;
       end(event.type === 'touchcancel');
     };
@@ -658,6 +882,35 @@ export const HomeWindowStack = ({
       if (press || live.current.session) event.preventDefault();
     };
 
+    // Android's long press on a widget's window (widgetSwipeZone): lifted
+    // at once (Android waited already), then moved and let go by Android.
+    const unsubscribeHold = homeWidgetHoldFeed.subscribe((touch) => {
+      lastTouchAt = performance.now();
+      if (touch.type === 'hold') {
+        cancelPress();
+        if (live.current.session) return;
+        const id = windowAt(touch.x, touch.y);
+        if (!id) return;
+        const current: Press = {
+          id,
+          startX: touch.x,
+          startY: touch.y,
+          stamp: performance.now(),
+          y: touch.y,
+          timer: null,
+          lifted: true,
+          external: true,
+        };
+        press = current;
+        holdSelection(true);
+        lift(current);
+        return;
+      }
+      if (!press?.external) return;
+      if (touch.type === 'move') move(touch.x, touch.y);
+      else end(touch.type === 'cancel');
+    });
+
     const passive = { passive: true };
     container.addEventListener('touchstart', onTouchStart, passive);
     // On the document: the finger may leave the window it pressed.
@@ -668,6 +921,7 @@ export const HomeWindowStack = ({
     container.addEventListener('click', onClick, true);
     container.addEventListener('contextmenu', onContextMenu);
     return () => {
+      unsubscribeHold();
       container.removeEventListener('touchstart', onTouchStart);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd);
@@ -740,16 +994,49 @@ export const HomeWindowStack = ({
 
   return (
     <>
-      <Box ref={setContainer} sx={STACK_SX} style={{ gap }}>
-        {windows.map((item) => (
-          <div
-            key={item.id}
-            {...{ [HOME_WINDOW_ATTR]: item.id }}
-            style={{ order: ids.indexOf(item.id) }}
-          >
-            {item.node}
-          </div>
-        ))}
+      <Box
+        ref={setContainer}
+        {...{ [GO_HOME_GRID_ATTR]: '' }}
+        sx={STACK_SX}
+        style={{
+          columnGap: GO_HOME_COLUMN_GAP_PX,
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        }}
+      >
+        {windows.map((item) => {
+          const layout = layouts.get(item.id);
+          return (
+            <div
+              key={item.id}
+              {...{ [HOME_WINDOW_ATTR]: item.id }}
+              {...(layout?.boxHeightPx != null
+                ? { [HOME_WINDOW_SIZED_ATTR]: '' }
+                : {})}
+              style={{
+                gridColumnEnd: `span ${layout?.span ?? columns}`,
+                height: layout?.boxHeightPx ?? undefined,
+                order: ids.indexOf(item.id),
+              }}
+            >
+              <HomeWindowSizeContext.Provider
+                value={sizeValueFor(item.id, layout?.heightPx ?? null)}
+              >
+                {item.node}
+              </HomeWindowSizeContext.Provider>
+              {editing && layout ? (
+                <HomeWindowEditOverlay
+                  address={address}
+                  columns={columns}
+                  defaultHeightPx={item.defaultHeightPx}
+                  gridWidthPx={gridWidth}
+                  id={item.id}
+                  label={item.label}
+                  layout={layout}
+                />
+              ) : null}
+            </div>
+          );
+        })}
       </Box>
       {session
         ? createPortal(

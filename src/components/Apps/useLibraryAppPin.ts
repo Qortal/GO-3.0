@@ -20,7 +20,7 @@ type LibraryPinTarget = 'pinned' | 'dashboard';
 /** Pin state for a Q-Apps library entry, as on the desktop Hub. */
 export function useLibraryAppPin(app: any) {
   const theme = useTheme();
-  // Same breakpoint that mounts the Tabs overlay in App.tsx.
+  // Same breakpoint as the phone layout's Apps window (AppsDesktop).
   const target: LibraryPinTarget = useMediaQuery(theme.breakpoints.down('md'), {
     noSsr: true,
   })

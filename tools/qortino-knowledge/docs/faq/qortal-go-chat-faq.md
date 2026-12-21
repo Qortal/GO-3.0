@@ -124,7 +124,7 @@ Also asked as: notifications go · where is the bell go · open notifications pa
 
 ## Q: Do I get a phone notification for every group message in GO?
 
-A: No. Ordinary group messages only show as unread counts in the Groups list. GO alerts you when someone mentions you, for DMs from people you added as friends, for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
+A: Not by default. Q-Chat starts at Only @Mentions, so ordinary group messages only show as unread counts in the Groups list, and GO alerts you when someone mentions you, replies to your post or reacts to it, and when a new member joins. For every post, choose All Messages in Q-Chat settings, Notifications, or in a group's or channel's Notification Settings. GO also alerts you for DMs from people you added as friends, for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
 
 Also asked as: notification every group message · group messages no alert · why no notification group chat · which messages notify go
 
@@ -412,7 +412,7 @@ Also asked as: change text size chat · chat text size go · bigger text in chat
 
 ## Q: Where are the Q-Chat settings in GO?
 
-A: Tap the gear at the top of the Groups or DMs list. Q-Chat settings has Text size and Messages (Highlight my messages), Notifications with the Mention notifications switch, and Legacy with the Threads switch. Android back closes it.
+A: Tap the gear at the top of the Groups or DMs list. Q-Chat settings has Text size, Messages (Highlight my messages), Notifications (how Q-Chat notifies you in all of your groups) and Legacy with the Threads switch. Android back closes it.
 
 Also asked as: q-chat settings go · chat settings gear go · open chat settings go · where is chat settings
 
@@ -508,7 +508,7 @@ Also asked as: turn off go notifications · disable push notifications go · sto
 
 ## Q: Where are GO's notification settings?
 
-A: Open the notifications panel and tap the gear at the top. Notification settings shows whether your settings sync with your other devices, the Background sync choice, and two tabs: Hub, with the Q-Chat mention switch, and Q-Apps, with every app allowed to notify you.
+A: Open the notifications panel and tap the gear at the top. Notification settings shows whether your settings sync with your other devices, the Background sync choice, and two tabs: Hub, which tells you where Q-Chat notifications are set, and Q-Apps, with every app allowed to notify you. Q-Chat notifications are set in Q-Chat settings (the gear on the Groups or DMs list), or for one group, category or channel from its long-press menu.
 
 Also asked as: notification settings · notification settings go · go notification gear · open notification settings · change notification settings go
 
@@ -526,7 +526,7 @@ Also asked as: q-app notification permission · allow this app to send notificat
 
 ## Q: How do I turn off mention notifications in GO?
 
-A: Open Q-Chat settings with the gear on the Groups or DMs list and turn off Mention notifications under Notifications. The same switch is on the Hub tab of Notification settings. Mentions still show in the group itself.
+A: Choose None as the notification level. For all of your groups, open Q-Chat settings with the gear on the Groups or DMs list, go to Notifications, choose None and tap Apply to All Groups. For one group, long-press it in the Groups list; for one category or channel, long-press it in the group's channel list; then open Notification Settings and choose None. Mute on its own still lets a mention of you through. Mentions still show in the group itself.
 
 Also asked as: turn off mentions go · mention notifications off · stop mention alerts q-chat · disable mention alerts go
 
@@ -661,7 +661,7 @@ Also asked as: go call ring background · calls when go closed · incoming call 
 
 ## Q: Does GO work on tablets?
 
-A: Yes. GO keeps its phone layout at every size, and on screens 760 pixels wide or more the chat list and the open chat show side by side. In landscape the Home, Apps and Chat buttons move into the top bar, and dialogs, viewers and Tabs fit shorter screens.
+A: Yes. GO keeps its phone layout at every size, and on screens 760 pixels wide or more the chat list and the open chat show side by side. In landscape the Home, Apps and Chat buttons move into the top bar, and dialogs and viewers fit shorter screens.
 
 Also asked as: go on tablet · qortal go tablet layout · tablet chat side by side · android tablet go app
 
@@ -883,7 +883,7 @@ Also asked as: medium high text size go · old chat text size · text size optio
 
 ## Q: What are Threads in GO chat?
 
-A: Threads are the older thread board of a group. They are hidden by default; to show them, turn on Threads under Legacy in Q-Chat settings, and they appear in the group's three-dot menu. Threads will be removed in an upcoming release, so move anything important to a channel. For a side conversation, use Reply in discussion.
+A: Threads are the older thread board of a group. They are hidden by default; to show them, turn on Threads under Legacy in Q-Chat settings, and they appear in the group's three-dot menu. For a side conversation, use Reply in discussion.
 
 Also asked as: what are threads · threads go chat · legacy threads q-chat · show threads go · where are group threads
 
@@ -919,7 +919,7 @@ Also asked as: people see me typing · typing indicator go · someone is typing 
 
 ## Q: Which chat settings stay on one device in GO?
 
-A: Drafts, the chat text size, Highlight my messages, your reaction choices (double tap and quick reactions), Background sync and the Disable push notifications switch stay on the device where you set them. Notification rules, Q-App notification permissions, muted apps, the mention alert switch and your Online, Busy or Offline status can follow your account to your other devices through notification sync.
+A: Drafts, the chat text size, Highlight my messages, your reaction choices (double tap and quick reactions), Background sync, the Disable push notifications switch and your Q-Chat notification levels and mutes stay on the device where you set them. Notification rules, Q-App notification permissions, muted apps and your Online, Busy or Offline status can follow your account to your other devices through notification sync.
 
 Also asked as: chat settings per device go · text size not synced hub · drafts not on hub · settings that don't sync go chat
 

@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Clé des administrateurs",
+    "create_ask": "Créer la clé des administrateurs",
+    "create_gsk": "Créer la clé du groupe",
+    "create_gsk_confirm": "Créer et publier la première clé du groupe ? Elle est chiffrée pour les membres du groupe. Des frais de publication QDN s'appliquent.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Clé du groupe",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Publier une nouvelle clé du groupe pour les membres actuels ? Les clés précédentes restent dans le fichier, les messages précédents restent donc lisibles. Des frais de publication QDN s'appliquent.",
+    "published": "Clé secrète publiée. Son affichage peut prendre quelques minutes.",
     "title": "clés d’administration"
   },
   "advanced_options": "options avancées",
@@ -89,6 +96,28 @@
   "block_delay": {
     "maximum": "délai maximum de bloc",
     "minimum": "délai minimum de bloc"
+  },
+  "chat_e2e": {
+    "admin_channel_needs_admin_key": "Un canal que seuls les admins peuvent lire nécessite d'abord la clé des admins.",
+    "channel_unavailable": "Ce canal n'est plus disponible, rien n'a donc été envoyé.",
+    "seal_failed": "Impossible de chiffrer ceci, il n'a donc pas été envoyé.",
+    "send_wait": {
+      "awaiting_admin_key": "La nouvelle clé des admins n'est pas arrivée à temps, rien n'a donc été envoyé.",
+      "awaiting_key": "La nouvelle clé du groupe n'est pas arrivée à temps, rien n'a donc été envoyé.",
+      "check_failed": "Impossible de vérifier la clé du groupe, rien n'a donc été envoyé.",
+      "checking": "GO récupère encore la clé du groupe, rien n'a donc été envoyé. Réessayez dans un instant.",
+      "locked": "GO est verrouillé. Déverrouillez-le pour envoyer ceci.",
+      "newest_key_not_current": "La clé la plus récente n'est plus publiée par un admin actuel, rien n'a donc été envoyé. Un admin actuel doit créer une nouvelle clé dans le panneau d'administration du groupe.",
+      "no_admin_key": "Vous n'avez pas encore la clé des admins, rien n'a donc été envoyé.",
+      "no_file": "La clé du groupe est introuvable, rien n'a donc été envoyé.",
+      "not_covered": "Vous pourrez envoyer ici dès qu'un admin vous aura ajouté à la clé du groupe. Rien n'a été envoyé.",
+      "privacy_unknown": "GO vérifie encore si ce groupe est privé, rien n'a donc été envoyé."
+    }
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Ce message a été envoyé sans chiffrement."
+    }
   },
   "chat_group": {
     "admins_area_only": "Cet espace est réservé aux administrateurs du groupe.",
@@ -216,6 +245,10 @@
     "unread_reply": "Réponse non lue",
     "write_not_allowed": "Vous ne pouvez pas écrire dans ce canal"
   },
+  "chat_keys": {
+    "check_failed": "impossible de vérifier la clé du groupe.",
+    "getting_new_key": "récupération de la nouvelle clé du groupe…"
+  },
   "context_menu": {
     "about_group": "À propos du groupe",
     "change_group_avatar": "Changer l'avatar du groupe",
@@ -227,8 +260,14 @@
     "leave_group": "Quitter le groupe",
     "mark_all_read": "Tout marquer comme lu",
     "mark_as_read": "Marquer comme lu",
+    "mute_channel": "Mettre le canal en sourdine",
+    "mute_group": "Mettre le groupe en sourdine",
     "mute_push_notifications": "Couper les notifications push",
+    "mute_section": "Mettre la catégorie en sourdine",
+    "muted_for": "En sourdine pendant {{hours}}",
+    "notification_settings": "Paramètres de notification",
     "pin_group": "Épingler le groupe",
+    "unmute": "Réactiver le son",
     "unmute_push_notifications": "Réactiver les notifications push",
     "unpin_group": "Désépingler le groupe"
   },
@@ -278,6 +317,8 @@
     "disable_startup_sound": "Désactiver le son de démarrage",
     "disable_startup_sound_desc": "Activez pour couper l’audio d’introduction au démarrage du Hub.",
     "download_qr": "Télécharger le QR",
+    "edit_home": "Modifier l’accueil",
+    "edit_home_touch_hint": "Faites glisser une fenêtre par sa poignée pour la déplacer, et par son coin pour la redimensionner.",
     "enable_dev_mode": "Activer le mode dev",
     "enable_dev_mode_desc": "Débloquez les surfaces de développement locales, le diagnostic et les outils de test dans le Hub.",
     "explore_all_q_apps": "Explorer toutes les Q-Apps",
@@ -298,6 +339,8 @@
     "help": "Aide",
     "help_settings": "Aide",
     "help_settings_description": "Relancez la présentation guidée de Hub et Q-Chat.",
+    "hide_window": "Masquer {{window}}",
+    "home_layout_saved_per_account": "Enregistré pour ce compte.",
     "home_module_featured_desc": "Des apps de la communauté à essayer, à portée de doigt.",
     "home_module_group_activity_desc": "Les derniers messages de vos groupes.",
     "home_module_qortino": "Qortino AI",
@@ -339,6 +382,7 @@
     "minter_level": "Niveau de minter",
     "minter_pin_save_dots_default": "Enregistrer les points de minage comme vue par défaut",
     "minter_pin_save_progress_default": "Enregistrer la barre de niveau comme vue par défaut",
+    "move_window": "Déplacer {{window}}",
     "name_availability_available": "Ce nom est disponible.",
     "name_availability_checking": "Vérification de la disponibilité du nom...",
     "name_availability_same_as_current": "Choisissez un nom différent de celui que vous utilisez déjà.",
@@ -412,7 +456,12 @@
     "reduce_ui_animations": "Réduire les animations de l’interface",
     "reduce_ui_animations_desc": "Activez pour réduire les animations dans le Hub. Laissez désactivé pour l’interface animée habituelle.",
     "reload": "Recharger",
+    "remove_window": "Retirer {{window}}",
+    "reset_layout": "Réinitialiser la disposition",
+    "reset_layout_undo": "Annuler la réinitialisation",
     "reset_reticulum_default": "Rétablir la valeur par défaut du Hub",
+    "resize_window": "Redimensionner {{window}}",
+    "resize_window_width": "Changez la largeur de {{window}}. Sa hauteur suit son contenu.",
     "restart_hub_tutorial": "Relancer le tutoriel",
     "reticulum": "Reticulum",
     "reticulum_chat_update_error": "Impossible de mettre à jour le chat de groupe Reticulum pour le moment.",
@@ -450,6 +499,7 @@
     "send_qort_subtitle": "Transférez QORT vers un nom enregistré ou une adresse.",
     "sent_to": "envoyé à ",
     "show_receive_qr": "Afficher le QR de réception",
+    "show_window": "Afficher une fenêtre",
     "startup_sound_update_error": "Impossible de mettre à jour le son de démarrage pour le moment.",
     "sync_percent": "{{percent}}% synchronisé",
     "synchronizing": "Synchronisation",
@@ -753,6 +803,20 @@
     "cover_hint": "Touchez une couverture pour ajouter ou changer sa miniature.",
     "edit_attachment": "modifier {{name}}",
     "edit_video": "modifier les détails de la vidéo",
+    "editor": {
+      "background_hint": "la compression se fait en arrière-plan après Terminé, tu peux donc continuer à écrire ta publication.",
+      "capture_frame": "utiliser cette image",
+      "cover_hint": "ces 4 images défilent dans Q-Tube quand le pointeur survole la vidéo. Touche-en une pour la couverture.",
+      "description_placeholder": "décris cette vidéo pour les spectateurs…",
+      "done": "terminé",
+      "error": {
+        "capture_failed": "impossible de tirer une couverture de cette image"
+      },
+      "keep_hint": "le fichier d’origine est envoyé tel quel, sans conversion.",
+      "play": "lire la vidéo",
+      "subtitle": "{{size}} · Torq et Q-Tube",
+      "title": "modifier la vidéo"
+    },
     "error": {
       "compression_failed": "échec de la compression vidéo",
       "empty_post": "écrivez quelque chose ou joignez un média pour publier",
@@ -766,7 +830,7 @@
       "images_too_large": "ces images sont trop lourdes pour être publiées ensemble. Retirez une image et réessayez.",
       "name_required": "un nom Qortal est requis pour publier",
       "not_a_video": "veuillez choisir un fichier vidéo",
-      "post_too_large": "cette publication dépasse 5 Mo, Quitter ne l'afficherait donc pas. Raccourcissez-la ou retirez une image.",
+      "post_too_large": "cette publication dépasse 5 Mo, {{app}} ne l'afficherait donc pas. Raccourcissez-la ou retirez une image.",
       "publish_failed": "échec de la publication",
       "thumbnail_not_image": "choisissez une image JPEG, PNG ou WebP comme miniature",
       "thumbnail_too_large": "cette image est trop grande pour une miniature",
@@ -774,9 +838,12 @@
       "too_many_images": "{{count}} images maximum par publication",
       "video_category_required": "la catégorie de la vidéo est requise",
       "video_invalid": "le fichier vidéo n'est pas valide pour la publication ({{size}} octets)",
+      "video_missing": "le fichier vidéo est introuvable. Choisis-le à nouveau.",
+      "video_output_invalid": "la vidéo compressée est endommagée. Essaie une autre qualité dans Modifier les détails.",
       "video_pick_failed": "impossible de sélectionner la vidéo",
       "video_publish_failed": "la vidéo n'a pas pu être publiée, la publication n'a donc pas abouti",
-      "video_thumbnail_required": "une miniature vidéo est requise pour Quitter et Q-Tube",
+      "video_read_failed": "la vidéo n’a pas pu être lue. Choisis-la à nouveau.",
+      "video_thumbnail_required": "une miniature vidéo est requise pour Torq et Q-Tube",
       "video_title_required": "le titre de la vidéo est requis"
     },
     "format_bold": "gras",
@@ -828,20 +895,53 @@
       "cancelled": "annulé",
       "cancelled_retry": "annulé, publiez à nouveau pour réessayer",
       "cancelling": "annulation…",
-      "compressing": "compression de votre vidéo",
       "compressing_background": "compression en arrière-plan. Vous pouvez continuer à rédiger votre publication.",
+      "compressing_percent": "compression · {{percent}} %",
       "live_uploaded": "{{size}} déjà envoyés pendant la compression",
+      "original_not_converted": "cette vidéo ne peut pas être convertie ici, l’original est donc publié",
+      "original_not_smaller": "la conversion ne l’a pas rendue plus petite, l’original est donc publié",
       "preparing": "préparation…",
       "published": "publié",
       "publishing_chunks": "publication… {{done}}/{{total}}",
       "publishing_size": "publication de {{size}}…",
       "publishing_video": "publication de la vidéo…",
+      "ready_as_is": "prêt · {{size}}, publié tel quel",
       "ready_size": "prêt · {{size}}",
+      "ready_smaller": "prêt · {{size}}, {{percent}} % plus petit",
       "uploading_while_compressing": "envoi pendant la compression de la vidéo…",
-      "video_ready": "vidéo prête",
       "waiting_compression": "en attente de la compression vidéo…"
     },
-    "torq_placeholder": "Quoi de neuf ?"
+    "torq_placeholder": "Quoi de neuf ?",
+    "video": {
+      "big_hint": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture. « Plus petit, publié plus vite » ferait environ {{size}}.",
+      "big_hint_wait": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture.",
+      "converts_format": "Torq ne peut pas lire le format de cette vidéo, elle est donc convertie en MP4.",
+      "converts_hevc": "cette vidéo est en HEVC, que Torq ne peut pas lire, elle est donc convertie en H.264.",
+      "dated_title": "vidéo du {{date}}",
+      "keep_detail": "{{size}}, rien n’est converti",
+      "notification": {
+        "cancel": "annuler",
+        "canceled": "compression annulée",
+        "failed": "échec de la compression",
+        "progress": "compression… {{percent}} %",
+        "ready": "vidéo prête",
+        "ready_text": "compressée à {{size}}",
+        "retrying": "nouvel essai avec des réglages plus sûrs…",
+        "starting": "démarrage…",
+        "time_left": "encore {{time}}",
+        "title": "compression de la vidéo"
+      },
+      "original": "original : {{details}}",
+      "over_limit": "même à la plus petite taille, cette vidéo dépasse la limite de {{limit}} du nœud et risque de ne pas être publiée.",
+      "preset": {
+        "recommended": "recommandé pour Torq",
+        "sharper": "plus net",
+        "smaller": "plus petit, publié plus vite",
+        "smallest": "le plus petit"
+      },
+      "preset_detail": "{{resolution}} · environ {{size}}",
+      "stop": "arrêter la compression"
+    }
   },
   "important_info": "informations importantes",
   "initial": {
@@ -852,6 +952,36 @@
   "invitees_list": "liste des invités",
   "join_link": "lien pour rejoindre le groupe",
   "join_requests": "demandes d’adhésion",
+  "key_prompt": {
+    "waiting_more": "et {{count}} de plus"
+  },
+  "key_update": {
+    "added_admins": "nouveaux administrateurs",
+    "added_members": "ajoutés",
+    "key_number": "clé {{number}}",
+    "reason": {
+      "admins_added": "Les nouveaux administrateurs peuvent désormais lire les messages réservés aux administrateurs.",
+      "admins_removed": "Les anciens administrateurs ne peuvent pas lire les nouveaux messages réservés aux administrateurs.",
+      "first_key_admin": "Les messages réservés aux administrateurs peuvent désormais être envoyés.",
+      "first_key_group": "Les messages de ce groupe sont désormais chiffrés de bout en bout.",
+      "members_joined": "Les nouveaux membres peuvent désormais lire la discussion.",
+      "members_left": "Ceux qui ne sont plus là ne peuvent pas lire les nouveaux messages.",
+      "not_current": "La clé la plus récente a été créée par quelqu’un qui n’est plus administrateur.",
+      "refresh": "Une nouvelle clé pour les nouveaux messages."
+    },
+    "removed_admins": "ne sont plus dans la clé des administrateurs",
+    "removed_members": "retirés",
+    "title_first_admin": "{{name}} a créé la clé des administrateurs",
+    "title_first_group": "{{name}} a créé la clé du groupe",
+    "title_updated_admin": "{{name}} a mis à jour la clé des administrateurs",
+    "title_updated_group": "{{name}} a mis à jour la clé du groupe",
+    "why": {
+      "banned": "banni",
+      "demoted": "n’est plus administrateur",
+      "kicked": "retiré par un administrateur",
+      "left": "a quitté le groupe"
+    }
+  },
   "last_message": "dernier message",
   "last_message_date": "dernier message : {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -897,7 +1027,12 @@
       "group_join": "échec de l’adhésion au groupe",
       "group_promotion": "erreur lors de la publication de la promotion. Veuillez réessayer",
       "group_secret_key": "impossible d’obtenir la clé secrète du groupe",
+      "key_not_covered": "vous n'êtes pas encore dans la dernière clé. Demandez à un autre administrateur d'en créer une nouvelle.",
+      "key_number_limit": "impossible d'ajouter une nouvelle clé : les clés de ce groupe ont atteint le numéro de clé le plus élevé.",
+      "key_publish_busy": "cette clé est déjà en cours de mise à jour. Attendez que ce soit terminé.",
       "name_required": "veuillez fournir un nom",
+      "no_admin_names": "aucun administrateur de ce groupe n’a de nom enregistré, il n’a donc pas de fichier de clés",
+      "not_group_admin": "seul un administrateur de ce groupe peut faire cela.",
       "notify_admins": "essayez de notifier un admin dans la liste ci-dessous :",
       "qortals_required": "vous avez besoin d’au moins {{ quantity }} QORT pour envoyer un message",
       "thread_id": "ID du fil introuvable",
@@ -995,6 +1130,7 @@
   },
   "message_item": {
     "all_chats": "toutes les discussions",
+    "cannot_open": "Ce message ne peut pas être ouvert",
     "change_double_tap_other_chats": "changer la réaction au double appui pour les autres discussions ({{emoji}})",
     "change_double_tap_this_chat": "changer la réaction au double appui pour cette discussion ({{emoji}})",
     "change_quick_reaction": "changer la réaction rapide {{number}} ({{emoji}})",
@@ -1060,7 +1196,26 @@
     "unencrypted": "Non chiffré",
     "verification_failed": "Échec de la vérification",
     "view_replies_one": "voir {{count}} réponse",
-    "view_replies_other": "voir {{count}} réponses"
+    "view_replies_other": "voir {{count}} réponses",
+    "waiting_for_key": "En attente de la clé pour afficher ce message"
+  },
+  "mute": {
+    "for_15_minutes": "Pendant 15 minutes",
+    "for_1_hour": "Pendant 1 heure",
+    "for_24_hours": "Pendant 24 heures",
+    "for_3_hours": "Pendant 3 heures",
+    "for_8_hours": "Pendant 8 heures",
+    "until_i_turn_it_back_on": "Jusqu'à ce que je le réactive"
+  },
+  "notification_settings": {
+    "all_messages": "Tous les messages",
+    "hide_muted_channels": "Masquer les canaux en sourdine",
+    "none": "Aucune",
+    "notify_on_reactions": "Notifier les réactions",
+    "notify_on_replies": "Notifier les réponses",
+    "notify_on_welcome_posts": "Notifier les messages de bienvenue",
+    "only_mentions": "Uniquement les @mentions",
+    "suppress_everyone_here": "Ignorer @everyone et @here"
   },
   "onboarding": {
     "action": {
@@ -1168,6 +1323,26 @@
   "panel": {
     "files": "fichiers",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Ce message n'a pas pu être chiffré, il n'a donc pas été envoyé.",
+      "send_failed": "Impossible d'envoyer ce message. Réessayez.",
+      "too_large": "Ce message est trop long."
+    },
+    "waiting": {
+      "awaiting_key": "Récupération de la nouvelle clé du groupe…",
+      "check_failed": "Impossible de vérifier la clé du groupe, rien ne peut donc encore être envoyé.",
+      "checking": "Récupération de la clé du groupe…",
+      "locked": "GO est verrouillé. Déverrouillez-le pour envoyer des messages.",
+      "newest_key_not_current": "La clé du groupe la plus récente n'est plus publiée par un administrateur actuel, rien ne peut donc être envoyé tant qu'un administrateur actuel n'a pas créé une nouvelle clé dans le panneau d'administration du groupe.",
+      "newest_key_not_current_admin": "La clé du groupe la plus récente n'est plus publiée par un administrateur actuel. Créez une nouvelle clé du groupe pour envoyer ici.",
+      "no_admin_key": "La clé des administrateurs n'est pas encore disponible, rien ne peut donc être envoyé.",
+      "no_file": "La clé du groupe est introuvable, rien ne peut donc encore être envoyé. Vous pouvez créer la clé du groupe.",
+      "no_file_member": "La clé du groupe est introuvable, rien ne peut donc encore être envoyé. Un administrateur doit la créer.",
+      "not_covered": "Vous pourrez discuter ici dès qu'un administrateur vous aura ajouté à la clé du groupe.",
+      "privacy_unknown": "Vérification du caractère privé de ce groupe…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} action",
@@ -1332,6 +1507,8 @@
     "done": "Terminé",
     "empty_hint": "Ensuite, maintenez un widget ou un espace vide pour ajouter, déplacer ou redimensionner. Faites-le glisser vers Retirer pour le supprimer.",
     "limit": "Vous pouvez avoir jusqu’à {{max}} widgets.",
+    "move_to_home": "Déplacer vers l'accueil",
+    "move_to_widgets_screen": "Déplacer vers l'écran des widgets",
     "open_app": "Ouvrir {{name}}",
     "picker_developers": "Développeurs de Q-Apps : publiez un widget en tant qu’APP avec le tag go-widget, de préférence avec un identifiant commençant par go-widget.",
     "picker_empty": "Aucun widget publié pour l’instant.",

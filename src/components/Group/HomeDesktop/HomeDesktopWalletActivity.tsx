@@ -8,7 +8,10 @@ import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { balanceAtom, userInfoAtom } from '../../../atoms/global';
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
-import { onVisibleAfterNextPaint } from '../../../utils/afterNextPaint';
+import {
+  afterNextPaint,
+  onVisibleAfterNextPaint,
+} from '../../../utils/afterNextPaint';
 import { useEffectOnKeyChange } from '../../../hooks/useEffectOnKeyChange';
 import { useTranslation } from 'react-i18next';
 import { DashboardUtilityPanel } from './DashboardUtilityPanel';
@@ -72,6 +75,10 @@ export const HomeDesktopWalletActivity = () => {
   const [isWalletActivityLoading, setIsWalletActivityLoading] = useState(false);
   const [walletActivityRelativeTimeNow, setWalletActivityRelativeTimeNow] =
     useState(() => Date.now());
+  // The time the relative time was last moved to, and whether a tick was
+  // skipped in the background since: refs, which outlive Home's <Activity>.
+  const relativeTimeShownAtRef = useRef(walletActivityRelativeTimeNow);
+  const relativeTickSkippedRef = useRef(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const toggleHistory = useCallback(
     () => setIsHistoryOpen((current) => !current),
@@ -312,26 +319,41 @@ export const HomeDesktopWalletActivity = () => {
   }, [buildWalletActivityEntry, userAddress]);
 
   // "5 minutes ago": a tick a minute while GO is on screen, none in the
-  // background, and the tick it skipped right after the first frame back.
+  // background, and the tick it missed right after the first frame back.
+  // Missed: skipped in the background, or a minute gone by with no tick
+  // (Home hidden, whose <Activity> stops this interval, or the interval
+  // held while GO was in the background).
   useEffect(() => {
-    let skippedTick = false;
+    const tick = () => {
+      relativeTickSkippedRef.current = false;
+      const now = Date.now();
+      relativeTimeShownAtRef.current = now;
+      setWalletActivityRelativeTimeNow(now);
+    };
+    const missedTick = () =>
+      relativeTickSkippedRef.current ||
+      Date.now() - relativeTimeShownAtRef.current >=
+        WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS;
+    const catchUp = () => {
+      if (missedTick()) tick();
+    };
     const intervalId = window.setInterval(() => {
       if (document.hidden) {
-        skippedTick = true;
+        relativeTickSkippedRef.current = true;
         return;
       }
-      skippedTick = false;
-      setWalletActivityRelativeTimeNow(Date.now());
+      tick();
     }, WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS);
-    const stopCatchUp = onVisibleAfterNextPaint(() => {
-      if (!skippedTick) return;
-      skippedTick = false;
-      setWalletActivityRelativeTimeNow(Date.now());
-    });
+    const stopCatchUp = onVisibleAfterNextPaint(catchUp);
+    // Home shown again: its frame first, then the catching up.
+    const stopShowCatchUp = missedTick()
+      ? afterNextPaint(catchUp, { onlyIfVisible: true })
+      : () => undefined;
 
     return () => {
       window.clearInterval(intervalId);
       stopCatchUp();
+      stopShowCatchUp();
     };
   }, []);
 

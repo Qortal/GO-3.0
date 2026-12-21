@@ -105,7 +105,7 @@ public class MainActivity extends BridgeActivity {
         CallSession.get(this).onLaunchIntent(getIntent(), savedInstanceState != null);
         // Home and VPN node addresses never go to a carrier or Wi-Fi proxy.
         WebViewProxyBypass.start(this);
-        // "Share to Quitter": photos/videos shared from other apps (cold start).
+        // "Share to Torq": photos/videos shared from other apps (cold start).
         ShareReceiverPlugin.handleSendIntent(this, getIntent());
         // The background player's gear or notification opened GO.
         if (savedInstanceState == null) GoMediaHub.get(this).handleLaunchIntent(getIntent());
@@ -225,7 +225,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        // "Share to Quitter" while the app is already running (singleTask).
+        // "Share to Torq" while the app is already running (singleTask).
         ShareReceiverPlugin.handleSendIntent(this, intent);
         // Accept / a call notification tap while GO runs.
         CallSession.get(this).onLaunchIntent(intent);

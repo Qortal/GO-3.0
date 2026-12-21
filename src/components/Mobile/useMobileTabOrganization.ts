@@ -29,9 +29,9 @@ const EMPTY_ORGANIZATION = emptyOrganization();
 /**
  * GO's Tabs folders. They are the bookmark folders of the desktop Hub's
  * launcher (see goLauncher/), which the QDN settings carry between devices:
- * each app or page in a folder is a bookmark there. The Tabs panel and the
- * Pinned tab's open folder work with them as saved tabs, keyed like open
- * tabs. Rows, folder sizes and renamed open tabs are this phone's own.
+ * each app or page in a folder is a bookmark there. The open tabs' options
+ * and the Pinned tab's open folder work with them as saved tabs, keyed like
+ * open tabs. Rows, folder sizes and renamed open tabs are this phone's own.
  */
 export function useMobileTabOrganization() {
   const { t } = useTranslation(['core']);
@@ -201,12 +201,13 @@ export function useMobileTabOrganization() {
     [folders, persistLocal]
   );
 
+  /** Whether the tab's page went into the folder (a private app cannot). */
   const addTabToFolder = useCallback(
-    async (tab: OpenTab, folderId: string) => {
-      if (isDevZipTab(tab)) return;
-      if (!launcher.addTabToFolder(tab, folderId) && isPrivateAppTab(tab)) {
-        tellPrivateCannot();
-      }
+    async (tab: OpenTab, folderId: string): Promise<boolean> => {
+      if (isDevZipTab(tab)) return false;
+      const added = launcher.addTabToFolder(tab, folderId);
+      if (!added && isPrivateAppTab(tab)) tellPrivateCannot();
+      return added;
     },
     [launcher, tellPrivateCannot]
   );

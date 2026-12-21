@@ -22,24 +22,33 @@ import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { forwardRef } from 'react';
-import {
-  SAFE_AREA_BOTTOM,
-  SAFE_AREA_TOP,
-} from '../../../utils/mobileSafeArea';
+import { useTranslation } from 'react-i18next';
+import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../../utils/mobileSafeArea';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
+import { MAX_SIZE_PUBLIC_NODE } from '../../../constants/constants';
+import type { VideoProbeResult } from '../../../plugins/VideoCompress';
 import {
   compressThumbnailFileToBase64,
   extractVideoHoverFrames,
   extractVideoThumbnailBase64,
   QUITTER_VIDEO_CATEGORIES,
   quitterThumbSrc,
+  TORQ_VIDEO_TITLE_MAX_LENGTH,
 } from './quitterPublish';
+import { canUseNativeVideoCompress, formatBytes } from './quitterVideoCompress';
 import {
-  canUseNativeVideoCompress,
-  formatBytes,
-  listCompressPresets,
-  planVideoCompression,
-  type CompressLevel,
-} from './quitterVideoCompress';
+  DEFAULT_TORQ_VIDEO_PRESET,
+  formatClock,
+  listTorqVideoOptions,
+  planTorqVideo,
+  TORQ_BIG_VIDEO_BYTES,
+  torqPlayability,
+  videoCodecLabel,
+  type TorqVideoPlan,
+  type TorqVideoPreset,
+} from './torqVideoPlan';
+import { useTorqVideoText } from './torqVideoText';
 
 const Transition = forwardRef(function Transition(
   props: TransitionProps & { children: React.ReactElement },
@@ -55,7 +64,7 @@ export type QuitterVideoEditorValue = {
   duration: number;
   videoImage?: string;
   extracts?: string[];
-  compressLevel: CompressLevel;
+  preset: TorqVideoPreset;
 };
 
 type QuitterVideoEditorDialogProps = {
@@ -64,22 +73,40 @@ type QuitterVideoEditorDialogProps = {
   size: number;
   fileName: string;
   mimeType?: string;
+  /** What native probe read from the video (null: not known). */
+  probe: VideoProbeResult | null;
+  /** The most the node takes for one video. */
+  nodeLimitBytes: number;
   initial: QuitterVideoEditorValue;
   onCancel: () => void;
   onConfirm: (value: QuitterVideoEditorValue) => void;
 };
 
+/** "720p" for a plan's (or source's) short side. */
+const resolutionLabel = (shortSide: number) =>
+  shortSide > 0 ? `${shortSide}p` : '';
+
+/**
+ * A video's details for a Torq post: cover and hover frames, title (up to
+ * 100 characters, as Torq allows), description, category, and how it is
+ * compressed. The video is already attached and compressing; this only
+ * changes it.
+ */
 export const QuitterVideoEditorDialog = ({
   open,
   previewUrl,
   size,
   fileName,
   mimeType,
+  probe,
+  nodeLimitBytes,
   initial,
   onCancel,
   onConfirm,
 }: QuitterVideoEditorDialogProps) => {
   const theme = useTheme();
+  const { t } = useTranslation(['group', 'core']);
+  const { tc, tv, presetName } = useTorqVideoText();
   const videoRef = useRef<HTMLVideoElement>(null);
   const thumbInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(initial.title);
@@ -89,29 +116,84 @@ export const QuitterVideoEditorDialog = ({
   const [videoImage, setVideoImage] = useState(initial.videoImage);
   const [extracts, setExtracts] = useState<string[]>(initial.extracts || []);
   const [selectedExtract, setSelectedExtract] = useState(0);
-  const [compressLevel, setCompressLevel] = useState<CompressLevel>(
-    initial.compressLevel || 'high'
+  const [preset, setPreset] = useState<TorqVideoPreset>(
+    initial.preset || DEFAULT_TORQ_VIDEO_PRESET
   );
   const [thumbBusy, setThumbBusy] = useState(false);
   const [error, setError] = useState('');
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
 
-  const presets = useMemo(
-    () => listCompressPresets(size, duration || undefined),
-    [size, duration]
+  // The probe's length is exact; the player's fills in where there is none.
+  const planInput = useMemo(
+    () => ({
+      size,
+      mimeType,
+      fileName,
+      probe:
+        probe && !(probe.durationSec > 0.5) && duration > 0
+          ? { ...probe, durationSec: duration }
+          : probe,
+      nodeLimitBytes,
+    }),
+    [size, mimeType, fileName, probe, nodeLimitBytes, duration]
   );
+  const options = useMemo(() => listTorqVideoOptions(planInput), [planInput]);
   const plan = useMemo(
-    () =>
-      planVideoCompression(
-        size,
-        mimeType,
-        fileName,
-        compressLevel,
-        duration || undefined
-      ),
-    [size, mimeType, fileName, compressLevel, duration]
+    () => planTorqVideo(planInput, preset),
+    [planInput, preset]
+  );
+  const smallerPlan = useMemo(
+    () => planTorqVideo(planInput, 'smaller'),
+    [planInput]
+  );
+  // "Smaller" is offered as the way down only from a larger choice, and
+  // only when it really is smaller.
+  const suggestSmaller =
+    (plan.preset === 'recommended' ||
+      plan.preset === 'sharper' ||
+      plan.preset === 'keep') &&
+    smallerPlan.estimatedBytes < plan.estimatedBytes;
+  const playability = useMemo(
+    () => torqPlayability(probe, mimeType, fileName),
+    [probe, mimeType, fileName]
   );
   const nativeCompress = canUseNativeVideoCompress();
+
+  useAndroidBack(
+    () => {
+      onCancel();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
+  useCloseWithGoWindows(open, onCancel);
+
+  const presetDetail = (option: {
+    preset: TorqVideoPreset;
+    plan: TorqVideoPlan;
+  }) =>
+    option.preset === 'keep'
+      ? tc('video.keep_detail', {
+          size: formatBytes(option.plan.estimatedBytes),
+        })
+      : tc('video.preset_detail', {
+          resolution: resolutionLabel(option.plan.shortSide),
+          size: formatBytes(option.plan.estimatedBytes),
+        });
+  const sourceSide =
+    probe && probe.width > 0 && probe.height > 0
+      ? Math.min(probe.width, probe.height)
+      : 0;
+  const sourceSeconds = probe?.durationSec || duration;
+  const originalDetails = [
+    [resolutionLabel(sourceSide), videoCodecLabel(probe?.videoMime)]
+      .filter(Boolean)
+      .join(' '),
+    sourceSeconds > 0 ? formatClock(sourceSeconds) : '',
+    formatBytes(size),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // Only hydrate from props when the dialog opens. Parent rebuilds `initial` on
   // every render (keyboard/safe-area/etc.), and depending on that object was
@@ -128,7 +210,7 @@ export const QuitterVideoEditorDialog = ({
     setVideoImage(initial.videoImage);
     setExtracts(initial.extracts || []);
     setSelectedExtract(0);
-    setCompressLevel(initial.compressLevel || 'high');
+    setPreset(initial.preset || DEFAULT_TORQ_VIDEO_PRESET);
     setHasStartedPlayback(false);
     setError('');
   }, [open, initial]);
@@ -234,7 +316,7 @@ export const QuitterVideoEditorDialog = ({
       }
       if (meta.duration) setDuration(meta.duration);
     } catch {
-      setError('Could not capture thumbnail from this frame');
+      setError(tc('editor.error.capture_failed'));
     } finally {
       setThumbBusy(false);
     }
@@ -244,7 +326,7 @@ export const QuitterVideoEditorDialog = ({
     const file = files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/') || file.type === 'image/gif') {
-      setError('Choose a JPEG or PNG thumbnail');
+      setError(tc('error.thumbnail_not_image'));
       return;
     }
     setThumbBusy(true);
@@ -254,7 +336,7 @@ export const QuitterVideoEditorDialog = ({
       setVideoImage(base64);
       setSelectedExtract(-1);
     } catch {
-      setError('Failed to process thumbnail image');
+      setError(tv('cover.image_failed'));
     } finally {
       setThumbBusy(false);
     }
@@ -298,7 +380,13 @@ export const QuitterVideoEditorDialog = ({
             px: 1.5,
           }}
         >
-          <IconButton edge="start" onClick={onCancel} aria-label="Close">
+          <IconButton
+            edge="start"
+            onClick={onCancel}
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+          >
             <CloseRoundedIcon />
           </IconButton>
           <Box sx={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
@@ -312,7 +400,7 @@ export const QuitterVideoEditorDialog = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              Edit video
+              {tc('editor.title')}
             </Typography>
             <Typography
               sx={{
@@ -324,7 +412,7 @@ export const QuitterVideoEditorDialog = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              Quitter & Q-Tube · {formatBytes(size)}
+              {tc('editor.subtitle', { size: formatBytes(size) })}
             </Typography>
           </Box>
           <Button
@@ -333,7 +421,7 @@ export const QuitterVideoEditorDialog = ({
             startIcon={<CheckRoundedIcon />}
             onClick={() =>
               onConfirm({
-                title: title.trim().slice(0, 50),
+                title: title.trim().slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH),
                 description,
                 category,
                 duration,
@@ -344,7 +432,7 @@ export const QuitterVideoEditorDialog = ({
                     : videoImage
                       ? [videoImage, videoImage, videoImage, videoImage]
                       : [],
-                compressLevel,
+                preset,
               })
             }
             sx={{
@@ -357,7 +445,7 @@ export const QuitterVideoEditorDialog = ({
               whiteSpace: 'nowrap',
             }}
           >
-            Done
+            {tc('editor.done')}
           </Button>
         </Toolbar>
       </AppBar>
@@ -427,7 +515,8 @@ export const QuitterVideoEditorDialog = ({
                 width: '100%',
                 zIndex: 1,
               }}
-              aria-label="Play video"
+              aria-label={tc('editor.play')}
+              role="button"
             >
               <Box
                 sx={{
@@ -468,14 +557,12 @@ export const QuitterVideoEditorDialog = ({
           }}
         >
           <Typography sx={{ fontSize: 14, fontWeight: 650 }}>
-            Q-Tube thumbnail & hover frames
+            {tv('cover.heading')}
           </Typography>
           <Typography
             sx={{ color: theme.palette.text.secondary, fontSize: 12, mt: -0.5 }}
           >
-            {thumbBusy
-              ? 'Extracting hover snapshots…'
-              : 'These 4 frames cycle on hover in Q-Tube. Tap one for the cover.'}
+            {thumbBusy ? tv('cover.loading') : tc('editor.cover_hint')}
           </Typography>
           {extracts.length > 0 ? (
             <Box
@@ -557,7 +644,7 @@ export const QuitterVideoEditorDialog = ({
               onClick={() => void captureFrame()}
               sx={{ textTransform: 'none' }}
             >
-              Capture current frame
+              {tc('editor.capture_frame')}
             </Button>
             <input
               ref={thumbInputRef}
@@ -577,42 +664,52 @@ export const QuitterVideoEditorDialog = ({
               onClick={() => thumbInputRef.current?.click()}
               sx={{ textTransform: 'none' }}
             >
-              Custom cover
+              {tv('cover.upload')}
             </Button>
           </Box>
         </Box>
 
         <TextField
-          label="Title"
+          label={tv('fields.title')}
           value={title}
-          onChange={(event) => setTitle(event.target.value.slice(0, 50))}
+          onChange={(event) =>
+            setTitle(event.target.value.slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH))
+          }
           fullWidth
           required
-          helperText={`${title.length}/50`}
+          helperText={tv('fields.characters', {
+            count: title.length,
+            max: TORQ_VIDEO_TITLE_MAX_LENGTH,
+          })}
+          slotProps={{
+            htmlInput: { maxLength: TORQ_VIDEO_TITLE_MAX_LENGTH },
+          }}
         />
 
         <TextField
-          label="Description"
+          label={tv('fields.description')}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           fullWidth
           multiline
           minRows={4}
           maxRows={10}
-          placeholder="Describe this video for Q-Tube viewers…"
+          placeholder={tc('editor.description_placeholder')}
         />
 
         <FormControl fullWidth>
-          <InputLabel id="quitter-video-editor-category">Category</InputLabel>
+          <InputLabel id="torq-video-editor-category">
+            {tv('fields.category')}
+          </InputLabel>
           <Select
-            labelId="quitter-video-editor-category"
-            label="Category"
+            labelId="torq-video-editor-category"
+            label={tv('fields.category')}
             value={category}
             onChange={(event) => setCategory(Number(event.target.value))}
           >
             {QUITTER_VIDEO_CATEGORIES.map((cat) => (
               <MenuItem key={cat.id} value={cat.id}>
-                {cat.name}
+                {tv(`category.${cat.key}`, { defaultValue: cat.name })}
               </MenuItem>
             ))}
           </Select>
@@ -630,64 +727,109 @@ export const QuitterVideoEditorDialog = ({
           }}
         >
           <Typography sx={{ fontSize: 13, fontWeight: 650 }}>
-            {plan.label}
+            {tv('quality.section')}
           </Typography>
           <Typography
             sx={{ color: theme.palette.text.secondary, fontSize: 12.5 }}
           >
-            {compressLevel === 'none'
-              ? 'Original file will be published as-is. Large or non-MP4 files may publish slowly or fail on Quitter.'
-              : 'Compresses in the background after Done so you can keep writing your post.'}
+            {tc('video.original', { details: originalDetails })}
           </Typography>
+          {!playability.playable && playability.reason === 'hevc' ? (
+            <Typography sx={{ fontSize: 12.5 }}>
+              {tc('video.converts_hevc')}
+            </Typography>
+          ) : null}
+          {!playability.playable && playability.reason !== 'hevc' && probe ? (
+            <Typography sx={{ fontSize: 12.5 }}>
+              {tc('video.converts_format')}
+            </Typography>
+          ) : null}
           {nativeCompress ? (
             <Box
+              role="radiogroup"
+              aria-label={tv('quality.section')}
               sx={{
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 0.75,
               }}
             >
-              {presets.map((preset) => (
-                <Button
-                  key={preset.level}
-                  size="small"
-                  variant={
-                    compressLevel === preset.level ? 'contained' : 'outlined'
-                  }
-                  onClick={() => setCompressLevel(preset.level)}
-                  sx={{
-                    justifyContent: 'flex-start',
-                    textTransform: 'none',
-                  }}
-                >
-                  {preset.label} · ~{formatBytes(preset.estimatedBytes)}
-                  <Box
-                    component="span"
+              {options.map((option) => {
+                const selected = plan.requested === option.preset;
+                return (
+                  <Button
+                    key={option.preset}
+                    size="small"
+                    role="radio"
+                    aria-checked={selected}
+                    variant={selected ? 'contained' : 'outlined'}
+                    onClick={() => setPreset(option.preset)}
                     sx={{
-                      color:
-                        compressLevel === preset.level
-                          ? 'inherit'
-                          : theme.palette.text.secondary,
-                      fontSize: 12,
-                      ml: 1,
-                      opacity: 0.9,
+                      alignItems: 'flex-start',
+                      flexDirection: 'column',
+                      justifyContent: 'flex-start',
+                      textAlign: 'left',
+                      textTransform: 'none',
                     }}
                   >
-                    {preset.detail}
-                  </Box>
-                </Button>
-              ))}
-              <Button
-                size="small"
-                variant={compressLevel === 'none' ? 'contained' : 'outlined'}
-                color={compressLevel === 'none' ? 'warning' : 'inherit'}
-                onClick={() => setCompressLevel('none')}
-                sx={{ justifyContent: 'flex-start', textTransform: 'none' }}
-              >
-                Skip compression · {formatBytes(size)}
-              </Button>
+                    <Box component="span" sx={{ fontWeight: 650 }}>
+                      {presetName(option.preset)}
+                    </Box>
+                    <Box
+                      component="span"
+                      sx={{
+                        color: selected
+                          ? 'inherit'
+                          : theme.palette.text.secondary,
+                        fontSize: 12,
+                        opacity: 0.9,
+                      }}
+                    >
+                      {presetDetail(option)}
+                    </Box>
+                  </Button>
+                );
+              })}
             </Box>
           ) : null}
+          {plan.steppedDown ? (
+            <Typography sx={{ fontSize: 12.5 }}>
+              {tv('quality.stepped_down', {
+                quality: presetName(plan.requested),
+                used: presetName(plan.preset),
+              })}
+            </Typography>
+          ) : null}
+          {plan.overLimit ? (
+            <Typography
+              sx={{ color: theme.palette.warning.main, fontSize: 12.5 }}
+            >
+              {tc('video.over_limit', { limit: formatBytes(nodeLimitBytes) })}
+              {nodeLimitBytes <= MAX_SIZE_PUBLIC_NODE
+                ? ` ${tv('limit.public_node', {
+                    size: formatBytes(nodeLimitBytes),
+                  })}`
+                : ''}
+            </Typography>
+          ) : null}
+          {plan.estimatedBytes > TORQ_BIG_VIDEO_BYTES ? (
+            <Typography
+              sx={{ color: theme.palette.text.secondary, fontSize: 12.5 }}
+            >
+              {suggestSmaller
+                ? tc('video.big_hint', {
+                    size: formatBytes(smallerPlan.estimatedBytes),
+                  })
+                : tc('video.big_hint_wait')}
+            </Typography>
+          ) : null}
+          <Typography
+            sx={{ color: theme.palette.text.secondary, fontSize: 12.5 }}
+          >
+            {plan.transcode
+              ? tc('editor.background_hint')
+              : tc('editor.keep_hint')}
+          </Typography>
         </Box>
 
         {error ? (

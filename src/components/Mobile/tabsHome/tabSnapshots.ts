@@ -65,7 +65,7 @@ export function visiblePart(
 
 /**
  * Whether the frame itself is what shows at a few points over it: a dialog,
- * the Tabs panel or a menu on top would end up in the picture.
+ * the Apps window or a menu on top would end up in the picture.
  */
 export function frameIsUncovered(
   frame: Element,
@@ -176,7 +176,7 @@ export function clearTabSnapshots(store: Store = getDefaultStore()): void {
 
 /**
  * Resolves once the tab has a fresh picture, or after `maxWaitMs`, whichever
- * comes first. Used right before the Tabs panel covers the frame.
+ * comes first. Used right before the Apps window covers the frame.
  */
 export function captureTabSnapshotSoon(
   tabId: string | null | undefined,

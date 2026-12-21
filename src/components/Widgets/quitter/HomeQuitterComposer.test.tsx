@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -48,6 +54,36 @@ vi.mock('./torqPublish', async (importOriginal) => ({
   publishTorqPost,
 }));
 
+// How far the soft keyboard covers the screen (0 while it is down). Moved
+// with setKeyboard, which tells the composer as the real hook would.
+const keyboard = vi.hoisted(() => ({
+  inset: 0,
+  listeners: new Set<() => void>(),
+}));
+vi.mock('../../../hooks/useSoftKeyboardInset', async (importOriginal) => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    ...(await importOriginal<
+      typeof import('../../../hooks/useSoftKeyboardInset')
+    >()),
+    useSoftKeyboardInset: () =>
+      useSyncExternalStore(
+        (listener) => {
+          keyboard.listeners.add(listener);
+          return () => {
+            keyboard.listeners.delete(listener);
+          };
+        },
+        () => keyboard.inset
+      ),
+  };
+});
+const setKeyboard = (inset: number) =>
+  act(() => {
+    keyboard.inset = inset;
+    keyboard.listeners.forEach((listener) => listener());
+  });
+
 // What the "Torq" share-sheet entry left for the composer (quitterShareIntake).
 const shared = vi.hoisted(() => ({ media: null as unknown }));
 vi.mock('./quitterShareIntake', () => ({
@@ -83,6 +119,10 @@ i18n.init({
 
 import { getDefaultStore } from 'jotai';
 import { userInfoAtom } from '../../../atoms/global';
+import {
+  mobileContentBehindTabBarAtom,
+  mobileTabBarCoveredAtom,
+} from '../../Mobile/mobileTabBarCover';
 import { HomeQuitterComposer } from './HomeQuitterComposer';
 import {
   clearQuitterComposerSession,
@@ -107,6 +147,7 @@ const typePost = (text: string) =>
   });
 
 beforeEach(() => {
+  keyboard.inset = 0;
   mockExecuteEvent.mockClear();
   publishTorqPost.mockReset();
   localStorage.clear();
@@ -260,5 +301,86 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
         service: 'APP',
       },
     });
+  });
+});
+
+describe('HomeQuitterComposer and the floating tab buttons', () => {
+  const covered = () => getDefaultStore().get(mobileTabBarCoveredAtom);
+  const editor = () => screen.getByRole('textbox', { name: 'post text' });
+  // Immersive mode on: Home runs on behind the buttons.
+  const setContentBehind = (behind: boolean) =>
+    act(() => getDefaultStore().set(mobileContentBehindTabBarAtom, behind));
+
+  beforeEach(() => {
+    getDefaultStore().set(mobileContentBehindTabBarAtom, true);
+  });
+
+  it('moves them aside while typing in it with the keyboard up', () => {
+    renderComposer();
+    fireEvent.click(entry());
+    fireEvent.focus(editor());
+    expect(covered()).toBe(false);
+    setKeyboard(300);
+    expect(covered()).toBe(true);
+
+    // The keyboard goes down with the cursor still in: they come back, and
+    // step aside again when it comes up.
+    setKeyboard(0);
+    expect(covered()).toBe(false);
+    setKeyboard(300);
+    expect(covered()).toBe(true);
+
+    // Folding the composer away brings them back.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(covered()).toBe(false);
+  });
+
+  it('brings them back when the typing moves out of it', () => {
+    renderComposer();
+    render(<input aria-label="elsewhere on Home" />);
+    const elsewhere = screen.getByRole('textbox', {
+      name: 'elsewhere on Home',
+    });
+    fireEvent.click(entry());
+    fireEvent.focus(editor());
+    setKeyboard(300);
+    expect(covered()).toBe(true);
+
+    // The cursor goes to a field outside the composer, the keyboard stays.
+    fireEvent.focus(elsewhere);
+    expect(covered()).toBe(false);
+    // Typing there, the keyboard going down and up again leaves them be.
+    setKeyboard(0);
+    setKeyboard(300);
+    expect(covered()).toBe(false);
+
+    // Back in the composer, then the focus goes nowhere.
+    fireEvent.focus(editor());
+    expect(covered()).toBe(true);
+    fireEvent.blur(editor());
+    expect(covered()).toBe(false);
+  });
+
+  it('leaves them in place when Home ends above them', () => {
+    getDefaultStore().set(mobileContentBehindTabBarAtom, false);
+    renderComposer();
+    fireEvent.click(entry());
+    fireEvent.focus(editor());
+    setKeyboard(300);
+    expect(covered()).toBe(false);
+
+    // Immersive mode comes on while typing: now they would be in the way.
+    setContentBehind(true);
+    expect(covered()).toBe(true);
+    setContentBehind(false);
+    expect(covered()).toBe(false);
+  });
+
+  it('leaves them in place with the keyboard up and the composer folded', () => {
+    renderComposer();
+    render(<input aria-label="elsewhere on Home" />);
+    fireEvent.focus(screen.getByRole('textbox', { name: 'elsewhere on Home' }));
+    setKeyboard(300);
+    expect(covered()).toBe(false);
   });
 });

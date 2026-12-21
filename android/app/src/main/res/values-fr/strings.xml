@@ -37,4 +37,7 @@
     <string name="media_title_video">Vidéo</string>
     <string name="media_settings_hint">Touche le lecteur pour ouvrir ses réglages</string>
     <string name="media_settings_open">Touche pour ouvrir</string>
+    <string name="media_loading">Chargement…</string>
+    <string name="video_compress_channel_name">Compression vidéo</string>
+    <string name="video_compress_channel_description">Affiche la progression pendant que GO réduit une vidéo pour Torq, avec un bouton Annuler.</string>
 </resources>

@@ -17,6 +17,7 @@ import {
 import i18n from '../../../i18n/i18n';
 import type { LibraryGif } from '../../Chat/gifs/libraryGifs';
 import { buildQuitterPostIdentifier } from './quitterIdentity';
+import { buildTorqSearchDescription } from './torqSearchText';
 import {
   assertPostFitsQuitter,
   buildQtubeVideoResources,
@@ -602,10 +603,10 @@ export async function publishTorqPost(
         identifier: videoParts.metadataIdentifier,
         service: 'DOCUMENT',
         name: userName,
-        mimeType: /webm/i.test(videoParts.mimeType)
-          ? 'video/webm'
-          : 'video/mp4',
+        mimeType: videoParts.mimeType,
         source: 'upload',
+        // Torq shows an uploaded video as a card (title, cover, Watch).
+        display: 'card',
       });
     }
 
@@ -662,9 +663,11 @@ export async function publishTorqPost(
       base64: postBase64,
       name: userName,
     };
-    const description = [keywordString, mentionString]
-      .filter(Boolean)
-      .join(',');
+    // Torq's search finds a post by the words in its description.
+    const description = buildTorqSearchDescription(
+      [keywordString, mentionString].filter(Boolean).join(','),
+      text
+    );
     if (description) postResource.description = description;
     resources.push(postResource);
 

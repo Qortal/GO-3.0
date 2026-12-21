@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Administraatorite võti",
+    "create_ask": "Loo administraatorite võti",
+    "create_gsk": "Loo grupi võti",
+    "create_gsk_confirm": "Kas luua ja avaldada grupi esimene võti? See krüpteeritakse grupi liikmetele. Rakendub QDN-i avaldamistasu.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Grupi võti",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Kas avaldada praegustele liikmetele uus grupi võti? Varasemad võtmed jäävad faili, nii et varasemad sõnumid jäävad loetavaks. Rakendub QDN-i avaldamistasu.",
+    "published": "Salajane võti on avaldatud. Selle ilmumiseks võib kuluda mõni minut.",
     "title": "administraatori võtmed"
   },
   "advanced_options": "lisavalikud",
@@ -89,6 +96,28 @@
   "block_delay": {
     "maximum": "maksimaalne ploki viivitus",
     "minimum": "minimaalne ploki viivitus"
+  },
+  "chat_e2e": {
+    "admin_channel_needs_admin_key": "Kanal, mida saavad lugeda ainult administraatorid, vajab enne administraatorite võtit.",
+    "channel_unavailable": "See kanal pole enam saadaval, seega midagi ei saadetud.",
+    "seal_failed": "Seda ei õnnestunud krüpteerida, seega seda ei saadetud.",
+    "send_wait": {
+      "awaiting_admin_key": "Uus administraatorite võti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",
+      "awaiting_key": "Uus rühmavõti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",
+      "check_failed": "Rühmavõtit ei õnnestunud kontrollida, seega midagi ei saadetud.",
+      "checking": "GO hangib veel rühmavõtit, seega midagi ei saadetud. Proovi hetke pärast uuesti.",
+      "locked": "GO on lukus. Ava see, et seda saata.",
+      "newest_key_not_current": "Uusimat võtit ei avalda enam ükski praegune administraator, seega midagi ei saadetud. Praegune administraator peab looma rühma administraatori paneelil uue võtme.",
+      "no_admin_key": "Sul pole veel administraatorite võtit, seega midagi ei saadetud.",
+      "no_file": "Rühmavõtit ei leitud, seega midagi ei saadetud.",
+      "not_covered": "Saad siin saata, kui mõni administraator lisab sind rühmavõtmesse. Midagi ei saadetud.",
+      "privacy_unknown": "GO kontrollib veel, kas see rühm on privaatne, seega midagi ei saadetud."
+    }
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
+    }
   },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
@@ -216,6 +245,10 @@
     "unread_reply": "Lugemata vastus",
     "write_not_allowed": "Sa ei saa selles kanalis kirjutada"
   },
+  "chat_keys": {
+    "check_failed": "rühma võtit ei õnnestunud kontrollida.",
+    "getting_new_key": "uue grupi võtme hankimine…"
+  },
   "context_menu": {
     "about_group": "Rühma teave",
     "change_group_avatar": "Muuda rühma avatari",
@@ -227,8 +260,14 @@
     "leave_group": "Lahku rühmast",
     "mark_all_read": "Märgi kõik loetuks",
     "mark_as_read": "Märgi loetuks",
+    "mute_channel": "Vaigista kanal",
+    "mute_group": "Vaigista rühm",
     "mute_push_notifications": "Summuta tõuketeavitused",
+    "mute_section": "Vaigista kategooria",
+    "muted_for": "Vaigistatud veel {{hours}}",
+    "notification_settings": "Teavituste seaded",
     "pin_group": "Kinnita rühm",
+    "unmute": "Tühista vaigistus",
     "unmute_push_notifications": "Lõpeta tõuketeavituste summutamine",
     "unpin_group": "Eemalda rühma kinnitus"
   },
@@ -278,6 +317,8 @@
     "disable_startup_sound": "Keela käivitusheli",
     "disable_startup_sound_desc": "Lülita sisse, et vaigistada Hubi käivitamisel mängitav introheli.",
     "download_qr": "Laadi QR alla",
+    "edit_home": "Muuda avalehte",
+    "edit_home_touch_hint": "Lohista akent pidemest, et seda liigutada, ja nurgast, et selle suurust muuta.",
     "enable_dev_mode": "Luba arendusrežiim",
     "enable_dev_mode_desc": "Ava kohalikud arenduspinnad, diagnostika ja testimisvahendid kogu Hubis.",
     "explore_all_q_apps": "Sirvi kõiki Q-Apps",
@@ -298,6 +339,8 @@
     "help": "Abi",
     "help_settings": "Abi",
     "help_settings_description": "Käivita Hubi ja Q-Chati juhendatud tutvustus uuesti.",
+    "hide_window": "Peida {{window}}",
+    "home_layout_saved_per_account": "Salvestatud selle konto jaoks.",
     "home_module_featured_desc": "Kogukonna rakendused, mida tasub proovida, ühe puudutuse kaugusel.",
     "home_module_group_activity_desc": "Viimased sõnumid sinu gruppidest.",
     "home_module_qortino": "Qortino AI",
@@ -339,6 +382,7 @@
     "minter_level": "Vermija tase",
     "minter_pin_save_dots_default": "Salvesta mintimise täpid vaikvaaten",
     "minter_pin_save_progress_default": "Salvesta tasemeriiba vaikvaaten",
+    "move_window": "Liiguta {{window}}",
     "name_availability_available": "See nimi on vaba.",
     "name_availability_checking": "Kontrollin nime kättesaadavust...",
     "name_availability_same_as_current": "Vali nimi, mis erineb juba kasutatavast.",
@@ -412,7 +456,12 @@
     "reduce_ui_animations": "Vähenda liidese animatsioone",
     "reduce_ui_animations_desc": "Lülita sisse, et vähendada liikumist kogu Hubis. Jäta välja tavapärase animeeritud liidese jaoks.",
     "reload": "Laadi uuesti",
+    "remove_window": "Eemalda {{window}}",
+    "reset_layout": "Lähtesta paigutus",
+    "reset_layout_undo": "Võta lähtestamine tagasi",
     "reset_reticulum_default": "Lähtesta Hubi vaikeväärtusele",
+    "resize_window": "Muuda akna „{{window}}” suurust",
+    "resize_window_width": "Muuda akna „{{window}}” laiust. Kõrgus järgib sisu.",
     "restart_hub_tutorial": "Käivita õpetus uuesti",
     "reticulum": "Reticulum",
     "reticulum_chat_update_error": "Reticulumi rühmavestlust ei õnnestunud praegu uuendada.",
@@ -450,6 +499,7 @@
     "send_qort_subtitle": "Saada QORT mis tahes registreeritud nimele või aadressile.",
     "sent_to": "saadetud: ",
     "show_receive_qr": "Näita vastuvõtu QR-koodi",
+    "show_window": "Näita akent",
     "startup_sound_update_error": "Käivitusheli ei saanud praegu uuendada.",
     "sync_percent": "{{percent}}% sünkroonitud",
     "synchronizing": "Sünkroonimine",
@@ -753,6 +803,20 @@
     "cover_hint": "Puuduta kaanepilti, et lisada või muuta selle pisipilti.",
     "edit_attachment": "muuda: {{name}}",
     "edit_video": "muuda video andmeid",
+    "editor": {
+      "background_hint": "tihendatakse pärast „Valmis“ taustal, nii et saad postitust edasi kirjutada.",
+      "capture_frame": "kasuta seda kaadrit",
+      "cover_hint": "need 4 kaadrit vahelduvad Q-Tube’is, kui kursor on video kohal. Puuduta üht, et see kaanepildiks valida.",
+      "description_placeholder": "kirjelda seda videot vaatajatele…",
+      "done": "valmis",
+      "error": {
+        "capture_failed": "sellest kaadrist ei saanud kaanepilti teha"
+      },
+      "keep_hint": "originaalfail laaditakse üles sellisena, nagu see on, ilma teisendamata.",
+      "play": "esita video",
+      "subtitle": "{{size}} · Torq ja Q-Tube",
+      "title": "muuda videot"
+    },
     "error": {
       "compression_failed": "video tihendamine ebaõnnestus",
       "empty_post": "avaldamiseks kirjuta midagi või lisa meediat",
@@ -766,7 +830,7 @@
       "images_too_large": "need pildid on koos postitamiseks liiga suured. Eemalda üks pilt ja proovi uuesti.",
       "name_required": "avaldamiseks on vaja Qortali nime",
       "not_a_video": "vali videofail",
-      "post_too_large": "see postitus on üle 5 MB, seega Quitter seda ei näitaks. Lühenda seda või eemalda pilt.",
+      "post_too_large": "see postitus on üle 5 MB, seega {{app}} seda ei näitaks. Lühenda seda või eemalda pilt.",
       "publish_failed": "avaldamine ebaõnnestus",
       "thumbnail_not_image": "vali pisipildiks JPEG-, PNG- või WebP-pilt",
       "thumbnail_too_large": "see pilt on pisipildiks liiga suur",
@@ -774,9 +838,12 @@
       "too_many_images": "postituses võib olla kuni {{count}} pilti",
       "video_category_required": "video kategooria on kohustuslik",
       "video_invalid": "videofail ei sobi avaldamiseks ({{size}} baiti)",
+      "video_missing": "videofail puudub. Vali see uuesti.",
+      "video_output_invalid": "tihendatud video tuli vigane. Proovi jaotises „Muuda üksikasju“ teist kvaliteeti.",
       "video_pick_failed": "video valimine ebaõnnestus",
       "video_publish_failed": "video avaldamine ebaõnnestus, seega postitust ei lõpetatud",
-      "video_thumbnail_required": "Quitteri ja Q-Tube'i jaoks on vaja video pisipilti",
+      "video_read_failed": "videot ei õnnestunud lugeda. Vali see uuesti.",
+      "video_thumbnail_required": "Torqi ja Q-Tube'i jaoks on vaja video pisipilti",
       "video_title_required": "video pealkiri on kohustuslik"
     },
     "format_bold": "paks kiri",
@@ -828,20 +895,53 @@
       "cancelled": "tühistatud",
       "cancelled_retry": "tühistatud; uuesti proovimiseks avalda uuesti",
       "cancelling": "tühistamine…",
-      "compressing": "sinu video tihendamine",
       "compressing_background": "tihendamine käib taustal. Võid postituse kirjutamist jätkata.",
+      "compressing_percent": "tihendamine · {{percent}} %",
       "live_uploaded": "tihendamise ajal on juba üles laaditud {{size}}",
+      "original_not_converted": "seda videot ei saa siin teisendada, seega postitatakse originaal",
+      "original_not_smaller": "teisendamine ei teinud seda väiksemaks, seega postitatakse originaal",
       "preparing": "ettevalmistamine…",
       "published": "avaldatud",
       "publishing_chunks": "avaldamine… {{done}}/{{total}}",
       "publishing_size": "avaldatakse {{size}}…",
       "publishing_video": "video avaldamine…",
+      "ready_as_is": "valmis · {{size}}, postitatakse muutmata",
       "ready_size": "valmis · {{size}}",
+      "ready_smaller": "valmis · {{size}}, {{percent}} % väiksem",
       "uploading_while_compressing": "üleslaadimine video tihendamise ajal…",
-      "video_ready": "video valmis",
       "waiting_compression": "video tihendamise ootamine…"
     },
-    "torq_placeholder": "Mis toimub?"
+    "torq_placeholder": "Mis toimub?",
+    "video": {
+      "big_hint": "üle 100 MB puhul ootavad vaatajad, kuni kogu video on alla laaditud, enne kui see mängima hakkab. „Väiksem, postitub kiiremini“ oleks umbes {{size}}.",
+      "big_hint_wait": "üle 100 MB puhul ootavad vaatajad, kuni kogu video on alla laaditud, enne kui see mängima hakkab.",
+      "converts_format": "Torq ei saa selle video vormingut esitada, seega teisendatakse see MP4-ks.",
+      "converts_hevc": "see video on HEVC-vormingus, mida Torq esitada ei saa, seega teisendatakse see H.264-ks.",
+      "dated_title": "video {{date}}",
+      "keep_detail": "{{size}}, midagi ei teisendata",
+      "notification": {
+        "cancel": "tühista",
+        "canceled": "tihendamine tühistati",
+        "failed": "tihendamine ebaõnnestus",
+        "progress": "tihendamine… {{percent}} %",
+        "ready": "video on valmis",
+        "ready_text": "tihendatud suuruseni {{size}}",
+        "retrying": "uus katse turvalisemate seadetega…",
+        "starting": "alustamine…",
+        "time_left": "jäänud {{time}}",
+        "title": "video tihendamine"
+      },
+      "original": "originaal: {{details}}",
+      "over_limit": "isegi kõige väiksemas suuruses ületab see video sõlme {{limit}} piiri ja ei pruugi avalduda.",
+      "preset": {
+        "recommended": "soovitatud Torqi jaoks",
+        "sharper": "teravam",
+        "smaller": "väiksem, postitub kiiremini",
+        "smallest": "kõige väiksem"
+      },
+      "preset_detail": "{{resolution}} · umbes {{size}}",
+      "stop": "peata tihendamine"
+    }
   },
   "important_info": "oluline teave",
   "initial": {
@@ -852,6 +952,36 @@
   "invitees_list": "kutsutud isikute nimekiri",
   "join_link": "rühma liitumislink",
   "join_requests": "liitumistaotlused",
+  "key_prompt": {
+    "waiting_more": "ja veel {{count}}"
+  },
+  "key_update": {
+    "added_admins": "uued administraatorid",
+    "added_members": "lisatud",
+    "key_number": "võti {{number}}",
+    "reason": {
+      "admins_added": "Uued administraatorid saavad nüüd lugeda ainult administraatoritele mõeldud sõnumeid.",
+      "admins_removed": "Endised administraatorid ei saa lugeda uusi ainult administraatoritele mõeldud sõnumeid.",
+      "first_key_admin": "Nüüd saab saata ainult administraatoritele mõeldud sõnumeid.",
+      "first_key_group": "Selle rühma sõnumid on nüüd otspunktkrüpteeritud.",
+      "members_joined": "Uued liikmed saavad nüüd vestlust lugeda.",
+      "members_left": "Rühmast lahkunud ei saa uusi sõnumeid lugeda.",
+      "not_current": "Uusima võtme tegi keegi, kes pole enam administraator.",
+      "refresh": "Uus võti uute sõnumite jaoks."
+    },
+    "removed_admins": "pole enam administraatorite võtmes",
+    "removed_members": "eemaldatud",
+    "title_first_admin": "{{name}} tegi administraatorite võtme",
+    "title_first_group": "{{name}} tegi rühma võtme",
+    "title_updated_admin": "{{name}} uuendas administraatorite võtit",
+    "title_updated_group": "{{name}} uuendas rühma võtit",
+    "why": {
+      "banned": "keelustatud",
+      "demoted": "pole enam administraator",
+      "kicked": "administraatori poolt eemaldatud",
+      "left": "lahkus rühmast"
+    }
+  },
   "last_message": "viimane sõnum",
   "last_message_date": "viimane sõnum: {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -897,7 +1027,12 @@
       "group_join": "liitumine rühmaga ebaõnnestus",
       "group_promotion": "reklaami avaldamine ebaõnnestus. Palun proovi uuesti",
       "group_secret_key": "rühma salavõtit ei saa kätte",
+      "key_not_covered": "sa ei ole veel uusimas võtmes. Palu teisel administraatoril luua uus.",
+      "key_number_limit": "uut võtit ei saa lisada: selle grupi võtmed on jõudnud suurima võtmenumbrini.",
+      "key_publish_busy": "seda võtit juba uuendatakse. Oota, kuni see lõpeb.",
       "name_required": "palun anna nimi",
+      "no_admin_names": "selle rühma ühelgi administraatoril pole registreeritud nime, seega pole rühmal võtmefaili",
+      "not_group_admin": "seda saab teha ainult selle grupi administraator.",
       "notify_admins": "proovi teavitada administraatorit allolevast administraatorite nimekirjast:",
       "qortals_required": "sõnumi saatmiseks vajad sa vähemalt {{ quantity }} QORT-i",
       "thread_id": "ei suuda teema ID-d leida",
@@ -995,6 +1130,7 @@
   },
   "message_item": {
     "all_chats": "kõik vestlused",
+    "cannot_open": "Seda sõnumit ei saa avada",
     "change_double_tap_other_chats": "muuda teiste vestluste topeltpuudutuse reaktsiooni ({{emoji}})",
     "change_double_tap_this_chat": "muuda selle vestluse topeltpuudutuse reaktsiooni ({{emoji}})",
     "change_quick_reaction": "muuda kiirreaktsiooni {{number}} ({{emoji}})",
@@ -1060,7 +1196,26 @@
     "unencrypted": "Krüpteerimata",
     "verification_failed": "Kontrollimine ebaõnnestus",
     "view_replies_one": "vaata {{count}} vastust",
-    "view_replies_other": "vaata {{count}} vastust"
+    "view_replies_other": "vaata {{count}} vastust",
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata"
+  },
+  "mute": {
+    "for_15_minutes": "15 minutiks",
+    "for_1_hour": "1 tunniks",
+    "for_24_hours": "24 tunniks",
+    "for_3_hours": "3 tunniks",
+    "for_8_hours": "8 tunniks",
+    "until_i_turn_it_back_on": "Kuni lülitan selle uuesti sisse"
+  },
+  "notification_settings": {
+    "all_messages": "Kõik sõnumid",
+    "hide_muted_channels": "Peida vaigistatud kanalid",
+    "none": "Mitte midagi",
+    "notify_on_reactions": "Teavita reaktsioonidest",
+    "notify_on_replies": "Teavita vastustest",
+    "notify_on_welcome_posts": "Teavita tervituspostitustest",
+    "only_mentions": "Ainult @mainimised",
+    "suppress_everyone_here": "Ära teavita @everyone ja @here puhul"
   },
   "onboarding": {
     "action": {
@@ -1168,6 +1323,26 @@
   "panel": {
     "files": "failid",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Seda sõnumit ei õnnestunud krüpteerida, seega seda ei saadetud.",
+      "send_failed": "Seda sõnumit ei õnnestunud saata. Proovi uuesti.",
+      "too_large": "See sõnum on liiga pikk."
+    },
+    "waiting": {
+      "awaiting_key": "Hangin rühma uut võtit…",
+      "check_failed": "Rühma võtit ei õnnestunud kontrollida, seega ei saa veel midagi saata.",
+      "checking": "Hangin rühma võtit…",
+      "locked": "GO on lukus. Ava see, et sõnumeid saata.",
+      "newest_key_not_current": "Uusimat rühma võtit ei avalda enam ükski praegune admin, seega ei saa midagi saata enne, kui praegune admin loob rühma administraatori paneelil uue võtme.",
+      "newest_key_not_current_admin": "Uusimat rühma võtit ei avalda enam ükski praegune admin. Loo uus rühma võti, et siin saata.",
+      "no_admin_key": "Adminivõti pole veel saadaval, seega ei saa midagi saata.",
+      "no_file": "Rühma võtit ei leitud, seega ei saa veel midagi saata. Saad rühma võtme luua.",
+      "no_file_member": "Rühma võtit ei leitud, seega ei saa veel midagi saata. Admin peab selle looma.",
+      "not_covered": "Saad siin vestelda, kui admin lisab sind rühma võtmesse.",
+      "privacy_unknown": "Kontrollin, kas see rühm on privaatne…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} toiming",
@@ -1332,6 +1507,8 @@
     "done": "Valmis",
     "empty_hint": "Hiljem hoia vidinat või tühja kohta all, et vidinaid lisada, liigutada või nende suurust muuta. Eemaldamiseks lohista see alla nupule Eemalda.",
     "limit": "Sul võib olla kuni {{max}} vidinat.",
+    "move_to_home": "Teisalda avalehele",
+    "move_to_widgets_screen": "Teisalda vidinate ekraanile",
     "open_app": "Ava {{name}}",
     "picker_developers": "Q-rakenduste arendajad: avaldage vidin APP-ina sildiga go-widget, soovitatavalt identifikaatoriga, mis algab go-widget.",
     "picker_empty": "Vidinaid pole veel avaldatud.",

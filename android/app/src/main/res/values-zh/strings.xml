@@ -37,4 +37,7 @@
     <string name="media_title_video">视频</string>
     <string name="media_settings_hint">点按播放器即可打开其设置</string>
     <string name="media_settings_open">点按打开</string>
+    <string name="media_loading">加载中…</string>
+    <string name="video_compress_channel_name">视频压缩</string>
+    <string name="video_compress_channel_description">在GO为Torq缩小视频时显示进度，并提供取消按钮。</string>
 </resources>

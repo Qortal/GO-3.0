@@ -29,6 +29,7 @@ let commandListener: ((event: { data: string }) => void) | null = null;
 const playStub = vi.fn(() => Promise.resolve());
 // The page's pause(), under GO's own (which drops a held start first).
 const pauseStub = vi.fn();
+const requestFullscreenStub = vi.fn(() => Promise.resolve());
 
 function sent(): Sent[] {
   return posted.map((raw) => JSON.parse(raw) as Sent);
@@ -92,6 +93,10 @@ describe('go_media_watch.js', () => {
         if (type === 'message') commandListener = fn;
       },
     };
+    // jsdom has no full screen: a stand-in the script can wrap.
+    (
+      Element.prototype as unknown as Record<string, unknown>
+    ).requestFullscreen = requestFullscreenStub;
     // Same as a document-start script: runs in the page's own world.
     new Function(SCRIPT)();
   });
@@ -102,12 +107,67 @@ describe('go_media_watch.js', () => {
       navigator as unknown as { mediaSession: { metadata: unknown } }
     ).mediaSession.metadata = null;
     posted.length = 0;
+    requestFullscreenStub.mockClear();
     document.body.innerHTML = '';
   });
 
   it('takes the channel away from the page', () => {
     expect('goMediaWatch' in window).toBe(false);
     expect(commandListener).toBeTypeOf('function');
+  });
+
+  describe('when its frame unloads', () => {
+    /**
+     * The script in a frame of its own, as GO injects it into each frame:
+     * what it says on unload depends on all that frame did before, so no
+     * other test's players count.
+     */
+    function freshFrame() {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const win = iframe.contentWindow as unknown as Window & {
+        eval(code: string): unknown;
+        Event: typeof Event;
+      };
+      const out: string[] = [];
+      (win as unknown as Record<string, unknown>).goMediaWatch = {
+        postMessage: (data: string) => out.push(data),
+        addEventListener: () => undefined,
+      };
+      win.eval(SCRIPT);
+      return {
+        win,
+        doc: iframe.contentDocument as Document,
+        sent: () => out.map((raw) => JSON.parse(raw) as Sent),
+      };
+    }
+
+    it('says nothing when the frame had no media', () => {
+      const frame = freshFrame();
+      frame.win.dispatchEvent(new frame.win.Event('pagehide'));
+      expect(frame.sent()).toEqual([]);
+    });
+
+    it('says goodbye after its last player left', async () => {
+      const frame = freshFrame();
+      const el = frame.doc.createElement('video');
+      frame.doc.body.appendChild(el);
+      fakeMedia(el, { paused: false, videoWidth: 640 });
+      el.dispatchEvent(new frame.win.Event('playing'));
+      const id = frame
+        .sent()
+        .filter((m) => m.t === 'p')
+        .pop()?.id;
+      expect(id).toBeTruthy();
+      // The app takes the video out to load the next one, then is closed.
+      el.remove();
+      setMedia(el, { paused: true });
+      el.dispatchEvent(new frame.win.Event('pause'));
+      await new Promise((r) => setTimeout(r, 5));
+      expect(frame.sent().pop()).toMatchObject({ t: 'g', id });
+      frame.win.dispatchEvent(new frame.win.Event('pagehide'));
+      expect(frame.sent().pop()).toMatchObject({ t: 'u' });
+    });
   });
 
   it('reports audible media that plays, with a title from its file name', () => {
@@ -333,6 +393,70 @@ describe('go_media_watch.js', () => {
     expect(lastState()).toMatchObject({ ti: 'Own name' });
   });
 
+  describe('full screen', () => {
+    const shapes = () => sent().filter((m) => m.t === 'fs');
+
+    it('says a tall video is portrait before asking for full screen', async () => {
+      const box = document.createElement('div');
+      const video = document.createElement('video');
+      box.appendChild(video);
+      document.body.appendChild(box);
+      fakeMedia(video, { videoWidth: 720, videoHeight: 1280, paused: false });
+      await box.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+      expect(requestFullscreenStub).toHaveBeenCalledTimes(1);
+    });
+
+    it('says a wide video is landscape', async () => {
+      const video = document.createElement('video');
+      document.body.appendChild(video);
+      fakeMedia(video, { videoWidth: 1920, videoHeight: 1080 });
+      await video.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'landscape' })]);
+    });
+
+    it('says nothing while the video has no size yet, or there is none', async () => {
+      const box = document.createElement('div');
+      const video = document.createElement('video');
+      box.appendChild(video);
+      document.body.appendChild(box);
+      fakeMedia(video, { videoWidth: 0, videoHeight: 0 });
+      await box.requestFullscreen();
+      await document.body.requestFullscreen();
+      expect(shapes()).toEqual([]);
+      expect(requestFullscreenStub).toHaveBeenCalledTimes(2);
+    });
+
+    it('picks the playing video when there are several', async () => {
+      const box = document.createElement('div');
+      const preview = document.createElement('video');
+      const main = document.createElement('video');
+      box.append(preview, main);
+      document.body.appendChild(box);
+      fakeMedia(preview, { videoWidth: 1920, videoHeight: 1080 });
+      fakeMedia(main, { videoWidth: 1080, videoHeight: 1920, paused: false });
+      await box.requestFullscreen();
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+    });
+
+    it('tells again once full screen has started', () => {
+      const video = document.createElement('video');
+      document.body.appendChild(video);
+      fakeMedia(video, { videoWidth: 1080, videoHeight: 1920 });
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get: () => video,
+      });
+      try {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      } finally {
+        delete (document as unknown as Record<string, unknown>)
+          .fullscreenElement;
+      }
+      expect(shapes()).toEqual([expect.objectContaining({ o: 'portrait' })]);
+    });
+  });
+
   it('says goodbye when the frame unloads', () => {
     const el = document.createElement('audio');
     document.body.appendChild(el);
@@ -532,6 +656,39 @@ describe('go_media_watch.js', () => {
       expect(playStub).not.toHaveBeenCalled();
     });
 
+    it('drops the start when the page takes the player out meanwhile', async () => {
+      const el = player();
+      let error: unknown = null;
+      el.play().catch((e) => {
+        error = e;
+      });
+      const id = lastState()?.id;
+      // The page closed its player (Back) while the start was held.
+      el.remove();
+      command('go', id);
+      await flush();
+      expect(playStub).not.toHaveBeenCalled();
+      expect((error as { name?: string })?.name).toBe('AbortError');
+    });
+
+    it('also when GO never answers', () => {
+      vi.useFakeTimers();
+      const el = player();
+      el.play().catch(() => undefined);
+      el.remove();
+      vi.advanceTimersByTime(1200);
+      expect(playStub).not.toHaveBeenCalled();
+    });
+
+    it('still plays a held player that was never in the page (new Audio())', async () => {
+      const el = document.createElement('audio');
+      fakeMedia(el, { currentSrc: 'blob:http://localhost:3000/z' });
+      void el.play();
+      command('go', lastState()?.id);
+      await flush();
+      expect(playStub).toHaveBeenCalledTimes(1);
+    });
+
     it('does not hold what GO would not show', () => {
       void player({ muted: true }).play();
       void player({ duration: 2 }).play();
@@ -637,6 +794,29 @@ describe('go_media_watch.js', () => {
         metadataIn(el, 600);
         expect(playStub).not.toHaveBeenCalled();
         expect(el.hasAttribute('preload')).toBe(false);
+      });
+
+      it('drops the start when the page takes the player out meanwhile', async () => {
+        const el = loadingVideo();
+        let error: unknown = null;
+        el.play().catch((e) => {
+          error = e;
+        });
+        const id = lastState()?.id;
+        el.remove();
+        command('go', id);
+        await flush();
+        expect(playStub).not.toHaveBeenCalled();
+        expect((error as { name?: string })?.name).toBe('AbortError');
+      });
+
+      it('also when its length comes after it was taken out', async () => {
+        const el = loadingVideo({}, 'blob:http://localhost:3000/z');
+        el.play().catch(() => undefined);
+        el.remove();
+        metadataIn(el, 2);
+        await flush();
+        expect(playStub).not.toHaveBeenCalled();
       });
 
       it('plays anyway when GO never answers and the length never comes', () => {

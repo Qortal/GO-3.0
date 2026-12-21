@@ -73,6 +73,8 @@
   var positionState = null;
   var activeId = null;
   var announced = false;
+  // A player of this page was shown to GO: its unload is GO's to hear.
+  var reported = false;
   var goneTimer = 0;
   var origPlay = HTMLMediaElement.prototype.play;
   var origPause = HTMLMediaElement.prototype.pause;
@@ -109,6 +111,7 @@
   function send(msg) {
     msg.v = 1;
     msg.f = fid;
+    if (msg.t === 'p') reported = true;
     try {
       bridge.postMessage(JSON.stringify(msg));
     } catch (e) {
@@ -2200,8 +2203,17 @@
     }
   }
 
+  // A held element is still paused, so taking it out of the page pauses
+  // nothing and drops no start, as it would drop a browser's pending play().
+  // A start asked for in the page is dropped once its element left the page;
+  // a player never in the page (new Audio()) plays as asked.
+  function leftPage(el, inPage) {
+    return inPage && !el.isConnected;
+  }
+
   function holdStart(rec, args) {
     var el = rec.el;
+    var inPage = el.isConnected;
     var hold = {};
     hold.promise = new Promise(function (resolve, reject) {
       var timer = 0;
@@ -2209,8 +2221,9 @@
         if (rec.startHold !== hold) return;
         rec.startHold = null;
         clearTimeout(timer);
-        if (!play) {
-          // pause() while held: what a browser does to a pending play().
+        if (!play || leftPage(el, inPage)) {
+          // pause() while held, or the element was taken out of the page:
+          // what a browser does to a pending play().
           report(rec, true);
           reject(abortError());
           return;
@@ -2291,6 +2304,7 @@
 
   function holdForLength(rec, args) {
     var el = rec.el;
+    var inPage = el.isConnected;
     var hold = {};
     hold.promise = new Promise(function (resolve, reject) {
       var timer = 0;
@@ -2298,7 +2312,7 @@
         if (rec.lengthHold !== hold) return;
         rec.lengthHold = null;
         clearTimeout(timer);
-        if (how === 'cancel') {
+        if (how === 'cancel' || leftPage(el, inPage)) {
           report(rec, true);
           reject(abortError());
           return;
@@ -2411,6 +2425,58 @@
     rec.preloadTaken = false;
   }
 
+  // ── Full screen ──────────────────────────────────────────────────────
+  // A phone turns sideways for a full-screen video; one taller than wide
+  // (filmed on a phone) stays upright instead. GO can't see the video, so
+  // its shape is sent just before the page asks for full screen, and again
+  // once full screen has started (QortalWebChromeClient).
+
+  function videoIn(el) {
+    if (!el || el.nodeType !== 1) return null;
+    if (el.tagName === 'VIDEO') return el;
+    var list;
+    try {
+      list = el.querySelectorAll('video');
+    } catch (e) {
+      return null;
+    }
+    var best = null;
+    var bestArea = -1;
+    for (var i = 0; i < list.length; i++) {
+      var v = list[i];
+      if (!v.videoWidth || !v.videoHeight) continue;
+      // The one playing wins, then the biggest on the page.
+      var area = (v.paused ? 0 : 1e9) + v.clientWidth * v.clientHeight;
+      if (area > bestArea) {
+        best = v;
+        bestArea = area;
+      }
+    }
+    return best;
+  }
+
+  function sendFullscreenShape(el) {
+    var v = videoIn(el);
+    if (!v || !v.videoWidth || !v.videoHeight) return;
+    send({
+      t: 'fs',
+      o: v.videoHeight > v.videoWidth ? 'portrait' : 'landscape',
+    });
+  }
+
+  function wrapFullscreen(proto, name) {
+    var orig = proto && proto[name];
+    if (typeof orig !== 'function') return;
+    proto[name] = function () {
+      try {
+        sendFullscreenShape(this);
+      } catch (e) {
+        /* still go full screen */
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+
   // ── Wiring ───────────────────────────────────────────────────────────
 
   try {
@@ -2458,12 +2524,31 @@
     window.addEventListener(DISCOVERY[i], onDiscovery, true);
   }
   window.addEventListener('loadstart', onLoadStart, true);
+
+  if (typeof Element !== 'undefined') {
+    wrapFullscreen(Element.prototype, 'requestFullscreen');
+    wrapFullscreen(Element.prototype, 'webkitRequestFullscreen');
+  }
+  document.addEventListener(
+    'fullscreenchange',
+    function () {
+      try {
+        if (document.fullscreenElement) {
+          sendFullscreenShape(document.fullscreenElement);
+        }
+      } catch (e) {
+        /* nothing to tell */
+      }
+    },
+    true
+  );
   hookSession();
   watchPosters();
   watchHowler();
 
+  // Also after the last player left: GO may still show it as loading.
   window.addEventListener('pagehide', function () {
-    if (players.size) send({ t: 'u' });
+    if (players.size || reported) send({ t: 'u' });
   });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) reportAll();

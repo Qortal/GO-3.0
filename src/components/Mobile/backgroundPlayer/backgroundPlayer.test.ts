@@ -205,5 +205,6 @@ describe('background player (page side)', () => {
     expect(strings.media_action_back).toBe('Back {{n}} s');
     expect(strings.media_action_forward).toBe('Forward {{n}} s');
     expect(strings.media_action_settings).toBe('Player settings');
+    expect(strings.media_loading).toBe('Loading…');
   });
 });

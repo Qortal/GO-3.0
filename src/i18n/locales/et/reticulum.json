@@ -95,11 +95,8 @@
     "channel_default_no_expiry": "kanali vaikeseade (aegumiseta)",
     "channel_default_with": "kanali vaikeseade ({{duration}})",
     "do_not_auto_delete": "ära kustuta automaatselt",
-    "lock_preferred": "Määra {{duration}} eelistatud aegumisajaks",
     "maximum": "kuni {{duration}}",
     "no_expiry": "aegumiseta",
-    "preferred_locked": "Eelistatud aegumisaeg on määratud",
-    "remove_preferred": "Eemalda eelistatud aegumisaeg {{duration}}",
     "set": "määra sõnumi aegumine",
     "title": "sõnumi aegumine",
     "tooltip_value": "sõnumi aegumine: {{value}}",
@@ -192,6 +189,15 @@
     "chat": "Vestlus",
     "enter_qortal_land": "Sisene Qortal Landi",
     "return_to_chat": "Tagasi vestlusesse"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} mainis grupis {{groupName}} sihtrühma {{target}}",
+    "mention_you_in_group": "{{sender}} mainis sind grupis {{groupName}}",
+    "posted_in_group": "{{sender}} postitas rühmas {{groupName}}",
+    "reacted_in_group": "{{sender}} reageeris sinu postitusele rühmas {{groupName}}: {{reaction}}",
+    "reply_you_in_group": "{{sender}} vastas sulle grupis {{groupName}}",
+    "someone": "keegi",
+    "welcome_joined": "{{name}} liitus grupiga {{groupName}}"
   },
   "onboarding": {
     "find_communities": "Leia kogukondi",
@@ -294,8 +300,7 @@
         "aria": "Näita vana Threadsi",
         "description": "Kuvab vanad Threadsi ja Admini ikoonid.",
         "label": "Threads"
-      },
-      "warning": "Threads eemaldatakse tulevases versioonis. Vii oluline lõimede teave enne uuendamist turvalisse kohta või uude Q-Chati kanalisse."
+      }
     },
     "messages": {
       "description": "Kohanda, kuidas sinu enda sõnumid Reticulum Q-Chatis kuvatakse.",
@@ -306,18 +311,17 @@
       "title": "Sõnumid"
     },
     "nav": {
-      "mentions": "Mainimised",
       "messages": "Sõnumid",
+      "notifications": "Teavitused",
       "text_size": "Teksti suurus",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Näita Reticulum Q-Chati mainimisi Hubi teavituspaneelil. Tavalised lugemata sõnumid Hubi teavitusi ei tekita.",
-      "mentions": {
-        "description": "Teavita mind, kui keegi mind kanalis mainib.",
-        "label": "Mainimiste teavitused"
-      },
-      "title": "Teavitused"
+      "apply_button": "Rakenda kõigile rühmadele",
+      "description": "Vali, kuidas Q-Chat sind kõigis sinu rühmades teavitab. Rakendamine asendab üksikute kategooriate ja kanalite valikud; vaigistatud kanalid jäävad vaigistatuks.",
+      "revert_button": "Taasta vaikeseaded",
+      "title": "Teavitused",
+      "where_to_set": "Q-Chati teavitused vali Q-Chati seadetes või üksiku rühma, kategooria või kanali jaoks selle menüüst."
     },
     "text_size": {
       "default": {

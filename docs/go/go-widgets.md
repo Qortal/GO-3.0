@@ -55,8 +55,8 @@ Description:  <one sentence>
 
 - A normal Qortal **Q-App** (QDN service `APP`), loaded in a small frame.
 - The user adds it from a list: in GO, the widgets screen (left of Home) →
-  **+**; in the Hub, **Home → Widgets → Add widget**. Nothing runs until the
-  user adds it.
+  **+**, or **Edit Home → Add** for a window of Home's own; in the Hub,
+  **Home → Widgets → Add widget**. Nothing runs until the user adds it.
 - The user can **move** and **resize** it at any time, so it must look right
   at every size it can get (1.6).
 - It shows things and opens apps. It **cannot** pay, publish, sign, decrypt,
@@ -67,15 +67,15 @@ Description:  <one sentence>
 
 |                        | Qortal GO (Android)                                             | Qortal Hub (desktop)                                            |
 | ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
-| Where                  | widgets screen, left of Home                                    | Home → Widgets (Settings → Modules → Widgets turns it off)      |
+| Where                  | widgets screen, left of Home, or a window of Home               | Home → Widgets (Settings → Modules → Widgets turns it off)      |
 | Frame                  | an `<iframe>` in GO: `window.parent` is GO                      | a top-level isolated page: `window.parent === window`           |
 | Grid                   | 4 columns, about 79 px each on a 375 px phone                   | as many columns as fit, each at least 84 px                     |
 | Widget width           | 1 to 4 columns                                                  | 1 column up to the whole width of Home                          |
 | Widget height          | 2 to 14 rows of 40 px, 12 px gaps                               | the same                                                        |
 | New widgets            | 4 columns × 5 rows                                              | the same                                                        |
-| How many               | up to 12                                                        | up to 8                                                         |
+| How many               | up to 12 on the phone: widgets screen and Home together         | up to 8                                                         |
 | Input                  | touch; sideways swipes and long presses belong to GO            | mouse and keyboard; moving and resizing happen in **Arrange**   |
-| Hidden when            | the widgets screen is not showing, or GO is in the background   | Home is not showing, or the widget is scrolled out of view      |
+| Hidden when            | its screen not showing, scrolled out of view, or GO hidden      | Home is not showing, or the widget is scrolled out of view      |
 | Loads                  | a few seconds after GO starts, out of sight; stays loaded       | when Home first shows, 250 ms apart; stays loaded               |
 | `localStorage`         | one for every Q-App on the node                                 | one per app name                                                |
 | `GO_WIDGET_INFO`       | `platform: 'GO 3.0'`                                            | `platform: 'Qortal Hub'`                                        |
@@ -1005,7 +1005,8 @@ Give the agent this file and the widget brief (Part 0), and ask:
      (**Arrange**);
    - leaving the screen pauses it (no requests while hidden);
    - a tap opens the right app at the right place;
-   - in GO, a sideways swipe across it switches screens.
+   - in GO, a sideways swipe across it switches screens, on the widgets
+     screen and on Home.
 4. **Updates:** after you publish a new version, the Hub shows it on the
    widget's next load once the node has it (**Arrange → Reload**); GO
    within about an hour.

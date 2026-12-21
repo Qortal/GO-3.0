@@ -31,7 +31,15 @@ import {
 type WidgetPickerProps = {
   open: boolean;
   onClose: () => void;
-  added: readonly SavedGoWidget[];
+  /** Widgets already added anywhere (the screen or Home): one place each. */
+  added: readonly Pick<SavedGoWidget, 'name' | 'identifier'>[];
+  /** How many widgets count towards the limit, when not just `added`. */
+  count?: number;
+  /**
+   * Widgets kept where they don't show now (the switched-off widgets
+   * screen): adding one moves it, so it can be added at the limit too.
+   */
+  movable?: readonly Pick<SavedGoWidget, 'name' | 'identifier'>[];
   onAdd: (listing: GoWidgetListing) => void;
 };
 
@@ -49,6 +57,8 @@ export const WidgetPicker = ({
   open,
   onClose,
   added,
+  count,
+  movable,
   onAdd,
 }: WidgetPickerProps) => {
   const theme = useTheme();
@@ -97,7 +107,11 @@ export const WidgetPicker = ({
     () => new Set(added.map((widget) => goWidgetKey(widget))),
     [added]
   );
-  const full = added.length >= GO_WIDGET_LIMIT;
+  const movableKeys = useMemo(
+    () => new Set((movable ?? []).map((widget) => goWidgetKey(widget))),
+    [movable]
+  );
+  const full = (count ?? added.length) >= GO_WIDGET_LIMIT;
 
   const shown = useMemo(() => {
     if (state.phase !== 'ready') return [];
@@ -244,6 +258,7 @@ export const WidgetPicker = ({
             {shown.map((widget) => {
               const key = goWidgetKey(widget);
               const isAdded = addedKeys.has(key);
+              const canAdd = !isAdded && (!full || movableKeys.has(key));
               return (
                 <Box
                   component="li"
@@ -295,7 +310,7 @@ export const WidgetPicker = ({
                   <Button
                     size="small"
                     variant={isAdded ? 'text' : 'contained'}
-                    disabled={isAdded || full}
+                    disabled={!canAdd}
                     onClick={() => onAdd(widget)}
                     startIcon={isAdded ? <CheckRoundedIcon /> : undefined}
                     sx={{ borderRadius: 999, flexShrink: 0, fontWeight: 700 }}

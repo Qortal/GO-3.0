@@ -470,4 +470,84 @@ describe('AppViewer keeps a private or Dev Mode app at its own address', () => {
       }
     }
   );
+
+  // A hash router's route is only in the fragment: no file is needed for it,
+  // so the tab's own address with that fragment shows it.
+  it.each(cases)(
+    'loads a fragment route at its own address when $kind does not answer Back',
+    async ({ app, isDevMode, origin }) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(1_800_000_000_000));
+        reported.history = {
+          currentIndex: 1,
+          customQDNHistoryPaths: ['/#/a?x=1', '/#/b'],
+        };
+        const { iframe } = renderViewer(app, isDevMode);
+        const post = vi.spyOn(
+          iframe().contentWindow as Window,
+          'postMessage'
+        ) as unknown as ReturnType<typeof vi.fn>;
+        act(() => {
+          fire('navigateBackApp-t1', {});
+        });
+        expect(post).toHaveBeenCalledWith(
+          {
+            action: 'NAVIGATE_TO_PATH',
+            path: '/#/a?x=1',
+            requestedHandler: 'UI',
+          },
+          origin
+        );
+        await act(async () => {
+          vi.advanceTimersByTime(300);
+        });
+
+        const own = new URL(app.url);
+        const url = new URL(iframe().getAttribute('src') as string);
+        expect(url.origin).toBe(own.origin);
+        expect(url.pathname).toBe(own.pathname);
+        // A private or Dev Mode app's own query (its secret) stays.
+        for (const [key, value] of own.searchParams) {
+          expect(url.searchParams.get(key)).toBe(value);
+        }
+        expect(url.searchParams.get('theme')).toBe('dark');
+        expect(url.searchParams.get('lang')).toBe('en');
+        expect(url.searchParams.get('isManualNavigation')).toBe('false');
+        expect(Number(url.searchParams.get('time'))).toBeGreaterThanOrEqual(
+          1_800_000_000_000
+        );
+        expect(url.hash).toBe('#/a?x=1');
+        expect(store.get(openSnackGlobalAtom)).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it.each(cases)(
+    'loads a fragment route at its own address when $kind does not answer a link to it',
+    async ({ app, isDevMode }) => {
+      vi.useFakeTimers();
+      try {
+        const { iframe } = renderViewer(app, isDevMode);
+        act(() => {
+          fire('navigateToPath-t1', { path: '#/search?q=a' });
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(300);
+        });
+
+        const own = new URL(app.url);
+        const url = new URL(iframe().getAttribute('src') as string);
+        expect(`${url.origin}${url.pathname}`).toBe(
+          `${own.origin}${own.pathname}`
+        );
+        expect(url.searchParams.get('theme')).toBe('dark');
+        expect(url.hash).toBe('#/search?q=a');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 });

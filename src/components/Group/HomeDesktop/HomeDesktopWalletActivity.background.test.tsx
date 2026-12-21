@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { createStore, Provider } from 'jotai';
-import { Profiler } from 'react';
+import { Activity, Profiler, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../i18n/i18n';
 import { balanceAtom, userInfoAtom } from '../../../atoms/global';
@@ -50,16 +50,27 @@ describe('HomeDesktopWalletActivity while GO is in the background', () => {
     clock = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => clock);
     const setInterval = window.setInterval.bind(window);
+    const clearInterval = window.clearInterval.bind(window);
+    // Minute intervals by id, so a cleared one stops ticking.
+    const minuteIntervals = new Map<number, () => void>();
+    let nextMinuteInterval = -1;
     vi.spyOn(window, 'setInterval').mockImplementation(((
       handler: () => void,
       ms?: number
     ) => {
       if (ms === MINUTE) {
         ticks.push(handler);
-        return 0;
+        minuteIntervals.set(nextMinuteInterval, handler);
+        return nextMinuteInterval--;
       }
       return setInterval(handler, ms);
     }) as typeof window.setInterval);
+    vi.spyOn(window, 'clearInterval').mockImplementation((id?: number) => {
+      const handler = minuteIntervals.get(id as number);
+      if (!handler) return clearInterval(id);
+      minuteIntervals.delete(id as number);
+      ticks = ticks.filter((tick) => tick !== handler);
+    });
     Object.defineProperty(document, 'hidden', {
       configurable: true,
       get: () => hidden,
@@ -117,6 +128,38 @@ describe('HomeDesktopWalletActivity while GO is in the background', () => {
     expect(await screen.findByText('5 minutes ago')).toBeInTheDocument();
   };
 
+  // Inside Home's <Activity>, which a switch to another section hides while
+  // GO stays on screen: its effects, the minute interval with them, stop.
+  const mountInHome = async () => {
+    const store = createStore();
+    store.set(userInfoAtom, { address: ME });
+    store.set(balanceAtom, 5);
+    let setHomeVisible: (visible: boolean) => void = () => undefined;
+    const Home = () => {
+      const [visible, setVisible] = useState(true);
+      setHomeVisible = setVisible;
+      return (
+        <Activity mode={visible ? 'visible' : 'hidden'}>
+          <HomeDesktopWalletActivity />
+        </Activity>
+      );
+    };
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <Profiler id="wallet" onRender={() => (commits += 1)}>
+            <Home />
+          </Profiler>
+        </ThemeProvider>
+      </Provider>
+    );
+    expect(await screen.findByText('5 minutes ago')).toBeInTheDocument();
+    return {
+      hideHome: () => act(() => setHomeVisible(false)),
+      showHome: () => act(() => setHomeVisible(true)),
+    };
+  };
+
   it('moves the relative time on each minute while GO is on screen', async () => {
     await mount();
     minutePasses();
@@ -158,6 +201,48 @@ describe('HomeDesktopWalletActivity while GO is in the background', () => {
     clock = start + 124_000;
     act(() => setPageHidden(false));
     await paintFrame();
+    expect(screen.getByText('7 minutes ago')).toBeInTheDocument();
+  });
+
+  it('catches up the minutes Home was hidden, after the first frame back', async () => {
+    const { hideHome, showHome } = await mountInHome();
+
+    hideHome();
+    expect(ticks).toHaveLength(0);
+    clock += 3 * MINUTE;
+    showHome();
+    const commitsOnShow = commits;
+    await paintFrame();
+
+    expect(screen.getByText('8 minutes ago')).toBeInTheDocument();
+    expect(commits).toBe(commitsOnShow + 1);
+
+    // From then on, a minute a tick again.
+    minutePasses();
+    expect(screen.getByText('9 minutes ago')).toBeInTheDocument();
+  });
+
+  it('does not re-render for a show of Home within the minute', async () => {
+    const { hideHome, showHome } = await mountInHome();
+
+    hideHome();
+    clock += 20_000;
+    showHome();
+    const commitsOnShow = commits;
+    await paintFrame();
+
+    expect(commits).toBe(commitsOnShow);
+    expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
+  });
+
+  it('catches up after GO comes back when its timers were held in the background', async () => {
+    await mount();
+    // Android held the interval: no tick, skipped or not, while hidden.
+    act(() => setPageHidden(true));
+    clock += 2 * MINUTE;
+    act(() => setPageHidden(false));
+    await paintFrame();
+
     expect(screen.getByText('7 minutes ago')).toBeInTheDocument();
   });
 

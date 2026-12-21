@@ -2048,9 +2048,10 @@ export const ChatDirect = ({
                 type: 'delete',
               },
               peerAddressOverride: address,
+              resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(address),
             });
             if (result?.error || result?.success === false) {
-              throw new Error(result?.error || 'Could not remove friend');
+              throw new Error(reticulumDirectPublishErrorText(result));
             }
           }
           setDmFriendsByAddress((prev) => {
@@ -2122,9 +2123,11 @@ export const ChatDirect = ({
           },
           peerAddressOverride: address,
           expiryDurationMs: null,
+          peerPublicKey: pk,
+          resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(address),
         });
         if (result?.error || result?.success === false) {
-          throw new Error(result?.error || 'Could not publish friend event');
+          throw new Error(reticulumDirectPublishErrorText(result, targetLabel));
         }
         const eventId = String(result?.eventId || '').trim();
         if (eventId) {
@@ -2237,6 +2240,49 @@ export const ChatDirect = ({
     reticulumDirectEnabled,
   ]);
 
+  // The key to seal a Reticulum DM to `address`: your own for Saved
+  // Messages, else the one Core has for that address. The engine's DM key
+  // check makes sure it belongs to the address before it is used.
+  const reticulumPeerPublicKeyFor = async (address: string) => {
+    if (!address) return '';
+    if (
+      address === myAddress &&
+      userInfo?.address === myAddress &&
+      typeof userInfo?.publicKey === 'string' &&
+      userInfo.publicKey
+    ) {
+      return userInfo.publicKey;
+    }
+    try {
+      const fetched = await getPublicKey(address);
+      return typeof fetched === 'string' ? fetched : '';
+    } catch {
+      // Not known yet (an account that never made a transaction).
+      return '';
+    }
+  };
+
+  // Why a Reticulum DM wasn't sent, in the user's language.
+  const reticulumDirectPublishErrorText = (result, peerLabel = '') => {
+    switch (result?.code) {
+      case 'too_large':
+        return t('core:message.error.dm_too_large');
+      case 'e2e_state_unavailable':
+      case 'e2e_required':
+        return t('core:message.error.dm_encryption_unknown');
+      case 'peer_key_unknown':
+        return t('core:message.error.dm_peer_key_unknown', {
+          name: peerLabel,
+        });
+      case 'e2e_key_failed':
+        return result?.keyFailure === 'locked'
+          ? t('core:message.error.dm_encrypt_locked')
+          : t('core:message.error.dm_encrypt_failed');
+      default:
+        return result?.error || t('group:dm.message_failed');
+    }
+  };
+
   const sendChatDirect = async (
     {
       chatReference = undefined,
@@ -2262,9 +2308,15 @@ export const ChatDirect = ({
           otherData,
           peerAddressOverride: directTo,
           expiryDurationMs,
+          resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(directTo),
         });
         if (!result?.success) {
-          throw new Error(result?.error || 'Reticulum direct message failed');
+          throw new Error(
+            reticulumDirectPublishErrorText(
+              result,
+              newChatTarget?.name || selectedDirect?.name || directTo
+            )
+          );
         }
         if (isNewChatVar) {
           let getRecipientName = null;
@@ -3931,6 +3983,8 @@ export const ChatDirect = ({
   // has to stop it, or it arrives in the emptied composer as a new message.
   const editLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onEdit = useCallback((message) => {
+    // A message still sealed for its key can't be edited: its text isn't here.
+    if (message?.reticulumPayloadPending) return;
     setOnEditMessage(message);
     setReplyMessage(null);
     setIsFocusedParent(true);

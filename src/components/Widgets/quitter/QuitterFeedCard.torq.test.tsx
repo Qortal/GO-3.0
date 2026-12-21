@@ -52,7 +52,7 @@ const wrap = (ui: React.ReactElement) =>
 
 describe('QuitterFeedCard as Torq', () => {
   it('shows the post as Torq does: no compat links, with its extras', () => {
-    wrap(<QuitterFeedCard app="Torq" item={item} />);
+    wrap(<QuitterFeedCard item={item} />);
     expect(screen.getByText('Pick one')).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(ownLink))).not.toBeInTheDocument();
     expect(screen.getByTestId('gif-gif-cat')).toBeInTheDocument();
@@ -62,13 +62,5 @@ describe('QuitterFeedCard as Torq', () => {
     // Four pictures, the last one marked with the two that do not fit.
     expect(screen.getAllByRole('img')).toHaveLength(4);
     expect(screen.getByText('+2')).toBeInTheDocument();
-  });
-
-  it('keeps the Quitter card unchanged', () => {
-    wrap(<QuitterFeedCard item={item} />);
-    expect(screen.getByText(new RegExp(ownLink))).toBeInTheDocument();
-    expect(screen.queryByText('My song')).not.toBeInTheDocument();
-    expect(screen.queryByText('Yes')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('img')).toHaveLength(6);
   });
 });

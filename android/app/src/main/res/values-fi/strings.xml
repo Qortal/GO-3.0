@@ -37,4 +37,7 @@
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Napauta soitinta avataksesi sen asetukset</string>
     <string name="media_settings_open">Avaa napauttamalla</string>
+    <string name="media_loading">Ladataan…</string>
+    <string name="video_compress_channel_name">Videon pakkaus</string>
+    <string name="video_compress_channel_description">Näyttää edistymisen, kun GO pienentää videota Torqia varten, ja Peruuta-painikkeen.</string>
 </resources>

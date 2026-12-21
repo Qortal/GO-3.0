@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { mergeChatPayloadUnderTransaction } from '../utils/chatPayloadMerge';
 import '../qortal/qortal-requests.ts';
 import { getNotificationOsPushDisabled } from '../qortal/qortal-requests';
 import isArray from 'lodash/isArray';
@@ -117,6 +118,7 @@ import {
   getRewardSharePrivateKeyCase,
   signPresenceMessageCase,
   signReticulumChatEventCase,
+  deriveReticulumDmKeyCase,
   decryptBoxWithMyKeyCase,
   encryptSupportMessageCase,
   decryptSupportMessageCase,
@@ -171,6 +173,7 @@ import {
   storeData,
 } from '../utils/chromeStorage';
 import TradeBotRespondRequest from '../transactions/TradeBotRespondRequest';
+import { noteSentTransaction } from '../transactions/sentTransactions';
 import { isGroupMuted } from '../utils/mutedGroups';
 
 export let groupSecretkeys = {};
@@ -1299,9 +1302,9 @@ export const processTransactionVersion2 = async (body: any) => {
     //   throw new Error(`HTTP error! Status: ${response.status}`);
     // }
 
+    let json;
     try {
-      const json = await response.clone().json();
-      return json;
+      json = await response.clone().json();
     } catch (jsonError) {
       try {
         const text = await response.text();
@@ -1310,6 +1313,9 @@ export const processTransactionVersion2 = async (body: any) => {
         throw new Error(`Failed to parse response as both JSON and text.`);
       }
     }
+    // Taken by the node: into the ongoing transactions window.
+    noteSentTransaction(json);
+    return json;
   } catch (error) {
     console.error('Error processing transaction:', error);
     throw error; // Re-throw the error after logging it
@@ -2203,8 +2209,6 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
     );
     return [];
   }
-  let holdMessages = [];
-
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2213,6 +2217,11 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
+  return decryptDirectMessages(messages, keyPair, senderPublicKey);
+}
+
+export function decryptDirectMessages(messages, keyPair, senderPublicKey) {
+  const holdMessages = [];
   for (const message of messages) {
     try {
       const decodedMessage = decryptChatMessage(
@@ -2222,7 +2231,10 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
         message.reference
       );
       const parsedMessage = JSON.parse(decodedMessage);
-      holdMessages.push({ ...message, ...parsedMessage });
+      // The transaction's own sender, name, time and signature always win.
+      holdMessages.push(
+        mergeChatPayloadUnderTransaction(message, parsedMessage)
+      );
     } catch (error) {
       console.error(error);
     }
@@ -3865,6 +3877,9 @@ function setupMessageListener() {
         break;
       case 'signReticulumChatEvent':
         signReticulumChatEventCase(request, event);
+        break;
+      case 'deriveReticulumDmKey':
+        deriveReticulumDmKeyCase(request, event);
         break;
       case 'decryptBoxWithMyKey':
         decryptBoxWithMyKeyCase(request, event);

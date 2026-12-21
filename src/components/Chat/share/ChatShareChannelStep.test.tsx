@@ -3,7 +3,11 @@ import { ThemeProvider } from '@mui/material/styles';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n/i18n';
-import { reticulumChatSummariesAtom } from '../../../atoms/global';
+import {
+  reticulumChatSummariesAtom,
+  userInfoAtom,
+} from '../../../atoms/global';
+import { groupE2eKeyStatesAtom } from '../../../atoms/groupE2eKeys';
 import { darkTheme } from '../../../styles/theme-dark';
 
 vi.mock('../../Group/useGroupRowAvatar', () => ({
@@ -132,6 +136,41 @@ describe('ChatShareChannelStep', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^news/ }));
     expect(onPick).toHaveBeenCalledWith('news');
+  });
+
+  it("shows an admin's admins-only categories where the channel list does", async () => {
+    // Numbered per audience: members' categories 0, 1; the admins-only one
+    // by its place in the whole list.
+    withChannels(
+      [
+        channel('general'),
+        channel('paint', { categoryId: 'cat-art' }),
+        channel('novels', { categoryId: 'cat-books' }),
+        channel('secret', { categoryId: 'cat-staff', readMode: 'admins' }),
+      ],
+      [
+        { categoryId: 'cat-art', name: 'Art', groupId: 7, position: 0 },
+        { categoryId: 'cat-books', name: 'Books', groupId: 7, position: 1 },
+        { categoryId: 'cat-staff', name: 'Staff', groupId: 7, position: 1 },
+      ]
+    );
+    const store = createStore();
+    store.set(userInfoAtom, { address: 'QADMIN' });
+    store.set(groupE2eKeyStatesAtom, {
+      account: 'QADMIN',
+      states: {
+        '7': {
+          g: { state: 'covered', marked: true },
+          a: { state: 'covered', marked: true },
+        },
+      },
+    });
+    await renderStep({ isAdmin: true, store });
+
+    const text = stepRegion()?.textContent ?? '';
+    expect(text.indexOf('Art')).toBeGreaterThan(-1);
+    expect(text.indexOf('Art')).toBeLessThan(text.indexOf('Staff'));
+    expect(text.indexOf('Staff')).toBeLessThan(text.indexOf('Books'));
   });
 
   it('goes straight in when only one channel can take the share', async () => {

@@ -114,6 +114,10 @@ export const AddGroupList = ({
   const [groups, setGroups] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [selectedGroup, setSelectedGroup] = useState(initialSelectedGroup);
+  // GO: the group whose overview is open now, for a join that fails after
+  // the overview was opened or closed.
+  const overviewGroupIdRef = useRef('');
+  overviewGroupIdRef.current = String(selectedGroup?.groupId ?? '');
   const [ownerAddress, setOwnerAddress] = useState(null);
   const [ownerPrimaryName, setOwnerPrimaryName] = useState(null);
   const [ownerLoading, setOwnerLoading] = useState(false);
@@ -448,6 +452,8 @@ export const AddGroupList = ({
     const sameAccount = keepsSignedInAccount(store);
     // GO: this join's record in the task list while it is being sent.
     let sending: object | null = null;
+    // GO: the node's answer already said why, in a snack.
+    let saidWhy = false;
     try {
       const groupId = group.groupId;
 
@@ -526,7 +532,7 @@ export const AddGroupList = ({
                   {
                     ...response,
                     type: 'joined-group',
-                    label: t('group:message.success.group_join_label', {
+                    label: t('group:message.success.group_join_name', {
                       group_name: group?.groupName,
                       postProcess: 'capitalizeFirstChar',
                     }),
@@ -570,11 +576,13 @@ export const AddGroupList = ({
                 message: response?.error || response?.message,
               });
               setOpenSnack(true);
+              saidWhy = true;
               rej(response?.error || response?.message);
             }
           })
           .catch((error) => {
             setJoinError(t('group:find_groups.join_error'));
+            saidWhy = true;
             setInfoSnack({
               type: 'error',
               message:
@@ -592,11 +600,19 @@ export const AddGroupList = ({
       if (!error?.isCanceled) {
         // GO: a fee GO refuses (above its ceiling, or one it can't read)
         // says why, as in the join window.
-        setJoinError(
+        const why =
           error instanceof FeeNotApprovedError
             ? error.message
-            : t('group:find_groups.join_error')
-        );
+            : t('group:find_groups.join_error');
+        // GO: this group's overview, if it is open now, shows why under its
+        // Join; otherwise a snack says it. The overview may have been opened
+        // or closed since Join was pressed.
+        if (overviewGroupIdRef.current === groupIdKey) {
+          setJoinError(why);
+        } else if (!saidWhy) {
+          setInfoSnack({ type: 'error', message: why });
+          setOpenSnack(true);
+        }
         console.log(error);
       }
     } finally {

@@ -86,11 +86,29 @@ export function createApprovalMuteList(): ApprovalMuteList {
   };
 }
 
-export type PermissionResult = { accepted: boolean; checkbox1?: boolean };
+export type PermissionResult = {
+  accepted: boolean;
+  checkbox1?: boolean;
+  /** "Top up and approve": the app budget's refill (get.ts checks it). */
+  budgetTopUp?: unknown;
+};
+
+/** What a request that waited checks when its turn comes. */
+export type ApprovalTurnCheck = () => Promise<{
+  allowed: boolean;
+  /** The payload to show instead (as get.ts left it), if any. */
+  payload?: unknown;
+}>;
 
 type ApprovalShow = (
   data: ApprovalDialogMessage,
-  options: { dedupeKey: string | null; groupKey: string; maxPerGroup: number }
+  options: {
+    dedupeKey: string | null;
+    groupKey: string;
+    maxPerGroup: number;
+    turnCheck?: () => Promise<{ allowed: boolean; data?: unknown }>;
+    turnAnswer?: PermissionResult;
+  }
 ) => Promise<unknown>;
 
 /**
@@ -105,6 +123,7 @@ export async function requestQappApproval({
   respond,
   now,
   muteList,
+  turnCheck,
 }: {
   message: {
     payload?: unknown;
@@ -115,6 +134,12 @@ export async function requestQappApproval({
   respond: (result: PermissionResult) => void;
   now: number;
   muteList?: ApprovalMuteList | null;
+  /**
+   * For a request that waits behind another one: whether it is allowed by
+   * the time its turn comes (an app budget refilled meanwhile pays for it),
+   * so it is answered without being shown.
+   */
+  turnCheck?: ApprovalTurnCheck;
 }): Promise<void> {
   let result: PermissionResult = { accepted: false };
   try {
@@ -133,6 +158,28 @@ export async function requestQappApproval({
         dedupeKey: approvalDedupeKey(dialogMessage),
         groupKey,
         maxPerGroup: MAX_REQUESTS_PER_APP,
+        ...(turnCheck
+          ? {
+              turnCheck: async () => {
+                const checked = await turnCheck();
+                if (checked?.allowed === true) return { allowed: true };
+                // Shown with what the request says now (why the budget
+                // still doesn't pay), for the time it had from the start.
+                return checked?.payload
+                  ? {
+                      allowed: false,
+                      data: buildApprovalDialogMessage(
+                        checked.payload,
+                        message?.appInfo,
+                        dialogMessage.expiresAt,
+                        Date.now()
+                      ),
+                    }
+                  : { allowed: false };
+              },
+              turnAnswer: { accepted: true },
+            }
+          : {}),
       })) as PermissionResult | null | undefined;
       if (answer?.accepted === true) result = answer;
     }

@@ -11,14 +11,155 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+## [0.0.21] — 2026-12-21 (GO 3.0)
+
 ### Added
 
+- **Ongoing transactions** _(mobile)_ — every transaction GO sends (payments,
+  transfers, votes, names, groups, trades, QDN publishes; not chat messages)
+  is followed until it is in a block. While one is confirming, a thin orange
+  ring goes round the account avatar at the top right, filling like a timer
+  towards the block that should hold it (turning slowly when no time is
+  known yet); when it is confirmed the ring closes in green for 5 seconds and
+  fades away. A send the node dropped turns it red until the window has shown
+  it. The new **Ongoing transactions** tile after Budgets in the account
+  panel counts those on their way and opens the list: each one's
+  status, block and confirmations, and a tap shows its details (amount,
+  recipient, fee, signature to copy). Android Back closes it. Joining a group,
+  registering a name and reward shares are now marked done on the phone once
+  confirmed, which they never were before.
+- **App budgets** _(mobile)_ — a Q-App or website can be given an amount of
+  QORT to spend on new QDN publishes (one or several at once) and poll votes
+  without asking each time, as in the desktop Hub. Chat messages from apps
+  still ask: a budget does not cover them on GO. The new **Budgets** tile
+  after Notifications in the account panel opens the budgets: the app on
+  screen first (amount, end date and limits of 20 actions a minute and 300 a
+  day, higher, or none), then the account's others, each with top up,
+  change, remove and its recent actions; the tile is coloured while the app
+  on screen has a budget running. The same window lists what each app may
+  already do without asking (the "always allow" boxes ticked and this
+  session's permissions) and takes any of them back. When a budget is used
+  up or has ended, the approval dialog offers to top it up and approve in one
+  step, or to approve just this one; it also says why a request asks when an
+  app reached its limit or a publish would replace something. An app that
+  used its budget for 50 actions in a day gets a card in the notification
+  bell, once a day. A budget never pays for payments, app fees, names,
+  trades, group changes, Your avatar, group keys or anything that replaces
+  what is already published; those always ask. Budgets are kept per account
+  on the phone; locking GO or switching account closes the window, and
+  Android Back closes it.
+- **Notification levels and mutes for groups, categories and channels**
+  _(shared)_ — the menu of a Q-Chat group, of a category and of a channel
+  now has **Notification Settings** (All Messages, Only @Mentions or None,
+  plus switches for @everyone and @here, replies to You, reactions to Your
+  posts and, for a group, new members' welcome posts) and **Mute**
+  for 15 minutes, 1, 3, 8 or 24 hours or until You turn it back on; a muted
+  channel is drawn quieter and shows no unread dot, but a mention of You
+  still comes through. Q-Chat's settings choose the same for all of Your
+  groups at once, with a switch that hides muted channels from the list.
+  Besides mentions, GO can now notify You of replies to Your posts,
+  reactions to them, new members and, at All Messages, every post, while
+  GO is not on screen; each post gives at most one notification, and the
+  ones for a group go once You have read it. Each account on the phone
+  keeps its own choices. Group mutes and the old Mentions switch carry
+  over once (as None), and keep working until they have. Android Back
+  closes the menus.
+- **Send posts with "No expiry"** _(shared)_ — the expiry button of a
+  Q-Chat group composer and of a thread reply now offers **No expiry**
+  under the fixed times: such a post stays in every channel, whatever the
+  channel's own expiry, on GO and on the desktop Hub. The expiry You pick
+  in a channel now stays that channel's choice for Your next posts there,
+  in the chat and in its threads, until You change it; the choice is kept
+  per account, group and channel. Editing a post still keeps its own
+  expiry. Direct messages are unchanged.
+- **Mark a channel or a section as read** _(shared)_ — a long press (or a
+  right click) on a Q-Chat channel or on a section's header now opens its
+  menu for every member, not only admins, with **Mark as read** at the top.
+  It clears that channel's, or every channel in that section's, unread
+  count, replies and mentions up to the newest message the phone knows, and
+  the mention alert goes once nothing is left unread. Channel and section
+  settings and removal stay for admins. Android Back closes the menu.
+- **Edit Home** _(mobile)_ — the new **Edit Home** button at the end of Home
+  (also under Settings → Profile → On Home) lets You arrange Home by touch,
+  as in Hub 3.1: drag a window by its handle to move it, drag its corner to
+  make it narrower, wider, shorter or taller, tap the eye to hide it (all
+  but the account card, which holds the settings), and bring a hidden one
+  back with **Show a window**. Sizes snap to a grid of 4 columns on a phone
+  and 8 on a tablet, so Quick Tools can take half the width with another
+  window beside it, and a taller Featured Q-Apps window shows more official
+  apps. **Reset layout** puts everything back (with an undo); Back or
+  **Done** ends editing. Sizes are kept per account.
+- **Widgets on Home** _(mobile)_ — a widget can now sit in a window of Home's
+  own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
+  one, and a widget's menu on the widgets screen has **Move to Home**. While
+  editing Home, a tap on a widget's window offers **Move to the widgets
+  screen**, reload, open its app and remove. Each widget is in one place on
+  the phone, and the phone runs no more than 12: the widgets screen's and
+  those on the Home of every account on it together. With the widgets screen
+  switched off, **Add** on Home can take its widgets over. The widget may
+  choose its window's size until You resize it. It loads when its window
+  first comes into view and is told to pause while the window is out of
+  sight, Home isn't showing or GO is in the background. As on the widgets
+  screen, a sideways swipe across a widget's window switches screens and a
+  long press on it picks the window up to move it.
+- **Home is arranged per account** _(mobile)_ — what Home shows (the
+  switches under Settings → Profile → On Home) and the order of its windows
+  are now kept for each account on the phone, as the desktop Hub does. An
+  account starts from the order and switches the phone had before. Nothing
+  of it is published to QDN.
+- **Quick Tools show their names** _(mobile)_ — each Quick Tools button on
+  Home now shows the tool's name under its icon, sized to fit the button, as
+  in Hub 3.1. A bigger Quick Tools window also shows a short line about each
+  tool (what it opens, and whether notifications are on or muted). At half
+  the width of a phone's Home it puts its buttons in two columns and grows
+  taller, so the names still fit.
+- **Encrypted Q-Chat groups and direct messages** _(shared)_ — GO reads and
+  sends encrypted Q-Chat the way Hub 3.1 does. In a private group whose
+  newest group key lists its members, messages, replies, edits, deletes,
+  reactions, channel settings and Q-Land chat are encrypted with that key,
+  and admins-only channels with the admin key; public groups stay plain. A
+  direct message is encrypted once both sides can open encrypted messages,
+  and stays encrypted from then on. A message whose key GO doesn't hold
+  yet shows "Waiting for the key to show this message" (or "This message
+  can't be opened") instead of its encrypted text, and opens by itself
+  once the key arrives (also after a restart or an unlock, in an open
+  discussion and in a reply's quote). Plain messages in an encrypted group
+  or conversation are marked as not encrypted. The DM search finds
+  encrypted messages by their text too (the newest 1,000 encrypted ones
+  whose conversation key GO holds). While a key is missing, nothing is
+  sent plain in its place: the message stays in the box with the reason
+  (GO is locked, the key is still being fetched, an admin has not added
+  You to the newest key yet, or no group key exists and an admin needs to
+  make one).
+  Admins can create the group key and the admin key, or publish a new one
+  for the current members, from the group's admin panel; Q-Apps' key
+  update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub. After a
+  key update, a note in the group's general channel says who made or
+  updated which key, why, and who it added and left out (and why they are
+  out); notes from Hub admins show the same way, in Your language, instead
+  of as English text. Q-Apps that encrypt or decrypt group data
+  (ENCRYPT_QORTAL_GROUP_DATA, DECRYPT_QORTAL_GROUP_DATA) use every key the
+  group's current admins published plus the keys You kept, so data sealed
+  with an older key or another admin's key opens too, and new data is
+  sealed with the newest current key. When an admin makes a channel admins
+  only, members see it as archived and their apps never get what admins
+  post there; opened to members again, it comes back for them. Channels
+  and categories only admins see keep their place in the list admins see,
+  and members' lists have no gaps where they sit.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
-  Tabs has a restore button while editing tabs and folders. Both ask first,
-  then read the newest settings on QDN and make the pinned apps, folders and
-  bookmarks exactly the layout last saved there, from the desktop Hub or
-  another phone; changes made on the phone that weren't saved are dropped.
+  so does a Restore from QDN pill next to New folder in the Apps window's
+  Pinned section (a button under Browse apps while nothing is pinned yet,
+  as on a new phone). The pill opens a sheet that says when the layout was
+  saved on QDN, how many pinned apps, folders and bookmarks it holds next to
+  what this phone has, and what restoring does. Restore then reads the
+  newest settings on QDN and makes the pinned apps, folders and bookmarks
+  exactly the layout last saved there, from the desktop Hub or another
+  phone; changes made on the phone that weren't saved are dropped, and the
+  tiles glide to their new places. If the node doesn't answer, the sheet
+  says so and stays open for another try. When a restore from the offer
+  fails, the offer keeps **Save** and asks again before another restore;
+  Android Back closes its question and waits for a restore under way.
   Nothing is published. Shown only when QDN holds a saved layout.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
@@ -110,7 +251,10 @@ desktop Hub. The format is based on
   link written `QORTAL://` opens too (not yet in chat text). While GO is
   locked, these links wait until it is unlocked. A tab's address escapes the
   app's name in full (`!'()*` and a final dot too), so it reads back whole
-  after a sentence's punctuation. In 12 languages.
+  after a sentence's punctuation. The address of a tab opened from a link to
+  one of an app's pages no longer runs the name into the page
+  (`qortal://APP/Q-Tubevideo/abc`), which named another app when saved
+  unchanged as the tab's address. In 12 languages.
 - **Pages for Q-Apps and websites** _(shared)_ — an app's or website's page
   in the library now shows what the desktop Hub shows, read from the same QDN
   records and polls: the publisher's screenshots (tap one to see it whole,
@@ -126,9 +270,63 @@ desktop Hub. The format is based on
   and Pin take the whole width; a tablet held sideways shows two columns.
   Icons come from GO's icon cache. The publisher's page editor, screenshot
   capture and hiding an app from the library are not in GO yet. In 12
-  languages.
+  languages. Qortino's built-in answers about an app's page, rating it and
+  pinning it describe the new page.
 
 ### Changed
+
+- **Open tabs are in the Apps window** _(mobile)_ — the top bar has no Tabs
+  button any more, and pulling down from the top of Home, the widgets
+  screen, the Apps library or the chat lists no longer opens a tabs panel.
+  The open tabs are the first section of the Apps window instead,
+  **Open tabs**, with their number on its button and on the Apps button in
+  the bottom bar. Opening the Apps window shows the open tabs when there
+  are any, otherwise the pinned apps; Pinned has an "N open tabs" line that
+  leads there, and the window moves on to Pinned when the last tab closes.
+  Each open app is a card with a picture of its page: tap it to go back, ×
+  closes it, and Close all closes every tab but the locked ones, with the
+  window staying open. Long-press a card to rename the tab, change its
+  qortal:// address, see the app's details, or put it in one of the pinned
+  apps' folders with **Add to folder**. The folder row and dragging a tab
+  onto a folder, which only the old tabs panel had, are gone; Add to folder
+  in a card's options does the same. The tab options and app details are
+  now in all 12 languages. Qortino's built-in answers about tabs, pins,
+  folders and Restore from QDN describe the Apps window now, and those about
+  the old Tabs window say where the tabs went.
+- **Videos on Torq in one tap** _(mobile)_ — a video picked or shared to the
+  Home composer goes on the post at once and starts compressing: its title
+  comes from the file name (a camera's `VID_…`, `PXL_…` or Samsung
+  `20261221_101530` name becomes the day it was filmed), its category is
+  the one used last, its cover the clearest of its first frames. Publish
+  works straight away; **Edit video details** changes the title (now up to
+  100 characters, as Torq allows), description, category, cover and
+  quality.
+- **Video quality named for Torq** _(mobile)_ — the compressor offers
+  Recommended for Torq (up to 720p), Sharper (1080p, only for 1080p videos
+  this phone's encoder takes), Smaller, posts faster (480p), Smallest
+  (360p) and Keep as is, each with its size worked out from the video's
+  real length and bitrate. A video smaller than the preset keeps its size,
+  and no preset makes a file bigger than the original. An HEVC video, or
+  one in a format Torq can't play, is always converted; Keep as is is
+  offered only for a video that plays in Torq as it is (and is the start
+  for a small H.264 clip). A video too long for the node's limit (500 MB on
+  a public node, 2 GB on Your own) gets the next size down, and the editor
+  says so; over 100 MB it says viewers wait for the whole download, and
+  from a larger choice what Smaller would weigh.
+- **Compression You can follow and stop** _(mobile)_ — the video card and
+  the notification show the percentage and the time left, and the size
+  saved when done ("ready · 38 MB, 88 % smaller"). Both have a button to
+  stop it; Publish starts it again, and a new quality starts it over
+  without the old one getting in the way. The notification and any failure
+  are in GO's language (12 languages), and 360p now really is 360p (it
+  came out at 352p). The compressed file is written once, where the
+  composer reads it, instead of being copied after the encode, and old
+  compressed files are cleared from the phone's storage.
+- **Torq only on Home** _(mobile)_ — the Torq | Quitter switch from
+  v0.0.20 is gone: Home posts to Torq, its feed cards and Qortino's app
+  shortcut are Torq's, and the Android share sheet offers Torq (a phone
+  that had Quitter picked gets Torq). Quitter is no longer an official
+  Q-App.
 
 - **Widget list shows only current widgets** _(mobile)_ — the Add a widget
   list now takes only APPs tagged `go-widget`; the `go-widget…` identifier
@@ -184,7 +382,7 @@ desktop Hub. The format is based on
   Home or Chat with immersive mode on, the end of the lists no longer jumps
   a frame after landing.
 - **Q-Apps start loading sooner** _(shared)_ — a Q-App tapped in the
-  library, the Pinned home, the Tabs window or a chat link gets its frame in
+  library, the Pinned home, Open tabs or a chat link gets its frame in
   the redraw of the tap, and asks the node for its page as soon as that frame
   is ready: two redraws sooner than before. Opening it no longer redraws the
   Q-Apps screen a second time, nor the other open apps behind it each time
@@ -264,7 +462,8 @@ desktop Hub. The format is based on
   (group avatar, unread badges, full-screen composer) no longer redraw for
   values that did not change, and a group's menu no longer reports itself
   closed to its row on every return. Group invite cards and event links in
-  the chat no longer flash their loading placeholder on each return.
+  the chat no longer flash their loading placeholder on each return; one
+  whose group could not be loaded still tries again on the next return.
 - **A chat's messages are not redrawn on a return** _(mobile)_ — marking a
   chat's messages as seen gave every message a new copy, so each one was
   drawn twice more: once as Chat showed again and once as its last message
@@ -300,7 +499,8 @@ desktop Hub. The format is based on
   minute, some 3% of a core on a Galaxy S8+. The panel now waits while GO is
   out of sight and shows the newest status in one redraw right after the
   first frame back. The wallet card's "5 minutes ago" no longer ticks in the
-  background either, and catches up the same way when it missed a minute.
+  background either, and catches up the same way when it missed a minute,
+  also a minute that passed while Home was hidden behind another section.
   Home's Quitter / Torq feed stops checking for new posts every 90 s in the
   background (a node search and a redraw each time) and checks right after
   the first frame back when a check is due, or as soon as Home shows when GO
@@ -341,6 +541,34 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **A QDN publish whose answer was lost counted as failed** _(shared)_ — when
+  the node took a publish but its answer never arrived, the retry heard that
+  the node already had it and GO showed the publish as failed, though it had
+  gone through (and trying again would have paid a second fee). It now counts
+  as published.
+- **Torq posts from Home look as Torq makes them** _(mobile)_ — a video
+  shows as a card in Torq, the post can be found by its words in Torq's
+  search (the description now carries Torq's search words and a short
+  excerpt), a video title keeps all its characters in the listing (the
+  QDN resource titles stay at 50), and a MOV, M4V or 3GP video is listed as
+  MP4, as Torq expects. A post over 5 MB now says Torq would not show it.
+- **No reaction buttons where only admins write** _(mobile)_ — in a Q-Chat
+  channel where only admins may post, members were offered React (the quick
+  reactions in the tap and long-press popup, the emoji picker, a double tap
+  and a tap on a reaction), but the reaction was refused and the message
+  greyed out. Members no longer get those buttons in such a channel;
+  reactions already there stay visible, and a tap on one shows who reacted.
+  Admins react as before.
+- **No more "Threads will be removed" notice** _(shared)_ — the Threads
+  section of Q-Chat settings warned that Threads would be removed in the
+  upcoming release. Threads are staying, so the notice is gone in all 12
+  languages, and Qortino no longer tells You to move anything out of a
+  thread.
+- **Tab buttons over the Torq composer** _(mobile)_ — with the keyboard up,
+  the floating Home, Apps and Chat buttons now step aside while You write a
+  Torq post on Home, instead of sitting over its Cancel and Publish (with
+  immersive mode on, where Home runs on behind them). They come back when
+  the keyboard goes down or You type elsewhere.
 - **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
   form's five tag fields said "Tag 1" to "Tag 5" in English in every
   language: in the field, in its screen-reader name and in the length
@@ -383,11 +611,14 @@ desktop Hub. The format is based on
   tabs now stay open, with a note to close each one on its own to confirm;
   the other tabs close as before. On wide screens the view then goes to a
   locked tab (the one on screen, else the one used last), as in the desktop
-  Hub. On a phone, Apps Home and a page under the Tabs grid stay where they
-  are unless the app on screen was closed, and the grid stays open to show
-  the locked cards that are left; Cancel on a locked card's close no longer
-  leaves the card hidden _(mobile)_. The wide-screen tab menu's Duplicate Tab
-  and Close All Tabs are translated now. In 12 languages.
+  Hub. On a phone, the Apps window stays open, and its Open tabs shows the
+  locked cards that are left; Cancel on a locked card's close no longer
+  leaves the card hidden, Android Back answers that question with Cancel
+  instead of closing the Apps window under it, and a card closed just before
+  Close all no longer comes back in Open tabs _(mobile)_. Duplicate Tab no
+  longer copies the lock, so the copy closes without asking unless its own
+  Q-App locks it. The wide-screen tab menu's Duplicate Tab and Close All Tabs
+  are translated now. In 12 languages.
 - **Official apps: Torq instead of Quitter** _(shared)_ — the library's
   Official apps list Torq, SubWire and Subscreen; Quitter moves to Community.
   Featured has 10 apps (Q-Share, Q-Shop, SubWire and Q-Assets added) and
@@ -395,7 +626,10 @@ desktop Hub. The format is based on
   rating. New accounts get the new list as default pins. Existing accounts
   keep their pins: the default pins a phone shows before sign-in has read
   QDN are no longer recorded as a change, so one Save can't replace the
-  account's saved pins with the new defaults.
+  account's saved pins with the new defaults. That also holds when the
+  node lists the account's saved settings only at a later sign-in: they
+  then replace the defaults shown, and new defaults saved where nothing was
+  saved yet take no pin off another device's own list.
 - **DM unread badges** _(shared)_ — a DM whose sender deleted a message
   before it was read no longer keeps an unread badge that opening the chat
   can't clear. Opening a DM right after another no longer marks it read up
@@ -425,6 +659,22 @@ desktop Hub. The format is based on
   first, so it was easy to go back to the old build by mistake, and with the
   most tabs open it did not open at all. The new build now opens in the tab
   already showing that app.
+- **Full-screen video: Back and portrait videos** _(mobile)_ — on Android 16
+  (GO targets SDK 36), Back in a Q-App video shown full screen did not close
+  it: the video stayed full screen while GO switched to Home under it, or
+  went to the background when already on Home. Back now closes the full
+  screen first, as on Android 15 and older. A portrait video shown full
+  screen no longer turns the phone to landscape: GO turns it the way the
+  video is shaped.
+- **Media notification while the next video loads** _(mobile)_ — when a
+  Q-App took its video out to load the next one, just after the video ended
+  or with GO off screen, the media notification went away within seconds and
+  stayed away until the new video played, which from QDN can take most of a
+  minute, and GO's hold on background playback went with it. It now stays
+  as "Loading…" with the last title for up to a minute, and goes at once
+  when the Q-App is closed. Pausing it there, unplugging headphones or the
+  sleep timer keeps the next video paused when it arrives. vivo's music
+  card still takes the next video's title.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
@@ -448,29 +698,32 @@ desktop Hub. The format is based on
   accepted, shows "Pending" for a join any of them sent, and checks again
   after the fee prompt. When GO refuses the node's fee (above the 1 QORT
   limit, or unreadable), all four say why instead of failing silently or
-  with a generic text. Find groups and the calendar card now also send
-  nothing, and write nothing, for an account that signed in after Join was
-  pressed.
+  with a generic text, also for a Join pressed in Find groups' list with no
+  group open. An invite card whose join the node or the connection refused
+  says the join didn't go, in GO's language, instead of the node's
+  English text. Find groups and the calendar card now also send nothing,
+  and write nothing, for an account that signed in after Join was pressed.
 - **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
   "always" boxes in a Q-App's approval window said the choice is kept for the
   app. They now say it counts only for the account that ticked it, and that
-  the lists box is the exception: one tick there lets every app read lists on
-  that account without asking.
+  the lists box is the exception: one tick there lets every app read the
+  node's lists without asking while that account is signed in. The lists
+  themselves are the node's, shared by every account that uses it.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
-  window, which fits a small screen, opens over the Tabs grid, closes with Back
-  and stays open, with its join, when You turn the screen. A link that arrives
-  at the login or lock screen opens it after the login or unlock, unless it is
-  more than 10 minutes old. If You are already in the group, the link takes You
-  to its chat instead, and a group's notification tapped while GO starts opens
-  the group once Your groups have loaded. On wider screens the window now shows
-  the fee before it joins, as everywhere else in GO. Join says "Pending" while a
-  join of that group is on its way, instead of asking for a second fee, and
-  Escape or Close leaves the window. A join, from the window or from an invite
-  card in chat, goes ahead only for the account that pressed Join: if another
-  account is signed in by the time the fee is shown or accepted, nothing is
-  sent.
+  window, which fits a small screen, opens over the Apps window, closes with
+  Back and stays open, with its join, when You turn the screen. A link that
+  arrives at the login or lock screen opens it after the login or unlock, unless
+  it is more than 10 minutes old. If You are already in the group, the link
+  takes You to its chat instead, and a group's notification tapped while GO
+  starts opens the group once Your groups have loaded. On wider screens the
+  window now shows the fee before it joins, as everywhere else in GO. Join says
+  "Pending" while a join of that group is on its way, instead of asking for a
+  second fee, and Escape or Close leaves the window. A join, from the window or
+  from an invite card in chat, goes ahead only for the account that pressed
+  Join: if another account is signed in by the time the fee is shown or
+  accepted, nothing is sent.
 - **Other coins' keys stay with their own account** _(shared)_ — after an
   unlock, GO works out the account's BTC, LTC, DOGE, DGB, RVN and ARRR keys in
   the background, which can take up to two minutes on a slower phone. When
@@ -535,9 +788,10 @@ desktop Hub. The format is based on
   the other side for 5 s (a desktop Hub with no microphone, or a muted phone
   on a relayed call), the call screen says "Connected — no sound from <name>
   yet", with a line that their microphone may be off, muted or missing, and
-  the call strip says "No sound yet". The call stays open; the timer starts
-  with the first sound. The Android call notification shows "Ongoing call"
-  with its timer meanwhile. In 12 languages.
+  the call strip says "No sound yet". The call stays open; the call timer
+  counts from the answer and shows from the first sound. The Android call
+  notification shows "Ongoing call" with its timer meanwhile. In 12
+  languages.
 - **Friend rows in DMs** _(shared)_ — they no longer say "Add them back to
   enable calls" once both added each other. In 12 languages.
 - **Calls survive network trouble** _(mobile)_ — switching between Wi-Fi and
@@ -717,7 +971,9 @@ desktop Hub. The format is based on
   off, to take it. So the card kept the previous video. On vivo phones a
   start that GO would show now waits until GO has posted the player and the
   card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
-  start, as a browser does. Other phones play at once, as before.
+  start, as a browser does, and so does closing the player (the page takes
+  it away), so its sound no longer starts after it is gone. Other phones
+  play at once, as before.
 - **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
   — that wait only held a Play for a file whose length was already known.
   Q-Tube's player (video.js) starts a video with Play as the file starts
@@ -793,9 +1049,15 @@ desktop Hub. The format is based on
   says how many payments went through and then why the next step failed. In
   12 languages.
 - **Q-Apps can tell that GO refused the node's transaction** _(shared)_ —
-  when GO signs nothing because the transaction the node built is not the one
-  asked for, or its fee is missing or above the limit, the Q-App's request now
-  fails with the code NODE_TX_REFUSED beside the message: PUBLISH_QDN_RESOURCE,
+  when GO refuses a transaction before signing it, the Q-App's request now
+  fails with the code NODE_TX_REFUSED beside the message. The code means
+  nothing was signed; the message says why. Not every cause is the node's,
+  so another node does not always help: the transaction the node built is
+  not the one asked for, its fee is missing or above the limit, or GO could
+  not confirm it; the app's own SIGN_TRANSACTION bytes are for another
+  account, too large or unreadable; a publish has a name or identifier that
+  is too long, or a service GO cannot check yet; or the device's clock is
+  off. The requests: PUBLISH_QDN_RESOURCE,
   PUBLISH_MULTIPLE_QDN_RESOURCES (when refused before the dialog),
   SIGN_TRANSACTION, CREATE_TRADE_SELL_ORDER, CANCEL_TRADE_SELL_ORDER and
   REENCRYPT_GROUP_KEYS. In PUBLISH_MULTIPLE_QDN_RESOURCES, each resource GO
@@ -817,7 +1079,8 @@ desktop Hub. The format is based on
   desktop Hub. A private Q-App or a Dev Mode app that does not move to the
   page itself after Back or a page link now stays on the page it shows,
   instead of loading the app's encrypted file, a "not found" page or its
-  front page.
+  front page; a route after a "#" (#/a), which needs no file, is loaded at
+  the app's own address.
 - **Q-App payments to sign show what is signed** _(shared)_ — when a Q-App
   asks GO to sign a QORT payment or an asset transfer (SIGN_TRANSACTION), the
   dialog showed the node's reading of it. It now shows the recipient's
@@ -834,7 +1097,10 @@ desktop Hub. The format is based on
 - **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
   DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
   1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
-  zeros (0.0000001 QORT), like GO's other amounts.
+  zeros (0.0000001 QORT), like GO's other amounts. A DEPLOY_AT that funds
+  the AT with another asset showed that amount as QORT; it now shows the
+  asset's name and ID (the ID alone when the node gives no name), and an
+  asset ID that is not a whole number is refused before the window opens.
 - **No empty band under the status bar after leaving GO** _(mobile)_ — on
   Android 9-14, once GO had been in the background, Home showed an empty
   strip under the status bar, and every return to Apps resized the whole page

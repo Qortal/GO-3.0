@@ -8,7 +8,7 @@ Reticulum — plus a mobile-first UI, OS notifications, biometric login, and bat
 background behavior.
 
 **Repository:** https://github.com/Qortal/GO-3.0 (pull requests to `develop`), mirrored at https://gitea.qortal.link/simon/GO-3.0 (APK downloads)  
-**Current APK:** GO 3.0 **v0.0.20** (`versionName` 0.0.20, `versionCode` 23), a release (non-debuggable) build — shown in-app as **GO version** (Core & settings). Chat engine based on Hub v3.0.3 and wire-compatible with it.
+**Current APK:** GO 3.0 **v0.0.21** (`versionName` 0.0.21, `versionCode` 24), a release (non-debuggable) build — shown in-app as **GO version** (Core & settings). Chat engine based on Hub v3.1.0 and wire-compatible with it, including encrypted Q-Chat.
 
 > **For Hub developers**
 >
@@ -18,7 +18,7 @@ background behavior.
 > 2. **Voice calls need nothing more from the Hub.** What GO still asks for, and what has
 >    shipped, is under [Hub changes](#hub-changes).
 >
-> Everything else is wire-compatible with Hub v3.0.3. Since GO v0.0.19 calls run the Hub's own
+> Everything else is wire-compatible with Hub v3.1.0. Since GO v0.0.19 calls run the Hub's own
 > call code: `electron/src/call.ts`, `group-call.ts` and `presence.ts` are the Hub's files,
 > unchanged.
 
@@ -104,8 +104,8 @@ transfer Resources.
 
 ## Feature status (mobile ↔ Hub interop)
 
-Last checked on 2026-11-24 against Hub v3.0.3 (the current release) and Hub `develop`. Rows
-without a Hub version hold for both.
+Last checked on 2026-11-24 against Hub v3.0.3 and Hub `develop`, which is now part of Hub v3.1.0.
+Rows without a Hub version hold for both.
 
 | Feature | Status |
 |---|---|
@@ -120,22 +120,23 @@ without a Hub version hold for both.
 | DMs delivered by your own Hub while the phone sleeps | ⚠️ Works with Hub v3.0.3, but not reliably — see [still open](#still-open) |
 | Chat GIF library (QDN `gif-` IMAGE pointers) | ✅ Works on GO. The Hub shows GO's GIFs as image embeds and has no picker — [`HUB_GIF_PICKER.md`](docs/go/hub-notes/HUB_GIF_PICKER.md) |
 | Notification settings and seen state (`ds1`) | ⚠️ Between GO devices only; the Hub doesn't speak it yet — [`HUB_NOTIFICATION_SYNC.md`](docs/go/hub-notes/HUB_NOTIFICATION_SYNC.md) |
-| Pinned apps, folders and bookmarks (account settings on QDN) | ⚠️ Shared both ways in GO `develop`, not released yet. v0.0.20 only reads the pins |
+| Pinned apps, folders and bookmarks (account settings on QDN) | ✅ Shared both ways since v0.0.21, merged item by item (Hub v3.0.3 saves only the pins). v0.0.20 only reads the pins |
 | OS notifications (PM summary + sender avatar), biometric login, mobile tabs | ✅ Mobile-only features |
 | In-app APK updates from Q-Share | ✅ Mobile-only (checks `GO 3.0` on QDN) |
 | GO version in Core & settings | ✅ Matches `versionName` / this APK |
 
-### What the next Hub release changes for GO
+### What Hub v3.1.0 changed for GO
 
-Hub `develop` and the open Q-Chat pull request
-([Qortal/Qortal-Hub#426](https://github.com/Qortal/Qortal-Hub/pull/426)) change no call code, and
-nothing in them stops GO's chat. GO v0.0.20 will differ in these points until it catches up:
+Hub v3.1.0 (released 2026-12-20, with the Q-Chat pull request
+[Qortal/Qortal-Hub#426](https://github.com/Qortal/Qortal-Hub/pull/426)) changes no call code.
+GO v0.0.20 differs from it in these points; GO v0.0.21 has caught up:
 
-| Change | On GO v0.0.20 |
-|---|---|
-| Posts with "No expiry" (#426) | GO still deletes them when the channel's own expiry is reached (General: 30 days) |
-| Compact DM attachment receipts (`develop`) | GO ignores them, so it thinks its sent attachments have no copy on the other side. Chat itself is not affected |
-| New wire kind `read_cov` (#426) | GO drops it, with no protocol violation |
+| Change | On GO v0.0.20 | On GO v0.0.21 |
+|---|---|---|
+| Encrypted Q-Chat in private groups and DMs | GO can't open encrypted messages. The Hub doesn't start encrypting a DM while GO v0.0.20 takes part in it, but messages in a private group that encrypts can't be read there | Read and sent |
+| Posts with "No expiry" (#426) | GO still deletes them when the channel's own expiry is reached (General: 30 days) | Kept in every channel, and GO can send them |
+| Compact DM attachment receipts | GO ignores them, so it thinks its sent attachments have no copy on the other side. Chat itself is not affected | Read and sent |
+| New wire kind `read_cov` (#426) | GO drops it, with no protocol violation | Read and sent |
 
 ---
 
@@ -166,6 +167,7 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
 | **v0.0.18** | Qortal Card (testing, off by default): tap-to-pay with Qortal test cards and between two GO phones over NFC; Dev Mode for trying a Q-App .zip before publishing; drafts kept per channel, chats come back in their channel with their text; Home/Apps/Chat buttons step aside for the channel list and in-chat search; drag apps out of an open folder; no chat jump near group invites; no false "apikey invalid" on public nodes; Torq notifications open Torq. First build with a fixed Gitea download link |
 | **v0.0.19** | Voice calls work: 1:1 and group calls with Hubs and GO phones on the Hub's own call code, direct WebRTC with Reticulum fallback (never local addresses; "Private" keeps calls on Reticulum), ringing and lock-screen answer, earpiece, speaker and headsets; widgets screen left of Home; rearrange the Home/Apps/Chat buttons; "public node unavailable" window; Enter makes a new line in chats; channels keep loading after long use; crash-safe, faster chat database (WAL); faster start (no game engine at boot, no endless logo); bottom of lists tappable with 3-button navigation; sharing into GO with a window open; private nodes on the network ask for their API key |
 | **v0.0.20** | Qortino AI: new Qwen3 4B model (offline, works on older phones and 16 KB-page phones), about 5,000 curated answers, download on the public node too (resumes past 1 GB, runs in the background), settings, New chat, talks and an Ask box on Home; widgets kept on the phone and ready when you swipe to them; Q-Apps no longer stuck on the node loading page; smoother Tabs; Kick/Ban only for the group owner; muted groups stay quiet; GO also uses the `reticulum3` hub; other devices stop ringing when one answers a GO call; APK about a third smaller |
+| **v0.0.21** | Encrypted Q-Chat groups and DMs, wire-compatible with Hub 3.1; app budgets and ongoing transactions with a ring on the avatar; open tabs in the Apps window (the Tabs grid is gone); Home windows you move, resize and mix with widgets; Torq videos in one tap, with Torq's quality choices; Q-Chat menus for notification levels, mutes and Mark as read, and "No expiry" posts; app pages with screenshots, ratings and reviews; pinned apps, folders and bookmarks shared with the Hub; many fixes |
 
 ---
 
@@ -185,7 +187,7 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
    GO runs the same file-transfer code. Two parts of GO's old proposal are in neither app today:
    the receiver doesn't replace an established link that closes, and accepting a transfer again
    starts from zero.
-3. **Old history is accepted** (Hub `develop`, after v3.0.3). Hub v3.0.3 refuses events older than
+3. **Old history is accepted** (since Hub v3.1.0). Hub v3.0.3 refuses events older than
    30 days on history pages and counts them against the peer that served them. GO therefore serves
    no history older than 29 days, and keeps doing so while v3.0.3 Hubs are in use.
 

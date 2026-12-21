@@ -9,15 +9,15 @@ import android.os.Bundle;
 import java.util.ArrayList;
 
 /**
- * Target of the share-sheet aliases ("Quitter" / "Torq" for the Home
+ * Target of the share-sheet aliases ("Torq" / "Torq Rev" for the Home
  * composer, "GO Groups" / "GO DMs" / "GO Self-DM" for chats). It hands the
  * share on to MainActivity and closes at once.
  *
  * Why not point the aliases at MainActivity: a share that cold-starts GO
- * would make the alias the root of GO's task, and switching the composer
- * between Quitter and Torq disables that alias — Android then finishes every
- * activity started through it, closing GO in the user's hands. Started from
- * here, MainActivity's task always belongs to MainActivity itself.
+ * would make the alias the root of GO's task, and once that alias is
+ * disabled Android finishes every activity started through it, closing GO in
+ * the user's hands. Started from here, MainActivity's task always belongs to
+ * MainActivity itself.
  *
  * Only the share itself is passed on (action, type, the shared streams, and
  * for chats the shared text), never the rest of another app's intent. Which

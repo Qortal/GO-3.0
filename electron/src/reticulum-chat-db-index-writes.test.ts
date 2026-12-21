@@ -445,21 +445,22 @@ describe('search and mention re-index shortcuts (A5)', () => {
   });
 
   /** A database whose FTS table holds a stray row the mirror does not. */
-  function dbWithStrayFtsRow(author: Identity) {
+  function dbWithStrayFtsRow(author: Identity, strayRowid = 1_000) {
     const dbPath = tempDbPath();
     const first = new ReticulumChatDatabase(dbPath);
     const kept = groupEvent(author, 1, {
       payload: { messageText: 'kept words' },
     });
     expect(first.insertEvent(kept, false)).toBe(true);
-    // An older build's leftover: an FTS row with no mirror row.
+    // An older build's leftover: an FTS row with no mirror row, at a rowid
+    // of its own.
     raw(first)
       .prepare(
         `INSERT INTO reticulum_chat_search_fts
-           (event_id, group_id, channel_id, author_address, timestamp, event_type, search_text)
-         VALUES ('stray-event', 71, 'general', 'Qstray', 1, 'message', 'stray words')`
+           (rowid, event_id, group_id, channel_id, author_address, timestamp, event_type, search_text)
+         VALUES (?, 'stray-event', 71, 'general', 'Qstray', 1, 'message', 'stray words')`
       )
-      .run();
+      .run(strayRowid);
     first.close();
     return { db: openDb(dbPath), kept };
   }
@@ -485,6 +486,21 @@ describe('search and mention re-index shortcuts (A5)', () => {
       ftsRows: 3,
       rebuilt: true,
     });
+    expect(ftsMatches(db, 'stray')).toEqual([]);
+    expect(ftsMatches(db, 'kept')).toEqual([kept.eventId]);
+    expect(ftsMatches(db, 'fresh')).toEqual([event.eventId]);
+    expect(maxFtsRowsPerEvent(db)).toBe(1);
+  });
+
+  it('a stray FTS row at the next mirror rowid does not fail the store', async () => {
+    const author = identity();
+    // The kept message's mirror row is rowid 1; the next one gets 2.
+    const { db, kept } = dbWithStrayFtsRow(author, 2);
+    const event = groupEvent(author, 2, {
+      payload: { messageText: 'fresh words' },
+    });
+    expect(db.insertEvent(event, false)).toBe(true);
+    await afterTransaction();
     expect(ftsMatches(db, 'stray')).toEqual([]);
     expect(ftsMatches(db, 'kept')).toEqual([kept.eventId]);
     expect(ftsMatches(db, 'fresh')).toEqual([event.eventId]);

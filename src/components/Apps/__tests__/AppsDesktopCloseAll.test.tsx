@@ -22,13 +22,28 @@ vi.mock('../AppsHomeDesktop', () => ({ AppsHomeDesktop: () => null }));
 vi.mock('../AppsDevModeHome', () => ({ AppsDevModeHome: () => null }));
 vi.mock('../AppInfo', () => ({ AppInfo: () => null }));
 vi.mock('../AppPublish', () => ({ AppPublish: () => null }));
-// The phone's Apps Home (PinnedHome) lives in the library.
+// The phone's Apps window (open tabs, pinned apps) is the library.
 vi.mock('../AppsLibraryDesktop', () => ({
   AppsLibraryDesktop: ({ isShow }: { isShow: boolean }) =>
     isShow ? <div data-testid="apps-home" /> : null,
 }));
 vi.mock('../AppsCategoryDesktop', () => ({ AppsCategoryDesktop: () => null }));
-vi.mock('../TabComponent', () => ({ default: () => null }));
+// The computer's tab strip: only its Duplicate Tab is used here.
+vi.mock('../TabComponent', () => ({
+  default: ({
+    app,
+    onDuplicate,
+  }: {
+    app: { name?: string };
+    onDuplicate: () => void;
+  }) => (
+    <button
+      data-testid={`duplicate-${app?.name}`}
+      onClick={onDuplicate}
+      type="button"
+    />
+  ),
+}));
 vi.mock('../AppViewerContainer', () => ({
   default: forwardRef<
     HTMLDivElement,
@@ -85,6 +100,7 @@ vi.mock('../../Snackbar/Snackbar', () => ({
 }));
 
 import { isNewTabWindowAtom } from '../../../atoms/global';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { clearSessionPermissionsByTabId } from '../../../qortal/qortal-requests';
 import { lightTheme } from '../../../styles/theme-light';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
@@ -129,7 +145,12 @@ const Harness = () => {
 };
 
 type NavData = {
-  tabs: { tabId: string; name?: string; lock?: boolean }[];
+  tabs: {
+    tabId: string;
+    name?: string;
+    lock?: boolean;
+    lockMessage?: string;
+  }[];
   selectedTab: { tabId: string; name?: string } | null;
   isNewTabWindow?: boolean;
 };
@@ -330,16 +351,67 @@ describe('AppsDesktop Close All', () => {
   });
 
   describe('on a phone', () => {
-    it('Close all on Apps Home stays on Home, with the locked tab still open', async () => {
+    it('Close all with none locked on the Apps window stays in the window', async () => {
       await renderApps(true);
-      const ids = await openApps('Q-Tube', 'Q-Mail');
-      lock(ids['Q-Tube']);
-      // The Apps button over an app opens Apps Home (the library).
+      await openApps('Q-Tube', 'Q-Mail');
       fire('newTabWindow');
       await settle();
       expect(screen.getByTestId('apps-home')).toBeTruthy();
 
-      // PinnedHome's Close all.
+      // The Open tabs section's Close all.
+      act(() => closeAllOpenTabs());
+      expect(lastNav).toMatchObject({
+        isNewTabWindow: true,
+        selectedTab: null,
+        tabs: [],
+      });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(screen.queryAllByTestId('app-viewer')).toHaveLength(0);
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+      expect(shell()).toEqual({ mode: 'library', section: 'apps' });
+      expect(store.get(isNewTabWindowAtom)).toBe(true);
+      expect(screen.queryByTestId('apps-snack')).toBeNull();
+    });
+
+    it('closing the last tab by its × on the Apps window stays in the window', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube');
+      fire('newTabWindow');
+      await settle();
+
+      fire('removeTab', { tabId: ids['Q-Tube'] });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+      expect(shell()).toEqual({ mode: 'library', section: 'apps' });
+      expect(store.get(isNewTabWindowAtom)).toBe(true);
+    });
+
+    it('closing the last tab while its app is on screen still leaves Apps', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube');
+      expect(shownApps()).toEqual(['Q-Tube']);
+
+      fire('removeTab', { tabId: ids['Q-Tube'] });
+      await settle();
+
+      expect(navTabNames()).toEqual([]);
+      expect(shell().section).toBe('home');
+    });
+
+    it('Close all on the Apps window keeps it open, with the locked tab still open', async () => {
+      await renderApps(true);
+      const ids = await openApps('Q-Tube', 'Q-Mail');
+      lock(ids['Q-Tube']);
+      // The Apps button over an app opens the Apps window (the library).
+      fire('newTabWindow');
+      await settle();
+      expect(screen.getByTestId('apps-home')).toBeTruthy();
+
+      // The Open tabs section's Close all.
       act(() => closeAllOpenTabs());
       // Told at once, before the nav's own catch-up.
       expect(lastNav).toMatchObject({
@@ -360,7 +432,7 @@ describe('AppsDesktop Close All', () => {
       );
     });
 
-    it('with every tab locked, Close all on Apps Home keeps them all and stays on Home', async () => {
+    it('with every tab locked, Close all on the Apps window keeps them all and the window', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
@@ -384,7 +456,7 @@ describe('AppsDesktop Close All', () => {
       expect(clearSessionPermissionsByTabId).not.toHaveBeenCalled();
     });
 
-    it('Close all from the Tabs grid over a closed app shows the locked one', async () => {
+    it('Close all sent over an app that closes shows the locked one', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
@@ -417,7 +489,7 @@ describe('AppsDesktop Close All', () => {
       expect(shownApps()).toEqual(['Draft']);
     });
 
-    it('Close all from the Tabs grid over Home stays on Home; Apps then brings back the locked tab', async () => {
+    it('Close all sent over Home stays on Home; Apps then brings back the locked tab', async () => {
       await renderApps(true);
       const ids = await openApps('Q-Tube', 'Q-Mail');
       lock(ids['Q-Tube']);
@@ -436,5 +508,84 @@ describe('AppsDesktop Close All', () => {
       await settle();
       expect(shownApps()).toEqual(['Q-Tube']);
     });
+  });
+});
+
+describe('AppsDesktop: closing a locked tab', () => {
+  const pressBack = () => {
+    const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
+  const confirmShows = () =>
+    screen.queryByText('question:permission.close_tab_confirmation') !== null;
+
+  it('Android back closes the question first and keeps the tab', async () => {
+    await renderApps(true);
+    const ids = await openApps('Q-Tube', 'Q-Mail');
+    lock(ids['Q-Mail']);
+    await settle();
+    // Nothing asked yet: Back is for whatever is under it.
+    expect(pressBack()).toBe(false);
+
+    fire('removeTab', { tabId: ids['Q-Mail'] });
+    await settle();
+    expect(confirmShows()).toBe(true);
+
+    expect(pressBack()).toBe(true);
+    await settle();
+
+    expect(confirmShows()).toBe(false);
+    expect(navTabNames()).toEqual(['Q-Tube', 'Q-Mail']);
+    expect(pressBack()).toBe(false);
+  });
+
+  it('a tab closed just before Close all does not come back', async () => {
+    await renderApps(true);
+    const ids = await openApps('Q-Tube', 'Q-Mail', 'Q-Wallets');
+    lock(ids['Q-Wallets']);
+    await settle();
+
+    // X on Q-Tube's card, then Close all within the moment after it.
+    fire('removeTab', { tabId: ids['Q-Tube'] });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    act(() => closeAllOpenTabs());
+    await settle();
+    await settle();
+
+    expect(navTabNames()).toEqual(['Q-Wallets']);
+  });
+
+  it('a duplicate of a locked tab is not locked', async () => {
+    await renderApps(false);
+    const ids = await openApps('Q-Tube', 'Q-Mail');
+    fire('addLock', { tabId: ids['Q-Mail'], lockMessage: 'Draft not sent' });
+    await settle();
+
+    act(() => {
+      screen.getByTestId('duplicate-Q-Mail').click();
+    });
+    await settle();
+
+    const mails = (lastNav?.tabs ?? []).filter((tab) => tab.name === 'Q-Mail');
+    expect(mails).toHaveLength(2);
+    const [original, copy] = mails;
+    expect(original).toMatchObject({
+      tabId: ids['Q-Mail'],
+      lock: true,
+      lockMessage: 'Draft not sent',
+    });
+    expect(copy.tabId).not.toBe(ids['Q-Mail']);
+    expect(copy.lock).toBeFalsy();
+    expect(copy.lockMessage).toBeUndefined();
+
+    // Close all keeps only the tab its Q-App locked.
+    fire('closeAllTabs');
+    await settle();
+    expect(lastNav?.tabs.map((tab) => tab.tabId)).toEqual([ids['Q-Mail']]);
   });
 });

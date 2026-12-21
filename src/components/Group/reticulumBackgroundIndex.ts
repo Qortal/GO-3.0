@@ -1,5 +1,6 @@
 import { afterNextPaint } from '../../utils/afterNextPaint';
 import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 
 /**
  * The chat page's own search/mention index of group messages (Group.tsx).
@@ -22,6 +23,9 @@ export type ReticulumBackgroundIndexEvent = {
   groupId?: number;
   targetEventId?: string;
   encryptedPayload?: string;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: string;
   timestamp?: number;
 };
 
@@ -173,10 +177,26 @@ export type ReticulumBackgroundIndexDeps<
   recordMentionNotification: (
     event: E,
     groupId: number,
-    mentionedAddresses: string[]
+    mentionedAddresses: string[],
+    payload?: unknown,
+    text?: string
+  ) => void;
+  /**
+   * A live post that is not an authorized mention of this account (a reply,
+   * a welcome post or a plain post), at most once per event. The caller
+   * decides from the reader's notification settings whether it notifies.
+   */
+  recordPostNotification?: (
+    event: E,
+    groupId: number,
+    payload: unknown,
+    text: string
   ) => void;
   scheduleSummaryRefresh: () => void;
 };
+
+/** The tracker key of a post's non-mention notification (see below). */
+const postNotificationKey = (eventId: string) => `post:${eventId}`;
 
 const INDEXED_EVENT_TYPES = new Set(['message', 'edit', 'attachment_manifest']);
 
@@ -230,11 +250,18 @@ export const processReticulumBackgroundIndexEvent = async <
     return;
   }
 
+  // An end-to-end envelope is indexed from its opened text only, once the
+  // engine has opened it (it comes again then); the envelope itself never.
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) {
+    if (ownsIndex) tracker.releaseIndex(eventId);
+    return;
+  }
   let payload: unknown = null;
   try {
-    payload = JSON.parse(String(event.encryptedPayload || ''));
+    payload = JSON.parse(payloadText);
   } catch {
-    payload = event.encryptedPayload || '';
+    payload = payloadText;
   }
 
   const text = reticulumVisibleSearchTextFromPayload(payload);
@@ -265,11 +292,25 @@ export const processReticulumBackgroundIndexEvent = async <
   }
   if (wantsNotification) {
     const notificationAddresses = deps.notificationAddresses(event);
-    if (
-      notificationAddresses.length > 0 &&
-      tracker.claimNotification(eventId)
+    if (notificationAddresses.length > 0) {
+      if (tracker.claimNotification(eventId)) {
+        deps.recordMentionNotification(
+          event,
+          groupId,
+          notificationAddresses,
+          payload,
+          text
+        );
+      }
+    } else if (
+      event.eventType === 'message' &&
+      deps.recordPostNotification &&
+      !tracker.isNotified(eventId) &&
+      // Its own key: an @everyone authorized only on a later emission can
+      // still record its mention after this.
+      tracker.claimNotification(postNotificationKey(eventId))
     ) {
-      deps.recordMentionNotification(event, groupId, notificationAddresses);
+      deps.recordPostNotification(event, groupId, payload, text);
     }
   }
   if (ownsIndex) {

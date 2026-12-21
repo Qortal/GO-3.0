@@ -320,11 +320,20 @@ function InviteCard({ groupId }: { groupId: string }) {
       const response = (await window.sendMessage('joinGroup', {
         groupId: Number(groupId),
         approvedFee: fee.fee,
-      })) as { error?: unknown; [key: string]: unknown } | undefined;
+      })) as
+        | { error?: unknown; code?: unknown; [key: string]: unknown }
+        | undefined;
       if (response?.error) {
-        // GO: the node's (or GO's) refusal says why, once.
+        // GO: says it once. GO's own fee refusal says why, in GO's
+        // language; the node's or the connection's text ("Failed to fetch")
+        // is not, so it goes to the console and the card says the join
+        // didn't go.
         console.error('Unable to join group from invite preview', response);
-        sayNotJoined(String(response.error));
+        sayNotJoined(
+          response.code === 'FEE_NOT_APPROVED'
+            ? String(response.error)
+            : t('group:find_groups.join_error')
+        );
         return;
       }
       const sent = sending;
@@ -340,7 +349,7 @@ function InviteCard({ groupId }: { groupId: string }) {
           ? {
               ...response,
               type: 'joined-group',
-              label: t('group:message.success.group_join_label', {
+              label: t('group:message.success.group_join_name', {
                 group_name: group?.groupName,
                 postProcess: 'capitalizeFirstChar',
               }),

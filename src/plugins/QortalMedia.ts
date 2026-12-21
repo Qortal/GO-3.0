@@ -45,6 +45,8 @@ export type BackgroundPlayerState = {
   service?: string;
   kind?: 'audio' | 'video';
   playing?: boolean;
+  /** Its app took the video out to load the next one: shown as "Loading…". */
+  loading?: boolean;
   canNext?: boolean;
   canPrevious?: boolean;
   seekable?: boolean;
@@ -80,6 +82,7 @@ export const NATIVE_MEDIA_STRING_KEYS = [
   'media_title_video',
   'media_settings_hint',
   'media_settings_open',
+  'media_loading',
 ] as const;
 
 export type NativeMediaStringKey = (typeof NATIVE_MEDIA_STRING_KEYS)[number];

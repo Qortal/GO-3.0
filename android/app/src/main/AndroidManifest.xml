@@ -93,12 +93,11 @@
 
         </activity>
 
-        <!-- "Quitter" / "Torq" entry in the Android share sheet: sharing a
-             photo or a video from any app opens Qortal GO with the media
-             pre-attached in the Home composer. Only one of the two aliases is
-             enabled at a time, following the app the composer posts to
-             (ShareReceiverPlugin.setShareTarget). They go through
-             ShareTrampolineActivity, so disabling one never closes GO. -->
+        <!-- "Torq" entry in the Android share sheet: sharing a photo or a
+             video from any app opens Qortal GO with the media pre-attached
+             in the Home composer. It goes through ShareTrampolineActivity
+             (see there why). On by default; ShareReceiverPlugin.setShareTarget
+             turns it back on for phones that had Quitter picked before. -->
         <activity
             android:name=".ShareTrampolineActivity"
             android:theme="@android:style/Theme.NoDisplay"
@@ -106,26 +105,6 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:exported="false" />
-        <activity-alias
-            android:name=".QuitterShareActivity"
-            android:targetActivity=".ShareTrampolineActivity"
-            android:label="Quitter"
-            android:icon="@mipmap/ic_launcher"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter android:label="Quitter">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="video/*" />
-            </intent-filter>
-            <intent-filter android:label="Quitter">
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="video/*" />
-            </intent-filter>
-        </activity-alias>
         <activity-alias
             android:name=".TorqShareActivity"
             android:targetActivity=".ShareTrampolineActivity"
@@ -146,8 +125,7 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity-alias>
-        <!-- "Torq Rev": one photo or video opens Torq's Rev editor with it.
-             On only while Torq is the composer's app, with "Torq" above. -->
+        <!-- "Torq Rev": one photo or video opens Torq's Rev editor with it. -->
         <activity-alias
             android:name=".TorqRevShareActivity"
             android:targetActivity=".ShareTrampolineActivity"
@@ -290,6 +268,12 @@
              swipe-away. Not exported: only GO's own PendingIntents reach it. -->
         <receiver
             android:name=".QortalMediaActionReceiver"
+            android:exported="false" />
+
+        <!-- Cancel on the video compression notification (Torq videos). Not
+             exported: only GO's own PendingIntent (explicit component) reaches it. -->
+        <receiver
+            android:name=".VideoCompressCancelReceiver"
             android:exported="false" />
 
         <!-- Decline / Hang up / Mute on the call notifications. Not exported:

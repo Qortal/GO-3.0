@@ -39,7 +39,7 @@ export type MobileTabOrganization = {
   tabOverrides: Record<string, TabOverride>;
   tabFolderMap: Record<string, string>;
   savedTabs: Record<string, SavedTabSnapshot>;
-  /** Number of folder rows shown in the tabs overlay. */
+  /** Number of folder rows the old tabs panel showed. */
   folderRowCount?: number;
   /**
    * The folders are bookmark folders now, the desktop Hub's, carried by the

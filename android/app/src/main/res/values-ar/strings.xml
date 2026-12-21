@@ -37,4 +37,7 @@
     <string name="media_title_video">فيديو</string>
     <string name="media_settings_hint">اضغط على المشغل لفتح إعداداته</string>
     <string name="media_settings_open">اضغط للفتح</string>
+    <string name="media_loading">جارٍ التحميل…</string>
+    <string name="video_compress_channel_name">ضغط الفيديو</string>
+    <string name="video_compress_channel_description">يعرض التقدّم أثناء تصغير GO لفيديو من أجل Torq، مع زر إلغاء.</string>
 </resources>

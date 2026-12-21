@@ -536,4 +536,200 @@ public class MediaPlayerPolicyTest {
         assertFalse(MediaPlayerPolicy.gearPlan(31, false, false, true).card);
         assertTrue(MediaPlayerPolicy.gearPlan(31, false, false, true).hint);
     }
+
+    @Test
+    public void aPlayerThatLeavesAfterItEndedOrWithGoOffScreenIsHeldAsLoading() {
+        // Auto-next: the video ended, then the app took it out.
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, true, false, false));
+    }
+
+    @Test
+    public void aPlayingPlayerTakenOutWithGoOnScreenIsNotHeld() {
+        // Leaving a video's page, closing a video dialog: no next video
+        // comes, so no minute of "Loading…" (the short gap hold applies).
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, false, false, false));
+    }
+
+    @Test
+    public void goOwnPageIsNeverHeldAsLoading() {
+        // A voice or video message in a GO chat that goes with its chat.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, true, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, false, true, false));
+    }
+
+    @Test
+    public void onlyThePlayingOneInTheNotificationIsHeld_once() {
+        // Paused, not the one shown, not media, or already a stand-in: gone at once.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, false, true, false, true, false, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, false, false, true, false, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(false, true, true, false, true, false, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, true, true, false, false));
+        assertEquals(60_000L, MediaPlayerPolicy.LOADING_HOLD_MS);
+        // Outlasts the short wait for an app that starts each track anew.
+        assertTrue(MediaPlayerPolicy.LOADING_HOLD_MS > MediaPlayerPolicy.TRACK_GAP_HOLD_MS);
+    }
+
+    @Test
+    public void aLoadingStandInLeavesRoomForThePlayerThatTakesItsPlace() {
+        int max = MediaPlayerPolicy.MAX_PLAYERS_PER_FRAME;
+        // The page tracks as many players as GO takes. It swaps the playing
+        // one, which GO keeps as "Loading…": the new one still gets in.
+        assertTrue(MediaPlayerPolicy.roomForPlayer(max, 1));
+        assertTrue(MediaPlayerPolicy.roomForPlayer(max - 1, 0));
+        assertFalse(MediaPlayerPolicy.roomForPlayer(max, 0));
+        assertFalse(MediaPlayerPolicy.roomForPlayer(max + 1, 1));
+    }
+
+    @Test
+    public void aPlayerThatJustEndedOrPlaysIsMovingOn_aPausedOneIsNot() {
+        long now = 500_000L;
+        // Auto-next: the old video ends, then the app takes it out.
+        assertTrue(MediaPlayerPolicy.movingOn("ended", now - 1_000L, now, false, 0L));
+        assertTrue(MediaPlayerPolicy.movingOn("playing", 0L, now, false, 0L));
+        assertTrue(MediaPlayerPolicy.movingOn("buffering", 0L, now, false, 0L));
+        assertFalse(MediaPlayerPolicy.movingOn("paused", 0L, now, false, 0L));
+        assertFalse(MediaPlayerPolicy.movingOn(null, 0L, now, false, 0L));
+    }
+
+    @Test
+    public void anEndCountsAsMovingOnOnlyForAMomentAfterIt() {
+        long ended = 100_000L;
+        // The app takes the ended video out to play the next one. Its page
+        // tells GO that a paused or ended video left within 20 s.
+        assertTrue(MediaPlayerPolicy.justEnded("ended", ended, ended));
+        assertTrue(MediaPlayerPolicy.justEnded("ended", ended, ended + 20_000L));
+        assertTrue(MediaPlayerPolicy.justEnded("ended", ended, ended + MediaPlayerPolicy.ENDED_MOVE_ON_MS));
+        // Watched to its end and left there: its page is left minutes later,
+        // and no next video comes.
+        assertFalse(MediaPlayerPolicy.justEnded("ended", ended, ended + MediaPlayerPolicy.ENDED_MOVE_ON_MS + 1));
+        assertFalse(MediaPlayerPolicy.justEnded("ended", ended, ended + 5 * 60_000L));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", ended, ended + 5 * 60_000L, false, 0L));
+        // Not ended, or no time for its end.
+        assertFalse(MediaPlayerPolicy.justEnded("paused", ended, ended));
+        assertFalse(MediaPlayerPolicy.justEnded("playing", ended, ended));
+        assertFalse(MediaPlayerPolicy.justEnded("ended", 0L, ended));
+        assertFalse(MediaPlayerPolicy.justEnded(null, ended, ended));
+        // Longer than the page's 20 s check, shorter than the hold itself.
+        assertTrue(MediaPlayerPolicy.ENDED_MOVE_ON_MS > 20_000L);
+        assertTrue(MediaPlayerPolicy.ENDED_MOVE_ON_MS < MediaPlayerPolicy.LOADING_HOLD_MS);
+    }
+
+    @Test
+    public void aVideoLeftLongAfterItEndedIsNotHeldAsLoading() {
+        long now = 900_000L;
+        long endedAt = now - 3 * 60_000L;
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", endedAt, now, false, 0L);
+        boolean justEnded = MediaPlayerPolicy.justEnded("ended", endedAt, now);
+        // GO on screen: the Q-Tube video page is left minutes after the end.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, justEnded, false, false));
+        // GO left the screen after the end: still no next video on its way.
+        boolean leftAfter = MediaPlayerPolicy.movingOn("ended", endedAt, now, true, endedAt + 60_000L);
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, leftAfter, true, false, true, false, false));
+        // Taken out a moment after the end: held.
+        long justNow = now - 2_000L;
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, MediaPlayerPolicy.movingOn("ended", justNow, now, false, 0L),
+                true, false, MediaPlayerPolicy.justEnded("ended", justNow, now), false, false));
+    }
+
+    @Test
+    public void offScreenAnEndAfterGoLeftCountsHoweverLateItsPageSaysTheVideoLeft() {
+        long left = 1_000_000L;
+        long ended = left + 30_000L;
+        // Screen off on battery: the page's 20 s check stops while the phone
+        // sleeps, so it says the ended video left minutes later by GO's clock.
+        long late = ended + 4 * 60_000L;
+        assertFalse(MediaPlayerPolicy.justEnded("ended", ended, late));
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, late, true, left);
+        assertTrue(movingOn);
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, false));
+        // Ended the moment GO left the screen.
+        assertTrue(MediaPlayerPolicy.movingOn("ended", left, left + 5 * 60_000L, true, left));
+        // Within the 25 s it counts as before.
+        assertTrue(MediaPlayerPolicy.movingOn("ended", ended, ended + 10_000L, true, left));
+    }
+
+    @Test
+    public void offScreenAnEndFromBeforeGoLeftIsNotHeldLate() {
+        long ended = 1_000_000L;
+        long left = ended + 60_000L;
+        long now = left + 60_000L;
+        // Watched to its end, then GO left the screen: no next video comes.
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, now, true, left);
+        assertFalse(movingOn);
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, false));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", left - 1, now, true, left));
+        // On screen again, only a moment after the end counts.
+        assertFalse(MediaPlayerPolicy.movingOn("ended", left + 10_000L, now, false, left));
+        // Paused, or no time for its end.
+        assertFalse(MediaPlayerPolicy.movingOn("paused", 0L, now, true, left));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", 0L, now, true, left));
+    }
+
+    @Test
+    public void anEndAfterGoLeftHoldsNothingForGoOwnPageOrASwipedAwayPlayer() {
+        long left = 1_000_000L;
+        long ended = left + 30_000L;
+        long late = ended + 4 * 60_000L;
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, late, true, left);
+        // A voice or video message in a GO chat.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, true, false));
+        // Its notification was swiped away after it ended.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, true));
+    }
+
+    @Test
+    public void aPlayerSwipedAwayIsNotHeldAsLoading() {
+        // Its notification was swiped away after it ended: no "Loading…"
+        // stand-in, keep-alive or wake lock for a minute.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, true, false, true));
+    }
+
+    @Test
+    public void aPauseWhileLoadingCountsForTheNextPlayerOnlyForAWhile() {
+        assertFalse(MediaPlayerPolicy.pauseNextStill(0L, 5_000L));
+        assertTrue(MediaPlayerPolicy.pauseNextStill(10_000L, 9_000L));
+        assertTrue(MediaPlayerPolicy.pauseNextStill(10_000L, 10_000L));
+        assertFalse(MediaPlayerPolicy.pauseNextStill(10_000L, 10_001L));
+    }
+
+    @Test
+    public void onVivoTheVideoAfterLoadingLeavesTheForegroundSoTheCardTakesIt() {
+        // The stand-in kept the service in the foreground, where the player
+        // is never posted anew: vivo's card kept the last video's title.
+        assertTrue(MediaPlayerPolicy.leaveForegroundForNext(true, true));
+        // Other phones, or no stand-in went: the service stays as it is.
+        assertFalse(MediaPlayerPolicy.leaveForegroundForNext(false, true));
+        assertFalse(MediaPlayerPolicy.leaveForegroundForNext(true, false));
+        // Out of the foreground, the new title is posted anew as it starts,
+        // before its sound...
+        assertTrue(MediaPlayerPolicy.postCardAtStart(true, true, true, false, 0L, false, false));
+        // ...and its held start waits for vivo's card instead of playing at once.
+        assertEquals(MediaPlayerPolicy.CARD_SETTLE_MS, MediaPlayerPolicy.heldStartWait(0L, false));
+        assertEquals(0L, MediaPlayerPolicy.heldStartWait(60_000L, false));
+    }
+
+    @Test
+    public void leavingGoPausesALoadingStandInWhereItIs() {
+        // Screen lock, or background audio or video off: GO marks the
+        // stand-in paused itself, so it no longer shows as loading and the
+        // notification can leave the foreground.
+        assertTrue(MediaPlayerPolicy.pausedInPlace(true, true));
+        // Headphones out, the sleep timer: it goes instead.
+        assertFalse(MediaPlayerPolicy.pausedInPlace(true, false));
+        // A real player is paused by its page.
+        assertFalse(MediaPlayerPolicy.pausedInPlace(false, true));
+        assertFalse(MediaPlayerPolicy.pausedInPlace(false, false));
+    }
+
+    @Test
+    public void headphonesOutOrTheSleepTimerWhileLoadingPauseTheNextPlayer() {
+        // A stand-in has no element left to pause: the next player starts paused.
+        assertTrue(MediaPlayerPolicy.pauseNextInstead(true, false));
+        // A real player gets the pause itself.
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(false, false));
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(false, true));
+        // The screen lock marks it paused by leaving: the leave rules pause
+        // the next one, and it plays again when GO is back.
+        assertFalse(MediaPlayerPolicy.pauseNextInstead(true, true));
+    }
 }

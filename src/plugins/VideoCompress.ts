@@ -1,20 +1,42 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { isAndroidApp } from '../utils/androidApp';
 
+/**
+ * The progress notification's texts, in GO's language. `{percent}`, `{time}`
+ * and `{size}` are filled in natively.
+ */
+export type VideoCompressLabels = {
+  starting?: string;
+  /** With `{percent}`. */
+  progress?: string;
+  /** With `{time}` ("2:13"). */
+  timeLeft?: string;
+  retrying?: string;
+  ready?: string;
+  /** With `{size}`. */
+  readyText?: string;
+  failed?: string;
+  canceled?: string;
+  /** The notification's Cancel button. */
+  cancel?: string;
+};
+
 export type VideoCompressOptions = {
   /** Absolute filesystem path or content:// URI */
   path: string;
+  /** Sent back on this job's progress events. */
+  jobId?: string;
   /** Skip when source is smaller than this (default 0 — plan decides). */
   skipIfBelowBytes?: number;
   /**
    * When true, always MediaCodec-transcode to H.264 MP4 even if under the
-   * size skip threshold (used for MOV/WebM/MKV/3GP → Quitter-efficient MP4).
+   * size skip threshold (used for HEVC, MOV, WebM, MKV, 3GP sources).
    */
   forceTranscode?: boolean;
-  /** Soft target for output size in bytes. */
-  targetMaxBytes?: number;
-  /** Max output height (default 720). */
-  maxHeight?: number;
+  /** Most pixels on the output's short side (360–1080; default 720). */
+  shortSide?: number;
+  /** Video bitrate in bits/s (clamped natively to the box's cap). */
+  videoBitRate?: number;
   /** Cap output frame rate for faster encodes (default 30). */
   frameRate?: number;
   /** Keyframe interval in seconds (higher = faster encode). */
@@ -26,18 +48,35 @@ export type VideoCompressOptions = {
    * 1 = force mono (slightly less audio work).
    */
   audioChannels?: number;
-  /**
-   * Remux original audio without re-encoding (much faster).
-   * Prefer false — pass-through breaks muxes on some OEMs.
-   */
-  passThroughAudio?: boolean;
   /** Title shown on the OS progress notification. */
   notificationTitle?: string;
-  /**
-   * Clip length used to turn targetMaxBytes into a bitrate. Pass the same
-   * length the target was sized from, or native guesses it from file size.
-   */
-  durationSec?: number;
+  labels?: VideoCompressLabels;
+};
+
+/** What native `probe` reads from a video file. */
+export type VideoProbeResult = {
+  durationSec: number;
+  /** As stored (before rotation). */
+  width: number;
+  height: number;
+  rotation: number;
+  /** Whole file, bits/s; 0 when unknown. */
+  bitRate: number;
+  /** Video track, bits/s; 0 when the file does not say. */
+  videoBitRate: number;
+  audioBitRate: number;
+  frameRate: number;
+  /** Container type, e.g. video/mp4, video/webm, video/x-matroska. */
+  container: string;
+  /** e.g. video/avc, video/hevc, video/x-vnd.on2.vp9, video/av01. */
+  videoMime: string;
+  /** e.g. audio/mp4a-latm, audio/opus, audio/mpeg; '' without sound. */
+  audioMime: string;
+  audioChannels: number;
+  sampleRate: number;
+  size: number;
+  /** The phone's H.264 encoder takes this video at 1080p. */
+  encoder1080p: boolean;
 };
 
 export type VideoCompressResult = {
@@ -53,6 +92,10 @@ export type VideoCompressProgressEvent = {
   state: 'starting' | 'compressing' | 'completed' | 'failed' | string;
   /** Output file the running attempt is writing (present while 0–99%). */
   path?: string;
+  /** Seconds left at the rate so far; -1 (or absent) while unknown. */
+  etaSec?: number;
+  /** The `jobId` the compress call gave (absent for audio extracts). */
+  jobId?: string;
 };
 
 export type VideoCompressStatResult = {
@@ -80,6 +123,8 @@ export type VideoExtractAudioResult = {
 
 export interface VideoCompressPlugin {
   compress(options: VideoCompressOptions): Promise<VideoCompressResult>;
+  /** Length, size, codecs and container of a video. */
+  probe(options: { path: string }): Promise<VideoProbeResult>;
   cancel(): Promise<void>;
   /** Native file size. */
   stat(options: { path: string }): Promise<VideoCompressStatResult>;
@@ -116,6 +161,12 @@ export const VideoCompress = {
       throw new Error('Native video compression is only available on Android');
     }
     return VideoCompressNative.compress(options);
+  },
+  probe: async (options: { path: string }): Promise<VideoProbeResult> => {
+    if (!isNativeVideoCompressAvailable()) {
+      throw new Error('Native video probe is only available on Android');
+    }
+    return VideoCompressNative.probe(options);
   },
   cancel: async (): Promise<void> => {
     if (!isNativeVideoCompressAvailable()) return;
