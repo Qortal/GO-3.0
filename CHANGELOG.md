@@ -268,7 +268,8 @@ desktop Hub. The format is based on
   and Pin take the whole width; a tablet held sideways shows two columns.
   Icons come from GO's icon cache. The publisher's page editor, screenshot
   capture and hiding an app from the library are not in GO yet. In 12
-  languages.
+  languages. Qortino's built-in answers about an app's page, rating it and
+  pinning it describe the new page.
 
 ### Changed
 

@@ -165,7 +165,7 @@ Also asked as: search q-apps go · find an app qortal go · go top bar search ·
 
 ## Q: How do I pin a Q-App in GO?
 
-A: Tap the pin icon on the app in the library, or Pin on its info page. The app joins your pinned apps in Pinned, the second section of the Apps window. To take it out, tap the pin again (Unpin on the info page), or long-press its tile in Pinned and tap Unpin app.
+A: Tap the pin icon on the app in the library, or Pin on its page. The app joins your pinned apps in Pinned, the second section of the Apps window. To take it out, tap the pin again (Unpin on its page), or long-press its tile in Pinned and tap Unpin app.
 
 Also asked as: pin app qortal go · pin to tabs go · save favourite app go · unpin app go · go library pin icon
 
@@ -630,7 +630,7 @@ Also asked as: sort q-apps go · go library highest rated · filter installed ap
 
 ## Q: How do I rate a Q-App in GO?
 
-A: Open the app's page from the library and tap a star under Rate this app. You need a registered name. The first rating of an app creates a poll on the blockchain (a small fee), later ratings vote in it, and you can't give the same rating twice. Changes show after a couple of minutes.
+A: Open the app's page from the library and tap a star under Rate it in Ratings. You need a registered name. The first rating of an app creates a poll on the blockchain and later ratings vote in it; either way GO shows the fee and asks before it sends. Your stars show on the page at once and everyone sees them in about a minute; you can't give the same rating twice. After you rate, the page offers to add a review.
 
 Also asked as: rate q-app go · rate this app qortal go · give stars to app go · already voted for this app · q-app rating fee go
 
@@ -646,11 +646,11 @@ A: It holds every other Q-App published on QDN, as a compact list under Communit
 
 Also asked as: community apps go · go community q-apps · all q-apps list go · community apps count go · go library community tab
 
-## Q: What does a Q-App's info page in GO show?
+## Q: What does a Q-App's page in GO show?
 
-A: Tap an app in the library (not its button) to see who published it, About, its rating with Rate this app, and Details: category, service, tags, size, whether it is ready on your node, and when it was published and updated. On phones the page also has Pin, which adds the app to Pinned in the Apps window.
+A: Tap an app or website in the library (not its pin or Open button). The top shows who published it, its rating and when it was updated, with Open (Download while your node does not have it yet), Pin and Share, which copies a link to the app or to its page. Below are About and, when the publisher has added them, screenshots, What's new and links to a website, source code or support. Ratings shows how many gave each number of stars and who voted, and lets you rate it; Reviews lets you read, write and answer reviews. Details lists category, tags, type, version, size, whether it is ready on your node, and when it was published and updated. On a phone, Pin adds the app to Pinned in the Apps window; on a wider screen it is Pin to dashboard.
 
-Also asked as: q-app info page go · app details go · tap app in library go · app publisher and size go · go app page rating
+Also asked as: q-app info page go · app details go · tap app in library go · app publisher and size go · go app page rating · q-app page screenshots go · app page reviews go
 
 ## Q: What is the Pinned tab in GO's library?
 
