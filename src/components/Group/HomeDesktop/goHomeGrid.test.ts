@@ -9,8 +9,10 @@ import {
   GO_HOME_PHONE_COLUMNS,
   GO_HOME_WIDE_COLUMNS,
   goHomeAllowedWidths,
+  goHomeCanResize,
   goHomeColumnPx,
   goHomeColumnsFor,
+  goHomeResize,
   goHomeRowSpan,
   goHomeRowsNearest,
   goHomeRowsPx,
@@ -152,5 +154,128 @@ describe('a window’s layout', () => {
       boxHeightPx: 92,
     });
     expect(goHomeWindowLayout(arrangement, id, 8, 720).span).toBe(2);
+  });
+});
+
+describe('resizing a window', () => {
+  const phone = { columns: 4, gridWidthPx: 336 };
+  const layoutOf = (
+    id: Parameters<typeof goHomeWindowLayout>[1],
+    size?: { w?: number; h?: number }
+  ) => {
+    let arrangement = normalizeGoHomeArrangement(null);
+    if (size) arrangement = withGoHomeWindowSize(arrangement, id, size);
+    return goHomeWindowLayout(
+      arrangement,
+      id,
+      phone.columns,
+      phone.gridWidthPx
+    );
+  };
+
+  it('snaps Quick Tools to half or whole width on a phone', () => {
+    const layout = layoutOf('tools');
+    const narrower = goHomeResize({
+      ...phone,
+      layout,
+      startWidthPx: 336,
+      startHeightPx: 164,
+      baseHeightPx: 164,
+      dx: -150,
+      dy: 0,
+    });
+    expect(narrower.size).toEqual({ w: 2 });
+    expect(narrower.snapped.width).toBe(162);
+    // The finger outline follows the finger; never under the least width.
+    expect(narrower.outline.width).toBe(186);
+    expect(
+      goHomeResize({
+        ...phone,
+        layout,
+        startWidthPx: 336,
+        startHeightPx: 164,
+        baseHeightPx: 164,
+        dx: -300,
+        dy: 0,
+      }).outline.width
+    ).toBe(162);
+    // A little narrower is still whole: nothing to save.
+    expect(
+      goHomeResize({
+        ...phone,
+        layout,
+        startWidthPx: 336,
+        startHeightPx: 164,
+        baseHeightPx: 164,
+        dx: -40,
+        dy: 4,
+      }).size
+    ).toEqual({});
+  });
+
+  it('sets a height in rows once the finger moves far enough', () => {
+    const layout = layoutOf('tools');
+    const taller = goHomeResize({
+      ...phone,
+      layout,
+      startWidthPx: 336,
+      startHeightPx: 164,
+      baseHeightPx: 164,
+      dx: 0,
+      dy: 90,
+    });
+    // 254 px is nearest 5 rows (248).
+    expect(taller.size).toEqual({ h: 5 });
+    expect(taller.snapped.height).toBe(248);
+    // Within its least and most rows.
+    expect(
+      goHomeResize({
+        ...phone,
+        layout,
+        startWidthPx: 336,
+        startHeightPx: 164,
+        baseHeightPx: 164,
+        dx: 0,
+        dy: -400,
+      }).size
+    ).toEqual({ h: 3 });
+  });
+
+  it('measures a frame window’s height by its frame', () => {
+    // The feed with the composer on top: the window is taller than its
+    // frame, and grows by as much as the frame does.
+    const layout = layoutOf('feed');
+    const result = goHomeResize({
+      ...phone,
+      layout,
+      startWidthPx: 336,
+      startHeightPx: 800,
+      baseHeightPx: 612,
+      dx: 0,
+      dy: -200,
+    });
+    expect(result.size).toEqual({ h: 8 });
+    expect(result.snapped.height).toBe(800 - (612 - 404));
+  });
+
+  it('changes only the width of a window that follows its content', () => {
+    const wide = { columns: 8, gridWidthPx: 720 };
+    const arrangement = normalizeGoHomeArrangement(null);
+    const layout = goHomeWindowLayout(arrangement, 'status', 8, 720);
+    expect(goHomeCanResize(layout)).toBe(true);
+    const result = goHomeResize({
+      ...wide,
+      layout,
+      startWidthPx: 720,
+      startHeightPx: 300,
+      baseHeightPx: 300,
+      dx: -340,
+      dy: 200,
+    });
+    expect(result.size).toEqual({ w: 2 });
+    expect(result.outline.height).toBe(300);
+    // On a phone it can't be resized at all.
+    expect(goHomeCanResize(layoutOf('status'))).toBe(false);
+    expect(goHomeCanResize(layoutOf('feed'))).toBe(true);
   });
 });

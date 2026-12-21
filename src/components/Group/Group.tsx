@@ -131,6 +131,7 @@ import {
 } from './directNameRetry';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
+import { goHomeEditingAtom } from './HomeDesktop/goHomeEditing';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
 import {
   AppsDesktop,
@@ -5316,6 +5317,7 @@ const GroupInner = ({
   const widgetsEnabled = useAtomValue(goWidgetsEnabledAtom);
   const showWidgets = isMobile && widgetsEnabled && isGoApp();
   const widgetsEditing = useAtomValue(goWidgetsEditingAtom);
+  const homeEditing = useAtomValue(goHomeEditingAtom);
   const widgetSwipeZone = useAtomValue(nativeSwipeZoneAtom);
   const mobileSectionOrder = useMemo(
     () => mobileSectionOrderFor(mobileTabOrder, showWidgets),
@@ -5341,8 +5343,9 @@ const GroupInner = ({
       desktopViewMode !== 'dev' &&
       !(currentMobileTab === 'apps' && qappFrameOnScreen) &&
       !mobileGroupPanelOpen &&
-      // Arranging widgets: drags are the widgets'.
-      !(currentMobileTab === 'widgets' && widgetsEditing),
+      // Arranging widgets or editing Home: drags are the windows'.
+      !(currentMobileTab === 'widgets' && widgetsEditing) &&
+      !(currentMobileTab === 'home' && homeEditing),
     bar: mobileTabBarElement,
     barEnabled:
       isMobile &&

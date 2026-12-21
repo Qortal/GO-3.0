@@ -196,3 +196,85 @@ export const goHomeWindowLayout = (
     boxHeightPx: bounds.mode === 'box' ? heightPx : null,
   };
 };
+
+/**
+ * A height dragged less than this far (half a row) leaves a window with
+ * its default height at its default: only its width changed.
+ */
+export const GO_HOME_RESIZE_HEIGHT_SLOP_PX = (GRID_ROW_PX + GRID_GAP_PX) / 2;
+
+const clampPx = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(Math.max(min, max), value));
+
+/**
+ * A resize drag `dx`, `dy` px from a window `startWidthPx` × `startHeightPx`
+ * big: the outline under the finger, the size it snaps to (in px), and the
+ * size to save, only the parts it changes. `baseHeightPx` is the height the
+ * window's set height measures (its frame's for Group Activity and the
+ * feed, the window's own otherwise); a window that follows its content
+ * changes its width only.
+ */
+export const goHomeResize = ({
+  layout,
+  columns,
+  gridWidthPx,
+  startWidthPx,
+  startHeightPx,
+  baseHeightPx,
+  dx,
+  dy,
+}: {
+  layout: GoHomeWindowLayout;
+  columns: number;
+  gridWidthPx: number;
+  startWidthPx: number;
+  startHeightPx: number;
+  baseHeightPx: number;
+  dx: number;
+  dy: number;
+}) => {
+  const columnPx = goHomeColumnPx(gridWidthPx, columns);
+  const options = layout.widths.map((w) => ({
+    w,
+    px: goHomeSpanPx(goHomeSpanFor(w, columns), columnPx),
+  }));
+  const width = clampPx(
+    startWidthPx + dx,
+    options[0]?.px ?? startWidthPx,
+    gridWidthPx
+  );
+  const nearest = options.reduce(
+    (best, option) =>
+      Math.abs(option.px - width) <= Math.abs(best.px - width) ? option : best,
+    options[options.length - 1] ?? { w: layout.w, px: startWidthPx }
+  );
+  const size: { w?: number; h?: number } = {};
+  if (nearest.w !== layout.w) size.w = nearest.w;
+  let height = startHeightPx;
+  let snappedHeight = startHeightPx;
+  if (layout.mode !== 'content') {
+    const base = clampPx(
+      baseHeightPx + dy,
+      goHomeRowsPx(layout.minH),
+      goHomeRowsPx(layout.maxH)
+    );
+    height = startHeightPx + (base - baseHeightPx);
+    if (layout.h !== null || Math.abs(dy) >= GO_HOME_RESIZE_HEIGHT_SLOP_PX) {
+      const rows = Math.max(
+        layout.minH,
+        Math.min(layout.maxH, goHomeRowsNearest(base))
+      );
+      snappedHeight = startHeightPx + (goHomeRowsPx(rows) - baseHeightPx);
+      if (rows !== layout.h) size.h = rows;
+    }
+  }
+  return {
+    outline: { width, height },
+    snapped: { width: nearest.px, height: snappedHeight },
+    size,
+  };
+};
+
+/** Whether a window can be resized here at all. */
+export const goHomeCanResize = (layout: GoHomeWindowLayout) =>
+  layout.mode !== 'content' || layout.widths.length > 1;

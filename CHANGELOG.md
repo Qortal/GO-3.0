@@ -13,6 +13,15 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Edit Home** _(mobile)_ — the new **Edit Home** button at the end of Home
+  (also under Settings → Profile → On Home) lets you arrange Home by touch,
+  as in Hub 3.1: drag a window by its handle to move it, drag its corner to
+  make it narrower, wider, shorter or taller, tap the eye to hide it, and
+  bring a hidden one back with **Show a window**. Sizes snap to a grid of 4
+  columns on a phone and 8 on a tablet, so Quick Tools can take half the
+  width with another window beside it, and a taller Featured Q-Apps window
+  shows more official apps. **Reset layout** puts everything back (with an
+  undo); Back or **Done** ends editing. Sizes are kept per account.
 - **Home is arranged per account** _(mobile)_ — what Home shows (the
   switches under Settings → Profile → On Home) and the order of its windows
   are now kept for each account on the phone, as the desktop Hub does. An

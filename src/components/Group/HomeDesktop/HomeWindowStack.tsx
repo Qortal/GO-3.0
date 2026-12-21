@@ -13,11 +13,17 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useAtomValue } from 'jotai';
 import { createPortal, flushSync } from 'react-dom';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
 import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
+import {
+  HOME_WINDOW_DRAG_HANDLE_ATTR,
+  HomeWindowEditOverlay,
+} from './HomeWindowEditOverlay';
+import { goHomeEditingAtom } from './goHomeEditing';
 import { orderShownWindows } from './homeLayout';
 import { type GoHomeWindowId, useGoHomeArrangement } from './goHomeArrangement';
 import {
@@ -54,6 +60,10 @@ import {
  * windows take their new places through CSS `order`, so no window is
  * re-rendered or moved in the page.
  *
+ * While Home is edited (goHomeEditingAtom) each window's content takes no
+ * touches (HomeWindowEditOverlay): its handle lifts it at once, its corner
+ * resizes it, and a long press anywhere on it still lifts it.
+ *
  * Listeners are passive, as everywhere on Home: a press that moves before
  * the long press is a scroll and is left alone. Once lifted, the page is held
  * still (overflow hidden) and the gesture is claimed, so neither the swipe
@@ -64,6 +74,11 @@ export type HomeWindow = {
   label: string;
   icon: ReactNode;
   node: ReactNode;
+  /**
+   * A frame window's height at its default (Group Activity, the feed):
+   * what a resize starts from before it has a set height.
+   */
+  defaultHeightPx?: number;
 };
 
 export const HOME_WINDOW_ATTR = 'data-home-window';
@@ -229,6 +244,9 @@ export const HomeWindowStack = ({
   gap,
 }: Props) => {
   const theme = useTheme();
+  const editing = useAtomValue(goHomeEditingAtom);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
   const arrangement = useGoHomeArrangement(address);
   const savedOrder = arrangement.order;
   const ids = useMemo(
@@ -671,6 +689,15 @@ export const HomeWindowStack = ({
     let lastTouchAt = 0;
     let swallowClickUntil = 0;
 
+    /** A press on a window's handle (Edit Home) lifts it at once. */
+    const handleFrom = (target: EventTarget | null) => {
+      if (!editingRef.current || !(target instanceof Element)) return null;
+      const handle = target.closest(`[${HOME_WINDOW_DRAG_HANDLE_ATTR}]`);
+      const element = handle?.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
+      if (!element || !container.contains(element)) return null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
+    };
+
     const windowFrom = (target: EventTarget | null) => {
       if (!(target instanceof Element)) return null;
       const element = target.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
@@ -701,7 +728,8 @@ export const HomeWindowStack = ({
     ) => {
       cancelPress();
       if (live.current.session) return;
-      const id = windowFrom(target);
+      const handleId = handleFrom(target);
+      const id = handleId ?? windowFrom(target);
       if (!id) return;
       const current: Press = {
         id,
@@ -712,14 +740,19 @@ export const HomeWindowStack = ({
         timer: null,
         lifted: false,
       };
+      press = current;
+      holdSelection(true);
+      if (handleId) {
+        current.lifted = true;
+        lift(current);
+        return;
+      }
       current.timer = window.setTimeout(() => {
         current.timer = null;
         if (press !== current) return;
         current.lifted = true;
         lift(current);
       }, HOME_WINDOW_LONG_PRESS_MS);
-      press = current;
-      holdSelection(true);
     };
 
     const move = (x: number, y: number) => {
@@ -910,6 +943,17 @@ export const HomeWindowStack = ({
               >
                 {item.node}
               </HomeWindowSizeContext.Provider>
+              {editing && layout ? (
+                <HomeWindowEditOverlay
+                  address={address}
+                  columns={columns}
+                  defaultHeightPx={item.defaultHeightPx}
+                  gridWidthPx={gridWidth}
+                  id={item.id}
+                  label={item.label}
+                  layout={layout}
+                />
+              ) : null}
             </div>
           );
         })}

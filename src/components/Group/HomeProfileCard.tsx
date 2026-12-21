@@ -45,6 +45,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import DashboardCustomizeRoundedIcon from '@mui/icons-material/DashboardCustomizeRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -134,6 +135,7 @@ import {
   useGoHomeModuleVisibility,
   withGoHomeHidden,
 } from './HomeDesktop/goHomeArrangement';
+import { goHomeEditingAtom } from './HomeDesktop/goHomeEditing';
 import {
   AUTO_LOCK_TIMEOUT_OPTIONS,
   normalizeAutoLockTimeoutMinutes,
@@ -258,7 +260,7 @@ const selectHomeWindowOrder = (arrangement: { order: GoHomeWindowId[] }) =>
   arrangement.order.filter(
     (id): id is HomeWindowId => !isGoHomeWidgetWindowId(id)
   );
-const homeWindowOrderKey = (order: readonly string[]) => order.join('\n');
+const homeWindowOrderKey = (order: readonly HomeWindowId[]) => order.join('\n');
 /** Home's windows back in their first order; widget windows at the end. */
 const resetHomeWindowOrder = <T extends { order: GoHomeWindowId[] }>(
   arrangement: T
@@ -365,6 +367,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   // What Home shows for this account (Profile tab), and the phone order of
   // its windows.
   const homeLayoutAddress = userInfo?.address;
+  const setGoHomeEditing = useSetAtom(goHomeEditingAtom);
   const homeModuleVisibility = useGoHomeModuleVisibility(homeLayoutAddress);
   const homeWindowOrder = useGoHomeArrangementPart(
     homeLayoutAddress,
@@ -3639,6 +3642,25 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                           </ButtonBase>
                         ) : null}
                       </Box>
+                    ) : null}
+                    {isPhoneHomeLayout ? (
+                      <Button
+                        onClick={() => {
+                          closeAccountSettingsModal();
+                          setGoHomeEditing(true);
+                        }}
+                        size="small"
+                        startIcon={<DashboardCustomizeRoundedIcon />}
+                        sx={{
+                          alignSelf: 'flex-start',
+                          borderRadius: '999px',
+                          fontWeight: 700,
+                          px: 1.5,
+                        }}
+                        variant="outlined"
+                      >
+                        {td('edit_home', 'Edit Home')}
+                      </Button>
                     ) : null}
                   </Box>
 

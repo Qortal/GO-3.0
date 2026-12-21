@@ -93,6 +93,7 @@ import {
   useGoHomeHidden,
   withGoHomeShownOrder,
 } from './goHomeArrangement';
+import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
 import {
   type HomeWindow,
   HomeWindowStack,
@@ -775,6 +776,7 @@ const HomeDesktopInner = ({
               postProcess: 'capitalizeFirstChar',
             }),
             node: groupActivityCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
       feed: isTorqWindowVisible
@@ -782,6 +784,7 @@ const HomeDesktopInner = ({
             icon: <DynamicFeedRoundedIcon fontSize="small" />,
             label: feedTitle,
             node: feedCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
     };
@@ -847,13 +850,17 @@ const HomeDesktopInner = ({
           }}
         >
           {isPhoneStack ? (
-            <HomeWindowStack
-              address={myAddress}
-              gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
-              onReorder={handlePhoneReorder}
-              scroller={homeScroller}
-              windows={phoneWindows}
-            />
+            <>
+              <HomeWindowStack
+                address={myAddress}
+                gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
+                onReorder={handlePhoneReorder}
+                scroller={homeScroller}
+                windows={phoneWindows}
+              />
+              <GoHomeEditButton />
+              <GoHomeEditBar address={myAddress} />
+            </>
           ) : (
             <>
               <Box

@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material';
+import { Provider as JotaiProvider, createStore } from 'jotai';
 import {
   HOME_WINDOW_ATTR,
   HOME_WINDOW_LONG_PRESS_MS,
@@ -10,6 +11,7 @@ import {
 } from './HomeWindowStack';
 import {
   type GoHomeWindowId,
+  readGoHomeArrangement,
   updateGoHomeArrangement,
   withGoHomeShownOrder,
   withGoHomeWindowSize,
@@ -22,6 +24,22 @@ import {
   heldTargetIndex,
 } from './homeWindowStackLayout';
 import type { HomeWindowId } from './homeLayout';
+import { goHomeEditingAtom } from './goHomeEditing';
+
+// The English texts, with their values in.
+vi.mock('react-i18next', async (importOriginal) => {
+  const t = (key: string, options?: Record<string, unknown>) =>
+    (typeof options?.defaultValue === 'string'
+      ? options.defaultValue
+      : key
+    ).replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+      String(options?.[name] ?? '')
+    );
+  return {
+    ...(await importOriginal<typeof import('react-i18next')>()),
+    useTranslation: () => ({ t, i18n: { language: 'en' } }),
+  };
+});
 
 describe('compact stack layout', () => {
   it('puts the held strip under the finger when there is room', () => {
@@ -402,7 +420,7 @@ describe('HomeWindowStack grid', () => {
             {
               target: windowOf(container, id),
               contentRect: { height } as DOMRectReadOnly,
-            } as ResizeObserverEntry,
+            } as unknown as ResizeObserverEntry,
           ],
           {} as ResizeObserver
         );
@@ -415,5 +433,167 @@ describe('HomeWindowStack grid', () => {
     // Hidden with Home: it keeps its rows.
     measure('account', 0);
     expect(windowOf(container, 'account').style.gridRowEnd).toBe('span 81');
+  });
+});
+
+describe('HomeWindowStack while Home is edited', () => {
+  const ADDRESS = 'QEditTester';
+  let scroller: HTMLDivElement;
+  let onReorder = vi.fn();
+  let innerWidth: number;
+  let store: ReturnType<typeof createStore>;
+
+  beforeEach(() => {
+    onReorder = vi.fn();
+    innerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 375,
+    });
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+      ],
+    });
+    scroller = document.createElement('div');
+    scroller.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 800, height: 800, left: 0, width: 384 }) as DOMRect;
+    document.body.appendChild(scroller);
+    store = createStore();
+    store.set(goHomeEditingAtom, true);
+  });
+
+  afterEach(() => {
+    scroller.remove();
+    vi.useRealTimers();
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: innerWidth,
+    });
+    localStorage.clear();
+  });
+
+  const renderEditing = (ids = IDS) => {
+    const utils = render(
+      <JotaiProvider store={store}>
+        <ThemeProvider theme={createTheme()}>
+          <HomeWindowStack
+            address={ADDRESS}
+            gap={WINDOW_GAP}
+            onReorder={onReorder}
+            scroller={scroller}
+            windows={windows(ids)}
+          />
+        </ThemeProvider>
+      </JotaiProvider>
+    );
+    layOut(utils.container);
+    return utils;
+  };
+
+  const overlayOf = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLElement>(
+      `[${HOME_WINDOW_ATTR}="${id}"] > [data-home-edit-overlay]`
+    );
+
+  const pointer = (type: string, target: Element, x: number, y: number) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: x,
+      clientY: y,
+    });
+    Object.defineProperty(event, 'pointerId', { value: 7 });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  };
+
+  it('covers each window with its handle, hide and resize', () => {
+    const { container, getByLabelText } = renderEditing();
+    IDS.forEach((id) => expect(overlayOf(container, id)).not.toBeNull());
+    expect(getByLabelText('Move wallet')).toBeTruthy();
+    expect(getByLabelText('Resize wallet')).toBeTruthy();
+    // A window that follows its content has nothing to resize on a phone.
+    expect(() => getByLabelText(/status\. Its height/)).toThrow();
+
+    act(() => {
+      store.set(goHomeEditingAtom, false);
+    });
+    IDS.forEach((id) => expect(overlayOf(container, id)).toBeNull());
+  });
+
+  it('hides a window from its eye', () => {
+    const { getByLabelText } = renderEditing();
+    act(() => {
+      (getByLabelText('Hide status') as HTMLButtonElement).click();
+    });
+    expect(readGoHomeArrangement(ADDRESS).hidden).toEqual(['status']);
+  });
+
+  it('lifts a window at once from its handle', () => {
+    const { getByLabelText } = renderEditing();
+    const handle = getByLabelText('Move wallet');
+    touch('touchstart', handle, 980);
+    // No long press: the strips are out already.
+    expect(strips()).toHaveLength(IDS.length + 1);
+    for (let y = 960; y >= 0; y -= 40) {
+      touch('touchmove', handle, y);
+      act(() => {
+        vi.advanceTimersByTime(16);
+      });
+    }
+    touch('touchend', handle, 0);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(onReorder).toHaveBeenCalledWith([
+      'wallet',
+      'workspace',
+      'account',
+      'status',
+    ]);
+  });
+
+  it('resizes a window from its corner and saves it on release', () => {
+    const { container, getByLabelText } = renderEditing();
+    const handle = getByLabelText('Resize wallet');
+    const wallet = container.querySelector<HTMLElement>(
+      `[${HOME_WINDOW_ATTR}="wallet"]`
+    )!;
+    pointer('pointerdown', handle, 360, 1260);
+    expect(wallet.style.zIndex).toBe('30');
+    pointer('pointermove', handle, 360, 1310);
+    pointer('pointermove', handle, 360, 1360);
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    // Nothing saved while the finger is down.
+    expect(readGoHomeArrangement(ADDRESS).sizes.wallet).toBeUndefined();
+    pointer('pointerup', handle, 360, 1360);
+    // 300 px and 100 more: 8 rows.
+    expect(readGoHomeArrangement(ADDRESS).sizes.wallet).toMatchObject({
+      h: 8,
+      sizedBy: 'user',
+    });
+    expect(wallet.style.zIndex).toBe('');
+    expect(wallet.style.height).toBe(`${8 * 40 + 7 * 12}px`);
+  });
+
+  it('steps a size with the arrow keys', () => {
+    const { getByLabelText } = renderEditing();
+    const handle = getByLabelText('Resize wallet');
+    act(() => {
+      handle.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' })
+      );
+    });
+    // 300 px is about 6 rows: one more.
+    expect(readGoHomeArrangement(ADDRESS).sizes.wallet?.h).toBe(7);
   });
 });
