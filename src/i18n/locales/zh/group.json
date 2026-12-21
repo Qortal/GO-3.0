@@ -245,7 +245,8 @@
     "write_not_allowed": "你无法在此频道发言"
   },
   "chat_keys": {
-    "check_failed": "无法检查群组密钥。"
+    "check_failed": "无法检查群组密钥。",
+    "getting_new_key": "正在获取新的群组密钥…"
   },
   "context_menu": {
     "about_group": "关于群组",

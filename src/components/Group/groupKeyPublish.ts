@@ -7,6 +7,7 @@ import {
 import { getSaveWallet } from '../../background/background.ts';
 import { executeEvent } from '../../utils/events';
 import { GROUP_KEY_PUBLISHED_EVENT } from './groupKeyEvents';
+import { dropQappGroupKeys } from '../../qortal/qappGroupKeys';
 import { sendGroupKeyNotice } from '../../lib/reticulum/e2eKeysBridge';
 import type { GroupKeyScope, GroupKeyUnionEntry } from './groupKeyUnion';
 import {
@@ -648,6 +649,8 @@ async function publishOnce(
     if (scope === 'a')
       rememberAdminRemoval(account, groupId, union, groupKey.recipients);
     const first = previousData === null;
+    // Q-Apps' copy of the list now lacks the new key: read again next time.
+    dropQappGroupKeys(groupId, scope);
     const notice = await sendNotice({
       groupId,
       scope,

@@ -245,7 +245,8 @@
     "write_not_allowed": "Et voi kirjoittaa tähän kanavaan"
   },
   "chat_keys": {
-    "check_failed": "ryhmän avainta ei voitu tarkistaa."
+    "check_failed": "ryhmän avainta ei voitu tarkistaa.",
+    "getting_new_key": "haetaan ryhmän uutta avainta…"
   },
   "context_menu": {
     "about_group": "Tietoja ryhmästä",

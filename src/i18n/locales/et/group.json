@@ -245,7 +245,8 @@
     "write_not_allowed": "Sa ei saa selles kanalis kirjutada"
   },
   "chat_keys": {
-    "check_failed": "rühma võtit ei õnnestunud kontrollida."
+    "check_failed": "rühma võtit ei õnnestunud kontrollida.",
+    "getting_new_key": "uue grupi võtme hankimine…"
   },
   "context_menu": {
     "about_group": "Rühma teave",

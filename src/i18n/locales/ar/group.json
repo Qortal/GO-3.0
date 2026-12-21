@@ -253,7 +253,8 @@
     "write_not_allowed": "لا يمكنك الكتابة في هذه القناة"
   },
   "chat_keys": {
-    "check_failed": "مقدرناش نتأكد من مفتاح الجروب."
+    "check_failed": "مقدرناش نتأكد من مفتاح الجروب.",
+    "getting_new_key": "جارٍ جلب مفتاح المجموعة الجديد…"
   },
   "context_menu": {
     "about_group": "عن الجروب",

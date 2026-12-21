@@ -245,7 +245,8 @@
     "write_not_allowed": "このチャンネルには書き込めません"
   },
   "chat_keys": {
-    "check_failed": "グループの鍵を確認できませんでした。"
+    "check_failed": "グループの鍵を確認できませんでした。",
+    "getting_new_key": "新しいグループの鍵を取得しています…"
   },
   "context_menu": {
     "about_group": "グループについて",

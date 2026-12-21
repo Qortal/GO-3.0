@@ -112,22 +112,21 @@ import {
   encryptAndPublishSymmetricKeyGroupChat,
 } from '../../encryption/encryption';
 import { loadGroupKeyUnion } from '../../components/Group/groupKeyUnionLoader';
-import { getPublishesFromAdminsAdminSpace } from '../../components/Chat/AdminSpaceInner';
-import {
-  getGroupAdmins,
-  getPublishesFromAdmins,
-} from '../../components/Group/groupApi';
-import { noAdminNames } from '../../components/Group/adminKeyFiles';
+import { getGroupAdmins } from '../../components/Group/groupApi';
 import { NodeTxRefusedError } from '../../transactions/nodeTxCheck';
 import { simulatePermission } from './common';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// The searches answer as groupApi's do: no names, no search.
-const searchAnswer = async (names: string[]) =>
-  names.length
-    ? { name: names[0], identifier: 'key-file', created: 1 }
-    : noAdminNames();
+// The merged key list answers as the loader does when no admin has a name: no
+// search was made.
+const noAdminNamesUnion = (groupId: number, scope: 'g' | 'a') => ({
+  status: 'no_admin_names' as const,
+  groupId,
+  scope,
+  entries: [],
+  collisions: [],
+});
 
 const adminsWithoutNames = {
   names: [],
@@ -142,9 +141,9 @@ beforeEach(() => {
   vi.mocked(createEndpoint).mockImplementation(
     async (path: string) => `http://localhost${path}`
   );
-  vi.mocked(getPublishesFromAdmins).mockImplementation(searchAnswer as any);
-  vi.mocked(getPublishesFromAdminsAdminSpace).mockImplementation(
-    searchAnswer as any
+  vi.mocked(getSaveWallet).mockResolvedValue({ address0: 'Q-owner' });
+  vi.mocked(loadGroupKeyUnion).mockImplementation(
+    async (groupId, scope) => noAdminNamesUnion(Number(groupId), scope) as any
   );
 });
 
@@ -161,14 +160,14 @@ describe('Q-App group data requests for a group whose admins have no registered 
     ['DECRYPT_QORTAL_GROUP_DATA', decryptQortalGroupData],
   ] as const;
   const keys = [
-    ['group key', false, getPublishesFromAdmins],
-    ['admin key', true, getPublishesFromAdminsAdminSpace],
+    ['group key', false, 'g'],
+    ['admin key', true, 'a'],
   ] as const;
 
   describe.each(requests)('%s', (_name, request) => {
     it.each(keys)(
       'answers that no admin has a registered name, and fetches no %s file',
-      async (_key, isAdmins, search) => {
+      async (_key, isAdmins, scope) => {
         const groupId = nextGroupId++;
         vi.mocked(getGroupAdmins).mockResolvedValue(adminsWithoutNames);
         const fetch = vi.fn();
@@ -176,7 +175,11 @@ describe('Q-App group data requests for a group whose admins have no registered 
         await expect(
           request({ groupId, isAdmins, data64: 'aGVsbG8=' }, undefined)
         ).rejects.toThrow('group:message.error.no_admin_names');
-        expect(search).toHaveBeenCalledWith([], groupId);
+        expect(loadGroupKeyUnion).toHaveBeenCalledWith(
+          groupId,
+          scope,
+          expect.objectContaining({ account: 'Q-owner' })
+        );
         expect(createEndpoint).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
       }

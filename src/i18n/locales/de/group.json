@@ -245,7 +245,8 @@
     "write_not_allowed": "Du kannst in diesem Kanal nicht schreiben"
   },
   "chat_keys": {
-    "check_failed": "der Gruppenschlüssel konnte nicht geprüft werden."
+    "check_failed": "der Gruppenschlüssel konnte nicht geprüft werden.",
+    "getting_new_key": "der neue Gruppenschlüssel wird geholt…"
   },
   "context_menu": {
     "about_group": "Über die Gruppe",

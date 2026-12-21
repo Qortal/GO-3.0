@@ -47,18 +47,11 @@ import {
   encryptAndPublishSymmetricKeyGroupChat,
   getAllUserNames,
   getNameInfo,
-  uint8ArrayToObject,
 } from '../encryption/encryption.ts';
 import { sendLegacyGroupKeyNotices } from '../background/groupKeyLegacyNotices';
 import { showSaveFilePicker } from '../hooks/useQortalMessageListener.tsx';
-import { getPublishesFromAdminsAdminSpace } from '../components/Chat/AdminSpaceInner.tsx';
-import { isNoAdminNames } from '../components/Group/adminKeyFiles';
 import { openQortalLink } from '../utils/qortalLink/openQortalLink.ts';
-import { decryptResource } from '../components/Group/groupDataPublishes.ts';
-import {
-  getGroupAdmins,
-  getPublishesFromAdmins,
-} from '../components/Group/groupApi.ts';
+import { getGroupAdmins } from '../components/Group/groupApi.ts';
 import { validateSecretKey } from '../components/Group/groupValidation.ts';
 import {
   BTC_FEE_PER_BYTE,
@@ -73,7 +66,6 @@ import {
   RVN_FEE_PER_BYTE,
   SELLER_FOREIGN_FEE,
   TIME_MINUTES_1_IN_MILLISECONDS,
-  TIME_MINUTES_20_IN_MILLISECONDS,
   TIME_SECONDS_10_IN_MILLISECONDS,
   TIME_SECONDS_1_IN_MILLISECONDS,
   TIME_SECONDS_2_IN_MILLISECONDS,
@@ -88,7 +80,7 @@ import {
   decryptDeprecatedSingle,
   decryptGroupDataQortalRequest,
   decryptGroupEncryptionWithSharingKey,
-  decryptSingle,
+  decryptSingleWithEntriesAsync,
   encryptDataGroup,
   encryptSingle,
   hasPrivateString,
@@ -126,6 +118,9 @@ import { getElectronPersistentStorage } from '../utils/electronPersistentStorage
 import { fileToBase64 } from '../utils/fileReading/index.ts';
 import { mimeToExtensionMap } from '../utils/memeTypes.ts';
 import { holdsGroupKeyList } from './group-key-list';
+import { sendingEntry } from '../components/Group/groupKeyUnion';
+import { GROUP_KEY_MAX_PER_LIST } from '../components/Group/groupE2eKeyLoader';
+import type { QappGroupKeys } from './qappGroupKeys';
 import { isGroupKeyFileIdentifier } from '../components/Group/groupKeyFileIdentifiers';
 import { filterSeenInAppKeysForApp } from '../utils/notificationSeenInAppScope.ts';
 import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
@@ -937,6 +932,75 @@ const noAdminNamesError = (adminAddresses: string[]) =>
         })
   );
 
+const groupDataError = (key: string) =>
+  new Error(i18n.t(key, { postProcess: 'capitalizeFirstChar' }));
+
+/**
+ * A Q-App's group ID as one number however it is written (5, "5", "05"), or
+ * an error: a group's key list is kept and read by that number.
+ */
+const qappGroupIdOf = (value: unknown): number => {
+  const groupId =
+    typeof value === 'number' ||
+    (typeof value === 'string' && /^\d{1,15}$/.test(value))
+      ? Number(value)
+      : NaN;
+  if (!Number.isSafeInteger(groupId) || groupId <= 0)
+    throw groupDataError('question:message.error.fetch_group');
+  return groupId;
+};
+
+/** Why a group's list (as it loaded) gives no key to use. */
+const qappGroupKeysError = async (
+  status: string,
+  groupId: number
+): Promise<Error> => {
+  switch (status) {
+    case 'no_admin_names': {
+      const { addresses } = await getGroupAdmins(groupId);
+      return noAdminNamesError(addresses);
+    }
+    case 'no_file':
+      return groupDataError('question:message.error.no_group_key');
+    case 'not_in_file':
+      return groupDataError('question:message.error.decrypt');
+    default:
+      // Core or QDN didn't answer, or a key file didn't download (a public
+      // node often can't serve one).
+      return groupDataError('question:message.error.group_key_unavailable');
+  }
+};
+
+/**
+ * A group's merged key list for a Q-App's group data request: every current
+ * admin's key file and the files this account kept (the group key, or with
+ * `isAdmins` the admin key). See qappGroupKeys.ts for how it is kept.
+ */
+const loadQappGroupKeyList = async (
+  groupId: number,
+  isAdmins: boolean,
+  refreshCache: boolean,
+  options: {
+    keyNumber?: number;
+    forSealing?: boolean;
+    notOpened?: boolean;
+  } = {}
+): Promise<QappGroupKeys & { account: string }> => {
+  const wallet = await getSaveWallet();
+  const account = wallet?.address0;
+  // Loaded here: the key list's loader brings the app shell with it.
+  const { loadQappGroupKeys } = await import('./qappGroupKeys');
+  const keys = await loadQappGroupKeys({
+    account,
+    groupId,
+    scope: isAdmins ? 'a' : 'g',
+    refresh: refreshCache,
+    owner: groupSecretkeys,
+    ...options,
+  });
+  return { ...keys, account };
+};
+
 export const encryptQortalGroupData = async (data, sender) => {
   let data64 = data?.data64 || data?.base64;
   const groupId = data?.groupId;
@@ -961,101 +1025,41 @@ export const encryptQortalGroupData = async (data, sender) => {
     );
   }
 
+  const numericGroupId = qappGroupIdOf(groupId);
+  const keys = await loadQappGroupKeyList(
+    numericGroupId,
+    !!isAdmins,
+    refreshCache,
+    { forSealing: true }
+  );
+  // Only a list whose newest current admin's file opened gives a key to
+  // seal with.
+  if (keys.status !== 'ok')
+    throw await qappGroupKeysError(keys.status, numericGroupId);
+  // New data is sealed with the highest key a current admin's file holds; a
+  // key known only from a former admin's kept file never seals.
+  const sending = sendingEntry(keys.entries);
+  if (!sending) throw groupDataError('question:message.error.no_group_key');
+  // A newer key GO was told of (or published) is on its way, and the
+  // list (read again for it) doesn't hold it yet: nothing is sealed with the
+  // key it replaces until it comes or the wait runs out, as for chat.
+  const { awaitedGroupKey } = await import('./qappGroupKeys');
+  if (
+    awaitedGroupKey(keys.account, numericGroupId, isAdmins ? 'a' : 'g') >
+    sending.keyNumber
+  )
+    throw groupDataError('group:chat_keys.getting_new_key');
   let secretKeyObject;
-  if (!isAdmins) {
-    if (
-      !refreshCache &&
-      groupSecretkeys[groupId] &&
-      groupSecretkeys[groupId].secretKeyObject &&
-      groupSecretkeys[groupId]?.timestamp &&
-      Date.now() - groupSecretkeys[groupId]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[groupId].secretKeyObject;
-    }
-
-    if (!secretKeyObject) {
-      const { names, addresses } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdmins(names, groupId);
-      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[groupId] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
+  if (!Object.prototype.hasOwnProperty.call(sending.entry, 'nonce')) {
+    secretKeyObject = {
+      [sending.keyNumber]: { messageKey: sending.entry.messageKey },
+    };
   } else {
-    if (
-      !refreshCache &&
-      groupSecretkeys[`admins-${groupId}`] &&
-      groupSecretkeys[`admins-${groupId}`].secretKeyObject &&
-      groupSecretkeys[`admins-${groupId}`]?.timestamp &&
-      Date.now() - groupSecretkeys[`admins-${groupId}`]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[`admins-${groupId}`].secretKeyObject;
-    }
-
-    if (!secretKeyObject) {
-      const { names, addresses } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
-      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[`admins-${groupId}`] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
+    // An entry with a fixed nonce (older key files) is used only as GO used
+    // it before: from the newest admin file's own list.
+    if (!keys.newestFileKeys || !validateSecretKey(keys.newestFileKeys))
+      throw groupDataError('auth:message.error.invalid_secret_key');
+    secretKeyObject = keys.newestFileKeys;
   }
 
   const resGroupEncryptedResource = encryptSingle({
@@ -1098,6 +1102,16 @@ export const fetchGroupKeyPublish = async (url: string): Promise<string> => {
   return text;
 };
 
+/** The key number group data names (its first 10 characters), or NaN. */
+const groupDataKeyNumber = (data64: string) => {
+  try {
+    const keyStr = atob(data64).slice(0, 10);
+    return /^\d{10}$/.test(keyStr) ? parseInt(keyStr, 10) : NaN;
+  } catch {
+    return NaN;
+  }
+};
+
 export const decryptQortalGroupData = async (data, sender) => {
   const data64 = data?.data64 || data?.base64;
   const groupId = data?.groupId;
@@ -1119,126 +1133,73 @@ export const decryptQortalGroupData = async (data, sender) => {
     );
   }
 
-  let secretKeyObject;
-  if (!isAdmins) {
-    if (
-      !refreshCache &&
-      groupSecretkeys[groupId] &&
-      groupSecretkeys[groupId].secretKeyObject &&
-      groupSecretkeys[groupId]?.timestamp &&
-      Date.now() - groupSecretkeys[groupId]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[groupId].secretKeyObject;
-    }
-
-    if (secretKeyObject) {
-      const decodeForNumber = atob(data64);
-
-      // Extract the key (assuming it's always the first 10 characters)
-      const keyStr = decodeForNumber.slice(0, 10);
-
-      // Convert the key string back to a number
-      const highestKey = parseInt(keyStr, 10);
-      if (!secretKeyObject[highestKey]) {
-        secretKeyObject = null;
-      }
-    }
-    if (!secretKeyObject) {
-      const { names, addresses } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdmins(names, groupId);
-      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[groupId] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
-  } else {
-    if (
-      !refreshCache &&
-      groupSecretkeys[`admins-${groupId}`] &&
-      groupSecretkeys[`admins-${groupId}`].secretKeyObject &&
-      groupSecretkeys[`admins-${groupId}`]?.timestamp &&
-      Date.now() - groupSecretkeys[`admins-${groupId}`]?.timestamp <
-        TIME_MINUTES_20_IN_MILLISECONDS
-    ) {
-      secretKeyObject = groupSecretkeys[`admins-${groupId}`].secretKeyObject;
-    }
-    if (!secretKeyObject) {
-      const { names, addresses } = await getGroupAdmins(groupId);
-
-      const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
-      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
-      if (publish === false)
-        throw new Error(
-          i18n.t('question:message.error.no_group_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      const url = await createEndpoint(
-        `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-          publish.identifier
-        }?encoding=base64&rebuild=true`
-      );
-
-      const resData = await fetchGroupKeyPublish(url);
-      const decryptedKey: any = await decryptResource(resData, true);
-
-      const dataint8Array = base64ToUint8Array(decryptedKey.data);
-      const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-      if (!validateSecretKey(decryptedKeyToObject))
-        throw new Error(
-          i18n.t('auth:message.error.invalid_secret_key', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-      secretKeyObject = decryptedKeyToObject;
-      groupSecretkeys[`admins-${groupId}`] = {
-        secretKeyObject,
-        timestamp: Date.now(),
-      };
-    }
-  }
-
-  const resGroupDecryptResource = decryptSingle({
-    data64,
-    secretKeyObject: secretKeyObject,
-    skipDecodeBase64: true,
-  });
-  if (resGroupDecryptResource) {
-    return resGroupDecryptResource;
-  } else {
-    throw new Error(
-      i18n.t('question:message.error.encrypt', {
-        postProcess: 'capitalizeFirstChar',
-      })
+  const numericGroupId = qappGroupIdOf(groupId);
+  const keyNumber = groupDataKeyNumber(data64);
+  let keys = await loadQappGroupKeyList(
+    numericGroupId,
+    !!isAdmins,
+    refreshCache,
+    Number.isSafeInteger(keyNumber) ? { keyNumber } : {}
+  );
+  // Whatever the list's status, the keys this account holds are tried (a
+  // member not in the newest file, or a list that didn't fully load, still
+  // opens what its keys open); the status says why when none does.
+  const failure = () =>
+    keys.status === 'ok'
+      ? null
+      : qappGroupKeysError(keys.status, numericGroupId);
+  if (!Number.isSafeInteger(keyNumber))
+    throw (
+      (await failure()) ?? groupDataError('auth:message.error.find_secret_key')
     );
+  // Every key with the number the data names, then the rest (a renumbered
+  // key, or one two admins published under one number): the secretbox tag
+  // tells which opens it. The rest are the highest keys main keeps for chat
+  // (GROUP_KEY_MAX_PER_LIST), so a huge list can't make one request try
+  // thousands. An entry with a nonce is also tried without it, as a copy of
+  // that key without its nonce may have sealed the data. The data is decoded
+  // once for all of them, and the tries give the window time between them.
+  const candidatesOf = (list: QappGroupKeys) => [
+    ...list.entries.filter((item) => item.keyNumber === keyNumber),
+    ...list.entries
+      .filter((item) => item.keyNumber !== keyNumber)
+      .slice(0, GROUP_KEY_MAX_PER_LIST),
+  ];
+  const openWith = async (candidates: QappGroupKeys['entries']) => {
+    const tries: { messageKey: string; nonce?: string }[] = [];
+    for (const candidate of candidates) {
+      tries.push(candidate.entry);
+      if (Object.prototype.hasOwnProperty.call(candidate.entry, 'nonce'))
+        tries.push({ messageKey: candidate.entry.messageKey });
+    }
+    return tries.length
+      ? await decryptSingleWithEntriesAsync({ data64, entries: tries })
+      : null;
+  };
+  let candidates = candidatesOf(keys);
+  let opened = await openWith(candidates);
+  if (!opened && !refreshCache) {
+    // A list kept from an earlier read may lack a key another admin
+    // published since, also under a number it holds: it is read again once
+    // (at most once a minute, see qappGroupKeys.ts) and tried again.
+    const again = await loadQappGroupKeyList(
+      numericGroupId,
+      !!isAdmins,
+      false,
+      { keyNumber, notOpened: true }
+    );
+    if (again.entries !== keys.entries) {
+      keys = again;
+      candidates = candidatesOf(keys);
+      opened = await openWith(candidates);
+    }
   }
+  if (opened) return opened;
+  const reason = await failure();
+  if (reason) throw reason;
+  if (candidates.length === 0)
+    throw groupDataError('auth:message.error.find_secret_key');
+  throw groupDataError('question:message.error.decryption_failed');
 };
 
 export const encryptDataWithSharingKey = async (data, sender) => {
