@@ -10360,7 +10360,7 @@ export const ChatGroup = ({
     if (isCreatingReticulumChannel) return;
     const name = normalizeReticulumDisplayName(newReticulumChannelName);
     if (!name) {
-      setNewReticulumChannelError('Enter a channel name');
+      setNewReticulumChannelError(t('group:chat_group.channel_placeholder'));
       return;
     }
     if (
@@ -10370,7 +10370,7 @@ export const ChatGroup = ({
           reticulumDisplayNameKey(name)
       )
     ) {
-      setNewReticulumChannelError('Channel already exists');
+      setNewReticulumChannelError(t('group:chat_group.channel_exists'));
       return;
     }
     const channelId =
@@ -10592,7 +10592,7 @@ export const ChatGroup = ({
     if (!editingReticulumChannel) return;
     const name = normalizeReticulumDisplayName(reticulumChannelName);
     if (!name) {
-      setReticulumChannelError('Enter a channel name');
+      setReticulumChannelError(t('group:chat_group.channel_placeholder'));
       return;
     }
     const duplicate = reticulumChannelsForSelectedGroup.some(
@@ -10601,7 +10601,7 @@ export const ChatGroup = ({
         reticulumDisplayNameKey(channel.name) === reticulumDisplayNameKey(name)
     );
     if (duplicate) {
-      setReticulumChannelError('Channel already exists');
+      setReticulumChannelError(t('group:chat_group.channel_exists'));
       return;
     }
     const channelModes = isReticulumSystemChannelId(
