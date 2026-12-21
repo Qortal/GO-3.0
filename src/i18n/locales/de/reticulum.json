@@ -190,6 +190,15 @@
     "enter_qortal_land": "Qortal Land betreten",
     "return_to_chat": "Zurück zum Chat"
   },
+  "notification": {
+    "mention_special_in_group": "{{sender}} hat {{target}} in {{groupName}} erwähnt",
+    "mention_you_in_group": "{{sender}} hat dich in {{groupName}} erwähnt",
+    "posted_in_group": "{{sender}} hat in {{groupName}} gepostet",
+    "reacted_in_group": "{{sender}} hat mit {{reaction}} auf deinen Beitrag in {{groupName}} reagiert",
+    "reply_you_in_group": "{{sender}} hat dir in {{groupName}} geantwortet",
+    "someone": "jemand",
+    "welcome_joined": "{{name}} ist der Gruppe {{groupName}} beigetreten"
+  },
   "onboarding": {
     "find_communities": "Communitys finden",
     "invite_error_invalid": "Das sieht nicht nach einem gültigen Qortal-Gruppeneinladungslink aus.",
@@ -302,18 +311,17 @@
       "title": "Nachrichten"
     },
     "nav": {
-      "mentions": "Erwähnungen",
       "messages": "Nachrichten",
+      "notifications": "Benachrichtigungen",
       "text_size": "Textgröße",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Zeige Reticulum-Q-Chat-Erwähnungen im Benachrichtigungsbereich des Hubs an. Normale ungelesene Nachrichten erzeugen keine Hub-Benachrichtigungen.",
-      "mentions": {
-        "description": "Benachrichtige mich, wenn mich jemand in einem Kanal erwähnt.",
-        "label": "Erwähnungsbenachrichtigungen"
-      },
-      "title": "Benachrichtigungen"
+      "apply_button": "Auf alle Gruppen anwenden",
+      "description": "Lege fest, wie Q-Chat dich in all deinen Gruppen benachrichtigt. Beim Anwenden werden die Einstellungen einzelner Kategorien und Kanäle ersetzt; stummgeschaltete Kanäle bleiben stumm.",
+      "revert_button": "Auf Standard zurücksetzen",
+      "title": "Benachrichtigungen",
+      "where_to_set": "Q-Chat-Benachrichtigungen legst du in den Q-Chat-Einstellungen fest, für eine einzelne Gruppe, Kategorie oder einen Kanal über dessen Menü."
     },
     "text_size": {
       "default": {

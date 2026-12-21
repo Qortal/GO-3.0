@@ -2,16 +2,21 @@ import {
   alpha,
   Avatar,
   Box,
+  Button,
   ButtonBase,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   GlobalStyles,
   IconButton,
   List,
   ListItem,
   ListItemAvatar,
   ListItemText,
+  Radio,
+  RadioGroup,
   Switch,
   Tooltip,
   Typography,
@@ -68,7 +73,10 @@ import {
   groupsAnnHasUnreadAtom,
   groupChatHasUnreadAtom,
   groupsOwnerNamesSelector,
+  DEFAULT_GLOBAL_NOTIF_FORM,
+  globalNotificationFormAtom,
   isRunningPublicNodeAtom,
+  memberGroupsAtom,
   memberGroupsWithReticulumChatAtom,
   qortalGroupMeshCallActiveAtom,
   qortalGroupMeshCallMaxParticipantsAtom,
@@ -83,7 +91,7 @@ import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { groupIdsWithDrafts } from '../../utils/chatPersistence';
 import { DraftBadge } from '../Chat/DraftBadge';
-import { useSetAtom } from 'jotai';
+import { useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
 import { getClickableAvatarSx } from '../Chat/clickableAvatarStyles';
@@ -100,11 +108,10 @@ import {
 } from './reticulumGroupRail';
 import { QChatWhatsNewDialog } from './QChatWhatsNewDialog';
 import {
-  getQChatMentionNotificationsEnabled,
-  QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-  setQChatMentionNotificationsEnabled,
-} from '../../utils/qChatMentionNotifications';
-import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+  type PushLevel,
+  setGlobalNotificationSettings,
+  wipeAllChannelOverrides,
+} from '../../utils/qChatNotificationSettings';
 import { GO_VERSION } from '../../appVersion';
 import {
   ReticulumUnreadCountBadge,
@@ -179,7 +186,7 @@ export const ReticulumChatSettingsDialog = ({
   onClose: () => void;
 }) => {
   const theme = useTheme();
-  const { t } = useTranslation(['core', 'reticulum']);
+  const { t } = useTranslation(['core', 'reticulum', 'group']);
   const isNarrow = useSheetFullScreen();
   const [activeSection, setActiveSection] = useState<
     'text-size' | 'messages' | 'notifications' | 'legacy-threads'
@@ -202,32 +209,136 @@ export const ReticulumChatSettingsDialog = ({
     reticulumLegacyThreadsEnabledAtom
   );
   const setLegacyThreadsEnabled = useSetAtom(reticulumLegacyThreadsEnabledAtom);
-  const [mentionNotificationsEnabled, setMentionNotificationsEnabled] =
-    useState(true);
-
+  const jotaiStore = useStore();
+  const committedNotifForm = useParkedAtomValue(globalNotificationFormAtom);
+  const setNotifForm = useSetAtom(globalNotificationFormAtom);
+  const [draftNotifForm, setDraftNotifForm] = useState(committedNotifForm);
+  const [applying, setApplying] = useState(false);
+  // `writeUserSetting` throws when `addUserSettings` fails, so a failed save
+  // says so instead of closing the dialog on a partial write.
+  const [applyError, setApplyError] = useState('');
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    void getQChatMentionNotificationsEnabled().then((enabled) => {
-      if (!cancelled) setMentionNotificationsEnabled(enabled);
-    });
-    const handleSettingUpdated = (
-      event: CustomEvent<{ enabled?: boolean }>
-    ) => {
-      setMentionNotificationsEnabled(event.detail?.enabled === true);
-    };
-    subscribeToEvent(
-      QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-      handleSettingUpdated as EventListener
-    );
-    return () => {
-      cancelled = true;
-      unsubscribeFromEvent(
-        QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-        handleSettingUpdated as EventListener
+    setDraftNotifForm(committedNotifForm);
+    setApplyError('');
+  }, [open, committedNotifForm]);
+  const notifFormChanged =
+    draftNotifForm.pushLevel !== DEFAULT_GLOBAL_NOTIF_FORM.pushLevel ||
+    draftNotifForm.suppressEveryoneHere !==
+      DEFAULT_GLOBAL_NOTIF_FORM.suppressEveryoneHere ||
+    draftNotifForm.notifyOnReplies !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnReplies ||
+    draftNotifForm.notifyOnReactions !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnReactions ||
+    draftNotifForm.notifyOnWelcomePosts !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnWelcomePosts ||
+    draftNotifForm.hideMutedChannels !==
+      DEFAULT_GLOBAL_NOTIF_FORM.hideMutedChannels;
+  const applyDisabled =
+    draftNotifForm.pushLevel === committedNotifForm.pushLevel &&
+    draftNotifForm.suppressEveryoneHere ===
+      committedNotifForm.suppressEveryoneHere &&
+    draftNotifForm.notifyOnReplies === committedNotifForm.notifyOnReplies &&
+    draftNotifForm.notifyOnReactions === committedNotifForm.notifyOnReactions &&
+    draftNotifForm.notifyOnWelcomePosts ===
+      committedNotifForm.notifyOnWelcomePosts &&
+    draftNotifForm.hideMutedChannels === committedNotifForm.hideMutedChannels;
+  const memberGroupIds = () =>
+    (
+      (jotaiStore.get(memberGroupsAtom) || []) as Array<{
+        groupId?: number | string;
+      }>
+    )
+      .map((group) => group?.groupId)
+      .filter((id) => id != null && id !== '' && String(id) !== '0');
+  /**
+   * The global defaults become `form`, every channel drops its own choices so
+   * it inherits them (mutes stay), and the group-only options that differ
+   * from `previous` reach every group.
+   */
+  const applyNotificationForm = async (
+    form: typeof committedNotifForm,
+    previous: typeof committedNotifForm
+  ) => {
+    setApplying(true);
+    try {
+      await setGlobalNotificationSettings({
+        pushLevel: form.pushLevel,
+        suppressEveryoneHere: form.suppressEveryoneHere,
+        notifyOnReplies: form.notifyOnReplies,
+        notifyOnReactions: form.notifyOnReactions,
+      });
+      const groupOnly: {
+        notifyOnWelcomePosts?: boolean;
+        hideMutedChannels?: boolean;
+      } = {};
+      if (form.notifyOnWelcomePosts !== previous.notifyOnWelcomePosts) {
+        groupOnly.notifyOnWelcomePosts = form.notifyOnWelcomePosts;
+      }
+      if (form.hideMutedChannels !== previous.hideMutedChannels) {
+        groupOnly.hideMutedChannels = form.hideMutedChannels;
+      }
+      await wipeAllChannelOverrides(memberGroupIds(), groupOnly);
+      setNotifForm(form);
+      setApplyError('');
+      onClose();
+    } catch (error) {
+      console.error('Failed to apply notification settings:', error);
+      setApplyError(
+        t('core:message.error.generic', {
+          postProcess: 'capitalizeFirstChar',
+        })
       );
-    };
-  }, [open]);
+    } finally {
+      setApplying(false);
+    }
+  };
+  const notifOptionSx = {
+    borderRadius: '8px',
+    m: 0,
+    px: 1.5,
+    py: 0.75,
+    '&:hover': {
+      backgroundColor: theme.palette.action.hover,
+    },
+  };
+  const notifCheckbox = (
+    field:
+      | 'suppressEveryoneHere'
+      | 'notifyOnReplies'
+      | 'notifyOnReactions'
+      | 'notifyOnWelcomePosts'
+      | 'hideMutedChannels',
+    labelKey: string
+  ) => {
+    // The options only narrow "All Messages" down, so they wait while it is
+    // picked. Hiding muted channels is about the list, not alerts.
+    const disabled =
+      field !== 'hideMutedChannels' && draftNotifForm.pushLevel === 'all';
+    return (
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={draftNotifForm[field]}
+            disabled={disabled}
+            onChange={(_, checked) => {
+              if (disabled) return;
+              setDraftNotifForm((prev) => ({ ...prev, [field]: checked }));
+            }}
+          />
+        }
+        label={
+          <Typography
+            sx={{ fontSize: 14, fontWeight: 600, opacity: disabled ? 0.4 : 1 }}
+          >
+            {t(labelKey)}
+          </Typography>
+        }
+        sx={notifOptionSx}
+      />
+    );
+  };
   const navButtonSx = (selected: boolean) => ({
     alignItems: 'center',
     backgroundColor: selected ? theme.palette.action.hover : 'transparent',
@@ -424,7 +535,7 @@ export const ReticulumChatSettingsDialog = ({
               sx={navButtonSx(activeSection === 'notifications')}
             >
               <NotificationsNoneRoundedIcon sx={{ fontSize: 19 }} />
-              {t('reticulum:settings.nav.mentions')}
+              {t('reticulum:settings.nav.notifications')}
             </ButtonBase>
           )}
           <ButtonBase
@@ -551,57 +662,112 @@ export const ReticulumChatSettingsDialog = ({
               >
                 {t('reticulum:settings.notifications.description')}
               </Typography>
+              <RadioGroup
+                value={draftNotifForm.pushLevel}
+                onChange={(_, value: string) =>
+                  setDraftNotifForm((prev) => ({
+                    ...prev,
+                    pushLevel: value as PushLevel,
+                  }))
+                }
+                sx={{ display: 'flex', gap: 0, mt: 2.5 }}
+              >
+                {(
+                  [
+                    ['all', 'group:notification_settings.all_messages'],
+                    ['mentions', 'group:notification_settings.only_mentions'],
+                    ['none', 'group:notification_settings.none'],
+                  ] as const
+                ).map(([level, labelKey]) => (
+                  <FormControlLabel
+                    key={level}
+                    value={level}
+                    control={<Radio size="small" />}
+                    label={
+                      <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+                        {t(labelKey)}
+                      </Typography>
+                    }
+                    sx={notifOptionSx}
+                  />
+                ))}
+              </RadioGroup>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 0,
+                  mt: 1.5,
+                }}
+              >
+                {notifCheckbox(
+                  'suppressEveryoneHere',
+                  'group:notification_settings.suppress_everyone_here'
+                )}
+                {notifCheckbox(
+                  'notifyOnReplies',
+                  'group:notification_settings.notify_on_replies'
+                )}
+                {notifCheckbox(
+                  'notifyOnReactions',
+                  'group:notification_settings.notify_on_reactions'
+                )}
+                {notifCheckbox(
+                  'notifyOnWelcomePosts',
+                  'group:notification_settings.notify_on_welcome_posts'
+                )}
+                {notifCheckbox(
+                  'hideMutedChannels',
+                  'group:notification_settings.hide_muted_channels'
+                )}
+              </Box>
               <Box
                 sx={{
                   alignItems: 'center',
-                  backgroundColor: 'background.default',
-                  border: `1px solid ${theme.palette.divider}`,
-                  borderRadius: '10px',
                   display: 'flex',
+                  flexWrap: 'wrap',
                   gap: 2,
-                  justifyContent: 'space-between',
-                  mt: 2.5,
-                  px: 2,
-                  py: 1.5,
+                  mt: 3,
                 }}
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      color: 'text.primary',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      lineHeight: '20px',
-                    }}
-                  >
-                    {t('reticulum:settings.notifications.mentions.label')}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      color: 'text.secondary',
-                      fontSize: 13,
-                      lineHeight: '18px',
-                      mt: 0.25,
-                    }}
-                  >
-                    {t('reticulum:settings.notifications.mentions.description')}
-                  </Typography>
-                </Box>
-                <Switch
-                  checked={mentionNotificationsEnabled === true}
-                  inputProps={{
-                    'aria-label': t(
-                      'reticulum:settings.notifications.mentions.label'
-                    ),
+                <Button
+                  variant="contained"
+                  disabled={applying || applyDisabled}
+                  onClick={() =>
+                    void applyNotificationForm(
+                      draftNotifForm,
+                      committedNotifForm
+                    )
+                  }
+                  sx={{
+                    color: 'common.white',
+                    fontWeight: 600,
+                    textTransform: 'none',
                   }}
-                  onChange={(_, checked) => {
-                    setMentionNotificationsEnabled(checked);
-                    void setQChatMentionNotificationsEnabled(checked).catch(
-                      () => setMentionNotificationsEnabled(!checked)
-                    );
-                  }}
-                />
+                >
+                  {t('reticulum:settings.notifications.apply_button')}
+                </Button>
+                {notifFormChanged && (
+                  <Button
+                    variant="text"
+                    disabled={applying}
+                    onClick={() =>
+                      void applyNotificationForm(
+                        DEFAULT_GLOBAL_NOTIF_FORM,
+                        committedNotifForm
+                      )
+                    }
+                    sx={{ fontWeight: 600, textTransform: 'none' }}
+                  >
+                    {t('reticulum:settings.notifications.revert_button')}
+                  </Button>
+                )}
               </Box>
+              {applyError ? (
+                <Typography sx={{ color: 'error.main', fontSize: 14, mt: 1 }}>
+                  {applyError}
+                </Typography>
+              ) : null}
             </>
           ) : activeSection === 'legacy-threads' ? (
             <>

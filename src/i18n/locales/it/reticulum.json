@@ -190,6 +190,15 @@
     "enter_qortal_land": "Entra in Qortal Land",
     "return_to_chat": "Torna alla chat"
   },
+  "notification": {
+    "mention_special_in_group": "{{sender}} ha menzionato {{target}} in {{groupName}}",
+    "mention_you_in_group": "{{sender}} ti ha menzionato in {{groupName}}",
+    "posted_in_group": "{{sender}} ha pubblicato in {{groupName}}",
+    "reacted_in_group": "{{sender}} ha reagito con {{reaction}} al tuo post in {{groupName}}",
+    "reply_you_in_group": "{{sender}} ti ha risposto in {{groupName}}",
+    "someone": "qualcuno",
+    "welcome_joined": "{{name}} è entrato nel gruppo {{groupName}}"
+  },
   "onboarding": {
     "find_communities": "Trova community",
     "invite_error_invalid": "Questo non sembra un link d'invito a un gruppo Qortal valido.",
@@ -302,18 +311,17 @@
       "title": "Messaggi"
     },
     "nav": {
-      "mentions": "Menzioni",
       "messages": "Messaggi",
+      "notifications": "Notifiche",
       "text_size": "Dimensione del testo",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Mostra le menzioni di Reticulum Q-Chat nel pannello notifiche dell'Hub. I normali messaggi non letti non generano notifiche dell'Hub.",
-      "mentions": {
-        "description": "Avvisami quando qualcuno mi menziona in un canale.",
-        "label": "Notifiche di menzione"
-      },
-      "title": "Notifiche"
+      "apply_button": "Applica a tutti i gruppi",
+      "description": "Scegli come Q-Chat ti avvisa in tutti i tuoi gruppi. Applicando si sostituiscono le scelte fatte per singole categorie e canali; i canali silenziati restano silenziati.",
+      "revert_button": "Ripristina predefiniti",
+      "title": "Notifiche",
+      "where_to_set": "Scegli le notifiche di Q-Chat nelle impostazioni di Q-Chat, oppure per un singolo gruppo, categoria o canale dal suo menu."
     },
     "text_size": {
       "default": {

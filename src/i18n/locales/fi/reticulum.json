@@ -190,6 +190,15 @@
     "enter_qortal_land": "Siirry Qortal Landiin",
     "return_to_chat": "Palaa keskusteluun"
   },
+  "notification": {
+    "mention_special_in_group": "{{sender}} mainitsi kohteen {{target}} ryhmässä {{groupName}}",
+    "mention_you_in_group": "{{sender}} mainitsi sinua ryhmässä {{groupName}}",
+    "posted_in_group": "{{sender}} julkaisi ryhmässä {{groupName}}",
+    "reacted_in_group": "{{sender}} reagoi julkaisuusi ryhmässä {{groupName}}: {{reaction}}",
+    "reply_you_in_group": "{{sender}} vastasi sinulle ryhmässä {{groupName}}",
+    "someone": "joku",
+    "welcome_joined": "{{name}} liittyi ryhmään {{groupName}}"
+  },
   "onboarding": {
     "find_communities": "Etsi yhteisöjä",
     "invite_error_invalid": "Tämä ei näytä kelvolliselta Qortal-ryhmän kutsulinkiltä.",
@@ -302,18 +311,17 @@
       "title": "Viestit"
     },
     "nav": {
-      "mentions": "Maininnat",
       "messages": "Viestit",
+      "notifications": "Ilmoitukset",
       "text_size": "Tekstin koko",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Näytä Reticulum Q-Chatin maininnat Hubin ilmoituspaneelissa. Tavalliset lukemattomat viestit eivät luo Hub-ilmoituksia.",
-      "mentions": {
-        "description": "Ilmoita minulle, kun joku mainitsee minut kanavalla.",
-        "label": "Mainintojen ilmoitukset"
-      },
-      "title": "Ilmoitukset"
+      "apply_button": "Käytä kaikissa ryhmissä",
+      "description": "Valitse, miten Q-Chat ilmoittaa sinulle kaikissa ryhmissäsi. Käyttöönotto korvaa yksittäisille kategorioille ja kanaville tehdyt valinnat; mykistetyt kanavat pysyvät mykistettyinä.",
+      "revert_button": "Palauta oletukset",
+      "title": "Ilmoitukset",
+      "where_to_set": "Valitse Q-Chatin ilmoitukset Q-Chatin asetuksista tai yksittäiselle ryhmälle, kategorialle tai kanavalle sen valikosta."
     },
     "text_size": {
       "default": {

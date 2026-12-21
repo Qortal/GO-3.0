@@ -190,6 +190,15 @@
     "enter_qortal_land": "Войти в Qortal Land",
     "return_to_chat": "Вернуться в чат"
   },
+  "notification": {
+    "mention_special_in_group": "{{sender}} упомянул {{target}} в {{groupName}}",
+    "mention_you_in_group": "{{sender}} упомянул вас в {{groupName}}",
+    "posted_in_group": "{{sender}} написал(а) в {{groupName}}",
+    "reacted_in_group": "{{sender}} отреагировал(а) {{reaction}} на ваше сообщение в {{groupName}}",
+    "reply_you_in_group": "{{sender}} ответил вам в {{groupName}}",
+    "someone": "кто-то",
+    "welcome_joined": "{{name}} присоединился к группе {{groupName}}"
+  },
   "onboarding": {
     "find_communities": "Найти сообщества",
     "invite_error_invalid": "Это не похоже на действительную ссылку-приглашение в группу Qortal.",
@@ -302,18 +311,17 @@
       "title": "Сообщения"
     },
     "nav": {
-      "mentions": "Упоминания",
       "messages": "Сообщения",
+      "notifications": "Уведомления",
       "text_size": "Размер текста",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Показывать упоминания из Reticulum Q-Chat на панели уведомлений Hub. Обычные непрочитанные сообщения не создают уведомлений Hub.",
-      "mentions": {
-        "description": "Уведомлять меня, когда кто-то упоминает меня в канале.",
-        "label": "Уведомления об упоминаниях"
-      },
-      "title": "Уведомления"
+      "apply_button": "Применить ко всем группам",
+      "description": "Выберите, как Q-Chat будет уведомлять вас во всех ваших группах. Применение заменяет настройки отдельных категорий и каналов; заглушённые каналы остаются заглушёнными.",
+      "revert_button": "Вернуть настройки по умолчанию",
+      "title": "Уведомления",
+      "where_to_set": "Уведомления Q-Chat выбираются в настройках Q-Chat, а для отдельной группы, категории или канала — в их меню."
     },
     "text_size": {
       "default": {

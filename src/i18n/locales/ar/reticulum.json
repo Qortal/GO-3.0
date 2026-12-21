@@ -190,6 +190,15 @@
     "enter_qortal_land": "ادخل إلى Qortal Land",
     "return_to_chat": "العودة إلى المحادثة"
   },
+  "notification": {
+    "mention_special_in_group": "{{sender}} أشار إلى {{target}} في {{groupName}}",
+    "mention_you_in_group": "{{sender}} أشار إليك في {{groupName}}",
+    "posted_in_group": "{{sender}} نشر في {{groupName}}",
+    "reacted_in_group": "{{sender}} تفاعل بـ {{reaction}} مع منشورك في {{groupName}}",
+    "reply_you_in_group": "{{sender}} ردّ عليك في {{groupName}}",
+    "someone": "أحد الأعضاء",
+    "welcome_joined": "انضم {{name}} إلى مجموعة {{groupName}}"
+  },
   "onboarding": {
     "find_communities": "اكتشف المجتمعات",
     "invite_error_invalid": "لا يبدو أن هذا رابط دعوة صالح إلى جروب Qortal.",
@@ -302,18 +311,17 @@
       "title": "الرسائل"
     },
     "nav": {
-      "mentions": "الإشارات",
       "messages": "الرسائل",
+      "notifications": "الإشعارات",
       "text_size": "حجم النص",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "إظهار إشارات Reticulum Q-Chat في لوحة إشعارات Hub. الرسائل غير المقروءة العادية لا تنشئ إشعارات في Hub.",
-      "mentions": {
-        "description": "نبّهني عندما يشير إليّ أحد في قناة.",
-        "label": "إشعارات الإشارات"
-      },
-      "title": "الإشعارات"
+      "apply_button": "تطبيق على كل المجموعات",
+      "description": "اختر كيف ينبّهك Q-Chat في كل مجموعاتك. التطبيق يستبدل الاختيارات المحددة لفئات وقنوات بعينها؛ وتبقى القنوات المكتومة مكتومة.",
+      "revert_button": "الرجوع إلى الإعدادات الافتراضية",
+      "title": "الإشعارات",
+      "where_to_set": "اختر إشعارات Q-Chat من إعدادات Q-Chat، أو لمجموعة أو فئة أو قناة واحدة من قائمتها."
     },
     "text_size": {
       "default": {
