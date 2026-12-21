@@ -672,6 +672,9 @@ const Q_MANAGER_MIN_HEIGHT = 560;
 const Q_MANAGER_HEADER_HEIGHT = 40;
 const RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES = 1_000_000;
 const RETICULUM_TYPING_IDLE_STOP_MS = 5_000;
+// Tries for each of the admins' events once a channel made admins only was
+// archived for members (makeReticulumChannelAdminsOnly).
+const RETICULUM_ADMINS_ONLY_MOVE_ATTEMPTS = 3;
 const RETICULUM_CALENDAR_SYSTEM_RANGE_MS = 365 * 24 * 60 * 60 * 1000;
 const RETICULUM_CALENDAR_TEN_MINUTES_MS = 10 * 60 * 1000;
 const RETICULUM_CALENDAR_TIMER_MAX_DELAY_MS = 2_147_000_000;
@@ -5576,6 +5579,7 @@ export const ChatGroup = ({
       nextReadMode,
       categoryAdminsOnly = false,
       channelReadMode,
+      notBefore,
       sendRef,
     }: {
       payload: GroupEventPayloadSource;
@@ -5609,9 +5613,16 @@ export const ChatGroup = ({
       categoryAdminsOnly?: boolean;
       /**
        * `channel_archive` / `channel_restore`: the readers the event is
-       * sealed for, when they aren't the ones this group's list shows now.
+       * sealed for, when they aren't the ones this group's list shows now
+       * (a channel changing readers).
        */
       channelReadMode?: 'members' | 'admins';
+      /**
+       * The earliest time the event may carry: a channel's settings events
+       * apply in time order, so one that must apply after another is given
+       * that one's time + 1.
+       */
+      notBefore?: number;
       sendRef?: {
         event?: Record<string, unknown>;
         openedPayload?: string | null;
@@ -5718,7 +5729,10 @@ export const ChatGroup = ({
         ) {
           throw new Error(t('group:chat_e2e.seal_failed'));
         }
-        const timestamp = Date.now();
+        const timestamp = Math.max(
+          Date.now(),
+          Number.isSafeInteger(notBefore) ? notBefore : 0
+        );
         const eventId = crypto.randomUUID?.() || `${timestamp}-${uid.rnd()}`;
         let built;
         try {
@@ -10065,6 +10079,7 @@ export const ChatGroup = ({
         | 'channel_create'
         | 'channel_update'
         | 'channel_archive'
+        | 'channel_restore'
         | 'channel_reorder'
         | 'category_create'
         | 'category_update'
@@ -10074,9 +10089,13 @@ export const ChatGroup = ({
         refresh?: boolean;
         /** A category's audience when it isn't the one it has now. */
         categoryAdminsOnly?: boolean;
+        /** A channel's readers when they aren't the ones it has now. */
+        channelReadMode?: 'members' | 'admins';
+        /** The earliest time the event may carry (see the publish path). */
+        notBefore?: number;
       } = {}
     ) => {
-      if (!reticulumChatEnabled || !isReticulumChannelAdmin) return;
+      if (!reticulumChatEnabled || !isReticulumChannelAdmin) return null;
       // Sealed for the channel's readers (groupE2eScope): a channel made
       // admins only, or changed while it is, with the admin key; a category
       // only admins see with the admin key; categories and channels members
@@ -10103,6 +10122,12 @@ export const ChatGroup = ({
           nextReadMode:
             typeof payload.readMode === 'string' ? payload.readMode : undefined,
           ...category,
+          ...(options.channelReadMode
+            ? { channelReadMode: options.channelReadMode }
+            : {}),
+          ...(options.notBefore !== undefined
+            ? { notBefore: options.notBefore }
+            : {}),
         });
       } catch (error) {
         // Say why (a settings change waits for its key like a message), and
@@ -10114,19 +10139,21 @@ export const ChatGroup = ({
         setOpenSnack(true);
         throw error;
       }
-      if (result?.event) {
-        // The engine applies the settings from its own stored copy.
-        const applyResult = window.reticulumChat?.applyChannelMetadata?.(
-          result.event.eventId
-        );
-        if (options.refresh === false) {
-          await applyResult;
-        } else {
-          void applyResult?.then(() => {
-            void refreshReticulumChannels();
-          });
-        }
+      if (!result?.event) return null;
+      // The engine applies the settings from its own stored copy.
+      const applyResult = window.reticulumChat?.applyChannelMetadata?.(
+        result.event.eventId
+      );
+      if (options.refresh === false) {
+        await applyResult;
+      } else {
+        void applyResult?.then(() => {
+          void refreshReticulumChannels();
+        });
       }
+      // The published event, which the admins-only move reads; null when
+      // nothing was published.
+      return result;
     },
     [
       isReticulumChannelAdmin,
@@ -10449,6 +10476,117 @@ export const ChatGroup = ({
     setReticulumNameEmojiPicker(null);
   }, []);
 
+  // How far making a members channel admins only got, for one group and
+  // channel: Save again goes on from there rather than archive it twice.
+  const reticulumAdminsOnlyMoveRef = useRef<{
+    key: string;
+    timestamp: number;
+    restored: boolean;
+  } | null>(null);
+
+  /**
+   * A members channel made admins only, in a group that encrypts: members'
+   * apps get an archive sealed with the group key, so to them it looks like
+   * any archived channel; admins' apps also get a restore and the
+   * admins-only settings, sealed with the admin key, which apply after the
+   * archive (settings apply in time order), so admins see it open and
+   * admins only. Members' apps never get the admins-only settings.
+   *
+   * Nothing goes out unless the admin key can seal now. Without the archive
+   * nothing changed; a restore or settings change that fails after it is
+   * tried again, and Save again goes on from where it stopped. Returns
+   * whether the channel is now admins only.
+   */
+  const makeReticulumChannelAdminsOnly = useCallback(
+    async (settings: {
+      channelId: string;
+      categoryId: string;
+      name: string;
+      position: number;
+      writeMode: string;
+      readMode: string;
+      expiryDurationMs?: number;
+    }) => {
+      const groupId = Number(selectedGroup);
+      const adminSend = previewGroupSend(decideGroupSendNow(groupId, 'a'));
+      if (adminSend.mode === 'plain') {
+        throw new Error(t('group:chat_e2e.seal_failed'));
+      }
+      if (adminSend.mode === 'wait' && adminSend.reason !== 'awaiting_key') {
+        throw new Error(t(`group:chat_e2e.send_wait.${adminSend.reason}`));
+      }
+      const key = `${groupId}:${settings.channelId}`;
+      if (reticulumAdminsOnlyMoveRef.current?.key !== key) {
+        reticulumAdminsOnlyMoveRef.current = null;
+        const archived = await publishReticulumChannelMetadata(
+          'channel_archive',
+          { channelId: settings.channelId },
+          { refresh: false, channelReadMode: 'members' }
+        );
+        if (!archived?.event) return false;
+        reticulumAdminsOnlyMoveRef.current = {
+          key,
+          timestamp: archived.event.timestamp,
+          restored: false,
+        };
+      }
+      const forAdmins = async (
+        eventType: 'channel_restore' | 'channel_update',
+        payload: Record<string, unknown>
+      ) => {
+        let lastError: unknown = null;
+        for (
+          let attempt = 0;
+          attempt < RETICULUM_ADMINS_ONLY_MOVE_ATTEMPTS;
+          attempt += 1
+        ) {
+          const move = reticulumAdminsOnlyMoveRef.current;
+          if (move?.key !== key) return false;
+          try {
+            const result = await publishReticulumChannelMetadata(
+              eventType,
+              payload,
+              {
+                refresh: false,
+                channelReadMode: 'admins',
+                notBefore: move.timestamp + 1,
+              }
+            );
+            if (!result?.event) return false;
+            reticulumAdminsOnlyMoveRef.current = {
+              key,
+              timestamp: result.event.timestamp,
+              restored: true,
+            };
+            return true;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        throw lastError;
+      };
+      if (
+        !reticulumAdminsOnlyMoveRef.current.restored &&
+        !(await forAdmins('channel_restore', {
+          channelId: settings.channelId,
+        }))
+      ) {
+        return false;
+      }
+      if (!(await forAdmins('channel_update', settings))) return false;
+      reticulumAdminsOnlyMoveRef.current = null;
+      void refreshReticulumChannels();
+      return true;
+    },
+    [
+      decideGroupSendNow,
+      publishReticulumChannelMetadata,
+      refreshReticulumChannels,
+      selectedGroup,
+      t,
+    ]
+  );
+
   const saveReticulumChannelSettings = useCallback(async () => {
     if (!editingReticulumChannel) return;
     const name = normalizeReticulumDisplayName(reticulumChannelName);
@@ -10470,29 +10608,140 @@ export const ChatGroup = ({
     )
       ? reticulumChannelModesFromAccess(RETICULUM_CHANNEL_ACCESS_REGULAR)
       : reticulumChannelModesFromAccess(reticulumChannelAccessMode);
+    if (
+      channelModes.readMode === RETICULUM_CHANNEL_READ_MODE_ADMINS &&
+      reticulumAdminChannelNeedsAdminKey
+    ) {
+      setReticulumChannelError(
+        t('group:chat_e2e.admin_channel_needs_admin_key')
+      );
+      return;
+    }
     const expiryPayload = isReticulumSystemChannelId(
       editingReticulumChannel.channelId
     )
       ? {}
       : { expiryDurationMs: reticulumChannelExpiryDurationMs ?? 0 };
-    await publishReticulumChannelMetadata('channel_update', {
+    // An admins-only channel opened to members: its category is opened to
+    // members first if only admins saw it, and the channel is numbered among
+    // members' channels, those after it moving down one.
+    let position = editingReticulumChannel.position;
+    let renumbered: ReticulumGroupChannel[] | null = null;
+    const categoryId = editingReticulumChannel.categoryId || '';
+    const wasAdminsOnly = isAdminsOnlyChannel(editingReticulumChannel);
+    const willBeAdminsOnly = isAdminsOnlyChannel({
       channelId: editingReticulumChannel.channelId,
-      categoryId: editingReticulumChannel.categoryId || '',
+      readMode: channelModes.readMode,
+    });
+    // A members channel made admins only, in a group that encrypts: it keeps
+    // its place in the list admins see, and members' channels keep their
+    // numbers (to members it is an archived channel).
+    if (!wasAdminsOnly && willBeAdminsOnly && reticulumPositionsPerAudience) {
+      const inCategory = (
+        reticulumChannelsByCategory.get(categoryId) ?? []
+      ).map((channel) =>
+        channel.channelId === editingReticulumChannel.channelId
+          ? { ...channel, readMode: channelModes.readMode }
+          : channel
+      );
+      const index = inCategory.findIndex(
+        (channel) => channel.channelId === editingReticulumChannel.channelId
+      );
+      if (
+        index >= 0 &&
+        inCategory.every((channel) => (channel.categoryId || '') === categoryId)
+      ) {
+        position = positionsByAudience(inCategory, isAdminsOnlyChannel, true)[
+          index
+        ];
+      }
+      let made = false;
+      try {
+        made = await makeReticulumChannelAdminsOnly({
+          channelId: editingReticulumChannel.channelId,
+          categoryId,
+          name,
+          position,
+          writeMode: channelModes.writeMode,
+          readMode: channelModes.readMode,
+          ...expiryPayload,
+        });
+      } catch (error) {
+        setReticulumChannelError(
+          error?.message || t('reticulum:chat_group.publish_failed')
+        );
+        return;
+      }
+      if (made) closeReticulumChannelSettings();
+      return;
+    }
+    if (wasAdminsOnly && !willBeAdminsOnly) {
+      await openReticulumCategoryToMembers(categoryId);
+      const opened = (reticulumChannelsByCategory.get(categoryId) ?? []).map(
+        (channel) =>
+          channel.channelId === editingReticulumChannel.channelId
+            ? { ...channel, readMode: channelModes.readMode }
+            : channel
+      );
+      const index = opened.findIndex(
+        (channel) => channel.channelId === editingReticulumChannel.channelId
+      );
+      if (
+        index >= 0 &&
+        opened.every((channel) => (channel.categoryId || '') === categoryId)
+      ) {
+        position = positionsByAudience(
+          opened,
+          isAdminsOnlyChannel,
+          reticulumPositionsPerAudience
+        )[index];
+        opened[index] = { ...opened[index], position };
+        renumbered = opened;
+      }
+    }
+    const updated = await publishReticulumChannelMetadata('channel_update', {
+      channelId: editingReticulumChannel.channelId,
+      categoryId,
       name,
-      position: editingReticulumChannel.position,
+      position,
       writeMode: channelModes.writeMode,
       readMode: channelModes.readMode,
       ...expiryPayload,
     });
+    // Opened to members in a group that encrypts: members' apps may hold the
+    // archive that hid it from them (see makeReticulumChannelAdminsOnly), and
+    // a settings change keeps a channel archived, so a restore sealed with the
+    // group key follows, after the settings. For a channel admins only from
+    // the start it changes nothing.
+    if (
+      wasAdminsOnly &&
+      !willBeAdminsOnly &&
+      reticulumPositionsPerAudience &&
+      updated?.event
+    ) {
+      await publishReticulumChannelMetadata(
+        'channel_restore',
+        { channelId: editingReticulumChannel.channelId },
+        { channelReadMode: 'members', notBefore: updated.event.timestamp + 1 }
+      );
+    }
+    if (renumbered) await persistReticulumChannelOrder(renumbered, categoryId);
     closeReticulumChannelSettings();
   }, [
     closeReticulumChannelSettings,
     editingReticulumChannel,
+    makeReticulumChannelAdminsOnly,
+    openReticulumCategoryToMembers,
+    persistReticulumChannelOrder,
     publishReticulumChannelMetadata,
+    reticulumAdminChannelNeedsAdminKey,
     reticulumChannelAccessMode,
     reticulumChannelExpiryDurationMs,
     reticulumChannelName,
+    reticulumChannelsByCategory,
     reticulumChannelsForSelectedGroup,
+    reticulumPositionsPerAudience,
+    t,
   ]);
 
   const openCreateReticulumCategoryDialog = useCallback(() => {

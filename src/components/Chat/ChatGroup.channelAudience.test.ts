@@ -524,6 +524,124 @@ describe('what admins do with channels and categories', () => {
     expect(ordered(false)).toEqual(['cat-m1', 'cat-adm', 'cat-m0']);
   });
 
+  /** ChatGroup's channel settings save, by its own code. */
+  const saveSettings = async (
+    editing: Record<string, unknown>,
+    accessMode: string
+  ) => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const order: string[] = [];
+    const publishReticulumChannelMetadata = vi.fn(
+      async (eventType: string, payload: Record<string, unknown>) => {
+        calls.push([eventType, payload]);
+        order.push(`${eventType}:${payload.channelId ?? payload.categoryId}`);
+      }
+    );
+    const persistReticulumChannelOrder = lift('persistReticulumChannelOrder', {
+      isAdminsOnlyChannel,
+      positionsByAudience,
+      publishReticulumChannelMetadata,
+      reticulumPositionsPerAudience: true,
+    });
+    // As admins see it: B, m0, A, m1 (B and A by their place in the list).
+    const inCategory = [
+      {
+        channelId: 'B',
+        categoryId: 'cat-x',
+        readMode: 'admins',
+        position: 0,
+        name: 'B',
+      },
+      {
+        channelId: 'm0',
+        categoryId: 'cat-x',
+        readMode: 'members',
+        position: 0,
+        name: 'm0',
+      },
+      {
+        channelId: 'A',
+        categoryId: 'cat-x',
+        readMode: 'admins',
+        position: 2,
+        name: 'A',
+      },
+      {
+        channelId: 'm1',
+        categoryId: 'cat-x',
+        readMode: 'members',
+        position: 1,
+        name: 'm1',
+      },
+    ];
+    const save = lift('saveReticulumChannelSettings', {
+      closeReticulumChannelSettings: vi.fn(),
+      editingReticulumChannel: editing,
+      isAdminsOnlyChannel,
+      isReticulumSystemChannelId: (id: string) => id === 'general',
+      normalizeReticulumDisplayName: (value: string) => value,
+      openReticulumCategoryToMembers: vi.fn(async (id: string) => {
+        order.push(`open:${id}`);
+      }),
+      persistReticulumChannelOrder,
+      positionsByAudience,
+      publishReticulumChannelMetadata,
+      RETICULUM_CHANNEL_ACCESS_REGULAR: 'members',
+      RETICULUM_CHANNEL_READ_MODE_ADMINS: 'admins',
+      reticulumAdminChannelNeedsAdminKey: false,
+      reticulumChannelAccessMode: accessMode,
+      reticulumChannelExpiryDurationMs: 0,
+      reticulumChannelModesFromAccess: (mode: string) => ({
+        readMode: mode,
+        writeMode: mode,
+      }),
+      reticulumChannelName: String(editing.name),
+      reticulumChannelsByCategory: new Map([['cat-x', inCategory]]),
+      reticulumChannelsForSelectedGroup: inCategory,
+      reticulumDisplayNameKey: (value: unknown) => String(value),
+      reticulumPositionsPerAudience: true,
+      setReticulumChannelError: vi.fn(),
+      t: (key: string) => key,
+    });
+    await save();
+    return { calls, order };
+  };
+
+  it("numbers an admins-only channel opened to members among members' channels, its category opened first", async () => {
+    const { calls, order } = await saveSettings(
+      {
+        channelId: 'A',
+        categoryId: 'cat-x',
+        readMode: 'admins',
+        position: 2,
+        name: 'A',
+      },
+      'members'
+    );
+    expect(order).toEqual([
+      'open:cat-x',
+      'channel_update:A',
+      'channel_reorder:m1',
+    ]);
+    expect(calls[0][1]).toMatchObject({ readMode: 'members', position: 1 });
+    expect(calls[1][1]).toMatchObject({ channelId: 'm1', position: 2 });
+  });
+
+  it('keeps the position of a channel whose readers stay the same', async () => {
+    const { calls, order } = await saveSettings(
+      {
+        channelId: 'm0',
+        categoryId: 'cat-x',
+        readMode: 'members',
+        position: 0,
+        name: 'renamed',
+      },
+      'members'
+    );
+    expect(order).toEqual(['channel_update:m0']);
+    expect(calls[0][1]).toMatchObject({ position: 0 });
+  });
+
   /** ChatGroup's drop of a dragged channel, by its own code. */
   const drop = async (channelId: string, targetCategoryId: string) => {
     const order: string[] = [];
