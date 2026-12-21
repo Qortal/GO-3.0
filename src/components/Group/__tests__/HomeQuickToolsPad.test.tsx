@@ -24,6 +24,8 @@ i18n.init({
 
 import {
   HomeQuickToolsPad,
+  QUICK_TOOLS_NARROW_MAX_WIDTH_PX,
+  QUICK_TOOLS_NARROW_MIN_HEIGHT_PX,
   QUICK_TOOL_DETAIL_UNDER_MIN_PX,
   QUICK_TOOL_NAME_UNDER_MIN_PX,
   quickToolKeySize,
@@ -48,14 +50,29 @@ const QUICK_TOOLS_DEFAULT_HEIGHT_PX = 164;
 
 let storedMuted = false;
 
-const renderPad = () =>
+const renderPad = (fillHeight = true) =>
   render(
     <ThemeProvider theme={createTheme()}>
       <I18nextProvider i18n={i18n}>
-        <HomeQuickToolsPad fillHeight />
+        <HomeQuickToolsPad fillHeight={fillHeight} />
       </I18nextProvider>
     </ThemeProvider>
   );
+
+/** The CSS emotion wrote for an element's own class, in all its rules. */
+const cssOf = (element: Element) => {
+  const name = Array.from(element.classList).find((item) =>
+    item.startsWith('css-')
+  );
+  const text = Array.from(document.querySelectorAll('style'))
+    .map((style) => style.textContent ?? '')
+    .join('\n');
+  return { name: name ?? '', text };
+};
+
+/** Half a phone's Home: the window beside another half (12 px apart). */
+const phoneHalfWindowWidth = (screenWidth: number) =>
+  (phoneWindowWidth(screenWidth) - 12) / 2;
 
 describe('HomeQuickToolsPad', () => {
   beforeEach(() => {
@@ -125,6 +142,51 @@ describe('HomeQuickToolsPad', () => {
     const bigger = quickToolKeySize(760 - 2 * 12, 260);
     expect(bigger.width).toBeGreaterThanOrEqual(detail.width);
     expect(bigger.height).toBeGreaterThanOrEqual(detail.height);
+  });
+
+  it('keeps the names at half a phone’s width: 2 columns, and taller', () => {
+    const name = QUICK_TOOL_NAME_UNDER_MIN_PX;
+    // Phones of 360 to 430 px: half of Home is narrow, and 4 keys across
+    // would leave no room for a name.
+    for (const screenWidth of [360, 375, 411, 430]) {
+      const width = phoneHalfWindowWidth(screenWidth);
+      expect(width).toBeLessThan(QUICK_TOOLS_NARROW_MAX_WIDTH_PX);
+      expect(
+        quickToolKeySize(width, QUICK_TOOLS_DEFAULT_HEIGHT_PX).width
+      ).toBeLessThan(name.width);
+      const key = quickToolKeySize(
+        width,
+        QUICK_TOOLS_NARROW_MIN_HEIGHT_PX,
+        2,
+        4
+      );
+      expect(key.width).toBeGreaterThanOrEqual(name.width);
+      expect(key.height).toBeGreaterThanOrEqual(name.height);
+    }
+    // A whole phone's Home is never that narrow.
+    expect(phoneWindowWidth(320)).toBeGreaterThanOrEqual(
+      QUICK_TOOLS_NARROW_MAX_WIDTH_PX
+    );
+  });
+
+  it('goes to 2 columns by its width alone only without a set height', async () => {
+    const query = `@container home-window (width < ${QUICK_TOOLS_NARROW_MAX_WIDTH_PX}px)`;
+    const narrowRule = (pad: HTMLElement) => {
+      const grid = within(pad).getByRole('button', {
+        name: 'User Search',
+      }).parentElement as HTMLElement;
+      const { name, text } = cssOf(grid);
+      return new RegExp(
+        `${query.replace(/[()]/g, '\\$&')}\\{\\.${name}\\{[^}]*grid-template-columns:repeat\\(2`
+      ).test(text);
+    };
+    const followsContent = renderPad(false);
+    await screen.findByRole('button', { name: 'Mute Notifications' });
+    expect(narrowRule(followsContent.container)).toBe(true);
+    followsContent.unmount();
+    const sized = renderPad(true);
+    await screen.findByRole('button', { name: 'Mute Notifications' });
+    expect(narrowRule(sized.container)).toBe(false);
   });
 
   it('names notifications by what they are, and their state', async () => {

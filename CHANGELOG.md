@@ -41,7 +41,9 @@ desktop Hub. The format is based on
 - **Quick Tools show their names** _(mobile)_ — each Quick Tools button on
   Home now shows the tool's name under its icon, sized to fit the button, as
   in Hub 3.1. A bigger Quick Tools window also shows a short line about each
-  tool (what it opens, and whether notifications are on or muted).
+  tool (what it opens, and whether notifications are on or muted). At half
+  the width of a phone's Home it puts its buttons in two columns and grows
+  taller, so the names still fit.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,

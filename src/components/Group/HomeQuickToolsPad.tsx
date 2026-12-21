@@ -26,6 +26,7 @@ import {
   useDashboardPanelMouseLight,
 } from './dashboardPanelEffects';
 import { QORTINO_DONATION_DRAG_TYPE } from './qortinoDonationEasterEgg';
+import { homeWindowNarrowerThan } from './HomeDesktop/homeWindows';
 
 type HomeQuickToolsPadProps = {
   fillHeight?: boolean;
@@ -112,16 +113,37 @@ const QUICK_TOOL_BORDER_PX = 1;
 /**
  * A key's size inside its border, as its container queries see it, in a
  * Quick Tools window this big, with its keys in 4 columns and 2 rows (a
- * window neither 3 times wider than tall nor taller than wide).
+ * window neither 3 times wider than tall nor taller than wide), or in the
+ * columns and rows given.
  */
-export const quickToolKeySize = (widthPx: number, heightPx: number) => ({
+export const quickToolKeySize = (
+  widthPx: number,
+  heightPx: number,
+  columns = 4,
+  rows = 2
+) => ({
   height:
-    (heightPx - QUICK_TOOLS_FRAME_PX - QUICK_TOOLS_GAP_PX) / 2 -
+    (heightPx - QUICK_TOOLS_FRAME_PX - (rows - 1) * QUICK_TOOLS_GAP_PX) / rows -
     2 * QUICK_TOOL_BORDER_PX,
   width:
-    (widthPx - QUICK_TOOLS_FRAME_PX - 3 * QUICK_TOOLS_GAP_PX) / 4 -
+    (widthPx - QUICK_TOOLS_FRAME_PX - (columns - 1) * QUICK_TOOLS_GAP_PX) /
+      columns -
     2 * QUICK_TOOL_BORDER_PX,
 });
+
+/**
+ * GO only: a Quick Tools window narrower than this (half a phone's Home)
+ * without a set height: its keys go in 2 columns and 4 rows, and it is at least
+ * QUICK_TOOLS_NARROW_MIN_HEIGHT_PX tall (6 of Home's rows), so the names
+ * still fit. One with a set height goes by its shape instead
+ * (HOME_WINDOW_NARROW_AND_TALL): only that window is a container for its
+ * height.
+ */
+export const QUICK_TOOLS_NARROW_MAX_WIDTH_PX = 280;
+export const QUICK_TOOLS_NARROW_MIN_HEIGHT_PX = 300;
+const HOME_WINDOW_NARROW = homeWindowNarrowerThan(
+  QUICK_TOOLS_NARROW_MAX_WIDTH_PX
+);
 const QUICK_TOOL_NAME_BESIDE =
   '@container quick-tool (min-aspect-ratio: 2 / 1) and (min-width: 110px) and (min-height: 28px)';
 const QUICK_TOOL_DETAIL_BESIDE =
@@ -433,6 +455,13 @@ export const HomeQuickToolsPad = ({
         minHeight: fillHeight ? 0 : '164px',
         padding: '10px',
         width: '100%',
+        ...(fillHeight
+          ? {}
+          : {
+              [HOME_WINDOW_NARROW]: {
+                minHeight: `${QUICK_TOOLS_NARROW_MIN_HEIGHT_PX}px`,
+              },
+            }),
       }}
       onMouseMove={handleDashboardPanelPointerMove}
       onMouseLeave={handleDashboardPanelPointerLeave}
@@ -465,6 +494,14 @@ export const HomeQuickToolsPad = ({
             gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
           },
+          ...(fillHeight
+            ? {}
+            : {
+                [HOME_WINDOW_NARROW]: {
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gridTemplateRows: 'repeat(4, minmax(0, 1fr))',
+                },
+              }),
           '&::before': {
             content: '""',
             position: 'absolute',
