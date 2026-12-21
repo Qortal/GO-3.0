@@ -1121,6 +1121,20 @@ desktop Hub. The format is based on
   and calendar reminders, which GO adds itself, were dropped, the missed
   calls found at start too when the history came in after them. They are
   now kept.
+- **Encrypted group messages kept waiting for a key that had arrived**
+  _(shared)_ — a private group read before its key arrived (by the read that
+  gets chats ready after GO starts, or a chat You had open and left) kept
+  showing "Waiting for the key to show this message" on its encrypted
+  messages after the key came, every time You opened it, until GO was closed
+  and started again. They now open when You open the chat. Keys the chat
+  could not take while it was busy starting were offered to it again for 2
+  minutes only; after that, its encrypted messages waited for the next key
+  check, 10 to 15 minutes later. The keys are now offered every 2 minutes
+  until the chat takes them.
+- **Android Back closes the notifications panel** _(mobile)_ — with the
+  notifications panel open (from Notifications in the account panel), or
+  its settings or history, Android Back sent GO to the background. It now
+  closes the one on top; from the settings, You are back in the panel.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 

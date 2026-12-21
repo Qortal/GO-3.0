@@ -27,7 +27,9 @@ import {
 
 /**
  * Keeps the keys of every private group the account is in loaded, and hands
- * them to main (which opens stored envelopes with them).
+ * them to main (which opens stored envelopes with them). A list main refuses
+ * is handed over again from the keys held here, with no load: every 15
+ * seconds for the first tries, then every 2 minutes until main takes it.
  *
  * For each private group: the group key, and the admin key when the account
  * is an admin. Each list is loaded again every 10 to 15 minutes; every 2
@@ -186,9 +188,17 @@ export const GROUP_KEY_RETRY_MS = 2 * 60_000;
 export const GROUP_KEY_NEEDED_INTERVAL_MS = 3 * 60_000;
 /** How long a key main asked for is looked for every 2 minutes. */
 export const GROUP_KEY_NEEDED_RETRY_LIMIT_MS = 30 * 60_000;
-/** A hand-over main refused is tried again this often, this many times. */
+/**
+ * A hand-over main refused is tried again this often, this many times; then
+ * every `GROUP_KEY_RETRY_MS` until main takes the list.
+ */
 export const GROUP_KEY_HANDOVER_RETRY_MS = 15_000;
 export const GROUP_KEY_HANDOVER_RETRIES = 8;
+/**
+ * Main's requests for a list not loaded here yet kept at most (the oldest
+ * goes first), each for `GROUP_KEY_NEEDED_RETRY_LIMIT_MS` at most.
+ */
+export const GROUP_KEY_NEEDED_KEPT_MAX = 32;
 /** Loads running at the same time (each asks the node several things). */
 export const GROUP_KEY_MAX_CONCURRENT_LOADS = 3;
 /**
@@ -352,6 +362,8 @@ export class GroupE2eKeyLoader {
   private readonly loadQueue: (() => void)[] = [];
   private handoverTimer: ReturnType<typeof setTimeout> | null = null;
   private handoverTries = 0;
+  /** Main's requests for lists not loaded here yet, and when each came. */
+  private keptNeeds: { need: E2eKeysNeeded; at: number }[] = [];
 
   constructor(deps: GroupKeyLoaderDeps) {
     this.deps = deps;
@@ -392,6 +404,7 @@ export class GroupE2eKeyLoader {
       this.ensureSlot(group.groupId, 'g');
       if (group.isAdmin) this.ensureSlot(group.groupId, 'a');
     }
+    this.serveKeptNeeds();
     // The record is read even with no list to load: a group whose privacy
     // isn't known yet still needs it (states() carries it).
     this.readRecordIfDue();
@@ -950,8 +963,8 @@ export class GroupE2eKeyLoader {
   }
 
   /**
-   * Hands a list's keys to main. A refusal (main starting, the account not
-   * registered there yet) is tried again shortly.
+   * Hands a list's keys to main. A refusal (main starting or busy, the
+   * account not registered there yet) is tried again (`retryHandOver`).
    */
   private async handOver(slot: Slot, isCurrent: () => boolean): Promise<void> {
     if (slot.entries.length === 0) return;
@@ -973,9 +986,20 @@ export class GroupE2eKeyLoader {
     this.retryHandOver();
   }
 
+  /**
+   * Hands every list main doesn't hold over again, from the keys held here
+   * (nothing is loaded): every 15 seconds for the first tries, then every 2
+   * minutes, as main can refuse for longer than the first tries last (a
+   * busy first start) with no `ready` to follow. It stops once main holds
+   * every list (only a refusal sets it again), on lock, sign-out, account
+   * switch and unmount (`dropKeys`), and for a list no longer loaded here.
+   */
   private retryHandOver() {
     if (this.handoverTimer || !this.active()) return;
-    if (this.handoverTries >= GROUP_KEY_HANDOVER_RETRIES) return;
+    const delay =
+      this.handoverTries < GROUP_KEY_HANDOVER_RETRIES
+        ? GROUP_KEY_HANDOVER_RETRY_MS
+        : GROUP_KEY_RETRY_MS;
     const generation = this.generation;
     this.handoverTimer = setTimeout(() => {
       this.handoverTimer = null;
@@ -985,7 +1009,7 @@ export class GroupE2eKeyLoader {
         if (slot.inMain || slot.entries.length === 0) continue;
         void this.handOver(slot, () => this.slotCurrent(slot, generation));
       }
-    }, GROUP_KEY_HANDOVER_RETRY_MS);
+    }, delay);
   }
 
   private slotCurrent(slot: Slot, generation: number) {
@@ -1244,14 +1268,28 @@ export class GroupE2eKeyLoader {
    * the number (or a higher one), or that key under that number: a key held
    * only in a former admin's kept file isn't the key looked for. At most 16
    * keys named by fingerprint are looked for per list, the oldest dropped.
+   *
+   * A request for a list not loaded here yet (at the first start main can
+   * ask before the account's private groups, or its admin groups, are
+   * known) is kept for up to 30 minutes and served once the list is
+   * (`setGroups`): main asks again only after 3 minutes, and only when it
+   * stores another such message.
    */
   keysNeeded(need: E2eKeysNeeded) {
-    if (!this.active()) return;
-    const group = this.groups.get(need?.groupId);
-    if (!group) return;
-    if (need.scope === 'a' && !group.isAdmin) return;
-    const slot = this.slots.get(slotKey(need.groupId, need.scope));
-    if (!slot) return;
+    this.takeKeysNeeded(need, false);
+  }
+
+  private takeKeysNeeded(need: E2eKeysNeeded, kept: boolean) {
+    if (!this.active() || !need) return;
+    const group = this.groups.get(need.groupId);
+    const slot =
+      group && (need.scope !== 'a' || group.isAdmin)
+        ? this.slots.get(slotKey(need.groupId, need.scope))
+        : undefined;
+    if (!slot) {
+      if (!kept) this.keepKeysNeeded(need);
+      return;
+    }
     // Main asks only after storing a sealed event of the group, which
     // records it as `envelope_stored`: read the record again now, not at the
     // list's next load.
@@ -1288,6 +1326,12 @@ export class GroupE2eKeyLoader {
       if (need.keyNumber > slot.wanted) slot.wanted = need.keyNumber;
       if (slot.wantedSince === 0) slot.wantedSince = now;
     }
+    if (kept && slot.inFlight !== null) {
+      // The list's first load, running now, started after main asked: it
+      // serves the request (and counts as its load), with no second load.
+      this.keysNeededAt.set(need.groupId, now);
+      return;
+    }
     const last = this.keysNeededAt.get(need.groupId);
     if (last !== undefined && now - last < GROUP_KEY_NEEDED_INTERVAL_MS) {
       const delay = last + GROUP_KEY_NEEDED_INTERVAL_MS - now;
@@ -1302,10 +1346,45 @@ export class GroupE2eKeyLoader {
     void this.run(slot);
   }
 
+  /** Keeps a request for a list not loaded here yet (`keysNeeded`). */
+  private keepKeysNeeded(need: E2eKeysNeeded) {
+    if (
+      !Number.isSafeInteger(need.groupId) ||
+      need.groupId <= 0 ||
+      (need.scope !== 'g' && need.scope !== 'a')
+    )
+      return;
+    this.keptNeeds.push({ need, at: this.now() });
+    if (this.keptNeeds.length > GROUP_KEY_NEEDED_KEPT_MAX)
+      this.keptNeeds.shift();
+  }
+
+  /**
+   * The kept requests whose list is loaded here now, as main's requests;
+   * the others stay until their list is, for 30 minutes at most.
+   */
+  private serveKeptNeeds() {
+    if (!this.active() || this.keptNeeds.length === 0) return;
+    const now = this.now();
+    const kept = this.keptNeeds.filter(
+      (item) => now - item.at < GROUP_KEY_NEEDED_RETRY_LIMIT_MS
+    );
+    this.keptNeeds = [];
+    for (const item of kept) {
+      if (this.slots.has(slotKey(item.need.groupId, item.need.scope)))
+        this.takeKeysNeeded(item.need, true);
+      else this.keptNeeds.push(item);
+    }
+  }
+
   /** Main started again (no keys there): hands over the keys held here. */
   async resendKeys(): Promise<void> {
     if (!this.active()) return;
     const generation = this.generation;
+    // Every list is handed over now: a refusal starts the quick tries again,
+    // not the 2-minute wait of a retry set before.
+    if (this.handoverTimer) clearTimeout(this.handoverTimer);
+    this.handoverTimer = null;
     this.handoverTries = 0;
     const sends: Promise<void>[] = [];
     for (const slot of this.slots.values()) {
@@ -1361,6 +1440,7 @@ export class GroupE2eKeyLoader {
     this.envelopeSeenAt.clear();
     this.cache.clear();
     this.keysNeededAt.clear();
+    this.keptNeeds = [];
     this.noticeReloadAt.clear();
     if (this.deps.account) dropGroupSendingKeys(this.deps.account);
   }
