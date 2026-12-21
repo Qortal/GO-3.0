@@ -36,7 +36,6 @@ import {
   filterPublishItemsByLww,
   isNotifStateKey,
   isPlanEmpty,
-  NOTIF_MENTIONS_KEY,
   NOTIF_RULE_PREFIX,
   NOTIF_SEENALL_KEY,
   NOTIF_STATE_PREFIX,
@@ -49,7 +48,6 @@ import {
   prunePlanAgainstLocal,
   ruleStateKey,
   serialiseFlag,
-  serialiseMentions,
   serialiseSeenAll,
   tombstonesForRemovals,
   type DeviceStateRecord,
@@ -59,11 +57,6 @@ import {
   type RuleRef,
   type SyncRule,
 } from '../../utils/notificationStateSync';
-import {
-  getQChatMentionNotificationsEnabled,
-  QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-  setQChatMentionNotificationsEnabled,
-} from '../../utils/qChatMentionNotifications';
 
 const READINESS_POLL_MS = 5000;
 const PUSH_RETRY_MS = 5000;
@@ -312,12 +305,10 @@ class NotificationStateSyncController {
     } catch {
       osPushDisabled = {};
     }
-    let mentionsEnabled: boolean | null = null;
-    try {
-      mentionsEnabled = await getQChatMentionNotificationsEnabled();
-    } catch {
-      mentionsEnabled = null;
-    }
+    // GO: `notif.mentions` is retired. Q-Chat notifications are chosen per
+    // group, category and channel now; this device no longer publishes the
+    // old switch.
+    const mentionsEnabled: boolean | null = null;
     return {
       rules: this.options.getRules(),
       permissions,
@@ -553,16 +544,6 @@ class NotificationStateSyncController {
       });
     });
 
-    on(QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT, (detail) => {
-      if (typeof detail?.enabled !== 'boolean') return;
-      const enabled = detail.enabled;
-      this.enqueueLocal(async () => {
-        await this.publishLocal([
-          { key: NOTIF_MENTIONS_KEY, value: serialiseMentions(enabled) },
-        ]);
-      });
-    });
-
     on('notification-seen-in-app-updated', (detail) => {
       if (!detail || detail.address !== myAddress) return;
       const keyTimes = detail.keyTimes;
@@ -662,6 +643,8 @@ class NotificationStateSyncController {
       enginePermFlags,
     });
     const plan = await prunePlanAgainstLocal(rawPlan, snapshot, localRules);
+    // GO: a `notif.mentions` record from an older GO changes nothing here.
+    plan.mentionsEnabled = null;
     if (isPlanEmpty(plan)) return 0;
     return executeRemotePlan(plan, this.remoteDeps());
   }
@@ -714,9 +697,8 @@ class NotificationStateSyncController {
       setOsPushDisabled: async (appName, disabled) => {
         await setNotificationOsPushDisabled(appName, disabled);
       },
-      setMentionsEnabled: async (enabled) => {
-        await setQChatMentionNotificationsEnabled(enabled);
-      },
+      // GO: never called, the record is retired (see applyRemoteRecords).
+      setMentionsEnabled: async () => undefined,
       setSeenAll: (ms) => {
         this.lastSeenAll = Math.max(this.lastSeenAll ?? 0, ms);
         this.options.setSeenAll(ms);
