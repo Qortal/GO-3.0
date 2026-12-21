@@ -64,6 +64,8 @@ import { resetAppNodeStatusForTests } from '../appNodeStatus';
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { CLOSE_GO_WINDOWS_EVENT } from '../../../utils/closeGoWindows';
 import { appReviewKey, replyIdentifier, replyPrefixOf } from './appPageIds';
+import { AppReviewsSection } from './AppReviewsSection';
+import type { ReviewThread } from './appReviews';
 import { clearAppPageCache } from './useAppPage';
 import { clearReviewRecordCache } from './useAppReviews';
 
@@ -1142,6 +1144,69 @@ describe("GO's own parts", () => {
     await screen.findByRole('listbox');
     closeGoWindows();
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  });
+
+  it("doesn't open the reviews' sort menu by itself when it shows again", async () => {
+    routes();
+    const thread = (name: string, created: number): ReviewThread => ({
+      review: {
+        name,
+        identifier: KEY,
+        kind: 'review',
+        created,
+        updated: created,
+        signature: '',
+        snippet: `${name}'s review`,
+        parentName: null,
+        text: `${name}'s review`,
+        complete: true,
+        deleted: false,
+        pending: false,
+      },
+      replies: [],
+    });
+    const section = (threads: ReviewThread[]) => (
+      <ThemeProvider theme={createTheme()}>
+        <I18nextProvider i18n={i18n}>
+          <AppReviewsSection
+            appName="Q-Blog"
+            appTitle="Q-Blog"
+            failed={false}
+            hasMore={false}
+            loading={false}
+            loadingMore={false}
+            myRating={null}
+            myReview={null}
+            myReviewStatus="ready"
+            onDismissPrompt={vi.fn()}
+            onLoadMore={vi.fn()}
+            onResult={vi.fn()}
+            onRetry={vi.fn()}
+            onRetryMyReview={vi.fn()}
+            prompt={null}
+            ratingByAddress={new Map()}
+            removeItem={vi.fn()}
+            submitReply={vi.fn()}
+            submitReview={vi.fn()}
+            threads={threads}
+          />
+        </I18nextProvider>
+      </ThemeProvider>
+    );
+    const two = [thread('Alice', 2), thread('Bob', 1)];
+    const view = render(section(two));
+    fireEvent.mouseDown(await sortMenu());
+    await screen.findByRole('listbox');
+    // One review is left, so there is nothing to sort and the menu goes.
+    view.rerender(section(two.slice(0, 1)));
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+
+    // Two again: the menu shows closed, and Back is left to the rest of GO.
+    view.rerender(section(two));
+    await act(async () => undefined);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(await sortMenu()).toBeInTheDocument();
+    expect(pressBack()).toBe(false);
   });
 
   it('shows the next screenshot when swiped', async () => {

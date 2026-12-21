@@ -588,6 +588,11 @@ export const AppReviewsSection = ({
   // Its menu is open only while it shows: with fewer than two reviews it goes.
   const canSort = threads.length > 1;
   const sortMenuOpen = sortOpen && canSort;
+  // A menu that goes while open doesn't call onClose: it would open by
+  // itself when it shows again.
+  useEffect(() => {
+    if (!canSort) setSortOpen(false);
+  }, [canSort]);
   // The menu floats over the page: Android's Back closes it before it would
   // take GO to Home and leave the menu over that, and so do GO's other
   // windows closing (a share from another app).
