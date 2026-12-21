@@ -4,7 +4,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -37,6 +44,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.lang.ref.WeakReference;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -57,25 +65,43 @@ import fi.iki.elonen.NanoHTTPD;
 
 /**
  * Hardware MediaCodec video compression via DeepMedia Transcoder
- * (open-source, no Google Media3 / Play Services).
+ * (open-source, no Google Media3 / Play Services), for videos posted on Torq.
  *
  * Cross-device approach:
  * - Prefer plain DefaultVideoStrategy (no KEY_PROFILE/LEVEL/OPERATING_RATE hacks)
- * - Align dimensions to multiples of 16 (OEM MediaCodec requirement)
+ * - The page picks size and bitrate from {@link #probe}; VideoEncodePlan
+ *   keeps them within what phone encoders take
  * - Always re-encode AAC (pass-through muxes break on many devices)
  * - Stage content:// to a local file before decode
- * - Retry ladder: preferred → safer → CTS preset → video-only
+ * - Retry ladder: preferred → safer (sides rounded to 16) → CTS preset → video-only
  */
 @CapacitorPlugin(name = "VideoCompress")
 public class VideoCompressPlugin extends Plugin {
     private static final String TAG = "VideoCompress";
     private static final String CHANNEL_ID = "qortal_video_compress";
-    private static final String CHANNEL_NAME = "Video compression";
     private static final int NOTIFICATION_ID = 0x71C0;
     private static final long DEFAULT_SKIP_BELOW = 0L;
     private static final long MIN_VALID_OUTPUT_BYTES = 32L * 1024L;
+    /** filesDir: compressed videos and staged copies the page reads. */
+    private static final String WEB_DIR = "torq-video-web";
+    /** cacheDir: content:// sources copied for the decoder. */
+    private static final String STAGE_DIR = "torq-video-in";
+    /** Where earlier versions kept these (removed at start). */
+    private static final String[] OLD_CACHE_DIRS = {"quitter-out", "quitter-in"};
+    private static final String[] OLD_FILES_DIRS = {"quitter-web"};
+    /**
+     * Drafts live only while GO runs, so at start a file this old in
+     * WEB_DIR belongs to nothing.
+     */
+    private static final long WEB_DIR_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
+
+    /** The running plugin, for the notification's Cancel button. */
+    private static volatile WeakReference<VideoCompressPlugin> instance =
+            new WeakReference<>(null);
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    /** Probes run beside a compression, never queued behind it. */
+    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicInteger lastNotifiedProgress = new AtomicInteger(-1);
     private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
@@ -92,6 +118,49 @@ public class VideoCompressPlugin extends Plugin {
     private final SecureRandom tokenRandom = new SecureRandom();
     /** File the running transcode attempt is writing (null when idle). */
     @Nullable private volatile String currentOutputPath;
+    /** Notification texts of the running job, in GO's language. */
+    private volatile Labels labels = new Labels();
+    /** When the running attempt started, for the time left. */
+    private volatile long attemptStartedAt;
+
+    /**
+     * The progress notification's texts. The page sends them in GO's own
+     * language; these English ones are the fallback. {percent}, {time} and
+     * {size} are filled in here.
+     */
+    private static final class Labels {
+        String title = "Compressing video";
+        String starting = "Starting…";
+        String progress = "Compressing… {percent} %";
+        String timeLeft = "{time} left";
+        String retrying = "Retrying with safer settings…";
+        String ready = "Video ready";
+        String readyText = "Compressed to {size}";
+        String failed = "Compression failed";
+        String canceled = "Compression canceled";
+        String cancel = "Cancel";
+
+        static Labels from(@Nullable JSObject given, @Nullable String title) {
+            Labels labels = new Labels();
+            if (title != null && !title.trim().isEmpty()) labels.title = title.trim();
+            if (given == null) return labels;
+            labels.starting = pick(given, "starting", labels.starting);
+            labels.progress = pick(given, "progress", labels.progress);
+            labels.timeLeft = pick(given, "timeLeft", labels.timeLeft);
+            labels.retrying = pick(given, "retrying", labels.retrying);
+            labels.ready = pick(given, "ready", labels.ready);
+            labels.readyText = pick(given, "readyText", labels.readyText);
+            labels.failed = pick(given, "failed", labels.failed);
+            labels.canceled = pick(given, "canceled", labels.canceled);
+            labels.cancel = pick(given, "cancel", labels.cancel);
+            return labels;
+        }
+
+        private static String pick(JSObject given, String key, String fallback) {
+            String value = given.optString(key, "");
+            return value == null || value.trim().isEmpty() ? fallback : value;
+        }
+    }
 
     private static final class Attempt {
         final String label;
@@ -108,7 +177,237 @@ public class VideoCompressPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        instance = new WeakReference<>(this);
         ensureChannel();
+        executor.execute(this::removeOldFiles);
+    }
+
+    /** Cancel from the progress notification (VideoCompressCancelReceiver). */
+    static void cancelFromNotification() {
+        VideoCompressPlugin plugin = instance.get();
+        if (plugin != null) plugin.requestCancel();
+    }
+
+    /**
+     * Earlier versions' folders go, and so do compressed videos no draft
+     * can still use (they used to stay forever).
+     */
+    private void removeOldFiles() {
+        try {
+            Context context = getContext();
+            for (String name : OLD_CACHE_DIRS) deleteTree(new File(context.getCacheDir(), name));
+            for (String name : OLD_FILES_DIRS) deleteTree(new File(context.getFilesDir(), name));
+            deleteTree(new File(context.getCacheDir(), STAGE_DIR));
+            File[] files = new File(context.getFilesDir(), WEB_DIR).listFiles();
+            if (files == null) return;
+            long cutoff = System.currentTimeMillis() - WEB_DIR_MAX_AGE_MS;
+            for (File file : files) {
+                if (file.isFile() && file.lastModified() < cutoff) {
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not remove old video files", e);
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteTree(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+    }
+
+    private static double numberArg(PluginCall call, String key, double fallback) {
+        Object value = call.getData().opt(key);
+        if (value instanceof Number) return ((Number) value).doubleValue();
+        return fallback;
+    }
+
+    /**
+     * What a video is: length, size, frame rate, bitrate, codecs and
+     * container, and whether this phone's H.264 encoder takes it at 1080p.
+     * The page decides from this whether the video plays in Torq as it is
+     * and how much it would weigh at each preset.
+     */
+    @PluginMethod
+    public void probe(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null || path.isEmpty()) {
+            call.reject("path is required");
+            return;
+        }
+        probeExecutor.execute(() -> {
+            try {
+                call.resolve(probeVideo(resolveUri(path)));
+            } catch (Exception e) {
+                Log.w(TAG, "probe failed", e);
+                call.reject(e.getMessage() != null ? e.getMessage() : "Could not read the video");
+            }
+        });
+    }
+
+    private JSObject probeVideo(Uri uri) throws IOException {
+        Context context = getContext();
+        JSObject result = new JSObject();
+        long durationMs = 0L;
+        int width = 0;
+        int height = 0;
+        int rotation = 0;
+        long bitRate = 0L;
+        String container = "";
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            File file = fileFromUri(uri);
+            if (file != null) {
+                retriever.setDataSource(file.getAbsolutePath());
+            } else {
+                retriever.setDataSource(context, uri);
+            }
+            durationMs = parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+            width = (int) parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            height = (int) parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            rotation = (int) parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+            bitRate = parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE));
+            String mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE);
+            container = mime != null ? mime : "";
+        } catch (RuntimeException e) {
+            throw new IOException("Could not read the video", e);
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
+        }
+
+        String videoMime = "";
+        String audioMime = "";
+        double frameRate = 0;
+        long videoBitRate = 0L;
+        long audioBitRate = 0L;
+        int audioChannels = 0;
+        int sampleRate = 0;
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(context, uri, null);
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                if (mime.startsWith("video/") && videoMime.isEmpty()) {
+                    videoMime = mime;
+                    if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        frameRate = formatNumber(format, MediaFormat.KEY_FRAME_RATE);
+                    }
+                    if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                        videoBitRate = (long) formatNumber(format, MediaFormat.KEY_BIT_RATE);
+                    }
+                    if (width <= 0 && format.containsKey(MediaFormat.KEY_WIDTH)) {
+                        width = format.getInteger(MediaFormat.KEY_WIDTH);
+                    }
+                    if (height <= 0 && format.containsKey(MediaFormat.KEY_HEIGHT)) {
+                        height = format.getInteger(MediaFormat.KEY_HEIGHT);
+                    }
+                    if (durationMs <= 0 && format.containsKey(MediaFormat.KEY_DURATION)) {
+                        durationMs = format.getLong(MediaFormat.KEY_DURATION) / 1000L;
+                    }
+                } else if (mime.startsWith("audio/") && audioMime.isEmpty()) {
+                    audioMime = mime;
+                    if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        audioChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    }
+                    if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    }
+                    if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                        audioBitRate = (long) formatNumber(format, MediaFormat.KEY_BIT_RATE);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // The retriever's answers are still worth having.
+            Log.w(TAG, "probe: track formats unreadable", e);
+        } finally {
+            extractor.release();
+        }
+
+        int[] out1080 = VideoEncodePlan.outputSize(width, height, VideoEncodePlan.MAX_SHORT_SIDE);
+        result.put("durationSec", durationMs / 1000.0);
+        result.put("width", width);
+        result.put("height", height);
+        result.put("rotation", rotation);
+        result.put("bitRate", (double) bitRate);
+        result.put("videoBitRate", (double) videoBitRate);
+        result.put("audioBitRate", (double) audioBitRate);
+        result.put("frameRate", frameRate);
+        result.put("container", container);
+        result.put("videoMime", videoMime);
+        result.put("audioMime", audioMime);
+        result.put("audioChannels", audioChannels);
+        result.put("sampleRate", sampleRate);
+        result.put("size", (double) sourceLength(uri));
+        result.put("encoder1080p", avcEncoderSupports(out1080[0], out1080[1]));
+        return result;
+    }
+
+    private static long parseLong(@Nullable String value) {
+        if (value == null) return 0L;
+        try {
+            return Math.round(Double.parseDouble(value.trim()));
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    private static double formatNumber(MediaFormat format, String key) {
+        try {
+            return format.getInteger(key);
+        } catch (ClassCastException e) {
+            try {
+                return format.getFloat(key);
+            } catch (ClassCastException e2) {
+                return 0;
+            }
+        }
+    }
+
+    private long sourceLength(Uri uri) {
+        File file = fileFromUri(uri);
+        if (file != null) return file.exists() ? file.length() : 0L;
+        try (AssetFileDescriptor afd =
+                     getContext().getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            return afd != null && afd.getLength() > 0 ? afd.getLength() : 0L;
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Whether the H.264 encoder MediaCodec picks first (the one the
+     * transcoder gets) takes this frame size. The transcoder encodes frames
+     * as stored, the rotation goes into the file's header.
+     */
+    private static boolean avcEncoderSupports(int width, int height) {
+        if (width <= 0 || height <= 0) return false;
+        try {
+            MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!MediaFormat.MIMETYPE_VIDEO_AVC.equalsIgnoreCase(type)) continue;
+                    MediaCodecInfo.VideoCapabilities caps =
+                            info.getCapabilitiesForType(type).getVideoCapabilities();
+                    return caps != null && caps.isSizeSupported(width, height);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not read the encoder's sizes", e);
+        }
+        return false;
     }
 
     @PluginMethod
@@ -126,18 +425,17 @@ public class VideoCompressPlugin extends Plugin {
 
         cancelRequested.set(false);
 
-        long skipIfBelow = call.getLong("skipIfBelowBytes", DEFAULT_SKIP_BELOW);
+        long skipIfBelow = (long) numberArg(call, "skipIfBelowBytes", DEFAULT_SKIP_BELOW);
         boolean forceTranscode = Boolean.TRUE.equals(call.getBoolean("forceTranscode", false));
-        Long targetMaxBytes = call.getLong("targetMaxBytes");
-        int maxHeight = call.getInt("maxHeight", 720);
-        int frameRate = call.getInt("frameRate", 30);
-        Double keyFrameIntervalObj = call.getDouble("keyFrameInterval", 3.0);
-        float keyFrameInterval = keyFrameIntervalObj != null ? keyFrameIntervalObj.floatValue() : 3f;
-        int audioBitRate = call.getInt("audioBitRate", 96_000);
-        int audioChannels = call.getInt("audioChannels", 0); // 0 = as input, 1 = mono
-        Double durationSecObj = call.getDouble("durationSec");
-        double durationSec = durationSecObj != null ? durationSecObj : 0.0;
-        String title = call.getString("notificationTitle", "Compressing video");
+        // The short side of the box the video must fit (older pages: maxHeight).
+        int shortSide = (int) numberArg(call, "shortSide", numberArg(call, "maxHeight", 720));
+        long videoBitRate = (long) numberArg(call, "videoBitRate", 0);
+        int frameRate = (int) numberArg(call, "frameRate", 30);
+        float keyFrameInterval = (float) numberArg(call, "keyFrameInterval", 3.0);
+        int audioBitRate = (int) numberArg(call, "audioBitRate", 96_000);
+        int audioChannels = (int) numberArg(call, "audioChannels", 0); // 0 = as input, 1 = mono
+        labels = Labels.from(call.getObject("labels"), call.getString("notificationTitle"));
+        final String title = labels.title;
 
         Uri sourceUri = resolveUri(path);
         File sourceFile = fileFromUri(sourceUri);
@@ -148,22 +446,15 @@ public class VideoCompressPlugin extends Plugin {
             return;
         }
 
-        final int clampedHeight = align16(Math.max(360, Math.min(720, maxHeight)));
-        final int clampedFps = Math.max(15, Math.min(30, frameRate));
-        final float clampedGop = Math.max(2f, Math.min(5f, keyFrameInterval));
-        final int safeAudioBitRate = Math.max(64_000, Math.min(128_000, audioBitRate));
-        final long bitrate = estimateBitrate(
-                sourceSize,
-                targetMaxBytes,
-                clampedHeight,
-                clampedFps,
-                durationSec,
-                safeAudioBitRate
-        );
+        final int clampedSide = VideoEncodePlan.clampShortSide(shortSide);
+        final int clampedFps = VideoEncodePlan.clampFrameRate(frameRate);
+        final float clampedGop = VideoEncodePlan.clampKeyFrameInterval(keyFrameInterval);
+        final int safeAudioBitRate = VideoEncodePlan.clampAudioBitRate(audioBitRate);
+        final long bitrate = VideoEncodePlan.clampVideoBitRate(videoBitRate, clampedSide);
 
         // Build a ladder of increasingly conservative strategies for OEM quirks.
         final List<Attempt> attempts = buildAttempts(
-                clampedHeight,
+                clampedSide,
                 clampedFps,
                 clampedGop,
                 bitrate,
@@ -173,7 +464,8 @@ public class VideoCompressPlugin extends Plugin {
 
         activeCall = call;
         lastNotifiedProgress.set(-1);
-        showProgressNotification(title, "Starting…", 0, true);
+        attemptStartedAt = System.currentTimeMillis();
+        showProgressNotification(title, labels.starting, 0, true, true);
         emitProgress(0, "starting");
 
         runningJob = executor.submit(() -> {
@@ -195,7 +487,8 @@ public class VideoCompressPlugin extends Plugin {
                     Log.i(TAG, "Staged source locally: " + localSource.length() + " bytes");
                 }
 
-                File outDir = new File(getContext().getCacheDir(), "quitter-out");
+                // Written straight where the page reads it: no copy after.
+                File outDir = new File(getContext().getFilesDir(), WEB_DIR);
                 //noinspection ResultOfMethodCallIgnored
                 outDir.mkdirs();
 
@@ -208,17 +501,19 @@ public class VideoCompressPlugin extends Plugin {
                     Attempt attempt = attempts.get(i);
                     outFile = new File(
                             outDir,
-                            "quitter-a" + i + "-" + System.currentTimeMillis() + ".mp4"
+                            "torq-a" + i + "-" + System.currentTimeMillis() + ".mp4"
                     );
                     Log.i(TAG, "Attempt " + (i + 1) + "/" + attempts.size() + ": " + attempt.label);
                     // Progress events carry this path so JS can upload the
                     // finished part of the file while the rest is encoding.
                     currentOutputPath = outFile.getAbsolutePath();
+                    attemptStartedAt = System.currentTimeMillis();
                     if (i > 0) {
                         showProgressNotification(
                                 title,
-                                "Retrying with safer settings…",
+                                labels.retrying,
                                 Math.max(1, lastNotifiedProgress.get()),
+                                true,
                                 true
                         );
                         emitProgress(Math.max(1, lastNotifiedProgress.get()), "retrying");
@@ -287,6 +582,11 @@ public class VideoCompressPlugin extends Plugin {
 
     @PluginMethod
     public void cancel(PluginCall call) {
+        requestCancel();
+        call.resolve();
+    }
+
+    private void requestCancel() {
         cancelRequested.set(true);
         Future<Void> future = transcoderFuture;
         if (future != null) {
@@ -300,7 +600,6 @@ public class VideoCompressPlugin extends Plugin {
                 failCall("Compression canceled", null);
             }
         }, 400);
-        call.resolve();
     }
 
     /**
@@ -481,7 +780,9 @@ public class VideoCompressPlugin extends Plugin {
         cancelRequested.set(false);
         activeCall = call;
         lastNotifiedProgress.set(-1);
-        showProgressNotification("Extracting audio", "Starting…", 0, true);
+        labels = Labels.from(null, "Extracting audio");
+        attemptStartedAt = System.currentTimeMillis();
+        showProgressNotification(labels.title, labels.starting, 0, true, false);
         emitProgress(0, "starting");
 
         runningJob = executor.submit(() -> {
@@ -512,7 +813,7 @@ public class VideoCompressPlugin extends Plugin {
                         new RemoveTrackStrategy(),
                         audioStrategy(128_000, 0)
                 );
-                TranscodeOutcome outcome = runOneAttempt(decodeUri, outFile, attempt, "Extracting audio");
+                TranscodeOutcome outcome = runOneAttempt(decodeUri, outFile, attempt, labels.title);
                 if (outcome.canceled || cancelRequested.get()) {
                     failCall("Cancelled", outFile);
                     return;
@@ -743,7 +1044,7 @@ public class VideoCompressPlugin extends Plugin {
 
     @NonNull
     private List<Attempt> buildAttempts(
-            int height,
+            int shortSide,
             int fps,
             float gop,
             long bitrate,
@@ -752,10 +1053,11 @@ public class VideoCompressPlugin extends Plugin {
     ) {
         List<Attempt> list = new ArrayList<>();
 
-        // 1) Preferred: scale with atMost(height) only — preserves aspect, even dims.
+        // 1) Preferred: the short side asked for (atMost keeps the aspect and
+        // even sides; a smaller source keeps its own size).
         list.add(new Attempt(
-                "atMost-" + height + "p@" + fps,
-                DefaultVideoStrategy.atMost(height)
+                "atMost-" + shortSide + "p@" + fps,
+                DefaultVideoStrategy.atMost(shortSide)
                         .bitRate(bitrate)
                         .frameRate(fps)
                         .keyFrameInterval(gop)
@@ -763,12 +1065,13 @@ public class VideoCompressPlugin extends Plugin {
                 audioStrategy(audioBitRate, audioChannels)
         ));
 
-        // 2) Safer: 30fps, classic 3s GOP, stereo AAC — fewer OEM edge cases.
-        int safeHeight = Math.min(height, 720);
+        // 2) Safer: at most 720 rounded to 16, 30fps, classic 3s GOP, stereo
+        // AAC — fewer OEM edge cases.
+        int safeSide = VideoEncodePlan.safeShortSide(shortSide);
         list.add(new Attempt(
-                "safe-" + safeHeight + "p@30",
-                DefaultVideoStrategy.atMost(safeHeight)
-                        .bitRate(Math.min(bitrate, safeHeight <= 480 ? 1_500_000L : 2_000_000L))
+                "safe-" + safeSide + "p@30",
+                DefaultVideoStrategy.atMost(safeSide)
+                        .bitRate(VideoEncodePlan.safeVideoBitRate(bitrate, safeSide))
                         .frameRate(30)
                         .keyFrameInterval(3f)
                         .build(),
@@ -776,7 +1079,7 @@ public class VideoCompressPlugin extends Plugin {
         ));
 
         // 3) CTS-guaranteed exact size (may letterbox/crop) — widest device support.
-        if (height >= 720) {
+        if (shortSide >= 720) {
             list.add(new Attempt(
                     "cts-720x1280",
                     DefaultVideoStrategies.for720x1280(),
@@ -873,13 +1176,16 @@ public class VideoCompressPlugin extends Plugin {
                                 return;
                             }
                             lastNotifiedProgress.set(pct);
-                            showProgressNotification(
-                                    title,
-                                    "Compressing… " + pct + "%",
-                                    pct,
-                                    true
-                            );
-                            emitProgress(pct, "compressing");
+                            long left = VideoEncodePlan.secondsLeft(
+                                    System.currentTimeMillis() - attemptStartedAt, pct);
+                            String text = VideoEncodePlan.fill(
+                                    labels.progress, "percent", String.valueOf(pct));
+                            if (left >= 0) {
+                                text = text + " · " + VideoEncodePlan.fill(
+                                        labels.timeLeft, "time", VideoEncodePlan.formatClock(left));
+                            }
+                            showProgressNotification(title, text, pct, true, true);
+                            emitProgress(pct, "compressing", left);
                         }
 
                         @Override
@@ -934,7 +1240,7 @@ public class VideoCompressPlugin extends Plugin {
 
     private File materializeSource(Uri uri) {
         if (uri == null) return null;
-        File dir = new File(getContext().getCacheDir(), "quitter-in");
+        File dir = new File(getContext().getCacheDir(), STAGE_DIR);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         File dest = new File(dir, "src-" + System.currentTimeMillis() + ".mp4");
@@ -981,12 +1287,6 @@ public class VideoCompressPlugin extends Plugin {
         }
     }
 
-    /** MediaCodec on many SoCs requires width/height divisible by 16. */
-    private static int align16(int value) {
-        if (value <= 16) return 16;
-        return (value / 16) * 16;
-    }
-
     private void finishSuccess(File outFile) {
         long outSize = outFile.exists() ? outFile.length() : 0;
         Log.i(TAG, "Transcode finished: " + outFile.getAbsolutePath() + " (" + outSize + " bytes)");
@@ -995,20 +1295,16 @@ public class VideoCompressPlugin extends Plugin {
             return;
         }
         try {
-            File readable = ensureWebReadableCopy(outFile);
-            // Drop cache original once copied into filesDir (saves space).
-            if (!readable.getAbsolutePath().equals(outFile.getAbsolutePath())) {
-                //noinspection ResultOfMethodCallIgnored
-                outFile.delete();
-            }
+            // Already in WEB_DIR: the page reads it from there.
             showProgressNotification(
-                    "Video ready",
-                    "Compressed to " + humanSize(readable.length()),
+                    labels.ready,
+                    VideoEncodePlan.fill(labels.readyText, "size", humanSize(outFile.length())),
                     100,
+                    false,
                     false
             );
             emitProgress(100, "completed");
-            resolveCall(readableResult(readable, false, true));
+            resolveCall(readableResult(outFile, false, true));
         } catch (Exception e) {
             Log.e(TAG, "Failed to publish readable URI", e);
             failCall(
@@ -1054,7 +1350,7 @@ public class VideoCompressPlugin extends Plugin {
         if (source == null || !source.exists()) {
             throw new IOException("Source file missing");
         }
-        File dir = new File(getContext().getFilesDir(), "quitter-web");
+        File dir = new File(getContext().getFilesDir(), WEB_DIR);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         if (source.getAbsolutePath().startsWith(dir.getAbsolutePath()) && source.length() > 0) {
@@ -1095,10 +1391,12 @@ public class VideoCompressPlugin extends Plugin {
             outFile.delete();
         }
         boolean canceled = message != null && message.toLowerCase(Locale.US).contains("cancel");
+        // The reason stays in the log; the notification says it in GO's language.
         showProgressNotification(
-                canceled ? "Compression canceled" : "Compression failed",
-                message,
+                canceled ? labels.canceled : labels.failed,
+                labels.title,
                 -1,
+                false,
                 false
         );
         emitProgress(-1, canceled ? "canceled" : "failed");
@@ -1113,9 +1411,15 @@ public class VideoCompressPlugin extends Plugin {
     }
 
     private void emitProgress(int progress, String state) {
+        emitProgress(progress, state, -1L);
+    }
+
+    /** {@code etaSec}: seconds left, -1 while unknown. */
+    private void emitProgress(int progress, String state, long etaSec) {
         JSObject data = new JSObject();
         data.put("progress", progress);
         data.put("state", state);
+        data.put("etaSec", etaSec);
         String outputPath = currentOutputPath;
         if (outputPath != null && progress >= 0 && progress < 100) {
             data.put("path", outputPath);
@@ -1129,10 +1433,10 @@ public class VideoCompressPlugin extends Plugin {
         if (manager == null) return;
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                CHANNEL_NAME,
+                getContext().getString(R.string.video_compress_channel_name),
                 NotificationManager.IMPORTANCE_LOW
         );
-        channel.setDescription("Progress while preparing videos for Quitter");
+        channel.setDescription(getContext().getString(R.string.video_compress_channel_description));
         channel.setShowBadge(false);
         manager.createNotificationChannel(channel);
     }
@@ -1141,7 +1445,8 @@ public class VideoCompressPlugin extends Plugin {
             String title,
             String text,
             int progress,
-            boolean ongoing
+            boolean ongoing,
+            boolean withCancel
     ) {
         ensureChannel();
         NotificationManager manager = getContext().getSystemService(NotificationManager.class);
@@ -1178,6 +1483,18 @@ public class VideoCompressPlugin extends Plugin {
         } else if (progress < 0 && ongoing) {
             builder.setProgress(0, 0, true);
         }
+        if (withCancel) {
+            // Stops the compression from the shade; the composer sees it cancelled.
+            Intent cancelIntent = new Intent(getContext(), VideoCompressCancelReceiver.class);
+            cancelIntent.setAction(VideoCompressCancelReceiver.ACTION_CANCEL);
+            PendingIntent cancelPending = PendingIntent.getBroadcast(
+                    getContext(),
+                    NOTIFICATION_ID + 1,
+                    cancelIntent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+            );
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, labels.cancel, cancelPending);
+        }
 
         Notification notification = builder.build();
         manager.notify(NOTIFICATION_ID, notification);
@@ -1195,49 +1512,6 @@ public class VideoCompressPlugin extends Plugin {
             return Math.max(1, bytes / 1024) + " KB";
         }
         return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
-    }
-
-    private static long estimateBitrate(
-            long sourceSize,
-            Long targetMaxBytes,
-            int maxHeight,
-            int frameRate,
-            double durationSec,
-            int audioBitRate
-    ) {
-        long target = targetMaxBytes != null && targetMaxBytes > 0
-                ? targetMaxBytes
-                : Math.max(16L * 1024L * 1024L, sourceSize / 2);
-        // JS sizes targetMaxBytes from the clip length it passes as durationSec.
-        // Guessing the length here instead (at 5 Mbps) halved the bitrate of
-        // typical 10–16 Mbps phone clips, so High landed at the 1 Mbps floor.
-        double assumedSeconds = 120.0;
-        if (durationSec > 0.5) {
-            assumedSeconds = Math.min(1800.0, durationSec);
-        } else if (sourceSize > 0) {
-            assumedSeconds = Math.max(15.0, Math.min(1800.0, (sourceSize * 8.0) / 5_000_000.0));
-        }
-        long bitrate = (long) ((target * 8.0) / assumedSeconds);
-        if (durationSec > 0.5) {
-            // JS sized the target as (video + audio) × seconds × 1.03 mux overhead.
-            bitrate = (long) (bitrate / 1.03) - audioBitRate;
-        }
-        long min;
-        long max;
-        if (maxHeight <= 360) {
-            min = 350_000L;
-            max = 1_000_000L;
-        } else if (maxHeight <= 480) {
-            min = 600_000L;
-            max = 1_600_000L;
-        } else {
-            min = 1_000_000L;
-            max = 3_200_000L;
-        }
-        if (frameRate >= 30 && maxHeight >= 720) {
-            max = Math.min(max + 400_000L, 3_600_000L);
-        }
-        return Math.max(min, Math.min(max, bitrate));
     }
 
     private Uri resolveUri(String path) {

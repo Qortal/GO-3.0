@@ -37,4 +37,6 @@
     <string name="media_title_video">動画</string>
     <string name="media_settings_hint">プレーヤーをタップすると設定が開きます</string>
     <string name="media_settings_open">タップして開く</string>
+    <string name="video_compress_channel_name">動画の圧縮</string>
+    <string name="video_compress_channel_description">GOがTorq用に動画を小さくしている間の進行状況を、キャンセルボタン付きで表示します。</string>
 </resources>

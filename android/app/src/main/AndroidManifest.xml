@@ -270,6 +270,12 @@
             android:name=".QortalMediaActionReceiver"
             android:exported="false" />
 
+        <!-- Cancel on the video compression notification (Torq videos). Not
+             exported: only GO's own PendingIntent (explicit component) reaches it. -->
+        <receiver
+            android:name=".VideoCompressCancelReceiver"
+            android:exported="false" />
+
         <!-- Decline / Hang up / Mute on the call notifications. Not exported:
              only GO's own PendingIntents (explicit component) reach it. -->
         <receiver
