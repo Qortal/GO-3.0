@@ -117,9 +117,10 @@ one fee.
 
 ## Hubs and GO that don't know `savedApps`
 
-- Hub 3.0.3 writes `{ sortablePinnedApps }` only, with each private app as
-  `{}`. GO v0.0.20 and Hubs with #374 also write `appBookmarks` and
-  `launcherOrder`. Either way `savedApps` is gone after they save.
+- Hub 3.0.3 and GO up to v0.0.20 write `{ sortablePinnedApps }` only (Hub
+  3.0.3 with each private app as `{}`). Hubs with #374 also write
+  `appBookmarks` and `launcherOrder`. Either way `savedApps` is gone after
+  they save.
 - The next Hub to read such a copy takes the differences between those fields
   and what it last saw on QDN as that client's changes: pins added, removed or
   moved, and (with `appBookmarks`) folders and bookmarks added, removed,
@@ -133,9 +134,9 @@ one fee.
   app in its pin list, else the next one there. Neither counts as expired.
 - The same applies to a copy whose older fields no longer match its
   `savedApps`.
-- An older Hub still saves its whole pin list, so the last writer wins there.
-  GO v0.0.20 and Hubs with #374 merge without removing, so a removed pin or
-  bookmark can come back after one of them saves.
+- An older Hub, and GO up to v0.0.20, still save the whole pin list, so the
+  last writer wins there. Hubs with #374 merge without removing, so a removed
+  pin or bookmark can come back after one of them saves.
 
 ## On a device
 
