@@ -1505,6 +1505,7 @@
     "copy_picture": "kopioi kuva",
     "copy_picture_link": "kopioi kuva Qortal-linkkinä",
     "label": "sovelluksen valikko",
+    "no_sound": "tässä videossa ei ole ääntä",
     "open_failed": "linkkiä ei voitu avata",
     "open_link": "avaa linkki uudessa välilehdessä",
     "open_qortal_link": "avaa linkki",
@@ -1514,6 +1515,8 @@
     "save_linked_file": "tallenna linkitetty tiedosto",
     "save_picture": "tallenna kuva",
     "save_sound": "tallenna ääni",
+    "save_sound_m4a": "tallenna ääni",
+    "save_sound_m4a_hint": "M4A-tiedostona",
     "save_video": "tallenna video",
     "see_in_explorer": "näytä ”{{text}}” lohkoketjuselaimessa",
     "streamed": "ei voi tallentaa: sovellus toistaa sen osina, tai se ei ole vielä latautunut"

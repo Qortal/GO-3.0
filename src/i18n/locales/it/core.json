@@ -1505,6 +1505,7 @@
     "copy_picture": "copia immagine",
     "copy_picture_link": "copia immagine come link Qortal",
     "label": "menu dell’app",
+    "no_sound": "questo video non ha audio",
     "open_failed": "impossibile aprire il link",
     "open_link": "apri link in una nuova scheda",
     "open_qortal_link": "apri link",
@@ -1514,6 +1515,8 @@
     "save_linked_file": "salva file collegato",
     "save_picture": "salva immagine",
     "save_sound": "salva audio",
+    "save_sound_m4a": "salva l’audio",
+    "save_sound_m4a_hint": "come file M4A",
     "save_video": "salva video",
     "see_in_explorer": "vedi «{{text}}» in Explorer",
     "streamed": "impossibile salvarlo: l’app lo riproduce a pezzi, oppure non è ancora caricato"

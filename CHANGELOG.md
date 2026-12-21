@@ -30,6 +30,12 @@ desktop Hub. The format is based on
   the menu says so. A long press anywhere else still selects text as before.
   Only a real long press opens the menu, so a page can't open it by itself,
   and it saves only files from the app's own node or the app's own page.
+- **Save a video's sound** _(mobile)_ — the long-press menu on a video in a
+  Q-App or website can save just its sound, as an M4A file in
+  Documents/Qortal Go/Audio. Sound that is AAC already (most videos) is
+  copied as it is, in its original quality; other sound is converted to AAC
+  by the phone. The save card shows its progress, and a video without sound
+  says so.
 
 ### Fixed
 

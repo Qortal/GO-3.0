@@ -11,6 +11,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import InsertLinkRoundedIcon from '@mui/icons-material/InsertLinkRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
+import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded';
 import OpenInBrowserRoundedIcon from '@mui/icons-material/OpenInBrowserRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import PersonSearchRoundedIcon from '@mui/icons-material/PersonSearchRounded';
@@ -46,6 +47,7 @@ const LABEL_KEYS: Record<Exclude<QAppMenuAction, 'lookUp'>, string> = {
   copyPictureLink: 'core:qapp_menu.copy_picture_link',
   saveVideo: 'core:qapp_menu.save_video',
   saveSound: 'core:qapp_menu.save_sound',
+  saveSoundM4a: 'core:qapp_menu.save_sound_m4a',
   copy: 'core:qapp_menu.copy',
 };
 
@@ -61,6 +63,7 @@ const ICONS: Record<QAppMenuAction, ReactNode> = {
   copyPictureLink: <InsertLinkRoundedIcon />,
   saveVideo: <DownloadRoundedIcon />,
   saveSound: <DownloadRoundedIcon />,
+  saveSoundM4a: <MusicNoteRoundedIcon />,
   copy: <ContentCopyRoundedIcon />,
 };
 
@@ -140,6 +143,7 @@ export const QAppLongPressMenu = ({ enabled }: { enabled: boolean }) => {
       if (!app || originOf(event.origin) !== app.nodeOrigin) return;
       const groups = menuItemsFor(report, app, {
         copyPictures: hasNativeClipboardImages(),
+        soundM4a: true,
       });
       if (!groups.length) return;
       setMenu({ menuId: event.menuId, report, app, groups });
@@ -299,6 +303,13 @@ export const QAppLongPressMenu = ({ enabled }: { enabled: boolean }) => {
                     >
                       {label(entry)}
                     </Typography>
+                    {entry.hint === 'm4a' ? (
+                      <Typography
+                        sx={{ color: 'text.secondary', fontSize: '0.78rem' }}
+                      >
+                        {t('core:qapp_menu.save_sound_m4a_hint')}
+                      </Typography>
+                    ) : null}
                     {entry.reason === 'streamed' ? (
                       <Typography
                         sx={{ color: 'text.secondary', fontSize: '0.78rem' }}

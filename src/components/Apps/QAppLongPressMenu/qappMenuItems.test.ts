@@ -16,6 +16,7 @@ import {
   isLinkedFile,
   lookUpFor,
   lookUpName,
+  m4aFileName,
   menuItemsFor,
   openableLink,
   pictureEmbedLink,
@@ -316,7 +317,7 @@ describe('readPressReport', () => {
 });
 
 describe('menuItemsFor', () => {
-  const abilities = { copyPictures: true };
+  const abilities = { copyPictures: true, soundM4a: true };
 
   it('offers save and copy for a picture from the node', () => {
     const groups = menuItemsFor(
@@ -338,7 +339,7 @@ describe('menuItemsFor', () => {
     const groups = menuItemsFor(
       report({ picture: { src: `blob:${NODE}/1`, loaded: true } }),
       APP,
-      { copyPictures: false }
+      { copyPictures: false, soundM4a: true }
     );
     expect(actions(groups)).toEqual([['savePicture']]);
   });
@@ -390,7 +391,7 @@ describe('menuItemsFor', () => {
           abilities
         )
       )
-    ).toEqual([['saveVideo']]);
+    ).toEqual([['saveVideo', 'saveSoundM4a']]);
     expect(
       actions(
         menuItemsFor(
@@ -400,6 +401,34 @@ describe('menuItemsFor', () => {
         )
       )
     ).toEqual([['saveSound']]);
+  });
+
+  it("offers a video's sound as M4A, unless the page knows it is silent", () => {
+    const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
+    const video = (hasAudio: boolean | null) =>
+      report({ video: { src, stream: false, hasAudio, error: false } });
+    expect(menuItemsFor(video(null), APP, abilities)).toEqual([
+      [{ action: 'saveVideo' }, { action: 'saveSoundM4a', hint: 'm4a' }],
+    ]);
+    expect(actions(menuItemsFor(video(false), APP, abilities))).toEqual([
+      ['saveVideo'],
+    ]);
+    expect(
+      actions(
+        menuItemsFor(video(true), APP, { copyPictures: true, soundM4a: false })
+      )
+    ).toEqual([['saveVideo']]);
+    expect(targetUrl('saveSoundM4a', video(true))).toBe(src);
+  });
+
+  it("names a video's sound after the video", () => {
+    expect(m4aFileName('clip.mp4')).toBe('clip.m4a');
+    expect(m4aFileName('Talk.WEBM')).toBe('Talk.m4a');
+    expect(m4aFileName('vid-1')).toBe('vid-1.m4a');
+    expect(m4aFileName('Opened-App 2026-11-20 15-49-07')).toBe(
+      'Opened-App 2026-11-20 15-49-07.m4a'
+    );
+    expect(m4aFileName('.mp4')).toBe('sound.m4a');
   });
 
   it('offers the link items a link allows, and opens each kind its way', () => {

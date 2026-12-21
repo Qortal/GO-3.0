@@ -3,7 +3,8 @@
  * go to Documents/Qortal Go/<type> like GO's other saves, with the same
  * storage permission handling and the same notices: a picture says where it
  * went (tap to open or share), a video, sound or linked file shows on GO's
- * save card and in the notifications while it saves.
+ * save card and in the notifications while it saves. A video's sound is
+ * saved as M4A by the phone itself (QappSoundSaver.java).
  */
 import i18n from 'i18next';
 import { QappPress } from '../../../plugins/QappPress';
@@ -29,6 +30,7 @@ import {
   copyableText,
   hubLink,
   lookUpFor,
+  m4aFileName,
   openableLink,
   pictureEmbedLink,
   saveFileName,
@@ -66,6 +68,15 @@ const copyText = async (text: string | null, doneKey: string) => {
 
 let saveSequence = 0;
 
+/** How a file is saved: as it is, or a video's sound as M4A. */
+type SaveKind = 'file' | 'm4a';
+
+/** The error code native rejects with ("no-sound"), if any. */
+const codeOf = (error: unknown): string =>
+  error && typeof error === 'object' && 'code' in error
+    ? String((error as { code: unknown }).code)
+    : '';
+
 /**
  * Saves a file the app shows. `card`: shown on GO's save card and in the
  * notifications (a video, a sound, a linked file), else with a message.
@@ -74,7 +85,8 @@ async function saveFile(
   menu: QAppPressMenu,
   url: string,
   card: boolean,
-  now: Date
+  now: Date,
+  kind: SaveKind = 'file'
 ): Promise<void> {
   try {
     await ensureStorageAccess();
@@ -92,7 +104,8 @@ async function saveFile(
     });
     return;
   }
-  const fileName = saveFileName({ url, appName: menu.app.appName, now });
+  const named = saveFileName({ url, appName: menu.app.appName, now });
+  const fileName = kind === 'm4a' ? m4aFileName(named) : named;
   const saveId = `qapp-menu:${Date.now()}:${++saveSequence}`;
   const onCard =
     card && beginQdnSaveNotification(saveId, fileName, { stage: 'saving' });
@@ -105,12 +118,11 @@ async function saveFile(
       })
     : null;
   try {
-    const saved = await QappPress.save({
-      menuId: menu.menuId,
-      url,
-      fileName,
-      saveId,
-    });
+    const request = { menuId: menu.menuId, url, fileName, saveId };
+    const saved =
+      kind === 'm4a'
+        ? await QappPress.saveSoundM4a(request)
+        : await QappPress.save(request);
     if (onCard) {
       finishQdnSaveNotification(saveId, saved.folder, {
         uri: saved.uri,
@@ -134,12 +146,14 @@ async function saveFile(
           mimeType: saved.mimeType,
         }),
     });
-  } catch {
-    const reason = i18n.t('core:qapp_menu.save_failed', {
-      postProcess: 'capitalizeFirstChar',
-    });
+  } catch (error) {
+    const key =
+      codeOf(error) === 'no-sound'
+        ? 'core:qapp_menu.no_sound'
+        : 'core:qapp_menu.save_failed';
+    const reason = i18n.t(key, { postProcess: 'capitalizeFirstChar' });
     if (onCard) failQdnSaveNotification(saveId, reason);
-    else notify('error', 'core:qapp_menu.save_failed');
+    else notify('error', key);
   } finally {
     await progress?.remove();
   }
@@ -243,6 +257,8 @@ export async function runQAppMenuAction(
     case 'saveSound':
     case 'saveLinkedFile':
       return saveFile(menu, targetUrl(action, report), true, now);
+    case 'saveSoundM4a':
+      return saveFile(menu, targetUrl(action, report), true, now, 'm4a');
     default:
       return;
   }

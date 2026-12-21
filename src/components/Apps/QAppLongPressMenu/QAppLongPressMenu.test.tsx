@@ -138,6 +138,22 @@ describe('QAppLongPressMenu', () => {
     expect(screen.getByText(/the app plays it in parts/)).toBeTruthy();
   });
 
+  it("offers a video's sound as an M4A file", async () => {
+    await mounted();
+    press({
+      video: {
+        src: `${NODE}/arbitrary/VIDEO/Publisher/vid-1`,
+        stream: false,
+        hasAudio: true,
+        error: false,
+      },
+    });
+    expect(screen.getByText('Save the sound')).toBeTruthy();
+    expect(screen.getByText('as an M4A file')).toBeTruthy();
+    fireEvent.click(screen.getByText('Save the sound'));
+    expect(mocks.run).toHaveBeenCalledWith('saveSoundM4a', expect.anything());
+  });
+
   it("opens nothing for a frame that isn't the app under the finger", async () => {
     await mounted();
     press(NAMED, 'http://127.0.0.1:9999');

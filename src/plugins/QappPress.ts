@@ -46,6 +46,16 @@ export interface QappPressPlugin {
     fileName: string;
     saveId?: string;
   }): Promise<QappSaved>;
+  /**
+   * Saves a video's sound as M4A: AAC as it is, other sound converted to
+   * AAC. Rejects with code "no-sound" for a video without sound.
+   */
+  saveSoundM4a(options: {
+    menuId: string;
+    url: string;
+    fileName: string;
+    saveId?: string;
+  }): Promise<QappSaved>;
   /** A picture's bytes, for Copy picture. */
   read(options: {
     menuId: string;

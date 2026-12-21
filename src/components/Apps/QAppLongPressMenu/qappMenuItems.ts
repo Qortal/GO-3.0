@@ -26,6 +26,7 @@ export type QAppMenuAction =
   | 'copyPictureLink'
   | 'saveVideo'
   | 'saveSound'
+  | 'saveSoundM4a'
   | 'copy';
 
 export type QAppMenuEntry = {
@@ -33,6 +34,8 @@ export type QAppMenuEntry = {
   disabled?: boolean;
   /** Why an item can't be used: the app plays it in parts, or it hasn't loaded. */
   reason?: 'streamed';
+  /** A second line under the item. */
+  hint?: 'm4a';
   /** The name or address to look up. */
   label?: string;
 };
@@ -50,6 +53,8 @@ export type QAppPressApp = {
 export type QAppMenuAbilities = {
   /** Pictures can go on Android's clipboard. */
   copyPictures: boolean;
+  /** A video's sound can be saved as M4A. */
+  soundM4a: boolean;
 };
 
 /** The longest link taken (Hub's MAX_LINK). */
@@ -372,6 +377,15 @@ export function saveFileName({
   return fallback;
 }
 
+/** Types a video's name may end in, taken off for its sound's name. */
+const VIDEO_EXTENSION = /\.(mp4|m4v|webm|mkv|mov|avi|3gp|ogv|ts)$/i;
+
+/** The name a video's sound is saved under: "clip.mp4" gives "clip.m4a". */
+export function m4aFileName(videoName: string): string {
+  const stem = videoName.replace(VIDEO_EXTENSION, '').trim();
+  return `${stem || 'sound'}.m4a`;
+}
+
 /** The selected text "Copy" copies: on one line, nothing hidden. */
 export function copyableText(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -420,6 +434,10 @@ export function menuItemsFor(
       group.push({ action: 'saveVideo', disabled: true, reason: 'streamed' });
     } else if (savableUrl(video.src, origin)) {
       group.push({ action: 'saveVideo' });
+      // A video the page knows to be silent has no sound to save.
+      if (abilities.soundM4a && video.hasAudio !== false) {
+        group.push({ action: 'saveSoundM4a', hint: 'm4a' });
+      }
     }
     groups.push(group);
   } else if (report.audio) {
@@ -448,6 +466,7 @@ export function targetUrl(
     case 'copyPicture':
       return report.picture?.src ?? '';
     case 'saveVideo':
+    case 'saveSoundM4a':
       return report.video?.src ?? '';
     case 'saveSound':
       return report.audio?.src ?? '';

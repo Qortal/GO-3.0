@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   return {
     listeners,
     save: vi.fn(),
+    saveSoundM4a: vi.fn(),
     read: vi.fn(),
     addListener: vi.fn(
       async (_name: string, listener: (e: unknown) => void) => {
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('../../../plugins/QappPress', () => ({
   QappPress: {
     save: mocks.save,
+    saveSoundM4a: mocks.saveSoundM4a,
     read: mocks.read,
     addListener: mocks.addListener,
   },
@@ -272,6 +274,56 @@ describe('runQAppMenuAction', () => {
       saveId,
       'Documents/Qortal Go/Images',
       expect.objectContaining({ uri: SAVED.uri, mimeType: 'video/mp4' })
+    );
+  });
+
+  it("saves a video's sound as M4A, named after the video", async () => {
+    mocks.saveSoundM4a.mockResolvedValueOnce({
+      ...SAVED,
+      name: 'vid-1.m4a',
+      folder: 'Documents/Qortal Go/Audio',
+      mimeType: 'audio/mp4',
+    });
+    const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
+    await runQAppMenuAction(
+      'saveSoundM4a',
+      menu({ video: { src, stream: false, hasAudio: true, error: false } })
+    );
+    expect(mocks.save).not.toHaveBeenCalled();
+    const request = mocks.saveSoundM4a.mock.calls[0][0];
+    expect(request).toMatchObject({
+      menuId: 'menu-1',
+      url: src,
+      fileName: 'vid-1.m4a',
+    });
+    expect(mocks.begin).toHaveBeenCalledWith(request.saveId, 'vid-1.m4a', {
+      stage: 'saving',
+    });
+    expect(mocks.finish).toHaveBeenCalledWith(
+      request.saveId,
+      'Documents/Qortal Go/Audio',
+      expect.objectContaining({ mimeType: 'audio/mp4' })
+    );
+  });
+
+  it('says when a video has no sound to save', async () => {
+    mocks.saveSoundM4a.mockRejectedValueOnce(
+      Object.assign(new Error('This video has no sound'), { code: 'no-sound' })
+    );
+    await runQAppMenuAction(
+      'saveSoundM4a',
+      menu({
+        video: {
+          src: `blob:${NODE}/1`,
+          stream: false,
+          hasAudio: null,
+          error: false,
+        },
+      })
+    );
+    expect(mocks.fail).toHaveBeenCalledWith(
+      expect.any(String),
+      'This video has no sound'
     );
   });
 

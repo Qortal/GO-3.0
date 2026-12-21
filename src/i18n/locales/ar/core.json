@@ -1557,6 +1557,7 @@
     "copy_picture": "نسخ الصورة",
     "copy_picture_link": "نسخ الصورة كرابط Qortal",
     "label": "قائمة التطبيق",
+    "no_sound": "هذا الفيديو بلا صوت",
     "open_failed": "تعذّر فتح الرابط",
     "open_link": "فتح الرابط في علامة تبويب جديدة",
     "open_qortal_link": "فتح الرابط",
@@ -1566,6 +1567,8 @@
     "save_linked_file": "حفظ الملف المرتبط",
     "save_picture": "حفظ الصورة",
     "save_sound": "حفظ الصوت",
+    "save_sound_m4a": "حفظ الصوت",
+    "save_sound_m4a_hint": "كملف M4A",
     "save_video": "حفظ الفيديو",
     "see_in_explorer": "عرض «{{text}}» في المستكشف",
     "streamed": "لا يمكن الحفظ: التطبيق يشغّله على أجزاء، أو لم يُحمَّل بعد"

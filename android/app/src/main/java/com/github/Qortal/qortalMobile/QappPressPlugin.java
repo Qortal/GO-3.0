@@ -67,7 +67,8 @@ import java.util.concurrent.Executors;
  * else (redirects included); a blob: or data: one is read by the frame that
  * showed it and sent here in chunks, which this class takes as fast as it
  * writes them. Saves go to Documents/Qortal Go/&lt;type&gt;, like GO's other
- * saves, under a name no other file has there.
+ * saves, under a name no other file has there. A video's sound is saved as
+ * M4A by the phone's own media tools (QappSoundSaver), without ffmpeg.
  */
 @CapacitorPlugin(name = "QappPress")
 public class QappPressPlugin extends Plugin {
@@ -557,6 +558,57 @@ public class QappPressPlugin extends Plugin {
                         call.reject("Couldn't save: " + SecretRedaction.redactText(e.getMessage()), "write");
                     } finally {
                         deleteQuietly(file);
+                    }
+                }
+
+                @Override
+                public void failed(String code) {
+                    call.reject("Couldn't save (" + code + ")", code);
+                }
+            });
+        });
+    }
+
+    /**
+     * Saves the sound of a video the menu was opened on as M4A, to
+     * Documents/Qortal Go/Audio: AAC as it is, other sound converted to AAC
+     * (QappSoundSaver). Rejects with "no-sound" for a video without sound.
+     */
+    @PluginMethod
+    public void saveSoundM4a(PluginCall call) {
+        String menuId = call.getString("menuId");
+        String url = call.getString("url");
+        String fileName = call.getString("fileName");
+        String saveId = call.getString("saveId", "");
+        if (url == null || url.isEmpty() || fileName == null || fileName.isEmpty()) {
+            call.reject("url and fileName are required");
+            return;
+        }
+        main.post(() -> {
+            Menu menu = menu(menuId);
+            if (menu == null) {
+                call.reject("The menu has closed", "expired");
+                return;
+            }
+            fetch(menu, url, MAX_SAVE_BYTES, saveId, new Fetched() {
+                @Override
+                public void ok(File video, String type, long bytes) {
+                    File sound = null;
+                    try {
+                        sound = File.createTempFile("sound-", ".m4a", workDir());
+                        final long size = Math.max(bytes, 1L);
+                        // The sound's progress, through the video.
+                        QappSoundSaver.save(video, sound,
+                            fraction -> reportProgress(saveId, Math.round(fraction * size), size));
+                        call.resolve(store(sound, "audio/mp4", fileName));
+                    } catch (QappSoundSaver.NoSound e) {
+                        call.reject("This video has no sound", "no-sound");
+                    } catch (Exception e) {
+                        Log.w(TAG, "Sound not saved: " + SecretRedaction.redactText(String.valueOf(e)));
+                        call.reject("Couldn't save the sound", "convert");
+                    } finally {
+                        deleteQuietly(video);
+                        deleteQuietly(sound);
                     }
                 }
 
