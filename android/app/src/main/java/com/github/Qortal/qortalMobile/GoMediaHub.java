@@ -755,7 +755,6 @@ public final class GoMediaHub {
         command(p, "skip", extra);
     }
 
-    /** Pause everything that plays; {@code byLeave} marks it to play again when GO is back. */
     /** A new player took over: what plays in another frame pauses (MediaPlayerPolicy.pausedByNewStart). */
     private void pauseOthersFor(Player started) {
         for (Player other : players.values()) {
@@ -769,6 +768,7 @@ public final class GoMediaHub {
         }
     }
 
+    /** Pause everything that plays; {@code byLeave} marks it to play again when GO is back. */
     private void pauseAllPlaying(boolean byLeave) {
         for (Player p : players.values()) {
             if (!p.eligible || !p.playing()) continue;

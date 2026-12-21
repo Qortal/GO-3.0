@@ -652,7 +652,9 @@ desktop Hub. The format is based on
   off, to take it. So the card kept the previous video. On vivo phones a
   start that GO would show now waits until GO has posted the player and the
   card has had 0.45 s for it (1.2 s at most); a pause meanwhile drops the
-  start, as a browser does. Other phones play at once, as before.
+  start, as a browser does, and so does closing the player (the page takes
+  it away), so its sound no longer starts after it is gone. Other phones
+  play at once, as before.
 - **vivo showed no player for a Q-Tube video until a long pause** _(mobile)_
   — that wait only held a Play for a file whose length was already known.
   Q-Tube's player (video.js) starts a video with Play as the file starts
