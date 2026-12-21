@@ -955,7 +955,7 @@ Also asked as: highlight my messages hub · my messages background hub · see my
 
 ## Q: What is the Threads setting in Hub's Q-Chat?
 
-A: Under Group Settings, Legacy, Threads shows the old Threads and Admin buttons in the Q-Chat header. The setting warns that Threads will be removed in an upcoming release, so move anything important from a thread to a channel or another safe place before updating.
+A: Under Group Settings, Legacy, Threads shows the old Threads and Admin buttons in the Q-Chat header. It is off by default; turn it on to open a group's Threads. Threads are staying, so there is no need to move anything out of them.
 
 Also asked as: legacy threads hub · hub q-chat threads setting · show threads hub · old threads hub chat · threads removed hub
 
