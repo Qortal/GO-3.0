@@ -230,9 +230,8 @@ export function isAlwaysAskedResource(
     .trim()
     .toUpperCase();
   if (SERVICES_ALWAYS_ASKED.includes(upper)) return true;
-  // GO: trimmed, as GO's request handlers don't refuse every group key file
-  // (" Admins-Symmetric-Qchat-Group-7") the way Hub's do; such a publish
-  // always asks.
+  // GO: trimmed too, as the request handlers' own refusal of group key files
+  // (" Admins-Symmetric-Qchat-Group-7") is; a budget never pays for one.
   const id = publishedIdentifier(identifier).trim().toLowerCase();
   return (
     IDENTIFIERS_ALWAYS_ASKED.includes(id) ||
