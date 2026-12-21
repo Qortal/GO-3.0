@@ -227,6 +227,8 @@ public final class GoMediaHub {
     private MediaSession session;
     private boolean dismissed;
     private boolean activityStopped;
+    /** When GO last left the screen (elapsed clock). */
+    private long stoppedAtMs;
     private long pausedSinceMs;
     private boolean updatePosted;
     private String script;
@@ -686,7 +688,10 @@ public final class GoMediaHub {
         // as playing here, whether its app moves on or its page was left.
         boolean justEnded = MediaPlayerPolicy.justEnded(p.state, p.endedAtMs, now);
         boolean endedOrOffScreen = justEnded || activityStopped;
-        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, MediaPlayerPolicy.movingOn(p.state, p.endedAtMs, now),
+        // Off screen an end since GO left counts however late its page says
+        // so: the page's check waits while the phone sleeps.
+        boolean movingOn = MediaPlayerPolicy.movingOn(p.state, p.endedAtMs, now, activityStopped, stoppedAtMs);
+        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, movingOn,
                 key.equals(currentKey), p.loading(), endedOrOffScreen, p.frame.goPage, dismissed)) {
             removePlayer(key, now);
             return;
@@ -1176,6 +1181,7 @@ public final class GoMediaHub {
     /** MainActivity.onStop: GO left the screen (home, another app, screen off). */
     public void onActivityStop() {
         activityStopped = true;
+        stoppedAtMs = SystemClock.elapsedRealtime();
         boolean screenOff = !isInteractive();
         MediaPlayerPolicy.Settings s = settings();
         for (Player p : players.values()) {

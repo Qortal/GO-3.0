@@ -218,9 +218,30 @@ public final class MediaPlayerPolicy {
                 && nowMs - endedAtMs <= ENDED_MOVE_ON_MS;
     }
 
-    /** Playing, waiting for data, or just ended: not stopped by a pause. */
-    public static boolean movingOn(String state, long endedAtMs, long nowMs) {
-        return "playing".equals(state) || "buffering".equals(state) || justEnded(state, endedAtMs, nowMs);
+    /**
+     * Ended after GO left the screen, and GO is still off it. With the screen
+     * off on battery the page's 20 s check is a timer that stops while the
+     * phone sleeps, so word that the ended video left can come long after
+     * {@link #ENDED_MOVE_ON_MS} by GO's clock, which counts the sleep. Off
+     * screen only the app itself takes its video out, so an end since GO
+     * left still means a next video is on its way. One that ended before GO
+     * left was watched to its end and left there.
+     */
+    public static boolean endedOffScreen(String state, long endedAtMs, boolean offScreen,
+                                         long offScreenSinceMs) {
+        return offScreen && "ended".equals(state) && endedAtMs > 0 && offScreenSinceMs > 0
+                && endedAtMs >= offScreenSinceMs;
+    }
+
+    /**
+     * Playing, waiting for data, just ended, or ended since GO left the
+     * screen ({@link #endedOffScreen}): not stopped by a pause.
+     * {@code offScreenSinceMs} is when GO last left the screen.
+     */
+    public static boolean movingOn(String state, long endedAtMs, long nowMs,
+                                   boolean offScreen, long offScreenSinceMs) {
+        return "playing".equals(state) || "buffering".equals(state) || justEnded(state, endedAtMs, nowMs)
+                || endedOffScreen(state, endedAtMs, offScreen, offScreenSinceMs);
     }
 
     /** A pause pressed while loading holds this long for the next player. */

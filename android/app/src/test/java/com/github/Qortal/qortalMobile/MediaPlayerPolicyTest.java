@@ -584,11 +584,11 @@ public class MediaPlayerPolicyTest {
     public void aPlayerThatJustEndedOrPlaysIsMovingOn_aPausedOneIsNot() {
         long now = 500_000L;
         // Auto-next: the old video ends, then the app takes it out.
-        assertTrue(MediaPlayerPolicy.movingOn("ended", now - 1_000L, now));
-        assertTrue(MediaPlayerPolicy.movingOn("playing", 0L, now));
-        assertTrue(MediaPlayerPolicy.movingOn("buffering", 0L, now));
-        assertFalse(MediaPlayerPolicy.movingOn("paused", 0L, now));
-        assertFalse(MediaPlayerPolicy.movingOn(null, 0L, now));
+        assertTrue(MediaPlayerPolicy.movingOn("ended", now - 1_000L, now, false, 0L));
+        assertTrue(MediaPlayerPolicy.movingOn("playing", 0L, now, false, 0L));
+        assertTrue(MediaPlayerPolicy.movingOn("buffering", 0L, now, false, 0L));
+        assertFalse(MediaPlayerPolicy.movingOn("paused", 0L, now, false, 0L));
+        assertFalse(MediaPlayerPolicy.movingOn(null, 0L, now, false, 0L));
     }
 
     @Test
@@ -603,7 +603,7 @@ public class MediaPlayerPolicyTest {
         // and no next video comes.
         assertFalse(MediaPlayerPolicy.justEnded("ended", ended, ended + MediaPlayerPolicy.ENDED_MOVE_ON_MS + 1));
         assertFalse(MediaPlayerPolicy.justEnded("ended", ended, ended + 5 * 60_000L));
-        assertFalse(MediaPlayerPolicy.movingOn("ended", ended, ended + 5 * 60_000L));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", ended, ended + 5 * 60_000L, false, 0L));
         // Not ended, or no time for its end.
         assertFalse(MediaPlayerPolicy.justEnded("paused", ended, ended));
         assertFalse(MediaPlayerPolicy.justEnded("playing", ended, ended));
@@ -618,16 +618,63 @@ public class MediaPlayerPolicyTest {
     public void aVideoLeftLongAfterItEndedIsNotHeldAsLoading() {
         long now = 900_000L;
         long endedAt = now - 3 * 60_000L;
-        boolean movingOn = MediaPlayerPolicy.movingOn("ended", endedAt, now);
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", endedAt, now, false, 0L);
         boolean justEnded = MediaPlayerPolicy.justEnded("ended", endedAt, now);
         // GO on screen: the Q-Tube video page is left minutes after the end.
         assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, justEnded, false, false));
-        // GO off screen: still no next video on its way.
-        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, false));
+        // GO left the screen after the end: still no next video on its way.
+        boolean leftAfter = MediaPlayerPolicy.movingOn("ended", endedAt, now, true, endedAt + 60_000L);
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, leftAfter, true, false, true, false, false));
         // Taken out a moment after the end: held.
         long justNow = now - 2_000L;
-        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, MediaPlayerPolicy.movingOn("ended", justNow, now),
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, MediaPlayerPolicy.movingOn("ended", justNow, now, false, 0L),
                 true, false, MediaPlayerPolicy.justEnded("ended", justNow, now), false, false));
+    }
+
+    @Test
+    public void offScreenAnEndAfterGoLeftCountsHoweverLateItsPageSaysTheVideoLeft() {
+        long left = 1_000_000L;
+        long ended = left + 30_000L;
+        // Screen off on battery: the page's 20 s check stops while the phone
+        // sleeps, so it says the ended video left minutes later by GO's clock.
+        long late = ended + 4 * 60_000L;
+        assertFalse(MediaPlayerPolicy.justEnded("ended", ended, late));
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, late, true, left);
+        assertTrue(movingOn);
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, false));
+        // Ended the moment GO left the screen.
+        assertTrue(MediaPlayerPolicy.movingOn("ended", left, left + 5 * 60_000L, true, left));
+        // Within the 25 s it counts as before.
+        assertTrue(MediaPlayerPolicy.movingOn("ended", ended, ended + 10_000L, true, left));
+    }
+
+    @Test
+    public void offScreenAnEndFromBeforeGoLeftIsNotHeldLate() {
+        long ended = 1_000_000L;
+        long left = ended + 60_000L;
+        long now = left + 60_000L;
+        // Watched to its end, then GO left the screen: no next video comes.
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, now, true, left);
+        assertFalse(movingOn);
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, false));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", left - 1, now, true, left));
+        // On screen again, only a moment after the end counts.
+        assertFalse(MediaPlayerPolicy.movingOn("ended", left + 10_000L, now, false, left));
+        // Paused, or no time for its end.
+        assertFalse(MediaPlayerPolicy.movingOn("paused", 0L, now, true, left));
+        assertFalse(MediaPlayerPolicy.movingOn("ended", 0L, now, true, left));
+    }
+
+    @Test
+    public void anEndAfterGoLeftHoldsNothingForGoOwnPageOrASwipedAwayPlayer() {
+        long left = 1_000_000L;
+        long ended = left + 30_000L;
+        long late = ended + 4 * 60_000L;
+        boolean movingOn = MediaPlayerPolicy.movingOn("ended", ended, late, true, left);
+        // A voice or video message in a GO chat.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, true, false));
+        // Its notification was swiped away after it ended.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, movingOn, true, false, true, false, true));
     }
 
     @Test
