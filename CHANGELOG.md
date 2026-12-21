@@ -44,32 +44,32 @@ desktop Hub. The format is based on
   app reached its limit or a publish would replace something. An app that
   used its budget for 50 actions in a day gets a card in the notification
   bell, once a day. A budget never pays for payments, app fees, names,
-  trades, group changes, your avatar, group keys or anything that replaces
+  trades, group changes, Your avatar, group keys or anything that replaces
   what is already published; those always ask. Budgets are kept per account
   on the phone; locking GO or switching account closes the window, and
   Android Back closes it.
 - **Notification levels and mutes for groups, categories and channels**
   _(shared)_ — the menu of a Q-Chat group, of a category and of a channel
   now has **Notification Settings** (All Messages, Only @Mentions or None,
-  plus switches for @everyone and @here, replies to you, reactions to your
+  plus switches for @everyone and @here, replies to You, reactions to Your
   posts and, for a group, new members' welcome posts) and **Mute**
-  for 15 minutes, 1, 3, 8 or 24 hours or until you turn it back on; a muted
-  channel is drawn quieter and shows no unread dot, but a mention of you
-  still comes through. Q-Chat's settings choose the same for all of your
+  for 15 minutes, 1, 3, 8 or 24 hours or until You turn it back on; a muted
+  channel is drawn quieter and shows no unread dot, but a mention of You
+  still comes through. Q-Chat's settings choose the same for all of Your
   groups at once, with a switch that hides muted channels from the list.
-  Besides mentions, GO can now notify you of replies to your posts,
+  Besides mentions, GO can now notify You of replies to Your posts,
   reactions to them, new members and, at All Messages, every post, while
   GO is not on screen; each post gives at most one notification, and the
-  ones for a group go once you have read it. Each account on the phone
+  ones for a group go once You have read it. Each account on the phone
   keeps its own choices. Group mutes and the old Mentions switch carry
   over once (as None), and keep working until they have. Android Back
   closes the menus.
 - **Send posts with "No expiry"** _(shared)_ — the expiry button of a
   Q-Chat group composer and of a thread reply now offers **No expiry**
   under the fixed times: such a post stays in every channel, whatever the
-  channel's own expiry, on GO and on the desktop Hub. The expiry you pick
-  in a channel now stays that channel's choice for your next posts there,
-  in the chat and in its threads, until you change it; the choice is kept
+  channel's own expiry, on GO and on the desktop Hub. The expiry You pick
+  in a channel now stays that channel's choice for Your next posts there,
+  in the chat and in its threads, until You change it; the choice is kept
   per account, group and channel. Editing a post still keeps its own
   expiry. Direct messages are unchanged.
 - **Mark a channel or a section as read** _(shared)_ — a long press (or a
@@ -80,7 +80,7 @@ desktop Hub. The format is based on
   the mention alert goes once nothing is left unread. Channel and section
   settings and removal stay for admins. Android Back closes the menu.
 - **Edit Home** _(mobile)_ — the new **Edit Home** button at the end of Home
-  (also under Settings → Profile → On Home) lets you arrange Home by touch,
+  (also under Settings → Profile → On Home) lets You arrange Home by touch,
   as in Hub 3.1: drag a window by its handle to move it, drag its corner to
   make it narrower, wider, shorter or taller, tap the eye to hide it (all
   but the account card, which holds the settings), and bring a hidden one
@@ -97,7 +97,7 @@ desktop Hub. The format is based on
   the phone, and the phone runs no more than 12: the widgets screen's and
   those on the Home of every account on it together. With the widgets screen
   switched off, **Add** on Home can take its widgets over. The widget may
-  choose its window's size until you resize it. It loads when its window
+  choose its window's size until You resize it. It loads when its window
   first comes into view and is told to pause while the window is out of
   sight, Home isn't showing or GO is in the background. As on the widgets
   screen, a sideways swipe across a widget's window switches screens and a
@@ -129,17 +129,17 @@ desktop Hub. The format is based on
   whose conversation key GO holds). While a key is missing, nothing is
   sent plain in its place: the message stays in the box with the reason
   (GO is locked, the key is still being fetched, an admin has not added
-  you to the newest key yet, or no group key exists and an admin needs to
+  You to the newest key yet, or no group key exists and an admin needs to
   make one).
   Admins can create the group key and the admin key, or publish a new one
   for the current members, from the group's admin panel; Q-Apps' key
   update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub. After a
   key update, a note in the group's general channel says who made or
   updated which key, why, and who it added and left out (and why they are
-  out); notes from Hub admins show the same way, in your language, instead
+  out); notes from Hub admins show the same way, in Your language, instead
   of as English text. Q-Apps that encrypt or decrypt group data
   (ENCRYPT_QORTAL_GROUP_DATA, DECRYPT_QORTAL_GROUP_DATA) use every key the
-  group's current admins published plus the keys you kept, so data sealed
+  group's current admins published plus the keys You kept, so data sealed
   with an older key or another admin's key opens too, and new data is
   sealed with the newest current key. When an admin makes a channel admins
   only, members see it as archived and their apps never get what admins
@@ -310,10 +310,10 @@ desktop Hub. The format is based on
   one in a format Torq can't play, is always converted; Keep as is is
   offered only for a video that plays in Torq as it is (and is the start
   for a small H.264 clip). A video too long for the node's limit (500 MB on
-  a public node, 2 GB on your own) gets the next size down, and the editor
+  a public node, 2 GB on Your own) gets the next size down, and the editor
   says so; over 100 MB it says viewers wait for the whole download, and
   from a larger choice what Smaller would weigh.
-- **Compression you can follow and stop** _(mobile)_ — the video card and
+- **Compression You can follow and stop** _(mobile)_ — the video card and
   the notification show the percentage and the time left, and the size
   saved when done ("ready · 38 MB, 88 % smaller"). Both have a button to
   stop it; Publish starts it again, and a new quality starts it over
@@ -562,7 +562,7 @@ desktop Hub. The format is based on
 - **No more "Threads will be removed" notice** _(shared)_ — the Threads
   section of Q-Chat settings warned that Threads would be removed in the
   upcoming release. Threads are staying, so the notice is gone in all 12
-  languages, and Qortino no longer tells you to move anything out of a
+  languages, and Qortino no longer tells You to move anything out of a
   thread.
 - **Tab buttons over the Torq composer** _(mobile)_ — with the keyboard up,
   the floating Home, Apps and Chat buttons now step aside while You write a
