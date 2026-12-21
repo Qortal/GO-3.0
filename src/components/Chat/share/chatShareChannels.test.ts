@@ -123,6 +123,84 @@ describe('shareChannelSections', () => {
     );
   });
 
+  it("puts an admin's admins-only channels where the channel list does", () => {
+    // Numbered per audience: members' channels 0, 1; the admins-only one
+    // by its place in the whole list.
+    const bundle = {
+      channels: [
+        channel('alpha', { position: 0 }),
+        channel('bravo', { position: 1 }),
+        channel('xray', { readMode: 'admins', position: 1 }),
+      ],
+    };
+    expect(ids(shareChannelSections(bundle, asAdmin))[0].rows).toEqual([
+      'alpha',
+      'xray',
+      'bravo',
+    ]);
+    expect(ids(shareChannelSections(bundle, asMember))[0].rows).toEqual([
+      'alpha',
+      'bravo',
+    ]);
+  });
+
+  it('numbers channels within their own category', () => {
+    const bundle = {
+      channels: [
+        channel('alpha', { position: 0 }),
+        channel('bravo', { position: 1 }),
+        channel('builds', { categoryId: 'cat-build', position: 0 }),
+        channel('xray', {
+          categoryId: 'cat-build',
+          readMode: 'admins',
+          position: 1,
+        }),
+      ],
+      categories: [{ categoryId: 'cat-build', name: 'Build', position: 0 }],
+    };
+    expect(ids(shareChannelSections(bundle, asAdmin))).toEqual([
+      { categoryId: '', name: 'Channels', rows: ['alpha', 'bravo'] },
+      { categoryId: 'cat-build', name: 'Build', rows: ['builds', 'xray'] },
+    ]);
+  });
+
+  it("puts an admin's admins-only categories where the channel list does", () => {
+    const bundle = {
+      channels: [
+        channel('general'),
+        channel('paint', { categoryId: 'cat-art' }),
+        channel('novels', { categoryId: 'cat-books' }),
+        channel('secret', { categoryId: 'cat-staff', readMode: 'admins' }),
+      ],
+      // As the engine lists them: by position, then name.
+      categories: [
+        { categoryId: 'cat-art', name: 'Art', position: 0 },
+        { categoryId: 'cat-books', name: 'Books', position: 1 },
+        { categoryId: 'cat-staff', name: 'Staff', position: 1 },
+      ],
+    };
+    const names = (sections: ReturnType<typeof shareChannelSections>) =>
+      sections.map((section) => section.name);
+    // Staff is for admins only once the group has an admin key file.
+    expect(
+      names(
+        shareChannelSections(bundle, { ...asAdmin, adminKeyFileExists: true })
+      )
+    ).toEqual(['Channels', 'Art', 'Staff', 'Books']);
+    // Without one, every category is numbered in the whole list.
+    expect(names(shareChannelSections(bundle, asAdmin))).toEqual([
+      'Channels',
+      'Art',
+      'Books',
+      'Staff',
+    ]);
+    expect(
+      names(
+        shareChannelSections(bundle, { ...asMember, adminKeyFileExists: true })
+      )
+    ).toEqual(['Channels', 'Art', 'Books']);
+  });
+
   it('copes with nothing known', () => {
     expect(shareChannelSections(null, asMember)).toEqual([]);
     expect(shareChannelSections({ channels: [] }, asMember)).toEqual([]);

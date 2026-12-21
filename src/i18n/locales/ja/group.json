@@ -98,6 +98,7 @@
     "minimum": "最小ブロック遅延"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "管理者だけが読めるチャンネルには、先に管理者鍵が必要です。",
     "channel_unavailable": "このチャンネルはもう利用できないため、何も送信されませんでした。",
     "seal_failed": "暗号化できなかったため、送信されませんでした。",
     "send_wait": {

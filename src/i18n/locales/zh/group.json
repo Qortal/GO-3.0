@@ -98,6 +98,7 @@
     "minimum": "最小区块延迟"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "只有管理员能阅读的频道需要先有管理员密钥。",
     "channel_unavailable": "此频道已不可用，因此未发送任何内容。",
     "seal_failed": "无法加密，因此未发送。",
     "send_wait": {
