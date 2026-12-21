@@ -27,6 +27,18 @@ vi.mock('./CachedAvatars', () => ({
   CachedGroupAvatar: () => null,
   CachedUserAvatar: () => null,
 }));
+// jsdom lays nothing out: the list of groups gets a size to show its rows.
+vi.mock('react-virtualized', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-virtualized')>();
+  return {
+    ...actual,
+    AutoSizer: ({
+      children,
+    }: {
+      children: (size: { height: number; width: number }) => ReactNode;
+    }) => children({ height: 900, width: 400 }),
+  };
+});
 
 import { QORTAL_APP_CONTEXT } from '../../App';
 import {
@@ -395,5 +407,170 @@ describe("Find groups says why its join didn't go (GO)", () => {
       await screen.findByText('find_groups.join_error')
     ).toBeInTheDocument();
     expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+  });
+});
+
+describe("a Join pressed in the list of groups says why it didn't go (GO)", () => {
+  /** Find groups' list, with no group's overview open. */
+  const renderList = () => {
+    const store = createStore();
+    store.set(memberGroupsAtom, [] as never);
+    store.set(txListAtom, [] as never);
+    store.set(rawWalletAtom, { address0: FIRST } as never);
+    store.set(userInfoAtom, { address: FIRST } as never);
+    const setInfoSnack = vi.fn();
+    const setOpenSnack = vi.fn();
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <I18nextProvider i18n={i18n}>
+            <FeeDialog>
+              <AddGroupList
+                onJoinedGroupOpen={vi.fn()}
+                onOverviewClose={vi.fn()}
+                setInfoSnack={setInfoSnack}
+                setOpenSnack={setOpenSnack}
+              />
+            </FeeDialog>
+          </I18nextProvider>
+        </ThemeProvider>
+      </Provider>
+    );
+    return { setInfoSnack, setOpenSnack };
+  };
+
+  const pressRowJoin = async () => {
+    const join = await screen.findByRole('button', {
+      name: /card_action_aria/,
+    });
+    await act(async () => {
+      fireEvent.click(join);
+    });
+  };
+
+  it('when GO refuses the fee', async () => {
+    let refusal: Error | undefined;
+    try {
+      checkTransactionFee('2.5', 'JOIN_GROUP');
+    } catch (error) {
+      refusal = error as Error;
+    }
+    vi.mocked(getFee).mockRejectedValue(refusal);
+    const { setInfoSnack, setOpenSnack } = renderList();
+    await pressRowJoin();
+
+    await waitFor(() =>
+      expect(setInfoSnack).toHaveBeenCalledWith({
+        type: 'error',
+        message: refusal?.message,
+      })
+    );
+    expect(setOpenSnack).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('accept fee')).not.toBeInTheDocument();
+    expect(window.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("when the fee can't be looked up, in GO's words", async () => {
+    vi.mocked(getFee).mockRejectedValue(new TypeError('Failed to fetch'));
+    const { setInfoSnack, setOpenSnack } = renderList();
+    await pressRowJoin();
+
+    await waitFor(() =>
+      expect(setInfoSnack).toHaveBeenCalledWith({
+        type: 'error',
+        message: 'find_groups.join_error',
+      })
+    );
+    expect(setOpenSnack).toHaveBeenCalledWith(true);
+  });
+
+  /** A fee lookup that fails when the test says. */
+  const slowFailingFee = () => {
+    let fail!: (error: Error) => void;
+    vi.mocked(getFee).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }) as never
+    );
+    return (error: Error) =>
+      act(async () => {
+        fail(error);
+      });
+  };
+
+  /** Opens Seven's overview from its row. */
+  const openOverview = async () => {
+    const name = await screen.findByText('Seven');
+    await act(async () => {
+      fireEvent.click(name);
+    });
+    return screen.findByRole('dialog');
+  };
+
+  it("when the group's overview was closed while the fee was looked up", async () => {
+    const failFee = slowFailingFee();
+    const { setInfoSnack, setOpenSnack } = renderList();
+    const overview = await openOverview();
+    await act(async () => {
+      fireEvent.click(
+        within(overview).getByRole('button', { name: /card_action_aria/ })
+      );
+    });
+    await act(async () => {
+      fireEvent.click(
+        within(overview).getByRole('button', {
+          name: 'find_groups.close_preview',
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+    await failFee(new TypeError('Failed to fetch'));
+
+    await waitFor(() =>
+      expect(setInfoSnack).toHaveBeenCalledWith({
+        type: 'error',
+        message: 'find_groups.join_error',
+      })
+    );
+    expect(setOpenSnack).toHaveBeenCalledWith(true);
+  });
+
+  it("once, in the overview, when the group's overview was opened while the fee was looked up", async () => {
+    const failFee = slowFailingFee();
+    const { setInfoSnack } = renderList();
+    await pressRowJoin();
+    const overview = await openOverview();
+    await failFee(new TypeError('Failed to fetch'));
+
+    expect(
+      await within(overview).findByText('find_groups.join_error')
+    ).toBeInTheDocument();
+    expect(setInfoSnack).not.toHaveBeenCalled();
+  });
+
+  it('once when the node refuses the join, and not when the fee is declined', async () => {
+    window.sendMessage = vi.fn(async () => ({ error: 'refused' })) as never;
+    const { setInfoSnack } = renderList();
+    await pressRowJoin();
+    await acceptFee();
+
+    await waitFor(() =>
+      expect(setInfoSnack).toHaveBeenCalledWith({
+        type: 'error',
+        message: 'refused',
+      })
+    );
+    expect(setInfoSnack).toHaveBeenCalledTimes(1);
+
+    setInfoSnack.mockClear();
+    await pressRowJoin();
+    const decline = await screen.findByText('decline fee');
+    await act(async () => {
+      fireEvent.click(decline);
+    });
+    expect(setInfoSnack).not.toHaveBeenCalled();
   });
 });

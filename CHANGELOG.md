@@ -389,9 +389,11 @@ desktop Hub. The format is based on
   accepted, shows "Pending" for a join any of them sent, and checks again
   after the fee prompt. When GO refuses the node's fee (above the 1 QORT
   limit, or unreadable), all four say why instead of failing silently or
-  with a generic text. Find groups and the calendar card now also send
-  nothing, and write nothing, for an account that signed in after Join was
-  pressed.
+  with a generic text, also for a Join pressed in Find groups' list with no
+  group open. An invite card whose join the node or the connection refused
+  says the join didn't go, in GO's language, instead of the node's
+  English text. Find groups and the calendar card now also send nothing,
+  and write nothing, for an account that signed in after Join was pressed.
 - **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
   "always" boxes in a Q-App's approval window said the choice is kept for the
   app. They now say it counts only for the account that ticked it, and that
