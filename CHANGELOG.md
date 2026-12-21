@@ -430,8 +430,9 @@ desktop Hub. The format is based on
   went away within seconds and stayed away until the new video played,
   which from QDN can take most of a minute, and GO's hold on background
   playback went with it. It now stays as "Loading…" with the last title for
-  up to a minute; pausing it there keeps the next video paused when it
-  arrives. vivo's music card still takes the next video's title.
+  up to a minute, and goes at once when the Q-App is closed. Pausing it
+  there keeps the next video paused when it arrives. vivo's music card
+  still takes the next video's title.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

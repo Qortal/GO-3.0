@@ -110,6 +110,28 @@ describe('go_media_watch.js', () => {
     expect(commandListener).toBeTypeOf('function');
   });
 
+  // These two come first: the page tracks no player yet.
+  it('says nothing when a frame without media unloads', () => {
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent()).toEqual([]);
+  });
+
+  it('says goodbye when the frame unloads after its last player left', async () => {
+    const el = document.createElement('video');
+    document.body.appendChild(el);
+    fakeMedia(el, { paused: false, videoWidth: 640 });
+    el.dispatchEvent(new Event('playing'));
+    const id = lastState()?.id;
+    // The app takes the video out to load the next one, then is closed.
+    el.remove();
+    setMedia(el, { paused: true });
+    el.dispatchEvent(new Event('pause'));
+    await new Promise((r) => setTimeout(r, 5));
+    expect(sent().pop()).toMatchObject({ t: 'g', id });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent().pop()).toMatchObject({ t: 'u' });
+  });
+
   it('reports audible media that plays, with a title from its file name', () => {
     const el = document.createElement('audio');
     document.body.appendChild(el);
