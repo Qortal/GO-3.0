@@ -28,6 +28,9 @@ export type MobileCallPhase =
   | 'joining'
   /** Answered / joined, audio not flowing yet. */
   | 'connecting'
+  /** 1:1: the media link is up, but no sound has come from the other side
+   *  for a few seconds (no microphone there, or muted). The call goes on. */
+  | 'no-sound'
   /** Group: in the room, nobody else there yet. */
   | 'waiting'
   | 'active'
@@ -95,12 +98,15 @@ export type DirectCallStateInput =
 /**
  * Phase of a 1:1 call. `hadMediaReady`: audio flowed earlier in this call,
  * so losing it again reads as reconnecting rather than connecting.
+ * `noRemoteAudio`: the hook's 'no-remote-audio' stage (link up, nothing
+ * heard from the other side yet).
  */
 export function deriveDirectPhase(input: {
   callState: DirectCallStateInput;
   callMediaReady: boolean;
   hadMediaReady: boolean;
   remoteRinging?: boolean;
+  noRemoteAudio?: boolean;
 }): MobileCallPhase | null {
   switch (input.callState) {
     case 'calling':
@@ -109,7 +115,8 @@ export function deriveDirectPhase(input: {
       return 'incoming';
     case 'connected':
       if (input.callMediaReady) return 'active';
-      return input.hadMediaReady ? 'reconnecting' : 'connecting';
+      if (input.hadMediaReady) return 'reconnecting';
+      return input.noRemoteAudio ? 'no-sound' : 'connecting';
     case 'ended':
       return 'ended';
     default:
@@ -199,6 +206,7 @@ export function callTone(phase: MobileCallPhase): MobileCallTone {
       return 'good';
     case 'reconnecting':
     case 'unstable':
+    case 'no-sound':
       return 'warning';
     case 'ended':
       return 'ended';
@@ -237,8 +245,15 @@ export function nativeCallStrings(t: Translate): Record<string, string> {
   };
 }
 
-/** The big state line under the name. */
-export function callStatusText(t: Translate, view: MobileCallView): string {
+/**
+ * The big state line under the name. `compact`: the call strip, which shows
+ * the name next to it and has no room for a sentence.
+ */
+export function callStatusText(
+  t: Translate,
+  view: MobileCallView,
+  options: { compact?: boolean } = {}
+): string {
   switch (view.phase) {
     case 'incoming':
       return t('core:go_call.incoming_title');
@@ -254,6 +269,10 @@ export function callStatusText(t: Translate, view: MobileCallView): string {
       return t('core:go_call.waiting_for_others');
     case 'reconnecting':
       return t('core:go_call.reconnecting');
+    case 'no-sound':
+      return options.compact
+        ? t('core:go_call.no_sound_short')
+        : t('core:go_call.no_sound_from', { name: view.title });
     case 'unstable':
       return t('core:go_call.weak_connection');
     case 'ended':
@@ -268,11 +287,15 @@ export function callStatusText(t: Translate, view: MobileCallView): string {
   }
 }
 
-/** The smaller line shown when startup takes longer than usual. */
+/**
+ * The smaller line shown when startup takes longer than usual, or why no
+ * sound comes from the other side.
+ */
 export function callDetailText(
   t: Translate,
   view: MobileCallView
 ): string | null {
+  if (view.phase === 'no-sound') return t('core:go_call.no_sound_help');
   if (!view.delayed) return null;
   switch (view.phase) {
     case 'calling':

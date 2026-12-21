@@ -231,6 +231,47 @@ describe('MobileCallRoot', () => {
     expect(screen.getByTestId('call-strip-status').textContent).toBe('00:12');
   });
 
+  it('link up with no sound from the peer: says so, then goes live on sound', async () => {
+    engines.dm = {
+      ...engines.dm,
+      callState: 'connected',
+      callMediaReady: false,
+      callDuration: 8,
+      startupStatus: { stage: 'starting-audio', delayed: true },
+      activeCallChatId: DM_ID,
+    };
+    const view = render(<Harness />);
+    expect(await screen.findByTestId('mobile-call-screen')).toBeTruthy();
+    expect(screen.getByTestId('call-status').textContent).toBe('Connecting…');
+
+    engines.dm = {
+      ...engines.dm,
+      startupStatus: { stage: 'no-remote-audio', delayed: false },
+    };
+    view.rerender(<Harness />);
+    await waitFor(() =>
+      expect(screen.getByTestId('call-status').textContent).toBe(
+        'Connected — no sound from alice yet'
+      )
+    );
+    expect(
+      screen.queryByText('Still setting up the secure audio link…')
+    ).toBeNull();
+    expect(engines.nativeOptions.callState).toBe('connected');
+    expect(engines.dm.hangUp).not.toHaveBeenCalled();
+
+    engines.dm = {
+      ...engines.dm,
+      callMediaReady: true,
+      callDuration: 9,
+      startupStatus: { stage: 'connected', delayed: false },
+    };
+    view.rerender(<Harness />);
+    await waitFor(() =>
+      expect(screen.getByTestId('call-status').textContent).toBe('00:09')
+    );
+  });
+
   it('rings, silences on back, accepts', async () => {
     engines.dm = {
       ...engines.dm,
