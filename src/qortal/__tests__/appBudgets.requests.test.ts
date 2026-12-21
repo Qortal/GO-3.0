@@ -1151,7 +1151,13 @@ describe('what a budget never pays for, new or not', () => {
     expect(budget().used).toBe('0');
   });
 
-  it.each(['symmetric-qchat-group-7'])(
+  // As in Hub 3.1: the group key and the admin key, in any case and with
+  // spaces around, are refused outright, budget or not.
+  it.each([
+    'symmetric-qchat-group-7',
+    ' Admins-Symmetric-Qchat-Group-7',
+    'admins-symmetric-qchat-group-7',
+  ])(
     'refuses a group key file (%j), alone or among several, without asking',
     async (identifier) => {
       const fields = {
@@ -1203,26 +1209,6 @@ describe('what a budget never pays for, new or not', () => {
       expect(budget().used).toBe('0');
     }
   );
-
-  // GO: its handlers refuse only "symmetric-qchat-group-" outright; any
-  // other group key file still asks, budget or not.
-  it.each([
-    ' Admins-Symmetric-Qchat-Group-7',
-    'admins-symmetric-qchat-group-7',
-  ])('asks before publishing the group key file %j', async (identifier) => {
-    await expect(
-      asksFor(() =>
-        publishQDNResource(
-          { service: 'DOCUMENT', identifier, data64: 'QQ==' },
-          null,
-          true,
-          OPENED_APP
-        )
-      )
-    ).resolves.toBe(1);
-    expect(publishData).not.toHaveBeenCalled();
-    expect(budget().used).toBe('0');
-  });
 
   it('asks before sending a chat message: chat messages from apps still ask', async () => {
     await expect(
