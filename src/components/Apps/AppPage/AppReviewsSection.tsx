@@ -25,6 +25,8 @@ import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import { useTranslation } from 'react-i18next';
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
 import {
   LinkifiedText,
   NameAvatar,
@@ -582,6 +584,21 @@ export const AppReviewsSection = ({
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const [sort, setSort] = useState<Sort>('newest');
+  const [sortOpen, setSortOpen] = useState(false);
+  // Its menu is open only while it shows: with fewer than two reviews it goes.
+  const canSort = threads.length > 1;
+  const sortMenuOpen = sortOpen && canSort;
+  // The menu floats over the page: Android's Back closes it before it would
+  // take GO to Home and leave the menu over that, and so do GO's other
+  // windows closing (a share from another app).
+  useAndroidBack(
+    () => {
+      setSortOpen(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: sortMenuOpen }
+  );
+  useCloseWithGoWindows(sortMenuOpen, () => setSortOpen(false));
   const [composing, setComposing] = useState(false);
   const promptRef = useRef<HTMLDivElement>(null);
   // The review asked for after a vote takes the focus only with a mouse: on
@@ -685,7 +702,7 @@ export const AppReviewsSection = ({
               gap: 1,
             }}
           >
-            {threads.length > 1 && (
+            {canSort && (
               <Select
                 inputProps={{
                   'aria-label': t('core:app_page.reviews.sort', {
@@ -693,6 +710,9 @@ export const AppReviewsSection = ({
                   }),
                 }}
                 onChange={(event) => setSort(event.target.value as Sort)}
+                onClose={() => setSortOpen(false)}
+                onOpen={() => setSortOpen(true)}
+                open={sortMenuOpen}
                 size="small"
                 sx={{ borderRadius: '10px', fontSize: '13px' }}
                 value={sort}

@@ -1036,6 +1036,14 @@ describe("GO's own parts", () => {
   };
   const sortMenu = () =>
     screen.findByRole('combobox', { name: 'app_page.reviews.sort' });
+  /** Android's Back; true when something on the page took it. */
+  const pressBack = () => {
+    const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
   /** GO's windows close, as a share from another app closes them. */
   const closeGoWindows = () =>
     act(() => {
@@ -1056,14 +1064,6 @@ describe("GO's own parts", () => {
   });
 
   it("closes the screenshot, the voters list and Share with Android's Back", async () => {
-    /** Android's Back; true when something on the page took it. */
-    const pressBack = () => {
-      const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
-      act(() => {
-        window.dispatchEvent(event);
-      });
-      return event.defaultPrevented;
-    };
     routes();
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Home' }));
@@ -1098,6 +1098,21 @@ describe("GO's own parts", () => {
     await screen.findByRole('menu');
     closeGoWindows();
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  it("closes the reviews' sort menu with Android's Back and GO's other windows", async () => {
+    routes(twoReviews);
+    renderPage();
+    fireEvent.mouseDown(await sortMenu());
+    await screen.findByRole('listbox');
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(pressBack()).toBe(false);
+
+    fireEvent.mouseDown(await sortMenu());
+    await screen.findByRole('listbox');
+    closeGoWindows();
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
   });
 
   it('shows the next screenshot when swiped', async () => {
