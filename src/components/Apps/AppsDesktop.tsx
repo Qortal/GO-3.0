@@ -1061,8 +1061,9 @@ const AppsDesktopInner = ({
       return;
     }
     // Dev Mode: a zip picked again under the same name opens its new build
-    // in the tab already showing that app.
-    const devTab = devZipTabToReplace(tabs, data);
+    // in the tab already showing that app. Duplicate (afterTabId) still
+    // opens a copy next to it.
+    const devTab = data?.afterTabId ? null : devZipTabToReplace(tabs, data);
     if (devTab) {
       const rebuilt = { ...devTab, ...data, tabId: devTab.tabId };
       setTabs((prev) =>
@@ -1075,9 +1076,11 @@ const AppsDesktopInner = ({
       setIsAddTabWaitingForPointerMove(false);
       addTabPointerOriginRef.current = null;
       setSelectedTab(rebuilt);
+      setActivatedTabIds((prev) => withActivatedTab(prev, devTab.tabId));
       setMode('viewer');
       setDesktopViewMode('apps');
       setIsNewTabWindow(false);
+      showFrameWithTap('apps');
       return;
     }
     if (tabs.length >= MAX_OPEN_APP_TABS) {

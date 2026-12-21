@@ -508,6 +508,21 @@ describe('AppsDesktop addTab, Dev Mode zip picked again', () => {
     ]);
   });
 
+  it('still opens a copy of a zip tab next to it on Duplicate', () => {
+    addTab(devZip(URL_A));
+    const [first] = viewers();
+    const tab = shownApps.get(first.tabId as string);
+
+    // Duplicate (duplicateTab): the tab's own data, to go after it.
+    addTab({ afterTabId: first.tabId, ...tab });
+
+    expect(viewers().map((v) => [v.name, v.url, v.selected])).toEqual([
+      ['Dev: my-app', URL_A, false],
+      ['Dev: my-app', URL_A, true],
+    ]);
+    expect(viewers()[1].tabId).not.toBe(first.tabId);
+  });
+
   it('loads the new build with the most tabs already open', () => {
     addTab(devZip(URL_A));
     for (let i = 1; i < MAX_TABS; i += 1) {

@@ -277,6 +277,36 @@ describe('AppsDesktop opening a Q-App', () => {
     expect(flagSeen[flagSeen.length - 1]).toBe(true);
   });
 
+  it('opens a Dev Mode zip picked again on its tab at once', async () => {
+    const zip = (build: string) => ({
+      url: `${NODE}/render/hash/${build}`,
+      isPreview: true,
+      isDevZip: true,
+      service: 'APP',
+      name: 'Dev: my-app',
+      label: 'my-app',
+      filePath: '',
+    });
+    await renderShell('apps');
+    dispatch('addTab', zip('build-a'));
+    const [first] = viewers();
+    dispatch('newTabWindow');
+    // Then Home, where Dev Mode picks the zip again.
+    act(() => setView('home'));
+    await settle();
+    expect(store.get(mobileQappFrameShowingAtom)).toBe(false);
+    const commitsBefore = commits;
+    const rendersBefore = appsDesktopRenders();
+
+    dispatch('addTab', zip('build-b'));
+
+    expect(viewers().map((v) => v.tabId)).toEqual([first.tabId]);
+    // No second render driven by the effects, the frame flag included.
+    expect(commits - commitsBefore).toBe(1);
+    expect(appsDesktopRenders() - rendersBefore).toBe(1);
+    expect(flagSeen[flagSeen.length - 1]).toBe(true);
+  });
+
   it('loads a restored tab only once picked, in the render that picks it', async () => {
     store.set(userInfoAtom, { address: 'QADDRESS', name: 'me' });
     const restored = { tabId: 'r1', service: 'APP', name: 'Q-Mail' };
