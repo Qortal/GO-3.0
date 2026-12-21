@@ -151,8 +151,6 @@ export const globalNotificationSettingsAtom = atomWithReset<
   import('../utils/qChatNotificationSettings').GlobalNotificationSettings | null
 >(null);
 
-/** Monotonic tick that increments every ~30s (or on visibility change) to trigger re-evaluation of mute expiry in derived atoms. */
-export const muteExpiryTickAtom = atom(0);
 export const myGroupsWhereIAmAdminAtom = atomWithReset([]);
 
 export const navigationControllerAtom = atomWithReset({});

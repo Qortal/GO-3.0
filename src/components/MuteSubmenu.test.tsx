@@ -2,10 +2,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { MuteSubmenu } from './MuteSubmenu';
-import {
-  notificationSettingsCacheAtom,
-  muteExpiryTickAtom,
-} from '../atoms/global';
+import { notificationSettingsCacheAtom } from '../atoms/global';
 import type { GroupNotificationStore } from '../utils/qChatNotificationSettings';
 
 // GO: the submenu is GO's MUI GoSubmenu, not react-contexify's Submenu.
@@ -42,7 +39,6 @@ function renderWithMuteState(
 ) {
   const store = createStore();
   store.set(notificationSettingsCacheAtom, cache);
-  store.set(muteExpiryTickAtom, 0);
 
   return render(
     <Provider store={store}>

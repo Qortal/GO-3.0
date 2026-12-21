@@ -3,7 +3,6 @@ import { useSetAtom, useAtomValue } from 'jotai';
 import {
   notificationSettingsCacheAtom,
   globalNotificationSettingsAtom,
-  muteExpiryTickAtom,
   memberGroupsAtom,
 } from '../atoms/global';
 import {
@@ -15,12 +14,9 @@ import {
 } from '../utils/qChatNotificationSettings';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
 
-const POLL_INTERVAL_MS = 30_000;
-
 export function useNotificationSettingsCache() {
   const setCache = useSetAtom(notificationSettingsCacheAtom);
   const setGlobalCache = useSetAtom(globalNotificationSettingsAtom);
-  const setTick = useSetAtom(muteExpiryTickAtom);
   const memberGroups = useAtomValue(memberGroupsAtom);
   const cacheRef = useRef<Record<string, GroupNotificationStore>>({});
   const memberGroupIdsRef = useRef<Array<string | number>>([]);
@@ -117,22 +113,8 @@ export function useNotificationSettingsCache() {
     };
   }, [memberGroups, setCache, setGlobalCache]);
 
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      setTick((t) => t + 1);
-    }, POLL_INTERVAL_MS);
-    return () => clearInterval(intervalId);
-  }, [setTick]);
-
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        setTick((t) => t + 1);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [setTick]);
+  // GO: no 30 s tick and no visibility listener here. Hub's unread atoms
+  // read such a tick to end timed mutes; GO's do not, and ChatGroup draws a
+  // mute's end with its own timer (getNextMuteExpiry), so a tick would only
+  // wake the phone twice a minute for nothing.
 }
