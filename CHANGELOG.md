@@ -27,6 +27,12 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **The number of open apps sits inside the Apps button** _(mobile)_ — it
+  was a filled badge over the button's top right corner, louder than
+  anything else in the tab bar. It is now part of the Apps icon: the number
+  takes the middle of its dots, between a row of them above and below, in
+  the button's own colour, and lights up with the button when Apps is
+  open. Up to two figures read at full size; from 100 it shows 99+.
 - **The hotkey picker recommends the official apps** _(mobile)_ — its
   Recommended list still offered the "+" pre-release versions of Q-Share and
   Q-Mail, which the updated Q-Share and Q-Mail now replace, and Q-Blog. It

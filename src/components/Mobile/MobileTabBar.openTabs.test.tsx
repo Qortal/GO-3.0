@@ -67,6 +67,69 @@ describe('MobileTabBar open tab count', () => {
     }
   );
 
+  it.each([
+    ['bottom', false],
+    ['bottom', true],
+    ['inline', false],
+  ] as const)(
+    'shows the number in the middle of the Apps icon, between its dots (%s, floating %s)',
+    (variant, floating) => {
+      render(
+        <Provider store={createStore()}>
+          <MobileTabBar
+            desktopViewMode="home"
+            floating={floating}
+            setDesktopViewMode={vi.fn()}
+            variant={variant}
+          />
+        </Provider>
+      );
+      const apps = screen.getByRole('button', { name: 'Apps' });
+      const dots = () => Array.from(apps.querySelectorAll('circle'));
+      const rows = () =>
+        new Set(dots().map((dot) => dot.getAttribute('cy'))).size;
+      // No apps open: the 3 × 3 dots alone.
+      expect(dots()).toHaveLength(9);
+      expect(rows()).toBe(3);
+
+      showTabs([Q_TUBE], Q_TUBE);
+      const number = badge();
+      // Inside the icon, centred on it, in its colour (no badge of its own).
+      expect(number?.tagName.toLowerCase()).toBe('text');
+      const icon = number?.closest('svg');
+      expect(icon).not.toBeNull();
+      expect(apps.querySelectorAll('svg')).toHaveLength(1);
+      expect(number).toHaveAttribute('x', '12');
+      expect(number).toHaveAttribute('text-anchor', 'middle');
+      expect(number?.getAttribute('fill')).toBeNull();
+      // The middle row makes way; the top and bottom rows frame it.
+      expect(dots()).toHaveLength(6);
+      expect(rows()).toBe(2);
+      const one = Number(number?.getAttribute('font-size'));
+
+      // Two figures fit between the dots, a little smaller.
+      showTabs(
+        Array.from({ length: 12 }, (_, index) => ({
+          tabId: `t${index}`,
+          service: 'APP',
+          name: `App ${index}`,
+        }))
+      );
+      expect(badge()).toHaveTextContent('12');
+      expect(Number(badge()?.getAttribute('font-size'))).toBeLessThan(one);
+      expect(dots()).toHaveLength(6);
+
+      showTabs(
+        Array.from({ length: 120 }, (_, index) => ({
+          tabId: `t${index}`,
+          service: 'APP',
+          name: `App ${index}`,
+        }))
+      );
+      expect(badge()).toHaveTextContent('99+');
+    }
+  );
+
   it('does not render for a broadcast with the same number of tabs', () => {
     let renders = 0;
     render(
