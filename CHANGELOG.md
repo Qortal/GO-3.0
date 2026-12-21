@@ -27,6 +27,13 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **The hotkey picker recommends the official apps** _(mobile)_ — its
+  Recommended list still offered the "+" pre-release versions of Q-Share and
+  Q-Mail, which the updated Q-Share and Q-Mail now replace, and Q-Blog. It
+  now recommends Q-Tube, Torq, Q-Share, Q-Mail, SubWire, Q-Trade and
+  Ear-Bump, also while the app library can't be read. The "+" versions and
+  Q-Blog are still in the list under it, and a hotkey You already set to one
+  of them stays.
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
   message opened from a group chat (through the list its back arrow slides
   in, or by tapping a notification) left the group open underneath. The DM's

@@ -45,6 +45,7 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import GroupAddRoundedIcon from '@mui/icons-material/GroupAddRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
 import SpaRoundedIcon from '@mui/icons-material/SpaRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
@@ -197,12 +198,17 @@ const HOTKEY_SLOT_COUNT = 6;
 const HOTKEY_PICKER_SEARCH_DEBOUNCE_MS = 320;
 /** "Suggest a module": the GO 3.0 group's invite in Q-Chat. */
 const GO_GROUP_INVITE_LINK = 'qortal://use-group/action-join/groupid-1152';
+/**
+ * The apps the hotkey picker recommends, in this order: the official apps
+ * themselves (Q-Share and Q-Mail now do what their "+" versions did), and
+ * SubWire for writing. A hotkey already set to another app keeps it.
+ */
 const CURATED_HOTKEY_APP_NAMES = [
   'Q-Tube',
   'Torq',
-  'Q-Share+',
-  'Q-Mail+',
-  'Q-Blog',
+  'Q-Share',
+  'Q-Mail',
+  'SubWire',
   'Q-Trade',
   'Ear-Bump',
 ] as const;
@@ -2995,14 +3001,14 @@ export const HomeQortinoWorkspaceCard = ({
         label: 'Ear-Bump',
         run: () => openApp('Ear-Bump'),
       },
-      'q-blog': {
+      'q-share': {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
-          appName: 'Q-Blog',
+          appName: 'Q-Share',
         }),
-        icon: EditRoundedIcon,
-        id: 'q-blog',
-        label: 'Q-Blog',
-        run: () => openApp('Q-Blog'),
+        icon: ShareRoundedIcon,
+        id: 'q-share',
+        label: 'Q-Share',
+        run: () => openApp('Q-Share'),
       },
       'q-mail': {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
@@ -3039,6 +3045,15 @@ export const HomeQortinoWorkspaceCard = ({
         id: 'q-tube',
         label: 'Q-Tube',
         run: () => openApp('Q-Tube'),
+      },
+      subwire: {
+        description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
+          appName: 'SubWire',
+        }),
+        icon: EditRoundedIcon,
+        id: 'subwire',
+        label: 'SubWire',
+        run: () => openApp('SubWire'),
       },
       torq: {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
