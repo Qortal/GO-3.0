@@ -326,6 +326,7 @@ import {
   zeroGroupSendPlan,
   type GroupEventPayloadSource,
 } from './groupE2eSend';
+import { useGroupKeyUpdateNoticeSender } from './useGroupKeyUpdateNoticeSender';
 import { groupPublishErrorMessage } from './groupE2eUi';
 import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStates } from '../Group/groupE2eKeyLoader';
@@ -3621,6 +3622,22 @@ export const ChatGroup = ({
     },
     [jotaiStore, myAddress]
   );
+  // When a newer key's wait ends, what a send would do changes by the clock
+  // alone: the key update notes look again then.
+  const [groupSendClock, setGroupSendClock] = useState(0);
+  const groupAwaitingKeyUntil = Math.max(
+    Number(groupKeyState?.g?.awaitingKey?.until) || 0,
+    Number(groupKeyState?.a?.awaitingKey?.until) || 0
+  );
+  useEffect(() => {
+    const delay = groupAwaitingKeyUntil - Date.now();
+    if (!(delay > 0)) return;
+    const timer = setTimeout(
+      () => setGroupSendClock((tick) => tick + 1),
+      Math.min(delay + 50, 2 ** 31 - 1)
+    );
+    return () => clearTimeout(timer);
+  }, [groupAwaitingKeyUntil]);
   const groupE2eEncrypts = useMemo(
     () =>
       groupEncrypts({
@@ -5955,6 +5972,25 @@ export const ChatGroup = ({
     selectedGroup,
     selectedGroupName,
   ]);
+
+  // Notes about the keys this account published for the open group (who
+  // the new key added and who is out), posted in general once they can go.
+  useGroupKeyUpdateNoticeSender({
+    enabled:
+      reticulumChatEnabled &&
+      reticulumMemberRolesReadyForSelectedGroup &&
+      !chatKeysLocked,
+    groupId: Number(selectedGroup),
+    myAddress,
+    generalChannelId: DEFAULT_RETICULUM_CHANNEL_ID,
+    messages,
+    preview: () =>
+      previewGroupSend(decideGroupSendNow(Number(selectedGroup), 'g')),
+    publish: publishReticulumGroupChatEvent,
+    wake: `${groupSendClock}:${groupSendingKeysRevision}:${
+      groupKeyState?.g?.state ?? ''
+    }:${groupKeyState?.g?.currentKeyNumber ?? ''}`,
+  });
 
   const sendChatGroup = async ({
     groupId,
