@@ -24,6 +24,8 @@ export type VideoCompressLabels = {
 export type VideoCompressOptions = {
   /** Absolute filesystem path or content:// URI */
   path: string;
+  /** Sent back on this job's progress events. */
+  jobId?: string;
   /** Skip when source is smaller than this (default 0 — plan decides). */
   skipIfBelowBytes?: number;
   /**
@@ -92,6 +94,8 @@ export type VideoCompressProgressEvent = {
   path?: string;
   /** Seconds left at the rate so far; -1 (or absent) while unknown. */
   etaSec?: number;
+  /** The `jobId` the compress call gave (absent for audio extracts). */
+  jobId?: string;
 };
 
 export type VideoCompressStatResult = {

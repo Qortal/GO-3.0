@@ -71,7 +71,11 @@ export type VideoPrepareProgress =
 
 export type VideoPrepareJob = {
   promise: Promise<PrepareVideoResult>;
-  /** Stop native compression + progress listeners. */
+  /**
+   * Stop native compression + progress listeners. Native is told only while
+   * this job's own compression runs there, so a finished job (or one kept
+   * as it is) never cancels the next one.
+   */
   cancel: () => void;
   /**
    * Native compression only: follow the file the encoder is writing, so the
@@ -295,6 +299,13 @@ export function startBackgroundVideoPrepare(
 ): VideoPrepareJob {
   let progressHandle: PluginListenerHandle | null = null;
   let cancelled = false;
+  /** Native compress was called for this job and has not answered yet. */
+  let nativeRunning = false;
+  // Native sends it back with this job's progress: a cancelled job's late
+  // "canceled" must not land on the next job's card.
+  const jobId = `torq-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
   let settleCancel: ((error: Error) => void) | null = null;
   let outputPath: string | null = null;
   const outputListeners = new Set<(path: string) => void>();
@@ -372,6 +383,7 @@ export function startBackgroundVideoPrepare(
     options.onProgress?.({ stage: 'compressing', percent: 0, etaSec: null });
     progressHandle = await VideoCompress.addProgressListener((event) => {
       if (cancelled) return;
+      if (event.jobId && event.jobId !== jobId) return;
       if (typeof event.path === 'string' && event.path) {
         setOutputPath(event.path);
       }
@@ -390,9 +402,18 @@ export function startBackgroundVideoPrepare(
       });
     });
 
+    if (cancelled) {
+      // Cancelled while the listener was being added: never start native.
+      await progressHandle?.remove();
+      progressHandle = null;
+      throw new VideoPrepareCancelledError();
+    }
+
     let result: VideoCompressResult;
     try {
+      nativeRunning = true;
       const compressPromise = VideoCompress.compress({
+        jobId,
         path: options.nativePath,
         // Never skip by a fixed MB gate — the plan already decided.
         skipIfBelowBytes: 0,
@@ -406,6 +427,14 @@ export function startBackgroundVideoPrepare(
         notificationTitle: options.notificationTitle,
         labels: options.labels,
       });
+      void compressPromise.then(
+        () => {
+          nativeRunning = false;
+        },
+        () => {
+          nativeRunning = false;
+        }
+      );
       result = await Promise.race([
         compressPromise,
         new Promise<never>((_, reject) => {
@@ -510,7 +539,10 @@ export function startBackgroundVideoPrepare(
     progressHandle = null;
     settleCancel?.(new VideoPrepareCancelledError());
     settleCancel = null;
-    void VideoCompress.cancel().catch(() => undefined);
+    if (nativeRunning) {
+      nativeRunning = false;
+      void VideoCompress.cancel().catch(() => undefined);
+    }
   };
 
   // Listeners only matter while encoding.

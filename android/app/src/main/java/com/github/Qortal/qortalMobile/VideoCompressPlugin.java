@@ -58,7 +58,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import fi.iki.elonen.NanoHTTPD;
@@ -103,11 +102,11 @@ public class VideoCompressPlugin extends Plugin {
     /** Probes run beside a compression, never queued behind it. */
     private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final AtomicInteger lastNotifiedProgress = new AtomicInteger(-1);
-    private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
-    private Future<?> runningJob;
-    private Future<Void> transcoderFuture;
-    private PluginCall activeCall;
+    /**
+     * Compressions and audio extracts: each answers its own call, and only
+     * the newest one sends progress and owns the notification.
+     */
+    private final VideoJobs<PluginCall> jobs = new VideoJobs<>();
     /**
      * Loopback file servers keyed by their random URL token. Several can run at
      * once: the composer streams the growing compress output while the final
@@ -116,12 +115,8 @@ public class VideoCompressPlugin extends Plugin {
     private final Map<String, LocalFileHttpServer> fileServers = new LinkedHashMap<>();
     private static final int MAX_FILE_SERVERS = 4;
     private final SecureRandom tokenRandom = new SecureRandom();
-    /** File the running transcode attempt is writing (null when idle). */
-    @Nullable private volatile String currentOutputPath;
-    /** Notification texts of the running job, in GO's language. */
+    /** Notification texts of the newest job, in GO's language. */
     private volatile Labels labels = new Labels();
-    /** When the running attempt started, for the time left. */
-    private volatile long attemptStartedAt;
 
     /**
      * The progress notification's texts. The page sends them in GO's own
@@ -418,12 +413,11 @@ public class VideoCompressPlugin extends Plugin {
             return;
         }
 
-        if (runningJob != null && !runningJob.isDone()) {
+        // A cancelled job may still be finishing: the new one runs after it.
+        if (jobs.isBusy()) {
             call.reject("A video is already compressing");
             return;
         }
-
-        cancelRequested.set(false);
 
         long skipIfBelow = (long) numberArg(call, "skipIfBelowBytes", DEFAULT_SKIP_BELOW);
         boolean forceTranscode = Boolean.TRUE.equals(call.getBoolean("forceTranscode", false));
@@ -434,8 +428,9 @@ public class VideoCompressPlugin extends Plugin {
         float keyFrameInterval = (float) numberArg(call, "keyFrameInterval", 3.0);
         int audioBitRate = (int) numberArg(call, "audioBitRate", 96_000);
         int audioChannels = (int) numberArg(call, "audioChannels", 0); // 0 = as input, 1 = mono
-        labels = Labels.from(call.getObject("labels"), call.getString("notificationTitle"));
-        final String title = labels.title;
+        final Labels jobLabels =
+                Labels.from(call.getObject("labels"), call.getString("notificationTitle"));
+        final String title = jobLabels.title;
 
         Uri sourceUri = resolveUri(path);
         File sourceFile = fileFromUri(sourceUri);
@@ -462,25 +457,41 @@ public class VideoCompressPlugin extends Plugin {
                 audioChannels
         );
 
-        activeCall = call;
-        lastNotifiedProgress.set(-1);
-        attemptStartedAt = System.currentTimeMillis();
-        showProgressNotification(title, labels.starting, 0, true, true);
-        emitProgress(0, "starting");
+        final VideoJobs.Job<PluginCall> job = jobs.start(call, call.getString("jobId", ""));
+        if (job == null) {
+            call.reject("A video is already compressing");
+            return;
+        }
+        labels = jobLabels;
+        job.attemptStartedAt = System.currentTimeMillis();
+        showProgressNotification(job, title, jobLabels.starting, 0, true, true);
+        emitProgress(job, 0, "starting");
 
-        runningJob = executor.submit(() -> {
+        // Queued behind a cancelled job's worker when that one is still
+        // finishing; each worker answers only its own job's call.
+        executor.execute(() -> {
             File localSource = null;
             File outFile = null;
             try {
+                if (job.isCancelled()) {
+                    failCall(job, "Compression canceled", null);
+                    return;
+                }
                 // Always prefer a real local file for MediaExtractor — content://
                 // and some OEM providers are flaky across devices.
                 Uri decodeUri = sourceUri;
                 if (sourceFile != null && sourceFile.exists()) {
                     decodeUri = Uri.fromFile(sourceFile);
                 } else {
-                    localSource = materializeSource(sourceUri);
+                    localSource = materializeSource(job, sourceUri);
                     if (localSource == null) {
-                        failCall("Could not read source video", null);
+                        failCall(
+                                job,
+                                job.isCancelled()
+                                        ? "Compression canceled"
+                                        : "Could not read source video",
+                                null
+                        );
                         return;
                     }
                     decodeUri = Uri.fromFile(localSource);
@@ -494,8 +505,8 @@ public class VideoCompressPlugin extends Plugin {
 
                 Throwable lastError = null;
                 for (int i = 0; i < attempts.size(); i++) {
-                    if (cancelRequested.get()) {
-                        failCall("Compression canceled", null);
+                    if (job.isCancelled()) {
+                        failCall(job, "Compression canceled", null);
                         return;
                     }
                     Attempt attempt = attempts.get(i);
@@ -506,20 +517,23 @@ public class VideoCompressPlugin extends Plugin {
                     Log.i(TAG, "Attempt " + (i + 1) + "/" + attempts.size() + ": " + attempt.label);
                     // Progress events carry this path so JS can upload the
                     // finished part of the file while the rest is encoding.
-                    currentOutputPath = outFile.getAbsolutePath();
-                    attemptStartedAt = System.currentTimeMillis();
+                    job.outputPath = outFile.getAbsolutePath();
+                    job.attemptStartedAt = System.currentTimeMillis();
                     if (i > 0) {
+                        int shown = Math.max(1, job.lastProgress.get());
                         showProgressNotification(
+                                job,
                                 title,
-                                labels.retrying,
-                                Math.max(1, lastNotifiedProgress.get()),
+                                jobLabels.retrying,
+                                shown,
                                 true,
                                 true
                         );
-                        emitProgress(Math.max(1, lastNotifiedProgress.get()), "retrying");
+                        emitProgress(job, shown, "retrying");
                     }
 
                     TranscodeOutcome outcome = runOneAttempt(
+                            job,
                             decodeUri,
                             outFile,
                             attempt,
@@ -529,7 +543,7 @@ public class VideoCompressPlugin extends Plugin {
                     if (outcome.canceled) {
                         //noinspection ResultOfMethodCallIgnored
                         outFile.delete();
-                        failCall("Compression canceled", null);
+                        failCall(job, "Compression canceled", null);
                         return;
                     }
 
@@ -539,7 +553,7 @@ public class VideoCompressPlugin extends Plugin {
                             && looksLikeMp4(outFile)) {
                         Log.i(TAG, "Attempt OK: " + attempt.label
                                 + " → " + outFile.length() + " bytes");
-                        finishSuccess(outFile);
+                        finishSuccess(job, outFile);
                         return;
                     }
 
@@ -549,7 +563,7 @@ public class VideoCompressPlugin extends Plugin {
                             "Invalid output (" + (outFile.exists() ? outFile.length() : 0) + " bytes)"
                     );
                     Log.w(TAG, "Attempt failed: " + attempt.label + " — " + lastError.getMessage());
-                    currentOutputPath = null;
+                    job.outputPath = null;
                     //noinspection ResultOfMethodCallIgnored
                     outFile.delete();
                     outFile = null;
@@ -558,7 +572,7 @@ public class VideoCompressPlugin extends Plugin {
                 String msg = lastError != null && lastError.getMessage() != null
                         ? lastError.getMessage()
                         : "Compression failed on this device";
-                failCall(msg, null);
+                failCall(job, msg, null);
             } catch (Exception e) {
                 Log.e(TAG, "Compress worker failed", e);
                 if (outFile != null) {
@@ -566,16 +580,18 @@ public class VideoCompressPlugin extends Plugin {
                     outFile.delete();
                 }
                 failCall(
+                        job,
                         e.getMessage() != null ? e.getMessage() : "Compression failed",
                         null
                 );
             } finally {
-                transcoderFuture = null;
-                currentOutputPath = null;
+                job.transcoder = null;
+                job.outputPath = null;
                 if (localSource != null) {
                     //noinspection ResultOfMethodCallIgnored
                     localSource.delete();
                 }
+                jobs.finish(job);
             }
         });
     }
@@ -586,20 +602,20 @@ public class VideoCompressPlugin extends Plugin {
         call.resolve();
     }
 
-    private void requestCancel() {
-        cancelRequested.set(true);
-        Future<Void> future = transcoderFuture;
-        if (future != null) {
-            future.cancel(true);
+    /**
+     * Cancels the running job, if any. Its own call is answered "canceled"
+     * at the latest 400 ms on (a worker still copying the source may take
+     * longer to notice); a job started after it is never touched.
+     */
+    private boolean requestCancel() {
+        VideoJobs.Job<PluginCall> job = jobs.cancelRunning();
+        if (job == null) return false;
+        Future<?> transcode = job.transcoder;
+        if (transcode != null) {
+            transcode.cancel(true);
         }
-        if (runningJob != null && !runningJob.isDone()) {
-            runningJob.cancel(true);
-        }
-        mainHandler.postDelayed(() -> {
-            if (activeCall != null) {
-                failCall("Compression canceled", null);
-            }
-        }, 400);
+        mainHandler.postDelayed(() -> failCall(job, "Compression canceled", null), 400);
+        return true;
     }
 
     /**
@@ -640,7 +656,7 @@ public class VideoCompressPlugin extends Plugin {
         if (file == null || !file.exists()) {
             // content:// — stage first
             try {
-                File staged = materializeSource(resolveUri(path));
+                File staged = materializeSource(null, resolveUri(path));
                 if (staged != null) {
                     file = ensureWebReadableCopy(staged);
                     //noinspection ResultOfMethodCallIgnored
@@ -773,31 +789,38 @@ public class VideoCompressPlugin extends Plugin {
             call.reject("path is required");
             return;
         }
-        if (runningJob != null && !runningJob.isDone()) {
+        final VideoJobs.Job<PluginCall> job = jobs.start(call, "");
+        if (job == null) {
             call.reject("A video job is already running");
             return;
         }
-        cancelRequested.set(false);
-        activeCall = call;
-        lastNotifiedProgress.set(-1);
-        labels = Labels.from(null, "Extracting audio");
-        attemptStartedAt = System.currentTimeMillis();
-        showProgressNotification(labels.title, labels.starting, 0, true, false);
-        emitProgress(0, "starting");
+        final Labels jobLabels = Labels.from(null, "Extracting audio");
+        labels = jobLabels;
+        job.attemptStartedAt = System.currentTimeMillis();
+        showProgressNotification(job, jobLabels.title, jobLabels.starting, 0, true, false);
+        emitProgress(job, 0, "starting");
 
-        runningJob = executor.submit(() -> {
+        executor.execute(() -> {
             File localSource = null;
             File outFile = null;
             try {
+                if (job.isCancelled()) {
+                    failCall(job, "Cancelled", null);
+                    return;
+                }
                 Uri sourceUri = resolveUri(path);
                 File sourceFile = fileFromUri(sourceUri);
                 Uri decodeUri;
                 if (sourceFile != null && sourceFile.exists()) {
                     decodeUri = Uri.fromFile(sourceFile);
                 } else {
-                    localSource = materializeSource(sourceUri);
+                    localSource = materializeSource(job, sourceUri);
                     if (localSource == null) {
-                        failCall("Could not read source video", null);
+                        failCall(
+                                job,
+                                job.isCancelled() ? "Cancelled" : "Could not read source video",
+                                null
+                        );
                         return;
                     }
                     decodeUri = Uri.fromFile(localSource);
@@ -813,13 +836,15 @@ public class VideoCompressPlugin extends Plugin {
                         new RemoveTrackStrategy(),
                         audioStrategy(128_000, 0)
                 );
-                TranscodeOutcome outcome = runOneAttempt(decodeUri, outFile, attempt, labels.title);
-                if (outcome.canceled || cancelRequested.get()) {
-                    failCall("Cancelled", outFile);
+                TranscodeOutcome outcome =
+                        runOneAttempt(job, decodeUri, outFile, attempt, jobLabels.title);
+                if (outcome.canceled || job.isCancelled()) {
+                    failCall(job, "Cancelled", outFile);
                     return;
                 }
                 if (!outcome.success || !outFile.exists() || outFile.length() < 1024L) {
                     failCall(
+                            job,
                             outcome.error != null && outcome.error.getMessage() != null
                                     ? outcome.error.getMessage()
                                     : "Audio extract failed",
@@ -832,19 +857,28 @@ public class VideoCompressPlugin extends Plugin {
                 result.put("path", outFile.getAbsolutePath());
                 result.put("uri", Uri.fromFile(outFile).toString());
                 result.put("size", outFile.length());
-                emitProgress(100, "completed");
-                clearNotification();
-                PluginCall c = activeCall;
-                activeCall = null;
-                if (c != null) c.resolve(result);
+                if (!job.settle()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    outFile.delete();
+                    return;
+                }
+                emitProgress(job, 100, "completed");
+                if (jobs.isCurrent(job)) clearNotification();
+                job.call.resolve(result);
             } catch (Exception e) {
                 Log.e(TAG, "extractAudio failed", e);
-                failCall(e.getMessage() != null ? e.getMessage() : "Audio extract failed", outFile);
+                failCall(
+                        job,
+                        e.getMessage() != null ? e.getMessage() : "Audio extract failed",
+                        outFile
+                );
             } finally {
+                job.transcoder = null;
                 if (localSource != null) {
                     //noinspection ResultOfMethodCallIgnored
                     localSource.delete();
                 }
+                jobs.finish(job);
             }
         });
     }
@@ -1148,6 +1182,7 @@ public class VideoCompressPlugin extends Plugin {
 
     @NonNull
     private TranscodeOutcome runOneAttempt(
+            VideoJobs.Job<PluginCall> job,
             Uri decodeUri,
             File outFile,
             Attempt attempt,
@@ -1169,23 +1204,23 @@ public class VideoCompressPlugin extends Plugin {
                     .setListener(new TranscoderListener() {
                         @Override
                         public void onTranscodeProgress(double progress) {
-                            if (cancelRequested.get()) return;
+                            if (job.isCancelled()) return;
                             int pct = (int) Math.max(0, Math.min(99, Math.round(progress * 100.0)));
-                            int previous = lastNotifiedProgress.get();
+                            int previous = job.lastProgress.get();
                             if (pct == previous || (pct > 0 && pct - previous < 2 && pct < 99)) {
                                 return;
                             }
-                            lastNotifiedProgress.set(pct);
+                            job.lastProgress.set(pct);
                             long left = VideoEncodePlan.secondsLeft(
-                                    System.currentTimeMillis() - attemptStartedAt, pct);
+                                    System.currentTimeMillis() - job.attemptStartedAt, pct);
                             String text = VideoEncodePlan.fill(
                                     labels.progress, "percent", String.valueOf(pct));
                             if (left >= 0) {
                                 text = text + " · " + VideoEncodePlan.fill(
                                         labels.timeLeft, "time", VideoEncodePlan.formatClock(left));
                             }
-                            showProgressNotification(title, text, pct, true, true);
-                            emitProgress(pct, "compressing", left);
+                            showProgressNotification(job, title, text, pct, true, true);
+                            emitProgress(job, pct, "compressing", left);
                         }
 
                         @Override
@@ -1208,11 +1243,11 @@ public class VideoCompressPlugin extends Plugin {
                     })
                     .transcode();
 
-            transcoderFuture = future;
+            job.transcoder = future;
 
             // Wait with cancel polling so UI cancel works mid-attempt.
             while (!done.await(250, TimeUnit.MILLISECONDS)) {
-                if (cancelRequested.get()) {
+                if (job.isCancelled()) {
                     future.cancel(true);
                     canceled.set(true);
                     //noinspection ResultOfMethodCallIgnored
@@ -1221,7 +1256,7 @@ public class VideoCompressPlugin extends Plugin {
                 }
             }
 
-            if (canceled.get() || cancelRequested.get()) {
+            if (canceled.get() || job.isCancelled()) {
                 return new TranscodeOutcome(false, true, null);
             }
             if (!ok.get()) {
@@ -1234,11 +1269,15 @@ public class VideoCompressPlugin extends Plugin {
         } catch (Exception e) {
             return new TranscodeOutcome(false, false, e);
         } finally {
-            transcoderFuture = null;
+            job.transcoder = null;
         }
     }
 
-    private File materializeSource(Uri uri) {
+    /**
+     * Null when it can't be read, or the job (null: none) was cancelled
+     * meanwhile.
+     */
+    private File materializeSource(@Nullable VideoJobs.Job<PluginCall> job, Uri uri) {
         if (uri == null) return null;
         File dir = new File(getContext().getCacheDir(), STAGE_DIR);
         //noinspection ResultOfMethodCallIgnored
@@ -1254,6 +1293,11 @@ public class VideoCompressPlugin extends Plugin {
             byte[] buf = new byte[1024 * 256];
             int n;
             while ((n = in.read(buf)) >= 0) {
+                if (job != null && job.isCancelled()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    dest.delete();
+                    return null;
+                }
                 out.write(buf, 0, n);
             }
             out.flush();
@@ -1287,31 +1331,46 @@ public class VideoCompressPlugin extends Plugin {
         }
     }
 
-    private void finishSuccess(File outFile) {
+    private void finishSuccess(VideoJobs.Job<PluginCall> job, File outFile) {
         long outSize = outFile.exists() ? outFile.length() : 0;
         Log.i(TAG, "Transcode finished: " + outFile.getAbsolutePath() + " (" + outSize + " bytes)");
         if (outSize < MIN_VALID_OUTPUT_BYTES || !looksLikeMp4(outFile)) {
-            failCall("Compression produced an invalid file (" + outSize + " bytes)", outFile);
+            failCall(job, "Compression produced an invalid file (" + outSize + " bytes)", outFile);
             return;
         }
+        JSObject result;
         try {
             // Already in WEB_DIR: the page reads it from there.
-            showProgressNotification(
-                    labels.ready,
-                    VideoEncodePlan.fill(labels.readyText, "size", humanSize(outFile.length())),
-                    100,
-                    false,
-                    false
-            );
-            emitProgress(100, "completed");
-            resolveCall(readableResult(outFile, false, true));
+            result = readableResult(outFile, false, true);
         } catch (Exception e) {
             Log.e(TAG, "Failed to publish readable URI", e);
             failCall(
+                    job,
                     e.getMessage() != null ? e.getMessage() : "Failed to finalize compressed video",
                     outFile
             );
+            return;
         }
+        if (!job.settle()) {
+            // Cancelled as it ended: its call was answered already.
+            //noinspection ResultOfMethodCallIgnored
+            outFile.delete();
+            return;
+        }
+        Labels shown = labels;
+        showProgressNotification(
+                job,
+                shown.ready,
+                VideoEncodePlan.fill(shown.readyText, "size", humanSize(outSize)),
+                100,
+                false,
+                false
+        );
+        emitProgress(job, 100, "completed");
+        mainHandler.post(() -> {
+            job.call.resolve(result);
+            mainHandler.postDelayed(() -> clearNotification(job), 4000);
+        });
     }
 
     private void resolveReadableFile(
@@ -1374,53 +1433,59 @@ public class VideoCompressPlugin extends Plugin {
         return dest;
     }
 
-    private void resolveCall(JSObject result) {
-        mainHandler.post(() -> {
-            PluginCall call = activeCall;
-            activeCall = null;
-            if (call != null) {
-                call.resolve(result);
-            }
-            mainHandler.postDelayed(this::clearNotification, 4000);
-        });
-    }
-
-    private void failCall(String message, File outFile) {
+    /**
+     * Rejects the job's own call, once. Its progress and notification say so
+     * only while it is the newest job: a cancelled job finishing after the
+     * next one started stays quiet.
+     */
+    private void failCall(VideoJobs.Job<PluginCall> job, String message, File outFile) {
         if (outFile != null) {
             //noinspection ResultOfMethodCallIgnored
             outFile.delete();
         }
-        boolean canceled = message != null && message.toLowerCase(Locale.US).contains("cancel");
+        if (!job.settle()) return;
+        boolean canceled = job.isCancelled()
+                || (message != null && message.toLowerCase(Locale.US).contains("cancel"));
         // The reason stays in the log; the notification says it in GO's language.
+        Labels shown = labels;
         showProgressNotification(
-                canceled ? labels.canceled : labels.failed,
-                labels.title,
+                job,
+                canceled ? shown.canceled : shown.failed,
+                shown.title,
                 -1,
                 false,
                 false
         );
-        emitProgress(-1, canceled ? "canceled" : "failed");
+        emitProgress(job, -1, canceled ? "canceled" : "failed");
         mainHandler.post(() -> {
-            PluginCall call = activeCall;
-            activeCall = null;
-            if (call != null) {
-                call.reject(message);
-            }
-            mainHandler.postDelayed(this::clearNotification, canceled ? 2500 : 5000);
+            job.call.reject(message);
+            mainHandler.postDelayed(() -> clearNotification(job), canceled ? 2500 : 5000);
         });
     }
 
-    private void emitProgress(int progress, String state) {
-        emitProgress(progress, state, -1L);
+    private void emitProgress(VideoJobs.Job<PluginCall> job, int progress, String state) {
+        emitProgress(job, progress, state, -1L);
     }
 
-    /** {@code etaSec}: seconds left, -1 while unknown. */
-    private void emitProgress(int progress, String state, long etaSec) {
+    /**
+     * {@code etaSec}: seconds left, -1 while unknown. Only the newest job's
+     * progress goes out, with the page's id for that job.
+     */
+    private void emitProgress(
+            VideoJobs.Job<PluginCall> job,
+            int progress,
+            String state,
+            long etaSec
+    ) {
+        if (!jobs.isCurrent(job)) return;
         JSObject data = new JSObject();
         data.put("progress", progress);
         data.put("state", state);
         data.put("etaSec", etaSec);
-        String outputPath = currentOutputPath;
+        if (!job.id.isEmpty()) {
+            data.put("jobId", job.id);
+        }
+        String outputPath = job.outputPath;
         if (outputPath != null && progress >= 0 && progress < 100) {
             data.put("path", outputPath);
         }
@@ -1441,13 +1506,16 @@ public class VideoCompressPlugin extends Plugin {
         manager.createNotificationChannel(channel);
     }
 
+    /** The newest job's notification; an older job's is not shown. */
     private void showProgressNotification(
+            VideoJobs.Job<PluginCall> job,
             String title,
             String text,
             int progress,
             boolean ongoing,
             boolean withCancel
     ) {
+        if (!jobs.isCurrent(job)) return;
         ensureChannel();
         NotificationManager manager = getContext().getSystemService(NotificationManager.class);
         if (manager == null) return;
@@ -1505,6 +1573,11 @@ public class VideoCompressPlugin extends Plugin {
         if (manager != null) {
             manager.cancel(NOTIFICATION_ID);
         }
+    }
+
+    /** Clears the notification unless a newer job owns it now. */
+    private void clearNotification(VideoJobs.Job<PluginCall> job) {
+        if (jobs.isCurrent(job)) clearNotification();
     }
 
     private static String humanSize(long bytes) {

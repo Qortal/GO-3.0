@@ -102,7 +102,10 @@ i18n.init({
           video: {
             dated_title: 'video {{date}}',
             stop: 'stop compressing',
-            preset: { recommended: 'recommended for Torq' },
+            preset: {
+              recommended: 'recommended for Torq',
+              smaller: 'smaller, posts faster',
+            },
             notification: { cancel: 'cancel' },
           },
         },
@@ -133,16 +136,43 @@ const DATED_TITLE = `Video ${new Intl.DateTimeFormat('en', {
   year: 'numeric',
 }).format(new Date(2026, 11, 21))}`;
 
-const shareVideo = () => {
+const shareVideo = (size = 40 * MB) => {
   shared.media = {
     images: [],
     video: {
       nativePath: '/storage/DCIM/VID_20261221_101530.mp4',
       mimeType: 'video/mp4',
-      size: 40 * MB,
+      size,
       fileName: 'VID_20261221_101530.mp4',
     },
   };
+};
+
+/** What native probe says about a 1080p clip. */
+const clipProbe = (over: Record<string, unknown> = {}) => ({
+  durationSec: 60,
+  width: 1920,
+  height: 1080,
+  rotation: 0,
+  bitRate: 5_500_000,
+  videoBitRate: 5_300_000,
+  audioBitRate: 128_000,
+  frameRate: 30,
+  container: 'video/mp4',
+  videoMime: 'video/hevc',
+  audioMime: 'audio/mp4a-latm',
+  audioChannels: 2,
+  sampleRate: 48_000,
+  size: 40 * MB,
+  encoder1080p: true,
+  ...over,
+});
+
+/** Edit video details: pick a quality, then Done. */
+const chooseQuality = async (name: RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Edit video details' }));
+  fireEvent.click(await screen.findByRole('radio', { name }));
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 };
 
 const renderComposer = () =>
@@ -155,30 +185,15 @@ const renderComposer = () =>
   );
 
 beforeEach(() => {
+  // The last test's compression is cancelled before the counts restart.
+  clearQuitterComposerSession();
   native.progress = null;
   native.probe.mockReset();
-  native.probe.mockResolvedValue({
-    durationSec: 60,
-    width: 1920,
-    height: 1080,
-    rotation: 0,
-    bitRate: 5_500_000,
-    videoBitRate: 5_300_000,
-    audioBitRate: 128_000,
-    frameRate: 30,
-    container: 'video/mp4',
-    videoMime: 'video/hevc',
-    audioMime: 'audio/mp4a-latm',
-    audioChannels: 2,
-    sampleRate: 48_000,
-    size: 40 * MB,
-    encoder1080p: true,
-  });
+  native.probe.mockResolvedValue(clipProbe());
   native.compress.mockReset();
   native.compress.mockImplementation(() => new Promise(() => undefined));
   native.cancel.mockClear();
   localStorage.clear();
-  clearQuitterComposerSession();
   getDefaultStore().set(userInfoAtom, { name: 'Alice' } as any);
 });
 
@@ -247,5 +262,34 @@ describe('Home composer video, one tap', () => {
     fireEvent.change(title, { target: { value: 'x'.repeat(140) } });
     expect(title).toHaveValue('x'.repeat(100));
     expect(screen.getByText('100 / 100')).toBeInTheDocument();
+  });
+
+  it("restarts at a new quality without the old job's cancel reaching it", async () => {
+    shareVideo();
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalledTimes(1));
+    const firstJob = native.compress.mock.calls[0][0].jobId;
+
+    await chooseQuality(/^Smaller, posts faster/);
+
+    await waitFor(() => expect(native.compress).toHaveBeenCalledTimes(2));
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+    const secondCall = native.compress.mock.calls[1][0];
+    expect(secondCall).toMatchObject({ shortSide: 480 });
+    expect(secondCall.jobId).not.toBe(firstJob);
+
+    // The old job's late "canceled" (native's 400 ms timer) is not this one's.
+    act(() => {
+      native.progress?.({ progress: -1, state: 'canceled', jobId: firstJob });
+    });
+    expect(screen.queryByText('Cancelled, publish again to retry')).toBeNull();
+    act(() => {
+      native.progress?.({
+        progress: 30,
+        state: 'compressing',
+        jobId: secondCall.jobId,
+      });
+    });
+    expect(screen.getByText('Compressing · 30 %')).toBeInTheDocument();
   });
 });
