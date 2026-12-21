@@ -192,6 +192,7 @@ import { validateAddress } from '../../utils/validateAddress';
 import { createResumeRefresh } from '../../utils/resumeRefresh';
 import { sortArrayByTimestampAndGroupName } from '../../utils/time';
 import { dismissChatOsNotifications } from '../../utils/mobileOsNotifications';
+import { markReticulumChannelsRead } from '../Chat/reticulumMarkChannelsRead';
 import { isGroupMuted } from '../../utils/mutedGroups';
 import {
   applyPinnedGroupOrder,
@@ -4144,6 +4145,51 @@ const GroupInner = ({
     };
     return subscribePinnedGroups(reapplyPins);
   }, [setMemberGroups]);
+
+  // Mark as read for one channel, or for every channel of a section, from
+  // the channel list's menus. The tray alert of a mention goes with the
+  // summaries refresh once the group has no unread mention left.
+  const markReticulumChannelsReadFromMenu = useCallback(
+    async (groupId: unknown, channelIds: unknown[]) => {
+      if (!reticulumChatEnabled || !myAddress) return;
+      await markReticulumChannelsRead({
+        channelIds,
+        groupId,
+        markRead: window.reticulumChat?.markRead,
+        myAddress,
+        summaries: jotaiStore.get(reticulumChatSummariesAtom),
+      });
+      executeEvent('reticulum-chat-summaries-refresh', {});
+    },
+    [jotaiStore, myAddress, reticulumChatEnabled]
+  );
+
+  const handleMarkChannelRead = useCallback(
+    (e: Event) => {
+      const { groupId, channelId } = (e as CustomEvent).detail || {};
+      void markReticulumChannelsReadFromMenu(groupId, [channelId]);
+    },
+    [markReticulumChannelsReadFromMenu]
+  );
+
+  const handleMarkSectionRead = useCallback(
+    (e: Event) => {
+      const { groupId, channelIds } = (e as CustomEvent).detail || {};
+      if (!Array.isArray(channelIds) || channelIds.length === 0) return;
+      void markReticulumChannelsReadFromMenu(groupId, channelIds);
+    },
+    [markReticulumChannelsReadFromMenu]
+  );
+
+  useEffect(() => {
+    subscribeToEvent('markChannelRead', handleMarkChannelRead);
+    subscribeToEvent('markSectionRead', handleMarkSectionRead);
+
+    return () => {
+      unsubscribeFromEvent('markChannelRead', handleMarkChannelRead);
+      unsubscribeFromEvent('markSectionRead', handleMarkSectionRead);
+    };
+  }, [handleMarkChannelRead, handleMarkSectionRead]);
 
   useEffect(() => {
     subscribeToEvent('markAsRead', handleMarkAsRead);

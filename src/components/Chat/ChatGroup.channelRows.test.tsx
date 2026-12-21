@@ -5,7 +5,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { ThemeProvider } from '@mui/material/styles';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useMemo, useState } from 'react';
 import {
   afterEach,
@@ -311,5 +311,40 @@ describe('the channel drawer rows', () => {
       .getByText('general')
       .closest('[role="button"]') as HTMLElement;
     expect(general.getAttribute('aria-pressed')).toBeNull();
+  });
+});
+
+describe("a member's channel row", () => {
+  afterEach(cleanup);
+
+  it('opens the row menu on a long press, for Mark as read', () => {
+    const openMenu = vi.fn();
+    const view = render(
+      <ThemeProvider theme={lightTheme}>
+        <DndContext>
+          <SortableContext
+            items={['reticulum-channel:dev']}
+            strategy={verticalListSortingStrategy}
+          >
+            <ReticulumSortableChannelButton
+              channel={CHANNELS[1]}
+              hasUnreadMention={false}
+              isAdmin={false}
+              mentionCount={0}
+              onContextMenu={openMenu}
+              onSelect={onSelect}
+              phone
+              replyCount={0}
+              selected={false}
+              textScale="default"
+              unreadCount={2}
+            />
+          </SortableContext>
+        </DndContext>
+      </ThemeProvider>
+    );
+    fireEvent.contextMenu(view.getByText('dev'));
+    expect(openMenu).toHaveBeenCalledTimes(1);
+    expect(openMenu.mock.calls[0][1]).toBe(CHANNELS[1]);
   });
 });

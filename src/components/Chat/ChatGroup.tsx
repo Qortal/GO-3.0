@@ -188,6 +188,7 @@ import SendIcon from '@mui/icons-material/Send';
 import CreateRoundedIcon from '@mui/icons-material/CreateRounded';
 import SecurityRoundedIcon from '@mui/icons-material/SecurityRounded';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import TagRoundedIcon from '@mui/icons-material/TagRounded';
 import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
@@ -246,6 +247,7 @@ import {
   createReticulumChannelDragTracker,
   useReticulumChannelDndSensors,
 } from './reticulumChannelDragSensors';
+import { reticulumChannelSummaryHasUnread } from './reticulumMarkChannelsRead';
 import {
   RETICULUM_CATEGORY_CONTENT_GAP_PX,
   RETICULUM_CHANNEL_DRAWER_PHONE_MAX_WIDTH,
@@ -1349,7 +1351,6 @@ const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
   channel,
   dropPosition,
   hasUnreadMention,
-  isAdmin,
   isDragging,
   listeners,
   mentionCount,
@@ -1396,10 +1397,9 @@ const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
       aria-disabled={disabled || undefined}
       disabled={disabled}
       onClick={() => onSelect(channel.channelId)}
-      onContextMenu={(event) => {
-        if (!isAdmin) return;
-        onContextMenu(event, channel);
-      }}
+      // Everyone gets the row menu (Mark as read); its admin items are
+      // gated inside it.
+      onContextMenu={(event) => onContextMenu(event, channel)}
       sx={{
         alignItems: 'center',
         backgroundColor: selected ? 'action.selected' : 'transparent',
@@ -3455,6 +3455,28 @@ export const ChatGroup = ({
     reticulumDefaultCategoryChannels.some((channel) =>
       isReticulumSystemChannelId(channel.channelId)
     );
+  // What the channel and section menus' "Mark as read" covers: the channels
+  // the list shows under that row.
+  const channelMenuHasUnread = reticulumChannelMenuChannel
+    ? reticulumChannelSummaryHasUnread(
+        reticulumChannelSummariesById.get(reticulumChannelMenuChannel.channelId)
+      )
+    : false;
+  const sectionMenuChannelIds = reticulumCategoryMenuCategory
+    ? (
+        reticulumChannelsByCategory.get(
+          reticulumCategoryMenuCategory.categoryId ===
+            DEFAULT_RETICULUM_CATEGORY_METADATA_ID
+            ? ''
+            : reticulumCategoryMenuCategory.categoryId
+        ) ?? []
+      ).map((channel) => channel.channelId)
+    : [];
+  const sectionMenuHasUnread = sectionMenuChannelIds.some((channelId) =>
+    reticulumChannelSummaryHasUnread(
+      reticulumChannelSummariesById.get(channelId)
+    )
+  );
   const reticulumDefaultCategoryIsHidden =
     reticulumDefaultCategoryMetadata?.name ===
       HIDDEN_RETICULUM_DEFAULT_CATEGORY_NAME &&
@@ -9889,7 +9911,6 @@ export const ChatGroup = ({
 
   const openReticulumCategoryContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>, category: ReticulumGroupCategory) => {
-      if (!isReticulumChannelAdmin) return;
       event.preventDefault();
       // A phone long-press arrives while the press is already a touch drag:
       // holding still opens the menu, a press that is reordering does not.
@@ -9902,7 +9923,7 @@ export const ChatGroup = ({
         mouseY: event.clientY - 6,
       });
     },
-    [isReticulumChannelAdmin, reticulumChannelDrag]
+    [reticulumChannelDrag]
   );
 
   const closeReticulumCategoryContextMenu = useCallback(() => {
@@ -9912,7 +9933,6 @@ export const ChatGroup = ({
 
   const openReticulumChannelContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>, channel: ReticulumGroupChannel) => {
-      if (!isReticulumChannelAdmin) return;
       event.preventDefault();
       event.stopPropagation();
       if (!reticulumChannelDrag.claimContextMenu()) return;
@@ -9924,7 +9944,7 @@ export const ChatGroup = ({
         mouseY: event.clientY - 6,
       });
     },
-    [isReticulumChannelAdmin, reticulumChannelDrag]
+    [reticulumChannelDrag]
   );
 
   const closeReticulumChannelContextMenu = useCallback(() => {
@@ -9955,6 +9975,24 @@ export const ChatGroup = ({
   const closeReticulumChannelAreaContextMenu = useCallback(() => {
     setReticulumChannelAreaMenuPosition(null);
   }, []);
+
+  // Android back closes the channel list menus before anything under them.
+  useAndroidBack(
+    () => {
+      closeReticulumChannelContextMenu();
+      closeReticulumCategoryContextMenu();
+      closeReticulumChannelAreaContextMenu();
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: Boolean(
+        reticulumChannelMenuPosition ||
+        reticulumCategoryMenuPosition ||
+        reticulumChannelAreaMenuPosition
+      ),
+    }
+  );
 
   useEffect(() => {
     if (
@@ -11320,60 +11358,85 @@ export const ChatGroup = ({
               }}
             >
               <MenuItem
+                disabled={!sectionMenuHasUnread}
                 onClick={() => {
-                  if (reticulumCategoryMenuCategory) {
-                    openRenameReticulumCategoryDialog(
-                      reticulumCategoryMenuCategory
-                    );
+                  if (sectionMenuChannelIds.length > 0) {
+                    executeEvent('markSectionRead', {
+                      groupId: Number(selectedGroup),
+                      channelIds: sectionMenuChannelIds,
+                    });
                   }
                   closeReticulumCategoryContextMenu();
                 }}
               >
                 <ListItemIcon sx={{ minWidth: '32px' }}>
-                  <SettingsOutlinedIcon fontSize="small" />
+                  <MailOutlineIcon fontSize="small" />
                 </ListItemIcon>
                 <Typography variant="inherit" sx={{ fontSize: '14px' }}>
-                  {t('group:chat_group.category_settings_menu')}
+                  {t('group:context_menu.mark_as_read')}
                 </Typography>
               </MenuItem>
-              <Divider sx={{ borderColor: 'divider', my: 0.5 }} />
-              <Tooltip
-                arrow
-                placement="right"
-                title={
-                  reticulumCategoryMenuCategory?.categoryId ===
-                    DEFAULT_RETICULUM_CATEGORY_METADATA_ID &&
-                  reticulumDefaultCategoryHasProtectedChannels
-                    ? t('group:chat_group.default_channels_in_category')
-                    : ''
-                }
-              >
-                <Box component="span" sx={{ display: 'block' }}>
-                  <MenuItem
-                    disabled={
-                      reticulumCategoryMenuCategory?.categoryId ===
-                        DEFAULT_RETICULUM_CATEGORY_METADATA_ID &&
-                      reticulumDefaultCategoryHasProtectedChannels
+              {isReticulumChannelAdmin && (
+                <MenuItem
+                  onClick={() => {
+                    if (reticulumCategoryMenuCategory) {
+                      openRenameReticulumCategoryDialog(
+                        reticulumCategoryMenuCategory
+                      );
                     }
-                    onClick={() => {
-                      if (reticulumCategoryMenuCategory) {
-                        openReticulumCategoryDeleteConfirmation(
-                          reticulumCategoryMenuCategory
-                        );
+                    closeReticulumCategoryContextMenu();
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: '32px' }}>
+                    <SettingsOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  <Typography variant="inherit" sx={{ fontSize: '14px' }}>
+                    {t('group:chat_group.category_settings_menu')}
+                  </Typography>
+                </MenuItem>
+              )}
+              {isReticulumChannelAdmin && (
+                <Divider sx={{ borderColor: 'divider', my: 0.5 }} />
+              )}
+              {isReticulumChannelAdmin && (
+                <Tooltip
+                  arrow
+                  placement="right"
+                  title={
+                    reticulumCategoryMenuCategory?.categoryId ===
+                      DEFAULT_RETICULUM_CATEGORY_METADATA_ID &&
+                    reticulumDefaultCategoryHasProtectedChannels
+                      ? t('group:chat_group.default_channels_in_category')
+                      : ''
+                  }
+                >
+                  <Box component="span" sx={{ display: 'block' }}>
+                    <MenuItem
+                      disabled={
+                        reticulumCategoryMenuCategory?.categoryId ===
+                          DEFAULT_RETICULUM_CATEGORY_METADATA_ID &&
+                        reticulumDefaultCategoryHasProtectedChannels
                       }
-                      closeReticulumCategoryContextMenu();
-                    }}
-                    sx={{ color: 'error.main' }}
-                  >
-                    <ListItemIcon sx={{ color: 'inherit', minWidth: '32px' }}>
-                      <DeleteOutlineRoundedIcon fontSize="small" />
-                    </ListItemIcon>
-                    <Typography variant="inherit" sx={{ fontSize: '14px' }}>
-                      {t('group:chat_group.remove_category_menu')}
-                    </Typography>
-                  </MenuItem>
-                </Box>
-              </Tooltip>
+                      onClick={() => {
+                        if (reticulumCategoryMenuCategory) {
+                          openReticulumCategoryDeleteConfirmation(
+                            reticulumCategoryMenuCategory
+                          );
+                        }
+                        closeReticulumCategoryContextMenu();
+                      }}
+                      sx={{ color: 'error.main' }}
+                    >
+                      <ListItemIcon sx={{ color: 'inherit', minWidth: '32px' }}>
+                        <DeleteOutlineRoundedIcon fontSize="small" />
+                      </ListItemIcon>
+                      <Typography variant="inherit" sx={{ fontSize: '14px' }}>
+                        {t('group:chat_group.remove_category_menu')}
+                      </Typography>
+                    </MenuItem>
+                  </Box>
+                </Tooltip>
+              )}
             </CustomStyledMenu>
             <CustomStyledMenu
               reticulumMenu
@@ -11402,21 +11465,43 @@ export const ChatGroup = ({
               }}
             >
               <MenuItem
+                disabled={!channelMenuHasUnread}
                 onClick={() => {
                   if (reticulumChannelMenuChannel) {
-                    openReticulumChannelSettings(reticulumChannelMenuChannel);
+                    executeEvent('markChannelRead', {
+                      groupId: Number(selectedGroup),
+                      channelId: reticulumChannelMenuChannel.channelId,
+                    });
                   }
                   closeReticulumChannelContextMenu();
                 }}
               >
                 <ListItemIcon sx={{ minWidth: '32px' }}>
-                  <SettingsOutlinedIcon fontSize="small" />
+                  <MailOutlineIcon fontSize="small" />
                 </ListItemIcon>
                 <Typography variant="inherit" sx={{ fontSize: '14px' }}>
-                  {t('group:chat_group.channel_settings_menu')}
+                  {t('group:context_menu.mark_as_read')}
                 </Typography>
               </MenuItem>
-              {reticulumChannelMenuChannel &&
+              {isReticulumChannelAdmin && (
+                <MenuItem
+                  onClick={() => {
+                    if (reticulumChannelMenuChannel) {
+                      openReticulumChannelSettings(reticulumChannelMenuChannel);
+                    }
+                    closeReticulumChannelContextMenu();
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: '32px' }}>
+                    <SettingsOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  <Typography variant="inherit" sx={{ fontSize: '14px' }}>
+                    {t('group:chat_group.channel_settings_menu')}
+                  </Typography>
+                </MenuItem>
+              )}
+              {isReticulumChannelAdmin &&
+                reticulumChannelMenuChannel &&
                 !isReticulumSystemChannelId(
                   reticulumChannelMenuChannel.channelId
                 ) && (

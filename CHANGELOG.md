@@ -13,6 +13,13 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Mark a channel or a section as read** _(shared)_ — a long press (or a
+  right click) on a Q-Chat channel or on a section's header now opens its
+  menu for every member, not only admins, with **Mark as read** at the top.
+  It clears that channel's, or every channel in that section's, unread
+  count, replies and mentions up to the newest message the phone knows, and
+  the mention alert goes once nothing is left unread. Channel and section
+  settings and removal stay for admins. Android Back closes the menu.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,
