@@ -27,18 +27,26 @@ vi.mock('../AppsLibraryDesktop', () => ({
 }));
 vi.mock('../AppsCategoryDesktop', () => ({ AppsCategoryDesktop: () => null }));
 vi.mock('../TabComponent', () => ({ default: () => null }));
+// The last tab each viewer was given, by tabId.
+const shownApps = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 vi.mock('../AppViewerContainer', () => ({
-  default: forwardRef<HTMLDivElement, { app: Record<string, unknown> }>(
-    ({ app }, ref) => (
+  default: forwardRef<
+    HTMLDivElement,
+    { app: Record<string, unknown>; isSelected?: boolean }
+  >(({ app, isSelected }, ref) => {
+    shownApps.set(String(app?.tabId), app);
+    return (
       <div
         data-testid="app-viewer"
         data-name={String(app?.name)}
         data-path={String(app?.path ?? '')}
+        data-selected={String(Boolean(isSelected))}
         data-tabid={String(app?.tabId)}
+        data-url={String(app?.url ?? '')}
         ref={ref}
       />
-    )
-  ),
+    );
+  }),
 }));
 vi.mock('../appNodeStatus', () => ({
   invalidateAppNodeStatuses: vi.fn(),
@@ -117,7 +125,9 @@ const viewers = () =>
   screen.queryAllByTestId('app-viewer').map((el) => ({
     name: el.getAttribute('data-name'),
     path: el.getAttribute('data-path'),
+    selected: el.getAttribute('data-selected') === 'true',
     tabId: el.getAttribute('data-tabid'),
+    url: el.getAttribute('data-url'),
   }));
 
 // Audit GO-21: addTab is the one gate every route into a Q-App tab passes
@@ -420,5 +430,108 @@ describe('AppsDesktop on a phone', () => {
       renderInternalTab.mock.calls.some(([args]) => args.tab?.name === 'Q-Tube')
     ).toBe(true);
     expect(screen.queryByTestId('qchat-tab')).toBeNull();
+  });
+});
+
+// Dev Mode: a zip picked again under the same name opens its new build in the
+// tab already showing that app, not in a second tab that looks the same.
+describe('AppsDesktop addTab, Dev Mode zip picked again', () => {
+  // AppsDesktop's MAX_OPEN_APP_TABS.
+  const MAX_TABS = 30;
+  const devZip = (url: string, refreshFunc = vi.fn()) => ({
+    url,
+    isPreview: true,
+    isDevZip: true,
+    service: 'APP',
+    name: 'Dev: my-app',
+    label: 'my-app',
+    filePath: '',
+    refreshFunc,
+  });
+  const URL_A = `${NODE}/render/hash/build-a`;
+  const URL_B = `${NODE}/render/hash/build-b`;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, json: async () => [] }))
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    shownApps.clear();
+    render(<Harness />);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('loads the new build into the same tab and shows it', () => {
+    const refreshA = vi.fn();
+    const refreshB = vi.fn();
+    addTab(devZip(URL_A, refreshA));
+    const [first] = viewers();
+    expect(first).toMatchObject({ name: 'Dev: my-app', url: URL_A });
+    // Another app comes to the front.
+    addTab({ service: 'APP', name: 'Q-Tube' });
+    expect(viewers().map((v) => [v.name, v.selected])).toEqual([
+      ['Dev: my-app', false],
+      ['Q-Tube', true],
+    ]);
+    const qTubeTabId = viewers()[1].tabId;
+
+    addTab(devZip(URL_B, refreshB));
+
+    expect(viewers().map((v) => [v.name, v.tabId, v.url, v.selected])).toEqual([
+      ['Dev: my-app', first.tabId, URL_B, true],
+      ['Q-Tube', qTubeTabId, '', false],
+    ]);
+    // Refresh rebuilds the zip just picked, not the first one.
+    expect(shownApps.get(first.tabId as string)?.refreshFunc).toBe(refreshB);
+    expect(screen.queryByTestId('apps-snack')).toBeNull();
+  });
+
+  it('opens a zip of another name in a tab of its own', () => {
+    addTab(devZip(URL_A));
+    addTab({ ...devZip(URL_B), name: 'Dev: other-app' });
+    expect(viewers().map((v) => [v.name, v.url])).toEqual([
+      ['Dev: my-app', URL_A],
+      ['Dev: other-app', URL_B],
+    ]);
+  });
+
+  it('loads the new build with the most tabs already open', () => {
+    addTab(devZip(URL_A));
+    for (let i = 1; i < MAX_TABS; i += 1) {
+      addTab({ service: 'APP', name: `App ${i}` });
+    }
+    expect(viewers()).toHaveLength(MAX_TABS);
+    const devTabId = viewers()[0].tabId;
+
+    addTab(devZip(URL_B));
+
+    expect(viewers()).toHaveLength(MAX_TABS);
+    expect(viewers()[0]).toMatchObject({
+      name: 'Dev: my-app',
+      selected: true,
+      tabId: devTabId,
+      url: URL_B,
+    });
+    expect(screen.queryByTestId('apps-snack')).toBeNull();
+
+    // Any other new tab is still refused at the limit.
+    addTab({ service: 'APP', name: 'One too many' });
+    expect(viewers()).toHaveLength(MAX_TABS);
+    expect(screen.getByTestId('apps-snack').textContent).toBe(
+      'core:message.error.max_tabs_reached'
+    );
   });
 });
