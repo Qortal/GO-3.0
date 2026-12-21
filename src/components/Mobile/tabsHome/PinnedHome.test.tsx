@@ -60,7 +60,7 @@ const tileKeys = () =>
     tile.getAttribute('data-home-tile')
   );
 
-const renderPinned = async () => {
+const renderPinned = async (onShowOpenTabs = vi.fn()) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
     [ADDRESS]: {
       folders: [{ id: 'f1', name: 'Media', createdAt: 1, updatedAt: 1 }],
@@ -115,7 +115,12 @@ const renderPinned = async () => {
   render(
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
-        <PinnedHome isVisible onBrowseApps={vi.fn()} scrollParent={null} />
+        <PinnedHome
+          isVisible
+          onBrowseApps={vi.fn()}
+          onShowOpenTabs={onShowOpenTabs}
+          scrollParent={null}
+        />
       </ThemeProvider>
     </Provider>
   );
@@ -239,56 +244,43 @@ describe('PinnedHome', () => {
     });
   });
 
-  describe('open tab cards', () => {
+  describe('open tabs', () => {
     const showTabs = (tabs: Record<string, unknown>[]) => {
       act(() => {
         executeEvent('setTabsToNav', { data: { tabs, selectedTab: null } });
       });
     };
-    const card = () =>
-      document.querySelector('[data-home-tab] > div') as HTMLElement;
-    const isClosing = (element: HTMLElement) => {
-      const style = getComputedStyle(element);
-      return (
-        style.animation.includes('goTabCardOut') ||
-        style.pointerEvents === 'none'
-      );
-    };
-    const wait = async (ms: number) => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, ms));
-      });
-    };
-    const removed: unknown[] = [];
-    const listen = (e: CustomEvent) => removed.push(e.detail?.data?.tabId);
-    beforeEach(() => {
-      removed.length = 0;
-      subscribeToEvent('removeTab', listen);
-    });
-    afterEach(() => unsubscribeFromEvent('removeTab', listen));
 
-    it("a locked tab's X asks without hiding its card", async () => {
+    it('has no cards of them: those are in the Open tabs section', async () => {
       await renderPinned();
-      showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube', lock: true }]);
+      showTabs([
+        { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+        { tabId: 'b', service: 'APP', name: 'Q-Shop' },
+      ]);
 
-      fireEvent.click(screen.getByLabelText('core:tabs_home.close_tab'));
-      // AppsDesktop asks first; Cancel keeps the tab, so no new list comes.
-      await wait(400);
-
-      expect(removed).toEqual(['a']);
-      expect(isClosing(card())).toBe(false);
+      expect(document.querySelector('[data-open-tab]')).toBeNull();
+      expect(screen.queryByText('core:tabs_home.close_all')).toBeNull();
+      expect(screen.queryByLabelText('core:tabs_home.close_tab')).toBeNull();
     });
 
-    it('an unlocked card still shrinks away before it closes', async () => {
-      await renderPinned();
-      showTabs([{ tabId: 'b', service: 'APP', name: 'Q-Mail' }]);
+    it('has a line to the Open tabs section while any are open', async () => {
+      const onShowOpenTabs = vi.fn();
+      await renderPinned(onShowOpenTabs);
+      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
 
-      fireEvent.click(screen.getByLabelText('core:tabs_home.close_tab'));
+      // Q-Chat's tab is not an app tab: still none.
+      showTabs([{ tabId: 'c', service: 'INTERNAL', internal: 'q-chat' }]);
+      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
 
-      expect(removed).toEqual([]);
-      expect(isClosing(card())).toBe(true);
-      await wait(400);
-      expect(removed).toEqual(['b']);
+      showTabs([
+        { tabId: 'c', service: 'INTERNAL', internal: 'q-chat' },
+        { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+      ]);
+      fireEvent.click(screen.getByText('core:tabs_home.open_tabs_count'));
+      expect(onShowOpenTabs).toHaveBeenCalledTimes(1);
+
+      showTabs([]);
+      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
     });
   });
 });

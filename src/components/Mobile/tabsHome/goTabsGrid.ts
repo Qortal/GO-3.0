@@ -1,7 +1,7 @@
 import type { GoLayout } from '../../../layout/goLayout';
 
 /**
- * Grid rules for GO's Tabs overlay and Apps library on tablets and in
+ * Grid rules for GO's open tabs and Apps library on tablets and in
  * landscape. Columns follow the width, not the orientation, so a fold or a
  * tablet in landscape is not treated like a short phone. A phone in portrait
  * keeps exactly today's 2 cards and 4 folder icons per row. Off GO every
@@ -9,7 +9,7 @@ import type { GoLayout } from '../../../layout/goLayout';
  */
 
 /**
- * Narrowest tab card. With the overlay's 16 px padding and 10 px gap this
+ * Narrowest tab card. With 16 px of padding a side and a 10 px gap this
  * gives 4 cards at 873 px, 5 at 915 px and 7 at 1280 px.
  */
 export const GO_TABS_CARD_MIN_PX = 166;
@@ -17,7 +17,7 @@ export const GO_TABS_CARD_MIN_PX = 166;
 export const GO_TABS_FOLDER_ICON_MIN_PX = 84;
 
 /**
- * Tab cards in the overlay (gap 10 px). `min(…, 50% - 5px)` keeps two cards
+ * Open tab cards (gap 10 px). `min(…, 50% - 5px)` keeps two cards
  * per row on the narrowest phones, where 166 px would not fit twice.
  */
 export function tabsCardColumnsTemplate(

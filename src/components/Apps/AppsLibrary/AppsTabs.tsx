@@ -1,5 +1,6 @@
 import { Box, ButtonBase, Tab, Tabs, styled, useTheme } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
+import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
@@ -8,8 +9,12 @@ import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
+import { useOpenAppTabCount } from '../../Mobile/openAppTabCount';
+import { useGoLayout } from '../../../layout/goLayout';
 
 export type AppsLibraryTabValue =
+  // GO: the phone's open tabs, first in the Apps window.
+  | 'tabs'
   | 'pinned'
   | 'official'
   | 'community'
@@ -99,6 +104,12 @@ type MobileTabItem = {
 
 const MOBILE_TABS: MobileTabItem[] = [
   {
+    value: 'tabs',
+    labelKey: 'core:tabs_home.open_tabs',
+    icon: LayersRoundedIcon,
+    tone: (theme) => theme.palette.primary.main,
+  },
+  {
     value: 'pinned',
     labelKey: 'core:tabs.pinned',
     icon: PushPinRoundedIcon,
@@ -137,10 +148,15 @@ const MOBILE_TABS: MobileTabItem[] = [
 ];
 
 const MOBILE_TAB_GAP = 8;
+/** Seven sections: a row of four over a row of three. */
+const MOBILE_TAB_COLUMNS = 4;
+const MOBILE_TAB_ROWS = Math.ceil(MOBILE_TABS.length / MOBILE_TAB_COLUMNS);
 
 /**
  * Phones: the library's sections as two rows of buttons, each with its own
- * coloured icon. A soft highlight glides to the chosen one.
+ * coloured icon. A soft highlight glides to the chosen one. GO: Open tabs
+ * comes first, with the number of open tabs on its icon; on a narrow phone
+ * the label goes under the icon, so four buttons fit across.
  */
 const MobileLibraryTabs = ({
   currentTab,
@@ -150,10 +166,13 @@ const MobileLibraryTabs = ({
 }: Omit<AppsTabsProps, 'isMobile'>) => {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
+  const openTabCount = useOpenAppTabCount();
+  // Tablets and landscape have room for the label beside the icon.
+  const stacked = useGoLayout((l) => !l.go || l.widthClass === 'compact');
   const selectedIndex = isSearchActive
     ? -1
     : MOBILE_TABS.findIndex((item) => item.value === currentTab);
-  const columns = 3;
+  const columns = MOBILE_TAB_COLUMNS;
   const column = Math.max(0, selectedIndex) % columns;
   const row = Math.floor(Math.max(0, selectedIndex) / columns);
   const isDark = theme.palette.mode === 'dark';
@@ -187,7 +206,9 @@ const MobileLibraryTabs = ({
           borderRadius: '16px',
           boxShadow: `0 6px 18px ${alpha(theme.palette.primary.main, 0.18)}`,
           boxSizing: 'border-box',
-          height: `calc((100% - ${theme.spacing(1)} - ${MOBILE_TAB_GAP}px) / 2)`,
+          height: `calc((100% - ${theme.spacing(1)} - ${
+            (MOBILE_TAB_ROWS - 1) * MOBILE_TAB_GAP
+          }px) / ${MOBILE_TAB_ROWS})`,
           left: 0,
           opacity: selectedIndex === -1 ? 0 : 1,
           pointerEvents: 'none',
@@ -196,7 +217,9 @@ const MobileLibraryTabs = ({
           transform: `translate(calc(${column} * (100% + ${MOBILE_TAB_GAP}px)), calc(${row} * (100% + ${MOBILE_TAB_GAP}px)))`,
           transition:
             'transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 160ms ease',
-          width: `calc((100% - ${2 * MOBILE_TAB_GAP}px) / 3)`,
+          width: `calc((100% - ${
+            (columns - 1) * MOBILE_TAB_GAP
+          }px) / ${columns})`,
           zIndex: 0,
         }}
       />
@@ -204,6 +227,7 @@ const MobileLibraryTabs = ({
         const selected = index === selectedIndex;
         const Icon = item.icon;
         const tone = item.tone(theme);
+        const badge = item.value === 'tabs' ? openTabCount : 0;
         return (
           <ButtonBase
             key={item.value}
@@ -227,13 +251,14 @@ const MobileLibraryTabs = ({
               borderRadius: '16px',
               color: selected ? 'text.primary' : 'text.secondary',
               display: 'flex',
-              gap: 0.75,
-              justifyContent: 'flex-start',
+              flexDirection: stacked ? 'column' : 'row',
+              gap: stacked ? 0.4 : 0.75,
+              justifyContent: stacked ? 'center' : 'flex-start',
               minHeight: 50,
               minWidth: 0,
-              px: 0.75,
+              px: stacked ? 0.5 : 0.75,
               py: 0.75,
-              textAlign: 'left',
+              textAlign: stacked ? 'center' : 'left',
               transition:
                 'background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 140ms ease',
               zIndex: 1,
@@ -250,22 +275,54 @@ const MobileLibraryTabs = ({
                 flexShrink: 0,
                 height: 28,
                 justifyContent: 'center',
+                position: 'relative',
                 transition: 'background-color 200ms ease, transform 260ms ease',
                 transform: selected ? 'scale(1.06)' : 'none',
                 width: 28,
               }}
             >
               <Icon sx={{ fontSize: 17 }} />
+              {badge > 0 ? (
+                <Box
+                  component="span"
+                  aria-hidden
+                  data-testid="open-tabs-count"
+                  sx={{
+                    alignItems: 'center',
+                    backgroundColor: 'primary.main',
+                    border: `2px solid ${theme.palette.background.default}`,
+                    borderRadius: 999,
+                    boxSizing: 'content-box',
+                    color: 'primary.contrastText',
+                    display: 'flex',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    height: 16,
+                    justifyContent: 'center',
+                    lineHeight: 1,
+                    minWidth: 16,
+                    position: 'absolute',
+                    px: 0.4,
+                    right: -9,
+                    top: -7,
+                  }}
+                >
+                  {badge > 99 ? '99+' : badge}
+                </Box>
+              ) : null}
             </Box>
             <Box
               component="span"
               sx={{
                 display: '-webkit-box',
-                fontSize: 12,
+                fontSize: stacked ? 11 : 12,
                 fontWeight: selected ? 700 : 600,
-                lineHeight: 1.2,
+                hyphens: 'auto',
+                lineHeight: stacked ? 1.15 : 1.2,
+                maxWidth: '100%',
                 minWidth: 0,
                 overflow: 'hidden',
+                overflowWrap: 'break-word',
                 WebkitBoxOrient: 'vertical',
                 WebkitLineClamp: 2,
               }}
