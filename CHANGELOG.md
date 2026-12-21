@@ -114,6 +114,38 @@ desktop Hub. The format is based on
 
 ### Changed
 
+- **Videos on Torq in one tap** _(mobile)_ — a video picked or shared to the
+  Home composer goes on the post at once and starts compressing: its title
+  comes from the file name (a camera's `VID_…` / `PXL_…` name becomes the
+  day it was filmed), its category is the one used last, its cover the
+  clearest of its first frames. Publish works straight away; **Edit video
+  details** changes the title (now up to 100 characters, as Torq allows),
+  description, category, cover and quality.
+- **Video quality named for Torq** _(mobile)_ — the compressor offers
+  Recommended for Torq (up to 720p), Sharper (1080p, only for 1080p videos
+  this phone's encoder takes), Smaller, posts faster (480p), Smallest
+  (360p) and Keep as is, each with its size worked out from the video's
+  real length and bitrate. A video smaller than the preset keeps its size,
+  and no preset makes a file bigger than the original. An HEVC video, or
+  one in a format Torq can't play, is always converted; Keep as is is
+  offered only for a video that plays in Torq as it is (and is the start
+  for a small H.264 clip). A video too long for the node's limit (500 MB on
+  a public node, 2 GB on your own) gets the next size down, and the editor
+  says so; over 100 MB it says what Smaller would weigh.
+- **Compression you can follow and stop** _(mobile)_ — the video card and
+  the notification show the percentage and the time left, and the size
+  saved when done ("ready · 38 MB, 88 % smaller"). Both have a button to
+  stop it; Publish starts it again. The notification is in GO's language
+  (12 languages), and 360p now really is 360p (it came out at 352p). The
+  compressed file is written once, where the composer reads it, instead
+  of being copied after the encode, and old compressed files are cleared
+  from the phone's storage.
+- **Torq only on Home** _(mobile)_ — the Torq | Quitter switch from
+  v0.0.20 is gone: Home posts to Torq, its feed cards and Qortino's app
+  shortcut are Torq's, and the Android share sheet offers Torq (a phone
+  that had Quitter picked gets Torq). Quitter is no longer an official
+  Q-App.
+
 - **Widget list shows only current widgets** _(mobile)_ — the Add a widget
   list now takes only APPs tagged `go-widget`; the `go-widget…` identifier
   stays the fast way to find them. A widget republished without the tag (a
@@ -294,6 +326,12 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Torq posts from Home look as Torq makes them** _(mobile)_ — a video
+  shows as a card in Torq, the post can be found by its words in Torq's
+  search (the description now carries Torq's search words and a short
+  excerpt), a video title keeps all its characters in the listing (the
+  QDN resource titles stay at 50), and a MOV, M4V or 3GP video is listed as
+  MP4, as Torq expects. A post over 5 MB now says Torq would not show it.
 - **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
   form's five tag fields said "Tag 1" to "Tag 5" in English in every
   language: in the field, in its screen-reader name and in the length
