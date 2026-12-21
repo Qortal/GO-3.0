@@ -53,6 +53,7 @@ import {
   shouldSuppressForMutedChannel,
   type EffectiveNotificationSettings,
 } from '../../utils/qChatNotificationSettings';
+import { withLegacyNotificationFallback } from '../../utils/qChatLegacyNotificationFallback';
 import {
   OsNotificationClaims,
   type OsNotificationFacts,
@@ -722,13 +723,19 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       return store ? isScopeMuted(store, undefined, channelId) : false;
     };
 
-    const effectiveSettings = (groupId: number, channelId: string) =>
-      getEffectiveNotificationSettings(
+    const effectiveSettings = async (groupId: number, channelId: string) => {
+      const settings = await getEffectiveNotificationSettings(
         groupId,
         undefined,
         channelId,
         globalNotifFormRef.current
       ).catch(() => null);
+      if (!settings) return null;
+      // GO: a group whose GO 3.0 mute or Mentions switch has not moved to
+      // these settings yet keeps it.
+      const store = await getGroupNotificationStore(groupId).catch(() => null);
+      return withLegacyNotificationFallback(groupId, settings, store);
+    };
 
     const groupLabel = (detail: QChatAlertDetail, groupId: number) =>
       String(detail?.groupName || '').trim() ||

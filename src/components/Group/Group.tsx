@@ -1157,10 +1157,6 @@ const GroupInner = ({
   const [hideCommonKeyPopup, setHideCommonKeyPopup] = useState(false);
   const [isLoadingGroupMessage, setIsLoadingGroupMessage] = useState('');
   const setMutedGroups = useSetAtom(mutedGroupsAtom);
-  // Q-Chat notification levels and mutes per group, category and channel
-  // (utils/qChatNotificationSettings): loads them, moves the old group mutes
-  // and mention switch over once, and keeps the cache atom current.
-  useNotificationSettingsCache();
   const globalNotifForm = useAtomValue(globalNotificationFormAtom);
   const globalNotifFormRef = useRef(globalNotifForm);
   globalNotifFormRef.current = globalNotifForm;
@@ -1595,6 +1591,13 @@ const GroupInner = ({
   const reticulumAdminListOkAddressRef = useRef('');
   const [reticulumMembershipsAppliedKey, setReticulumMembershipsAppliedKey] =
     useState('');
+  // Q-Chat notification levels and mutes per group, category and channel
+  // (utils/qChatNotificationSettings): loads them, moves the old group mutes
+  // and mention switch over once (again once the chat engine has the
+  // memberships), and keeps the cache atom current.
+  useNotificationSettingsCache({
+    membershipsAppliedKey: reticulumMembershipsAppliedKey,
+  });
   const [
     reticulumSummariesLoadedMembershipKey,
     setReticulumSummariesLoadedMembershipKey,

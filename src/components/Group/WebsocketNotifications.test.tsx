@@ -355,9 +355,47 @@ describe('WebSocketNotifications Q-Chat notification settings', () => {
     vi.useRealTimers();
     window.localStorage.clear();
     delete (window as { reticulumChat?: unknown }).reticulumChat;
+    delete (window as { sendMessage?: unknown }).sendMessage;
   });
 
   const titles = () => mocks.fire.mock.calls.map((call) => call[1]);
+
+  /** GO 3.0's stored choices for this account. */
+  const installOldSettings = (old: Record<string, unknown>) => {
+    window.sendMessage = vi.fn(async (action: string, data?: unknown) =>
+      action === 'getUserSettings'
+        ? (old[(data as { key: string }).key] ?? null)
+        : null
+    );
+  };
+
+  it('keeps a group muted in GO 3.0 quiet until its settings have moved', async () => {
+    installOldSettings({ mutedGroups: [7] });
+    renderNotifications();
+    await deliverMention(NOW);
+    expect(mocks.fire).not.toHaveBeenCalled();
+
+    // Another group is not affected.
+    await deliverMention(NOW, { groupId: 8, groupName: 'Other' });
+    expect(titles()).toEqual(['Alice mentioned you in Other']);
+
+    // Once moved, the group's new settings decide.
+    mocks.fire.mockClear();
+    mocks.notif.store = { channels: {}, legacyMigratedAt: 1 };
+    await deliverMention(NOW);
+    expect(titles()).toEqual(['Alice mentioned you in Lab']);
+  });
+
+  it('keeps the old Mentions switch off until the settings have moved', async () => {
+    installOldSettings({ 'q-chat-mention-notifications-disabled': true });
+    renderNotifications();
+    await deliverMention(NOW);
+    expect(mocks.fire).not.toHaveBeenCalled();
+
+    mocks.notif.store = { channels: {}, legacyMigratedAt: 1 };
+    await deliverMention(NOW);
+    expect(titles()).toEqual(['Alice mentioned you in Lab']);
+  });
 
   it('keeps a mention in the bell but not in the tray at "None"', async () => {
     mocks.notif.settings.pushLevel = 'none';

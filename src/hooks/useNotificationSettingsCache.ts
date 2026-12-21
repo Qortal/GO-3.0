@@ -14,7 +14,18 @@ import {
 } from '../utils/qChatNotificationSettings';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
 
-export function useNotificationSettingsCache() {
+export interface NotificationSettingsCacheOptions {
+  /**
+   * GO: Group's `reticulumMembershipsAppliedKey`: '' until the chat engine
+   * knows the account's group memberships, then a key for them.
+   */
+  membershipsAppliedKey?: string;
+}
+
+export function useNotificationSettingsCache(
+  options: NotificationSettingsCacheOptions = {}
+) {
+  const membershipsAppliedKey = options.membershipsAppliedKey ?? '';
   const setCache = useSetAtom(notificationSettingsCacheAtom);
   const setGlobalCache = useSetAtom(globalNotificationSettingsAtom);
   const memberGroups = useAtomValue(memberGroupsAtom);
@@ -72,7 +83,13 @@ export function useNotificationSettingsCache() {
     };
   }, [refreshGroup, refreshGlobal, setGlobalCache, setCache]);
 
-  // Initial load: run migration, then populate global + per-group caches.
+  // GO: passes run one after another, so two never move the same group at
+  // once.
+  const passChainRef = useRef<Promise<void>>(Promise.resolve());
+  // GO: the last pass left groups to move, or none has finished yet.
+  const migrationPendingRef = useRef(true);
+
+  // One pass: run migration, then populate global + per-group caches.
   //
   // The pass is NOT gated on `needsNotificationMigration`. That only asks
   // whether the global key exists, so once any pass had written it the gate
@@ -82,36 +99,70 @@ export function useNotificationSettingsCache() {
   // the meantime. `migrateNotificationSettings` is idempotent: it skips every
   // group that already carries its marker and returns which ones are still
   // unresolved, so calling it on each load is what retries them.
+  const runPass = useCallback(
+    (
+      ids: Array<string | number>,
+      isCancelled: () => boolean,
+      onlyIfPending = false
+    ) => {
+      const pass = passChainRef.current.then(async () => {
+        if (isCancelled()) return;
+        if (onlyIfPending && !migrationPendingRef.current) return;
+        try {
+          const result = await migrateNotificationSettings(ids);
+          migrationPendingRef.current = result?.complete !== true;
+        } catch (error) {
+          // Migration is best-effort; continue with defaults if it fails.
+          console.error('Failed to migrate notification settings:', error);
+        }
+        if (isCancelled()) return;
+        const global = await getGlobalNotificationSettings();
+        if (isCancelled()) return;
+        setGlobalCache(global);
+
+        const entries: Record<string, GroupNotificationStore> = {};
+        for (const id of ids) {
+          const store = await getGroupNotificationStore(id);
+          if (isCancelled()) return;
+          entries[String(id)] = store;
+        }
+        if (isCancelled()) return;
+        cacheRef.current = entries;
+        setCache({ ...entries });
+      });
+      passChainRef.current = pass.catch((error) => {
+        console.error('Failed to load notification settings:', error);
+      });
+    },
+    [setCache, setGlobalCache]
+  );
+
   useEffect(() => {
     const ids = memberGroupIdsRef.current;
     if (!ids.length) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        await migrateNotificationSettings(ids);
-      } catch (error) {
-        // Migration is best-effort; continue with defaults if it fails.
-        console.error('Failed to migrate notification settings:', error);
-      }
-      if (cancelled) return;
-      const global = await getGlobalNotificationSettings();
-      if (cancelled) return;
-      setGlobalCache(global);
-
-      const entries: Record<string, GroupNotificationStore> = {};
-      for (const id of ids) {
-        const store = await getGroupNotificationStore(id);
-        if (cancelled) return;
-        entries[String(id)] = store;
-      }
-      if (cancelled) return;
-      cacheRef.current = entries;
-      setCache({ ...entries });
-    })();
+    runPass(ids, () => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [memberGroups, setCache, setGlobalCache]);
+  }, [memberGroups, runPass]);
+
+  // GO: the chat engine lists a group's channels only once it knows the
+  // account's memberships, which Group applies a while after the group list
+  // loads. The pass the list started usually runs first and cannot move a
+  // group whose old mute or Mentions switch needs those channels, and an
+  // unchanged list keeps its identity, so nothing ran the pass again. Run it
+  // once more when the memberships are in, while groups are left to move.
+  useEffect(() => {
+    if (!membershipsAppliedKey) return;
+    const ids = memberGroupIdsRef.current;
+    if (!ids.length) return;
+    let cancelled = false;
+    runPass(ids, () => cancelled, true);
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipsAppliedKey, runPass]);
 
   // GO: no 30 s tick and no visibility listener here. Hub's unread atoms
   // read such a tick to end timed mutes; GO's do not, and ChatGroup draws a
