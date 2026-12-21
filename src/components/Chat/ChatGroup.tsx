@@ -163,6 +163,7 @@ import {
   ComposerDismissButton,
 } from './ComposerDismissButton';
 import { ComposerNotices } from './ComposerNotices';
+import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS } from '../../constants/constants';
 import { getFee, isExtMsg } from '../../background/background.ts';
@@ -1574,6 +1575,12 @@ const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
             </Box>
           </Tooltip>
         )}
+        {isAdminsOnlyChannel(channel) && (
+          <AdminsOnlyBadge
+            iconSize={metrics.autoDeleteIconSize + 1}
+            variant="channel"
+          />
+        )}
         {disabled && (
           <Box
             component="span"
@@ -1752,6 +1759,7 @@ export function getReticulumOtherChannelsUnread(
  */
 export const ReticulumPhoneChannelOpener = memo(
   function ReticulumPhoneChannelOpener({
+    adminsOnly = false,
     avatarSrc,
     channelName,
     groupName,
@@ -1760,6 +1768,8 @@ export const ReticulumPhoneChannelOpener = memo(
     otherChannelsUnread = 'none',
     sx,
   }: {
+    /** The open channel is one only admins read: a shield after its name. */
+    adminsOnly?: boolean;
     avatarSrc?: string;
     channelName: string;
     groupName: string;
@@ -1864,6 +1874,13 @@ export const ReticulumPhoneChannelOpener = memo(
             >
               {channelName}
             </Box>
+            {adminsOnly && (
+              <AdminsOnlyBadge
+                iconSize={h.channelIconSize - 2}
+                sx={{ ml: '2px' }}
+                variant="channel"
+              />
+            )}
             <ExpandMoreRoundedIcon
               sx={{
                 flexShrink: 0,
@@ -12826,6 +12843,7 @@ export const ChatGroup = ({
               {/* Phones lead with the group identity and put the active
                   channel underneath; the whole block opens the channel list. */}
               <ReticulumPhoneChannelOpener
+                adminsOnly={isAdminsOnlyChannel(selectedReticulumChannel)}
                 avatarSrc={selectedGroupAvatarSrc}
                 channelName={selectedReticulumChannelName}
                 groupName={selectedGroupDisplayName}
@@ -12856,6 +12874,9 @@ export const ChatGroup = ({
                 >
                   {selectedReticulumChannelName}
                 </Box>
+                {isAdminsOnlyChannel(selectedReticulumChannel) && (
+                  <AdminsOnlyBadge variant="chip" />
+                )}
                 {selectedReticulumChannel?.description && (
                   <Box
                     component="span"

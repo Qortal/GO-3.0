@@ -22,6 +22,13 @@ desktop Hub. The format is based on
   the label never adds a line or moves the text. A message still waiting
   for the admin key is marked too. Holding the mark says that only the
   group's admins can read it.
+- **"Admins only" on admins-only channels** _(shared)_ — an admin told a
+  channel only admins read from the others by its crossed-out eye alone.
+  Its row in the channel list (also when sharing to a channel) now carries
+  the orange shield too, the phone chat header shows the shield after the
+  open channel's name, and the wider two-pane layout shows an "Admins only"
+  chip beside it. Nothing in the header grows. Members never see these
+  channels, and General and Qortal Land are never admins only.
 
 ### Fixed
 
