@@ -212,6 +212,24 @@ describe('Torq video titles from file names', () => {
     );
   });
 
+  it("reads the date in a Samsung camera's name, which has no prefix", () => {
+    const title = videoTitleFromFileName('20261214_183012.mp4');
+    expect(title?.kind).toBe('date');
+    if (title?.kind === 'date') {
+      expect(title.date.getFullYear()).toBe(2026);
+      expect(title.date.getMonth()).toBe(11);
+      expect(title.date.getDate()).toBe(14);
+    }
+    expect(videoTitleFromFileName('20261214_183012(1).mp4')?.kind).toBe('date');
+    // Not a date: no title from it, and a name that only starts with one
+    // keeps its words.
+    expect(videoTitleFromFileName('20261399_183012.mp4')).toBeNull();
+    expect(videoTitleFromFileName('20261214 beach day.mp4')).toEqual({
+      kind: 'name',
+      title: '20261214 beach day',
+    });
+  });
+
   it('keeps a real name, with _ and . as spaces', () => {
     expect(videoTitleFromFileName('our_trip.to.the_lake.mov')).toEqual({
       kind: 'name',

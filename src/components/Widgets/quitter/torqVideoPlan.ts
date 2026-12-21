@@ -474,11 +474,14 @@ export function formatClock(totalSeconds: number): string {
 
 const CAMERA_NAME =
   /^(?:VID|PXL|IMG|MVIMG|MOV|video|Screenrecorder|Screen_Recording|screen-recording)[_-]?(\d{4})(\d{2})(\d{2})/i;
+/** Samsung's camera names have no prefix: 20261221_101530(1).mp4. */
+const BARE_CAMERA_NAME = /^(\d{4})(\d{2})(\d{2})(?:[_\s-]\d{6}[\d_()\s-]*)?$/;
 
 /**
  * A title from the file name: without its extension, `_` and `.` as spaces.
- * A camera's own name (VID_20261221_…, PXL_…) says nothing, so that one
- * becomes the date it was filmed, for `datedTitle` to word.
+ * A camera's own name (VID_20261221_…, PXL_…, Samsung's 20261221_101530)
+ * says nothing, so that one becomes the date it was filmed, for
+ * `datedTitle` to word.
  */
 export function videoTitleFromFileName(
   fileName: string
@@ -488,7 +491,7 @@ export function videoTitleFromFileName(
     .replace(/\.[^.]+$/, '')
     .trim();
   if (!base) return null;
-  const camera = CAMERA_NAME.exec(base);
+  const camera = CAMERA_NAME.exec(base) || BARE_CAMERA_NAME.exec(base);
   if (camera) {
     const [, y, m, d] = camera;
     const date = new Date(Number(y), Number(m) - 1, Number(d));
