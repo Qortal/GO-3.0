@@ -121,6 +121,7 @@ import {
 import { appChromeOffsetPx } from '../Desktop/CustomTitleBar';
 import { extractComponents } from '../Chat/MessageDisplay';
 import { isQappTabTargetSafe } from '../../utils/qappPath';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { QCHAT_INTERNAL_TAB_ID } from '../../utils/openQChatTab';
 import {
@@ -1544,6 +1545,9 @@ const AppsDesktopInner = ({
     tabsTokenRef.current += 1;
     const tabsToken = tabsTokenRef.current;
     setTimeout(() => {
+      // A newer list went out meanwhile (Close all, another close or pick):
+      // this one would bring back tabs already closed.
+      if (tabsTokenRef.current !== tabsToken) return;
       executeEvent('setTabsToNav', {
         data: {
           tabs: copyTabs,
@@ -1581,6 +1585,16 @@ const AppsDesktopInner = ({
     setShowCloseTabDialog(false);
     setPendingTabToRemove(null);
   };
+
+  // Android back answers the question "close the locked tab?" with no, before
+  // the Tabs grid or the section under it go.
+  useAndroidBack(
+    () => {
+      handleCloseTabDialogCancel();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: showCloseTabDialog }
+  );
 
   // Always the latest handler: one subscribed only when `tabs` changed kept
   // an old selected tab, so closing a tab from the library (nothing on
@@ -1747,10 +1761,13 @@ const AppsDesktopInner = ({
         ? extractComponents(normalizeQortalInput(currentLink))
         : null;
 
+      // The copy is a new instance of the app: only its own LOCK_TAB locks
+      // it, so the original's lock is not copied.
+      const { lock: _lock, lockMessage: _lockMessage, ...unlocked } = tab;
       executeEvent('addTab', {
         data: {
           afterTabId: tab?.tabId,
-          ...tab,
+          ...unlocked,
           identifier: parsedLink?.identifier ?? tab?.identifier,
           name: parsedLink?.name ?? tab?.name,
           path: parsedLink?.path ?? tab?.path,
