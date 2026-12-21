@@ -164,6 +164,7 @@ import {
 } from './ComposerDismissButton';
 import { ComposerNotices } from './ComposerNotices';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
+import { E2eEncryptedLabel } from './E2eEncryptedLabel';
 import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS } from '../../constants/constants';
 import { getFee, isExtMsg } from '../../background/background.ts';
@@ -330,6 +331,7 @@ import {
 } from './groupE2eScope';
 import {
   buildGroupEventPayload,
+  groupComposerE2eState,
   groupEnvelopeExpiry,
   groupWelcomeMayGo,
   isGroupSendWaitError,
@@ -1762,6 +1764,7 @@ export const ReticulumPhoneChannelOpener = memo(
     adminsOnly = false,
     avatarSrc,
     channelName,
+    encrypted = false,
     groupName,
     onToggle,
     open,
@@ -1772,6 +1775,8 @@ export const ReticulumPhoneChannelOpener = memo(
     adminsOnly?: boolean;
     avatarSrc?: string;
     channelName: string;
+    /** The group seals new messages: a lock after its name. */
+    encrypted?: boolean;
     groupName: string;
     onToggle: () => void;
     open: boolean;
@@ -1787,16 +1792,20 @@ export const ReticulumPhoneChannelOpener = memo(
     const { t } = useTranslation(['group']);
     const h = RETICULUM_PHONE_CHAT_HEADER;
     const showChannelsLabel = t('group:chat_group.show_channels');
+    const openerLabel =
+      otherChannelsUnread === 'none'
+        ? showChannelsLabel
+        : `${showChannelsLabel}, ${t(
+            'group:chat_group.unread_in_other_channels'
+          )}`;
 
     return (
       <ButtonBase
         aria-expanded={open}
         aria-label={
-          otherChannelsUnread === 'none'
-            ? showChannelsLabel
-            : `${showChannelsLabel}, ${t(
-                'group:chat_group.unread_in_other_channels'
-              )}`
+          encrypted
+            ? `${openerLabel}, ${t('group:chat_e2e_ui.header.encrypted')}`
+            : openerLabel
         }
         onClick={onToggle}
         sx={[
@@ -1837,16 +1846,34 @@ export const ReticulumPhoneChannelOpener = memo(
         <Box sx={{ minWidth: 0, textAlign: 'left' }}>
           <Box
             sx={{
+              alignItems: 'center',
               color: theme.palette.text.primary,
+              display: 'flex',
               fontSize: h.groupNameFontSize,
               fontWeight: 700,
+              gap: '4px',
               lineHeight: 1.2,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              minWidth: 0,
             }}
           >
-            {groupName}
+            <Box
+              component="span"
+              sx={{
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {groupName}
+            </Box>
+            {encrypted && (
+              <E2eEncryptedLabel
+                conversation="group"
+                iconSize={h.groupNameFontSize - 1}
+                variant="icon"
+              />
+            )}
           </Box>
           <Box
             sx={{
@@ -3789,6 +3816,45 @@ export const ChatGroup = ({
       }),
     [groupKeyState, isPrivate]
   );
+  // "End-to-end encrypted" under the group's name, and its lock in the phone
+  // header, as Hub's chat header says it (groupComposerE2eState): with the
+  // send switch on, in a private group that encrypts, and not while this
+  // account waits for the group key (left out of the newest key file) or no
+  // key file was found. Hub's other header states aren't shown here.
+  const reticulumGroupShowsEncrypted = useMemo(() => {
+    if (!reticulumChatEnabled) return false;
+    const groupId = Number(selectedGroup);
+    if (!Number.isInteger(groupId) || groupId <= 0) return false;
+    const plain = { mode: 'plain' } as const;
+    return (
+      groupComposerE2eState({
+        sendSwitchOn: qchatE2eGroupSend,
+        reticulumChatEnabled,
+        isAdmin: isReticulumChannelAdmin,
+        isPrivate: isPrivate as boolean | null,
+        encrypts: groupE2eEncrypts,
+        groupKeyState: groupKeyState?.g?.state,
+        adminKeyCreatable: false,
+        channelAdminsOnly: false,
+        composer: plain,
+        admin: plain,
+        group: previewGroupSend(decideGroupSendNow(groupId, 'g')),
+      }).headerStatus === 'encrypted'
+    );
+    // groupSendingKeysRevision, groupSendClock and chatKeysLocked stand for
+    // what the decision reads without naming them.
+  }, [
+    chatKeysLocked,
+    decideGroupSendNow,
+    groupE2eEncrypts,
+    groupKeyState,
+    groupSendClock,
+    groupSendingKeysRevision,
+    isPrivate,
+    isReticulumChannelAdmin,
+    reticulumChatEnabled,
+    selectedGroup,
+  ]);
   // An admin whose group has no admin key yet: no channel is made admins
   // only (its settings are sealed with that key), and the channel dialogs
   // say so rather than wait.
@@ -12349,23 +12415,40 @@ export const ChatGroup = ({
                         />
                       </Tooltip>
                     )}
-                    <Typography
-                      ref={groupNameLabelRef}
+                    {/* The name, with "End-to-end encrypted" under it inside
+                        the bar's own height. */}
+                    <Box
                       sx={{
-                        color: 'inherit',
+                        display: 'flex',
                         flex: 1,
-                        fontFamily: 'Inter, sans-serif',
-                        fontSize: 15,
-                        fontWeight: 650,
+                        flexDirection: 'column',
                         minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        WebkitFontSmoothing: 'antialiased',
-                        whiteSpace: 'nowrap',
                       }}
                     >
-                      {selectedGroupDisplayName}
-                    </Typography>
+                      <Typography
+                        ref={groupNameLabelRef}
+                        sx={{
+                          color: 'inherit',
+                          fontFamily: 'Inter, sans-serif',
+                          fontSize: 15,
+                          fontWeight: 650,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          WebkitFontSmoothing: 'antialiased',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {selectedGroupDisplayName}
+                      </Typography>
+                      {reticulumGroupShowsEncrypted && (
+                        <E2eEncryptedLabel
+                          conversation="group"
+                          sx={{ mt: '1px' }}
+                          variant="line"
+                        />
+                      )}
+                    </Box>
                     <ExpandMoreRoundedIcon
                       sx={{
                         color: 'text.secondary',
@@ -12868,6 +12951,7 @@ export const ChatGroup = ({
                 adminsOnly={isAdminsOnlyChannel(selectedReticulumChannel)}
                 avatarSrc={selectedGroupAvatarSrc}
                 channelName={selectedReticulumChannelName}
+                encrypted={reticulumGroupShowsEncrypted}
                 groupName={selectedGroupDisplayName}
                 onToggle={toggleReticulumChannelSidebar}
                 open={reticulumChannelSidebarOpen}

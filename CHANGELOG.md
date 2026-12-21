@@ -36,6 +36,17 @@ desktop Hub. The format is based on
   it)" while the admin key can seal it, and the wider two-pane layout also
   shows the "Admins only" chip beside the send controls. On a phone nothing
   is added beside the box, so it keeps its size.
+- **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
+  chat said whether its messages were encrypted. Where Hub's chat header
+  says "End-to-end encrypted" (a private group whose new messages are
+  sealed with the group key), the channel list now shows it under the
+  group's name, in the phone drawer and the desktop sidebar, and the phone
+  chat header shows a small green lock after the group's name. Holding
+  either says who can read the messages and that photos and files aren't
+  encrypted yet. It is not shown in a public group, in a private group that
+  doesn't encrypt yet, while an admin hasn't added You to the newest group
+  key, or where no group key was found. Neither changes the height of the
+  header or the list.
 
 ### Fixed
 

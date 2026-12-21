@@ -118,6 +118,10 @@
   "chat_e2e_ui": {
     "admins_only": "vain ylläpitäjille",
     "admins_only_tooltip": "Vain ryhmän ylläpitäjät voivat lukea tämän",
+    "header": {
+      "encrypted": "Päästä päähän salattu",
+      "encrypted_tooltip": "Tämän ryhmän viestit salataan laitteellasi. Vain sen jäsenet voivat lukea ne. Kuvia ja tiedostoja ei vielä salata."
+    },
     "message": {
       "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
     }

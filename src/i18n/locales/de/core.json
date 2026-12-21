@@ -1212,6 +1212,8 @@
       "devmode_local_node": "Bitte verwenden Sie Ihren lokalen Knoten für den Dev -Modus! Melden Sie sich an und verwenden Sie den lokalen Knoten.",
       "disable_os_push": "OS-Push deaktivieren",
       "disable_os_push_desc": "Desktop-Benachrichtigungen für diese App stummschalten, während die Aktivität im Hub sichtbar bleibt.",
+      "dm_e2e_label": "Ende-zu-Ende-verschlüsselt",
+      "dm_e2e_tooltip": "Nachrichten in dieser Unterhaltung werden auf deinem Gerät verschlüsselt. Nur die Personen darin können sie lesen. Fotos und Dateien werden noch nicht verschlüsselt.",
       "dm_not_encrypted_tooltip": "Nicht verschlüsselt: gesendet, bevor diese Unterhaltung verschlüsselt wurde, oder aus einer App, die Nachrichten nicht verschlüsselt.",
       "downloading": "Herunterladen",
       "downloading_decrypting_app": "private App herunterladen und entschlüsseln.",

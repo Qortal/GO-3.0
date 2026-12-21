@@ -1212,6 +1212,8 @@
       "devmode_local_node": "käytä paikallista solmua kehitystilassa! Kirjaudu ulos ja käytä paikallista solmua.",
       "disable_os_push": "Poista OS-push käytöstä",
       "disable_os_push_desc": "Mykistä työpöytähälytykset tältä sovellukselta; toiminta Hubissa näkyy edelleen.",
+      "dm_e2e_label": "Päästä päähän salattu",
+      "dm_e2e_tooltip": "Tämän keskustelun viestit salataan laitteellasi. Vain keskustelun osapuolet voivat lukea ne. Kuvia ja tiedostoja ei vielä salata.",
       "dm_not_encrypted_tooltip": "Ei salattu: lähetetty ennen kuin tämä keskustelu salattiin, tai sovelluksesta, joka ei salaa viestejä.",
       "downloading": "ladataan",
       "downloading_decrypting_app": "ladataan ja puretaan yksityistä sovellusta.",

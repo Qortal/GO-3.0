@@ -118,6 +118,10 @@
   "chat_e2e_ui": {
     "admins_only": "nur Admins",
     "admins_only_tooltip": "Nur die Admins der Gruppe können das lesen",
+    "header": {
+      "encrypted": "Ende-zu-Ende-verschlüsselt",
+      "encrypted_tooltip": "Nachrichten in dieser Gruppe werden auf deinem Gerät verschlüsselt. Nur ihre Mitglieder können sie lesen. Fotos und Dateien werden noch nicht verschlüsselt."
+    },
     "message": {
       "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
     }

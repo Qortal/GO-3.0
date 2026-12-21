@@ -1212,6 +1212,8 @@
       "devmode_local_node": "¡Utilice su nodo local para el modo Dev! INCOGAR y USAR NODO LOCAL.",
       "disable_os_push": "Desactivar notificación push del SO",
       "disable_os_push_desc": "Silencia las alertas de escritorio de esta app manteniendo visible la actividad en el Hub.",
+      "dm_e2e_label": "Cifrado de extremo a extremo",
+      "dm_e2e_tooltip": "Los mensajes de esta conversación se cifran en tu dispositivo. Solo las personas que participan en ella pueden leerlos. Las fotos y los archivos aún no se cifran.",
       "dm_not_encrypted_tooltip": "No cifrado: enviado antes de que esta conversación se cifrara, o desde una aplicación que no cifra los mensajes.",
       "downloading": "descarga",
       "downloading_decrypting_app": "Descarga y descifrado de la aplicación privada.",

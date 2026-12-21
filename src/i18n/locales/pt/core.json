@@ -1212,6 +1212,8 @@
       "devmode_local_node": "por favor, use seu nó local no modo de desenvolvimento! Faça logout e use o nó local.",
       "disable_os_push": "Desativar push do sistema operacional",
       "disable_os_push_desc": "Silencie os alertas da área de trabalho deste app mantendo a atividade no Hub visível.",
+      "dm_e2e_label": "Criptografia de ponta a ponta",
+      "dm_e2e_tooltip": "As mensagens desta conversa são criptografadas no seu dispositivo. Só as pessoas que participam dela podem lê-las. Fotos e arquivos ainda não são criptografados.",
       "dm_not_encrypted_tooltip": "Não criptografado: enviado antes de esta conversa ser criptografada, ou de um app que não criptografa mensagens.",
       "downloading": "baixando",
       "downloading_decrypting_app": "baixando e descriptografando aplicativo privado.",

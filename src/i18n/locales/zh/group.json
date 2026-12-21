@@ -118,6 +118,10 @@
   "chat_e2e_ui": {
     "admins_only": "仅管理员",
     "admins_only_tooltip": "只有群组管理员可以阅读",
+    "header": {
+      "encrypted": "端到端加密",
+      "encrypted_tooltip": "此群组中的消息在你的设备上加密。只有群组成员才能阅读。照片和文件尚未加密。"
+    },
     "message": {
       "not_encrypted_tooltip": "此消息未加密发送。"
     }
