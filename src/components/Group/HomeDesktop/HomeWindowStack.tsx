@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
+import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
 import {
@@ -186,7 +187,8 @@ export const HomeWindowStack = ({
       ),
     [windows, savedOrder]
   );
-  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  // Kept while Home is parked (see useKeptElement).
+  const [container, setContainer] = useKeptElement<HTMLDivElement>();
   const [session, setSession] = useState<Session | null>(null);
   const tileRefs = useRef(new Map<HomeWindowId, HTMLDivElement>());
   const backdropRef = useRef<HTMLDivElement | null>(null);

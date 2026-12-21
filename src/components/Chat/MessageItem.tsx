@@ -38,7 +38,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { formatTimestamp } from '../../utils/time';
+import { ChatRowTime } from './ChatRowTime';
 import { QORTAL_APP_CONTEXT, getBaseApiReact } from '../../App';
 import { generateHTML } from '@tiptap/react';
 import Highlight from '@tiptap/extension-highlight';
@@ -76,6 +76,10 @@ import {
   QDN_AVATAR_DEFAULT_IDENTIFIER,
 } from '../../lib/qdnAvatars';
 import { useQdnAvatarSrc } from '../../hooks/useQdnAvatarSrc';
+import {
+  useEffectOnKeyChange,
+  useEffectUntilDone,
+} from '../../hooks/useEffectOnKeyChange';
 import { useAvatarPreviewSrc } from './useAvatarPreviewSrc';
 import CancelRoundedIcon from '@mui/icons-material/CancelRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
@@ -174,7 +178,7 @@ import {
   recordReactionUse,
 } from './reactionPreferences';
 import { executeEvent } from '../../utils/events';
-import { useAtomValue } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   reticulumChatTextScaleAtom,
   reticulumHighlightOwnMessagesAtom,
@@ -550,11 +554,11 @@ export const MessageItemComponent = ({
     typeof queuedRow?.sendError === 'string'
       ? queuedRow.sendError
       : '';
-  const highlightOwnReticulumMessages = useAtomValue(
+  const highlightOwnReticulumMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
   );
   // Only for the Select text sheet: a portal, outside the chat's size root.
-  const reticulumChatTextScale = useAtomValue(reticulumChatTextScaleAtom);
+  const reticulumChatTextScale = useParkedAtomValue(reticulumChatTextScaleAtom);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
   const [userInfo, setUserInfo] = useState(null);
@@ -699,62 +703,78 @@ export const MessageItemComponent = ({
     ? reticulumGroupDisplayName || officialGroupSystem?.groupName || 'Group'
     : message?.senderName || message?.sender;
 
-  useEffect(() => {
-    const getInfo = async () => {
-      if (isOfficialGroupSystem) {
-        setUserInfo(null);
-        setIsUserInfoResolved(true);
-        return;
-      }
-      if (!message?.sender) {
-        setIsUserInfoResolved(true);
-        return;
-      }
-      setIsUserInfoResolved(false);
-      try {
-        const res = await getIndividualUserInfo(message?.sender);
-        if (!res && !(reticulumChatEnabled && res === 0)) return null;
-        setUserInfo(res);
-      } catch (error) {
-        //
-      } finally {
-        setIsUserInfoResolved(true);
-      }
-    };
+  // The lookups and resets below run once per key, not on every return to
+  // the phone's parked Chat <Activity>: each visible row reset its state
+  // there, so avatars, minter badges and pictures flashed out and back, and
+  // encrypted pictures were decrypted again. A lookup that failed still runs
+  // again on the next return.
+  useEffectUntilDone(
+    (done) => {
+      const getInfo = async () => {
+        if (isOfficialGroupSystem) {
+          setUserInfo(null);
+          setIsUserInfoResolved(true);
+          done();
+          return;
+        }
+        if (!message?.sender) {
+          setIsUserInfoResolved(true);
+          done();
+          return;
+        }
+        setIsUserInfoResolved(false);
+        try {
+          const res = await getIndividualUserInfo(message?.sender);
+          if (!res && !(reticulumChatEnabled && res === 0)) return null;
+          setUserInfo(res);
+          done();
+        } catch (error) {
+          //
+        } finally {
+          setIsUserInfoResolved(true);
+        }
+      };
 
-    getInfo();
-  }, [
-    getIndividualUserInfo,
-    isOfficialGroupSystem,
-    message?.sender,
-    reticulumChatEnabled,
-  ]);
+      getInfo();
+    },
+    [
+      getIndividualUserInfo,
+      isOfficialGroupSystem,
+      message?.sender,
+      reticulumChatEnabled,
+    ]
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    const senderAddress = message?.sender;
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      const senderAddress = message?.sender;
 
-    if (!reticulumChatEnabled || !senderAddress || isOfficialGroupSystem) {
+      if (!reticulumChatEnabled || !senderAddress || isOfficialGroupSystem) {
+        setIsReticulumMinter(false);
+        setIsReticulumMinterResolved(isOfficialGroupSystem);
+        done();
+        return () => {
+          cancelled = true;
+        };
+      }
+
       setIsReticulumMinter(false);
-      setIsReticulumMinterResolved(isOfficialGroupSystem);
+      setIsReticulumMinterResolved(false);
+      void getReticulumMintership(senderAddress).then((isMinter) => {
+        if (!cancelled) {
+          setIsReticulumMinter(isMinter);
+          setIsReticulumMinterResolved(true);
+          done();
+        }
+      });
+
       return () => {
         cancelled = true;
       };
-    }
-
-    setIsReticulumMinter(false);
-    setIsReticulumMinterResolved(false);
-    void getReticulumMintership(senderAddress).then((isMinter) => {
-      if (!cancelled) {
-        setIsReticulumMinter(isMinter);
-        setIsReticulumMinterResolved(true);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOfficialGroupSystem, message?.sender, reticulumChatEnabled]);
+    },
+    [isOfficialGroupSystem, message?.sender, reticulumChatEnabled]
+  );
 
   // Defer only main message body so generateHTML runs when React has time (reduces scroll-time CPU spikes).
   // Reply block uses reply/replyExpiredMeta directly so the reply preview always shows.
@@ -910,9 +930,11 @@ export const MessageItemComponent = ({
     message?.senderName,
   ]);
 
-  useEffect(() => {
-    setIsAvatarLoaded(false);
-  }, [userAvatarUrl]);
+  // The <img> stays and fires no second onLoad when the parked chat shows
+  // again: resetting there left the fallback outline on and the preview off.
+  useEffectOnKeyChange(String(userAvatarUrl ?? ''), () =>
+    setIsAvatarLoaded(false)
+  );
 
   // Opens with the small cached image at once; the full-size one replaces it
   // when it has loaded (it can take long on a slow node).
@@ -1333,9 +1355,9 @@ export const MessageItemComponent = ({
   const [reticulumImageViewerGallery, setReticulumImageViewerGallery] =
     useState<{ items: ChatMediaItem[]; index: number } | null>(null);
   const displayImageUrl = localResourceImageUrl || imageEmbedLink;
-  useEffect(() => {
-    setLoadedResourceImageSize(null);
-  }, [imageResourceId]);
+  useEffectOnKeyChange(String(imageResourceId ?? ''), () =>
+    setLoadedResourceImageSize(null)
+  );
   const reticulumImageFileName =
     typeof imageResourceManifest?.fileName === 'string' &&
     imageResourceManifest.fileName.trim()
@@ -1371,9 +1393,9 @@ export const MessageItemComponent = ({
             }`
           : ''
       : '';
-  useEffect(() => {
-    setReticulumImageDownloadIssue(null);
-  }, [imageResourceId]);
+  useEffectOnKeyChange(String(imageResourceId ?? ''), () =>
+    setReticulumImageDownloadIssue(null)
+  );
   const retryReticulumImageDownload = useCallback(() => {
     if (reticulumImageRequestKey) {
       reticulumImageRequestGate.clear(reticulumImageRequestKey);
@@ -1794,94 +1816,105 @@ export const MessageItemComponent = ({
     }
   })();
 
-  useEffect(() => {
-    let cancelled = false;
-    const timers: number[] = [];
-    setLocalResourceImageUrl(null);
-    if (!imageResourceId || !shouldAutoDownloadReticulumImage) return;
-    const arrayBufferToBinaryString = (buffer: ArrayBuffer): string => {
-      const bytes = new Uint8Array(buffer);
-      const chunkSize = 0x8000;
-      let out = '';
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        out += String.fromCharCode(
-          ...bytes.subarray(offset, offset + chunkSize)
-        );
+  // Once a picture is shown it stays across a return to the parked chat (its
+  // URL is never revoked); a picture still missing is tried again then.
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      const timers: number[] = [];
+      setLocalResourceImageUrl(null);
+      if (!imageResourceId || !shouldAutoDownloadReticulumImage) {
+        done();
+        return;
       }
-      return out;
-    };
-    const load = async (attempt = 0) => {
-      const result = await window.reticulumResources
-        ?.getUrl?.(imageResourceId)
-        .catch(() => null);
-      if (cancelled) return;
-      if (result?.success && result.url) {
-        const manifest = result.manifest as
-          | {
-              encrypted?: boolean;
-              metadata?: Record<string, unknown>;
-            }
-          | undefined;
-        if (manifest?.encrypted) {
-          if (!secretKeyObject) return;
-          try {
-            const response = await fetch(result.url);
-            if (response.ok) {
-              const encryptedPayload = arrayBufferToBinaryString(
-                await response.arrayBuffer()
-              );
-              const decrypted = await window.sendMessage?.('decryptSingle', {
-                data: [{ data: encryptedPayload }],
-                secretKeyObject,
-              });
-              if (cancelled) return;
-              const decryptedData = decrypted?.[0]?.decryptedData;
-              const imageBase64 =
-                typeof decryptedData?.imageBase64 === 'string'
-                  ? decryptedData.imageBase64
-                  : '';
-              if (imageBase64) {
-                const mimeType =
-                  typeof decryptedData?.mimeType === 'string'
-                    ? decryptedData.mimeType
-                    : typeof manifest.metadata?.originalMimeType === 'string'
-                      ? manifest.metadata.originalMimeType
-                      : 'image/webp';
-                setLocalResourceImageUrl(
-                  `data:${mimeType};base64,${imageBase64}`
-                );
-                return;
+      const arrayBufferToBinaryString = (buffer: ArrayBuffer): string => {
+        const bytes = new Uint8Array(buffer);
+        const chunkSize = 0x8000;
+        let out = '';
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          out += String.fromCharCode(
+            ...bytes.subarray(offset, offset + chunkSize)
+          );
+        }
+        return out;
+      };
+      const load = async (attempt = 0) => {
+        const result = await window.reticulumResources
+          ?.getUrl?.(imageResourceId)
+          .catch(() => null);
+        if (cancelled) return;
+        if (result?.success && result.url) {
+          const manifest = result.manifest as
+            | {
+                encrypted?: boolean;
+                metadata?: Record<string, unknown>;
               }
+            | undefined;
+          if (manifest?.encrypted) {
+            if (!secretKeyObject) return;
+            try {
+              const response = await fetch(result.url);
+              if (response.ok) {
+                const encryptedPayload = arrayBufferToBinaryString(
+                  await response.arrayBuffer()
+                );
+                const decrypted = await window.sendMessage?.('decryptSingle', {
+                  data: [{ data: encryptedPayload }],
+                  secretKeyObject,
+                });
+                if (cancelled) return;
+                const decryptedData = decrypted?.[0]?.decryptedData;
+                const imageBase64 =
+                  typeof decryptedData?.imageBase64 === 'string'
+                    ? decryptedData.imageBase64
+                    : '';
+                if (imageBase64) {
+                  const mimeType =
+                    typeof decryptedData?.mimeType === 'string'
+                      ? decryptedData.mimeType
+                      : typeof manifest.metadata?.originalMimeType === 'string'
+                        ? manifest.metadata.originalMimeType
+                        : 'image/webp';
+                  setLocalResourceImageUrl(
+                    `data:${mimeType};base64,${imageBase64}`
+                  );
+                  done();
+                  return;
+                }
+              }
+            } catch (error) {
+              console.error(
+                '[ReticulumResource] Failed to load encrypted image:',
+                error
+              );
             }
-          } catch (error) {
-            console.error(
-              '[ReticulumResource] Failed to load encrypted image:',
-              error
-            );
+          }
+          if (!manifest?.encrypted) {
+            setLocalResourceImageUrl(result.url);
+            done();
+            return;
           }
         }
-        if (!manifest?.encrypted) {
-          setLocalResourceImageUrl(result.url);
-          return;
+        if (attempt < 5) {
+          const delay =
+            attempt === 0 ? 1_500 : Math.min(8_000, 2_000 * attempt);
+          timers.push(window.setTimeout(() => void load(attempt + 1), delay));
         }
-      }
-      if (attempt < 5) {
-        const delay = attempt === 0 ? 1_500 : Math.min(8_000, 2_000 * attempt);
-        timers.push(window.setTimeout(() => void load(attempt + 1), delay));
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, [
-    imageResourceFileHash,
-    imageResourceId,
-    resourceReloadNonce,
-    secretKeyObject,
-    shouldAutoDownloadReticulumImage,
-  ]);
+      };
+      void load();
+      return () => {
+        cancelled = true;
+        timers.forEach((timer) => window.clearTimeout(timer));
+      };
+    },
+    [
+      imageResourceFileHash,
+      imageResourceId,
+      resourceReloadNonce,
+      secretKeyObject,
+      shouldAutoDownloadReticulumImage,
+    ]
+  );
 
   const applyFileResourceStatus = useCallback(
     (payload?: {
@@ -2204,36 +2237,43 @@ export const MessageItemComponent = ({
     }
   }, [fileResourceStatus, reticulumFileName, reticulumFileResourceId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!reticulumFileResourceId) {
-      setFileResourceStatus('idle');
-      setFileResourceFailureReason(null);
-      setFileResourceProgress(null);
-      setFileResourceBytes(null);
-      return;
-    }
-    void window.reticulumResources
-      ?.getStatus?.(reticulumFileResourceId)
-      .then((result) => {
-        if (cancelled) return;
-        if (result?.success && result.complete) {
-          applyFileResourceStatus(result);
-        } else {
-          setFileResourceStatus('idle');
-          setFileResourceFailureReason(null);
-          setFileResourceProgress(null);
-          setFileResourceBytes(null);
-          setFileResourceLastChunkAt(null);
-          setFileResourceCheckedAt(null);
-          setFileResourceStartedAt(null);
-          setFileResourceRuntime(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyFileResourceStatus, reticulumFileResourceId, resourceReloadNonce]);
+  // A complete file stays complete; any other answer is asked again on the
+  // next return, so a download finished elsewhere meanwhile still shows.
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      if (!reticulumFileResourceId) {
+        setFileResourceStatus('idle');
+        setFileResourceFailureReason(null);
+        setFileResourceProgress(null);
+        setFileResourceBytes(null);
+        done();
+        return;
+      }
+      void window.reticulumResources
+        ?.getStatus?.(reticulumFileResourceId)
+        .then((result) => {
+          if (cancelled) return;
+          if (result?.success && result.complete) {
+            applyFileResourceStatus(result);
+            done();
+          } else {
+            setFileResourceStatus('idle');
+            setFileResourceFailureReason(null);
+            setFileResourceProgress(null);
+            setFileResourceBytes(null);
+            setFileResourceLastChunkAt(null);
+            setFileResourceCheckedAt(null);
+            setFileResourceStartedAt(null);
+            setFileResourceRuntime(null);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    },
+    [applyFileResourceStatus, reticulumFileResourceId, resourceReloadNonce]
+  );
 
   useEffect(() => {
     if (!reticulumFileResourceId || fileResourceStatus !== 'downloading')
@@ -2615,32 +2655,6 @@ export const MessageItemComponent = ({
   const isRepliedToMe =
     reply?.sender === myAddress || replyExpiredMeta?.sender === myAddress;
   const isQchatFileOffer = qchatFileTransfer?.data?.status === 'offer';
-  const displayTimestamp = reticulumChatEnabled
-    ? (() => {
-        const timestamp = Number(message?.timestamp);
-        if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-        const timestampMs =
-          timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp;
-        const date = new Date(timestampMs);
-        const now = new Date();
-        const isToday =
-          date.getFullYear() === now.getFullYear() &&
-          date.getMonth() === now.getMonth() &&
-          date.getDate() === now.getDate();
-        const time = date.toLocaleTimeString(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-        });
-        const minutesAgo = Math.max(
-          0,
-          Math.floor((Date.now() - timestampMs) / 60_000)
-        );
-        if (minutesAgo < 60) {
-          return `${time} (${minutesAgo}min ago)`;
-        }
-        return isToday ? time : `${date.toLocaleDateString()} ${time}`;
-      })()
-    : formatTimestamp(message.timestamp);
   const hasReticulumDiscussion =
     reticulumChatEnabled && reticulumDiscussionReplyCount > 0;
   const collapseGroupedHeader = isGroupedWithPrevious;
@@ -3614,7 +3628,14 @@ export const MessageItemComponent = ({
                             : 1,
                         }}
                       >
-                        {displayTimestamp}
+                        {/* Keyed so a new time starts from the clock. */}
+                        <ChatRowTime
+                          key={`${reticulumChatEnabled ? 'r' : 'c'}:${String(
+                            message?.timestamp
+                          )}`}
+                          timestamp={message?.timestamp}
+                          reticulumChatEnabled={reticulumChatEnabled}
+                        />
                       </Typography>
                     )}
 

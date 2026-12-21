@@ -1,5 +1,5 @@
-import { useAtomValue } from 'jotai';
 import { groupsOwnerNamesSelector } from '../../atoms/global';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useQdnAvatarSrc } from '../../hooks/useQdnAvatarSrc';
 import { qdnGroupAvatarIdentifier } from '../../lib/qdnAvatars';
 
@@ -38,7 +38,9 @@ export function useSelectedGroupAvatar(
   fetchedForGroupId: number | null | undefined
 ): { ownerName: string; src: string | undefined } {
   const hasGroup = selectedGroup != null && String(selectedGroup).trim() !== '';
-  const listedOwnerName = useAtomValue(
+  // Parked: the chat reads it in the phone's Chat section, and a plain
+  // useAtomValue renders the chat once more on every show.
+  const listedOwnerName = useParkedAtomValue(
     groupsOwnerNamesSelector(hasGroup ? selectedGroup : '')
   );
   const ownerName = pickGroupAvatarOwnerName({

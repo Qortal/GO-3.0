@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { useAtomValue } from 'jotai';
 import { selectAtom } from 'jotai/utils';
 import {
   reticulumChatSummariesAtom,
   type ReticulumChatSummaryAtomEntry,
 } from '../../atoms/global';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 
 /**
  * The open group's summary for ChatGroup. ChatGroup used to read the whole
@@ -71,5 +71,8 @@ export const useReticulumOpenGroupSummary = (
       ),
     [groupKey]
   );
-  return useAtomValue(summaryAtom);
+  // Parked: the chat reads it in the phone's Chat section, and a plain
+  // useAtomValue renders the chat once more on every show. The selector is
+  // memoized on the group, so it is the same atom across a hide and show.
+  return useParkedAtomValue(summaryAtom);
 };

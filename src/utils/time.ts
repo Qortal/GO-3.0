@@ -1,7 +1,8 @@
 import moment from 'moment';
 
-export function formatTimestamp(timestamp: number): string {
-  const now = moment();
+/** `nowMs` (optional) is the time to count from; the clock by default. */
+export function formatTimestamp(timestamp: number, nowMs?: number): string {
+  const now = nowMs === undefined ? moment() : moment(nowMs);
   const timestampMoment = moment(timestamp);
   const elapsedTime = now.diff(timestampMoment, 'minutes');
 

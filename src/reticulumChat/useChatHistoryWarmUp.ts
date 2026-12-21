@@ -246,6 +246,10 @@ export function useChatHistoryWarmUp({
     const readAt = new Map<string, number>();
     /** Addresses whose name was asked of the node since sign-in. */
     const askedNames = new Set<string>();
+    /** A read failed, or a chat was not due yet while others were queued:
+     * plan again once the queue is empty (equal summary refreshes no longer
+     * re-plan, so nothing else would). */
+    let planAgain = false;
 
     const clearWait = () => {
       if (timer !== null) window.clearTimeout(timer);
@@ -287,6 +291,7 @@ export function useChatHistoryWarmUp({
 
     const plan = () => {
       if (stopped || !chatOn) return;
+      planAgain = false;
       learnNames();
       const now = Date.now();
       let nextDue = Infinity;
@@ -301,8 +306,10 @@ export function useChatHistoryWarmUp({
       });
       const queued = new Set(queue.map(taskKey));
       queue = queue.concat(next.filter((task) => !queued.has(taskKey(task))));
-      if (queue.length > 0) pump();
-      else if (Number.isFinite(nextDue)) later(plan, nextDue - now);
+      if (queue.length > 0) {
+        if (Number.isFinite(nextDue)) planAgain = true;
+        pump();
+      } else if (Number.isFinite(nextDue)) later(plan, nextDue - now);
     };
 
     const pump = () => {
@@ -320,13 +327,19 @@ export function useChatHistoryWarmUp({
         running = true;
         void runWarmTask(task, account, askedNames)
           .catch(() => {
-            // Warm-up is optional: the chat still reads on open.
+            // Warm-up is optional: the chat still reads on open. It is read
+            // again once due (rereadAfterMs).
+            planAgain = true;
           })
           .finally(() => {
             running = false;
             if (stopped) return;
             if (queue.length > 0) {
               later(() => pump(), gapMs);
+            } else if (planAgain && timer === null && idle === null) {
+              // (A pending re-plan does this itself.)
+              planAgain = false;
+              later(plan, rereadAfterMs);
             }
           });
       }, 0);

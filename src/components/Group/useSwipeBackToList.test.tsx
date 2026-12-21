@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claimHorizontalGesture } from '../../hooks/horizontalGestureClaim';
+import type { PagerReducedMotion } from '../../hooks/horizontalPagerSwipe';
 import { useSwipeBackToList } from './useSwipeBackToList';
 
 const SCREEN = 400;
@@ -11,7 +12,15 @@ let backs = 0;
 let forwards = 0;
 let reveals: Array<string | null> = [];
 
-function Harness({ enabledFromStart = true, withForward = false }) {
+function Harness({
+  enabledFromStart = true,
+  withForward = false,
+  reducedMotion,
+}: {
+  enabledFromStart?: boolean;
+  withForward?: boolean;
+  reducedMotion?: PagerReducedMotion;
+}) {
   const [chat, setChat] = useState<HTMLElement | null>(null);
   const [list, setList] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(enabledFromStart);
@@ -28,6 +37,7 @@ function Harness({ enabledFromStart = true, withForward = false }) {
         }
       : undefined,
     onReveal: (direction) => reveals.push(direction),
+    reducedMotion,
   });
   return (
     <div>
@@ -129,6 +139,33 @@ describe('useSwipeBackToList', () => {
     // The chat closed: no inline styles left behind.
     expect(chat.getAttribute('style') ?? '').toBe('');
     expect(getByTestId('list').getAttribute('style') ?? '').toBe('');
+  });
+
+  // Group no longer renders with every App render, so the UI-animations
+  // setting is read as the swipe happens, not when Group last rendered.
+  it('reads a reducedMotion function at gesture time', () => {
+    let reduced = false;
+    const { getByTestId } = render(<Harness reducedMotion={() => reduced} />);
+    reduced = true;
+    drag(getByTestId('message'), 60, 200, 2200);
+    // No glide: back at once, and the chat never followed the finger.
+    expect(backs).toBe(1);
+    expect(getByTestId('chat').style.transform).not.toContain('200px');
+  });
+
+  it('glides again once a reducedMotion function turns false', async () => {
+    let reduced = true;
+    const { getByTestId } = render(<Harness reducedMotion={() => reduced} />);
+    reduced = false;
+    drag(getByTestId('message'), 60, 200, 2300);
+    expect(backs).toBe(0);
+    expect(getByTestId('chat').style.transform).toBe(
+      `translate3d(${SCREEN}px, 0, 0)`
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(backs).toBe(1);
   });
 
   it('closes the chat at once for a tap on the list while it glides off', async () => {

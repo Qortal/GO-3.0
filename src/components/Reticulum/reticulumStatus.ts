@@ -3,6 +3,7 @@ import { Reticulum } from '../../plugins/Reticulum';
 import type { ReticulumStatus } from '../../plugins/Reticulum';
 import { QortalBackground } from '../../plugins/QortalBackground';
 import { isCapacitor } from '../../utils/platform';
+import { afterNextPaint } from '../../utils/afterNextPaint';
 import { onMobileReticulumStatus } from '../../bridge/capacitorBridge';
 import { atom, useAtomValue } from 'jotai';
 import { onlineAddressesAtom } from '../../atoms/presence';
@@ -249,8 +250,20 @@ async function ensureStarted() {
     };
     scheduleNext();
     if (typeof document !== 'undefined') {
+      // After the first frame back: the answer re-renders the status
+      // listeners, and that should not hold the resume frame.
+      let resumePollCancel: (() => void) | null = null;
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) void pollStatus();
+        resumePollCancel?.();
+        resumePollCancel = null;
+        if (document.hidden) return;
+        resumePollCancel = afterNextPaint(
+          () => {
+            resumePollCancel = null;
+            void pollStatus();
+          },
+          { onlyIfVisible: true }
+        );
       });
     }
   } catch (e: unknown) {

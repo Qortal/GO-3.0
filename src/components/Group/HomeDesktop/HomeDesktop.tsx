@@ -30,7 +30,8 @@ import { HomeQortinoWorkspaceCard } from '../HomeQortinoWorkspaceCard';
 import { HomeQuickToolsPad } from '../HomeQuickToolsPad';
 import { HomeFeaturedApps } from '../HomeFeaturedApps';
 import { useTranslation } from 'react-i18next';
-import { useAtomValue } from 'jotai';
+import { useKeptElement } from '../../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import {
   LazyMotion,
   domAnimation,
@@ -132,7 +133,9 @@ const HomeDesktopInner = ({
   const moduleVisibility = useHomeModuleVisibility();
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
-  const [homeScroller, setHomeScroller] = useState<HTMLDivElement | null>(null);
+  // Kept while Home is parked: hiding it nulled this ref and rendered all of
+  // Home again (in the background, and once more on the way back).
+  const [homeScroller, setHomeScroller] = useKeptElement<HTMLDivElement>();
   const [groupWidgetRefreshToken, setGroupWidgetRefreshToken] = useState(0);
   const [isGroupWidgetRefreshing, setIsGroupWidgetRefreshing] = useState(false);
   const [quitterWidgetRefreshToken, setQuitterWidgetRefreshToken] = useState(0);
@@ -149,7 +152,7 @@ const HomeDesktopInner = ({
   // Posting to Torq sits at the top of the Torq feed window. With the feed
   // turned off, the window still shows while the composer is open (a share
   // from another app opens it), with the composer alone.
-  const isHomeComposerOpen = useAtomValue(homeComposerOpenAtom);
+  const isHomeComposerOpen = useParkedAtomValue(homeComposerOpenAtom);
   const isTorqWindowVisible = isQuitterFeedModuleVisible || isHomeComposerOpen;
   const isSplitDashboardLayout = useMediaQuery(theme.breakpoints.up('md'));
   const isWideDashboardLayout = useMediaQuery(
@@ -214,11 +217,13 @@ const HomeDesktopInner = ({
     [groupActivityPanelRef]
   );
 
+  // What was saved last: each show of Home's <Activity> saved it again.
+  const savedCardsLayoutRef = useRef<string | null>(null);
   useEffect(() => {
-    localStorage.setItem(
-      HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY,
-      JSON.stringify(customizableCardsLayout)
-    );
+    const json = JSON.stringify(customizableCardsLayout);
+    if (savedCardsLayoutRef.current === json) return;
+    savedCardsLayoutRef.current = json;
+    localStorage.setItem(HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY, json);
   }, [customizableCardsLayout]);
 
   useEffect(() => {
@@ -258,6 +263,16 @@ const HomeDesktopInner = ({
     const rootNode = homeLayoutDebugRootRef.current;
 
     if (!rootNode || desktopViewMode !== 'home') {
+      setWalletActivityTargetHeightPx(null);
+      return;
+    }
+
+    // The measuring below only sizes the wide dashboard's columns (never on
+    // GO). Narrower, it set both to null on every frame of a loop of up to
+    // 900 ms, restarted by fonts.ready, the ResizeObserver and each show of
+    // Home's <Activity>.
+    if (!isWideDashboardLayout) {
+      setQortinoCardTargetHeightPx(null);
       setWalletActivityTargetHeightPx(null);
       return;
     }

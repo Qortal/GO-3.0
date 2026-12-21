@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Box } from '@mui/material';
@@ -26,6 +27,39 @@ const identifierParam = (identifier: unknown): string =>
     ? encodeURIComponent(String(identifier))
     : '';
 
+/**
+ * The address a tab shows: a private app's preview, a Dev Mode app's own
+ * address, or the node's /render/<service>/<name> address with GO's theme,
+ * lang and identifier. Built only here, for the frame's first render (so it
+ * starts loading with it) and for the effects that set it again on a change,
+ * so the two always agree and the frame is not sent to a second address.
+ * Null when there is none: a preview without an address yet, or a name or
+ * path the node address refuses (the effect then shows the error).
+ */
+const tabAddress = (
+  app: any,
+  isDevMode: boolean,
+  theme: string,
+  lang: string
+): string | null => {
+  if (app?.isPreview) {
+    return app?.url
+      ? buildPreviewUrl(app.url, { language: lang, theme })
+      : null;
+  }
+  if (isDevMode) return app?.url + `?theme=${theme}&lang=${lang}`;
+  // GO's parameters (`hubQuery`) go after the page's own query and before
+  // its fragment, so `page#top`, `/#/search?q=a` and `search?q=a` keep their
+  // route and query and the app still gets theme, lang and identifier.
+  return buildQappRenderUrl({
+    baseUrl: getBaseApiReact(),
+    service: app?.service,
+    name: app?.name,
+    rest: app?.path != null ? `/${app?.path}` : '',
+    hubQuery: `theme=${theme}&lang=${lang}&identifier=${identifierParam(app?.identifier)}`,
+  });
+};
+
 type AppViewerProps = {
   app: any;
   hide: boolean;
@@ -46,19 +80,35 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         app?.identifier
       );
 
-    const [url, setUrl] = useState('');
     const { themeMode } = useThemeContext();
     const { i18n, t } = useTranslation(['auth', 'core', 'group', 'question']);
     const currentLang = i18n.language;
+    const [url, setUrl] = useState(
+      () => tabAddress(app, isDevMode, themeMode, currentLang) ?? ''
+    );
     const setInfoSnackGlobal = useSetAtom(infoSnackGlobalAtom);
     const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
 
-    // GO-21: every node /render URL is built here, with the name and each path
-    // segment encoded. A name or path that would leave /render/<SERVICE>/<name>
-    // gives null, and the tab does not load another publisher's app.
-    // GO's parameters (`hubQuery`) go after the page's own query and before
-    // its fragment, so `page#top`, `/#/search?q=a` and `search?q=a` keep their
-    // route and query and the app still gets theme, lang and identifier.
+    // A refused node address: the tab loads nothing and says why.
+    const showRefusedUrl = () => {
+      console.warn('Refused a Q-App URL outside its own path', {
+        name: app?.name,
+        service: app?.service,
+      });
+      setInfoSnackGlobal({
+        type: 'error',
+        message: t('auth:message.error.invalid_qortal_link', {
+          postProcess: 'capitalizeFirstChar',
+        }),
+      });
+      setOpenSnackGlobal(true);
+    };
+
+    // GO-21: every node /render URL is built here or in tabAddress, with the
+    // name and each path segment encoded. A name or path that would leave
+    // /render/<SERVICE>/<name> gives null, and the tab does not load another
+    // publisher's app. GO's parameters (`hubQuery`) go after the page's own
+    // query and before its fragment (see tabAddress).
     const renderUrl = (rest: string, hubQuery: string): string | null => {
       const built = buildQappRenderUrl({
         baseUrl: getBaseApiReact(),
@@ -67,19 +117,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         rest,
         hubQuery,
       });
-      if (built === null) {
-        console.warn('Refused a Q-App URL outside its own path', {
-          name: app?.name,
-          service: app?.service,
-        });
-        setInfoSnackGlobal({
-          type: 'error',
-          message: t('auth:message.error.invalid_qortal_link', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        setOpenSnackGlobal(true);
-      }
+      if (built === null) showRefusedUrl();
       return built;
     };
 
@@ -91,30 +129,25 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     // page it shows.
     const showsOwnAddress = Boolean(app?.isPreview) || isDevMode;
 
+    // On mount the address is already set (tabAddress); this still runs
+    // then, for a refused address's error, and sets it again on a change.
     useEffect(() => {
       if (app?.isPreview) return;
-      if (isDevMode) {
-        setUrl(app?.url + `?theme=${themeMode}&lang=${currentLang}`);
-        return;
-      }
-      setUrl(
-        renderUrl(
-          app?.path != null ? `/${app?.path}` : '',
-          `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}`
-        ) ?? ''
-      );
+      const next = tabAddress(app, isDevMode, themeMode, currentLang);
+      // Only a node address is refused (a Dev Mode one always builds).
+      if (next === null) showRefusedUrl();
+      const nextUrl = next ?? '';
+      if (nextUrl !== url) setUrl(nextUrl);
     }, [app?.service, app?.name, app?.identifier, app?.path, app?.isPreview]);
 
     useEffect(() => {
       if (app?.isPreview && app?.url) {
-        resetHistory();
         // A private app built on the phone has no query of its own yet.
-        setUrl(
-          buildPreviewUrl(app.url, {
-            language: currentLang,
-            theme: themeMode,
-          })
-        );
+        const next = tabAddress(app, isDevMode, themeMode, currentLang);
+        // Already there (its first render): nothing to reset.
+        if (next === null || next === url) return;
+        resetHistory();
+        setUrl(next);
       }
     }, [app?.url, app?.isPreview]);
 
@@ -169,7 +202,12 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
       };
     }, [app, path, isDevMode, themeMode, currentLang]);
 
+    // Not on mount: the address the frame opens at carries both. These used
+    // to find no address there yet; now the frame has it from the start.
+    const pastMountRef = useRef(false);
+
     useEffect(() => {
+      if (!pastMountRef.current) return;
       const iframe = iframeRef?.current;
       if (!iframe || !iframe?.src) return;
 
@@ -185,6 +223,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     }, [themeMode]);
 
     useEffect(() => {
+      if (!pastMountRef.current) return;
       const iframe = iframeRef?.current;
       if (!iframe || !iframe?.src) return;
 
@@ -202,6 +241,11 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         console.error('Failed to send language change to iframe:', err);
       }
     }, [currentLang]);
+
+    // After the two above, so their first run (the mount) passes.
+    useEffect(() => {
+      pastMountRef.current = true;
+    }, []);
 
     const removeTrailingSlash = (str) => str.replace(/\/$/, '');
 
@@ -527,7 +571,9 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
           // Lets a background player notification tap find this tab.
           data-tab-id={app?.tabId}
           tabIndex={-1}
-          src={defaultUrl}
+          // No src attribute until there is an address (as React does for
+          // ''), without React's empty-src warning.
+          src={defaultUrl || undefined}
           sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
           allow="fullscreen; clipboard-read; clipboard-write; screen-wake-lock"
         />
@@ -535,3 +581,8 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     );
   }
 );
+
+// A forwardRef's render function has no name of its own: without this the
+// measurement build's commit inspector (tools/perf/goPerfHook.js) shows it as
+// "Anonymous".
+AppViewer.displayName = 'AppViewer';

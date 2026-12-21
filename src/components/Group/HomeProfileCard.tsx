@@ -60,7 +60,9 @@ import { canOpenDevZips } from '../Mobile/devMode/devModeApp';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
 import { useSwipeBetweenTabs } from '../../hooks/useSwipeBetweenTabs';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
+import { useKeptElement } from '../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import {
   blockedAddressesAtom,
@@ -255,22 +257,24 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   // GO (Android): settings that only reach the Electron shell are left out.
   const isGoApp = isCapacitor();
   // Same rule as isRunningGateway: no own node URL, or the public gateway.
-  const selectedNode = useAtomValue(selectedNodeInfoAtom);
+  const selectedNode = useParkedAtomValue(selectedNodeInfoAtom);
   const isOnPublicNode =
     !selectedNode?.url || selectedNode.url.includes(EXT_NODE_QORTAL_LINK);
   const hubTutorialAvailable = useMediaQuery(
     theme.breakpoints.up(HOME_WIDE_DASHBOARD_MIN_WIDTH_PX)
   );
   const { show } = useContext(QORTAL_APP_CONTEXT);
-  const userInfo = useAtomValue(userInfoAtom);
-  const rawWallet = useAtomValue(rawWalletAtom);
-  const blockedAddresses = useAtomValue(blockedAddressesAtom);
-  const blockedNames = useAtomValue(blockedNamesAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const rawWallet = useParkedAtomValue(rawWalletAtom);
+  const blockedAddresses = useParkedAtomValue(blockedAddressesAtom);
+  const blockedNames = useParkedAtomValue(blockedNamesAtom);
   const setUserInfo = useSetAtom(userInfoAtom);
   const setOpenSnack = useSetAtom(openSnackGlobalAtom);
   const setInfoSnack = useSetAtom(infoSnackGlobalAtom);
-  const [isEnabledDevMode, setIsEnabledDevMode] = useAtom(enabledDevModeAtom);
-  const [disableDevLogs, setDisableDevLogs] = useAtom(disableDevLogsAtom);
+  const isEnabledDevMode = useParkedAtomValue(enabledDevModeAtom);
+  const setIsEnabledDevMode = useSetAtom(enabledDevModeAtom);
+  const disableDevLogs = useParkedAtomValue(disableDevLogsAtom);
+  const setDisableDevLogs = useSetAtom(disableDevLogsAtom);
 
   const avatarAnchorRef = useRef<HTMLButtonElement | null>(null);
   const avatarPanelRef = useRef<HTMLDivElement | null>(null);
@@ -392,7 +396,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   // The app lock hides these settings but leaves them open. Drop a revealed
   // private key and the typed password as soon as it locks, so neither is
   // still on screen after the unlock.
-  const isAppLocked = useAtomValue(appLockedAtom);
+  const isAppLocked = useParkedAtomValue(appLockedAtom);
   const isAppLockedRef = useRef(isAppLocked);
   isAppLockedRef.current = isAppLocked;
   useEffect(() => {
@@ -779,12 +783,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
     }
   }, [areUiAnimationsEnabled]);
 
+  // Both write only on a change: each show of Home's <Activity> rewrote them,
+  // and a rewritten rule makes the browser restyle all of GO in the tap.
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
-    document.documentElement.dataset.hubUiAnimations = areUiAnimationsEnabled
-      ? 'on'
-      : 'off';
+    const value = areUiAnimationsEnabled ? 'on' : 'off';
+    if (document.documentElement.dataset.hubUiAnimations !== value) {
+      document.documentElement.dataset.hubUiAnimations = value;
+    }
   }, [areUiAnimationsEnabled]);
 
   useEffect(() => {
@@ -801,7 +808,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       document.head.appendChild(styleElement);
     }
 
-    styleElement.textContent = areUiAnimationsEnabled
+    const css = areUiAnimationsEnabled
       ? ''
       : `
         html[data-hub-ui-animations="off"] *,
@@ -812,6 +819,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
           transition: none !important;
         }
       `;
+    if (styleElement.textContent !== css) styleElement.textContent = css;
   }, [areUiAnimationsEnabled]);
 
   const loadAppNotificationsPreference = useCallback(async () => {
@@ -2232,9 +2240,8 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       if (!isChangeNameLoading) setSettingsDialogsKey((key) => key + 1);
     }
   );
-  const [settingsPageEl, setSettingsPageEl] = useState<HTMLElement | null>(
-    null
-  );
+  // Kept while Home is parked (see useKeptElement).
+  const [settingsPageEl, setSettingsPageEl] = useKeptElement<HTMLElement>();
   const activeSettingsIndex = Math.max(
     0,
     accountSettingsTabs.findIndex((tab) => tab.key === activeSettingsTab)

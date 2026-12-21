@@ -21,7 +21,10 @@ vi.mock('../AppsHomeDesktop', () => ({ AppsHomeDesktop: () => null }));
 vi.mock('../AppsDevModeHome', () => ({ AppsDevModeHome: () => null }));
 vi.mock('../AppInfo', () => ({ AppInfo: () => null }));
 vi.mock('../AppPublish', () => ({ AppPublish: () => null }));
-vi.mock('../AppsLibraryDesktop', () => ({ AppsLibraryDesktop: () => null }));
+// A vi.fn: its calls count AppsDesktop's renders (see 'memo' below).
+vi.mock('../AppsLibraryDesktop', () => ({
+  AppsLibraryDesktop: vi.fn(() => null),
+}));
 vi.mock('../AppsCategoryDesktop', () => ({ AppsCategoryDesktop: () => null }));
 vi.mock('../TabComponent', () => ({ default: () => null }));
 vi.mock('../AppViewerContainer', () => ({
@@ -41,9 +44,11 @@ vi.mock('../appNodeStatus', () => ({
   invalidateAppNodeStatuses: vi.fn(),
   watchAppNodeStatus: vi.fn(),
 }));
+// One refreshRatings for every render, as the real hook's useCallback.
+const refreshRatings = vi.hoisted(() => vi.fn());
 vi.mock('../../../hooks/useAppRatings', () => ({
   RatingsCacheInitializer: () => null,
-  useAppRatings: () => ({ refreshRatings: vi.fn() }),
+  useAppRatings: () => ({ refreshRatings }),
 }));
 vi.mock('../../../hooks/useHandlePrivateApps', () => ({
   useHandlePrivateApps: () => ({ openApp: vi.fn() }),
@@ -81,6 +86,7 @@ vi.mock('../../Snackbar/Snackbar', () => ({
 
 import { lightTheme } from '../../../styles/theme-light';
 import { AppsDesktop } from '../AppsDesktop';
+import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
 
 const Harness = () => {
   const [mode, setMode] = useState('home');
@@ -219,5 +225,200 @@ describe('AppsDesktop addTab gate', () => {
       ['Q-Tube', 'video/abc'],
     ]);
     expect(screen.queryByTestId('apps-snack')).toBeNull();
+  });
+});
+
+// Group renders many times (a chat opening, a section switch) with the
+// same props for AppsDesktop: none of those may re-render it.
+describe('AppsDesktop memo', () => {
+  let bumpParent: () => void = () => {};
+  let showHome: () => void = () => {};
+  const MemoHarness = () => {
+    const [, setCount] = useState(0);
+    const [mode, setMode] = useState('home');
+    const [devMode, setDevMode] = useState('home');
+    const [desktopViewMode, setDesktopViewMode] = useState('apps');
+    bumpParent = () => setCount((n) => n + 1);
+    showHome = () => setDesktopViewMode('home');
+    return (
+      <AppsDesktop
+        desktopViewMode={desktopViewMode}
+        devMode={devMode}
+        mode={mode}
+        setDesktopViewMode={setDesktopViewMode}
+        setDevMode={setDevMode}
+        setMode={setMode}
+        show={desktopViewMode === 'apps'}
+      />
+    );
+  };
+  const libraryRenders = () => vi.mocked(AppsLibraryDesktop).mock.calls.length;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, json: async () => [] }))
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('is not re-rendered when its parent renders with the same props', async () => {
+    // The theme sits above the re-rendering parent, as in main.tsx (MUI's
+    // ThemeProvider hands out a new theme object each time it renders).
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <MemoHarness />
+      </ThemeProvider>
+    );
+    // Mount, its fetches and timers settle first.
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    const settled = libraryRenders();
+    expect(settled).toBeGreaterThan(0);
+
+    for (let i = 0; i < 3; i += 1) {
+      act(() => bumpParent());
+    }
+    expect(libraryRenders()).toBe(settled);
+
+    // A prop that changes still gets through.
+    act(() => showHome());
+    expect(libraryRenders()).toBeGreaterThan(settled);
+  });
+
+  it('hands the (memoized) library the same props when a Q-App opens', async () => {
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <MemoHarness />
+      </ThemeProvider>
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    const lastProps = () => {
+      const calls = vi.mocked(AppsLibraryDesktop).mock.calls;
+      return calls[calls.length - 1][0] as unknown as Record<string, unknown>;
+    };
+    const before = lastProps();
+    const rendersBefore = libraryRenders();
+    addTab({ service: 'APP', name: 'Q-Tube' });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    // AppsDesktop rendered for its tabs; nothing the library takes changed.
+    expect(libraryRenders()).toBeGreaterThan(rendersBefore);
+    const after = lastProps();
+    expect(
+      Object.keys(after).filter((key) => after[key] !== before[key])
+    ).toEqual([]);
+  });
+});
+
+// Group hands AppsDesktop a render function that never changes on phones,
+// because a Q-Chat Apps tab cannot exist there (see Group.tsx).
+describe('AppsDesktop on a phone', () => {
+  let openChatMode: ReturnType<typeof vi.fn<(event: Event) => void>>;
+  // As Group's: Q-Chat content for a Q-Chat tab, nothing for the others.
+  const renderInternalTab = vi.fn(
+    ({ tab }: { tab: { internal?: string; name?: string } }) =>
+      tab?.internal === 'q-chat' ? <div data-testid="qchat-tab" /> : null
+  );
+  const PhoneHarness = () => {
+    const [mode, setMode] = useState('home');
+    const [devMode, setDevMode] = useState('home');
+    const [desktopViewMode, setDesktopViewMode] = useState('apps');
+    return (
+      <ThemeProvider theme={lightTheme}>
+        <AppsDesktop
+          desktopViewMode={desktopViewMode}
+          devMode={devMode}
+          mode={mode}
+          renderInternalTab={renderInternalTab}
+          setDesktopViewMode={setDesktopViewMode}
+          setDevMode={setDevMode}
+          setMode={setMode}
+          show
+        />
+      </ThemeProvider>
+    );
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    renderInternalTab.mockClear();
+    openChatMode = vi.fn<(event: Event) => void>();
+    document.addEventListener('open-chat-mode', openChatMode);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, json: async () => [] }))
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    // A phone-width screen: MUI's down('md') matches.
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: /max-width/.test(query),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }))
+    );
+  });
+
+  afterEach(() => {
+    document.removeEventListener('open-chat-mode', openChatMode);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('sends a Q-Chat tab to the Chat panel and never renders it as a tab', async () => {
+    render(<PhoneHarness />);
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    addTab({ internal: 'q-chat', name: 'Q-Chat', service: 'INTERNAL' });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(openChatMode).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('qchat-tab')).toBeNull();
+    const renderedTabs = renderInternalTab.mock.calls.map(([args]) => args.tab);
+    expect(renderedTabs.some((tab) => tab?.internal === 'q-chat')).toBe(false);
+
+    // An ordinary app still opens (and goes past renderInternalTab).
+    addTab({ service: 'APP', name: 'Q-Tube' });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(viewers().map((v) => v.name)).toEqual(['Q-Tube']);
+    expect(
+      renderInternalTab.mock.calls.some(([args]) => args.tab?.name === 'Q-Tube')
+    ).toBe(true);
+    expect(screen.queryByTestId('qchat-tab')).toBeNull();
   });
 });

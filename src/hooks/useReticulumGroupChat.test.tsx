@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
+import { resetChatWarmCacheForTests } from '../reticulumChat/chatWarmCache';
 import { useReticulumGroupChat } from './useReticulumGroupChat';
 
 vi.mock('../components/Group/groupApi', () => ({
@@ -877,6 +879,182 @@ describe('useReticulumGroupChat', () => {
       });
       await advance(60 * 60000);
       expect(getMessageHistory).toHaveBeenCalledTimes(1);
+    });
+  });
+  describe("in the phone's parked Chat <Activity>", () => {
+    let mode: 'visible' | 'hidden' = 'visible';
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    );
+    const setMode = async (
+      rerender: (props?: unknown) => void,
+      next: 'visible' | 'hidden'
+    ) => {
+      mode = next;
+      await act(async () => {
+        rerender();
+      });
+    };
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    beforeEach(() => {
+      mode = 'visible';
+      resetChatWarmCacheForTests();
+    });
+
+    afterEach(() => {
+      resetChatWarmCacheForTests();
+    });
+
+    it('keeps the events on screen across a hide and show when nothing changed', async () => {
+      getMessageHistory.mockImplementation(async () => [
+        event('first', 'general', 100),
+        event('second', 'general', 200),
+      ]);
+      const { result, rerender } = renderHook(
+        () => useReticulumGroupChat(42, 'general'),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.events).toHaveLength(2));
+      await settle();
+      const shown = result.current.events;
+      const revision = result.current.historyWindowRevision;
+
+      await setMode(rerender, 'hidden');
+      await setMode(rerender, 'visible');
+      await waitFor(() => expect(getMessageHistory).toHaveBeenCalledTimes(2));
+      await settle();
+
+      expect(result.current.events).toBe(shown);
+      expect(result.current.historyWindowRevision).toBe(revision);
+      expect(result.current.initialHistoryReady).toBe(true);
+      // Still subscribed again and read again.
+      expect(window.reticulumChat?.subscribeChannel).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows what arrived while hidden', async () => {
+      getMessageHistory.mockImplementation(async () => [
+        event('first', 'general', 100),
+      ]);
+      const { result, rerender } = renderHook(
+        () => useReticulumGroupChat(42, 'general'),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.events).toHaveLength(1));
+      await settle();
+      const revision = result.current.historyWindowRevision;
+
+      await setMode(rerender, 'hidden');
+      getMessageHistory.mockImplementation(async () => [
+        event('first', 'general', 100),
+        event('while-hidden', 'general', 300),
+      ]);
+      await setMode(rerender, 'visible');
+
+      await waitFor(() =>
+        expect(result.current.events.map((item: any) => item.eventId)).toEqual([
+          'first',
+          'while-hidden',
+        ])
+      );
+      expect(result.current.historyWindowRevision).toBeGreaterThan(revision);
+    });
+
+    it('listens again after the show', async () => {
+      getMessageHistory.mockImplementation(async () => [
+        event('first', 'general', 100),
+      ]);
+      const { result, rerender } = renderHook(
+        () => useReticulumGroupChat(42, 'general'),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.events).toHaveLength(1));
+      await setMode(rerender, 'hidden');
+      expect(listeners).toHaveLength(0);
+      await setMode(rerender, 'visible');
+      await settle();
+      expect(listeners).toHaveLength(1);
+
+      act(() => {
+        listeners[0]({ event: event('live', 'general', 400) });
+      });
+      await waitFor(
+        () =>
+          expect(
+            result.current.events.map((item: any) => item.eventId)
+          ).toContain('live'),
+        { timeout: 1500 }
+      );
+    });
+
+    it('still republishes a channel opened again after another', async () => {
+      getMessageHistory.mockImplementation(
+        async (_groupId: number, channelId: string) => [
+          event(`${channelId}-only`, channelId, 100),
+        ]
+      );
+      const { result, rerender } = renderHook(
+        ({ channelId }) => useReticulumGroupChat(42, channelId),
+        { wrapper, initialProps: { channelId: 'alpha' } }
+      );
+      await waitFor(() =>
+        expect(result.current.events.map((item: any) => item.eventId)).toEqual([
+          'alpha-only',
+        ])
+      );
+      await settle();
+      rerender({ channelId: 'beta' });
+      await waitFor(() =>
+        expect(result.current.events.map((item: any) => item.eventId)).toEqual([
+          'beta-only',
+        ])
+      );
+      await settle();
+      const revision = result.current.historyWindowRevision;
+      rerender({ channelId: 'alpha' });
+      await waitFor(() =>
+        expect(result.current.events.map((item: any) => item.eventId)).toEqual([
+          'alpha-only',
+        ])
+      );
+      expect(result.current.historyWindowRevision).toBeGreaterThan(revision);
+    });
+
+    it('republishes after Reticulum chat was turned off and on again', async () => {
+      const isEnabled = vi.fn(async () => true);
+      (window.reticulumChat as any).isEnabled = isEnabled;
+      getMessageHistory.mockImplementation(async () => [
+        event('first', 'general', 100),
+      ]);
+      const { result, rerender } = renderHook(
+        () => useReticulumGroupChat(42, 'general'),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.events).toHaveLength(1));
+      await settle();
+
+      // Off: the next show reads the setting again.
+      isEnabled.mockImplementation(async () => false);
+      await setMode(rerender, 'hidden');
+      await setMode(rerender, 'visible');
+      await waitFor(() => expect(result.current.enabled).toBe(false));
+      await settle();
+      const revision = result.current.historyWindowRevision;
+
+      // On again.
+      isEnabled.mockImplementation(async () => true);
+      await setMode(rerender, 'hidden');
+      await setMode(rerender, 'visible');
+      await waitFor(() => expect(result.current.enabled).toBe(true));
+      await waitFor(() =>
+        expect(result.current.historyWindowRevision).toBeGreaterThan(revision)
+      );
+      expect(result.current.events.map((item: any) => item.eventId)).toEqual([
+        'first',
+      ]);
     });
   });
 });

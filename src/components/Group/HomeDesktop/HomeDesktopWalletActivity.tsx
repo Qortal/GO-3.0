@@ -4,10 +4,11 @@ import SouthWestRoundedIcon from '@mui/icons-material/SouthWestRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
 import { alpha } from '@mui/material/styles';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAtomValue } from 'jotai';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { balanceAtom, userInfoAtom } from '../../../atoms/global';
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
+import { useEffectOnKeyChange } from '../../../hooks/useEffectOnKeyChange';
 import { useTranslation } from 'react-i18next';
 import { DashboardUtilityPanel } from './DashboardUtilityPanel';
 import { WalletActionButton } from './WalletActionButton';
@@ -26,6 +27,9 @@ import {
 } from './utils';
 
 const HOME_RIGHT_RAIL_DATA_ATTR = '[data-home-right-rail]';
+// Home shown again within this long, with the balance unchanged, keeps the
+// entry it has: a payment changes the balance, which reloads it.
+const WALLET_ACTIVITY_RESHOW_RELOAD_MS = 60_000;
 
 function getRightRailRectFromElement(element: HTMLElement | null) {
   if (!element) return null;
@@ -43,8 +47,8 @@ function getRightRailRectFromElement(element: HTMLElement | null) {
 
 export const HomeDesktopWalletActivity = () => {
   const theme = useTheme();
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
   const userAddress = userInfo?.address;
   const { t } = useTranslation(['core', 'group', 'auth']);
   const td = useCallback(
@@ -241,11 +245,12 @@ export const HomeDesktopWalletActivity = () => {
     ]
   );
 
-  const loadRecentWalletActivity = useCallback(async () => {
+  /** Resolves true when the node answered. */
+  const loadRecentWalletActivity = useCallback(async (): Promise<boolean> => {
     if (!userAddress) {
       setRecentWalletActivity(null);
       setIsWalletActivityLoading(false);
-      return;
+      return false;
     }
 
     setIsWalletActivityLoading(true);
@@ -290,6 +295,7 @@ export const HomeDesktopWalletActivity = () => {
 
         return recentEntry;
       });
+      return true;
     } catch (error) {
       console.error('Failed to load recent wallet activity:', error);
       setRecentWalletActivity((currentEntry) =>
@@ -297,6 +303,7 @@ export const HomeDesktopWalletActivity = () => {
           ? currentEntry
           : null
       );
+      return false;
     } finally {
       setIsWalletActivityLoading(false);
     }
@@ -312,11 +319,39 @@ export const HomeDesktopWalletActivity = () => {
     };
   }, []);
 
-  useEffect(() => {
+  // Another account, not each show of Home's <Activity>: that closed an open
+  // Transaction history and emptied the entry until the reload below.
+  useEffectOnKeyChange(userAddress ?? '', () => {
     setRecentWalletActivity(null);
     setIsHistoryOpen(false);
     lastWalletActivityBalanceRef.current = null;
-  }, [userAddress]);
+  });
+
+  const balanceRef = useRef(balance);
+  balanceRef.current = balance;
+  // The last load the node answered, and the balance then (refs outlive
+  // Home's parked <Activity>).
+  const lastWalletActivityLoadRef = useRef<{
+    load: typeof loadRecentWalletActivity;
+    balance: string;
+    at: number;
+  } | null>(null);
+  const balanceReloadScheduledRef = useRef(false);
+  const loadAndRemember = useCallback(() => {
+    const load = loadRecentWalletActivity;
+    const balanceKey = String(balanceRef.current);
+    const startedAt = Date.now();
+    lastWalletActivityLoadRef.current = null;
+    void load().then((loaded) => {
+      if (loaded) {
+        lastWalletActivityLoadRef.current = {
+          load,
+          balance: balanceKey,
+          at: startedAt,
+        };
+      }
+    });
+  }, [loadRecentWalletActivity]);
 
   useEffect(() => {
     if (!userAddress || balance == null) {
@@ -334,18 +369,33 @@ export const HomeDesktopWalletActivity = () => {
     }
 
     lastWalletActivityBalanceRef.current = nextBalanceKey;
+    balanceReloadScheduledRef.current = true;
     const refreshTimer = window.setTimeout(() => {
-      loadRecentWalletActivity();
+      balanceReloadScheduledRef.current = false;
+      loadAndRemember();
     }, 650);
 
     return () => {
+      balanceReloadScheduledRef.current = false;
       window.clearTimeout(refreshTimer);
     };
-  }, [balance, loadRecentWalletActivity, userAddress]);
+  }, [balance, loadAndRemember, userAddress]);
 
+  // Shown again soon after a load, with the same balance (or its own reload
+  // just scheduled above), the entry on screen is current.
   useEffect(() => {
-    loadRecentWalletActivity();
-  }, [loadRecentWalletActivity]);
+    const last = lastWalletActivityLoadRef.current;
+    if (
+      last &&
+      last.load === loadRecentWalletActivity &&
+      (last.balance === String(balanceRef.current) ||
+        balanceReloadScheduledRef.current) &&
+      Date.now() - last.at < WALLET_ACTIVITY_RESHOW_RELOAD_MS
+    ) {
+      return;
+    }
+    loadAndRemember();
+  }, [loadAndRemember]);
 
   return (
     <DashboardUtilityPanel
