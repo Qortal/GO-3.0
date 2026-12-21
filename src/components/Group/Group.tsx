@@ -6424,11 +6424,19 @@ const GroupInner = ({
                     getSecretKey={getNoReticulumGroupSecretKey}
                     secretKey={null}
                     isPrivate={isPrivate}
+                    // The list slid over the chat, or the Members panel
+                    // where it fills the section (isMobile: phones, GO
+                    // tablets, narrow desktop windows), keeps the chat open
+                    // but unread, so new messages keep their badges until
+                    // it is in front again. The wide desktop layout shows
+                    // Members as a rail beside the chat, which stays read.
                     isActive={
                       isVisible &&
                       groupSection === 'chat' &&
                       !isReticulumDirectOverlayOpen &&
-                      !mobileDirectConversationOpen
+                      !mobileDirectConversationOpen &&
+                      !chatPane.listOverlayOpen &&
+                      !(isMobile && reticulumMembersPanelOpen)
                     }
                     handleNewEncryptionNotification={
                       setNewEncryptionNotification

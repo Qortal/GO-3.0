@@ -795,6 +795,13 @@ desktop Hub. The format is based on
   the status bar Android shows for a moment on a return to Apps lies over the
   page as the swipe-down one does, and insets that did not change are no
   longer written again.
+- **Unread badges kept while the group list or Members covers a chat**
+  _(mobile)_ — the back arrow in a group chat's header slides the group list
+  over the chat, and the Members button opens the member list full-screen over
+  it. The chat stays open underneath. Messages arriving in that chat were
+  marked read while You looked at the list or the members, so their badge went
+  before You saw them. They now stay unread, with their badge, until You are
+  back in the chat.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
