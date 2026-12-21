@@ -46,7 +46,9 @@ export function buildQortalResourceLink({
   identifier,
 }: QortalResourceLinkInput): string {
   const encodedName = encodeQortalLinkName(name || '');
-  const normalizedPath = path || '';
+  // A tab opened from a link keeps the path the reader gives (`video/abc`,
+  // no leading '/'): without one the name ran into it, naming another app.
+  const normalizedPath = path && !/^[/?#]/.test(path) ? `/${path}` : path || '';
   const identifierSuffix = identifier
     ? `${normalizedPath.includes('?') ? '&' : '?'}identifier=${encodeQortalLinkName(identifier)}`
     : '';

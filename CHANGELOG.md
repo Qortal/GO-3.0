@@ -113,7 +113,10 @@ desktop Hub. The format is based on
   link written `QORTAL://` opens too (not yet in chat text). While GO is
   locked, these links wait until it is unlocked. A tab's address escapes the
   app's name in full (`!'()*` and a final dot too), so it reads back whole
-  after a sentence's punctuation. In 12 languages.
+  after a sentence's punctuation. The address of a tab opened from a link to
+  one of an app's pages no longer runs the name into the page
+  (`qortal://APP/Q-Tubevideo/abc`), which named another app when saved
+  unchanged as the tab's address. In 12 languages.
 
 ### Changed
 

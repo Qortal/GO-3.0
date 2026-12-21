@@ -62,6 +62,36 @@ describe('Qortal link name round trips', () => {
     }
   );
 
+  it.each([
+    ['video/abc', 'qortal://APP/Q-Tube/video/abc'],
+    ['/video/abc', 'qortal://APP/Q-Tube/video/abc'],
+    ['?v=abc', 'qortal://APP/Q-Tube?v=abc'],
+    ['#/video/abc', 'qortal://APP/Q-Tube#/video/abc'],
+  ])('joins the name and the path %s with one /', (path, expected) => {
+    const copied = buildQortalResourceLink({
+      service: 'APP',
+      name: 'Q-Tube',
+      path,
+    });
+    expect(copied).toBe(expected);
+    expect(extractComponents(copied)?.name).toBe('Q-Tube');
+  });
+
+  it('round trips a path with no leading / (a tab opened from a link)', () => {
+    const copied = buildQortalResourceLink({
+      service: 'APP',
+      name: 'Q-Tube',
+      path: 'video/abc',
+      identifier: 'v1',
+    });
+    expect(extractComponents(copied)).toEqual({
+      service: 'APP',
+      name: 'Q-Tube',
+      path: 'video/abc',
+      identifier: 'v1',
+    });
+  });
+
   it('escapes the name the same way with a page or an identifier after it', () => {
     expect(
       buildQortalResourceLink({
