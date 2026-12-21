@@ -52,7 +52,8 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
      * Back while a video is full screen. Android 16 no longer sends the Back
      * key to the WebView's full-screen view (target SDK 36), so without this
      * Back went to GO's page, which switched to Home under the video.
-     * Added last, it runs before Capacitor's own Back callback.
+     * Added last and tied to the activity's lifecycle, it runs before
+     * Capacitor's own Back callback, also after GO stopped and started again.
      */
     private OnBackPressedCallback exitOnBack;
     /** The shape go_media_watch.js last said a full-screen video has. */
@@ -181,13 +182,9 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
         setSystemBarsVisible(activity, false);
 
         if (activity instanceof ComponentActivity) {
-            exitOnBack = new OnBackPressedCallback(true) {
-                @Override
-                public void handleOnBackPressed() {
-                    onHideCustomView();
-                }
-            };
-            ((ComponentActivity) activity).getOnBackPressedDispatcher().addCallback(exitOnBack);
+            ComponentActivity ca = (ComponentActivity) activity;
+            exitOnBack = FullscreenBackCallback.add(
+                ca.getOnBackPressedDispatcher(), ca, this::onHideCustomView);
         }
     }
 
