@@ -221,7 +221,7 @@
       "until_tab_closes_count": "kunnes tämä välilehti suljetaan ({{n}})",
       "until_tab_closes_info": "mitä tämä sovellus saa tehdä tällä välilehdellä kysymättä sinulta, kunnes suljet välilehden. Se tuli jonkin hyväksymäsi asian mukana, kuten sen todentamisen. Valitse kohta, jos haluat perua sen: sovellus kysyy sitten sinulta ensin tai ei voi tehdä sitä. Voit sallia sen täällä uudelleen, kunnes välilehti suljetaan."
     },
-    "always_asks": "budjetti ei koskaan kata maksuja, sovellusmaksuja, nimiä, kauppoja, ryhmämuutoksia, avatariasi, nimelläsi julkaistua sovellusta tai verkkosivustoa, arvioita Hubin kirjastossa eikä mitään, mikä korvaa jo julkaistun.",
+    "always_asks": "budjetti ei koskaan kata maksuja, sovellusmaksuja, nimiä, kauppoja, ryhmämuutoksia, avatariasi, nimelläsi julkaistua sovellusta tai verkkosivustoa, arvioita sovelluskirjastossa eikä mitään, mikä korvaa jo julkaistun.",
     "amount": "summa",
     "amount_invalid": "0.01–1000 QORT",
     "amount_qort": "{{amount}} QORT",
@@ -237,7 +237,7 @@
     "ended_on": "päättyi {{date}}",
     "ends": "päättyy",
     "ends_on": "päättyy {{date}}",
-    "intro": "anna Q-Appin tai verkkosivuston julkaista uusia viestejä, äänestää ja lähettää chat-viestejä kysymättä joka kerta, valitsemaasi summaan asti. Hub pitää kirjaa: QORT lähtee lompakostasi vasta, kun kukin maksu maksetaan.",
+    "intro": "anna Q-Appin tai verkkosivuston julkaista uusia viestejä ja äänestää kysymättä joka kerta, valitsemaasi summaan asti. Sovellusten chat-viestit kysyvät edelleen. GO pitää kirjaa: QORT lähtee lompakostasi vasta, kun kukin maksu maksetaan.",
     "last_day": "viimeinen päivä",
     "left": "{{amount}} QORT jäljellä",
     "limits": "rajat",
@@ -254,7 +254,7 @@
       "publishing": "Tätä julkaistaan jo, joten sovelluksen {{name}} budjetti ei kata sitä uudelleen. Jos hyväksyt, se julkaistaan toiseen kertaan.",
       "replaces": "sovelluksen {{name}} budjetti ei kata tätä: se korvaa jo julkaistun."
     },
-    "not_saved": "budjettia ei voitu tallentaa tälle tietokoneelle.",
+    "not_saved": "budjettia ei voitu tallentaa tähän puhelimeen.",
     "notice": {
       "dismiss": "OK",
       "show": "näytä",
@@ -264,12 +264,12 @@
     "other_budgets": "muut budjetit",
     "refill": {
       "approve_once": "hyväksy vain tämä",
-      "ended_text": "sovelluksen {{name}} budjetti päättyi, ja siitä oli käytetty {{used}} / {{total}} QORT. Lataa sitä lisää hyväksyäksesi tämän ja antaaksesi sovelluksen jatkaa uusien viestien julkaisemista, äänestämistä ja chattailua kysymättä.",
+      "ended_text": "sovelluksen {{name}} budjetti päättyi, ja siitä oli käytetty {{used}} / {{total}} QORT. Lataa sitä lisää hyväksyäksesi tämän ja antaaksesi sovelluksen jatkaa uusien viestien julkaisemista ja äänestämistä kysymättä.",
       "ended_title": "budjetti päättyi {{date}}",
       "limit_day": "{{name}} saavutti rajansa, {{max}} toimintoa päivässä, joten tämä kysyy.",
       "limit_minute": "{{name}} saavutti rajansa, {{max}} toimintoa minuutissa, joten tämä kysyy.",
       "top_up_and_approve": "lataa lisää ja hyväksy",
-      "used_up_text": "{{name}} on käyttänyt {{used}} / {{total}} QORT. Lataa budjettiin lisää hyväksyäksesi tämän ja antaaksesi sovelluksen jatkaa uusien viestien julkaisemista, äänestämistä ja chattailua kysymättä.",
+      "used_up_text": "{{name}} on käyttänyt {{used}} / {{total}} QORT. Lataa budjettiin lisää hyväksyäksesi tämän ja antaaksesi sovelluksen jatkaa uusien viestien julkaisemista ja äänestämistä kysymättä.",
       "used_up_title": "budjetti käytetty"
     },
     "remove_confirm": "poistetaanko sovelluksen {{name}} budjetti? Se lakkaa hyväksymästä tämän sovelluksen toimintoja.",

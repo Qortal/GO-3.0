@@ -27,6 +27,7 @@ vi.mock('../../atoms/global', async () => {
     mobileFullscreenComposerActiveAtom: a(false),
     mobileGroupPanelOpenAtom: a(false),
     navigationControllerAtom: a({}),
+    userInfoAtom: a(null),
   };
 });
 vi.mock('../../appUpdate/appUpdateAtoms', async () => {

@@ -221,7 +221,7 @@
       "until_tab_closes_count": "kuni see vahekaart suletakse ({{n}})",
       "until_tab_closes_info": "mida see rakendus tohib selles vahekaardis sinult küsimata teha, kuni sa vahekaardi sulged. See tuli koos millegagi, mille kinnitasid, näiteks autentimisega. Vali üks, et see tagasi võtta: siis küsib rakendus sinult enne või ei saa seda teha. Sa saad selle siin uuesti lubada, kuni vahekaart suletakse."
     },
-    "always_asks": "eelarve ei kata kunagi makseid, rakenduste tasusid, nimesid, tehinguid, grupimuudatusi, sinu avatari, sinu nime all olevat rakendust või veebisaiti, hinnanguid Hubi teegis ega midagi, mis asendab juba avaldatut.",
+    "always_asks": "eelarve ei kata kunagi makseid, rakenduste tasusid, nimesid, tehinguid, grupimuudatusi, sinu avatari, sinu nime all olevat rakendust või veebisaiti, hinnanguid rakenduste teegis ega midagi, mis asendab juba avaldatut.",
     "amount": "summa",
     "amount_invalid": "0.01 kuni 1000 QORT",
     "amount_qort": "{{amount}} QORT",
@@ -237,7 +237,7 @@
     "ended_on": "lõppes {{date}}",
     "ends": "lõpeb",
     "ends_on": "lõpeb {{date}}",
-    "intro": "luba Q-Appil või veebisaidil avaldada uusi postitusi, hääletada ja saata vestlussõnumeid ilma iga kord küsimata, kuni sinu valitud summani. Hub peab arvet: QORT lahkub sinu rahakotist alles siis, kui iga tasu makstakse.",
+    "intro": "luba Q-Appil või veebisaidil avaldada uusi postitusi ja hääletada ilma iga kord küsimata, kuni sinu valitud summani. Rakenduste vestlussõnumid küsivad endiselt. GO peab arvet: QORT lahkub sinu rahakotist alles siis, kui iga tasu makstakse.",
     "last_day": "viimane päev",
     "left": "{{amount}} QORT alles",
     "limits": "piirangud",
@@ -254,7 +254,7 @@
       "publishing": "Seda juba avaldatakse, seega rakenduse {{name}} eelarve ei kata seda uuesti. Kinnitamisel avaldatakse see teist korda.",
       "replaces": "rakenduse {{name}} eelarve seda ei kata: see asendab juba avaldatut."
     },
-    "not_saved": "eelarvet ei õnnestunud selles arvutis salvestada.",
+    "not_saved": "eelarvet ei õnnestunud selles telefonis salvestada.",
     "notice": {
       "dismiss": "OK",
       "show": "vaata",
@@ -264,12 +264,12 @@
     "other_budgets": "muud eelarved",
     "refill": {
       "approve_once": "kinnita ainult see",
-      "ended_text": "rakenduse {{name}} eelarve lõppes, kasutatud {{used}} / {{total}} QORT. Lae seda juurde, et see kinnitada ja lasta rakendusel jätkata uute postituste avaldamist, hääletamist ja vestlemist ilma küsimata.",
+      "ended_text": "rakenduse {{name}} eelarve lõppes, kasutatud {{used}} / {{total}} QORT. Lae seda juurde, et see kinnitada ja lasta rakendusel jätkata uute postituste avaldamist ja hääletamist ilma küsimata.",
       "ended_title": "eelarve lõppes {{date}}",
       "limit_day": "{{name}} jõudis oma piirini, {{max}} toimingut päevas, seega see küsib.",
       "limit_minute": "{{name}} jõudis oma piirini, {{max}} toimingut minutis, seega see küsib.",
       "top_up_and_approve": "lae juurde ja kinnita",
-      "used_up_text": "{{name}} on kasutanud {{used}} / {{total}} QORT. Lae eelarvet juurde, et see kinnitada ja lasta rakendusel jätkata uute postituste avaldamist, hääletamist ja vestlemist ilma küsimata.",
+      "used_up_text": "{{name}} on kasutanud {{used}} / {{total}} QORT. Lae eelarvet juurde, et see kinnitada ja lasta rakendusel jätkata uute postituste avaldamist ja hääletamist ilma küsimata.",
       "used_up_title": "eelarve on otsas"
     },
     "remove_confirm": "kas eemaldada rakenduse {{name}} eelarve? See ei kinnita enam selle rakenduse toiminguid.",

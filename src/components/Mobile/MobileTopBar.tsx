@@ -37,6 +37,7 @@ import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import ContactlessRoundedIcon from '@mui/icons-material/ContactlessRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
 import {
   openQortalCardWindow,
@@ -97,6 +98,13 @@ import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
 import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
+import { useAppBudgetNotice } from '../AppBudgets/AppBudgetNotices';
+import {
+  budgetAppOfTab,
+  openAppBudgetsWindow,
+} from '../AppBudgets/appBudgetsWindowState';
+import { useAppBudgets } from '../AppBudgets/useAppBudgets';
+import { budgetState, isSameBudgetApp } from '../../qortal/appBudgets';
 import {
   taskWindowOpenAtom,
   txPendingCountAtom,
@@ -299,16 +307,20 @@ export const MobileTopBar = ({
   // "GO runs slower with WebView JIT off" (GrapheneOS): 1 until seen; it
   // never pops the bell (advice, not news).
   const webViewJitBadge = useWebViewJitNoticeBellBadge();
+  // An app that used its budget for many actions in a day: 1 until answered.
+  const budgetNoticeBadge = useAppBudgetNotice().budget ? 1 : 0;
   const unseenCount =
     appUnseenCount +
     downloadsBadge.unseen +
     vendorFreezeBadge +
-    webViewJitBadge;
+    webViewJitBadge +
+    budgetNoticeBadge;
   const hasNewNotifications =
     hasNewAppNotifications ||
     downloadsBadge.unseen > 0 ||
     vendorFreezeBadge > 0 ||
-    webViewJitBadge > 0;
+    webViewJitBadge > 0 ||
+    budgetNoticeBadge > 0;
   // A newer GO build rings its own bell on GO 3.0 Updates in the account
   // menu (and marks the avatar until that screen has shown it).
   const updateRelease = useAtomValue(appUpdateReleaseAtom);
@@ -317,6 +329,20 @@ export const MobileTopBar = ({
   // Ongoing transactions: the tile counts those on their way (the ring
   // around the avatar shows how far they are, on its own clock).
   const txPending = useAtomValue(txPendingCountAtom);
+  // App budgets: the Q-App or website on screen (not one of GO's own pages,
+  // a private app or Dev Mode) is listed first, and the tile is marked while
+  // it has a budget running. Read when the bar renders: no clock of its own.
+  const budgetApp = useMemo(
+    () => budgetAppOfTab(activeAppTab, desktopViewMode),
+    [desktopViewMode, activeAppTab]
+  );
+  const budgets = useAppBudgets(address || null);
+  const currentAppBudget = budgetApp
+    ? budgets.find((budget) => isSameBudgetApp(budget, budgetApp))
+    : null;
+  const budgetRunning =
+    !!currentAppBudget &&
+    budgetState(currentAppBudget, Date.now()) === 'active';
   const setTaskWindowOpen = useSetAtom(taskWindowOpenAtom);
   const updateUnseen = Boolean(
     updateRelease && updateSeenVersion !== updateRelease.version
@@ -516,6 +542,18 @@ export const MobileTopBar = ({
       onClick: () => notifRef.current?.open(),
       accent: hasNewNotifications,
       ...(hasNewNotifications ? { badge: unseenCount } : {}),
+    },
+    {
+      icon: DonutLargeRoundedIcon,
+      label: t('core:app_budgets.title', {
+        postProcess: 'capitalizeFirstChar',
+      }),
+      onClick: () =>
+        openAppBudgetsWindow({
+          app: budgetApp,
+          tabId: activeAppTab?.tabId ? String(activeAppTab.tabId) : null,
+        }),
+      accent: budgetRunning,
     },
     {
       icon: ReceiptLongRoundedIcon,

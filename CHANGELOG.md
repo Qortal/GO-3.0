@@ -20,12 +20,32 @@ desktop Hub. The format is based on
   towards the block that should hold it (turning slowly when no time is
   known yet); when it is confirmed the ring closes in green for 5 seconds and
   fades away. A send the node dropped turns it red until the window has shown
-  it. The new **Ongoing transactions** tile under Notifications in the
-  account panel counts those on their way and opens the list: each one's
+  it. The new **Ongoing transactions** tile after Budgets in the account
+  panel counts those on their way and opens the list: each one's
   status, block and confirmations, and a tap shows its details (amount,
   recipient, fee, signature to copy). Android Back closes it. Joining a group,
   registering a name and reward shares are now marked done on the phone once
   confirmed, which they never were before.
+- **App budgets** _(mobile)_ — a Q-App or website can be given an amount of
+  QORT to spend on new QDN publishes (one or several at once) and poll votes
+  without asking each time, as in the desktop Hub. Chat messages from apps
+  still ask: a budget does not cover them on GO. The new **Budgets** tile
+  after Notifications in the account panel opens the budgets: the app on
+  screen first (amount, end date and limits of 20 actions a minute and 300 a
+  day, higher, or none), then the account's others, each with top up,
+  change, remove and its recent actions; the tile is coloured while the app
+  on screen has a budget running. The same window lists what each app may
+  already do without asking (the "always allow" boxes ticked and this
+  session's permissions) and takes any of them back. When a budget is used
+  up or has ended, the approval dialog offers to top it up and approve in one
+  step, or to approve just this one; it also says why a request asks when an
+  app reached its limit or a publish would replace something. An app that
+  used its budget for 50 actions in a day gets a card in the notification
+  bell, once a day. A budget never pays for payments, app fees, names,
+  trades, group changes, your avatar, group keys or anything that replaces
+  what is already published; those always ask. Budgets are kept per account
+  on the phone; locking GO or switching account closes the window, and
+  Android Back closes it.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,

@@ -135,6 +135,7 @@ import { useAppMessageHandler } from './hooks/useAppMessageHandler';
 import { QortinoNotificationHost } from './components/Snackbar/QortinoNotificationHost';
 import { SavedFileActionsSheet } from './components/Mobile/SavedFileActionsSheet';
 import { AppUpdateWindow } from './components/AppUpdate/AppUpdateWindow';
+import { AppBudgetsWindow } from './components/AppBudgets/AppBudgetsWindow';
 import { BackgroundPlayerHost } from './components/Mobile/backgroundPlayer/BackgroundPlayerHost';
 import { QortalCardWindow } from './components/QortalCard/QortalCardWindow';
 import { useAppUpdateWatcher } from './appUpdate/useAppUpdateWatcher';
@@ -2759,6 +2760,8 @@ function App() {
         <SavedFileActionsSheet />
 
         <AppUpdateWindow />
+        {/* GO: app budgets (account panel's Budgets tile, bell notice). */}
+        <AppBudgetsWindow />
 
         {/* Background player: notification + lock screen media controls,
             opened from Settings → System or the notification's gear. */}

@@ -221,7 +221,7 @@
       "until_tab_closes_count": "bis dieser Tab geschlossen wird ({{n}})",
       "until_tab_closes_info": "was diese App in diesem Tab ohne Nachfrage tun darf, bis Sie den Tab schließen. Das kam mit etwas, das Sie genehmigt haben, etwa ihrer Authentifizierung. Wählen Sie einen Eintrag, um ihn zurückzunehmen: Die App fragt Sie dann zuerst oder kann es nicht tun. Sie können ihn hier wieder erlauben, bis der Tab geschlossen wird."
     },
-    "always_asks": "ein Budget deckt nie Zahlungen, App-Gebühren, Namen, Handel, Gruppenänderungen, Ihren Avatar, eine App oder Website unter Ihrem Namen, Bewertungen in Hubs Bibliothek oder alles, was bereits Veröffentlichtes ersetzt.",
+    "always_asks": "ein Budget deckt nie Zahlungen, App-Gebühren, Namen, Handel, Gruppenänderungen, Ihren Avatar, eine App oder Website unter Ihrem Namen, Bewertungen in der App-Bibliothek oder alles, was bereits Veröffentlichtes ersetzt.",
     "amount": "Betrag",
     "amount_invalid": "von 0.01 bis 1000 QORT",
     "amount_qort": "{{amount}} QORT",
@@ -237,7 +237,7 @@
     "ended_on": "beendet am {{date}}",
     "ends": "endet",
     "ends_on": "endet am {{date}}",
-    "intro": "lassen Sie eine Q-App oder Website neue Beiträge veröffentlichen, abstimmen und Chatnachrichten senden, ohne jedes Mal zu fragen, bis zu einem Betrag, den Sie wählen. Hub zählt mit: QORT verlässt Ihre Wallet erst, wenn die jeweilige Gebühr bezahlt wird.",
+    "intro": "lassen Sie eine Q-App oder Website neue Beiträge veröffentlichen und abstimmen, ohne jedes Mal zu fragen, bis zu einem Betrag, den Sie wählen. Chatnachrichten von Apps fragen weiterhin nach. GO zählt mit: QORT verlässt Ihre Wallet erst, wenn die jeweilige Gebühr bezahlt wird.",
     "last_day": "letzter Tag",
     "left": "{{amount}} QORT übrig",
     "limits": "Grenzen",
@@ -254,7 +254,7 @@
       "publishing": "Dies wird bereits veröffentlicht, daher deckt das Budget von {{name}} es nicht noch einmal. Wenn Sie zustimmen, wird es ein zweites Mal veröffentlicht.",
       "replaces": "das Budget von {{name}} deckt dies nicht: Es ersetzt bereits Veröffentlichtes."
     },
-    "not_saved": "das Budget konnte auf diesem PC nicht gespeichert werden.",
+    "not_saved": "das Budget konnte auf diesem Telefon nicht gespeichert werden.",
     "notice": {
       "dismiss": "OK",
       "show": "ansehen",
@@ -264,12 +264,12 @@
     "other_budgets": "andere Budgets",
     "refill": {
       "approve_once": "nur diese genehmigen",
-      "ended_text": "das Budget von {{name}} ist abgelaufen; {{used}} von {{total}} QORT wurden verbraucht. Laden Sie es auf, um dies zu genehmigen und die App weiterhin ohne Nachfrage neue Beiträge veröffentlichen, abstimmen und chatten zu lassen.",
+      "ended_text": "das Budget von {{name}} ist abgelaufen; {{used}} von {{total}} QORT wurden verbraucht. Laden Sie es auf, um dies zu genehmigen und die App weiterhin ohne Nachfrage neue Beiträge veröffentlichen und abstimmen zu lassen.",
       "ended_title": "Budget am {{date}} abgelaufen",
       "limit_day": "{{name}} hat die Grenze von {{max}} Aktionen pro Tag erreicht, daher wird hier gefragt.",
       "limit_minute": "{{name}} hat die Grenze von {{max}} Aktionen pro Minute erreicht, daher wird hier gefragt.",
       "top_up_and_approve": "aufladen und genehmigen",
-      "used_up_text": "{{name}} hat {{used}} von {{total}} QORT verbraucht. Laden Sie das Budget auf, um dies zu genehmigen und die App weiterhin ohne Nachfrage neue Beiträge veröffentlichen, abstimmen und chatten zu lassen.",
+      "used_up_text": "{{name}} hat {{used}} von {{total}} QORT verbraucht. Laden Sie das Budget auf, um dies zu genehmigen und die App weiterhin ohne Nachfrage neue Beiträge veröffentlichen und abstimmen zu lassen.",
       "used_up_title": "Budget aufgebraucht"
     },
     "remove_confirm": "Budget von {{name}} entfernen? Es genehmigt dann keine Aktionen dieser App mehr.",

@@ -221,7 +221,7 @@
       "until_tab_closes_count": "até esta aba ser fechada ({{n}})",
       "until_tab_closes_info": "o que este app pode fazer nesta aba sem perguntar a você, até você fechar a aba. Isso veio com algo que você aprovou, como a autenticação dele. Selecione um para retirá-lo: o app então pergunta a você primeiro, ou não consegue fazer isso. Você pode permitir de novo aqui até a aba ser fechada."
     },
-    "always_asks": "um orçamento nunca cobre pagamentos, taxas de aplicativos, nomes, negociações, alterações de grupo, seu avatar, um app ou site com seu nome, avaliações na biblioteca do Hub nem nada que substitua algo já publicado.",
+    "always_asks": "um orçamento nunca cobre pagamentos, taxas de aplicativos, nomes, negociações, alterações de grupo, seu avatar, um app ou site com seu nome, avaliações na biblioteca de apps nem nada que substitua algo já publicado.",
     "amount": "valor",
     "amount_invalid": "de 0.01 a 1000 QORT",
     "amount_qort": "{{amount}} QORT",
@@ -237,7 +237,7 @@
     "ended_on": "encerrado em {{date}}",
     "ends": "termina",
     "ends_on": "termina em {{date}}",
-    "intro": "deixe um Q-App ou site publicar novas postagens, votar e enviar mensagens de chat sem perguntar toda vez, até um valor que você escolher. O Hub faz a conta: os QORT só saem da sua carteira quando cada taxa é paga.",
+    "intro": "deixe um Q-App ou site publicar novas postagens e votar sem perguntar toda vez, até um valor que você escolher. As mensagens de chat dos apps continuam perguntando. O GO faz a conta: os QORT só saem da sua carteira quando cada taxa é paga.",
     "last_day": "último dia",
     "left": "{{amount}} QORT restantes",
     "limits": "limites",
@@ -254,7 +254,7 @@
       "publishing": "Isto já está sendo publicado, então o orçamento de {{name}} não cobre de novo. Se você aprovar, será publicado uma segunda vez.",
       "replaces": "o orçamento de {{name}} não cobre isto: substitui algo já publicado."
     },
-    "not_saved": "não foi possível salvar o orçamento neste PC.",
+    "not_saved": "não foi possível salvar o orçamento neste telefone.",
     "notice": {
       "dismiss": "OK",
       "show": "ver",
@@ -264,12 +264,12 @@
     "other_budgets": "outros orçamentos",
     "refill": {
       "approve_once": "aprovar só esta",
-      "ended_text": "o orçamento de {{name}} terminou com {{used}} de {{total}} QORT usados. Recarregue-o para aprovar isto e deixar que continue publicando novas postagens, votando e conversando sem perguntar.",
+      "ended_text": "o orçamento de {{name}} terminou com {{used}} de {{total}} QORT usados. Recarregue-o para aprovar isto e deixar que continue publicando novas postagens e votando sem perguntar.",
       "ended_title": "orçamento encerrado em {{date}}",
       "limit_day": "{{name}} atingiu o limite de {{max}} ações por dia, então esta pergunta.",
       "limit_minute": "{{name}} atingiu o limite de {{max}} ações por minuto, então esta pergunta.",
       "top_up_and_approve": "recarregar e aprovar",
-      "used_up_text": "{{name}} usou {{used}} dos seus {{total}} QORT. Recarregue o orçamento para aprovar isto e deixar que continue publicando novas postagens, votando e conversando sem perguntar.",
+      "used_up_text": "{{name}} usou {{used}} dos seus {{total}} QORT. Recarregue o orçamento para aprovar isto e deixar que continue publicando novas postagens e votando sem perguntar.",
       "used_up_title": "orçamento esgotado"
     },
     "remove_confirm": "remover o orçamento de {{name}}? Ele deixará de aprovar as ações deste app.",

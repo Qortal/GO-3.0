@@ -12,6 +12,15 @@ import {
   taskWindowOpenAtom,
   txIndicatorAtom,
 } from '../TaskManager/taskWindowState';
+import { getDefaultStore } from 'jotai';
+import {
+  refillAppBudget,
+  resetAppBudgetsForTests,
+} from '../../qortal/appBudgets';
+import {
+  appBudgetsWindowAtom,
+  closeAppBudgetsWindow,
+} from '../AppBudgets/appBudgetsWindowState';
 import type { AccountAction } from './MobileAccountPanel';
 import { MobileTopBar } from './MobileTopBar';
 
@@ -31,6 +40,7 @@ vi.mock('../../atoms/global', async () => {
     mobileFullscreenComposerActiveAtom: a(false),
     mobileGroupPanelOpenAtom: a(false),
     navigationControllerAtom: a({}),
+    userInfoAtom: a(null),
   };
 });
 vi.mock('../../appUpdate/appUpdateAtoms', async () => {
@@ -56,8 +66,13 @@ vi.mock('../../utils/openQChatTab', () => ({
   isQChatOpenTab: () => false,
 }));
 vi.mock('../../utils/events', () => ({ executeEvent: vi.fn() }));
+// The tab on screen, if any (set per test).
+const openTabs = vi.hoisted(() => ({
+  tabs: [] as Record<string, unknown>[],
+  selectedTab: null as Record<string, unknown> | null,
+}));
 vi.mock('./useOpenTabs', () => ({
-  useOpenTabs: () => ({ tabs: [], selectedTab: null }),
+  useOpenTabs: () => openTabs,
 }));
 vi.mock('./tabQortalLink', () => ({ liveTabQortalUrl: () => '' }));
 vi.mock('./useTopBarPin', () => ({ useTopBarPin: () => null }));
@@ -143,7 +158,7 @@ vi.mock('./MobileTopBarSearch', () => ({
   ),
 }));
 
-const renderBar = (store = createStore()) => {
+const renderBar = (store = createStore(), desktopViewMode = 'chat') => {
   render(
     <Provider store={store}>
       <MobileTopBar
@@ -155,7 +170,7 @@ const renderBar = (store = createStore()) => {
         onOpenSettings={vi.fn()}
         onLogout={vi.fn()}
         onOpenTabs={vi.fn()}
-        desktopViewMode="chat"
+        desktopViewMode={desktopViewMode}
         setDesktopViewMode={vi.fn()}
       />
     </Provider>
@@ -176,6 +191,11 @@ const tileLabels = () =>
 
 afterEach(() => {
   cleanup();
+  openTabs.tabs = [];
+  openTabs.selectedTab = null;
+  closeAppBudgetsWindow();
+  window.localStorage.clear();
+  resetAppBudgetsForTests();
 });
 
 describe('the account panel’s ongoing transactions tile', () => {
@@ -185,8 +205,9 @@ describe('the account panel’s ongoing transactions tile', () => {
     const labels = tileLabels();
     const notifications = labels.indexOf('Notifications');
     expect(notifications).toBe(0);
-    expect(labels.slice(notifications, notifications + 2)).toEqual([
+    expect(labels.slice(notifications, notifications + 3)).toEqual([
       'Notifications',
+      'core:app_budgets.title',
       'core:message.generic.ongoing_transactions',
     ]);
   });
@@ -222,6 +243,87 @@ describe('the account panel’s ongoing transactions tile', () => {
       })
     );
     expect(store.get(taskWindowOpenAtom)).toBe(true);
+  });
+});
+
+describe('the account panel’s budgets tile', () => {
+  const APP_TAB = { tabId: 't1', name: 'Opened-App', service: 'APP' };
+  const showApp = (tab: Record<string, unknown>) => {
+    openTabs.tabs = [tab];
+    openTabs.selectedTab = tab;
+  };
+  const budgetsTile = () =>
+    screen.getByRole('button', { name: 'core:app_budgets.title' });
+
+  it('opens the budgets window with the app on screen', () => {
+    showApp(APP_TAB);
+    renderBar(createStore(), 'apps');
+    openAccountPanel();
+    fireEvent.click(budgetsTile());
+    expect(getDefaultStore().get(appBudgetsWindowAtom)).toEqual({
+      open: true,
+      app: { service: 'APP', name: 'Opened-App' },
+      tabId: 't1',
+      activityFor: null,
+    });
+  });
+
+  it.each([
+    ['another view is on screen', APP_TAB, 'chat'],
+    ['a page of GO is on screen', { tabId: 't2', service: 'INTERNAL' }, 'apps'],
+    [
+      'a private app is on screen',
+      {
+        tabId: 't3',
+        name: 'Opened-App',
+        service: 'APP',
+        isPrivate: true,
+        privateAppProperties: { name: 'Opened-App', service: 'APP' },
+      },
+      'apps',
+    ],
+  ])('opens it with every budget and no app when %s', (_label, tab, mode) => {
+    showApp(tab);
+    renderBar(createStore(), mode);
+    openAccountPanel();
+    fireEvent.click(budgetsTile());
+    expect(getDefaultStore().get(appBudgetsWindowAtom)).toMatchObject({
+      open: true,
+      app: null,
+      tabId: null,
+    });
+  });
+
+  it('is marked while the app on screen has a budget running', () => {
+    refillAppBudget(
+      'QAccount',
+      { service: 'APP', name: 'Opened-App' },
+      {
+        amount: BigInt(100000000),
+        expiresAt: Date.now() + 86_400_000,
+        limits: 'standard',
+      }
+    );
+    showApp(APP_TAB);
+    renderBar(createStore(), 'apps');
+    openAccountPanel();
+    expect(budgetsTile().getAttribute('data-accent')).toBe('true');
+  });
+
+  it('is not marked for another account’s budget', () => {
+    refillAppBudget(
+      'QOtherAccount',
+      { service: 'APP', name: 'Opened-App' },
+      {
+        amount: BigInt(100000000),
+        expiresAt: Date.now() + 86_400_000,
+        limits: 'standard',
+      }
+    );
+    showApp(APP_TAB);
+    renderBar(createStore(), 'apps');
+    openAccountPanel();
+    expect(budgetsTile().getAttribute('data-accent')).toBe('false');
   });
 });
 
