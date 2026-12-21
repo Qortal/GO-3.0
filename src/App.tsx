@@ -1836,7 +1836,7 @@ function App() {
     subscribeToEvent('openReceiveQortInternal', openReceiveQortInternal);
 
     if (address) {
-      // Photos/videos shared from other apps via the "Quitter" share-sheet
+      // Photos/videos shared from other apps via the "Torq" share-sheet
       // target (Android). Idempotent — safe to call on every auth.
       void import('./components/Widgets/quitter/quitterShareIntake')
         .then(({ initQuitterShareIntake }) => initQuitterShareIntake())

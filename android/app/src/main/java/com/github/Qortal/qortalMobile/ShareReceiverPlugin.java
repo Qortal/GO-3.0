@@ -32,8 +32,8 @@ import java.util.List;
 /**
  * Receives ACTION_SEND / ACTION_SEND_MULTIPLE shares and hands them to the
  * WebView. Kinds, kept apart:
- *  - "composer": photos and videos for the Home composer (the "Quitter" or
- *    "Torq" share-sheet entry), drained with getPendingShare().
+ *  - "composer": photos and videos for the Home composer (the "Torq"
+ *    share-sheet entry), drained with getPendingShare().
  *  - "rev": one photo or video for Torq's Rev editor ("Torq Rev").
  *  - chat: text, links and one file for a chat (the "GO Groups", "GO DMs"
  *    and "GO Self-DM" entries), drained with getPendingChatShare().
@@ -392,7 +392,7 @@ public class ShareReceiverPlugin extends Plugin {
                 mime = "application/octet-stream";
             }
             if (mediaOnly && !mime.startsWith("image/") && !mime.startsWith("video/")) {
-                // Only Quitter-supported media.
+                // Only media the Torq composer takes.
                 return NOT_COPIED;
             }
             if (maxBytes > 0) {
@@ -534,16 +534,16 @@ public class ShareReceiverPlugin extends Plugin {
     }
 
     /**
-     * Shows "Torq" and "Torq Rev", or "Quitter", in the share sheet, after
-     * the app the Home composer posts to. Each is its own activity-alias.
+     * Shows "Torq" and "Torq Rev" in the share sheet. Each is its own
+     * activity-alias. Android keeps an alias switched off across updates, so
+     * a phone that had Quitter picked (when the composer could post there)
+     * gets them back from this call at start.
      */
     @PluginMethod
     public void setShareTarget(PluginCall call) {
-        boolean torq = "torq".equals(call.getString("target"));
         try {
-            setAliasEnabled(".TorqShareActivity", torq);
-            setAliasEnabled(".TorqRevShareActivity", torq);
-            setAliasEnabled(".QuitterShareActivity", !torq);
+            setAliasEnabled(".TorqShareActivity", true);
+            setAliasEnabled(".TorqRevShareActivity", true);
             call.resolve();
         } catch (Exception e) {
             Log.w(TAG, "Could not switch the share target: " + e.getMessage());
