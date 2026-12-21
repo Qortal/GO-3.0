@@ -650,9 +650,9 @@ describe('REENCRYPT_GROUP_KEYS for any admin, on the merged key list', () => {
   });
 });
 
-// ── Deep review round 2 ──────────────────────────────────────────────────────
+// ── Newer keys, kept files, shared loads and group IDs ───────────────────────
 
-describe('a newer group key this Hub knows of', () => {
+describe('a newer group key GO knows of', () => {
   const realKey = (fill: number) => new Uint8Array(32).fill(fill);
   const stubGroup = (groupId: number) =>
     vi.stubGlobal(
@@ -672,7 +672,7 @@ describe('a newer group key this Hub knows of', () => {
     getDefaultStore().set(groupE2eKeyStatesAtom, { account: '', states: {} });
   });
 
-  it('seals with the key this Hub just published, not the list read before it', async () => {
+  it('seals with the key GO just published, not the list read before it', async () => {
     const groupId = nextGroupId++;
     stubGroup(groupId);
     vi.mocked(assertSignedInGroupAdmin).mockResolvedValue({
