@@ -54,6 +54,18 @@ export type SessionVideoDraft = {
  */
 export type SessionVideoProgress = VideoPrepareProgress | { stage: 'reading' };
 
+/**
+ * A just-attached video's probe. Kept here, not in the composer, so a
+ * composer that remounts while it runs still finishes it.
+ */
+export type SessionVideoProbe = {
+  previewUrl: string;
+  promise: Promise<{
+    probe: VideoProbeResult | null;
+    nodeLimitBytes: number;
+  }>;
+};
+
 type QuitterComposerSession = {
   images: SessionImageDraft[];
   video: SessionVideoDraft | null;
@@ -64,6 +76,8 @@ type QuitterComposerSession = {
   status: string;
   error: string;
   compressJob: VideoPrepareJob | null;
+  /** The attached video's probe while it runs. */
+  videoProbe: SessionVideoProbe | null;
   /** The post's body; null while nothing was written. */
   torqDoc: TorqDocNode | null;
   gifs: LibraryGif[];
@@ -83,6 +97,7 @@ const emptySession = (): QuitterComposerSession => ({
   status: '',
   error: '',
   compressJob: null,
+  videoProbe: null,
   torqDoc: null,
   gifs: [],
   pollChoices: null,

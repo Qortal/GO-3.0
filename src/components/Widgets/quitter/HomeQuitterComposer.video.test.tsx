@@ -364,4 +364,27 @@ describe('Home composer video, one tap', () => {
     );
     expect(native.compress).toHaveBeenCalledTimes(1);
   });
+
+  it('finishes reading a video when the composer remounts meanwhile', async () => {
+    let answerProbe: (value: unknown) => void = () => undefined;
+    native.probe.mockImplementation(
+      () => new Promise((resolve) => (answerProbe = resolve))
+    );
+    shareVideo();
+    const first = renderComposer();
+    await waitFor(() => expect(native.probe).toHaveBeenCalled());
+    first.unmount();
+
+    renderComposer();
+    expect(screen.getByText('Reading the file…')).toBeInTheDocument();
+    await act(async () => {
+      answerProbe(clipProbe());
+    });
+
+    await waitFor(() => expect(native.compress).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Reading the file…')).toBeNull();
+    // This composer owns the compression: its ✕ stops it.
+    fireEvent.click(screen.getByRole('button', { name: 'Stop compressing' }));
+    expect(native.cancel).toHaveBeenCalled();
+  });
 });

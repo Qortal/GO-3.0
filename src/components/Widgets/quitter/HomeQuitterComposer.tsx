@@ -86,6 +86,7 @@ import {
   type SessionFileDraft,
   type SessionImageDraft,
   type SessionVideoDraft,
+  type SessionVideoProbe,
   type SessionVideoProgress,
 } from './quitterComposerSession';
 import {
@@ -243,6 +244,14 @@ export const HomeQuitterComposer = ({
   const clearingDraftRef = useRef(false);
   // Bumped for each attached video: a slow probe of an earlier one is dropped.
   const attachSeqRef = useRef(0);
+  // A probe that ends after an unmount is finished by the next composer.
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const videoStateRef = useRef(video);
   videoStateRef.current = video;
 
@@ -559,13 +568,69 @@ export const HomeQuitterComposer = ({
   };
 
   /**
+   * The probe's answer for a new video: its size, the node's limit and the
+   * preset it starts with, then compression and a cover. A composer that
+   * unmounted meanwhile leaves this to the next one, which finds the probe
+   * in the session.
+   */
+  const finishVideoProbe = async (pending: SessionVideoProbe) => {
+    const seq = attachSeqRef.current;
+    const { probe, nodeLimitBytes } = await pending.promise;
+    if (!mountedRef.current) return;
+    if (getQuitterComposerSession().videoProbe !== pending) return;
+    const current = videoStateRef.current;
+    if (!current || current.previewUrl !== pending.previewUrl) return;
+    patchQuitterComposerSession({ videoProbe: null });
+    const size = current.size > 0 ? current.size : probe?.size || 0;
+    const next: VideoDraft = {
+      ...current,
+      size,
+      probe,
+      nodeLimitBytes,
+      duration: current.duration || probe?.durationSec || 0,
+      preset: defaultTorqVideoPreset({
+        size,
+        mimeType: current.mimeType,
+        fileName: current.fileName,
+        probe,
+        nodeLimitBytes,
+      }),
+    };
+    videoStateRef.current = next;
+    setVideo(next);
+    startVideoPrepareJob(next);
+
+    // The cover: the clearest of a few early frames (the editor offers more).
+    const cover = await extractVideoThumbnailBase64(pending.previewUrl).catch(
+      () => null
+    );
+    if (attachSeqRef.current !== seq || !cover) return;
+    setVideo((prev) =>
+      prev && prev.previewUrl === pending.previewUrl
+        ? {
+            ...prev,
+            videoImage: prev.videoImage || cover.videoImage,
+            duration: prev.duration || cover.duration || 0,
+          }
+        : prev
+    );
+  };
+
+  // A video attached just before this composer (re)mounted: finish its probe.
+  useEffect(() => {
+    const pending = getQuitterComposerSession().videoProbe;
+    if (pending) void finishVideoProbe(pending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
    * One tap: the picked video goes on the post at once with a title, the
    * last category and a cover, and starts compressing for Torq. "Edit
    * details" changes any of it.
    */
   const attachVideo = (pick: PendingVideoPick) => {
     setError('');
-    const seq = (attachSeqRef.current += 1);
+    attachSeqRef.current += 1;
     compressJobRef.current?.cancel();
     compressJobRef.current = null;
     const previous = videoStateRef.current;
@@ -592,6 +657,21 @@ export const HomeQuitterComposer = ({
       probe: null,
       nodeLimitBytes: MAX_SIZE_PUBLIC_NODE,
     };
+    const pending: SessionVideoProbe = {
+      previewUrl: pick.previewUrl,
+      promise: Promise.all([
+        probeVideo(pick.nativePath),
+        torqVideoNodeLimit(),
+      ]).then(([probe, nodeLimitBytes]) => ({ probe, nodeLimitBytes })),
+    };
+    // In the session at once: a remount before the next render still has it.
+    patchQuitterComposerSession({
+      video: draft,
+      videoProbe: pending,
+      videoProgress: { stage: 'reading' },
+      preparedVideo: null,
+      compressJob: null,
+    });
     videoStateRef.current = draft;
     setVideo(draft);
     setPreparedVideo(null);
@@ -599,53 +679,7 @@ export const HomeQuitterComposer = ({
     setCompressLabel('');
     setVideoProgress({ stage: 'reading' });
     setExpanded(true);
-
-    void (async () => {
-      const [probe, nodeLimitBytes] = await Promise.all([
-        probeVideo(pick.nativePath),
-        torqVideoNodeLimit(),
-      ]);
-      const current = videoStateRef.current;
-      if (
-        attachSeqRef.current !== seq ||
-        current?.previewUrl !== pick.previewUrl
-      ) {
-        return;
-      }
-      const size = pick.size > 0 ? pick.size : probe?.size || 0;
-      const next: VideoDraft = {
-        ...current,
-        size,
-        probe,
-        nodeLimitBytes,
-        duration: current.duration || probe?.durationSec || 0,
-        preset: defaultTorqVideoPreset({
-          size,
-          mimeType: pick.mimeType,
-          fileName: pick.fileName,
-          probe,
-          nodeLimitBytes,
-        }),
-      };
-      videoStateRef.current = next;
-      setVideo(next);
-      startVideoPrepareJob(next);
-
-      // The cover: the clearest of a few early frames (the editor offers more).
-      const cover = await extractVideoThumbnailBase64(pick.previewUrl).catch(
-        () => null
-      );
-      if (attachSeqRef.current !== seq || !cover) return;
-      setVideo((prev) =>
-        prev && prev.previewUrl === pick.previewUrl
-          ? {
-              ...prev,
-              videoImage: prev.videoImage || cover.videoImage,
-              duration: prev.duration || cover.duration || 0,
-            }
-          : prev
-      );
-    })();
+    void finishVideoProbe(pending);
   };
 
   // Media shared from other apps via the Android "Torq" share target:
@@ -769,6 +803,7 @@ export const HomeQuitterComposer = ({
     }
     compressJobRef.current?.cancel();
     compressJobRef.current = null;
+    patchQuitterComposerSession({ videoProbe: null });
     setVideo(null);
     setPreparedVideo(null);
     setCompressPercent(null);
