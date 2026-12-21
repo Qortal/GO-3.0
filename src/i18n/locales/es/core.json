@@ -204,6 +204,11 @@
   "app_other": "aplicaciones",
   "app_private": "privado",
   "app_service_type": "Tipo de servicio de aplicaciones",
+  "app_tab": {
+    "close_all": "cerrar todas las pestañas",
+    "duplicate": "duplicar pestaña",
+    "locked_kept_open": "las pestañas bloqueadas siguen abiertas. Ciérralas una por una para confirmar."
+  },
   "approval_dialog": {
     "app_fee": "Comisión de la app",
     "decline_all_one": "Rechazar {{count}} solicitud de esta app",

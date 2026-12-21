@@ -204,6 +204,11 @@
   "app_other": "applications",
   "app_private": "privé",
   "app_service_type": "type de service d'application",
+  "app_tab": {
+    "close_all": "fermer tous les onglets",
+    "duplicate": "dupliquer l'onglet",
+    "locked_kept_open": "les onglets verrouillés restent ouverts. Fermez-les un par un pour confirmer."
+  },
   "approval_dialog": {
     "app_fee": "Frais de l'application",
     "decline_all_one": "Refuser {{count}} demande de cette application",

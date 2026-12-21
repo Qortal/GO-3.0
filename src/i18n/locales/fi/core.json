@@ -204,6 +204,11 @@
   "app_other": "sovellukset",
   "app_private": "yksityinen",
   "app_service_type": "sovelluksen palvelutyyppi",
+  "app_tab": {
+    "close_all": "sulje kaikki välilehdet",
+    "duplicate": "monista välilehti",
+    "locked_kept_open": "lukitut välilehdet jäävät auki. Sulje ne yksitellen vahvistaaksesi."
+  },
   "approval_dialog": {
     "app_fee": "Sovelluksen maksu",
     "decline_all_one": "Hylkää {{count}} pyyntö tältä sovellukselta",
