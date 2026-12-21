@@ -113,6 +113,11 @@
       "privacy_unknown": "GO kontrollib veel, kas see rühm on privaatne, seega midagi ei saadetud."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
+    }
+  },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
     "admins_only_access": "Juurdepääs on ainult administraatoritel ja rühma omanikul.",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "kõik vestlused",
+    "cannot_open": "Seda sõnumit ei saa avada",
     "change_double_tap_other_chats": "muuda teiste vestluste topeltpuudutuse reaktsiooni ({{emoji}})",
     "change_double_tap_this_chat": "muuda selle vestluse topeltpuudutuse reaktsiooni ({{emoji}})",
     "change_quick_reaction": "muuda kiirreaktsiooni {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "Proovi uuesti",
     "unencrypted": "Krüpteerimata",
     "verification_failed": "Kontrollimine ebaõnnestus",
-    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata",
     "view_replies_one": "vaata {{count}} vastust",
     "view_replies_other": "vaata {{count}} vastust",
-    "cannot_open": "Seda sõnumit ei saa avada"
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "Tere tulemast Qortal Hubi"
     }
   },
+  "panel": {
+    "files": "failid",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Seda sõnumit ei õnnestunud krüpteerida, seega seda ei saadetud.",
@@ -1217,10 +1226,6 @@
       "not_covered": "Saad siin vestelda, kui admin lisab sind rühma võtmesse.",
       "privacy_unknown": "Kontrollin, kas see rühm on privaatne…"
     }
-  },
-  "panel": {
-    "files": "failid",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} toiming",
@@ -1398,10 +1403,5 @@
     "resize": "Muuda suurust",
     "retry": "Proovi uuesti",
     "title": "Vidinad"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
-    }
   }
 }

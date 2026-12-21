@@ -113,6 +113,11 @@
       "privacy_unknown": "GO sta ancora verificando se questo gruppo è privato, quindi non è stato inviato nulla."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Questo messaggio è stato inviato senza crittografia."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Quest'area è disponibile per gli amministratori del gruppo.",
     "admins_only_access": "Solo gli amministratori e il proprietario del gruppo possono accedere.",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "tutte le chat",
+    "cannot_open": "Questo messaggio non può essere aperto",
     "change_double_tap_other_chats": "cambia la reazione con doppio tocco per le altre chat ({{emoji}})",
     "change_double_tap_this_chat": "cambia la reazione con doppio tocco per questa chat ({{emoji}})",
     "change_quick_reaction": "cambia la reazione rapida {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "Riprova",
     "unencrypted": "Non cifrato",
     "verification_failed": "Verifica non riuscita",
-    "waiting_for_key": "In attesa della chiave per mostrare questo messaggio",
     "view_replies_one": "vedi {{count}} risposta",
     "view_replies_other": "vedi {{count}} risposte",
-    "cannot_open": "Questo messaggio non può essere aperto"
+    "waiting_for_key": "In attesa della chiave per mostrare questo messaggio"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "Benvenuto in Qortal Hub"
     }
   },
+  "panel": {
+    "files": "file",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Questo messaggio non è stato crittografato, quindi non è stato inviato.",
@@ -1217,10 +1226,6 @@
       "not_covered": "Potrai chattare qui quando un amministratore ti aggiungerà alla chiave del gruppo.",
       "privacy_unknown": "Verifica in corso che questo gruppo sia privato…"
     }
-  },
-  "panel": {
-    "files": "file",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} azione",
@@ -1398,10 +1403,5 @@
     "resize": "Ridimensiona",
     "retry": "Riprova",
     "title": "Widget"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "Questo messaggio è stato inviato senza crittografia."
-    }
   }
 }

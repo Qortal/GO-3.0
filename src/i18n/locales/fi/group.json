@@ -113,6 +113,11 @@
       "privacy_unknown": "GO tarkistaa vielä, onko tämä ryhmä yksityinen, joten mitään ei lähetetty."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",
     "admins_only_access": "Vain ylläpitäjillä ja ryhmän omistajalla on pääsy.",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "kaikki keskustelut",
+    "cannot_open": "Tätä viestiä ei voi avata",
     "change_double_tap_other_chats": "vaihda muiden keskustelujen kaksoisnapautusreaktio ({{emoji}})",
     "change_double_tap_this_chat": "vaihda tämän keskustelun kaksoisnapautusreaktio ({{emoji}})",
     "change_quick_reaction": "vaihda pikareaktio {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "Yritä uudelleen",
     "unencrypted": "Salaamaton",
     "verification_failed": "Vahvistus epäonnistui",
-    "waiting_for_key": "Odotetaan avainta tämän viestin näyttämiseksi",
     "view_replies_one": "näytä {{count}} vastaus",
     "view_replies_other": "näytä {{count}} vastausta",
-    "cannot_open": "Tätä viestiä ei voi avata"
+    "waiting_for_key": "Odotetaan avainta tämän viestin näyttämiseksi"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "Tervetuloa Qortal Hubiin"
     }
   },
+  "panel": {
+    "files": "tiedostot",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Tätä viestiä ei voitu salata, joten sitä ei lähetetty.",
@@ -1217,10 +1226,6 @@
       "not_covered": "Voit keskustella täällä, kun ylläpitäjä lisää sinut ryhmän avaimeen.",
       "privacy_unknown": "Tarkistetaan, onko tämä ryhmä yksityinen…"
     }
-  },
-  "panel": {
-    "files": "tiedostot",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} toimenpide",
@@ -1398,10 +1403,5 @@
     "resize": "Muuta kokoa",
     "retry": "Yritä uudelleen",
     "title": "Widgetit"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
-    }
   }
 }

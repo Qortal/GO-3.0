@@ -113,6 +113,11 @@
       "privacy_unknown": "GO aún está comprobando si este grupo es privado, así que no se envió nada."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Este mensaje se envió sin cifrar."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Esta área está disponible para los administradores del grupo.",
     "admins_only_access": "Solo los administradores y el propietario del grupo pueden acceder.",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "todos los chats",
+    "cannot_open": "Este mensaje no se puede abrir",
     "change_double_tap_other_chats": "cambiar la reacción de doble toque para otros chats ({{emoji}})",
     "change_double_tap_this_chat": "cambiar la reacción de doble toque para este chat ({{emoji}})",
     "change_quick_reaction": "cambiar la reacción rápida {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "Inténtalo de nuevo",
     "unencrypted": "Sin cifrar",
     "verification_failed": "La verificación ha fallado",
-    "waiting_for_key": "Esperando la clave para mostrar este mensaje",
     "view_replies_one": "ver {{count}} respuesta",
     "view_replies_other": "ver {{count}} respuestas",
-    "cannot_open": "Este mensaje no se puede abrir"
+    "waiting_for_key": "Esperando la clave para mostrar este mensaje"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "Te damos la bienvenida a Qortal Hub"
     }
   },
+  "panel": {
+    "files": "archivos",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Este mensaje no se pudo cifrar, así que no se envió.",
@@ -1217,10 +1226,6 @@
       "not_covered": "Podrás chatear aquí cuando un administrador te añada a la clave del grupo.",
       "privacy_unknown": "Comprobando si este grupo es privado…"
     }
-  },
-  "panel": {
-    "files": "archivos",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} acción",
@@ -1398,10 +1403,5 @@
     "resize": "Cambiar tamaño",
     "retry": "Reintentar",
     "title": "Widgets"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "Este mensaje se envió sin cifrar."
-    }
   }
 }

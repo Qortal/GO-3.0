@@ -955,6 +955,7 @@
       "devmode_local_node": "DEVモードにローカルノードを使用してください！ログアウトしてローカルノードを使用します。",
       "disable_os_push": "OSのプッシュ通知をオフ",
       "disable_os_push_desc": "このアプリのデスクトップ通知をミュートし、ハブ内の表示はそのままにします。",
+      "dm_not_encrypted_tooltip": "暗号化されていません：この会話が暗号化される前に送信されたか、メッセージを暗号化しないアプリから送信されました。",
       "downloading": "ダウンロード",
       "downloading_decrypting_app": "プライベートアプリのダウンロードと復号化。",
       "edited": "編集",
@@ -1047,8 +1048,7 @@
       "unread_messages": "以下の未読メッセージ",
       "unsaved_changes": "ピン留めアプリに救われていない変更があります。それらをqdnに保存します。",
       "updating": "更新",
-      "wait": "お待ちください",
-      "dm_not_encrypted_tooltip": "暗号化されていません：この会話が暗号化される前に送信されたか、メッセージを暗号化しないアプリから送信されました。"
+      "wait": "お待ちください"
     },
     "message": "メッセージ",
     "promotion_text": "プロモーションテキスト",

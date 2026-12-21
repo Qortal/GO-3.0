@@ -955,6 +955,7 @@
       "devmode_local_node": "käytä paikallista solmua kehitystilassa! Kirjaudu ulos ja käytä paikallista solmua.",
       "disable_os_push": "Poista OS-push käytöstä",
       "disable_os_push_desc": "Mykistä työpöytähälytykset tältä sovellukselta; toiminta Hubissa näkyy edelleen.",
+      "dm_not_encrypted_tooltip": "Ei salattu: lähetetty ennen kuin tämä keskustelu salattiin, tai sovelluksesta, joka ei salaa viestejä.",
       "downloading": "ladataan",
       "downloading_decrypting_app": "ladataan ja puretaan yksityistä sovellusta.",
       "edited": "muokattu",
@@ -1047,8 +1048,7 @@
       "unread_messages": "lukemattomat viestit alla",
       "unsaved_changes": "sinulla on tallentamattomia muutoksia kiinnitettyihin sovelluksiin. Tallenna ne QDN:ään.",
       "updating": "päivitetään",
-      "wait": "odota hetki",
-      "dm_not_encrypted_tooltip": "Ei salattu: lähetetty ennen kuin tämä keskustelu salattiin, tai sovelluksesta, joka ei salaa viestejä."
+      "wait": "odota hetki"
     },
     "message": "viesti",
     "promotion_text": "mainosteksti",

@@ -113,6 +113,11 @@
       "privacy_unknown": "GO ещё проверяет, является ли эта группа закрытой, поэтому ничего не отправлено."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",
     "admins_only_access": "Доступ есть только у администраторов и владельца группы.",
@@ -1030,6 +1035,7 @@
   },
   "message_item": {
     "all_chats": "все чаты",
+    "cannot_open": "Это сообщение невозможно открыть",
     "change_double_tap_other_chats": "изменить реакцию на двойное касание для других чатов ({{emoji}})",
     "change_double_tap_this_chat": "изменить реакцию на двойное касание для этого чата ({{emoji}})",
     "change_quick_reaction": "изменить быструю реакцию {{number}} ({{emoji}})",
@@ -1096,12 +1102,11 @@
     "try_again": "Повторить",
     "unencrypted": "Не зашифровано",
     "verification_failed": "Проверка не пройдена",
-    "waiting_for_key": "Ожидание ключа для показа этого сообщения",
     "view_replies_few": "показать {{count}} ответа",
     "view_replies_many": "показать {{count}} ответов",
     "view_replies_one": "показать {{count}} ответ",
     "view_replies_other": "показать {{count}} ответа",
-    "cannot_open": "Это сообщение невозможно открыть"
+    "waiting_for_key": "Ожидание ключа для показа этого сообщения"
   },
   "onboarding": {
     "action": {
@@ -1206,6 +1211,10 @@
       "title": "Добро пожаловать в Qortal Hub"
     }
   },
+  "panel": {
+    "files": "файлы",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Не удалось зашифровать это сообщение, поэтому оно не отправлено.",
@@ -1225,10 +1234,6 @@
       "not_covered": "Вы сможете общаться здесь, когда администратор добавит вас в ключ группы.",
       "privacy_unknown": "Проверяем, закрыта ли эта группа…"
     }
-  },
-  "panel": {
-    "files": "файлы",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} действие",
@@ -1406,10 +1411,5 @@
     "resize": "Изменить размер",
     "retry": "Повторить",
     "title": "Виджеты"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
-    }
   }
 }

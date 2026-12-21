@@ -955,6 +955,7 @@
       "devmode_local_node": "si prega di utilizzare il tuo nodo locale per la modalità Dev! Scollegati ed usa il nodo locale.",
       "disable_os_push": "Disattiva push del sistema operativo",
       "disable_os_push_desc": "Silenzia gli avvisi desktop per questa app mantenendo visibile l’attività nell’Hub.",
+      "dm_not_encrypted_tooltip": "Non crittografato: inviato prima che questa conversazione fosse crittografata, o da un'app che non crittografa i messaggi.",
       "downloading": "download",
       "downloading_decrypting_app": "download e decriptazione dell'app privata.",
       "edited": "modificato",
@@ -1047,8 +1048,7 @@
       "unread_messages": "messaggi non letti qua sotto",
       "unsaved_changes": "hai cambiato modifiche alle app bloccate. Salvali su QDN.",
       "updating": "aggiornamento",
-      "wait": "attendere per favore",
-      "dm_not_encrypted_tooltip": "Non crittografato: inviato prima che questa conversazione fosse crittografata, o da un'app che non crittografa i messaggi."
+      "wait": "attendere per favore"
     },
     "message": "messaggio",
     "promotion_text": "testo di promozione",

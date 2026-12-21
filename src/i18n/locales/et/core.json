@@ -955,6 +955,7 @@
       "devmode_local_node": "palun kasuta arendusrežiimis oma kohalikku sõlme! Logi välja ja vali kohalik sõlm.",
       "disable_os_push": "Lülita OS-i väljatõuketeatised välja",
       "disable_os_push_desc": "Summuta selle rakenduse töölauateatised, säilitades samal ajal Hubi tegevuse nähtavana.",
+      "dm_not_encrypted_tooltip": "Pole krüpteeritud: saadetud enne, kui see vestlus krüpteeritud sai, või rakendusest, mis sõnumeid ei krüpteeri.",
       "downloading": "allalaadimine",
       "downloading_decrypting_app": "laadin ja dekrüpteerin privaatset rakendust.",
       "edited": "muudetud",
@@ -1047,8 +1048,7 @@
       "unread_messages": "lugemata sõnumid allpool",
       "unsaved_changes": "sul on salvestamata muudatusi kinnitatud rakendustes. Salvesta need QDN-i.",
       "updating": "uuendamine",
-      "wait": "palun oota",
-      "dm_not_encrypted_tooltip": "Pole krüpteeritud: saadetud enne, kui see vestlus krüpteeritud sai, või rakendusest, mis sõnumeid ei krüpteeri."
+      "wait": "palun oota"
     },
     "message": "sõnum",
     "promotion_text": "Sisesta lühikene tutvustus",

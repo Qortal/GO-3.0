@@ -113,6 +113,11 @@
       "privacy_unknown": "لا يزال GO يتحقق مما إذا كانت هذه المجموعة خاصة، لذا لم يُرسَل شيء."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
+    }
+  },
   "chat_group": {
     "admins_area_only": "هذه المنطقة متاحة لمشرفي المجموعة.",
     "admins_only_access": "يمكن للمشرفين ومالك المجموعة فقط الوصول.",
@@ -1034,6 +1039,7 @@
   },
   "message_item": {
     "all_chats": "كل المحادثات",
+    "cannot_open": "لا يمكن فتح هذه الرسالة",
     "change_double_tap_other_chats": "تغيير تفاعل النقر المزدوج للمحادثات الأخرى ({{emoji}})",
     "change_double_tap_this_chat": "تغيير تفاعل النقر المزدوج لهذه المحادثة ({{emoji}})",
     "change_quick_reaction": "تغيير التفاعل السريع {{number}} ({{emoji}})",
@@ -1102,14 +1108,13 @@
     "try_again": "حاول مرة أخرى",
     "unencrypted": "غير مشفّر",
     "verification_failed": "فشل التحقق",
-    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة",
     "view_replies_few": "عرض {{count}} ردود",
     "view_replies_many": "عرض {{count}} ردًا",
     "view_replies_one": "عرض {{count}} رد",
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
     "view_replies_zero": "عرض الردود ({{count}})",
-    "cannot_open": "لا يمكن فتح هذه الرسالة"
+    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة"
   },
   "onboarding": {
     "action": {
@@ -1214,6 +1219,10 @@
       "title": "مرحبًا بك في Qortal Hub"
     }
   },
+  "panel": {
+    "files": "الملفات",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "تعذّر تشفير هذه الرسالة، لذلك لم تُرسَل.",
@@ -1233,10 +1242,6 @@
       "not_covered": "هتقدر تدردش هنا لما أدمن يضيفك لمفتاح الجروب.",
       "privacy_unknown": "بنتأكد إذا كان الجروب ده خاص…"
     }
-  },
-  "panel": {
-    "files": "الملفات",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} إجراء",
@@ -1414,10 +1419,5 @@
     "resize": "تغيير الحجم",
     "retry": "حاول مرة أخرى",
     "title": "الأدوات"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
-    }
   }
 }

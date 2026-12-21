@@ -113,6 +113,11 @@
       "privacy_unknown": "O GO ainda está a verificar se este grupo é privado, por isso nada foi enviado."
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Esta mensagem foi enviada sem criptografia."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Esta área está disponível para os administradores do grupo.",
     "admins_only_access": "Só os administradores e o proprietário do grupo têm acesso.",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "todas as conversas",
+    "cannot_open": "Esta mensagem não pode ser aberta",
     "change_double_tap_other_chats": "alterar a reação de toque duplo para outras conversas ({{emoji}})",
     "change_double_tap_this_chat": "alterar a reação de toque duplo para esta conversa ({{emoji}})",
     "change_quick_reaction": "alterar a reação rápida {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "Tentar novamente",
     "unencrypted": "Não encriptado",
     "verification_failed": "A verificação falhou",
-    "waiting_for_key": "Aguardando a chave para mostrar esta mensagem",
     "view_replies_one": "ver {{count}} resposta",
     "view_replies_other": "ver {{count}} respostas",
-    "cannot_open": "Esta mensagem não pode ser aberta"
+    "waiting_for_key": "Aguardando a chave para mostrar esta mensagem"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "Boas-vindas ao Qortal Hub"
     }
   },
+  "panel": {
+    "files": "arquivos",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "Esta mensagem não pôde ser criptografada, por isso não foi enviada.",
@@ -1217,10 +1226,6 @@
       "not_covered": "Você poderá conversar aqui assim que um administrador adicionar você à chave do grupo.",
       "privacy_unknown": "Verificando se este grupo é privado…"
     }
-  },
-  "panel": {
-    "files": "arquivos",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} ação",
@@ -1398,10 +1403,5 @@
     "resize": "Redimensionar",
     "retry": "Tentar novamente",
     "title": "Widgets"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "Esta mensagem foi enviada sem criptografia."
-    }
   }
 }

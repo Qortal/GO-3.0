@@ -113,6 +113,11 @@
       "privacy_unknown": "GO 仍在检查此群组是否为私密群组，因此未发送任何内容。"
     }
   },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "此消息未加密发送。"
+    }
+  },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
     "admins_only_access": "只有管理员和群组所有者可以访问。",
@@ -1026,6 +1031,7 @@
   },
   "message_item": {
     "all_chats": "所有聊天",
+    "cannot_open": "无法打开此消息",
     "change_double_tap_other_chats": "更改其他聊天的双击表情 ({{emoji}})",
     "change_double_tap_this_chat": "更改此聊天的双击表情 ({{emoji}})",
     "change_quick_reaction": "更改快捷表情 {{number}} ({{emoji}})",
@@ -1090,10 +1096,9 @@
     "try_again": "重试",
     "unencrypted": "未加密",
     "verification_failed": "验证失败",
-    "waiting_for_key": "正在等待密钥以显示此消息",
     "view_replies_one": "查看 {{count}} 条回复",
     "view_replies_other": "查看 {{count}} 条回复",
-    "cannot_open": "无法打开此消息"
+    "waiting_for_key": "正在等待密钥以显示此消息"
   },
   "onboarding": {
     "action": {
@@ -1198,6 +1203,10 @@
       "title": "欢迎使用Qortal Hub"
     }
   },
+  "panel": {
+    "files": "文件",
+    "threads": "Threads"
+  },
   "qland_e2e": {
     "error": {
       "encrypt_failed": "无法加密此消息，因此未发送。",
@@ -1217,10 +1226,6 @@
       "not_covered": "管理员将你加入群组密钥后，你就可以在这里聊天了。",
       "privacy_unknown": "正在检查此群组是否为私密群组…"
     }
-  },
-  "panel": {
-    "files": "文件",
-    "threads": "Threads"
   },
   "subscription": {
     "actions_badge_one": "{{count}} 项操作",
@@ -1398,10 +1403,5 @@
     "resize": "调整大小",
     "retry": "重试",
     "title": "小组件"
-  },
-  "chat_e2e_ui": {
-    "message": {
-      "not_encrypted_tooltip": "此消息未加密发送。"
-    }
   }
 }

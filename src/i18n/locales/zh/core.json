@@ -955,6 +955,7 @@
       "devmode_local_node": "请使用您的本地节点进行开发模式！注销并使用本地节点。",
       "disable_os_push": "关闭系统推送",
       "disable_os_push_desc": "关闭此应用的桌面提醒，同时继续在 Hub 中查看活动。",
+      "dm_not_encrypted_tooltip": "未加密：在此对话开始加密之前发送，或来自不加密消息的应用。",
       "downloading": "下载",
       "downloading_decrypting_app": "下载和解密私人应用程序。",
       "edited": "编辑",
@@ -1047,8 +1048,7 @@
       "unread_messages": "下面未读消息",
       "unsaved_changes": "您对固定应用程序有未保存的更改。将它们保存到QDN。",
       "updating": "更新",
-      "wait": "请稍等",
-      "dm_not_encrypted_tooltip": "未加密：在此对话开始加密之前发送，或来自不加密消息的应用。"
+      "wait": "请稍等"
     },
     "message": "信息",
     "promotion_text": "促销文本",

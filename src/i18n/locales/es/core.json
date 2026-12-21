@@ -955,6 +955,7 @@
       "devmode_local_node": "¡Utilice su nodo local para el modo Dev! INCOGAR y USAR NODO LOCAL.",
       "disable_os_push": "Desactivar notificación push del SO",
       "disable_os_push_desc": "Silencia las alertas de escritorio de esta app manteniendo visible la actividad en el Hub.",
+      "dm_not_encrypted_tooltip": "No cifrado: enviado antes de que esta conversación se cifrara, o desde una aplicación que no cifra los mensajes.",
       "downloading": "descarga",
       "downloading_decrypting_app": "Descarga y descifrado de la aplicación privada.",
       "edited": "editado",
@@ -1047,8 +1048,7 @@
       "unread_messages": "mensajes no leídos a continuación",
       "unsaved_changes": "tiene cambios no salvos en sus aplicaciones fijadas. Guárdelos a QDN.",
       "updating": "actualización",
-      "wait": "espera por favor",
-      "dm_not_encrypted_tooltip": "No cifrado: enviado antes de que esta conversación se cifrara, o desde una aplicación que no cifra los mensajes."
+      "wait": "espera por favor"
     },
     "message": "mensaje",
     "promotion_text": "texto de promoción",

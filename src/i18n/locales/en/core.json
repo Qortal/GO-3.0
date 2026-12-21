@@ -955,6 +955,7 @@
       "devmode_local_node": "please use your local node for dev mode! Logout and use Local node.",
       "disable_os_push": "Disable OS push",
       "disable_os_push_desc": "Mute desktop alerts for this app while keeping in-GO activity visible.",
+      "dm_not_encrypted_tooltip": "Not encrypted: sent before this conversation was encrypted, or from an app that doesn't encrypt messages.",
       "downloading": "downloading",
       "downloading_decrypting_app": "downloading and decrypting private app.",
       "edited": "edited",
@@ -1047,8 +1048,7 @@
       "unread_messages": "unread messages below",
       "unsaved_changes": "you have unsaved changes to your pinned apps. Save them to QDN.",
       "updating": "updating",
-      "wait": "please wait",
-      "dm_not_encrypted_tooltip": "Not encrypted: sent before this conversation was encrypted, or from an app that doesn't encrypt messages."
+      "wait": "please wait"
     },
     "message": "message",
     "promotion_text": "promotion text",
