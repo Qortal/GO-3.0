@@ -65,6 +65,7 @@ const publishMock = vi.hoisted(() => () => ({
 vi.mock('../../qdn/publish/publish.ts', publishMock);
 vi.mock('../../qdn/publish/publish', publishMock);
 
+import i18n from 'i18next';
 import { Sha256 } from 'asmcrypto.js';
 import Base58Untyped from '../../encryption/Base58';
 import naclUntyped from '../../encryption/nacl-fast';
@@ -72,7 +73,11 @@ import publicKeyToAddressUntyped from '../../utils/generateWallet/publicKeyToAdd
 import { PublicKeyMismatchError } from '../../encryption/addressKeyCheck';
 import {
   FeeNotApprovedError,
+  InvalidAmountError,
+  InvalidAssetIdError,
   InvalidRecipientError,
+  RecipientInvisibleCharactersError,
+  RecipientLookupFailedError,
   RecipientNameNotFoundError,
 } from '../../transactions/paymentSafety';
 import { TransactionRejectedError } from '../../transactions/submitSignedOnce';
@@ -147,6 +152,26 @@ function response(body: unknown, ok = true) {
   };
 }
 
+/** An answer with this HTTP status and body text, JSON or not. */
+class RawAnswer {
+  constructor(
+    readonly status: number,
+    readonly body: string
+  ) {}
+
+  toResponse() {
+    const json = async () => JSON.parse(this.body);
+    const text = async () => this.body;
+    return {
+      ok: this.status >= 200 && this.status < 300,
+      status: this.status,
+      json,
+      text,
+      clone: () => ({ json, text }),
+    };
+  }
+}
+
 function resolveReply(reply: Reply, url: string, init?: RequestInit) {
   const value = typeof reply === 'function' ? reply(url, init) : reply;
   if (value instanceof Error) throw value;
@@ -174,7 +199,9 @@ function stubNode(script: NodeScript) {
       return record ? response(record) : response({ error: 311 }, false);
     }
     if (path.startsWith('/names/')) {
-      return response(resolveReply(script.name ?? { error: 401 }, url, init));
+      const record = resolveReply(script.name ?? { error: 401 }, url, init);
+      if (record instanceof RawAnswer) return record.toResponse();
+      return response(record);
     }
     if (path.startsWith('/addresses/publickey/')) {
       return response(resolveReply(script.publicKey ?? 'false', url, init));
@@ -346,7 +373,7 @@ describe('transferAsset (N-24, GO-19)', () => {
     expect(signedRecipient(fetchMock)).toBe(crowdfund);
   });
 
-  it('refuses a recipient that is not an address, and a bad amount', async () => {
+  it('refuses a recipient that is not an address, a malformed amount and an asset id it cannot read', async () => {
     const fetchMock = stubNode({});
     await expect(
       bg.transferAsset({ amount: 1, recipient: 'alice', assetId: 0 })
@@ -360,8 +387,32 @@ describe('transferAsset (N-24, GO-19)', () => {
     ).rejects.toBeInstanceOf(InvalidRecipientError);
     await expect(
       bg.transferAsset({ amount: '1e3', recipient: alice.address, assetId: 0 })
-    ).rejects.toThrow();
+    ).rejects.toBeInstanceOf(InvalidAmountError);
+    for (const assetId of ['abc', 1.5, -1, '1e3', null]) {
+      await expect(
+        bg.transferAsset({ amount: 1, recipient: alice.address, assetId })
+      ).rejects.toBeInstanceOf(InvalidAssetIdError);
+    }
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(createTransaction).not.toHaveBeenCalled();
+  });
+
+  it('signs the asset id given as digits as that number', async () => {
+    const fetchMock = stubNode({
+      process: [(_url, init) => ({ signature: signatureOf(init) })],
+    });
+    await bg.transferAsset({
+      amount: 1,
+      recipient: alice.address,
+      assetId: '17',
+      approvedFee: '0.01000000',
+    });
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(createTransaction).toHaveBeenCalledWith(
+      12,
+      expect.anything(),
+      expect.objectContaining({ assetId: 17 })
+    );
   });
 });
 
@@ -561,6 +612,246 @@ describe('resolveRecipient (GO-20)', () => {
       RecipientNameNotFoundError
     );
     await expect(bg.getNameOrAddress('nobody')).rejects.toThrow();
+  });
+
+  it.each([
+    ['HTTP 404 without JSON', new RawAnswer(404, 'Not Found')],
+    ['error 401 with another status', new RawAnswer(400, '{"error":401}')],
+  ])('reports a name the node does not know: %s', async (_label, answer) => {
+    stubNode({ name: answer });
+    await expect(bg.resolveRecipient('nobody')).rejects.toBeInstanceOf(
+      RecipientNameNotFoundError
+    );
+  });
+
+  const failedLookups: [string, RawAnswer | Error][] = [
+    [
+      'a 503 page',
+      new RawAnswer(503, '<html><body>Service Unavailable</body></html>'),
+    ],
+    [
+      'another node error',
+      new RawAnswer(500, '{"error":1000,"message":"busy"}'),
+    ],
+    ['an answer that is not JSON', new RawAnswer(200, 'alice')],
+    ['no answer at all', new TypeError('Failed to fetch')],
+  ];
+
+  it.each(failedLookups)(
+    'says the lookup failed, not that the name does not exist, for %s',
+    async (_label, answer) => {
+      stubNode({ name: answer });
+      const expected = new RecipientLookupFailedError('alice').message;
+      const error = await bg.resolveRecipient('alice').then(
+        () => null,
+        (e: Error) => e
+      );
+      expect(error).toBeInstanceOf(RecipientLookupFailedError);
+      expect(error?.message).toBe(expected);
+      expect(error?.message).not.toBe(new RecipientNameNotFoundError().message);
+      // DMs and invites get the same reason, never the raw "Failed to fetch".
+      await expect(bg.getNameOrAddress('alice')).rejects.toThrow(expected);
+    }
+  );
+
+  it.each(failedLookups)(
+    'User lookup says the user could not be looked up, without the payment wording, for %s',
+    async (_label, answer) => {
+      stubNode({ name: answer });
+      const error = await bg.lookUpUserAddress('alice').then(
+        () => null,
+        (e: Error) => e
+      );
+      expect(error?.message).toBe(
+        i18n.t('core:account_lookup.error_lookup_failed', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      expect(error?.message).toBe('Unable to look up this user.');
+    }
+  );
+
+  it('User lookup returns an address as given and reports an unknown name as resolveRecipient does', async () => {
+    const fetchMock = stubNode({ name: new RawAnswer(404, 'Not Found') });
+    await expect(bg.lookUpUserAddress(` ${crowdfund} `)).resolves.toBe(
+      crowdfund
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(bg.lookUpUserAddress('nobody')).rejects.toBeInstanceOf(
+      RecipientNameNotFoundError
+    );
+    await expect(
+      bg.lookUpUserAddress(withTypo(alice.address))
+    ).rejects.toBeInstanceOf(InvalidRecipientError);
+  });
+
+  it('signs nothing when the lookup fails', async () => {
+    const fetchMock = stubNode({
+      name: new RawAnswer(503, '<html><body>Service Unavailable</body></html>'),
+    });
+    await expect(
+      bg.sendCoin(
+        { amount: 1, receiver: 'alice', approvedFee: '0.01000000' },
+        true
+      )
+    ).rejects.toThrow(new RecipientLookupFailedError('alice').message);
+    expect(createTransaction).not.toHaveBeenCalled();
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+});
+
+describe('names with invisible characters', () => {
+  // The node would answer that Mallory owns each of these names.
+  const invisibleNames = [
+    ['a braille blank (U+2800)', 'alice\u2800'],
+    ['a zero-width space (U+200B)', 'al\u200Bice'],
+    ['a Hangul choseong filler (U+115F)', 'alice\u115F'],
+    ['a Hangul jungseong filler (U+1160)', 'ali\u1160ce'],
+    ['a Hangul filler (U+3164)', 'alice\u3164'],
+    ['a halfwidth Hangul filler (U+FFA0)', 'al\uFFA0ice'],
+  ];
+
+  it.each(invisibleNames)(
+    'resolveRecipient refuses a name with %s before looking it up',
+    async (_label, name) => {
+      const fetchMock = stubNode({ name: { name, owner: mallory.address } });
+      await expect(bg.resolveRecipient(name)).rejects.toBeInstanceOf(
+        RecipientInvisibleCharactersError
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(invisibleNames)(
+    "GO's Send QORT signs nothing for a name with %s",
+    async (_label, name) => {
+      // QortPayment.tsx resolves the name, then pays the address it got.
+      const fetchMock = stubNode({ name: { name, owner: mallory.address } });
+      const outcome = await bg.resolveRecipient(name).then(
+        async ({ address }) => {
+          await bg.sendCoin(
+            { amount: 1, receiver: address, approvedFee: '0.01000000' },
+            true
+          );
+          return 'paid';
+        },
+        (error: Error) => error.message
+      );
+      expect(outcome).toBe(new RecipientInvisibleCharactersError().message);
+      expect(createTransaction).not.toHaveBeenCalled();
+      expect(posts(fetchMock)).toHaveLength(0);
+    }
+  );
+
+  it.each(invisibleNames)(
+    'sendCoin refuses a name with %s, with the translated message',
+    async (_label, name) => {
+      const fetchMock = stubNode({ name: { name, owner: mallory.address } });
+      await expect(
+        bg.sendCoin(
+          { amount: 1, receiver: name, approvedFee: '0.01000000' },
+          true
+        )
+      ).rejects.toThrow(new RecipientInvisibleCharactersError().message);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(createTransaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(invisibleNames.filter(([, name]) => !name.includes('\u200B')))(
+    'User lookup looks up a name with %s, so the account behind it can be inspected',
+    async (_label, name) => {
+      const fetchMock = stubNode({ name: { name, owner: mallory.address } });
+      await expect(bg.lookUpUserAddress(name)).resolves.toBe(mallory.address);
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+        `${NODE}/names/${encodeURIComponent(name)}`,
+      ]);
+    }
+  );
+
+  it('User lookup still refuses a zero-width space, which no name can hold', async () => {
+    const fetchMock = stubNode({});
+    await expect(bg.lookUpUserAddress('al\u200Bice')).rejects.toBeInstanceOf(
+      InvalidRecipientError
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(invisibleNames)(
+    'a DM to a name with %s is refused before any lookup and sends nothing',
+    async (_label, name) => {
+      // A DM started by name has no recipient key yet: sendChatDirect looks
+      // the name up through getNameOrAddress, which uses resolveRecipient.
+      const fetchMock = stubNode({
+        name: { name, owner: mallory.address },
+        publicKey: mallory.publicKey,
+        process: [{ signature: 'CHAT_SIG' }],
+      });
+      await expect(
+        bg.sendChatDirect({
+          address: undefined,
+          directTo: name,
+          typeMessage: undefined,
+          chatReference: undefined,
+          messageText: 'hi',
+          publicKeyOfRecipient: undefined,
+          otherData: undefined,
+        })
+      ).rejects.toThrow(new RecipientInvisibleCharactersError().message);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(createTransaction).not.toHaveBeenCalled();
+    }
+  );
+
+  const nameLookups = (fetchMock: ReturnType<typeof stubNode>) =>
+    fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes('/names/'));
+  const builtFor = (type: number) =>
+    vi
+      .mocked(createTransaction)
+      .mock.calls.filter(([txType]) => txType === type)
+      .map(([, , params]) => params as { recipient: string });
+
+  it('a DM started by a plain name still looks it up once and goes to its owner', async () => {
+    const fetchMock = stubNode({
+      name: { name: 'alice', owner: alice.address },
+      publicKey: alice.publicKey,
+      process: [{ signature: 'CHAT_SIG' }],
+    });
+    await expect(
+      bg.sendChatDirect({
+        address: undefined,
+        directTo: 'alice',
+        typeMessage: undefined,
+        chatReference: undefined,
+        messageText: 'hi',
+        publicKeyOfRecipient: undefined,
+        otherData: undefined,
+      })
+    ).resolves.toMatchObject({ signature: 'CHAT_SIG' });
+    expect(nameLookups(fetchMock)).toEqual([`${NODE}/names/alice`]);
+    expect(builtFor(18)).toEqual([
+      expect.objectContaining({
+        recipient: alice.address,
+        recipientPublicKey: alice.publicKey,
+      }),
+    ]);
+  });
+
+  it('a group invite by a plain name still looks it up once and invites its owner', async () => {
+    const fetchMock = stubNode({
+      name: { name: 'alice', owner: alice.address },
+      process: [{ signature: 'INVITE_SIG' }],
+    });
+    await expect(
+      bg.inviteToGroup({ groupId: 7, qortalAddress: 'alice', inviteTime: 3600 })
+    ).resolves.toMatchObject({ signature: 'INVITE_SIG' });
+    expect(nameLookups(fetchMock)).toEqual([`${NODE}/names/alice`]);
+    expect(builtFor(29)).toEqual([
+      expect.objectContaining({ recipient: alice.address }),
+    ]);
+    expect(posts(fetchMock)).toHaveLength(1);
   });
 });
 

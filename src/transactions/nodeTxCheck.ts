@@ -20,10 +20,12 @@ import {
   type ArbitraryTx,
 } from './arbitraryTxBytes';
 import {
-  checkSignedTransactionFee,
   formatAtomicAmount,
+  MAX_VALUE_TRANSFER_FEE_QORT,
   parseDecimalAmount,
+  PAYMENT_TX_TYPE,
 } from './paymentSafety';
+import { readValueTransfer, type ValueTransfer } from './valueTxBytes';
 
 /**
  * A17: GO signs only the transaction it asked for.
@@ -42,6 +44,10 @@ const Base58 = Base58Untyped as unknown as {
 
 /** At most 0.1 QORT per publish (Core asks 0.01 today). */
 export const MAX_PUBLISH_FEE_ATOMIC = BigInt(10_000_000);
+/** MAX_VALUE_TRANSFER_FEE_QORT in 1e-8 QORT (A15). */
+const MAX_VALUE_TRANSFER_FEE_ATOMIC = parseDecimalAmount(
+  MAX_VALUE_TRANSFER_FEE_QORT
+).atomic;
 /**
  * Core takes a new transaction up to 30 min ahead of its clock and for 24 h
  * after. The node stamps a publish before it zips and encrypts the file, so a
@@ -389,13 +395,34 @@ const decodeFailed = (reason: string): never =>
   refuse(reason, i18n.t('question:message.error.decode_transaction', opts()));
 
 /**
- * What /transactions/decode showed in the SIGN_TRANSACTION dialog: `type` as
- * Core's name ("PAYMENT"), `fee` as QORT text. (The creator's key has a
- * different name per type, so it is checked against the bytes instead.)
+ * The node's /transactions/decode answer: `type` as Core's name ("PAYMENT"),
+ * `fee` as QORT text; a PAYMENT and a TRANSFER_ASSET also have `recipient`
+ * (the address) and `amount` (decimal text), and a TRANSFER_ASSET `assetId`
+ * (a number). (The creator's key has a different name per type, so it is
+ * checked against the bytes instead.)
  */
 interface ShownTransaction {
   type?: unknown;
   fee?: unknown;
+  recipient?: unknown;
+  amount?: unknown;
+  assetId?: unknown;
+}
+
+const AMOUNT_TEXT = /^\d+(?:\.\d{1,8})?$/;
+const ATOMIC_PER_QORT = BigInt(100000000);
+
+/**
+ * Core's amount text ("5.00000000") in 1e-8 units, exactly, at any size (an
+ * asset's quantity can pass 2^53 units, which parseDecimalAmount refuses);
+ * else null.
+ */
+function amountTextAtomic(value: unknown): bigint | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!AMOUNT_TEXT.test(text)) return null;
+  const [whole, fraction = ''] = text.split('.');
+  return BigInt(whole) * ATOMIC_PER_QORT + BigInt(fraction.padEnd(8, '0'));
 }
 
 function shownMatches(
@@ -413,21 +440,78 @@ function shownMatches(
   }
 }
 
+/** The decode's asset id: a whole number, or its digits as text; else null. */
+function assetIdOf(value: unknown): bigint | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+  }
+  return typeof value === 'string' && /^\d+$/.test(value)
+    ? BigInt(value)
+    : null;
+}
+
+/**
+ * The node's decode of a transfer must say what its bytes move: the same
+ * `recipient` and `amount`, and for a TRANSFER_ASSET the same `assetId`. A
+ * field left out counts as a difference, as a missing type or fee does.
+ * The names and shapes are those of Core's PaymentTransactionData and
+ * TransferAssetTransactionData (recipient text, amount as decimal text
+ * through Core's AmountTypeAdapter, assetId a long); paymentAnswer.test.ts
+ * has Core's PAYMENT JSON with `amount: '1.00000000'`. The amount is
+ * compared as exact text: a number or "5e0" is not Core's answer. The dialog
+ * shows the bytes either way; this is the node's second reading of them.
+ */
+function decodeAgrees(
+  shown: ShownTransaction,
+  transfer: ValueTransfer
+): boolean {
+  if (shown.recipient !== transfer.recipient) return false;
+  if (amountTextAtomic(shown.amount) !== transfer.amount) return false;
+  return (
+    transfer.type === PAYMENT_TX_TYPE ||
+    assetIdOf(shown.assetId) === transfer.assetId
+  );
+}
+
+function valueFeeAboveLimit(fee: bigint): never {
+  return refuse(
+    'fee_limit',
+    i18n.t(
+      'core:qdn_publish.tx_fee_above_limit',
+      opts({
+        fee: formatAtomicAmount(fee),
+        limit: formatAtomicAmount(MAX_VALUE_TRANSFER_FEE_ATOMIC),
+      })
+    )
+  );
+}
+
 /** A Q-App's transaction GO is ready to sign, once the user approves it. */
 export interface CheckedQappTx {
   /** The Q-App's Base58 text, checked to be exactly `unsigned`. */
   readonly text: string;
   readonly unsigned: Uint8Array;
   readonly bytesToSign: Uint8Array;
+  /**
+   * A PAYMENT's or TRANSFER_ASSET's recipient, amount, asset and fee, read
+   * from `unsigned`, for the dialog; null for every other type.
+   */
+  readonly transfer: ValueTransfer | null;
+  /**
+   * Whether the fee in the bytes was matched with the decode's: false for a
+   * CHAT, whose fee GO does not read.
+   */
+  readonly feeChecked: boolean;
 }
 
 /**
  * SIGN_TRANSACTION, before the dialog: the Q-App's own unsigned bytes must be
- * a transaction of this account, of the type and fee the dialog will show
- * (`shown`, the node's decode), and a PAYMENT or TRANSFER_ASSET may carry no
- * more than MAX_VALUE_TRANSFER_FEE_QORT. GO works out the signing bytes
- * itself. Nothing else of the transaction is checked: the Q-App built it and
- * the user approves what is shown.
+ * a transaction of this account, of the type and fee the node's decode
+ * (`shown`) has. A PAYMENT or TRANSFER_ASSET is read in full: it must be
+ * well formed, carry no more than MAX_VALUE_TRANSFER_FEE_QORT, and agree with
+ * the decode (decodeAgrees); its dialog then shows what the bytes move. GO
+ * works out the signing bytes itself. Nothing else of other types is checked:
+ * the Q-App built them and their dialog says the rest is the node's reading.
  */
 export function checkQappTransaction(
   unsignedBase58: unknown,
@@ -448,6 +532,7 @@ export function checkQappTransaction(
   let type: number;
   let toSign: Uint8Array;
   let fee: bigint | null;
+  let transfer: ValueTransfer | null;
   try {
     own =
       typeof options.ownPublicKey === 'string'
@@ -460,6 +545,7 @@ export function checkQappTransaction(
     }
     fee = txFee(unsigned);
     toSign = bytesForSigning(unsigned);
+    transfer = readValueTransfer(unsigned);
   } catch (error) {
     if (error instanceof TxBytesError) return decodeFailed(error.problem);
     throw error;
@@ -469,17 +555,21 @@ export function checkQappTransaction(
   }
   // A15: a PAYMENT or TRANSFER_ASSET carries at most the value-transfer fee
   // ceiling. Read from the bytes, which are what gets signed.
-  checkSignedTransactionFee({
-    type,
-    fee: fee === null ? null : formatAtomicAmount(fee),
-  });
+  if (transfer && transfer.fee > MAX_VALUE_TRANSFER_FEE_ATOMIC) {
+    valueFeeAboveLimit(transfer.fee);
+  }
   if (!shownMatches(options.shown, type, fee)) {
     refuse('shown', i18n.t('core:qdn_publish.tx_not_as_shown', opts()));
+  }
+  if (transfer && !decodeAgrees(options.shown, transfer)) {
+    unconfirmed('decode');
   }
   return Object.freeze({
     text: unsignedBase58 as string,
     unsigned,
     bytesToSign: toSign,
+    transfer,
+    feeChecked: fee !== null,
   });
 }
 

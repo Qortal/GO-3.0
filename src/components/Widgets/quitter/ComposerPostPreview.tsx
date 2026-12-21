@@ -544,6 +544,8 @@ const ComposerAudioPlayer = ({
         ref={audioRef}
         src={src}
         preload="metadata"
+        data-media-title={draftTitle(track)}
+        data-media-artist={userName || undefined}
         onTimeUpdate={() => setCurrent(audioRef.current?.currentTime || 0)}
         onLoadedMetadata={() => {
           const next = audioRef.current?.duration || 0;

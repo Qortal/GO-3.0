@@ -6,6 +6,7 @@
  * public settings DOCUMENT under the user's name (Torq's settingsQdn.ts), and
  * that copy is what the Home feed honours.
  */
+import { observePublicNodeFetch } from '../../../publicNode/publicNodeWatch';
 import { getBaseApiReact } from '../../../utils/globalApi';
 import { quitterHashWord } from './quitterIdentity';
 
@@ -16,6 +17,14 @@ const RETRY_AFTER_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 6_000;
 
 const cache = new Map<string, { expiresAt: number; names: string[] }>();
+
+/**
+ * On the public node, this read tells GO's node watch how the node answered,
+ * as the feed's other loads do. Its own timeout aborts it, which says nothing.
+ */
+const nodeFetch = observePublicNodeFetch(
+  (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init)
+);
 
 /** Torq's normalizeHiddenUser: trimmed, no leading @, single spaces. */
 const normalizeHiddenUser = (value: string): string =>
@@ -101,7 +110,7 @@ export async function fetchTorqHiddenUsers(
   const timer = setTimeout(abort, FETCH_TIMEOUT_MS);
   try {
     const identifier = await torqSettingsIdentifier();
-    const response = await fetch(
+    const response = await nodeFetch(
       `${getBaseApiReact()}/arbitrary/DOCUMENT/${encodeURIComponent(name)}/${encodeURIComponent(identifier)}`,
       { cache: 'no-store', signal: controller.signal }
     );

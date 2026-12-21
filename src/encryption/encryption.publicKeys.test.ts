@@ -42,6 +42,7 @@ import {
 } from './encryption';
 import { encryptDataGroup } from '../qdn/encryption/group-encryption.ts';
 import { publishData } from '../qdn/publish/publish.ts';
+import { NodeTxRefusedError } from '../transactions/nodeTxCheck';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const Base58 = Base58Untyped as any;
@@ -156,6 +157,23 @@ describe('group key recipients (GO-30)', () => {
     ).rejects.toThrow();
     expect(encryptDataGroup).not.toHaveBeenCalled();
     expect(publishData).not.toHaveBeenCalled();
+  });
+
+  // REENCRYPT_GROUP_KEYS passes the code on to the Q-App (A17).
+  it("keeps the code when GO refuses the node's key publish", async () => {
+    stubNode({
+      [alice.address]: { publicKey: alice.publicKey },
+      [bob.address]: { publicKey: bob.publicKey },
+    });
+    vi.mocked(publishData).mockRejectedValueOnce(
+      new NodeTxRefusedError('identifier', 'The node changed the transaction')
+    );
+    await expect(
+      encryptAndPublishSymmetricKeyGroupChat({ groupId: 7, previousData: null })
+    ).rejects.toMatchObject({
+      code: 'NODE_TX_REFUSED',
+      message: 'The node changed the transaction',
+    });
   });
 
   it('publishes nothing for admins when an admin key is substituted', async () => {

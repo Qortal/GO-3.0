@@ -250,6 +250,30 @@ public class MediaPlayerPolicyTest {
     }
 
     @Test
+    public void aNewPlayerInAnotherAppPausesTheOneThatPlayed() {
+        assertTrue(MediaPlayerPolicy.pausedByNewStart(false, true, true));
+        // Two players in one page: the page's own business (an album, a preview).
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(true, true, true));
+        // Already paused: nothing to do.
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(false, true, false));
+        // Not media GO shows (a short sound, a muted video): left alone.
+        assertFalse(MediaPlayerPolicy.pausedByNewStart(false, false, true));
+    }
+
+    @Test
+    public void coversAreCutToTheirMiddleSquare() {
+        // A video's 16:9 picture: its middle, full height.
+        assertArrayEquals(new int[] {112, 0, 288}, MediaPlayerPolicy.squareCrop(512, 288));
+        // A tall poster: its middle, full width.
+        assertArrayEquals(new int[] {0, 100, 300}, MediaPlayerPolicy.squareCrop(300, 500));
+        // An album cover stays whole.
+        assertArrayEquals(new int[] {0, 0, 400}, MediaPlayerPolicy.squareCrop(400, 400));
+        // Odd sizes and nothing at all never fail.
+        assertArrayEquals(new int[] {0, 1, 1}, MediaPlayerPolicy.squareCrop(1, 3));
+        assertArrayEquals(new int[] {0, 0, 1}, MediaPlayerPolicy.squareCrop(0, 0));
+    }
+
+    @Test
     public void theLogoSitsBottomRight() {
         assertArrayEquals(new int[] {512 - 23 - 123, 512 - 23 - 123, 123},
             MediaPlayerPolicy.logoBadgeRect(512, 512));
@@ -257,5 +281,259 @@ public class MediaPlayerPolicyTest {
         assertEquals(69, wide[2]);
         assertEquals(512 - 13 - 69, wide[0]);
         assertEquals(288 - 13 - 69, wide[1]);
+    }
+
+    // ── Title ───────────────────────────────────────────────────────────────
+
+    private static MediaPlayerPolicy.Source source(String service, String label) {
+        MediaPlayerPolicy.Source source = new MediaPlayerPolicy.Source();
+        source.service = service;
+        source.label = label;
+        return source;
+    }
+
+    @Test
+    public void whatPlaysIsTheTitleNotTheAppsName() {
+        MediaPlayerPolicy.Source qmusic = source("APP", "Q-Music");
+        assertEquals("Wanderers",
+            MediaPlayerPolicy.titleText("Wanderers", "Q-Music 2.0.4", qmusic, false));
+        // A Q-App that says nothing: "Audio" / "Video", never its page title.
+        assertEquals("", MediaPlayerPolicy.titleText("", "Q-Music 2.0.4", qmusic, false));
+        assertEquals("", MediaPlayerPolicy.titleText("", "Qortal Q-App", source("APP", "Torq"), false));
+        assertEquals("", MediaPlayerPolicy.titleText(null, null, qmusic, false));
+    }
+
+    @Test
+    public void aWebsitesPageTitleStillCounts() {
+        assertEquals("Interview with Someone", MediaPlayerPolicy.titleText(
+            "", "Interview with Someone", source("", "radio.example"), false));
+        assertEquals("My music", MediaPlayerPolicy.titleText(
+            "", "My music", source("WEBSITE", "Someone"), false));
+        assertEquals("", MediaPlayerPolicy.titleText(
+            "", "Radio Example", source("", "radio-example"), false));
+        // GO's own page is called "Qortal GO" whatever plays.
+        assertEquals("", MediaPlayerPolicy.titleText("", "Qortal GO", source("", ""), true));
+        assertEquals("Voice", MediaPlayerPolicy.titleText("Voice", "Qortal GO", source("", ""), true));
+    }
+
+    // ── The gear ────────────────────────────────────────────────────────────
+
+    @Test
+    public void theGearPostsACardWhereItCannotCloseThePanel() {
+        for (int sdk : new int[] {33, 34, 36}) {
+            MediaPlayerPolicy.GearPlan onScreen = MediaPlayerPolicy.gearPlan(sdk, true, false, true);
+            assertTrue(onScreen.openNow);
+            assertTrue(onScreen.card);
+            assertFalse(onScreen.hint);
+            MediaPlayerPolicy.GearPlan offScreen = MediaPlayerPolicy.gearPlan(sdk, false, false, true);
+            assertFalse(offScreen.openNow);
+            assertTrue(offScreen.card);
+            assertFalse(offScreen.hint);
+        }
+    }
+
+    @Test
+    public void thePlayerWaitsBrieflyForItsTitleWhileTheMediaLoads() {
+        // Started, still loading and still looking: wait out the rest of 1.5 s.
+        assertEquals(1500L, MediaPlayerPolicy.firstShowWait(false, true, "buffering", true, 0));
+        assertEquals(1200L, MediaPlayerPolicy.firstShowWait(false, true, "buffering", true, 300));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, true, "buffering", true, 1600));
+        // Sound plays: show it now, found or not.
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, true, "playing", true, 0));
+        // Everything found, or the player shows already: no wait.
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, false, "buffering", true, 0));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(true, true, "buffering", true, 0));
+        // A clock that went backwards waits no longer than the whole wait.
+        assertEquals(1500L, MediaPlayerPolicy.firstShowWait(false, true, "buffering", true, -50));
+    }
+
+    @Test
+    public void aPlayerNobodyStartedWaitsLongerForItsTitle() {
+        assertEquals(5000L, MediaPlayerPolicy.firstShowWait(false, true, "paused", false, 0));
+        assertEquals(1000L, MediaPlayerPolicy.firstShowWait(false, true, "paused", false, 4000));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, true, "paused", false, 6000));
+        // Paused after it played: show it as it is.
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, true, "paused", true, 0));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWait(false, false, "paused", false, 0));
+    }
+
+    @Test
+    public void onlyVivoReadsTheCardOnce() {
+        assertTrue(MediaPlayerPolicy.musicCardReadsOnce("vivo"));
+        assertTrue(MediaPlayerPolicy.musicCardReadsOnce(" VIVO "));
+        assertFalse(MediaPlayerPolicy.musicCardReadsOnce("samsung"));
+        assertFalse(MediaPlayerPolicy.musicCardReadsOnce(null));
+    }
+
+    @Test
+    public void vivosCardGetsANewNotificationOnceTheSoundIsOff() {
+        long quiet = MediaPlayerPolicy.SOUND_CLOSED_AFTER_MS;
+        // Shows an older title, sound off long enough: post anew.
+        assertTrue(MediaPlayerPolicy.postCardAgain(true, true, false, quiet, true, false));
+        // The first notification came while sound played: the card may be missing.
+        assertTrue(MediaPlayerPolicy.postCardAgain(true, true, false, quiet, false, true));
+        // Up to date: leave it.
+        assertFalse(MediaPlayerPolicy.postCardAgain(true, true, false, quiet, false, false));
+        // The audio output may still be open, or sound plays: vivo would drop the card.
+        assertFalse(MediaPlayerPolicy.postCardAgain(true, true, false, quiet - 1, true, false));
+        assertFalse(MediaPlayerPolicy.postCardAgain(true, true, true, quiet, true, false));
+        // Not a vivo, or nothing shown.
+        assertFalse(MediaPlayerPolicy.postCardAgain(false, true, false, quiet, true, true));
+        assertFalse(MediaPlayerPolicy.postCardAgain(true, false, false, quiet, true, true));
+    }
+
+    @Test
+    public void vivosCardTakesAnotherPlayerBeforeItsSound() {
+        long window = MediaPlayerPolicy.CARD_START_WINDOW_MS;
+        // Torq: a video's card, then music from another post starts; the
+        // output is still off, so the card can take the music now.
+        assertTrue(MediaPlayerPolicy.postCardAtStart(true, true, true, false, 0, false, false));
+        assertTrue(MediaPlayerPolicy.postCardAtStart(true, true, true, false, window - 1, false, false));
+        // The card may be missing (its post came with sound): resuming makes it.
+        assertTrue(MediaPlayerPolicy.postCardAtStart(true, true, false, true, 50, false, false));
+        // Same player resumed, card up to date: leave it.
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, true, false, false, 50, false, false));
+        // The sound already runs: a new post would only delete the card.
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, true, true, false, 50, true, false));
+        // A GO call's voice is GO's output too.
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, true, true, false, 50, false, true));
+        // Long after the start it is not a start any more (the pause rule takes over).
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, true, true, false, window, false, false));
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, true, true, false, -1, false, false));
+        // Not a vivo, or nothing shown.
+        assertFalse(MediaPlayerPolicy.postCardAtStart(false, true, true, true, 50, false, false));
+        assertFalse(MediaPlayerPolicy.postCardAtStart(true, false, true, true, 50, false, false));
+        // The race check comes well inside the window.
+        assertTrue(MediaPlayerPolicy.CARD_RACE_CHECK_MS < window);
+    }
+
+    @Test
+    public void aHeldStartWaitsUntilVivosCardHadItsTime() {
+        long settle = MediaPlayerPolicy.CARD_SETTLE_MS;
+        // Measured: 331 ms after the post always made the card; keep a margin.
+        assertTrue(settle >= 400);
+        // Just posted: wait out the rest.
+        assertEquals(settle, MediaPlayerPolicy.heldStartWait(0, false));
+        assertEquals(settle - 100, MediaPlayerPolicy.heldStartWait(100, false));
+        assertEquals(1L, MediaPlayerPolicy.heldStartWait(settle - 1, true));
+        // Posted long ago, or never, and nothing coming: play now.
+        assertEquals(0L, MediaPlayerPolicy.heldStartWait(settle, false));
+        assertEquals(0L, MediaPlayerPolicy.heldStartWait(-1, false));
+        // The title or cover is still on its way: wait for that post.
+        assertEquals(-1L, MediaPlayerPolicy.heldStartWait(-1, true));
+        assertEquals(-1L, MediaPlayerPolicy.heldStartWait(settle + 5_000, true));
+        // The page plays anyway after its own limit (1.2 s).
+        assertTrue(settle < 1_200);
+    }
+
+    @Test
+    public void aHeldStartIsPostedInTimeThoughTheTitleIsSlow() {
+        long by = MediaPlayerPolicy.HELD_POST_BY_MS;
+        // Posted, then vivo's card gets its time, all before the page's 1.2 s.
+        assertTrue(by + MediaPlayerPolicy.CARD_SETTLE_MS < 1_200);
+        long full = MediaPlayerPolicy.FIRST_SHOW_WAIT_MS;
+        // Nothing held: the full wait for the title and cover, as before.
+        assertEquals(full, MediaPlayerPolicy.firstShowWaitWhileHeld(full, -1));
+        // Held: no later than HELD_POST_BY_MS after the hold began.
+        assertEquals(by, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 0));
+        assertEquals(by - 600, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 600));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(full, by));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(full, 5_000));
+        // A shorter wait stays as it is; no wait stays none.
+        assertEquals(300L, MediaPlayerPolicy.firstShowWaitWhileHeld(300, 100));
+        assertEquals(0L, MediaPlayerPolicy.firstShowWaitWhileHeld(0, 100));
+    }
+
+    @Test
+    public void vivoGetsTheWatcherWithItsHoldOnFromTheStart() {
+        String script = "var HOLD_MAX_MS = 1200;\n  var CARD_HOLD_AT_START = false;\n  var cardHold = CARD_HOLD_AT_START;";
+        String vivo = MediaPlayerPolicy.watchScriptFor(script, true);
+        assertTrue(vivo.contains("var CARD_HOLD_AT_START = true;"));
+        assertFalse(vivo.contains("var CARD_HOLD_AT_START = false;"));
+        // Other phones get the script as it is.
+        assertEquals(script, MediaPlayerPolicy.watchScriptFor(script, false));
+        assertNull(MediaPlayerPolicy.watchScriptFor(null, true));
+    }
+
+    @Test
+    public void aGoCallKeepsTheMusicItPausedPaused() {
+        // GO's Play (keys, notification, lock screen, "Now playing").
+        assertTrue(MediaPlayerPolicy.mayPlayFromControls(false));
+        assertFalse(MediaPlayerPolicy.mayPlayFromControls(true));
+        // A ring bringing GO's screen up is not the user coming back.
+        assertTrue(MediaPlayerPolicy.resumeOnReturn(true, false));
+        assertFalse(MediaPlayerPolicy.resumeOnReturn(true, true));
+        assertFalse(MediaPlayerPolicy.resumeOnReturn(false, false));
+    }
+
+    @Test
+    public void vivosCardCountsACallAsSound() {
+        assertTrue(MediaPlayerPolicy.soundForCard(false, true));
+        assertTrue(MediaPlayerPolicy.soundForCard(true, false));
+        assertFalse(MediaPlayerPolicy.soundForCard(false, false));
+        // So no new notification during a call, however long the music was off.
+        assertFalse(MediaPlayerPolicy.postCardAgain(true, true,
+            MediaPlayerPolicy.soundForCard(false, true), 60_000L, true, true));
+    }
+
+    @Test
+    public void theNotificationWaitsForTheNextTrack() {
+        // The shown player dropped out right after it played, loaded or ended.
+        assertTrue(MediaPlayerPolicy.holdForNextTrack(true, true, "playing", false));
+        assertTrue(MediaPlayerPolicy.holdForNextTrack(true, true, "buffering", false));
+        assertTrue(MediaPlayerPolicy.holdForNextTrack(true, true, "ended", false));
+        // Paused, not the one shown, not shown at all, or its frame went.
+        assertFalse(MediaPlayerPolicy.holdForNextTrack(true, true, "paused", false));
+        assertFalse(MediaPlayerPolicy.holdForNextTrack(false, true, "playing", false));
+        assertFalse(MediaPlayerPolicy.holdForNextTrack(true, false, "playing", false));
+        assertFalse(MediaPlayerPolicy.holdForNextTrack(true, true, "playing", true));
+    }
+
+    @Test
+    public void theHoldEndsWhenSomethingPlaysOrItRunsOut() {
+        long until = 10_000L + MediaPlayerPolicy.TRACK_GAP_HOLD_MS;
+        assertTrue(MediaPlayerPolicy.keepThroughGap(10_000L, until, true, false, false));
+        assertTrue(MediaPlayerPolicy.keepThroughGap(until - 1, until, true, false, false));
+        assertFalse(MediaPlayerPolicy.keepThroughGap(until, until, true, false, false));
+        // The next track plays, the user dismissed it, or nothing was shown.
+        assertFalse(MediaPlayerPolicy.keepThroughGap(10_000L, until, true, false, true));
+        assertFalse(MediaPlayerPolicy.keepThroughGap(10_000L, until, true, true, false));
+        assertFalse(MediaPlayerPolicy.keepThroughGap(10_000L, until, false, false, false));
+        assertFalse(MediaPlayerPolicy.keepThroughGap(10_000L, 0L, true, false, false));
+    }
+
+    @Test
+    public void noCardWhenNothingCoversGo() {
+        // A watch or a car sends the gear while GO has the focus: the
+        // settings simply open.
+        MediaPlayerPolicy.GearPlan plan = MediaPlayerPolicy.gearPlan(36, true, true, true);
+        assertTrue(plan.openNow);
+        assertFalse(plan.card);
+        assertFalse(plan.hint);
+        // Off screen the focus GO had before does not count.
+        assertTrue(MediaPlayerPolicy.gearPlan(36, false, true, true).card);
+    }
+
+    @Test
+    public void theGearFallsBackToTheHintWithoutNotifications() {
+        MediaPlayerPolicy.GearPlan offScreen = MediaPlayerPolicy.gearPlan(36, false, false, false);
+        assertFalse(offScreen.openNow);
+        assertFalse(offScreen.card);
+        assertTrue(offScreen.hint);
+        MediaPlayerPolicy.GearPlan onScreen = MediaPlayerPolicy.gearPlan(36, true, false, false);
+        assertTrue(onScreen.openNow);
+        assertFalse(onScreen.card);
+        assertFalse(onScreen.hint);
+    }
+
+    @Test
+    public void olderAndroidKeepsItsOwnGearButton() {
+        // Android 9: GO may open a screen at any time.
+        assertTrue(MediaPlayerPolicy.gearPlan(28, false, false, true).openNow);
+        assertFalse(MediaPlayerPolicy.gearPlan(28, false, false, true).card);
+        // Android 10 to 12, from a watch or a car with GO off screen.
+        assertFalse(MediaPlayerPolicy.gearPlan(31, false, false, true).openNow);
+        assertFalse(MediaPlayerPolicy.gearPlan(31, false, false, true).card);
+        assertTrue(MediaPlayerPolicy.gearPlan(31, false, false, true).hint);
     }
 }

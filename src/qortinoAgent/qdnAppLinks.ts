@@ -2,8 +2,7 @@
  * MA Helper–style QDN deep links + activity classification for Qortino.
  * Mirrors `/MA-Helper/src/lib/portfolio.ts` `classifyResource` + `buildPortfolioAppLink`.
  */
-import { executeEvent } from '../utils/events';
-import { extractComponents } from '../components/Chat/MessageDisplay';
+import { openQortalLink } from '../utils/qortalLink/openQortalLink';
 import { parkQortinoAgentSheet } from './qortinoSheetNav';
 
 export type QdnActivityKind =
@@ -648,21 +647,11 @@ export function openQortalDeepLink(link: string): void {
   const url = link.trim().replace(/[.,;:!?)+]+$/, '');
   if (!url.toLowerCase().startsWith('qortal://')) return;
   parkQortinoAgentSheet();
-  // extractComponents checks the link (GO-21) and returns the name already
-  // decoded; decoding it again would turn "%252e%252e" into "%2e%2e".
-  const res = extractComponents(url);
-  if (!res) return;
-  const name = res.name || '';
-  executeEvent('addTab', {
-    data: {
-      service: res.service,
-      name,
-      identifier: res.identifier,
-      path: res.path || '',
-      navigateIfAlreadyOpen: true,
-    },
-  });
-  executeEvent('open-apps-mode', {});
+  // Every kind of qortal:// link: a Q-App or website, an app's page, or a
+  // group's link (openQortalLink.ts). The parser checks a Q-App's link
+  // (GO-21) and decodes its name once; decoding it again would turn
+  // "%252e%252e" into "%2e%2e".
+  void openQortalLink(url, { navigateIfAlreadyOpen: true });
 }
 
 /** Compact id for display (small font) — never the main answer. */

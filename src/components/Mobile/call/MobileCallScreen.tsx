@@ -161,6 +161,7 @@ export function MobileCallScreen({
     view.phase === 'joining';
   const showTransport =
     view.phase === 'active' ||
+    view.phase === 'no-sound' ||
     view.phase === 'reconnecting' ||
     view.phase === 'unstable' ||
     view.phase === 'waiting';

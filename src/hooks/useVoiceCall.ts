@@ -160,6 +160,15 @@ const DM_MEDIA_READINESS_TIMEOUT_MS = 60_000;
  */
 const DM_CALLEE_ROOM_KEY_WAIT_MS = DM_MEDIA_READINESS_TIMEOUT_MS + 5_000;
 /**
+ * How long a 1:1 call whose media link is up (room key applied, the
+ * Reticulum audio link or WebRTC Direct ready, call audio started) may go
+ * without one decoded frame from the other side before it reads "connected,
+ * no sound from them yet" instead of "still setting up". A peer with no
+ * microphone (a desktop Hub on a PC without one) or a muted peer sends no
+ * voice at all. Nothing ends the call for it; the first sound clears it.
+ */
+export const DIRECT_VOICE_NO_REMOTE_AUDIO_MS = 5_000;
+/**
  * GO, call glare (both people call each other at the same moment): both
  * phones pick the call with the smaller callId; the other side cancels its
  * own call and answers that one. A GO whose call "won" answers the other call
@@ -342,7 +351,14 @@ export interface IncomingCall {
 }
 
 export interface DirectVoiceCallStartupStatus {
-  stage: 'idle' | 'calling' | 'starting-audio' | 'connected';
+  /** 'no-remote-audio': the media link is up, but nothing has been heard
+   *  from the other side for DIRECT_VOICE_NO_REMOTE_AUDIO_MS. */
+  stage:
+    | 'idle'
+    | 'calling'
+    | 'starting-audio'
+    | 'no-remote-audio'
+    | 'connected';
   headline: string;
   detail: string | null;
   tone: 'neutral' | 'info' | 'warning';
@@ -541,6 +557,9 @@ export function useVoiceCall(
   const [callState, setCallState] = useState<CallState>('idle');
   const [audioMode, setAudioMode] = useState<AudioMode>(null);
   const [callMediaReady, setCallMediaReady] = useState(false);
+  /** When this call's media link first came up (null before); see
+   *  DIRECT_VOICE_NO_REMOTE_AUDIO_MS. */
+  const [mediaLinkUpAt, setMediaLinkUpAt] = useState<number | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [hearCall, setHearCallState] = useState(true);
   const [callDuration, setCallDuration] = useState(0);
@@ -1765,6 +1784,12 @@ export function useVoiceCall(
     }
     dmMediaOnAudioSurfaceRef.current = response.ok === true;
     dmReceiveOnAudioSurfaceRef.current = response.ok === true;
+    if (response.ok) {
+      // Both callers start media only once the room key is applied and the
+      // transport is ready. A later restart (a re-sent key) keeps the first
+      // time, so "no sound yet" does not start over.
+      setMediaLinkUpAt((since) => since ?? Date.now());
+    }
     if (!response.ok) {
       pushDirectVoiceUiLog('warn', 'audio-surface DM media unavailable', {
         err: response.error ?? 'unknown',
@@ -1802,6 +1827,7 @@ export function useVoiceCall(
       }
       dmMediaOnAudioSurfaceRef.current = false;
       dmReceiveOnAudioSurfaceRef.current = false;
+      setMediaLinkUpAt(null);
       if (!ownerId) return;
       await window.audioSurface
         .sendCommand({ type: 'stop-direct-voice-media', ownerId })
@@ -2459,6 +2485,7 @@ export function useVoiceCall(
         setActiveCallChatId(null);
         updateCallState('ended');
         setCallMediaReady(false);
+        setMediaLinkUpAt(null);
         setCallDuration(0);
         setIsMuted(false);
         setHearCallState(true);
@@ -3955,6 +3982,7 @@ export function useVoiceCall(
         setScreenShareSupported(false);
         updateCallState('connected');
         setCallMediaReady(false);
+        setMediaLinkUpAt(null);
         startDurationTimer();
         void startReticulumMediaSession().catch((e) => {
           pushDirectVoiceUiLog('warn', 'startReticulumMediaSession rejected', {
@@ -4219,6 +4247,7 @@ export function useVoiceCall(
       activeCallChatIdRef.current = chatId;
       setActiveCallChatId(chatId);
       setCallMediaReady(false);
+      setMediaLinkUpAt(null);
       updateCallState('calling');
 
       let result:
@@ -4315,6 +4344,7 @@ export function useVoiceCall(
 
     updateCallState('connected');
     setCallMediaReady(false);
+    setMediaLinkUpAt(null);
     startDurationTimer();
 
     const acceptTs = Date.now();
@@ -4552,9 +4582,12 @@ export function useVoiceCall(
     };
   }, []);
 
+  const mediaLinkUp = callState === 'connected' && mediaLinkUpAt !== null;
+  // A link that came up starts a new stage: "still setting up" no longer
+  // applies once it is up.
   const startupStageKey =
     callState === 'connected'
-      ? `${callState}:${audioMode ?? 'none'}:${callMediaReady ? 'live' : 'startup'}`
+      ? `${callState}:${audioMode ?? 'none'}:${callMediaReady ? 'live' : mediaLinkUp ? 'link' : 'startup'}`
       : `${callState}:${audioMode ?? 'none'}`;
 
   useEffect(() => {
@@ -4589,6 +4622,20 @@ export function useVoiceCall(
         tone: delayed ? 'warning' : 'info',
         showProgress: true,
         delayed,
+      };
+    }
+    if (
+      mediaLinkUp &&
+      !callMediaReady &&
+      Date.now() - (mediaLinkUpAt ?? 0) >= DIRECT_VOICE_NO_REMOTE_AUDIO_MS
+    ) {
+      return {
+        stage: 'no-remote-audio',
+        headline: 'Connected',
+        detail: 'No sound from the other side yet.',
+        tone: 'warning',
+        showProgress: false,
+        delayed: false,
       };
     }
     if (callState === 'connected' && !callMediaReady) {

@@ -63,6 +63,27 @@ describe('app lock event gate', () => {
     expect(gate.size()).toBe(0);
   });
 
+  // A page link (openAppPage in appPageLink.ts) sends open-apps-mode, then
+  // the page a moment later: both wait, and arrive in that order.
+  it("holds an app's page from a link while locked, behind the apps view", () => {
+    const { gate, state } = setup({ locked: true });
+    const order: string[] = [];
+    const appsMode = listen('open-apps-mode');
+    const page = listen('openAppPage');
+    appsMode.mockImplementation(() => order.push('open-apps-mode'));
+    page.mockImplementation(() => order.push('openAppPage'));
+    const data = { name: 'Q-Blog', service: 'APP' };
+    executeEvent('open-apps-mode', {});
+    executeEvent('openAppPage', { data });
+    expect(page).not.toHaveBeenCalled();
+    expect(gate.size()).toBe(2);
+
+    state.locked = false;
+    expect(gate.flush()).toBe(2);
+    expect(order).toEqual(['open-apps-mode', 'openAppPage']);
+    expect((page.mock.calls[0][0] as CustomEvent).detail).toEqual({ data });
+  });
+
   it('holds Q-App PDF and profile viewers too', () => {
     setup({ locked: true });
     const pdf = listen('openPdf');
