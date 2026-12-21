@@ -231,8 +231,14 @@
     "leave_group": "Покинуть группу",
     "mark_all_read": "Отметить все как прочитанные",
     "mark_as_read": "Отметить как прочитанное",
+    "mute_channel": "Заглушить канал",
+    "mute_group": "Заглушить группу",
     "mute_push_notifications": "Отключить push-уведомления",
+    "mute_section": "Заглушить категорию",
+    "muted_for": "Заглушено ещё на {{hours}}",
+    "notification_settings": "Настройки уведомлений",
     "pin_group": "Закрепить группу",
+    "unmute": "Включить звук",
     "unmute_push_notifications": "Включить push-уведомления",
     "unpin_group": "Открепить группу"
   },
@@ -1069,6 +1075,24 @@
     "view_replies_many": "показать {{count}} ответов",
     "view_replies_one": "показать {{count}} ответ",
     "view_replies_other": "показать {{count}} ответа"
+  },
+  "mute": {
+    "for_15_minutes": "На 15 минут",
+    "for_1_hour": "На 1 час",
+    "for_24_hours": "На 24 часа",
+    "for_3_hours": "На 3 часа",
+    "for_8_hours": "На 8 часов",
+    "until_i_turn_it_back_on": "Пока я не включу снова"
+  },
+  "notification_settings": {
+    "all_messages": "Все сообщения",
+    "hide_muted_channels": "Скрывать заглушённые каналы",
+    "none": "Нет",
+    "notify_on_reactions": "Уведомлять о реакциях",
+    "notify_on_replies": "Уведомлять об ответах",
+    "notify_on_welcome_posts": "Уведомлять о приветственных сообщениях",
+    "only_mentions": "Только @упоминания",
+    "suppress_everyone_here": "Не уведомлять о @everyone и @here"
   },
   "onboarding": {
     "action": {

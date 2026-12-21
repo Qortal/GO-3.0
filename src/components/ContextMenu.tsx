@@ -10,7 +10,6 @@ import {
   useTheme,
 } from '@mui/material';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
-import NotificationsOffIcon from '@mui/icons-material/NotificationsOff';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
@@ -22,9 +21,8 @@ import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../utils/events';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
-import { mutedGroupsAtom, txListAtom } from '../atoms/global';
+import { txListAtom } from '../atoms/global';
 import { useSetAtom } from 'jotai';
-import { useParkedAtomValue } from '../hooks/useParkedAtomValue';
 import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../App';
 import { getFee } from '../background/background.ts';
 import { QORTAL_PROTOCOL } from '../constants/constants.ts';
@@ -39,7 +37,8 @@ import {
   subscribePinnedGroups,
   togglePinnedGroup,
 } from '../utils/pinnedGroups';
-import { isGroupMuted, toggleGroupMute } from '../utils/mutedGroups';
+import { NotificationSettingsSubmenu } from './NotificationSettingsSubmenu';
+import { MuteSubmenu } from './MuteSubmenu';
 
 export const CustomStyledMenu = styled(Menu, {
   shouldForwardProp: (prop) => prop !== 'reticulumMenu',
@@ -129,10 +128,6 @@ export const ContextMenu = ({
     crypto.randomUUID?.() || `group-menu-${Math.random()}`
   );
   const theme = useTheme();
-  // Parked reader (see useParkedAtomValue): with jotai's own, every group
-  // row's menu rendered again on each return to the parked Chat section.
-  const mutedGroups = useParkedAtomValue(mutedGroupsAtom);
-  const setMutedGroups = useSetAtom(mutedGroupsAtom);
   const setTxList = useSetAtom(txListAtom);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation(['core', 'group', 'reticulum']);
@@ -180,11 +175,6 @@ export const ContextMenu = ({
         true
       );
   }, [isMenuOpen, menuArmed]);
-
-  const isMuted = useMemo(
-    () => isGroupMuted(mutedGroups, groupId),
-    [mutedGroups, groupId]
-  );
 
   const [pinned, setPinned] = useState(() => isGroupPinned(groupId));
   useEffect(() => {
@@ -295,39 +285,6 @@ export const ContextMenu = ({
     preventClick.current = false;
     event.preventDefault();
     event.stopPropagation();
-  };
-
-  const handleSetGroupMute = () => {
-    try {
-      const value = toggleGroupMute(mutedGroups, groupId);
-      // Alerts read this list: mute takes effect now, not after the reload
-      // below (which some callers skip).
-      setMutedGroups(value);
-      window
-        .sendMessage('addUserSettings', {
-          keyValue: {
-            key: 'mutedGroups',
-            value,
-          },
-        })
-        .then((response) => {
-          if (response?.error) {
-            console.error('Error adding user settings:', response.error);
-          }
-        })
-        .catch((error) => {
-          console.error(
-            'Failed to add user settings:',
-            error.message || 'An error occurred'
-          );
-        });
-
-      setTimeout(() => {
-        getUserSettings();
-      }, 400);
-    } catch (error) {
-      console.error('Failed to update muted groups:', error);
-    }
   };
 
   /**
@@ -638,30 +595,16 @@ export const ContextMenu = ({
                   })}
             </Typography>
           </MenuItem>,
-          <MenuItem
+          <NotificationSettingsSubmenu
+            key="notification-settings"
+            scope={{ groupId }}
+          />,
+          <MuteSubmenu
             key="mute-group"
-            onClick={(e) => {
-              handleClose(e);
-              handleSetGroupMute();
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: '32px' }}>
-              <NotificationsOffIcon
-                fontSize="small"
-                sx={{
-                  color: isMuted ? 'red' : theme.palette.text.primary,
-                }}
-              />
-            </ListItemIcon>
-            <Typography
-              variant="inherit"
-              sx={{ fontSize: '14px', color: isMuted && 'red' }}
-            >
-              {isMuted
-                ? t('group:context_menu.unmute_push_notifications')
-                : t('group:context_menu.mute_push_notifications')}
-            </Typography>
-          </MenuItem>,
+            scope={{ groupId }}
+            scopeType="Group"
+            onDone={handleClose}
+          />,
           <MenuItem
             key="mark-all-groups-read"
             onClick={(e) => {

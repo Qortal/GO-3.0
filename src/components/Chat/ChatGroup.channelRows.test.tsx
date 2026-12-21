@@ -347,4 +347,53 @@ describe("a member's channel row", () => {
     expect(openMenu).toHaveBeenCalledTimes(1);
     expect(openMenu.mock.calls[0][1]).toBe(CHANNELS[1]);
   });
+  const renderRow = (props: {
+    isMuted: boolean;
+    hasUnreadMention?: boolean;
+    mentionCount?: number;
+  }) =>
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <DndContext>
+          <SortableContext
+            items={['reticulum-channel:dev']}
+            strategy={verticalListSortingStrategy}
+          >
+            <ReticulumSortableChannelButton
+              channel={CHANNELS[1]}
+              hasUnreadMention={props.hasUnreadMention ?? false}
+              isAdmin={false}
+              isMuted={props.isMuted}
+              mentionCount={props.mentionCount ?? 0}
+              onContextMenu={vi.fn()}
+              onSelect={onSelect}
+              phone
+              replyCount={0}
+              selected={false}
+              textScale="default"
+              unreadCount={2}
+            />
+          </SortableContext>
+        </DndContext>
+      </ThemeProvider>
+    );
+
+  it('shows no unread dot for a channel the reader muted', () => {
+    const unreadLabel = i18n.t('group:chat_group.unread_messages');
+    const unmuted = renderRow({ isMuted: false });
+    expect(unmuted.queryByLabelText(unreadLabel)).not.toBeNull();
+    cleanup();
+
+    const muted = renderRow({ isMuted: true });
+    expect(muted.queryByLabelText(unreadLabel)).toBeNull();
+  });
+
+  it('still shows a mention in a muted channel', () => {
+    const view = renderRow({
+      isMuted: true,
+      hasUnreadMention: true,
+      mentionCount: 1,
+    });
+    expect(view.queryByText('@')).not.toBeNull();
+  });
 });

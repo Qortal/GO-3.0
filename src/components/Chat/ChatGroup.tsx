@@ -23,8 +23,16 @@ import {
   groupQManagerPopupSizeAtom,
   reticulumChatTextScaleAtom,
   reticulumLegacyThreadsEnabledAtom,
+  notificationSettingsCacheAtom,
+  globalNotificationFormAtom,
   type ReticulumChatSummaryAtomEntry,
 } from '../../atoms/global';
+import {
+  getNextMuteExpiry,
+  isScopeMuted,
+} from '../../utils/qChatNotificationSettings';
+import { NotificationSettingsSubmenu } from '../NotificationSettingsSubmenu';
+import { MuteSubmenu } from '../MuteSubmenu';
 import { useReticulumOpenGroupSummary } from './reticulumOpenGroupSummary';
 import {
   decodeBase64ForUIChatMessages,
@@ -1269,6 +1277,11 @@ type ReticulumSortableChannelButtonProps = {
   dropPosition?: ReticulumDragInsertionPosition;
   hasUnreadMention: boolean;
   isAdmin: boolean;
+  /**
+   * The reader muted the channel: it is drawn quieter and plain unread
+   * messages show no dot. A mention of the reader still shows.
+   */
+  isMuted?: boolean;
   mentionCount: number;
   onContextMenu: (
     event: ReactMouseEvent<HTMLElement>,
@@ -1354,6 +1367,7 @@ const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
   dropPosition,
   hasUnreadMention,
   isDragging,
+  isMuted = false,
   listeners,
   mentionCount,
   onContextMenu,
@@ -1370,12 +1384,16 @@ const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
   const { i18n, t } = useTranslation(['group']);
   const metrics = reticulumChannelRowMetrics(textScale, phone);
   const disabled = Boolean(disabledReason);
-  const hasUnread = !disabled && (unreadCount > 0 || hasUnreadMention);
+  const muted = !disabled && isMuted;
+  const hasUnread =
+    !disabled && ((unreadCount > 0 && !muted) || hasUnreadMention);
   const emphasized = selected || hasUnread;
   // A greyed-out row shows its reason instead of the unread badges.
   const showMentionBadge = !disabled && hasUnreadMention;
   const showUnreadBadge =
-    !disabled && (replyCount > 0 || (unreadCount > 0 && !hasUnreadMention));
+    !disabled &&
+    !muted &&
+    (replyCount > 0 || (unreadCount > 0 && !hasUnreadMention));
   const channelTypeOption = reticulumChannelTypeOptionByAccess(
     reticulumChannelAccessFromModes(channel.writeMode, channel.readMode)
   );
@@ -3458,6 +3476,48 @@ export const ChatGroup = ({
     reticulumDefaultCategoryChannels.some((channel) =>
       isReticulumSystemChannelId(channel.channelId)
     );
+  // The reader's notification choices for this group (mutes, hiding muted
+  // channels), kept by useNotificationSettingsCache in Group.
+  const notificationSettingsCache = useParkedAtomValue(
+    notificationSettingsCacheAtom
+  );
+  const globalNotifForm = useParkedAtomValue(globalNotificationFormAtom);
+  const reticulumGroupNotificationStore =
+    notificationSettingsCache[String(selectedGroup)];
+  // A timed mute ends on its own: draw the list again then, not on a
+  // polling tick (this component is large).
+  const [reticulumMuteExpiryTick, setReticulumMuteExpiryTick] = useState(0);
+  useEffect(() => {
+    const next = getNextMuteExpiry(reticulumGroupNotificationStore);
+    if (!Number.isFinite(next)) return undefined;
+    const timer = window.setTimeout(
+      () => setReticulumMuteExpiryTick((tick) => tick + 1),
+      // setTimeout's limit; a longer mute re-arms when it fires.
+      Math.min(Math.max(0, next - Date.now()) + 250, 2_147_000_000)
+    );
+    return () => window.clearTimeout(timer);
+  }, [reticulumGroupNotificationStore, reticulumMuteExpiryTick]);
+  const isReticulumChannelMuted = (channelId: string) =>
+    reticulumGroupNotificationStore
+      ? isScopeMuted(reticulumGroupNotificationStore, undefined, channelId)
+      : false;
+  const reticulumHideMutedChannels =
+    (reticulumGroupNotificationStore?.hideMutedChannels ??
+      globalNotifForm.hideMutedChannels) === true;
+  // `hideMutedChannels` only hides: the open channel and a muted channel
+  // with an unread mention of the reader stay in the list.
+  const visibleReticulumChannels = (channels: ReticulumGroupChannel[]) =>
+    reticulumHideMutedChannels
+      ? channels.filter((channel) => {
+          if (!isReticulumChannelMuted(channel.channelId)) return true;
+          if (channel.channelId === selectedReticulumChannelId) return true;
+          const summary = reticulumChannelSummariesById.get(channel.channelId);
+          return (
+            summary?.hasUnreadMention === true ||
+            (Number(summary?.mentionCount) || 0) > 0
+          );
+        })
+      : channels;
   // What the channel and section menus' "Mark as read" covers: the channels
   // the list shows under that row.
   const channelMenuHasUnread = reticulumChannelMenuChannel
@@ -10476,6 +10536,7 @@ export const ChatGroup = ({
         }
         hasUnreadMention={hasUnreadMention}
         isAdmin={isReticulumChannelAdmin}
+        isMuted={isReticulumChannelMuted(channel.channelId)}
         mentionCount={mentionCount}
         onContextMenu={openReticulumChannelContextMenu}
         onSelect={selectReticulumChannelFromList}
@@ -11251,9 +11312,9 @@ export const ChatGroup = ({
                             px: `${reticulumListPadding.inner}px`,
                           }}
                         >
-                          {reticulumDefaultCategoryChannels.map(
-                            renderReticulumChannelButton
-                          )}
+                          {visibleReticulumChannels(
+                            reticulumDefaultCategoryChannels
+                          ).map(renderReticulumChannelButton)}
                         </Box>
                       )}
                     </ReticulumCategoryDropZone>
@@ -11299,7 +11360,9 @@ export const ChatGroup = ({
                             onToggleCollapsed={toggleReticulumCategoryFromList}
                             phone={isMobile}
                           >
-                            {channels.map(renderReticulumChannelButton)}
+                            {visibleReticulumChannels(channels).map(
+                              renderReticulumChannelButton
+                            )}
                           </ReticulumSortableCategory>
                         );
                       })}
@@ -11402,6 +11465,26 @@ export const ChatGroup = ({
                   {t('group:context_menu.mark_as_read')}
                 </Typography>
               </MenuItem>
+              {reticulumCategoryMenuCategory && (
+                <NotificationSettingsSubmenu
+                  scope={{
+                    groupId: Number(selectedGroup),
+                    sectionId: reticulumCategoryMenuCategory.categoryId,
+                  }}
+                  channelIds={sectionMenuChannelIds}
+                />
+              )}
+              {reticulumCategoryMenuCategory && (
+                <MuteSubmenu
+                  scope={{
+                    groupId: Number(selectedGroup),
+                    sectionId: reticulumCategoryMenuCategory.categoryId,
+                  }}
+                  scopeType="Section"
+                  channelIds={sectionMenuChannelIds}
+                  onDone={closeReticulumCategoryContextMenu}
+                />
+              )}
               {isReticulumChannelAdmin && (
                 <MenuItem
                   onClick={() => {
@@ -11509,6 +11592,26 @@ export const ChatGroup = ({
                   {t('group:context_menu.mark_as_read')}
                 </Typography>
               </MenuItem>
+              {reticulumChannelMenuChannel && (
+                <NotificationSettingsSubmenu
+                  scope={{
+                    groupId: Number(selectedGroup),
+                    sectionId: reticulumChannelMenuChannel.categoryId,
+                    channelId: reticulumChannelMenuChannel.channelId,
+                  }}
+                />
+              )}
+              {reticulumChannelMenuChannel && (
+                <MuteSubmenu
+                  scope={{
+                    groupId: Number(selectedGroup),
+                    sectionId: reticulumChannelMenuChannel.categoryId,
+                    channelId: reticulumChannelMenuChannel.channelId,
+                  }}
+                  scopeType="Channel"
+                  onDone={closeReticulumChannelContextMenu}
+                />
+              )}
               {isReticulumChannelAdmin && (
                 <MenuItem
                   onClick={() => {

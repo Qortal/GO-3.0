@@ -34,7 +34,6 @@ vi.mock('./Group/reticulumGroupScore', () => ({
   useReticulumGroupScore: () => null,
 }));
 
-import { mutedGroupsAtom } from '../atoms/global';
 import { ContextMenu } from './ContextMenu';
 
 const i18n = createInstance();
@@ -117,13 +116,14 @@ describe('ContextMenu parked in the Chat section', () => {
     expect(reports).toEqual([]);
   });
 
-  it('shows a mute changed while hidden', () => {
-    const { store, hide, show } = renderParkedRow();
-    hide();
-    act(() => store.set(mutedGroupsAtom, ['12'] as any));
-    const rendersWhileHidden = menuRenders.count;
-    show();
-    expect(menuRenders.count).toBeGreaterThan(rendersWhileHidden);
+  it('offers notification settings and mute durations in the open menu', () => {
+    renderParkedRow();
+    fireEvent.contextMenu(screen.getByText('Painters'));
+
+    expect(
+      screen.getByText(/context_menu\.notification_settings/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/context_menu\.mute_group/)).toBeInTheDocument();
   });
 
   it('reports a menu left open as open again once shown', () => {

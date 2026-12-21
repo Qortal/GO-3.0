@@ -227,8 +227,14 @@
     "leave_group": "Poistu ryhmästä",
     "mark_all_read": "Merkitse kaikki luetuksi",
     "mark_as_read": "Merkitse luetuksi",
+    "mute_channel": "Mykistä kanava",
+    "mute_group": "Mykistä ryhmä",
     "mute_push_notifications": "Mykistä push-ilmoitukset",
+    "mute_section": "Mykistä kategoria",
+    "muted_for": "Mykistetty vielä {{hours}}",
+    "notification_settings": "Ilmoitusasetukset",
     "pin_group": "Kiinnitä ryhmä",
+    "unmute": "Poista mykistys",
     "unmute_push_notifications": "Poista push-ilmoitusten mykistys",
     "unpin_group": "Irrota ryhmä"
   },
@@ -1061,6 +1067,24 @@
     "verification_failed": "Vahvistus epäonnistui",
     "view_replies_one": "näytä {{count}} vastaus",
     "view_replies_other": "näytä {{count}} vastausta"
+  },
+  "mute": {
+    "for_15_minutes": "15 minuutiksi",
+    "for_1_hour": "1 tunniksi",
+    "for_24_hours": "24 tunniksi",
+    "for_3_hours": "3 tunniksi",
+    "for_8_hours": "8 tunniksi",
+    "until_i_turn_it_back_on": "Kunnes kytken sen takaisin"
+  },
+  "notification_settings": {
+    "all_messages": "Kaikki viestit",
+    "hide_muted_channels": "Piilota mykistetyt kanavat",
+    "none": "Ei mitään",
+    "notify_on_reactions": "Ilmoita reaktioista",
+    "notify_on_replies": "Ilmoita vastauksista",
+    "notify_on_welcome_posts": "Ilmoita tervetuloviesteistä",
+    "only_mentions": "Vain @maininnat",
+    "suppress_everyone_here": "Ohita @everyone ja @here"
   },
   "onboarding": {
     "action": {

@@ -235,8 +235,14 @@
     "leave_group": "مغادرة الجروب",
     "mark_all_read": "وضع علامة مقروء على الكل",
     "mark_as_read": "وضع علامة مقروء",
+    "mute_channel": "كتم القناة",
+    "mute_group": "كتم المجموعة",
     "mute_push_notifications": "كتم إشعارات الدفع",
+    "mute_section": "كتم الفئة",
+    "muted_for": "مكتوم لمدة {{hours}}",
+    "notification_settings": "إعدادات الإشعارات",
     "pin_group": "تثبيت المجموعة",
+    "unmute": "إلغاء الكتم",
     "unmute_push_notifications": "إلغاء كتم إشعارات الدفع",
     "unpin_group": "إلغاء تثبيت المجموعة"
   },
@@ -1077,6 +1083,24 @@
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
     "view_replies_zero": "عرض الردود ({{count}})"
+  },
+  "mute": {
+    "for_15_minutes": "لمدة 15 دقيقة",
+    "for_1_hour": "لمدة ساعة واحدة",
+    "for_24_hours": "لمدة 24 ساعة",
+    "for_3_hours": "لمدة 3 ساعات",
+    "for_8_hours": "لمدة 8 ساعات",
+    "until_i_turn_it_back_on": "حتى أعيد تشغيلها"
+  },
+  "notification_settings": {
+    "all_messages": "كل الرسائل",
+    "hide_muted_channels": "إخفاء القنوات المكتومة",
+    "none": "لا شيء",
+    "notify_on_reactions": "الإشعار عند التفاعلات",
+    "notify_on_replies": "الإشعار عند الردود",
+    "notify_on_welcome_posts": "الإشعار عند منشورات الترحيب",
+    "only_mentions": "الإشارات @ فقط",
+    "suppress_everyone_here": "تجاهل @everyone و @here"
   },
   "onboarding": {
     "action": {
