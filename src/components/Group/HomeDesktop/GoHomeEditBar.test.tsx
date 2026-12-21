@@ -77,14 +77,23 @@ const listing = (name: string) => ({
 
 describe('Edit Home bar', () => {
   let store: ReturnType<typeof createStore>;
+  let innerWidth: number;
+  const setScreen = (width: number) =>
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: width,
+    });
 
   beforeEach(() => {
     store = createStore();
     picker.props = null;
+    innerWidth = window.innerWidth;
+    setScreen(375);
   });
 
   afterEach(() => {
     localStorage.clear();
+    setScreen(innerWidth);
   });
 
   const renderBar = (widgets = false) =>
@@ -309,5 +318,17 @@ describe('Edit Home bar', () => {
       picker.props?.onAdd(listing('Fresh'));
     });
     expect(readGoHomeArrangement(ADDRESS).widgetWindows).toHaveLength(1);
+  });
+  it('makes a new widget window half the width of a tablet’s Home', () => {
+    setScreen(800);
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar(true);
+    fireEvent.click(getByLabelText('Add widget'));
+    act(() => {
+      picker.props?.onAdd(listing('Clock'));
+    });
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toMatchObject([
+      { name: 'Clock', w: 2, h: 5 },
+    ]);
   });
 });

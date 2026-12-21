@@ -2,6 +2,7 @@ import { GRID_GAP_PX, GRID_ROW_PX } from '../../Mobile/widgets/widgetGrid';
 import {
   GO_HOME_MAX_W,
   GO_HOME_MIN_W,
+  GO_HOME_WIDGET_DEFAULT_W,
   GO_HOME_WIDGET_HEIGHTS,
   GO_HOME_WINDOW_HEIGHTS,
   type GoHomeArrangement,
@@ -18,7 +19,8 @@ import type { HomeWindowId } from './homeLayout';
  * says (goHomeArrangement, in quarters of Home) and as tall as its content
  * or its set height. Rows are 4 px, so windows of any height pack: the
  * grid's own placement puts a half-width window beside the one before it,
- * under whatever ends first. Pure: the stack, the editor and tests use it.
+ * under whatever ends first. Pure but for goHomeColumnsNow: the stack, the
+ * editor and tests use it.
  */
 export const GO_HOME_PHONE_COLUMNS = 4;
 export const GO_HOME_WIDE_COLUMNS = 8;
@@ -32,6 +34,36 @@ export const goHomeColumnsFor = (widthPx: number) =>
   widthPx >= GO_HOME_WIDE_MIN_WIDTH_PX
     ? GO_HOME_WIDE_COLUMNS
     : GO_HOME_PHONE_COLUMNS;
+
+/** Set on Home's grid (HomeWindowStack), which goHomeColumnsNow measures. */
+export const GO_HOME_GRID_ATTR = 'data-go-home-grid';
+
+/** Home's width before it was measured: the screen's, less its sides. */
+export const goHomeEstimatedGridWidth = () => {
+  if (typeof window === 'undefined') return 360 - 24;
+  const screen = window.innerWidth || 360;
+  return Math.min(screen, 760) - (screen >= 600 ? 40 : 24);
+};
+
+/**
+ * The columns Home's grid has now: measured, or what this screen gives
+ * while Home isn't showing (its grid measures nothing then).
+ */
+export const goHomeColumnsNow = () => {
+  const grid =
+    typeof document === 'undefined'
+      ? null
+      : document.querySelector<HTMLElement>(`[${GO_HOME_GRID_ATTR}]`);
+  const width = grid?.clientWidth ?? 0;
+  return goHomeColumnsFor(width > 0 ? width : goHomeEstimatedGridWidth());
+};
+
+/**
+ * A new widget window's width, in quarters: the whole of a phone's Home,
+ * half of a wider one (a tablet, a phone on its side).
+ */
+export const goHomeNewWidgetWidth = (columns: number) =>
+  columns >= GO_HOME_WIDE_COLUMNS ? 2 : GO_HOME_WIDGET_DEFAULT_W;
 
 /** One column's width in a grid `widthPx` wide. */
 export const goHomeColumnPx = (widthPx: number, columns: number) =>

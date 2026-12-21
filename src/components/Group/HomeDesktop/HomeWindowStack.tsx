@@ -28,9 +28,11 @@ import { orderShownWindows } from './homeLayout';
 import { type GoHomeWindowId, useGoHomeArrangement } from './goHomeArrangement';
 import {
   GO_HOME_COLUMN_GAP_PX,
+  GO_HOME_GRID_ATTR,
   GO_HOME_ROW_UNIT_PX,
   type GoHomeWindowLayout,
   goHomeColumnsFor,
+  goHomeEstimatedGridWidth,
   goHomeRowSpan,
   goHomeWindowLayout,
 } from './goHomeGrid';
@@ -229,13 +231,6 @@ const HomeWindowSizeContext = createContext<{ heightPx: number | null }>({
 export const useHomeWindowHeight = () =>
   useContext(HomeWindowSizeContext).heightPx;
 
-/** Home's width before it was measured: the screen's, less its sides. */
-const estimateGridWidth = () => {
-  if (typeof window === 'undefined') return 360 - 24;
-  const screen = window.innerWidth || 360;
-  return Math.min(screen, 760) - (screen >= 600 ? 40 : 24);
-};
-
 export const HomeWindowStack = ({
   address,
   windows,
@@ -265,7 +260,7 @@ export const HomeWindowStack = ({
   const backdropRef = useRef<HTMLDivElement | null>(null);
 
   // The grid's width: its columns, and the widths windows may have here.
-  const [gridWidth, setGridWidth] = useState(estimateGridWidth);
+  const [gridWidth, setGridWidth] = useState(goHomeEstimatedGridWidth);
   useLayoutEffect(() => {
     if (!container) return;
     const measure = () => {
@@ -918,6 +913,7 @@ export const HomeWindowStack = ({
     <>
       <Box
         ref={setContainer}
+        {...{ [GO_HOME_GRID_ATTR]: '' }}
         sx={STACK_SX}
         style={{
           columnGap: GO_HOME_COLUMN_GAP_PX,

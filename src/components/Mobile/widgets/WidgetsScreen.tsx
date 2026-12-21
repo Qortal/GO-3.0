@@ -42,6 +42,10 @@ import {
   updateGoHomeArrangement,
   useGoHomeWidgetsOnDevice,
 } from '../../Group/HomeDesktop/goHomeArrangement';
+import {
+  goHomeColumnsNow,
+  goHomeNewWidgetWidth,
+} from '../../Group/HomeDesktop/goHomeGrid';
 import { GO_TAB_BAR_SPACE, withTabBarSpace } from '../mobileBarHeights';
 import {
   SECTION_ATTR,
@@ -615,6 +619,8 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
           name: widget.name,
           identifier: widget.identifier,
           ...(widget.title ? { title: widget.title } : {}),
+          // Full width on a phone's Home, half on a wider one.
+          w: goHomeNewWidgetWidth(goHomeColumnsNow()),
         },
         elsewhere
       );

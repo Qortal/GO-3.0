@@ -6,12 +6,15 @@ import {
   withGoHomeWindowSize,
 } from './goHomeArrangement';
 import {
+  GO_HOME_GRID_ATTR,
   GO_HOME_PHONE_COLUMNS,
   GO_HOME_WIDE_COLUMNS,
   goHomeAllowedWidths,
   goHomeCanResize,
   goHomeColumnPx,
   goHomeColumnsFor,
+  goHomeColumnsNow,
+  goHomeNewWidgetWidth,
   goHomeResize,
   goHomeRowSpan,
   goHomeRowsNearest,
@@ -35,6 +38,33 @@ describe('columns', () => {
     expect(goHomeColumnsFor(homeWidth(600))).toBe(GO_HOME_WIDE_COLUMNS);
     expect(goHomeColumnsFor(homeWidth(760))).toBe(GO_HOME_WIDE_COLUMNS);
     expect(goHomeColumnsFor(homeWidth(1280))).toBe(GO_HOME_WIDE_COLUMNS);
+  });
+
+  it('makes a new widget window whole on a phone and half on a wider Home', () => {
+    const innerWidth = window.innerWidth;
+    const setScreen = (width: number) =>
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: width,
+      });
+    try {
+      // Home not showing (no grid measured): this screen's width.
+      setScreen(375);
+      expect(goHomeColumnsNow()).toBe(GO_HOME_PHONE_COLUMNS);
+      expect(goHomeNewWidgetWidth(goHomeColumnsNow())).toBe(4);
+      setScreen(800);
+      expect(goHomeColumnsNow()).toBe(GO_HOME_WIDE_COLUMNS);
+      expect(goHomeNewWidgetWidth(goHomeColumnsNow())).toBe(2);
+      // Home's grid, measured, wins.
+      const grid = document.createElement('div');
+      grid.setAttribute(GO_HOME_GRID_ATTR, '');
+      Object.defineProperty(grid, 'clientWidth', { value: 351 });
+      document.body.appendChild(grid);
+      expect(goHomeColumnsNow()).toBe(GO_HOME_PHONE_COLUMNS);
+      grid.remove();
+    } finally {
+      setScreen(innerWidth);
+    }
   });
 
   it('works out column and span widths with 12 px between', () => {

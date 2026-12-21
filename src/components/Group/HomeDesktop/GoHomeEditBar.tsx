@@ -49,6 +49,7 @@ import {
   withGoHomeHidden,
 } from './goHomeArrangement';
 import { goHomeEditingAtom } from './goHomeEditing';
+import { goHomeColumnsNow, goHomeNewWidgetWidth } from './goHomeGrid';
 import { HOME_WINDOW_ORDER_DEFAULT, type HomeWindowId } from './homeLayout';
 
 /**
@@ -238,8 +239,10 @@ const GoHomeEditBarOpen = ({ address, widgets = false }: BarProps) => {
       fromScreen ? widget : undefined
     );
     let placed = false;
+    // Full width on a phone, half on a wider Home.
+    const w = goHomeNewWidgetWidth(goHomeColumnsNow());
     updateGoHomeArrangement(address, (current) => {
-      const next = addGoHomeWidgetWindow(current, widget, elsewhere);
+      const next = addGoHomeWidgetWindow(current, { ...widget, w }, elsewhere);
       placed = next.widgetWindows.some((entry) => goWidgetKey(entry) === key);
       return next;
     });
