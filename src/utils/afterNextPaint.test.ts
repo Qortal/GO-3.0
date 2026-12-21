@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { afterNextPaint } from './afterNextPaint';
+import { afterNextPaint, onVisibleAfterNextPaint } from './afterNextPaint';
 
 let frames: Array<FrameRequestCallback | null> = [];
 
@@ -151,5 +151,84 @@ describe('afterNextPaint', () => {
     runFrame();
     expect(() => vi.advanceTimersByTime(0)).not.toThrow();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('onVisibleAfterNextPaint', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      frames[id - 1] = null;
+    });
+  });
+
+  afterEach(() => {
+    delete (document as { hidden?: boolean }).hidden;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const turn = (hidden: boolean) => {
+    setHidden(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('runs once right after the first frame each time the page turns visible', () => {
+    const fn = vi.fn();
+    const stop = onVisibleAfterNextPaint(fn);
+    turn(true);
+    turn(false);
+    expect(fn).not.toHaveBeenCalled();
+    runFrame();
+    vi.advanceTimersByTime(0);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    turn(true);
+    turn(false);
+    runFrame();
+    vi.advanceTimersByTime(0);
+    expect(fn).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('does nothing when the page hides again before the frame', () => {
+    const fn = vi.fn();
+    const stop = onVisibleAfterNextPaint(fn);
+    turn(false);
+    turn(true);
+    runFrame();
+    vi.advanceTimersByTime(1_000);
+    expect(fn).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('runs once for two visible events before the frame', () => {
+    const fn = vi.fn();
+    const stop = onVisibleAfterNextPaint(fn);
+    turn(false);
+    turn(false);
+    runFrame();
+    vi.advanceTimersByTime(1_000);
+    expect(fn).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('stops listening, and drops a pending run, once stopped', () => {
+    const fn = vi.fn();
+    const stop = onVisibleAfterNextPaint(fn);
+    turn(false);
+    stop();
+    runFrame();
+    vi.advanceTimersByTime(1_000);
+    turn(true);
+    turn(false);
+    runFrame();
+    vi.advanceTimersByTime(1_000);
+    expect(fn).not.toHaveBeenCalled();
   });
 });

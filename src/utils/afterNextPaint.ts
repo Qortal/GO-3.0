@@ -80,3 +80,38 @@ export function afterNextPaint(
     clear();
   };
 }
+
+/**
+ * Calls `fn` right after the first frame each time the page turns visible
+ * again: GO coming back from the Android background, or the screen back on.
+ *
+ * For a value held while the page was hidden, so that GO in the background
+ * re-renders nothing and the newest value lands in one render once the
+ * first frame back is out. A return that goes hidden again before its frame
+ * is dropped, and the next return calls `fn`.
+ *
+ * Returns a function that stops listening and drops a pending call.
+ */
+export function onVisibleAfterNextPaint(fn: () => void): () => void {
+  if (typeof document === 'undefined') return () => {};
+  let pending: (() => void) | null = null;
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      pending?.();
+      pending = null;
+      return;
+    }
+    if (pending) return;
+    pending = afterNextPaint(() => {
+      pending = null;
+      if (document.hidden) return;
+      fn();
+    });
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    pending?.();
+    pending = null;
+  };
+}

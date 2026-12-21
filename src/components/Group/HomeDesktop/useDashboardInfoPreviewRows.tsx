@@ -49,7 +49,12 @@ export function useDashboardInfoPreviewRows({
   const theme = useTheme();
   const balance = useParkedAtomValue(balanceAtom);
   const memberGroups = useParkedAtomValue(memberGroupsAtom);
-  const nodeInfos = useParkedAtomValue(nodeInfosAtom);
+  // The node pushes its status about once a second (the peer and QDN
+  // connection counts move all the time). In the background nobody sees the
+  // panel, so it waits and catches up once GO is back.
+  const nodeInfos = useParkedAtomValue(nodeInfosAtom, {
+    pauseInBackground: true,
+  });
   const selectedNode = useParkedAtomValue(selectedNodeInfoAtom);
   const userInfo = useParkedAtomValue(userInfoAtom);
   const userAddress = userInfo?.address;
