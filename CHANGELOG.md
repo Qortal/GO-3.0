@@ -21,6 +21,15 @@ desktop Hub. The format is based on
   Chat twice brings back the DM instead of the group. Leaving a group still
   leads to the Groups list, and a tablet with the list beside the chat works
   as before.
+- **The "DMs expire after 1 month" notice shows on phones** _(mobile)_ — it
+  was drawn just outside the message box, where the phone layout cuts
+  everything off, so You never saw it. It now sits between the messages and
+  the message box until You close it, and closing it keeps the keyboard up.
+- **The long-message warning shows above the message box on phones**
+  _(mobile)_ — in groups and direct messages the warning that a text will go
+  out as several messages, or is too long to send, was cut off the same way
+  and left only a small line under the text. It now sits above the message
+  box, and the small line no longer repeats it.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

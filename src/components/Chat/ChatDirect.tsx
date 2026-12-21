@@ -94,6 +94,7 @@ import {
   COMPOSER_SEND_ICON_PX,
 } from './composerCornerLayout';
 import { ComposerDismissButton } from './ComposerDismissButton';
+import { ComposerNotices } from './ComposerNotices';
 import { Trans, useTranslation } from 'react-i18next';
 import { useNameSearch } from '../../hooks/useNameSearch';
 import { validateAddress } from '../../utils/validateAddress';
@@ -3999,6 +4000,64 @@ export const ChatDirect = ({
     }, 250);
   }, []);
 
+  // Desktop floats the notices over the band's top edge. The phone band clips
+  // what sticks out of it, so there they sit in the page flow above it. The
+  // floating landscape card (never on GO) has no flow above it to sit in.
+  const composerNoticesInFlow = isMobile && !composerFabMode;
+  // The notice says it right above the card, so the card does not repeat it.
+  const messageSizeInNotices =
+    reticulumDirectUiEnabled && composerNoticesInFlow && messageOverLimit;
+  const composerNotices = reticulumDirectUiEnabled && (
+    <>
+      {showDmExpiryNotice && (
+        <Box
+          role="status"
+          sx={{
+            alignItems: 'center',
+            backgroundColor: alpha(theme.palette.info.main, 0.12),
+            border: `1px solid ${alpha(theme.palette.info.main, 0.42)}`,
+            borderRadius: '8px',
+            color: theme.palette.info.main,
+            display: 'flex',
+            gap: '10px',
+            minHeight: 38,
+            padding: '7px 8px 7px 12px',
+            ...(!composerNoticesInFlow && {
+              borderRadius: '8px 8px 0 0',
+              bottom: '100%',
+              left: '12px',
+              position: 'absolute',
+              right: '12px',
+              zIndex: 4,
+            }),
+          }}
+        >
+          <Typography sx={{ color: 'inherit', flex: 1, fontSize: 12.5 }}>
+            <Trans
+              i18nKey="group:dm.expiry_notice_full"
+              components={{ strong: <strong /> }}
+            />
+          </Typography>
+          <ComposerDismissButton
+            desktopIcon={<ExitIcon />}
+            inheritColor
+            keepFocus={preventComposerBlur}
+            label={t('group:dm.dismiss_expiry_notice')}
+            onClick={dismissDmExpiryNotice}
+          />
+        </Box>
+      )}
+      <MessageSizeLimitLip
+        floating={!composerNoticesInFlow}
+        maximum={directMessageBudget}
+        shakeKey={messageSizeLimitShakeKey}
+        size={messageSize}
+        splitParts={messageSplitParts}
+        splitError={messageSplitError}
+      />
+    </>
+  );
+
   return (
     <Box
       className={
@@ -4567,6 +4626,9 @@ export const ChatDirect = ({
         </DialogActions>
       </Dialog>
 
+      {composerNoticesInFlow && composerNotices && (
+        <ComposerNotices>{composerNotices}</ComposerNotices>
+      )}
       <Box
         sx={{
           alignItems:
@@ -4687,50 +4749,7 @@ export const ChatDirect = ({
             : {}),
         }}
       >
-        {reticulumDirectUiEnabled && showDmExpiryNotice && (
-          <Box
-            role="status"
-            sx={{
-              alignItems: 'center',
-              backgroundColor: alpha(theme.palette.info.main, 0.12),
-              border: `1px solid ${alpha(theme.palette.info.main, 0.42)}`,
-              borderRadius: '8px 8px 0 0',
-              bottom: '100%',
-              color: theme.palette.info.main,
-              display: 'flex',
-              gap: '10px',
-              left: '12px',
-              minHeight: 38,
-              padding: '7px 8px 7px 12px',
-              position: 'absolute',
-              right: '12px',
-              zIndex: 4,
-            }}
-          >
-            <Typography sx={{ color: 'inherit', flex: 1, fontSize: 12.5 }}>
-              <Trans
-                i18nKey="group:dm.expiry_notice_full"
-                components={{ strong: <strong /> }}
-              />
-            </Typography>
-            <ComposerDismissButton
-              desktopIcon={<ExitIcon />}
-              inheritColor
-              label={t('group:dm.dismiss_expiry_notice')}
-              onClick={dismissDmExpiryNotice}
-            />
-          </Box>
-        )}
-        {reticulumDirectUiEnabled && (
-          <MessageSizeLimitLip
-            floating
-            maximum={directMessageBudget}
-            shakeKey={messageSizeLimitShakeKey}
-            size={messageSize}
-            splitParts={messageSplitParts}
-            splitError={messageSplitError}
-          />
-        )}
+        {!composerNoticesInFlow && composerNotices}
         <Box
           sx={{
             display: 'flex',
@@ -5088,7 +5107,7 @@ export const ChatDirect = ({
                   </IconButton>
                 </>
               )}
-              {messageSizeTextShown && (
+              {messageSizeTextShown && !messageSizeInNotices && (
                 <Box
                   sx={{
                     display: 'flex',
