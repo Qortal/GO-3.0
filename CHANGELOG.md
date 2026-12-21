@@ -33,7 +33,15 @@ desktop Hub. The format is based on
   make one).
   Admins can create the group key and the admin key, or publish a new one
   for the current members, from the group's admin panel; Q-Apps' key
-  update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub.
+  update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub. After a
+  key update, a note in the group's general channel says who made or
+  updated which key, why, and who it added and left out (and why they are
+  out); notes from Hub admins show the same way, in your language, instead
+  of as English text. Q-Apps that encrypt or decrypt group data
+  (ENCRYPT_QORTAL_GROUP_DATA, DECRYPT_QORTAL_GROUP_DATA) use every key the
+  group's current admins published plus the keys you kept, so data sealed
+  with an older key or another admin's key opens too, and new data is
+  sealed with the newest current key.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,
