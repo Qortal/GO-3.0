@@ -24,14 +24,21 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
-import { useAtomValue, useStore } from 'jotai';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { QORTAL_APP_CONTEXT } from '../../App';
 import { getFee } from '../../background/background';
-import { memberGroupsAtom } from '../../atoms/global';
+import { memberGroupsAtom, txListAtom } from '../../atoms/global';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
+import { executeEvent } from '../../utils/events';
 import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
 import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
 import { getNameInfo } from '../Group/groupApi';
 import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
+import {
+  isJoinOnItsWay,
+  isMemberOfGroup,
+  joiningGroupRecord,
+} from '../GlobalActions/joinRecords';
 import { GroupScoreBadge } from '../Group/ReticulumGroupLevel';
 import {
   getReticulumGroupScoreColor,
@@ -148,6 +155,12 @@ function InviteCard({ groupId }: { groupId: string }) {
   const { t } = useTranslation(['core', 'group', 'reticulum']);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const memberGroups = useAtomValue(memberGroupsAtom);
+  const txList = useAtomValue(txListAtom);
+  const setTxList = useSetAtom(txListAtom);
+  // GO: a join of the group on its way, from here or from elsewhere (the join
+  // window, Find groups, a calendar event card, another invite card of the
+  // group), keeps Join off.
+  const onItsWay = isJoinOnItsWay(txList, groupId);
   const store = useStore();
   const [state, setState] = useState<'loading' | 'ready' | 'invalid' | 'error'>(
     'loading'
@@ -240,9 +253,18 @@ function InviteCard({ groupId }: { groupId: string }) {
   }, [actionState, isMember, updateActionState]);
 
   const join = useCallback(async () => {
-    if (!group || isJoining || isMember || actionState !== 'idle') return;
+    if (!group || isJoining || isMember || onItsWay || actionState !== 'idle')
+      return;
     // The join goes on only for the account that pressed Join.
     const sameAccount = keepsSignedInAccount(store);
+    // GO: why the join didn't go, told to that account only.
+    const sayNotJoined = (message: string) => {
+      if (sameAccount()) {
+        executeEvent('openGlobalSnackBar', { message, type: 'error' });
+      }
+    };
+    // GO: this join's record in the task list while it is being sent.
+    let sending: object | null = null;
     try {
       setIsJoining(true);
       const fee = await getFee('JOIN_GROUP');
@@ -258,15 +280,98 @@ function InviteCard({ groupId }: { groupId: string }) {
         publishFee: `${fee.fee} QORT`,
       });
       if (!sameAccount()) return;
-      const response = await window.sendMessage('joinGroup', {
+      // GO: another join of this group went out while this one waited, or
+      // the account is in the group now: nothing more to send.
+      if (
+        isJoinOnItsWay(store.get(txListAtom), groupId) ||
+        isMemberOfGroup(store.get(memberGroupsAtom), groupId)
+      )
+        return;
+      // GO: on the task list from now on, before the node has answered, as
+      // the join window's join is, so no other Join of the group is offered
+      // meanwhile; the record of the join that was sent takes its place.
+      const record = joiningGroupRecord(
+        Number(groupId),
+        isOpen
+          ? t('group:message.success.group_join_name', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+          : t('group:message.success.group_join_request', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+      );
+      sending = record;
+      setTxList((prev) => [record, ...prev]);
+      const response = (await window.sendMessage('joinGroup', {
         groupId: Number(groupId),
         approvedFee: fee.fee,
-      });
-      if (response?.error) throw new Error(response.error);
+      })) as { error?: unknown; [key: string]: unknown } | undefined;
+      if (response?.error) {
+        // GO: the node's (or GO's) refusal says why, once.
+        console.error('Unable to join group from invite preview', response);
+        sayNotJoined(String(response.error));
+        return;
+      }
+      const sent = sending;
+      sending = null;
+      if (!sameAccount()) {
+        // GO: another account's list now: the join isn't one of its tasks,
+        // and the card's Join state isn't its either.
+        setTxList((prev) => prev.filter((item) => item !== sent));
+        return;
+      }
+      setTxList((prev) => [
+        isOpen
+          ? {
+              ...response,
+              type: 'joined-group',
+              label: t('group:message.success.group_join_label', {
+                group_name: group?.groupName,
+                postProcess: 'capitalizeFirstChar',
+              }),
+              labelDone: t('group:message.success.group_join_label', {
+                group_name: group?.groupName,
+                postProcess: 'capitalizeFirstChar',
+              }),
+              done: false,
+              groupId: Number(groupId),
+            }
+          : {
+              ...response,
+              type: 'joined-group-request',
+              label: t('group:message.success.group_join_request', {
+                group_name: group?.groupName,
+                postProcess: 'capitalizeFirstChar',
+              }),
+              labelDone: t('group:message.success.group_join_outcome', {
+                group_name: group?.groupName,
+                postProcess: 'capitalizeFirstChar',
+              }),
+              done: false,
+              groupId: Number(groupId),
+            },
+        ...prev.filter((item) => item !== sent),
+      ]);
       updateActionState(isOpen ? 'joined' : 'pending');
     } catch (error) {
       console.error('Unable to join group from invite preview', error);
+      // GO: a decline says nothing. A fee GO refuses (above its ceiling, or
+      // one it can't read) says why; anything else says the join didn't go.
+      if (!error?.isCanceled) {
+        sayNotJoined(
+          error instanceof FeeNotApprovedError
+            ? error.message
+            : t('group:find_groups.join_error')
+        );
+      }
     } finally {
+      // GO: a join that wasn't sent comes off the task list.
+      if (sending) {
+        const failed = sending;
+        setTxList((prev) => prev.filter((item) => item !== failed));
+      }
       setIsJoining(false);
     }
   }, [
@@ -276,8 +381,11 @@ function InviteCard({ groupId }: { groupId: string }) {
     isJoining,
     isMember,
     isOpen,
+    onItsWay,
+    setTxList,
     show,
     store,
+    t,
     updateActionState,
   ]);
 
@@ -327,7 +435,7 @@ function InviteCard({ groupId }: { groupId: string }) {
       ? t('reticulum:invite.joined', {
           postProcess: 'capitalizeFirstChar',
         })
-      : actionState === 'pending'
+      : actionState === 'pending' || onItsWay
         ? t('reticulum:invite.pending', {
             postProcess: 'capitalizeFirstChar',
           })
@@ -338,7 +446,8 @@ function InviteCard({ groupId }: { groupId: string }) {
           : t('reticulum:invite.apply', {
               postProcess: 'capitalizeFirstChar',
             });
-  const actionDisabled = isMember || actionState !== 'idle' || isJoining;
+  const actionDisabled =
+    isMember || actionState !== 'idle' || isJoining || onItsWay;
   // Joined reads green, everything still to do (join, apply, pending) blue.
   const joinColor =
     isMember || actionState === 'joined'

@@ -78,6 +78,16 @@ describe('isPendingGroup', () => {
   it('is not pending for an unrelated tx type', () => {
     expect(isPendingGroup([tx({ type: 'something-else' })], '7')).toBe(false);
   });
+
+  it('counts a join the join window is still sending (joining-group)', () => {
+    // GO: the join window writes this record before it sends; Find groups
+    // read only the joined-* records, so it offered a second paid Join while
+    // the first was being sent.
+    expect(isPendingGroup([tx({ type: 'joining-group' })], '7')).toBe(true);
+    expect(
+      isPendingGroup([tx({ type: 'joining-group', done: true })], '7')
+    ).toBe(false);
+  });
 });
 
 describe('isJoinedGroup', () => {
