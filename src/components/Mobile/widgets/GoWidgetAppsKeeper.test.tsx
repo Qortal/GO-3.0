@@ -33,7 +33,11 @@ describe('GoWidgetAppsKeeper', () => {
   });
 
   const lastKept = () =>
-    [...(prune.mock.calls.at(-1) as unknown as [string[]])[0]].sort();
+    [
+      ...(
+        prune.mock.calls[prune.mock.calls.length - 1] as unknown as [string[]]
+      )[0],
+    ].sort();
 
   it("keeps the apps of the screen's widgets and of every account's Home windows, the screen switched off too", () => {
     updateGoHomeArrangement('QAlice', (arrangement) =>

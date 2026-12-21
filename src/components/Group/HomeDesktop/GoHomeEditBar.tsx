@@ -196,7 +196,7 @@ const GoHomeEditBarOpen = ({ address, widgets = false }: BarProps) => {
   }, [arrangement, undo]);
 
   const hidden = HOME_WINDOW_ORDER_DEFAULT.filter(
-    (id): id is GoHomeHideableId =>
+    (id): id is Exclude<HomeWindowId, 'account'> =>
       isGoHomeHideable(id) && arrangement.hidden.includes(id)
   );
 
