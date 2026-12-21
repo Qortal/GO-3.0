@@ -84,10 +84,20 @@ import {
   paymentSenderLabel,
   resolvePaymentSenders,
 } from '../../utils/paymentNotifications';
+import { sharePlainList } from './reticulumSummaryRefresh';
 
 const isQChatMentionNotification = (notification: any) =>
   notification?.appName === QCHAT_MENTION_NOTIFICATION_APP_NAME &&
   notification?.data?.qChatMention === true;
+
+/** Which earlier notification an incoming one may be the same as. */
+const notificationListKey = (notification: any) =>
+  String(
+    notification?.data?.signature ??
+      notification?.data?.identifier ??
+      notification?.notificationId ??
+      ''
+  );
 
 const isReticulumCalendarNotification = (notification: any) =>
   notification?.data?.reticulumCalendarReminder === true;
@@ -120,6 +130,16 @@ const qChatPreview = (channelName: string, text: string): string => {
       : flat;
   return preview ? `#${channelName}\n${preview}` : `#${channelName}`;
 };
+
+/**
+ * What GO adds to the list itself (Q-Chat mentions, missed calls, calendar
+ * reminders). The node's notification history does not hold these, so they
+ * are kept when it arrives.
+ */
+const isAddedByGo = (notification: any) =>
+  isQChatMentionNotification(notification) ||
+  notification?.data?.reticulumDmMissedCall === true ||
+  isReticulumCalendarNotification(notification);
 
 const NOTIFICATION_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const RETICULUM_DM_OS_NOTIFICATION_MAX_TRACKED = 500;
@@ -1323,10 +1343,12 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
           list: T[]
         ): T[] => {
           const cutoff = Date.now() - NOTIFICATION_AGE_MS;
-          return list.filter((n) => {
+          const kept = list.filter((n) => {
             const ts = getNotificationCreatorTimestamp(n);
             return ts == null || ts >= cutoff;
           }) as T[];
+          // Nothing too old: the same list, so a repeat changes nothing.
+          return kept.length === list.length ? list : kept;
         };
         const socket = new WebSocket(socketLink);
         socketRef.current = socket;
@@ -1410,11 +1432,18 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
                       listOfMyNamesRef.current.includes(n?.data?.name)
                     )
                 );
+                // Asked for again each time the socket opens: an answer with
+                // nothing new keeps the list, so the bell and the top bar do
+                // not redraw for it.
                 setPaymentNotifications((previous) =>
-                  applyKnownPaymentSenders([
-                    ...previous.filter(isQChatMentionNotification),
-                    ...trimNotificationsToLast3Days(filtered),
-                  ])
+                  sharePlainList(
+                    previous,
+                    applyKnownPaymentSenders([
+                      ...previous.filter(isAddedByGo),
+                      ...trimNotificationsToLast3Days(filtered),
+                    ]),
+                    notificationListKey
+                  )
                 );
                 void resolvePaymentSenders(filtered).then((found) => {
                   if (found && isCurrentConnection(socket)) {

@@ -50,7 +50,10 @@ import {
   getNameInfo,
   uint8ArrayToObject,
 } from '../encryption/encryption.ts';
-import { showSaveFilePicker } from '../hooks/useQortalMessageListener.tsx';
+import {
+  isSaveReported,
+  showSaveFilePicker,
+} from '../hooks/useQortalMessageListener.tsx';
 import { getPublishesFromAdminsAdminSpace } from '../components/Chat/AdminSpaceInner.tsx';
 import { openQortalLink } from '../utils/qortalLink/openQortalLink.ts';
 import { decryptResource } from '../components/Group/groupDataPublishes.ts';
@@ -3533,7 +3536,8 @@ export const saveFile = async (
         };
       }
 
-      showSaveFilePicker(
+      // Answered once the file is written (or failed), not when it starts.
+      await showSaveFilePicker(
         {
           filename,
           mimeType,
@@ -3551,6 +3555,7 @@ export const saveFile = async (
       );
     }
   } catch (error) {
+    if (isSaveReported(error)) throw error;
     throw new Error(
       error?.message ||
         i18n.t('core:message.error.initiate_download', {

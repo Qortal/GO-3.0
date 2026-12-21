@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBaseApiReact } from '../../../App';
+import { getPrimaryNamesForAddresses } from '../../Group/groupApi';
 import { normalizeAppService } from './appPageIds';
+import {
+  AppPageResources,
+  fetchAppPage,
+  fetchHiddenState,
+  fetchShotsManifest,
+  findAppPageResources,
+} from './appPageQdn';
+import type { AppPageData, ShotsManifest } from './appPageData';
+import type { AppHiddenState } from './appHidden';
 
-// The hooks of an app's page. GO has only the listing so far: a page opened
-// from a link starts with only a name (AppInfoFromLink.tsx).
+// The hooks of an app's page, as Hub has them. Hub's state for hiding an app
+// from the library and for its publisher's names (the editor's and the hide
+// button's) comes with those features.
 
 const enc = encodeURIComponent;
 
@@ -88,4 +99,190 @@ export const useAppListing = (app: any) => {
 
   const reload = useCallback(() => setToken((value) => value + 1), []);
   return { listing, status, reload };
+};
+
+interface PageState {
+  loading: boolean;
+  shotsLoading: boolean;
+  page: AppPageData | null;
+  shots: ShotsManifest | null;
+  resources: AppPageResources | null;
+  /** Whether its publisher hid it from the library (appHidden.ts). */
+  hidden: AppHiddenState | null;
+}
+
+const pageCache = new Map<string, { at: number; state: PageState }>();
+const PAGE_CACHE_MS = 60_000;
+
+/** Forgets loaded pages (tests start each case clean). */
+export const clearAppPageCache = () => {
+  pageCache.clear();
+};
+
+/** The publisher's page (About, What's new, links) and screenshots. */
+export const useAppPageData = (app: { service?: string; name?: string }) => {
+  const service = normalizeAppService(app?.service);
+  const name = app?.name || '';
+  const key = `${service}:${name.toLowerCase()}`;
+  const cached = pageCache.get(key);
+  const [state, setState] = useState<PageState>(
+    cached?.state || {
+      loading: !!name,
+      shotsLoading: false,
+      page: null,
+      shots: null,
+      resources: null,
+      hidden: null,
+    }
+  );
+  const [token, setToken] = useState(0);
+  const forceRef = useRef(false);
+
+  useEffect(() => {
+    if (!name) return;
+    const hit = pageCache.get(key);
+    if (hit && !forceRef.current && Date.now() - hit.at < PAGE_CACHE_MS) {
+      setState(hit.state);
+      return;
+    }
+    forceRef.current = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const base = getBaseApiReact();
+    const ref = { service, name };
+    let current: PageState = {
+      loading: true,
+      shotsLoading: false,
+      page: hit?.state.page ?? null,
+      shots: hit?.state.shots ?? null,
+      resources: hit?.state.resources ?? null,
+      hidden: hit?.state.hidden ?? null,
+    };
+    const update = (patch: Partial<PageState>) => {
+      current = { ...current, ...patch };
+      setState(current);
+    };
+    update({});
+
+    (async () => {
+      try {
+        const resources = await findAppPageResources(base, ref, signal);
+        update({ resources, shotsLoading: !!resources.shots });
+        // The record says whether the app was replaced too; until it is read
+        // (or if it can't be), its QDN title says whether it is hidden.
+        if (resources.hidden) {
+          const listed = resources.hidden;
+          update({
+            hidden: {
+              hidden: listed.isHidden,
+              replaced: false,
+              updated: listed.updated,
+            },
+          });
+          void fetchHiddenState(base, ref, signal)
+            .then((hidden) => {
+              if (!hidden || signal.aborted) return;
+              update({ hidden });
+              // Read after the rest: the page kept for reopening gets it too.
+              const kept = pageCache.get(key);
+              if (kept) pageCache.set(key, { at: kept.at, state: current });
+            })
+            .catch(() => undefined);
+        } else {
+          update({ hidden: null });
+        }
+        const [page] = await Promise.all([
+          resources.page
+            ? fetchAppPage(base, ref, signal).catch(() => null)
+            : Promise.resolve(null),
+          (async () => {
+            const shots = resources.shots
+              ? await fetchShotsManifest(base, ref, signal).catch(() => null)
+              : null;
+            if (signal.aborted) return;
+            update({ shots, shotsLoading: false });
+          })(),
+        ]);
+        // Closed (or reloaded) before it had loaded: the reads above were cut
+        // short, not empty, so nothing is shown or kept for reopening (GO).
+        if (signal.aborted) return;
+        update({ page, loading: false });
+        pageCache.set(key, { at: Date.now(), state: current });
+      } catch (error) {
+        if ((error as Error)?.name === 'AbortError') return;
+        update({ loading: false, shotsLoading: false });
+      }
+    })();
+    return () => controller.abort();
+  }, [key, name, service, token]);
+
+  const reload = useCallback(() => {
+    forceRef.current = true;
+    pageCache.delete(key);
+    setToken((value) => value + 1);
+  }, [key]);
+
+  return { ...state, reload };
+};
+
+const namesCache = new Map<string, string>();
+const namesInFlight = new Map<string, Promise<void>>();
+
+const loadNames = async (addresses: string[]) => {
+  const missing = addresses.filter(
+    (address) => !namesCache.has(address) && !namesInFlight.has(address)
+  );
+  for (let i = 0; i < missing.length; i += 50) {
+    const batch = missing.slice(i, i + 50);
+    const promise = getPrimaryNamesForAddresses(batch)
+      .then((names) => {
+        batch.forEach((address) =>
+          namesCache.set(address, names[address] || '')
+        );
+      })
+      .catch(() => {
+        batch.forEach((address) => namesCache.set(address, ''));
+      })
+      .finally(() => batch.forEach((address) => namesInFlight.delete(address)));
+    batch.forEach((address) => namesInFlight.set(address, promise));
+  }
+  await Promise.all(
+    addresses
+      .map((address) => namesInFlight.get(address))
+      .filter(Boolean) as Promise<void>[]
+  );
+};
+
+/** Primary names of addresses ('' for none), filled in as they arrive. */
+export const usePrimaryNames = (addresses: string[]) => {
+  const joined = useMemo(
+    () =>
+      Array.from(new Set(addresses.filter(Boolean)))
+        .sort()
+        .join(','),
+    [addresses]
+  );
+  const [names, setNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const list = joined ? joined.split(',') : [];
+    if (list.length === 0) return;
+    let alive = true;
+    const fromCache = () => {
+      const next: Record<string, string> = {};
+      list.forEach((address) => {
+        if (namesCache.has(address)) next[address] = namesCache.get(address)!;
+      });
+      return next;
+    };
+    setNames(fromCache());
+    loadNames(list).then(() => {
+      if (alive) setNames(fromCache());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [joined]);
+
+  return names;
 };

@@ -640,7 +640,15 @@ export async function retryQdnSave(id: string): Promise<void> {
   retries.delete(id);
   clearExpiry(id);
   update(id, { minimized: false }, true);
-  await retry();
+  try {
+    await retry();
+  } catch (error: any) {
+    // A failure the save showed has already failed the card, and this does
+    // nothing then. One from before the save started (a file type GO can't
+    // tell, say) would otherwise leave the card on "declined" with no Save.
+    if (!error?.saveReported) console.error('Error saving file:', error);
+    failQdnSaveNotification(id, error?.message);
+  }
 }
 
 // ---------------------------------------------------------------------------

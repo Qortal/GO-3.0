@@ -10,6 +10,7 @@ import { Spacer } from '../../common/Spacer';
 import { useTranslation } from 'react-i18next';
 import { TIME_MINUTES_1_IN_MILLISECONDS } from '../../constants/constants.ts';
 import { useAppRating } from '../../hooks/useAppRatings';
+import { useRatingWithPendingVote } from './AppPage/libraryRating';
 
 const AppRatingInner = ({
   app,
@@ -37,18 +38,20 @@ const AppRatingInner = ({
     app?.service
   );
 
-  const value = rating?.averageRating ?? 0;
+  // Shown with a vote the account just sent from the app's page.
+  const shownRating = useRatingWithPendingVote(rating, app?.name, app?.service);
+  const value = shownRating?.averageRating ?? 0;
   const hasPublishedRating = rating?.hasPublishedRating ?? null;
   const pollInfo = rating?.pollInfo ?? null;
   const votesInfo = useMemo(
     () =>
-      rating
+      shownRating
         ? {
-            totalVotes: rating.totalVotes,
-            voteCounts: rating.voteCounts,
+            totalVotes: shownRating.totalVotes,
+            voteCounts: shownRating.voteCounts,
           }
         : null,
-    [rating?.totalVotes, rating?.voteCounts]
+    [shownRating?.totalVotes, shownRating?.voteCounts]
   );
 
   const rateFunc = useCallback(

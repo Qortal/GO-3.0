@@ -17,7 +17,8 @@ import {
 import { FilterBar, SortOption, StatusFilterOption } from '../Filters';
 import { officialAppList } from '../config/officialApps';
 import { filterAndSortApps } from '../../../atoms/appsAtoms';
-import { getCacheKey, ratingsStoreAtom } from '../../../hooks/useAppRatings';
+import { getCacheKey } from '../../../hooks/useAppRatings';
+import { ratingsWithPendingVotesAtom } from '../AppPage/optimisticRatings';
 import type { AppRatingData } from '../../../types/ratings';
 import { Spacer } from '../../../common/Spacer';
 import { pickTopRated } from '../../../utils/appRatingScore';
@@ -86,7 +87,8 @@ export const CommunityAppsTab = ({
     sortValue === 'highest_rated' || sortValue === 'most_rated';
   // Featured needs every rating; the list only re-sorts on them when sorted
   // by rating.
-  const ratingsStore = useAtomValue(ratingsStoreAtom);
+  // With the votes the account just sent counted at once.
+  const ratingsStore = useAtomValue(ratingsWithPendingVotesAtom);
   const ratingsForSort = isRatingSort ? ratingsStore : EMPTY_RATINGS_MAP;
   // The installed filter follows the node's live answers as they come in.
   const nodeStatusVersion = useAppNodeStatusVersion(statusValue !== 'all');

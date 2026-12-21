@@ -34,7 +34,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { atom, useAtom, useAtomValue } from 'jotai';
 import { appSortAtom } from '../../atoms/appsAtoms';
-import { ratingsStoreAtom } from '../../hooks/useAppRatings';
+import { ratingsWithPendingVotesAtom } from './AppPage/optimisticRatings';
 import type { AppRatingData } from '../../types/ratings';
 import { filterAndSortApps } from '../../atoms/appsAtoms';
 import {
@@ -261,13 +261,15 @@ const AppsLibraryDesktopInner = ({
   }, [isMobile, scrollParent]);
 
   // Ratings only matter (and only re-render the library) for a rating sort
-  // of search results.
+  // of search results. A vote the account just sent counts at once.
   const needsRatings =
     isSearchResultsActive &&
     (sortOption === 'highest_rated' || sortOption === 'most_rated');
   const searchRatingsAtom = useMemo(
     () =>
-      atom((get) => (needsRatings ? get(ratingsStoreAtom) : EMPTY_RATINGS_MAP)),
+      atom((get) =>
+        needsRatings ? get(ratingsWithPendingVotesAtom) : EMPTY_RATINGS_MAP
+      ),
     [needsRatings]
   );
   const searchRatings = useAtomValue(searchRatingsAtom);

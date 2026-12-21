@@ -23,6 +23,7 @@ import { useSetAtom } from 'jotai';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import { useQappPublishWindowBridge } from './useQappPublishWindowBridge';
 import { isPrivateAppTab } from '../Mobile/privateAppTabIdentity';
+import { listenOnFrameWindow } from '../../utils/frameWindowListener';
 
 const identifierParam = (identifier: unknown): string =>
   identifier != null && identifier != 'null'
@@ -378,6 +379,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
 
         // Create a navigation promise with a 200ms timeout
         const navigationPromise = new Promise((resolve, reject) => {
+          let stopListening = () => {};
           function handleNavigationSuccess(event) {
             if (
               event.source === iframe.contentWindow &&
@@ -385,19 +387,20 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
               event.data?.action === 'NAVIGATION_SUCCESS' &&
               event.data.path === previousPath
             ) {
-              frameWindow.removeEventListener(
-                'message',
-                handleNavigationSuccess
-              );
+              stopListening();
               resolve();
             }
           }
 
-          frameWindow.addEventListener('message', handleNavigationSuccess);
+          stopListening = listenOnFrameWindow(
+            frameWindow,
+            'message',
+            handleNavigationSuccess
+          );
 
           // Timeout after 200ms if no response
           setTimeout(() => {
-            frameWindow.removeEventListener('message', handleNavigationSuccess);
+            stopListening();
             reject(
               new Error(
                 t('core:message.error.navigation_timeout', {
@@ -469,6 +472,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         }
 
         const navigationPromise = new Promise((resolve, reject) => {
+          let stopListening = () => {};
           function handleNavigationSuccess(event) {
             if (
               event.source === iframe.contentWindow &&
@@ -476,18 +480,19 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
               event.data?.action === 'NAVIGATION_SUCCESS' &&
               event.data.path === targetPath
             ) {
-              frameWindow.removeEventListener(
-                'message',
-                handleNavigationSuccess
-              );
+              stopListening();
               resolve(undefined);
             }
           }
 
-          frameWindow.addEventListener('message', handleNavigationSuccess);
+          stopListening = listenOnFrameWindow(
+            frameWindow,
+            'message',
+            handleNavigationSuccess
+          );
 
           setTimeout(() => {
-            frameWindow.removeEventListener('message', handleNavigationSuccess);
+            stopListening();
             reject(new Error('navigation_timeout'));
           }, 250);
           iframe.contentWindow.postMessage(

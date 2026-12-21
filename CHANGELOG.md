@@ -220,6 +220,22 @@ desktop Hub. The format is based on
   one of an app's pages no longer runs the name into the page
   (`qortal://APP/Q-Tubevideo/abc`), which named another app when saved
   unchanged as the tab's address. In 12 languages.
+- **Pages for Q-Apps and websites** _(shared)_ — an app's or website's page
+  in the library now shows what the desktop Hub shows, read from the same QDN
+  records and polls: the publisher's screenshots (tap one to see it whole,
+  swipe for the next), the longer About, What's new with its version (and a
+  note when the app was published again after it), the publisher's website,
+  source code and support links, and a details card. Ratings show who voted
+  and how (votes are public on the chain). A vote shows at once while it
+  waits for a block: on the page, and on the library's cards, in Featured
+  and in the "Highest rated" sorts, for the account that sent it. After a
+  vote the page asks for a review. Reviews and their replies can be read,
+  sorted, written, edited, removed and answered; each is a small QDN publish
+  whose fee is asked first. On phones the icon sits beside the name and Open
+  and Pin take the whole width; a tablet held sideways shows two columns.
+  Icons come from GO's icon cache. The publisher's page editor, screenshot
+  capture and hiding an app from the library are not in GO yet. In 12
+  languages.
 
 ### Changed
 
@@ -453,6 +469,37 @@ desktop Hub. The format is based on
   came back to another section. On screen all three
   update as before, and the status notification still follows the node in
   the background.
+- **The chat and notification sockets stay open in the background**
+  _(shared)_ — a public node closes a socket that has said nothing for 30 s.
+  Out of sight, GO pinged its active-chats and notifications sockets only
+  every 45 s, so the node closed both and GO opened them again 10 s later,
+  every 40 s for as long as it stayed in the background: each time the node
+  sent the whole group list again, GO looked up its names and the
+  notification history again, and the group screen and the top bar were
+  redrawn (100-200 ms on a Galaxy S8+). Hidden, GO now pings every 25 s, so
+  the sockets stay open and nothing is fetched again; on screen every 20 s
+  as before. An open chat's own socket is kept the same way.
+- **A group list with nothing new redraws nothing** _(shared)_ — each time
+  the node sent the group list (with every new chat message, and each time
+  its socket opened), GO fetched the properties of every group again: the
+  check for "already loaded" compared the group ids as numbers with the
+  loaded ones as text, so it never matched, and the answer redrew the group
+  screen, the groups widget and the tour even when it was the same. The
+  properties are now fetched when the groups change (one joined or left),
+  and again with the next list once they are 10 minutes old, or a minute
+  after the owner names could not be looked up, so a group closed or handed
+  to a new owner shows up while GO stays open. Opening a group checks again
+  when the last answer is a minute old, and a group found closed is read as
+  private at once, its open chat included. An answer with nothing new keeps
+  what is shown. The notification history the node sends when its socket
+  opens, and a payment it sends twice, no longer redraw the bell and the top
+  bar either.
+- **The top bar keeps still in the background** _(mobile)_ — the node's
+  sync flag turns on for a moment every minute or so, and each time the
+  whole top bar was redrawn while GO was out of sight, its search field
+  included. The core dot now waits while GO is hidden and shows the newest
+  state right after the first frame back (nothing at all when the flag
+  turned off again meanwhile). On screen it follows the node as before.
 
 ### Fixed
 
@@ -548,6 +595,28 @@ desktop Hub. The format is based on
   the other DM: a DM is marked read only once its own messages and calls
   are on screen. _(mobile)_ GO's quick copy of recent chats keeps only each
   chat's own messages, and none for a chat whose messages never loaded.
+- **A Q-App frame sent to another site** _(shared)_ — when the frame GO
+  wraps a Q-App in was sent to another origin (from a debugger, for
+  instance), GO stopped with "The authenticated shell crashed" as it let go of
+  that frame. It now lets go of it quietly.
+- **Q-App messages from the wrong page** _(shared)_ — when the app's frame
+  had no web address (empty, `about:blank` or `data:`), GO answered a Q-App
+  request without a real check on where it came from, so another page
+  loaded in that frame could ask in the app's name. A request is now
+  answered only when the app's frame has a web address and the request
+  comes from that address's origin (the node serving the app, or the dev
+  server in Dev Mode).
+- **Saving a file from a Q-App** _(mobile)_ — `SAVE_FILE` told the app the
+  file was saved as soon as the save started, even when it then failed. It
+  now answers once the file is written, or with the error. On Android 8 and
+  9 GO says what the storage permission is for before Android asks. Refused
+  for good, GO says the permission is off and a tap opens GO's App info to
+  allow it; before, each save only said GO needs storage permission.
+- **Dev Mode: picking a zip again** _(mobile)_ — a zip picked again under the
+  same name opened its new build in a second tab that looked just like the
+  first, so it was easy to go back to the old build by mistake, and with the
+  most tabs open it did not open at all. The new build now opens in the tab
+  already showing that app.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in
@@ -981,6 +1050,19 @@ desktop Hub. The format is based on
   the status bar Android shows for a moment on a return to Apps lies over the
   page as the swipe-down one does, and insets that did not change are no
   longer written again.
+- **Unread badges kept while the group list or Members covers a chat**
+  _(mobile)_ — the back arrow in a group chat's header slides the group list
+  over the chat, and the Members button opens the member list full-screen over
+  it. The chat stays open underneath. Messages arriving in that chat were
+  marked read while You looked at the list or the members, so their badge went
+  before You saw them. They now stay unread, with their badge, until You are
+  back in the chat.
+- **Missed calls and calendar reminders stay in the bell** _(shared)_ — each
+  time the notifications socket opened, the node's notification history
+  replaced the list in the bell, keeping only Q-Chat mentions. Missed calls
+  and calendar reminders, which GO adds itself, were dropped, the missed
+  calls found at start too when the history came in after them. They are
+  now kept.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
