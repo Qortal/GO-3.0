@@ -11,6 +11,7 @@ import {
   openMobileChatPanel,
 } from '../../utils/openQChatTab';
 import type { OpenTab } from './useOpenTabs';
+import { captureVisibleTabSnapshot } from './tabsHome/TabSnapshotScheduler';
 import {
   isNewTabWindowAtom,
   qortinoAgentOpenAtom,
@@ -82,6 +83,8 @@ export function useMobileTabNavigation(
   // Remember the last real app the user viewed so a later Apps tap can return
   // to it after the Explore/library window has been shown.
   const lastAppTabRef = useRef<OpenTab | null>(null);
+  // The Apps window is on its way (its card's picture being taken).
+  const openingWindowRef = useRef(false);
 
   useEffect(() => {
     const onTabs = (e: CustomEvent) => {
@@ -157,9 +160,15 @@ export function useMobileTabNavigation(
           } else {
             executeEvent('newTabWindow', {});
           }
-        } else {
-          // Showing an app → open the Explore/library window.
-          executeEvent('newTabWindow', {});
+        } else if (!openingWindowRef.current) {
+          // Showing an app → open the Explore/library window. GO: a picture
+          // of the page first (160 ms at most), for its card in the
+          // window's Open tabs, which covers it.
+          openingWindowRef.current = true;
+          void captureVisibleTabSnapshot(160).finally(() => {
+            openingWindowRef.current = false;
+            executeEvent('newTabWindow', {});
+          });
         }
         setDesktopViewMode('apps');
         break;

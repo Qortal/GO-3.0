@@ -14,8 +14,21 @@ vi.mock('../../qortinoAgent/qortinoSheetNav', () => ({
   closeQortinoAgentSheet: vi.fn(),
   restoreQortinoAgentSheet: vi.fn(),
 }));
+// The picture of the page before the Apps window covers it.
+const snapshot = vi.hoisted(() => ({
+  resolve: null as null | (() => void),
+}));
+vi.mock('./tabsHome/TabSnapshotScheduler', () => ({
+  captureVisibleTabSnapshot: vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        snapshot.resolve = resolve;
+      })
+  ),
+}));
 
 import { isNewTabWindowAtom } from '../../atoms/global';
+import { captureVisibleTabSnapshot } from './tabsHome/TabSnapshotScheduler';
 import { useMobileTabNavigation } from './useMobileTabNavigation';
 
 const store = getDefaultStore();
@@ -52,6 +65,8 @@ describe('useMobileTabNavigation', () => {
     renders = 0;
     fired = [];
     setDesktopViewMode.mockClear();
+    vi.mocked(captureVisibleTabSnapshot).mockClear();
+    snapshot.resolve = null;
     store.set(isNewTabWindowAtom, false);
     document.addEventListener('newTabWindow', record);
     document.addEventListener('setSelectedTab', record);
@@ -98,10 +113,38 @@ describe('useMobileTabNavigation', () => {
     expect(fired).toEqual([{ type: 'setSelectedTab', data: Q_TUBE }]);
   });
 
-  it('opens the library from an app on screen', () => {
+  it('opens the library from an app on screen, after a picture of it', async () => {
     render(<Nav viewMode="apps" />);
     broadcast([Q_TUBE], Q_TUBE);
     act(() => go('apps'));
+
+    // The window waits for the picture (160 ms at most), so the app's card
+    // shows the page as it was.
+    expect(captureVisibleTabSnapshot).toHaveBeenCalledWith(160);
+    expect(fired).toEqual([]);
+    await act(async () => {
+      snapshot.resolve?.();
+    });
     expect(fired.map((e) => e.type)).toEqual(['newTabWindow']);
+  });
+
+  it('opens the window once for a second tap while the picture is taken', async () => {
+    render(<Nav viewMode="apps" />);
+    broadcast([Q_TUBE], Q_TUBE);
+    act(() => go('apps'));
+    act(() => go('apps'));
+    await act(async () => {
+      snapshot.resolve?.();
+    });
+
+    expect(captureVisibleTabSnapshot).toHaveBeenCalledTimes(1);
+    expect(fired.map((e) => e.type)).toEqual(['newTabWindow']);
+  });
+
+  it('takes no picture when the library opens with nothing open', () => {
+    render(<Nav viewMode="home" />);
+    broadcast([], null);
+    act(() => go('apps'));
+    expect(captureVisibleTabSnapshot).not.toHaveBeenCalled();
   });
 });

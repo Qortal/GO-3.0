@@ -20,7 +20,7 @@ let visibleTabId: string | null = null;
 
 /**
  * Takes a fresh picture of the tab on screen before something covers it (the
- * Tabs panel). Waits at most `maxWaitMs`.
+ * Apps window, whose Open tabs show it). Waits at most `maxWaitMs`.
  */
 export function captureVisibleTabSnapshot(maxWaitMs = 160): Promise<void> {
   return captureTabSnapshotSoon(visibleTabId, maxWaitMs);
