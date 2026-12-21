@@ -586,6 +586,9 @@
     "stage_gathering": "正在从QDN收集",
     "stage_saving": "正在保存到手机",
     "storage_permission": "GO需要存储权限才能将文件保存到Documents。",
+    "storage_permission_ask": "要将文件保存到Documents，GO需要存储权限：Android询问时请点按“允许”。",
+    "storage_permission_open": "点按以打开GO的应用设置",
+    "storage_permission_settings": "GO的存储权限已关闭，因此无法将文件保存到Documents。请在Android设置中开启：应用 → GO → 权限 → 存储。",
     "tap_to_open": "点按打开 · {{location}}",
     "tap_to_open_or_share": "点按以打开或分享"
   },

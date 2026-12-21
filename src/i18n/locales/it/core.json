@@ -586,6 +586,9 @@
     "stage_gathering": "Raccolta da QDN",
     "stage_saving": "Salvataggio sul telefono",
     "storage_permission": "GO ha bisogno dell'autorizzazione di archiviazione per salvare i file in Documents.",
+    "storage_permission_ask": "Per salvare i file in Documents, GO ha bisogno dell'accesso all'archiviazione: tocca Consenti quando Android lo chiede.",
+    "storage_permission_open": "Tocca per aprire le impostazioni dell'app GO",
+    "storage_permission_settings": "L'accesso all'archiviazione è disattivato per GO, quindi non può salvare file in Documents. Attivalo nelle Impostazioni di Android: App → GO → Autorizzazioni → Archiviazione.",
     "tap_to_open": "Tocca per aprire · {{location}}",
     "tap_to_open_or_share": "Tocca per aprire o condividere"
   },

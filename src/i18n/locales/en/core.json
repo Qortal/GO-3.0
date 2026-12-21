@@ -586,6 +586,9 @@
     "stage_gathering": "Gathering from QDN",
     "stage_saving": "Saving to the phone",
     "storage_permission": "GO needs storage permission to save files to Documents.",
+    "storage_permission_ask": "To save files to Documents, GO needs storage access: tap Allow when Android asks.",
+    "storage_permission_open": "Tap to open GO's app settings",
+    "storage_permission_settings": "Storage access is off for GO, so it can't save files to Documents. Turn it on in Android's Settings: Apps → GO → Permissions → Storage.",
     "tap_to_open": "Tap to open · {{location}}",
     "tap_to_open_or_share": "Tap to open or share"
   },

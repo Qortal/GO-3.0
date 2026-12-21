@@ -20,6 +20,7 @@ import FileSaver from 'file-saver';
 import { isCapacitor } from '../utils/platform';
 import {
   describeMobileSave,
+  ensureStorageAccess,
   isSilentSaveFile,
   mobileSaveLocationLabelFor,
   saveBlobToMobileDocuments,
@@ -84,6 +85,22 @@ export const qappFrameOrigin = (
     return null;
   }
 };
+
+/**
+ * A save that failed after GO already told the person (snack or card): the
+ * error still goes back to the Q-App, but nothing shows or cancels it again.
+ */
+const markSaveReported = (error: unknown): Error => {
+  const reported =
+    error instanceof Error
+      ? error
+      : new Error(String((error as { message?: unknown })?.message ?? error));
+  (reported as Error & { saveReported?: boolean }).saveReported = true;
+  return reported;
+};
+
+export const isSaveReported = (error: unknown): boolean =>
+  Boolean((error as { saveReported?: boolean } | null)?.saveReported);
 
 export const saveFileInChunks = async (
   blob: Blob,
@@ -521,6 +538,14 @@ export const showSaveFilePicker = async (
       // card and the tray. A Q-App download already on the card (the app
       // fetched the file itself first) carries straight on into the save.
       const notificationId = transferId || `qdn-save:${filename}:${Date.now()}`;
+      // Android 8/9 ask for storage first, so GO's word on why is not covered
+      // by "Saving file…".
+      try {
+        await ensureStorageAccess();
+      } catch (error: any) {
+        if (transferId) failQdnSaveNotification(transferId, error?.message);
+        throw error;
+      }
       const announce =
         !silent &&
         (transferId
@@ -611,17 +636,24 @@ export const showSaveFilePicker = async (
 
     setOpenSnackGlobal(true);
   } catch (error) {
-    setInfoSnackCustom({
-      type: 'error',
-      message: error?.message
-        ? i18n.t('core:file_transfer.save_error', {
-            message: error.message,
-          })
-        : i18n.t('core:file_transfer.save_error_generic'),
-    });
+    // Storage refused for good: GO already said where to allow it.
+    const permissionShown =
+      error?.name === 'StoragePermissionError' && error?.canAsk === false;
+    if (!permissionShown) {
+      setInfoSnackCustom({
+        type: 'error',
+        message: error?.message
+          ? i18n.t('core:file_transfer.save_error', {
+              message: error.message,
+            })
+          : i18n.t('core:file_transfer.save_error_generic'),
+      });
 
-    setOpenSnackGlobal(true);
+      setOpenSnackGlobal(true);
+    }
     console.error('Error saving file:', error);
+    // The asking Q-App learns it failed (SAVE_FILE answers with the error).
+    throw markSaveReported(error);
   }
 };
 
@@ -1093,7 +1125,7 @@ export const useQortalMessageListener = (
             error: null,
           });
         } catch (error) {
-          if (transferId) {
+          if (transferId && !isSaveReported(error)) {
             const declined =
               error?.message ===
               i18n.t('question:message.generic.user_declined_save_file', {

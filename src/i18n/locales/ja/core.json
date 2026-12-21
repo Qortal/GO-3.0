@@ -586,6 +586,9 @@
     "stage_gathering": "QDNから収集中",
     "stage_saving": "端末に保存中",
     "storage_permission": "Documentsにファイルを保存するには、GOにストレージの権限が必要です。",
+    "storage_permission_ask": "Documentsにファイルを保存するには、GOにストレージへのアクセスが必要です。Androidに聞かれたら「許可」をタップしてください。",
+    "storage_permission_open": "タップしてGOのアプリ設定を開く",
+    "storage_permission_settings": "GOのストレージへのアクセスがオフのため、Documentsにファイルを保存できません。Androidの設定でオンにしてください：アプリ → GO → 権限 → ストレージ。",
     "tap_to_open": "タップして開く · {{location}}",
     "tap_to_open_or_share": "タップして開くか共有"
   },

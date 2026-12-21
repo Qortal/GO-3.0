@@ -586,6 +586,9 @@
     "stage_gathering": "Kogumine QDN-ist",
     "stage_saving": "Telefoni salvestamine",
     "storage_permission": "GO vajab salvestusruumi luba, et salvestada faile kausta Documents.",
+    "storage_permission_ask": "Failide salvestamiseks kausta Documents vajab GO salvestusruumi luba: puuduta „Luba“, kui Android küsib.",
+    "storage_permission_open": "Puuduta, et avada GO rakenduse seaded",
+    "storage_permission_settings": "GO salvestusruumi luba on välja lülitatud, seega ei saa see faile kausta Documents salvestada. Lülita see sisse Androidi seadetes: Rakendused → GO → Load → Salvestusruum.",
     "tap_to_open": "Puuduta avamiseks · {{location}}",
     "tap_to_open_or_share": "Puuduta avamiseks või jagamiseks"
   },

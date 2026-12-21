@@ -586,6 +586,9 @@
     "stage_gathering": "Kerätään QDN:stä",
     "stage_saving": "Tallennetaan puhelimeen",
     "storage_permission": "GO tarvitsee tallennustilan käyttöoikeuden tallentaakseen tiedostoja kansioon Documents.",
+    "storage_permission_ask": "Jotta GO voi tallentaa tiedostoja kansioon Documents, se tarvitsee tallennustilan käyttöoikeuden: napauta Salli, kun Android kysyy.",
+    "storage_permission_open": "Avaa GO:n sovellusasetukset napauttamalla",
+    "storage_permission_settings": "Tallennustilan käyttöoikeus on GO:lta pois päältä, joten se ei voi tallentaa tiedostoja kansioon Documents. Ota se käyttöön Androidin asetuksista: Sovellukset → GO → Käyttöoikeudet → Tallennustila.",
     "tap_to_open": "Avaa napauttamalla · {{location}}",
     "tap_to_open_or_share": "Napauta avataksesi tai jakaaksesi"
   },

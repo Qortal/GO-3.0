@@ -610,6 +610,9 @@
     "stage_gathering": "جارٍ التجميع من QDN",
     "stage_saving": "جارٍ الحفظ على الهاتف",
     "storage_permission": "يحتاج GO إلى إذن التخزين لحفظ الملفات في Documents.",
+    "storage_permission_ask": "لحفظ الملفات في Documents، يحتاج GO إلى الوصول إلى التخزين: اضغط على «سماح» عندما يسألك Android.",
+    "storage_permission_open": "اضغط لفتح إعدادات تطبيق GO",
+    "storage_permission_settings": "الوصول إلى التخزين متوقف لـ GO، لذا لا يمكنه حفظ الملفات في Documents. فعّله من إعدادات Android: التطبيقات ← GO ← الأذونات ← التخزين.",
     "tap_to_open": "انقر للفتح · {{location}}",
     "tap_to_open_or_share": "انقر للفتح أو المشاركة"
   },

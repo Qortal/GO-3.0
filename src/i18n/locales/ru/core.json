@@ -600,6 +600,9 @@
     "stage_gathering": "Сбор из QDN",
     "stage_saving": "Сохранение на телефон",
     "storage_permission": "GO нужно разрешение на доступ к хранилищу, чтобы сохранять файлы в Documents.",
+    "storage_permission_ask": "Чтобы сохранять файлы в Documents, GO нужен доступ к хранилищу: нажмите «Разрешить», когда Android спросит.",
+    "storage_permission_open": "Нажмите, чтобы открыть настройки приложения GO",
+    "storage_permission_settings": "Доступ к хранилищу для GO выключен, поэтому он не может сохранять файлы в Documents. Включите его в настройках Android: Приложения → GO → Разрешения → Хранилище.",
     "tap_to_open": "Нажмите, чтобы открыть · {{location}}",
     "tap_to_open_or_share": "Нажмите, чтобы открыть или поделиться"
   },
