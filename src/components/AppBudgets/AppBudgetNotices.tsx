@@ -7,6 +7,7 @@ import { userInfoAtom } from '../../atoms/global';
 import { appLockedAtom } from '../../atoms/presence';
 import {
   APP_BUDGET_NOTICE_AT,
+  appBudgetsOf,
   markAppBudgetNoticeSeen,
   unseenAppBudgetNotices,
   type AppBudget,
@@ -38,6 +39,18 @@ export function dismissAppBudgetNotice(
   if (!address || !budget) return false;
   markAppBudgetNoticeSeen(address, budget.id);
   return true;
+}
+
+/**
+ * Marks every notice of the account seen ("Clear all" in the bell), so the
+ * next one doesn't take the place of the one on show. True when there was
+ * one.
+ */
+export function dismissAllAppBudgetNotices(address: string | null): boolean {
+  if (!address) return false;
+  const unseen = unseenAppBudgetNotices(appBudgetsOf(address));
+  unseen.forEach((budget) => markAppBudgetNoticeSeen(address, budget.id));
+  return unseen.length > 0;
 }
 
 /**

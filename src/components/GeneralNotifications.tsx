@@ -109,7 +109,7 @@ import {
 import { WebViewJitNotice } from './Mobile/WebViewJitNotice';
 import {
   AppBudgetNotices,
-  dismissAppBudgetNotice,
+  dismissAllAppBudgetNotices,
   useAppBudgetNotice,
 } from './AppBudgets/AppBudgetNotices';
 import {
@@ -339,7 +339,8 @@ export const GeneralNotifications = forwardRef<
     // The "GO was stopped" card goes too (X), like every other card.
     if (vendorFreezeCardShown) void vendorFreezeHintActions.closeCard();
     if (webViewJitCardShown) void webViewJitNoticeActions.closeCard();
-    dismissAppBudgetNotice(budgetNotice.address, budgetNotice.budget);
+    // Every budget's notice, not only the one on show.
+    if (budgetNoticeShown) dismissAllAppBudgetNotices(budgetNotice.address);
     setLastSeenTimestamp(Date.now());
   };
   const unseenCount = useMemo(() => {

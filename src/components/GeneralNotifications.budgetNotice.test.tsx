@@ -43,10 +43,10 @@ const APP = { service: 'APP' as const, name: 'Opened-App' };
 const NOTICE = 'Opened-App used its budget for 50 actions in the last day';
 const store = getDefaultStore();
 
-const busyDay = () =>
+const busyDay = (app: { service: 'APP'; name: string } = APP) =>
   act(() => {
     const start = Date.now();
-    refillAppBudget(ACCOUNT, APP, {
+    refillAppBudget(ACCOUNT, app, {
       amount: BigInt(100000000),
       expiresAt: null,
       limits: 'none',
@@ -54,7 +54,7 @@ const busyDay = () =>
     for (let i = 0; i < 50; i += 1) {
       const decision = takeFromAppBudget({
         address: ACCOUNT,
-        app: APP,
+        app,
         kind: 'vote',
         count: 1,
         fee: BigInt(1000000),
@@ -125,6 +125,23 @@ describe('the app budget notice in the bell', () => {
     });
     await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
     expect(findAppBudget(ACCOUNT, APP).notice.seen).toBe(true);
+  });
+
+  it("answers every budget's notice with Clear all", async () => {
+    const OTHER_APP = { service: 'APP' as const, name: 'Other-App' };
+    renderBell();
+    busyDay();
+    busyDay(OTHER_APP);
+    expect(bell().getAttribute('aria-label')).toMatch(/1 unread/);
+    fireEvent.click(bell());
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    // The other app's notice doesn't take its place.
+    expect(screen.queryByText(/Other-App used its budget/)).toBeNull();
+    expect(bell().getAttribute('aria-label')).toMatch(/no unread/);
+    expect(findAppBudget(ACCOUNT, APP).notice.seen).toBe(true);
+    expect(findAppBudget(ACCOUNT, OTHER_APP).notice.seen).toBe(true);
   });
 
   it('is not counted while GO is locked', () => {
