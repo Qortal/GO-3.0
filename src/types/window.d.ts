@@ -4,15 +4,6 @@ import type {
   AudioSurfaceCommandResultEnvelope,
   AudioSurfaceEvent,
 } from '../lib/group-call/audioSurfaceBridge';
-import type { VideoToolBridge } from '../../electron/src/video-tool-types';
-import type { TabShortcutAction } from '../../electron/src/tab-shortcuts';
-import type {
-  QAppMenuAction,
-  QAppMenuOpen,
-  QAppMenuResult,
-  QAppMenuSettings,
-  QAppSaveUpdate,
-} from '../../electron/src/qapp-context-menu-types';
 
 /** Mirrors `ReticulumChatDeviceStateRecord` in electron/src/reticulum-chat-db.ts. */
 export type ReticulumChatDeviceStateRecord = {
@@ -155,25 +146,6 @@ declare global {
       isExtension?: unknown,
       appInfo?: unknown
     ) => Promise<unknown>;
-    foreignWalletSigner?: {
-      importKeys: (
-        keys: Record<string, unknown>
-      ) => Promise<Record<string, string>>;
-      publicKey: (coin: string) => Promise<string>;
-      clear: () => Promise<void>;
-      sign: (
-        request: import('../lib/foreign-wallet/desktop-engine').DesktopSignRequest,
-        language: string
-      ) => Promise<{
-        signed?: import('../lib/foreign-wallet/foreign-wallet-transaction').ForeignWalletSignedTransaction;
-        error?: 'invalid' | 'changed' | 'declined' | 'pending';
-      }>;
-    };
-    foreignWalletJournal?: {
-      get: (key: string) => Promise<string | null>;
-      set: (key: string, value: string) => Promise<void>;
-      delete: (key: string, txId: string) => Promise<void>;
-    };
     appStorage?: {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
@@ -183,62 +155,6 @@ declare global {
       get: (key: string) => Promise<unknown>;
       set: (key: string, value: unknown) => Promise<void>;
       delete: (key: string) => Promise<void>;
-    };
-    /** Saved publish profiles, on this PC only (see publish-profiles.ts). */
-    publishProfiles?: {
-      get: (
-        key: import('../components/Apps/publishProfiles').PublishProfileKey
-      ) => Promise<
-        import('../components/Apps/publishProfiles').PublishProfile | null
-      >;
-      merge: (
-        key: import('../components/Apps/publishProfiles').PublishProfileKey,
-        patch: import('../components/Apps/publishProfiles').PublishProfile
-      ) => Promise<
-        import('../components/Apps/publishProfiles').PublishProfile | null
-      >;
-    };
-    /** Zoom of the Hub and of each Q-App or website (hub-zoom.ts). */
-    hubZoom?: {
-      /** What the Hub page shows: the app tab on screen, and the lock. */
-      onScreen: (report: {
-        tabId: string | null;
-        shownTabId: string | null;
-        locked: boolean;
-      }) => void;
-      /** The pointer is on the magnifier (its tab, or null: Hub), or left it. */
-      panelPointer: (tabId: string | null | undefined) => void;
-      get: (
-        tabId: string | null
-      ) => Promise<import('../components/Desktop/hubZoom').HubZoomState>;
-      change: (
-        target: { tabId: string } | 'hub',
-        action: 'in' | 'out' | 'reset'
-      ) => Promise<import('../components/Desktop/hubZoom').HubZoomState>;
-      onChanged: (
-        listener: (
-          change: import('../components/Desktop/hubZoom').HubZoomChange
-        ) => void
-      ) => () => void;
-    };
-    /** DevTools of the app on screen, docked beside it (devtools-dock.ts). */
-    hubDevTools?: {
-      /** The app's DevTools, in a view over the panel: false if refused. */
-      dock: (guestId: number) => Promise<boolean>;
-      /** Where the view goes, in the page's CSS pixels; null hides it. */
-      place: (
-        guestId: number,
-        rect:
-          | import('../../electron/src/devtools-dock-types').DevToolsRect
-          | null
-      ) => Promise<boolean>;
-      /** Closes the app's DevTools and takes their view away. */
-      undock: (guestId: number) => Promise<boolean>;
-      onRequest: (
-        listener: (
-          request: import('../../electron/src/devtools-dock-types').DevToolsRequest
-        ) => void
-      ) => () => void;
     };
     coreSetup?: {
       isCoreRunning?: () => Promise<boolean>;
@@ -275,9 +191,6 @@ declare global {
         callback: (state: { isMaximized: boolean }) => void
       ) => () => void;
       onSystemLockRequested?: (callback: () => void) => () => void;
-      onTabShortcut?: (
-        callback: (action: TabShortcutAction) => void
-      ) => () => void;
       getPlatform?: () => Promise<string>;
       onDisplayMediaRequest?: (
         callback: (request: { requestId: string; origin: string }) => void
@@ -532,37 +445,6 @@ declare global {
         owner: { tabId: string; name: string; service: string },
         request: { action: 'capture' }
       ) => Promise<{ png: Uint8Array; width: number; height: number }>;
-      /** A right-click inside a Q-App: the menu main asks the Hub page to show. */
-      onQAppMenuOpen?: (callback: (menu: QAppMenuOpen) => void) => () => void;
-      /** Progress of saves started from that menu. */
-      onQAppSaveUpdate?: (
-        callback: (update: QAppSaveUpdate) => void
-      ) => () => void;
-      /**
-       * The item chosen: true or false once main has acted, or what the Hub
-       * page carries out (a link to open, a name to look up, a question).
-       */
-      qappMenuAct?: (
-        menuId: string,
-        action: QAppMenuAction,
-        index?: number
-      ) => Promise<boolean | QAppMenuResult>;
-      qappMenuDismiss?: (menuId: string) => Promise<boolean>;
-      qappSaveCancel?: (saveId: string) => Promise<boolean>;
-      qappSaveShow?: (saveId: string) => Promise<boolean>;
-      qappMenuHubLocked?: (locked: boolean) => Promise<boolean>;
-      /**
-       * A right-click passed on to the app webview `guestId` at x, y, with
-       * Shift held when it was.
-       */
-      qappMenuRightClick?: (
-        guestId: number,
-        x: number,
-        y: number,
-        shift?: boolean
-      ) => Promise<boolean>;
-      /** Hub's settings the menu follows: dev mode, Qortino set up. */
-      qappMenuSettings?: (settings: QAppMenuSettings) => Promise<boolean>;
       onQAppReticulumEvent?: (callback: (payload: any) => void) => () => void;
       qappFileSave?: (owner: any, request: any) => Promise<any>;
       privateChannelOpen?: (
@@ -622,8 +504,6 @@ declare global {
         message?: string;
       }>;
     };
-    /** Home's Video publisher: ffmpeg in Electron main (desktop only). */
-    videoTool?: VideoToolBridge;
     videoServer?: {
       start: (
         port?: number
