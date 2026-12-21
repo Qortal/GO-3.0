@@ -1501,6 +1501,9 @@ const AppsDesktopInner = ({
       });
       executeEvent('forceNavClear', { data: { tabsToken } });
       executeEvent('clearNavInput', {});
+      // GO: the last tab closed from the phone's Apps window (its Open tabs
+      // section): the window stays, and moves on to the pinned apps.
+      if (isMobile && show && isNewTabWindow) return;
       returnFromAppsMode();
       window.setTimeout(() => {
         setMode('home');
@@ -1777,10 +1780,10 @@ const AppsDesktopInner = ({
     });
     if (lockedTabs.length > 0) {
       const keptIds = new Set(lockedTabs.map((tab) => tab.tabId));
-      // Phones: Close all is tapped on Apps Home or in the Tabs grid, over
-      // whatever page was up. Only a closed tab that was on screen gives way
-      // to a locked one; otherwise that page stays, and the locked tab
-      // waits behind it (as the one Apps brings back).
+      // Phones: Close all is tapped in the Apps window, over whatever page
+      // was up. Only a closed tab that was on screen gives way to a locked
+      // one; otherwise that page stays, and the locked tab waits behind it
+      // (as the one Apps brings back).
       const staysOnPage = isMobile && !(show && qappFrameShowing);
       const shownTab = staysOnPage && !selectedTab ? null : nextTab;
       recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
@@ -1828,6 +1831,9 @@ const AppsDesktopInner = ({
       setOpenSnack(true);
       return;
     }
+    // GO: tapped in the phone's Apps window, which stays open (its Open
+    // tabs section moves on to the pinned apps) instead of going Home.
+    const staysInWindow = isMobile && show && isNewTabWindow;
     recentTabIdsRef.current = [];
     setActivatedTabIds(new Set());
     setTabs([]);
@@ -1835,20 +1841,21 @@ const AppsDesktopInner = ({
     setIsAddTabFocused(false);
     setIsAddTabWaitingForPointerMove(false);
     addTabPointerOriginRef.current = null;
-    setIsNewTabWindow(false);
+    if (!staysInWindow) setIsNewTabWindow(false);
     executeEvent('clearNavInput', {});
     tabsTokenRef.current += 1;
     executeEvent('setTabsToNav', {
       data: {
         tabs: [],
         selectedTab: null,
-        isNewTabWindow: false,
+        isNewTabWindow: staysInWindow,
         tabsToken: tabsTokenRef.current,
       },
     });
     executeEvent('forceNavClear', {
       data: { tabsToken: tabsTokenRef.current },
     });
+    if (staysInWindow) return;
     setMode('home');
     setDevMode('home');
     returnFromAppsMode();
