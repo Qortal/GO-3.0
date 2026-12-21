@@ -9573,9 +9573,9 @@ export const ChatGroup = ({
             : DEFAULT_RETICULUM_CHANNEL_ID,
       });
       if (result?.event) {
+        // The engine applies the settings from its own stored copy.
         const applyResult = window.reticulumChat?.applyChannelMetadata?.(
-          result.event.eventId,
-          payload
+          result.event.eventId
         );
         if (options.refresh === false) {
           await applyResult;
