@@ -112,22 +112,22 @@ describe('ReticulumChatSettingsDialog — Notifications section', () => {
     ).toBeInTheDocument();
 
     const mentionsRadio = screen
-      .getAllByRole('radio')
+      .getAllByRole<HTMLInputElement>('radio')
       .find((r) => r.getAttribute('value') === 'mentions');
     expect(mentionsRadio).toBeDefined();
     expect(mentionsRadio?.checked).toBe(true);
 
     const allRadio = screen
-      .getAllByRole('radio')
+      .getAllByRole<HTMLInputElement>('radio')
       .find((r) => r.getAttribute('value') === 'all');
     expect(allRadio?.checked).toBe(false);
 
     const noneRadio = screen
-      .getAllByRole('radio')
+      .getAllByRole<HTMLInputElement>('radio')
       .find((r) => r.getAttribute('value') === 'none');
     expect(noneRadio?.checked).toBe(false);
 
-    const checkboxes = screen.getAllByRole('checkbox');
+    const checkboxes = screen.getAllByRole<HTMLInputElement>('checkbox');
     expect(checkboxes).toHaveLength(5);
 
     expect(checkboxes[0].checked).toBe(false);
@@ -266,7 +266,9 @@ describe('ReticulumChatSettingsDialog — Notifications section', () => {
       fireEvent.click(applyButton);
     });
 
-    expect(store.get(globalNotificationFormAtom).pushLevel).toBe('none');
+    expect(store.get(globalNotificationFormAtom)).toMatchObject({
+      pushLevel: 'none',
+    });
   });
 
   it('disables Apply when the draft equals the committed atom', () => {
