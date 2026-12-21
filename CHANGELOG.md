@@ -11,6 +11,8 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+## [0.0.21] — 2026-12-21 (GO 3.0)
+
 ### Added
 
 - **Ongoing transactions** _(mobile)_ — every transaction GO sends (payments,
