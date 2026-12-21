@@ -28,6 +28,7 @@ import {
   countUnseenQdnDownloads,
   declineQdnSave,
   dismissQdnTransfer,
+  failQdnSaveNotification,
   finishQdnSaveNotification,
   getPanelSavedQdnFiles,
   getQdnTransfers,
@@ -315,6 +316,44 @@ describe('QDN transfer progress', () => {
     // It no longer expires as a declined file.
     vi.advanceTimersByTime(31 * 60_000);
     expect(getQdnTransfers()).toHaveLength(1);
+  });
+
+  it('fails the card when a Save fails before the save starts', async () => {
+    beginQappFetchNotification('qapp-fetch:k', 'odd', 7000);
+    completeQappFetch('qapp-fetch:k');
+    const id = claimQappFetchForSave(7000)!;
+    declineQdnSave(id, async () => {
+      throw new Error('No MIME type');
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(retryQdnSave(id)).resolves.toBeUndefined();
+
+    expect(only()).toMatchObject({ stage: 'failed', error: 'No MIME type' });
+    expect(lastNotification()).toMatchObject({ ongoing: false });
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
+  it('leaves a card the failed save already marked as it is', async () => {
+    beginQappFetchNotification('qapp-fetch:m', 'b.zip', 8000);
+    completeQappFetch('qapp-fetch:m');
+    const id = claimQappFetchForSave(8000)!;
+    declineQdnSave(id, async () => {
+      continueQdnSaveNotification(id, 'b.zip');
+      failQdnSaveNotification(id, 'Disk full');
+      throw Object.assign(new Error('Disk full'), { saveReported: true });
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const shown = plugin.showTransferNotification.mock.calls.length;
+
+    await expect(retryQdnSave(id)).resolves.toBeUndefined();
+
+    expect(only()).toMatchObject({ stage: 'failed', error: 'Disk full' });
+    // Not told twice, and not logged again (the save path already did).
+    expect(plugin.showTransferNotification.mock.calls.length - shown).toBe(2);
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it('drops a declined file on dismiss, or after half an hour', () => {

@@ -70,7 +70,10 @@ describe('storage permission for a Documents save (Android 8/9)', () => {
 
   it('says what the permission is for before Android asks', async () => {
     native.state.mockResolvedValue({ needed: true, state: 'prompt' });
-    native.request.mockResolvedValue({ granted: true, canAsk: true });
+    native.request.mockImplementation(async () => {
+      native.events.push({ name: 'android-asks', detail: null });
+      return { granted: true, canAsk: true };
+    });
     const { saveTextToMobileDocuments } = await load();
 
     await saveTextToMobileDocuments('a.txt', 'x');
@@ -80,8 +83,34 @@ describe('storage permission for a Documents save (Android 8/9)', () => {
     expect(snacks()[0].detail).toMatchObject({
       type: 'info',
       message: 'core:file_transfer.storage_permission_ask',
+      sourceId: 'storage-permission-ask',
+    });
+    // Once Android has answered, that message goes, and only that one: a
+    // save on the progress card shows nothing to replace it.
+    expect(native.events.map((e) => e.name)).toEqual([
+      'openGlobalSnackBar',
+      'android-asks',
+      'closeGlobalSnackBar',
+    ]);
+    expect(native.events[2].detail).toEqual({
+      sourceId: 'storage-permission-ask',
     });
     expect(native.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes that message when asking fails too', async () => {
+    native.state.mockResolvedValue({ needed: true, state: 'prompt' });
+    native.request.mockRejectedValue(new Error('no activity'));
+    const { saveTextToMobileDocuments } = await load();
+
+    await expect(saveTextToMobileDocuments('a.txt', 'x')).rejects.toThrow(
+      'no activity'
+    );
+    expect(native.events.map((e) => e.name)).toEqual([
+      'openGlobalSnackBar',
+      'closeGlobalSnackBar',
+    ]);
+    expect(native.write).not.toHaveBeenCalled();
   });
 
   it('fails with an error that can be asked again after a plain no', async () => {
@@ -118,6 +147,9 @@ describe('storage permission for a Documents save (Android 8/9)', () => {
     );
     // No "what it is for" message: Android will not show its dialog.
     expect(snacks()).toHaveLength(1);
+    expect(native.events.map((e) => e.name)).not.toContain(
+      'closeGlobalSnackBar'
+    );
     const shown = snacks()[0].detail;
     expect(shown).toMatchObject({
       type: 'error',

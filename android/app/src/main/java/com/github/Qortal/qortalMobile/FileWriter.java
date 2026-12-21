@@ -161,12 +161,11 @@ public class FileWriter extends Plugin {
             resolveStoragePermission(call, true);
             return;
         }
-        // "Don't ask again": Android would refuse at once without a word, so
-        // GO says so itself (only Settings can allow it now).
-        if (getPermissionState("storage") == PermissionState.DENIED) {
-            resolveStoragePermission(call, false);
-            return;
-        }
+        // Always ask, even after "Don't ask again". Capacitor keeps that
+        // answer until a request comes back granted, so it is out of date
+        // when the permission was allowed in Settings and later turned off
+        // there. If it still holds, Android refuses at once without a dialog
+        // and the callback answers canAsk false.
         requestPermissionForAlias("storage", call, "storagePermissionCallback");
     }
 

@@ -221,6 +221,9 @@ export class StoragePermissionError extends Error {
   }
 }
 
+/** Marks GO's word on the storage permission, so only that one is closed. */
+const STORAGE_ASK_SOURCE = 'storage-permission-ask';
+
 const openGoAppSettings = () => {
   void import('./mobileBackgroundService')
     .then(({ openAppBatterySettings }) => openAppBatterySettings())
@@ -238,14 +241,28 @@ export async function ensureStorageAccess(): Promise<void> {
     storageAccess = (async () => {
       const { needed, state } = await nativeStoragePermissionState();
       if (!needed || state === 'granted') return;
-      if (state !== 'denied') {
+      const explained = state !== 'denied';
+      if (explained) {
         executeEvent('openGlobalSnackBar', {
           type: 'info',
           message: i18n.t('core:file_transfer.storage_permission_ask'),
           duration: 10000,
+          sourceId: STORAGE_ASK_SOURCE,
         });
       }
-      const { granted, canAsk } = await requestNativeStoragePermission();
+      let answer: { granted: boolean; canAsk: boolean };
+      try {
+        answer = await requestNativeStoragePermission();
+      } finally {
+        // Android has answered, so "tap Allow" is out of date. A save shown
+        // on the progress card puts up no message of its own to replace it.
+        if (explained) {
+          executeEvent('closeGlobalSnackBar', {
+            sourceId: STORAGE_ASK_SOURCE,
+          });
+        }
+      }
+      const { granted, canAsk } = answer;
       if (granted) return;
       if (!canAsk) {
         executeEvent('openGlobalSnackBar', {
