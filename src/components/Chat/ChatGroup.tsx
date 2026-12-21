@@ -162,6 +162,7 @@ import {
   ComposerAttachmentTile,
   ComposerDismissButton,
 } from './ComposerDismissButton';
+import { ComposerNotices } from './ComposerNotices';
 import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS } from '../../constants/constants';
 import { getFee, isExtMsg } from '../../background/background.ts';
@@ -11887,6 +11888,26 @@ export const ChatGroup = ({
         })
       : null;
 
+  // Desktop floats it over the composer's top edge. The phone composer clips
+  // what sticks out of it, so there it sits in the page flow above the card.
+  const messageSizeLimitLip = reticulumChatEnabled && (
+    <MessageSizeLimitLip
+      floating={!isMobile}
+      maximum={MAX_SIZE_MESSAGE}
+      shakeKey={messageSizeLimitShakeKey}
+      size={messageSize}
+      splitError={composerSplitError}
+      splitParts={composerSplitParts}
+    />
+  );
+
+  // The notice says it right above the card, so the card does not repeat it.
+  const messageSizeInNotices =
+    reticulumChatEnabled &&
+    isMobile &&
+    messageSize > MAX_SIZE_MESSAGE &&
+    composerSplitParts !== 1;
+
   // On phones this cluster is handed to the editor instead of sitting beside
   // it, so the attach/format buttons can tuck underneath it once the message
   // grows and leave the typing area full width.
@@ -13431,6 +13452,14 @@ export const ChatGroup = ({
               </Typography>
             )}
 
+            {/* The full-screen composer covers this and shows it itself. */}
+            {isMobile &&
+              messageSizeLimitLip &&
+              !composerAttachmentSlot &&
+              !showReadOnlyComposerNotice && (
+                <ComposerNotices>{messageSizeLimitLip}</ComposerNotices>
+              )}
+
             {!shouldSuppressLegacyGroupChat &&
               (reticulumChatEnabled || !!secretKey || isPrivate === false) && (
                 <Box
@@ -13510,16 +13539,7 @@ export const ChatGroup = ({
                     zIndex: isFocusedParent && !isMobile ? 5 : 'unset',
                   }}
                 >
-                  {reticulumChatEnabled && (
-                    <MessageSizeLimitLip
-                      floating
-                      maximum={MAX_SIZE_MESSAGE}
-                      shakeKey={messageSizeLimitShakeKey}
-                      size={messageSize}
-                      splitError={composerSplitError}
-                      splitParts={composerSplitParts}
-                    />
-                  )}
+                  {!isMobile && messageSizeLimitLip}
                   <Box
                     sx={{
                       display: 'flex',
@@ -13790,6 +13810,9 @@ export const ChatGroup = ({
                           Boolean(replyMessage || onEditMessage)
                         }
                         collapseFormattingTraySignal={formattingTrayResetKey}
+                        fullscreenNotice={
+                          messageSizeInNotices && messageSizeLimitLip
+                        }
                         placeholder={
                           reticulumChatEnabled
                             ? canWriteSelectedReticulumChannel
@@ -13799,7 +13822,7 @@ export const ChatGroup = ({
                         }
                       />
                     </ErrorBoundary>
-                    {composerSizeLine && (
+                    {composerSizeLine && !messageSizeInNotices && (
                       <Box
                         sx={{
                           display: 'flex',

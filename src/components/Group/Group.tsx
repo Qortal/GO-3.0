@@ -1196,6 +1196,19 @@ const GroupInner = ({
     });
     if (sideView) setDesktopSideView(sideView);
   }
+  // One column: a DM or new chat takes the place of the group it was opened
+  // over, as picking a group takes a DM's. Left open underneath, the group
+  // came back when the DM closed, instead of the DM list. Its Threads or
+  // Qortal Land page goes with it: that page would take the next Android back.
+  if (
+    isMobile &&
+    !chatTwoPane &&
+    selectedGroup &&
+    (newChat || (selectedDirect && desktopSideView === 'directs'))
+  ) {
+    setSelectedGroup(null);
+    setGroupSection('chat');
+  }
 
   const [defaultThread, setDefaultThread] = useState(null);
   const [, setIsOpenDrawer] = useState(false);
@@ -5691,9 +5704,14 @@ const GroupInner = ({
   );
 
   const closeChatDirect = useCallback(() => {
+    // One column: the header's arrow leads where Android back does.
+    if (isMobile && !chatTwoPane) {
+      closeMobileChatDetail();
+      return;
+    }
     setSelectedDirect(null);
     setNewChat(false);
-  }, []);
+  }, [chatTwoPane, closeMobileChatDetail, isMobile]);
   const getNoReticulumGroupSecretKey = useCallback(async () => null, []);
 
   // Phones run the new chat as a single column: the DM list sits beside the

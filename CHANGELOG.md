@@ -11,6 +11,29 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
+  message opened from a group chat (through the list its back arrow slides
+  in, or by tapping a notification) left the group open underneath. The DM's
+  back arrow then put You back in the group, and Android Back or the swipe
+  back led to the Groups list. All three now lead to the DM list, and tapping
+  Chat twice brings back the DM instead of the group. Leaving a group still
+  leads to the Groups list, and a tablet with the list beside the chat works
+  as before.
+- **The "DMs expire after 1 month" notice shows on phones** _(mobile)_ — it
+  was drawn just outside the message box, where the phone layout cuts
+  everything off, so You never saw it. It now sits between the messages and
+  the message box until You close it, and closing it keeps the keyboard up.
+  While a text is too long for one message, the long-message warning takes
+  its place.
+- **The long-message warning shows above the message box on phones**
+  _(mobile)_ — in groups and direct messages the warning that a text will go
+  out as several messages, or is too long to send, was cut off the same way
+  and left only a small line under the text. It now sits above the message
+  box, and the small line no longer repeats it. The full-screen message box,
+  which covered both, shows the warning at its top.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
