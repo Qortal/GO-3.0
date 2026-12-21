@@ -1455,6 +1455,8 @@ describe('non-self DM look-back behind the sender cursor', () => {
     });
   });
 
+  // 220 signed events and ten served pages: close to the 5 s default on a
+  // slow machine.
   it('resumes a many-page look-back after each page a live message interrupted, and completes it', async () => {
     clock.now = Date.now();
     const saybin = identity();
@@ -1548,7 +1550,7 @@ describe('non-self DM look-back behind the sender cursor', () => {
     const sent = hub.accepted.length;
     await hub.pull(saybin, SAYBIN_GO_PEER, hub.cursorOf(latest));
     expect(hub.accepted).toHaveLength(sent);
-  });
+  }, 20_000);
 
   it('spends no try when it gave way before its request left', async () => {
     clock.now = Date.now();

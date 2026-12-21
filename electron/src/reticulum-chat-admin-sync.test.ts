@@ -649,7 +649,7 @@ describe('the admin notice', () => {
   });
 
   it("a member's Hub drops it unread", async () => {
-    const { alice, carol, router, hub } = fourHubs();
+    const { alice, bob, carol, router, hub } = fourHubs();
     await settle(200);
     const event = adminsOnly(hub(alice), 'notice-a-3');
     const mark = router.received.length;
@@ -659,6 +659,9 @@ describe('the admin notice', () => {
       (item) => item.kind === 'admin_notice_v1'
     );
     expect(notice).toBeTruthy();
+    // Bob, an admin, pulls the event too; on a busy machine that can land
+    // after the settle above. Count requests only once his has gone out.
+    expect(await waitFor(() => hub(bob).db.hasEvent(event.eventId))).toBe(true);
     const carolMark = router.received.length;
     const requestsBefore = router.stats.requesterInitiated;
     router.deliverTo(carol, notice!.wire, alice);
