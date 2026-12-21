@@ -6,6 +6,7 @@ import {
 import {
   GROUP_KEY_HANDOVER_RETRIES,
   GROUP_KEY_HANDOVER_RETRY_MS,
+  GROUP_KEY_NEEDED_RETRY_LIMIT_MS,
   GROUP_KEY_RELOAD_MIN_MS,
   GROUP_KEY_RETRY_MS,
   GroupE2eKeyLoader,
@@ -152,5 +153,58 @@ describe('keys main refused at the first start', () => {
     const calls = sendKeys.mock.calls.length;
     await vi.advanceTimersByTimeAsync(GROUP_KEY_RETRY_MS * 3);
     expect(sendKeys).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe('a request for keys main makes before the group is known here', () => {
+  // Main names key 9; the admins' files hold up to 8 so far.
+  const need = (scope: 'g' | 'a') => ({
+    groupId: GROUP,
+    scope,
+    keyNumber: 9,
+  });
+  const loadsOf = (scope: 'g' | 'a') =>
+    load.mock.calls.filter(([, s]) => s === scope).length;
+
+  beforeEach(() => {
+    refusing = false;
+  });
+
+  it("is served by the list's first load, then looked for every 2 minutes", async () => {
+    makeLoader().keysNeeded(need('g'));
+    loader!.setGroups([{ groupId: GROUP, isAdmin: false }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadsOf('g')).toBe(1);
+    await vi.advanceTimersByTimeAsync(GROUP_KEY_RETRY_MS);
+    expect(loadsOf('g')).toBe(2);
+  });
+
+  it('for the admin key is served once the account is known as an admin', async () => {
+    makeLoader().setGroups([{ groupId: GROUP, isAdmin: false }]);
+    await vi.advanceTimersByTimeAsync(0);
+    loader!.keysNeeded(need('a'));
+    loader!.setGroups([{ groupId: GROUP, isAdmin: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loadsOf('a')).toBe(1);
+    await vi.advanceTimersByTimeAsync(GROUP_KEY_RETRY_MS);
+    expect(loadsOf('a')).toBe(2);
+    expect(loadsOf('g')).toBe(1);
+  });
+
+  it('is dropped on lock', async () => {
+    makeLoader().keysNeeded(need('g'));
+    loader!.setLocked(true);
+    loader!.setLocked(false);
+    loader!.setGroups([{ groupId: GROUP, isAdmin: false }]);
+    await vi.advanceTimersByTimeAsync(GROUP_KEY_RETRY_MS);
+    expect(loadsOf('g')).toBe(1);
+  });
+
+  it('is kept for 30 minutes at most', async () => {
+    makeLoader().keysNeeded(need('g'));
+    await vi.advanceTimersByTimeAsync(GROUP_KEY_NEEDED_RETRY_LIMIT_MS);
+    loader!.setGroups([{ groupId: GROUP, isAdmin: false }]);
+    await vi.advanceTimersByTimeAsync(GROUP_KEY_RETRY_MS);
+    expect(loadsOf('g')).toBe(1);
   });
 });
