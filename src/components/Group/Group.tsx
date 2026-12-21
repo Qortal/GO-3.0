@@ -446,6 +446,13 @@ const GROUPS_PROPERTIES_MAX_AGE_MS = TIME_MINUTES_10_IN_MILLISECONDS;
  */
 const GROUPS_OWNER_NAMES_RETRY_MS = TIME_MINUTES_1_IN_MILLISECONDS;
 
+/**
+ * How old the group properties may be when a group is opened before they are
+ * fetched again. Whether the group is open or closed decides if its chat is
+ * encrypted.
+ */
+const GROUPS_PROPERTIES_OPEN_RECHECK_MS = TIME_MINUTES_1_IN_MILLISECONDS;
+
 const parseReticulumPublicPayload = (value: unknown): unknown => {
   if (typeof value !== 'string') return null;
   try {
@@ -1588,14 +1595,19 @@ const GroupInner = ({
     () => new Set(getGroupIdsFromGroupLikeList(myGroupsWhereIAmAdmin)),
     [myGroupsWhereIAmAdmin]
   );
+  // The open group's open or closed flag. isPrivate follows it, so an answer
+  // that finds the group closed (or opened) applies while it stays open too.
+  const selectedGroupId = selectedGroup?.groupId;
+  const selectedGroupIsOpen = selectedGroupId
+    ? (groupsProperties?.[selectedGroupId] as { isOpen?: unknown } | undefined)
+        ?.isOpen
+    : undefined;
   const isPrivate = useMemo(() => {
-    if (selectedGroup?.groupId === '0') return false;
-    if (!selectedGroup?.groupId || !groupsProperties[selectedGroup?.groupId])
-      return null;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === true) return false;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === false) return true;
+    if (selectedGroupId === '0') return false;
+    if (selectedGroupIsOpen === true) return false;
+    if (selectedGroupIsOpen === false) return true;
     return null;
-  }, [selectedGroup]);
+  }, [selectedGroupId, selectedGroupIsOpen]);
 
   const setSelectedGroupId = useSetAtom(selectedGroupIdAtom);
 
@@ -3666,6 +3678,22 @@ const GroupInner = ({
     [setGroupsOwnerNames, setGroupsProperties]
   );
 
+  // Opening a group fetches the group properties again when the last answer
+  // is a minute old or more, so a group closed since then reads as private.
+  useEffect(() => {
+    const address = myAddressRef.current;
+    if (!address || !selectedGroupId || String(selectedGroupId) === '0') return;
+    if (groupsPropertiesLoadingRef.current > 0) return;
+    const fetchedAt = groupsPropertiesFetchedAtRef.current;
+    if (
+      fetchedAt > 0 &&
+      Date.now() - fetchedAt < GROUPS_PROPERTIES_OPEN_RECHECK_MS
+    ) {
+      return;
+    }
+    void getGroupsProperties(address);
+  }, [selectedGroupId, getGroupsProperties]);
+
   const getGroupsWhereIAmAMember = useCallback(
     async (_groups) => {
       if (!myAddress) return false;
@@ -5520,7 +5548,7 @@ const GroupInner = ({
       // With Reticulum chat, start from the roles last seen for this group
       // (the refetch on entry corrects them), so a re-open has them in its
       // first frame and no extra redraw when they arrive. Not when the
-      // group's privacy is unknown: nothing refetches them on that visit.
+      // group's privacy is unknown: nothing refetches them until it is known.
       // The legacy key flows gated on `admins` also wait for
       // triedToFetchSecretKey and secretKey, both reset above.
       const cachedRoles =

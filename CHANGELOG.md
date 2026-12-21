@@ -310,10 +310,12 @@ desktop Hub. The format is based on
   properties are now fetched when the groups change (one joined or left),
   and again with the next list once they are 10 minutes old, or a minute
   after the owner names could not be looked up, so a group closed or handed
-  to a new owner shows up while GO stays open. An answer with nothing new
-  keeps what is shown. The notification history the node sends when its socket opens,
-  and a payment it sends twice, no longer redraw the bell and the top bar
-  either.
+  to a new owner shows up while GO stays open. Opening a group checks again
+  when the last answer is a minute old, and a group found closed is read as
+  private at once, its open chat included. An answer with nothing new keeps
+  what is shown. The notification history the node sends when its socket
+  opens, and a payment it sends twice, no longer redraw the bell and the top
+  bar either.
 - **The top bar keeps still in the background** _(mobile)_ — the node's
   sync flag turns on for a moment every minute or so, and each time the
   whole top bar was redrawn while GO was out of sight, its search field

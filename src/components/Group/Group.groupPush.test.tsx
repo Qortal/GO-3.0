@@ -1,6 +1,6 @@
 import { createContext, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { createStore, Provider } from 'jotai';
 import i18n from 'i18next';
@@ -8,11 +8,13 @@ import { I18nextProvider } from 'react-i18next';
 
 // Group on a phone with the rest of the window left out, as in
 // Group.chatReturn.test.tsx: what it does with the group list the node's
-// active-chats socket sends (SET_GROUPS).
-const { none, wrap, groupCall, callSwitchGuard, primaryNames } = vi.hoisted(
-  () => ({
+// active-chats socket sends (SET_GROUPS). The open group chat is recorded
+// instead of drawn.
+const { none, wrap, chatRenders, groupCall, callSwitchGuard, primaryNames } =
+  vi.hoisted(() => ({
     none: () => null,
     wrap: ({ children }: { children?: ReactNode }) => children ?? null,
+    chatRenders: [] as Record<string, unknown>[],
     // The real providers hand out memoized values.
     groupCall: {
       joinGroupCall: () => undefined,
@@ -25,8 +27,7 @@ const { none, wrap, groupCall, callSwitchGuard, primaryNames } = vi.hoisted(
     primaryNames: vi.fn(
       async (_addresses: string[]): Promise<Record<string, string>> => ({})
     ),
-  })
-);
+  }));
 
 vi.mock('../../App', () => ({
   clearAllQueues: vi.fn(),
@@ -36,7 +37,12 @@ vi.mock('../../App', () => ({
   QORTAL_APP_CONTEXT: createContext({ show: vi.fn() }),
 }));
 vi.mock('../../background/background.ts', () => ({ getFee: vi.fn() }));
-vi.mock('../Chat/ChatGroup', () => ({ ChatGroup: none }));
+vi.mock('../Chat/ChatGroup', () => ({
+  ChatGroup: (props: Record<string, unknown>) => {
+    chatRenders.push(props);
+    return null;
+  },
+}));
 vi.mock('../Chat/ChatDirect', () => ({ ChatDirect: none }));
 vi.mock('../Chat/GroupAnnouncements', () => ({ GroupAnnouncements: none }));
 vi.mock('../Chat/GroupForum', () => ({ GroupForum: none }));
@@ -55,7 +61,7 @@ vi.mock('./WebsocketActive', () => ({ WebSocketActive: none }));
 vi.mock('./WebsocketNotifications', () => ({ WebSocketNotifications: none }));
 vi.mock('./groupApi', () => ({
   getAllPublishesFromAdmins: vi.fn(async () => []),
-  getGroupAdmins: vi.fn(async () => ({})),
+  getGroupAdmins: vi.fn(async () => ({ names: [], addresses: [], both: [] })),
   getGroupAdminsAddress: vi.fn(async () => []),
   getGroupMembers: vi.fn(async () => ({})),
   getNameInfo: vi.fn(async () => ''),
@@ -140,8 +146,13 @@ vi.mock('./ManageMembers', () => ({ ManageMembers: none }));
 vi.mock('./BlockedUsersModal', () => ({ BlockedUsersModal: none }));
 vi.mock('../QortalLand/QortalLand', () => ({ QortalLand: none }));
 
-import { groupsOwnerNamesAtom, groupsPropertiesAtom } from '../../atoms/global';
+import {
+  groupsOwnerNamesAtom,
+  groupsPropertiesAtom,
+  selectedGroupIdAtom,
+} from '../../atoms/global';
 import { lightTheme } from '../../styles/theme-light';
+import { executeEvent } from '../../utils/events';
 import { Group } from './Group';
 
 i18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { core: {} } } });
@@ -188,6 +199,7 @@ describe('Group and the group list the node sends', () => {
   beforeEach(() => {
     memberGroupIds = [5, 7];
     propertyFetches = 0;
+    chatRenders.length = 0;
     primaryNames.mockReset();
     primaryNames.mockResolvedValue({});
     (window as unknown as { reticulumChat: unknown }).reticulumChat = {
@@ -238,14 +250,14 @@ describe('Group and the group list the node sends', () => {
     vi.restoreAllMocks();
   });
 
-  const renderGroup = async () => {
+  const renderGroup = async (desktopViewMode = 'home') => {
     const store = createStore();
     render(
       <Provider store={store}>
         <ThemeProvider theme={lightTheme}>
           <I18nextProvider i18n={i18n}>
             <Group
-              desktopViewMode="home"
+              desktopViewMode={desktopViewMode}
               myAddress={ME}
               setDesktopViewMode={vi.fn()}
             />
@@ -375,6 +387,62 @@ describe('Group and the group list the node sends', () => {
       await pushGroups(activeGroups(4));
       await settle();
       expect(propertyFetches).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('checks a group is still open when it is opened a minute or more on', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const store = await renderGroup('chat');
+      const openGroup = async (groupId: number) => {
+        await act(async () => {
+          executeEvent('openGroupMessage', { from: String(groupId) });
+        });
+        await waitFor(
+          () => expect(store.get(selectedGroupIdAtom)).toBe(groupId),
+          { timeout: 3_000 }
+        );
+        await settle();
+      };
+      const lastChat = () => chatRenders[chatRenders.length - 1];
+
+      // Opened at once: the properties are fresh, nothing is fetched.
+      await openGroup(5);
+      expect(propertyFetches).toBe(1);
+      expect(lastChat()).toMatchObject({ selectedGroup: 5, isPrivate: false });
+
+      // Two minutes after the last fetch, the admins have closed group 7
+      // (UPDATE_GROUP). Opening it asks again, and the chat reads it as
+      // private.
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      const previousAnswer = vi.mocked(global.fetch).getMockImplementation()!;
+      vi.mocked(global.fetch).mockImplementation(async (input, init) => {
+        if (String(input) === `http://node/groups/member/${ME}`) {
+          propertyFetches += 1;
+          return new Response(
+            JSON.stringify([
+              groupProperties(5),
+              { ...groupProperties(7), isOpen: false },
+            ])
+          );
+        }
+        return previousAnswer(input, init);
+      });
+      await openGroup(7);
+      expect(propertyFetches).toBe(2);
+      expect(
+        (
+          store.get(groupsPropertiesAtom) as Record<string, { isOpen: boolean }>
+        )['7'].isOpen
+      ).toBe(false);
+      expect(lastChat()).toMatchObject({ selectedGroup: 7, isPrivate: true });
+
+      // Back to group 5 within the minute: nothing is fetched.
+      await openGroup(5);
+      expect(propertyFetches).toBe(2);
+      expect(lastChat()).toMatchObject({ selectedGroup: 5, isPrivate: false });
     } finally {
       vi.useRealTimers();
     }
