@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Ylläpitäjien avain",
+    "create_ask": "Luo ylläpitäjien avain",
+    "create_gsk": "Luo ryhmän avain",
+    "create_gsk_confirm": "Luodaanko ja julkaistaanko ryhmän ensimmäinen avain? Se salataan ryhmän jäsenille. QDN-julkaisumaksu peritään.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Ryhmän avain",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Julkaistaanko uusi ryhmän avain nykyisille jäsenille? Aiemmat avaimet jäävät tiedostoon, joten aiemmat viestit pysyvät luettavina. QDN-julkaisumaksu peritään.",
+    "published": "Salainen avain on julkaistu. Sen ilmestymiseen voi kulua muutama minuutti.",
     "title": "ylläpitäjän avaimet"
   },
   "advanced_options": "lisäasetukset",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "enimmäislohkon viive",
     "minimum": "vähimmäislohkon viive"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "Tämä kanava ei ole enää käytettävissä, joten mitään ei lähetetty.",
+    "seal_failed": "Tätä ei voitu salata, joten sitä ei lähetetty.",
+    "send_wait": {
+      "awaiting_admin_key": "Ylläpitäjien uusi avain ei saapunut ajoissa, joten mitään ei lähetetty.",
+      "awaiting_key": "Uusi ryhmäavain ei saapunut ajoissa, joten mitään ei lähetetty.",
+      "check_failed": "Ryhmäavainta ei voitu tarkistaa, joten mitään ei lähetetty.",
+      "checking": "GO hakee vielä ryhmäavainta, joten mitään ei lähetetty. Yritä hetken päästä uudelleen.",
+      "locked": "GO on lukittu. Avaa se lähettääksesi tämän.",
+      "newest_key_not_current": "Mikään nykyinen ylläpitäjä ei enää julkaise uusinta avainta, joten mitään ei lähetetty. Nykyisen ylläpitäjän on luotava uusi avain ryhmän ylläpitopaneelissa.",
+      "no_admin_key": "Sinulla ei ole vielä ylläpitäjien avainta, joten mitään ei lähetetty.",
+      "no_file": "Ryhmäavainta ei löytynyt, joten mitään ei lähetetty.",
+      "not_covered": "Voit lähettää täällä, kun ylläpitäjä lisää sinut ryhmäavaimeen. Mitään ei lähetetty.",
+      "privacy_unknown": "GO tarkistaa vielä, onko tämä ryhmä yksityinen, joten mitään ei lähetetty."
+    }
   },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "{{count}} lukematonta vastausta",
     "unread_reply": "Lukematon vastaus",
     "write_not_allowed": "Et voi kirjoittaa tähän kanavaan"
+  },
+  "chat_keys": {
+    "check_failed": "ryhmän avainta ei voitu tarkistaa."
   },
   "context_menu": {
     "about_group": "Tietoja ryhmästä",
@@ -897,7 +923,12 @@
       "group_join": "ryhmään liittyminen epäonnistui",
       "group_promotion": "virhe julkaistaessa mainosta. Yritä uudelleen",
       "group_secret_key": "ryhmän salaista avainta ei voitu hakea",
+      "key_not_covered": "et ole vielä uusimmassa avaimessa. Pyydä toista ylläpitäjää luomaan uusi.",
+      "key_number_limit": "uutta avainta ei voi lisätä: tämän ryhmän avaimet ovat saavuttaneet suurimman avainnumeron.",
+      "key_publish_busy": "tätä avainta päivitetään jo. Odota, että se valmistuu.",
       "name_required": "kirjoita nimi",
+      "no_admin_names": "yhdelläkään tämän ryhmän ylläpitäjällä ei ole rekisteröityä nimeä, joten ryhmällä ei ole avaintiedostoa",
+      "not_group_admin": "vain tämän ryhmän ylläpitäjä voi tehdä tämän.",
       "notify_admins": "kokeile ilmoittaa jollekin alla olevista ylläpitäjistä:",
       "qortals_required": "sinulla on oltava vähintään {{ quantity }} QORT viestin lähettämiseen",
       "thread_id": "ketjun tunnusta ei löytynyt",
@@ -1165,6 +1196,26 @@
     "welcome": {
       "copy": "Aloitusnäkymä on lähtöpisteesi Qortal Hubissa.\n\nTehdään nopea kierros perusasioihin!",
       "title": "Tervetuloa Qortal Hubiin"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Tätä viestiä ei voitu salata, joten sitä ei lähetetty.",
+      "send_failed": "Tätä viestiä ei voitu lähettää. Yritä uudelleen.",
+      "too_large": "Tämä viesti on liian pitkä."
+    },
+    "waiting": {
+      "awaiting_key": "Haetaan ryhmän uutta avainta…",
+      "check_failed": "Ryhmän avainta ei voitu tarkistaa, joten mitään ei voi vielä lähettää.",
+      "checking": "Haetaan ryhmän avainta…",
+      "locked": "GO on lukittu. Avaa se lähettääksesi viestejä.",
+      "newest_key_not_current": "Mikään nykyinen ylläpitäjä ei enää julkaise uusinta ryhmän avainta, joten mitään ei voi lähettää ennen kuin nykyinen ylläpitäjä luo uuden avaimen ryhmän ylläpitopaneelissa.",
+      "newest_key_not_current_admin": "Mikään nykyinen ylläpitäjä ei enää julkaise uusinta ryhmän avainta. Luo uusi ryhmän avain, jotta voit lähettää täällä.",
+      "no_admin_key": "Ylläpitäjien avain ei ole vielä saatavilla, joten mitään ei voi lähettää.",
+      "no_file": "Ryhmän avainta ei löytynyt, joten mitään ei voi vielä lähettää. Voit luoda ryhmän avaimen.",
+      "no_file_member": "Ryhmän avainta ei löytynyt, joten mitään ei voi vielä lähettää. Ylläpitäjän on luotava se.",
+      "not_covered": "Voit keskustella täällä, kun ylläpitäjä lisää sinut ryhmän avaimeen.",
+      "privacy_unknown": "Tarkistetaan, onko tämä ryhmä yksityinen…"
     }
   },
   "panel": {

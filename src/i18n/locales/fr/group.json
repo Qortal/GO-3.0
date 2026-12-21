@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Clé des administrateurs",
+    "create_ask": "Créer la clé des administrateurs",
+    "create_gsk": "Créer la clé du groupe",
+    "create_gsk_confirm": "Créer et publier la première clé du groupe ? Elle est chiffrée pour les membres du groupe. Des frais de publication QDN s'appliquent.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Clé du groupe",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Publier une nouvelle clé du groupe pour les membres actuels ? Les clés précédentes restent dans le fichier, les messages précédents restent donc lisibles. Des frais de publication QDN s'appliquent.",
+    "published": "Clé secrète publiée. Son affichage peut prendre quelques minutes.",
     "title": "clés d’administration"
   },
   "advanced_options": "options avancées",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "délai maximum de bloc",
     "minimum": "délai minimum de bloc"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "Ce canal n'est plus disponible, rien n'a donc été envoyé.",
+    "seal_failed": "Impossible de chiffrer ceci, il n'a donc pas été envoyé.",
+    "send_wait": {
+      "awaiting_admin_key": "La nouvelle clé des admins n'est pas arrivée à temps, rien n'a donc été envoyé.",
+      "awaiting_key": "La nouvelle clé du groupe n'est pas arrivée à temps, rien n'a donc été envoyé.",
+      "check_failed": "Impossible de vérifier la clé du groupe, rien n'a donc été envoyé.",
+      "checking": "GO récupère encore la clé du groupe, rien n'a donc été envoyé. Réessayez dans un instant.",
+      "locked": "GO est verrouillé. Déverrouillez-le pour envoyer ceci.",
+      "newest_key_not_current": "La clé la plus récente n'est plus publiée par un admin actuel, rien n'a donc été envoyé. Un admin actuel doit créer une nouvelle clé dans le panneau d'administration du groupe.",
+      "no_admin_key": "Vous n'avez pas encore la clé des admins, rien n'a donc été envoyé.",
+      "no_file": "La clé du groupe est introuvable, rien n'a donc été envoyé.",
+      "not_covered": "Vous pourrez envoyer ici dès qu'un admin vous aura ajouté à la clé du groupe. Rien n'a été envoyé.",
+      "privacy_unknown": "GO vérifie encore si ce groupe est privé, rien n'a donc été envoyé."
+    }
   },
   "chat_group": {
     "admins_area_only": "Cet espace est réservé aux administrateurs du groupe.",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "{{count}} réponses non lues",
     "unread_reply": "Réponse non lue",
     "write_not_allowed": "Vous ne pouvez pas écrire dans ce canal"
+  },
+  "chat_keys": {
+    "check_failed": "impossible de vérifier la clé du groupe."
   },
   "context_menu": {
     "about_group": "À propos du groupe",
@@ -897,7 +923,12 @@
       "group_join": "échec de l’adhésion au groupe",
       "group_promotion": "erreur lors de la publication de la promotion. Veuillez réessayer",
       "group_secret_key": "impossible d’obtenir la clé secrète du groupe",
+      "key_not_covered": "vous n'êtes pas encore dans la dernière clé. Demandez à un autre administrateur d'en créer une nouvelle.",
+      "key_number_limit": "impossible d'ajouter une nouvelle clé : les clés de ce groupe ont atteint le numéro de clé le plus élevé.",
+      "key_publish_busy": "cette clé est déjà en cours de mise à jour. Attendez que ce soit terminé.",
       "name_required": "veuillez fournir un nom",
+      "no_admin_names": "aucun administrateur de ce groupe n’a de nom enregistré, il n’a donc pas de fichier de clés",
+      "not_group_admin": "seul un administrateur de ce groupe peut faire cela.",
       "notify_admins": "essayez de notifier un admin dans la liste ci-dessous :",
       "qortals_required": "vous avez besoin d’au moins {{ quantity }} QORT pour envoyer un message",
       "thread_id": "ID du fil introuvable",
@@ -1165,6 +1196,26 @@
     "welcome": {
       "copy": "Le Tableau de bord d’accueil est votre point de départ dans Qortal Hub.\n\nFaisons un tour rapide des notions essentielles !",
       "title": "Bienvenue dans Qortal Hub"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Ce message n'a pas pu être chiffré, il n'a donc pas été envoyé.",
+      "send_failed": "Impossible d'envoyer ce message. Réessayez.",
+      "too_large": "Ce message est trop long."
+    },
+    "waiting": {
+      "awaiting_key": "Récupération de la nouvelle clé du groupe…",
+      "check_failed": "Impossible de vérifier la clé du groupe, rien ne peut donc encore être envoyé.",
+      "checking": "Récupération de la clé du groupe…",
+      "locked": "GO est verrouillé. Déverrouillez-le pour envoyer des messages.",
+      "newest_key_not_current": "La clé du groupe la plus récente n'est plus publiée par un administrateur actuel, rien ne peut donc être envoyé tant qu'un administrateur actuel n'a pas créé une nouvelle clé dans le panneau d'administration du groupe.",
+      "newest_key_not_current_admin": "La clé du groupe la plus récente n'est plus publiée par un administrateur actuel. Créez une nouvelle clé du groupe pour envoyer ici.",
+      "no_admin_key": "La clé des administrateurs n'est pas encore disponible, rien ne peut donc être envoyé.",
+      "no_file": "La clé du groupe est introuvable, rien ne peut donc encore être envoyé. Vous pouvez créer la clé du groupe.",
+      "no_file_member": "La clé du groupe est introuvable, rien ne peut donc encore être envoyé. Un administrateur doit la créer.",
+      "not_covered": "Vous pourrez discuter ici dès qu'un administrateur vous aura ajouté à la clé du groupe.",
+      "privacy_unknown": "Vérification du caractère privé de ce groupe…"
     }
   },
   "panel": {

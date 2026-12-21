@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Administraatorite võti",
+    "create_ask": "Loo administraatorite võti",
+    "create_gsk": "Loo grupi võti",
+    "create_gsk_confirm": "Kas luua ja avaldada grupi esimene võti? See krüpteeritakse grupi liikmetele. Rakendub QDN-i avaldamistasu.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Grupi võti",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Kas avaldada praegustele liikmetele uus grupi võti? Varasemad võtmed jäävad faili, nii et varasemad sõnumid jäävad loetavaks. Rakendub QDN-i avaldamistasu.",
+    "published": "Salajane võti on avaldatud. Selle ilmumiseks võib kuluda mõni minut.",
     "title": "administraatori võtmed"
   },
   "advanced_options": "lisavalikud",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "maksimaalne ploki viivitus",
     "minimum": "minimaalne ploki viivitus"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "See kanal pole enam saadaval, seega midagi ei saadetud.",
+    "seal_failed": "Seda ei õnnestunud krüpteerida, seega seda ei saadetud.",
+    "send_wait": {
+      "awaiting_admin_key": "Uus administraatorite võti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",
+      "awaiting_key": "Uus rühmavõti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",
+      "check_failed": "Rühmavõtit ei õnnestunud kontrollida, seega midagi ei saadetud.",
+      "checking": "GO hangib veel rühmavõtit, seega midagi ei saadetud. Proovi hetke pärast uuesti.",
+      "locked": "GO on lukus. Ava see, et seda saata.",
+      "newest_key_not_current": "Uusimat võtit ei avalda enam ükski praegune administraator, seega midagi ei saadetud. Praegune administraator peab looma rühma administraatori paneelil uue võtme.",
+      "no_admin_key": "Sul pole veel administraatorite võtit, seega midagi ei saadetud.",
+      "no_file": "Rühmavõtit ei leitud, seega midagi ei saadetud.",
+      "not_covered": "Saad siin saata, kui mõni administraator lisab sind rühmavõtmesse. Midagi ei saadetud.",
+      "privacy_unknown": "GO kontrollib veel, kas see rühm on privaatne, seega midagi ei saadetud."
+    }
   },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "{{count}} lugemata vastust",
     "unread_reply": "Lugemata vastus",
     "write_not_allowed": "Sa ei saa selles kanalis kirjutada"
+  },
+  "chat_keys": {
+    "check_failed": "rühma võtit ei õnnestunud kontrollida."
   },
   "context_menu": {
     "about_group": "Rühma teave",
@@ -897,7 +923,12 @@
       "group_join": "liitumine rühmaga ebaõnnestus",
       "group_promotion": "reklaami avaldamine ebaõnnestus. Palun proovi uuesti",
       "group_secret_key": "rühma salavõtit ei saa kätte",
+      "key_not_covered": "sa ei ole veel uusimas võtmes. Palu teisel administraatoril luua uus.",
+      "key_number_limit": "uut võtit ei saa lisada: selle grupi võtmed on jõudnud suurima võtmenumbrini.",
+      "key_publish_busy": "seda võtit juba uuendatakse. Oota, kuni see lõpeb.",
       "name_required": "palun anna nimi",
+      "no_admin_names": "selle rühma ühelgi administraatoril pole registreeritud nime, seega pole rühmal võtmefaili",
+      "not_group_admin": "seda saab teha ainult selle grupi administraator.",
       "notify_admins": "proovi teavitada administraatorit allolevast administraatorite nimekirjast:",
       "qortals_required": "sõnumi saatmiseks vajad sa vähemalt {{ quantity }} QORT-i",
       "thread_id": "ei suuda teema ID-d leida",
@@ -1165,6 +1196,26 @@
     "welcome": {
       "copy": "Avalehe juhtpaneel on sinu lähtepunkt Qortal Hubis.\n\nTeeme kiire ringkäigu põhitõdedes!",
       "title": "Tere tulemast Qortal Hubi"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Seda sõnumit ei õnnestunud krüpteerida, seega seda ei saadetud.",
+      "send_failed": "Seda sõnumit ei õnnestunud saata. Proovi uuesti.",
+      "too_large": "See sõnum on liiga pikk."
+    },
+    "waiting": {
+      "awaiting_key": "Hangin rühma uut võtit…",
+      "check_failed": "Rühma võtit ei õnnestunud kontrollida, seega ei saa veel midagi saata.",
+      "checking": "Hangin rühma võtit…",
+      "locked": "GO on lukus. Ava see, et sõnumeid saata.",
+      "newest_key_not_current": "Uusimat rühma võtit ei avalda enam ükski praegune admin, seega ei saa midagi saata enne, kui praegune admin loob rühma administraatori paneelil uue võtme.",
+      "newest_key_not_current_admin": "Uusimat rühma võtit ei avalda enam ükski praegune admin. Loo uus rühma võti, et siin saata.",
+      "no_admin_key": "Adminivõti pole veel saadaval, seega ei saa midagi saata.",
+      "no_file": "Rühma võtit ei leitud, seega ei saa veel midagi saata. Saad rühma võtme luua.",
+      "no_file_member": "Rühma võtit ei leitud, seega ei saa veel midagi saata. Admin peab selle looma.",
+      "not_covered": "Saad siin vestelda, kui admin lisab sind rühma võtmesse.",
+      "privacy_unknown": "Kontrollin, kas see rühm on privaatne…"
     }
   },
   "panel": {
