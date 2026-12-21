@@ -22,7 +22,11 @@ vi.mock('../../utils/androidBack', () => ({
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => (key === 'core:app_lock.lock_now' ? 'Lock now' : key),
+    t: (key: string) =>
+      ({
+        'core:app_lock.lock_now': 'Lock now',
+        'core:message.generic.account_menu': 'Account menu',
+      })[key] ?? key,
   }),
 }));
 vi.mock('../QortalUserAvatar', () => ({

@@ -16736,7 +16736,10 @@ export const ChatGroup = ({
                       service: 'APP',
                       tabId: '5558588',
                     }}
+                    hide={false}
+                    isDevMode={false}
                     isSelected
+                    outsideStrip
                     ref={iframeRef}
                   />
                 </Box>

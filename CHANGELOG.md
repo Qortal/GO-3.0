@@ -11,6 +11,22 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Choose which of Your names GO uses** _(mobile)_ — an account with more
+  than one registered name gets a Name tile in the account panel at the top
+  right: the name in use, and Switch, which lists the account's names (the
+  ones You choose most first, then the primary name; a search past 20
+  names). The choice is kept on this phone and sends nothing to the chain;
+  choosing the primary name goes back to it. The avatar at the top right and
+  the panel show the name in use, with Your primary name under it. Q-Apps You
+  signed in to get the chosen name when they ask for Your name, and a
+  publish that names no name goes under it, as long as Core says the account
+  still owns it: a name sold or given away is dropped. Home's Torq feed
+  follows it too. After a switch the tile offers to reload the open Q-Apps
+  (Q-Manager and the wallets app among them) that still use the earlier
+  name. Q-Chat still shows Your messages under Your primary name.
+
 ### Fixed
 
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct

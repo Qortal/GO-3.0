@@ -77,7 +77,8 @@ vi.mock('../../hooks/useUnseenNotificationCount', () => ({
     unseenCount: 0,
   }),
 }));
-vi.mock('../../constants/constants', () => ({
+vi.mock('../../constants/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../constants/constants')>()),
   HTTPS_EXT_NODE_QORTAL_LINK: 'https://ext-node.qortal.link',
 }));
 vi.mock('./MintingPublicNodeDialog', () => ({

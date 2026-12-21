@@ -175,6 +175,7 @@ import {
 import TradeBotRespondRequest from '../transactions/TradeBotRespondRequest';
 import { noteSentTransaction } from '../transactions/sentTransactions';
 import { isGroupMuted } from '../utils/mutedGroups';
+import { ownerFromNameAnswer } from '../utils/chosenName';
 
 export let groupSecretkeys = {};
 
@@ -1027,6 +1028,22 @@ export async function getNameInfoForOthers(address) {
     return nameData?.name;
   } else {
     return '';
+  }
+}
+
+/**
+ * Who owns `name`, as the node says: the owner's address, null when there is
+ * no such name, undefined when the node couldn't say.
+ */
+export async function getNameOwner(
+  name: string
+): Promise<string | null | undefined> {
+  try {
+    const validApi = await getBaseApi();
+    const response = await fetch(`${validApi}/names/${nodePathSegment(name)}`);
+    return await ownerFromNameAnswer(response);
+  } catch {
+    return undefined;
   }
 }
 
