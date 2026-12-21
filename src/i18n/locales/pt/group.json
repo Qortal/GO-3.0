@@ -227,8 +227,14 @@
     "leave_group": "Sair do grupo",
     "mark_all_read": "Marcar tudo como lido",
     "mark_as_read": "Marcar como lido",
+    "mute_channel": "Silenciar canal",
+    "mute_group": "Silenciar grupo",
     "mute_push_notifications": "Silenciar notificações push",
+    "mute_section": "Silenciar categoria",
+    "muted_for": "Silenciado durante {{hours}}",
+    "notification_settings": "Definições de notificações",
     "pin_group": "Fixar grupo",
+    "unmute": "Deixar de silenciar",
     "unmute_push_notifications": "Ativar notificações push",
     "unpin_group": "Desafixar grupo"
   },
@@ -1111,6 +1117,24 @@
     "verification_failed": "A verificação falhou",
     "view_replies_one": "ver {{count}} resposta",
     "view_replies_other": "ver {{count}} respostas"
+  },
+  "mute": {
+    "for_15_minutes": "Durante 15 minutos",
+    "for_1_hour": "Durante 1 hora",
+    "for_24_hours": "Durante 24 horas",
+    "for_3_hours": "Durante 3 horas",
+    "for_8_hours": "Durante 8 horas",
+    "until_i_turn_it_back_on": "Até eu voltar a ativar"
+  },
+  "notification_settings": {
+    "all_messages": "Todas as mensagens",
+    "hide_muted_channels": "Ocultar canais silenciados",
+    "none": "Nenhuma",
+    "notify_on_reactions": "Notificar reações",
+    "notify_on_replies": "Notificar respostas",
+    "notify_on_welcome_posts": "Notificar publicações de boas-vindas",
+    "only_mentions": "Apenas @menções",
+    "suppress_everyone_here": "Ignorar @everyone e @here"
   },
   "onboarding": {
     "action": {

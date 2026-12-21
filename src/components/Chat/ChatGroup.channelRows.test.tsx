@@ -5,7 +5,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { ThemeProvider } from '@mui/material/styles';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { useMemo, useState } from 'react';
 import {
   afterEach,
@@ -311,5 +311,89 @@ describe('the channel drawer rows', () => {
       .getByText('general')
       .closest('[role="button"]') as HTMLElement;
     expect(general.getAttribute('aria-pressed')).toBeNull();
+  });
+});
+
+describe("a member's channel row", () => {
+  afterEach(cleanup);
+
+  it('opens the row menu on a long press, for Mark as read', () => {
+    const openMenu = vi.fn();
+    const view = render(
+      <ThemeProvider theme={lightTheme}>
+        <DndContext>
+          <SortableContext
+            items={['reticulum-channel:dev']}
+            strategy={verticalListSortingStrategy}
+          >
+            <ReticulumSortableChannelButton
+              channel={CHANNELS[1]}
+              hasUnreadMention={false}
+              isAdmin={false}
+              mentionCount={0}
+              onContextMenu={openMenu}
+              onSelect={onSelect}
+              phone
+              replyCount={0}
+              selected={false}
+              textScale="default"
+              unreadCount={2}
+            />
+          </SortableContext>
+        </DndContext>
+      </ThemeProvider>
+    );
+    fireEvent.contextMenu(view.getByText('dev'));
+    expect(openMenu).toHaveBeenCalledTimes(1);
+    expect(openMenu.mock.calls[0][1]).toBe(CHANNELS[1]);
+  });
+  const renderRow = (props: {
+    isMuted: boolean;
+    hasUnreadMention?: boolean;
+    mentionCount?: number;
+  }) =>
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <DndContext>
+          <SortableContext
+            items={['reticulum-channel:dev']}
+            strategy={verticalListSortingStrategy}
+          >
+            <ReticulumSortableChannelButton
+              channel={CHANNELS[1]}
+              hasUnreadMention={props.hasUnreadMention ?? false}
+              isAdmin={false}
+              isMuted={props.isMuted}
+              mentionCount={props.mentionCount ?? 0}
+              onContextMenu={vi.fn()}
+              onSelect={onSelect}
+              phone
+              replyCount={0}
+              selected={false}
+              textScale="default"
+              unreadCount={2}
+            />
+          </SortableContext>
+        </DndContext>
+      </ThemeProvider>
+    );
+
+  it('shows no unread dot for a channel the reader muted', () => {
+    const unreadLabel = i18n.t('group:chat_group.unread_messages');
+    const unmuted = renderRow({ isMuted: false });
+    expect(unmuted.queryByLabelText(unreadLabel)).not.toBeNull();
+    cleanup();
+
+    const muted = renderRow({ isMuted: true });
+    expect(muted.queryByLabelText(unreadLabel)).toBeNull();
+  });
+
+  it('still shows a mention in a muted channel', () => {
+    const view = renderRow({
+      isMuted: true,
+      hasUnreadMention: true,
+      mentionCount: 1,
+    });
+    expect(view.queryByText('@')).not.toBeNull();
   });
 });

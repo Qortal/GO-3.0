@@ -22,6 +22,10 @@ import {
   chatDocumentToHtml,
 } from '../../utils/chat/splitLongMessage';
 import {
+  loadReticulumMessageExpiryPreference,
+  saveReticulumMessageExpiryPreference,
+} from './reticulumMessageExpiry';
+import {
   DISCUSSION_PHONE_CHIP_ROW_PX,
   DISCUSSION_PHONE_FIELD_MAX_HEIGHT,
   type ReticulumDiscussionDraft,
@@ -96,6 +100,12 @@ vi.mock('./ReticulumMessageExpiryButton', () => ({
 vi.mock('./gifs/libraryGifs', () => ({ fetchLibraryGifFile: vi.fn() }));
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+// The thread's channel keeps an expiry choice of 1 day, as if picked before.
+beforeEach(() => {
+  window.localStorage.clear();
+  saveReticulumMessageExpiryPreference('Qme', 7, ONE_DAY_MS, 'general');
+});
 const schema = getSchema([StarterKit, Mention]);
 
 const text = (value: string): ChatDocNode => ({ type: 'text', text: value });
@@ -456,6 +466,7 @@ const ParentHarness = ({
   return (
     <ReticulumDiscussionDialog
       canWrite={canWrite}
+      channelId="general"
       compressingGif={false}
       files={files}
       loading={false}
@@ -463,13 +474,11 @@ const ParentHarness = ({
       messages={[]}
       myAddress="Qme"
       onClose={onClose}
-      onPreferredExpiryChange={() => undefined}
       onRemoveFile={removeFile}
       onSelectFiles={() => undefined}
       onSend={onSend}
       onTypingChange={onTypingChange}
       open={Boolean(rootId)}
-      preferredExpiryDurationMs={ONE_DAY_MS}
       preparingFile={preparingFile}
       replyCount={0}
       selectedGroup={7}
@@ -692,6 +701,7 @@ describe('ReticulumDiscussionDialog long replies', () => {
       return (
         <ReticulumDiscussionDialog
           canWrite
+          channelId="general"
           compressingGif={false}
           files={[image]}
           loading={false}
@@ -699,13 +709,11 @@ describe('ReticulumDiscussionDialog long replies', () => {
           messages={[]}
           myAddress="Qme"
           onClose={() => undefined}
-          onPreferredExpiryChange={() => undefined}
           onRemoveFile={() => undefined}
           onSelectFiles={() => undefined}
           onSend={onSendRef.current}
           onTypingChange={() => undefined}
           open
-          preferredExpiryDurationMs={ONE_DAY_MS}
           preparingFile={false}
           replyCount={0}
           selectedGroup={7}
@@ -984,9 +992,9 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     expect(screen.getByText('photo.webp')).toBeInTheDocument();
     expect(expiry.props.value).toBe(ONE_DAY_MS);
 
-    const ONE_HOUR_MS = 60 * 60 * 1000;
+    const TWO_DAYS_MS = 2 * ONE_DAY_MS;
     act(() => {
-      expiry.props.onChange(ONE_HOUR_MS);
+      expiry.props.onChange(TWO_DAYS_MS);
     });
     const value = doc(paragraph(text('With a picture')));
     typeIntoComposer(value);
@@ -995,10 +1003,13 @@ describe('ReticulumDiscussionDialog phone composer', () => {
 
     expect(log).toHaveLength(1);
     expect(log[0].files).toEqual(['photo.webp']);
-    expect(log[0].draft.expiryDurationMs).toBe(ONE_HOUR_MS);
+    expect(log[0].draft.expiryDurationMs).toBe(TWO_DAYS_MS);
     expect(log[0].draft.messageText).toEqual(value);
-    // The next reply starts from the preferred expiry again.
-    await waitFor(() => expect(expiry.props.value).toBe(ONE_DAY_MS));
+    // The choice stays the channel's for the next reply.
+    await waitFor(() => expect(expiry.props.value).toBe(TWO_DAYS_MS));
+    expect(loadReticulumMessageExpiryPreference('Qme', 7, 'general')).toBe(
+      TWO_DAYS_MS
+    );
     await waitFor(() => expect(sendButton()).toHaveAttribute('data-idle', ''));
   });
 
@@ -1039,7 +1050,22 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     expect(screen.getByText('photo.webp')).toBeInTheDocument();
   });
 
-  it('discards the text, the files and the expiry picked', async () => {
+  it('sends a reply with no expiry when that is picked', async () => {
+    const log: SendLogEntry[] = [];
+    await renderDialog({ log });
+    act(() => {
+      expiry.props.onChange(null);
+    });
+    typeIntoComposer(doc(paragraph(text('Keep this'))));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(composer.editor.isEmpty).toBe(true));
+
+    expect(log).toHaveLength(1);
+    expect(log[0].draft.expiryDurationMs).toBeNull();
+    await waitFor(() => expect(expiry.props.value).toBeNull());
+  });
+
+  it("discards the text and the files, keeping the channel's expiry choice", async () => {
     const onRemoveFile = vi.fn();
     const onTypingChange = vi.fn();
     await renderDialog({
@@ -1049,7 +1075,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
       onTypingChange,
     });
     act(() => {
-      expiry.props.onChange(60 * 60 * 1000);
+      expiry.props.onChange(2 * ONE_DAY_MS);
     });
     typeIntoComposer(doc(paragraph(text('Never mind'))));
     onTypingChange.mockClear();
@@ -1060,7 +1086,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     // Last first, so each index still names the file it meant.
     expect(onRemoveFile.mock.calls).toEqual([[1], [0]]);
     expect(onTypingChange).toHaveBeenLastCalledWith(false);
-    await waitFor(() => expect(expiry.props.value).toBe(ONE_DAY_MS));
+    await waitFor(() => expect(expiry.props.value).toBe(2 * ONE_DAY_MS));
     await waitFor(() => expect(sendButton()).toHaveAttribute('data-idle', ''));
     expect(screen.queryByText('photo.webp')).not.toBeInTheDocument();
   });

@@ -46,6 +46,37 @@ desktop Hub. The format is based on
   what is already published; those always ask. Budgets are kept per account
   on the phone; locking GO or switching account closes the window, and
   Android Back closes it.
+- **Notification levels and mutes for groups, categories and channels**
+  _(shared)_ — the menu of a Q-Chat group, of a category and of a channel
+  now has **Notification Settings** (All Messages, Only @Mentions or None,
+  plus switches for @everyone and @here, replies to you, reactions to your
+  posts and, for a group, new members' welcome posts) and **Mute**
+  for 15 minutes, 1, 3, 8 or 24 hours or until you turn it back on; a muted
+  channel is drawn quieter and shows no unread dot, but a mention of you
+  still comes through. Q-Chat's settings choose the same for all of your
+  groups at once, with a switch that hides muted channels from the list.
+  Besides mentions, GO can now notify you of replies to your posts,
+  reactions to them, new members and, at All Messages, every post, while
+  GO is not on screen; each post gives at most one notification, and the
+  ones for a group go once you have read it. Each account on the phone
+  keeps its own choices. Group mutes and the old Mentions switch carry
+  over once (as None), and keep working until they have. Android Back
+  closes the menus.
+- **Send posts with "No expiry"** _(shared)_ — the expiry button of a
+  Q-Chat group composer and of a thread reply now offers **No expiry**
+  under the fixed times: such a post stays in every channel, whatever the
+  channel's own expiry, on GO and on the desktop Hub. The expiry you pick
+  in a channel now stays that channel's choice for your next posts there,
+  in the chat and in its threads, until you change it; the choice is kept
+  per account, group and channel. Editing a post still keeps its own
+  expiry. Direct messages are unchanged.
+- **Mark a channel or a section as read** _(shared)_ — a long press (or a
+  right click) on a Q-Chat channel or on a section's header now opens its
+  menu for every member, not only admins, with **Mark as read** at the top.
+  It clears that channel's, or every channel in that section's, unread
+  count, replies and mentions up to the newest message the phone knows, and
+  the mention alert goes once nothing is left unread. Channel and section
+  settings and removal stay for admins. Android Back closes the menu.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   so does a Restore from QDN pill next to New folder in the Apps window's
@@ -402,6 +433,18 @@ desktop Hub. The format is based on
   excerpt), a video title keeps all its characters in the listing (the
   QDN resource titles stay at 50), and a MOV, M4V or 3GP video is listed as
   MP4, as Torq expects. A post over 5 MB now says Torq would not show it.
+- **No reaction buttons where only admins write** _(mobile)_ — in a Q-Chat
+  channel where only admins may post, members were offered React (the quick
+  reactions in the tap and long-press popup, the emoji picker, a double tap
+  and a tap on a reaction), but the reaction was refused and the message
+  greyed out. Members no longer get those buttons in such a channel;
+  reactions already there stay visible, and a tap on one shows who reacted.
+  Admins react as before.
+- **No more "Threads will be removed" notice** _(shared)_ — the Threads
+  section of Q-Chat settings warned that Threads would be removed in the
+  upcoming release. Threads are staying, so the notice is gone in all 12
+  languages, and Qortino no longer tells you to move anything out of a
+  thread.
 - **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
   form's five tag fields said "Tag 1" to "Tag 5" in English in every
   language: in the field, in its screen-reader name and in the length

@@ -13,7 +13,10 @@ import {
   listShownAlertKeys,
   rememberShownAlert,
   reticulumDmAlertKey,
+  reticulumGroupPostAlertKey,
   reticulumMentionAlertKey,
+  reticulumReactionAlertKey,
+  reticulumReplyAlertKey,
   wasAlertShown,
 } from './reticulumChatAlerts';
 
@@ -59,6 +62,20 @@ describe('reticulumChatAlerts keys and ids', () => {
     expect(reticulumDmAlertKey('QabcPeer')).toBe('reticulum-dm:QabcPeer');
     expect(reticulumMentionAlertKey(42)).toBe('reticulum-mention:42');
     expect(reticulumMentionAlertKey('42')).toBe('reticulum-mention:42');
+  });
+
+  it('gives replies, posts and reactions in a group their own tray entries', () => {
+    const keys = [
+      reticulumMentionAlertKey(42),
+      reticulumReplyAlertKey(42),
+      reticulumGroupPostAlertKey(42),
+      reticulumReactionAlertKey(42),
+    ];
+    expect(new Set(keys).size).toBe(4);
+    expect(reticulumReplyAlertKey('42')).toBe(reticulumReplyAlertKey(42));
+    expect(reticulumGroupPostAlertKey(7)).not.toBe(
+      reticulumGroupPostAlertKey(42)
+    );
   });
 
   it('keeps hashNotificationId identical to the legacy hash', () => {

@@ -227,8 +227,14 @@
     "leave_group": "Gruppe verlassen",
     "mark_all_read": "Alle als gelesen markieren",
     "mark_as_read": "Als gelesen markieren",
+    "mute_channel": "Kanal stummschalten",
+    "mute_group": "Gruppe stummschalten",
     "mute_push_notifications": "Push-Benachrichtigungen stummschalten",
+    "mute_section": "Kategorie stummschalten",
+    "muted_for": "Noch {{hours}} stummgeschaltet",
+    "notification_settings": "Benachrichtigungseinstellungen",
     "pin_group": "Gruppe anheften",
+    "unmute": "Stummschaltung aufheben",
     "unmute_push_notifications": "Push-Benachrichtigungen aktivieren",
     "unpin_group": "Gruppe lösen"
   },
@@ -1111,6 +1117,24 @@
     "verification_failed": "Überprüfung fehlgeschlagen",
     "view_replies_one": "{{count}} Antwort anzeigen",
     "view_replies_other": "{{count}} Antworten anzeigen"
+  },
+  "mute": {
+    "for_15_minutes": "Für 15 Minuten",
+    "for_1_hour": "Für 1 Stunde",
+    "for_24_hours": "Für 24 Stunden",
+    "for_3_hours": "Für 3 Stunden",
+    "for_8_hours": "Für 8 Stunden",
+    "until_i_turn_it_back_on": "Bis ich es wieder einschalte"
+  },
+  "notification_settings": {
+    "all_messages": "Alle Nachrichten",
+    "hide_muted_channels": "Stummgeschaltete Kanäle ausblenden",
+    "none": "Keine",
+    "notify_on_reactions": "Bei Reaktionen benachrichtigen",
+    "notify_on_replies": "Bei Antworten benachrichtigen",
+    "notify_on_welcome_posts": "Bei Willkommensbeiträgen benachrichtigen",
+    "only_mentions": "Nur @Erwähnungen",
+    "suppress_everyone_here": "@everyone und @here unterdrücken"
   },
   "onboarding": {
     "action": {

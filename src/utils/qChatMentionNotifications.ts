@@ -1,37 +1,15 @@
-import { executeEvent } from './events';
+/**
+ * Constants for Q-Chat mention notifications.
+ *
+ * The single "Q-Chat → Mentions" switch that used to live here (stored as
+ * `q-chat-mention-notifications-disabled`, mirrored across devices as the
+ * `notif.mentions` record) gave way to notification levels per group,
+ * category and channel (utils/qChatNotificationSettings.ts). Its stored value
+ * is now read only once, by the move to those settings, which turns a
+ * switched-off value into "None" for every channel.
+ *
+ * These constants stay: they identify the notification itself.
+ */
 
-export const QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT =
-  'q-chat-mention-notifications-updated';
 export const QCHAT_MENTION_NOTIFICATION_APP_NAME = 'q-chat';
 export const QCHAT_MENTION_NOTIFICATION_EVENT = 'Q_CHAT_MENTION';
-
-/** User setting key. Mirrored across devices as the `notif.mentions` device-state record. */
-export const QCHAT_MENTION_NOTIFICATIONS_DISABLED_KEY =
-  'q-chat-mention-notifications-disabled';
-
-export async function getQChatMentionNotificationsEnabled(): Promise<boolean> {
-  const disabled = await window
-    .sendMessage('getUserSettings', {
-      key: QCHAT_MENTION_NOTIFICATIONS_DISABLED_KEY,
-    })
-    .catch(() => false);
-  return disabled !== true;
-}
-
-export async function setQChatMentionNotificationsEnabled(
-  enabled: boolean
-): Promise<void> {
-  const response = await window.sendMessage('addUserSettings', {
-    keyValue: {
-      key: QCHAT_MENTION_NOTIFICATIONS_DISABLED_KEY,
-      value: !enabled,
-    },
-  });
-  if (response?.error) {
-    throw new Error(response.error);
-  }
-  executeEvent(QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT, { enabled });
-  if (enabled) {
-    executeEvent('reticulum-chat-summaries-refresh', {});
-  }
-}

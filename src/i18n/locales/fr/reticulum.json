@@ -95,11 +95,8 @@
     "channel_default_no_expiry": "valeur par défaut du canal (aucune expiration)",
     "channel_default_with": "valeur par défaut du canal ({{duration}})",
     "do_not_auto_delete": "ne pas supprimer automatiquement",
-    "lock_preferred": "Définir {{duration}} comme expiration préférée",
     "maximum": "maximum {{duration}}",
     "no_expiry": "aucune expiration",
-    "preferred_locked": "Expiration préférée définie",
-    "remove_preferred": "Retirer l’expiration préférée de {{duration}}",
     "set": "définir l'expiration du message",
     "title": "expiration du message",
     "tooltip_value": "expiration du message : {{value}}",
@@ -192,6 +189,15 @@
     "chat": "Chat",
     "enter_qortal_land": "Entrer dans Qortal Land",
     "return_to_chat": "Retour au chat"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} a mentionné {{target}} dans {{groupName}}",
+    "mention_you_in_group": "{{sender}} vous a mentionné dans {{groupName}}",
+    "posted_in_group": "{{sender}} a publié dans {{groupName}}",
+    "reacted_in_group": "{{sender}} a réagi avec {{reaction}} à votre publication dans {{groupName}}",
+    "reply_you_in_group": "{{sender}} vous a répondu dans {{groupName}}",
+    "someone": "quelqu'un",
+    "welcome_joined": "{{name}} a rejoint le groupe {{groupName}}"
   },
   "onboarding": {
     "find_communities": "Trouver des communautés",
@@ -294,8 +300,7 @@
         "aria": "Afficher les anciens Threads",
         "description": "Affiche les anciennes icônes Threads et Admin.",
         "label": "Threads"
-      },
-      "warning": "Les Threads seront supprimés dans la prochaine version. Déplacez toute information importante vers un endroit sûr ou vers un nouveau canal de Q-Chat avant la mise à jour."
+      }
     },
     "messages": {
       "description": "Ajustez l'apparence de vos propres messages dans Reticulum Q-Chat.",
@@ -306,18 +311,17 @@
       "title": "Messages"
     },
     "nav": {
-      "mentions": "Mentions",
       "messages": "Messages",
+      "notifications": "Notifications",
       "text_size": "Taille du texte",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Afficher les mentions de Reticulum Q-Chat dans le panneau de notifications du Hub. Les messages non lus ordinaires ne créent pas de notifications du Hub.",
-      "mentions": {
-        "description": "M'alerter lorsque quelqu'un me mentionne dans un canal.",
-        "label": "Notifications de mention"
-      },
-      "title": "Notifications"
+      "apply_button": "Appliquer à tous les groupes",
+      "description": "Choisissez comment Q-Chat vous avertit dans tous vos groupes. Appliquer remplace les choix faits pour des catégories et des canaux précis ; les canaux en sourdine le restent.",
+      "revert_button": "Rétablir les valeurs par défaut",
+      "title": "Notifications",
+      "where_to_set": "Choisissez les notifications de Q-Chat dans les paramètres de Q-Chat, ou pour un seul groupe, une catégorie ou un canal depuis son menu."
     },
     "text_size": {
       "default": {

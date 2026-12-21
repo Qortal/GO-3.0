@@ -177,6 +177,77 @@ describe('processReticulumBackgroundIndexEvent', () => {
     );
     expect(bridge.indexSearchText).toHaveBeenCalledWith('e1', 'hello edit1');
   });
+
+  it('hands a live post that mentions nobody to the post notifier once', async () => {
+    const recordPostNotification = vi.fn();
+    const { deps } = makeDeps({ recordPostNotification });
+    const event = message('p1', 1_000);
+
+    await processReticulumBackgroundIndexEvent(event, live, deps);
+    await processReticulumBackgroundIndexEvent(event, live, deps);
+
+    expect(recordPostNotification).toHaveBeenCalledTimes(1);
+    expect(recordPostNotification).toHaveBeenCalledWith(
+      event,
+      7,
+      { message: 'hello p1' },
+      'hello p1'
+    );
+    expect(deps.recordMentionNotification).not.toHaveBeenCalled();
+  });
+
+  it('never hands a post from the start-up prefetch to the post notifier', async () => {
+    const recordPostNotification = vi.fn();
+    const { deps } = makeDeps({ recordPostNotification });
+
+    await processReticulumBackgroundIndexEvent(message('p2', 1_000), {}, deps);
+
+    expect(recordPostNotification).not.toHaveBeenCalled();
+  });
+
+  it('records the mention of a post first seen as a plain post', async () => {
+    const recordPostNotification = vi.fn();
+    const { deps } = makeDeps({ recordPostNotification });
+    const event = message('p3', 1_000);
+
+    await processReticulumBackgroundIndexEvent(event, live, deps);
+    await processReticulumBackgroundIndexEvent(
+      { ...event, privilegedMentionAuthorized: true },
+      live,
+      deps
+    );
+
+    expect(recordPostNotification).toHaveBeenCalledTimes(1);
+    expect(deps.recordMentionNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the mention notifier the post and its text', async () => {
+    const { deps } = makeDeps();
+    const event = message('p4', 1_000, { directMentionAuthorized: true });
+
+    await processReticulumBackgroundIndexEvent(event, live, deps);
+
+    expect(deps.recordMentionNotification).toHaveBeenCalledWith(
+      event,
+      7,
+      [LOCAL],
+      { message: 'hello p4' },
+      'hello p4'
+    );
+  });
+
+  it('does not notify an edit as a new post', async () => {
+    const recordPostNotification = vi.fn();
+    const { deps } = makeDeps({ recordPostNotification });
+
+    await processReticulumBackgroundIndexEvent(
+      message('edit2', 2_000, { eventType: 'edit', targetEventId: 'e1' }),
+      live,
+      deps
+    );
+
+    expect(recordPostNotification).not.toHaveBeenCalled();
+  });
 });
 
 describe('createReticulumBackgroundEventTracker', () => {

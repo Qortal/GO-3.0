@@ -227,8 +227,14 @@
     "leave_group": "Lahku rühmast",
     "mark_all_read": "Märgi kõik loetuks",
     "mark_as_read": "Märgi loetuks",
+    "mute_channel": "Vaigista kanal",
+    "mute_group": "Vaigista rühm",
     "mute_push_notifications": "Summuta tõuketeavitused",
+    "mute_section": "Vaigista kategooria",
+    "muted_for": "Vaigistatud veel {{hours}}",
+    "notification_settings": "Teavituste seaded",
     "pin_group": "Kinnita rühm",
+    "unmute": "Tühista vaigistus",
     "unmute_push_notifications": "Lõpeta tõuketeavituste summutamine",
     "unpin_group": "Eemalda rühma kinnitus"
   },
@@ -1111,6 +1117,24 @@
     "verification_failed": "Kontrollimine ebaõnnestus",
     "view_replies_one": "vaata {{count}} vastust",
     "view_replies_other": "vaata {{count}} vastust"
+  },
+  "mute": {
+    "for_15_minutes": "15 minutiks",
+    "for_1_hour": "1 tunniks",
+    "for_24_hours": "24 tunniks",
+    "for_3_hours": "3 tunniks",
+    "for_8_hours": "8 tunniks",
+    "until_i_turn_it_back_on": "Kuni lülitan selle uuesti sisse"
+  },
+  "notification_settings": {
+    "all_messages": "Kõik sõnumid",
+    "hide_muted_channels": "Peida vaigistatud kanalid",
+    "none": "Mitte midagi",
+    "notify_on_reactions": "Teavita reaktsioonidest",
+    "notify_on_replies": "Teavita vastustest",
+    "notify_on_welcome_posts": "Teavita tervituspostitustest",
+    "only_mentions": "Ainult @mainimised",
+    "suppress_everyone_here": "Ära teavita @everyone ja @here puhul"
   },
   "onboarding": {
     "action": {

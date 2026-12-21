@@ -29,6 +29,9 @@ import {
   mobileFullscreenComposerActiveAtom,
   mobileGroupPanelOpenAtom,
   mutedGroupsAtom,
+  notificationSettingsCacheAtom,
+  globalNotificationSettingsAtom,
+  globalNotificationFormAtom,
   myGroupsWhereIAmAdminAtom,
   myMemberGroupsAtom,
   myMemberGroupsLastFetchedAtom,
@@ -98,7 +101,18 @@ export function useAppReset() {
   const resetGroupsOwnerNamesAtom = useResetAtom(groupsOwnerNamesAtom);
   const resetGroupAnnouncementsAtom = useResetAtom(groupAnnouncementsAtom);
   const resetMutedGroupsAtom = useResetAtom(mutedGroupsAtom);
-  const resetMobileChatComposeActiveAtom = useResetAtom(mobileChatComposeActiveAtom);
+  const resetNotificationSettingsCacheAtom = useResetAtom(
+    notificationSettingsCacheAtom
+  );
+  const resetGlobalNotificationSettingsAtom = useResetAtom(
+    globalNotificationSettingsAtom
+  );
+  const resetGlobalNotificationFormAtom = useResetAtom(
+    globalNotificationFormAtom
+  );
+  const resetMobileChatComposeActiveAtom = useResetAtom(
+    mobileChatComposeActiveAtom
+  );
   const resetMobileEmojiPanelOpenAtom = useResetAtom(mobileEmojiPanelOpenAtom);
   const resetMobileFullscreenComposerActiveAtom = useResetAtom(
     mobileFullscreenComposerActiveAtom
@@ -188,6 +202,9 @@ export function useAppReset() {
     resetGroupsOwnerNamesAtom();
     resetGroupAnnouncementsAtom();
     resetMutedGroupsAtom();
+    resetNotificationSettingsCacheAtom();
+    resetGlobalNotificationSettingsAtom();
+    resetGlobalNotificationFormAtom();
     resetMobileChatComposeActiveAtom();
     resetMobileEmojiPanelOpenAtom();
     resetMobileFullscreenComposerActiveAtom();
@@ -245,6 +262,9 @@ export function useAppReset() {
     resetGroupsOwnerNamesAtom,
     resetGroupAnnouncementsAtom,
     resetMutedGroupsAtom,
+    resetNotificationSettingsCacheAtom,
+    resetGlobalNotificationSettingsAtom,
+    resetGlobalNotificationFormAtom,
     resetMobileChatComposeActiveAtom,
     resetMobileEmojiPanelOpenAtom,
     resetMobileFullscreenComposerActiveAtom,

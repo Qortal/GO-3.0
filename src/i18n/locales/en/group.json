@@ -227,8 +227,14 @@
     "leave_group": "Leave group",
     "mark_all_read": "Mark all as read",
     "mark_as_read": "Mark as read",
+    "mute_channel": "Mute Channel",
+    "mute_group": "Mute Group",
     "mute_push_notifications": "Mute push notifications",
+    "mute_section": "Mute Category",
+    "muted_for": "Muted for {{hours}}",
+    "notification_settings": "Notification Settings",
     "pin_group": "Pin group",
+    "unmute": "Unmute",
     "unmute_push_notifications": "Unmute push notifications",
     "unpin_group": "Unpin group"
   },
@@ -1117,6 +1123,24 @@
     "verification_failed": "Verification failed",
     "view_replies_one": "view {{count}} reply",
     "view_replies_other": "view {{count}} replies"
+  },
+  "mute": {
+    "for_15_minutes": "For 15 Minutes",
+    "for_1_hour": "For 1 Hour",
+    "for_24_hours": "For 24 Hours",
+    "for_3_hours": "For 3 Hours",
+    "for_8_hours": "For 8 Hours",
+    "until_i_turn_it_back_on": "Until I turn it back on"
+  },
+  "notification_settings": {
+    "all_messages": "All Messages",
+    "hide_muted_channels": "Hide Muted Channels",
+    "none": "None",
+    "notify_on_reactions": "Notify on Reactions",
+    "notify_on_replies": "Notify on Replies",
+    "notify_on_welcome_posts": "Notify on Welcome Posts",
+    "only_mentions": "Only @Mentions",
+    "suppress_everyone_here": "Suppress @everyone and @here"
   },
   "onboarding": {
     "action": {

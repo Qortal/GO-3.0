@@ -90,12 +90,7 @@ import { useSheetFullScreen } from '../layout/goLayout';
 export type GeneralNotificationsHandle = {
   open: () => void;
 };
-import {
-  getQChatMentionNotificationsEnabled,
-  QCHAT_MENTION_NOTIFICATION_APP_NAME,
-  QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-  setQChatMentionNotificationsEnabled,
-} from '../utils/qChatMentionNotifications';
+import { QCHAT_MENTION_NOTIFICATION_APP_NAME } from '../utils/qChatMentionNotifications';
 import { ReticulumUnreadCountBadge } from './common/ReticulumUnreadCountBadge';
 import { SwipeToDismiss } from './common/SwipeToDismiss';
 import { NotificationAppAvatar } from './Notifications/NotificationAppAvatar';
@@ -189,7 +184,6 @@ export const GeneralNotifications = forwardRef<
   >({});
   const [disablePushNotifications, setDisablePushNotifications] =
     useState(false);
-  const [qChatMentionsEnabled, setQChatMentionsEnabled] = useState(true);
   const [syncEngineReady, setSyncEngineReady] = useState(false);
   const [syncPeers, setSyncPeers] = useState<
     Array<{ peerHash: string; supported: boolean; support?: string }>
@@ -228,22 +222,7 @@ export const GeneralNotifications = forwardRef<
   // Phones (and short GO windows) get the settings full screen, like GO's
   // other settings screens.
   const isNarrowSettings = useSheetFullScreen();
-  const { t, i18n } = useTranslation(['core', 'group']);
-
-  useEffect(() => {
-    const handler = (event: CustomEvent<{ enabled?: boolean }>) => {
-      setQChatMentionsEnabled(event.detail?.enabled === true);
-    };
-    subscribeToEvent(
-      QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-      handler as EventListener
-    );
-    return () =>
-      unsubscribeFromEvent(
-        QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-        handler as EventListener
-      );
-  }, []);
+  const { t, i18n } = useTranslation(['core', 'group', 'reticulum']);
 
   useEffect(() => {
     const handler = (event) => {
@@ -538,15 +517,13 @@ export const GeneralNotifications = forwardRef<
     Promise.all([
       getAppsWithNotificationPermission(),
       getNotificationOsPushDisabledMap(),
-      getQChatMentionNotificationsEnabled(),
-    ]).then(([apps, disabledMap, mentionsEnabled]) => {
+    ]).then(([apps, disabledMap]) => {
       setSettingsApps(
         apps.filter(
           (appName) => appName !== QCHAT_MENTION_NOTIFICATION_APP_NAME
         )
       );
       setOsPushDisabledMap(disabledMap || {});
-      setQChatMentionsEnabled(mentionsEnabled);
     });
 
   const openSettings = () => {
@@ -573,7 +550,6 @@ export const GeneralNotifications = forwardRef<
     const events = [
       'notification-permission-updated',
       'notification-os-push-updated',
-      QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
       'notification-settings-changed',
     ];
     events.forEach((name) => subscribeToEvent(name, handler));
@@ -1407,43 +1383,9 @@ export const GeneralNotifications = forwardRef<
                           mt: 0.3,
                         }}
                       >
-                        Show Reticulum mention alerts in the Hub and on your
-                        desktop.
+                        {t('reticulum:settings.notifications.where_to_set')}
                       </Typography>
                     </Box>
-                  </Box>
-                  <Box
-                    sx={{
-                      alignItems: 'center',
-                      display: 'flex',
-                      flexShrink: 0,
-                      gap: 1.2,
-                      justifyContent: 'flex-end',
-                    }}
-                  >
-                    <Typography
-                      sx={{
-                        color: alpha(theme.palette.text.secondary, 0.82),
-                        fontSize: '0.78rem',
-                        fontWeight: 500,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      Mentions
-                    </Typography>
-                    <Switch
-                      checked={qChatMentionsEnabled}
-                      inputProps={{
-                        'aria-label': 'Q-Chat mention notifications',
-                      }}
-                      onChange={(_, checked) => {
-                        setQChatMentionsEnabled(checked);
-                        void setQChatMentionNotificationsEnabled(checked).catch(
-                          () => setQChatMentionsEnabled(!checked)
-                        );
-                      }}
-                      size="small"
-                    />
                   </Box>
                 </Box>
               ) : (

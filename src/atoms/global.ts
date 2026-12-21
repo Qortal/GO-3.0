@@ -125,6 +125,32 @@ export const memberDirectsAtom = atomWithReset<any[]>([]);
 /** Address whose complete group-membership list has been loaded into memberGroupsAtom. */
 export const memberGroupsLoadedAddressAtom = atomWithReset('');
 export const mutedGroupsAtom = atomWithReset([]);
+
+/**
+ * Cache of per-group notification settings (including mute state).
+ * Keyed by group ID (string). Populated on app load and updated via
+ * NOTIFICATION_SETTINGS_UPDATED_EVENT. Derived unread atoms read this
+ * to exclude muted channels from their computation.
+ *
+ * Each entry is a flat channel-override store: channels that inherit the
+ * global defaults exactly have no entry in `channels{}`.
+ */
+export const notificationSettingsCacheAtom = atomWithReset<
+  Record<
+    string,
+    import('../utils/qChatNotificationSettings').GroupNotificationStore
+  >
+>({});
+
+/**
+ * Cache of the global notification settings (the source of truth for all
+ * channels). Populated alongside notificationSettingsCacheAtom. Channels
+ * with no override in their group store inherit these values.
+ */
+export const globalNotificationSettingsAtom = atomWithReset<
+  import('../utils/qChatNotificationSettings').GlobalNotificationSettings | null
+>(null);
+
 export const myGroupsWhereIAmAdminAtom = atomWithReset([]);
 
 export const navigationControllerAtom = atomWithReset({});
@@ -310,6 +336,31 @@ export const reticulumLegacyThreadsEnabledAtom = atomWithStorage<boolean>(
   false,
   electronStorage as any
 );
+
+export interface GlobalNotificationFormState {
+  pushLevel: 'all' | 'mentions' | 'none';
+  suppressEveryoneHere: boolean;
+  notifyOnReplies: boolean;
+  notifyOnReactions: boolean;
+  notifyOnWelcomePosts: boolean;
+  hideMutedChannels: boolean;
+}
+
+export const DEFAULT_GLOBAL_NOTIF_FORM: GlobalNotificationFormState = {
+  pushLevel: 'mentions',
+  suppressEveryoneHere: false,
+  notifyOnReplies: true,
+  notifyOnReactions: true,
+  notifyOnWelcomePosts: true,
+  hideMutedChannels: false,
+};
+
+/**
+ * GO: held in memory and loaded for each account (utils/qChatNotificationForm),
+ * not stored once per device: the settings it shows are the account's.
+ */
+export const globalNotificationFormAtom =
+  atomWithReset<GlobalNotificationFormState>(DEFAULT_GLOBAL_NOTIF_FORM);
 
 /** Persisted: true = Q-Wallets embedded workspace opens edge-to-edge. */
 export const qWalletsWorkspaceFullScreenAtom = atomWithStorage<boolean>(

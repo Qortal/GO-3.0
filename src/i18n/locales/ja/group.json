@@ -227,8 +227,14 @@
     "leave_group": "グループを退出",
     "mark_all_read": "すべて既読にする",
     "mark_as_read": "既読にする",
+    "mute_channel": "チャンネルをミュート",
+    "mute_group": "グループをミュート",
     "mute_push_notifications": "プッシュ通知をオフ",
+    "mute_section": "カテゴリーをミュート",
+    "muted_for": "ミュート中（残り{{hours}}）",
+    "notification_settings": "通知設定",
     "pin_group": "グループをピン留め",
+    "unmute": "ミュートを解除",
     "unmute_push_notifications": "プッシュ通知をオン",
     "unpin_group": "グループのピン留めを解除"
   },
@@ -1111,6 +1117,24 @@
     "verification_failed": "検証に失敗しました",
     "view_replies_one": "{{count}} 件の返信を表示",
     "view_replies_other": "{{count}} 件の返信を表示"
+  },
+  "mute": {
+    "for_15_minutes": "15分間",
+    "for_1_hour": "1時間",
+    "for_24_hours": "24時間",
+    "for_3_hours": "3時間",
+    "for_8_hours": "8時間",
+    "until_i_turn_it_back_on": "自分でオンに戻すまで"
+  },
+  "notification_settings": {
+    "all_messages": "すべてのメッセージ",
+    "hide_muted_channels": "ミュート中のチャンネルを隠す",
+    "none": "なし",
+    "notify_on_reactions": "リアクションを通知",
+    "notify_on_replies": "返信を通知",
+    "notify_on_welcome_posts": "ウェルカム投稿を通知",
+    "only_mentions": "@メンションのみ",
+    "suppress_everyone_here": "@everyone と @here を通知しない"
   },
   "onboarding": {
     "action": {

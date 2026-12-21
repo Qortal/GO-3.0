@@ -3131,6 +3131,7 @@ export const MessageItemComponent = ({
       >
         <Box sx={toolbarGroupSx}>
           {reticulumChatEnabled &&
+            handleReaction &&
             RETICULUM_QUICK_REACTIONS.map((emoji) => (
               <Tooltip
                 key={emoji}
@@ -5051,8 +5052,10 @@ export const MessageItemComponent = ({
                         setAnchorEl(anchor);
                         setSelectedReaction(reaction);
                       }}
-                      onToggle={() =>
-                        handleReaction(reaction, message, !isMine)
+                      onToggle={
+                        handleReaction
+                          ? () => handleReaction(reaction, message, !isMine)
+                          : undefined
                       }
                       onTouchEnd={endReactionHold}
                       onTouchMove={moveReactionHold}
@@ -5594,63 +5597,65 @@ export const MessageItemComponent = ({
           },
         }}
       >
-        <Box
-          aria-label={t('group:message_item.quick_reactions')}
-          role="group"
-          sx={{
-            alignItems: 'center',
-            backgroundColor: theme.palette.background.surface,
-            border: '1px solid',
-            borderColor: theme.palette.divider,
-            borderRadius: '8px',
-            boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
-            display: 'flex',
-            gap: '8px',
-            justifyContent: 'center',
-            boxSizing: 'border-box',
-            minWidth: `${menuSizes.menuMinWidthPx}px`,
-            padding: '7px 10px',
-            width: '100%',
-          }}
-        >
-          {RETICULUM_QUICK_REACTIONS.map((emoji) => (
-            <Tooltip
-              key={emoji}
-              title={t('group:message_item.react_with', {
-                defaultValue: 'react with {{emoji}}',
-                emoji,
-                postProcess: 'capitalizeFirstChar',
-              })}
-              disableFocusListener
-            >
-              <ButtonBase
-                aria-label={t('group:message_item.react_with', {
+        {handleReaction && (
+          <Box
+            aria-label={t('group:message_item.quick_reactions')}
+            role="group"
+            sx={{
+              alignItems: 'center',
+              backgroundColor: theme.palette.background.surface,
+              border: '1px solid',
+              borderColor: theme.palette.divider,
+              borderRadius: '8px',
+              boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
+              display: 'flex',
+              gap: '8px',
+              justifyContent: 'center',
+              boxSizing: 'border-box',
+              minWidth: `${menuSizes.menuMinWidthPx}px`,
+              padding: '7px 10px',
+              width: '100%',
+            }}
+          >
+            {RETICULUM_QUICK_REACTIONS.map((emoji) => (
+              <Tooltip
+                key={emoji}
+                title={t('group:message_item.react_with', {
                   defaultValue: 'react with {{emoji}}',
                   emoji,
                   postProcess: 'capitalizeFirstChar',
                 })}
-                sx={{
-                  borderRadius: '6px',
-                  fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
-                  lineHeight: 1,
-                  padding: '5px 8px',
-                  '&:hover': {
-                    backgroundColor: theme.palette.action.hover,
-                  },
-                }}
-                onClick={() => {
-                  const hasReacted = reactions?.[emoji]?.some(
-                    (item) => item?.sender === myAddress
-                  );
-                  setReticulumMessageMenuPosition(null);
-                  handleReaction(emoji, message, !hasReacted);
-                }}
+                disableFocusListener
               >
-                {emoji}
-              </ButtonBase>
-            </Tooltip>
-          ))}
-        </Box>
+                <ButtonBase
+                  aria-label={t('group:message_item.react_with', {
+                    defaultValue: 'react with {{emoji}}',
+                    emoji,
+                    postProcess: 'capitalizeFirstChar',
+                  })}
+                  sx={{
+                    borderRadius: '6px',
+                    fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
+                    lineHeight: 1,
+                    padding: '5px 8px',
+                    '&:hover': {
+                      backgroundColor: theme.palette.action.hover,
+                    },
+                  }}
+                  onClick={() => {
+                    const hasReacted = reactions?.[emoji]?.some(
+                      (item) => item?.sender === myAddress
+                    );
+                    setReticulumMessageMenuPosition(null);
+                    handleReaction(emoji, message, !hasReacted);
+                  }}
+                >
+                  {emoji}
+                </ButtonBase>
+              </Tooltip>
+            ))}
+          </Box>
+        )}
         <Box
           sx={{
             backgroundColor: theme.palette.background.surface,
