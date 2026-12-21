@@ -16,20 +16,13 @@ import {
   clearPublishAbort,
   isPublishAborted,
 } from '../../../utils/publishAbort';
-import {
-  buildQuitterPostIdentifier,
-  QTUBE_VIDEO_BASE,
-  quitterHashString,
-} from './quitterIdentity';
+import { QTUBE_VIDEO_BASE, quitterHashString } from './quitterIdentity';
 import {
   attachStreamedChunkUpload,
   type StreamedChunkUpload,
 } from '../../../utils/streamedChunkUpload';
 import i18n from '../../../i18n/i18n';
 import { GO_INTERNAL_APP_INFO } from '../../../utils/qappApproval';
-
-/** Quitter renders at most 2 images per post. */
-export const QUITTER_MAX_IMAGES = 2;
 
 /**
  * qapp-core lists skip any QDN resource of 5 MiB or more, and Quitter builds
@@ -61,10 +54,6 @@ type QuitterVideoMetadata = {
   extracts?: string[];
 };
 
-type QuitterPublishImage = {
-  file: File;
-};
-
 export type QuitterPublishVideo = {
   file: File;
   metadata: QuitterVideoMetadata;
@@ -72,18 +61,6 @@ export type QuitterPublishVideo = {
   identifier?: string;
   /** Chunks already sent to `identifier` while the file was compressing. */
   streamedUpload?: StreamedChunkUpload | null;
-};
-
-type QuitterPublishInput = {
-  /**
-   * Plain post body. Quitter renders with white-space: pre-wrap — do NOT send HTML.
-   */
-  text?: string;
-  userName: string;
-  images?: QuitterPublishImage[];
-  video?: QuitterPublishVideo | null;
-  onProgress?: (message: string, percent?: number) => void;
-  signal?: AbortSignal;
 };
 
 /** Normalize stored/published thumbs for <img>/CSS — Quitter expects a data URL. */
@@ -111,10 +88,6 @@ const throwIfPublishAborted = (signal?: AbortSignal) => {
   }
 };
 
-type QuitterPublishResult = {
-  postIdentifier: string;
-};
-
 const stripHtmlTags = (html: string): string => {
   if (!html) return '';
   // Prefer regex so we can keep paragraph breaks (textContent collapses them).
@@ -132,9 +105,6 @@ const stripHtmlTags = (html: string): string => {
     .trim();
 };
 
-const normalizeKeywords = (keywords: string[]) =>
-  keywords.map((tag) => `~${tag}~`).join(',');
-
 const fileToRawBase64 = (file: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -147,23 +117,6 @@ const fileToRawBase64 = (file: Blob): Promise<string> =>
       reject(reader.error || new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
-
-const IMAGE_COMPRESS_THRESHOLD_BYTES = 5 * 1024 * 1024;
-
-/**
- * Only compress Quitter images above 5 MB. Smaller images keep their pixels
- * but lose their EXIF/XMP/IPTC metadata (GPS, camera, capture time) — posts
- * are public and permanent. When compressing, retry harder if the first pass
- * stays over the threshold.
- */
-async function compressImageForQuitter(file: File): Promise<File> {
-  return compressImageFile(file, {
-    thresholdBytes: IMAGE_COMPRESS_THRESHOLD_BYTES,
-    first: { quality: 0.72, maxWidth: 1920, mimeType: 'image/webp' },
-    second: { quality: 0.6, maxWidth: 1280, mimeType: 'image/webp' },
-    fallback: { quality: 0.65, maxWidth: 1600, mimeType: 'image/jpeg' },
-  });
-}
 
 export const publishMultipleResources = async (
   resources: unknown[],
@@ -509,211 +462,6 @@ export function normalizePostText(raw: string): string {
         .replace(/\r\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
-}
-
-/**
- * Publish a public Quitter post (text + up to 2 images + optional 1 video).
- * Matches Quitter's publishPost resource shape so posts appear in the feed.
- */
-export async function publishQuitterPost(
-  input: QuitterPublishInput
-): Promise<QuitterPublishResult> {
-  const { userName, onProgress, signal } = input;
-  if (!userName?.trim()) {
-    throw new Error(
-      i18n.t('group:home_composer.error.name_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  const images = input.images || [];
-  const video = input.video || null;
-
-  if (images.length > QUITTER_MAX_IMAGES) {
-    throw new Error(
-      i18n.t('group:home_composer.error.too_many_images', {
-        count: QUITTER_MAX_IMAGES,
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (images.some((item) => item.file.type === 'image/gif')) {
-    throw new Error(
-      i18n.t('group:home_composer.error.gif_images_unsupported', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (video && !video.metadata?.title?.trim()) {
-    throw new Error(
-      i18n.t('group:home_composer.error.video_title_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (video && !video.metadata?.category) {
-    throw new Error(
-      i18n.t('group:home_composer.error.video_category_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  // Quitter feed renders `text` as plain React children (pre-wrap) — never HTML.
-  const publishText = normalizePostText(input.text ?? '');
-  if (!publishText && images.length === 0 && !video) {
-    throw new Error(
-      i18n.t('group:home_composer.error.empty_post', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  throwIfPublishAborted(signal);
-  onProgress?.(
-    i18n.t('group:home_composer.progress.preparing_post', {
-      postProcess: 'capitalizeFirstChar',
-    }),
-    5
-  );
-
-  const postIdentifier = await buildQuitterPostIdentifier();
-  throwIfPublishAborted(signal);
-  const resources: Record<string, unknown>[] = [];
-  const postImages: { src: string }[] = [];
-  const postVideos: {
-    identifier: string;
-    name: string;
-    service: string;
-    mimeType?: string;
-  }[] = [];
-
-  for (let imgIdx = 0; imgIdx < images.length; imgIdx += 1) {
-    const attachment = images[imgIdx];
-    throwIfPublishAborted(signal);
-    const needsCompress =
-      attachment.file.size > IMAGE_COMPRESS_THRESHOLD_BYTES &&
-      attachment.file.type !== 'image/gif';
-    onProgress?.(
-      i18n.t(
-        needsCompress
-          ? 'group:home_composer.progress.compressing_images'
-          : 'group:home_composer.progress.preparing_images',
-        {
-          current: imgIdx + 1,
-          total: images.length,
-          postProcess: 'capitalizeFirstChar',
-        }
-      ),
-      8 + Math.round((imgIdx / Math.max(1, images.length)) * 10)
-    );
-    const prepared = await compressImageForQuitter(attachment.file);
-    throwIfPublishAborted(signal);
-    const base64 = await encodeImageForPost(prepared, imgIdx);
-    // Quitter prefixes data:image/jpeg;base64, at render time for images[].src
-    postImages.push({ src: base64 });
-  }
-  // Two photos just under the 5 MB compress threshold made a post Quitter
-  // never lists; shrink them together to fit.
-  const fitted = await shrinkPostImagesToBudget(
-    images.map((item) => item.file),
-    postImages.map((item) => item.src),
-    POST_IMAGE_BUDGET,
-    signal
-  );
-  fitted.forEach((src, index) => {
-    postImages[index] = { src };
-  });
-
-  let videoParts: QtubeVideoResources | null = null;
-  try {
-    if (video) {
-      videoParts = await buildQtubeVideoResources({
-        video,
-        userName,
-        onProgress,
-        signal,
-      });
-      // VIDEO first — if it fails we must not leave a post pointing at nothing.
-      resources.push(...videoParts.resources);
-      postVideos.push({
-        identifier: videoParts.metadataIdentifier,
-        service: 'DOCUMENT',
-        name: userName,
-        mimeType: videoParts.mimeType,
-      });
-    }
-
-    const post = {
-      text: publishText,
-      timestamp: Date.now(),
-      name: userName,
-      ...(postImages.length > 0 ? { images: postImages } : {}),
-      ...(postVideos.length > 0 ? { videos: postVideos } : {}),
-    };
-
-    const hashtagMatches = publishText.match(/#\w+/g);
-    let keywordString = '';
-    if (hashtagMatches?.length) {
-      const keywords = hashtagMatches
-        .slice(0, 2)
-        .map((tag) => (tag.length > 70 ? tag.substring(0, 70) : tag));
-      keywordString = normalizeKeywords(keywords);
-    }
-    const mentionString = await firstMentionKeyword(publishText);
-
-    const postBase64 = String(await objectToBase64(post));
-    assertPostFitsQuitter(postBase64);
-    const postResource: Record<string, unknown> = {
-      identifier: postIdentifier,
-      service: 'DOCUMENT',
-      base64: postBase64,
-      name: userName,
-    };
-
-    const descriptionParts: string[] = [];
-    if (keywordString) descriptionParts.push(keywordString);
-    if (mentionString) descriptionParts.push(mentionString);
-    if (descriptionParts.length > 0) {
-      postResource.description = descriptionParts.join(',');
-    }
-
-    resources.push(postResource);
-
-    throwIfPublishAborted(signal);
-    onProgress?.(
-      i18n.t(
-        video
-          ? 'group:home_composer.progress.publishing_video'
-          : 'group:home_composer.progress.publishing_post',
-        { postProcess: 'capitalizeFirstChar' }
-      ),
-      video ? 35 : 70
-    );
-    // Video publishes can take longer on private/public nodes.
-    const timeoutMs = video ? 900_000 : 300_000;
-    const publishResult = await publishMultipleResources(
-      resources,
-      signal,
-      timeoutMs
-    );
-    onProgress?.(
-      i18n.t('group:home_composer.progress.finalizing', {
-        postProcess: 'capitalizeFirstChar',
-      }),
-      95
-    );
-    throwIfVideoPublishFailed(
-      publishResult,
-      videoParts?.videoIdentifier || null
-    );
-    throwIfPublishAborted(signal);
-    return { postIdentifier };
-  } catch (err) {
-    if (videoParts) discardPublishFile(videoParts.stashedFileId);
-    throw err;
-  }
 }
 
 /**
