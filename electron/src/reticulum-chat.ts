@@ -3516,6 +3516,8 @@ export const RETICULUM_CHAT_SERVE_MAX_AGE_MS =
 const RETICULUM_CHAT_MAX_MENTION_ADDRESS_HASHES = 32;
 const RETICULUM_CHAT_E2E_KEYS_NEEDED_INTERVAL_MS = 3 * 60_000;
 const RETICULUM_CHAT_E2E_REPROCESS_BATCH = 100;
+/** Sealed DMs the DM search opens and matches, newest first. */
+const RETICULUM_CHAT_DM_SEARCH_SEALED_ROWS = 1_000;
 /** Envelopes given to the screens as waiting, queued to show again. */
 const RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX = 2_000;
 const RETICULUM_CHAT_E2E_BACKFILL_DELAY_MS = 250;
@@ -13842,8 +13844,20 @@ export class ReticulumChatManager extends EventEmitter {
   ): Array<ReticulumDmEvent & ReticulumChatRendererPayloadFields> {
     const address = String(myAddress || '').trim();
     if (!address) return [];
-    return this.db
-      .searchDirectMessages(address, query, limit)
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit) || 60));
+    const plain = this.db.searchDirectMessages(address, query, safeLimit);
+    const sealed = this.searchSealedDirectMessages(address, query);
+    const found =
+      sealed.length === 0
+        ? plain
+        : [...plain, ...sealed]
+            .sort(
+              (a, b) =>
+                Number(b.timestamp) - Number(a.timestamp) ||
+                (a.eventId < b.eventId ? 1 : a.eventId > b.eventId ? -1 : 0)
+            )
+            .slice(0, safeLimit);
+    return found
       .filter(
         (event) =>
           event.senderAddress === address ||
@@ -13855,6 +13869,45 @@ export class ReticulumChatManager extends EventEmitter {
           )
       )
       .map((event) => this.directEventForRenderer(event));
+  }
+
+  /**
+   * The account's newest sealed DMs (RETICULUM_CHAT_DM_SEARCH_SEALED_ROWS)
+   * whose opened text contains `query`, as the database matches plain ones:
+   * the stored payload can't be matched, and opened text is never stored.
+   */
+  private searchSealedDirectMessages(
+    address: string,
+    query: string
+  ): ReticulumDmEvent[] {
+    const needle = String(query || '')
+      .trim()
+      .toLowerCase();
+    if (needle.length < 2 || !this.e2eAccount()) return [];
+    const found: ReticulumDmEvent[] = [];
+    for (const event of this.db.listRecentSealedDirectMessages(
+      address,
+      RETICULUM_CHAT_DM_SEARCH_SEALED_ROWS
+    )) {
+      // Without its key it can't match, and it isn't shown as waiting.
+      if (!this.e2eKeys.hasDirectKey(event.conversationId)) continue;
+      const opened = this.openDirectEventPayload(event);
+      if (opened.state !== 'opened' || typeof opened.text !== 'string') {
+        continue;
+      }
+      let text = opened.text;
+      try {
+        const parsed = JSON.parse(opened.text);
+        if (parsed && typeof parsed === 'object') {
+          text =
+            typeof parsed.messageText === 'string' ? parsed.messageText : '';
+        }
+      } catch {
+        // Not JSON: matched as it is, as the database does.
+      }
+      if (text.toLowerCase().includes(needle)) found.push(event);
+    }
+    return found;
   }
 
   /**

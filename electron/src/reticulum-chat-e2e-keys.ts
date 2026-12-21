@@ -541,6 +541,11 @@ export class ReticulumChatE2eKeyStore {
     }
   }
 
+  /** Whether this conversation's key is held. */
+  hasDirectKey(conversationId: string): boolean {
+    return this.dmKeys.has(conversationId);
+  }
+
   hasGroupKeys(groupId: number, scope: E2eGroupScope): boolean {
     return (this.groupKeys.get(groupListKey(groupId, scope))?.length ?? 0) > 0;
   }

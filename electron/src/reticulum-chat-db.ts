@@ -5500,6 +5500,63 @@ export class ReticulumChatDatabase {
     return rows.map(rowToDirectEvent);
   }
 
+  /**
+   * The account's newest end-to-end sealed direct messages, as
+   * searchDirectMessages picks rows (messages and latest edits, not deleted,
+   * not expired), newest first. Their text can't be matched here: the
+   * manager opens them and matches the opened text.
+   */
+  listRecentSealedDirectMessages(
+    myAddress: string,
+    limit = 1_000
+  ): ReticulumDmEvent[] {
+    const address = String(myAddress || '').trim();
+    if (!address) return [];
+    const now = Date.now();
+    this.pruneExpiredDirectMessagesThrottled(now);
+    const safeLimit = Math.max(1, Math.min(5_000, Math.floor(limit)));
+    const rows = this.db
+      .prepare(
+        `
+        SELECT e.* FROM rchat_dm_events e
+        WHERE (e.sender_address = ? OR e.recipient_address = ?)
+          AND e.event_type IN ('message', 'edit')
+          AND (e.expires_at IS NULL OR e.expires_at > ?)
+          AND (
+            e.e2e_scope = 'd'
+            OR (e.e2e_scope IS NULL AND e.payload LIKE ?)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM rchat_dm_events d
+            WHERE d.conversation_id = e.conversation_id
+              AND d.event_type = 'delete'
+              AND d.target_event_id = COALESCE(e.target_event_id, e.event_id)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM rchat_dm_events x
+            WHERE x.conversation_id = e.conversation_id
+              AND x.event_type = 'edit'
+              AND x.target_event_id = COALESCE(e.target_event_id, e.event_id)
+              AND (
+                e.event_type = 'message'
+                OR x.timestamp > e.timestamp
+                OR (x.timestamp = e.timestamp AND x.event_id > e.event_id)
+              )
+          )
+        ORDER BY e.timestamp DESC, e.event_id DESC
+        LIMIT ?
+      `
+      )
+      .all(
+        address,
+        address,
+        now,
+        `${E2E_ENVELOPE_SQL_PREFIX}%`,
+        safeLimit
+      ) as DirectEventRow[];
+    return rows.map(rowToDirectEvent);
+  }
+
   getDirectEventsAfter(
     conversationId: string,
     afterTimestamp: number,
