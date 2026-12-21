@@ -12,11 +12,13 @@ import { useAtomValue } from 'jotai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  groupPropertySelector,
   groupsOwnerNamesSelector,
   reticulumChatSummariesAtom,
   reticulumChatTextScaleAtom,
 } from '../../../atoms/global';
 import { useGroupRowAvatar } from '../../Group/useGroupRowAvatar';
+import { useGroupAvatarName } from '../../Group/useGroupAvatarNames';
 import { CHAT_LIST_TOUCH_TARGET } from '../../Group/chatListRowStyles';
 import { withTabBarSpace } from '../../Mobile/mobileBarHeights';
 import {
@@ -85,8 +87,18 @@ export function ChatShareChannelStep({
     String(group?.groupName || group?.name || '') ||
     t('reticulum:group_fallback_name');
   const ownerName = useAtomValue(groupsOwnerNamesSelector(group?.groupId));
+  const listedGroup = useAtomValue(groupPropertySelector(group?.groupId)) as {
+    owner?: string;
+  } | null;
+  // The name whose picture is the group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarName = useGroupAvatarName(
+    group?.groupId,
+    listedGroup?.owner,
+    ownerName
+  );
   const { src: avatarSrc, imgProps: avatarImgProps } = useGroupRowAvatar(
-    ownerName,
+    avatarName,
     group?.groupId
   );
   const summaries = useAtomValue(reticulumChatSummariesAtom);

@@ -53,6 +53,8 @@ import {
 } from './reticulumGroupScore';
 import { GroupScoreBadge } from './ReticulumGroupLevel';
 import { CachedGroupAvatar, CachedUserAvatar } from './CachedAvatars';
+import { isNullOwner } from './groupAvatarName';
+import { useGroupAvatarNames } from './useGroupAvatarNames';
 import {
   comparePinnedTopGroups,
   isPinnedTopGroup,
@@ -352,6 +354,22 @@ export const AddGroupList = ({
       cancelled = true;
     };
   }, [avatarEligibleGroupIds, groups]);
+
+  // The name whose picture is each group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarSubjects = useMemo(
+    () =>
+      groups
+        .filter((group) => avatarEligibleGroupIds.has(String(group?.groupId)))
+        .map((group) => ({
+          groupId: group?.groupId,
+          owner: group?.owner,
+          ownerName:
+            groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName,
+        })),
+    [avatarEligibleGroupIds, groupOwnerNames, groups]
+  );
+  const avatarNames = useGroupAvatarNames(avatarSubjects);
 
   const handleChange = (event) => {
     setInputValue(event.target.value);
@@ -677,8 +695,13 @@ export const AddGroupList = ({
     const groupScore = openGroup
       ? groupScoreSnapshot.groups[String(group?.groupId)]
       : undefined;
-    const ownerName =
-      groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName;
+    // A group owned by the null account shows only its admins' picture: an
+    // owner name read before it was handed over doesn't count.
+    const avatarName =
+      avatarNames[String(group?.groupId)] ||
+      (isNullOwner(group?.owner)
+        ? undefined
+        : groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName);
     return (
       <div key={key} style={style}>
         <ListItem
@@ -719,7 +742,7 @@ export const AddGroupList = ({
             <CachedGroupAvatar
               alt=""
               groupId={group?.groupId}
-              ownerName={ownerName}
+              ownerName={avatarName}
               // Browsing only: behind the user's own chats and groups.
               priority="low"
               countUse={false}

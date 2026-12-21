@@ -26,6 +26,15 @@ desktop Hub. The format is based on
   follows it too. After a switch the tile offers to reload the open Q-Apps
   (Q-Manager and the wallets app among them) that still use the earlier
   name. Q-Chat still shows Your messages under Your primary name.
+- **Avatars for groups without an owner** _(shared)_ — a group owned by the
+  null account, MINTER among them, had no one who could publish its avatar,
+  so it showed none, or a picture left by a former owner. Its admins now get
+  Change group avatar in the group's menu: the picture goes out under the
+  admin's own name after the fee question, and only while the group still
+  has no owner and they are still one of its admins. The group list, Find
+  groups, the chat header, Home, the group's About window, invite cards and
+  the group details show the newest picture a current admin published, never
+  a former owner's or an outsider's. A picture You publish shows at once.
 
 ### Fixed
 

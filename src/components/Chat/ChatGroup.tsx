@@ -178,6 +178,8 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useSelectedGroupAvatar } from './useSelectedGroupAvatar';
+import { GroupAvatarAdminDialog } from '../Group/GroupAvatarAdminDialog';
+import { mayAdminSetGroupAvatar } from '../Group/groupAvatarName';
 import { useReticulumGroupMembers } from './useReticulumGroupMembers';
 import {
   useClampedPopupSize,
@@ -2838,13 +2840,22 @@ export const ChatGroup = ({
     reticulumPrivilegedMemberRolesByAddress,
     reticulumMemberRolesReady,
   } = useReticulumGroupMembers(selectedGroup, reticulumChatEnabled);
+  const reticulumGroupOwnerAddress = useMemo(
+    () =>
+      Object.keys(reticulumPrivilegedMemberRolesByAddress || {}).find(
+        (address) =>
+          reticulumPrivilegedMemberRolesByAddress[address] === 'owner'
+      ) ?? '',
+    [reticulumPrivilegedMemberRolesByAddress]
+  );
   const {
     ownerName: selectedGroupAvatarOwnerName,
     src: selectedGroupAvatarSrc,
   } = useSelectedGroupAvatar(
     selectedGroup,
     reticulumGroupOwnerName,
-    reticulumMemberDataGroupId
+    reticulumMemberDataGroupId,
+    reticulumGroupOwnerAddress
   );
   const [reticulumProcessedHistoryKey, setReticulumProcessedHistoryKey] =
     useState('');
@@ -4560,6 +4571,16 @@ export const ChatGroup = ({
     }
     return roles;
   }, [groupMentionMembers, reticulumPrivilegedMemberRolesByAddress]);
+  // A group owned by the null account has no one to publish its picture, so
+  // its admins choose it (see groupAvatarName.ts).
+  const canChangeAdminGroupAvatar = Boolean(
+    reticulumMemberRolesReadyForSelectedGroup &&
+    myAddress &&
+    mayAdminSetGroupAvatar(
+      reticulumGroupOwnerAddress,
+      reticulumMemberRolesByAddress[myAddress]
+    )
+  );
 
   const mentionNameToAddress = useMemo(() => {
     const map = new Map<string, string>();
@@ -12225,7 +12246,7 @@ export const ChatGroup = ({
                   isOwner: isGroupOwner,
                 }}
                 onChangeAvatar={
-                  isGroupOwner
+                  isGroupOwner || canChangeAdminGroupAvatar
                     ? () => setIsGroupAvatarDialogOpen(true)
                     : undefined
                 }
@@ -16962,10 +16983,23 @@ export const ChatGroup = ({
         selectedGroup={selectedGroup}
       />
 
+      {isGroupAvatarDialogOpen && canChangeAdminGroupAvatar && (
+        <GroupAvatarAdminDialog
+          balance={balance}
+          currentAvatarName={selectedGroupAvatarOwnerName}
+          groupId={Number(selectedGroup)}
+          groupName={selectedGroupName}
+          myAddress={myAddress}
+          myName={myName}
+          onClose={() => setIsGroupAvatarDialogOpen(false)}
+          open
+        />
+      )}
+
       {reticulumChatEnabled && (
         <GroupAvatar
           balance={balance}
-          dialogOpen={isGroupAvatarDialogOpen}
+          dialogOpen={isGroupAvatarDialogOpen && !canChangeAdminGroupAvatar}
           externalOnly
           groupId={selectedGroup}
           myName={myName}
