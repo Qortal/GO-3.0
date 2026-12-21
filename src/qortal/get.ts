@@ -127,7 +127,6 @@ import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
 import utils from '../utils/utils.ts';
 import ShortUniqueId from 'short-unique-id';
 import {
-  isValidBase64,
   isValidBase64WithDecode,
   validateAesCtrIvAndKey,
 } from '../utils/decode.ts';
@@ -1076,30 +1075,6 @@ export const encryptQortalGroupData = async (data, sender) => {
       })
     );
   }
-};
-
-/**
- * A group key publish (base64) from the node. A node that cannot get the
- * publish answers with an error, and a public node often does (404 "Data
- * unavailable. Please try again later."); decoding that text as the key used
- * to fail with "Failed to execute 'atob'".
- */
-export const fetchGroupKeyPublish = async (url: string): Promise<string> => {
-  let text = '';
-  try {
-    const res = await fetch(url);
-    text = res.ok ? (await res.text()).trim() : '';
-  } catch {
-    text = '';
-  }
-  if (!text || !isValidBase64(text)) {
-    throw new Error(
-      i18n.t('question:message.error.group_key_unavailable', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  return text;
 };
 
 /** The key number group data names (its first 10 characters), or NaN. */
