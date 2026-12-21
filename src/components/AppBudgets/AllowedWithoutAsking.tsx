@@ -336,85 +336,122 @@ export function AllowedForApp({ address, app, tabId }: AllowedForAppProps) {
             />
           </Box>
           <Collapse in={tabListOpen} unmountOnExit>
+            {/* GO: one under the other, each with its words below it: a
+                phone has no hover, and a tap on the chip takes it back. */}
             <Box
               id={tabListId}
-              sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.5 }}
+              sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.5 }}
             >
               {tabOnly.map((permission) => {
                 const allowed = isAllowed(permission);
+                const offText = t(
+                  SESSION_PERMISSIONS_REFUSED_WITHOUT.has(permission)
+                    ? 'core:app_budgets.allowed.session_off_refused'
+                    : 'core:app_budgets.allowed.session_off',
+                  capital
+                );
                 return (
-                  <Tooltip
-                    arrow
-                    describeChild
-                    enterDelay={0}
+                  <Box
+                    data-testid="session-permission-item"
                     key={permission}
-                    placement="top"
-                    title={
-                      allowed ? (
-                        sessionPermissionText(t, permission)
-                      ) : (
-                        <>
-                          <Box component="span" sx={{ display: 'block' }}>
-                            {sessionPermissionText(t, permission)}
-                          </Box>
-                          <Box
-                            component="span"
-                            sx={{ display: 'block', mt: 0.5 }}
-                          >
-                            {t(
-                              SESSION_PERMISSIONS_REFUSED_WITHOUT.has(
-                                permission
-                              )
-                                ? 'core:app_budgets.allowed.session_off_refused'
-                                : 'core:app_budgets.allowed.session_off',
-                              capital
-                            )}
-                          </Box>
-                        </>
-                      )
-                    }
+                    sx={{
+                      alignItems: 'flex-start',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 0.25,
+                      minWidth: 0,
+                    }}
                   >
-                    <Button
-                      aria-label={t(
-                        allowed
-                          ? 'core:app_budgets.allowed.turn_off_label'
-                          : 'core:app_budgets.allowed.allow_again_label',
-                        { what: permission, ...capital }
-                      )}
-                      data-state={allowed ? 'on' : 'off'}
-                      data-testid="session-permission"
-                      endIcon={
+                    <Tooltip
+                      arrow
+                      describeChild
+                      enterDelay={0}
+                      placement="top"
+                      title={
                         allowed ? (
-                          <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                          sessionPermissionText(t, permission)
                         ) : (
-                          <ReplayRoundedIcon sx={{ fontSize: 15 }} />
+                          <>
+                            <Box component="span" sx={{ display: 'block' }}>
+                              {sessionPermissionText(t, permission)}
+                            </Box>
+                            <Box
+                              component="span"
+                              sx={{ display: 'block', mt: 0.5 }}
+                            >
+                              {offText}
+                            </Box>
+                          </>
                         )
                       }
-                      onClick={() =>
-                        allowed
-                          ? leaveSession(permission, true)
-                          : tabId &&
-                            allowSessionPermissionAgain(
-                              tabId,
-                              app.name,
-                              permission
-                            )
-                      }
-                      size="small"
-                      sx={{
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        py: 0.1,
-                        textTransform: 'none',
-                        ...(allowed
-                          ? {}
-                          : { borderStyle: 'dashed', color: 'text.secondary' }),
-                      }}
-                      variant="outlined"
                     >
-                      {permission}
-                    </Button>
-                  </Tooltip>
+                      <Button
+                        aria-label={t(
+                          allowed
+                            ? 'core:app_budgets.allowed.turn_off_label'
+                            : 'core:app_budgets.allowed.allow_again_label',
+                          { what: permission, ...capital }
+                        )}
+                        data-state={allowed ? 'on' : 'off'}
+                        data-testid="session-permission"
+                        endIcon={
+                          allowed ? (
+                            <CloseRoundedIcon sx={{ fontSize: 15 }} />
+                          ) : (
+                            <ReplayRoundedIcon sx={{ fontSize: 15 }} />
+                          )
+                        }
+                        onClick={() =>
+                          allowed
+                            ? leaveSession(permission, true)
+                            : tabId &&
+                              allowSessionPermissionAgain(
+                                tabId,
+                                app.name,
+                                permission
+                              )
+                        }
+                        size="small"
+                        sx={{
+                          fontFamily: 'monospace',
+                          fontSize: 11.5,
+                          maxWidth: '100%',
+                          overflowWrap: 'anywhere',
+                          py: 0.1,
+                          textTransform: 'none',
+                          ...(allowed
+                            ? {}
+                            : {
+                                borderStyle: 'dashed',
+                                color: 'text.secondary',
+                              }),
+                        }}
+                        variant="outlined"
+                      >
+                        {permission}
+                      </Button>
+                    </Tooltip>
+                    <Typography
+                      data-testid="session-permission-words"
+                      sx={{
+                        ...muted,
+                        fontSize: 12,
+                        lineHeight: 1.35,
+                        overflowWrap: 'anywhere',
+                        px: 0.5,
+                      }}
+                    >
+                      {sessionPermissionText(t, permission)}
+                      {!allowed && (
+                        <Box
+                          component="span"
+                          sx={{ display: 'block', mt: 0.25 }}
+                        >
+                          {offText}
+                        </Box>
+                      )}
+                    </Typography>
+                  </Box>
                 );
               })}
             </Box>

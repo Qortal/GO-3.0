@@ -629,9 +629,43 @@ describe('what "until this tab closes" means', () => {
     fireEvent.mouseOver(
       within(allowed).getByRole('button', { name: 'Turn off: LOCK_TAB' })
     );
+    // Its words are under it too: the one in a tooltip is the hover's.
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)
+      ).toContain('Ask you to confirm before this tab closes')
+    );
+  });
+
+  // GO: a phone has no hover, and a tap on a chip takes it back.
+  it('says what each permission lets the app do under its chip, without hover', async () => {
+    setSessionPermissions('t1', 'Opened-App', ['GET_USER_WALLET', 'LOCK_TAB']);
+    renderBar();
+    showTab(APP_TAB);
+    const allowed = within(openPanel()).getByTestId('allowed-for-app');
+    await openTabList(allowed);
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(
-      await screen.findByText('Ask you to confirm before this tab closes')
-    ).toBeTruthy();
+      within(allowed)
+        .getAllByTestId('session-permission-words')
+        .map((words) => words.textContent)
+    ).toEqual([
+      'See your wallet addresses',
+      'Ask you to confirm before this tab closes',
+    ]);
+
+    // Taken back, it says so too.
+    fireEvent.click(
+      within(allowed).getByRole('button', { name: 'Turn off: GET_USER_WALLET' })
+    );
+    await waitFor(() =>
+      expect(
+        within(allowed).getAllByTestId('session-permission-words')[0]
+          .textContent
+      ).toBe(
+        'See your wallet addressesTaken back: the app asks you first. Select it to allow it again until this tab closes.'
+      )
+    );
   });
 
   it('has words of its own for every action Hub grants for a session and reads', () => {
