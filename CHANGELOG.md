@@ -13,6 +13,23 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Encrypted Q-Chat groups and direct messages** _(shared)_ — GO reads and
+  sends encrypted Q-Chat the way Hub 3.1 does. In a private group whose
+  newest group key lists its members, messages, replies, edits, deletes,
+  reactions, channel settings and Q-Land chat are encrypted with that key,
+  and admins-only channels with the admin key; public groups stay plain. A
+  direct message is encrypted once both sides can open encrypted messages,
+  and stays encrypted from then on. A message whose key GO doesn't hold
+  yet shows "Waiting for the key to show this message" (or "This message
+  can't be opened") instead of its encrypted text, and plain messages in
+  an encrypted group or conversation are marked as not encrypted. While a
+  key is missing, nothing is sent plain in its place: the message stays in
+  the box with the reason (GO is locked, the key is still being fetched,
+  an admin has not added you to the newest key yet, or no group key exists
+  and an admin needs to make one).
+  Admins can create the group key and the admin key, or publish a new one
+  for the current members, from the group's admin panel; Q-Apps' key
+  update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,
