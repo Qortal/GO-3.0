@@ -6,6 +6,7 @@ import {
   encryptDataGroup,
   objectToBase64,
 } from '../qdn/encryption/group-encryption.ts';
+import { errorCode } from '../qdn/encryption/groupKeyFileErrors';
 import { publishData } from '../qdn/publish/publish.ts';
 import { isNodeTxRefusal } from '../transactions/nodeTxCheck.ts';
 import { getData } from '../utils/chromeStorage.ts';
@@ -519,7 +520,11 @@ export const decryptGroupEncryption = async ({ data }: { data: string }) => {
       count: encryptedData.count,
     };
   } catch (error: any) {
-    throw new Error(error.message);
+    // Keep a typed error's code (the account not in the key file).
+    const rethrown = new Error(error.message) as Error & { code?: string };
+    const code = errorCode(error);
+    if (code) rethrown.code = code;
+    throw rethrown;
   }
 };
 

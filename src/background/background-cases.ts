@@ -72,6 +72,7 @@ import {
 import { PUBLIC_NOTIFICATION_CODE_FIRST_SECRET_KEY } from '../constants/constants';
 import Base58 from '../encryption/Base58.ts';
 import { encryptSingle } from '../qdn/encryption/group-encryption';
+import { errorCode } from '../qdn/encryption/groupKeyFileErrors';
 import { _createPoll, _voteOnPoll } from '../qortal/get.ts';
 import { listNamePathSegment } from '../qortal/qappNodePaths';
 import { paymentNotSentError } from '../transactions/paymentAnswer';
@@ -2103,11 +2104,14 @@ export async function decryptGroupEncryptionCase(request, event) {
       event.origin
     );
   } catch (error) {
+    // The code tells "not in the key file" apart from other failures.
+    const code = errorCode(error);
     event.source.postMessage(
       {
         requestId: request.requestId,
         action: 'decryptGroupEncryption',
         error: error?.message,
+        ...(code ? { code } : {}),
         type: 'backgroundMessageResponse',
       },
       event.origin
