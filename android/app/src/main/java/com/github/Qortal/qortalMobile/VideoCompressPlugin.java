@@ -1354,8 +1354,12 @@ public class VideoCompressPlugin extends Plugin {
             );
             return;
         }
+        if (job.isCancelled()) {
+            // Cancel was tapped as it ended: it stays cancelled.
+            failCall(job, "Compression canceled", outFile);
+            return;
+        }
         if (!job.settle()) {
-            // Cancelled as it ended: its call was answered already.
             //noinspection ResultOfMethodCallIgnored
             outFile.delete();
             return;
