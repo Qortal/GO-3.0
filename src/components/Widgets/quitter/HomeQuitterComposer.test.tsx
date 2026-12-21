@@ -48,6 +48,15 @@ vi.mock('./torqPublish', async (importOriginal) => ({
   publishTorqPost,
 }));
 
+// How far the soft keyboard covers the screen (0 while it is down).
+const keyboard = vi.hoisted(() => ({ inset: 0 }));
+vi.mock('../../../hooks/useSoftKeyboardInset', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../hooks/useSoftKeyboardInset')
+  >()),
+  useSoftKeyboardInset: () => keyboard.inset,
+}));
+
 // What the "Torq" share-sheet entry left for the composer (quitterShareIntake).
 const shared = vi.hoisted(() => ({ media: null as unknown }));
 vi.mock('./quitterShareIntake', () => ({
@@ -83,6 +92,7 @@ i18n.init({
 
 import { getDefaultStore } from 'jotai';
 import { userInfoAtom } from '../../../atoms/global';
+import { mobileTabBarCoveredAtom } from '../../Mobile/mobileTabBarCover';
 import { HomeQuitterComposer } from './HomeQuitterComposer';
 import {
   clearQuitterComposerSession,
@@ -107,6 +117,7 @@ const typePost = (text: string) =>
   });
 
 beforeEach(() => {
+  keyboard.inset = 0;
   mockExecuteEvent.mockClear();
   publishTorqPost.mockReset();
   localStorage.clear();
@@ -260,5 +271,41 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
         service: 'APP',
       },
     });
+  });
+});
+
+describe('HomeQuitterComposer and the floating tab buttons', () => {
+  const covered = () => getDefaultStore().get(mobileTabBarCoveredAtom);
+  const editor = () => screen.getByRole('textbox', { name: 'post text' });
+
+  it('moves them aside while typing in it with the keyboard up', () => {
+    renderComposer();
+    fireEvent.click(entry());
+    keyboard.inset = 300;
+    fireEvent.focus(editor());
+    expect(covered()).toBe(true);
+
+    // The keyboard goes down with the focus: they come back.
+    keyboard.inset = 0;
+    fireEvent.blur(editor());
+    expect(covered()).toBe(false);
+
+    keyboard.inset = 300;
+    fireEvent.focus(editor());
+    expect(covered()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(covered()).toBe(false);
+  });
+
+  it('leaves them in place with the keyboard down or typing elsewhere', () => {
+    renderComposer();
+    render(<input aria-label="elsewhere on Home" />);
+    fireEvent.click(entry());
+    fireEvent.focus(editor());
+    expect(covered()).toBe(false);
+
+    keyboard.inset = 300;
+    fireEvent.focus(screen.getByRole('textbox', { name: 'elsewhere on Home' }));
+    expect(covered()).toBe(false);
   });
 });
