@@ -275,6 +275,7 @@
     "remove_confirm": "¿quitar el presupuesto de {{name}}? Dejará de aprobar las acciones de esta app.",
     "renew": "renovar",
     "this_app": "esta app",
+    "tile": "presupuestos",
     "title": "presupuestos de apps",
     "top_up": "recargar",
     "used_of": "{{used}} de {{total}} QORT usados",

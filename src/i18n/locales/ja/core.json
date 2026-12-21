@@ -275,6 +275,7 @@
     "remove_confirm": "{{name}}の予算を削除しますか？このアプリの操作は予算で承認されなくなります。",
     "renew": "更新",
     "this_app": "このアプリ",
+    "tile": "予算",
     "title": "アプリの予算",
     "top_up": "チャージ",
     "used_of": "{{total}} QORT中{{used}} QORT使用",

@@ -23,6 +23,7 @@ import {
 } from '../AppBudgets/appBudgetsWindowState';
 import type { AccountAction } from './MobileAccountPanel';
 import { MobileTopBar } from './MobileTopBar';
+import enCore from '../../i18n/locales/en/core.json';
 
 // GO: the account panel's tiles and the ring around the avatar. The panel
 // is stubbed to list its tiles; everything else the bar hosts is stubbed.
@@ -207,9 +208,15 @@ describe('the account panel’s ongoing transactions tile', () => {
     expect(notifications).toBe(0);
     expect(labels.slice(notifications, notifications + 3)).toEqual([
       'Notifications',
-      'core:app_budgets.title',
+      'core:app_budgets.tile',
       'core:message.generic.ongoing_transactions',
     ]);
+    // Shown with the first letter capitalised: "Budgets", then "Ongoing
+    // transactions".
+    expect(enCore.app_budgets.tile).toBe('budgets');
+    expect(enCore.message.generic.ongoing_transactions).toBe(
+      'ongoing transactions'
+    );
   });
 
   it('counts those on their way', () => {
@@ -253,7 +260,7 @@ describe('the account panel’s budgets tile', () => {
     openTabs.selectedTab = tab;
   };
   const budgetsTile = () =>
-    screen.getByRole('button', { name: 'core:app_budgets.title' });
+    screen.getByRole('button', { name: 'core:app_budgets.tile' });
 
   it('opens the budgets window with the app on screen', () => {
     showApp(APP_TAB);

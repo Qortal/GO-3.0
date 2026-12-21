@@ -275,6 +275,7 @@
     "remove_confirm": "删除{{name}}的预算？之后预算将不再批准此应用的操作。",
     "renew": "续期",
     "this_app": "此应用",
+    "tile": "预算",
     "title": "应用预算",
     "top_up": "充值",
     "used_of": "已使用{{used}} / {{total}} QORT",

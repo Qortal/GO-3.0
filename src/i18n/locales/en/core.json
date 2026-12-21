@@ -275,6 +275,7 @@
     "remove_confirm": "remove {{name}}'s budget? It stops approving this app's actions.",
     "renew": "renew",
     "this_app": "this app",
+    "tile": "budgets",
     "title": "app budgets",
     "top_up": "top up",
     "used_of": "{{used}} of {{total}} QORT used",

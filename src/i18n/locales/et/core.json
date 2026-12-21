@@ -275,6 +275,7 @@
     "remove_confirm": "kas eemaldada rakenduse {{name}} eelarve? See ei kinnita enam selle rakenduse toiminguid.",
     "renew": "uuenda",
     "this_app": "see rakendus",
+    "tile": "eelarved",
     "title": "rakenduste eelarved",
     "top_up": "lae juurde",
     "used_of": "{{used}} / {{total}} QORT kasutatud",

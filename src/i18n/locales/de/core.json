@@ -275,6 +275,7 @@
     "remove_confirm": "Budget von {{name}} entfernen? Es genehmigt dann keine Aktionen dieser App mehr.",
     "renew": "erneuern",
     "this_app": "diese App",
+    "tile": "Budgets",
     "title": "App-Budgets",
     "top_up": "aufladen",
     "used_of": "{{used}} von {{total}} QORT verbraucht",

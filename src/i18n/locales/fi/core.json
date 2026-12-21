@@ -275,6 +275,7 @@
     "remove_confirm": "poistetaanko sovelluksen {{name}} budjetti? Se lakkaa hyväksymästä tämän sovelluksen toimintoja.",
     "renew": "uusi",
     "this_app": "tämä sovellus",
+    "tile": "budjetit",
     "title": "sovellusbudjetit",
     "top_up": "lataa lisää",
     "used_of": "{{used}} / {{total}} QORT käytetty",

@@ -546,7 +546,7 @@ export const MobileTopBar = ({
     },
     {
       icon: DonutLargeRoundedIcon,
-      label: t('core:app_budgets.title', {
+      label: t('core:app_budgets.tile', {
         postProcess: 'capitalizeFirstChar',
       }),
       onClick: () =>
