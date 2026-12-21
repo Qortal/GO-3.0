@@ -769,7 +769,8 @@ desktop Hub. The format is based on
   desktop Hub. A private Q-App or a Dev Mode app that does not move to the
   page itself after Back or a page link now stays on the page it shows,
   instead of loading the app's encrypted file, a "not found" page or its
-  front page.
+  front page; a route after a "#" (#/a), which needs no file, is loaded at
+  the app's own address.
 - **Q-App payments to sign show what is signed** _(shared)_ — when a Q-App
   asks GO to sign a QORT payment or an asset transfer (SIGN_TRANSACTION), the
   dialog showed the node's reading of it. It now shows the recipient's

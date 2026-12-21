@@ -18,6 +18,7 @@ import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { appHeighOffsetPx } from '../Desktop/CustomTitleBar';
 import { buildQappRenderUrl, isSafeQappPath } from '../../utils/qappPath';
 import { buildPreviewUrl } from './appPreviewUrl';
+import { withHubQuery } from './appRenderUrl';
 import { useSetAtom } from 'jotai';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import { useQappPublishWindowBridge } from './useQappPublishWindowBridge';
@@ -128,6 +129,20 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     // to a page itself, GO does not load one for it: the tab stays on the
     // page it shows.
     const showsOwnAddress = Boolean(app?.isPreview) || isDevMode;
+
+    // A route that is only a fragment (a hash router's `/#/a`) needs no file:
+    // such an app's own address with that fragment shows it. Null for any
+    // other route.
+    const ownAddressWithRoute = (route: unknown): string | null => {
+      const rest = String(route ?? '').replace(/^\/+/, '');
+      if (!rest.startsWith('#') || !app?.url) return null;
+      const own = String(app.url);
+      const fragmentAt = own.indexOf('#');
+      return withHubQuery(
+        `${fragmentAt === -1 ? own : own.slice(0, fragmentAt)}${rest}`,
+        `theme=${themeMode}&lang=${currentLang}&time=${Date.now()}&isManualNavigation=false`
+      );
+    };
 
     // On mount the address is already set (tabAddress); this still runs
     // then, for a refused address's error, and sets it again on a change.
@@ -400,7 +415,11 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         try {
           await navigationPromise;
         } catch (error) {
-          if (showsOwnAddress) return;
+          if (showsOwnAddress) {
+            const ownUrl = ownAddressWithRoute(previousPath);
+            if (ownUrl) setUrl(ownUrl);
+            return;
+          }
           const previousUrl = renderUrl(
             previousPath != null ? previousPath : '',
             `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
@@ -478,7 +497,11 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         try {
           await navigationPromise;
         } catch {
-          if (showsOwnAddress) return;
+          if (showsOwnAddress) {
+            const ownUrl = ownAddressWithRoute(targetPath);
+            if (ownUrl) setUrl(ownUrl);
+            return;
+          }
           const targetUrl = renderUrl(
             `/${targetPath}`,
             `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
