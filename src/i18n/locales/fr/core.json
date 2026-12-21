@@ -1906,6 +1906,7 @@
     "app_name": "nom de l'app",
     "browse_apps": "parcourir les apps",
     "built_in_tab": "ceci est un onglet intégré de Qortal GO.",
+    "built_in_tab_short": "onglet intégré de Qortal GO",
     "change_address": "modifier l'adresse qortal://",
     "close_all": "tout fermer",
     "close_folder": "fermer le dossier",

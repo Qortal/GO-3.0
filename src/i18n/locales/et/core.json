@@ -1906,6 +1906,7 @@
     "app_name": "rakenduse nimi",
     "browse_apps": "sirvi rakendusi",
     "built_in_tab": "see on Qortal GO sisseehitatud vaheleht.",
+    "built_in_tab_short": "Qortal GO sisseehitatud vaheleht",
     "change_address": "muuda qortal:// aadressi",
     "close_all": "sulge kõik",
     "close_folder": "sulge kaust",

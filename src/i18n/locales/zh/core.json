@@ -1906,6 +1906,7 @@
     "app_name": "应用名称",
     "browse_apps": "浏览应用",
     "built_in_tab": "这是 Qortal GO 的内置标签页。",
+    "built_in_tab_short": "Qortal GO 的内置标签页",
     "change_address": "更改 qortal:// 地址",
     "close_all": "全部关闭",
     "close_folder": "关闭文件夹",

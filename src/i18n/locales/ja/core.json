@@ -1906,6 +1906,7 @@
     "app_name": "アプリ名",
     "browse_apps": "アプリを探す",
     "built_in_tab": "これは Qortal GO の組み込みタブです。",
+    "built_in_tab_short": "Qortal GO の組み込みタブ",
     "change_address": "qortal:// アドレスを変更",
     "close_all": "すべて閉じる",
     "close_folder": "フォルダを閉じる",

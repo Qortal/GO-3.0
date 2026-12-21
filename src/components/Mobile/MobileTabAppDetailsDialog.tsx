@@ -259,13 +259,13 @@ export function MobileTabAppDetailsDialog({
                   </Typography>
                 ) : null}
               </Box>
-            ) : (
+            ) : details?.isInternal ? (
               <Typography
                 sx={{ color: 'text.secondary', fontSize: '0.84rem', mt: 0.55 }}
               >
-                Built-in Qortal GO tab
+                {label('core:tabs_home.built_in_tab_short')}
               </Typography>
-            )}
+            ) : null}
             {!details?.isInternal ? (
               <Box
                 sx={{
@@ -427,7 +427,7 @@ export function MobileTabAppDetailsDialog({
                 sx={{ alignItems: 'center', display: 'inline-flex', gap: 0.75 }}
               >
                 <TuneRoundedIcon sx={{ fontSize: 18 }} />
-                Tab options
+                {label('core:tabs_home.tab_options')}
               </Box>
             </AuthButton>
           ) : null}

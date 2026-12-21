@@ -1928,6 +1928,7 @@
     "app_name": "название приложения",
     "browse_apps": "смотреть приложения",
     "built_in_tab": "это встроенная вкладка Qortal GO.",
+    "built_in_tab_short": "встроенная вкладка Qortal GO",
     "change_address": "изменить адрес qortal://",
     "close_all": "закрыть все",
     "close_folder": "закрыть папку",

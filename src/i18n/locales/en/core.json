@@ -1911,6 +1911,7 @@
     "app_name": "app name",
     "browse_apps": "browse apps",
     "built_in_tab": "this is a built-in Qortal GO tab.",
+    "built_in_tab_short": "built-in Qortal GO tab",
     "change_address": "change qortal:// address",
     "close_all": "close all",
     "close_folder": "close folder",

@@ -1906,6 +1906,7 @@
     "app_name": "sovelluksen nimi",
     "browse_apps": "selaa sovelluksia",
     "built_in_tab": "tämä on Qortal GO:n sisäänrakennettu välilehti.",
+    "built_in_tab_short": "Qortal GO:n sisäänrakennettu välilehti",
     "change_address": "vaihda qortal://-osoite",
     "close_all": "sulje kaikki",
     "close_folder": "sulje kansio",
