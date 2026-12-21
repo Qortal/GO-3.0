@@ -83,6 +83,7 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../utils/events';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { formatDate } from '../utils/time';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../utils/mobileSafeArea';
 import { useSheetFullScreen } from '../layout/goLayout';
@@ -375,6 +376,28 @@ export const GeneralNotifications = forwardRef<
     if (hasNewNotifications) setLastSeenTimestamp(Date.now());
     setAnchorEl(null);
   };
+
+  // Android Back closes what is on top: the settings (back to the panel they
+  // were opened from), the history, then the panel, as a tap outside does.
+  useAndroidBack(
+    () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (historyOpen) {
+        setHistoryOpen(false);
+        return true;
+      }
+      if (anchorEl == null) return false;
+      closePanel();
+      return true;
+    },
+    {
+      enabled: settingsOpen || historyOpen || anchorEl != null,
+      priority: BACK_PRIORITY.dialog,
+    }
+  );
 
   // The JIT card is advice only, nothing to act on: having seen it is
   // enough. However the panel closes (outside tap, a row, History, a

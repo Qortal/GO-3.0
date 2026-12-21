@@ -1131,6 +1131,10 @@ desktop Hub. The format is based on
   minutes only; after that, its encrypted messages waited for the next key
   check, 10 to 15 minutes later. The keys are now offered every 2 minutes
   until the chat takes them.
+- **Android Back closes the notifications panel** _(mobile)_ — with the
+  notifications panel open (from Notifications in the account panel), or
+  its settings or history, Android Back sent GO to the background. It now
+  closes the one on top; from the settings, You are back in the panel.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
