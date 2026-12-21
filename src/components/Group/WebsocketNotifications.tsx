@@ -82,6 +82,16 @@ const notificationListKey = (notification: any) =>
 const isReticulumCalendarNotification = (notification: any) =>
   notification?.data?.reticulumCalendarReminder === true;
 
+/**
+ * What GO adds to the list itself (Q-Chat mentions, missed calls, calendar
+ * reminders). The node's notification history does not hold these, so they
+ * are kept when it arrives.
+ */
+const isAddedByGo = (notification: any) =>
+  isQChatMentionNotification(notification) ||
+  notification?.data?.reticulumDmMissedCall === true ||
+  isReticulumCalendarNotification(notification);
+
 const NOTIFICATION_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const QCHAT_MENTION_OS_NOTIFICATION_MAX_TRACKED = 500;
 const RETICULUM_DM_OS_NOTIFICATION_MAX_TRACKED = 500;
@@ -1139,7 +1149,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
                   sharePlainList(
                     previous,
                     applyKnownPaymentSenders([
-                      ...previous.filter(isQChatMentionNotification),
+                      ...previous.filter(isAddedByGo),
                       ...trimNotificationsToLast3Days(filtered),
                     ]),
                     notificationListKey

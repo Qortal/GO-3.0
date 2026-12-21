@@ -164,3 +164,103 @@ describe('WebSocketNotifications when the node sends the same again', () => {
     ).toEqual(['sig-2', 'sig-1']);
   });
 });
+
+describe('WebSocketNotifications history and what GO adds itself', () => {
+  let reminderDue: ((payload: unknown) => void) | null = null;
+
+  beforeEach(() => {
+    resetPaymentSenderNames();
+    FakeSocket.all = [];
+    reminderDue = null;
+    vi.stubGlobal('WebSocket', FakeSocket);
+    (window as any).sendMessage = vi.fn(async () => null);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes('/names/primary/') ? { name: 'Alice' } : [],
+      }))
+    );
+    // A call from Alice missed while GO was closed, found at start.
+    (window as any).reticulumChat = {
+      getDirectCallHistory: vi.fn(async () => [
+        {
+          ownerAddress: ME,
+          direction: 'incoming',
+          outcome: 'missed',
+          callId: 'call-1',
+          peerAddress: PAYER,
+          endedAt: Date.now() - 30_000,
+        },
+      ]),
+      onCalendarReminderDue: vi.fn((listener: (payload: unknown) => void) => {
+        reminderDue = listener;
+        return () => {
+          reminderDue = null;
+        };
+      }),
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete (window as any).reticulumChat;
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps missed calls and calendar reminders when the history arrives', async () => {
+    const store = createStore();
+    store.set(userInfoAtom, { address: ME });
+    store.set(extStateAtom, 'authenticated');
+    render(
+      <Provider store={store}>
+        <WebSocketNotifications myAddress={ME} userName="me" />
+      </Provider>
+    );
+    await flush();
+    act(() =>
+      reminderDue?.({
+        ownerAddress: ME,
+        groupId: 7,
+        eventId: 'event-1',
+        occurrence: {
+          occurrenceId: 'event-1-0',
+          title: 'Meeting',
+          occurrenceStart: Date.now() + 15 * 60_000,
+          timezone: 'UTC',
+          allDay: false,
+        },
+      })
+    );
+    const ids = () =>
+      store
+        .get(paymentNotificationsAtom)
+        .map((n: any) => n.notificationId)
+        .sort();
+    expect(ids()).toEqual([
+      'reticulum-calendar-event-1-0',
+      'reticulum-dm-call-call-1',
+    ]);
+
+    // The socket opens and the node sends its history: a payment.
+    const socket = FakeSocket.all[0];
+    act(() => socket.onopen?.());
+    act(() => socket.receive(history()));
+    await flush();
+    expect(ids()).toEqual([
+      'payment-notification',
+      'reticulum-calendar-event-1-0',
+      'reticulum-dm-call-call-1',
+    ]);
+
+    // It opens again later and sends the same history.
+    act(() => socket.receive(history()));
+    await flush();
+    expect(ids()).toEqual([
+      'payment-notification',
+      'reticulum-calendar-event-1-0',
+      'reticulum-dm-call-call-1',
+    ]);
+  });
+});

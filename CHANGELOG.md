@@ -804,6 +804,12 @@ desktop Hub. The format is based on
   the status bar Android shows for a moment on a return to Apps lies over the
   page as the swipe-down one does, and insets that did not change are no
   longer written again.
+- **Missed calls and calendar reminders stay in the bell** _(shared)_ — each
+  time the notifications socket opened, the node's notification history
+  replaced the list in the bell, keeping only Q-Chat mentions. Missed calls
+  and calendar reminders, which GO adds itself, were dropped, the missed
+  calls found at start too when the history came in after them. They are
+  now kept.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
