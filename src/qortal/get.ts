@@ -127,6 +127,7 @@ import { getElectronPersistentStorage } from '../utils/electronPersistentStorage
 import { fileToBase64 } from '../utils/fileReading/index.ts';
 import { mimeToExtensionMap } from '../utils/memeTypes.ts';
 import { holdsGroupKeyList } from './group-key-list';
+import { isGroupKeyFileIdentifier } from '../components/Group/groupKeyFileIdentifiers';
 import { filterSeenInAppKeysForApp } from '../utils/notificationSeenInAppScope.ts';
 import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
 import utils from '../utils/utils.ts';
@@ -1892,10 +1893,7 @@ export const publishQDNResource = async (
     );
   }
 
-  if (
-    typeof data.identifier === 'string' &&
-    data.identifier.trim().startsWith('symmetric-qchat-group-')
-  ) {
+  if (isGroupKeyFileIdentifier(data.identifier)) {
     throw new Error(
       i18n.t('group:message.generic.invalid_data', {
         postProcess: 'capitalizeFirstChar',
@@ -2287,11 +2285,8 @@ export const publishMultipleQDNResources = async (
     );
   }
 
-  const FORBIDDEN_IDENTIFIER_PREFIX = 'symmetric-qchat-group-';
-  const hasForbiddenIdentifier = resources.some(
-    (resource) =>
-      typeof resource?.identifier === 'string' &&
-      resource.identifier.trim().startsWith(FORBIDDEN_IDENTIFIER_PREFIX)
+  const hasForbiddenIdentifier = resources.some((resource) =>
+    isGroupKeyFileIdentifier(resource?.identifier)
   );
   if (hasForbiddenIdentifier) {
     throw new Error(
@@ -7792,6 +7787,15 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
     ownPublicKey: (await getKeyPair()).publicKey,
     shown: decodedData,
   });
+  // A publish (ARBITRARY) goes out under the signer's name: never as a group
+  // key file.
+  if (isGroupKeyFileIdentifier(decodedData?.identifier)) {
+    throw new Error(
+      i18n.t('group:message.generic.invalid_data', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
   const text1 = shouldProcess
     ? i18n.t('question:permission.sign_process_transaction', {
         postProcess: 'capitalizeFirstChar',
@@ -9342,6 +9346,15 @@ export const multiPaymentWithPrivateData = async (
           }
         }
 
+        // Published under the account's name: never as a group key file.
+        if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+          throw new Error(
+            i18n.t('group:message.generic.invalid_data', {
+              postProcess: 'capitalizeFirstChar',
+            })
+          );
+        }
+
         if (!name) {
           const getName = await getNameInfo();
           if (!getName)
@@ -9398,6 +9411,15 @@ export const multiPaymentWithPrivateData = async (
             })
           );
         }
+      }
+
+      // Published under the account's name: never as a group key file.
+      if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+        throw new Error(
+          i18n.t('group:message.generic.invalid_data', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
       }
 
       if (!name) {

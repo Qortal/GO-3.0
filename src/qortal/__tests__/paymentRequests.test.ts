@@ -1375,6 +1375,104 @@ describe('MULTI_ASSET_PAYMENT_WITH_PRIVATE_DATA (N-24)', () => {
     expect(payloads).toHaveLength(0);
     expect(transferAsset).not.toHaveBeenCalled();
   });
+
+  // Its private data is published under the account's name with the
+  // identifier given: a group key file's would replace that file on QDN.
+  it.each([
+    ['without a payment', 'symmetric-qchat-group-7'],
+    ['without a payment', 'admins-symmetric-qchat-group-7'],
+    ['with a payment', 'symmetric-qchat-group-7'],
+    ['with a payment', ' Admins-Symmetric-Qchat-Group-7'],
+  ])(
+    'refuses a group key file (%s, %j) before asking, and pays and publishes nothing',
+    async (how, identifier) => {
+      const payloads = answerPrompts(true);
+      vi.mocked(transferAsset).mockResolvedValue({ signature: 'PAY_1' });
+      const resource = {
+        service: 'DOCUMENT_PRIVATE',
+        identifier,
+        base64: 'QQ==',
+      };
+      const data =
+        how === 'with a payment'
+          ? {
+              assetId: 0,
+              payments: [
+                { recipient: 'bob', amount: 1, arbitraryTxs: [resource] },
+              ],
+            }
+          : {
+              assetId: 0,
+              payments: [],
+              additionalArbitraryTxsWithoutPayment: [resource],
+            };
+
+      await expect(
+        multiPaymentWithPrivateData(data, false, OPENED_APP)
+      ).rejects.toThrow('group:message.generic.invalid_data');
+      expect(payloads).toHaveLength(0);
+      expect(transferAsset).not.toHaveBeenCalled();
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
+});
+
+// ── Group key files ──────────────────────────────────────────────────────────
+
+describe('Q-App publishes never use a group key file identifier', () => {
+  beforeEach(() => {
+    vi.mocked(getNameInfo).mockResolvedValue('myname');
+    vi.mocked(getAllUserNames).mockResolvedValue(['myname']);
+    vi.mocked(publishData).mockResolvedValue({ signature: 'PUBLISH_SIG' });
+  });
+
+  it.each([
+    'symmetric-qchat-group-7',
+    'admins-symmetric-qchat-group-7',
+    ' Symmetric-QChat-Group-7',
+    ' ADMINS-symmetric-qchat-group-7 ',
+  ])('PUBLISH_QDN_RESOURCE refuses %j before asking', async (identifier) => {
+    const payloads = answerPrompts(true);
+
+    await expect(
+      publishQDNResource(
+        {
+          service: 'DOCUMENT_PRIVATE',
+          identifier,
+          data64: 'QQ==',
+          name: 'myname',
+        },
+        null,
+        false,
+        OPENED_APP
+      )
+    ).rejects.toThrow('group:message.generic.invalid_data');
+    expect(payloads).toHaveLength(0);
+    expect(publishData).not.toHaveBeenCalled();
+  });
+
+  it.each(['admins-symmetric-qchat-group-7', ' Symmetric-QChat-Group-7'])(
+    'PUBLISH_MULTIPLE_QDN_RESOURCES refuses %j among other resources, before asking',
+    async (identifier) => {
+      const payloads = answerPrompts(true);
+
+      await expect(
+        publishMultipleQDNResources(
+          {
+            resources: [
+              { service: 'DOCUMENT', identifier: 'notes', data64: 'QQ==' },
+              { service: 'DOCUMENT_PRIVATE', identifier, data64: 'QQ==' },
+            ],
+          },
+          null,
+          false,
+          OPENED_APP
+        )
+      ).rejects.toThrow('group:message.generic.invalid_data');
+      expect(payloads).toHaveLength(0);
+      expect(publishData).not.toHaveBeenCalled();
+    }
+  );
 });
 
 // ── Names with invisible characters ─────────────────────────────────────────
