@@ -9,7 +9,11 @@ import {
   reticulumGroupPayloadText,
   reticulumPayloadState,
 } from '../../utils/reticulumOpenedPayload';
-import { isE2eEnvelope } from '../../../electron/src/reticulum-e2e';
+import {
+  isE2eEnvelope,
+  parseE2eEnvelope,
+} from '../../../electron/src/reticulum-e2e';
+import { groupEnvelopeScopeOf } from './groupE2eScope';
 
 // ChatGroup's own conversion callback, lifted out of the component so the
 // test runs the code that ships without mounting the component's
@@ -55,6 +59,7 @@ const converter = ({
     {
       appliedReticulumChannelMetadataEventIdsRef: { current: new Set() },
       DEFAULT_RETICULUM_CHANNEL_ID: 'general',
+      groupEnvelopeScopeOf,
       isE2eEnvelope,
       isPrivate: true,
       isReticulumChannelAdmin: false,
@@ -68,6 +73,7 @@ const converter = ({
           .toLowerCase(),
       normalizeReticulumChatHtmlContent,
       noteReticulumGroupSealedEvent,
+      parseE2eEnvelope,
       refreshReticulumChannels,
       reticulumAllChannelsForSelectedGroup: [],
       RETICULUM_CHANNEL_READ_MODE_ADMINS: 'admins',
@@ -118,6 +124,8 @@ describe('ChatGroup reading end-to-end envelopes', () => {
       reticulumPayloadState: 'opened',
       payloadState: 'opened',
       isNotEncrypted: false,
+      // Replies, edits, reactions and deletes of it are sealed the same way.
+      e2eScope: 'g',
     });
     expect(item.reticulumPayloadPending).toBeUndefined();
     // A sealed event tells the chat that this group encrypts.
@@ -161,6 +169,7 @@ describe('ChatGroup reading end-to-end envelopes', () => {
       reticulumPayloadState: 'plain',
       payloadState: 'plain',
       isNotEncrypted: true,
+      e2eScope: null,
     });
     expect(noteReticulumGroupSealedEvent).not.toHaveBeenCalled();
     const quiet = await converter({ groupEncrypts: false }).convert(

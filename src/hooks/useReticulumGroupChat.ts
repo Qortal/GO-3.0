@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
 import { reticulumPayloadFieldsChanged } from '../utils/reticulumOpenedPayload';
+import { isE2eEnvelope } from '../../electron/src/reticulum-e2e';
 import {
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
@@ -1103,7 +1104,13 @@ export function useReticulumGroupChat(
   ]);
 
   const publishEvent = useCallback(
-    async (event: unknown) => {
+    /**
+     * Publishes a signed event. `local.openedPayload`, the payload before
+     * sealing, goes only onto the sender's own copy in the chat (as the
+     * engine's copies carry it), never to the engine: it opens its stored
+     * copy itself.
+     */
+    async (event: unknown, local?: { openedPayload?: string }) => {
       if (!enabled || validGroupId == null) {
         return { success: false, error: 'Reticulum chat is disabled' };
       }
@@ -1114,7 +1121,16 @@ export function useReticulumGroupChat(
       };
       if (activeChatKeyRef.current !== expectedChatKey) return result;
       if (result?.success) {
-        const chatEvent = event as ReticulumChatHookEvent;
+        const signedEvent = event as ReticulumChatHookEvent;
+        const chatEvent: ReticulumChatHookEvent =
+          typeof local?.openedPayload === 'string' &&
+          isE2eEnvelope(signedEvent?.encryptedPayload)
+            ? {
+                ...signedEvent,
+                openedPayload: local.openedPayload,
+                payloadState: 'opened',
+              }
+            : signedEvent;
         if (
           Number(chatEvent?.groupId) === validGroupId &&
           ((typeof chatEvent?.channelId === 'string' &&
