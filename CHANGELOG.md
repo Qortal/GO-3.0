@@ -47,6 +47,14 @@ desktop Hub. The format is based on
   doesn't encrypt yet, while an admin hasn't added You to the newest group
   key, or where no group key was found. Neither changes the height of the
   header or the list.
+- **"End-to-end encrypted" in direct messages** _(shared)_ — a direct
+  message that encrypts looked the same as one that doesn't. While the next
+  message there will be encrypted (as Hub's DM header shows it), the phone
+  header now shows a small green lock after the partner's name, beside
+  their online status, and the desktop header says "End-to-end encrypted"
+  under the name. Holding the lock says that only the people in the
+  conversation can read it and that photos and files aren't encrypted yet.
+  The phone header keeps its two lines.
 
 ### Fixed
 
