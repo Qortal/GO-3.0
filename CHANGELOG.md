@@ -19,7 +19,10 @@ desktop Hub. The format is based on
   then read the newest settings on QDN and make the pinned apps, folders and
   bookmarks exactly the layout last saved there, from the desktop Hub or
   another phone; changes made on the phone that weren't saved are dropped.
-  Nothing is published. Shown only when QDN holds a saved layout.
+  Nothing is published. Shown only when QDN holds a saved layout. When a
+  restore fails, the offer keeps **Save** and asks again before another
+  restore; Android Back closes the question and waits for a restore under
+  way.
 - **Pin in the search bar** _(mobile)_ — the address of the Q-App or website
   on screen ends in a pin, as in the desktop Hub's search bar. A tap pins
   that app to Home's saved apps (the pinned apps and bookmarks the Hub
