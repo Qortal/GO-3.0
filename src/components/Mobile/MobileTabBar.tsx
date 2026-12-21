@@ -19,6 +19,7 @@ import { SAFE_AREA_BOTTOM } from '../../utils/mobileSafeArea';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useGoLayout } from '../../layout/goLayout';
 import { tabBarCoverMotion } from './mobileTabBarCover';
+import { useOpenAppTabCount } from './openAppTabCount';
 
 // Defined in mobileBarHeights.ts so mobileLayout.ts needn't import this
 // component; re-exported for existing importers.
@@ -109,6 +110,50 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
 });
 
 /**
+ * GO: the number of open app tabs on the Apps button (they are in the Apps
+ * window). Over the icon's top right corner, ringed like the chat dots.
+ */
+const AppsCountBadge = ({
+  count,
+  ringColor,
+  top,
+  right,
+}: {
+  count: number;
+  ringColor: string;
+  top: number;
+  right: number;
+}) => (
+  <Box
+    component="span"
+    aria-hidden
+    data-testid="apps-open-tab-count"
+    sx={{
+      alignItems: 'center',
+      backgroundColor: 'primary.main',
+      border: `2px solid ${ringColor}`,
+      borderRadius: 999,
+      boxSizing: 'content-box',
+      color: 'primary.contrastText',
+      display: 'flex',
+      fontSize: 9.5,
+      fontWeight: 700,
+      height: 14,
+      justifyContent: 'center',
+      lineHeight: 1,
+      minWidth: 14,
+      pointerEvents: 'none',
+      position: 'absolute',
+      px: '3px',
+      right,
+      top,
+    }}
+  >
+    {count > 99 ? '99+' : count}
+  </Box>
+);
+
+/**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
  * Wallet remains available from the account menu in the top bar.
  */
@@ -137,6 +182,8 @@ export const MobileTabBar = ({
   );
   const hasPmUnread = useAtomValue(directChatHasUnreadAtom);
   const hasGroupUnread = useAtomValue(groupChatHasUnreadExcludingMutedAtom);
+  // Renders the bar only when the number changes, not for each broadcast.
+  const openTabCount = useOpenAppTabCount();
   const { active, go } = useMobileTabNavigation(
     desktopViewMode,
     setDesktopViewMode
@@ -271,6 +318,14 @@ export const MobileTabBar = ({
                     }}
                   />
                 )}
+                {key === 'apps' && openTabCount > 0 ? (
+                  <AppsCountBadge
+                    count={openTabCount}
+                    right={-4}
+                    ringColor={dotRingColor}
+                    top={-5}
+                  />
+                ) : null}
               </Box>
             </ButtonBase>
           );
@@ -460,6 +515,14 @@ export const MobileTabBar = ({
                   }}
                 />
               )}
+              {key === 'apps' && openTabCount > 0 ? (
+                <AppsCountBadge
+                  count={openTabCount}
+                  right={floating ? -8 : -2}
+                  ringColor={dotRingColor}
+                  top={floating ? -6 : -5}
+                />
+              ) : null}
             </Box>
             {/* The round buttons show the icon alone; the name stays as the
                 button's accessible label. */}
