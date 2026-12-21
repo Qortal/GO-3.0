@@ -2288,7 +2288,10 @@ const AppsDesktopInner = ({
             getQapps={refreshLibrary}
             hasPublishApp={!!(myApp || myWebsite)}
             isShow={appsPagesLive && mode === 'library' && !selectedTab}
-            isWindowOpen={appsPagesLive && !selectedTab}
+            // Only a phone's Apps window lands on a section when it opens.
+            // Elsewhere it stays false, so a Q-App opening changes nothing
+            // the (memoized) library takes.
+            isWindowOpen={isMobile && appsPagesLive && !selectedTab}
             isMobile={isMobile}
             isSectionActive={desktopViewMode === 'apps'}
             myName={myName}
