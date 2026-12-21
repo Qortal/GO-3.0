@@ -16,11 +16,11 @@ import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
 import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
+import { orderShownWindows } from './homeLayout';
 import {
-  type HomeWindowId,
-  orderShownWindows,
-  useHomeWindowOrder,
-} from './homeLayout';
+  type GoHomeWindowId,
+  useGoHomeArrangementPart,
+} from './goHomeArrangement';
 import {
   arrangeWithHeld,
   clampNumber,
@@ -49,7 +49,7 @@ import {
  * between sections nor the pull for Tabs take it.
  */
 export type HomeWindow = {
-  id: HomeWindowId;
+  id: GoHomeWindowId;
   label: string;
   icon: ReactNode;
   node: ReactNode;
@@ -116,8 +116,8 @@ const isWindowBackground = (target: Element, windowEl: Element) => {
 
 type Session = {
   /** The shown windows, in their order when the press lifted. */
-  ids: HomeWindowId[];
-  heldId: HomeWindowId;
+  ids: GoHomeWindowId[];
+  heldId: GoHomeWindowId;
   heldIndex: number;
   /** Where each window's top was on screen at the lift. */
   from: Record<string, number>;
@@ -135,7 +135,7 @@ type Session = {
 };
 
 type Press = {
-  id: HomeWindowId;
+  id: GoHomeWindowId;
   startX: number;
   startY: number;
   stamp: number;
@@ -145,10 +145,12 @@ type Press = {
 };
 
 type Props = {
+  /** The account whose arrangement (goHomeArrangement) applies. */
+  address?: string | null;
   /** Every window that is shown, in any order: the saved order applies. */
   windows: HomeWindow[];
   /** The shown windows in their new order, after a drag. */
-  onReorder: (order: HomeWindowId[]) => void;
+  onReorder: (order: GoHomeWindowId[]) => void;
   /** Home's scroller: held still while a window is lifted. */
   scroller: HTMLElement | null;
   gap: number;
@@ -171,14 +173,19 @@ const STACK_SX = {
   [`& > [${HOME_WINDOW_ATTR}] > *`]: { width: '100%' },
 } as const;
 
+const selectOrder = (arrangement: { order: GoHomeWindowId[] }) =>
+  arrangement.order;
+const orderKey = (order: GoHomeWindowId[]) => order.join('\n');
+
 export const HomeWindowStack = ({
+  address,
   windows,
   onReorder,
   scroller,
   gap,
 }: Props) => {
   const theme = useTheme();
-  const savedOrder = useHomeWindowOrder();
+  const savedOrder = useGoHomeArrangementPart(address, selectOrder, orderKey);
   const ids = useMemo(
     () =>
       orderShownWindows(
@@ -190,7 +197,7 @@ export const HomeWindowStack = ({
   // Kept while Home is parked (see useKeptElement).
   const [container, setContainer] = useKeptElement<HTMLDivElement>();
   const [session, setSession] = useState<Session | null>(null);
-  const tileRefs = useRef(new Map<HomeWindowId, HTMLDivElement>());
+  const tileRefs = useRef(new Map<GoHomeWindowId, HTMLDivElement>());
   const backdropRef = useRef<HTMLDivElement | null>(null);
 
   // Latest values for the listeners, which are bound once per container.
@@ -249,7 +256,7 @@ export const HomeWindowStack = ({
    * finger at once while its size still eases.
    */
   const place = (
-    id: HomeWindowId,
+    id: GoHomeWindowId,
     y: number,
     {
       ms,
@@ -534,7 +541,7 @@ export const HomeWindowStack = ({
       const element = target.closest<HTMLElement>(`[${HOME_WINDOW_ATTR}]`);
       if (!element || !container.contains(element)) return null;
       if (!isWindowBackground(target, element)) return null;
-      return element.getAttribute(HOME_WINDOW_ATTR) as HomeWindowId | null;
+      return element.getAttribute(HOME_WINDOW_ATTR) as GoHomeWindowId | null;
     };
 
     // Android's own long press selects text: not on a window being held.

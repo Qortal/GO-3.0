@@ -13,6 +13,11 @@ desktop Hub. The format is based on
 
 ### Added
 
+- **Home is arranged per account** _(mobile)_ — what Home shows (the
+  switches under Settings → Profile → On Home) and the order of its windows
+  are now kept for each account on the phone, as the desktop Hub does. An
+  account starts from the order and switches the phone had before. Nothing
+  of it is published to QDN.
 - **Quick Tools show their names** _(mobile)_ — each Quick Tools button on
   Home now shows the tool's name under its icon, sized to fit the button, as
   in Hub 3.1. A bigger Quick Tools window also shows a short line about each

@@ -85,14 +85,14 @@ import {
 import { returnToQChat } from './homeNavigation';
 import { HOME_POST_APP } from '../../Widgets/quitter/composerTarget';
 import { homeComposerOpenAtom } from '../../Widgets/quitter/quitterComposerSession';
+import { HOME_WINDOW_ORDER_DEFAULT, type HomeWindowId } from './homeLayout';
 import {
-  HOME_WINDOW_ORDER_DEFAULT,
-  type HomeWindowId,
-  mergeVisibleWindowOrder,
-  readHomeWindowOrder,
-  useHomeModuleVisibility,
-  writeHomeWindowOrder,
-} from './homeLayout';
+  type GoHomeWindowId,
+  goHomeModuleVisibility,
+  updateGoHomeArrangement,
+  useGoHomeHidden,
+  withGoHomeShownOrder,
+} from './goHomeArrangement';
 import { type HomeWindow, HomeWindowStack } from './HomeWindowStack';
 import { useGoLayout } from '../../../layout/goLayout';
 import { goHomeMaxWidth, goHomeWidgetHeight } from './goHomeLayout';
@@ -129,8 +129,10 @@ const HomeDesktopInner = ({
         localStorage.getItem(HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY)
       )
     );
-  // What Home shows (Profile settings) and, on a phone, in which order.
-  const moduleVisibility = useHomeModuleVisibility();
+  // What Home shows for this account (Profile settings), and on a phone in
+  // which order (HomeWindowStack reads that itself).
+  const hiddenWindows = useGoHomeHidden(myAddress);
+  const moduleVisibility = goHomeModuleVisibility({ hidden: hiddenWindows });
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
   // Kept while Home is parked: hiding it nulled this ref and rendered all of
@@ -576,11 +578,14 @@ const HomeDesktopInner = ({
   // move it). Wider screens keep the dashboard layout.
   const isPhoneStack = !isSplitDashboardLayout;
 
-  const handlePhoneReorder = useCallback((visibleOrder: HomeWindowId[]) => {
-    writeHomeWindowOrder(
-      mergeVisibleWindowOrder(readHomeWindowOrder(), visibleOrder)
-    );
-  }, []);
+  const handlePhoneReorder = useCallback(
+    (visibleOrder: GoHomeWindowId[]) => {
+      updateGoHomeArrangement(myAddress, (arrangement) =>
+        withGoHomeShownOrder(arrangement, visibleOrder)
+      );
+    },
+    [myAddress]
+  );
 
   const qortinoWorkspaceCard = (
     // The card stays built while Home is parked (its <Activity> stops the
@@ -755,10 +760,13 @@ const HomeDesktopInner = ({
         : undefined,
     };
     // In a fixed order: the stack shows them in the saved one (CSS order),
-    // so a new order never re-renders Home.
+    // so a new order never re-renders Home. Any window may be hidden (Edit
+    // Home); the Torq window still shows while its composer is open.
     HOME_WINDOW_ORDER_DEFAULT.forEach((id) => {
       const entry = byId[id];
-      if (entry) phoneWindows.push({ id, ...entry });
+      if (!entry) return;
+      if (id !== 'feed' && hiddenWindows.includes(id)) return;
+      phoneWindows.push({ id, ...entry });
     });
   }
 
@@ -814,6 +822,7 @@ const HomeDesktopInner = ({
         >
           {isPhoneStack ? (
             <HomeWindowStack
+              address={myAddress}
               gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
               onReorder={handlePhoneReorder}
               scroller={homeScroller}

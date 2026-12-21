@@ -122,12 +122,18 @@ import { useBlockedAddresses } from '../../hooks/useBlockUsers';
 import { HOME_WIDE_DASHBOARD_MIN_WIDTH_PX } from './HomeDesktop/homeDesktopConstants';
 import {
   type HomeModuleId,
+  type HomeWindowId,
   isDefaultHomeWindowOrder,
-  setHomeModuleVisible,
-  useHomeModuleVisibility,
-  useHomeWindowOrder,
-  writeHomeWindowOrder,
+  parseHomeWindowOrder,
 } from './HomeDesktop/homeLayout';
+import {
+  type GoHomeWindowId,
+  isGoHomeWidgetWindowId,
+  updateGoHomeArrangement,
+  useGoHomeArrangementPart,
+  useGoHomeModuleVisibility,
+  withGoHomeHidden,
+} from './HomeDesktop/goHomeArrangement';
 import {
   AUTO_LOCK_TIMEOUT_OPTIONS,
   normalizeAutoLockTimeoutMinutes,
@@ -247,6 +253,23 @@ const formatReticulumConnectedDuration = (
   return `${seconds}s`;
 };
 
+/** The order of Home's own windows (widget windows left out). */
+const selectHomeWindowOrder = (arrangement: { order: GoHomeWindowId[] }) =>
+  arrangement.order.filter(
+    (id): id is HomeWindowId => !isGoHomeWidgetWindowId(id)
+  );
+const homeWindowOrderKey = (order: readonly string[]) => order.join('\n');
+/** Home's windows back in their first order; widget windows at the end. */
+const resetHomeWindowOrder = <T extends { order: GoHomeWindowId[] }>(
+  arrangement: T
+): T => ({
+  ...arrangement,
+  order: [
+    ...parseHomeWindowOrder(null),
+    ...arrangement.order.filter(isGoHomeWidgetWindowId),
+  ],
+});
+
 export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const { t } = useTranslation(['core', 'group']);
   const theme = useTheme();
@@ -339,9 +362,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const [areUiAnimationsEnabled, setAreUiAnimationsEnabled] = useState(() =>
     readStoredBoolean(ACCOUNT_SETTINGS_UI_ANIMATIONS_STORAGE_KEY, true)
   );
-  // What Home shows (Profile tab), and the phone order of its windows.
-  const homeModuleVisibility = useHomeModuleVisibility();
-  const homeWindowOrder = useHomeWindowOrder();
+  // What Home shows for this account (Profile tab), and the phone order of
+  // its windows.
+  const homeLayoutAddress = userInfo?.address;
+  const homeModuleVisibility = useGoHomeModuleVisibility(homeLayoutAddress);
+  const homeWindowOrder = useGoHomeArrangementPart(
+    homeLayoutAddress,
+    selectHomeWindowOrder,
+    homeWindowOrderKey
+  );
   // Home is one column of windows a long press moves below md (HomeDesktop).
   const isPhoneHomeLayout = !useMediaQuery(theme.breakpoints.up('md'));
   const [closeAction, setCloseAction] = useState<CloseAction>('ask');
@@ -3530,7 +3559,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                               checked={homeModuleVisibility[row.id]}
                               inputProps={{ 'aria-label': row.title }}
                               onChange={(_event, checked) =>
-                                setHomeModuleVisible(row.id, checked)
+                                updateGoHomeArrangement(
+                                  homeLayoutAddress,
+                                  (arrangement) =>
+                                    withGoHomeHidden(
+                                      arrangement,
+                                      row.id,
+                                      !checked
+                                    )
+                                )
                               }
                               sx={settingsSwitchSx}
                             />
@@ -3538,6 +3575,19 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                         </Box>
                       ))}
                     </Box>
+                    <Typography
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: '0.72rem',
+                        lineHeight: 1.4,
+                        px: 0.25,
+                      }}
+                    >
+                      {td(
+                        'home_layout_saved_per_account',
+                        'Saved for this account.'
+                      )}
+                    </Typography>
                     {isPhoneHomeLayout ? (
                       <Box
                         sx={{
@@ -3569,7 +3619,12 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                         </Typography>
                         {!isDefaultHomeWindowOrder(homeWindowOrder) ? (
                           <ButtonBase
-                            onClick={() => writeHomeWindowOrder(null)}
+                            onClick={() =>
+                              updateGoHomeArrangement(
+                                homeLayoutAddress,
+                                resetHomeWindowOrder
+                              )
+                            }
                             sx={{
                               borderRadius: '8px',
                               color: theme.palette.primary.light,
