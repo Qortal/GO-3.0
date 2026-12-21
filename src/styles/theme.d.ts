@@ -16,6 +16,8 @@ declare module '@mui/material/styles' {
       unread: string;
       /** Gold for star ratings. */
       rating: string;
+      /** The gold of a node that mints (the Qortal logo's ring). */
+      minting: string;
     };
   }
   interface PaletteOptions {
@@ -28,6 +30,7 @@ declare module '@mui/material/styles' {
       danger?: string;
       unread?: string;
       rating?: string;
+      minting?: string;
     };
   }
 }
