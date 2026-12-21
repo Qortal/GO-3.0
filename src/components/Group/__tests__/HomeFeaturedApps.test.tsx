@@ -73,6 +73,7 @@ import {
   FEATURED_PREVIEW_EXPAND_DELAY_MS,
   HomeFeaturedApps,
 } from '../HomeFeaturedApps';
+import { featuredMoreApps } from '../featuredMoreApps';
 import {
   HUB_ONBOARDING_QCHAT_CARD_LOCK_ATTRIBUTE,
   HUB_ONBOARDING_QCHAT_CARD_LOCK_EVENT,
@@ -297,5 +298,146 @@ describe('HomeFeaturedApps', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  describe('in a bigger Home window', () => {
+    const MORE_APPS = featuredMoreApps(FEATURED_APP_NAMES);
+    type StubObserver = {
+      callback: ResizeObserverCallback;
+      targets: Element[];
+      disconnected: boolean;
+    };
+    let observers: StubObserver[];
+
+    beforeEach(() => {
+      observers = [];
+      // jsdom has no layout: this stands in for the tiles area's size. Its
+      // grid still has 4 columns of rows up to 124 px (from its styles).
+      // The tile taglines measure themselves with observers too.
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          entry: StubObserver;
+          constructor(callback: ResizeObserverCallback) {
+            this.entry = { callback, targets: [], disconnected: false };
+            observers.push(this.entry);
+          }
+          observe(target: Element) {
+            this.entry.targets.push(target);
+          }
+          unobserve() {}
+          disconnect() {
+            this.entry.disconnected = true;
+          }
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /** The observer of the tiles area: the one box around the tiles. */
+    const tilesObserver = () => {
+      const found = observers.filter((observer) =>
+        observer.targets.some(
+          (target) =>
+            target.querySelector('button') !== null &&
+            target.closest('button') === null
+        )
+      );
+      expect(found).toHaveLength(1);
+      return found[0];
+    };
+
+    const resizeTiles = (height: number) => {
+      const observer = tilesObserver();
+      act(() => {
+        observer.callback(
+          [{ contentRect: { height } } as ResizeObserverEntry],
+          {} as ResizeObserver
+        );
+      });
+    };
+
+    const moreAppShown = (appName: string) =>
+      screen.queryByRole('button', { name: appName }) !== null;
+
+    it('shows no more apps at the default size', () => {
+      window.sessionStorage.setItem(
+        'dashboard-featured-qchat-preview-seen',
+        '1'
+      );
+      renderComponent();
+
+      // Two rows of 124 px and a 12 px gap, in about 262 px.
+      resizeTiles(262);
+      expect(MORE_APPS.some(moreAppShown)).toBe(false);
+    });
+
+    it('shows more official apps in whole rows, after its own', () => {
+      window.sessionStorage.setItem(
+        'dashboard-featured-qchat-preview-seen',
+        '1'
+      );
+      const { unmount } = renderComponent();
+      const observer = tilesObserver();
+
+      // A third row fits: four more apps.
+      resizeTiles(396);
+      for (const appName of MORE_APPS.slice(0, 4)) {
+        expect(
+          screen.getByRole('button', { name: appName })
+        ).toBeInTheDocument();
+      }
+      expect(moreAppShown(MORE_APPS[4])).toBe(false);
+      // In reading order, after the window's own tiles.
+      const tiles = ['Q-Chat', ...MORE_APPS.slice(0, 4)].map((name) =>
+        screen.getByRole('button', { name })
+      );
+      for (let index = 1; index < tiles.length; index += 1) {
+        expect(
+          tiles[index - 1].compareDocumentPosition(tiles[index]) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+      }
+
+      // A row and a bit is still one row.
+      resizeTiles(531);
+      expect(MORE_APPS.slice(0, 4).every(moreAppShown)).toBe(true);
+      expect(moreAppShown(MORE_APPS[4])).toBe(false);
+
+      // Smaller again: they go.
+      resizeTiles(395);
+      expect(MORE_APPS.some(moreAppShown)).toBe(false);
+
+      unmount();
+      expect(observer.disconnected).toBe(true);
+    });
+
+    it('keeps them while Home is hidden (no size)', () => {
+      window.sessionStorage.setItem(
+        'dashboard-featured-qchat-preview-seen',
+        '1'
+      );
+      renderComponent();
+      resizeTiles(396);
+      resizeTiles(0);
+      expect(MORE_APPS.slice(0, 4).every(moreAppShown)).toBe(true);
+    });
+
+    it('opens a further app like the others', () => {
+      window.sessionStorage.setItem(
+        'dashboard-featured-qchat-preview-seen',
+        '1'
+      );
+      renderComponent();
+      resizeTiles(396);
+
+      fireEvent.click(screen.getByRole('button', { name: MORE_APPS[0] }));
+      expect(mockExecuteEvent).toHaveBeenCalledWith('addTab', {
+        data: { service: 'APP', name: MORE_APPS[0] },
+      });
+    });
   });
 });

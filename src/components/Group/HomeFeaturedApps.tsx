@@ -38,6 +38,16 @@ import {
   useDashboardPanelMouseLight,
 } from './dashboardPanelEffects';
 import {
+  countGridTracks,
+  featuredMoreApps,
+  featuredMoreAppsFit,
+  largestPx,
+} from './featuredMoreApps';
+import {
+  homeWindowNarrowerThan,
+  homeWindowShorterThan,
+} from './HomeDesktop/homeWindows';
+import {
   GROUP_ACTIVITY_BLUE,
   getBlueAmbientLineBackground,
 } from './groupActivityColorSystem';
@@ -92,11 +102,29 @@ const FEATURED_APP_GRID = [
   'Q-Trade',
   Q_CHAT_APP_NAME,
 ] as const;
+/** The cells those apps take: Q-Tube and Q-Chat are two cells wide. */
+const FEATURED_APP_GRID_CELLS = FEATURED_APP_GRID.reduce<number>(
+  (cells, appName) =>
+    cells +
+    (appName === Q_TUBE_APP_NAME || appName === Q_CHAT_APP_NAME ? 2 : 1),
+  0
+);
+/** More official apps, for a window with room for whole rows of them. */
+const FEATURED_MORE_APPS = featuredMoreApps(FEATURED_APP_GRID);
 const FEATURED_GRID_GAP_PX = 12;
 const FEATURED_GRID_COL_MAX_PX = 124;
 /** Cap width when space allows; below this the grid scales down proportionally (avoids 3-col + span-2 orphan gaps). */
 const FEATURED_GRID_MAX_WIDTH_PX =
   4 * FEATURED_GRID_COL_MAX_PX + 3 * FEATURED_GRID_GAP_PX;
+/** Home window sizes where the apps change their arrangement. */
+const FEATURED_SNUG_PX = 430;
+const FEATURED_SHORT_PX = 400;
+/**
+ * Two columns in a narrower window. The Hub's is 440 px; GO keeps the four
+ * columns a phone's full-width window has today and goes to two only in a
+ * window narrower than any phone's (half of a tablet's Home).
+ */
+const FEATURED_TWO_COLUMNS_BELOW_PX = 300;
 
 const openApp = (appName: string) => {
   executeEvent('addTab', { data: { service: 'APP', name: appName } });
@@ -164,6 +192,9 @@ export const HomeFeaturedApps = ({ panelBoxRef = undefined }) => {
       return false;
     }
   });
+  const tilesAreaRef = useRef<HTMLDivElement | null>(null);
+  const tilesGridRef = useRef<HTMLDivElement | null>(null);
+  const [moreAppsShown, setMoreAppsShown] = useState(0);
   const featuredFooterStripBackground =
     theme.palette.mode === 'dark'
       ? `radial-gradient(140% 252% at 50% 54%, ${alpha(GROUP_ACTIVITY_BLUE.gradientTop, 0.225)} 0%, ${alpha(
@@ -369,6 +400,41 @@ export const HomeFeaturedApps = ({ panelBoxRef = undefined }) => {
     }
   }, [isCalmMode]);
 
+  // A taller window shows more official apps after these, in whole rows
+  // that fit without scrolling. The tiles area takes the room the window
+  // leaves it, whatever its tiles, so the apps added can't change what is
+  // measured here.
+  useEffect(() => {
+    const area = tilesAreaRef.current;
+    const grid = tilesGridRef.current;
+    if (!area || !grid || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      // Hidden with Home (parked): keep what shows until it is back.
+      if (entry.contentRect.height <= 0) return;
+      const gridStyle = window.getComputedStyle(grid);
+      // The grid's height is its content's, so its rows are as tall as
+      // grid-auto-rows lets them be. A tile is the fallback.
+      const tile = grid.querySelector<HTMLElement>(':scope > button');
+      setMoreAppsShown(
+        featuredMoreAppsFit({
+          availableHeight: entry.contentRect.height,
+          baseCells: FEATURED_APP_GRID_CELLS,
+          columns: countGridTracks(gridStyle.gridTemplateColumns),
+          gap: FEATURED_GRID_GAP_PX,
+          moreApps: FEATURED_MORE_APPS.length,
+          rowHeight:
+            largestPx(gridStyle.gridAutoRows) || (tile?.offsetHeight ?? 0),
+        })
+      );
+    });
+    observer.observe(area);
+
+    return () => observer.disconnect();
+  }, []);
+
   const schedulePreviewExpand = (appName: PreviewAppName) => {
     if (onboardingCardLocked) return;
     if (isCalmMode) return;
@@ -515,6 +581,8 @@ export const HomeFeaturedApps = ({ panelBoxRef = undefined }) => {
               letterSpacing: '0.012em',
               lineHeight: 1.45,
               maxWidth: '420px',
+              // A short Home window keeps its room for the apps.
+              [homeWindowShorterThan(FEATURED_SHORT_PX)]: { display: 'none' },
             }}
           >
             {t('group:dashboard.featured_q_apps_subtitle')}
@@ -532,34 +600,80 @@ export const HomeFeaturedApps = ({ panelBoxRef = undefined }) => {
         }}
       >
         <Box
+          ref={tilesAreaRef}
           sx={{
             alignItems: 'center',
             display: 'flex',
             flex: 1,
             justifyContent: 'center',
             minHeight: 0,
+            overflow: 'hidden',
             padding: '18px 0',
             position: 'relative',
             width: '100%',
+            [homeWindowShorterThan(FEATURED_SNUG_PX)]: { padding: '14px 0' },
+            [homeWindowShorterThan(FEATURED_SHORT_PX)]: { padding: '8px 0' },
           }}
         >
+          {/* When a small Home window can't fit the apps, they scroll. More
+              apps only show when everything fits, so while they do, nothing
+              scrolls: not even for the frame before a window that just got
+              smaller drops some of them. */}
           <Box
             sx={{
-              alignItems: 'stretch',
-              display: 'grid',
-              gap: `${FEATURED_GRID_GAP_PX}px`,
-              gridAutoRows: 'minmax(108px, 124px)',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-              justifyContent: 'stretch',
-              marginInline: 'auto',
-              maxWidth: `${FEATURED_GRID_MAX_WIDTH_PX}px`,
-              position: 'relative',
+              maxHeight: '100%',
+              overflowY: moreAppsShown > 0 ? 'hidden' : 'auto',
               width: '100%',
-              zIndex: 1,
             }}
           >
-            {FEATURED_APP_GRID.map((appName, index) =>
-              appName ? (
+            <Box
+              ref={tilesGridRef}
+              sx={{
+                alignItems: 'stretch',
+                display: 'grid',
+                gap: `${FEATURED_GRID_GAP_PX}px`,
+                gridAutoRows: 'minmax(108px, 124px)',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                justifyContent: 'stretch',
+                marginInline: 'auto',
+                maxWidth: `${FEATURED_GRID_MAX_WIDTH_PX}px`,
+                position: 'relative',
+                width: '100%',
+                zIndex: 1,
+                // Home's window decides the columns: two in a narrow one.
+                [homeWindowShorterThan(FEATURED_SHORT_PX)]: {
+                  gridAutoRows: 'minmax(84px, 108px)',
+                },
+                [homeWindowNarrowerThan(FEATURED_TWO_COLUMNS_BELOW_PX)]: {
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  maxWidth: `${2 * FEATURED_GRID_COL_MAX_PX + FEATURED_GRID_GAP_PX}px`,
+                },
+              }}
+            >
+              {FEATURED_APP_GRID.map((appName, index) =>
+                appName ? (
+                  <AppTile
+                    key={appName}
+                    appName={appName}
+                    calmMode={isCalmMode}
+                    theme={theme}
+                    expandedPreviewApp={expandedPreviewApp}
+                    onPreviewExpandStart={schedulePreviewExpand}
+                    onPreviewExpandEnd={schedulePreviewCollapse}
+                  />
+                ) : (
+                  <Box
+                    key={`featured-empty-slot-${index}`}
+                    aria-hidden="true"
+                    sx={{
+                      height: '100%',
+                      visibility: 'hidden',
+                      width: '100%',
+                    }}
+                  />
+                )
+              )}
+              {FEATURED_MORE_APPS.slice(0, moreAppsShown).map((appName) => (
                 <AppTile
                   key={appName}
                   appName={appName}
@@ -569,18 +683,8 @@ export const HomeFeaturedApps = ({ panelBoxRef = undefined }) => {
                   onPreviewExpandStart={schedulePreviewExpand}
                   onPreviewExpandEnd={schedulePreviewCollapse}
                 />
-              ) : (
-                <Box
-                  key={`featured-empty-slot-${index}`}
-                  aria-hidden="true"
-                  sx={{
-                    height: '100%',
-                    visibility: 'hidden',
-                    width: '100%',
-                  }}
-                />
-              )
-            )}
+              ))}
+            </Box>
           </Box>
           {!isCalmMode ? (
             <FeaturedExpandedPreview
