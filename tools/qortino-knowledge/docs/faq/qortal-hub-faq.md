@@ -194,7 +194,7 @@ Also asked as: q-apps library hub · hub app library · browse apps hub · explo
 
 ## Q: What happens when a Q-App asks me to approve something in Hub?
 
-A: Hub shows a window naming the app and what it wants to do, such as publish to QDN, send coins, join a group or send a chat message, with any fee. Read it carefully and click Accept or Decline. Some requests have a box such as always authenticate automatically, which lets that app skip the question next time.
+A: Hub shows a window naming the app and what it wants to do, such as publish to QDN, send coins, join a group or send a chat message, with any fee. Read it carefully and click Accept or Decline. Some requests have a box such as always authenticate automatically, which lets that app skip the question next time on the same account.
 
 Also asked as: q-app approval window hub · app asks permission hub · accept decline request hub · approve transaction hub · q-app request popup hub
 

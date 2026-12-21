@@ -233,6 +233,11 @@ desktop Hub. The format is based on
   with a generic text. Find groups and the calendar card now also send
   nothing, and write nothing, for an account that signed in after Join was
   pressed.
+- **Qortino on "always allow"** _(mobile)_ — Qortino's answers about the
+  "always" boxes in a Q-App's approval window said the choice is kept for the
+  app. They now say it counts only for the account that ticked it, and that
+  the lists box is the exception: one tick there lets every app read lists on
+  that account without asking.
 - **Group join links on phones** _(shared)_ — on a phone, a group's join link
   did nothing: a link tapped in chat, a join QR code or link opened from outside
   GO, and Qortino's "Suggest a module" card on Home. They now open the join
@@ -354,6 +359,14 @@ desktop Hub. The format is based on
     request size, newest follows first.
   - **A follow of Your own name** is left out in any letter case, as
     Following leaves out Your own posts.
+- **Torq's follow list and Hidden users on the public node** _(mobile)_ — GO's
+  check of the public node (ext-node.qortal.link) now also hears how the node
+  answered the Following feed's read of Your follow list and the Torq feed's
+  read of Your Hidden users, as it already did for the feed's searches and
+  post reads. If either read gets no answer, GO checks the node and shows the
+  "Public node unavailable" window when it is down (at most once per outage);
+  an answer there while the node counts as down makes GO check whether it is
+  back.
 - **Fresh Q-Apps missing from the library** _(shared)_ — a Q-App or website
   just published, or updated anywhere on the network, was left out of the
   Apps library, the top-bar search, the Pinned page and Qortino's hotkeys for
@@ -600,6 +613,10 @@ desktop Hub. The format is based on
   about this transaction's fee. Other transaction types still show the
   node's reading, with a translated type and a line saying GO checked only
   the type and fee (only the type for a chat message). In 12 languages.
+- **Tiny DEPLOY_AT amounts** _(shared)_ — the approval window for a Q-App's
+  DEPLOY_AT showed an amount below 0.000001 QORT in exponent form, such as
+  1e-7 QORT. It now shows plain decimals, up to 8 places without trailing
+  zeros (0.0000001 QORT), like GO's other amounts.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
