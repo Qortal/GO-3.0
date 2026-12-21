@@ -426,14 +426,14 @@ desktop Hub. The format is based on
   most tabs open it did not open at all. The new build now opens in the tab
   already showing that app.
 - **Media notification while the next video loads** _(mobile)_ — when a
-  Q-App took its video out to load the next one, the media notification
-  went away within seconds and stayed away until the new video played,
-  which from QDN can take most of a minute, and GO's hold on background
-  playback went with it. It now stays as "Loading…" with the last title for
-  up to a minute, and goes at once when the Q-App is closed. Pausing it
-  there, unplugging headphones or the sleep timer keeps the next video
-  paused when it arrives. vivo's music card still takes the next video's
-  title.
+  Q-App took its video out to load the next one, after the video ended or
+  with GO off screen, the media notification went away within seconds and
+  stayed away until the new video played, which from QDN can take most of a
+  minute, and GO's hold on background playback went with it. It now stays
+  as "Loading…" with the last title for up to a minute, and goes at once
+  when the Q-App is closed. Pausing it there, unplugging headphones or the
+  sleep timer keeps the next video paused when it arrives. vivo's music
+  card still takes the next video's title.
 - **"No expiry" posts stay** _(shared)_ — a group post that a desktop Hub
   marks "No expiry" now never expires on GO either, in any channel. Before,
   GO removed it after the channel's own expiry (1 day in Q-Land, 30 days in

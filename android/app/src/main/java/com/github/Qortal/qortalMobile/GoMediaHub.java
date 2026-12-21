@@ -662,16 +662,20 @@ public final class GoMediaHub {
     }
 
     /**
-     * A player left its page. The one playing in the notification stays as
-     * "Loading…" (same title and cover) while its page loads the next track,
-     * up to {@link MediaPlayerPolicy#LOADING_HOLD_MS}; its frame unloading
-     * ends that at once.
+     * A player left its page. The one playing in the notification, when it
+     * had ended or GO is off screen, stays as "Loading…" (same title and
+     * cover) while its page loads the next track, up to
+     * {@link MediaPlayerPolicy#LOADING_HOLD_MS}; its frame unloading ends
+     * that at once. Any other goes, with the short wait for a next track.
      */
     private void playerGone(String key, long now) {
         Player p = players.get(key);
         if (p == null) return;
-        if (!MediaPlayerPolicy.holdWhileLoading(
-                p.eligible, MediaPlayerPolicy.movingOn(p.state), key.equals(currentKey), p.loading())) {
+        // A playing element taken out sends no pause first: it still looks
+        // as playing here, whether its app moves on or its page was left.
+        boolean endedOrOffScreen = "ended".equals(p.state) || activityStopped;
+        if (!MediaPlayerPolicy.holdWhileLoading(p.eligible, MediaPlayerPolicy.movingOn(p.state),
+                key.equals(currentKey), p.loading(), endedOrOffScreen, p.frame.goPage)) {
             removePlayer(key, now);
             return;
         }

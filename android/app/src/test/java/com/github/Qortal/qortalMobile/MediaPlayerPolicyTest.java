@@ -538,17 +538,32 @@ public class MediaPlayerPolicyTest {
     }
 
     @Test
-    public void aPlayingPlayerThatLeavesIsHeldAsLoading() {
-        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, true, true, false));
+    public void aPlayerThatLeavesAfterItEndedOrWithGoOffScreenIsHeldAsLoading() {
+        // Auto-next: the video ended, then the app took it out.
+        assertTrue(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, true, false));
+    }
+
+    @Test
+    public void aPlayingPlayerTakenOutWithGoOnScreenIsNotHeld() {
+        // Leaving a video's page, closing a video dialog: no next video
+        // comes, so no minute of "Loading…" (the short gap hold applies).
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, false, false));
+    }
+
+    @Test
+    public void goOwnPageIsNeverHeldAsLoading() {
+        // A voice or video message in a GO chat that goes with its chat.
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, true, true));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, false, false, true));
     }
 
     @Test
     public void onlyThePlayingOneInTheNotificationIsHeld_once() {
         // Paused, not the one shown, not media, or already a stand-in: gone at once.
-        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, false, true, false));
-        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, false, false));
-        assertFalse(MediaPlayerPolicy.holdWhileLoading(false, true, true, false));
-        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, true));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, false, true, false, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, false, false, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(false, true, true, false, true, false));
+        assertFalse(MediaPlayerPolicy.holdWhileLoading(true, true, true, true, true, false));
         assertEquals(60_000L, MediaPlayerPolicy.LOADING_HOLD_MS);
         // Outlasts the short wait for an app that starts each track anew.
         assertTrue(MediaPlayerPolicy.LOADING_HOLD_MS > MediaPlayerPolicy.TRACK_GAP_HOLD_MS);
