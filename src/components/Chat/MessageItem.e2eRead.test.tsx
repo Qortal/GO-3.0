@@ -151,6 +151,60 @@ describe('MessageItem: end-to-end messages not open here', () => {
   });
 });
 
+describe('MessageItem: a reply quoting a message not open here', () => {
+  const reply = (overrides: Record<string, unknown>) =>
+    pendingGroupMessage({
+      signature: 'original-1',
+      id: 'original-1',
+      ...overrides,
+    });
+  const replying = () =>
+    groupMessage({
+      signature: 'reply-1',
+      id: 'reply-1',
+      repliedTo: 'original-1',
+      message: '<p>answer</p>',
+      messageText: '<p>answer</p>',
+      text: '<p>answer</p>',
+    });
+
+  it('says the quoted message is waiting for its key', () => {
+    renderItem(replying(), {
+      reply: reply({ reticulumPayloadPending: 'waiting_key' }),
+      scrollToItem: vi.fn(),
+    });
+    expect(screen.getByTestId('reply-payload-pending').textContent).toBe(
+      'Waiting for the key to show this message'
+    );
+  });
+
+  it("says the quoted message can't be opened, also from its payload state", () => {
+    renderItem(replying(), {
+      reply: reply({ payloadState: 'unreadable' }),
+      scrollToItem: vi.fn(),
+    });
+    expect(screen.getByTestId('reply-payload-pending').textContent).toBe(
+      "This message can't be opened"
+    );
+  });
+
+  it('quotes the text once the message opens', () => {
+    renderItem(replying(), {
+      reply: groupMessage({
+        signature: 'original-1',
+        id: 'original-1',
+        payloadState: 'opened',
+        reticulumPayloadPending: 'waiting_key',
+        messageText: '<p>the question</p>',
+        text: '<p>the question</p>',
+      }),
+      scrollToItem: vi.fn(),
+    });
+    expect(screen.queryByTestId('reply-payload-pending')).toBeNull();
+    expect(screen.getByText('the question')).toBeTruthy();
+  });
+});
+
 describe('MessageItem: "Not encrypted" in a conversation that encrypts', () => {
   it('marks a plain DM', () => {
     renderItem(dmMessage({ reticulumNotEncrypted: true }));

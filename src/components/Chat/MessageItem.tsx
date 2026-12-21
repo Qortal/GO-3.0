@@ -1227,6 +1227,17 @@ export const MessageItemComponent = ({
     payloadPendingField === 'unreadable'
       ? payloadPendingField
       : null;
+  // The quoted message, when it is still sealed here: its card says so
+  // instead of showing an empty quote (as the composer's reply strip does).
+  const replyFields = reply as unknown as Record<string, unknown> | null;
+  const replyPayloadField =
+    reticulumItemPayloadState(replyFields?.payloadState) ??
+    reticulumItemPayloadState(replyFields?.reticulumPayloadState) ??
+    replyFields?.reticulumPayloadPending;
+  const replyPayloadPending =
+    replyPayloadField === 'waiting_key' || replyPayloadField === 'unreadable'
+      ? replyPayloadField
+      : null;
   const hasUnsafeSenderName = Boolean(
     message?.senderName && hasInvisibleCharacters(message.senderName)
   );
@@ -3916,7 +3927,23 @@ export const MessageItemComponent = ({
                     </Typography>
                   </Box>
 
-                  {htmlReply ? (
+                  {replyPayloadPending ? (
+                    <Typography
+                      data-testid="reply-payload-pending"
+                      sx={{
+                        color: 'text.secondary',
+                        fontSize: reticulumChatEnabled
+                          ? qchatTextSize(14)
+                          : '13px',
+                        fontStyle: 'italic',
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {replyPayloadPending === 'unreadable'
+                        ? t('group:message_item.cannot_open')
+                        : t('group:message_item.waiting_for_key')}
+                    </Typography>
+                  ) : htmlReply ? (
                     <MessageDisplay
                       isReply
                       htmlContent={htmlReply}
