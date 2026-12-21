@@ -41974,7 +41974,10 @@ export class ReticulumChatManager extends EventEmitter {
     this.scheduleOwnOutboxStateRefresh();
     for (const event of copied) {
       this.emit('directEvent', {
-        event: { ...event, localOwnDeviceCopiedAt: copiedAt },
+        event: this.directEventForRenderer({
+          ...event,
+          localOwnDeviceCopiedAt: copiedAt,
+        }),
       });
     }
   }

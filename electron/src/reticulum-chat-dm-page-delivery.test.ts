@@ -105,6 +105,7 @@ import {
   verifyReticulumDmNotify,
 } from './reticulum-chat';
 import { reticulumDmConversationId } from './reticulum-chat-db';
+import { sealPayload } from './reticulum-e2e';
 import {
   base58Encode,
   canonicalizeForSigning,
@@ -163,9 +164,9 @@ function dmEvent(
   recipient: Identity,
   eventId: string,
   senderSeq: number,
-  timestamp: number
+  timestamp: number,
+  payload = `message-${eventId}`
 ): ReticulumDmEvent {
-  const payload = `message-${eventId}`;
   const event: ReticulumDmEvent = {
     eventId,
     conversationId: reticulumDmConversationId(
@@ -681,6 +682,95 @@ describe('DM page delivery is proven by the transfer, not the authorize', () => 
       dmPageServedToOwnDevice: 1,
       ownDeviceCopied: 1,
     });
+  });
+
+  it('gives the screens an own device copy of a sealed DM with its opened text', async () => {
+    clock.now = Date.now();
+    const saybin = identity();
+    const simon = identity();
+    const go = makeProvider(saybin);
+    await flush();
+    (go.manager as any).isVerifiedSelfDmPeer = (
+      address: string,
+      peer: string
+    ) => address === saybin.address && peer === SAYBIN_HUB_PEER;
+    const conversationId = reticulumDmConversationId(
+      saybin.address,
+      simon.address
+    );
+    const convKey = new Uint8Array(32).fill(9);
+    const text = '{"messageText":"sealed hello","expiryDurationMs":0}';
+    const seal = (eventId: string) =>
+      sealPayload({
+        plaintext: text,
+        scope: 'd',
+        key: convKey,
+        info: {
+          conversationId,
+          eventId,
+          senderAddress: saybin.address,
+          eventType: 'message',
+        },
+        expiryDurationMs: 0,
+      });
+    expect(
+      go.manager.setE2eKeys({ dm: [{ conversationId, key: convKey }] }).ok
+    ).toBe(true);
+    const sealed = dmEvent(
+      saybin,
+      simon,
+      'go-dm-sealed-copy',
+      1,
+      clock.now - 2 * MINUTE,
+      seal('go-dm-sealed-copy')
+    );
+    go.authored(sealed);
+    const emitted: Array<Record<string, any>> = [];
+    go.manager.on('directEvent', ({ event }) => emitted.push(event));
+
+    await requestPage(
+      go,
+      saybin,
+      simon.address,
+      SAYBIN_HUB_PEER,
+      0,
+      'b2'.repeat(8)
+    );
+    go.delivered('b2'.repeat(8));
+    expect(go.manager.getDeliveryCounters()).toMatchObject({
+      ownDeviceCopied: 1,
+    });
+    const copies = emitted.filter((event) => event.eventId === sealed.eventId);
+    expect(copies).toHaveLength(1);
+    expect(copies[0].localOwnDeviceCopiedAt).toBeGreaterThan(0);
+    expect(copies[0].payloadState).toBe('opened');
+    expect(copies[0].openedPayload).toBe(text);
+
+    // Without the key the copy still says what state its payload is in.
+    go.manager.dropE2eKeys();
+    const waiting = dmEvent(
+      saybin,
+      simon,
+      'go-dm-sealed-wait',
+      2,
+      clock.now - MINUTE,
+      seal('go-dm-sealed-wait')
+    );
+    go.authored(waiting);
+    await requestPage(
+      go,
+      saybin,
+      simon.address,
+      SAYBIN_HUB_PEER,
+      0,
+      'b3'.repeat(8)
+    );
+    go.delivered('b3'.repeat(8));
+    const waitingCopy = emitted.find(
+      (event) => event.eventId === waiting.eventId
+    );
+    expect(waitingCopy?.payloadState).toBe('waiting_key');
+    expect(waitingCopy?.openedPayload).toBeUndefined();
   });
 
   it('names the requesting device and the auth latency in the authorize log lines', async () => {
