@@ -5541,7 +5541,12 @@ export const ChatGroup = ({
     }) => {
       const groupId = Number(selectedGroup);
       if (!reticulumChatEnabled || !Number.isInteger(groupId) || groupId <= 0) {
-        return { success: false, error: 'Reticulum chat is disabled' };
+        return {
+          success: false,
+          error: 'Reticulum chat is disabled',
+          event: null,
+          localEvent: null,
+        };
       }
       // A retry must republish the exact event the first attempt signed. Minting
       // a fresh eventId here is what turns a lost publish response (mobile RPC
@@ -8969,7 +8974,7 @@ export const ChatGroup = ({
           if (reticulumChatEnabled) {
             // A reaction keeps its message's scope: sealed where it is.
             const result = await publishReticulumGroupChatEvent({
-              payload: encryptSingle,
+              payload: JSON.stringify(objectMessage),
               eventType: reactionState ? 'reaction_add' : 'reaction_remove',
               targetEventId: chatMessage.signature,
               targetScope: groupEnvelopeScopeOf(chatMessage?.e2eScope),

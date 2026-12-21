@@ -252,7 +252,9 @@ describe('sealed DMs', () => {
     const opened = JSON.parse(openSent(published[0]));
     expect(opened.messageText).toBe('<p>hello</p>');
     // The key used for sealing is wiped.
-    expect(handedKeys.at(-1)?.every((byte) => byte === 0)).toBe(true);
+    expect(handedKeys[handedKeys.length - 1]?.every((byte) => byte === 0)).toBe(
+      true
+    );
     // The sender's own copy shows the text, not the envelope.
     await waitFor(() =>
       expect(
