@@ -29,6 +29,8 @@ import { WALLET_PASSWORD_INPUT_PROPS } from './PasswordField/noAutofill';
 import { validateAddress } from '../utils/validateAddress';
 import { getPrimaryNameForAvatar } from './Group/groupApi';
 import {
+  checkValueTransferFee,
+  FeeNotApprovedError,
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
@@ -293,7 +295,22 @@ export const QortPayment = ({
         return;
       }
 
-      const fee = await getFee('PAYMENT');
+      // The fee the confirmation shows; sendCoin refuses a higher one. A fee
+      // GO refuses (unreadable, or above the limit) is told here, and so is a
+      // fee GO could not get (no answer), without a raw "Failed to fetch".
+      let fee: string;
+      try {
+        fee = checkValueTransferFee((await getFee('PAYMENT')).fee);
+      } catch (error) {
+        setSendPaymentError(
+          error instanceof FeeNotApprovedError
+            ? formatSendPaymentError(error)
+            : t('question:message.error.fee_lookup_failed', {
+                postProcess: 'capitalizeFirstChar',
+              })
+        );
+        return;
+      }
 
       await show({
         message: t('core:message.question.transfer_qort_to', {
@@ -301,7 +318,7 @@ export const QortPayment = ({
           recipient: recipientDisplayLabel(recipient),
           postProcess: 'capitalizeFirstChar',
         }),
-        paymentFee: fee.fee + ' QORT',
+        paymentFee: fee + ' QORT',
       });
 
       setIsLoadingSendCoin(true);
@@ -312,7 +329,7 @@ export const QortPayment = ({
           receiver: recipient.address,
           password: paymentPassword,
           // The fee shown above; a higher fee from the node is refused.
-          approvedFee: fee.fee,
+          approvedFee: fee,
         })
         .then((response) => {
           // Only `true` says the payment was sent. After signing every answer

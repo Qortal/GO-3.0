@@ -23,7 +23,8 @@ import LinkIcon from '@mui/icons-material/Link';
 import { executeEvent } from '../../utils/events';
 import { Spacer } from '../../common/Spacer';
 import { SortablePinnedApps } from './SortablePinnedApps';
-import { extractComponents } from '../Chat/MessageDisplay';
+import { parseQortalLink } from '../../utils/qortalLink/parseQortalLink';
+import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
 import { useTranslation } from 'react-i18next';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
@@ -59,7 +60,7 @@ export const AppsHomeDesktop = ({
   const canOpenAsLink = useMemo(() => {
     const normalized = normalizeQortalInput(query);
     if (!normalized) return false;
-    return !!extractComponents(normalized);
+    return !!parseQortalLink(normalized);
   }, [query]);
 
   const officialApps = useMemo(
@@ -97,12 +98,11 @@ export const AppsHomeDesktop = ({
   }, [canOpenAsLink, query, filteredApps, t]);
 
   const openAsLink = useCallback(() => {
-    const normalized = normalizeQortalInput(query);
-    const res = extractComponents(normalized);
-    if (res) {
-      const { service, name, identifier, path } = res;
-      executeEvent('addTab', { data: { service, name, identifier, path } });
-      executeEvent('open-apps-mode', {});
+    // Every kind of qortal:// link: a Q-App or website, an app's page, or a
+    // group's link (openQortalLink.ts).
+    const link = parseQortalLink(normalizeQortalInput(query));
+    if (link) {
+      void openQortalLink(link);
       setQuery('');
       setDropdownOpen(false);
     }

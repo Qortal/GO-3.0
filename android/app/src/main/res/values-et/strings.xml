@@ -36,4 +36,5 @@
     <string name="media_title_audio">Heli</string>
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Puuduta mängijat, et avada selle seaded</string>
+    <string name="media_settings_open">Puuduta avamiseks</string>
 </resources>

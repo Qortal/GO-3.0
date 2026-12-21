@@ -37,6 +37,7 @@ import {
   handleQortalDeepLink,
 } from '../../utils/paymentLink';
 import { lightTheme } from '../../styles/theme-light';
+import { checkTransactionFee } from '../../transactions/paymentSafety';
 import {
   executeEvent,
   subscribeToEvent,
@@ -793,6 +794,163 @@ describe('one join of a group at a time', () => {
     await waitFor(() => expect(store.get(txListAtom)).toEqual([]));
     await openSeven();
     expect(joinButton()).not.toBeDisabled();
+  });
+});
+
+describe("the join window says why a join didn't go (GO)", () => {
+  const seven = { groupId: 7, groupName: 'Seven', isOpen: true };
+
+  /** What GO's fee check throws for a fee the node quotes. */
+  const refusalOf = (nodeFee: string) => {
+    try {
+      checkTransactionFee(nodeFee, 'JOIN_GROUP');
+    } catch (error) {
+      return error as Error;
+    }
+    throw new Error(`${nodeFee} QORT passes the check`);
+  };
+
+  let snacks: { message?: unknown; type?: unknown }[];
+  const onSnack = (event: Event) => {
+    const { message, type } = (event as CustomEvent).detail;
+    snacks.push({ message, type });
+  };
+
+  const renderWindow = () => {
+    const store = createStore();
+    store.set(memberGroupsAtom, [] as never);
+    store.set(txListAtom, [] as never);
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <I18nextProvider i18n={i18n}>
+            <FeeDialog>
+              <JoinGroup />
+            </FeeDialog>
+          </I18nextProvider>
+        </ThemeProvider>
+      </Provider>
+    );
+    return store;
+  };
+
+  const openSevenAndJoin = async () => {
+    await act(async () => {
+      await openJoinLink(7);
+    });
+    expect(await screen.findByText(/Seven/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getAllByRole('button')[0]
+      );
+    });
+  };
+
+  beforeEach(() => {
+    snacks = [];
+    subscribeToEvent('openGlobalSnackBar', onSnack);
+    global.fetch = vi.fn(
+      async () => new Response(JSON.stringify(seven))
+    ) as unknown as typeof fetch;
+    vi.mocked(getFee).mockReset();
+    vi.mocked(getFee).mockResolvedValue({ fee: '0.01' } as never);
+    window.sendMessage = vi.fn(async () => ({ signature: 'seven' })) as never;
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    unsubscribeFromEvent('openGlobalSnackBar', onSnack);
+    delete window.sendMessage;
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['above the 1 QORT limit', '2.5', 'fee_above_limit'],
+    ["it can't read", 'NaN', 'fee_invalid'],
+  ])(
+    'says why when the node asks a fee %s, and asks and sends nothing',
+    async (_case, nodeFee, key) => {
+      const refusal = refusalOf(nodeFee);
+      expect(refusal.message).toContain(key);
+      vi.mocked(getFee).mockRejectedValue(refusal);
+      const store = renderWindow();
+      await openSevenAndJoin();
+
+      await waitFor(() =>
+        expect(snacks).toEqual([{ message: refusal.message, type: 'error' }])
+      );
+      expect(screen.queryByText('accept fee')).not.toBeInTheDocument();
+      expect(window.sendMessage).not.toHaveBeenCalled();
+      expect(store.get(txListAtom)).toEqual([]);
+    }
+  );
+
+  it("says the join didn't go when the fee can't be looked up", async () => {
+    vi.mocked(getFee).mockRejectedValue(new TypeError('Failed to fetch'));
+    renderWindow();
+    await openSevenAndJoin();
+
+    await waitFor(() =>
+      expect(snacks).toEqual([
+        { message: 'find_groups.join_error', type: 'error' },
+      ])
+    );
+    expect(window.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the fee is declined', async () => {
+    const store = renderWindow();
+    await openSevenAndJoin();
+    await act(async () => {
+      fireEvent.click(await screen.findByText('decline fee'));
+    });
+
+    expect(window.sendMessage).not.toHaveBeenCalled();
+    expect(store.get(txListAtom)).toEqual([]);
+    expect(snacks).toEqual([]);
+  });
+
+  it("says the node's refusal once", async () => {
+    window.sendMessage = vi.fn(async () => ({ error: 'refused' })) as never;
+    renderWindow();
+    await openSevenAndJoin();
+    await act(async () => {
+      fireEvent.click(await screen.findByText('accept fee'));
+    });
+
+    await waitFor(() => expect(snacks).toHaveLength(1));
+    expect(snacks).toEqual([{ message: 'refused', type: 'error' }]);
+  });
+
+  it('says nothing to another account signed in by the time the fee lookup failed', async () => {
+    const FIRST = `Q${'F'.repeat(33)}`;
+    const NEXT = `Q${'N'.repeat(33)}`;
+    let feeRefused!: (error: Error) => void;
+    vi.mocked(getFee).mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          feeRefused = reject;
+        }) as never
+    );
+    const store = renderWindow();
+    act(() => {
+      store.set(rawWalletAtom, { address0: FIRST } as never);
+      store.set(userInfoAtom, { address: FIRST } as never);
+    });
+    await openSevenAndJoin();
+    act(() => {
+      store.set(rawWalletAtom, { address0: NEXT } as never);
+      store.set(userInfoAtom, { address: NEXT } as never);
+    });
+    await act(async () => {
+      feeRefused(refusalOf('2.5'));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(snacks).toEqual([]);
+    expect(window.sendMessage).not.toHaveBeenCalled();
   });
 });
 

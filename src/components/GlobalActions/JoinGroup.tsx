@@ -31,21 +31,8 @@ import {
 } from '../../utils/paymentLink';
 import { MOBILE_TABS_DIALOG_Z } from '../Mobile/mobileLayout';
 import { keepsSignedInAccount } from './joinAccount';
-
-/** Hub's task records of a join: being sent, or sent (done once confirmed). */
-const JOIN_RECORDS = ['joining-group', 'joined-group', 'joined-group-request'];
-
-/**
- * A join of `groupId` that Hub's task list has on its way, as Find groups
- * reads it: one being sent, or one sent whose record isn't done yet.
- */
-const isJoinOnItsWay = (txList, groupId) =>
-  (txList || []).some(
-    (record) =>
-      JOIN_RECORDS.includes(record?.type) &&
-      record?.done !== true &&
-      Number(record?.groupId) === Number(groupId)
-  );
+import { isJoinOnItsWay, joiningGroupRecord } from './joinRecords';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
 
 /**
  * GO: a join link that waited for the wallet (a cold launch, the login or
@@ -218,7 +205,25 @@ export const JoinGroup = ({ mobile = false }: JoinGroupProps) => {
     try {
       const groupId = group.groupId;
       confirmingRef.current = confirming;
-      const fee = await getFee('JOIN_GROUP');
+      let fee;
+      try {
+        fee = await getFee('JOIN_GROUP');
+      } catch (error) {
+        // GO: a fee GO refuses (above its ceiling, or one it can't read)
+        // says why; any other failed lookup says the join didn't go. Nothing
+        // was asked or sent.
+        if (stillItsJoin()) {
+          setInfoSnack({
+            type: 'error',
+            message:
+              error instanceof FeeNotApprovedError
+                ? error.message
+                : t('group:find_groups.join_error'),
+          });
+          setOpenSnack(true);
+        }
+        throw error;
+      }
       // Signed out, or another account signed in, meanwhile: no confirmation.
       if (!stillItsJoin()) return;
 
@@ -246,9 +251,9 @@ export const JoinGroup = ({ mobile = false }: JoinGroupProps) => {
         return;
       // In Hub's task list from now on, before the node has answered; the
       // record of the join that was sent takes its place.
-      const record = {
-        type: 'joining-group',
-        label: isOpen
+      const record = joiningGroupRecord(
+        groupId,
+        isOpen
           ? t('group:message.success.group_join_name', {
               group_name: group?.groupName,
               postProcess: 'capitalizeFirstChar',
@@ -256,10 +261,8 @@ export const JoinGroup = ({ mobile = false }: JoinGroupProps) => {
           : t('group:message.success.group_join_request', {
               group_name: group?.groupName,
               postProcess: 'capitalizeFirstChar',
-            }),
-        done: false,
-        groupId,
-      };
+            })
+      );
       sending = record;
       setTxList((prev) => [record, ...prev]);
 

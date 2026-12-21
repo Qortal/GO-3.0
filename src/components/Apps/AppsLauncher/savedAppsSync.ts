@@ -23,6 +23,7 @@ import {
   keepsBookmarksOnPhone,
 } from '../AppBookmarks/bookmarkStorage';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
+import { defaultPinnedApps } from '../config/officialApps';
 import {
   readGoBookmarksSettled,
   writeGoBookmarksInOrder,
@@ -376,13 +377,31 @@ const orderWith = (
 ) => (data ? stores.readView(address).order : null);
 
 /**
+ * What this sign-in knows of QDN's copy, where this device's last read of it
+ * may be out of date: `found` when the take-in found one, `unread` before
+ * the sign-in's take-in has read QDN.
+ */
+export type QdnCopyNews = 'found' | 'unread';
+
+/**
+ * Whether the pins shown are the default ones only because this device keeps
+ * no pin list of its own for the account (useRetrieveDataLocalStorage shows
+ * them in its place). Where QDN holds the account's copy they are no change
+ * made here: an update with other default pins (other official apps) must not
+ * change the pins the account saved.
+ */
+const showsDefaultPinsOnly = (pins: { pins: PinnedApp[]; time: number }) =>
+  pins.time < 0 && pinsContent(pins.pins) === pinsContent(defaultPinnedApps);
+
+/**
  * Records this device's changes since they were last recorded, timed now
  * (never before a change it has seen). Null before the account has saved apps
  * on this device.
  */
 export async function recordLocalChanges(
   address: string,
-  stores: SavedAppsStores
+  stores: SavedAppsStores,
+  news?: QdnCopyNews
 ): Promise<SavedAppsReplica | null> {
   await stores.prepare?.(address);
   const replica = stores.readReplica(address);
@@ -394,10 +413,28 @@ export async function recordLocalChanges(
   const pins = stores.readPins(address);
   // Another account's pins are shown: nothing of this one's changed.
   if (!pins) return replica;
+  const defaultsShown = showsDefaultPinsOnly(pins);
+  const hasCopy =
+    news === 'found' || stores.readBase(address)?.hasCopy === true;
+  // The default pins stand in for the account's: its own are put back, and
+  // the pins stay as recorded.
+  if (defaultsShown && hasCopy) {
+    const own = deriveLauncher(replica.apps).pins;
+    if (pinsContent(own) !== pinsContent(pins.pins)) {
+      stores.writePins(address, withLocalDetails(own, pins.pins));
+    }
+  }
+  // Before the sign-in has read QDN, another device may have saved a copy
+  // since this one last read it: the take-in decides.
+  const keepPins = defaultsShown && (hasCopy || news === 'unread');
   const at = Math.max(stores.now(), replica.seen + 1);
   const result = recordStores(
     replica.apps,
-    { pins: pins.pins, data, order: orderWith(address, data, stores) },
+    {
+      pins: keepPins ? null : pins.pins,
+      data,
+      order: orderWith(address, data, stores),
+    },
     () => at
   );
   if (!result.isChanged) return replica;
@@ -670,7 +707,11 @@ export async function takeInSavedApps(
   if (!stores.readReplica(address) || !base) {
     return startSavedApps(address, found, stores);
   }
-  const replica = await recordLocalChanges(address, stores);
+  const replica = await recordLocalChanges(
+    address,
+    stores,
+    found ? 'found' : undefined
+  );
   if (!replica || !stores.isCurrent(address)) return null;
   const now = stores.now();
   // Nothing newer on QDN. A node that is behind may answer with a copy
@@ -970,6 +1011,7 @@ export const useRecordSavedAppsChanges = (
   const pins = useAtomValue(sortablePinnedAppsAtom);
   const isUsingImportExport = useAtomValue(isUsingImportExportSettingsAtom);
   const [view] = useLauncherView(address);
+  const store = useStore();
   const stores = useSavedAppsStores();
   const [bookmarksChanged, setBookmarksChanged] = useState(0);
 
@@ -987,12 +1029,22 @@ export const useRecordSavedAppsChanges = (
     // Settings imported from a file aren't the account's own.
     if (!address || isUsingImportExport !== false) return;
     const timer = window.setTimeout(() => {
-      oneAtATime(() => recordLocalChanges(address, stores)).catch((error) =>
-        console.error(error)
-      );
+      oneAtATime(() => {
+        const state = store.get(savedAppsStateAtom);
+        const read = state.address === address && state.status === 'read';
+        return recordLocalChanges(address, stores, read ? undefined : 'unread');
+      }).catch((error) => console.error(error));
     }, RECORD_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [address, bookmarksChanged, isUsingImportExport, pins, stores, view]);
+  }, [
+    address,
+    bookmarksChanged,
+    isUsingImportExport,
+    pins,
+    store,
+    stores,
+    view,
+  ]);
 };
 
 /**

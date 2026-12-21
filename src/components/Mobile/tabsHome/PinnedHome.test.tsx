@@ -41,7 +41,11 @@ import {
   sortablePinnedAppsAtom,
   userInfoAtom,
 } from '../../../atoms/global';
-import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
+import {
+  executeEvent,
+  subscribeToEvent,
+  unsubscribeFromEvent,
+} from '../../../utils/events';
 import { setPinnedAppsAccount } from '../../../utils/pinnedAppsStorage';
 import { APP_BOOKMARKS_STORAGE_KEY } from '../../Apps/AppBookmarks/bookmarkStorage';
 import { saveLauncherView } from '../../Apps/AppsLauncher/launcherItems';
@@ -232,6 +236,59 @@ describe('PinnedHome', () => {
         stored.bookmarks.find((entry: { id: string }) => entry.id === 'b2')
           .folderId
       ).toBe('f1');
+    });
+  });
+
+  describe('open tab cards', () => {
+    const showTabs = (tabs: Record<string, unknown>[]) => {
+      act(() => {
+        executeEvent('setTabsToNav', { data: { tabs, selectedTab: null } });
+      });
+    };
+    const card = () =>
+      document.querySelector('[data-home-tab] > div') as HTMLElement;
+    const isClosing = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      return (
+        style.animation.includes('goTabCardOut') ||
+        style.pointerEvents === 'none'
+      );
+    };
+    const wait = async (ms: number) => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      });
+    };
+    const removed: unknown[] = [];
+    const listen = (e: CustomEvent) => removed.push(e.detail?.data?.tabId);
+    beforeEach(() => {
+      removed.length = 0;
+      subscribeToEvent('removeTab', listen);
+    });
+    afterEach(() => unsubscribeFromEvent('removeTab', listen));
+
+    it("a locked tab's X asks without hiding its card", async () => {
+      await renderPinned();
+      showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube', lock: true }]);
+
+      fireEvent.click(screen.getByLabelText('core:tabs_home.close_tab'));
+      // AppsDesktop asks first; Cancel keeps the tab, so no new list comes.
+      await wait(400);
+
+      expect(removed).toEqual(['a']);
+      expect(isClosing(card())).toBe(false);
+    });
+
+    it('an unlocked card still shrinks away before it closes', async () => {
+      await renderPinned();
+      showTabs([{ tabId: 'b', service: 'APP', name: 'Q-Mail' }]);
+
+      fireEvent.click(screen.getByLabelText('core:tabs_home.close_tab'));
+
+      expect(removed).toEqual([]);
+      expect(isClosing(card())).toBe(true);
+      await wait(400);
+      expect(removed).toEqual(['b']);
     });
   });
 });

@@ -35,11 +35,15 @@ import { QORTAL_APP_CONTEXT } from '../../App';
 import {
   memberGroupsAtom,
   rawWalletAtom,
+  txListAtom,
   userInfoAtom,
 } from '../../atoms/global';
 import { getFee } from '../../background/background';
 import { useModal } from '../../hooks/useModal';
 import { lightTheme } from '../../styles/theme-light';
+import { checkTransactionFee } from '../../transactions/paymentSafety';
+import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
 import { ReticulumGroupInvitePreviews } from './ReticulumGroupInvitePreview';
 
 i18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { core: {} } } });
@@ -49,18 +53,25 @@ const NEXT = `Q${'N'.repeat(33)}`;
 
 /** App's fee confirmation, as App provides it through its context. */
 const FeeDialog = ({ children }: { children: ReactNode }) => {
-  const { show, onOk, isShow } = useModal();
+  const { show, onOk, onCancel, isShow } = useModal();
   return (
     <QORTAL_APP_CONTEXT.Provider value={{ show } as never}>
       {children}
-      {isShow && <button onClick={() => onOk(undefined)}>accept fee</button>}
+      {isShow && (
+        <>
+          <button onClick={() => onOk(undefined)}>accept fee</button>
+          <button onClick={onCancel}>decline fee</button>
+        </>
+      )}
     </QORTAL_APP_CONTEXT.Provider>
   );
 };
 
-const renderCard = () => {
+/** Group 7's invite card for FIRST; GO's task list holds `txList`. */
+const renderCard = (txList: object[] = []) => {
   const store = createStore();
   store.set(memberGroupsAtom, [] as never);
+  store.set(txListAtom, txList as never);
   store.set(rawWalletAtom, { address0: FIRST } as never);
   store.set(userInfoAtom, { address: FIRST } as never);
   render(
@@ -89,6 +100,11 @@ const pressJoin = async () => {
     fireEvent.click(join);
   });
 };
+
+const records = (store: ReturnType<typeof createStore>) =>
+  (store.get(txListAtom) as { type: string; groupId: number }[]).map(
+    ({ type, groupId }) => ({ type, groupId })
+  );
 
 describe("a chat invite card's Join belongs to the account that pressed it", () => {
   let feeAnswer: (fee: object) => void;
@@ -154,5 +170,275 @@ describe("a chat invite card's Join belongs to the account that pressed it", () 
     expect(window.sendMessage).not.toHaveBeenCalled();
     // Join is offered again.
     expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+  });
+});
+
+describe("a chat invite card says why its join didn't go (GO)", () => {
+  /** What GO's fee check throws for a fee the node quotes. */
+  const refusalOf = (nodeFee: string) => {
+    try {
+      checkTransactionFee(nodeFee, 'JOIN_GROUP');
+    } catch (error) {
+      return error as Error;
+    }
+    throw new Error(`${nodeFee} QORT passes the check`);
+  };
+
+  let snacks: { message?: unknown; type?: unknown }[];
+  const onSnack = (event: Event) => {
+    const { message, type } = (event as CustomEvent).detail;
+    snacks.push({ message, type });
+  };
+
+  beforeEach(() => {
+    snacks = [];
+    subscribeToEvent('openGlobalSnackBar', onSnack);
+    window.localStorage.clear();
+    vi.mocked(getFee).mockReset();
+    vi.mocked(getFee).mockResolvedValue({ fee: '0.01' } as never);
+    window.sendMessage = vi.fn(async () => ({ signature: 'seven' })) as never;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    unsubscribeFromEvent('openGlobalSnackBar', onSnack);
+    delete window.sendMessage;
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['above the 1 QORT limit', '2.5', 'fee_above_limit'],
+    ["it can't read", 'NaN', 'fee_invalid'],
+  ])(
+    'says why when the node asks a fee %s, and asks and sends nothing',
+    async (_case, nodeFee, key) => {
+      const refusal = refusalOf(nodeFee);
+      expect(refusal.message).toContain(key);
+      vi.mocked(getFee).mockRejectedValue(refusal);
+      renderCard();
+      await pressJoin();
+
+      expect(snacks).toEqual([{ message: refusal.message, type: 'error' }]);
+      expect(screen.queryByText('accept fee')).not.toBeInTheDocument();
+      expect(window.sendMessage).not.toHaveBeenCalled();
+      // Join is offered again.
+      expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+    }
+  );
+
+  it("says the join didn't go when the fee can't be looked up", async () => {
+    vi.mocked(getFee).mockRejectedValue(new TypeError('Failed to fetch'));
+    renderCard();
+    await pressJoin();
+
+    expect(snacks).toEqual([
+      { message: 'find_groups.join_error', type: 'error' },
+    ]);
+  });
+
+  it('says nothing when the fee is declined', async () => {
+    renderCard();
+    await pressJoin();
+    await act(async () => {
+      fireEvent.click(await screen.findByText('decline fee'));
+    });
+
+    expect(window.sendMessage).not.toHaveBeenCalled();
+    expect(snacks).toEqual([]);
+  });
+
+  it("says the node's refusal once", async () => {
+    window.sendMessage = vi.fn(async () => ({ error: 'refused' })) as never;
+    renderCard();
+    await pressJoin();
+    await act(async () => {
+      fireEvent.click(await screen.findByText('accept fee'));
+    });
+
+    expect(snacks).toEqual([{ message: 'refused', type: 'error' }]);
+    expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+  });
+
+  it('says nothing to another account signed in by the time the fee lookup failed', async () => {
+    let feeRefused!: (error: Error) => void;
+    vi.mocked(getFee).mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          feeRefused = reject;
+        }) as never
+    );
+    const store = renderCard();
+    await pressJoin();
+    switchAccount(store);
+    await act(async () => {
+      feeRefused(refusalOf('2.5'));
+    });
+
+    expect(snacks).toEqual([]);
+  });
+});
+
+describe("a chat invite card's Join and a join on its way (GO)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(getFee).mockReset();
+    vi.mocked(getFee).mockResolvedValue({ fee: '0.01' } as never);
+    window.sendMessage = vi.fn(async () => ({ signature: 'seven' })) as never;
+  });
+
+  afterEach(() => {
+    delete window.sendMessage;
+    vi.restoreAllMocks();
+  });
+
+  it.each(['joining-group', 'joined-group', 'joined-group-request'])(
+    "is off while GO's task list has a %s record of the group that isn't done",
+    async (type) => {
+      renderCard([{ type, groupId: 7, done: false }]);
+
+      const pending = await screen.findByText('invite.pending');
+      expect(pending.closest('button')).toBeDisabled();
+      expect(screen.queryByText('action.join_group')).not.toBeInTheDocument();
+    }
+  );
+
+  it('sends nothing when a join of the group went out while its confirmation was up', async () => {
+    const store = renderCard();
+    await pressJoin();
+    const accept = await screen.findByText('accept fee');
+    // The join window's join of the group, being sent.
+    act(() => {
+      store.set(txListAtom, [
+        { type: 'joining-group', groupId: 7, done: false },
+      ] as never);
+    });
+    await act(async () => {
+      fireEvent.click(accept);
+    });
+
+    expect(window.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("a chat invite card's join on GO's task list (GO)", () => {
+  /** The node's answers to the joins sent, one by one. */
+  let sendAnswers: ((response: unknown) => void)[];
+
+  const accept = async () => {
+    const button = await screen.findByText('accept fee');
+    await act(async () => {
+      fireEvent.click(button);
+    });
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(getFee).mockReset();
+    vi.mocked(getFee).mockResolvedValue({ fee: '0.01' } as never);
+    sendAnswers = [];
+    window.sendMessage = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          sendAnswers.push(resolve);
+        })
+    ) as never;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    delete window.sendMessage;
+    vi.restoreAllMocks();
+  });
+
+  it('is there from the moment its fee is accepted; the join sent takes its place', async () => {
+    const store = renderCard();
+    await pressJoin();
+    await accept();
+
+    expect(window.sendMessage).toHaveBeenCalledTimes(1);
+    expect(records(store)).toEqual([{ type: 'joining-group', groupId: 7 }]);
+
+    await act(async () => {
+      sendAnswers[0]({ signature: 'seven' });
+    });
+    expect(store.get(txListAtom)).toEqual([
+      expect.objectContaining({
+        type: 'joined-group',
+        groupId: 7,
+        signature: 'seven',
+        done: false,
+      }),
+    ]);
+    expect(screen.getByText('invite.joined').closest('button')).toBeDisabled();
+  });
+
+  it('is replaced, for a closed group, by the request that was sent', async () => {
+    vi.mocked(getReticulumGroupMetadata).mockResolvedValueOnce({
+      groupId: 7,
+      groupName: 'Seven',
+      isOpen: false,
+      memberCount: 3,
+    } as never);
+    const store = renderCard();
+    const apply = await screen.findByText('invite.apply');
+    await act(async () => {
+      fireEvent.click(apply);
+    });
+    await accept();
+    expect(records(store)).toEqual([{ type: 'joining-group', groupId: 7 }]);
+
+    await act(async () => {
+      sendAnswers[0]({ signature: 'seven' });
+    });
+    expect(store.get(txListAtom)).toEqual([
+      expect.objectContaining({
+        type: 'joined-group-request',
+        groupId: 7,
+        signature: 'seven',
+      }),
+    ]);
+  });
+
+  it('is taken off when the node refuses the join, so it can be tried again', async () => {
+    const store = renderCard();
+    await pressJoin();
+    await accept();
+    await act(async () => {
+      sendAnswers[0]({ error: 'refused' });
+    });
+
+    expect(records(store)).toEqual([]);
+    expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+  });
+
+  it("is kept off the next account's task list, and the card keeps no Join state for it, when the node answers after the account changed", async () => {
+    const store = renderCard();
+    await pressJoin();
+    await accept();
+    switchAccount(store);
+    await act(async () => {
+      sendAnswers[0]({ signature: 'seven' });
+    });
+
+    expect(records(store)).toEqual([]);
+    expect(
+      window.localStorage.getItem('reticulum-group-invite-action:7')
+    ).toBeNull();
+    expect(await screen.findByText('action.join_group')).not.toBeDisabled();
+  });
+
+  it('sends nothing when the account is in the group by the time its fee is accepted', async () => {
+    const store = renderCard();
+    await pressJoin();
+    const button = await screen.findByText('accept fee');
+    act(() => {
+      store.set(memberGroupsAtom, [{ groupId: 7 }] as never);
+    });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(window.sendMessage).not.toHaveBeenCalled();
+    expect(records(store)).toEqual([]);
   });
 });
