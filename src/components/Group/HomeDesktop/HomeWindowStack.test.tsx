@@ -6,7 +6,14 @@ import {
   HOME_WINDOW_LONG_PRESS_MS,
   HomeWindowStack,
   type HomeWindow,
+  useHomeWindowHeight,
 } from './HomeWindowStack';
+import {
+  type GoHomeWindowId,
+  updateGoHomeArrangement,
+  withGoHomeShownOrder,
+  withGoHomeWindowSize,
+} from './goHomeArrangement';
 import {
   STRIP_GAP_PX,
   STRIP_HEIGHT_PX,
@@ -252,5 +259,161 @@ describe('HomeWindowStack', () => {
     settle();
     expect(onReorder).not.toHaveBeenCalled();
     expect(strips()).toHaveLength(0);
+  });
+});
+
+describe('HomeWindowStack grid', () => {
+  const ADDRESS = 'QGridTester';
+  let observers: { callback: ResizeObserverCallback; targets: Element[] }[];
+  let innerWidth: number;
+
+  beforeEach(() => {
+    observers = [];
+    innerWidth = window.innerWidth;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        entry: { callback: ResizeObserverCallback; targets: Element[] };
+        constructor(callback: ResizeObserverCallback) {
+          this.entry = { callback, targets: [] };
+          observers.push(this.entry);
+        }
+        observe(target: Element) {
+          this.entry.targets.push(target);
+        }
+        unobserve(target: Element) {
+          this.entry.targets = this.entry.targets.filter((t) => t !== target);
+        }
+        disconnect() {
+          this.entry.targets = [];
+        }
+      }
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: innerWidth,
+    });
+    localStorage.clear();
+  });
+
+  const setScreenWidth = (width: number) =>
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: width,
+    });
+
+  const HeightProbe = ({ id }: { id: string }) => {
+    const height = useHomeWindowHeight();
+    return <div data-testid={`height-${id}`}>{String(height)}</div>;
+  };
+
+  const renderGrid = (ids: GoHomeWindowId[]) =>
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <HomeWindowStack
+          address={ADDRESS}
+          gap={20}
+          onReorder={vi.fn()}
+          scroller={null}
+          windows={ids.map((id) => ({
+            id,
+            icon: null,
+            label: id,
+            node: <HeightProbe id={id} />,
+          }))}
+        />
+      </ThemeProvider>
+    );
+
+  const windowOf = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLElement>(`[${HOME_WINDOW_ATTR}="${id}"]`)!;
+  const grid = (container: HTMLElement) =>
+    windowOf(container, 'workspace').parentElement as HTMLElement;
+
+  it('has 4 columns on a phone and 8 on a tablet', () => {
+    setScreenWidth(375);
+    const phone = renderGrid(['workspace', 'tools']);
+    expect(grid(phone.container).style.gridTemplateColumns).toBe(
+      'repeat(4, minmax(0, 1fr))'
+    );
+    phone.unmount();
+    setScreenWidth(760);
+    const tablet = renderGrid(['workspace', 'tools']);
+    expect(grid(tablet.container).style.gridTemplateColumns).toBe(
+      'repeat(8, minmax(0, 1fr))'
+    );
+  });
+
+  it('spans, orders and sizes the windows as the account’s arrangement says', () => {
+    setScreenWidth(375);
+    updateGoHomeArrangement(ADDRESS, (arrangement) =>
+      withGoHomeWindowSize(
+        withGoHomeShownOrder(arrangement, [
+          'tools',
+          ...arrangement.order.filter((id) => id !== 'tools'),
+        ]),
+        'tools',
+        { w: 2, h: 4 }
+      )
+    );
+    const { container, getByTestId } = renderGrid([
+      'workspace',
+      'tools',
+      'feed',
+    ]);
+    const tools = windowOf(container, 'tools');
+    expect(tools.style.gridColumnEnd).toBe('span 2');
+    expect(tools.style.height).toBe('196px');
+    expect(tools.hasAttribute('data-home-sized')).toBe(true);
+    expect(tools.style.order).toBe('0');
+    expect(getByTestId('height-tools').textContent).toBe('196');
+
+    const workspace = windowOf(container, 'workspace');
+    expect(workspace.style.gridColumnEnd).toBe('span 4');
+    expect(workspace.style.height).toBe('');
+    expect(workspace.hasAttribute('data-home-sized')).toBe(false);
+    expect(getByTestId('height-workspace').textContent).toBe('null');
+
+    // A feed's set height goes to its frame; the window follows it.
+    act(() => {
+      updateGoHomeArrangement(ADDRESS, (arrangement) =>
+        withGoHomeWindowSize(arrangement, 'feed', { h: 8 })
+      );
+    });
+    expect(getByTestId('height-feed').textContent).toBe('404');
+    expect(windowOf(container, 'feed').style.height).toBe('');
+  });
+
+  it('gives each window the 4 px rows its measured height takes', () => {
+    setScreenWidth(375);
+    const { container } = renderGrid(['workspace', 'account']);
+    const rows = observers.find((observer) =>
+      observer.targets.includes(windowOf(container, 'account'))
+    )!;
+    expect(rows.targets).toHaveLength(2);
+    const measure = (id: string, height: number) =>
+      act(() => {
+        rows.callback(
+          [
+            {
+              target: windowOf(container, id),
+              contentRect: { height } as DOMRectReadOnly,
+            } as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver
+        );
+      });
+    measure('account', 300);
+    // 300 px and the 20 px gap: 80 rows of 4 px.
+    expect(windowOf(container, 'account').style.gridRowEnd).toBe('span 80');
+    measure('account', 301);
+    expect(windowOf(container, 'account').style.gridRowEnd).toBe('span 81');
+    // Hidden with Home: it keeps its rows.
+    measure('account', 0);
+    expect(windowOf(container, 'account').style.gridRowEnd).toBe('span 81');
   });
 });

@@ -93,9 +93,36 @@ import {
   useGoHomeHidden,
   withGoHomeShownOrder,
 } from './goHomeArrangement';
-import { type HomeWindow, HomeWindowStack } from './HomeWindowStack';
+import {
+  type HomeWindow,
+  HomeWindowStack,
+  useHomeWindowHeight,
+} from './HomeWindowStack';
 import { useGoLayout } from '../../../layout/goLayout';
 import { goHomeMaxWidth, goHomeWidgetHeight } from './goHomeLayout';
+
+/**
+ * Windows whose content sizes itself by the window's set height (Edit
+ * Home): only these re-render when it changes, not the rest of Home.
+ */
+const SizedQuickToolsPad = (
+  props: Omit<Parameters<typeof HomeQuickToolsPad>[0], 'fillHeight'>
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <HomeQuickToolsPad {...props} fillHeight={heightPx != null} />;
+};
+
+const SizedDashboardWidgetFrame = (
+  props: Parameters<typeof DashboardWidgetFrame>[0]
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <DashboardWidgetFrame {...props} height={heightPx ?? props.height} />;
+};
+
+const SizedTorqFeedWindow = (props: Parameters<typeof TorqFeedWindow>[0]) => {
+  const heightPx = useHomeWindowHeight();
+  return <TorqFeedWindow {...props} height={heightPx ?? props.height} />;
+};
 
 const HomeDesktopInner = ({
   myAddress,
@@ -602,8 +629,7 @@ const HomeDesktopInner = ({
   );
   const profileCard = <HomeProfileCard onOpenReceive={handleOpenReceiveQort} />;
   const quickToolsCard = (
-    <HomeQuickToolsPad
-      fillHeight={false}
+    <SizedQuickToolsPad
       onOpenApps={handleOpenAppsPanel}
       onOpenChat={handleOpenQChatPanel}
       onOpenQortalLand={onOpenQortalLand}
@@ -631,7 +657,7 @@ const HomeDesktopInner = ({
     <InfoPreviewPanel maxExpandedHeightPx={infoPanelMaxExpandedHeightPx} />
   );
   const groupActivityCard = (
-    <DashboardWidgetFrame
+    <SizedDashboardWidgetFrame
       actionIcon={<ForumRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_chat', 'Open in Q-Chat')}
       height={dashboardWidgetHeightPx}
@@ -656,7 +682,7 @@ const HomeDesktopInner = ({
         onRefreshStateChange={setIsGroupWidgetRefreshing}
         refreshToken={groupWidgetRefreshToken}
       />
-    </DashboardWidgetFrame>
+    </SizedDashboardWidgetFrame>
   );
   // Without the feed (a share while it is off) the window is just "Torq":
   // the composer in it says "Post to Torq" itself.
@@ -664,7 +690,7 @@ const HomeDesktopInner = ({
     ? td('torq_feed', 'Torq Feed')
     : HOME_POST_APP;
   const feedCard = (
-    <TorqFeedWindow
+    <SizedTorqFeedWindow
       actionIcon={<OpenInNewRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_apps', 'Open in Q-Apps')}
       feed={

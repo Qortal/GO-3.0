@@ -4,7 +4,9 @@ import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import {
   type CSSProperties,
   type ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -17,10 +19,15 @@ import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
 import { orderShownWindows } from './homeLayout';
+import { type GoHomeWindowId, useGoHomeArrangement } from './goHomeArrangement';
 import {
-  type GoHomeWindowId,
-  useGoHomeArrangementPart,
-} from './goHomeArrangement';
+  GO_HOME_COLUMN_GAP_PX,
+  GO_HOME_ROW_UNIT_PX,
+  type GoHomeWindowLayout,
+  goHomeColumnsFor,
+  goHomeRowSpan,
+  goHomeWindowLayout,
+} from './goHomeGrid';
 import {
   arrangeWithHeld,
   clampNumber,
@@ -29,7 +36,11 @@ import {
 } from './homeWindowStackLayout';
 
 /**
- * Home's windows on a phone, one under the other, in the user's order.
+ * Home's windows on a phone, in the user's order and sizes, on GO's Home
+ * grid (goHomeGrid): 4 columns on a phone, 8 on a wider screen. A window is
+ * as wide as its size says and as tall as its content or its set height;
+ * the grid's rows are 4 px, so a half-width window sits beside the one
+ * before it and the next one packs under whichever ends first.
  *
  * Long press the background of a window (not a button, link or field) and
  * every window folds into a short labelled strip, the held one under the
@@ -158,24 +169,57 @@ type Props = {
 
 const translateY = (y: number) => `0 ${Math.round(y)}px`;
 
-/** Each window as wide as the column. */
+/** Set on a window that has a set height: its content fills it. */
+const HOME_WINDOW_SIZED_ATTR = 'data-home-sized';
+
+/**
+ * Each window a container ("home-window") for the content's container
+ * queries: of its width, and of its height too when that is set. Its top
+ * at its grid area's top, as tall as it is (the area is taller by the gap).
+ */
 const STACK_SX = {
-  display: 'flex',
-  flexDirection: 'column',
+  alignItems: 'start',
+  display: 'grid',
+  gridAutoFlow: 'row',
+  gridAutoRows: `${GO_HOME_ROW_UNIT_PX}px`,
   minWidth: 0,
+  rowGap: 0,
   width: '100%',
   [`& > [${HOME_WINDOW_ATTR}]`]: {
+    alignSelf: 'start',
+    containerName: 'home-window',
+    containerType: 'inline-size',
     display: 'block',
     minWidth: 0,
     position: 'relative',
     width: '100%',
   },
+  [`& > [${HOME_WINDOW_ATTR}][${HOME_WINDOW_SIZED_ATTR}]`]: {
+    containerType: 'size',
+  },
   [`& > [${HOME_WINDOW_ATTR}] > *`]: { width: '100%' },
+  [`& > [${HOME_WINDOW_ATTR}][${HOME_WINDOW_SIZED_ATTR}] > *`]: {
+    height: '100%',
+  },
 } as const;
 
-const selectOrder = (arrangement: { order: GoHomeWindowId[] }) =>
-  arrangement.order;
-const orderKey = (order: GoHomeWindowId[]) => order.join('\n');
+/**
+ * A window's set height in px, for content that sizes itself by it (a
+ * frame's list, Quick Tools filling its window); null at its default.
+ */
+const HomeWindowSizeContext = createContext<{ heightPx: number | null }>({
+  heightPx: null,
+});
+
+export const useHomeWindowHeight = () =>
+  useContext(HomeWindowSizeContext).heightPx;
+
+/** Home's width before it was measured: the screen's, less its sides. */
+const estimateGridWidth = () => {
+  if (typeof window === 'undefined') return 360 - 24;
+  const screen = window.innerWidth || 360;
+  return Math.min(screen, 760) - (screen >= 600 ? 40 : 24);
+};
 
 export const HomeWindowStack = ({
   address,
@@ -185,7 +229,8 @@ export const HomeWindowStack = ({
   gap,
 }: Props) => {
   const theme = useTheme();
-  const savedOrder = useGoHomeArrangementPart(address, selectOrder, orderKey);
+  const arrangement = useGoHomeArrangement(address);
+  const savedOrder = arrangement.order;
   const ids = useMemo(
     () =>
       orderShownWindows(
@@ -199,6 +244,96 @@ export const HomeWindowStack = ({
   const [session, setSession] = useState<Session | null>(null);
   const tileRefs = useRef(new Map<GoHomeWindowId, HTMLDivElement>());
   const backdropRef = useRef<HTMLDivElement | null>(null);
+
+  // The grid's width: its columns, and the widths windows may have here.
+  const [gridWidth, setGridWidth] = useState(estimateGridWidth);
+  useLayoutEffect(() => {
+    if (!container) return;
+    const measure = () => {
+      const width = container.clientWidth;
+      // Hidden with Home (parked) it measures 0: keep the last width.
+      if (width > 0) {
+        setGridWidth((current) =>
+          Math.abs(current - width) < 1 ? current : width
+        );
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [container]);
+  const columns = goHomeColumnsFor(gridWidth);
+  const layouts = useMemo(
+    () =>
+      new Map<GoHomeWindowId, GoHomeWindowLayout>(
+        windows.map((item) => [
+          item.id,
+          goHomeWindowLayout(arrangement, item.id, columns, gridWidth),
+        ])
+      ),
+    [windows, arrangement, columns, gridWidth]
+  );
+
+  // Each window takes the grid rows its height and the gap under it need,
+  // written straight to it as it changes size: nothing re-renders.
+  const gapRef = useRef(gap);
+  gapRef.current = gap;
+  const rowObserver = useRef<ResizeObserver | null>(null);
+  const observedWindows = useRef(new Set<HTMLElement>());
+  const observeWindows = () => {
+    const observer = rowObserver.current;
+    const host = containerRef.current;
+    if (!observer || !host) return;
+    observedWindows.current.forEach((element) => {
+      if (element.isConnected && host.contains(element)) return;
+      observer.unobserve(element);
+      observedWindows.current.delete(element);
+    });
+    host
+      .querySelectorAll<HTMLElement>(`:scope > [${HOME_WINDOW_ATTR}]`)
+      .forEach((element) => {
+        if (observedWindows.current.has(element)) return;
+        observedWindows.current.add(element);
+        observer.observe(element);
+      });
+  };
+  useLayoutEffect(() => {
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      entries.forEach((entry) => {
+        const element = entry.target as HTMLElement;
+        const height = entry.contentRect.height;
+        // Hidden with Home: keep its rows until it shows again.
+        if (!(height > 0)) return;
+        const rows = `span ${goHomeRowSpan(height, gapRef.current)}`;
+        if (element.style.gridRowEnd !== rows) {
+          element.style.gridRowEnd = rows;
+        }
+      });
+    });
+    rowObserver.current = observer;
+    observeWindows();
+    return () => {
+      observer.disconnect();
+      rowObserver.current = null;
+      observedWindows.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [container]);
+  // Windows shown since: watched too.
+  useLayoutEffect(observeWindows);
+
+  // One context value per window, the same while its height is.
+  const sizeValues = useRef(new Map<string, { heightPx: number | null }>());
+  const sizeValueFor = (id: GoHomeWindowId, heightPx: number | null) => {
+    const current = sizeValues.current.get(id);
+    if (current && current.heightPx === heightPx) return current;
+    const value = { heightPx };
+    sizeValues.current.set(id, value);
+    return value;
+  };
 
   // Latest values for the listeners, which are bound once per container.
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -747,16 +882,37 @@ export const HomeWindowStack = ({
 
   return (
     <>
-      <Box ref={setContainer} sx={STACK_SX} style={{ gap }}>
-        {windows.map((item) => (
-          <div
-            key={item.id}
-            {...{ [HOME_WINDOW_ATTR]: item.id }}
-            style={{ order: ids.indexOf(item.id) }}
-          >
-            {item.node}
-          </div>
-        ))}
+      <Box
+        ref={setContainer}
+        sx={STACK_SX}
+        style={{
+          columnGap: GO_HOME_COLUMN_GAP_PX,
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        }}
+      >
+        {windows.map((item) => {
+          const layout = layouts.get(item.id);
+          return (
+            <div
+              key={item.id}
+              {...{ [HOME_WINDOW_ATTR]: item.id }}
+              {...(layout?.boxHeightPx != null
+                ? { [HOME_WINDOW_SIZED_ATTR]: '' }
+                : {})}
+              style={{
+                gridColumnEnd: `span ${layout?.span ?? columns}`,
+                height: layout?.boxHeightPx ?? undefined,
+                order: ids.indexOf(item.id),
+              }}
+            >
+              <HomeWindowSizeContext.Provider
+                value={sizeValueFor(item.id, layout?.heightPx ?? null)}
+              >
+                {item.node}
+              </HomeWindowSizeContext.Provider>
+            </div>
+          );
+        })}
       </Box>
       {session
         ? createPortal(
