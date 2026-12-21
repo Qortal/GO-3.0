@@ -113,15 +113,21 @@ export type BudgetedAsk = {
   allowed?: boolean;
   /** The approval window's payload, shown when the budget doesn't pay. */
   payload: Record<string, unknown>;
-  /** Opens the window (getUserPermission for this request). */
+  /**
+   * Opens the window (getUserPermission for this request). GO: the signal
+   * given to `isAlreadyAllowed` aborts once the queue stops waiting.
+   */
   ask: (
     payload: Record<string, unknown>,
-    isAlreadyAllowed: () => Promise<boolean>
+    isAlreadyAllowed?: (signal?: AbortSignal) => Promise<boolean>
   ) => Promise<any>;
   /** What else may allow a request that waited its turn (stored switches). */
   alsoAllowed?: () => boolean | Promise<boolean>;
   /** What the node says about the resources (`resourcesOnNode`). */
-  resourcesOnNode?: (resources: BudgetResource[]) => Promise<ResourcesOnNode>;
+  resourcesOnNode?: (
+    resources: BudgetResource[],
+    signal?: AbortSignal
+  ) => Promise<ResourcesOnNode>;
 };
 
 /**
@@ -188,6 +194,12 @@ function readFee(fee: string | null): bigint | null {
 const STATUS_PATH = '/arbitrary/resource/status';
 
 /**
+ * GO: how long the node may take to say what it holds. A node that takes the
+ * connection and never answers then counts as one that couldn't say.
+ */
+export const RESOURCE_STATUS_TIMEOUT_MS = 15_000;
+
+/**
  * What the node says about a publish's resources: `new` when it answers
  * NOT_PUBLISHED for every one, `exists` when it answers with another status
  * for one of them, `unknown` when it couldn't say (a name or identifier that
@@ -202,31 +214,58 @@ export type ResourcesOnNode = 'new' | 'exists' | 'unknown';
 export async function resourcesOnNode(
   resources: BudgetResource[],
   endpoint: (path: string) => Promise<string>,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<ResourcesOnNode> {
   if (!resources.length) return 'unknown';
-  const answers = await Promise.all(
-    resources.map(async ({ service, name, identifier }) => {
-      try {
-        if (typeof service !== 'string' || !/^[A-Z0-9_]+$/.test(service)) {
+  // GO: every read stops at the time limit, or when the caller stops waiting.
+  const reads = new AbortController();
+  const stop = () => reads.abort();
+  const timer = setTimeout(stop, RESOURCE_STATUS_TIMEOUT_MS);
+  signal?.addEventListener('abort', stop, { once: true });
+  if (signal?.aborted) stop();
+  // An aborted read may never settle where fetch ignores the signal.
+  const stopped = new Promise<'unknown'>((resolve) => {
+    if (reads.signal.aborted) resolve('unknown');
+    else {
+      reads.signal.addEventListener('abort', () => resolve('unknown'), {
+        once: true,
+      });
+    }
+  });
+  try {
+    return await Promise.race([stopped, readStatuses()]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+
+  async function readStatuses(): Promise<ResourcesOnNode> {
+    const answers = await Promise.all(
+      resources.map(async ({ service, name, identifier }) => {
+        try {
+          if (typeof service !== 'string' || !/^[A-Z0-9_]+$/.test(service)) {
+            return 'unknown';
+          }
+          const path =
+            `${STATUS_PATH}/${nodePathSegment(service)}` +
+            `/${nodePathSegment(name)}` +
+            `/${nodePathSegment(publishedIdentifier(identifier))}`;
+          const response = await fetchFn(await endpoint(path), {
+            signal: reads.signal,
+          });
+          if (!response.ok) return 'unknown';
+          const status = (await response.json())?.status;
+          if (typeof status !== 'string' || !status) return 'unknown';
+          return status === 'NOT_PUBLISHED' ? 'new' : 'exists';
+        } catch {
           return 'unknown';
         }
-        const path =
-          `${STATUS_PATH}/${nodePathSegment(service)}` +
-          `/${nodePathSegment(name)}` +
-          `/${nodePathSegment(publishedIdentifier(identifier))}`;
-        const response = await fetchFn(await endpoint(path));
-        if (!response.ok) return 'unknown';
-        const status = (await response.json())?.status;
-        if (typeof status !== 'string' || !status) return 'unknown';
-        return status === 'NOT_PUBLISHED' ? 'new' : 'exists';
-      } catch {
-        return 'unknown';
-      }
-    })
-  );
-  if (answers.includes('exists')) return 'exists';
-  return answers.every((answer) => answer === 'new') ? 'new' : 'unknown';
+      })
+    );
+    if (answers.includes('exists')) return 'exists';
+    return answers.every((answer) => answer === 'new') ? 'new' : 'unknown';
+  }
 }
 
 /** The window's note for a publish that asks because of what it writes. */
@@ -304,9 +343,9 @@ export async function askUnlessBudgeted(
     !(request.kind === 'vote' && isAlwaysAskedPoll(request.poll)) &&
     !!findAppBudget(address, app);
   // What the node says now: a publish is only paid for while it is new.
-  const onNode = async (): Promise<ResourcesOnNode> =>
+  const onNode = async (signal?: AbortSignal): Promise<ResourcesOnNode> =>
     resourceKeys.length === count && request.resourcesOnNode
-      ? await request.resourcesOnNode(resources)
+      ? await request.resourcesOnNode(resources, signal)
       : 'unknown';
   let budgetMayPay = budgetMayPayIfNew;
   // What the window says when the node finds a resource already there.
@@ -361,11 +400,17 @@ export async function askUnlessBudgeted(
   showBudget(decision);
   // A request that waited behind another may find the budget refilled.
   let queuedTicket: AppBudgetTicket | null = null;
-  const isAlreadyAllowed = async () => {
+  // GO: set once the request has its answer. A check that was still reading
+  // the node then takes nothing from the budget: nobody would give it back.
+  let answered = false;
+  const isAlreadyAllowed = async (signal?: AbortSignal) => {
+    const over = () => answered || signal?.aborted === true;
     if (request.alsoAllowed && (await request.alsoAllowed())) return true;
+    if (over()) return false;
     // It may have waited a minute: something published meanwhile isn't new.
     if (budgetMayPay && request.kind === 'publish') {
-      const found = await onNode();
+      const found = await onNode(signal);
+      if (over()) return false;
       if (found !== 'new') {
         showBudget({ kind: 'ask' }, noteFor(found === 'exists' ? found : null));
         return false;
@@ -381,8 +426,15 @@ export async function askUnlessBudgeted(
   };
 
   const answer = await request.ask(windowPayload, isAlreadyAllowed);
+  answered = true;
   if (queuedTicket) {
-    return { accepted: true, answer, ticket: queuedTicket };
+    if (answer?.accepted === true) {
+      return { accepted: true, answer, ticket: queuedTicket };
+    }
+    // GO: answered without it (its time ran out, or every request was
+    // declined): the budget gets back what the check held.
+    queuedTicket.release();
+    queuedTicket = null;
   }
   const accepted = answer?.accepted === true;
 

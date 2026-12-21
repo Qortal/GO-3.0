@@ -457,6 +457,8 @@ export const _voteOnPoll = async (
   const { accepted = false } = resPermission;
 
   if (!accepted && !skipPermission) {
+    // Nothing is held for a declined vote; given back in case.
+    budgetTicket?.release();
     throw new Error(
       i18n.t('question:message.generic.user_declined_request', {
         postProcess: 'capitalizeFirstChar',
@@ -619,7 +621,7 @@ async function getUserPermission(
   payload,
   isFromExtension,
   appInfo?,
-  isAlreadyAllowed?: () => boolean | Promise<boolean>
+  isAlreadyAllowed?: (signal?: AbortSignal) => boolean | Promise<boolean>
 ) {
   return new Promise((resolve) => {
     const requestId = generatePermissionRequestId();
@@ -2099,8 +2101,8 @@ export const publishQDNResource = async (
       },
       ask: (payload, isAlreadyAllowed) =>
         getUserPermission(payload, isFromExtension, appInfo, isAlreadyAllowed),
-      resourcesOnNode: (resources) =>
-        resourcesOnNode(resources, createEndpoint),
+      resourcesOnNode: (resources, signal) =>
+        resourcesOnNode(resources, createEndpoint, undefined, signal),
     });
     budgetTicket = resPermission.ticket;
     const { accepted, checkbox1 = false } = resPermission.answer || {
@@ -2173,6 +2175,8 @@ export const publishQDNResource = async (
       budgetTicket?.release();
     }
   } else {
+    // Nothing is held for a declined publish; given back in case.
+    budgetTicket?.release();
     throw new Error(
       i18n.t('question:message.generic.user_declined_request', {
         postProcess: 'capitalizeFirstChar',
@@ -2543,8 +2547,8 @@ export const publishMultipleQDNResources = async (
       },
       ask: (payload, isAlreadyAllowed) =>
         getUserPermission(payload, isFromExtension, appInfo, isAlreadyAllowed),
-      resourcesOnNode: (resourcesToCheck) =>
-        resourcesOnNode(resourcesToCheck, createEndpoint),
+      resourcesOnNode: (resourcesToCheck, signal) =>
+        resourcesOnNode(resourcesToCheck, createEndpoint, undefined, signal),
     });
     budgetTicket = resPermission.ticket;
     const { accepted, checkbox1 = false } = resPermission.answer || {
@@ -2560,6 +2564,8 @@ export const publishMultipleQDNResources = async (
   }
 
   if (!acceptVar) {
+    // Nothing is held for a declined publish; given back in case.
+    budgetTicket?.release();
     throw new Error(
       i18n.t('question:message.generic.user_declined_request', {
         postProcess: 'capitalizeFirstChar',

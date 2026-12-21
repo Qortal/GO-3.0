@@ -11,8 +11,11 @@
  */
 
 export type PermissionTurnCheck = {
-  /** True when the request no longer needs to be shown. */
-  isAlreadyAllowed: () => boolean | Promise<boolean>;
+  /**
+   * True when the request no longer needs to be shown. The signal aborts
+   * when the dialog stops waiting for it (TURN_CHECK_TIME_MS).
+   */
+  isAlreadyAllowed: (signal?: AbortSignal) => boolean | Promise<boolean>;
   /** The payload as the check left it (it may say why it still asks). */
   payload: Record<string, unknown>;
 };
@@ -25,6 +28,13 @@ export type PermissionTurnAnswer = {
 
 /** How long a check waits for the requests in front to finish acting. */
 export const TURN_CHECK_WAIT_MS = 1500;
+
+/**
+ * How long the check itself may take (it may read the node). Nothing is on
+ * screen meanwhile and every request behind it waits, so past this the
+ * request is shown as it is.
+ */
+export const TURN_CHECK_TIME_MS = 5000;
 
 type Registered = PermissionTurnCheck & { order: number };
 
@@ -81,11 +91,27 @@ export async function permissionTurnCheck(
   }
   await sleep(0);
   if (checks.get(id) !== check) return { allowed: false, payload: null };
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<'timed_out'>((resolve) => {
+    timer = setTimeout(() => resolve('timed_out'), TURN_CHECK_TIME_MS);
+  });
   try {
-    const allowed = (await check.isAlreadyAllowed()) === true;
+    const result = await Promise.race([
+      Promise.resolve().then(() => check.isAlreadyAllowed(stop.signal)),
+      timedOut,
+    ]);
+    if (result === 'timed_out') {
+      // The check stops here and takes nothing; the user answers.
+      stop.abort();
+      return { allowed: false, payload: { ...check.payload } };
+    }
+    const allowed = result === true;
     return { allowed, payload: allowed ? null : { ...check.payload } };
   } catch {
     return { allowed: false, payload: null };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
