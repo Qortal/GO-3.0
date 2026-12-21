@@ -9,9 +9,10 @@ import { I18nextProvider } from 'react-i18next';
 // Group draws the whole signed-in window. Everything it only draws is left
 // out here; its own state, its phone layout and the event bus are real. The
 // group chat is a stand-in that keeps the props Group gives it.
-const { chatGroupProps, none } = vi.hoisted(() => ({
+const { chatGroupProps, none, wideScreen } = vi.hoisted(() => ({
   chatGroupProps: { current: null as null | Record<string, any> },
   none: () => null,
+  wideScreen: { current: false },
 }));
 
 vi.mock('../../App', () => ({
@@ -74,7 +75,17 @@ vi.mock('../../messaging/MessageQueueContext', () => ({
 }));
 vi.mock('./HomeDesktop', () => ({ HomeDesktop: none }));
 vi.mock('../Desktop/DesktopHeader', () => ({ DesktopHeader: none }));
-vi.mock('../Apps/AppsDesktop', () => ({ AppsDesktop: none }));
+// Wide screens show Q-Chat as a tab of the Apps window.
+vi.mock('../Apps/AppsDesktop', () => ({
+  AppsDesktop: (props: Record<string, any>) =>
+    wideScreen.current
+      ? props.renderInternalTab({
+          hide: false,
+          isSelected: true,
+          tab: { internal: 'q-chat' },
+        })
+      : null,
+}));
 vi.mock('../Desktop/DesktopLeftSideBar', () => ({ DesktopSideBar: none }));
 vi.mock('../Save/LayoutRestoreOffer', () => ({ LayoutRestoreOffer: none }));
 vi.mock('../Save/LayoutSavePrompt', () => ({ LayoutSavePrompt: none }));
@@ -139,6 +150,21 @@ const ME = 'QtestAddressOfTheSignedInAccount00';
 // The query behind Group's isMobile (theme.breakpoints.down('md')).
 const PHONE_QUERY = lightTheme.breakpoints.down('md').replace(/^@media\s*/, '');
 
+const stubScreen = (phone: boolean) => {
+  wideScreen.current = !phone;
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: phone && query === PHONE_QUERY,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }))
+  );
+};
+
 // The member list as Hub's background sends it to the window.
 const receiveGroups = (groups: unknown[]) =>
   act(async () => {
@@ -150,7 +176,7 @@ const receiveGroups = (groups: unknown[]) =>
     );
   });
 
-const renderPhoneChat = () => {
+const renderChat = () => {
   const store = createStore();
   render(
     <Provider store={store}>
@@ -177,7 +203,7 @@ const openGroupChat = async (groupId: number) => {
 /** The props the open group chat got last. */
 const groupChat = () => chatGroupProps.current;
 
-describe('the phone group list slid over an open group chat', () => {
+describe('a phone panel over an open group chat', () => {
   beforeEach(() => {
     chatGroupProps.current = null;
     (window as unknown as { sendMessage: unknown }).sendMessage = vi.fn(
@@ -205,17 +231,7 @@ describe('the phone group list slid over an open group chat', () => {
     global.fetch = vi.fn(
       async () => new Response(JSON.stringify([]))
     ) as unknown as typeof fetch;
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({
-        matches: query === PHONE_QUERY,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-      }))
-    );
+    stubScreen(true);
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -237,7 +253,7 @@ describe('the phone group list slid over an open group chat', () => {
   });
 
   it('stops the chat underneath counting as read until it is in front again', async () => {
-    const store = renderPhoneChat();
+    const store = renderChat();
     await receiveGroups([{ groupId: 5, groupName: 'Five', timestamp: 1 }]);
     await openGroupChat(5);
     await waitFor(() => expect(store.get(selectedGroupIdAtom)).toBe(5), {
@@ -264,6 +280,55 @@ describe('the phone group list slid over an open group chat', () => {
       window.dispatchEvent(new Event(ANDROID_BACK_EVENT, { cancelable: true }));
     });
     expect(groupChat()?.selectedGroup).toBe(5);
+    expect(groupChat()?.isActive).toBe(true);
+  });
+
+  it('stops the chat counting as read while the Members panel covers it', async () => {
+    const store = renderChat();
+    await receiveGroups([{ groupId: 5, groupName: 'Five', timestamp: 1 }]);
+    await openGroupChat(5);
+    await waitFor(() => expect(store.get(selectedGroupIdAtom)).toBe(5), {
+      timeout: 3_000,
+    });
+    await waitFor(() => {
+      expect(groupChat()?.selectedGroup).toBe(5);
+      expect(groupChat()?.isActive).toBe(true);
+    });
+
+    // The header's Members button opens the member list full-screen over the
+    // chat. The chat stays open underneath, but nobody is reading it.
+    await act(async () => {
+      groupChat()?.onMembersClick();
+    });
+    expect(groupChat()?.membersPanelOpen).toBe(true);
+    expect(groupChat()?.selectedGroup).toBe(5);
+    expect(groupChat()?.isActive).toBe(false);
+
+    // Android back closes the member list: the chat is read again.
+    await act(async () => {
+      window.dispatchEvent(new Event(ANDROID_BACK_EVENT, { cancelable: true }));
+    });
+    expect(groupChat()?.membersPanelOpen).toBe(false);
+    expect(groupChat()?.isActive).toBe(true);
+  });
+
+  it('keeps the chat read on a wide screen, where Members is a rail beside it', async () => {
+    stubScreen(false);
+    const store = renderChat();
+    await receiveGroups([{ groupId: 5, groupName: 'Five', timestamp: 1 }]);
+    await openGroupChat(5);
+    await waitFor(() => expect(store.get(selectedGroupIdAtom)).toBe(5), {
+      timeout: 3_000,
+    });
+    await waitFor(() => {
+      expect(groupChat()?.selectedGroup).toBe(5);
+      expect(groupChat()?.isActive).toBe(true);
+    });
+
+    await act(async () => {
+      groupChat()?.onMembersClick();
+    });
+    expect(groupChat()?.membersPanelOpen).toBe(true);
     expect(groupChat()?.isActive).toBe(true);
   });
 });
