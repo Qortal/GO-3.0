@@ -30,7 +30,12 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { userInfoAtom } from '../../../atoms/global';
+import { useSoftKeyboardInset } from '../../../hooks/useSoftKeyboardInset';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
+import {
+  mobileContentBehindTabBarAtom,
+  useCoverMobileTabBar,
+} from '../../Mobile/mobileTabBarCover';
 import {
   executeEvent,
   subscribeToEvent,
@@ -730,9 +735,38 @@ export const HomeQuitterComposer = ({
     };
   }, []);
 
-  // The keyboard opens over the bottom of Home, where the tab bar stays:
-  // once it is up, bring the editor to the middle of what is left (as
-  // Qortino's box on Home does).
+  // Typing in the open composer (its text, a poll choice, ...) with the
+  // keyboard up: the floating Home, Apps and Chat buttons would sit over its
+  // lower part (Cancel, Publish), so they step aside until the keyboard goes
+  // down or the typing moves out of the composer, as they do for typing in
+  // Chat and Q-Apps. Tracked on the document so focus that ends anywhere else
+  // on Home counts as leaving. Only when Home runs on behind the buttons
+  // (immersive mode on): otherwise it ends above them and they cover nothing.
+  const keyboardUp = useSoftKeyboardInset() > 0;
+  const contentBehindTabBar = useAtomValue(mobileContentBehindTabBarAtom);
+  const [focusInside, setFocusInside] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const inside = (node: EventTarget | null) =>
+      node instanceof Node && Boolean(rootRef.current?.contains(node));
+    const onFocusIn = (event: FocusEvent) =>
+      setFocusInside(inside(event.target));
+    const onFocusOut = (event: FocusEvent) =>
+      setFocusInside(inside(event.relatedTarget));
+    setFocusInside(inside(document.activeElement));
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, [expanded]);
+  useCoverMobileTabBar(
+    expanded && focusInside && keyboardUp && contentBehindTabBar
+  );
+
+  // The keyboard opens over the bottom of Home: once it is up, bring the
+  // editor to the middle of what is left (as Qortino's box on Home does).
   useEffect(() => {
     if (!editorFocused) return;
     const bringIntoView = () =>

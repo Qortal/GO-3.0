@@ -71,7 +71,10 @@ import {
 } from './hooks/useSoftKeyboardInset';
 import { MobileTopBar } from './components/Mobile/MobileTopBar';
 import { GO_TAB_BAR_SPACE_VAR } from './components/Mobile/mobileBarHeights';
-import { mobileTabBarCoveredAtom } from './components/Mobile/mobileTabBarCover';
+import {
+  mobileContentBehindTabBarAtom,
+  mobileTabBarCoveredAtom,
+} from './components/Mobile/mobileTabBarCover';
 import {
   shouldCollapseForTyping,
   useChatComposerFocus,
@@ -2289,6 +2292,12 @@ function App() {
         : '0px'
     );
   }, [contentBehindTabBar]);
+  // For the panels that send the buttons aside only when something there
+  // would be under them (the Torq composer on Home).
+  const setContentBehindTabBar = useSetAtom(mobileContentBehindTabBarAtom);
+  useLayoutEffect(() => {
+    setContentBehindTabBar(contentBehindTabBar);
+  }, [contentBehindTabBar, setContentBehindTabBar]);
 
   const mainContent = (
     <>

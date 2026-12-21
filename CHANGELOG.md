@@ -561,6 +561,11 @@ desktop Hub. The format is based on
   upcoming release. Threads are staying, so the notice is gone in all 12
   languages, and Qortino no longer tells you to move anything out of a
   thread.
+- **Tab buttons over the Torq composer** _(mobile)_ — with the keyboard up,
+  the floating Home, Apps and Chat buttons now step aside while You write a
+  Torq post on Home, instead of sitting over its Cancel and Publish (with
+  immersive mode on, where Home runs on behind them). They come back when
+  the keyboard goes down or You type elsewhere.
 - **Mistranslated and English-only labels** _(shared)_ — the Q-App publish
   form's five tag fields said "Tag 1" to "Tag 5" in English in every
   language: in the field, in its screen-reader name and in the length
