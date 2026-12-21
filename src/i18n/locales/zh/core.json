@@ -2225,6 +2225,69 @@
   "video_embed": "嵌入视频",
   "video_failed": "下载失败",
   "video_fetching": "正在从 Qortal 网络获取视频...",
+  "video_publisher": {
+    "category": {
+      "animation": "动画",
+      "anime": "日本动画",
+      "art_design": "艺术与设计",
+      "business_finance": "商业与金融",
+      "cartoons": "卡通",
+      "comedy": "喜剧",
+      "cooking_food": "烹饪与美食",
+      "diy_crafts": "DIY 与手工",
+      "education": "教育",
+      "gaming": "游戏",
+      "health_wellness": "健康与养生",
+      "history": "历史",
+      "kids_family": "儿童与家庭",
+      "lifestyle": "生活方式",
+      "movies": "电影",
+      "music": "音乐",
+      "nature_environment": "自然与环境",
+      "news_politics": "新闻与政治",
+      "other": "其他",
+      "paranormal": "超自然",
+      "personal_development": "个人成长",
+      "privacy": "隐私",
+      "qortal": "Qortal",
+      "religion": "宗教",
+      "science": "科学",
+      "series": "剧集",
+      "spirituality": "灵性",
+      "sports": "体育",
+      "technology": "科技",
+      "travel_adventure": "旅行与探险"
+    },
+    "cover": {
+      "heading": "封面",
+      "image_failed": "无法读取该图片。",
+      "loading": "正在加载画面…",
+      "upload": "选择图片"
+    },
+    "eta": {
+      "hours": "剩余 {{hours}} 小时 {{minutes}} 分钟",
+      "minutes": "剩余 {{minutes}} 分钟",
+      "seconds": "剩余 {{seconds}} 秒",
+      "under_minute": "剩余不到一分钟"
+    },
+    "fields": {
+      "category": "分类",
+      "characters": "{{count}} / {{max}}",
+      "description": "描述",
+      "title": "标题"
+    },
+    "limit": {
+      "public_node": "在公共节点上，每个视频最多 {{size}}。更大的视频请使用你自己的节点。"
+    },
+    "quality": {
+      "keep": "保持原样",
+      "section": "画质",
+      "stepped_down": "在上限内对 {{quality}} 来说太长：将转换为 {{used}}。"
+    },
+    "status": {
+      "probing": "正在读取文件…"
+    }
+  },
   "voice_call": {
     "failed": "语音通话失败",
     "no_answer": "{{name}} 无人接听。",

@@ -15,9 +15,11 @@ import { GifImage } from '../../Chat/gifs/GifImage';
 import { libraryGifKey } from '../../Chat/gifs/libraryGifs';
 import { visibleTorqPostText } from './torqFeedText';
 
+/**
+ * A post in Home's Torq feed, shown as Torq shows it: its GIFs, files and
+ * poll, without the links written for Quitter readers.
+ */
 type QuitterFeedCardProps = {
-  /** Torq shows its GIFs, files and polls and hides the links for Quitter. */
-  app?: 'Quitter' | 'Torq';
   displayMode?: WidgetDisplayMode;
   item: QuitterFeedItem;
   onOpen?: () => void;
@@ -27,7 +29,6 @@ type QuitterFeedCardProps = {
 const TORQ_CARD_PICTURES = 4;
 
 export const QuitterFeedCard = ({
-  app = 'Quitter',
   displayMode = 'compact',
   item,
   onOpen,
@@ -35,26 +36,21 @@ export const QuitterFeedCard = ({
   const theme = useTheme();
   const { src: authorAvatarSrc } = useQdnAvatar(item.author);
   const { t } = useTranslation('group');
-  const isTorq = app === 'Torq';
-  const gifs = isTorq ? (item.gifs ?? []) : [];
-  const attachments = isTorq ? (item.attachments ?? []) : [];
-  const pollOptions = isTorq ? (item.pollOptions ?? []) : [];
+  const gifs = item.gifs ?? [];
+  const attachments = item.attachments ?? [];
+  const pollOptions = item.pollOptions ?? [];
   const shownText = useMemo(
     () =>
-      isTorq
-        ? visibleTorqPostText(item.text, {
-            author: item.author,
-            identifier: item.identifier,
-            hasAttachments: (item.attachments?.length ?? 0) > 0,
-          })
-        : item.text,
-    [isTorq, item.attachments, item.author, item.identifier, item.text]
+      visibleTorqPostText(item.text, {
+        author: item.author,
+        identifier: item.identifier,
+        hasAttachments: (item.attachments?.length ?? 0) > 0,
+      }),
+    [item.attachments, item.author, item.identifier, item.text]
   );
   const hasText = shownText.trim().length > 0;
   const hasUnsafeAuthorName = hasInvisibleCharacters(item.author);
-  const shownImages = isTorq
-    ? item.images.slice(0, TORQ_CARD_PICTURES)
-    : item.images;
+  const shownImages = item.images.slice(0, TORQ_CARD_PICTURES);
   const hiddenImageCount = item.images.length - shownImages.length;
   const imageCount = shownImages.length;
   const hasMedia =

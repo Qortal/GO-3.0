@@ -222,7 +222,6 @@ export const QuitterFeedWidget = ({
   const isUpdateCheckInFlightRef = useRef(false);
   // The app is part of the key: Torq's feed leaves out its hidden users.
   const feedKey = `${feedMode}:${app}:${currentUserName ?? ''}`;
-  const isTorqFeed = app === 'Torq';
   const [torqHiddenKeys, setTorqHiddenKeys] = useState<Set<string>>(
     () => new Set()
   );
@@ -345,10 +344,10 @@ export const QuitterFeedWidget = ({
     };
   }, [revealedItemIds]);
 
-  /** Torq's hidden users for this account; [] for Quitter. */
+  /** Torq's hidden users for this account. */
   const resolveHiddenAuthors = useEffectEvent(
     async (signal: AbortSignal): Promise<string[]> => {
-      if (!isTorqFeed || !currentUserName) return [];
+      if (!currentUserName) return [];
       const force = forceHiddenRefreshRef.current;
       forceHiddenRefreshRef.current = false;
       const names = await fetchTorqHiddenUsers(currentUserName, {
@@ -850,7 +849,7 @@ export const QuitterFeedWidget = ({
   // Posts already on screen (a cached feed, or a list saved in Torq since)
   // leave as soon as their author turns out to be hidden.
   useEffect(() => {
-    if (!isTorqFeed || torqHiddenKeys.size === 0) return;
+    if (torqHiddenKeys.size === 0) return;
     const isHidden = (item: QuitterFeedItem) =>
       torqHiddenKeys.has(hiddenUserKey(item.author));
     if (itemsRef.current.some(isHidden)) {
@@ -861,17 +860,11 @@ export const QuitterFeedWidget = ({
         pendingItemsRef.current.filter((item) => !isHidden(item))
       );
     }
-  }, [
-    commitPendingItems,
-    commitVisibleItems,
-    feedCache,
-    isTorqFeed,
-    torqHiddenKeys,
-  ]);
+  }, [commitPendingItems, commitVisibleItems, feedCache, torqHiddenKeys]);
 
   useEffect(() => {
     setTorqHiddenKeys((prev) => (prev.size === 0 ? prev : new Set()));
-  }, [currentUserName, isTorqFeed]);
+  }, [currentUserName]);
 
   // A post just published from Home goes to the top once per feed (tab and
   // account), as soon as that feed has loaded, and the list scrolls up to it.
@@ -1365,7 +1358,6 @@ export const QuitterFeedWidget = ({
                         >
                           <Box sx={revealSx}>
                             <QuitterFeedCard
-                              app={app}
                               displayMode={displayMode}
                               item={item}
                               onOpen={() => {

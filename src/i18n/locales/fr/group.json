@@ -753,6 +753,20 @@
     "cover_hint": "Touchez une couverture pour ajouter ou changer sa miniature.",
     "edit_attachment": "modifier {{name}}",
     "edit_video": "modifier les détails de la vidéo",
+    "editor": {
+      "background_hint": "la compression se fait en arrière-plan après Terminé, tu peux donc continuer à écrire ta publication.",
+      "capture_frame": "utiliser cette image",
+      "cover_hint": "ces 4 images défilent dans Q-Tube quand le pointeur survole la vidéo. Touche-en une pour la couverture.",
+      "description_placeholder": "décris cette vidéo pour les spectateurs…",
+      "done": "terminé",
+      "error": {
+        "capture_failed": "impossible de tirer une couverture de cette image"
+      },
+      "keep_hint": "le fichier d’origine est envoyé tel quel, sans conversion.",
+      "play": "lire la vidéo",
+      "subtitle": "{{size}} · Torq et Q-Tube",
+      "title": "modifier la vidéo"
+    },
     "error": {
       "compression_failed": "échec de la compression vidéo",
       "empty_post": "écrivez quelque chose ou joignez un média pour publier",
@@ -766,7 +780,7 @@
       "images_too_large": "ces images sont trop lourdes pour être publiées ensemble. Retirez une image et réessayez.",
       "name_required": "un nom Qortal est requis pour publier",
       "not_a_video": "veuillez choisir un fichier vidéo",
-      "post_too_large": "cette publication dépasse 5 Mo, Quitter ne l'afficherait donc pas. Raccourcissez-la ou retirez une image.",
+      "post_too_large": "cette publication dépasse 5 Mo, {{app}} ne l'afficherait donc pas. Raccourcissez-la ou retirez une image.",
       "publish_failed": "échec de la publication",
       "thumbnail_not_image": "choisissez une image JPEG, PNG ou WebP comme miniature",
       "thumbnail_too_large": "cette image est trop grande pour une miniature",
@@ -774,9 +788,12 @@
       "too_many_images": "{{count}} images maximum par publication",
       "video_category_required": "la catégorie de la vidéo est requise",
       "video_invalid": "le fichier vidéo n'est pas valide pour la publication ({{size}} octets)",
+      "video_missing": "le fichier vidéo est introuvable. Choisis-le à nouveau.",
+      "video_output_invalid": "la vidéo compressée est endommagée. Essaie une autre qualité dans Modifier les détails.",
       "video_pick_failed": "impossible de sélectionner la vidéo",
       "video_publish_failed": "la vidéo n'a pas pu être publiée, la publication n'a donc pas abouti",
-      "video_thumbnail_required": "une miniature vidéo est requise pour Quitter et Q-Tube",
+      "video_read_failed": "la vidéo n’a pas pu être lue. Choisis-la à nouveau.",
+      "video_thumbnail_required": "une miniature vidéo est requise pour Torq et Q-Tube",
       "video_title_required": "le titre de la vidéo est requis"
     },
     "format_bold": "gras",
@@ -828,20 +845,53 @@
       "cancelled": "annulé",
       "cancelled_retry": "annulé, publiez à nouveau pour réessayer",
       "cancelling": "annulation…",
-      "compressing": "compression de votre vidéo",
       "compressing_background": "compression en arrière-plan. Vous pouvez continuer à rédiger votre publication.",
+      "compressing_percent": "compression · {{percent}} %",
       "live_uploaded": "{{size}} déjà envoyés pendant la compression",
+      "original_not_converted": "cette vidéo ne peut pas être convertie ici, l’original est donc publié",
+      "original_not_smaller": "la conversion ne l’a pas rendue plus petite, l’original est donc publié",
       "preparing": "préparation…",
       "published": "publié",
       "publishing_chunks": "publication… {{done}}/{{total}}",
       "publishing_size": "publication de {{size}}…",
       "publishing_video": "publication de la vidéo…",
+      "ready_as_is": "prêt · {{size}}, publié tel quel",
       "ready_size": "prêt · {{size}}",
+      "ready_smaller": "prêt · {{size}}, {{percent}} % plus petit",
       "uploading_while_compressing": "envoi pendant la compression de la vidéo…",
-      "video_ready": "vidéo prête",
       "waiting_compression": "en attente de la compression vidéo…"
     },
-    "torq_placeholder": "Quoi de neuf ?"
+    "torq_placeholder": "Quoi de neuf ?",
+    "video": {
+      "big_hint": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture. « Plus petit, publié plus vite » ferait environ {{size}}.",
+      "big_hint_wait": "au-delà de 100 Mo, les spectateurs attendent que toute la vidéo soit téléchargée avant la lecture.",
+      "converts_format": "Torq ne peut pas lire le format de cette vidéo, elle est donc convertie en MP4.",
+      "converts_hevc": "cette vidéo est en HEVC, que Torq ne peut pas lire, elle est donc convertie en H.264.",
+      "dated_title": "vidéo du {{date}}",
+      "keep_detail": "{{size}}, rien n’est converti",
+      "notification": {
+        "cancel": "annuler",
+        "canceled": "compression annulée",
+        "failed": "échec de la compression",
+        "progress": "compression… {{percent}} %",
+        "ready": "vidéo prête",
+        "ready_text": "compressée à {{size}}",
+        "retrying": "nouvel essai avec des réglages plus sûrs…",
+        "starting": "démarrage…",
+        "time_left": "encore {{time}}",
+        "title": "compression de la vidéo"
+      },
+      "original": "original : {{details}}",
+      "over_limit": "même à la plus petite taille, cette vidéo dépasse la limite de {{limit}} du nœud et risque de ne pas être publiée.",
+      "preset": {
+        "recommended": "recommandé pour Torq",
+        "sharper": "plus net",
+        "smaller": "plus petit, publié plus vite",
+        "smallest": "le plus petit"
+      },
+      "preset_detail": "{{resolution}} · environ {{size}}",
+      "stop": "arrêter la compression"
+    }
   },
   "important_info": "informations importantes",
   "initial": {

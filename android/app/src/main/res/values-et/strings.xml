@@ -37,4 +37,6 @@
     <string name="media_title_video">Video</string>
     <string name="media_settings_hint">Puuduta mängijat, et avada selle seaded</string>
     <string name="media_settings_open">Puuduta avamiseks</string>
+    <string name="video_compress_channel_name">Video tihendamine</string>
+    <string name="video_compress_channel_description">Näitab edenemist, kui GO teeb video Torqi jaoks väiksemaks, koos tühistamisnupuga.</string>
 </resources>

@@ -3021,14 +3021,14 @@ export const HomeQortinoWorkspaceCard = ({
         label: 'Q-Tube',
         run: () => openApp('Q-Tube'),
       },
-      quitter: {
+      torq: {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
-          appName: 'Quitter',
+          appName: 'Torq',
         }),
         icon: ForumRoundedIcon,
-        id: 'quitter',
-        label: 'Quitter',
-        run: () => openApp('Quitter'),
+        id: 'torq',
+        label: 'Torq',
+        run: () => openApp('Torq'),
       },
     }),
     [openApp, qw]

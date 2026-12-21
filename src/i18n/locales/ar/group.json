@@ -761,6 +761,20 @@
     "cover_hint": "اضغط على الغلاف لإضافة صورته المصغرة أو تغييرها.",
     "edit_attachment": "تعديل {{name}}",
     "edit_video": "تعديل تفاصيل الفيديو",
+    "editor": {
+      "background_hint": "يُضغط في الخلفية بعد «تم»، فيمكنك متابعة كتابة منشورك.",
+      "capture_frame": "استخدام هذا الإطار",
+      "cover_hint": "تتناوب هذه الإطارات الأربعة في Q-Tube عندما يكون المؤشر فوق الفيديو. اضغط على أحدها لجعله الغلاف.",
+      "description_placeholder": "صف هذا الفيديو للمشاهدين…",
+      "done": "تم",
+      "error": {
+        "capture_failed": "تعذّر أخذ غلاف من هذا الإطار"
+      },
+      "keep_hint": "يُرفع الملف الأصلي كما هو، دون تحويل.",
+      "play": "تشغيل الفيديو",
+      "subtitle": "{{size}} · Torq وQ-Tube",
+      "title": "تعديل الفيديو"
+    },
     "error": {
       "compression_failed": "فشل ضغط الفيديو",
       "empty_post": "اكتب شيئًا أو أرفق وسائط للنشر",
@@ -774,7 +788,7 @@
       "images_too_large": "هذه الصور كبيرة جدًا لنشرها معًا. أزل صورة وحاول مرة أخرى.",
       "name_required": "يلزم وجود اسم Qortal للنشر",
       "not_a_video": "يرجى اختيار ملف فيديو",
-      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه Quitter. اختصره أو أزل صورة.",
+      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه {{app}}. اختصره أو أزل صورة.",
       "publish_failed": "فشل النشر",
       "thumbnail_not_image": "اختر صورة JPEG أو PNG أو WebP لتكون الصورة المصغرة",
       "thumbnail_too_large": "هذه الصورة كبيرة جدًا لتكون صورة مصغرة",
@@ -782,9 +796,12 @@
       "too_many_images": "الحد الأقصى لعدد الصور في المنشور الواحد: {{count}}",
       "video_category_required": "فئة الفيديو مطلوبة",
       "video_invalid": "ملف الفيديو غير صالح للنشر ({{size}} بايت)",
+      "video_missing": "ملف الفيديو مفقود. اختره مجددًا.",
+      "video_output_invalid": "خرج الفيديو المضغوط تالفًا. جرّب جودة أخرى من «تعديل تفاصيل الفيديو».",
       "video_pick_failed": "تعذّر اختيار الفيديو",
       "video_publish_failed": "فشل نشر الفيديو، لذا لم يكتمل المنشور",
-      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Quitter وQ-Tube",
+      "video_read_failed": "تعذّرت قراءة الفيديو. اختره مجددًا.",
+      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Torq وQ-Tube",
       "video_title_required": "عنوان الفيديو مطلوب"
     },
     "format_bold": "غامق",
@@ -836,20 +853,53 @@
       "cancelled": "تم الإلغاء",
       "cancelled_retry": "تم الإلغاء، انشر مجددًا لإعادة المحاولة",
       "cancelling": "جارٍ الإلغاء…",
-      "compressing": "جارٍ ضغط الفيديو",
       "compressing_background": "جارٍ الضغط في الخلفية. يمكنك متابعة كتابة منشورك.",
+      "compressing_percent": "جارٍ الضغط · {{percent}} %",
       "live_uploaded": "تم رفع {{size}} بالفعل أثناء الضغط",
+      "original_not_converted": "لا يمكن تحويل هذا الفيديو هنا، لذا يُنشر الأصلي",
+      "original_not_smaller": "لم يجعله التحويل أصغر، لذا يُنشر الأصلي",
       "preparing": "جارٍ التجهيز…",
       "published": "تم النشر",
       "publishing_chunks": "جارٍ النشر… {{done}}/{{total}}",
       "publishing_size": "جارٍ نشر {{size}}…",
       "publishing_video": "جارٍ نشر الفيديو…",
+      "ready_as_is": "جاهز · {{size}}، يُنشر كما هو",
       "ready_size": "جاهز · {{size}}",
+      "ready_smaller": "جاهز · {{size}}، أصغر بنسبة {{percent}} %",
       "uploading_while_compressing": "جارٍ الرفع أثناء ضغط الفيديو…",
-      "video_ready": "الفيديو جاهز",
       "waiting_compression": "في انتظار ضغط الفيديو…"
     },
-    "torq_placeholder": "ما الجديد؟"
+    "torq_placeholder": "ما الجديد؟",
+    "video": {
+      "big_hint": "فوق 100 ميغابايت ينتظر المشاهدون تنزيل الفيديو كاملًا قبل أن يبدأ تشغيله. خيار «أصغر، يُنشر أسرع» سيكون نحو {{size}}.",
+      "big_hint_wait": "فوق 100 ميغابايت ينتظر المشاهدون تنزيل الفيديو كاملًا قبل أن يبدأ تشغيله.",
+      "converts_format": "لا يستطيع Torq تشغيل صيغة هذا الفيديو، لذا يُحوَّل إلى MP4.",
+      "converts_hevc": "هذا الفيديو بصيغة HEVC التي لا يستطيع Torq تشغيلها، لذا يُحوَّل إلى H.264.",
+      "dated_title": "فيديو {{date}}",
+      "keep_detail": "{{size}}، دون أي تحويل",
+      "notification": {
+        "cancel": "إلغاء",
+        "canceled": "تم إلغاء الضغط",
+        "failed": "فشل الضغط",
+        "progress": "جارٍ الضغط… {{percent}} %",
+        "ready": "الفيديو جاهز",
+        "ready_text": "تم الضغط إلى {{size}}",
+        "retrying": "إعادة المحاولة بإعدادات أكثر أمانًا…",
+        "starting": "جارٍ البدء…",
+        "time_left": "متبقٍ {{time}}",
+        "title": "جارٍ ضغط الفيديو"
+      },
+      "original": "الأصلي: {{details}}",
+      "over_limit": "حتى بأصغر حجم يتجاوز هذا الفيديو حدّ العقدة البالغ {{limit}}، لذا قد لا يُنشر.",
+      "preset": {
+        "recommended": "موصى به لـ Torq",
+        "sharper": "أوضح",
+        "smaller": "أصغر، يُنشر أسرع",
+        "smallest": "الأصغر"
+      },
+      "preset_detail": "{{resolution}} · نحو {{size}}",
+      "stop": "إيقاف الضغط"
+    }
   },
   "important_info": "معلومات هامة",
   "initial": {

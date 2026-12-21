@@ -753,6 +753,20 @@
     "cover_hint": "Napauta kansikuvaa lisätäksesi tai vaihtaaksesi pikkukuvan.",
     "edit_attachment": "muokkaa: {{name}}",
     "edit_video": "muokkaa videon tietoja",
+    "editor": {
+      "background_hint": "pakataan taustalla Valmis-painalluksen jälkeen, joten voit jatkaa julkaisusi kirjoittamista.",
+      "capture_frame": "käytä tätä kuvaa",
+      "cover_hint": "nämä 4 kuvaa vuorottelevat Q-Tubessa, kun osoitin on videon päällä. Napauta yhtä kansikuvaksi.",
+      "description_placeholder": "kuvaile videota katsojille…",
+      "done": "valmis",
+      "error": {
+        "capture_failed": "tästä kuvasta ei saatu kansikuvaa"
+      },
+      "keep_hint": "alkuperäinen tiedosto lähetetään sellaisenaan, muuntamatta.",
+      "play": "toista video",
+      "subtitle": "{{size}} · Torq ja Q-Tube",
+      "title": "muokkaa videota"
+    },
     "error": {
       "compression_failed": "videon pakkaus epäonnistui",
       "empty_post": "kirjoita jotain tai liitä mediaa julkaistaksesi",
@@ -766,7 +780,7 @@
       "images_too_large": "nämä kuvat ovat liian suuria julkaistavaksi yhdessä. Poista yksi kuva ja yritä uudelleen.",
       "name_required": "julkaiseminen vaatii Qortal-nimen",
       "not_a_video": "valitse videotiedosto",
-      "post_too_large": "tämä julkaisu on yli 5 Mt, joten Quitter ei näyttäisi sitä. Lyhennä sitä tai poista kuva.",
+      "post_too_large": "tämä julkaisu on yli 5 Mt, joten {{app}} ei näyttäisi sitä. Lyhennä sitä tai poista kuva.",
       "publish_failed": "julkaisu epäonnistui",
       "thumbnail_not_image": "valitse pikkukuvaksi JPEG-, PNG- tai WebP-kuva",
       "thumbnail_too_large": "tämä kuva on liian suuri pikkukuvaksi",
@@ -774,9 +788,12 @@
       "too_many_images": "enintään {{count}} kuvaa julkaisua kohden",
       "video_category_required": "videon kategoria on pakollinen",
       "video_invalid": "videotiedosto ei kelpaa julkaistavaksi ({{size}} tavua)",
+      "video_missing": "videotiedosto puuttuu. Valitse se uudelleen.",
+      "video_output_invalid": "pakattu video vioittui. Kokeile toista laatua kohdassa Muokkaa tietoja.",
       "video_pick_failed": "videon valinta epäonnistui",
       "video_publish_failed": "videon julkaiseminen epäonnistui, joten julkaisu jäi kesken",
-      "video_thumbnail_required": "Quitter ja Q-Tube vaativat videon pikkukuvan",
+      "video_read_failed": "videota ei voitu lukea. Valitse se uudelleen.",
+      "video_thumbnail_required": "Torq ja Q-Tube vaativat videon pikkukuvan",
       "video_title_required": "videon otsikko on pakollinen"
     },
     "format_bold": "lihavointi",
@@ -828,20 +845,53 @@
       "cancelled": "peruttu",
       "cancelled_retry": "peruttu, yritä uudelleen julkaisemalla uudestaan",
       "cancelling": "perutaan…",
-      "compressing": "videotasi pakataan",
       "compressing_background": "pakataan taustalla. Voit jatkaa julkaisusi kirjoittamista.",
+      "compressing_percent": "pakataan · {{percent}} %",
       "live_uploaded": "{{size}} jo ladattu pakkauksen aikana",
+      "original_not_converted": "tätä videota ei voi muuntaa täällä, joten alkuperäinen julkaistaan",
+      "original_not_smaller": "muuntaminen ei pienentänyt sitä, joten alkuperäinen julkaistaan",
       "preparing": "valmistellaan…",
       "published": "julkaistu",
       "publishing_chunks": "julkaistaan… {{done}}/{{total}}",
       "publishing_size": "julkaistaan {{size}}…",
       "publishing_video": "julkaistaan videota…",
+      "ready_as_is": "valmis · {{size}}, julkaistaan sellaisenaan",
       "ready_size": "valmis · {{size}}",
+      "ready_smaller": "valmis · {{size}}, {{percent}} % pienempi",
       "uploading_while_compressing": "ladataan samalla kun videota pakataan…",
-      "video_ready": "video valmis",
       "waiting_compression": "odotetaan videon pakkausta…"
     },
-    "torq_placeholder": "Mitä tapahtuu?"
+    "torq_placeholder": "Mitä tapahtuu?",
+    "video": {
+      "big_hint": "yli 100 Mt:n videossa katsojat odottavat koko videon latautumista ennen kuin se alkaa. ”Pienempi, julkaistaan nopeammin” olisi noin {{size}}.",
+      "big_hint_wait": "yli 100 Mt:n videossa katsojat odottavat koko videon latautumista ennen kuin se alkaa.",
+      "converts_format": "Torq ei voi toistaa tämän videon muotoa, joten se muunnetaan MP4-muotoon.",
+      "converts_hevc": "tämä video on HEVC-muodossa, jota Torq ei voi toistaa, joten se muunnetaan H.264-muotoon.",
+      "dated_title": "video {{date}}",
+      "keep_detail": "{{size}}, mitään ei muunneta",
+      "notification": {
+        "cancel": "peruuta",
+        "canceled": "pakkaus peruttu",
+        "failed": "pakkaus epäonnistui",
+        "progress": "pakataan… {{percent}} %",
+        "ready": "video valmis",
+        "ready_text": "pakattu kokoon {{size}}",
+        "retrying": "yritetään uudelleen varmemmilla asetuksilla…",
+        "starting": "aloitetaan…",
+        "time_left": "{{time}} jäljellä",
+        "title": "videota pakataan"
+      },
+      "original": "alkuperäinen: {{details}}",
+      "over_limit": "pienimmässäkin koossa tämä video ylittää solmun {{limit}} rajan, joten sitä ei ehkä voi julkaista.",
+      "preset": {
+        "recommended": "suositeltu Torqiin",
+        "sharper": "terävämpi",
+        "smaller": "pienempi, julkaistaan nopeammin",
+        "smallest": "pienin"
+      },
+      "preset_detail": "{{resolution}} · noin {{size}}",
+      "stop": "lopeta pakkaus"
+    }
   },
   "important_info": "tärkeää tietoa",
   "initial": {

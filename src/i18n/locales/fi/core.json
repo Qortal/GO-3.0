@@ -2225,6 +2225,69 @@
   "video_embed": "videon upotus",
   "video_failed": "lataus epäonnistui",
   "video_fetching": "haetaan videota Qortal-verkosta...",
+  "video_publisher": {
+    "category": {
+      "animation": "Animaatio",
+      "anime": "Anime",
+      "art_design": "Taide ja muotoilu",
+      "business_finance": "Liiketoiminta ja talous",
+      "cartoons": "Piirretyt",
+      "comedy": "Komedia",
+      "cooking_food": "Ruoanlaitto",
+      "diy_crafts": "Tee se itse ja käsityöt",
+      "education": "Opetus",
+      "gaming": "Pelaaminen",
+      "health_wellness": "Terveys ja hyvinvointi",
+      "history": "Historia",
+      "kids_family": "Lapset ja perhe",
+      "lifestyle": "Elämäntapa",
+      "movies": "Elokuvat",
+      "music": "Musiikki",
+      "nature_environment": "Luonto ja ympäristö",
+      "news_politics": "Uutiset ja politiikka",
+      "other": "Muu",
+      "paranormal": "Yliluonnollinen",
+      "personal_development": "Henkilökohtainen kehitys",
+      "privacy": "Yksityisyys",
+      "qortal": "Qortal",
+      "religion": "Uskonto",
+      "science": "Tiede",
+      "series": "Sarjat",
+      "spirituality": "Henkisyys",
+      "sports": "Urheilu",
+      "technology": "Teknologia",
+      "travel_adventure": "Matkailu ja seikkailu"
+    },
+    "cover": {
+      "heading": "Kansikuva",
+      "image_failed": "Kuvaa ei voitu lukea.",
+      "loading": "Ladataan kuvia…",
+      "upload": "Valitse kuva"
+    },
+    "eta": {
+      "hours": "{{hours}} h {{minutes}} min jäljellä",
+      "minutes": "{{minutes}} min jäljellä",
+      "seconds": "{{seconds}} s jäljellä",
+      "under_minute": "alle minuutti jäljellä"
+    },
+    "fields": {
+      "category": "Luokka",
+      "characters": "{{count}} / {{max}}",
+      "description": "Kuvaus",
+      "title": "Otsikko"
+    },
+    "limit": {
+      "public_node": "Enintään {{size}} videota kohden julkisessa solmussa. Käytä omaa solmua suuremmille videoille."
+    },
+    "quality": {
+      "keep": "Säilytä sellaisenaan",
+      "section": "Laatu",
+      "stepped_down": "Liian pitkä laadulle {{quality}} rajan sisällä: muunnetaan laatuun {{used}}."
+    },
+    "status": {
+      "probing": "Luetaan tiedostoa…"
+    }
+  },
   "voice_call": {
     "failed": "äänipuhelu epäonnistui",
     "no_answer": "{{name}} ei vastaa.",

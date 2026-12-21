@@ -2225,6 +2225,69 @@
   "video_embed": "video manustamine",
   "video_failed": "allalaadimine ebaõnnestus",
   "video_fetching": "video toomine Qortali võrgustikust...",
+  "video_publisher": {
+    "category": {
+      "animation": "Animatsioon",
+      "anime": "Anime",
+      "art_design": "Kunst ja disain",
+      "business_finance": "Äri ja rahandus",
+      "cartoons": "Multifilmid",
+      "comedy": "Komöödia",
+      "cooking_food": "Toiduvalmistamine",
+      "diy_crafts": "Isetegemine ja käsitöö",
+      "education": "Haridus",
+      "gaming": "Mängud",
+      "health_wellness": "Tervis ja heaolu",
+      "history": "Ajalugu",
+      "kids_family": "Lapsed ja pere",
+      "lifestyle": "Elustiil",
+      "movies": "Filmid",
+      "music": "Muusika",
+      "nature_environment": "Loodus ja keskkond",
+      "news_politics": "Uudised ja poliitika",
+      "other": "Muu",
+      "paranormal": "Paranormaalne",
+      "personal_development": "Isiklik areng",
+      "privacy": "Privaatsus",
+      "qortal": "Qortal",
+      "religion": "Religioon",
+      "science": "Teadus",
+      "series": "Sarjad",
+      "spirituality": "Vaimsus",
+      "sports": "Sport",
+      "technology": "Tehnoloogia",
+      "travel_adventure": "Reisimine ja seiklus"
+    },
+    "cover": {
+      "heading": "Kaanepilt",
+      "image_failed": "Seda pilti ei õnnestunud lugeda.",
+      "loading": "Kaadrite laadimine…",
+      "upload": "Vali pilt"
+    },
+    "eta": {
+      "hours": "jäänud {{hours}} h {{minutes}} min",
+      "minutes": "jäänud {{minutes}} min",
+      "seconds": "jäänud {{seconds}} s",
+      "under_minute": "jäänud alla minuti"
+    },
+    "fields": {
+      "category": "Kategooria",
+      "characters": "{{count}} / {{max}}",
+      "description": "Kirjeldus",
+      "title": "Pealkiri"
+    },
+    "limit": {
+      "public_node": "Kuni {{size}} video kohta avalikus sõlmes. Suuremate videote jaoks kasuta oma sõlme."
+    },
+    "quality": {
+      "keep": "Jäta nii, nagu on",
+      "section": "Kvaliteet",
+      "stepped_down": "Piiri piires liiga pikk {{quality}} jaoks: teisendatakse {{used}} kvaliteeti."
+    },
+    "status": {
+      "probing": "Faili lugemine…"
+    }
+  },
   "voice_call": {
     "failed": "kõne ebaõnnestus",
     "no_answer": "{{name}} ei vasta.",

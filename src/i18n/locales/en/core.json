@@ -2230,6 +2230,69 @@
   "video_embed": "video embed",
   "video_failed": "failed to download",
   "video_fetching": "fetching video from the Qortal Network...",
+  "video_publisher": {
+    "category": {
+      "animation": "Animation",
+      "anime": "Anime",
+      "art_design": "Art & Design",
+      "business_finance": "Business & Finance",
+      "cartoons": "Cartoons",
+      "comedy": "Comedy",
+      "cooking_food": "Cooking & Food",
+      "diy_crafts": "DIY & Crafts",
+      "education": "Education",
+      "gaming": "Gaming",
+      "health_wellness": "Health & Wellness",
+      "history": "History",
+      "kids_family": "Kids & Family",
+      "lifestyle": "Lifestyle",
+      "movies": "Movies",
+      "music": "Music",
+      "nature_environment": "Nature & Environment",
+      "news_politics": "News & Politics",
+      "other": "Other",
+      "paranormal": "Paranormal",
+      "personal_development": "Personal Development",
+      "privacy": "Privacy",
+      "qortal": "Qortal",
+      "religion": "Religion",
+      "science": "Science",
+      "series": "Series",
+      "spirituality": "Spirituality",
+      "sports": "Sports",
+      "technology": "Technology",
+      "travel_adventure": "Travel & Adventure"
+    },
+    "cover": {
+      "heading": "Cover",
+      "image_failed": "That image couldn't be read.",
+      "loading": "Loading frames…",
+      "upload": "Choose an image"
+    },
+    "eta": {
+      "hours": "{{hours}} h {{minutes}} min left",
+      "minutes": "{{minutes}} min left",
+      "seconds": "{{seconds}} s left",
+      "under_minute": "under a minute left"
+    },
+    "fields": {
+      "category": "Category",
+      "characters": "{{count}} / {{max}}",
+      "description": "Description",
+      "title": "Title"
+    },
+    "limit": {
+      "public_node": "Up to {{size}} per video on a public node. Use your own node for bigger videos."
+    },
+    "quality": {
+      "keep": "Keep as is",
+      "section": "Quality",
+      "stepped_down": "Too long for {{quality}} within the limit: converts at {{used}}."
+    },
+    "status": {
+      "probing": "Reading the file…"
+    }
+  },
   "voice_call": {
     "failed": "voice call failed",
     "no_answer": "No answer from {{name}}.",

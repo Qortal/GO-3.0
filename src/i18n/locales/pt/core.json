@@ -2225,6 +2225,69 @@
   "video_embed": "vídeo incorporado",
   "video_failed": "falha no download",
   "video_fetching": "buscando vídeo na Rede Qortal...",
+  "video_publisher": {
+    "category": {
+      "animation": "Animação",
+      "anime": "Anime",
+      "art_design": "Arte e design",
+      "business_finance": "Negócios e finanças",
+      "cartoons": "Desenhos animados",
+      "comedy": "Comédia",
+      "cooking_food": "Culinária e comida",
+      "diy_crafts": "Faça você mesmo e artesanato",
+      "education": "Educação",
+      "gaming": "Games",
+      "health_wellness": "Saúde e bem-estar",
+      "history": "História",
+      "kids_family": "Crianças e família",
+      "lifestyle": "Estilo de vida",
+      "movies": "Filmes",
+      "music": "Música",
+      "nature_environment": "Natureza e meio ambiente",
+      "news_politics": "Notícias e política",
+      "other": "Outros",
+      "paranormal": "Paranormal",
+      "personal_development": "Desenvolvimento pessoal",
+      "privacy": "Privacidade",
+      "qortal": "Qortal",
+      "religion": "Religião",
+      "science": "Ciência",
+      "series": "Séries",
+      "spirituality": "Espiritualidade",
+      "sports": "Esportes",
+      "technology": "Tecnologia",
+      "travel_adventure": "Viagem e aventura"
+    },
+    "cover": {
+      "heading": "Capa",
+      "image_failed": "Não foi possível ler essa imagem.",
+      "loading": "Carregando quadros…",
+      "upload": "Escolher uma imagem"
+    },
+    "eta": {
+      "hours": "faltam {{hours}} h {{minutes}} min",
+      "minutes": "faltam {{minutes}} min",
+      "seconds": "faltam {{seconds}} s",
+      "under_minute": "falta menos de um minuto"
+    },
+    "fields": {
+      "category": "Categoria",
+      "characters": "{{count}} / {{max}}",
+      "description": "Descrição",
+      "title": "Título"
+    },
+    "limit": {
+      "public_node": "Até {{size}} por vídeo num nó público. Use seu próprio nó para vídeos maiores."
+    },
+    "quality": {
+      "keep": "Manter como está",
+      "section": "Qualidade",
+      "stepped_down": "Longo demais para {{quality}} dentro do limite: convertido em {{used}}."
+    },
+    "status": {
+      "probing": "Lendo o arquivo…"
+    }
+  },
   "voice_call": {
     "failed": "a chamada de voz falhou",
     "no_answer": "{{name}} não atendeu.",
