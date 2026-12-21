@@ -830,7 +830,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
         chatAlertCoalescer.cancel(reticulumMentionAlertKey(groupId));
         dismissOsNotificationByKey(reticulumMentionAlertKey(groupId));
       }
-      // The whole group was read: its reply and post alerts go too.
+      // The whole group was read: its reply, reaction and post alerts go too.
       if (
         isUnreadCountSync &&
         detail?.unreadCount !== undefined &&
@@ -838,6 +838,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       ) {
         for (const alertKey of [
           reticulumReplyAlertKey(groupId),
+          reticulumReactionAlertKey(groupId),
           reticulumGroupPostAlertKey(groupId),
         ]) {
           chatAlertCoalescer.cancel(alertKey);

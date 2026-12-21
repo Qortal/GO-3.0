@@ -506,7 +506,7 @@ describe('WebSocketNotifications Q-Chat notification settings', () => {
     expect(mocks.fire).not.toHaveBeenCalled();
   });
 
-  it('takes the reply and post alerts away once the group is read', async () => {
+  it('takes the reply, reaction and post alerts away once the group is read', async () => {
     renderNotifications();
     await deliverGroupEvent('q-chat-mention-notification', {
       syncUnreadCount: true,
@@ -515,6 +515,7 @@ describe('WebSocketNotifications Q-Chat notification settings', () => {
     });
     expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-mention:7');
     expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-reply:7');
+    expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-reaction:7');
     expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-post:7');
 
     mocks.dismiss.mockClear();
@@ -523,6 +524,36 @@ describe('WebSocketNotifications Q-Chat notification settings', () => {
       mentionCount: 0,
       unreadCount: 3,
     });
+    expect(mocks.dismiss).not.toHaveBeenCalledWith('reticulum-reaction:7');
     expect(mocks.dismiss).not.toHaveBeenCalledWith('reticulum-post:7');
+  });
+
+  it('cancels a waiting catch-up reaction alert once the group is read', async () => {
+    // Phone: a catch-up alert waits for the settle before it posts.
+    mocks.isCapacitor.mockReturnValue(true);
+    writeChatAlertLastRunMark(ME, NOW - HOUR);
+    renderNotifications();
+    const deliverReaction = (eventId: string) =>
+      deliverGroupEvent('q-chat-reaction-notification', {
+        eventId,
+        reactionEmoji: '👍',
+        senderName: 'Alice',
+        messageText: 'my post',
+        timestamp: NOW - 30 * 60 * 1000,
+      });
+
+    await deliverReaction('post-9');
+    await deliverGroupEvent('q-chat-mention-notification', {
+      syncUnreadCount: true,
+      mentionCount: 0,
+      unreadCount: 0,
+    });
+    await advance(CHAT_ALERT_CATCH_UP_SETTLE_MS + 1_000);
+    expect(mocks.fire).not.toHaveBeenCalled();
+
+    // Not read: the waiting alert posts after the settle.
+    await deliverReaction('post-10');
+    await advance(CHAT_ALERT_CATCH_UP_SETTLE_MS + 1_000);
+    expect(titles()).toEqual(['Alice reacted 👍 to your post in Lab']);
   });
 });
