@@ -675,7 +675,16 @@ export const AppReviewsSection = ({
     >
       <SectionTitle
         action={
-          <Box sx={{ alignItems: 'center', display: 'flex', gap: 1 }}>
+          <Box
+            sx={{
+              alignItems: 'center',
+              display: 'flex',
+              // A phone's card is too narrow for both in some languages
+              // (German needs about 450 px): the button goes below (GO).
+              flexWrap: 'wrap',
+              gap: 1,
+            }}
+          >
             {threads.length > 1 && (
               <Select
                 inputProps={{

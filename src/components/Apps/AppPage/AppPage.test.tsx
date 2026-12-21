@@ -1013,6 +1013,42 @@ describe("GO's own parts", () => {
     expect(await voteAndFindPrompt()).toHaveFocus();
   });
 
+  /** Two reviews, so the reviews can be sorted; none of them the user's. */
+  const twoReviews = {
+    [`identifier=${KEY}&`]: (url: string) =>
+      url.includes('name=Me&')
+        ? []
+        : [
+            {
+              name: 'Alice',
+              identifier: KEY,
+              created: 1_700_000_100_000,
+              metadata: { description: 'Great for writing' },
+            },
+            {
+              name: 'Bob',
+              identifier: KEY,
+              created: 1_700_000_000_000,
+              metadata: { description: 'Slow to load' },
+            },
+          ],
+  };
+  const sortMenu = () =>
+    screen.findByRole('combobox', { name: 'app_page.reviews.sort' });
+
+  it('lets the sort menu and the review button take two lines on a narrow phone', async () => {
+    routes(twoReviews);
+    renderPage();
+    const sort = await sortMenu();
+    const write = await screen.findByRole('button', {
+      name: 'app_page.reviews.write',
+    });
+    // In German both need about 450 px; a 360 px phone's card has 294.
+    const group = sort.closest('.MuiInputBase-root')!.parentElement!;
+    expect(group).toContainElement(write);
+    expect(group).toHaveStyle({ flexWrap: 'wrap' });
+  });
+
   it("closes the screenshot, the voters list and Share with Android's Back", async () => {
     /** Android's Back; true when something on the page took it. */
     const pressBack = () => {
