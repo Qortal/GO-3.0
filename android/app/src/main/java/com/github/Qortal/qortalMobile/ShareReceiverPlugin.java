@@ -200,7 +200,7 @@ public class ShareReceiverPlugin extends Plugin {
                 }
             }
             notifyWeb(TARGET_COMPOSER);
-        }, "quitter-share-copy").start();
+        }, "composer-share-copy").start();
     }
 
     /**
