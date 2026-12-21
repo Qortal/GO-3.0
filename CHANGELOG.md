@@ -737,9 +737,15 @@ desktop Hub. The format is based on
   says how many payments went through and then why the next step failed. In
   12 languages.
 - **Q-Apps can tell that GO refused the node's transaction** _(shared)_ —
-  when GO signs nothing because the transaction the node built is not the one
-  asked for, or its fee is missing or above the limit, the Q-App's request now
-  fails with the code NODE_TX_REFUSED beside the message: PUBLISH_QDN_RESOURCE,
+  when GO refuses a transaction before signing it, the Q-App's request now
+  fails with the code NODE_TX_REFUSED beside the message. The code means
+  nothing was signed; the message says why. Not every cause is the node's,
+  so another node does not always help: the transaction the node built is
+  not the one asked for, its fee is missing or above the limit, or GO could
+  not confirm it; the app's own SIGN_TRANSACTION bytes are for another
+  account, too large or unreadable; a publish has a name or identifier that
+  is too long, or a service GO cannot check yet; or the device's clock is
+  off. The requests: PUBLISH_QDN_RESOURCE,
   PUBLISH_MULTIPLE_QDN_RESOURCES (when refused before the dialog),
   SIGN_TRANSACTION, CREATE_TRADE_SELL_ORDER, CANCEL_TRADE_SELL_ORDER and
   REENCRYPT_GROUP_KEYS. In PUBLISH_MULTIPLE_QDN_RESOURCES, each resource GO
