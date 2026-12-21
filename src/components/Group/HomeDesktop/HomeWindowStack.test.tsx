@@ -542,6 +542,12 @@ describe('HomeWindowStack while Home is edited', () => {
     expect(readGoHomeArrangement(ADDRESS).hidden).toEqual(['status']);
   });
 
+  it('has no eye on the account card, which holds the settings', () => {
+    const { getByLabelText, queryByLabelText } = renderEditing();
+    expect(getByLabelText('Move account')).toBeTruthy();
+    expect(queryByLabelText('Hide account')).toBeNull();
+  });
+
   it('lifts a window at once from its handle', () => {
     const { getByLabelText } = renderEditing();
     const handle = getByLabelText('Move wallet');

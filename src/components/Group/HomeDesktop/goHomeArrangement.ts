@@ -42,8 +42,12 @@ import {
 
 export type GoHomeWidgetWindowId = `widget:${string}`;
 export type GoHomeWindowId = HomeWindowId | GoHomeWidgetWindowId;
-/** What Home can hide: its windows, and Qortino in the workspace window. */
-export type GoHomeHideableId = HomeWindowId | 'qortino';
+/**
+ * What Home can hide: its windows, and Qortino in the workspace window. Not
+ * the account card: it holds the settings, so hiding it would hide the way
+ * back (as on the Hub).
+ */
+export type GoHomeHideableId = Exclude<HomeWindowId, 'account'> | 'qortino';
 
 export type GoHomeSizedBy = 'default' | 'user';
 
@@ -130,9 +134,15 @@ const HOME_MODULE_IDS: readonly HomeModuleId[] = [
 ];
 
 const HIDEABLE_IDS: readonly GoHomeHideableId[] = [
-  ...HOME_WINDOW_ORDER_DEFAULT,
+  ...HOME_WINDOW_ORDER_DEFAULT.filter(
+    (id): id is Exclude<HomeWindowId, 'account'> => id !== 'account'
+  ),
   'qortino',
 ];
+
+/** Whether Home can hide it (every window but the account card). */
+export const isGoHomeHideable = (value: unknown): value is GoHomeHideableId =>
+  (HIDEABLE_IDS as readonly unknown[]).includes(value);
 
 const isHomeWindowId = (value: unknown): value is HomeWindowId =>
   typeof value === 'string' &&
@@ -499,12 +509,16 @@ export const useGoHomeHidden = (address: string | null | undefined) =>
 
 // --- Changes (pure: each returns the arrangement to save) -----------------
 
-/** Shows or hides a window (or Qortino); it keeps its place in the order. */
+/**
+ * Shows or hides a window (or Qortino); it keeps its place in the order.
+ * The account card always shows.
+ */
 export const withGoHomeHidden = (
   arrangement: GoHomeArrangement,
   id: GoHomeHideableId,
   hidden: boolean
 ): GoHomeArrangement => {
+  if (!isGoHomeHideable(id)) return arrangement;
   const has = arrangement.hidden.includes(id);
   if (has === hidden) return arrangement;
   return {

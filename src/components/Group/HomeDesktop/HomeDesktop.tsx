@@ -801,7 +801,9 @@ const HomeDesktopInner = ({
     HOME_WINDOW_ORDER_DEFAULT.forEach((id) => {
       const entry = byId[id];
       if (!entry) return;
-      if (id !== 'feed' && hiddenWindows.includes(id)) return;
+      if (id !== 'feed' && (hiddenWindows as readonly string[]).includes(id)) {
+        return;
+      }
       phoneWindows.push({ id, ...entry });
     });
     if (canHaveWidgetWindows) {

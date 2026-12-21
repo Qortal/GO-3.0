@@ -31,9 +31,11 @@ import {
 import { HOME_WINDOW_ATTR } from './HomeWindowStack';
 import {
   type GoHomeArrangement,
+  type GoHomeHideableId,
   addGoHomeWidgetWindow,
   homeWidgetWindowId,
   isDefaultGoHomeArrangement,
+  isGoHomeHideable,
   readGoHomeArrangement,
   resetGoHomeArrangement,
   saveGoHomeArrangement,
@@ -168,8 +170,9 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
 
   if (!editing) return null;
 
-  const hidden = HOME_WINDOW_ORDER_DEFAULT.filter((id) =>
-    arrangement.hidden.includes(id)
+  const hidden = HOME_WINDOW_ORDER_DEFAULT.filter(
+    (id): id is GoHomeHideableId =>
+      isGoHomeHideable(id) && arrangement.hidden.includes(id)
   );
 
   const reset = () => {
@@ -187,7 +190,7 @@ export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
     setUndo(null);
   };
 
-  const show = (id: HomeWindowId) => {
+  const show = (id: GoHomeHideableId) => {
     setShowMenu(null);
     updateGoHomeArrangement(address, (current) =>
       withGoHomeHidden(current, id, false)

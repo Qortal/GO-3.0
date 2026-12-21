@@ -182,6 +182,22 @@ describe('order and hiding', () => {
     expect(arrangement.order[2]).toBe('tools');
   });
 
+  it('never hides the account card: it holds the way to the settings', () => {
+    const arrangement = readGoHomeArrangement(ALICE);
+    expect(withGoHomeHidden(arrangement, 'account' as never, true)).toBe(
+      arrangement
+    );
+    expect(
+      normalizeGoHomeArrangement({ hidden: ['account', 'wallet'] }).hidden
+    ).toEqual(['wallet']);
+    // Not from a stored arrangement either.
+    localStorage.setItem(
+      goHomeLayoutStorageKey(ALICE),
+      JSON.stringify({ v: 1, hidden: ['account'] })
+    );
+    expect(readGoHomeArrangement(ALICE).hidden).toEqual([]);
+  });
+
   it('changes nothing for the same order or visibility', () => {
     const arrangement = readGoHomeArrangement(ALICE);
     expect(withGoHomeShownOrder(arrangement, arrangement.order)).toBe(

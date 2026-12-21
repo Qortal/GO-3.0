@@ -40,6 +40,7 @@ import { reloadGoHomeWidgetWindow } from './GoHomeWidgetWindow';
 import {
   type GoHomeWindowId,
   homeWidgetWindowId,
+  isGoHomeHideable,
   isGoHomeWidgetWindowId,
   readGoHomeArrangement,
   removeGoHomeWidgetWindow,
@@ -54,7 +55,6 @@ import {
   goHomeResize,
   goHomeRowsNearest,
 } from './goHomeGrid';
-import type { HomeWindowId } from './homeLayout';
 import { homeWindowNarrowerThan } from './homeWindows';
 
 /**
@@ -128,6 +128,8 @@ export const HomeWindowEditOverlay = ({
   const snappedRef = useRef<HTMLDivElement | null>(null);
   const resizeRef = useRef<Resize | null>(null);
   const widget = isGoHomeWidgetWindowId(id);
+  // The account card has no eye: it holds the settings (goHomeArrangement).
+  const canHide = isGoHomeHideable(id);
   const canResize = goHomeCanResize(layout);
   const windowName = { window: label };
 
@@ -298,7 +300,9 @@ export const HomeWindowEditOverlay = ({
     updateGoHomeArrangement(address, (arrangement) =>
       widget
         ? removeGoHomeWidgetWindow(arrangement, id)
-        : withGoHomeHidden(arrangement, id as HomeWindowId, true)
+        : canHide
+          ? withGoHomeHidden(arrangement, id, true)
+          : arrangement
     );
 
   // A widget window's menu.
@@ -427,41 +431,43 @@ export const HomeWindowEditOverlay = ({
           {label}
         </Box>
       </Box>
-      <IconButton
-        aria-label={
-          widget
-            ? t('group:dashboard.remove_window', {
-                defaultValue: 'Remove {{window}}',
-                ...windowName,
-              })
-            : t('group:dashboard.hide_window', {
-                defaultValue: 'Hide {{window}}',
-                ...windowName,
-              })
-        }
-        onClick={hideOrRemove}
-        sx={{
-          ...chip,
-          height: 40,
-          insetInlineEnd: 6,
-          position: 'absolute',
-          top: 6,
-          width: 40,
-          '&:hover': { backgroundColor: theme.palette.background.paper },
-          ...compactChip(1),
-          [homeWindowNarrowerThan(72)]: {
-            ...compactChip(1)[homeWindowNarrowerThan(72)],
-            insetInlineEnd: 3,
-            top: 3,
-          },
-        }}
-      >
-        {widget ? (
-          <CloseRoundedIcon sx={{ fontSize: 20 }} />
-        ) : (
-          <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} />
-        )}
-      </IconButton>
+      {widget || canHide ? (
+        <IconButton
+          aria-label={
+            widget
+              ? t('group:dashboard.remove_window', {
+                  defaultValue: 'Remove {{window}}',
+                  ...windowName,
+                })
+              : t('group:dashboard.hide_window', {
+                  defaultValue: 'Hide {{window}}',
+                  ...windowName,
+                })
+          }
+          onClick={hideOrRemove}
+          sx={{
+            ...chip,
+            height: 40,
+            insetInlineEnd: 6,
+            position: 'absolute',
+            top: 6,
+            width: 40,
+            '&:hover': { backgroundColor: theme.palette.background.paper },
+            ...compactChip(1),
+            [homeWindowNarrowerThan(72)]: {
+              ...compactChip(1)[homeWindowNarrowerThan(72)],
+              insetInlineEnd: 3,
+              top: 3,
+            },
+          }}
+        >
+          {widget ? (
+            <CloseRoundedIcon sx={{ fontSize: 20 }} />
+          ) : (
+            <VisibilityOffRoundedIcon sx={{ fontSize: 20 }} />
+          )}
+        </IconButton>
+      ) : null}
       {canResize ? (
         <>
           <Box
