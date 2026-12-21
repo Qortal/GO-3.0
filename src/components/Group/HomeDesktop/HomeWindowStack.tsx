@@ -45,8 +45,8 @@ import {
  *
  * Listeners are passive, as everywhere on Home: a press that moves before
  * the long press is a scroll and is left alone. Once lifted, the page is held
- * still (overflow hidden) and the gesture is claimed, so neither the swipe
- * between sections nor the pull for Tabs take it.
+ * still (overflow hidden) and the gesture is claimed, so the swipe between
+ * sections does not take it.
  */
 export type HomeWindow = {
   id: HomeWindowId;

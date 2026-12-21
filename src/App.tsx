@@ -89,24 +89,16 @@ import {
   immersiveModeAtom,
   isImmersiveSurface,
 } from './components/Mobile/immersive/immersiveMode';
-import {
-  immersiveMotionReduced,
-  useImmersiveBars,
-} from './components/Mobile/immersive/useImmersiveBars';
-import { useTabsPullDown } from './components/Mobile/tabsPull';
+import { useImmersiveBars } from './components/Mobile/immersive/useImmersiveBars';
 import {
   immersiveContentTop,
   immersiveTabBarProps,
   immersiveTopBarSx,
 } from './components/Mobile/immersive/immersiveStyles';
-import { MobileTabsOverlay } from './components/Mobile/MobileTabsOverlay';
 import { ChatShareHost } from './components/Chat/share/ChatShareHost';
 import { initChatShareIntake } from './components/Chat/share/chatShareIntake';
 import { isShareReceiverAvailable } from './plugins/ShareReceiver';
-import {
-  TabSnapshotScheduler,
-  captureVisibleTabSnapshot,
-} from './components/Mobile/tabsHome/TabSnapshotScheduler';
+import { TabSnapshotScheduler } from './components/Mobile/tabsHome/TabSnapshotScheduler';
 import { MobileBackgroundSetup } from './components/Mobile/MobileBackgroundSetup';
 import { MobileCallRoot } from './components/Mobile/call/MobileCallRoot';
 import { MobileCallStripSlot } from './components/Mobile/call/MobileCallStrip';
@@ -531,22 +523,6 @@ function App() {
   // A panel open over the bottom of the screen (the channel list drawer and
   // the like): the buttons slide away while the layout stays.
   const mobileTabBarCovered = useAtomValue(mobileTabBarCoveredAtom);
-  const [tabsGridOpen, setTabsGridOpen] = useState(false);
-  const tabsGridOpeningRef = useRef(false);
-  // The tab cards show a picture of each page: take one of the page on
-  // screen before the Tabs panel covers it (waits at most a few frames).
-  const toggleTabsGrid = useCallback(() => {
-    if (tabsGridOpen) {
-      setTabsGridOpen(false);
-      return;
-    }
-    if (tabsGridOpeningRef.current) return;
-    tabsGridOpeningRef.current = true;
-    void captureVisibleTabSnapshot(160).finally(() => {
-      tabsGridOpeningRef.current = false;
-      setTabsGridOpen(true);
-    });
-  }, [tabsGridOpen]);
   // The in-app emoji keyboard replaces the soft keyboard *and* the tab bar it
   // was sitting above (if any), so the composer above it does not move when
   // they swap.
@@ -890,10 +866,6 @@ function App() {
   );
   useAndroidBack(
     () => {
-      if (tabsGridOpen) {
-        setTabsGridOpen(false);
-        return true;
-      }
       if (isOpenDrawerLookup) {
         setIsOpenDrawerLookup(false);
         return true;
@@ -915,13 +887,11 @@ function App() {
   );
   // A share from another app opens the chat lists: these must not cover it.
   useCloseWithGoWindows(
-    tabsGridOpen ||
-      isSettingsOpen ||
+    isSettingsOpen ||
       isOpenDrawerLookup ||
       mintingPublicNodeDialogOpen ||
       isOpenMinting,
     () => {
-      setTabsGridOpen(false);
       setIsSettingsOpen(false);
       setIsOpenDrawerLookup(false);
       setMintingPublicNodeDialogOpen(false);
@@ -2237,7 +2207,7 @@ function App() {
       !mobileGroupPanelOpen &&
       !mobileFullscreenComposerActive,
     surfaceKey: desktopViewMode,
-    holdOpen: tabsGridOpen,
+    holdOpen: false,
     forceHidden: Boolean(qappFullScreenTab),
     // With immersive mode on, the whole Apps section (the library too, which
     // keeps its bars) goes without the phone's status bar.
@@ -2254,42 +2224,13 @@ function App() {
   });
   // Immersive mode: the top bar floats see-through on the page's colour and
   // draws its controls for it (a light page gets a light bar even in the
-  // dark theme). Not over the Tabs grid, which has GO's own background.
+  // dark theme).
   const immersiveBarTheme = useImmersiveBarTheme(
     immersiveEdgeColor,
     theme.palette.mode,
-    immersive.active && !tabsGridOpen
+    immersive.active
   );
 
-  // Pulling down from the top of Home, the Q-Apps library or the chat lists
-  // brings the Tabs window down with the finger (see tabsPull).
-  const [tabsPulling, setTabsPulling] = useState(false);
-  useTabsPullDown({
-    enabled: isMobile && isAuthenticated && isMainWindow,
-    canStart:
-      !tabsGridOpen &&
-      !lockScreenActive &&
-      !globalRuntimeFault &&
-      !showEmojiPanel &&
-      !mobileGroupPanelOpen,
-    // Apps only shows a list (the library) with no Q-App on screen; open
-    // chats are marked to keep their own gestures.
-    sections: qappFrameOnScreen
-      ? ['widgets', 'home', 'chat']
-      : ['widgets', 'home', 'apps', 'chat'],
-    onPullStart: () => {
-      // The tab cards' pictures: the page on screen, before the panel
-      // covers it (as the Tabs button does).
-      void captureVisibleTabSnapshot();
-      setTabsPulling(true);
-      setTabsGridOpen(true);
-    },
-    onPullEnd: (open) => {
-      setTabsPulling(false);
-      if (!open) setTabsGridOpen(false);
-    },
-    reducedMotion: immersiveMotionReduced(),
-  });
   const mobileTabBarSlotShown =
     showMobileBottomBar &&
     !mobileChatComposeActive &&
@@ -2862,13 +2803,11 @@ function App() {
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box
           ref={immersive.topBarRef}
-          // Over the Tabs grid while it is open, as the bar always is; see-
-          // through on the page's colour (its controls drawn for that
+          // See-through on the page's colour (its controls drawn for that
           // colour, immersiveBarTheme). On Home, in Chat and on the Q-Apps
           // library the bar takes the page's own background, so it blends
           // into the page; all three share the plain page colour.
           sx={immersiveTopBarSx(immersive, {
-            raisedZIndex: tabsGridOpen ? 2001 : undefined,
             transparent: true,
             pageBackground:
               desktopViewMode === 'home' ||
@@ -2881,7 +2820,7 @@ function App() {
         >
           <MobileTopBar
             barTheme={immersiveBarTheme}
-            floating={immersive.active && !tabsGridOpen}
+            floating={immersive.active}
             userInfo={userInfo}
             onOpenWalletsApp={onOpenWalletsApp}
             onOpenSendQort={onOpenSendQort}
@@ -2889,8 +2828,6 @@ function App() {
             onOpenMinting={onOpenMinting}
             onOpenSettings={onOpenSettings}
             onLogout={logoutFunc}
-            onOpenTabs={toggleTabsGrid}
-            tabsOverlayOpen={tabsGridOpen}
             desktopViewMode={desktopViewMode}
             setDesktopViewMode={setDesktopViewMode}
             collapsed={collapseTopBarForTyping}
@@ -2912,15 +2849,10 @@ function App() {
         isMainWindow &&
         address &&
         isShareReceiverAvailable() && <ChatShareHost account={address} />}
+      {/* Keeps a picture of the Q-App on screen for the open tabs' cards
+          in the Apps window. */}
       {isMobile && extState === 'authenticated' && isMainWindow && (
-        <>
-          <MobileTabsOverlay
-            open={tabsGridOpen}
-            pulling={tabsPulling}
-            onClose={() => setTabsGridOpen(false)}
-          />
-          <TabSnapshotScheduler paused={tabsGridOpen} />
-        </>
+        <TabSnapshotScheduler paused={false} />
       )}
 
       <Box

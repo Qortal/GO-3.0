@@ -30,7 +30,6 @@ import PersonSearchRoundedIcon from '@mui/icons-material/PersonSearchRounded';
 import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
@@ -67,10 +66,7 @@ import {
   GeneralNotifications,
   type GeneralNotificationsHandle,
 } from '../GeneralNotifications';
-import {
-  filterAppTabsForMobile,
-  isQChatOpenTab,
-} from '../../utils/openQChatTab';
+import { isQChatOpenTab } from '../../utils/openQChatTab';
 import { executeEvent } from '../../utils/events';
 import { useOpenTabs } from './useOpenTabs';
 import { liveTabQortalUrl } from './tabQortalLink';
@@ -118,9 +114,6 @@ const MINTING_LOCAL_DEBUG_STORAGE_KEY = 'hub.mintingLocalDebug';
 // Served from the Vite public/ dir (dist root) — referenced by URL, not import.
 const qortalLogo = 'qortal.png';
 
-/** Keep above {@link MOBILE_TABS_OVERLAY_Z} (2000) in mobileLayout.ts */
-const MOBILE_TOP_BAR_TABS_OPEN_Z = 2001;
-
 // Defined in mobileBarHeights.ts to break an import cycle; re-exported for
 // existing importers.
 export { MOBILE_TOP_BAR_HEIGHT_PX };
@@ -133,8 +126,6 @@ type MobileTopBarProps = {
   onOpenMinting: () => void;
   onOpenSettings: () => void;
   onLogout: () => void;
-  onOpenTabs: () => void;
-  tabsOverlayOpen?: boolean;
   desktopViewMode?: string;
   setDesktopViewMode?: (mode: string) => void;
   /**
@@ -186,8 +177,8 @@ const TickingGeneralNotifications = forwardRef<
  *
  * Left: the Qortal logo (doubles as the core-connection button — a small dot
  * reflects sync state, tapping it opens the centered core + settings dialog),
- * the name, and the Reticulum status. Right: a "Tabs" button (with open-tab
- * count) and the account avatar (with optional notification badge).
+ * the name, and the Reticulum status. Right: the account avatar (with
+ * optional notification badge). The open tabs are in the Apps window.
  */
 export const MobileTopBar = ({
   userInfo,
@@ -197,8 +188,6 @@ export const MobileTopBar = ({
   onOpenMinting,
   onOpenSettings,
   onLogout,
-  onOpenTabs,
-  tabsOverlayOpen = false,
   desktopViewMode = 'home',
   setDesktopViewMode,
   barTheme,
@@ -248,9 +237,8 @@ export const MobileTopBar = ({
     userInfo?.name?.trim() ||
     userInfo?.primaryName?.trim() ||
     '';
-  const { tabs, selectedTab } = useOpenTabs();
+  const { selectedTab } = useOpenTabs();
   const navigationController = useAtomValue(navigationControllerAtom);
-  const appTabs = useMemo(() => filterAppTabsForMobile(tabs), [tabs]);
   const activeAppTab = useMemo(
     () => (selectedTab && !isQChatOpenTab(selectedTab) ? selectedTab : null),
     [selectedTab]
@@ -576,11 +564,7 @@ export const MobileTopBar = ({
         gap: 0.5,
         position: chatComposeActive ? 'sticky' : 'relative',
         top: chatComposeActive ? 0 : undefined,
-        zIndex: chatComposeActive
-          ? 1400
-          : tabsOverlayOpen
-            ? MOBILE_TOP_BAR_TABS_OPEN_Z
-            : undefined,
+        zIndex: chatComposeActive ? 1400 : undefined,
         backgroundColor:
           theme.palette.mode === 'dark'
             ? 'rgb(28, 30, 36)'
@@ -717,7 +701,6 @@ export const MobileTopBar = ({
             onExpandedChange={setSearchExpanded}
             showActiveTabUrl={showActiveTabUrl}
             pin={topBarPin}
-            tabsOverlayOpen={tabsOverlayOpen}
             floating={floating}
           />
 
@@ -740,74 +723,6 @@ export const MobileTopBar = ({
                 setDesktopViewMode={setDesktopViewMode}
               />
             )}
-            <Box
-              onClick={onOpenTabs}
-              role="button"
-              aria-label={tabsOverlayOpen ? 'Close tabs' : 'Open tabs'}
-              aria-pressed={tabsOverlayOpen}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.5,
-                px: 0.85,
-                py: 0.4,
-                borderRadius: 999,
-                cursor: 'pointer',
-                border: `1px solid ${
-                  tabsOverlayOpen
-                    ? theme.palette.primary.main
-                    : theme.palette.divider
-                }`,
-                backgroundColor: tabsOverlayOpen
-                  ? 'rgba(91,141,239,0.22)'
-                  : appTabs.length > 0
-                    ? 'rgba(91,141,239,0.12)'
-                    : 'transparent',
-                '&:active': { opacity: 0.7 },
-              }}
-            >
-              <LayersRoundedIcon
-                sx={{
-                  fontSize: 18,
-                  color:
-                    tabsOverlayOpen || appTabs.length > 0
-                      ? theme.palette.primary.main
-                      : theme.palette.text.secondary,
-                }}
-              />
-              <Typography
-                sx={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color:
-                    tabsOverlayOpen || appTabs.length > 0
-                      ? theme.palette.primary.main
-                      : theme.palette.text.secondary,
-                }}
-              >
-                Tabs
-              </Typography>
-              <Box
-                component="span"
-                sx={{
-                  ml: 0.5,
-                  display: appTabs.length ? 'inline-flex' : 'none',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  height: 16,
-                  minWidth: 16,
-                  px: 0.5,
-                  borderRadius: 999,
-                  bgcolor: theme.palette.primary.main,
-                  color: theme.palette.primary.contrastText,
-                }}
-              >
-                {appTabs.length}
-              </Box>
-            </Box>
-
             <Box
               data-go-notifications-anchor=""
               sx={{ position: 'relative', flexShrink: 0 }}

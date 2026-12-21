@@ -161,7 +161,6 @@ const renderBar = (
         onOpenMinting={vi.fn()}
         onOpenSettings={vi.fn()}
         onLogout={vi.fn()}
-        onOpenTabs={vi.fn()}
         desktopViewMode="chat"
         setDesktopViewMode={vi.fn()}
         {...props}
@@ -274,9 +273,27 @@ describe('MobileTopBar collapsed', () => {
 });
 
 describe('MobileTopBar right-hand controls', () => {
-  // The Tabs button sits in the right-hand cluster with the bell and avatar.
+  // The right-hand cluster holds the inline nav (landscape) and the avatar.
   const clusterCss = () =>
-    cssFor(screen.getByRole('button', { name: 'Open tabs' }).parentElement!);
+    cssFor(
+      screen
+        .getByRole('button', { name: 'Account menu' })
+        .closest('[data-go-notifications-anchor]')!.parentElement!
+    );
+
+  // The open tabs are in the Apps window now, not in the top bar.
+  it.each([
+    ['phone portrait', { width: 393, stableHeight: 873 }],
+    ['phone landscape', { width: 873, stableHeight: 393 }],
+    ['tablet portrait', { width: 800, stableHeight: 1280 }],
+    ['tablet landscape', { width: 1280, stableHeight: 800 }],
+  ])('have no Tabs button on GO %s', (_label, size) => {
+    __setGoLayoutForTests({ go: true, ...size });
+    renderBar();
+    expect(screen.queryByRole('button', { name: /tabs/i })).toBeNull();
+    expect(screen.queryByText('Tabs')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy();
+  });
 
   it.each([
     ['tablet landscape', { width: 1280, stableHeight: 800 }],

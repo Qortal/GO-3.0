@@ -272,7 +272,7 @@ describe('WidgetsScreen', () => {
     expect([clock.w, clock.h, clock.sizedBy]).toEqual([2, 3, 'user']);
   });
 
-  it("while arranging, drags are the widgets': no Tabs pull or section swipe", async () => {
+  it("while arranging, drags are the widgets': no section swipe", async () => {
     const { store } = setup();
     await addFromPicker('Clock');
     const section = document.querySelector(
@@ -282,7 +282,7 @@ describe('WidgetsScreen', () => {
 
     await holdEmptySpot();
     expect(store.get(goWidgetsEditingAtom)).toBe(true);
-    // tabsPull and the section swipe leave touches in here alone.
+    // The section swipe leaves touches in here alone.
     const handle = screen.getAllByRole('button', { name: 'Resize' })[0];
     expect(handle.closest('[data-section-swipe-ignore]')).toBe(section);
     // The handle shows a two-way arrow, not a dot.
