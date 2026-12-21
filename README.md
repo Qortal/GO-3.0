@@ -18,7 +18,7 @@ background behavior.
 > 2. **Voice calls need nothing more from the Hub.** What GO still asks for, and what has
 >    shipped, is under [Hub changes](#hub-changes).
 >
-> Everything else is wire-compatible with Hub v3.0.3. Since GO v0.0.19 calls run the Hub's own
+> Everything else is wire-compatible with Hub v3.1.0. Since GO v0.0.19 calls run the Hub's own
 > call code: `electron/src/call.ts`, `group-call.ts` and `presence.ts` are the Hub's files,
 > unchanged.
 
@@ -104,8 +104,8 @@ transfer Resources.
 
 ## Feature status (mobile ↔ Hub interop)
 
-Last checked on 2026-11-24 against Hub v3.0.3 (the current release) and Hub `develop`. Rows
-without a Hub version hold for both.
+Last checked on 2026-11-24 against Hub v3.0.3 and Hub `develop`, which is now part of Hub v3.1.0.
+Rows without a Hub version hold for both.
 
 | Feature | Status |
 |---|---|
@@ -125,16 +125,17 @@ without a Hub version hold for both.
 | In-app APK updates from Q-Share | ✅ Mobile-only (checks `GO 3.0` on QDN) |
 | GO version in Core & settings | ✅ Matches `versionName` / this APK |
 
-### What the next Hub release changes for GO
+### What Hub v3.1.0 changed for GO
 
-Hub `develop` and the open Q-Chat pull request
-([Qortal/Qortal-Hub#426](https://github.com/Qortal/Qortal-Hub/pull/426)) change no call code, and
-nothing in them stops GO's chat. GO v0.0.20 differs in these points; GO v0.0.21 has caught up:
+Hub v3.1.0 (released 2026-12-20, with the Q-Chat pull request
+[Qortal/Qortal-Hub#426](https://github.com/Qortal/Qortal-Hub/pull/426)) changes no call code.
+GO v0.0.20 differs from it in these points; GO v0.0.21 has caught up:
 
 | Change | On GO v0.0.20 | On GO v0.0.21 |
 |---|---|---|
+| Encrypted Q-Chat in private groups and DMs | GO can't open encrypted messages. The Hub doesn't start encrypting a DM while GO v0.0.20 takes part in it, but messages in a private group that encrypts can't be read there | Read and sent |
 | Posts with "No expiry" (#426) | GO still deletes them when the channel's own expiry is reached (General: 30 days) | Kept in every channel, and GO can send them |
-| Compact DM attachment receipts (`develop`) | GO ignores them, so it thinks its sent attachments have no copy on the other side. Chat itself is not affected | Read and sent |
+| Compact DM attachment receipts | GO ignores them, so it thinks its sent attachments have no copy on the other side. Chat itself is not affected | Read and sent |
 | New wire kind `read_cov` (#426) | GO drops it, with no protocol violation | Read and sent |
 
 ---
@@ -186,7 +187,7 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
    GO runs the same file-transfer code. Two parts of GO's old proposal are in neither app today:
    the receiver doesn't replace an established link that closes, and accepting a transfer again
    starts from zero.
-3. **Old history is accepted** (Hub `develop`, after v3.0.3). Hub v3.0.3 refuses events older than
+3. **Old history is accepted** (since Hub v3.1.0). Hub v3.0.3 refuses events older than
    30 days on history pages and counts them against the peer that served them. GO therefore serves
    no history older than 29 days, and keeps doing so while v3.0.3 Hubs are in use.
 
