@@ -612,11 +612,11 @@ desktop Hub. The format is based on
   Hub. On a phone, the Apps window stays open, and its Open tabs shows the
   locked cards that are left; Cancel on a locked card's close no longer
   leaves the card hidden, Android Back answers that question with Cancel
-  instead of closing the grid under it, and a card closed just before Close
-  all no longer comes back in the grid _(mobile)_. Duplicate Tab no longer
-  copies the lock, so the copy closes without asking unless its own Q-App
-  locks it. The wide-screen tab menu's Duplicate Tab and Close All Tabs are
-  translated now. In 12 languages.
+  instead of closing the Apps window under it, and a card closed just before
+  Close all no longer comes back in Open tabs _(mobile)_. Duplicate Tab no
+  longer copies the lock, so the copy closes without asking unless its own
+  Q-App locks it. The wide-screen tab menu's Duplicate Tab and Close All Tabs
+  are translated now. In 12 languages.
 - **Official apps: Torq instead of Quitter** _(shared)_ — the library's
   Official apps list Torq, SubWire and Subscreen; Quitter moves to Community.
   Featured has 10 apps (Q-Share, Q-Shop, SubWire and Q-Assets added) and
