@@ -524,7 +524,7 @@ public final class GoMediaHub {
         String key = keyOf(frame, id);
         Player p = players.get(key);
         if (p == null) {
-            if (countPlayers(frame) >= MediaPlayerPolicy.MAX_PLAYERS_PER_FRAME) return;
+            if (!MediaPlayerPolicy.roomForPlayer(countPlayers(frame), countStandIns(frame))) return;
             p = new Player();
             p.key = key;
             p.frame = frame;
@@ -623,6 +623,13 @@ public final class GoMediaHub {
     private int countPlayers(Frame frame) {
         int n = 0;
         for (Player p : players.values()) if (p.frame == frame) n++;
+        return n;
+    }
+
+    /** Its "Loading…" stand-ins: their elements already left the page. */
+    private int countStandIns(Frame frame) {
+        int n = 0;
+        for (Player p : players.values()) if (p.frame == frame && p.loading()) n++;
         return n;
     }
 

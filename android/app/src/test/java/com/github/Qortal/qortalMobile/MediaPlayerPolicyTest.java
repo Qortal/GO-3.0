@@ -570,6 +570,17 @@ public class MediaPlayerPolicyTest {
     }
 
     @Test
+    public void aLoadingStandInLeavesRoomForThePlayerThatTakesItsPlace() {
+        int max = MediaPlayerPolicy.MAX_PLAYERS_PER_FRAME;
+        // The page tracks as many players as GO takes. It swaps the playing
+        // one, which GO keeps as "Loading…": the new one still gets in.
+        assertTrue(MediaPlayerPolicy.roomForPlayer(max, 1));
+        assertTrue(MediaPlayerPolicy.roomForPlayer(max - 1, 0));
+        assertFalse(MediaPlayerPolicy.roomForPlayer(max, 0));
+        assertFalse(MediaPlayerPolicy.roomForPlayer(max + 1, 1));
+    }
+
+    @Test
     public void aPlayerThatEndedOrPlaysIsMovingOn_aPausedOneIsNot() {
         // Auto-next: the old video ends, then the app takes it out.
         assertTrue(MediaPlayerPolicy.movingOn("ended"));

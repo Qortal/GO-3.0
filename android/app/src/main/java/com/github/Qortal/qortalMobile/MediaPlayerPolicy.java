@@ -743,7 +743,19 @@ public final class MediaPlayerPolicy {
     public static final int MAX_STATE_MESSAGE_CHARS = 8_000;
     /** Longest artwork message: a 512 px JPEG as a data: URL is about 60 KB. */
     public static final int MAX_ART_MESSAGE_CHARS = 1_200_000;
+    /** The watcher's own MAX_PLAYERS (go_media_watch.js). */
     public static final int MAX_PLAYERS_PER_FRAME = 16;
+
+    /**
+     * GO takes one more player from a frame while it has fewer than
+     * {@link #MAX_PLAYERS_PER_FRAME} there. "Loading…" stand-ins don't
+     * count: their element already left the page, which keeps as many as GO
+     * does, so counting one would refuse the very player that takes its
+     * place, and "Loading…" would stay until its time is up.
+     */
+    public static boolean roomForPlayer(int tracked, int standIns) {
+        return tracked - standIns < MAX_PLAYERS_PER_FRAME;
+    }
     public static final int MAX_FRAMES = 32;
     /** Messages a frame may send per second; more are dropped. */
     public static final int MAX_MESSAGES_PER_SECOND = 30;
