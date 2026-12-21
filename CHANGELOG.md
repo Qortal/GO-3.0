@@ -41,7 +41,11 @@ desktop Hub. The format is based on
   (ENCRYPT_QORTAL_GROUP_DATA, DECRYPT_QORTAL_GROUP_DATA) use every key the
   group's current admins published plus the keys you kept, so data sealed
   with an older key or another admin's key opens too, and new data is
-  sealed with the newest current key.
+  sealed with the newest current key. When an admin makes a channel admins
+  only, members see it as archived and their apps never get what admins
+  post there; opened to members again, it comes back for them. Channels
+  and categories only admins see keep their place in the list admins see,
+  and members' lists have no gaps where they sit.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   Tabs has a restore button while editing tabs and folders. Both ask first,
