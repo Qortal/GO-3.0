@@ -111,6 +111,35 @@ desktop Hub. The format is based on
   tool (what it opens, and whether notifications are on or muted). At half
   the width of a phone's Home it puts its buttons in two columns and grows
   taller, so the names still fit.
+- **Encrypted Q-Chat groups and direct messages** _(shared)_ — GO reads and
+  sends encrypted Q-Chat the way Hub 3.1 does. In a private group whose
+  newest group key lists its members, messages, replies, edits, deletes,
+  reactions, channel settings and Q-Land chat are encrypted with that key,
+  and admins-only channels with the admin key; public groups stay plain. A
+  direct message is encrypted once both sides can open encrypted messages,
+  and stays encrypted from then on. A message whose key GO doesn't hold
+  yet shows "Waiting for the key to show this message" (or "This message
+  can't be opened") instead of its encrypted text, and opens by itself
+  once the key arrives (also after a restart or an unlock, in an open
+  discussion and in a reply's quote). Plain messages in an encrypted group
+  or conversation are marked as not encrypted. The DM search finds
+  encrypted messages by their text too (the newest 1,000 encrypted ones
+  whose conversation key GO holds). While a key is missing, nothing is
+  sent plain in its place: the message stays in the box with the reason
+  (GO is locked, the key is still being fetched, an admin has not added
+  you to the newest key yet, or no group key exists and an admin needs to
+  make one).
+  Admins can create the group key and the admin key, or publish a new one
+  for the current members, from the group's admin panel; Q-Apps' key
+  update (REENCRYPT_GROUP_KEYS) works for any admin, as in Hub. After a
+  key update, a note in the group's general channel says who made or
+  updated which key, why, and who it added and left out (and why they are
+  out); notes from Hub admins show the same way, in your language, instead
+  of as English text. Q-Apps that encrypt or decrypt group data
+  (ENCRYPT_QORTAL_GROUP_DATA, DECRYPT_QORTAL_GROUP_DATA) use every key the
+  group's current admins published plus the keys you kept, so data sealed
+  with an older key or another admin's key opens too, and new data is
+  sealed with the newest current key.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   so does a Restore from QDN pill next to New folder in the Apps window's

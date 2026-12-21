@@ -156,6 +156,37 @@ describe('dmFriendFromHistory', () => {
     const broken = friendAdd(ME, PEER, 1000, { payload: '{not json' });
     expect(dmFriendFromHistory([broken], ME, PEER)).toBeNull();
   });
+
+  it('restores from a sealed add notice once the engine opened it', () => {
+    const SEALED =
+      '{"e2e":1,"s":"d","n":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","c":"AAAAAAAAAAAAAAAAAAAAAA==","expiryDurationMs":0}';
+    const plain = friendAdd(ME, PEER, 1000);
+    const waiting = {
+      ...plain,
+      payload: SEALED,
+      payloadState: 'waiting_key',
+    };
+    expect(dmFriendFromHistory([waiting], ME, PEER)).toBeNull();
+    // An opened text is read only for an envelope: a plain payload stays
+    // what is read.
+    expect(
+      dmFriendFromHistory(
+        [{ ...waiting, payloadState: 'unreadable' }],
+        ME,
+        PEER
+      )
+    ).toBeNull();
+    const opened = {
+      ...waiting,
+      payloadState: 'opened',
+      openedPayload: plain.payload,
+    };
+    expect(dmFriendFromHistory([opened], ME, PEER)).toMatchObject({
+      name: 'Peer Name',
+      addedAt: 1000,
+      eventId: plain.eventId,
+    });
+  });
 });
 
 describe('restoreDmFriendFromHistory', () => {

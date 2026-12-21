@@ -1080,3 +1080,40 @@ describe('Q-App publishes sign the fee their dialog showed (A17)', () => {
     });
   });
 });
+
+describe('SIGN_TRANSACTION and group key files', () => {
+  it.each(['symmetric-qchat-group-7', ' Admins-Symmetric-Qchat-Group-7'])(
+    'refuses to sign a publish under a group key file identifier (%j), before asking',
+    async (identifier) => {
+      // The publish would go out under the signed-in account's name, as a new
+      // version of its group key file.
+      const tx = arbitrary();
+      const fetchMock = stubNode({
+        decoded: {
+          type: 'ARBITRARY',
+          name: 'Publisher',
+          service: 'DOCUMENT_PRIVATE',
+          identifier,
+          fee: '0.01000000',
+        },
+        convert: () => Base58.encode(arbitraryBytesForSigning(tx)),
+      });
+
+      await expect(
+        signTransaction(
+          {
+            unsignedBytes: Base58.encode(serializeArbitraryTx(tx)),
+            process: true,
+          },
+          false,
+          APP_INFO
+        )
+      ).rejects.toThrow('group:message.generic.invalid_data');
+
+      expect(prompts).toHaveLength(0);
+      expect(convertCalls(fetchMock)).toHaveLength(0);
+      expect(detached).not.toHaveBeenCalled();
+      expect(processTransactionVersion2).not.toHaveBeenCalled();
+    }
+  );
+});

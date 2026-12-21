@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Admin-Schlüssel",
+    "create_ask": "Admin-Schlüssel erstellen",
+    "create_gsk": "Gruppenschlüssel erstellen",
+    "create_gsk_confirm": "Den ersten Gruppenschlüssel erstellen und veröffentlichen? Er wird für die Mitglieder der Gruppe verschlüsselt. Es fällt eine QDN-Veröffentlichungsgebühr an.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Gruppenschlüssel",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Einen neuen Gruppenschlüssel für die aktuellen Mitglieder veröffentlichen? Frühere Schlüssel bleiben in der Datei, sodass frühere Nachrichten lesbar bleiben. Es fällt eine QDN-Veröffentlichungsgebühr an.",
+    "published": "Geheimschlüssel veröffentlicht. Es kann einige Minuten dauern, bis er angezeigt wird.",
     "title": "Admin-Schlüssel"
   },
   "advanced_options": "Erweiterte Optionen",
@@ -89,6 +96,27 @@
   "block_delay": {
     "maximum": "Maximale Blockverzögerung",
     "minimum": "Minimale Blockverzögerung"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "Dieser Kanal ist nicht mehr verfügbar, daher wurde nichts gesendet.",
+    "seal_failed": "Das konnte nicht verschlüsselt werden und wurde daher nicht gesendet.",
+    "send_wait": {
+      "awaiting_admin_key": "Der neue Admin-Schlüssel kam nicht rechtzeitig an, daher wurde nichts gesendet.",
+      "awaiting_key": "Der neue Gruppenschlüssel kam nicht rechtzeitig an, daher wurde nichts gesendet.",
+      "check_failed": "Der Gruppenschlüssel konnte nicht geprüft werden, daher wurde nichts gesendet.",
+      "checking": "GO holt noch den Gruppenschlüssel, daher wurde nichts gesendet. Versuche es gleich noch einmal.",
+      "locked": "GO ist gesperrt. Entsperre es, um das zu senden.",
+      "newest_key_not_current": "Der neueste Schlüssel wird von keinem aktuellen Admin mehr veröffentlicht, daher wurde nichts gesendet. Ein aktueller Admin muss im Admin-Bereich der Gruppe einen neuen Schlüssel erstellen.",
+      "no_admin_key": "Du hast den Admin-Schlüssel noch nicht, daher wurde nichts gesendet.",
+      "no_file": "Der Gruppenschlüssel wurde nicht gefunden, daher wurde nichts gesendet.",
+      "not_covered": "Du kannst hier senden, sobald ein Admin dich zum Gruppenschlüssel hinzufügt. Es wurde nichts gesendet.",
+      "privacy_unknown": "GO prüft noch, ob diese Gruppe privat ist, daher wurde nichts gesendet."
+    }
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
+    }
   },
   "chat_group": {
     "admins_area_only": "Dieser Bereich steht Gruppenadmins zur Verfügung.",
@@ -215,6 +243,10 @@
     "unread_replies_count_other": "{{count}} ungelesene Antworten",
     "unread_reply": "Ungelesene Antwort",
     "write_not_allowed": "Du kannst in diesem Kanal nicht schreiben"
+  },
+  "chat_keys": {
+    "check_failed": "der Gruppenschlüssel konnte nicht geprüft werden.",
+    "getting_new_key": "der neue Gruppenschlüssel wird geholt…"
   },
   "context_menu": {
     "about_group": "Über die Gruppe",
@@ -919,6 +951,36 @@
   "invitees_list": "Einladungsliste",
   "join_link": "Beitrittslink zur Gruppe",
   "join_requests": "Beitrittsanfragen",
+  "key_prompt": {
+    "waiting_more": "und noch {{count}}"
+  },
+  "key_update": {
+    "added_admins": "neue Admins",
+    "added_members": "hinzugefügt",
+    "key_number": "Schlüssel {{number}}",
+    "reason": {
+      "admins_added": "Neue Admins können jetzt Nachrichten nur für Admins lesen.",
+      "admins_removed": "Ehemalige Admins können neue Nachrichten nur für Admins nicht lesen.",
+      "first_key_admin": "Nachrichten nur für Admins können jetzt gesendet werden.",
+      "first_key_group": "Nachrichten in dieser Gruppe sind jetzt Ende-zu-Ende-verschlüsselt.",
+      "members_joined": "Neue Mitglieder können den Chat jetzt lesen.",
+      "members_left": "Wer nicht mehr dabei ist, kann neue Nachrichten nicht lesen.",
+      "not_current": "Der neueste Schlüssel stammt von jemandem, der kein Admin mehr ist.",
+      "refresh": "Ein neuer Schlüssel für neue Nachrichten."
+    },
+    "removed_admins": "nicht mehr im Admin-Schlüssel",
+    "removed_members": "entfernt",
+    "title_first_admin": "{{name}} hat den Admin-Schlüssel erstellt",
+    "title_first_group": "{{name}} hat den Gruppenschlüssel erstellt",
+    "title_updated_admin": "{{name}} hat den Admin-Schlüssel aktualisiert",
+    "title_updated_group": "{{name}} hat den Gruppenschlüssel aktualisiert",
+    "why": {
+      "banned": "gesperrt",
+      "demoted": "kein Admin mehr",
+      "kicked": "von einem Admin entfernt",
+      "left": "hat die Gruppe verlassen"
+    }
+  },
   "last_message": "Letzte Nachricht",
   "last_message_date": "Letzte Nachricht: {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -964,7 +1026,12 @@
       "group_join": "Beitritt zur Gruppe fehlgeschlagen",
       "group_promotion": "Fehler beim Veröffentlichen der Promotion. Bitte erneut versuchen",
       "group_secret_key": "Gruppenschlüssel kann nicht abgerufen werden",
+      "key_not_covered": "du bist noch nicht im neuesten Schlüssel. Bitte einen anderen Admin, einen neuen zu erstellen.",
+      "key_number_limit": "es kann kein neuer Schlüssel hinzugefügt werden: die Schlüssel dieser Gruppe haben die höchste Schlüsselnummer erreicht.",
+      "key_publish_busy": "dieser Schlüssel wird bereits aktualisiert. Warte, bis das fertig ist.",
       "name_required": "Bitte gib einen Namen an",
+      "no_admin_names": "kein Admin dieser Gruppe hat einen registrierten Namen, daher hat sie keine Schlüsseldatei",
+      "not_group_admin": "nur ein Admin dieser Gruppe kann das tun.",
       "notify_admins": "Benachrichtige einen Admin aus der Liste unten:",
       "qortals_required": "Du brauchst mindestens {{ quantity }} QORT, um eine Nachricht zu senden",
       "thread_id": "Thread-ID nicht gefunden",
@@ -1062,6 +1129,7 @@
   },
   "message_item": {
     "all_chats": "alle Chats",
+    "cannot_open": "Diese Nachricht kann nicht geöffnet werden",
     "change_double_tap_other_chats": "Doppeltipp-Reaktion für andere Chats ändern ({{emoji}})",
     "change_double_tap_this_chat": "Doppeltipp-Reaktion für diesen Chat ändern ({{emoji}})",
     "change_quick_reaction": "Schnellreaktion {{number}} ändern ({{emoji}})",
@@ -1127,7 +1195,8 @@
     "unencrypted": "Unverschlüsselt",
     "verification_failed": "Überprüfung fehlgeschlagen",
     "view_replies_one": "{{count}} Antwort anzeigen",
-    "view_replies_other": "{{count}} Antworten anzeigen"
+    "view_replies_other": "{{count}} Antworten anzeigen",
+    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen"
   },
   "mute": {
     "for_15_minutes": "Für 15 Minuten",
@@ -1253,6 +1322,26 @@
   "panel": {
     "files": "Dateien",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Diese Nachricht konnte nicht verschlüsselt werden und wurde daher nicht gesendet.",
+      "send_failed": "Diese Nachricht konnte nicht gesendet werden. Versuche es erneut.",
+      "too_large": "Diese Nachricht ist zu lang."
+    },
+    "waiting": {
+      "awaiting_key": "Der neue Gruppenschlüssel wird geladen…",
+      "check_failed": "Der Gruppenschlüssel konnte nicht geprüft werden, daher kann noch nichts gesendet werden.",
+      "checking": "Der Gruppenschlüssel wird geladen…",
+      "locked": "GO ist gesperrt. Entsperre es, um Nachrichten zu senden.",
+      "newest_key_not_current": "Der neueste Gruppenschlüssel wird von keinem aktuellen Admin mehr veröffentlicht, daher kann nichts gesendet werden, bis ein aktueller Admin im Admin-Bereich der Gruppe einen neuen Schlüssel erstellt.",
+      "newest_key_not_current_admin": "Der neueste Gruppenschlüssel wird von keinem aktuellen Admin mehr veröffentlicht. Erstelle einen neuen Gruppenschlüssel, um hier zu senden.",
+      "no_admin_key": "Der Admin-Schlüssel ist noch nicht verfügbar, daher kann nichts gesendet werden.",
+      "no_file": "Der Gruppenschlüssel wurde nicht gefunden, daher kann noch nichts gesendet werden. Du kannst den Gruppenschlüssel erstellen.",
+      "no_file_member": "Der Gruppenschlüssel wurde nicht gefunden, daher kann noch nichts gesendet werden. Ein Admin muss ihn erstellen.",
+      "not_covered": "Du kannst hier chatten, sobald ein Admin dich zum Gruppenschlüssel hinzufügt.",
+      "privacy_unknown": "Es wird geprüft, ob diese Gruppe privat ist…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} aktion",

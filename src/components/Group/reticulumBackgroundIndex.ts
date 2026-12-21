@@ -1,5 +1,6 @@
 import { afterNextPaint } from '../../utils/afterNextPaint';
 import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 
 /**
  * The chat page's own search/mention index of group messages (Group.tsx).
@@ -22,6 +23,9 @@ export type ReticulumBackgroundIndexEvent = {
   groupId?: number;
   targetEventId?: string;
   encryptedPayload?: string;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: string;
   timestamp?: number;
 };
 
@@ -246,11 +250,18 @@ export const processReticulumBackgroundIndexEvent = async <
     return;
   }
 
+  // An end-to-end envelope is indexed from its opened text only, once the
+  // engine has opened it (it comes again then); the envelope itself never.
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) {
+    if (ownsIndex) tracker.releaseIndex(eventId);
+    return;
+  }
   let payload: unknown = null;
   try {
-    payload = JSON.parse(String(event.encryptedPayload || ''));
+    payload = JSON.parse(payloadText);
   } catch {
-    payload = event.encryptedPayload || '';
+    payload = payloadText;
   }
 
   const text = reticulumVisibleSearchTextFromPayload(payload);

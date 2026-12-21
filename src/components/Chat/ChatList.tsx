@@ -2022,6 +2022,23 @@ export const ChatList = ({
                 isEdit: true,
                 editTimestamp:
                   chatReferences[message.signature]?.edit?.timestamp,
+                // A Reticulum DM's "Not encrypted" mark follows the edit shown.
+                ...(typeof chatReferences[message.signature]?.edit
+                  ?.reticulumNotEncrypted === 'boolean'
+                  ? {
+                      reticulumNotEncrypted:
+                        chatReferences[message.signature].edit
+                          .reticulumNotEncrypted,
+                    }
+                  : {}),
+                // So does a Reticulum group message's, when the edit says.
+                ...(typeof chatReferences[message.signature]?.edit
+                  ?.isNotEncrypted === 'boolean'
+                  ? {
+                      isNotEncrypted:
+                        chatReferences[message.signature].edit.isNotEncrypted,
+                    }
+                  : {}),
               };
             }
           }
@@ -2097,7 +2114,19 @@ export const ChatList = ({
 
     processedRows.forEach((row, index) => {
       const key = String(getMessageKey(messages[index], index));
-      const signature = row.reactionLayoutSignature;
+      const message = row.message;
+      // A key update note is drawn as one only once its sender's role is
+      // known (MessageItem); its row is measured again when that changes.
+      const keyUpdate =
+        (message?.qchatSystem || message?.decryptedData?.qchatSystem)?.type ===
+        'group-key-update';
+      const signature = keyUpdate
+        ? JSON.stringify([
+            row.reactionLayoutSignature,
+            reticulumMemberRolesReady,
+            reticulumMemberRolesByAddress?.[message?.sender] ?? null,
+          ])
+        : row.reactionLayoutSignature;
       nextSignatures.set(key, signature);
       if (
         canCompare &&
@@ -2117,7 +2146,8 @@ export const ChatList = ({
     const scrollElement = parentRef.current as HTMLDivElement | null;
     if (!scrollElement) return;
 
-    // Reaction rows change a virtual message's real height. Measure only the
+    // Reactions, and a key update note drawn once its sender's role is known,
+    // change a virtual message's real height. Measure only the
     // mounted rows that actually changed, before paint, so the following
     // absolute-positioned row never uses the previous cached height. Rows from
     // a new channel/history/search window establish a baseline above and do
@@ -2135,6 +2165,8 @@ export const ChatList = ({
     messages,
     processedRows,
     reticulumChatEnabled,
+    reticulumMemberRolesByAddress,
+    reticulumMemberRolesReady,
     rowVirtualizer,
     tempMessages,
   ]);

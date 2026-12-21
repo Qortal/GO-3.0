@@ -111,6 +111,21 @@ export function apiSchemeOf(apiBase: string): string {
 }
 
 /**
+ * Scheme, host and path of a Core base URL, without a trailing slash: nothing
+ * in its query string (or userinfo) is ever forwarded.
+ */
+function coreRequestBase(apiBase: string): string {
+  let base = String(apiBase || '').trim();
+  try {
+    const parsed = new URL(base);
+    base = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
+  } catch {
+    base = base.replace(/[?#].*$/, '');
+  }
+  return base.replace(/\/+$/, '');
+}
+
+/**
  * The validation request for one address or a list of them (duplicates are
  * sent once). Only scheme, host and path of `apiBase` are kept, so nothing in
  * its query string (or userinfo) is ever forwarded.
@@ -122,14 +137,7 @@ export function buildGroupValidationRequest(
 ): { url: string; init: RequestInit } {
   const list =
     typeof addresses === 'string' ? [addresses] : [...new Set(addresses)];
-  let base = String(apiBase || '').trim();
-  try {
-    const parsed = new URL(base);
-    base = `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  } catch {
-    base = base.replace(/[?#].*$/, '');
-  }
-  base = base.replace(/\/+$/, '');
+  const base = coreRequestBase(apiBase);
   return {
     url: `${base}/groups/members/${groupId}/validate`,
     init: {
@@ -719,4 +727,91 @@ export function membershipProbeResult(
     error: outcome.error,
     ms: outcome.ms,
   };
+}
+
+/**
+ * Core's open join requests for one group: the accounts listed, or `null`
+ * when Core could not tell (no base, no answer, an error status, an odd body).
+ */
+export type GroupJoinRequestsOutcome = {
+  joiners: Set<string> | null;
+  status: number | null;
+  error: string | null;
+  ms: number;
+};
+
+/**
+ * `GET /groups/joinrequests/{id}`: whether accounts asked to join a group.
+ * The engine asks before it shows an admin someone's "Notify the admins"
+ * note. A plain GET with no key and no extra header (Core's CORS preflight
+ * refuses the key, see above), against the selected Core only: no fallback
+ * node, so a failure is "can't tell", never "no request". Never throws.
+ */
+export async function runGroupJoinRequestsRequest(
+  apiBase: string,
+  groupId: number,
+  options: Omit<GroupValidationRequestOptions, 'resourceTiming'> = {}
+): Promise<GroupJoinRequestsOutcome> {
+  const now = options.now ?? Date.now;
+  const started = now();
+  if (!String(apiBase || '').trim()) {
+    return { joiners: null, status: null, error: 'no Core API base', ms: 0 };
+  }
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) {
+    return { joiners: null, status: null, error: 'invalid group', ms: 0 };
+  }
+  const fetchImpl: FetchLike =
+    options.fetchImpl ?? ((url, init) => fetch(url, init));
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? GROUP_VALIDATION_TIMEOUT_MS);
+  let status: number | null = null;
+  try {
+    const res = await fetchImpl(
+      `${coreRequestBase(apiBase)}/groups/joinrequests/${groupId}?limit=0`,
+      { method: 'GET', signal: controller.signal }
+    );
+    status = res.status;
+    if (!res.ok) {
+      return {
+        joiners: null,
+        status,
+        error: `HTTP ${status}`,
+        ms: now() - started,
+      };
+    }
+    const body = await res.json();
+    if (!Array.isArray(body)) {
+      return {
+        joiners: null,
+        status,
+        error: 'unexpected response body',
+        ms: now() - started,
+      };
+    }
+    const joiners = new Set<string>();
+    for (const row of body) {
+      if (
+        row &&
+        typeof row === 'object' &&
+        Number((row as { groupId?: unknown }).groupId) === groupId &&
+        typeof (row as { joiner?: unknown }).joiner === 'string'
+      ) {
+        joiners.add((row as { joiner: string }).joiner);
+      }
+    }
+    return { joiners, status, error: null, ms: now() - started };
+  } catch (err) {
+    return {
+      joiners: null,
+      status,
+      error: timedOut ? 'AbortError: no answer in time' : describeError(err),
+      ms: now() - started,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

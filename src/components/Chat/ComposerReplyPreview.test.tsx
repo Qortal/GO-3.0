@@ -60,6 +60,36 @@ describe('ComposerReplyPreview', () => {
     expect(screen.getByText('Unknown')).toBeInTheDocument();
     expect(screen.getByText('Attachment')).toBeInTheDocument();
   });
+
+  it('quotes a message still sealed for its key by its state', () => {
+    const { unmount } = render(
+      <ComposerReplyPreview
+        message={{
+          senderName: 'alice',
+          messageText: '',
+          reticulumPayloadPending: 'waiting_key',
+        }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByText('Waiting for the key to show this message')
+    ).toBeInTheDocument();
+    unmount();
+    render(
+      <ComposerReplyPreview
+        message={{
+          senderName: 'alice',
+          messageText: '',
+          reticulumPayloadPending: 'unreadable',
+        }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByText("This message can't be opened")
+    ).toBeInTheDocument();
+  });
 });
 
 describe('ComposerReplyPreview thumbnail', () => {

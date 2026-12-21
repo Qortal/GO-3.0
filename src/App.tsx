@@ -195,6 +195,8 @@ import {
 import { CoreSetup } from './components/CoreSetup.tsx';
 import { usePresence } from './hooks/usePresence';
 import { useReticulumDmAccountRegistration } from './hooks/useReticulumDmAccountRegistration';
+import { useReticulumDmKeys } from './hooks/useReticulumDmKeys';
+import { useReticulumChatLock } from './hooks/useReticulumChatLock';
 import { useAuth } from './hooks/useAuth.tsx';
 import type { extStates } from './types/app';
 import { AppContextInterface, QORTAL_APP_CONTEXT } from './context/AppContext';
@@ -1156,6 +1158,23 @@ function App() {
     authenticated: extState === 'authenticated',
     enabled: reticulumEnabled && reticulumChatEnabled,
     address,
+  });
+
+  // DM conversation keys for the chat engine (docs/qchat-encryption.md):
+  // derived only while the wallet is open and unlocked, and dropped on lock,
+  // sign-out and account switch.
+  useReticulumDmKeys({
+    managed: isMainWindow,
+    authenticated: walletUnlocked,
+    enabled: reticulumEnabled && reticulumChatEnabled,
+    address,
+  });
+
+  // The chat engine drops its Q-Chat keys and opened messages while the app
+  // is locked, and takes keys again once it is unlocked.
+  useReticulumChatLock({
+    managed: isMainWindow,
+    locked: extState === 'authenticated' && (isAppLocked || lockScreenActive),
   });
 
   const { getRootProps, getInputProps } = useDropzone({

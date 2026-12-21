@@ -55,11 +55,22 @@ import {
 } from './qortalLandOptimizedAssets';
 import { collectQortalLandRoomAssetIds } from './qortalLandRoomAssetPolicy';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 import { sendLandQortPayment } from './landQortPayment';
 import {
   publishQortalLandPresence,
   shouldSuspendQortalLandPresence,
 } from './qortalLandPresence';
+import { useTranslation } from 'react-i18next';
+import {
+  isQortalLandSendError,
+  publishQortalLandEvent,
+  waitForGroupKeyDecision,
+} from './qortalLandChatPublish';
+import {
+  qortalLandWaitTextKey,
+  useQortalLandGroupSend,
+} from './useQortalLandGroupSend';
 
 type QortalLandSkinId = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -2324,6 +2335,8 @@ type ReticulumChatEventForLand = {
   timestamp?: unknown;
   eventType?: unknown;
   encryptedPayload?: unknown;
+  openedPayload?: unknown;
+  payloadState?: unknown;
   payloadHash?: unknown;
   mentionAddressHashes?: unknown;
   signature?: unknown;
@@ -2389,9 +2402,12 @@ const parseQortalLandChatEvent = (
     return null;
   }
 
+  // An end-to-end envelope counts once the engine has opened it.
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) return null;
   let decoded: Record<string, unknown>;
   try {
-    decoded = JSON.parse(event.encryptedPayload) as Record<string, unknown>;
+    decoded = JSON.parse(payloadText) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -2892,6 +2908,22 @@ export function QortalLand({
   const [chatText, setChatText] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [chatError, setChatError] = useState('');
+  const { t } = useTranslation(['group']);
+  // Q-Land chat is sealed with the group key in a group that encrypts.
+  const {
+    decide: decideLandSend,
+    adminKeyLoaded: landAdminKeyLoaded,
+    canUpdateGroupKey: landCanUpdateGroupKey,
+    hasRegisteredName: landHasRegisteredName,
+  } = useQortalLandGroupSend(groupId, myAddress);
+  // A send waiting for a newer group key stops when Q-Land closes.
+  const landSendRunRef = useRef(0);
+  useEffect(
+    () => () => {
+      landSendRunRef.current += 1;
+    },
+    []
+  );
   const [landChatMessages, setLandChatMessages] = useState<LandChatTranscriptMessage[]>([]);
   const [isChatFocused, setIsChatFocused] = useState(false);
   const [isChatDimmed, setIsChatDimmed] = useState(true);
@@ -4142,91 +4174,126 @@ export function QortalLand({
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [actionTarget]);
 
-  const publishLandEventPayload = useCallback(async (payload: Record<string, unknown>) => {
-    const timestamp = Date.now();
-    const eventId = createLandChatMessageId();
-    const authorSequence = await window.reticulumChat?.reserveAuthorSequence?.(
-      groupId,
-      myAddress
-    );
-    if (
-      !authorSequence ||
-      !/^[0-9a-f]{32}$/.test(authorSequence.authorStreamId) ||
-      !Number.isInteger(authorSequence.authorSeq) ||
-      authorSequence.authorSeq <= 0
-    ) {
-      throw new Error('Unable to reserve QortalLand chat event sequence');
-    }
-    let sequenceCommitted = false;
-    try {
-      const encryptedPayload = JSON.stringify({
-        ...payload,
-        qortalLand: true,
-        sessionId,
-        version: 1,
-      });
-      const payloadHash = await sha256Hex(encryptedPayload);
-      const baseFields = {
-        eventId,
+  const publishLandEventOnce = useCallback(
+    (payload: Record<string, unknown>) =>
+      publishQortalLandEvent({
+        deps: {
+          reserveAuthorSequence: async (eventGroupId, address) =>
+            window.reticulumChat?.reserveAuthorSequence?.(
+              eventGroupId,
+              address
+            ),
+          releaseAuthorSequence: async (
+            eventGroupId,
+            address,
+            authorStreamId,
+            authorSeq
+          ) =>
+            window.reticulumChat?.releaseAuthorSequence?.(
+              eventGroupId,
+              address,
+              authorStreamId,
+              authorSeq
+            ),
+          sign: async (fields) => {
+            const signed = (await window.sendMessage?.(
+              'signReticulumChatEvent',
+              fields,
+              10000
+            )) as
+              | {
+                  authorAddress?: string;
+                  authorPublicKey?: string;
+                  signature?: string;
+                  error?: string;
+                }
+              | undefined;
+            if (signed && !signed.error && signed.authorAddress !== myAddress) {
+              throw new Error(
+                describeSignerMismatch(signed, myAddress, 'QortalLand')
+              );
+            }
+            return signed;
+          },
+          publishEvent: async (event) =>
+            window.reticulumChat?.publishEvent?.(event),
+          sha256Hex,
+          createEventId: createLandChatMessageId,
+          now: Date.now,
+        },
         groupId,
-        channelId: QORTAL_LAND_CHANNEL_ID,
-        authorStreamId: authorSequence.authorStreamId,
-        authorSeq: authorSequence.authorSeq,
-        timestamp,
-        eventType: 'message',
-        targetEventId: null,
-        replyToEventId: null,
-        encryptedPayload,
-        payloadHash,
-        mentionAddressHashes: [],
-      };
-      const signed = await window.sendMessage?.(
-        'signReticulumChatEvent',
-        baseFields,
-        10000
-      ) as
-        | {
-            authorAddress?: string;
-            authorPublicKey?: string;
-            signature?: string;
-            error?: string;
-          }
-        | undefined;
-      if (!signed || signed.error) {
-        throw new Error(signed?.error || 'Unable to sign QortalLand event');
-      }
-      if (signed.authorAddress !== myAddress) {
-        throw new Error(describeSignerMismatch(signed, myAddress, 'QortalLand'));
-      }
-      const result = await window.reticulumChat?.publishEvent?.({
-        ...baseFields,
-        authorAddress: signed.authorAddress,
-        authorPublicKey: signed.authorPublicKey,
-        signature: signed.signature,
-      });
-      if (!result?.success) {
-        throw new Error(result?.error || 'QortalLand event send failed');
-      }
-      sequenceCommitted = true;
-      return { eventId, timestamp };
-    } finally {
-      if (!sequenceCommitted) {
-        try {
-          await window.reticulumChat?.releaseAuthorSequence?.(
-            groupId,
-            myAddress,
-            authorSequence.authorStreamId,
-            authorSequence.authorSeq
-          );
-        } catch (releaseError) {
-          console.warn(
-            'Unable to release QortalLand chat event sequence',
-            releaseError
+        myAddress,
+        sessionId,
+        payload,
+        decide: () => decideLandSend(),
+      }),
+    [decideLandSend, groupId, myAddress, sessionId]
+  );
+
+  // Publishes; while a key notice names a newer group key, waits for it (up
+  // to the notice's end) and then publishes with the newest key held. A
+  // failure throws an error whose message says why, in the user's language.
+  const publishLandEventPayload = useCallback(
+    async (payload: Record<string, unknown>) => {
+      const run = ++landSendRunRef.current;
+      const sendErrorText = (error: unknown) => {
+        if (!isQortalLandSendError(error)) return error;
+        if (error.code === 'wait') {
+          return new Error(
+            t(
+              qortalLandWaitTextKey(error.reason ?? 'checking', {
+                isAdmin: landAdminKeyLoaded,
+                canUpdateKey: landCanUpdateGroupKey,
+                hasRegisteredName: landHasRegisteredName,
+              })
+            )
           );
         }
+        if (error.code === 'encrypt_failed') {
+          return new Error(t('group:qland_e2e.error.encrypt_failed'));
+        }
+        // Signing and sending keep their own reason when they have one.
+        const cause = error.message.slice(error.code.length + 2);
+        return new Error(
+          cause && error.message.startsWith(`${error.code}: `)
+            ? cause
+            : t('group:qland_e2e.error.send_failed')
+        );
+      };
+      try {
+        return await publishLandEventOnce(payload);
+      } catch (error) {
+        if (
+          !isQortalLandSendError(error) ||
+          error.code !== 'wait' ||
+          error.reason !== 'awaiting_key' ||
+          !Number.isFinite(error.until)
+        ) {
+          throw sendErrorText(error);
+        }
+        const next = await waitForGroupKeyDecision({
+          decide: () => decideLandSend(),
+          until: error.until as number,
+          isCancelled: () => landSendRunRef.current !== run,
+        });
+        if (next?.mode === 'seal') next.key.key.fill(0);
+        if (!next) throw sendErrorText(error);
+        try {
+          return await publishLandEventOnce(payload);
+        } catch (retryError) {
+          throw sendErrorText(retryError);
+        }
       }
-    }
-  }, [groupId, myAddress, sessionId]);
+    },
+    [
+      decideLandSend,
+      landAdminKeyLoaded,
+      landCanUpdateGroupKey,
+      landHasRegisteredName,
+      publishLandEventOnce,
+      t,
+    ]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -4500,7 +4567,7 @@ export function QortalLand({
     if (!text) return;
     recordLandActivity();
     if (utf8ByteLength(text) > LAND_CHAT_MAX_TEXT_BYTES) {
-      setChatError('Message is too large');
+      setChatError(t('group:qland_e2e.error.too_large'));
       return;
     }
     setIsSendingChat(true);
@@ -4558,7 +4625,12 @@ export function QortalLand({
         chatInputRef.current?.focus();
       }, 0);
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'QortalLand chat send failed');
+      // The text stays in the box: nothing was sent.
+      setChatError(
+        error instanceof Error && error.message
+          ? error.message
+          : t('group:qland_e2e.error.send_failed')
+      );
     } finally {
       setIsSendingChat(false);
     }
@@ -4572,6 +4644,7 @@ export function QortalLand({
     recordLandActivity,
     reticulumReady,
     sessionId,
+    t,
   ]);
 
   const submitLandChatFromInput = useCallback(() => {

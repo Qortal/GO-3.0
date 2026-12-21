@@ -273,6 +273,65 @@ describe('Reticulum ChatList channel handoff', () => {
     expect(virtualizer.measureElement).not.toHaveBeenCalled();
   });
 
+  it("remeasures a key update note once its sender's role is known", () => {
+    const keyUpdate = message('message-1', 'Qadmin', {
+      qchatSystem: { type: 'group-key-update', groupId: 7, keyNumber: 3 },
+    });
+    const initialMessages = [keyUpdate, message('message-2', 'Qadmin')];
+    const { container, rerender } = render(
+      <ChatList
+        {...baseProps}
+        chatId="group-7:key-update-channel"
+        initialMessages={initialMessages}
+        reticulumMemberRolesByAddress={{}}
+        reticulumMemberRolesReady={false}
+      />
+    );
+
+    // The roles arrive: the note is drawn as one now, so its row is
+    // measured again; the plain post from the same sender is not.
+    virtualizer.measureElement.mockClear();
+    rerender(
+      <ChatList
+        {...baseProps}
+        chatId="group-7:key-update-channel"
+        initialMessages={initialMessages}
+        reticulumMemberRolesByAddress={{ Qadmin: 'admin' }}
+        reticulumMemberRolesReady
+      />
+    );
+    const noteRow = container.querySelector('[data-index="0"]');
+    expect(noteRow).not.toBeNull();
+    expect(virtualizer.measureElement).toHaveBeenCalledTimes(1);
+    expect(virtualizer.measureElement).toHaveBeenCalledWith(noteRow);
+
+    // Another member's role changing leaves the note's height as it is.
+    virtualizer.measureElement.mockClear();
+    rerender(
+      <ChatList
+        {...baseProps}
+        chatId="group-7:key-update-channel"
+        initialMessages={initialMessages}
+        reticulumMemberRolesByAddress={{ Qadmin: 'admin', Qother: 'admin' }}
+        reticulumMemberRolesReady
+      />
+    );
+    expect(virtualizer.measureElement).not.toHaveBeenCalled();
+
+    // The sender is no longer an admin: measured again.
+    rerender(
+      <ChatList
+        {...baseProps}
+        chatId="group-7:key-update-channel"
+        initialMessages={initialMessages}
+        reticulumMemberRolesByAddress={{ Qother: 'admin' }}
+        reticulumMemberRolesReady
+      />
+    );
+    expect(virtualizer.measureElement).toHaveBeenCalledTimes(1);
+    expect(virtualizer.measureElement).toHaveBeenCalledWith(noteRow);
+  });
+
   it('measures a resized row at once, not on the next animation frame', () => {
     render(
       <ChatList

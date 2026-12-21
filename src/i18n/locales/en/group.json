@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Admin key",
+    "create_ask": "Create the admin key",
+    "create_gsk": "Create the group key",
+    "create_gsk_confirm": "Create and publish the first group key? It is encrypted for the group's members. A QDN publishing fee applies.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Group key",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Publish a new group key for the current members? Earlier keys stay in the file, so earlier messages stay readable. A QDN publishing fee applies.",
+    "published": "Secret key published. It may take a few minutes to appear.",
     "title": "admin keys"
   },
   "advanced_options": "advanced options",
@@ -89,6 +96,27 @@
   "block_delay": {
     "maximum": "maximum Block delay",
     "minimum": "minimum Block delay"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "This channel is no longer available, so nothing was sent.",
+    "seal_failed": "This couldn't be encrypted, so it wasn't sent.",
+    "send_wait": {
+      "awaiting_admin_key": "The new admin key didn't arrive in time, so nothing was sent.",
+      "awaiting_key": "The new group key didn't arrive in time, so nothing was sent.",
+      "check_failed": "Couldn't check the group key, so nothing was sent.",
+      "checking": "GO is still getting the group key, so nothing was sent. Try again in a moment.",
+      "locked": "GO is locked. Unlock it to send this.",
+      "newest_key_not_current": "The newest key is no longer published by a current admin, so nothing was sent. A current admin needs to make a new key in the group's admin panel.",
+      "no_admin_key": "You don't have the admin key yet, so nothing was sent.",
+      "no_file": "The group key wasn't found, so nothing was sent.",
+      "not_covered": "You'll be able to send here once an admin adds you to the group key. Nothing was sent.",
+      "privacy_unknown": "GO is still checking whether this group is private, so nothing was sent."
+    }
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "This message was sent without encryption."
+    }
   },
   "chat_group": {
     "admins_area_only": "This area is available to group admins.",
@@ -215,6 +243,10 @@
     "unread_replies_count_other": "{{count}} unread replies",
     "unread_reply": "Unread reply",
     "write_not_allowed": "You cannot write in this channel"
+  },
+  "chat_keys": {
+    "check_failed": "couldn't check the group key.",
+    "getting_new_key": "getting the new group key…"
   },
   "context_menu": {
     "about_group": "About group",
@@ -923,6 +955,36 @@
   "invitees_list": "invitees list",
   "join_link": "join group link",
   "join_requests": "join requests",
+  "key_prompt": {
+    "waiting_more": "and {{count}} more"
+  },
+  "key_update": {
+    "added_admins": "new admins",
+    "added_members": "added",
+    "key_number": "key {{number}}",
+    "reason": {
+      "admins_added": "New admins can now read admins only messages.",
+      "admins_removed": "Former admins can't read new admins only messages.",
+      "first_key_admin": "Admins only messages can now be sent.",
+      "first_key_group": "Messages in this group are now end-to-end encrypted.",
+      "members_joined": "New members can now read the chat.",
+      "members_left": "Members who are out can't read new messages.",
+      "not_current": "The newest key was made by someone who is no longer an admin.",
+      "refresh": "A new key for new messages."
+    },
+    "removed_admins": "no longer in the admin key",
+    "removed_members": "removed",
+    "title_first_admin": "{{name}} made the admin key",
+    "title_first_group": "{{name}} made the group key",
+    "title_updated_admin": "{{name}} updated the admin key",
+    "title_updated_group": "{{name}} updated the group key",
+    "why": {
+      "banned": "banned",
+      "demoted": "no longer an admin",
+      "kicked": "removed by an admin",
+      "left": "left the group"
+    }
+  },
   "last_message": "last message",
   "last_message_date": "last message: {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -969,7 +1031,12 @@
       "group_join": "failed to join the group",
       "group_promotion": "error publishing the promotion. Please try again",
       "group_secret_key": "cannot get group secret key",
+      "key_not_covered": "you aren't in the newest key yet. Ask another admin to make a new one.",
+      "key_number_limit": "no new key can be added: this group's keys have reached the highest key number.",
+      "key_publish_busy": "this key is already being updated. Wait for it to finish.",
       "name_required": "please provide a name",
+      "no_admin_names": "no admin of this group has a registered name, so it has no key file",
+      "not_group_admin": "only an admin of this group can do this.",
       "notify_admins": "try notifying an admin from the list of admins below:",
       "qortals_required": "you need at least {{ quantity }} QORT to send a message",
       "thread_id": "unable to locate thread Id",
@@ -1068,6 +1135,7 @@
   },
   "message_item": {
     "all_chats": "all chats",
+    "cannot_open": "This message can't be opened",
     "change_double_tap_other_chats": "change the double tap reaction for other chats ({{emoji}})",
     "change_double_tap_this_chat": "change the double tap reaction for this chat ({{emoji}})",
     "change_quick_reaction": "change quick reaction {{number}} ({{emoji}})",
@@ -1133,7 +1201,8 @@
     "unencrypted": "Unencrypted",
     "verification_failed": "Verification failed",
     "view_replies_one": "view {{count}} reply",
-    "view_replies_other": "view {{count}} replies"
+    "view_replies_other": "view {{count}} replies",
+    "waiting_for_key": "Waiting for the key to show this message"
   },
   "mute": {
     "for_15_minutes": "For 15 Minutes",
@@ -1259,6 +1328,26 @@
   "panel": {
     "files": "files",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "This message couldn't be encrypted, so it wasn't sent.",
+      "send_failed": "Couldn't send this message. Try again.",
+      "too_large": "This message is too long."
+    },
+    "waiting": {
+      "awaiting_key": "Getting the new group key…",
+      "check_failed": "Couldn't check the group key, so nothing can be sent yet.",
+      "checking": "Getting the group key…",
+      "locked": "GO is locked. Unlock it to send messages.",
+      "newest_key_not_current": "The newest group key is no longer published by a current admin, so nothing can be sent until a current admin makes a new key in the group's admin panel.",
+      "newest_key_not_current_admin": "The newest group key is no longer published by a current admin. Make a new group key to send here.",
+      "no_admin_key": "The admin key isn't available yet, so nothing can be sent.",
+      "no_file": "The group key wasn't found, so nothing can be sent yet. You can make the group key.",
+      "no_file_member": "The group key wasn't found, so nothing can be sent yet. An admin needs to make it.",
+      "not_covered": "You'll be able to chat here once an admin adds you to the group key.",
+      "privacy_unknown": "Checking whether this group is private…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} action",
