@@ -1,7 +1,11 @@
 import { act, render } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dmFriendsByAddressAtom, userInfoAtom } from '../../atoms/global';
+import {
+  dmFriendsByAddressAtom,
+  paymentNotificationsAtom,
+  userInfoAtom,
+} from '../../atoms/global';
 import {
   CHAT_ALERT_CATCH_UP_SETTLE_MS,
   readChatAlertLastRunMark,
@@ -14,6 +18,17 @@ const mocks = vi.hoisted(() => ({
   dismiss: vi.fn(),
   isCapacitor: vi.fn(() => true),
   hubViewed: vi.fn(() => false),
+  // The reader's Q-Chat notification settings for the group in each test.
+  notif: {
+    settings: {
+      pushLevel: 'mentions',
+      suppressEveryoneHere: false,
+      notifyOnReplies: true,
+      notifyOnReactions: true,
+      notifyOnWelcomePosts: true,
+    } as Record<string, unknown>,
+    store: { channels: {} } as Record<string, unknown>,
+  },
 }));
 
 vi.mock('../../App', () => ({
@@ -39,11 +54,12 @@ vi.mock('../../utils/reticulumDmNotifications', async (importOriginal) => ({
   >()),
   isHubBeingViewed: mocks.hubViewed,
 }));
-vi.mock('../../utils/qChatMentionNotifications', async (importOriginal) => ({
+vi.mock('../../utils/qChatNotificationSettings', async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import('../../utils/qChatMentionNotifications')
+    typeof import('../../utils/qChatNotificationSettings')
   >()),
-  getQChatMentionNotificationsEnabled: vi.fn(async () => true),
+  getEffectiveNotificationSettings: vi.fn(async () => mocks.notif.settings),
+  getGroupNotificationStore: vi.fn(async () => mocks.notif.store),
 }));
 
 const ME = 'Qme';
@@ -78,8 +94,11 @@ const installChat = () => {
   } as unknown as typeof window.reticulumChat;
 };
 
+let jotaiStore: ReturnType<typeof createStore>;
+
 const renderNotifications = () => {
   const store = createStore();
+  jotaiStore = store;
   store.set(userInfoAtom, { address: ME });
   store.set(dmFriendsByAddressAtom, {
     [ALICE]: { name: 'Alice', publicKey: 'alice-key', addedAt: 1 },
@@ -111,21 +130,37 @@ const advance = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
-const deliverMention = async (timestamp: number) => {
-  eventSeq += 1;
+const deliverGroupEvent = async (
+  name: string,
+  detail: Record<string, unknown>
+) => {
   await act(async () => {
     document.dispatchEvent(
-      new CustomEvent('q-chat-mention-notification', {
+      new CustomEvent(name, {
         detail: {
-          eventId: `mention-${eventSeq}`,
           groupId: 7,
           groupName: 'Lab',
           channelId: 'general',
-          timestamp,
+          ...detail,
         },
       })
     );
-    await Promise.resolve();
+    // The handlers await the settings and the channel list.
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  });
+};
+
+const deliverMention = async (
+  timestamp: number,
+  extra: Record<string, unknown> = {}
+) => {
+  eventSeq += 1;
+  await deliverGroupEvent('q-chat-mention-notification', {
+    eventId: `mention-${eventSeq}`,
+    senderName: 'Alice',
+    messageText: 'hi @me',
+    timestamp,
+    ...extra,
   });
 };
 
@@ -138,6 +173,14 @@ describe('WebSocketNotifications catch-up alerts', () => {
     mocks.dismiss.mockClear();
     mocks.isCapacitor.mockReturnValue(true);
     mocks.hubViewed.mockReturnValue(false);
+    mocks.notif.settings = {
+      pushLevel: 'mentions',
+      suppressEveryoneHere: false,
+      notifyOnReplies: true,
+      notifyOnReactions: true,
+      notifyOnWelcomePosts: true,
+    };
+    mocks.notif.store = { channels: {} };
     unreadCount = 1;
     installChat();
   });
@@ -282,6 +325,204 @@ describe('WebSocketNotifications catch-up alerts', () => {
     await deliverMention(NOW - 30 * 60 * 1000);
     await advance(CHAT_ALERT_CATCH_UP_SETTLE_MS);
     expect(mocks.fire).toHaveBeenCalledTimes(1);
-    expect(mocks.fire.mock.calls[0][1]).toBe('Mention in Lab');
+    expect(mocks.fire.mock.calls[0][1]).toBe('Alice mentioned you in Lab');
+    expect(mocks.fire.mock.calls[0][2]).toBe('#general\nhi @me');
+  });
+});
+
+describe('WebSocketNotifications Q-Chat notification settings', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    window.localStorage.clear();
+    mocks.fire.mockClear();
+    mocks.dismiss.mockClear();
+    // Desktop: no catch-up settle, alerts post at once.
+    mocks.isCapacitor.mockReturnValue(false);
+    mocks.hubViewed.mockReturnValue(false);
+    mocks.notif.settings = {
+      pushLevel: 'mentions',
+      suppressEveryoneHere: false,
+      notifyOnReplies: true,
+      notifyOnReactions: true,
+      notifyOnWelcomePosts: true,
+    };
+    mocks.notif.store = { channels: {} };
+    installChat();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.localStorage.clear();
+    delete (window as { reticulumChat?: unknown }).reticulumChat;
+  });
+
+  const titles = () => mocks.fire.mock.calls.map((call) => call[1]);
+
+  it('keeps a mention in the bell but not in the tray at "None"', async () => {
+    mocks.notif.settings.pushLevel = 'none';
+    renderNotifications();
+    await deliverMention(NOW);
+
+    expect(mocks.fire).not.toHaveBeenCalled();
+    expect(
+      jotaiStore
+        .get(paymentNotificationsAtom)
+        .some((item: any) => item?.data?.qChatMention === true)
+    ).toBe(true);
+  });
+
+  it('lets a mention through a muted channel, as a muted channel does', async () => {
+    mocks.notif.store = { channels: { general: { mutedUntil: null } } };
+    renderNotifications();
+    await deliverMention(NOW);
+    expect(titles()).toEqual(['Alice mentioned you in Lab']);
+  });
+
+  it('names @everyone in the title, and drops it when @everyone is muted', async () => {
+    renderNotifications();
+    await deliverMention(NOW, {
+      broadcastScope: 'everyone',
+      isEveryoneOrHere: true,
+    });
+    expect(titles()).toEqual(['Alice mentioned @everyone in Lab']);
+
+    mocks.fire.mockClear();
+    mocks.notif.settings.suppressEveryoneHere = true;
+    await deliverMention(NOW, {
+      broadcastScope: 'everyone',
+      isEveryoneOrHere: true,
+    });
+    expect(mocks.fire).not.toHaveBeenCalled();
+  });
+
+  it('alerts a plain post only at "All Messages", and not while GO is on screen', async () => {
+    renderNotifications();
+    await deliverGroupEvent('q-chat-message-notification', {
+      eventId: 'post-1',
+      senderName: 'Bob',
+      messageText: 'hello',
+      timestamp: NOW,
+    });
+    expect(mocks.fire).not.toHaveBeenCalled();
+
+    mocks.notif.settings.pushLevel = 'all';
+    mocks.hubViewed.mockReturnValue(true);
+    await deliverGroupEvent('q-chat-message-notification', {
+      eventId: 'post-2',
+      senderName: 'Bob',
+      messageText: 'hello',
+      timestamp: NOW,
+    });
+    expect(mocks.fire).not.toHaveBeenCalled();
+
+    mocks.hubViewed.mockReturnValue(false);
+    await deliverGroupEvent('q-chat-message-notification', {
+      eventId: 'post-3',
+      senderName: 'Bob',
+      messageText: 'hello',
+      timestamp: NOW,
+    });
+    expect(titles()).toEqual(['Bob posted in Lab']);
+    expect(mocks.fire.mock.calls[0][6]).toMatchObject({
+      alertKey: 'reticulum-post:7',
+      notificationType: 'group',
+    });
+  });
+
+  it('keeps a muted channel quiet for plain posts', async () => {
+    mocks.notif.settings.pushLevel = 'all';
+    mocks.notif.store = { channels: { general: { mutedUntil: null } } };
+    renderNotifications();
+    await deliverGroupEvent('q-chat-message-notification', {
+      eventId: 'post-4',
+      senderName: 'Bob',
+      timestamp: NOW,
+    });
+    expect(mocks.fire).not.toHaveBeenCalled();
+  });
+
+  it('shows one alert for a post that is both a mention and a post', async () => {
+    mocks.notif.settings.pushLevel = 'all';
+    renderNotifications();
+    await deliverMention(NOW, { eventId: 'both-1' });
+    await deliverGroupEvent('q-chat-message-notification', {
+      eventId: 'both-1',
+      senderName: 'Alice',
+      timestamp: NOW,
+    });
+    expect(titles()).toEqual(['Alice mentioned you in Lab']);
+  });
+
+  it('alerts replies, reactions and new members as the settings allow', async () => {
+    renderNotifications();
+    await deliverGroupEvent('q-chat-reply-notification', {
+      eventId: 'reply-1',
+      senderName: 'Bob',
+      messageText: 'yes',
+      timestamp: NOW,
+    });
+    await deliverGroupEvent('q-chat-reaction-notification', {
+      eventId: 'mine-1',
+      senderName: 'Bob',
+      reactionEmoji: '👍',
+      messageText: 'my post',
+      timestamp: NOW,
+    });
+    await deliverGroupEvent('q-chat-welcome-notification', {
+      eventId: 'welcome-1',
+      joinedName: 'Carol',
+      timestamp: NOW,
+    });
+    expect(titles()).toEqual([
+      'Bob replied to you in Lab',
+      'Bob reacted 👍 to your post in Lab',
+      'Carol has joined the Lab group',
+    ]);
+
+    mocks.fire.mockClear();
+    mocks.notif.settings = {
+      ...mocks.notif.settings,
+      notifyOnReplies: false,
+      notifyOnReactions: false,
+      notifyOnWelcomePosts: false,
+    };
+    await deliverGroupEvent('q-chat-reply-notification', {
+      eventId: 'reply-2',
+      senderName: 'Bob',
+      timestamp: NOW,
+    });
+    await deliverGroupEvent('q-chat-reaction-notification', {
+      eventId: 'mine-2',
+      senderName: 'Bob',
+      reactionEmoji: '👍',
+      timestamp: NOW,
+    });
+    await deliverGroupEvent('q-chat-welcome-notification', {
+      eventId: 'welcome-2',
+      joinedName: 'Dan',
+      timestamp: NOW,
+    });
+    expect(mocks.fire).not.toHaveBeenCalled();
+  });
+
+  it('takes the reply and post alerts away once the group is read', async () => {
+    renderNotifications();
+    await deliverGroupEvent('q-chat-mention-notification', {
+      syncUnreadCount: true,
+      mentionCount: 0,
+      unreadCount: 0,
+    });
+    expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-mention:7');
+    expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-reply:7');
+    expect(mocks.dismiss).toHaveBeenCalledWith('reticulum-post:7');
+
+    mocks.dismiss.mockClear();
+    await deliverGroupEvent('q-chat-mention-notification', {
+      syncUnreadCount: true,
+      mentionCount: 0,
+      unreadCount: 3,
+    });
+    expect(mocks.dismiss).not.toHaveBeenCalledWith('reticulum-post:7');
   });
 });

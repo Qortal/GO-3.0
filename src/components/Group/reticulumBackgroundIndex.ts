@@ -173,10 +173,26 @@ export type ReticulumBackgroundIndexDeps<
   recordMentionNotification: (
     event: E,
     groupId: number,
-    mentionedAddresses: string[]
+    mentionedAddresses: string[],
+    payload?: unknown,
+    text?: string
+  ) => void;
+  /**
+   * A live post that is not an authorized mention of this account (a reply,
+   * a welcome post or a plain post), at most once per event. The caller
+   * decides from the reader's notification settings whether it notifies.
+   */
+  recordPostNotification?: (
+    event: E,
+    groupId: number,
+    payload: unknown,
+    text: string
   ) => void;
   scheduleSummaryRefresh: () => void;
 };
+
+/** The tracker key of a post's non-mention notification (see below). */
+const postNotificationKey = (eventId: string) => `post:${eventId}`;
 
 const INDEXED_EVENT_TYPES = new Set(['message', 'edit', 'attachment_manifest']);
 
@@ -265,11 +281,25 @@ export const processReticulumBackgroundIndexEvent = async <
   }
   if (wantsNotification) {
     const notificationAddresses = deps.notificationAddresses(event);
-    if (
-      notificationAddresses.length > 0 &&
-      tracker.claimNotification(eventId)
+    if (notificationAddresses.length > 0) {
+      if (tracker.claimNotification(eventId)) {
+        deps.recordMentionNotification(
+          event,
+          groupId,
+          notificationAddresses,
+          payload,
+          text
+        );
+      }
+    } else if (
+      event.eventType === 'message' &&
+      deps.recordPostNotification &&
+      !tracker.isNotified(eventId) &&
+      // Its own key: an @everyone authorized only on a later emission can
+      // still record its mention after this.
+      tracker.claimNotification(postNotificationKey(eventId))
     ) {
-      deps.recordMentionNotification(event, groupId, notificationAddresses);
+      deps.recordPostNotification(event, groupId, payload, text);
     }
   }
   if (ownsIndex) {

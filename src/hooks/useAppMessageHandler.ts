@@ -54,7 +54,13 @@ export function useAppMessageHandler(
             address: payload.from,
             name: payload.name,
           });
-        } else if (payload?.qChatMention) {
+        } else if (
+          payload?.qChatMention ||
+          payload?.qChatMessage ||
+          payload?.qChatReply ||
+          payload?.qChatWelcome ||
+          payload?.qChatReaction
+        ) {
           executeEvent('openGroupMessage', {
             channelId: payload.channelId,
             eventId: payload.eventId,

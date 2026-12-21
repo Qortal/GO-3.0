@@ -19,6 +19,18 @@ export const reticulumDmMissedCallAlertKey = (peerAddress: string): string =>
 export const reticulumMentionAlertKey = (groupId: number | string): string =>
   `reticulum-mention:${groupId}`;
 
+/** Replies to the reader's posts in a group (one tray entry per group). */
+export const reticulumReplyAlertKey = (groupId: number | string): string =>
+  `reticulum-reply:${groupId}`;
+
+/** New posts and members joining in a group (one tray entry per group). */
+export const reticulumGroupPostAlertKey = (groupId: number | string): string =>
+  `reticulum-post:${groupId}`;
+
+/** Reactions to the reader's posts in a group (one tray entry per group). */
+export const reticulumReactionAlertKey = (groupId: number | string): string =>
+  `reticulum-reaction:${groupId}`;
+
 /**
  * Deterministic small integer for an Android notification id. Kept identical
  * to the historical `mobileOsNotifications` hash so ids stay stable across

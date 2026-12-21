@@ -94,3 +94,41 @@ describe("a clicked notification's link", () => {
     expect(openQortalUseGroupLink).not.toHaveBeenCalled();
   });
 });
+
+describe('a clicked Q-Chat group alert', () => {
+  let unmount: () => void;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    unmount = renderHook(() =>
+      useAppMessageHandler({ current: true }, { current: null })
+    ).unmount;
+  });
+
+  afterEach(() => {
+    unmount();
+  });
+
+  it.each([
+    'qChatMention',
+    'qChatReply',
+    'qChatWelcome',
+    'qChatReaction',
+    'qChatMessage',
+  ])('opens the channel for %s', (flag) => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          action: 'NOTIFICATION_OPEN_APP',
+          payload: { [flag]: true, channelId: 'c1', eventId: 'e1', from: 7 },
+        },
+        origin: window.location.origin,
+      })
+    );
+    expect(executeEvent).toHaveBeenCalledWith('openGroupMessage', {
+      channelId: 'c1',
+      eventId: 'e1',
+      from: 7,
+    });
+  });
+});
