@@ -109,9 +109,14 @@ export function useHomeModuleVisibility(): HomeModuleVisibility {
  * window: posting at its top, the feed under it. Posting had a window of
  * its own, 'composer', until November 2026; an order saved with it still
  * reads fine, since ids no longer known are dropped (completeHomeWindowOrder).
+ * 'workspace' holds Getting started, then the hotkeys or the music player;
+ * 'qortino' is Qortino. Until December 2026 Qortino sat at the bottom of
+ * the workspace window; an order saved then gets his window right after
+ * the workspace's (completeHomeWindowOrder).
  */
 export type HomeWindowId =
   | 'workspace'
+  | 'qortino'
   | 'account'
   | 'tools'
   | 'featured'
@@ -122,6 +127,7 @@ export type HomeWindowId =
 
 export const HOME_WINDOW_ORDER_DEFAULT: readonly HomeWindowId[] = [
   'workspace',
+  'qortino',
   'account',
   'tools',
   'featured',

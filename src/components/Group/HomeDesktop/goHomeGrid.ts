@@ -83,6 +83,7 @@ export const goHomeSpanPx = (span: number, columnPx: number) =>
  */
 const GO_HOME_MIN_WIDTH_PX: Record<HomeWindowId, number> = {
   workspace: 213,
+  qortino: 213,
   account: 353,
   tools: 167,
   featured: 307,

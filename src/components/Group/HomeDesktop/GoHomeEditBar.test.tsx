@@ -189,6 +189,25 @@ describe('Edit Home bar', () => {
     expect(readGoHomeArrangement(ADDRESS).hidden).toEqual(['wallet']);
   });
 
+  it("shows Qortino's and the hotkeys' windows again, each by name", () => {
+    updateGoHomeArrangement(ADDRESS, (arrangement) =>
+      withGoHomeHidden(
+        withGoHomeHidden(arrangement, 'qortino', true),
+        'workspace',
+        true
+      )
+    );
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText, getByRole } = renderBar();
+    fireEvent.click(getByLabelText('Show a window'));
+    const items = Array.from(
+      document.body.querySelectorAll('[role="menuitem"]')
+    ).map((item) => item.textContent);
+    expect(items).toEqual(['Hotkeys', 'Qortino']);
+    fireEvent.click(getByRole('menuitem', { name: 'Qortino' }));
+    expect(readGoHomeArrangement(ADDRESS).hidden).toEqual(['workspace']);
+  });
+
   it('has nothing to show while every window is on Home', () => {
     store.set(goHomeEditingAtom, true);
     const { getByLabelText } = renderBar();

@@ -11,6 +11,20 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Qortino has a window of his own on Home** _(mobile)_ — Qortino sat at the
+  bottom of the Hotkeys window, so the two moved, resized and hid together.
+  They are now two windows, as in the desktop Hub: in Edit Home each one can
+  be moved, made narrower or hidden on its own, and **Show a window** brings
+  either back by name. The Qortino AI switch in Your Home settings hides
+  Qortino alone. Getting started, the hotkeys and the music player stay in
+  the Hotkeys window, and the music and Qortino's reactions carry on across
+  both. A Home You arranged before looks the same: Qortino comes right under
+  the hotkeys, as wide as they were, and stays hidden if the Hotkeys window
+  was hidden. The texts that placed the workspace "above Qortino" now say
+  what it shows instead.
+
 ### Fixed
 
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct

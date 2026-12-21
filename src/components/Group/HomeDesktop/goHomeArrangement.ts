@@ -43,11 +43,10 @@ import {
 export type GoHomeWidgetWindowId = `widget:${string}`;
 export type GoHomeWindowId = HomeWindowId | GoHomeWidgetWindowId;
 /**
- * What Home can hide: its windows, and Qortino in the workspace window. Not
- * the account card: it holds the settings, so hiding it would hide the way
- * back (as on the Hub).
+ * What Home can hide: its windows. Not the account card: it holds the
+ * settings, so hiding it would hide the way back (as on the Hub).
  */
-export type GoHomeHideableId = Exclude<HomeWindowId, 'account'> | 'qortino';
+export type GoHomeHideableId = Exclude<HomeWindowId, 'account'>;
 
 export type GoHomeSizedBy = 'default' | 'user';
 
@@ -72,8 +71,14 @@ export interface GoHomeWidgetWindow {
   sizedBy: 'default' | 'widget' | 'user';
 }
 
+/**
+ * The arrangement's version. 2: Qortino has a window of his own. In a 1,
+ * he was in the workspace window, so hiding that window hid him too.
+ */
+export const GO_HOME_ARRANGEMENT_VERSION = 2;
+
 export interface GoHomeArrangement {
-  v: 1;
+  v: typeof GO_HOME_ARRANGEMENT_VERSION;
   order: GoHomeWindowId[];
   hidden: GoHomeHideableId[];
   sizes: Partial<Record<HomeWindowId, GoHomeWindowSize>>;
@@ -109,6 +114,7 @@ export const GO_HOME_WINDOW_HEIGHTS: Record<
   { mode: GoHomeHeightMode; minH: number; maxH: number }
 > = {
   workspace: { mode: 'content', minH: 0, maxH: 0 },
+  qortino: { mode: 'content', minH: 0, maxH: 0 },
   account: { mode: 'content', minH: 0, maxH: 0 },
   tools: { mode: 'box', minH: 3, maxH: 10 },
   featured: { mode: 'box', minH: 6, maxH: 14 },
@@ -133,12 +139,10 @@ const HOME_MODULE_IDS: readonly HomeModuleId[] = [
   'feed',
 ];
 
-const HIDEABLE_IDS: readonly GoHomeHideableId[] = [
-  ...HOME_WINDOW_ORDER_DEFAULT.filter(
-    (id): id is Exclude<HomeWindowId, 'account'> => id !== 'account'
-  ),
-  'qortino',
-];
+const HIDEABLE_IDS: readonly GoHomeHideableId[] =
+  HOME_WINDOW_ORDER_DEFAULT.filter(
+    (id): id is GoHomeHideableId => id !== 'account'
+  );
 
 /** Whether Home can hide it (every window but the account card). */
 export const isGoHomeHideable = (value: unknown): value is GoHomeHideableId =>
@@ -260,13 +264,17 @@ const normalizeOrder = (
     stored.filter(isHomeWindowId),
     fallback
   );
+  // An order from before Qortino's own window: his window comes right after
+  // the workspace's, and what followed the workspace window (him at its
+  // bottom) follows him.
+  const qortinoAfterWorkspace = !stored.includes('qortino');
   // Each widget window placed after the Home window before it (null: first).
   const after = new Map<HomeWindowId | null, GoHomeWidgetWindowId[]>();
   const placed = new Set<string>();
   let anchor: HomeWindowId | null = null;
   for (const id of stored) {
     if (isHomeWindowId(id)) {
-      anchor = id;
+      anchor = id === 'workspace' && qortinoAfterWorkspace ? 'qortino' : id;
     } else if (
       isGoHomeWidgetWindowId(id) &&
       widgetIds.has(id) &&
@@ -306,16 +314,28 @@ export const normalizeGoHomeArrangement = (
     widgetWindows,
     fallback
   );
-  const hiddenSource = Array.isArray(raw.hidden)
-    ? raw.hidden
-    : (start?.hidden ?? []);
+  const hiddenSource: unknown[] = [
+    ...(Array.isArray(raw.hidden) ? raw.hidden : (start?.hidden ?? [])),
+  ];
+  const sizes = normalizeSizes(raw.sizes ?? start?.sizes);
+  // Saved before Qortino had a window of his own: he was at the bottom of
+  // the workspace window, so he was hidden with it and as wide as it.
+  if ((raw as { v?: unknown }).v === 1) {
+    if (hiddenSource.includes('workspace')) {
+      hiddenSource.push('qortino');
+    }
+    const workspace = sizes.workspace;
+    if (workspace?.w !== undefined && !sizes.qortino) {
+      sizes.qortino = { w: workspace.w, sizedBy: workspace.sizedBy };
+    }
+  }
   const hidden = HIDEABLE_IDS.filter((id) => hiddenSource.includes(id));
   const changedAt = toInt(raw.changedAt);
   return {
-    v: 1,
+    v: GO_HOME_ARRANGEMENT_VERSION,
     order,
     hidden,
-    sizes: normalizeSizes(raw.sizes ?? start?.sizes),
+    sizes,
     widgetWindows,
     changedAt: changedAt !== null && changedAt > 0 ? changedAt : 0,
   };

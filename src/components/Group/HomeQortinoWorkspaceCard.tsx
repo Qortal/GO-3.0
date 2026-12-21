@@ -16,6 +16,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { useAtomValue, useSetAtom } from 'jotai';
+import { createPortal } from 'react-dom';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   type DragEvent as ReactDragEvent,
@@ -236,12 +237,27 @@ type WorkspaceState = {
   version: 1;
 };
 
+/**
+ * Where the card's two parts show on a phone's Home, each in a window of
+ * its own: the workspace (Getting started, then the hotkeys or the music
+ * player) and Qortino. Null while that window is hidden.
+ */
+export type QortinoCardWindows = {
+  qortino: HTMLElement | null;
+  workspace: HTMLElement | null;
+};
+
 type HomeQortinoWorkspaceCardProps = {
   onGettingStartedComplete?: () => void;
   onOpenAppsPanel?: () => void;
   /** Qortino under the hotkeys (Home's Qortino AI module); off, the card
-   * is the workspace bay alone. */
+   * is the workspace bay alone. Only without `windows`. */
   showQortino?: boolean;
+  /**
+   * The windows the parts show in (a phone's Home). Left out, both parts
+   * are one card, Qortino under the workspace.
+   */
+  windows?: QortinoCardWindows;
 };
 
 type QortinoSectionRuntimeFallbackProps = {
@@ -2066,8 +2082,11 @@ const HotkeyPickerVirtualScroll = memo(function HotkeyPickerVirtualScroll({
 export const HomeQortinoWorkspaceCard = ({
   onGettingStartedComplete,
   onOpenAppsPanel,
-  showQortino = true,
+  showQortino: showQortinoInCard = true,
+  windows,
 }: HomeQortinoWorkspaceCardProps) => {
+  // In windows of their own, Qortino shows while his window does.
+  const showQortino = windows ? windows.qortino != null : showQortinoInCard;
   const { t } = useTranslation(['group', 'core']);
   const qw = useCallback(
     (
@@ -3425,7 +3444,7 @@ export const HomeQortinoWorkspaceCard = ({
     setPostOnboardingMessage(
       t(
         'group:home.post_onboarding_workspace_ready',
-        'All set. You can start building your workspace above.'
+        'All set. You can start building your workspace now.'
       )
     );
     setShowOnboardingCompletionConfetti(true);
@@ -5182,8 +5201,9 @@ export const HomeQortinoWorkspaceCard = ({
         '&::after': {
           background: alpha(theme.palette.common.white, 0.05),
           content: '""',
-          // The line over Qortino; nothing under it without him.
-          display: showQortino ? undefined : 'none',
+          // The line over Qortino; nothing under it without him, nor in a
+          // window of its own.
+          display: showQortino && !windows ? undefined : 'none',
           height: '1px',
           left: '18px',
           position: 'absolute',
@@ -5536,7 +5556,7 @@ export const HomeQortinoWorkspaceCard = ({
               maxWidth: '24ch',
             }}
           >
-            {qw('workspace_empty_prompt', 'Choose what lives above QORTINO.')}
+            {qw('workspace_empty_prompt', 'Choose what this workspace shows.')}
           </Typography>
         </Box>
       ) : workspaceState.mode === 'hotkeys' ? (
@@ -6461,67 +6481,108 @@ export const HomeQortinoWorkspaceCard = ({
     </AnimatePresence>
   );
 
+  const cardPanelSx = {
+    ...dashboardPanelSx(theme, 'base'),
+    borderRadius: '18px',
+    containerName: 'qortino-card',
+    containerType: 'inline-size',
+    display: 'grid',
+    overflow: 'hidden',
+    position: 'relative',
+    width: '100%',
+  } as const;
+  const workspacePart = (
+    <ErrorBoundary
+      fallback={
+        <QortinoSectionRuntimeFallback
+          body={qw(
+            'runtime_workspace_bay_body',
+            'The rest of Home is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
+          )}
+          theme={theme}
+          title={qw(
+            'runtime_workspace_bay_title',
+            'Workspace bay hit a runtime snag.'
+          )}
+          variant="workspace"
+        />
+      }
+    >
+      {workspaceBaySection}
+    </ErrorBoundary>
+  );
+  const qortinoPart = (
+    <ErrorBoundary
+      fallback={
+        <QortinoSectionRuntimeFallback
+          body={qw(
+            'runtime_qortino_body',
+            'The rest of Home is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
+          )}
+          theme={theme}
+          title={qw('runtime_qortino_title', 'QORTINO hit a runtime snag.')}
+          variant="qortino"
+        />
+      }
+    >
+      {qortinoCompanionSection}
+    </ErrorBoundary>
+  );
+
   return (
     <>
-      <Box
-        ref={panelRef}
-        sx={{
-          ...dashboardPanelSx(theme, 'base'),
-          borderRadius: '18px',
-          containerName: 'qortino-card',
-          containerType: 'inline-size',
-          display: 'grid',
-          gridTemplateRows: showQortino
-            ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
-            : `minmax(${workspaceBayHeightPx}px, 1fr)`,
-          height: '100%',
-          overflow: 'hidden',
-          position: 'relative',
-          width: '100%',
-        }}
-        onMouseMove={handleDashboardPanelPointerMove}
-        onMouseLeave={handleDashboardPanelPointerLeave}
-      >
-        <ErrorBoundary
-          fallback={
-            <QortinoSectionRuntimeFallback
-              body={qw(
-                'runtime_workspace_bay_body',
-                'QORTINO below is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
-              )}
-              theme={theme}
-              title={qw(
-                'runtime_workspace_bay_title',
-                'Workspace bay hit a runtime snag.'
-              )}
-              variant="workspace"
-            />
-          }
+      {windows ? (
+        <>
+          {/* The workspace keeps the height it had over Qortino; Qortino's
+              window takes the height of what he shows. */}
+          {windows.workspace
+            ? createPortal(
+                <Box
+                  data-qortino-part="workspace"
+                  sx={{
+                    ...cardPanelSx,
+                    gridTemplateRows: `${workspaceBayHeightPx}px`,
+                  }}
+                  onMouseMove={handleDashboardPanelPointerMove}
+                  onMouseLeave={handleDashboardPanelPointerLeave}
+                >
+                  {workspacePart}
+                </Box>,
+                windows.workspace
+              )
+            : null}
+          {windows.qortino
+            ? createPortal(
+                <Box
+                  ref={panelRef}
+                  data-qortino-part="qortino"
+                  sx={{ ...cardPanelSx, gridTemplateRows: 'minmax(0, 1fr)' }}
+                  onMouseMove={handleDashboardPanelPointerMove}
+                  onMouseLeave={handleDashboardPanelPointerLeave}
+                >
+                  {qortinoPart}
+                </Box>,
+                windows.qortino
+              )
+            : null}
+        </>
+      ) : (
+        <Box
+          ref={panelRef}
+          sx={{
+            ...cardPanelSx,
+            gridTemplateRows: showQortino
+              ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
+              : `minmax(${workspaceBayHeightPx}px, 1fr)`,
+            height: '100%',
+          }}
+          onMouseMove={handleDashboardPanelPointerMove}
+          onMouseLeave={handleDashboardPanelPointerLeave}
         >
-          {workspaceBaySection}
-        </ErrorBoundary>
-
-        {showQortino ? (
-          <ErrorBoundary
-            fallback={
-              <QortinoSectionRuntimeFallback
-                body={qw(
-                  'runtime_qortino_body',
-                  'The workspace bay above is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
-                )}
-                theme={theme}
-                title={qw(
-                  'runtime_qortino_title',
-                  'QORTINO hit a runtime snag.'
-                )}
-                variant="qortino"
-              />
-            }
-          >
-            {qortinoCompanionSection}
-          </ErrorBoundary>
-        ) : null}
-      </Box>
+          {workspacePart}
+          {showQortino ? qortinoPart : null}
+        </Box>
+      )}
       {qortinoDonationOverlay}
       {openModulePickerDialog ? (
         <Dialog
@@ -6566,7 +6627,10 @@ export const HomeQortinoWorkspaceCard = ({
                   mt: 0.3,
                 }}
               >
-                {qw('dialog_module_subtitle', 'Pick what lives above QORTINO.')}
+                {qw(
+                  'dialog_module_subtitle',
+                  'Pick what this workspace shows.'
+                )}
               </Typography>
             </Box>
             <IconButton

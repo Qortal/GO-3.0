@@ -1,10 +1,17 @@
 import React, { Activity, createContext } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
 import { createStore, Provider as JotaiProvider } from 'jotai';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { balanceAtom, txListAtom, userInfoAtom } from '../../../atoms/global';
 import ErrorBoundary from '../../../common/ErrorBoundary';
 import { HomeQortinoWorkspaceCard } from '../HomeQortinoWorkspaceCard';
@@ -41,11 +48,13 @@ const renderCard = ({
   balance = 0,
   name = null,
   qortinoSettings = null,
+  windows,
 }: {
   address?: string;
   balance?: number | null;
   name?: string | null;
   qortinoSettings?: unknown;
+  windows?: { qortino: HTMLElement | null; workspace: HTMLElement | null };
 } = {}) => {
   const store = createStore();
   store.set(userInfoAtom, address ? { address, name } : null);
@@ -69,7 +78,7 @@ const renderCard = ({
       <ThemeProvider theme={theme}>
         <I18nextProvider i18n={i18n}>
           <ErrorBoundary fallback={<div>boundary fallback</div>}>
-            <HomeQortinoWorkspaceCard />
+            <HomeQortinoWorkspaceCard windows={windows} />
           </ErrorBoundary>
         </I18nextProvider>
       </ThemeProvider>
@@ -117,9 +126,92 @@ describe('HomeQortinoWorkspaceCard', () => {
     });
 
     expect(
-      screen.getByText('Choose what lives above QORTINO.')
+      screen.getByText('Choose what this workspace shows.')
     ).toBeInTheDocument();
     expect(screen.queryByText('boundary fallback')).not.toBeInTheDocument();
+  });
+});
+
+describe('HomeQortinoWorkspaceCard in windows of their own', () => {
+  const unlocked = {
+    hotkeys: Array.from({ length: 6 }, () => null),
+    mode: 'empty',
+    musicPlaying: false,
+    musicQuery: '',
+    onboardingCelebrationSeen: true,
+    repeatMode: 'all',
+    selectedTrackId: 'midnight-relay',
+    version: 1,
+  };
+  const slots: HTMLElement[] = [];
+  const slot = (id: string) => {
+    const node = document.createElement('div');
+    node.dataset.slot = id;
+    document.body.appendChild(node);
+    slots.push(node);
+    return node;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    slots.splice(0).forEach((node) => node.remove());
+  });
+
+  it('shows the workspace in its window and Qortino in his', async () => {
+    const workspace = slot('workspace');
+    const qortino = slot('qortino');
+    const view = renderCard({ windows: { qortino, workspace } });
+
+    await waitFor(() => {
+      expect(
+        within(workspace).getByText('Getting started')
+      ).toBeInTheDocument();
+    });
+    expect(within(qortino).getByText('QORTINO')).toBeInTheDocument();
+    // Neither holds the other's part, and the card's own place holds none.
+    expect(within(workspace).queryByText('QORTINO')).toBeNull();
+    expect(within(qortino).queryByText('Getting started')).toBeNull();
+    expect(within(view.container).queryByText('QORTINO')).toBeNull();
+    expect(within(view.container).queryByText('Getting started')).toBeNull();
+  });
+
+  it('shows Qortino alone while the workspace window is hidden', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    const qortino = slot('qortino');
+    renderCard({
+      balance: 10,
+      name: 'b-test',
+      qortinoSettings: unlocked,
+      windows: { qortino, workspace: null },
+    });
+
+    await waitFor(() => {
+      expect(within(qortino).getByText('QORTINO')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Choose what this workspace shows.')).toBeNull();
+  });
+
+  it('shows the workspace alone while Qortino is hidden', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    const workspace = slot('workspace');
+    renderCard({
+      balance: 10,
+      name: 'b-test',
+      qortinoSettings: unlocked,
+      windows: { qortino: null, workspace },
+    });
+
+    await waitFor(() => {
+      expect(
+        within(workspace).getByText('Choose what this workspace shows.')
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText('QORTINO')).toBeNull();
   });
 });
 
