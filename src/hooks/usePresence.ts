@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { unstable_batchedUpdates } from 'react-dom';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useParkedAtomValue } from './useParkedAtomValue';
 import { extStateAtom, userInfoAtom } from '../atoms/global';
 import {
   appLockedAtom,
@@ -215,7 +216,9 @@ export function usePresence(): {
   // Announce retry machinery: a failed announce (transport still booting,
   // signing busy, bridge command rejected, …) must never silently kill
   // outbound presence for the rest of the session.
-  const announceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const announceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const ensureAnnouncedRef = useRef<() => void>(() => {});
   const heartbeatFailStreakRef = useRef(0);
   const isIdleRef = useRef<boolean>(false);
@@ -440,7 +443,9 @@ export function usePresence(): {
         console.warn(
           `[Presence] Heartbeat publish reported failure (streak=${heartbeatFailStreakRef.current})`
         );
-        if (heartbeatFailStreakRef.current >= HEARTBEAT_FAIL_REANNOUNCE_THRESHOLD) {
+        if (
+          heartbeatFailStreakRef.current >= HEARTBEAT_FAIL_REANNOUNCE_THRESHOLD
+        ) {
           // The transport is rejecting publishes — drop back to the announce
           // path so the retry loop can re-establish the session end to end.
           hasAnnouncedRef.current = false;
@@ -534,7 +539,11 @@ export function usePresence(): {
       const ok = await announceWhenRemoteHubsReady(
         () => !isAuthenticatedRef.current || myStatusRef.current === 'offline'
       );
-      if (ok || !isAuthenticatedRef.current || myStatusRef.current === 'offline') {
+      if (
+        ok ||
+        !isAuthenticatedRef.current ||
+        myStatusRef.current === 'offline'
+      ) {
         return;
       }
       console.warn(
@@ -778,7 +787,10 @@ export function usePresence(): {
         ensureAnnouncedRef.current();
         return;
       }
-      if (Date.now() - lastHeartbeatAtRef.current < HEARTBEAT_INTERVAL_MS - 5_000) {
+      if (
+        Date.now() - lastHeartbeatAtRef.current <
+        HEARTBEAT_INTERVAL_MS - 5_000
+      ) {
         return;
       }
       void sendHeartbeat();
@@ -995,7 +1007,8 @@ export function useStatus(
   address: string | null | undefined
 ): UserStatus | null {
   const atom = statusAtomFamily(address ?? '');
-  const status = useAtomValue(atom);
+  // Read in each chat row, inside the phone's parked Chat <Activity>.
+  const status = useParkedAtomValue(atom);
   if (!address) return null;
   return status;
 }

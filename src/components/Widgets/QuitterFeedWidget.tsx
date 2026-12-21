@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import { useAtom, useAtomValue } from 'jotai';
 import {
   useCallback,
@@ -262,6 +263,8 @@ export const QuitterFeedWidget = ({
     ),
     getScrollElement: () => scrollerRef.current,
     estimateSize: useCallback(() => (isCompact ? 220 : 285), [isCompact]),
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 6,
   });
 

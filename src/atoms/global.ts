@@ -168,6 +168,17 @@ export const selectedGroupIdAtom = atomWithReset(null);
 export const settingsLocalLastUpdatedAtom = atomWithReset(0);
 export const settingsQDNLastUpdatedAtom = atomWithReset(-100);
 export const timestampEnterDataAtom = atomWithReset({});
+const NO_LEGACY_ENTER_TIMESTAMPS: Record<string, number> = {};
+/**
+ * Enter-chat timestamps for Core-chat (legacy) unread only: one constant while
+ * Reticulum chat is on, so the refreshes after entering a chat re-render
+ * nothing that only shows legacy dots.
+ */
+export const legacyTimestampEnterDataAtom = atom((get) =>
+  get(reticulumChatEnabledAtom)
+    ? NO_LEGACY_ENTER_TIMESTAMPS
+    : (get(timestampEnterDataAtom) as Record<string, number>)
+);
 
 // A row depends only on its group object, its summary and the chat switch.
 // Summary refreshes keep unchanged summaries' identity, so reusing the row

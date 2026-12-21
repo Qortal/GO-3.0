@@ -1,4 +1,14 @@
-import { PointerSensor, type PointerSensorOptions } from '@dnd-kit/core';
+import {
+  KeyboardSensor,
+  type KeyboardSensorOptions,
+  PointerSensor,
+  type PointerSensorOptions,
+  TouchSensor,
+  type TouchSensorOptions,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
 /**
@@ -43,6 +53,37 @@ export class ReticulumMousePointerSensor extends PointerSensor {
       },
     },
   ];
+}
+
+// Module constants: useSensor memoizes on its options object, so options
+// written inline gave dnd-kit new sensors on every render of the list, and
+// with them new listeners for every row (which then all rendered again).
+const POINTER_SENSOR_OPTIONS: PointerSensorOptions = {
+  activationConstraint: {
+    distance: RETICULUM_CHANNEL_POINTER_DRAG_DISTANCE_PX,
+  },
+};
+const TOUCH_SENSOR_OPTIONS: TouchSensorOptions = {
+  activationConstraint: {
+    delay: RETICULUM_CHANNEL_TOUCH_DRAG_DELAY_MS,
+    tolerance: RETICULUM_CHANNEL_TOUCH_DRAG_TOLERANCE_PX,
+  },
+};
+const KEYBOARD_SENSOR_OPTIONS: KeyboardSensorOptions = {
+  coordinateGetter: sortableKeyboardCoordinates,
+};
+
+/**
+ * The channel list's sensors. Mouse: a short move drags. Touch: hold still
+ * first, so a tap selects and a swipe scrolls. The same array on every
+ * render, so the rows' dnd-kit listeners stay the same too.
+ */
+export function useReticulumChannelDndSensors() {
+  return useSensors(
+    useSensor(ReticulumMousePointerSensor, POINTER_SENSOR_OPTIONS),
+    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
+  );
 }
 
 type DragEndLike = {

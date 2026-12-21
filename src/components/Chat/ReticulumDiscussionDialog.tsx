@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import type { Editor } from '@tiptap/core';
 import {
   Box,
@@ -327,6 +328,8 @@ export const ReticulumDiscussionDialog = ({
     getItemKey: (index) =>
       String(messages[index]?.signature || `discussion-message-${index}`),
     getScrollElement: () => scrollRef.current,
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 8,
   });
 

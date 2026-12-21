@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -2311,7 +2312,10 @@ function App() {
     mobileTabBarSlotShown &&
     !showEmojiPanel &&
     !qappFrameShowing;
-  useEffect(() => {
+  // Before the paint (a layout effect): a switch that renders in a
+  // transition (a swipe from a Q-App to Home or Chat) runs its passive
+  // effects after its first frame, where the lists' end would then jump.
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty(
       GO_TAB_BAR_SPACE_VAR,
       contentBehindTabBar

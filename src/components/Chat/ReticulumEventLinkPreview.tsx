@@ -12,7 +12,9 @@ import {
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import EventRoundedIcon from '@mui/icons-material/EventRounded';
 import LocationOnRoundedIcon from '@mui/icons-material/LocationOnRounded';
-import { useAtom, useAtomValue, useStore } from 'jotai';
+import { useSetAtom, useStore } from 'jotai';
+import { useEffectUntilDone } from '../../hooks/useEffectOnKeyChange';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n/i18n';
 import { QORTAL_APP_CONTEXT } from '../../App';
@@ -738,8 +740,10 @@ function EventUnavailableCard({
   const theme = useTheme();
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation();
-  const userInfo = useAtomValue(userInfoAtom);
-  const [txList, setTxList] = useAtom(txListAtom);
+  // Parked, as in EventPreview.
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const txList = useParkedAtomValue(txListAtom);
+  const setTxList = useSetAtom(txListAtom);
   // Read after the join's waits (the fee lookup, its confirmation, the node).
   const store = useStore();
   const [isJoining, setIsJoining] = useState(false);
@@ -980,9 +984,12 @@ function EventUnavailableCard({
 
 function EventPreview({ link }: { link: ReticulumEventLink }) {
   const { t } = useTranslation();
-  const memberGroups = useAtomValue(memberGroupsAtom);
-  const memberGroupsLoadedAddress = useAtomValue(memberGroupsLoadedAddressAtom);
-  const userInfo = useAtomValue(userInfoAtom);
+  // Parked: the preview sits in the chat of the phone's Chat section.
+  const memberGroups = useParkedAtomValue(memberGroupsAtom);
+  const memberGroupsLoadedAddress = useParkedAtomValue(
+    memberGroupsLoadedAddressAtom
+  );
+  const userInfo = useParkedAtomValue(userInfoAtom);
   const key = previewKey(link);
   const [data, setData] = useState<EventPreviewData | null>(() =>
     readCachedPreview(key)
@@ -1001,25 +1008,34 @@ function EventPreview({ link }: { link: ReticulumEventLink }) {
     [link.groupId, memberGroups]
   );
 
-  useEffect(() => {
-    if (!membershipResolved || isMember) {
-      setGroup(null);
+  // Once per membership state and group: a show of the parked Chat section
+  // does not load the group again, which put the skeleton back in place of
+  // the card (two row resizes) on every return.
+  useEffectUntilDone(
+    (done) => {
+      if (!membershipResolved || isMember) {
+        setGroup(null);
+        setGroupLoadFinished(false);
+        done();
+        return undefined;
+      }
+      let active = true;
       setGroupLoadFinished(false);
-      return undefined;
-    }
-    let active = true;
-    setGroupLoadFinished(false);
-    void getReticulumGroupMetadata(link.groupId)
-      .then((next) => {
-        if (active) setGroup(next);
-      })
-      .finally(() => {
-        if (active) setGroupLoadFinished(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [isMember, link.groupId, membershipResolved]);
+      void getReticulumGroupMetadata(link.groupId)
+        .then((next) => {
+          if (active) setGroup(next);
+        })
+        .finally(() => {
+          if (!active) return;
+          setGroupLoadFinished(true);
+          done();
+        });
+      return () => {
+        active = false;
+      };
+    },
+    [isMember, link.groupId, membershipResolved]
+  );
 
   const load = useCallback(
     async (force = false) => {

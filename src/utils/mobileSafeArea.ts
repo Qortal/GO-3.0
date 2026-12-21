@@ -2,6 +2,7 @@ import { registerPlugin } from '@capacitor/core';
 import { isAndroidApp } from './androidApp';
 import {
   GO_WINDOW_METRICS_EVENT,
+  sameGoWindowMetrics,
   type GoWindowMetrics,
 } from '../layout/goLayout';
 
@@ -71,10 +72,26 @@ export function windowMetricsFromInsets(
 }
 
 function publishWindowMetrics(m: GoWindowMetrics): void {
+  // Native pushes the same metrics (window.__goWindowMetrics); a repeat
+  // would only make the layout store read the window size again.
+  if (sameGoWindowMetrics(window.__goWindowMetrics, m)) return;
   window.__goWindowMetrics = m;
   window.dispatchEvent(
     new CustomEvent<GoWindowMetrics>(GO_WINDOW_METRICS_EVENT, { detail: m })
   );
+}
+
+/**
+ * Writes the variable only when it differs (native usually wrote it
+ * already). getPropertyValue reads the inline style, so the check costs no
+ * style or layout pass.
+ */
+function setInsetVar(
+  style: CSSStyleDeclaration,
+  name: string,
+  value: string
+): void {
+  if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
 }
 
 const SafeArea = registerPlugin<SafeAreaPlugin>('SafeArea');
@@ -83,10 +100,10 @@ async function applyNativeInsets(): Promise<void> {
   try {
     const insets = await SafeArea.getInsets();
     const style = document.documentElement.style;
-    style.setProperty('--safe-area-inset-top', `${insets.top}px`);
-    style.setProperty('--safe-area-inset-bottom', `${insets.bottom}px`);
-    style.setProperty('--safe-area-inset-left', `${insets.left}px`);
-    style.setProperty('--safe-area-inset-right', `${insets.right}px`);
+    setInsetVar(style, '--safe-area-inset-top', `${insets.top}px`);
+    setInsetVar(style, '--safe-area-inset-bottom', `${insets.bottom}px`);
+    setInsetVar(style, '--safe-area-inset-left', `${insets.left}px`);
+    setInsetVar(style, '--safe-area-inset-right', `${insets.right}px`);
     const metrics = windowMetricsFromInsets(insets);
     if (metrics) publishWindowMetrics(metrics);
   } catch {
@@ -106,7 +123,8 @@ export function initMobileSafeAreaInsets(): void {
   // Insets change on rotation/fold; re-query when the viewport changes.
   // Rotation always resizes, and native pushes its own update on every
   // configuration change, so orientationchange (which fires before the new
-  // size and returned half-rotated insets) is not listened to.
+  // size and returned half-rotated insets) is not listened to. When native
+  // already wrote the same values (the usual case), this writes nothing.
   window.addEventListener('resize', () => void applyNativeInsets());
 }
 

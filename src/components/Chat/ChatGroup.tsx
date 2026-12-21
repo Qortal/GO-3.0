@@ -3,6 +3,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -12,7 +13,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useAtom, useAtomValue, useStore } from 'jotai';
+import { useStore, useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { Rnd } from 'react-rnd';
 import {
   userInfoAtom,
@@ -91,6 +93,8 @@ import {
 } from '../../utils/chatPersistence';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
+import { useLatestCallback } from '../../hooks/useLatestCallback';
+import { useMountOnceOpened } from '../../hooks/useMountOnceOpened';
 import { DraftBadge } from './DraftBadge';
 import { useCoverMobileTabBar } from '../Mobile/mobileTabBarCover';
 import {
@@ -163,6 +167,11 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { useSelectedGroupAvatar } from './useSelectedGroupAvatar';
+import { useReticulumGroupMembers } from './useReticulumGroupMembers';
+import {
+  useClampedPopupSize,
+  useWindowSizeWhileOpen,
+} from './qManagerWindowSize';
 import EmojiEmotionsRoundedIcon from '@mui/icons-material/EmojiEmotionsRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import ImageIcon from '@mui/icons-material/Image';
@@ -194,7 +203,6 @@ import {
   isDisabledTyping,
   useReticulumGroupChat,
 } from '../../hooks/useReticulumGroupChat';
-import { writeWarmNames } from '../../reticulumChat/chatWarmCache';
 import { usePageVisible } from '../../hooks/usePageVisible';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
@@ -206,17 +214,14 @@ import {
   ReticulumUnreadCountBadge,
 } from '../common/ReticulumUnreadCountBadge';
 import { ReticulumModePill } from '../Group/ReticulumModePill';
+import { sharePlainList } from '../Group/reticulumSummaryRefresh';
 import {
   ReticulumDiscussionDialog,
   type ReticulumDiscussionDraft,
   type ReticulumDiscussionFile,
 } from './ReticulumDiscussionDialog';
 import { fileToBase64 } from '../../utils/fileReading';
-import {
-  getGroupAdminsAddress,
-  getGroupMembers,
-  getPrimaryNamesForAddresses,
-} from '../Group/groupApi';
+import { getPrimaryNamesForAddresses } from '../Group/groupApi';
 import {
   compressReticulumImageFile,
   convertReticulumGifFile,
@@ -233,18 +238,13 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragOverEvent,
-  KeyboardSensor,
-  TouchSensor,
+  type DraggableAttributes,
+  type DraggableSyntheticListeners,
   useDroppable,
-  useSensor,
-  useSensors,
 } from '@dnd-kit/core';
 import {
   createReticulumChannelDragTracker,
-  RETICULUM_CHANNEL_POINTER_DRAG_DISTANCE_PX,
-  RETICULUM_CHANNEL_TOUCH_DRAG_DELAY_MS,
-  RETICULUM_CHANNEL_TOUCH_DRAG_TOLERANCE_PX,
-  ReticulumMousePointerSensor,
+  useReticulumChannelDndSensors,
 } from './reticulumChannelDragSensors';
 import {
   RETICULUM_CATEGORY_CONTENT_GAP_PX,
@@ -268,7 +268,6 @@ import { formatReticulumDurationLabel } from './reticulumDurationLabel';
 import { reticulumSearchChipSx } from './reticulumSearchChipSx';
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
@@ -565,6 +564,23 @@ export const reticulumChannelToOpen = (
     latestGroupDraftChannel(account, groupId) ?? DEFAULT_RETICULUM_CHANNEL_ID
   );
 };
+/**
+ * Every channel-metadata answer is a fresh copy (on phones a worker reply),
+ * also when nothing changed, as on each return to Chat. Channels and
+ * categories equal to the ones shown keep their objects, and an equal answer
+ * keeps the whole list, so the memoized rows and category headers render only
+ * when their own channel or category changed.
+ */
+export const keepEqualReticulumChannels = <T extends { channelId: string }>(
+  previous: readonly T[],
+  next: T[]
+): T[] => sharePlainList(previous, next, (channel) => channel.channelId);
+
+export const keepEqualReticulumCategories = <T extends { categoryId: string }>(
+  previous: readonly T[],
+  next: T[]
+): T[] => sharePlainList(previous, next, (category) => category.categoryId);
+
 const RETICULUM_CHANNEL_LOAD_RETRY_DELAYS_MS = [100, 250, 500, 1_000];
 const RETICULUM_CHANNEL_DRAG_PREFIX = 'reticulum-channel:';
 const RETICULUM_CATEGORY_DRAG_PREFIX = 'reticulum-category-drag:';
@@ -604,7 +620,6 @@ const Q_MANAGER_MIN_HEIGHT = 560;
 const Q_MANAGER_HEADER_HEIGHT = 40;
 const RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES = 1_000_000;
 const RETICULUM_TYPING_IDLE_STOP_MS = 5_000;
-const RETICULUM_MEMBER_REFRESH_MS = 60_000;
 const RETICULUM_CALENDAR_SYSTEM_RANGE_MS = 365 * 24 * 60 * 60 * 1000;
 const RETICULUM_CALENDAR_TEN_MINUTES_MS = 10 * 60 * 1000;
 const RETICULUM_CALENDAR_TIMER_MAX_DELAY_MS = 2_147_000_000;
@@ -1293,28 +1308,63 @@ function ReticulumChannelAutoDeleteIcon({ size = 13 }: { size?: number }) {
   );
 }
 
-// Exported for the dev preview (tools/preview/group-channels.html).
-export function ReticulumSortableChannelButton({
+/** What a sortable row takes from dnd-kit's useSortable. */
+type ReticulumSortableRowDnd = {
+  attributes: DraggableAttributes;
+  isDragging: boolean;
+  listeners: DraggableSyntheticListeners;
+  setNodeRef: (element: HTMLElement | null) => void;
+};
+
+/**
+ * A channel row: only useSortable here, the row itself in a memoized body.
+ * dnd-kit's contexts change whenever a row registers, or drops out on a hide
+ * of the Chat section, and every row rendered for each change; the body now
+ * renders only when its own props or dnd-kit's values for it change (they
+ * stay the same while nothing is dragged, see useReticulumChannelDndSensors).
+ * Exported for the dev preview (tools/preview/group-channels.html).
+ */
+export const ReticulumSortableChannelButton = memo(
+  function ReticulumSortableChannelButton(
+    props: ReticulumSortableChannelButtonProps
+  ) {
+    const { attributes, listeners, setNodeRef, isDragging } = useSortable({
+      id: reticulumChannelDragId(props.channel.channelId),
+      disabled: !props.isAdmin,
+    });
+    return (
+      <ReticulumChannelButtonBody
+        {...props}
+        attributes={attributes}
+        isDragging={isDragging}
+        listeners={listeners}
+        setNodeRef={setNodeRef}
+      />
+    );
+  }
+);
+
+const ReticulumChannelButtonBody = memo(function ReticulumChannelButtonBody({
+  attributes,
   channel,
   dropPosition,
   hasUnreadMention,
   isAdmin,
+  isDragging,
+  listeners,
   mentionCount,
   onContextMenu,
   onSelect,
   phone,
   selected,
+  setNodeRef,
   textScale,
   unreadCount,
   replyCount,
   disabledReason,
   hasDraft = false,
-}: ReticulumSortableChannelButtonProps) {
+}: ReticulumSortableChannelButtonProps & ReticulumSortableRowDnd) {
   const { i18n, t } = useTranslation(['group']);
-  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
-    id: reticulumChannelDragId(channel.channelId),
-    disabled: !isAdmin,
-  });
   const metrics = reticulumChannelRowMetrics(textScale, phone);
   const disabled = Boolean(disabledReason);
   const hasUnread = !disabled && (unreadCount > 0 || hasUnreadMention);
@@ -1549,7 +1599,7 @@ export function ReticulumSortableChannelButton({
       </Box>
     </ButtonBase>
   );
-}
+});
 
 function ReticulumCategoryDropZone({
   children,
@@ -1634,154 +1684,159 @@ export function getReticulumOtherChannelsUnread(
  * RETICULUM_PHONE_CHAT_HEADER so the names keep their width next to the 44px
  * header buttons. Exported for the dev preview.
  */
-export function ReticulumPhoneChannelOpener({
-  avatarSrc,
-  channelName,
-  groupName,
-  onToggle,
-  open,
-  otherChannelsUnread = 'none',
-  sx,
-}: {
-  avatarSrc?: string;
-  channelName: string;
-  groupName: string;
-  onToggle: () => void;
-  open: boolean;
-  /**
-   * Something new in a channel other than the open one: a dot by the
-   * chevron, so the way to it is visible from the conversation. Red for a
-   * mention, like the group list.
-   */
-  otherChannelsUnread?: ReticulumOtherChannelsUnread;
-  sx?: SxProps<MuiTheme>;
-}) {
-  const theme = useTheme();
-  const { t } = useTranslation(['group']);
-  const h = RETICULUM_PHONE_CHAT_HEADER;
-  const showChannelsLabel = t('group:chat_group.show_channels');
+export const ReticulumPhoneChannelOpener = memo(
+  function ReticulumPhoneChannelOpener({
+    avatarSrc,
+    channelName,
+    groupName,
+    onToggle,
+    open,
+    otherChannelsUnread = 'none',
+    sx,
+  }: {
+    avatarSrc?: string;
+    channelName: string;
+    groupName: string;
+    onToggle: () => void;
+    open: boolean;
+    /**
+     * Something new in a channel other than the open one: a dot by the
+     * chevron, so the way to it is visible from the conversation. Red for a
+     * mention, like the group list.
+     */
+    otherChannelsUnread?: ReticulumOtherChannelsUnread;
+    sx?: SxProps<MuiTheme>;
+  }) {
+    const theme = useTheme();
+    const { t } = useTranslation(['group']);
+    const h = RETICULUM_PHONE_CHAT_HEADER;
+    const showChannelsLabel = t('group:chat_group.show_channels');
 
-  return (
-    <ButtonBase
-      aria-expanded={open}
-      aria-label={
-        otherChannelsUnread === 'none'
-          ? showChannelsLabel
-          : `${showChannelsLabel}, ${t(
-              'group:chat_group.unread_in_other_channels'
-            )}`
-      }
-      onClick={onToggle}
-      sx={[
-        {
-          alignItems: 'center',
-          borderRadius: '10px',
-          display: { xs: 'flex', md: 'none' },
-          flex: 1,
-          gap: `${h.openerGap}px`,
-          // ButtonBase centres its content by default, which floats the
-          // group name away from the edge when the header has room.
-          justifyContent: 'flex-start',
-          minHeight: h.actionSize,
-          minWidth: 0,
-          ml: `-${h.openerPullLeft}px`,
-          px: `${h.openerPaddingX}px`,
-          py: 0.5,
-          textAlign: 'left',
-        },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-    >
-      <Avatar
-        alt={groupName}
-        src={avatarSrc}
-        sx={{
-          bgcolor: alpha(theme.palette.text.primary, 0.08),
-          color: theme.palette.text.primary,
-          flexShrink: 0,
-          fontSize: 15,
-          fontWeight: 700,
-          height: h.avatarSize,
-          width: h.avatarSize,
-        }}
-      >
-        {groupName.charAt(0).toUpperCase()}
-      </Avatar>
-      <Box sx={{ minWidth: 0, textAlign: 'left' }}>
-        <Box
-          sx={{
-            color: theme.palette.text.primary,
-            fontSize: h.groupNameFontSize,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {groupName}
-        </Box>
-        <Box
-          sx={{
+    return (
+      <ButtonBase
+        aria-expanded={open}
+        aria-label={
+          otherChannelsUnread === 'none'
+            ? showChannelsLabel
+            : `${showChannelsLabel}, ${t(
+                'group:chat_group.unread_in_other_channels'
+              )}`
+        }
+        onClick={onToggle}
+        sx={[
+          {
             alignItems: 'center',
-            color: theme.palette.text.secondary,
-            display: 'flex',
-            fontSize: h.channelFontSize,
-            fontWeight: 600,
-            gap: `${h.channelLineGap}px`,
-            lineHeight: 1.25,
-            mt: '1px',
-            overflow: 'hidden',
+            borderRadius: '10px',
+            display: { xs: 'flex', md: 'none' },
+            flex: 1,
+            gap: `${h.openerGap}px`,
+            // ButtonBase centres its content by default, which floats the
+            // group name away from the edge when the header has room.
+            justifyContent: 'flex-start',
+            minHeight: h.actionSize,
+            minWidth: 0,
+            ml: `-${h.openerPullLeft}px`,
+            px: `${h.openerPaddingX}px`,
+            py: 0.5,
+            textAlign: 'left',
+          },
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
+      >
+        <Avatar
+          alt={groupName}
+          src={avatarSrc}
+          sx={{
+            bgcolor: alpha(theme.palette.text.primary, 0.08),
+            color: theme.palette.text.primary,
+            flexShrink: 0,
+            fontSize: 15,
+            fontWeight: 700,
+            height: h.avatarSize,
+            width: h.avatarSize,
           }}
         >
-          <TagRoundedIcon sx={{ flexShrink: 0, fontSize: h.channelIconSize }} />
+          {groupName.charAt(0).toUpperCase()}
+        </Avatar>
+        <Box sx={{ minWidth: 0, textAlign: 'left' }}>
           <Box
-            component="span"
             sx={{
+              color: theme.palette.text.primary,
+              fontSize: h.groupNameFontSize,
+              fontWeight: 700,
+              lineHeight: 1.2,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
             }}
           >
-            {channelName}
+            {groupName}
           </Box>
-          <ExpandMoreRoundedIcon
+          <Box
             sx={{
-              flexShrink: 0,
-              fontSize: h.channelChevronSize,
-              transform: open ? 'rotate(180deg)' : 'none',
-              transition: 'transform 200ms ease',
+              alignItems: 'center',
+              color: theme.palette.text.secondary,
+              display: 'flex',
+              fontSize: h.channelFontSize,
+              fontWeight: 600,
+              gap: `${h.channelLineGap}px`,
+              lineHeight: 1.25,
+              mt: '1px',
+              overflow: 'hidden',
             }}
-          />
-          {otherChannelsUnread !== 'none' && (
+          >
+            <TagRoundedIcon
+              sx={{ flexShrink: 0, fontSize: h.channelIconSize }}
+            />
             <Box
-              aria-hidden
-              data-other-channels-unread={otherChannelsUnread}
+              component="span"
               sx={{
-                backgroundColor:
-                  otherChannelsUnread === 'mention'
-                    ? RETICULUM_NOTIFICATION_RED
-                    : theme.palette.primary.main,
-                borderRadius: '50%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {channelName}
+            </Box>
+            <ExpandMoreRoundedIcon
+              sx={{
                 flexShrink: 0,
-                height: 9,
-                width: 9,
+                fontSize: h.channelChevronSize,
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 200ms ease',
               }}
             />
-          )}
+            {otherChannelsUnread !== 'none' && (
+              <Box
+                aria-hidden
+                data-other-channels-unread={otherChannelsUnread}
+                sx={{
+                  backgroundColor:
+                    otherChannelsUnread === 'mention'
+                      ? RETICULUM_NOTIFICATION_RED
+                      : theme.palette.primary.main,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  height: 9,
+                  width: 9,
+                }}
+              />
+            )}
+          </Box>
         </Box>
-      </Box>
-    </ButtonBase>
-  );
-}
+      </ButtonBase>
+    );
+  }
+);
 
 /**
  * A channel category's header row: its name, the fold chevron and, for
  * admins, the "Create channel" button. The default category and the
  * sortable ones share it so they size and truncate the same way (the
- * onboarding anchor relies on its height). Exported for the dev preview.
+ * onboarding anchor relies on its height). Memoized: the channel list
+ * hands it stable props. Exported for the dev preview.
  */
-export function ReticulumCategoryHeader({
+export const ReticulumCategoryHeader = memo(function ReticulumCategoryHeader({
   dragHandleProps,
   draggable,
   isAdmin,
@@ -1927,21 +1982,9 @@ export function ReticulumCategoryHeader({
       )}
     </Box>
   );
-}
+});
 
-// Exported for the dev preview (tools/preview/group-channels.html).
-export function ReticulumSortableCategory({
-  category,
-  channelDropPosition,
-  children,
-  dropPosition,
-  isAdmin,
-  isCollapsed,
-  onContextMenu,
-  onCreateChannel,
-  onToggleCollapsed,
-  phone,
-}: {
+type ReticulumSortableCategoryProps = {
   category: ReticulumGroupCategory;
   channelDropPosition?: ReticulumDragInsertionPosition;
   children: ReactNode;
@@ -1956,55 +1999,112 @@ export function ReticulumSortableCategory({
   onToggleCollapsed: (categoryId: string) => void;
   /** Phone drawer: taller header, readable label, visible create button. */
   phone: boolean;
-}) {
-  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
-    id: reticulumCategoryDragId(category.categoryId),
-    disabled: !isAdmin,
-  });
-  const listPadding = reticulumChannelListPadding(phone);
+};
 
+const SORTABLE_CATEGORY_HEADER_SX = { mt: '14px' } as const;
+
+/**
+ * A category with its channels: useSortable here, the rest in a memoized
+ * body, as for the channel rows. Exported for the dev preview
+ * (tools/preview/group-channels.html).
+ */
+export function ReticulumSortableCategory(
+  props: ReticulumSortableCategoryProps
+) {
+  const { attributes, listeners, setNodeRef, isDragging } = useSortable({
+    id: reticulumCategoryDragId(props.category.categoryId),
+    disabled: !props.isAdmin,
+  });
   return (
-    <ReticulumCategoryDropZone
-      disabled={!isAdmin}
-      dropPosition={channelDropPosition}
-      id={reticulumCategoryDropId(category.categoryId)}
-    >
-      <Box
-        ref={setNodeRef}
-        sx={{
-          opacity: isDragging ? 0.55 : 1,
-          position: 'relative',
-          zIndex: isDragging ? 3 : 'auto',
-        }}
-      >
-        {dropPosition && <ReticulumDropIndicator position={dropPosition} />}
-        <ReticulumCategoryHeader
-          dragHandleProps={{ ...attributes, ...listeners }}
-          draggable={isAdmin}
-          isAdmin={isAdmin}
-          isCollapsed={isCollapsed}
-          name={category.name}
-          onContextMenu={(event) => onContextMenu(event, category)}
-          onCreateChannel={() => onCreateChannel(category.categoryId)}
-          onToggle={() => onToggleCollapsed(category.categoryId)}
-          phone={phone}
-          sx={{ mt: '14px' }}
-        />
-        {!isCollapsed && (
-          <Box
-            sx={{
-              pb: 0,
-              pt: `${RETICULUM_CATEGORY_CONTENT_GAP_PX}px`,
-              px: `${listPadding.inner}px`,
-            }}
-          >
-            {children}
-          </Box>
-        )}
-      </Box>
-    </ReticulumCategoryDropZone>
+    <ReticulumSortableCategoryBody
+      {...props}
+      attributes={attributes}
+      isDragging={isDragging}
+      listeners={listeners}
+      setNodeRef={setNodeRef}
+    />
   );
 }
+
+const ReticulumSortableCategoryBody = memo(
+  function ReticulumSortableCategoryBody({
+    attributes,
+    category,
+    channelDropPosition,
+    children,
+    dropPosition,
+    isAdmin,
+    isCollapsed,
+    isDragging,
+    listeners,
+    onContextMenu,
+    onCreateChannel,
+    onToggleCollapsed,
+    phone,
+    setNodeRef,
+  }: ReticulumSortableCategoryProps & ReticulumSortableRowDnd) {
+    const listPadding = reticulumChannelListPadding(phone);
+    // Stable while nothing changes, for the memoized header.
+    const dragHandleProps = useMemo(
+      () => ({ ...attributes, ...listeners }),
+      [attributes, listeners]
+    );
+    const handleContextMenu = useCallback(
+      (event: ReactMouseEvent<HTMLElement>) => onContextMenu(event, category),
+      [category, onContextMenu]
+    );
+    const handleCreateChannel = useCallback(
+      () => onCreateChannel(category.categoryId),
+      [category.categoryId, onCreateChannel]
+    );
+    const handleToggle = useCallback(
+      () => onToggleCollapsed(category.categoryId),
+      [category.categoryId, onToggleCollapsed]
+    );
+
+    return (
+      <ReticulumCategoryDropZone
+        disabled={!isAdmin}
+        dropPosition={channelDropPosition}
+        id={reticulumCategoryDropId(category.categoryId)}
+      >
+        <Box
+          ref={setNodeRef}
+          sx={{
+            opacity: isDragging ? 0.55 : 1,
+            position: 'relative',
+            zIndex: isDragging ? 3 : 'auto',
+          }}
+        >
+          {dropPosition && <ReticulumDropIndicator position={dropPosition} />}
+          <ReticulumCategoryHeader
+            dragHandleProps={dragHandleProps}
+            draggable={isAdmin}
+            isAdmin={isAdmin}
+            isCollapsed={isCollapsed}
+            name={category.name}
+            onContextMenu={handleContextMenu}
+            onCreateChannel={handleCreateChannel}
+            onToggle={handleToggle}
+            phone={phone}
+            sx={SORTABLE_CATEGORY_HEADER_SX}
+          />
+          {!isCollapsed && (
+            <Box
+              sx={{
+                pb: 0,
+                pt: `${RETICULUM_CATEGORY_CONTENT_GAP_PX}px`,
+                px: `${listPadding.inner}px`,
+              }}
+            >
+              {children}
+            </Box>
+          )}
+        </Box>
+      </ReticulumCategoryDropZone>
+    );
+  }
+);
 
 const mentionNodeIdsFromHtml = (html: string): Set<string> => {
   if (!html || typeof DOMParser === 'undefined') return new Set();
@@ -2103,13 +2203,14 @@ export const ChatGroup = ({
   onReticulumCalendarOpenChange,
   isGroupOwner = false,
 }) => {
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
-  const reticulumChatTextScale = useAtomValue(reticulumChatTextScaleAtom);
-  const legacyThreadsEnabled = useAtomValue(reticulumLegacyThreadsEnabledAtom);
-  const [qManagerPopupSize, setQManagerPopupSize] = useAtom(
-    groupQManagerPopupSizeAtom
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
+  const reticulumChatTextScale = useParkedAtomValue(reticulumChatTextScaleAtom);
+  const legacyThreadsEnabled = useParkedAtomValue(
+    reticulumLegacyThreadsEnabledAtom
   );
+  const qManagerPopupSize = useParkedAtomValue(groupQManagerPopupSizeAtom);
+  const setQManagerPopupSize = useSetAtom(groupQManagerPopupSizeAtom);
   const myName = userInfo?.name;
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -2179,33 +2280,7 @@ export const ChatGroup = ({
   const [onEditMessage, setOnEditMessage] = useState(null);
   const onEditMessageRef = useRef(onEditMessage);
   onEditMessageRef.current = onEditMessage;
-  const [groupMentionMembers, setGroupMentionMembers] = useState<
-    {
-      name: string;
-      address: string;
-      joined?: number;
-      role?: 'owner' | 'admin';
-    }[]
-  >([]);
-  const [reticulumGroupOwnerName, setReticulumGroupOwnerName] = useState('');
-  const [reticulumMemberDataGroupId, setReticulumMemberDataGroupId] = useState<
-    number | null
-  >(null);
-  const {
-    ownerName: selectedGroupAvatarOwnerName,
-    src: selectedGroupAvatarSrc,
-  } = useSelectedGroupAvatar(
-    selectedGroup,
-    reticulumGroupOwnerName,
-    reticulumMemberDataGroupId
-  );
   const reticulumWelcomePublishInFlightRef = useRef<Set<string>>(new Set());
-  const [
-    reticulumPrivilegedMemberRolesByAddress,
-    setReticulumPrivilegedMemberRolesByAddress,
-  ] = useState<Record<string, 'owner' | 'admin'>>({});
-  const [reticulumMemberRolesReady, setReticulumMemberRolesReady] =
-    useState(false);
   const [reticulumHiddenAuthorAddresses, setReticulumHiddenAuthorAddresses] =
     useState<Set<string>>(() => new Set());
   const [
@@ -2382,6 +2457,10 @@ export const ChatGroup = ({
   );
   const [reticulumSearchOpen, setReticulumSearchOpen] = useState(false);
   const [reticulumCalendarOpen, setReticulumCalendarOpen] = useState(false);
+  // Built on first opening: closed, its own render still built the whole
+  // month grid (42 day cells, Intl formatters, nested dialogs) on every
+  // ChatGroup render, about 35 ms per chat open on an S8+.
+  const reticulumCalendarMounted = useMountOnceOpened(reticulumCalendarOpen);
   const [
     reticulumCalendarSystemOccurrences,
     setReticulumCalendarSystemOccurrences,
@@ -2684,6 +2763,22 @@ export const ChatGroup = ({
     discussionIndex: reticulumDiscussionIndex,
     getDiscussionMessages: getReticulumDiscussionMessages,
   } = useReticulumGroupChat(selectedGroup, selectedReticulumChannelId);
+  // Kept on a return to the parked Chat section; reset on a group change.
+  const {
+    groupMentionMembers,
+    reticulumGroupOwnerName,
+    reticulumMemberDataGroupId,
+    reticulumPrivilegedMemberRolesByAddress,
+    reticulumMemberRolesReady,
+  } = useReticulumGroupMembers(selectedGroup, reticulumChatEnabled);
+  const {
+    ownerName: selectedGroupAvatarOwnerName,
+    src: selectedGroupAvatarSrc,
+  } = useSelectedGroupAvatar(
+    selectedGroup,
+    reticulumGroupOwnerName,
+    reticulumMemberDataGroupId
+  );
   const [reticulumProcessedHistoryKey, setReticulumProcessedHistoryKey] =
     useState('');
   const shouldSuppressLegacyGroupChat =
@@ -2691,16 +2786,19 @@ export const ChatGroup = ({
 
   useEffect(() => {
     let cancelled = false;
-    setIsReticulumModeResolved(false);
-    setIsReticulumModeDetected(false);
 
     if (reticulumChatEnabled) {
+      // Straight to true: false first, overwritten in the same batch, still
+      // ran this whole component again on every show of the parked chat.
       setIsReticulumModeDetected(true);
       setIsReticulumModeResolved(true);
       return () => {
         cancelled = true;
       };
     }
+
+    setIsReticulumModeResolved(false);
+    setIsReticulumModeDetected(false);
 
     void Promise.resolve(window.reticulumChat?.isEnabled?.())
       .then((enabled) => {
@@ -2717,6 +2815,22 @@ export const ChatGroup = ({
       cancelled = true;
     };
   }, [reticulumChatEnabled, selectedGroup]);
+
+  // Someone blocked or unblocked (Blocked users, opened from Home) while the
+  // phone's parked Chat <Activity> was hidden: the list's event is not heard
+  // then, and a show no longer rebuilds the chat (the history hook keeps its
+  // events), so rebuild it on that show, as every show did before. Runs on
+  // mount and on each show only; the list rarely changes.
+  const blockedAddressesSeenRef = useRef<unknown>(undefined);
+  useEffect(() => {
+    const blocked = jotaiStore.get(blockedAddressesAtom);
+    const seen = blockedAddressesSeenRef.current;
+    blockedAddressesSeenRef.current = blocked;
+    if (seen === undefined || seen === blocked || !reticulumChatEnabled) {
+      return;
+    }
+    setReticulumProcessedHistoryKey('');
+  }, [jotaiStore, reticulumChatEnabled]);
 
   useEffect(() => {
     if (!reticulumChatEnabled) {
@@ -2783,14 +2897,8 @@ export const ChatGroup = ({
   // Only the open group's per-channel badge fields: a refresh that changes
   // another group does not re-render the open chat.
   const reticulumOpenGroupSummary = useReticulumOpenGroupSummary(selectedGroup);
-  const [windowSize, setWindowSize] = useState(() =>
-    typeof window !== 'undefined'
-      ? {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        }
-      : { width: 800, height: 600 }
-  );
+  // Read only for the Q-Manager popup, so followed only while it is open.
+  const windowSize = useWindowSizeWhileOpen(isOpenQManager === true);
   const [qManagerSize, setQManagerSize] = useState(() => {
     const maxWidth =
       typeof window !== 'undefined'
@@ -2817,6 +2925,8 @@ export const ChatGroup = ({
       ),
     };
   });
+  const qManagerSizeRef = useRef(qManagerSize);
+  qManagerSizeRef.current = qManagerSize;
   const [isResizingQManager, setIsResizingQManager] = useState(false);
   const qManagerResizeInitialSizeRef = useRef(qManagerSize);
 
@@ -2880,26 +2990,14 @@ export const ChatGroup = ({
     reticulumChatEnabledRef.current = reticulumChatEnabled;
   }, [reticulumChatEnabled]);
 
-  useEffect(() => {
-    const onResize = () => {
-      setWindowSize({
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
-    };
-
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
-    if (!qManagerPopupSize) return;
-    setQManagerSize(clampQManagerSize(qManagerPopupSize));
-  }, [qManagerPopupSize, clampQManagerSize]);
-
-  useEffect(() => {
-    setQManagerSize((current) => clampQManagerSize(current));
-  }, [clampQManagerSize]);
+  // The saved size (else the current one), kept within the window before
+  // the paint; an unchanged size is not set again (see the hook).
+  useClampedPopupSize(
+    qManagerSizeRef,
+    setQManagerSize,
+    clampQManagerSize,
+    qManagerPopupSize
+  );
 
   const handleQManagerResizeStart = useCallback(() => {
     qManagerResizeInitialSizeRef.current = qManagerSize;
@@ -3043,8 +3141,12 @@ export const ChatGroup = ({
     const availableChannels = parsedChannels.filter(
       (channel) => !channel.archived
     );
-    setReticulumCategories(parsedCategories);
-    setReticulumChannels(availableChannels);
+    setReticulumCategories((previous) =>
+      keepEqualReticulumCategories(previous, parsedCategories)
+    );
+    setReticulumChannels((previous) =>
+      keepEqualReticulumChannels(previous, availableChannels)
+    );
     const metadataReady = metadata?.ready === true;
     // The channel a draft opened stays while only a stand-in layout is in.
     const opening = reticulumDraftChannelOpeningRef.current;
@@ -4057,178 +4159,6 @@ export const ChatGroup = ({
   const showReadOnlyComposerNotice =
     reticulumChatEnabled && isMobile && !canWriteSelectedReticulumChannel;
 
-  useEffect(() => {
-    const groupId = Number(selectedGroup);
-    if (!Number.isInteger(groupId) || groupId <= 0) {
-      setGroupMentionMembers([]);
-      setReticulumGroupOwnerName('');
-      setReticulumMemberDataGroupId(null);
-      setReticulumPrivilegedMemberRolesByAddress({});
-      setReticulumMemberRolesReady(false);
-      return;
-    }
-    let cancelled = false;
-    // The owner name is only used for the group avatar: drop the previous
-    // group's owner so no THUMBNAIL/<old owner>/<new group> avatar is asked.
-    setReticulumGroupOwnerName('');
-    setReticulumMemberDataGroupId(null);
-    setReticulumMemberRolesReady(false);
-    void getGroupMembers(groupId)
-      .then(async (data) => {
-        if (cancelled) return;
-        const [adminAddresses, groupDetails] = await Promise.all([
-          getGroupAdminsAddress(groupId).catch(() => []),
-          fetch(`${getBaseApiReact()}/groups/${groupId}`)
-            .then((response) => (response.ok ? response.json() : null))
-            .catch(() => null),
-        ]);
-        if (cancelled) return;
-        const adminAddressSet = new Set(adminAddresses);
-        const ownerAddress =
-          typeof groupDetails?.owner === 'string' ? groupDetails.owner : '';
-        const ownerName =
-          typeof groupDetails?.ownerPrimaryName === 'string'
-            ? groupDetails.ownerPrimaryName.trim()
-            : '';
-        const privilegedRoles: Record<string, 'owner' | 'admin'> = {};
-        if (ownerAddress) {
-          privilegedRoles[ownerAddress] = 'owner';
-        }
-        for (const adminAddress of adminAddressSet) {
-          const normalizedAdminAddress =
-            typeof adminAddress === 'string' ? adminAddress.trim() : '';
-          if (
-            normalizedAdminAddress &&
-            normalizedAdminAddress !== ownerAddress
-          ) {
-            privilegedRoles[normalizedAdminAddress] = 'admin';
-          }
-        }
-        const membersWithNames = Array.isArray(data?.members)
-          ? data.members
-              .map((member: any) => ({
-                address:
-                  typeof member?.member === 'string'
-                    ? member.member.trim()
-                    : '',
-                name:
-                  typeof member?.primaryName === 'string'
-                    ? member.primaryName.trim()
-                    : '',
-                joined: Number.isFinite(Number(member?.joined))
-                  ? Number(member.joined)
-                  : undefined,
-                role:
-                  member?.member === ownerAddress
-                    ? ('owner' as const)
-                    : member?.isAdmin || adminAddressSet.has(member?.member)
-                      ? ('admin' as const)
-                      : undefined,
-              }))
-              .filter((member) => member.address)
-          : [];
-        setReticulumGroupOwnerName(ownerName);
-        setReticulumPrivilegedMemberRolesByAddress(privilegedRoles);
-        setGroupMentionMembers(membersWithNames);
-        // Known for the next chat that opens (shown at once, see
-        // chatWarmCache), and for this one's next open.
-        writeWarmNames(membersWithNames);
-        if (ownerAddress && ownerName) {
-          writeWarmNames([{ address: ownerAddress, name: ownerName }]);
-        }
-        setReticulumMemberDataGroupId(groupId);
-        setReticulumMemberRolesReady(true);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          console.error('Failed to load group members for mentions:', error);
-          setGroupMentionMembers([]);
-          setReticulumGroupOwnerName('');
-          setReticulumMemberDataGroupId(null);
-          setReticulumPrivilegedMemberRolesByAddress({});
-          setReticulumMemberRolesReady(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedGroup]);
-
-  useEffect(() => {
-    const groupId = Number(selectedGroup);
-    if (!reticulumChatEnabled || !Number.isInteger(groupId) || groupId <= 0) {
-      return;
-    }
-    let cancelled = false;
-    let refreshInFlight = false;
-    const refreshMembers = async () => {
-      if (
-        cancelled ||
-        refreshInFlight ||
-        document.visibilityState === 'hidden'
-      ) {
-        return;
-      }
-      refreshInFlight = true;
-      try {
-        const data = await getGroupMembers(groupId);
-        if (cancelled || !Array.isArray(data?.members)) return;
-        setGroupMentionMembers((current) => {
-          const currentByAddress = new Map(
-            current.map((member) => [member.address, member])
-          );
-          const next = data.members
-            .map((member: any) => {
-              const address =
-                typeof member?.member === 'string' ? member.member.trim() : '';
-              const previous = currentByAddress.get(address);
-              return {
-                address,
-                name:
-                  typeof member?.primaryName === 'string'
-                    ? member.primaryName.trim()
-                    : previous?.name || '',
-                joined: Number.isFinite(Number(member?.joined))
-                  ? Number(member.joined)
-                  : previous?.joined,
-                role: previous?.role,
-              };
-            })
-            .filter((member) => member.address);
-          const unchanged =
-            next.length === current.length &&
-            next.every((member, index) => {
-              const previous = current[index];
-              return (
-                previous?.address === member.address &&
-                previous?.name === member.name &&
-                previous?.joined === member.joined &&
-                previous?.role === member.role
-              );
-            });
-          return unchanged ? current : next;
-        });
-      } catch (error) {
-        console.error('Failed to refresh Reticulum group members:', error);
-      } finally {
-        refreshInFlight = false;
-      }
-    };
-    const interval = window.setInterval(
-      () => void refreshMembers(),
-      RETICULUM_MEMBER_REFRESH_MS
-    );
-    const refreshOnVisible = () => {
-      if (document.visibilityState === 'visible') void refreshMembers();
-    };
-    document.addEventListener('visibilitychange', refreshOnVisible);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshOnVisible);
-    };
-  }, [reticulumChatEnabled, selectedGroup]);
-
   const reticulumMemberRolesReadyForSelectedGroup =
     reticulumMemberRolesReady &&
     reticulumMemberDataGroupId === Number(selectedGroup);
@@ -4578,10 +4508,15 @@ export const ChatGroup = ({
     }
   }, [secretKey]);
 
-  useEffect(() => {
+  // The resets below run when what they reset for changes, not each time the
+  // phone's parked Chat <Activity> shows again: the events and the messages
+  // built from them are still the same then, and the history hook no longer
+  // republishes them (useReticulumGroupChat), so a reset there left the chat
+  // empty.
+  useEffectOnKeyChange(String(selectedGroup ?? ''), () => {
     appliedReticulumEventIdsRef.current.clear();
     appliedReticulumChannelMetadataEventIdsRef.current.clear();
-  }, [selectedGroup]);
+  });
 
   useEffect(() => {
     const groupId = Number(selectedGroup);
@@ -4615,10 +4550,18 @@ export const ChatGroup = ({
     selectedGroup,
   ]);
 
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${selectedGroup}:${selectedReticulumChannelId}`,
+    () => {
+      if (!reticulumChatEnabled) return;
+      setMessages([]);
+      setChatReferences({});
+      appliedReticulumEventIdsRef.current.clear();
+    }
+  );
+
   useEffect(() => {
     if (!reticulumChatEnabled) return;
-    setMessages([]);
-    setChatReferences({});
     const pendingSearch = pendingReticulumSearchNavigationRef.current;
     const preservePendingSearchTarget = Boolean(
       pendingSearch &&
@@ -4629,42 +4572,50 @@ export const ChatGroup = ({
       setReticulumSearchScrollTarget(null);
     }
     lastReticulumNotificationScrollTargetRef.current = '';
-    appliedReticulumEventIdsRef.current.clear();
   }, [reticulumChatEnabled, selectedGroup, selectedReticulumChannelId]);
 
-  useEffect(() => {
-    if (
-      !reticulumChatEnabled ||
-      !reticulumVisibilityChange ||
-      reticulumVisibilityChange.groupId !== Number(selectedGroup)
-    ) {
-      return;
+  // Each silence change is a new object with a new revision.
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${selectedGroup}:${
+      reticulumVisibilityChange?.revision ?? ''
+    }`,
+    () => {
+      if (
+        !reticulumChatEnabled ||
+        !reticulumVisibilityChange ||
+        reticulumVisibilityChange.groupId !== Number(selectedGroup)
+      ) {
+        return;
+      }
+      appliedReticulumEventIdsRef.current.clear();
+      setChatReferences({});
+      if (!reticulumVisibilityChange.active) return;
+      setMessages((previous) =>
+        previous.filter(
+          (message) =>
+            String(message?.sender || '').trim() !==
+            reticulumVisibilityChange.targetAddress
+        )
+      );
     }
-    appliedReticulumEventIdsRef.current.clear();
-    setChatReferences({});
-    if (!reticulumVisibilityChange.active) return;
-    setMessages((previous) =>
-      previous.filter(
-        (message) =>
-          String(message?.sender || '').trim() !==
-          reticulumVisibilityChange.targetAddress
-      )
-    );
-  }, [reticulumChatEnabled, reticulumVisibilityChange, selectedGroup]);
+  );
 
-  useEffect(() => {
-    if (!reticulumChatEnabled || reticulumHiddenAuthorAddresses.size === 0)
-      return;
-    setMessages((previous) => {
-      const filtered = filterReticulumVisibleMessages(previous);
-      return filtered.length === previous.length ? previous : filtered;
-    });
-    setChatReferences({});
-  }, [
-    filterReticulumVisibleMessages,
-    reticulumChatEnabled,
-    reticulumHiddenAuthorAddresses,
-  ]);
+  // The set keeps its identity while its members stay the same, as does
+  // filterReticulumVisibleMessages built on it.
+  useEffectOnKeyChange(
+    `${reticulumChatEnabled}:${[...reticulumHiddenAuthorAddresses]
+      .sort()
+      .join(',')}`,
+    () => {
+      if (!reticulumChatEnabled || reticulumHiddenAuthorAddresses.size === 0)
+        return;
+      setMessages((previous) => {
+        const filtered = filterReticulumVisibleMessages(previous);
+        return filtered.length === previous.length ? previous : filtered;
+      });
+      setChatReferences({});
+    }
+  );
 
   useEffectOnKeyChange(
     `${reticulumChatEnabled}:${selectedGroup}:${selectedReticulumChannelId}`,
@@ -10029,22 +9980,7 @@ export const ChatGroup = ({
 
   // Mouse: a short move drags. Touch: hold still first, so a tap selects and
   // a swipe scrolls (see reticulumChannelDragSensors).
-  const reticulumChannelDndSensors = useSensors(
-    useSensor(ReticulumMousePointerSensor, {
-      activationConstraint: {
-        distance: RETICULUM_CHANNEL_POINTER_DRAG_DISTANCE_PX,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: RETICULUM_CHANNEL_TOUCH_DRAG_DELAY_MS,
-        tolerance: RETICULUM_CHANNEL_TOUCH_DRAG_TOLERANCE_PX,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
+  const reticulumChannelDndSensors = useReticulumChannelDndSensors();
 
   const reticulumChannelDragItems = useMemo(
     () =>
@@ -10385,29 +10321,49 @@ export const ChatGroup = ({
     return () => cancelAnimationFrame(frame);
   }, [reticulumChannelSettingsOpen, reticulumChannelSettingsView]);
 
-  const selectReticulumChannelFromList = (channelId: string) => {
-    // On phones the list is an overlay, so picking a channel should
-    // reveal the conversation rather than leave the panel covering it.
-    if (isMobile) setReticulumChannelSidebarOpen(false);
-    if (channelId === selectedReticulumChannelId) return;
-    setSelectedReticulumChannelId(channelId);
-    setMessages([]);
-    setChatReferences({});
-    appliedReticulumEventIdsRef.current.clear();
-  };
+  // Stable (useLatestCallback) so the memoized channel rows keep their props.
+  const selectReticulumChannelFromList = useLatestCallback(
+    (channelId: string) => {
+      // On phones the list is an overlay, so picking a channel should
+      // reveal the conversation rather than leave the panel covering it.
+      if (isMobile) setReticulumChannelSidebarOpen(false);
+      if (channelId === selectedReticulumChannelId) return;
+      setSelectedReticulumChannelId(channelId);
+      setMessages([]);
+      setChatReferences({});
+      appliedReticulumEventIdsRef.current.clear();
+    }
+  );
 
   // The click that follows a held tap is normally swallowed by dnd-kit; if it
   // ever gets through, it must not fold the same category straight back.
-  const toggleReticulumCategoryFromList = (categoryId: string) => {
-    if (
-      reticulumChannelDrag.isRepeatOfHeldTap(
-        reticulumCategoryDragId(categoryId)
-      )
-    ) {
-      return;
+  const toggleReticulumCategoryFromList = useLatestCallback(
+    (categoryId: string) => {
+      if (
+        reticulumChannelDrag.isRepeatOfHeldTap(
+          reticulumCategoryDragId(categoryId)
+        )
+      ) {
+        return;
+      }
+      toggleReticulumCategoryCollapsed(categoryId);
     }
-    toggleReticulumCategoryCollapsed(categoryId);
-  };
+  );
+  // The default category's header, with the same stable props.
+  const openReticulumDefaultCategoryContextMenu = useLatestCallback(
+    (event: ReactMouseEvent<HTMLElement>) =>
+      openReticulumCategoryContextMenu(event, reticulumDefaultCategoryUi)
+  );
+  const openCreateReticulumDefaultChannelDialog = useLatestCallback(() =>
+    openCreateReticulumChannelDialog()
+  );
+  const toggleReticulumDefaultCategoryFromList = useLatestCallback(() =>
+    toggleReticulumCategoryFromList('')
+  );
+  const toggleReticulumChannelSidebar = useCallback(
+    () => setReticulumChannelSidebarOpen((open) => !open),
+    []
+  );
 
   const trackReticulumChannelDrag = (event: DragMoveEvent) => {
     if (!reticulumChannelDrag.move(event.delta)) return;
@@ -11192,16 +11148,11 @@ export const ChatGroup = ({
                         isAdmin={isReticulumChannelAdmin}
                         isCollapsed={collapsedReticulumCategoryIds.has('')}
                         name={reticulumDefaultCategoryName}
-                        onContextMenu={(event) =>
-                          openReticulumCategoryContextMenu(
-                            event,
-                            reticulumDefaultCategoryUi
-                          )
+                        onContextMenu={openReticulumDefaultCategoryContextMenu}
+                        onCreateChannel={
+                          openCreateReticulumDefaultChannelDialog
                         }
-                        onCreateChannel={() =>
-                          openCreateReticulumChannelDialog()
-                        }
-                        onToggle={() => toggleReticulumCategoryFromList('')}
+                        onToggle={toggleReticulumDefaultCategoryFromList}
                         phone={isMobile}
                       />
                     )}
@@ -11570,7 +11521,7 @@ export const ChatGroup = ({
                 avatarSrc={selectedGroupAvatarSrc}
                 channelName={selectedReticulumChannelName}
                 groupName={selectedGroupDisplayName}
-                onToggle={() => setReticulumChannelSidebarOpen((open) => !open)}
+                onToggle={toggleReticulumChannelSidebar}
                 open={reticulumChannelSidebarOpen}
                 otherChannelsUnread={reticulumOtherChannelsUnread}
               />
@@ -12819,25 +12770,27 @@ export const ChatGroup = ({
         </Box>
       </Box>
 
-      {reticulumChatEnabled && Number(selectedGroup) > 0 && (
-        <ReticulumGroupCalendarDialog
-          open={reticulumCalendarOpen}
-          groupId={Number(selectedGroup)}
-          ownerAddress={myAddress || ''}
-          canManage={isReticulumChannelAdmin || isGroupOwner}
-          members={groupMentionMembers}
-          rolesByAddress={reticulumMemberRolesByAddress}
-          targetEventId={activeReticulumCalendarTarget?.eventId || ''}
-          targetOccurrenceStart={
-            Number(activeReticulumCalendarTarget?.occurrenceStart) || 0
-          }
-          targetTimezone={activeReticulumCalendarTarget?.timezone || ''}
-          onClose={() => {
-            setReticulumCalendarOpen(false);
-            setActiveReticulumCalendarTarget(null);
-          }}
-        />
-      )}
+      {reticulumChatEnabled &&
+        Number(selectedGroup) > 0 &&
+        reticulumCalendarMounted && (
+          <ReticulumGroupCalendarDialog
+            open={reticulumCalendarOpen}
+            groupId={Number(selectedGroup)}
+            ownerAddress={myAddress || ''}
+            canManage={isReticulumChannelAdmin || isGroupOwner}
+            members={groupMentionMembers}
+            rolesByAddress={reticulumMemberRolesByAddress}
+            targetEventId={activeReticulumCalendarTarget?.eventId || ''}
+            targetOccurrenceStart={
+              Number(activeReticulumCalendarTarget?.occurrenceStart) || 0
+            }
+            targetTimezone={activeReticulumCalendarTarget?.timezone || ''}
+            onClose={() => {
+              setReticulumCalendarOpen(false);
+              setActiveReticulumCalendarTarget(null);
+            }}
+          />
+        )}
 
       {reticulumChatEnabled && reticulumSearchOpen && (
         <Box

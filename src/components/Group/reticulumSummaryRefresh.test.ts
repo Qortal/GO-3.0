@@ -11,6 +11,8 @@ import {
   runReticulumSummaryRefreshSingleFlight,
   scheduleReticulumSummaryRefresh,
   shareReticulumChatSummaries,
+  sharePlainList,
+  sharePlainRecord,
 } from './reticulumSummaryRefresh';
 
 describe('Reticulum summary refresh', () => {
@@ -330,5 +332,122 @@ describe('summary refresh stats', () => {
       totalMs: 940,
       lastAt: 2_000,
     });
+  });
+});
+
+describe('sharePlainRecord', () => {
+  it('returns the previous record when the refresh brought equal data', () => {
+    const previous = { a: { unreadCount: 1 }, b: 2 };
+    const next = { a: { unreadCount: 1 }, b: 2 };
+    expect(sharePlainRecord(previous, next)).toBe(previous);
+  });
+
+  it('keeps the unchanged values when one key changes', () => {
+    const previous = { a: { unreadCount: 1 }, b: { unreadCount: 2 } };
+    const result = sharePlainRecord(previous, {
+      a: { unreadCount: 1 },
+      b: { unreadCount: 3 },
+    });
+    expect(result).not.toBe(previous);
+    expect(result.a).toBe(previous.a);
+    expect(result.b).toEqual({ unreadCount: 3 });
+  });
+
+  it('gives a new record when a key is added or removed', () => {
+    const previous = { a: 1, b: 2 };
+    const added = sharePlainRecord(previous, { a: 1, b: 2, c: 3 });
+    expect(added).not.toBe(previous);
+    expect(added).toEqual({ a: 1, b: 2, c: 3 });
+    const removed = sharePlainRecord(previous, { a: 1 });
+    expect(removed).not.toBe(previous);
+    expect(removed).toEqual({ a: 1 });
+  });
+
+  it('returns next as it is when either side is not a plain record', () => {
+    const next = { a: 1 };
+    expect(sharePlainRecord(null, next)).toBe(next);
+    expect(sharePlainRecord(undefined, next)).toBe(next);
+    expect(sharePlainRecord({ a: 1 }, null as any)).toBeNull();
+    const list = [1] as any;
+    expect(sharePlainRecord({ 0: 1 }, list)).toBe(list);
+  });
+});
+
+describe('sharePlainList', () => {
+  const keyOf = (item: { id: string; n: number }) => item.id;
+
+  it('returns the previous list when every item is equal', () => {
+    const previous = [
+      { id: '1', n: 1 },
+      { id: '2', n: 2 },
+    ];
+    const next = [
+      { id: '1', n: 1 },
+      { id: '2', n: 2 },
+    ];
+    expect(sharePlainList(previous, next, keyOf)).toBe(previous);
+  });
+
+  it('keeps the other items when one item changes', () => {
+    const previous = [
+      { id: '1', n: 1 },
+      { id: '2', n: 2 },
+    ];
+    const result = sharePlainList(
+      previous,
+      [
+        { id: '1', n: 1 },
+        { id: '2', n: 5 },
+      ],
+      keyOf
+    );
+    expect(result).not.toBe(previous);
+    expect(result[0]).toBe(previous[0]);
+    expect(result[1]).toEqual({ id: '2', n: 5 });
+  });
+
+  it('gives a new list of the same items when the order changes', () => {
+    const previous = [
+      { id: '1', n: 1 },
+      { id: '2', n: 2 },
+    ];
+    const result = sharePlainList(
+      previous,
+      [
+        { id: '2', n: 2 },
+        { id: '1', n: 1 },
+      ],
+      keyOf
+    );
+    expect(result).not.toBe(previous);
+    expect(result[0]).toBe(previous[1]);
+    expect(result[1]).toBe(previous[0]);
+  });
+
+  it('never reuses an unequal item under a duplicate key', () => {
+    const previous = [
+      { id: 'x', n: 1 },
+      { id: 'x', n: 2 },
+    ];
+    const result = sharePlainList(
+      previous,
+      [
+        { id: 'x', n: 1 },
+        { id: 'x', n: 3 },
+      ],
+      keyOf
+    );
+    expect(result).not.toBe(previous);
+    expect(result).toEqual([
+      { id: 'x', n: 1 },
+      { id: 'x', n: 3 },
+    ]);
+    expect(result[1]).not.toBe(previous[1]);
+  });
+
+  it('returns next as it is without a previous list', () => {
+    const next = [{ id: '1', n: 1 }];
+    expect(sharePlainList(null, next, keyOf)).toBe(next);
+    expect(sharePlainList(undefined, next, keyOf)).toBe(next);
   });
 });

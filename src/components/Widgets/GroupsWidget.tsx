@@ -25,7 +25,9 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useAtom, useAtomValue } from 'jotai';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
+import { useSetAtom } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   useCallback,
   useContext,
@@ -59,6 +61,10 @@ import { getFee } from '../../background/background';
 import { CachedGroupAvatar } from '../Group/CachedAvatars';
 import { TIME_WEEKS_1_IN_MILLISECONDS } from '../../constants/constants';
 import { executeEvent } from '../../utils/events';
+import {
+  useEffectOnKeyChange,
+  useEffectUntilDone,
+} from '../../hooks/useEffectOnKeyChange';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
 import { formatTimestamp } from '../../utils/time';
 import {
@@ -846,34 +852,32 @@ export const GroupsWidget = ({
   const theme = useTheme();
   const { t } = useTranslation(['group', 'reticulum']);
   const { show } = useContext(QORTAL_APP_CONTEXT);
-  const reticulumChatEnabled = useAtomValue(reticulumChatEnabledAtom);
-  const memberGroups = useAtomValue(memberGroupsWithReticulumChatAtom);
-  const myGroupsWhereIAmAdmin = useAtomValue(myGroupsWhereIAmAdminAtom);
-  const ownerNamesByGroupId = useAtomValue(groupsOwnerNamesAtom) as Record<
-    string,
-    string | null
-  >;
-  const groupsProperties = useAtomValue(groupsPropertiesAtom) as Record<
+  const reticulumChatEnabled = useParkedAtomValue(reticulumChatEnabledAtom);
+  const memberGroups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
+  const myGroupsWhereIAmAdmin = useParkedAtomValue(myGroupsWhereIAmAdminAtom);
+  const ownerNamesByGroupId = useParkedAtomValue(
+    groupsOwnerNamesAtom
+  ) as Record<string, string | null>;
+  const groupsProperties = useParkedAtomValue(groupsPropertiesAtom) as Record<
     string,
     { isOpen?: boolean } | undefined
   >;
-  const groupChatTimestamps = useAtomValue(groupChatTimestampsAtom) as Record<
-    string,
-    number | undefined
-  >;
-  const timestampEnterData = useAtomValue(timestampEnterDataAtom) as Record<
-    string,
-    number | undefined
-  >;
-  const userInfo = useAtomValue(userInfoAtom);
-  const [groupInvitesCache, setGroupInvitesCache] = useAtom(
-    groupInvitesCacheAtom
-  );
-  const [joinRequestsCache, setJoinRequestsCache] = useAtom(
-    joinRequestsCacheAtom
-  );
+  const groupChatTimestamps = useParkedAtomValue(
+    groupChatTimestampsAtom
+  ) as Record<string, number | undefined>;
+  const timestampEnterData = useParkedAtomValue(
+    timestampEnterDataAtom
+  ) as Record<string, number | undefined>;
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const groupInvitesCache = useParkedAtomValue(groupInvitesCacheAtom);
+  const setGroupInvitesCache = useSetAtom(groupInvitesCacheAtom);
+  const joinRequestsCache = useParkedAtomValue(joinRequestsCacheAtom);
+  const setJoinRequestsCache = useSetAtom(joinRequestsCacheAtom);
   const groupInvitesCacheRef = useRef(groupInvitesCache);
   const joinRequestsCacheRef = useRef(joinRequestsCache);
+  // The cache data the lists on screen were built from.
+  const invitesShownFromRef = useRef<unknown>(undefined);
+  const requestsShownFromRef = useRef<unknown>(undefined);
   const dismissedIdsMutationVersionRef = useRef(0);
   const [activeTab, setActiveTab] = useState<GroupsWidgetTab>('notifications');
   const [manualGroupOrder, setManualGroupOrder] = useState(
@@ -1181,6 +1185,7 @@ export const GroupsWidget = ({
         Date.now() - currentCache.fetchedAt < GROUP_ACTIVITY_CACHE_TTL_MS;
 
       if (cacheIsFresh && currentCache?.data) {
+        invitesShownFromRef.current = currentCache.data;
         setInvites(
           currentCache.data.map((group: any) => ({
             description: group.description,
@@ -1229,6 +1234,7 @@ export const GroupsWidget = ({
         }));
 
         setInvites(nextInvites);
+        invitesShownFromRef.current = withNames;
         setGroupInvitesCache({
           address: myAddress,
           data: withNames,
@@ -1284,6 +1290,7 @@ export const GroupsWidget = ({
           namesByAddress
         );
         setRequests(nextRequests);
+        requestsShownFromRef.current = currentCache.data;
         setRequestsError(null);
         setHasLoadedRequestsOnce(true);
         setRequestsLoading(false);
@@ -1329,6 +1336,7 @@ export const GroupsWidget = ({
           namesByAddress
         );
         setRequests(nextRequests);
+        requestsShownFromRef.current = normalized;
         setJoinRequestsCache({
           adminGroupIds: [...adminGroupIds],
           data: normalized,
@@ -1460,28 +1468,12 @@ export const GroupsWidget = ({
     }
   }, [t]);
 
+  // Each show of Home's <Activity> still closes the message and the
+  // ignored lists, as a fresh Home did.
   useEffect(() => {
-    let cancelled = false;
-    const loadVersion = dismissedIdsMutationVersionRef.current;
     setActionFeedback(null);
     setShowIgnoredInvites(false);
     setShowIgnoredRequests(false);
-    void (async () => {
-      const [storedInvites, storedRequests] = await Promise.all([
-        loadMiscStoredIds(dismissedInviteStorageKey),
-        loadMiscStoredIds(dismissedRequestStorageKey),
-      ]);
-      if (cancelled || dismissedIdsMutationVersionRef.current !== loadVersion) {
-        return;
-      }
-      setDismissedInviteIds(storedInvites);
-      setDismissedRequestIds(storedRequests);
-    })();
-    void fetchInvites(false);
-    void fetchJoinRequests(false);
-    return () => {
-      cancelled = true;
-    };
   }, [
     dismissedInviteStorageKey,
     dismissedRequestStorageKey,
@@ -1489,7 +1481,83 @@ export const GroupsWidget = ({
     fetchJoinRequests,
   ]);
 
+  // Only this widget writes them, so once read they stay current.
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      const loadVersion = dismissedIdsMutationVersionRef.current;
+      void (async () => {
+        const [storedInvites, storedRequests] = await Promise.all([
+          loadMiscStoredIds(dismissedInviteStorageKey),
+          loadMiscStoredIds(dismissedRequestStorageKey),
+        ]);
+        if (
+          cancelled ||
+          dismissedIdsMutationVersionRef.current !== loadVersion
+        ) {
+          return;
+        }
+        setDismissedInviteIds(storedInvites);
+        setDismissedRequestIds(storedRequests);
+        done();
+      })();
+      return () => {
+        cancelled = true;
+      };
+    },
+    [dismissedInviteStorageKey, dismissedRequestStorageKey]
+  );
+
+  const invitesErrorRef = useRef(invitesError);
+  invitesErrorRef.current = invitesError;
+  const requestsErrorRef = useRef(requestsError);
+  requestsErrorRef.current = requestsError;
+  const lastActivityFetchRef = useRef<{
+    invites: typeof fetchInvites;
+    requests: typeof fetchJoinRequests;
+  } | null>(null);
   useEffect(() => {
+    // Shown again with the lists on screen built from caches still fresh,
+    // and no error showing: each show re-read them, and looked up the
+    // requesters' names again.
+    const isFresh = (cache: { fetchedAt: number } | null | undefined) =>
+      cache != null &&
+      Date.now() - cache.fetchedAt < GROUP_ACTIVITY_CACHE_TTL_MS;
+    const invitesCache = groupInvitesCacheRef.current;
+    const requestsCache = joinRequestsCacheRef.current;
+    const invitesCurrent =
+      !myAddress ||
+      (isFresh(invitesCache) &&
+        invitesCache?.address === myAddress &&
+        invitesCache.data === invitesShownFromRef.current &&
+        !invitesErrorRef.current);
+    const requestsCurrent =
+      !myAddress ||
+      adminGroupIds.length === 0 ||
+      (isFresh(requestsCache) &&
+        requestsCache?.data === requestsShownFromRef.current &&
+        !requestsErrorRef.current);
+    const last = lastActivityFetchRef.current;
+    if (
+      last?.invites === fetchInvites &&
+      last?.requests === fetchJoinRequests &&
+      invitesCurrent &&
+      requestsCurrent
+    ) {
+      return;
+    }
+    lastActivityFetchRef.current = {
+      invites: fetchInvites,
+      requests: fetchJoinRequests,
+    };
+    void fetchInvites(false);
+    void fetchJoinRequests(false);
+  }, [fetchInvites, fetchJoinRequests]);
+
+  // A press of the refresh button, not each show of Home's <Activity>: once
+  // pressed, every return to Home read both lists from the node again. A new
+  // account or admin list reads them through the effect above.
+  useEffectOnKeyChange(String(refreshToken), () => {
     if (refreshToken === 0) {
       return;
     }
@@ -1497,7 +1565,7 @@ export const GroupsWidget = ({
     setActionFeedback(null);
     void fetchInvites(true);
     void fetchJoinRequests(true);
-  }, [fetchInvites, fetchJoinRequests, refreshToken]);
+  });
 
   useEffect(() => {
     if (reticulumChatEnabled || activeTab !== 'promoted') {
@@ -2118,6 +2186,8 @@ export const GroupsWidget = ({
         effectivePromotions,
       ]
     ),
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 6,
   });
 

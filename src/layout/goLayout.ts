@@ -232,6 +232,23 @@ function readMetrics(raw: unknown): GoWindowMetrics | null {
   };
 }
 
+const METRIC_KEYS: readonly (keyof GoWindowMetrics)[] = [
+  'width',
+  'height',
+  'ime',
+  'insetLeft',
+  'insetRight',
+  'smallestWidthDp',
+];
+
+/** Every field equal; null or undefined never matches. */
+export function sameGoWindowMetrics(
+  a: GoWindowMetrics | null | undefined,
+  b: GoWindowMetrics | null | undefined
+): boolean {
+  return !!a && !!b && METRIC_KEYS.every((k) => a[k] === b[k]);
+}
+
 function readDeviceOrientation(): GoDeviceOrientation {
   const scr = window.screen;
   const type = scr?.orientation?.type;
@@ -354,9 +371,15 @@ export function installGoLayout(): void {
   metrics = readMetrics(window.__goWindowMetrics);
   const onChange = () => recompute();
   const onMetrics = (e: Event) => {
-    metrics =
+    const next =
       readMetrics((e as CustomEvent<GoWindowMetrics>).detail) ??
       readMetrics(window.__goWindowMetrics);
+    // A repeat changes nothing, and recompute() reads innerWidth, which
+    // forces a layout of the whole page (native and the boot query can both
+    // send the same metrics, e.g. on every return to GO). A rotation hold in
+    // progress keeps its own recheck timer.
+    if (sameGoWindowMetrics(metrics, next)) return;
+    metrics = next;
     recompute();
   };
 
