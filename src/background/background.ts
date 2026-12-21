@@ -118,6 +118,7 @@ import {
   getRewardSharePrivateKeyCase,
   signPresenceMessageCase,
   signReticulumChatEventCase,
+  deriveReticulumDmKeyCase,
   decryptBoxWithMyKeyCase,
   encryptSupportMessageCase,
   decryptSupportMessageCase,
@@ -3872,6 +3873,9 @@ function setupMessageListener() {
         break;
       case 'signReticulumChatEvent':
         signReticulumChatEventCase(request, event);
+        break;
+      case 'deriveReticulumDmKey':
+        deriveReticulumDmKeyCase(request, event);
         break;
       case 'decryptBoxWithMyKey':
         decryptBoxWithMyKeyCase(request, event);
