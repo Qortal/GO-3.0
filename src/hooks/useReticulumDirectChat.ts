@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
 import { mergeReticulumPayloadWithVerifiedEnvelope } from '../utils/reticulumEventEnvelope';
+import {
+  reticulumDirectPayloadText,
+  reticulumPayloadState,
+} from '../utils/reticulumOpenedPayload';
+import { parseE2eEnvelope } from '../../electron/src/reticulum-e2e';
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
 import { TIME_MONTHS_1_IN_MILLISECONDS } from '../constants/constants';
@@ -56,11 +61,25 @@ export type ReticulumDmEvent = {
   localPostOwnDeviceAt?: number;
   localPostMemberAt?: number;
   expiresAt?: number | null;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: 'plain' | 'opened' | 'waiting_key' | 'unreadable';
+};
+
+/**
+ * A DM as the chat shows it. `reticulumNotEncrypted` marks a plain DM in a
+ * conversation that encrypts ("Not encrypted"); this hook sets it after the
+ * payload's own fields, on messages and on the edits shown in their place.
+ */
+export type ReticulumDmChatMessage = ReturnType<
+  typeof reticulumDmEventToChatMessage
+> & {
+  reticulumNotEncrypted?: boolean;
 };
 
 type ReticulumDmChatReference = {
   deleted?: boolean;
-  edit?: ReturnType<typeof reticulumDmEventToChatMessage>;
+  edit?: ReticulumDmChatMessage;
   reactions?: Record<
     string,
     Array<ReturnType<typeof reticulumDmEventToChatMessage>>
@@ -101,6 +120,10 @@ export const isReticulumDmEventForConversation = (
   if (!conversationId || event.conversationId !== conversationId) return false;
   return isReticulumDmEventBetween(event, myAddress, peerAddress);
 };
+
+/** A DM event whose payload is an end-to-end envelope (scope `d`). */
+const isReticulumDmEnvelopeEvent = (event: ReticulumDmEvent): boolean =>
+  parseE2eEnvelope(event?.payload)?.s === 'd';
 
 const parsePayload = (payload: string): any => {
   try {
@@ -148,7 +171,10 @@ const randomDirectEventId = () => {
 };
 
 export const reticulumDmEventToChatMessage = (event: ReticulumDmEvent) => {
-  const payload = parsePayload(event.payload);
+  // The engine opens end-to-end envelopes; one that isn't open shows no text.
+  const payloadText = reticulumDirectPayloadText(event);
+  const payload = payloadText === null ? {} : parsePayload(payloadText);
+  const payloadState = reticulumPayloadState(event, event.payload);
   const otherData =
     payload.otherData && typeof payload.otherData === 'object'
       ? payload.otherData
@@ -192,6 +218,11 @@ export const reticulumDmEventToChatMessage = (event: ReticulumDmEvent) => {
     reticulumDeliveryUpdatedAt: event.localDeliveryUpdatedAt,
     reticulumOwnDeviceCopiedAt: event.localOwnDeviceCopiedAt,
     ...reticulumPostDeliveryItemFields(event),
+    reticulumPayloadState: payloadState,
+    reticulumPayloadPending:
+      payloadState === 'waiting_key' || payloadState === 'unreadable'
+        ? payloadState
+        : undefined,
     expiresAt:
       event.expiresAt == null || !Number.isFinite(Number(event.expiresAt))
         ? null
@@ -222,6 +253,8 @@ export const projectReticulumDmEvents = (events: ReticulumDmEvent[]) => {
         reference.deleted = true;
         continue;
       }
+      // An edit still sealed for its key leaves the message as it was.
+      if (reticulumDirectPayloadText(event) === null) continue;
       reference.edit = reticulumDmEventToChatMessage(event);
       continue;
     }
@@ -505,7 +538,79 @@ export function useReticulumDirectChat(
     () => projectReticulumDmEvents(conversationEvents),
     [conversationEvents]
   );
-  const messages = projection.messages;
+  // Whether this conversation encrypts: it held a DM envelope (then it
+  // always does), here or as the engine knows it. GO sends plain for now, so
+  // its plain messages there get the "Not encrypted" mark.
+  const conversationHoldsEnvelope = useMemo(
+    () => conversationEvents.some(isReticulumDmEnvelopeEvent),
+    [conversationEvents]
+  );
+  const [engineEncryptedKey, setEngineEncryptedKey] = useState('');
+  const conversationEventCount = conversationEvents.length;
+  useEffect(() => {
+    if (!enabled || !valid || conversationHoldsEnvelope) return;
+    const key = `${myAddress}:${peerAddress}`;
+    if (engineEncryptedKey === key) return;
+    const getter = window.reticulumChat?.getDirectE2eState;
+    if (typeof getter !== 'function') return;
+    let cancelled = false;
+    void Promise.resolve()
+      .then(() => getter(myAddress as string, peerAddress as string))
+      .then((state) => {
+        if (cancelled || state?.success !== true) return;
+        if (state.encrypted === true) setEngineEncryptedKey(key);
+      })
+      .catch(() => {
+        // Unknown: no mark, as before.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    conversationEventCount,
+    conversationHoldsEnvelope,
+    enabled,
+    engineEncryptedKey,
+    myAddress,
+    peerAddress,
+    valid,
+  ]);
+  const conversationEncrypts =
+    conversationHoldsEnvelope ||
+    (valid && engineEncryptedKey === `${myAddress}:${peerAddress}`);
+  const messages = useMemo(
+    () =>
+      projection.messages.map(
+        (message): ReticulumDmChatMessage => ({
+          ...message,
+          // A plain message in a conversation that encrypts gets the
+          // "Not encrypted" mark; set here, after the payload's own fields.
+          reticulumNotEncrypted:
+            conversationEncrypts && message.reticulumPayloadState === 'plain',
+        })
+      ),
+    [projection.messages, conversationEncrypts]
+  );
+  // An edit that is shown in place of its message carries its own mark: a
+  // plain edit of a sealed message is marked, a sealed edit of a plain one
+  // isn't.
+  const chatReferences = useMemo(() => {
+    const references: typeof projection.chatReferences = {};
+    for (const [id, reference] of Object.entries(projection.chatReferences)) {
+      references[id] = reference.edit
+        ? {
+            ...reference,
+            edit: {
+              ...reference.edit,
+              reticulumNotEncrypted:
+                conversationEncrypts &&
+                reference.edit.reticulumPayloadState === 'plain',
+            },
+          }
+        : reference;
+    }
+    return references;
+  }, [projection.chatReferences, conversationEncrypts]);
 
   const flushPending = useCallback(() => {
     const pending = pendingRef.current;
@@ -1112,7 +1217,7 @@ export function useReticulumDirectChat(
     initialHistoryReady:
       activeHistoryKey !== '' && loadedInitialHistoryKey === activeHistoryKey,
     messages,
-    chatReferences: projection.chatReferences,
+    chatReferences,
     typingUsers,
     publish,
     markRead,
