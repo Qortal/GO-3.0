@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -48,14 +54,35 @@ vi.mock('./torqPublish', async (importOriginal) => ({
   publishTorqPost,
 }));
 
-// How far the soft keyboard covers the screen (0 while it is down).
-const keyboard = vi.hoisted(() => ({ inset: 0 }));
-vi.mock('../../../hooks/useSoftKeyboardInset', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../../../hooks/useSoftKeyboardInset')
-  >()),
-  useSoftKeyboardInset: () => keyboard.inset,
+// How far the soft keyboard covers the screen (0 while it is down). Moved
+// with setKeyboard, which tells the composer as the real hook would.
+const keyboard = vi.hoisted(() => ({
+  inset: 0,
+  listeners: new Set<() => void>(),
 }));
+vi.mock('../../../hooks/useSoftKeyboardInset', async (importOriginal) => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    ...(await importOriginal<
+      typeof import('../../../hooks/useSoftKeyboardInset')
+    >()),
+    useSoftKeyboardInset: () =>
+      useSyncExternalStore(
+        (listener) => {
+          keyboard.listeners.add(listener);
+          return () => {
+            keyboard.listeners.delete(listener);
+          };
+        },
+        () => keyboard.inset
+      ),
+  };
+});
+const setKeyboard = (inset: number) =>
+  act(() => {
+    keyboard.inset = inset;
+    keyboard.listeners.forEach((listener) => listener());
+  });
 
 // What the "Torq" share-sheet entry left for the composer (quitterShareIntake).
 const shared = vi.hoisted(() => ({ media: null as unknown }));
@@ -281,31 +308,54 @@ describe('HomeQuitterComposer and the floating tab buttons', () => {
   it('moves them aside while typing in it with the keyboard up', () => {
     renderComposer();
     fireEvent.click(entry());
-    keyboard.inset = 300;
     fireEvent.focus(editor());
-    expect(covered()).toBe(true);
-
-    // The keyboard goes down with the focus: they come back.
-    keyboard.inset = 0;
-    fireEvent.blur(editor());
     expect(covered()).toBe(false);
-
-    keyboard.inset = 300;
-    fireEvent.focus(editor());
+    setKeyboard(300);
     expect(covered()).toBe(true);
+
+    // The keyboard goes down with the cursor still in: they come back, and
+    // step aside again when it comes up.
+    setKeyboard(0);
+    expect(covered()).toBe(false);
+    setKeyboard(300);
+    expect(covered()).toBe(true);
+
+    // Folding the composer away brings them back.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(covered()).toBe(false);
   });
 
-  it('leaves them in place with the keyboard down or typing elsewhere', () => {
+  it('brings them back when the typing moves out of it', () => {
     renderComposer();
     render(<input aria-label="elsewhere on Home" />);
+    const elsewhere = screen.getByRole('textbox', {
+      name: 'elsewhere on Home',
+    });
     fireEvent.click(entry());
     fireEvent.focus(editor());
+    setKeyboard(300);
+    expect(covered()).toBe(true);
+
+    // The cursor goes to a field outside the composer, the keyboard stays.
+    fireEvent.focus(elsewhere);
+    expect(covered()).toBe(false);
+    // Typing there, the keyboard going down and up again leaves them be.
+    setKeyboard(0);
+    setKeyboard(300);
     expect(covered()).toBe(false);
 
-    keyboard.inset = 300;
+    // Back in the composer, then the focus goes nowhere.
+    fireEvent.focus(editor());
+    expect(covered()).toBe(true);
+    fireEvent.blur(editor());
+    expect(covered()).toBe(false);
+  });
+
+  it('leaves them in place with the keyboard up and the composer folded', () => {
+    renderComposer();
+    render(<input aria-label="elsewhere on Home" />);
     fireEvent.focus(screen.getByRole('textbox', { name: 'elsewhere on Home' }));
+    setKeyboard(300);
     expect(covered()).toBe(false);
   });
 });
