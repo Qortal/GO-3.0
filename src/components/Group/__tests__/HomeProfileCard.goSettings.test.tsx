@@ -129,3 +129,33 @@ describe('HomeProfileCard blocked accounts', () => {
     expect(screen.queryByText("You're on a public node")).toBeNull();
   });
 });
+
+describe('HomeProfileCard Home settings', () => {
+  const ADDRESS = 'QVosNNasvHkNBAQ6rCYVepY3ax8XQsyv1H';
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('keeps what Home shows for this account', () => {
+    openSettings();
+    const featured = screen.getByRole('checkbox', {
+      name: 'Featured Q-Apps',
+      hidden: true,
+    });
+    expect(featured).toBeChecked();
+    expect(screen.getByText('Saved for this account.')).toBeTruthy();
+
+    fireEvent.click(featured);
+
+    expect(featured).not.toBeChecked();
+    const saved = JSON.parse(
+      localStorage.getItem(`go-home-layout-v1:${ADDRESS}`) ?? 'null'
+    );
+    expect(saved.hidden).toEqual(['featured']);
+    // The device-wide switch is left as it was (a new account starts there).
+    expect(
+      localStorage.getItem('home-dashboard-module-featured-apps-visible')
+    ).toBeNull();
+  });
+});

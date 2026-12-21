@@ -45,10 +45,8 @@ import {
   type MobileSectionKey,
 } from '../Mobile/useMobileTabNavigation';
 import { WidgetsScreen } from '../Mobile/widgets/WidgetsScreen';
-import {
-  goWidgetsEditingAtom,
-  goWidgetsEnabledAtom,
-} from '../Mobile/widgets/goWidgets';
+import { GoWidgetAppsKeeper } from '../Mobile/widgets/GoWidgetAppsKeeper';
+import { goWidgetsEnabledAtom } from '../Mobile/widgets/goWidgets';
 import {
   nativeSwipeZoneAtom,
   widgetSwipeFeed,
@@ -131,6 +129,7 @@ import {
 } from './directNameRetry';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
+import { useMobileSectionSwipeEnabled } from './useMobileSectionSwipeEnabled';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
 import {
   AppsDesktop,
@@ -5645,8 +5644,16 @@ const GroupInner = ({
   const mobileTabOrder = useAtomValue(mobileTabOrderAtom);
   const widgetsEnabled = useAtomValue(goWidgetsEnabledAtom);
   const showWidgets = isMobile && widgetsEnabled && isGoApp();
-  const widgetsEditing = useAtomValue(goWidgetsEditingAtom);
-  const widgetSwipeZone = useAtomValue(nativeSwipeZoneAtom);
+  // Where Android takes swipes over widgets (the widgets screen, Home's
+  // widget windows), read at each touch: it comes and goes with them, and
+  // Group needn't render again for it.
+  const widgetSwipeZone = useMemo(
+    () => ({
+      contains: (node: Node | null) =>
+        jotaiStore.get(nativeSwipeZoneAtom)?.contains(node) ?? false,
+    }),
+    [jotaiStore]
+  );
   const mobileSectionOrder = useMemo(
     () => mobileSectionOrderFor(mobileTabOrder, showWidgets),
     [showWidgets, mobileTabOrder]
@@ -5664,15 +5671,15 @@ const GroupInner = ({
       setDesktopViewMode('home');
     }
   }, [desktopViewMode, showWidgets, setDesktopViewMode]);
+  const sectionSwipeEnabled = useMobileSectionSwipeEnabled({
+    isMobile,
+    section: currentMobileTab,
+    devMode: desktopViewMode === 'dev',
+    qappFrameOnScreen,
+    groupPanelOpen: mobileGroupPanelOpen,
+  });
   useSectionSwipe(mainContentRef, {
-    enabled:
-      isMobile &&
-      currentMobileTab !== null &&
-      desktopViewMode !== 'dev' &&
-      !(currentMobileTab === 'apps' && qappFrameOnScreen) &&
-      !mobileGroupPanelOpen &&
-      // Arranging widgets: drags are the widgets'.
-      !(currentMobileTab === 'widgets' && widgetsEditing),
+    enabled: sectionSwipeEnabled,
     bar: mobileTabBarElement,
     barEnabled:
       isMobile &&
@@ -7552,9 +7559,14 @@ const GroupInner = ({
 
           {showWidgets ? (
             <PerfProfiler id="widgets">
-              <WidgetsScreen active={desktopViewMode === 'widgets'} />
+              <WidgetsScreen
+                active={desktopViewMode === 'widgets'}
+                address={myAddress}
+              />
             </PerfProfiler>
           ) : null}
+          {/* With the widgets screen switched off too: Home has widgets. */}
+          {isGoApp() ? <GoWidgetAppsKeeper /> : null}
 
           {desktopViewMode !== 'home' ? (
             <QortinoMusicPlaybackController />

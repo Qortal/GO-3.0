@@ -41,6 +41,7 @@ import {
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
 import { openQChatTab } from '../../../utils/openQChatTab';
+import { isGoApp } from '../../../utils/platform';
 import {
   dashboardPanelSx,
   useDashboardPanelMouseLight,
@@ -85,17 +86,47 @@ import {
 import { returnToQChat } from './homeNavigation';
 import { HOME_POST_APP } from '../../Widgets/quitter/composerTarget';
 import { homeComposerOpenAtom } from '../../Widgets/quitter/quitterComposerSession';
+import { HOME_WINDOW_ORDER_DEFAULT, type HomeWindowId } from './homeLayout';
 import {
-  HOME_WINDOW_ORDER_DEFAULT,
-  type HomeWindowId,
-  mergeVisibleWindowOrder,
-  readHomeWindowOrder,
-  useHomeModuleVisibility,
-  writeHomeWindowOrder,
-} from './homeLayout';
-import { type HomeWindow, HomeWindowStack } from './HomeWindowStack';
+  type GoHomeWindowId,
+  goHomeModuleVisibility,
+  updateGoHomeArrangement,
+  useGoHomeHidden,
+  useGoHomeWidgetWindowNames,
+  withGoHomeShownOrder,
+} from './goHomeArrangement';
+import { GoHomeWidgetWindowSlot } from './GoHomeWidgetWindow';
+import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
+import {
+  type HomeWindow,
+  HomeWindowStack,
+  useHomeWindowHeight,
+} from './HomeWindowStack';
 import { useGoLayout } from '../../../layout/goLayout';
 import { goHomeMaxWidth, goHomeWidgetHeight } from './goHomeLayout';
+
+/**
+ * Windows whose content sizes itself by the window's set height (Edit
+ * Home): only these re-render when it changes, not the rest of Home.
+ */
+const SizedQuickToolsPad = (
+  props: Omit<Parameters<typeof HomeQuickToolsPad>[0], 'fillHeight'>
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <HomeQuickToolsPad {...props} fillHeight={heightPx != null} />;
+};
+
+const SizedDashboardWidgetFrame = (
+  props: Parameters<typeof DashboardWidgetFrame>[0]
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <DashboardWidgetFrame {...props} height={heightPx ?? props.height} />;
+};
+
+const SizedTorqFeedWindow = (props: Parameters<typeof TorqFeedWindow>[0]) => {
+  const heightPx = useHomeWindowHeight();
+  return <TorqFeedWindow {...props} height={heightPx ?? props.height} />;
+};
 
 const HomeDesktopInner = ({
   myAddress,
@@ -129,8 +160,14 @@ const HomeDesktopInner = ({
         localStorage.getItem(HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY)
       )
     );
-  // What Home shows (Profile settings) and, on a phone, in which order.
-  const moduleVisibility = useHomeModuleVisibility();
+  // What Home shows for this account (Profile settings), and on a phone in
+  // which order (HomeWindowStack reads that itself).
+  const hiddenWindows = useGoHomeHidden(myAddress);
+  // Widgets in windows of Home's own (GO): which ones; each window follows
+  // its own size, so a resize re-renders none of Home.
+  const canHaveWidgetWindows = isGoApp();
+  const widgetWindowNames = useGoHomeWidgetWindowNames(myAddress);
+  const moduleVisibility = goHomeModuleVisibility({ hidden: hiddenWindows });
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
   // Kept while Home is parked: hiding it nulled this ref and rendered all of
@@ -576,11 +613,14 @@ const HomeDesktopInner = ({
   // move it). Wider screens keep the dashboard layout.
   const isPhoneStack = !isSplitDashboardLayout;
 
-  const handlePhoneReorder = useCallback((visibleOrder: HomeWindowId[]) => {
-    writeHomeWindowOrder(
-      mergeVisibleWindowOrder(readHomeWindowOrder(), visibleOrder)
-    );
-  }, []);
+  const handlePhoneReorder = useCallback(
+    (visibleOrder: GoHomeWindowId[]) => {
+      updateGoHomeArrangement(myAddress, (arrangement) =>
+        withGoHomeShownOrder(arrangement, visibleOrder)
+      );
+    },
+    [myAddress]
+  );
 
   const qortinoWorkspaceCard = (
     // The card stays built while Home is parked (its <Activity> stops the
@@ -597,8 +637,7 @@ const HomeDesktopInner = ({
   );
   const profileCard = <HomeProfileCard onOpenReceive={handleOpenReceiveQort} />;
   const quickToolsCard = (
-    <HomeQuickToolsPad
-      fillHeight={false}
+    <SizedQuickToolsPad
       onOpenApps={handleOpenAppsPanel}
       onOpenChat={handleOpenQChatPanel}
       onOpenQortalLand={onOpenQortalLand}
@@ -626,7 +665,7 @@ const HomeDesktopInner = ({
     <InfoPreviewPanel maxExpandedHeightPx={infoPanelMaxExpandedHeightPx} />
   );
   const groupActivityCard = (
-    <DashboardWidgetFrame
+    <SizedDashboardWidgetFrame
       actionIcon={<ForumRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_chat', 'Open in Q-Chat')}
       height={dashboardWidgetHeightPx}
@@ -651,7 +690,7 @@ const HomeDesktopInner = ({
         onRefreshStateChange={setIsGroupWidgetRefreshing}
         refreshToken={groupWidgetRefreshToken}
       />
-    </DashboardWidgetFrame>
+    </SizedDashboardWidgetFrame>
   );
   // Without the feed (a share while it is off) the window is just "Torq":
   // the composer in it says "Post to Torq" itself.
@@ -659,7 +698,7 @@ const HomeDesktopInner = ({
     ? td('torq_feed', 'Torq Feed')
     : HOME_POST_APP;
   const feedCard = (
-    <TorqFeedWindow
+    <SizedTorqFeedWindow
       actionIcon={<OpenInNewRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_apps', 'Open in Q-Apps')}
       feed={
@@ -744,6 +783,7 @@ const HomeDesktopInner = ({
               postProcess: 'capitalizeFirstChar',
             }),
             node: groupActivityCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
       feed: isTorqWindowVisible
@@ -751,15 +791,31 @@ const HomeDesktopInner = ({
             icon: <DynamicFeedRoundedIcon fontSize="small" />,
             label: feedTitle,
             node: feedCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
     };
     // In a fixed order: the stack shows them in the saved one (CSS order),
-    // so a new order never re-renders Home.
+    // so a new order never re-renders Home. Any window may be hidden (Edit
+    // Home); the Torq window still shows while its composer is open.
     HOME_WINDOW_ORDER_DEFAULT.forEach((id) => {
       const entry = byId[id];
-      if (entry) phoneWindows.push({ id, ...entry });
+      if (!entry) return;
+      if (id !== 'feed' && (hiddenWindows as readonly string[]).includes(id)) {
+        return;
+      }
+      phoneWindows.push({ id, ...entry });
     });
+    if (canHaveWidgetWindows) {
+      widgetWindowNames.forEach((widget) => {
+        phoneWindows.push({
+          id: widget.id,
+          icon: <WidgetsRoundedIcon fontSize="small" />,
+          label: widget.title ?? widget.name,
+          node: <GoHomeWidgetWindowSlot address={myAddress} id={widget.id} />,
+        });
+      });
+    }
   }
 
   return (
@@ -813,12 +869,20 @@ const HomeDesktopInner = ({
           }}
         >
           {isPhoneStack ? (
-            <HomeWindowStack
-              gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
-              onReorder={handlePhoneReorder}
-              scroller={homeScroller}
-              windows={phoneWindows}
-            />
+            <>
+              <HomeWindowStack
+                address={myAddress}
+                gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
+                onReorder={handlePhoneReorder}
+                scroller={homeScroller}
+                windows={phoneWindows}
+              />
+              <GoHomeEditButton />
+              <GoHomeEditBar
+                address={myAddress}
+                widgets={canHaveWidgetWindows}
+              />
+            </>
           ) : (
             <>
               <Box

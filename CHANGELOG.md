@@ -77,6 +77,40 @@ desktop Hub. The format is based on
   count, replies and mentions up to the newest message the phone knows, and
   the mention alert goes once nothing is left unread. Channel and section
   settings and removal stay for admins. Android Back closes the menu.
+- **Edit Home** _(mobile)_ — the new **Edit Home** button at the end of Home
+  (also under Settings → Profile → On Home) lets you arrange Home by touch,
+  as in Hub 3.1: drag a window by its handle to move it, drag its corner to
+  make it narrower, wider, shorter or taller, tap the eye to hide it (all
+  but the account card, which holds the settings), and bring a hidden one
+  back with **Show a window**. Sizes snap to a grid of 4 columns on a phone
+  and 8 on a tablet, so Quick Tools can take half the width with another
+  window beside it, and a taller Featured Q-Apps window shows more official
+  apps. **Reset layout** puts everything back (with an undo); Back or
+  **Done** ends editing. Sizes are kept per account.
+- **Widgets on Home** _(mobile)_ — a widget can now sit in a window of Home's
+  own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
+  one, and a widget's menu on the widgets screen has **Move to Home**. While
+  editing Home, a tap on a widget's window offers **Move to the widgets
+  screen**, reload, open its app and remove. Each widget is in one place on
+  the phone, and the phone runs no more than 12: the widgets screen's and
+  those on the Home of every account on it together. With the widgets screen
+  switched off, **Add** on Home can take its widgets over. The widget may
+  choose its window's size until you resize it. It loads when its window
+  first comes into view and is told to pause while the window is out of
+  sight, Home isn't showing or GO is in the background. As on the widgets
+  screen, a sideways swipe across a widget's window switches screens and a
+  long press on it picks the window up to move it.
+- **Home is arranged per account** _(mobile)_ — what Home shows (the
+  switches under Settings → Profile → On Home) and the order of its windows
+  are now kept for each account on the phone, as the desktop Hub does. An
+  account starts from the order and switches the phone had before. Nothing
+  of it is published to QDN.
+- **Quick Tools show their names** _(mobile)_ — each Quick Tools button on
+  Home now shows the tool's name under its icon, sized to fit the button, as
+  in Hub 3.1. A bigger Quick Tools window also shows a short line about each
+  tool (what it opens, and whether notifications are on or muted). At half
+  the width of a phone's Home it puts its buttons in two columns and grows
+  taller, so the names still fit.
 - **Restore the layout saved on QDN** _(mobile)_ — the "Save this layout to
   QDN?" offer on the Pinned page now also offers **Restore from QDN**, and
   so does a Restore from QDN pill next to New folder in the Apps window's
