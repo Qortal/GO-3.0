@@ -164,6 +164,8 @@
     "by_developer": "@{{developer}} poolt",
     "category": "kategooria",
     "details": "üksikasjad",
+    "listing_failed": "sinu sõlm ei vastanud selle rakenduse või veebisaidi kohta.",
+    "not_listed": "sinu sõlm ei tunne seda rakendust ega veebisaiti. See võib olla eemaldatud või pole sinu sõlm seda veel leidnud.",
     "published": "avaldatud",
     "rate_this_app": "hinda seda rakendust",
     "rating_stars_label": "{{score}} tärni 5-st",

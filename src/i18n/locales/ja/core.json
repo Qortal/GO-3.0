@@ -164,6 +164,8 @@
     "by_developer": "@{{developer}}による",
     "category": "カテゴリ",
     "details": "詳細",
+    "listing_failed": "このアプリまたはウェブサイトについてノードから応答がありませんでした。",
+    "not_listed": "ノードにこのアプリまたはウェブサイトが見つかりません。削除されたか、ノードがまだ見つけていない可能性があります。",
     "published": "公開日",
     "rate_this_app": "このアプリを評価",
     "rating_stars_label": "5つ星中{{score}}",
