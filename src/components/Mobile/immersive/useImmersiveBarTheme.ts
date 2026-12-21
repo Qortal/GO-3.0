@@ -6,7 +6,7 @@ import { EDGE_CROSSFADE_MS, edgeControlsMode } from './ImmersiveEdges';
 
 /**
  * The theme the floating top bar draws its own controls in (search field,
- * Tabs button, avatar ring) while it floats see-through on the page colour
+ * buttons, avatar ring) while it floats see-through on the page colour
  * immersive mode paints behind it: the one that reads on that colour, so a
  * light page gets a light bar even in GO's dark theme (and the other way
  * round). A new colour takes over halfway through its cross-fade, when it

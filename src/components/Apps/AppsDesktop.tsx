@@ -271,8 +271,8 @@ const AppsDesktopInner = ({
   show,
 }: AppsDesktopProps) => {
   const theme = useTheme();
-  // On mobile the open-tabs strip is redundant: the top-bar "Tabs" button opens
-  // the full-screen tab grid instead, so we hide the horizontal strip entirely.
+  // On mobile the open-tabs strip is redundant: the Apps window's Open tabs
+  // section shows them instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // The event handlers below are subscribed again only when `tabs` changes,
   // so they read these from refs, never from their own (stale) render.
