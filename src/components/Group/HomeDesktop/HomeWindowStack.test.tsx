@@ -11,6 +11,8 @@ import {
 } from './HomeWindowStack';
 import {
   type GoHomeWindowId,
+  addGoHomeWidgetWindow,
+  homeWidgetWindowId,
   readGoHomeArrangement,
   updateGoHomeArrangement,
   withGoHomeShownOrder,
@@ -25,6 +27,10 @@ import {
 } from './homeWindowStackLayout';
 import type { HomeWindowId } from './homeLayout';
 import { goHomeEditingAtom } from './goHomeEditing';
+import {
+  goWidgetsEnabledAtom,
+  savedGoWidgetsAtom,
+} from '../../Mobile/widgets/goWidgets';
 
 // The English texts, with their values in.
 vi.mock('react-i18next', async (importOriginal) => {
@@ -595,5 +601,112 @@ describe('HomeWindowStack while Home is edited', () => {
     });
     // 300 px is about 6 rows: one more.
     expect(readGoHomeArrangement(ADDRESS).sizes.wallet?.h).toBe(7);
+  });
+});
+
+describe('a widget window while Home is edited', () => {
+  const ADDRESS = 'QWidgetMenuTester';
+  const clock = { name: 'Clock', identifier: null, title: 'Clock' };
+  const clockId = homeWidgetWindowId(clock);
+  let store: ReturnType<typeof createStore>;
+
+  beforeEach(() => {
+    store = createStore();
+    store.set(goHomeEditingAtom, true);
+    updateGoHomeArrangement(ADDRESS, (arrangement) =>
+      addGoHomeWidgetWindow(arrangement, clock)
+    );
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  const renderWithWidget = () =>
+    render(
+      <JotaiProvider store={store}>
+        <ThemeProvider theme={createTheme()}>
+          <HomeWindowStack
+            address={ADDRESS}
+            gap={WINDOW_GAP}
+            onReorder={vi.fn()}
+            scroller={null}
+            windows={[
+              ...windows(['workspace', 'account']),
+              {
+                id: clockId,
+                icon: null,
+                label: 'Clock',
+                node: <div data-testid="clock" />,
+              },
+            ]}
+          />
+        </ThemeProvider>
+      </JotaiProvider>
+    );
+
+  const openMenu = (container: HTMLElement) => {
+    const overlay = container.querySelector<HTMLElement>(
+      `[${HOME_WINDOW_ATTR}="${clockId}"] > [data-home-edit-overlay]`
+    )!;
+    act(() => {
+      overlay.click();
+    });
+  };
+
+  const menuItem = (name: string) =>
+    Array.from(
+      document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')
+    ).find((item) => item.textContent === name);
+
+  it('removes it with its ×', () => {
+    const { getByLabelText } = renderWithWidget();
+    act(() => {
+      (getByLabelText('Remove Clock') as HTMLButtonElement).click();
+    });
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toEqual([]);
+    expect(readGoHomeArrangement(ADDRESS).order).not.toContain(clockId);
+  });
+
+  it('opens its menu on a tap, and moves it to the widgets screen', () => {
+    const { container } = renderWithWidget();
+    openMenu(container);
+    expect(menuItem('Open Clock')).toBeTruthy();
+    expect(menuItem('Reload')).toBeTruthy();
+    act(() => {
+      menuItem('Move to the widgets screen')!.click();
+    });
+    expect(store.get(savedGoWidgetsAtom)).toMatchObject([
+      { name: 'Clock', identifier: null, title: 'Clock' },
+    ]);
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toEqual([]);
+  });
+
+  it('keeps it on Home while the widgets screen is full or off', () => {
+    store.set(
+      savedGoWidgetsAtom,
+      Array.from({ length: 12 }, (_, index) => ({
+        name: `W${index}`,
+        identifier: null,
+        x: 0,
+        y: index * 2,
+        w: 4,
+        h: 2,
+        sizedBy: 'default' as const,
+      }))
+    );
+    const { container, unmount } = renderWithWidget();
+    openMenu(container);
+    act(() => {
+      menuItem('Move to the widgets screen')!.click();
+    });
+    expect(readGoHomeArrangement(ADDRESS).widgetWindows).toHaveLength(1);
+    unmount();
+
+    store.set(goWidgetsEnabledAtom, false);
+    const again = renderWithWidget();
+    openMenu(again.container);
+    expect(menuItem('Move to the widgets screen')).toBeUndefined();
+    expect(menuItem('Remove')).toBeTruthy();
   });
 });

@@ -1343,6 +1343,8 @@
     "done": "Valmis",
     "empty_hint": "Hiljem hoia vidinat või tühja kohta all, et vidinaid lisada, liigutada või nende suurust muuta. Eemaldamiseks lohista see alla nupule Eemalda.",
     "limit": "Sul võib olla kuni {{max}} vidinat.",
+    "move_to_home": "Teisalda avalehele",
+    "move_to_widgets_screen": "Teisalda vidinate ekraanile",
     "open_app": "Ava {{name}}",
     "picker_developers": "Q-rakenduste arendajad: avaldage vidin APP-ina sildiga go-widget, soovitatavalt identifikaatoriga, mis algab go-widget.",
     "picker_empty": "Vidinaid pole veel avaldatud.",

@@ -22,6 +22,15 @@ desktop Hub. The format is based on
   width with another window beside it, and a taller Featured Q-Apps window
   shows more official apps. **Reset layout** puts everything back (with an
   undo); Back or **Done** ends editing. Sizes are kept per account.
+- **Widgets on Home** _(mobile)_ — a widget can now sit in a window of Home's
+  own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
+  one, and a widget's menu on the widgets screen has **Move to Home**. While
+  editing Home, a tap on a widget's window offers **Move to the widgets
+  screen**, reload, open its app and remove. Each widget is in one place, and
+  Home and the widgets screen share the limit of 12. The widget may choose
+  its window's size until you resize it. It loads when its window first
+  comes into view and is told to pause while the window is out of sight,
+  Home isn't showing or GO is in the background.
 - **Home is arranged per account** _(mobile)_ — what Home shows (the
   switches under Settings → Profile → On Home) and the order of its windows
   are now kept for each account on the phone, as the desktop Hub does. An

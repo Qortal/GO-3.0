@@ -1343,6 +1343,8 @@
     "done": "Valmis",
     "empty_hint": "Myöhemmin: pidä widgettiä tai tyhjää kohtaa painettuna lisätäksesi, siirtääksesi tai muuttaaksesi kokoa. Poista vetämällä se alas kohtaan Poista.",
     "limit": "Voit lisätä enintään {{max}} widgettiä.",
+    "move_to_home": "Siirrä kotinäkymään",
+    "move_to_widgets_screen": "Siirrä widgettinäkymään",
     "open_app": "Avaa {{name}}",
     "picker_developers": "Q-sovelluskehittäjät: julkaise widget APP-resurssina tunnisteella go-widget, mieluiten identifierillä, joka alkaa go-widget.",
     "picker_empty": "Widgettejä ei ole vielä julkaistu.",

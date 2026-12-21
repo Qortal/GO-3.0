@@ -1,4 +1,10 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { GO_WIDGET_LIMIT } from '../../Mobile/widgets/goWidgets';
 import {
   GRID_DEFAULT_H,
@@ -411,7 +417,8 @@ export const updateGoHomeArrangement = (
   if (next !== current) saveGoHomeArrangement(address, next);
 };
 
-const subscribe = (onChange: () => void) => {
+/** Calls `onChange` after any account's arrangement changed. */
+export const subscribeGoHomeLayout = (onChange: () => void) => {
   window.addEventListener(GO_HOME_LAYOUT_CHANGE_EVENT, onChange);
   window.addEventListener('storage', onChange);
   return () => {
@@ -442,7 +449,7 @@ export function useGoHomeArrangementPart<T>(
     last.current = { key, part };
     return part;
   }, [address]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(subscribeGoHomeLayout, getSnapshot, getSnapshot);
 }
 
 const wholeArrangement = (arrangement: GoHomeArrangement) => arrangement;
@@ -708,3 +715,61 @@ export const goHomeWidgetKeysOnDevice = (
   }
   return [...keys];
 };
+
+/**
+ * goHomeWidgetKeysOnDevice, kept in sync: the same string (keys one per
+ * line) until a widget window comes or goes in some account.
+ */
+export const useGoHomeWidgetKeysOnDevice = (
+  keyOf: (widget: { name: string; identifier: string | null }) => string
+): string => {
+  const read = () => goHomeWidgetKeysOnDevice(keyOf).sort().join('\n');
+  const [keys, setKeys] = useState(read);
+  useEffect(() => {
+    setKeys(read());
+    return subscribeGoHomeLayout(() => setKeys(read()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyOf]);
+  return keys;
+};
+
+const selectWidgetWindows = (arrangement: GoHomeArrangement) =>
+  arrangement.widgetWindows;
+const widgetWindowsKey = (windows: GoHomeWidgetWindow[]) =>
+  JSON.stringify(windows);
+
+/** The account's widget windows, kept in sync. */
+export const useGoHomeWidgetWindows = (
+  address: string | null | undefined
+): GoHomeWidgetWindow[] =>
+  useGoHomeArrangementPart(address, selectWidgetWindows, widgetWindowsKey);
+
+export type GoHomeWidgetWindowName = Pick<
+  GoHomeWidgetWindow,
+  'name' | 'identifier' | 'title'
+> & { id: GoHomeWidgetWindowId };
+
+const selectWidgetWindowNames = (
+  arrangement: GoHomeArrangement
+): GoHomeWidgetWindowName[] =>
+  arrangement.widgetWindows.map((window) => ({
+    id: homeWidgetWindowId(window),
+    name: window.name,
+    identifier: window.identifier,
+    ...(window.title ? { title: window.title } : {}),
+  }));
+const widgetWindowNamesKey = (names: GoHomeWidgetWindowName[]) =>
+  JSON.stringify(names);
+
+/**
+ * Which widget windows the account has, kept in sync: the same list while
+ * only their sizes change.
+ */
+export const useGoHomeWidgetWindowNames = (
+  address: string | null | undefined
+): GoHomeWidgetWindowName[] =>
+  useGoHomeArrangementPart(
+    address,
+    selectWidgetWindowNames,
+    widgetWindowNamesKey
+  );

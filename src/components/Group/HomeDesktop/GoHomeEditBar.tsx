@@ -15,15 +15,24 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
 import type { TFunction } from 'i18next';
-import { useAtom, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { GO_TAB_BAR_SPACE } from '../../Mobile/mobileBarHeights';
+import { WidgetPicker } from '../../Mobile/widgets/WidgetPicker';
+import {
+  GO_WIDGET_LIMIT,
+  type GoWidgetListing,
+  savedGoWidgetsAtom,
+} from '../../Mobile/widgets/goWidgets';
 import { HOME_WINDOW_ATTR } from './HomeWindowStack';
 import {
   type GoHomeArrangement,
+  addGoHomeWidgetWindow,
+  homeWidgetWindowId,
   isDefaultGoHomeArrangement,
   readGoHomeArrangement,
   resetGoHomeArrangement,
@@ -93,7 +102,8 @@ const scrollWindowIntoView = (id: string) =>
 /** "Edit Home", at the end of Home while it isn't being edited. */
 export const GoHomeEditButton = () => {
   const { t } = useTranslation(['group']);
-  const [editing, setEditing] = useAtom(goHomeEditingAtom);
+  const editing = useParkedAtomValue(goHomeEditingAtom);
+  const setEditing = useSetAtom(goHomeEditingAtom);
   if (editing) return null;
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
@@ -110,28 +120,27 @@ export const GoHomeEditButton = () => {
 
 type BarProps = {
   address: string | null | undefined;
-  /** Opens the widget picker for Home; no Add button without it. */
-  onAddWidget?: () => void;
-  /** Whether another widget fits (one limit with the Widgets screen). */
-  canAddWidget?: boolean;
+  /** Home can take widget windows (GO): an Add button for them. */
+  widgets?: boolean;
 };
 
-export const GoHomeEditBar = ({
-  address,
-  onAddWidget,
-  canAddWidget = true,
-}: BarProps) => {
+export const GoHomeEditBar = ({ address, widgets = false }: BarProps) => {
   const theme = useTheme();
   const { t } = useTranslation(['group', 'core']);
-  const [editing, setEditing] = useAtom(goHomeEditingAtom);
+  const editing = useParkedAtomValue(goHomeEditingAtom);
+  const setEditing = useSetAtom(goHomeEditingAtom);
   const arrangement = useGoHomeArrangement(address);
   const [showMenu, setShowMenu] = useState<HTMLElement | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // The widgets screen's, for the one limit both share: read only here.
+  const screenWidgets = useParkedAtomValue(savedGoWidgetsAtom);
   const [undo, setUndo] = useState<GoHomeArrangement | null>(null);
   const resetResult = useRef<GoHomeArrangement | null>(null);
   const isDark = theme.palette.mode === 'dark';
 
   const done = () => {
     setShowMenu(null);
+    setPickerOpen(false);
     setEditing(false);
   };
 
@@ -151,7 +160,10 @@ export const GoHomeEditBar = ({
     if (undo && arrangement !== resetResult.current) setUndo(null);
   }, [arrangement, undo]);
   useEffect(() => {
-    if (!editing) setUndo(null);
+    if (!editing) {
+      setUndo(null);
+      setPickerOpen(false);
+    }
   }, [editing]);
 
   if (!editing) return null;
@@ -181,6 +193,23 @@ export const GoHomeEditBar = ({
       withGoHomeHidden(current, id, false)
     );
     scrollWindowIntoView(id);
+  };
+
+  const added = [...arrangement.widgetWindows, ...screenWidgets];
+  const canAddWidget = added.length < GO_WIDGET_LIMIT;
+
+  const addWidget = (listing: GoWidgetListing) => {
+    const widget = {
+      name: listing.name,
+      identifier: listing.identifier,
+      title: listing.title,
+    };
+    updateGoHomeArrangement(address, (current) =>
+      addGoHomeWidgetWindow(current, widget, screenWidgets.length)
+    );
+    setPickerOpen(false);
+    // At the end of Home: show it.
+    scrollWindowIntoView(homeWidgetWindowId(widget));
   };
 
   const hint = t('group:dashboard.edit_home_touch_hint', {
@@ -248,11 +277,11 @@ export const GoHomeEditBar = ({
           pointerEvents: 'auto',
         }}
       >
-        {onAddWidget ? (
+        {widgets ? (
           <Button
             aria-label={t('group:widgets.add', { defaultValue: 'Add widget' })}
             disabled={!canAddWidget}
-            onClick={onAddWidget}
+            onClick={() => setPickerOpen(true)}
             startIcon={<AddRoundedIcon />}
             sx={{ borderRadius: 999, fontWeight: 700, minWidth: 0, px: 1.5 }}
           >
@@ -306,6 +335,14 @@ export const GoHomeEditBar = ({
       {/* Room at the end of Home: the last window scrolls clear of the bar. */}
       <Box aria-hidden sx={{ flexShrink: 0, height: EDIT_BAR_ROOM_PX }} />
       {createPortal(bar, document.body)}
+      {widgets ? (
+        <WidgetPicker
+          added={added}
+          onAdd={addWidget}
+          onClose={() => setPickerOpen(false)}
+          open={pickerOpen}
+        />
+      ) : null}
     </>
   );
 };

@@ -1343,6 +1343,8 @@
     "done": "Terminé",
     "empty_hint": "Ensuite, maintenez un widget ou un espace vide pour ajouter, déplacer ou redimensionner. Faites-le glisser vers Retirer pour le supprimer.",
     "limit": "Vous pouvez avoir jusqu’à {{max}} widgets.",
+    "move_to_home": "Déplacer vers l'accueil",
+    "move_to_widgets_screen": "Déplacer vers l'écran des widgets",
     "open_app": "Ouvrir {{name}}",
     "picker_developers": "Développeurs de Q-Apps : publiez un widget en tant qu’APP avec le tag go-widget, de préférence avec un identifiant commençant par go-widget.",
     "picker_empty": "Aucun widget publié pour l’instant.",

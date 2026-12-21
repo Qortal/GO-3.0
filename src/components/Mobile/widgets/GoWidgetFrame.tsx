@@ -183,8 +183,10 @@ const WidgetDocument = ({
     policy
   );
 
-  const post = (message: Record<string, unknown>) => {
-    const frame = iframeRef.current;
+  const postTo = (
+    frame: HTMLIFrameElement | null,
+    message: Record<string, unknown>
+  ) => {
     if (!frame?.contentWindow || !frame.src) return;
     try {
       frame.contentWindow.postMessage(
@@ -195,6 +197,8 @@ const WidgetDocument = ({
       /* not loaded yet */
     }
   };
+  const post = (message: Record<string, unknown>) =>
+    postTo(iframeRef.current, message);
 
   useEffect(() => {
     post({ action: 'THEME_CHANGED', theme: themeMode });
@@ -209,6 +213,17 @@ const WidgetDocument = ({
     post({ action: GO_WIDGET_VISIBILITY, payload: { visible } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
+  // Hidden with its screen (Home in an <Activity>, whose effects stop) or
+  // gone: nobody sees it now. Shown again, the effect above says so.
+  useEffect(() => {
+    const frame = iframeRef.current;
+    return () =>
+      postTo(frame, {
+        action: GO_WIDGET_VISIBILITY,
+        payload: { visible: false },
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
   // A native listener: React's onLoad does not reach a frame rendered into
   // the wrapper frame's document.

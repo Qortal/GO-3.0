@@ -1349,6 +1349,8 @@
     "done": "Done",
     "empty_hint": "Later, hold a widget or an empty spot to add, move or resize widgets. Drag one down to Remove to take it away.",
     "limit": "You can have up to {{max}} widgets.",
+    "move_to_home": "Move to Home",
+    "move_to_widgets_screen": "Move to the widgets screen",
     "open_app": "Open {{name}}",
     "picker_developers": "Q-App developers: publish a widget as an APP with the tag go-widget, ideally with an identifier starting with go-widget.",
     "picker_empty": "No widgets published yet.",

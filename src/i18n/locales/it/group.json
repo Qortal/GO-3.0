@@ -1343,6 +1343,8 @@
     "done": "Fatto",
     "empty_hint": "Poi tieni premuto un widget o uno spazio vuoto per aggiungere, spostare o ridimensionare. Trascinalo in basso su Rimuovi per toglierlo.",
     "limit": "Puoi avere fino a {{max}} widget.",
+    "move_to_home": "Sposta nella Home",
+    "move_to_widgets_screen": "Sposta nella schermata widget",
     "open_app": "Apri {{name}}",
     "picker_developers": "Sviluppatori di Q-App: pubblicate un widget come APP con il tag go-widget, meglio con un identificatore che inizia con go-widget.",
     "picker_empty": "Nessun widget ancora pubblicato.",

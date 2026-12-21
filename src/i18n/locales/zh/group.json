@@ -1343,6 +1343,8 @@
     "done": "完成",
     "empty_hint": "之后，长按小组件或空白处即可添加、移动或调整大小。拖到下方的“移除”即可删除。",
     "limit": "最多可以添加 {{max}} 个小组件。",
+    "move_to_home": "移到主页",
+    "move_to_widgets_screen": "移到小组件屏幕",
     "open_app": "打开 {{name}}",
     "picker_developers": "Q-App 开发者：请将小组件以 APP 发布并带上 go-widget 标签，最好使用以 go-widget 开头的标识符。",
     "picker_empty": "还没有已发布的小组件。",

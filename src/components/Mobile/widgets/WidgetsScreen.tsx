@@ -14,6 +14,7 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
@@ -35,6 +36,12 @@ import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { executeEvent } from '../../../utils/events';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import { dashboardPanelSx } from '../../Group/dashboardPanelEffects';
+import {
+  addGoHomeWidgetWindow,
+  updateGoHomeArrangement,
+  useGoHomeWidgetKeysOnDevice,
+  useGoHomeWidgetWindows,
+} from '../../Group/HomeDesktop/goHomeArrangement';
 import { GO_TAB_BAR_SPACE, withTabBarSpace } from '../mobileBarHeights';
 import {
   SECTION_ATTR,
@@ -44,6 +51,8 @@ import {
 } from '../sectionSwipe/sectionSwipe';
 import {
   GO_WIDGET_LIMIT,
+  WIDGET_WARM_UP_IDLE_MS,
+  WIDGET_WARM_UP_MS,
   addSavedWidget,
   applyWidgetAskedSize,
   applyWidgetLayout,
@@ -73,12 +82,6 @@ import {
 import { WidgetPicker } from './WidgetPicker';
 import { useWidgetSwipeZone, widgetHoldFeed } from './widgetSwipeZone';
 
-/**
- * Widgets load this long after GO is up (then in idle time), out of sight,
- * so they are there by the first swipe to their screen.
- */
-const WIDGET_WARM_UP_MS = 3_000;
-const WIDGET_WARM_UP_IDLE_MS = 2_000;
 const LONG_PRESS_MS = 450;
 const MOVE_SLOP_PX = 8;
 const AUTO_SCROLL_EDGE_PX = 72;
@@ -139,6 +142,8 @@ const HOLD_POINTER = -1;
 type WidgetsScreenProps = {
   /** The widgets screen is the section showing. */
   active: boolean;
+  /** The account whose Home a widget can move to (its own windows). */
+  address?: string | null;
 };
 
 /**
@@ -148,7 +153,7 @@ type WidgetsScreenProps = {
  * to resize it, × to take it away. Widgets load soon after GO starts, out of
  * sight, and stay loaded while it runs (each pauses itself while unseen).
  */
-export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
+export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
   const theme = useTheme();
   const { t } = useTranslation(['group']);
   const tw = (key: string, defaultValue: string, options = {}) =>
@@ -160,12 +165,23 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
   const pageVisible = usePageVisible();
   const live = active && pageVisible;
 
+  // Widgets in Home's windows: each widget is in one place, and both places
+  // share one limit.
+  const homeWidgets = useGoHomeWidgetWindows(address);
+  const allWidgets = useMemo(
+    () => [...widgets, ...homeWidgets],
+    [widgets, homeWidgets]
+  );
+  const full = allWidgets.length >= GO_WIDGET_LIMIT;
+
   // A widget taken away also leaves the phone (its kept app, see
-  // widgetAppOnDevice).
+  // widgetAppOnDevice), unless a Home window of any account still has it.
   const widgetKeys = widgets.map(goWidgetKey).join('\n');
+  const homeWidgetKeys = useGoHomeWidgetKeysOnDevice(goWidgetKey);
   useEffect(() => {
-    void pruneWidgetAppsOnDevice(widgetKeys ? widgetKeys.split('\n') : []);
-  }, [widgetKeys]);
+    const keep = [widgetKeys, homeWidgetKeys].join('\n').split('\n');
+    void pruneWidgetAppsOnDevice(keep.filter(Boolean));
+  }, [widgetKeys, homeWidgetKeys]);
 
   // Loaded soon after start, out of sight (at once should the screen show
   // first), so they are there when the user swipes to them, then kept while
@@ -588,6 +604,28 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
     setMenu(null);
     setLoaded((prev) => ({ ...prev, [key]: false }));
     setReloadKeys((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+  };
+
+  // To a window of the account's Home, once it is there (Home may be full).
+  const moveWidgetToHome = (key: string) => {
+    setMenu(null);
+    const widget = widgets.find((saved) => goWidgetKey(saved) === key);
+    if (!widget || !address) return;
+    let moved = false;
+    updateGoHomeArrangement(address, (arrangement) => {
+      const next = addGoHomeWidgetWindow(
+        arrangement,
+        {
+          name: widget.name,
+          identifier: widget.identifier,
+          ...(widget.title ? { title: widget.title } : {}),
+        },
+        widgets.length - 1
+      );
+      moved = next.widgetWindows.some((entry) => goWidgetKey(entry) === key);
+      return next;
+    });
+    if (moved) setWidgets((list) => removeSavedWidget(list, key));
   };
 
   const openWidgetApp = (widget: SavedGoWidget) => {
@@ -1028,7 +1066,7 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
             >
               <Button
                 startIcon={<AddRoundedIcon />}
-                disabled={widgets.length >= GO_WIDGET_LIMIT}
+                disabled={full}
                 onClick={() => {
                   setEditing(false);
                   setPickerOpen(true);
@@ -1073,6 +1111,21 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
                 </ListItemIcon>
                 <ListItemText>{tw('reload', 'Reload')}</ListItemText>
               </MenuItem>,
+              ...(address
+                ? [
+                    <MenuItem
+                      key="move-home"
+                      onClick={() => moveWidgetToHome(menu!.key)}
+                    >
+                      <ListItemIcon>
+                        <HomeRoundedIcon fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText>
+                        {tw('move_to_home', 'Move to Home')}
+                      </ListItemText>
+                    </MenuItem>,
+                  ]
+                : []),
               <MenuItem key="remove" onClick={() => removeWidget(menu!.key)}>
                 <ListItemIcon>
                   <DeleteOutlineRoundedIcon fontSize="small" />
@@ -1086,7 +1139,7 @@ export const WidgetsScreen = memo(({ active }: WidgetsScreenProps) => {
       <WidgetPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        added={widgets}
+        added={allWidgets}
         onAdd={addWidget}
       />
     </Box>

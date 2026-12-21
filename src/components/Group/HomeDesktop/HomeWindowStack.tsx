@@ -13,9 +13,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useAtomValue } from 'jotai';
 import { createPortal, flushSync } from 'react-dom';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { useKeptElement } from '../../../hooks/useKeptElement';
 import { GO_TAB_BAR_SPACE_VAR } from '../../Mobile/mobileBarHeights';
 import { dashboardPanelSx } from '../dashboardPanelEffects';
@@ -244,7 +244,8 @@ export const HomeWindowStack = ({
   gap,
 }: Props) => {
   const theme = useTheme();
-  const editing = useAtomValue(goHomeEditingAtom);
+  // Parked with Home: showing Home again re-renders nothing here.
+  const editing = useParkedAtomValue(goHomeEditingAtom);
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const arrangement = useGoHomeArrangement(address);

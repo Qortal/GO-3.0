@@ -1,26 +1,53 @@
-import { Box, IconButton, useTheme } from '@mui/material';
+import {
+  Box,
+  IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
+  MenuItem,
+  useTheme,
+} from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
+import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
+import { useSetAtom } from 'jotai';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type TouchEvent as ReactTouchEvent,
   useEffect,
   useRef,
+  useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
+import { executeEvent } from '../../../utils/events';
+import {
+  addSavedWidget,
+  goWidgetKey,
+  goWidgetsEnabledAtom,
+  savedGoWidgetsAtom,
+} from '../../Mobile/widgets/goWidgets';
+import { reloadGoHomeWidgetWindow } from './GoHomeWidgetWindow';
 import {
   type GoHomeWindowId,
+  homeWidgetWindowId,
   isGoHomeWidgetWindowId,
+  readGoHomeArrangement,
   removeGoHomeWidgetWindow,
   updateGoHomeArrangement,
   withGoHomeHidden,
   withGoHomeWindowSize,
 } from './goHomeArrangement';
+import { goHomeEditingAtom } from './goHomeEditing';
 import {
   type GoHomeWindowLayout,
   goHomeCanResize,
@@ -33,7 +60,9 @@ import { homeWindowNarrowerThan } from './homeWindows';
 /**
  * A Home window while Home is edited (GO): its content takes no touches;
  * its handle moves it (HomeWindowStack lifts it at once), the eye hides it
- * (a widget's window is removed instead) and its corner resizes it. The
+ * (a widget's window is removed instead) and its corner resizes it. A tap
+ * on a widget's window opens its menu (open its app, reload it, move it to
+ * the widgets screen, remove it). The
  * resize follows the finger with an outline and shows the size it snaps
  * to; nothing is saved, or re-rendered, until the finger lets go.
  */
@@ -66,6 +95,22 @@ type Resize = {
 };
 
 const px = (value: number) => `${Math.round(value)}px`;
+
+/** Smaller buttons in a narrow window (a quarter of a phone's Home). */
+const compactChip = (size: number) => ({
+  [homeWindowNarrowerThan(120)]: {
+    height: 32,
+    minHeight: 32,
+    minWidth: 32,
+    width: size === 0 ? undefined : 32,
+  },
+  [homeWindowNarrowerThan(72)]: {
+    height: 28,
+    minHeight: 28,
+    minWidth: 28,
+    width: size === 0 ? undefined : 28,
+  },
+});
 
 export const HomeWindowEditOverlay = ({
   id,
@@ -256,6 +301,62 @@ export const HomeWindowEditOverlay = ({
         : withGoHomeHidden(arrangement, id as HomeWindowId, true)
     );
 
+  // A widget window's menu.
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const setEditing = useSetAtom(goHomeEditingAtom);
+  const setScreenWidgets = useSetAtom(savedGoWidgetsAtom);
+  const widgetsScreenOn = useParkedAtomValue(goWidgetsEnabledAtom);
+  const widgetEntry = () =>
+    readGoHomeArrangement(address).widgetWindows.find(
+      (entry) => homeWidgetWindowId(entry) === id
+    );
+  const openMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!widget) return;
+    // Not from its open menu (a portal), nor its buttons and handle.
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    if (target.closest(`button, [${HOME_WINDOW_DRAG_HANDLE_ATTR}]`)) return;
+    setMenuAnchor(event.currentTarget);
+  };
+  const openApp = () => {
+    setMenuAnchor(null);
+    const entry = widgetEntry();
+    if (!entry) return;
+    setEditing(false);
+    // The name's own app (the widget itself when it is that app).
+    executeEvent('addTab', { data: { service: 'APP', name: entry.name } });
+  };
+  const reload = () => {
+    setMenuAnchor(null);
+    reloadGoHomeWidgetWindow(id);
+  };
+  const moveToWidgetsScreen = () => {
+    setMenuAnchor(null);
+    const entry = widgetEntry();
+    if (!entry) return;
+    const key = goWidgetKey(entry);
+    let moved = false;
+    setScreenWidgets((list) => {
+      const next = addSavedWidget(list, {
+        name: entry.name,
+        identifier: entry.identifier,
+        ...(entry.title ? { title: entry.title } : {}),
+      });
+      moved = next.some((saved) => goWidgetKey(saved) === key);
+      return next;
+    });
+    // Only once it is there: a full screen keeps it on Home.
+    if (moved) {
+      updateGoHomeArrangement(address, (arrangement) =>
+        removeGoHomeWidgetWindow(arrangement, id)
+      );
+    }
+  };
+  const remove = () => {
+    setMenuAnchor(null);
+    hideOrRemove();
+  };
+
   const primary = theme.palette.primary.main;
   const chip = {
     backgroundColor: theme.palette.background.paper,
@@ -268,6 +369,7 @@ export const HomeWindowEditOverlay = ({
     <Box
       ref={overlayRef}
       data-home-edit-overlay=""
+      onClick={widget ? openMenu : undefined}
       sx={{
         backgroundColor: alpha(theme.palette.background.default, 0.38),
         borderRadius: '16px',
@@ -298,6 +400,7 @@ export const HomeWindowEditOverlay = ({
           maxWidth: 'calc(100% - 60px)',
           minHeight: 40,
           minWidth: 40,
+          ...compactChip(0),
           paddingInline: '8px 12px',
           position: 'absolute',
           top: 6,
@@ -345,6 +448,12 @@ export const HomeWindowEditOverlay = ({
           top: 6,
           width: 40,
           '&:hover': { backgroundColor: theme.palette.background.paper },
+          ...compactChip(1),
+          [homeWindowNarrowerThan(72)]: {
+            ...compactChip(1)[homeWindowNarrowerThan(72)],
+            insetInlineEnd: 3,
+            top: 3,
+          },
         }}
       >
         {widget ? (
@@ -416,6 +525,7 @@ export const HomeWindowEditOverlay = ({
               touchAction: 'none',
               width: 44,
               '&:hover': { backgroundColor: theme.palette.background.paper },
+              ...compactChip(1),
             }}
           >
             <OpenInFullRoundedIcon
@@ -430,6 +540,55 @@ export const HomeWindowEditOverlay = ({
             />
           </IconButton>
         </>
+      ) : null}
+      {widget ? (
+        <Menu
+          anchorEl={menuAnchor}
+          anchorOrigin={{ horizontal: 'center', vertical: 'center' }}
+          onClose={() => setMenuAnchor(null)}
+          open={Boolean(menuAnchor)}
+          transformOrigin={{ horizontal: 'center', vertical: 'top' }}
+        >
+          <MenuItem onClick={openApp}>
+            <ListItemIcon>
+              <OpenInNewRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {t('group:widgets.open_app', {
+                defaultValue: 'Open {{name}}',
+                name: widgetEntry()?.name ?? label,
+              })}
+            </ListItemText>
+          </MenuItem>
+          <MenuItem onClick={reload}>
+            <ListItemIcon>
+              <RefreshRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {t('group:widgets.reload', { defaultValue: 'Reload' })}
+            </ListItemText>
+          </MenuItem>
+          {widgetsScreenOn ? (
+            <MenuItem onClick={moveToWidgetsScreen}>
+              <ListItemIcon>
+                <WidgetsRoundedIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>
+                {t('group:widgets.move_to_widgets_screen', {
+                  defaultValue: 'Move to the widgets screen',
+                })}
+              </ListItemText>
+            </MenuItem>
+          ) : null}
+          <MenuItem onClick={remove}>
+            <ListItemIcon>
+              <DeleteOutlineRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>
+              {t('group:widgets.remove', { defaultValue: 'Remove' })}
+            </ListItemText>
+          </MenuItem>
+        </Menu>
       ) : null}
     </Box>
   );

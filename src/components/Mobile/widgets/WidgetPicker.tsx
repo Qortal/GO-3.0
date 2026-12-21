@@ -31,7 +31,8 @@ import {
 type WidgetPickerProps = {
   open: boolean;
   onClose: () => void;
-  added: readonly SavedGoWidget[];
+  /** Widgets already added anywhere (the screen or Home): one place each. */
+  added: readonly Pick<SavedGoWidget, 'name' | 'identifier'>[];
   onAdd: (listing: GoWidgetListing) => void;
 };
 

@@ -71,8 +71,18 @@ export interface SavedGoWidget extends GridRect {
   sizedBy: 'default' | 'widget' | 'user';
 }
 
-/** No more than this many widgets on the screen (each is a running Q-App). */
+/**
+ * No more than this many widgets (each is a running Q-App): on the widgets
+ * screen and in Home's windows together.
+ */
 export const GO_WIDGET_LIMIT = 12;
+
+/**
+ * Widgets load this long after GO is up (then in idle time), so they are
+ * there by the time anyone looks.
+ */
+export const WIDGET_WARM_UP_MS = 3_000;
+export const WIDGET_WARM_UP_IDLE_MS = 2_000;
 
 const normalizeIdentifier = (identifier: unknown): string | null =>
   typeof identifier === 'string' &&

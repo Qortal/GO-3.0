@@ -84,6 +84,10 @@ vi.mock('./fetchGoWidgets', () => ({
 }));
 
 import { WidgetsScreen } from './WidgetsScreen';
+import {
+  goHomeLayoutStorageKey,
+  readGoHomeArrangement,
+} from '../../Group/HomeDesktop/goHomeArrangement';
 import { widgetHoldFeed } from './widgetSwipeZone';
 import {
   GO_WIDGETS_STORAGE_KEY,
@@ -127,17 +131,17 @@ afterAll(() => {
   }
 });
 
-const setup = (active = true) => {
+const setup = (active = true, address?: string) => {
   const store = createStore();
   const view = render(
     <Provider store={store}>
-      <WidgetsScreen active={active} />
+      <WidgetsScreen active={active} address={address} />
     </Provider>
   );
   const rerender = (next: boolean) =>
     view.rerender(
       <Provider store={store}>
-        <WidgetsScreen active={next} />
+        <WidgetsScreen active={next} address={address} />
       </Provider>
     );
   return { store, rerender };
@@ -306,6 +310,45 @@ describe('WidgetsScreen', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
     expect(store.get(savedGoWidgetsAtom)).toEqual([]);
+  });
+
+  it("moves a widget to the account's Home, which then counts as added", async () => {
+    const address = 'QWidgetsScreenTester';
+    const { store } = setup(true, address);
+    await addFromPicker('Clock');
+    await holdEmptySpot();
+    const overlay = dragOverlay('Clock');
+    pointer('pointerDown', overlay, 100, 100);
+    pointer('pointerUp', overlay, 101, 101);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Move to Home' })
+    );
+    expect(store.get(savedGoWidgetsAtom)).toEqual([]);
+    expect(readGoHomeArrangement(address).widgetWindows).toMatchObject([
+      { name: 'Clock', identifier: null, title: 'Clock' },
+    ]);
+    // One place per widget: the picker shows it as added.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add widget' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Torq news');
+    expect(
+      within(within(dialog).getByText('Clock').closest('li')!).getByRole(
+        'button',
+        { name: 'Added' }
+      )
+    ).toBeDisabled();
+    window.localStorage.removeItem(goHomeLayoutStorageKey(address));
+  });
+
+  it('offers no move to Home without an account', async () => {
+    setup();
+    await addFromPicker('Clock');
+    await holdEmptySpot();
+    const overlay = dragOverlay('Clock');
+    pointer('pointerDown', overlay, 100, 100);
+    pointer('pointerUp', overlay, 101, 101);
+    await screen.findByRole('menuitem', { name: 'Remove' });
+    expect(screen.queryByRole('menuitem', { name: 'Move to Home' })).toBeNull();
   });
 
   it('removes with the × badge too', async () => {

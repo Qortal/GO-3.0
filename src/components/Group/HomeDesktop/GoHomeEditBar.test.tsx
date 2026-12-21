@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { Provider as JotaiProvider, createStore } from 'jotai';
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
+import { savedGoWidgetsAtom } from '../../Mobile/widgets/goWidgets';
 import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
 import {
+  addGoHomeWidgetWindow,
   readGoHomeArrangement,
   updateGoHomeArrangement,
   withGoHomeHidden,
@@ -27,6 +29,25 @@ vi.mock('react-i18next', async (importOriginal) => {
   };
 });
 
+type PickerProps = {
+  open: boolean;
+  added: { name: string }[];
+  onAdd: (listing: {
+    name: string;
+    identifier: string | null;
+    title: string;
+    description: string;
+    updated: number;
+  }) => void;
+};
+const picker = vi.hoisted(() => ({ props: null as PickerProps | null }));
+vi.mock('../../Mobile/widgets/WidgetPicker', () => ({
+  WidgetPicker: (props: PickerProps) => {
+    picker.props = props;
+    return null;
+  },
+}));
+
 const ADDRESS = 'QEditBarTester';
 
 describe('Edit Home bar', () => {
@@ -34,18 +55,19 @@ describe('Edit Home bar', () => {
 
   beforeEach(() => {
     store = createStore();
+    picker.props = null;
   });
 
   afterEach(() => {
     localStorage.clear();
   });
 
-  const renderBar = (onAddWidget?: () => void) =>
+  const renderBar = (widgets = false) =>
     render(
       <JotaiProvider store={store}>
         <ThemeProvider theme={createTheme()}>
           <GoHomeEditButton />
-          <GoHomeEditBar address={ADDRESS} onAddWidget={onAddWidget} />
+          <GoHomeEditBar address={ADDRESS} widgets={widgets} />
         </ThemeProvider>
       </JotaiProvider>
     );
@@ -137,13 +159,74 @@ describe('Edit Home bar', () => {
 
   it('offers Add widget only where Home can take widgets', () => {
     store.set(goHomeEditingAtom, true);
-    const onAddWidget = vi.fn();
     const first = renderBar();
     expect(first.queryByLabelText('Add widget')).toBeNull();
+    expect(picker.props).toBeNull();
     first.unmount();
     store.set(goHomeEditingAtom, true);
-    const { getByLabelText } = renderBar(onAddWidget);
+    const { getByLabelText } = renderBar(true);
+    expect(picker.props?.open).toBe(false);
     fireEvent.click(getByLabelText('Add widget'));
-    expect(onAddWidget).toHaveBeenCalledTimes(1);
+    expect(picker.props?.open).toBe(true);
+  });
+
+  it('adds a widget window, one place per widget and one limit for both', () => {
+    store.set(savedGoWidgetsAtom, [
+      {
+        name: 'Torq',
+        identifier: 'go-widget-news',
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 5,
+        sizedBy: 'default',
+      },
+    ]);
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar(true);
+    fireEvent.click(getByLabelText('Add widget'));
+    // The picker marks the widgets screen's widgets as added too.
+    expect(picker.props?.added.map((widget) => widget.name)).toEqual(['Torq']);
+    act(() => {
+      picker.props?.onAdd({
+        name: 'Clock',
+        identifier: null,
+        title: 'Clock',
+        description: '',
+        updated: 1,
+      });
+    });
+    expect(picker.props?.open).toBe(false);
+    const windows = readGoHomeArrangement(ADDRESS).widgetWindows;
+    expect(windows).toMatchObject([
+      { name: 'Clock', identifier: null, title: 'Clock', w: 4, h: 5 },
+    ]);
+    expect(picker.props?.added.map((widget) => widget.name)).toEqual([
+      'Clock',
+      'Torq',
+    ]);
+  });
+
+  it('adds no widget once both places together are full', () => {
+    store.set(
+      savedGoWidgetsAtom,
+      Array.from({ length: 11 }, (_, index) => ({
+        name: `W${index}`,
+        identifier: null,
+        x: 0,
+        y: index * 2,
+        w: 4,
+        h: 2,
+        sizedBy: 'default' as const,
+      }))
+    );
+    updateGoHomeArrangement(ADDRESS, (arrangement) =>
+      addGoHomeWidgetWindow(arrangement, { name: 'Clock', identifier: null })
+    );
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar(true);
+    expect((getByLabelText('Add widget') as HTMLButtonElement).disabled).toBe(
+      true
+    );
   });
 });

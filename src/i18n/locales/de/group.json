@@ -1343,6 +1343,8 @@
     "done": "Fertig",
     "empty_hint": "Später: Halte ein Widget oder eine freie Stelle gedrückt, um Widgets hinzuzufügen, zu verschieben oder ihre Größe zu ändern. Zum Entfernen nach unten auf „Entfernen“ ziehen.",
     "limit": "Du kannst bis zu {{max}} Widgets haben.",
+    "move_to_home": "Auf Home verschieben",
+    "move_to_widgets_screen": "Auf den Widget-Bildschirm verschieben",
     "open_app": "{{name}} öffnen",
     "picker_developers": "Q-App-Entwickler: Veröffentliche ein Widget als APP mit dem Tag go-widget, am besten mit einem Identifier, der mit go-widget beginnt.",
     "picker_empty": "Noch keine Widgets veröffentlicht.",

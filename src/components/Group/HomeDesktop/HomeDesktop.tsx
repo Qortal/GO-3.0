@@ -41,6 +41,7 @@ import {
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
 import { openQChatTab } from '../../../utils/openQChatTab';
+import { isGoApp } from '../../../utils/platform';
 import {
   dashboardPanelSx,
   useDashboardPanelMouseLight,
@@ -91,8 +92,10 @@ import {
   goHomeModuleVisibility,
   updateGoHomeArrangement,
   useGoHomeHidden,
+  useGoHomeWidgetWindowNames,
   withGoHomeShownOrder,
 } from './goHomeArrangement';
+import { GoHomeWidgetWindowSlot } from './GoHomeWidgetWindow';
 import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
 import {
   type HomeWindow,
@@ -160,6 +163,10 @@ const HomeDesktopInner = ({
   // What Home shows for this account (Profile settings), and on a phone in
   // which order (HomeWindowStack reads that itself).
   const hiddenWindows = useGoHomeHidden(myAddress);
+  // Widgets in windows of Home's own (GO): which ones; each window follows
+  // its own size, so a resize re-renders none of Home.
+  const canHaveWidgetWindows = isGoApp();
+  const widgetWindowNames = useGoHomeWidgetWindowNames(myAddress);
   const moduleVisibility = goHomeModuleVisibility({ hidden: hiddenWindows });
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
@@ -797,6 +804,16 @@ const HomeDesktopInner = ({
       if (id !== 'feed' && hiddenWindows.includes(id)) return;
       phoneWindows.push({ id, ...entry });
     });
+    if (canHaveWidgetWindows) {
+      widgetWindowNames.forEach((widget) => {
+        phoneWindows.push({
+          id: widget.id,
+          icon: <WidgetsRoundedIcon fontSize="small" />,
+          label: widget.title ?? widget.name,
+          node: <GoHomeWidgetWindowSlot address={myAddress} id={widget.id} />,
+        });
+      });
+    }
   }
 
   return (
@@ -859,7 +876,10 @@ const HomeDesktopInner = ({
                 windows={phoneWindows}
               />
               <GoHomeEditButton />
-              <GoHomeEditBar address={myAddress} />
+              <GoHomeEditBar
+                address={myAddress}
+                widgets={canHaveWidgetWindows}
+              />
             </>
           ) : (
             <>

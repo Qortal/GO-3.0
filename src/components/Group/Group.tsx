@@ -7225,7 +7225,10 @@ const GroupInner = ({
 
           {showWidgets ? (
             <PerfProfiler id="widgets">
-              <WidgetsScreen active={desktopViewMode === 'widgets'} />
+              <WidgetsScreen
+                active={desktopViewMode === 'widgets'}
+                address={myAddress}
+              />
             </PerfProfiler>
           ) : null}
 
