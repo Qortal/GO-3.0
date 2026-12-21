@@ -1497,6 +1497,27 @@
     "q_wallets": "Q-Wallets",
     "wallets_workspace": "lompakoiden työtila"
   },
+  "qapp_menu": {
+    "copied": "kopioitu",
+    "copy": "kopioi",
+    "copy_failed": "kopiointi epäonnistui",
+    "copy_link": "kopioi linkki",
+    "copy_picture": "kopioi kuva",
+    "copy_picture_link": "kopioi kuva Qortal-linkkinä",
+    "label": "sovelluksen valikko",
+    "open_failed": "linkkiä ei voitu avata",
+    "open_link": "avaa linkki uudessa välilehdessä",
+    "open_qortal_link": "avaa linkki",
+    "open_web_link": "avaa linkki selaimessa",
+    "picture_copied": "kuva kopioitu",
+    "save_failed": "tallennus epäonnistui",
+    "save_linked_file": "tallenna linkitetty tiedosto",
+    "save_picture": "tallenna kuva",
+    "save_sound": "tallenna ääni",
+    "save_video": "tallenna video",
+    "see_in_explorer": "näytä ”{{text}}” lohkoketjuselaimessa",
+    "streamed": "ei voi tallentaa: sovellus toistaa sen osina, tai se ei ole vielä latautunut"
+  },
   "qdn_publish": {
     "app_files_one": "{{app}} · {{count}} tiedosto",
     "app_files_other": "{{app}} · {{count}} tiedostoa",

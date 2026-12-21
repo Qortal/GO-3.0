@@ -1,0 +1,407 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildQappPressFrameSource,
+  QAPP_PRESS_CHANNEL,
+} from './qappPressFrame';
+
+const NONCE = 'secret-of-this-run';
+const GO_ORIGIN = 'https://localhost';
+const NODE = window.location.origin;
+
+type Listener = (event: unknown) => void;
+
+/**
+ * Runs the frame script the way QappPressPlugin.java does, in a frame of the
+ * app's node: the channel object on the window, then (source)(config,
+ * secret). The window is jsdom's, with its listeners caught, since jsdom's
+ * own events are never trusted.
+ */
+function runInFrame({
+  origin = NODE,
+  fetchImpl,
+  channel = true,
+}: {
+  origin?: string;
+  fetchImpl?: (url: string) => Promise<Response>;
+  channel?: boolean;
+} = {}) {
+  const posted: unknown[] = [];
+  let press: Listener | null = null;
+  let command: Listener | null = null;
+  const bridge = {
+    postMessage: (message: unknown) => posted.push(message),
+    addEventListener: (type: string, listener: Listener) => {
+      if (type === 'message') command = listener;
+    },
+  };
+  const own: Record<string | symbol, unknown> = channel
+    ? { [QAPP_PRESS_CHANNEL]: bridge }
+    : {};
+  const frame = new Proxy(window, {
+    get(target, prop) {
+      if (prop in own) return own[prop];
+      if (prop === 'addEventListener') {
+        return (type: string, listener: Listener) => {
+          if (type === 'contextmenu') press = listener;
+        };
+      }
+      if (prop === 'location') return { origin };
+      if (prop === 'fetch' && fetchImpl) return fetchImpl;
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' && /^[a-z]/.test(String(prop))
+        ? value.bind(target)
+        : value;
+    },
+    has(target, prop) {
+      return prop in own || prop in target;
+    },
+    deleteProperty(_target, prop) {
+      delete own[prop];
+      return true;
+    },
+  });
+  const { source, config } = buildQappPressFrameSource(GO_ORIGIN);
+  new Function(
+    'window',
+    `(${source})(${JSON.stringify(config)}, ${JSON.stringify(NONCE)});`
+  )(frame);
+  const messages = () =>
+    posted
+      .filter((message): message is string => typeof message === 'string')
+      .map((message) => JSON.parse(message) as Record<string, unknown>);
+  return {
+    posted,
+    messages,
+    channelLeft: () => QAPP_PRESS_CHANNEL in own,
+    press: (
+      target: Node,
+      init: { trusted?: boolean; prevented?: boolean } = {}
+    ) => {
+      const event = {
+        isTrusted: init.trusted ?? true,
+        defaultPrevented: init.prevented ?? false,
+        clientX: 10,
+        clientY: 20,
+        composedPath: () => [target],
+        preventDefault: vi.fn(),
+      };
+      press?.(event);
+      return event;
+    },
+    command: (message: Record<string, unknown>) =>
+      command?.({ data: JSON.stringify({ n: NONCE, ...message }) }),
+    rawCommand: (data: string) => command?.({ data }),
+    hasPressListener: () => press !== null,
+  };
+}
+
+/** A binary chunk (an ArrayBuffer of either realm). */
+const isBuffer = (message: unknown) =>
+  Object.prototype.toString.call(message) === '[object ArrayBuffer]';
+
+/** Lets the script's async report and reads run. */
+const settle = async () => {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+};
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete (document as unknown as Record<string, unknown>).caretRangeFromPoint;
+});
+
+describe('Q-App long-press frame script', () => {
+  it('takes the channel off the page before the page runs', () => {
+    const frame = runInFrame();
+    expect(frame.channelLeft()).toBe(false);
+    expect(frame.hasPressListener()).toBe(true);
+  });
+
+  it('does nothing without the channel, or in GO’s own frames', () => {
+    expect(runInFrame({ channel: false }).hasPressListener()).toBe(false);
+    expect(runInFrame({ origin: GO_ORIGIN }).hasPressListener()).toBe(false);
+  });
+
+  it('reports a link pressed, with the secret, and keeps Android’s menu away', async () => {
+    document.body.innerHTML =
+      '<p><a href="qortal://APP/Q-Tube">Q-Tube <b id="in">now</b></a></p>';
+    const frame = runInFrame();
+    const event = frame.press(document.getElementById('in')!);
+    await settle();
+    expect(event.preventDefault).toHaveBeenCalled();
+    const [report] = frame.messages();
+    expect(report).toMatchObject({
+      v: 1,
+      n: NONCE,
+      t: 'press',
+      x: 10,
+      y: 20,
+      link: 'qortal://APP/Q-Tube',
+      picture: null,
+      video: null,
+      name: null,
+    });
+  });
+
+  it('leaves plain text to Android’s selection', async () => {
+    document.body.innerHTML = '<p id="text">Just words here</p>';
+    const frame = runInFrame();
+    const event = frame.press(document.getElementById('text')!.firstChild!);
+    await settle();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(frame.posted).toHaveLength(0);
+  });
+
+  it('ignores a press the page made up, or one the app took for its own menu', async () => {
+    document.body.innerHTML = '<a id="a" href="https://example.com">x</a>';
+    const frame = runInFrame();
+    const link = document.getElementById('a')!;
+    expect(
+      frame.press(link, { trusted: false }).preventDefault
+    ).not.toHaveBeenCalled();
+    expect(
+      frame.press(link, { prevented: true }).preventDefault
+    ).not.toHaveBeenCalled();
+    await settle();
+    expect(frame.posted).toHaveLength(0);
+  });
+
+  it('leaves fields to Android’s own text tools', async () => {
+    document.body.innerHTML =
+      '<div contenteditable="true"><a id="a" href="https://example.com">x</a></div><input id="i" data-qortal-name="Alice">';
+    const frame = runInFrame();
+    frame.press(document.getElementById('a')!);
+    frame.press(document.getElementById('i')!);
+    await settle();
+    expect(frame.posted).toHaveLength(0);
+  });
+
+  it('skips links GO has nothing for', async () => {
+    document.body.innerHTML = '<a id="a" href="mailto:a@b.c">mail</a>';
+    const frame = runInFrame();
+    expect(
+      frame.press(document.getElementById('a')!).preventDefault
+    ).not.toHaveBeenCalled();
+  });
+
+  it('reads a link an app puts on an element that is no <a>', async () => {
+    document.body.innerHTML =
+      '<div data-url="qortal://WEBSITE/Site"><span id="s">open</span></div>';
+    const frame = runInFrame();
+    frame.press(document.getElementById('s')!);
+    await settle();
+    expect(frame.messages()[0].link).toBe('qortal://WEBSITE/Site');
+  });
+
+  it('reports a name an app puts on an element or one it is in', async () => {
+    document.body.innerHTML =
+      '<div data-qortal-name="Alice"><span id="s">posted 2 h ago</span></div>';
+    const frame = runInFrame();
+    frame.press(document.getElementById('s')!);
+    await settle();
+    expect(frame.messages()[0].name).toEqual({ kind: 'name', value: 'Alice' });
+  });
+
+  it('reports the name of a profile picture pressed', async () => {
+    document.body.innerHTML = `<img id="p" src="${NODE}/arbitrary/THUMBNAIL/Bob%20B/qortal_avatar">`;
+    const frame = runInFrame();
+    frame.press(document.getElementById('p')!);
+    await settle();
+    const [report] = frame.messages();
+    expect(report.name).toEqual({ kind: 'name', value: 'Bob B' });
+    expect(report.picture).toEqual({
+      src: `${NODE}/arbitrary/THUMBNAIL/Bob%20B/qortal_avatar`,
+      loaded: false,
+    });
+  });
+
+  it('takes no profile picture from another site as a name', async () => {
+    document.body.innerHTML =
+      '<img id="p" src="https://elsewhere.example/arbitrary/THUMBNAIL/Bob/qortal_avatar">';
+    const frame = runInFrame();
+    frame.press(document.getElementById('p')!);
+    await settle();
+    expect(frame.messages()[0].name).toBeNull();
+  });
+
+  it('reads a name written beside its profile picture', async () => {
+    document.body.innerHTML = `<div class="row"><img src="${NODE}/arbitrary/THUMBNAIL/Carol/qortal_avatar"><span id="n">Carol</span></div>`;
+    const frame = runInFrame();
+    const event = frame.press(document.getElementById('n')!);
+    await settle();
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(frame.messages()[0].name).toEqual({ kind: 'name', value: 'Carol' });
+  });
+
+  it('reads an address written as an element’s whole text', async () => {
+    const address = 'QdSnUy6sUiEnaN87dWmE92g1uQjrvPgrWG';
+    document.body.innerHTML = `<span id="a">${address}</span>`;
+    const frame = runInFrame();
+    frame.press(document.getElementById('a')!);
+    await settle();
+    expect(frame.messages()[0].name).toEqual({
+      kind: 'address',
+      value: address,
+    });
+  });
+
+  it('reads a name or a link at the finger in a longer text', async () => {
+    document.body.innerHTML =
+      '<p id="t">see https://example.com/page, it is good</p>';
+    const text = document.getElementById('t')!.firstChild as Text;
+    Object.assign(document, {
+      caretRangeFromPoint: () => ({ startContainer: text, startOffset: 8 }),
+    });
+    const frame = runInFrame();
+    frame.press(text);
+    await settle();
+    expect(frame.messages()[0].link).toBe('https://example.com/page');
+  });
+
+  it('reports the word the press selected, then lets it go for the menu', async () => {
+    document.body.innerHTML = '<p>by <b id="n">Publisher</b> today</p>';
+    const word = document.getElementById('n')!;
+    const range = document.createRange();
+    range.selectNodeContents(word);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const frame = runInFrame();
+    word.setAttribute('data-qortal-name', 'Publisher');
+    frame.press(word.firstChild!);
+    await settle();
+    expect(frame.messages()[0]).toMatchObject({
+      name: { kind: 'name', value: 'Publisher' },
+      selection: 'Publisher',
+    });
+    expect(window.getSelection()!.isCollapsed).toBe(true);
+  });
+
+  it('takes no name that GO could not look up', async () => {
+    document.body.innerHTML =
+      '<div data-qortal-name="a/b"><span id="s">x</span></div>';
+    const frame = runInFrame();
+    expect(
+      frame.press(document.getElementById('s')!).preventDefault
+    ).not.toHaveBeenCalled();
+  });
+
+  it('says when a video plays from a stream that can’t be saved', async () => {
+    document.body.innerHTML = '<video id="v"></video>';
+    const video = document.getElementById('v') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentSrc', {
+      value: `blob:${NODE}/1234`,
+    });
+    const frame = runInFrame({
+      fetchImpl: () => Promise.reject(new TypeError('MediaSource')),
+    });
+    frame.press(video);
+    await settle();
+    expect(frame.messages()[0].video).toEqual({
+      src: `blob:${NODE}/1234`,
+      stream: true,
+      error: false,
+      hasAudio: null,
+    });
+  });
+
+  it('reports a sound pressed', async () => {
+    document.body.innerHTML = `<audio id="a" controls></audio>`;
+    const audio = document.getElementById('a') as HTMLAudioElement;
+    Object.defineProperty(audio, 'currentSrc', {
+      value: `${NODE}/arbitrary/AUDIO/Ann/song`,
+    });
+    const frame = runInFrame();
+    frame.press(audio);
+    await settle();
+    expect(frame.messages()[0].audio).toEqual({
+      src: `${NODE}/arbitrary/AUDIO/Ann/song`,
+      stream: false,
+      error: false,
+    });
+  });
+
+  it('sends a file native asks for in chunks, waiting for native to keep up', async () => {
+    const bytes = new Uint8Array(256 * 1024 * 10).fill(3);
+    const frame = runInFrame({
+      fetchImpl: async () =>
+        new Response(bytes, { headers: { 'content-type': 'image/png' } }),
+    });
+    frame.command({
+      c: 'read',
+      id: 'r1',
+      url: `blob:${NODE}/abc`,
+      bin: true,
+      max: 10_000_000,
+    });
+    await settle();
+    // Eight chunks in flight, then it waits.
+    expect(frame.posted.filter(isBuffer)).toHaveLength(8);
+    frame.command({ c: 'ack', id: 'r1', k: 8 });
+    await settle();
+    const chunks = frame.posted.filter(isBuffer);
+    expect(chunks).toHaveLength(10);
+    expect(frame.messages().pop()).toMatchObject({
+      t: 'end',
+      id: 'r1',
+      size: bytes.length,
+      type: 'image/png',
+      n: NONCE,
+    });
+  });
+
+  it('sends base64 where native takes no binary messages', async () => {
+    const frame = runInFrame({
+      fetchImpl: async () => new Response(new Uint8Array([1, 2, 3])),
+    });
+    frame.command({
+      c: 'read',
+      id: 'r2',
+      url: 'data:image/png;base64,AQID',
+      max: 100,
+    });
+    await settle();
+    expect(frame.messages()).toEqual([
+      expect.objectContaining({ t: 'b', id: 'r2', d: 'AQID' }),
+      expect.objectContaining({ t: 'end', id: 'r2', size: 3 }),
+    ]);
+  });
+
+  it('reads nothing from another site, nor past the size asked', async () => {
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array(50)));
+    const frame = runInFrame({ fetchImpl });
+    frame.command({
+      c: 'read',
+      id: 'r3',
+      url: 'https://elsewhere.example/x',
+      max: 100,
+    });
+    frame.command({
+      c: 'read',
+      id: 'r4',
+      url: `${NODE}/arbitrary/IMAGE/a/b`,
+      max: 10,
+    });
+    await settle();
+    expect(frame.messages()).toEqual([
+      expect.objectContaining({ t: 'fail', id: 'r3', e: 'refused' }),
+      expect.objectContaining({ t: 'fail', id: 'r4', e: 'too-big' }),
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no command without the secret', async () => {
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array(1)));
+    const frame = runInFrame({ fetchImpl });
+    frame.rawCommand(
+      JSON.stringify({ c: 'read', id: 'r5', url: 'data:,x', max: 10 })
+    );
+    await settle();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(frame.posted).toHaveLength(0);
+  });
+});

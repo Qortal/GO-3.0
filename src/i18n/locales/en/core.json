@@ -1502,6 +1502,27 @@
     "q_wallets": "Q-Wallets",
     "wallets_workspace": "wallet workspace"
   },
+  "qapp_menu": {
+    "copied": "copied",
+    "copy": "copy",
+    "copy_failed": "couldn't copy",
+    "copy_link": "copy link",
+    "copy_picture": "copy picture",
+    "copy_picture_link": "copy picture as Qortal link",
+    "label": "app menu",
+    "open_failed": "couldn't open the link",
+    "open_link": "open link in new tab",
+    "open_qortal_link": "open link",
+    "open_web_link": "open link in browser",
+    "picture_copied": "picture copied",
+    "save_failed": "couldn't save",
+    "save_linked_file": "save linked file",
+    "save_picture": "save picture",
+    "save_sound": "save sound",
+    "save_video": "save video",
+    "see_in_explorer": "see “{{text}}” in Explorer",
+    "streamed": "can't be saved: the app plays it in parts, or it hasn't loaded"
+  },
   "qdn_publish": {
     "app_files_one": "{{app}} · {{count}} file",
     "app_files_other": "{{app}} · {{count}} files",

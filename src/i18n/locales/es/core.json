@@ -1497,6 +1497,27 @@
     "q_wallets": "Q-Wallets",
     "wallets_workspace": "espacio de trabajo de carteras"
   },
+  "qapp_menu": {
+    "copied": "copiado",
+    "copy": "copiar",
+    "copy_failed": "no se pudo copiar",
+    "copy_link": "copiar enlace",
+    "copy_picture": "copiar imagen",
+    "copy_picture_link": "copiar imagen como enlace de Qortal",
+    "label": "menú de la app",
+    "open_failed": "no se pudo abrir el enlace",
+    "open_link": "abrir enlace en una pestaña nueva",
+    "open_qortal_link": "abrir enlace",
+    "open_web_link": "abrir enlace en el navegador",
+    "picture_copied": "imagen copiada",
+    "save_failed": "no se pudo guardar",
+    "save_linked_file": "guardar archivo enlazado",
+    "save_picture": "guardar imagen",
+    "save_sound": "guardar audio",
+    "save_video": "guardar vídeo",
+    "see_in_explorer": "ver «{{text}}» en el Explorador",
+    "streamed": "no se puede guardar: la app lo reproduce por partes o aún no se ha cargado"
+  },
   "qdn_publish": {
     "app_files_one": "{{app}} · {{count}} archivo",
     "app_files_other": "{{app}} · {{count}} archivos",

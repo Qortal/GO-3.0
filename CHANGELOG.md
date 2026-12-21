@@ -11,6 +11,26 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Long-press menu in Q-Apps and websites** _(mobile)_ — a long press on a
+  name, an address, a link, a picture, a video or a sound in a Q-App or
+  website opens a menu at the bottom of the screen, like the right-click
+  menu of the desktop Hub. **See "…" in Explorer** shows the details of a
+  name or address in the Explorer: on a profile picture, on a name the app
+  shows, or on an address. Links into Q-Apps and websites open in a new tab,
+  an app's page and group links open as GO opens them, and web links open in
+  the browser; any of them can be copied, links into apps as qortal://
+  links. Pictures, videos, sounds and linked files of the app can be saved to
+  Documents/Qortal Go: a picture says where it went (tap to open or share
+  it), and videos, sounds and files show their progress on the save card and
+  in the notifications. A picture can also be copied, or copied as the
+  Qortal link Q-Chat shows as the picture, and the word a long press selected
+  can be copied. A video or sound the app plays in parts can't be saved, and
+  the menu says so. A long press anywhere else still selects text as before.
+  Only a real long press opens the menu, so a page can't open it by itself,
+  and it saves only files from the app's own node or the app's own page.
+
 ### Fixed
 
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct

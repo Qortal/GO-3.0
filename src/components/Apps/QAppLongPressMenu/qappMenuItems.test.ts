@@ -1,0 +1,478 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// src/test/setup.ts stubs asmcrypto out; address checks need the real SHA-256.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
+import publicKeyToAddressUntyped from '../../../utils/generateWallet/publicKeyToAddress';
+import type { QappPressReport } from './qappPressFrame';
+import {
+  appFromFrameUrl,
+  browserLink,
+  cleanLabel,
+  copyableLink,
+  copyableText,
+  hubLink,
+  isLinkedFile,
+  lookUpFor,
+  lookUpName,
+  menuItemsFor,
+  openableLink,
+  pictureEmbedLink,
+  readPressReport,
+  savableUrl,
+  saveFileName,
+  targetUrl,
+  type QAppMenuEntry,
+  type QAppPressApp,
+} from './qappMenuItems';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const publicKeyToAddress = publicKeyToAddressUntyped as any;
+
+const NODE = 'http://127.0.0.1:12391';
+const NOW = new Date(2026, 10, 20, 15, 49, 7);
+const APP: QAppPressApp = {
+  nodeOrigin: NODE,
+  appName: 'Opened-App',
+  service: 'APP',
+};
+const ADDRESS = String(
+  publicKeyToAddress(Uint8Array.from({ length: 32 }, (_, i) => i * 7))
+);
+
+const report = (parts: Partial<QappPressReport> = {}): QappPressReport => ({
+  x: 10,
+  y: 20,
+  link: null,
+  picture: null,
+  video: null,
+  audio: null,
+  name: null,
+  selection: '',
+  ...parts,
+});
+
+const actions = (groups: QAppMenuEntry[][]) =>
+  groups.map((group) => group.map((entry) => entry.action));
+
+describe('what the menu may save and copy', () => {
+  it("saves blob:, data: and the app's own node's files only", () => {
+    expect(savableUrl(`${NODE}/arbitrary/IMAGE/Publisher/pic-1`, NODE)).toBe(
+      true
+    );
+    expect(savableUrl(`blob:${NODE}/0f8a`, NODE)).toBe(true);
+    expect(savableUrl('data:image/png;base64,AAAA', NODE)).toBe(true);
+    for (const url of [
+      'blob:http://127.0.0.1:9999/0f8a',
+      'http://127.0.0.1:9999/pic.png',
+      'https://example.org/pic.png',
+      'data:text/html,<p>x</p>',
+      'javascript:alert(1)',
+      'file:///etc/hosts',
+      'content://media/external/images/1',
+      'not a url',
+      undefined,
+    ]) {
+      expect(savableUrl(url, NODE)).toBe(false);
+    }
+  });
+
+  it("offers to save a link's file, not a page of the app", () => {
+    expect(isLinkedFile(`${NODE}/arbitrary/FILE/Publisher/doc-1`, NODE)).toBe(
+      true
+    );
+    expect(isLinkedFile(`blob:${NODE}/0f8a`, NODE)).toBe(true);
+    expect(isLinkedFile(`${NODE}/render/APP/Opened-App/page`, NODE)).toBe(
+      false
+    );
+    expect(isLinkedFile('https://example.org/file.zip', NODE)).toBe(false);
+  });
+
+  it('copies links into apps as qortal:// links, others as they are', () => {
+    expect(
+      copyableLink(`${NODE}/render/APP/Opened-App/video/1?t=3#top`, NODE)
+    ).toBe('qortal://APP/Opened-App/video/1?t=3#top');
+    expect(copyableLink(`${NODE}/render/WEBSITE/Publisher%20Site`, NODE)).toBe(
+      'qortal://WEBSITE/Publisher%20Site'
+    );
+    // A private app's preview: its address carries the secret that opens it.
+    expect(copyableLink(`${NODE}/render/hash/abc`, NODE)).toBeNull();
+    expect(copyableLink('https://example.org/a', NODE)).toBe(
+      'https://example.org/a'
+    );
+    expect(copyableLink('qortal://APP/Opened-App', NODE)).toBe(
+      'qortal://APP/Opened-App'
+    );
+    for (const link of [
+      'javascript:alert(1)',
+      'data:text/plain,hi',
+      `blob:${NODE}/0f8a`,
+      'file:///etc/hosts',
+      'https://example.org/a\u202eb',
+      '',
+    ]) {
+      expect(copyableLink(link, NODE)).toBeNull();
+    }
+  });
+
+  it('copies the text a press selected without what could hide in it', () => {
+    expect(copyableText('  Publisher\u202e Name ')).toBe('Publisher  Name');
+    expect(copyableText('   ')).toBeNull();
+    expect(copyableText(42)).toBeNull();
+  });
+});
+
+describe('file names', () => {
+  const name = (url: string) =>
+    saveFileName({ url, appName: 'Opened-App', now: NOW });
+
+  it('names what has no name after the app and the time', () => {
+    expect(name(`blob:${NODE}/0f8a`)).toBe('Opened-App 2026-11-20 15-49-07');
+    expect(name('data:image/png;base64,AAAA')).toBe(
+      'Opened-App 2026-11-20 15-49-07.png'
+    );
+  });
+
+  it("uses a QDN file's download name, path, identifier or publisher", () => {
+    expect(name(`${NODE}/arbitrary/IMAGE/Publisher/pic-1`)).toBe('pic-1');
+    expect(name(`${NODE}/arbitrary/IMAGE/Publisher/default`)).toBe('Publisher');
+    expect(name(`${NODE}/arbitrary/IMAGE/Publisher`)).toBe('Publisher');
+    expect(
+      name(`${NODE}/arbitrary/WEBSITE/Publisher/default/img/a%20b.webp`)
+    ).toBe('a b.webp');
+    expect(
+      name(
+        `${NODE}/arbitrary/FILE/Publisher/doc-1?attachment=true&attachmentFilename=notes.txt`
+      )
+    ).toBe('notes.txt');
+  });
+
+  it('never names a file with a folder in it', () => {
+    expect(name(`${NODE}/arbitrary/FILE/Publisher/..%2F..%2Fx`)).not.toMatch(
+      /[/\\]/
+    );
+  });
+});
+
+describe('links and names the menu hands on', () => {
+  it('opens links into Q-Apps and websites, nothing else', () => {
+    expect(openableLink(`${NODE}/render/APP/Opened-App/video/1`, NODE)).toBe(
+      'qortal://APP/Opened-App/video/1'
+    );
+    expect(openableLink('qortal://WEBSITE/Publisher%20Site', NODE)).toBe(
+      'qortal://WEBSITE/Publisher%20Site'
+    );
+    for (const link of [
+      'qortal://use-group/action-join/groupid-1',
+      'qortal://use-embed/IMAGE?name=Publisher&identifier=pic-1',
+      'qortal://use-app-page/APP/Opened-App',
+      'qortal://',
+      'qortal:///APP/x',
+      `${NODE}/arbitrary/FILE/Publisher/doc-1`,
+      'https://example.org/a',
+      'javascript:alert(1)',
+      `qortal://APP/${'x'.repeat(5000)}`,
+    ]) {
+      expect(openableLink(link, NODE)).toBeNull();
+    }
+  });
+
+  it("opens an app's page and a group's link with GO's own opener", () => {
+    for (const link of [
+      'qortal://use-app-page/APP/Opened-App',
+      'qortal://use-group/action-join/groupid-7',
+    ]) {
+      expect(hubLink(link, NODE)).toBe(link);
+    }
+    for (const link of [
+      'qortal://use-embed/IMAGE?name=Publisher&identifier=pic-1',
+      'qortal://APP/Opened-App',
+      'qortal://use-app-page/',
+      'https://example.org/a',
+    ]) {
+      expect(hubLink(link, NODE)).toBeNull();
+    }
+  });
+
+  it('opens web links to other sites in the browser, nothing hiding where they go', () => {
+    expect(browserLink('https://example.org/a?b=1#c', NODE)).toBe(
+      'https://example.org/a?b=1#c'
+    );
+    for (const link of [
+      `${NODE}/arbitrary/FILE/Publisher/doc-1`,
+      'https://user:secret@example.org/',
+      'https://trusted.example@example.org/',
+      'javascript:alert(1)',
+      'intent://scan/#Intent;scheme=zxing;end',
+      'qortal://APP/Opened-App',
+    ]) {
+      expect(browserLink(link, NODE)).toBeNull();
+    }
+  });
+
+  it('copies a QDN picture as the link Q-Chat shows as the picture', () => {
+    expect(
+      pictureEmbedLink(`${NODE}/arbitrary/IMAGE/Publisher/pic-1`, NODE)
+    ).toBe(
+      'qortal://use-embed/IMAGE?name=Publisher&identifier=pic-1&service=IMAGE'
+    );
+    for (const url of [
+      `${NODE}/arbitrary/IMAGE/Publisher`,
+      `${NODE}/arbitrary/IMAGE/Publisher/default`,
+      `${NODE}/arbitrary/VIDEO/Publisher/vid-1`,
+      `${NODE}/arbitrary/IMAGE/Pub\u202eName/pic-1`,
+      'http://127.0.0.1:9999/arbitrary/IMAGE/Publisher/pic-1',
+      `blob:${NODE}/0f8a`,
+    ]) {
+      expect(pictureEmbedLink(url, NODE)).toBeNull();
+    }
+  });
+
+  it('takes a name an app gives as it is, nothing that changes the lookup', () => {
+    expect(lookUpName('Publisher Name')).toBe('Publisher Name');
+    expect(lookUpName('Wow!')).toBe('Wow!');
+    for (const value of [
+      ' Publisher',
+      'ab',
+      'x'.repeat(41),
+      'a/b',
+      'name?x',
+      'name#x',
+      'name;x',
+      '50%',
+      'a\u202eb',
+      'a\u200bb',
+      'Publisher\u00a0Name',
+      'two\nlines',
+      'too  spaced',
+      '...',
+      42,
+      null,
+    ]) {
+      expect(lookUpName(value)).toBeNull();
+    }
+  });
+
+  it('looks up an address only when its check holds', () => {
+    expect(isAddress(ADDRESS)).toBe(ADDRESS);
+    const changed = `${ADDRESS.slice(0, 9)}${ADDRESS[9] === 'a' ? 'b' : 'a'}${ADDRESS.slice(10)}`;
+    expect(isAddress(changed)).toBeNull();
+    expect(
+      lookUpFor(report({ name: { kind: 'name', value: 'Publisher' } }))
+    ).toBe('Publisher');
+    expect(lookUpFor(report())).toBeNull();
+  });
+
+  it('shows no text from a page that could turn the menu around', () => {
+    expect(cleanLabel('Pub\u202eName')).toBe('Pub Name');
+    expect(cleanLabel('x'.repeat(61))).toBe('');
+    expect(cleanLabel(42)).toBe('');
+  });
+});
+
+const isAddress = (value: string) =>
+  lookUpFor(report({ name: { kind: 'address', value } }));
+
+describe('readPressReport', () => {
+  it('takes a report with every part checked', () => {
+    expect(
+      readPressReport({
+        t: 'press',
+        x: 3,
+        y: 'no',
+        link: 'qortal://APP/Opened-App',
+        picture: { src: `${NODE}/arbitrary/IMAGE/P/p`, loaded: 'yes' },
+        video: { src: 7 },
+        audio: { src: `blob:${NODE}/1`, stream: true, error: false },
+        name: { kind: 'other', value: 'Publisher' },
+        selection: 'word',
+        extra: 'ignored',
+      })
+    ).toEqual({
+      x: 3,
+      y: 0,
+      link: 'qortal://APP/Opened-App',
+      picture: { src: `${NODE}/arbitrary/IMAGE/P/p`, loaded: false },
+      video: null,
+      audio: { src: `blob:${NODE}/1`, stream: true, error: false },
+      name: { kind: 'name', value: 'Publisher' },
+      selection: 'word',
+    });
+  });
+
+  it('refuses what is no press report, and leaves out what is too long', () => {
+    expect(readPressReport(null)).toBeNull();
+    expect(readPressReport('press')).toBeNull();
+    expect(readPressReport({ t: 'end' })).toBeNull();
+    const long = readPressReport({
+      t: 'press',
+      link: `https://example.org/${'x'.repeat(5000)}`,
+      selection: 'x'.repeat(2001),
+    });
+    expect(long?.link).toBeNull();
+    expect(long?.selection).toBe('');
+  });
+});
+
+describe('menuItemsFor', () => {
+  const abilities = { copyPictures: true };
+
+  it('offers save and copy for a picture from the node', () => {
+    const groups = menuItemsFor(
+      report({
+        picture: {
+          src: `${NODE}/arbitrary/IMAGE/Publisher/pic-1`,
+          loaded: true,
+        },
+      }),
+      APP,
+      abilities
+    );
+    expect(actions(groups)).toEqual([
+      ['savePicture', 'copyPicture', 'copyPictureLink'],
+    ]);
+  });
+
+  it("doesn't offer to copy a picture where Android's clipboard takes none", () => {
+    const groups = menuItemsFor(
+      report({ picture: { src: `blob:${NODE}/1`, loaded: true } }),
+      APP,
+      { copyPictures: false }
+    );
+    expect(actions(groups)).toEqual([['savePicture']]);
+  });
+
+  it('offers nothing for a picture from elsewhere', () => {
+    const groups = menuItemsFor(
+      report({ picture: { src: 'https://example.org/a.png', loaded: true } }),
+      APP,
+      abilities
+    );
+    expect(groups).toEqual([]);
+  });
+
+  it('shows a streamed video or sound as not savable, with the reason', () => {
+    const video = menuItemsFor(
+      report({
+        video: {
+          src: `blob:${NODE}/1`,
+          stream: true,
+          hasAudio: true,
+          error: false,
+        },
+      }),
+      APP,
+      abilities
+    );
+    expect(video).toEqual([
+      [{ action: 'saveVideo', disabled: true, reason: 'streamed' }],
+    ]);
+    const sound = menuItemsFor(
+      report({ audio: { src: '', stream: false, error: false } }),
+      APP,
+      abilities
+    );
+    expect(sound).toEqual([
+      [{ action: 'saveSound', disabled: true, reason: 'streamed' }],
+    ]);
+  });
+
+  it('offers to save a video and a sound from the node', () => {
+    const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
+    expect(
+      actions(
+        menuItemsFor(
+          report({
+            video: { src, stream: false, hasAudio: true, error: false },
+          }),
+          APP,
+          abilities
+        )
+      )
+    ).toEqual([['saveVideo']]);
+    expect(
+      actions(
+        menuItemsFor(
+          report({ audio: { src, stream: false, error: false } }),
+          APP,
+          abilities
+        )
+      )
+    ).toEqual([['saveSound']]);
+  });
+
+  it('offers the link items a link allows, and opens each kind its way', () => {
+    const items = (link: string) =>
+      actions(menuItemsFor(report({ link }), APP, abilities));
+    expect(items(`${NODE}/render/APP/Other-App`)).toEqual([
+      ['openLink', 'copyLink'],
+    ]);
+    expect(items('qortal://use-group/action-join/groupid-7')).toEqual([
+      ['openQortalLink', 'copyLink'],
+    ]);
+    expect(items('https://example.org/a')).toEqual([
+      ['openWebLink', 'copyLink'],
+    ]);
+    expect(items(`${NODE}/arbitrary/FILE/Publisher/doc-1`)).toEqual([
+      ['saveLinkedFile', 'copyLink'],
+    ]);
+    expect(items('javascript:alert(1)')).toEqual([]);
+  });
+
+  it('puts the name first, then the link, the picture and the text', () => {
+    const groups = menuItemsFor(
+      report({
+        name: { kind: 'name', value: 'Publisher' },
+        link: 'qortal://APP/Publisher',
+        picture: { src: `blob:${NODE}/1`, loaded: true },
+        selection: 'Publisher',
+      }),
+      APP,
+      abilities
+    );
+    expect(actions(groups)).toEqual([
+      ['lookUp'],
+      ['openLink', 'copyLink'],
+      ['savePicture', 'copyPicture'],
+      ['copy'],
+    ]);
+    expect(groups[0][0].label).toBe('Publisher');
+  });
+
+  it('acts on the address of the item chosen', () => {
+    const pressed = report({
+      link: `${NODE}/arbitrary/FILE/P/doc`,
+      picture: { src: `blob:${NODE}/pic`, loaded: true },
+      video: {
+        src: `blob:${NODE}/vid`,
+        stream: false,
+        hasAudio: true,
+        error: false,
+      },
+      audio: { src: `blob:${NODE}/aud`, stream: false, error: false },
+    });
+    expect(targetUrl('saveLinkedFile', pressed)).toBe(
+      `${NODE}/arbitrary/FILE/P/doc`
+    );
+    expect(targetUrl('copyPicture', pressed)).toBe(`blob:${NODE}/pic`);
+    expect(targetUrl('saveVideo', pressed)).toBe(`blob:${NODE}/vid`);
+    expect(targetUrl('saveSound', pressed)).toBe(`blob:${NODE}/aud`);
+    expect(targetUrl('copy', pressed)).toBe('');
+  });
+});
+
+describe('appFromFrameUrl', () => {
+  it('reads the app a frame shows from its address on the node', () => {
+    expect(
+      appFromFrameUrl(`${NODE}/render/APP/Opened%20App/page?theme=dark`)
+    ).toEqual({ nodeOrigin: NODE, appName: 'Opened App', service: 'APP' });
+    expect(appFromFrameUrl(`${NODE}/render/hash/abc?secret=1`)).toEqual({
+      nodeOrigin: NODE,
+      appName: '',
+      service: '',
+    });
+    expect(appFromFrameUrl('about:blank')).toBeNull();
+    expect(appFromFrameUrl('not a url')).toBeNull();
+  });
+});

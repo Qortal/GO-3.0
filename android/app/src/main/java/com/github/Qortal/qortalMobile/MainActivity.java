@@ -98,6 +98,9 @@ public class MainActivity extends BridgeActivity {
         // Background player: notification + lock screen controls for audio
         // and video playing in GO, its settings (GoMediaHub).
         registerPlugin(QortalMediaPlugin.class);
+        // Long-press menu inside Q-Apps and websites: look up a name, open
+        // or copy a link, save a picture, video or sound.
+        registerPlugin(QappPressPlugin.class);
         super.onCreate(savedInstanceState);
         // Voice calls: show over the lock screen while a call rings or runs,
         // and Accept / a call notification tap that started GO (cold start).

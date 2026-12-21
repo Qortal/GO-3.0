@@ -1,0 +1,249 @@
+/**
+ * What GO's long-press menu in a Q-App does once an item is chosen. Saves
+ * go to Documents/Qortal Go/<type> like GO's other saves, with the same
+ * storage permission handling and the same notices: a picture says where it
+ * went (tap to open or share), a video, sound or linked file shows on GO's
+ * save card and in the notifications while it saves.
+ */
+import i18n from 'i18next';
+import { QappPress } from '../../../plugins/QappPress';
+import { executeEvent } from '../../../utils/events';
+import {
+  ensureStorageAccess,
+  StoragePermissionError,
+} from '../../../utils/mobileFileSave';
+import { writeClipboardImage } from '../../../utils/nativeClipboardImage';
+import { openHttpUrlExternally } from '../../../utils/openExternalHttp';
+import {
+  beginQdnSaveNotification,
+  failQdnSaveNotification,
+  finishQdnSaveNotification,
+  reportQdnTransferProgress,
+} from '../../../utils/qdnDownloadNotifications';
+import { openQortalLink } from '../../../utils/qortalLink/openQortalLink';
+import { openSavedFileActions } from '../../Mobile/SavedFileActionsSheet';
+import type { QappPressReport } from './qappPressFrame';
+import {
+  browserLink,
+  copyableLink,
+  copyableText,
+  hubLink,
+  lookUpFor,
+  openableLink,
+  pictureEmbedLink,
+  saveFileName,
+  targetUrl,
+  type QAppMenuAction,
+  type QAppPressApp,
+} from './qappMenuItems';
+
+/** A menu that is open: the press native passed on, checked. */
+export type QAppPressMenu = {
+  menuId: string;
+  report: QappPressReport;
+  app: QAppPressApp;
+};
+
+const notify = (
+  type: 'success' | 'info' | 'error',
+  key: string,
+  options: Record<string, unknown> = {}
+) =>
+  executeEvent('openGlobalSnackBar', {
+    type,
+    message: i18n.t(key, { postProcess: 'capitalizeFirstChar', ...options }),
+  });
+
+const copyText = async (text: string | null, doneKey: string) => {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('success', doneKey);
+  } catch {
+    notify('error', 'core:qapp_menu.copy_failed');
+  }
+};
+
+let saveSequence = 0;
+
+/**
+ * Saves a file the app shows. `card`: shown on GO's save card and in the
+ * notifications (a video, a sound, a linked file), else with a message.
+ */
+async function saveFile(
+  menu: QAppPressMenu,
+  url: string,
+  card: boolean,
+  now: Date
+): Promise<void> {
+  try {
+    await ensureStorageAccess();
+  } catch (error) {
+    // Refused for good: GO already said where to allow it.
+    if (error instanceof StoragePermissionError && !error.canAsk) return;
+    executeEvent('openGlobalSnackBar', {
+      type: 'error',
+      message:
+        error instanceof Error
+          ? error.message
+          : i18n.t('core:qapp_menu.save_failed', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+    });
+    return;
+  }
+  const fileName = saveFileName({ url, appName: menu.app.appName, now });
+  const saveId = `qapp-menu:${Date.now()}:${++saveSequence}`;
+  const onCard =
+    card && beginQdnSaveNotification(saveId, fileName, { stage: 'saving' });
+  if (!onCard) notify('info', 'core:file_transfer.saving_file');
+  const progress = onCard
+    ? await QappPress.addListener('saveProgress', (event) => {
+        if (event?.saveId === saveId) {
+          reportQdnTransferProgress(saveId, event.bytes, event.total);
+        }
+      })
+    : null;
+  try {
+    const saved = await QappPress.save({
+      menuId: menu.menuId,
+      url,
+      fileName,
+      saveId,
+    });
+    if (onCard) {
+      finishQdnSaveNotification(saveId, saved.folder, {
+        uri: saved.uri,
+        mimeType: saved.mimeType,
+        sizeBytes: saved.bytesWritten,
+      });
+      return;
+    }
+    executeEvent('openGlobalSnackBar', {
+      type: 'success',
+      message: i18n.t('core:file_transfer.saved_to', {
+        location: saved.folder,
+      }),
+      duration: 7000,
+      tapHint: i18n.t('core:file_transfer.tap_to_open_or_share'),
+      onTap: () =>
+        openSavedFileActions({
+          fileName: saved.name,
+          folder: saved.folder,
+          uri: saved.uri,
+          mimeType: saved.mimeType,
+        }),
+    });
+  } catch {
+    const reason = i18n.t('core:qapp_menu.save_failed', {
+      postProcess: 'capitalizeFirstChar',
+    });
+    if (onCard) failQdnSaveNotification(saveId, reason);
+    else notify('error', 'core:qapp_menu.save_failed');
+  } finally {
+    await progress?.remove();
+  }
+}
+
+/** A picture's first bytes, at an offset, and its type. */
+const PICTURE_TYPES: [number, number[], string][] = [
+  [0, [0x89, 0x50, 0x4e, 0x47], 'image/png'],
+  [0, [0xff, 0xd8, 0xff], 'image/jpeg'],
+  [0, [0x47, 0x49, 0x46, 0x38], 'image/gif'],
+  // "WEBP" after RIFF and its size (a WAV or AVI is RIFF too).
+  [8, [0x57, 0x45, 0x42, 0x50], 'image/webp'],
+];
+
+/** A picture's type: the one it came with, else read from its first bytes. */
+export function pictureType(bytes: Uint8Array, given: string): string {
+  if (/^image\/[a-z0-9.+-]+$/i.test(given)) return given.toLowerCase();
+  for (const [offset, start, type] of PICTURE_TYPES) {
+    if (start.every((byte, index) => bytes[offset + index] === byte)) {
+      return type;
+    }
+  }
+  return '';
+}
+
+const fromBase64 = (base64: string) => {
+  const text = atob(base64);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
+};
+
+/** Puts a picture the menu read from the frame on Android's clipboard. */
+async function copyPicture(menu: QAppPressMenu, url: string): Promise<void> {
+  try {
+    const { base64, mimeType } = await QappPress.read({
+      menuId: menu.menuId,
+      url,
+    });
+    const bytes = fromBase64(base64);
+    const type = pictureType(bytes, mimeType || '');
+    if (!type) throw new Error('Not a picture');
+    const copied = await writeClipboardImage(
+      new Blob([bytes as BlobPart], { type })
+    );
+    if (!copied) throw new Error('Not copied');
+    notify('success', 'core:qapp_menu.picture_copied');
+  } catch {
+    notify('error', 'core:qapp_menu.copy_failed');
+  }
+}
+
+export async function runQAppMenuAction(
+  action: QAppMenuAction,
+  menu: QAppPressMenu,
+  now: Date = new Date()
+): Promise<void> {
+  const { report, app } = menu;
+  const origin = app.nodeOrigin;
+  switch (action) {
+    case 'lookUp': {
+      const name = lookUpFor(report);
+      if (name) executeEvent('openUserLookupDrawer', { addressOrName: name });
+      return;
+    }
+    case 'openLink':
+    case 'openQortalLink': {
+      const link =
+        action === 'openLink'
+          ? openableLink(report.link, origin)
+          : hubLink(report.link, origin);
+      if (link && !(await openQortalLink(link))) {
+        notify('error', 'core:qapp_menu.open_failed');
+      }
+      return;
+    }
+    case 'openWebLink': {
+      const link = browserLink(report.link, origin);
+      if (link && !openHttpUrlExternally(link)) {
+        notify('error', 'core:qapp_menu.open_failed');
+      }
+      return;
+    }
+    case 'copyLink':
+      return copyText(
+        copyableLink(report.link, origin),
+        'core:message.generic.link_copied'
+      );
+    case 'copyPictureLink':
+      return copyText(
+        pictureEmbedLink(report.picture?.src, origin),
+        'core:message.generic.link_copied'
+      );
+    case 'copy':
+      return copyText(copyableText(report.selection), 'core:qapp_menu.copied');
+    case 'copyPicture':
+      return copyPicture(menu, targetUrl(action, report));
+    case 'savePicture':
+      return saveFile(menu, targetUrl(action, report), false, now);
+    case 'saveVideo':
+    case 'saveSound':
+    case 'saveLinkedFile':
+      return saveFile(menu, targetUrl(action, report), true, now);
+    default:
+      return;
+  }
+}

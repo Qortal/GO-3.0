@@ -1549,6 +1549,27 @@
     "q_wallets": "Q-Wallets",
     "wallets_workspace": "مساحة عمل المحافظ"
   },
+  "qapp_menu": {
+    "copied": "تم النسخ",
+    "copy": "نسخ",
+    "copy_failed": "تعذّر النسخ",
+    "copy_link": "نسخ الرابط",
+    "copy_picture": "نسخ الصورة",
+    "copy_picture_link": "نسخ الصورة كرابط Qortal",
+    "label": "قائمة التطبيق",
+    "open_failed": "تعذّر فتح الرابط",
+    "open_link": "فتح الرابط في علامة تبويب جديدة",
+    "open_qortal_link": "فتح الرابط",
+    "open_web_link": "فتح الرابط في المتصفح",
+    "picture_copied": "تم نسخ الصورة",
+    "save_failed": "تعذّر الحفظ",
+    "save_linked_file": "حفظ الملف المرتبط",
+    "save_picture": "حفظ الصورة",
+    "save_sound": "حفظ الصوت",
+    "save_video": "حفظ الفيديو",
+    "see_in_explorer": "عرض «{{text}}» في المستكشف",
+    "streamed": "لا يمكن الحفظ: التطبيق يشغّله على أجزاء، أو لم يُحمَّل بعد"
+  },
   "qdn_publish": {
     "app_files_few": "{{app}} · {{count}} ملفات",
     "app_files_many": "{{app}} · {{count}} ملفًا",
