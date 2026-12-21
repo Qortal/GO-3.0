@@ -98,6 +98,7 @@
     "minimum": "vähimmäislohkon viive"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "Kanava, jota vain ylläpitäjät voivat lukea, tarvitsee ensin ylläpitäjien avaimen.",
     "channel_unavailable": "Tämä kanava ei ole enää käytettävissä, joten mitään ei lähetetty.",
     "seal_failed": "Tätä ei voitu salata, joten sitä ei lähetetty.",
     "send_wait": {

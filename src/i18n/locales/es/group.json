@@ -98,6 +98,7 @@
     "minimum": "retraso mínimo de bloque"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "Un canal que solo pueden leer los admins necesita primero la clave de admins.",
     "channel_unavailable": "Este canal ya no está disponible, así que no se envió nada.",
     "seal_failed": "No se pudo cifrar, así que no se envió.",
     "send_wait": {

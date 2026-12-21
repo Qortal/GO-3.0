@@ -327,7 +327,14 @@ import {
   type GroupEventPayloadSource,
 } from './groupE2eSend';
 import { useGroupKeyUpdateNoticeSender } from './useGroupKeyUpdateNoticeSender';
-import { groupPublishErrorMessage } from './groupE2eUi';
+import { adminKeyFileExists, groupPublishErrorMessage } from './groupE2eUi';
+import {
+  isAdminsOnlyCategory,
+  isAdminsOnlyChannel,
+  orderByAudience,
+  positionAtEnd,
+  positionsByAudience,
+} from './groupChannelAudience';
 import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStates } from '../Group/groupE2eKeyLoader';
 import { reticulumPostDeliveryItemFields } from './reticulumPostDeliveryState';
@@ -3322,6 +3329,31 @@ export const ChatGroup = ({
     reticulumChannelStateGroupId === selectedReticulumGroupKey
       ? reticulumCategories
       : [];
+  // The selected group's key state, from Group's key loader
+  // (docs/qchat-encryption.md): sending follows it, and so does who each
+  // category is for (below).
+  const groupE2eKeyStates = useParkedAtomValue(groupE2eKeyStatesAtom);
+  // One object while the selected group's state stays the same (the loader
+  // publishes every group's states at once). Also while the group's privacy
+  // isn't known yet: the state then carries the engine's record alone, so a
+  // group whose sealed events were stored here waits, never plain.
+  const groupKeyStateRef = useRef<{
+    text: string;
+    value: GroupKeyStates[string] | null;
+  }>({ text: 'null', value: null });
+  const groupKeyState = useMemo(() => {
+    const value =
+      isPrivate !== false &&
+      groupE2eKeyStates.account === myAddress &&
+      selectedGroup
+        ? (groupE2eKeyStates.states?.[String(selectedGroup)] ?? null)
+        : null;
+    const text = JSON.stringify(value);
+    if (text !== groupKeyStateRef.current.text) {
+      groupKeyStateRef.current = { text, value };
+    }
+    return groupKeyStateRef.current.value;
+  }, [groupE2eKeyStates, isPrivate, myAddress, selectedGroup]);
   const reticulumDefaultCategoryMetadata = useMemo(
     () =>
       reticulumAllCategoriesForSelectedGroup.find(
@@ -3330,14 +3362,39 @@ export const ChatGroup = ({
       ) || null,
     [reticulumAllCategoriesForSelectedGroup]
   );
-  const reticulumRegularCategoriesForSelectedGroup = useMemo(
-    () =>
-      reticulumAllCategoriesForSelectedGroup.filter(
-        (category) =>
-          category.categoryId !== DEFAULT_RETICULUM_CATEGORY_METADATA_ID
-      ),
-    [reticulumAllCategoriesForSelectedGroup]
+  // Who each category is for (groupChannelAudience): admins only once the
+  // group has an admin key file and every channel in it is admins only, or
+  // it holds none yet. Its settings are sealed for that audience, and in a
+  // group that encrypts positions are numbered per audience.
+  const reticulumAdminKeyFileExists = adminKeyFileExists(groupKeyState?.a);
+  const reticulumCategoryIsAdminsOnly = useCallback(
+    (categoryId: string) =>
+      !!categoryId &&
+      categoryId !== DEFAULT_RETICULUM_CATEGORY_METADATA_ID &&
+      isAdminsOnlyCategory({
+        channelsInCategory: reticulumAllChannelsForSelectedGroup.filter(
+          (channel) => (channel.categoryId || '') === categoryId
+        ),
+        adminKeyFileExists: reticulumAdminKeyFileExists,
+      }),
+    [reticulumAdminKeyFileExists, reticulumAllChannelsForSelectedGroup]
   );
+  const reticulumRegularCategoriesForSelectedGroup = useMemo(() => {
+    const categories = reticulumAllCategoriesForSelectedGroup.filter(
+      (category) =>
+        category.categoryId !== DEFAULT_RETICULUM_CATEGORY_METADATA_ID
+    );
+    // Admins see both audiences' categories, put back together.
+    return isReticulumChannelAdmin
+      ? orderByAudience(categories, (category) =>
+          reticulumCategoryIsAdminsOnly(category.categoryId)
+        )
+      : categories;
+  }, [
+    isReticulumChannelAdmin,
+    reticulumAllCategoriesForSelectedGroup,
+    reticulumCategoryIsAdminsOnly,
+  ]);
   const isReticulumChannelMetadataVisible =
     reticulumChannelMetadataVisibleGroupId === selectedReticulumGroupKey;
   const reticulumChannelsForSelectedGroup = useMemo(
@@ -3478,12 +3535,12 @@ export const ChatGroup = ({
           : '';
       grouped.set(categoryId, [...(grouped.get(categoryId) ?? []), channel]);
     }
+    // By position then name; admins-only channels put back at their place
+    // among the channels members read (positions are numbered per audience).
     for (const [categoryId, channels] of grouped.entries()) {
       grouped.set(
         categoryId,
-        [...channels].sort(
-          (a, b) => a.position - b.position || a.name.localeCompare(b.name)
-        )
+        orderByAudience<ReticulumGroupChannel>(channels, isAdminsOnlyChannel)
       );
     }
     return grouped;
@@ -3539,32 +3596,10 @@ export const ChatGroup = ({
         : undefined);
 
   // --- End-to-end encrypted sending (docs/qchat-encryption.md) ---
-  // The group key state comes from Group's key loader; the keys new events
-  // are sealed with come from the sending-key registry, which changes outside
-  // React, so its changes bump a revision.
-  const groupE2eKeyStates = useParkedAtomValue(groupE2eKeyStatesAtom);
+  // The group key state (groupKeyState, above) comes from Group's key
+  // loader; the keys new events are sealed with come from the sending-key
+  // registry, which changes outside React, so its changes bump a revision.
   const chatKeysLocked = useParkedAtomValue(appLockedAtom);
-  // One object while the selected group's state stays the same (the loader
-  // publishes every group's states at once). Also while the group's privacy
-  // isn't known yet: the state then carries the engine's record alone, so a
-  // group whose sealed events were stored here waits, never plain.
-  const groupKeyStateRef = useRef<{
-    text: string;
-    value: GroupKeyStates[string] | null;
-  }>({ text: 'null', value: null });
-  const groupKeyState = useMemo(() => {
-    const value =
-      isPrivate !== false &&
-      groupE2eKeyStates.account === myAddress &&
-      selectedGroup
-        ? (groupE2eKeyStates.states?.[String(selectedGroup)] ?? null)
-        : null;
-    const text = JSON.stringify(value);
-    if (text !== groupKeyStateRef.current.text) {
-      groupKeyStateRef.current = { text, value };
-    }
-    return groupKeyStateRef.current.value;
-  }, [groupE2eKeyStates, isPrivate, myAddress, selectedGroup]);
   const [groupSendingKeysRevision, setGroupSendingKeysRevision] = useState(0);
   useEffect(
     () =>
@@ -3647,6 +3682,28 @@ export const ChatGroup = ({
       }),
     [groupKeyState, isPrivate]
   );
+  // An admin whose group has no admin key yet: no channel is made admins
+  // only (its settings are sealed with that key), and the channel dialogs
+  // say so rather than wait.
+  const reticulumAdminChannelNeedsAdminKey = useMemo(() => {
+    if (!reticulumChatEnabled || !isReticulumChannelAdmin) return false;
+    const groupId = Number(selectedGroup);
+    if (!Number.isInteger(groupId) || groupId <= 0) return false;
+    const preview = previewGroupSend(decideGroupSendNow(groupId, 'a'));
+    return preview.mode === 'wait' && preview.reason === 'no_admin_key';
+    // groupKeyState, isPrivate, groupSendingKeysRevision, groupSendClock and
+    // chatKeysLocked stand for what the decision reads without naming them.
+  }, [
+    chatKeysLocked,
+    decideGroupSendNow,
+    groupKeyState,
+    groupSendClock,
+    groupSendingKeysRevision,
+    isPrivate,
+    isReticulumChannelAdmin,
+    reticulumChatEnabled,
+    selectedGroup,
+  ]);
   /** The channel's expiry when an event is sent (none: undefined). */
   const reticulumChannelExpiryFor = useCallback(
     (channelId: string) => {
@@ -5517,6 +5574,7 @@ export const ChatGroup = ({
       mentionTargets = [],
       targetScope = null,
       nextReadMode,
+      categoryAdminsOnly = false,
       channelReadMode,
       sendRef,
     }: {
@@ -5547,6 +5605,8 @@ export const ChatGroup = ({
       targetScope?: string | null;
       /** `channel_create` / `channel_update`: the channel's new read mode. */
       nextReadMode?: string;
+      /** `category_*`: the category is for admins only (groupE2eScope). */
+      categoryAdminsOnly?: boolean;
       /**
        * `channel_archive` / `channel_restore`: the readers the event is
        * sealed for, when they aren't the ones this group's list shows now.
@@ -5610,6 +5670,7 @@ export const ChatGroup = ({
         channelReadMode: channelReadMode ?? eventChannel?.readMode,
         nextReadMode,
         targetScope,
+        categoryAdminsOnly: categoryAdminsOnly === true,
       });
       // A channel this group's list doesn't hold yet (it is reloading after a
       // group switch) has no known read mode: in a group that encrypts the
@@ -10009,13 +10070,27 @@ export const ChatGroup = ({
         | 'category_update'
         | 'category_delete',
       payload: Record<string, unknown>,
-      options: { refresh?: boolean } = {}
+      options: {
+        refresh?: boolean;
+        /** A category's audience when it isn't the one it has now. */
+        categoryAdminsOnly?: boolean;
+      } = {}
     ) => {
       if (!reticulumChatEnabled || !isReticulumChannelAdmin) return;
       // Sealed for the channel's readers (groupE2eScope): a channel made
-      // admins only, or changed while it is, with the admin key; channels
-      // members read, and categories, with the group key. The engine reads
-      // the settings from its own stored copy.
+      // admins only, or changed while it is, with the admin key; a category
+      // only admins see with the admin key; categories and channels members
+      // read with the group key. The engine reads the settings from its own
+      // stored copy.
+      const category = eventType.startsWith('category_')
+        ? {
+            categoryAdminsOnly:
+              typeof options.categoryAdminsOnly === 'boolean'
+                ? options.categoryAdminsOnly
+                : typeof payload.categoryId === 'string' &&
+                  reticulumCategoryIsAdminsOnly(payload.categoryId),
+          }
+        : {};
       let result;
       try {
         result = await publishReticulumGroupChatEvent({
@@ -10027,6 +10102,7 @@ export const ChatGroup = ({
               : DEFAULT_RETICULUM_CHANNEL_ID,
           nextReadMode:
             typeof payload.readMode === 'string' ? payload.readMode : undefined,
+          ...category,
         });
       } catch (error) {
         // Say why (a settings change waits for its key like a message), and
@@ -10056,9 +10132,118 @@ export const ChatGroup = ({
       isReticulumChannelAdmin,
       publishReticulumGroupChatEvent,
       refreshReticulumChannels,
+      reticulumCategoryIsAdminsOnly,
       reticulumChatEnabled,
       setInfoSnack,
       setOpenSnack,
+    ]
+  );
+
+  // In a group that encrypts, positions are numbered per audience
+  // (groupChannelAudience): what members read among itself, so their
+  // positions leave no number for what only admins see, and an admins-only
+  // channel or category by its place in the list admins see.
+  const reticulumPositionsPerAudience = groupE2eEncrypts === true;
+
+  /** Channels in the order admins see them, numbered for their audience. */
+  const persistReticulumChannelOrder = useCallback(
+    async (channels: ReticulumGroupChannel[], categoryId: string) => {
+      const normalizedCategoryId = categoryId || '';
+      const positions = positionsByAudience(
+        channels,
+        isAdminsOnlyChannel,
+        reticulumPositionsPerAudience
+      );
+      for (let index = 0; index < channels.length; index += 1) {
+        const channel = channels[index];
+        if (
+          channel.position === positions[index] &&
+          (channel.categoryId || '') === normalizedCategoryId
+        ) {
+          continue;
+        }
+        await publishReticulumChannelMetadata(
+          'channel_reorder',
+          {
+            channelId: channel.channelId,
+            categoryId: normalizedCategoryId,
+            position: positions[index],
+          },
+          { refresh: false }
+        );
+      }
+    },
+    [publishReticulumChannelMetadata, reticulumPositionsPerAudience]
+  );
+
+  /**
+   * Categories in the order admins see them, numbered for their audience.
+   * `membersCategoryId`: a category only admins saw that a channel members
+   * read is about to go into: it is sealed anew with the group key (members'
+   * apps then open it), numbered among members' categories.
+   */
+  const persistReticulumCategoryOrder = useCallback(
+    async (
+      categories: ReticulumGroupCategory[],
+      options: { membersCategoryId?: string } = {}
+    ) => {
+      const adminsOnly = (category: ReticulumGroupCategory) =>
+        category.categoryId !== options.membersCategoryId &&
+        reticulumCategoryIsAdminsOnly(category.categoryId);
+      const positions = positionsByAudience(
+        categories,
+        adminsOnly,
+        reticulumPositionsPerAudience
+      );
+      for (let index = 0; index < categories.length; index += 1) {
+        const category = categories[index];
+        if (
+          category.position === positions[index] &&
+          category.categoryId !== options.membersCategoryId
+        ) {
+          continue;
+        }
+        await publishReticulumChannelMetadata(
+          'category_update',
+          {
+            categoryId: category.categoryId,
+            name: category.name,
+            position: positions[index],
+          },
+          { refresh: false, categoryAdminsOnly: adminsOnly(category) }
+        );
+      }
+    },
+    [
+      publishReticulumChannelMetadata,
+      reticulumCategoryIsAdminsOnly,
+      reticulumPositionsPerAudience,
+    ]
+  );
+
+  /**
+   * Before a channel members read goes into a category only admins see:
+   * the category is sealed anew for members (see above). Nothing to do in a
+   * group that doesn't encrypt, where nothing is sealed.
+   */
+  const openReticulumCategoryToMembers = useCallback(
+    async (categoryId: string) => {
+      if (
+        !reticulumPositionsPerAudience ||
+        !categoryId ||
+        !reticulumCategoryIsAdminsOnly(categoryId)
+      ) {
+        return;
+      }
+      await persistReticulumCategoryOrder(reticulumCategoriesForSelectedGroup, {
+        membersCategoryId: categoryId,
+      });
+    },
+    [
+      persistReticulumCategoryOrder,
+      reticulumCategoriesForSelectedGroup,
+      reticulumCategoryIsAdminsOnly,
+      reticulumPositionsPerAudience,
     ]
   );
 
@@ -10170,12 +10355,35 @@ export const ChatGroup = ({
     const categoryId = categoryIds.has(newReticulumChannelCategoryId)
       ? newReticulumChannelCategoryId
       : '';
-    const position = reticulumChannelsByCategory.get(categoryId)?.length ?? 0;
     const channelModes = reticulumChannelModesFromAccess(
       newReticulumChannelAccessMode
     );
+    const newChannelAdminsOnly = isAdminsOnlyChannel({
+      channelId,
+      readMode: channelModes.readMode,
+    });
+    const position = positionAtEnd(
+      reticulumChannelsByCategory.get(categoryId) ?? [],
+      isAdminsOnlyChannel,
+      newChannelAdminsOnly,
+      reticulumPositionsPerAudience
+    );
+    // An admins-only channel's settings are sealed with the admin key: in a
+    // group that encrypts, none is made until that key exists.
+    if (
+      channelModes.readMode === RETICULUM_CHANNEL_READ_MODE_ADMINS &&
+      reticulumAdminChannelNeedsAdminKey
+    ) {
+      setNewReticulumChannelError(
+        t('group:chat_e2e.admin_channel_needs_admin_key')
+      );
+      return;
+    }
     setIsCreatingReticulumChannel(true);
     try {
+      if (!newChannelAdminsOnly) {
+        await openReticulumCategoryToMembers(categoryId);
+      }
       await publishReticulumChannelMetadata('channel_create', {
         channelId,
         categoryId,
@@ -10197,10 +10405,14 @@ export const ChatGroup = ({
     newReticulumChannelAccessMode,
     newReticulumChannelExpiryDurationMs,
     newReticulumChannelName,
+    openReticulumCategoryToMembers,
     publishReticulumChannelMetadata,
+    reticulumAdminChannelNeedsAdminKey,
     reticulumCategoriesForSelectedGroup,
     reticulumChannelsForSelectedGroup,
     reticulumChannelsByCategory,
+    reticulumPositionsPerAudience,
+    t,
   ]);
 
   const openReticulumChannelSettings = useCallback(
@@ -10356,10 +10568,17 @@ export const ChatGroup = ({
         }
       );
     } else {
+      // A new category holds no channel yet: only admins see it while the
+      // group has an admin key file (groupChannelAudience).
       await publishReticulumChannelMetadata('category_create', {
         categoryId: `cat-${crypto.randomUUID?.() || `${Date.now()}-${uid.rnd()}`}`,
         name,
-        position: reticulumCategoriesForSelectedGroup.length,
+        position: positionAtEnd(
+          reticulumCategoriesForSelectedGroup,
+          (category) => reticulumCategoryIsAdminsOnly(category.categoryId),
+          reticulumAdminKeyFileExists,
+          reticulumPositionsPerAudience
+        ),
       });
     }
     closeReticulumCategoryDialog();
@@ -10367,11 +10586,14 @@ export const ChatGroup = ({
     closeReticulumCategoryDialog,
     editingReticulumCategory,
     publishReticulumChannelMetadata,
+    reticulumAdminKeyFileExists,
     reticulumCategoriesForSelectedGroup,
     reticulumCategoryDialogMode,
+    reticulumCategoryIsAdminsOnly,
     reticulumCategoryName,
     reticulumDefaultCategoryMetadata,
     reticulumDefaultCategoryUi,
+    reticulumPositionsPerAudience,
   ]);
 
   const deleteReticulumCategory = useCallback(
@@ -10633,31 +10855,6 @@ export const ChatGroup = ({
     [reticulumCategoriesForSelectedGroup]
   );
 
-  const persistReticulumChannelOrder = useCallback(
-    async (channels: ReticulumGroupChannel[], categoryId: string) => {
-      const normalizedCategoryId = categoryId || '';
-      for (let index = 0; index < channels.length; index += 1) {
-        const channel = channels[index];
-        if (
-          channel.position === index &&
-          (channel.categoryId || '') === normalizedCategoryId
-        ) {
-          continue;
-        }
-        await publishReticulumChannelMetadata(
-          'channel_reorder',
-          {
-            channelId: channel.channelId,
-            categoryId: normalizedCategoryId,
-            position: index,
-          },
-          { refresh: false }
-        );
-      }
-    },
-    [publishReticulumChannelMetadata]
-  );
-
   const handleReticulumChannelDragEnd = useCallback(
     async (event: DragEndEvent) => {
       if (!isReticulumChannelAdmin || !event.over) return;
@@ -10726,6 +10923,9 @@ export const ChatGroup = ({
             ) + (dropPosition === 'after' ? 1 : 0)
           : targetChannels.length;
         targetChannels.splice(Math.max(0, targetIndex), 0, movedChannel);
+        if (!isAdminsOnlyChannel(movedChannel)) {
+          await openReticulumCategoryToMembers(targetCategoryId);
+        }
         await persistReticulumChannelOrder(sourceChannels, sourceCategoryId);
         await persistReticulumChannelOrder(targetChannels, targetCategoryId);
       }
@@ -10733,31 +10933,13 @@ export const ChatGroup = ({
     },
     [
       isReticulumChannelAdmin,
+      openReticulumCategoryToMembers,
       persistReticulumChannelOrder,
       refreshReticulumChannels,
       reticulumCategoriesForSelectedGroup,
       reticulumChannelsForSelectedGroup,
       reticulumChannelsByCategory,
     ]
-  );
-
-  const persistReticulumCategoryOrder = useCallback(
-    async (categories: ReticulumGroupCategory[]) => {
-      for (let index = 0; index < categories.length; index += 1) {
-        const category = categories[index];
-        if (category.position === index) continue;
-        await publishReticulumChannelMetadata(
-          'category_update',
-          {
-            categoryId: category.categoryId,
-            name: category.name,
-            position: index,
-          },
-          { refresh: false }
-        );
-      }
-    },
-    [publishReticulumChannelMetadata]
   );
 
   const handleReticulumCategoryDragEnd = useCallback(

@@ -98,6 +98,7 @@
     "minimum": "ritardo del blocco minimo"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "Un canale che solo gli amministratori possono leggere richiede prima la chiave degli amministratori.",
     "channel_unavailable": "Questo canale non è più disponibile, quindi non è stato inviato nulla.",
     "seal_failed": "Non è stato possibile cifrarlo, quindi non è stato inviato.",
     "send_wait": {

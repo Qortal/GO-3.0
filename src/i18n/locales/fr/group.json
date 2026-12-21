@@ -98,6 +98,7 @@
     "minimum": "délai minimum de bloc"
   },
   "chat_e2e": {
+    "admin_channel_needs_admin_key": "Un canal que seuls les admins peuvent lire nécessite d'abord la clé des admins.",
     "channel_unavailable": "Ce canal n'est plus disponible, rien n'a donc été envoyé.",
     "seal_failed": "Impossible de chiffrer ceci, il n'a donc pas été envoyé.",
     "send_wait": {
