@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   notePermissionRequest,
   permissionTurnCheck,
+  permissionTurnCheckFor,
   resetPermissionTurnChecksForTests,
   TURN_CHECK_TIME_MS,
 } from './permissionTurnChecks';
@@ -63,5 +64,22 @@ describe('a turn check', () => {
       allowed: false,
       payload: { text1: 'Vote?' },
     });
+  });
+});
+
+describe('the dialog gets a turn check', () => {
+  it('only for a request that registered one, until it is answered', () => {
+    const answered = notePermissionRequest('r1', {
+      isAlreadyAllowed: () => true,
+      payload: {},
+    });
+    notePermissionRequest('r2');
+    expect(permissionTurnCheckFor('r1')).toBeTypeOf('function');
+    // Without a check the dialog swaps the request in at once.
+    expect(permissionTurnCheckFor('r2')).toBeUndefined();
+    expect(permissionTurnCheckFor('unknown')).toBeUndefined();
+    expect(permissionTurnCheckFor(undefined)).toBeUndefined();
+    answered();
+    expect(permissionTurnCheckFor('r1')).toBeUndefined();
   });
 });

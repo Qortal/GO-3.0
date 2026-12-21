@@ -111,7 +111,7 @@ import {
 import { useModal } from '../../hooks/useModal';
 import { requestQappApproval } from '../../utils/qappApprovalQueue';
 import {
-  permissionTurnCheck,
+  permissionTurnCheckFor,
   resetPermissionTurnChecksForTests,
 } from '../permissionTurnChecks';
 import { isRunningGateway } from '../qortal-requests';
@@ -237,6 +237,10 @@ function stubNode(statuses: Record<string, string> = {}) {
 function watchWindows() {
   const shown: { payload: Record<string, any>; id: number }[] = [];
   const seen = new Set<number>();
+  // How often the dialog went off screen (a test reads it before the last
+  // request is answered).
+  const gaps = { count: 0 };
+  let wasShown = false;
   const { result, unmount } = renderHook(() => {
     const modal = useModal();
     useEffect(() => {
@@ -245,6 +249,10 @@ function watchWindows() {
       seen.add(modal.requestId);
       shown.push({ payload: modal.message, id: modal.requestId });
     }, [modal.isShow, modal.requestId, modal.message]);
+    useEffect(() => {
+      if (wasShown && !modal.isShow) gaps.count += 1;
+      wasShown = modal.isShow;
+    }, [modal.isShow]);
     return modal;
   });
   const listener = (event: MessageEvent) => {
@@ -254,7 +262,7 @@ function watchWindows() {
       message,
       show: (data, options) => result.current.show(data, options),
       now: Date.now(),
-      turnCheck: () => permissionTurnCheck(message.requestId),
+      turnCheck: permissionTurnCheckFor(message.requestId),
       respond: (answer) =>
         window.dispatchEvent(
           new MessageEvent('message', {
@@ -282,7 +290,7 @@ function watchWindows() {
         result.current.cancelRequest(shown[index].id);
       }
     });
-  return { shown, answer };
+  return { shown, answer, gaps };
 }
 
 const post = (identifier: string, extra: Record<string, unknown> = {}) => ({
@@ -1468,6 +1476,46 @@ describe('a publish and what happened while it waited', () => {
     await first;
     await vi.waitFor(() => expect(shown).toHaveLength(2));
     expect(shown[1].payload.budget).toMatchObject({ state: 'used_up' });
+    answer(1, { accepted: false });
+    await expect(second).rejects.toThrow();
+  });
+});
+
+describe('the dialog between two requests that wait', () => {
+  // GO: only a request a budget may pay for is checked again when its turn
+  // comes; any other is swapped in at once, with the dialog kept up.
+  it('keeps the window up between two votes of an app without a budget', async () => {
+    stubNode();
+    const { shown, answer, gaps } = watchWindows();
+    const vote = (appInfo = OPENED_APP) =>
+      voteOnPoll({ pollName: 'Poll-1', optionIndex: 0 }, true, appInfo);
+    const first = vote();
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    const second = vote(SECOND_TAB);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    answer(0, { accepted: false });
+    await expect(first).rejects.toThrow();
+    await vi.waitFor(() => expect(shown).toHaveLength(2));
+    expect(gaps.count).toBe(0);
+    answer(1, { accepted: false });
+    await expect(second).rejects.toThrow();
+  });
+
+  it('checks a vote again when its budget is used up, with nothing on screen meanwhile', async () => {
+    giveBudget(BigInt(FEE_ATOMIC));
+    stubNode();
+    const { shown, answer, gaps } = watchWindows();
+    const vote = (appInfo = OPENED_APP) =>
+      voteOnPoll({ pollName: 'Poll-1', optionIndex: 0 }, true, appInfo);
+    await vote();
+    const first = vote();
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    const second = vote(SECOND_TAB);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    answer(0, { accepted: false });
+    await expect(first).rejects.toThrow();
+    await vi.waitFor(() => expect(shown).toHaveLength(2));
+    expect(gaps.count).toBe(1);
     answer(1, { accepted: false });
     await expect(second).rejects.toThrow();
   });

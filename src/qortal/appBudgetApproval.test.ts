@@ -182,6 +182,15 @@ describe("a request's turn check and its answer", () => {
     publish.window.resolve(false);
     await publish.result;
   });
+
+  it('has no check when no budget could pay for it', async () => {
+    const publish = publishThatAsks();
+    await vi.waitFor(() => expect(publish.asked()).toBe(true));
+    // The dialog then shows it in turn without taking anything off screen.
+    expect(publish.check()).toBeUndefined();
+    publish.window.resolve(false);
+    await publish.result;
+  });
 });
 
 describe('what the node says about a publish', () => {

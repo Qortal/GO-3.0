@@ -114,8 +114,10 @@ export type BudgetedAsk = {
   /** The approval window's payload, shown when the budget doesn't pay. */
   payload: Record<string, unknown>;
   /**
-   * Opens the window (getUserPermission for this request). GO: the signal
-   * given to `isAlreadyAllowed` aborts once the queue stops waiting.
+   * Opens the window (getUserPermission for this request). GO:
+   * `isAlreadyAllowed` is left out when nothing could allow the request
+   * while it waits (no budget can pay for it), so the dialog's queue shows
+   * it without checking. Its `signal` aborts once the queue stops waiting.
    */
   ask: (
     payload: Record<string, unknown>,
@@ -425,7 +427,12 @@ export async function askUnlessBudgeted(
     return true;
   };
 
-  const answer = await request.ask(windowPayload, isAlreadyAllowed);
+  // GO: only a budget that may pay (or a stored switch) can allow it while
+  // it waits; otherwise the dialog shows it without a check.
+  const answer = await request.ask(
+    windowPayload,
+    budgetMayPay || request.alsoAllowed ? isAlreadyAllowed : undefined
+  );
   answered = true;
   if (queuedTicket) {
     if (answer?.accepted === true) {

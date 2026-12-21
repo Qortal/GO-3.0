@@ -225,7 +225,7 @@ import {
   isApprovalAcceptable,
   type ApprovalDecision,
 } from './utils/qappApproval';
-import { permissionTurnCheck } from './qortal/permissionTurnChecks';
+import { permissionTurnCheckFor } from './qortal/permissionTurnChecks';
 import {
   DECLINE_ALL_MUTE_MS,
   createApprovalMuteList,
@@ -1297,7 +1297,8 @@ function App() {
       now: Date.now(),
       muteList: approvalMuteListRef.current,
       // A request that waited may be paid for by an app budget by then.
-      turnCheck: () => permissionTurnCheck(message?.requestId),
+      // Only one with a check is held off screen while it is checked.
+      turnCheck: permissionTurnCheckFor(message?.requestId),
       respond: (result) => {
         event.source.postMessage(
           {

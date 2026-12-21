@@ -115,6 +115,19 @@ export async function permissionTurnCheck(
   }
 }
 
+/**
+ * The turn check for the dialog's queue, or undefined when the request has
+ * none: the dialog then swaps it in at once, without taking the one before
+ * it off screen first.
+ */
+export function permissionTurnCheckFor(
+  requestId: unknown
+): (() => Promise<PermissionTurnAnswer>) | undefined {
+  const id = typeof requestId === 'string' ? requestId : '';
+  if (!checks.has(id)) return undefined;
+  return () => permissionTurnCheck(id);
+}
+
 /** Forgets every request; for tests. */
 export function resetPermissionTurnChecksForTests() {
   checks.clear();
