@@ -56,6 +56,20 @@ export interface QappPressPlugin {
     fileName: string;
     saveId?: string;
   }): Promise<QappSaved>;
+  /**
+   * The pressed video's current frame as a PNG: saved to
+   * Documents/Qortal Go/Images, or its bytes for the clipboard.
+   */
+  videoFrame(options: {
+    menuId: string;
+    save: true;
+    fileName: string;
+    saveId?: string;
+  }): Promise<QappSaved>;
+  videoFrame(options: {
+    menuId: string;
+    save: false;
+  }): Promise<{ base64: string; mimeType: string }>;
   /** A picture's bytes, for Copy picture. */
   read(options: {
     menuId: string;

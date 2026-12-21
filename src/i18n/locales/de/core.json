@@ -1504,6 +1504,7 @@
     "copy_link": "Link kopieren",
     "copy_picture": "Bild kopieren",
     "copy_picture_link": "Bild als Qortal-Link kopieren",
+    "copy_video_frame": "Videoframe kopieren",
     "label": "App-Menü",
     "no_sound": "dieses Video hat keinen Ton",
     "open_failed": "Link konnte nicht geöffnet werden",
@@ -1518,6 +1519,7 @@
     "save_sound_m4a": "Tonspur speichern",
     "save_sound_m4a_hint": "als M4A-Datei",
     "save_video": "Video speichern",
+    "save_video_frame": "Videoframe speichern",
     "see_in_explorer": "„{{text}}“ im Explorer ansehen",
     "streamed": "kann nicht gespeichert werden: die App spielt es in Teilen ab, oder es ist noch nicht geladen"
   },

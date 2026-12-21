@@ -136,6 +136,9 @@ describe('QAppLongPressMenu', () => {
       true
     );
     expect(screen.getByText(/the app plays it in parts/)).toBeTruthy();
+    // Its frame can still be had.
+    fireEvent.click(screen.getByText('Save video frame'));
+    expect(mocks.run).toHaveBeenCalledWith('saveVideoFrame', expect.anything());
   });
 
   it("offers a video's sound as an M4A file", async () => {

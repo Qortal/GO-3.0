@@ -394,6 +394,57 @@ describe('Q-App long-press frame script', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the pressed video’s frame as a PNG, no bigger than 4K', async () => {
+    document.body.innerHTML = '<video id="v"></video>';
+    const video = document.getElementById('v') as HTMLVideoElement;
+    Object.defineProperties(video, {
+      currentSrc: { value: `${NODE}/arbitrary/VIDEO/Publisher/vid-1` },
+      readyState: { value: 2 },
+      videoWidth: { value: 7680 },
+      videoHeight: { value: 4320 },
+    });
+    const drawImage = vi.fn();
+    const sizes: number[][] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      function (this: HTMLCanvasElement) {
+        sizes.push([this.width, this.height]);
+        return { drawImage } as unknown as CanvasRenderingContext2D;
+      } as never
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
+      // jsdom's Blob has no arrayBuffer(); the WebView's has.
+      (callback) =>
+        callback({
+          arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer,
+        } as Blob)
+    );
+    const frame = runInFrame({
+      fetchImpl: async () => new Response('', { status: 200 }),
+    });
+    frame.press(video);
+    await settle();
+    frame.command({ c: 'frame', id: 'f1', bin: true, max: 1_000_000 });
+    await settle();
+    expect(sizes).toEqual([[3840, 2160]]);
+    expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 3840, 2160);
+    expect(frame.posted.filter(isBuffer)).toHaveLength(1);
+    expect(frame.messages().pop()).toMatchObject({
+      t: 'end',
+      id: 'f1',
+      size: 4,
+      type: 'image/png',
+    });
+  });
+
+  it('answers a video frame request with no video pressed as failed', async () => {
+    const frame = runInFrame();
+    frame.command({ c: 'frame', id: 'f1', max: 100 });
+    await settle();
+    expect(frame.messages()).toEqual([
+      expect.objectContaining({ t: 'fail', id: 'f1', e: 'no-frame' }),
+    ]);
+  });
+
   it('takes no command without the secret', async () => {
     const fetchImpl = vi.fn(async () => new Response(new Uint8Array(1)));
     const frame = runInFrame({ fetchImpl });

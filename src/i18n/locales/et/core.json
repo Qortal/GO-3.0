@@ -1504,6 +1504,7 @@
     "copy_link": "kopeeri link",
     "copy_picture": "kopeeri pilt",
     "copy_picture_link": "kopeeri pilt Qortali lingina",
+    "copy_video_frame": "kopeeri videokaader",
     "label": "rakenduse menüü",
     "no_sound": "sellel videol pole heli",
     "open_failed": "linki ei õnnestunud avada",
@@ -1518,6 +1519,7 @@
     "save_sound_m4a": "salvesta heli",
     "save_sound_m4a_hint": "M4A-failina",
     "save_video": "salvesta video",
+    "save_video_frame": "salvesta videokaader",
     "see_in_explorer": "vaata „{{text}}“ Exploreris",
     "streamed": "ei saa salvestada: rakendus esitab seda osade kaupa või see pole veel laaditud"
   },

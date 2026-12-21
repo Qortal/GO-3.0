@@ -36,6 +36,10 @@ desktop Hub. The format is based on
   copied as it is, in its original quality; other sound is converted to AAC
   by the phone. The save card shows its progress, and a video without sound
   says so.
+- **Copy or save a video's frame** _(mobile)_ — the long-press menu on a
+  video in a Q-App or website copies the picture it shows at that moment, or
+  saves it as a PNG in Documents/Qortal Go/Images, also for a video the app
+  plays in parts. Frames larger than 4K are saved at 4K.
 
 ### Fixed
 

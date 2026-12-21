@@ -15,6 +15,7 @@ import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded';
 import OpenInBrowserRoundedIcon from '@mui/icons-material/OpenInBrowserRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import PersonSearchRoundedIcon from '@mui/icons-material/PersonSearchRounded';
+import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { QappPress, type QappPressEvent } from '../../../plugins/QappPress';
@@ -48,6 +49,8 @@ const LABEL_KEYS: Record<Exclude<QAppMenuAction, 'lookUp'>, string> = {
   saveVideo: 'core:qapp_menu.save_video',
   saveSound: 'core:qapp_menu.save_sound',
   saveSoundM4a: 'core:qapp_menu.save_sound_m4a',
+  copyVideoFrame: 'core:qapp_menu.copy_video_frame',
+  saveVideoFrame: 'core:qapp_menu.save_video_frame',
   copy: 'core:qapp_menu.copy',
 };
 
@@ -64,6 +67,8 @@ const ICONS: Record<QAppMenuAction, ReactNode> = {
   saveVideo: <DownloadRoundedIcon />,
   saveSound: <DownloadRoundedIcon />,
   saveSoundM4a: <MusicNoteRoundedIcon />,
+  copyVideoFrame: <ContentCopyRoundedIcon />,
+  saveVideoFrame: <PhotoCameraRoundedIcon />,
   copy: <ContentCopyRoundedIcon />,
 };
 

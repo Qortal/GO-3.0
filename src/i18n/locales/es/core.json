@@ -1504,6 +1504,7 @@
     "copy_link": "copiar enlace",
     "copy_picture": "copiar imagen",
     "copy_picture_link": "copiar imagen como enlace de Qortal",
+    "copy_video_frame": "copiar fotograma del vídeo",
     "label": "menú de la app",
     "no_sound": "este vídeo no tiene sonido",
     "open_failed": "no se pudo abrir el enlace",
@@ -1518,6 +1519,7 @@
     "save_sound_m4a": "guardar el sonido",
     "save_sound_m4a_hint": "como archivo M4A",
     "save_video": "guardar vídeo",
+    "save_video_frame": "guardar fotograma del vídeo",
     "see_in_explorer": "ver «{{text}}» en el Explorador",
     "streamed": "no se puede guardar: la app lo reproduce por partes o aún no se ha cargado"
   },

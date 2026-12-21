@@ -11,6 +11,7 @@ import {
   browserLink,
   cleanLabel,
   copyableLink,
+  frameFileName,
   copyableText,
   hubLink,
   isLinkedFile,
@@ -367,7 +368,11 @@ describe('menuItemsFor', () => {
       abilities
     );
     expect(video).toEqual([
-      [{ action: 'saveVideo', disabled: true, reason: 'streamed' }],
+      [
+        { action: 'saveVideo', disabled: true, reason: 'streamed' },
+        { action: 'copyVideoFrame' },
+        { action: 'saveVideoFrame' },
+      ],
     ]);
     const sound = menuItemsFor(
       report({ audio: { src: '', stream: false, error: false } }),
@@ -391,7 +396,9 @@ describe('menuItemsFor', () => {
           abilities
         )
       )
-    ).toEqual([['saveVideo', 'saveSoundM4a']]);
+    ).toEqual([
+      ['saveVideo', 'saveSoundM4a', 'copyVideoFrame', 'saveVideoFrame'],
+    ]);
     expect(
       actions(
         menuItemsFor(
@@ -405,8 +412,9 @@ describe('menuItemsFor', () => {
 
   it("offers a video's sound as M4A, unless the page knows it is silent", () => {
     const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
+    // A video that failed to load: no frame items to get in the way.
     const video = (hasAudio: boolean | null) =>
-      report({ video: { src, stream: false, hasAudio, error: false } });
+      report({ video: { src, stream: false, hasAudio, error: true } });
     expect(menuItemsFor(video(null), APP, abilities)).toEqual([
       [{ action: 'saveVideo' }, { action: 'saveSoundM4a', hint: 'm4a' }],
     ]);
@@ -419,6 +427,33 @@ describe('menuItemsFor', () => {
       )
     ).toEqual([['saveVideo']]);
     expect(targetUrl('saveSoundM4a', video(true))).toBe(src);
+  });
+
+  it("offers a video's frame once it shows one, copied where the clipboard takes pictures", () => {
+    const video = (error: boolean, stream = false) =>
+      report({
+        video: { src: `blob:${NODE}/1`, stream, hasAudio: false, error },
+      });
+    expect(actions(menuItemsFor(video(false), APP, abilities))).toEqual([
+      ['saveVideo', 'copyVideoFrame', 'saveVideoFrame'],
+    ]);
+    expect(
+      actions(
+        menuItemsFor(video(false), APP, {
+          copyPictures: false,
+          soundM4a: true,
+        })
+      )
+    ).toEqual([['saveVideo', 'saveVideoFrame']]);
+    expect(actions(menuItemsFor(video(true), APP, abilities))).toEqual([
+      ['saveVideo'],
+    ]);
+  });
+
+  it("names a video's frame after the app and the time", () => {
+    expect(frameFileName('Opened-App', NOW)).toBe(
+      'Opened-App 2026-11-20 15-49-07.png'
+    );
   });
 
   it("names a video's sound after the video", () => {

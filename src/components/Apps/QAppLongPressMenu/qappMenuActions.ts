@@ -28,6 +28,7 @@ import {
   browserLink,
   copyableLink,
   copyableText,
+  frameFileName,
   hubLink,
   lookUpFor,
   m4aFileName,
@@ -68,8 +69,8 @@ const copyText = async (text: string | null, doneKey: string) => {
 
 let saveSequence = 0;
 
-/** How a file is saved: as it is, or a video's sound as M4A. */
-type SaveKind = 'file' | 'm4a';
+/** How a file is saved: as it is, a video's sound as M4A, or its frame. */
+type SaveKind = 'file' | 'm4a' | 'frame';
 
 /** The error code native rejects with ("no-sound"), if any. */
 const codeOf = (error: unknown): string =>
@@ -104,8 +105,12 @@ async function saveFile(
     });
     return;
   }
-  const named = saveFileName({ url, appName: menu.app.appName, now });
-  const fileName = kind === 'm4a' ? m4aFileName(named) : named;
+  const fileName =
+    kind === 'frame'
+      ? frameFileName(menu.app.appName, now)
+      : kind === 'm4a'
+        ? m4aFileName(saveFileName({ url, appName: menu.app.appName, now }))
+        : saveFileName({ url, appName: menu.app.appName, now });
   const saveId = `qapp-menu:${Date.now()}:${++saveSequence}`;
   const onCard =
     card && beginQdnSaveNotification(saveId, fileName, { stage: 'saving' });
@@ -120,9 +125,11 @@ async function saveFile(
   try {
     const request = { menuId: menu.menuId, url, fileName, saveId };
     const saved =
-      kind === 'm4a'
-        ? await QappPress.saveSoundM4a(request)
-        : await QappPress.save(request);
+      kind === 'frame'
+        ? await QappPress.videoFrame({ ...request, save: true })
+        : kind === 'm4a'
+          ? await QappPress.saveSoundM4a(request)
+          : await QappPress.save(request);
     if (onCard) {
       finishQdnSaveNotification(saveId, saved.folder, {
         uri: saved.uri,
@@ -186,13 +193,15 @@ const fromBase64 = (base64: string) => {
   return bytes;
 };
 
-/** Puts a picture the menu read from the frame on Android's clipboard. */
-async function copyPicture(menu: QAppPressMenu, url: string): Promise<void> {
+/**
+ * Puts a picture on Android's clipboard: one the menu read from the frame
+ * (`url`), or the pressed video's frame (no `url`).
+ */
+async function copyPicture(menu: QAppPressMenu, url?: string): Promise<void> {
   try {
-    const { base64, mimeType } = await QappPress.read({
-      menuId: menu.menuId,
-      url,
-    });
+    const { base64, mimeType } = url
+      ? await QappPress.read({ menuId: menu.menuId, url })
+      : await QappPress.videoFrame({ menuId: menu.menuId, save: false });
     const bytes = fromBase64(base64);
     const type = pictureType(bytes, mimeType || '');
     if (!type) throw new Error('Not a picture');
@@ -259,6 +268,10 @@ export async function runQAppMenuAction(
       return saveFile(menu, targetUrl(action, report), true, now);
     case 'saveSoundM4a':
       return saveFile(menu, targetUrl(action, report), true, now, 'm4a');
+    case 'copyVideoFrame':
+      return copyPicture(menu);
+    case 'saveVideoFrame':
+      return saveFile(menu, '', false, now, 'frame');
     default:
       return;
   }

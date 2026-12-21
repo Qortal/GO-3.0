@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
     listeners,
     save: vi.fn(),
     saveSoundM4a: vi.fn(),
+    videoFrame: vi.fn(),
     read: vi.fn(),
     addListener: vi.fn(
       async (_name: string, listener: (e: unknown) => void) => {
@@ -32,6 +33,7 @@ vi.mock('../../../plugins/QappPress', () => ({
   QappPress: {
     save: mocks.save,
     saveSoundM4a: mocks.saveSoundM4a,
+    videoFrame: mocks.videoFrame,
     read: mocks.read,
     addListener: mocks.addListener,
   },
@@ -325,6 +327,60 @@ describe('runQAppMenuAction', () => {
       expect.any(String),
       'This video has no sound'
     );
+  });
+
+  it("copies the video's frame as a picture", async () => {
+    mocks.videoFrame.mockResolvedValueOnce({
+      base64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47)),
+      mimeType: 'image/png',
+    });
+    const video = {
+      src: `blob:${NODE}/1`,
+      stream: true,
+      hasAudio: true,
+      error: false,
+    };
+    await runQAppMenuAction('copyVideoFrame', menu({ video }));
+    expect(mocks.videoFrame).toHaveBeenCalledWith({
+      menuId: 'menu-1',
+      save: false,
+    });
+    expect(mocks.read).not.toHaveBeenCalled();
+    const blob = mocks.writeClipboardImage.mock.calls[0][0];
+    expect(blob.type).toBe('image/png');
+    expect(lastSnack()).toMatchObject({ type: 'success' });
+  });
+
+  it("saves the video's frame as a PNG named after the app", async () => {
+    mocks.videoFrame.mockResolvedValueOnce({
+      ...SAVED,
+      name: 'Opened-App 2026-11-20 15-49-07.png',
+    });
+    await runQAppMenuAction(
+      'saveVideoFrame',
+      menu({
+        video: {
+          src: `blob:${NODE}/1`,
+          stream: false,
+          hasAudio: true,
+          error: false,
+        },
+      }),
+      NOW
+    );
+    expect(mocks.ensureStorageAccess).toHaveBeenCalled();
+    expect(mocks.videoFrame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        menuId: 'menu-1',
+        save: true,
+        fileName: 'Opened-App 2026-11-20 15-49-07.png',
+      })
+    );
+    expect(mocks.begin).not.toHaveBeenCalled();
+    expect(lastSnack()).toMatchObject({
+      type: 'success',
+      message: 'Saved to Documents/Qortal Go/Images',
+    });
   });
 
   it('says when a save failed', async () => {

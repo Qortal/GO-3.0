@@ -1504,6 +1504,7 @@
     "copy_link": "リンクをコピー",
     "copy_picture": "画像をコピー",
     "copy_picture_link": "画像をQortalリンクとしてコピー",
+    "copy_video_frame": "動画のフレームをコピー",
     "label": "アプリのメニュー",
     "no_sound": "この動画には音声がありません",
     "open_failed": "リンクを開けませんでした",
@@ -1518,6 +1519,7 @@
     "save_sound_m4a": "音声を保存",
     "save_sound_m4a_hint": "M4Aファイルとして",
     "save_video": "動画を保存",
+    "save_video_frame": "動画のフレームを保存",
     "see_in_explorer": "「{{text}}」をエクスプローラーで表示",
     "streamed": "保存できません: アプリが分割して再生しているか、まだ読み込まれていません"
   },

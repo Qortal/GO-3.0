@@ -19,8 +19,8 @@
  *
  * What it finds comes from the page, so GO checks every part of it
  * (qappMenuItems.ts). Native may then ask the frame to read a file the
- * report named (a blob: or data: one, or one from the app's own node), which
- * the script sends back in chunks.
+ * report named (a blob: or data: one, or one from the app's own node) or the
+ * pressed video's current frame, which the script sends back in chunks.
  *
  * The finding follows Hub's right-click menu (qapp-menu-guest.ts).
  *
@@ -98,6 +98,8 @@ export function qappPressFrame(
   const MAX_SELECTION = config.maxSelection;
   const CHUNK_BYTES = Math.max(1024, config.chunkBytes);
   const IN_FLIGHT = Math.max(1, config.inFlight);
+  /** A video frame bigger than 4K is read smaller. */
+  const MAX_FRAME_PIXELS = 3840 * 2160;
   /** How long a read waits for native to take its chunks. */
   const ACK_WAIT_MS = 30_000;
   /**
@@ -274,8 +276,9 @@ export function qappPressFrame(
   const pageEdge = (node: Element) =>
     node === doc.body || node === doc.documentElement;
 
-  // The press being looked at.
+  // The press being looked at, and the video it was on (for its frame).
   let point = { x: 0, y: 0 };
+  let pressedVideo: HTMLVideoElement | null = null;
 
   /**
    * Whether a picture or video in the element pressed that doesn't take the
@@ -741,6 +744,7 @@ export function qappPressFrame(
       if (!link && !media && !name) return;
       // GO's menu instead of Android's text tools.
       event.preventDefault();
+      pressedVideo = isVideo(media) ? media : null;
       const selection = selectedText();
       // The word the press selected is in the menu ("Copy"): Android's own
       // text bar would only cover it.
@@ -853,6 +857,10 @@ export function qappPressFrame(
     post({ t: 'end', id, size, type });
   };
 
+  async function* blobChunks(blob: Blob) {
+    yield new Uint8Array(await blob.arrayBuffer());
+  }
+
   async function* bodyChunks(response: Response) {
     const reader = response.body?.getReader();
     if (!reader) {
@@ -884,6 +892,41 @@ export function qappPressFrame(
     }
   };
 
+  /** The pressed video's current frame as a PNG. */
+  const videoFramePng = (): Promise<Blob | null> =>
+    new Promise((resolve) => {
+      const video = pressedVideo;
+      if (!video?.isConnected || video.readyState < 2) {
+        resolve(null);
+        return;
+      }
+      try {
+        const width = video.videoWidth;
+        const height = video.videoHeight;
+        if (!width || !height) {
+          resolve(null);
+          return;
+        }
+        const scale = Math.min(
+          1,
+          Math.sqrt(MAX_FRAME_PIXELS / (width * height))
+        );
+        const canvas = doc.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) {
+          resolve(null);
+          return;
+        }
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      } catch {
+        // A video from elsewhere can't be read.
+        resolve(null);
+      }
+    });
+
   const startRead = async (message: Record<string, unknown>) => {
     const id = typeof message.id === 'string' ? message.id : '';
     if (!id || reads.has(id)) return;
@@ -893,6 +936,15 @@ export function qappPressFrame(
     const max =
       typeof message.max === 'number' && message.max > 0 ? message.max : 0;
     try {
+      if (message.c === 'frame') {
+        const png = await videoFramePng();
+        if (!png) {
+          post({ t: 'fail', id, e: 'no-frame' });
+          return;
+        }
+        await sendBytes(id, read, blobChunks(png), 'image/png', binary, max);
+        return;
+      }
       if (!readableUrl(message.url)) {
         post({ t: 'fail', id, e: 'refused' });
         return;
@@ -923,6 +975,7 @@ export function qappPressFrame(
       typeof message.id === 'string' ? reads.get(message.id) : undefined;
     switch (message.c) {
       case 'read':
+      case 'frame':
         void startRead(message);
         break;
       case 'ack':

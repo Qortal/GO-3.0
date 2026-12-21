@@ -27,6 +27,8 @@ export type QAppMenuAction =
   | 'saveVideo'
   | 'saveSound'
   | 'saveSoundM4a'
+  | 'copyVideoFrame'
+  | 'saveVideoFrame'
   | 'copy';
 
 export type QAppMenuEntry = {
@@ -377,6 +379,11 @@ export function saveFileName({
   return fallback;
 }
 
+/** The name a video's frame is saved under: "<app> <date and time>.png". */
+export function frameFileName(appName: string, now: Date): string {
+  return saveFileName({ url: 'data:image/png,', appName, now });
+}
+
 /** Types a video's name may end in, taken off for its sound's name. */
 const VIDEO_EXTENSION = /\.(mp4|m4v|webm|mkv|mov|avi|3gp|ogv|ts)$/i;
 
@@ -438,6 +445,11 @@ export function menuItemsFor(
       if (abilities.soundM4a && video.hasAudio !== false) {
         group.push({ action: 'saveSoundM4a', hint: 'm4a' });
       }
+    }
+    // The picture on screen: a streamed video has one too.
+    if (!video.error) {
+      if (abilities.copyPictures) group.push({ action: 'copyVideoFrame' });
+      group.push({ action: 'saveVideoFrame' });
     }
     groups.push(group);
   } else if (report.audio) {

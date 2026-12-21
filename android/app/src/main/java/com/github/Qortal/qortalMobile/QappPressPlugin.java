@@ -658,6 +658,55 @@ public class QappPressPlugin extends Plugin {
         });
     }
 
+    /**
+     * The pressed video's current frame, as the frame script draws it: saved
+     * as a PNG to Documents/Qortal Go/Images ({@code save}), else returned as
+     * {base64, mimeType} for the clipboard.
+     */
+    @PluginMethod
+    public void videoFrame(PluginCall call) {
+        String menuId = call.getString("menuId");
+        boolean save = Boolean.TRUE.equals(call.getBoolean("save", false));
+        String fileName = call.getString("fileName", "");
+        if (save && (fileName == null || fileName.isEmpty())) {
+            call.reject("fileName is required");
+            return;
+        }
+        main.post(() -> {
+            Menu menu = menu(menuId);
+            if (menu == null) {
+                call.reject("The menu has closed", "expired");
+                return;
+            }
+            startRead(menu, "frame", null, MAX_COPY_BYTES, "", new ReadDone() {
+                @Override
+                public void ok(File file, String type, long bytes) {
+                    jobs.execute(() -> {
+                        try {
+                            if (save) {
+                                call.resolve(store(file, "image/png", fileName));
+                            } else {
+                                JSObject ret = new JSObject();
+                                ret.put("base64", Base64.encodeToString(readAll(file), Base64.NO_WRAP));
+                                ret.put("mimeType", "image/png");
+                                call.resolve(ret);
+                            }
+                        } catch (Exception e) {
+                            call.reject("Couldn't keep the frame", "write");
+                        } finally {
+                            deleteQuietly(file);
+                        }
+                    });
+                }
+
+                @Override
+                public void failed(String code) {
+                    call.reject("No frame (" + code + ")", code);
+                }
+            });
+        });
+    }
+
     /** What a fetch ends with, off the main thread. */
     private interface Fetched {
         void ok(File file, String type, long bytes);

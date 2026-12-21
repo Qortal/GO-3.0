@@ -1509,6 +1509,7 @@
     "copy_link": "copy link",
     "copy_picture": "copy picture",
     "copy_picture_link": "copy picture as Qortal link",
+    "copy_video_frame": "copy video frame",
     "label": "app menu",
     "no_sound": "this video has no sound",
     "open_failed": "couldn't open the link",
@@ -1523,6 +1524,7 @@
     "save_sound_m4a": "save the sound",
     "save_sound_m4a_hint": "as an M4A file",
     "save_video": "save video",
+    "save_video_frame": "save video frame",
     "see_in_explorer": "see “{{text}}” in Explorer",
     "streamed": "can't be saved: the app plays it in parts, or it hasn't loaded"
   },
