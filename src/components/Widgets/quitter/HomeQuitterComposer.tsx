@@ -317,11 +317,16 @@ export const HomeQuitterComposer = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preparedVideo, tc]);
 
-  /** What went wrong with the video, in GO's language. */
-  const videoErrorMessage = (err: any) =>
-    err instanceof VideoPrepareError
+  /**
+   * What went wrong with the video, in GO's language. The encoder's own
+   * words (English, technical) only go to the log.
+   */
+  const videoErrorMessage = (err: any) => {
+    console.warn('[torq video]', err?.message || err);
+    return err instanceof VideoPrepareError
       ? tc(VIDEO_ERROR_KEYS[err.code])
-      : err?.message || tc('error.compression_failed');
+      : tc('error.compression_failed');
+  };
 
   const videoPlan = useMemo(
     () =>
@@ -983,7 +988,13 @@ export const HomeQuitterComposer = ({
               ? tc('status.uploading_while_compressing')
               : tc('status.waiting_compression')
           );
-          prepared = await job.promise;
+          try {
+            prepared = await job.promise;
+          } catch (err) {
+            // In GO's language, as the card says it; the detail is logged.
+            if (isCancelError(err)) throw err;
+            throw new Error(videoErrorMessage(err));
+          }
           if (abort.signal.aborted) {
             throw new QuitterPublishCancelledError();
           }

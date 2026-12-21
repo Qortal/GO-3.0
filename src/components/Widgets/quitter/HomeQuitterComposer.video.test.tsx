@@ -37,6 +37,7 @@ const native = vi.hoisted(() => ({
   probe: vi.fn(),
   compress: vi.fn(),
   cancel: vi.fn(async () => undefined),
+  serveFile: vi.fn(),
 }));
 vi.mock('../../../plugins/VideoCompress', () => ({
   isNativeVideoCompressAvailable: () => true,
@@ -50,7 +51,7 @@ vi.mock('../../../plugins/VideoCompress', () => ({
         return { remove: vi.fn(async () => undefined) };
       }
     ),
-    serveFile: vi.fn(),
+    serveFile: native.serveFile,
     stopServe: vi.fn(async () => undefined),
     stat: vi.fn(),
   },
@@ -94,10 +95,16 @@ i18n.init({
           rev_aria: 'make a Rev in Torq',
           action_rev: 'Rev',
           editor: { title: 'edit video', done: 'done' },
+          error: {
+            compression_failed: 'video compression failed',
+            video_output_invalid: 'the compressed video came out damaged',
+          },
           status: {
             cancelled_retry: 'cancelled, publish again to retry',
             compressing_background: 'compressing in the background.',
             compressing_percent: 'compressing · {{percent}} %',
+            uploading_while_compressing: 'uploading while it compresses',
+            waiting_compression: 'waiting for video compression',
           },
           video: {
             dated_title: 'video {{date}}',
@@ -193,6 +200,8 @@ beforeEach(() => {
   native.compress.mockReset();
   native.compress.mockImplementation(() => new Promise(() => undefined));
   native.cancel.mockClear();
+  native.serveFile.mockReset();
+  native.serveFile.mockImplementation(() => new Promise(() => undefined));
   localStorage.clear();
   getDefaultStore().set(userInfoAtom, { name: 'Alice' } as any);
 });
@@ -291,5 +300,49 @@ describe('Home composer video, one tap', () => {
       });
     });
     expect(screen.getByText('Compressing · 30 %')).toBeInTheDocument();
+  });
+
+  it("says a compression failure in GO's words, not the encoder's", async () => {
+    native.compress.mockRejectedValue(
+      new Error('Compression failed on this device')
+    );
+    shareVideo();
+    renderComposer();
+
+    expect(await screen.findAllByText('Video compression failed')).not.toEqual(
+      []
+    );
+    expect(screen.queryByText(/on this device/)).toBeNull();
+  });
+
+  it("says a damaged result in GO's words when Publish waits for it", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    native.compress.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve))
+    );
+    native.serveFile.mockResolvedValue({
+      url: 'http://127.0.0.1:1/x',
+      path: '/data/torq-video-web/out.mp4',
+      size: 10,
+    });
+    shareVideo();
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish when ready' }));
+    await act(async () => {
+      finish({
+        path: '/data/torq-video-web/out.mp4',
+        uri: 'content://out.mp4',
+        size: 5 * MB,
+        skipped: false,
+        compressed: true,
+      });
+    });
+
+    expect(
+      await screen.findByText('The compressed video came out damaged')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/too small/)).toBeNull();
   });
 });
