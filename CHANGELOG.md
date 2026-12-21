@@ -116,11 +116,12 @@ desktop Hub. The format is based on
 
 - **Videos on Torq in one tap** _(mobile)_ — a video picked or shared to the
   Home composer goes on the post at once and starts compressing: its title
-  comes from the file name (a camera's `VID_…` / `PXL_…` name becomes the
-  day it was filmed), its category is the one used last, its cover the
-  clearest of its first frames. Publish works straight away; **Edit video
-  details** changes the title (now up to 100 characters, as Torq allows),
-  description, category, cover and quality.
+  comes from the file name (a camera's `VID_…`, `PXL_…` or Samsung
+  `20261221_101530` name becomes the day it was filmed), its category is
+  the one used last, its cover the clearest of its first frames. Publish
+  works straight away; **Edit video details** changes the title (now up to
+  100 characters, as Torq allows), description, category, cover and
+  quality.
 - **Video quality named for Torq** _(mobile)_ — the compressor offers
   Recommended for Torq (up to 720p), Sharper (1080p, only for 1080p videos
   this phone's encoder takes), Smaller, posts faster (480p), Smallest
@@ -131,15 +132,17 @@ desktop Hub. The format is based on
   offered only for a video that plays in Torq as it is (and is the start
   for a small H.264 clip). A video too long for the node's limit (500 MB on
   a public node, 2 GB on your own) gets the next size down, and the editor
-  says so; over 100 MB it says what Smaller would weigh.
+  says so; over 100 MB it says viewers wait for the whole download, and
+  from a larger choice what Smaller would weigh.
 - **Compression you can follow and stop** _(mobile)_ — the video card and
   the notification show the percentage and the time left, and the size
   saved when done ("ready · 38 MB, 88 % smaller"). Both have a button to
-  stop it; Publish starts it again. The notification is in GO's language
-  (12 languages), and 360p now really is 360p (it came out at 352p). The
-  compressed file is written once, where the composer reads it, instead
-  of being copied after the encode, and old compressed files are cleared
-  from the phone's storage.
+  stop it; Publish starts it again, and a new quality starts it over
+  without the old one getting in the way. The notification and any failure
+  are in GO's language (12 languages), and 360p now really is 360p (it
+  came out at 352p). The compressed file is written once, where the
+  composer reads it, instead of being copied after the encode, and old
+  compressed files are cleared from the phone's storage.
 - **Torq only on Home** _(mobile)_ — the Torq | Quitter switch from
   v0.0.20 is gone: Home posts to Torq, its feed cards and Qortino's app
   shortcut are Torq's, and the Android share sheet offers Torq (a phone
