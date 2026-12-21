@@ -25,6 +25,7 @@ import GifBoxOutlinedIcon from '@mui/icons-material/GifBoxOutlined';
 import PollOutlinedIcon from '@mui/icons-material/PollOutlined';
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import PlayCircleFilledRoundedIcon from '@mui/icons-material/PlayCircleFilledRounded';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
@@ -39,10 +40,13 @@ import { openTorqRevComposer } from './torqRevShare';
 import { detachStreamedChunkUpload } from '../../../utils/streamedChunkUpload';
 import { ChatGifPicker } from '../../Chat/gifs/ChatGifPicker';
 import { libraryGifKey, type LibraryGif } from '../../Chat/gifs/libraryGifs';
+import { MAX_SIZE_PUBLIC_NODE } from '../../../constants/constants';
 import {
   buildQtubeVideoIdentifier,
+  extractVideoThumbnailBase64,
   QuitterPublishCancelledError,
   quitterThumbSrc,
+  TORQ_VIDEO_TITLE_MAX_LENGTH,
 } from './quitterPublish';
 import {
   normalizeTorqPoll,
@@ -76,21 +80,33 @@ import {
   clearQuitterComposerSession,
   getQuitterComposerSession,
   homeComposerOpenAtom,
+  lastTorqVideoCategory,
   patchQuitterComposerSession,
+  rememberTorqVideoCategory,
   type SessionFileDraft,
   type SessionImageDraft,
   type SessionVideoDraft,
+  type SessionVideoProgress,
 } from './quitterComposerSession';
 import {
   formatBytes,
   isCapacitorAndroid,
-  planVideoCompression,
+  probeVideo,
   startBackgroundVideoPrepare,
+  torqVideoNodeLimit,
   VideoPrepareCancelledError,
-  type CompressLevel,
+  VideoPrepareError,
   type PrepareVideoResult,
+  type VideoPrepareErrorCode,
   type VideoPrepareJob,
 } from './quitterVideoCompress';
+import {
+  DEFAULT_TORQ_VIDEO_PRESET,
+  defaultTorqVideoPreset,
+  planTorqVideo,
+  videoTitleFromFileName,
+} from './torqVideoPlan';
+import { useTorqVideoText } from './torqVideoText';
 import {
   QUITTER_SHARED_MEDIA_EVENT,
   takePendingQuitterShare,
@@ -130,6 +146,12 @@ const isCancelError = (err: any) =>
   err?.name === 'VideoPrepareCancelledError' ||
   /cancel/i.test(String(err?.message || err));
 
+const VIDEO_ERROR_KEYS: Record<VideoPrepareErrorCode, string> = {
+  missing: 'error.video_missing',
+  read_failed: 'error.video_read_failed',
+  invalid_output: 'error.video_output_invalid',
+};
+
 const revokeBlobUrl = (url?: string) => {
   if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
 };
@@ -166,6 +188,7 @@ export const HomeQuitterComposer = ({
       }),
     [t]
   );
+  const videoText = useTorqVideoText();
   const userInfo = useAtomValue(userInfoAtom);
   const userName = String(userInfo?.name || userInfo?.primaryName || '').trim();
   const hasName = Boolean(userName);
@@ -190,9 +213,6 @@ export const HomeQuitterComposer = ({
   const [files, setFiles] = useState<SessionFileDraft[]>(session.files);
   const [gifDialogOpen, setGifDialogOpen] = useState(false);
   const [editingFileId, setEditingFileId] = useState<string | null>(null);
-  const [pendingVideo, setPendingVideo] = useState<PendingVideoPick | null>(
-    null
-  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [status, setStatus] = useState(session.status);
@@ -201,6 +221,8 @@ export const HomeQuitterComposer = ({
     session.compressPercent
   );
   const [compressLabel, setCompressLabel] = useState(session.compressLabel);
+  const [videoProgress, setVideoProgress] =
+    useState<SessionVideoProgress | null>(session.videoProgress);
   const [preparedVideo, setPreparedVideo] = useState<PrepareVideoResult | null>(
     session.preparedVideo
   );
@@ -219,6 +241,10 @@ export const HomeQuitterComposer = ({
   const liveUploadRef = useRef<LiveVideoUpload | null>(null);
   // Prevent the persist effect from writing stale draft back after clear.
   const clearingDraftRef = useRef(false);
+  // Bumped for each attached video: a slow probe of an earlier one is dropped.
+  const attachSeqRef = useRef(0);
+  const videoStateRef = useRef(video);
+  videoStateRef.current = video;
 
   const torqBody = useMemo(() => torqDocToPostBody(torqDoc), [torqDoc]);
 
@@ -234,6 +260,7 @@ export const HomeQuitterComposer = ({
       preparedVideo,
       compressPercent,
       compressLabel,
+      videoProgress,
       status,
       error,
       compressJob: compressJobRef.current,
@@ -249,6 +276,7 @@ export const HomeQuitterComposer = ({
     preparedVideo,
     compressPercent,
     compressLabel,
+    videoProgress,
     status,
     error,
     torqDoc,
@@ -268,11 +296,8 @@ export const HomeQuitterComposer = ({
         if (!active) return;
         setPreparedVideo(result);
         setCompressPercent(100);
-        setCompressLabel(
-          result.compressed
-            ? tc('status.ready_size', { size: formatBytes(result.file.size) })
-            : tc('status.video_ready')
-        );
+        // The last word the compressor sent while away is in the session.
+        setVideoProgress(getQuitterComposerSession().videoProgress);
         setStatus('');
       })
       .catch((err) => {
@@ -282,35 +307,41 @@ export const HomeQuitterComposer = ({
         compressJobRef.current = null;
         const cancelled = isCancelError(err);
         setCompressPercent(null);
-        setCompressLabel(cancelled ? tc('status.cancelled_retry') : '');
+        setVideoProgress({ stage: cancelled ? 'canceled' : 'failed' });
         setStatus(cancelled ? tc('status.cancelled') : '');
-        if (!cancelled) {
-          setError(err?.message || tc('error.compression_failed'));
-        }
+        if (!cancelled) setError(videoErrorMessage(err));
       });
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preparedVideo, tc]);
+
+  /** What went wrong with the video, in GO's language. */
+  const videoErrorMessage = (err: any) =>
+    err instanceof VideoPrepareError
+      ? tc(VIDEO_ERROR_KEYS[err.code])
+      : err?.message || tc('error.compression_failed');
 
   const videoPlan = useMemo(
     () =>
       video
-        ? planVideoCompression(
-            video.size,
-            video.mimeType,
-            video.fileName,
-            video.compressLevel,
-            video.duration || undefined
+        ? planTorqVideo(
+            {
+              size: video.size,
+              mimeType: video.mimeType,
+              fileName: video.fileName,
+              probe: video.probe,
+              nodeLimitBytes: video.nodeLimitBytes,
+            },
+            video.preset
           )
         : null,
     [video]
   );
 
   const resetDraft = useCallback(() => {
-    if (pendingVideo?.previewUrl?.startsWith('blob:') && !video) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
-    }
+    attachSeqRef.current += 1;
     if (video?.previewUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(video.previewUrl);
     }
@@ -326,7 +357,6 @@ export const HomeQuitterComposer = ({
     compressJobRef.current?.cancel();
     compressJobRef.current = null;
     clearingDraftRef.current = true;
-    setPendingVideo(null);
     setEditorOpen(false);
     setPublishing(false);
     setTorqDoc(plainTextToTorqDoc(''));
@@ -341,6 +371,7 @@ export const HomeQuitterComposer = ({
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel('');
+    setVideoProgress(null);
     setLiveSentBytes(0);
     setStatus('');
     setError('');
@@ -348,7 +379,7 @@ export const HomeQuitterComposer = ({
     setFocusEditor(false);
     setEditorFocused(false);
     clearQuitterComposerSession();
-  }, [pendingVideo, video, images, files, setExpanded]);
+  }, [video, images, files, setExpanded]);
 
   const openPublishedPost = useCallback((post: LastPublishedPost) => {
     openComposerApp(
@@ -511,13 +542,105 @@ export const HomeQuitterComposer = ({
     setGifs((prev) => [...prev, gif]);
   };
 
-  const openVideoEditor = (pick: PendingVideoPick) => {
-    setError('');
-    if (pendingVideo?.previewUrl?.startsWith('blob:')) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
+  /** A title for a new video: its file name, or the day a camera filmed it. */
+  const defaultVideoTitle = (fileName: string) => {
+    const parsed = videoTitleFromFileName(fileName);
+    if (parsed?.kind === 'name') {
+      return parsed.title.slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
     }
-    setPendingVideo(pick);
-    setEditorOpen(true);
+    return videoText
+      .datedTitle(parsed?.kind === 'date' ? parsed.date : new Date())
+      .slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
+  };
+
+  /**
+   * One tap: the picked video goes on the post at once with a title, the
+   * last category and a cover, and starts compressing for Torq. "Edit
+   * details" changes any of it.
+   */
+  const attachVideo = (pick: PendingVideoPick) => {
+    setError('');
+    const seq = (attachSeqRef.current += 1);
+    compressJobRef.current?.cancel();
+    compressJobRef.current = null;
+    const previous = videoStateRef.current;
+    if (
+      previous?.previewUrl?.startsWith('blob:') &&
+      previous.previewUrl !== pick.previewUrl
+    ) {
+      URL.revokeObjectURL(previous.previewUrl);
+    }
+    const draft: VideoDraft = {
+      file: pick.file,
+      nativePath: pick.nativePath,
+      mimeType: pick.mimeType,
+      size: pick.size,
+      previewUrl: pick.previewUrl,
+      fileName: pick.fileName,
+      title: defaultVideoTitle(pick.fileName),
+      description: '',
+      category: lastTorqVideoCategory(),
+      duration: 0,
+      videoImage: undefined,
+      extracts: undefined,
+      preset: DEFAULT_TORQ_VIDEO_PRESET,
+      probe: null,
+      nodeLimitBytes: MAX_SIZE_PUBLIC_NODE,
+    };
+    videoStateRef.current = draft;
+    setVideo(draft);
+    setPreparedVideo(null);
+    setCompressPercent(null);
+    setCompressLabel('');
+    setVideoProgress({ stage: 'reading' });
+    setExpanded(true);
+
+    void (async () => {
+      const [probe, nodeLimitBytes] = await Promise.all([
+        probeVideo(pick.nativePath),
+        torqVideoNodeLimit(),
+      ]);
+      const current = videoStateRef.current;
+      if (
+        attachSeqRef.current !== seq ||
+        current?.previewUrl !== pick.previewUrl
+      ) {
+        return;
+      }
+      const size = pick.size > 0 ? pick.size : probe?.size || 0;
+      const next: VideoDraft = {
+        ...current,
+        size,
+        probe,
+        nodeLimitBytes,
+        duration: current.duration || probe?.durationSec || 0,
+        preset: defaultTorqVideoPreset({
+          size,
+          mimeType: pick.mimeType,
+          fileName: pick.fileName,
+          probe,
+          nodeLimitBytes,
+        }),
+      };
+      videoStateRef.current = next;
+      setVideo(next);
+      startVideoPrepareJob(next);
+
+      // The cover: the clearest of a few early frames (the editor offers more).
+      const cover = await extractVideoThumbnailBase64(pick.previewUrl).catch(
+        () => null
+      );
+      if (attachSeqRef.current !== seq || !cover) return;
+      setVideo((prev) =>
+        prev && prev.previewUrl === pick.previewUrl
+          ? {
+              ...prev,
+              videoImage: prev.videoImage || cover.videoImage,
+              duration: prev.duration || cover.duration || 0,
+            }
+          : prev
+      );
+    })();
   };
 
   // Media shared from other apps via the Android "Torq" share target:
@@ -533,7 +656,7 @@ export const HomeQuitterComposer = ({
     }
 
     if (media.video) {
-      openVideoEditor({
+      attachVideo({
         file: null,
         nativePath: media.video.nativePath,
         mimeType: media.video.mimeType,
@@ -589,10 +712,10 @@ export const HomeQuitterComposer = ({
 
   const handlePickVideoAndroid = async () => {
     try {
-      const { pickVideoForQuitter } = await import('./quitterVideoCompress');
-      const picked = await pickVideoForQuitter();
+      const { pickVideoFile } = await import('./quitterVideoCompress');
+      const picked = await pickVideoFile();
       if (!picked) return;
-      openVideoEditor({
+      attachVideo({
         file: picked.file,
         nativePath: picked.nativePath,
         mimeType: picked.mimeType,
@@ -617,7 +740,7 @@ export const HomeQuitterComposer = ({
       setError(tc('error.not_a_video'));
       return;
     }
-    openVideoEditor({
+    attachVideo({
       file,
       mimeType: file.type || 'video/*',
       size: file.size,
@@ -635,6 +758,7 @@ export const HomeQuitterComposer = ({
   };
 
   const clearVideo = () => {
+    attachSeqRef.current += 1;
     if (video?.previewUrl && video.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(video.previewUrl);
     }
@@ -644,6 +768,18 @@ export const HomeQuitterComposer = ({
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel('');
+    setVideoProgress(null);
+  };
+
+  /** ✕ on the card while compressing: Publish starts it again. */
+  const stopCompressing = () => {
+    compressJobRef.current?.cancel();
+    compressJobRef.current = null;
+    setPreparedVideo(null);
+    setCompressPercent(null);
+    setCompressLabel('');
+    setVideoProgress({ stage: 'canceled' });
+    setStatus('');
   };
 
   const handleCancelPublish = () => {
@@ -662,14 +798,11 @@ export const HomeQuitterComposer = ({
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel(tc('status.cancelled_retry'));
+    setVideoProgress(null);
     setStatus(tc('status.cancelled'));
   };
 
   const handleEditorCancel = () => {
-    if (pendingVideo?.previewUrl?.startsWith('blob:') && !video) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
-    }
-    setPendingVideo(null);
     setEditorOpen(false);
   };
 
@@ -677,21 +810,25 @@ export const HomeQuitterComposer = ({
   const startVideoPrepareJob = (draft: VideoDraft): VideoPrepareJob => {
     compressJobRef.current?.cancel();
     setPreparedVideo(null);
-    const plan = planVideoCompression(
-      draft.size,
-      draft.mimeType,
-      draft.fileName,
-      draft.compressLevel,
-      draft.duration || undefined
+    const plan = planTorqVideo(
+      {
+        size: draft.size,
+        mimeType: draft.mimeType,
+        fileName: draft.fileName,
+        probe: draft.probe,
+        nodeLimitBytes: draft.nodeLimitBytes,
+      },
+      draft.preset
     );
-    const needsWork = plan.shouldCompress || plan.forceTranscode;
+    const needsWork = plan.transcode;
+    setCompressLabel('');
     if (needsWork) {
       setCompressPercent(0);
-      setCompressLabel(tc('status.compressing'));
+      setVideoProgress({ stage: 'compressing', percent: 0, etaSec: null });
       setStatus(tc('status.compressing_background'));
     } else {
       setCompressPercent(100);
-      setCompressLabel(tc('status.video_ready'));
+      setVideoProgress(null);
     }
     const job = startBackgroundVideoPrepare({
       file: draft.file,
@@ -699,22 +836,24 @@ export const HomeQuitterComposer = ({
       name: `${draft.title || 'video'}.mp4`,
       mimeType: draft.mimeType,
       nativePath: draft.nativePath,
-      compressLevel: needsWork ? draft.compressLevel : 'none',
-      durationSec: draft.duration || undefined,
-      notificationTitle: draft.title || tc('status.compressing'),
-      onProgress: needsWork
-        ? (message, percent) => {
-            setCompressLabel(message);
-            if (typeof percent === 'number') {
-              setCompressPercent(percent < 0 ? null : percent);
-            }
-            patchQuitterComposerSession({
-              compressLabel: message,
-              compressPercent:
-                typeof percent === 'number' && percent >= 0 ? percent : null,
-            });
-          }
-        : undefined,
+      plan,
+      notificationTitle: draft.title || tc('video.notification.title'),
+      labels: videoText.notificationLabels(),
+      onProgress: (progress) => {
+        setVideoProgress(progress);
+        const percent =
+          progress.stage === 'compressing'
+            ? progress.percent
+            : progress.stage === 'failed' || progress.stage === 'canceled'
+              ? null
+              : undefined;
+        if (percent !== undefined) setCompressPercent(percent);
+        // Kept for a remount while compressing (layout/node changes).
+        patchQuitterComposerSession({
+          videoProgress: progress,
+          ...(percent !== undefined ? { compressPercent: percent } : {}),
+        });
+      },
     });
     compressJobRef.current = job;
     patchQuitterComposerSession({ compressJob: job });
@@ -723,11 +862,6 @@ export const HomeQuitterComposer = ({
         if (compressJobRef.current !== job) return;
         setPreparedVideo(result);
         setCompressPercent(100);
-        setCompressLabel(
-          result.compressed
-            ? tc('status.ready_size', { size: formatBytes(result.file.size) })
-            : tc('status.video_ready')
-        );
         if (needsWork) setStatus('');
       })
       .catch((err: any) => {
@@ -736,51 +870,30 @@ export const HomeQuitterComposer = ({
         compressJobRef.current = null;
         const cancelled = isCancelError(err);
         setCompressPercent(null);
-        setCompressLabel(cancelled ? tc('status.cancelled_retry') : '');
-        if (!cancelled) {
-          setError(err?.message || tc('error.compression_failed'));
-        }
+        setVideoProgress({ stage: cancelled ? 'canceled' : 'failed' });
+        if (!cancelled) setError(videoErrorMessage(err));
         setStatus(cancelled ? tc('status.cancelled') : '');
       });
     return job;
   };
 
   const handleEditorConfirm = (value: QuitterVideoEditorValue) => {
-    if (!pendingVideo) return;
-    // Replace any previous confirmed video.
-    if (
-      video?.previewUrl &&
-      video.previewUrl.startsWith('blob:') &&
-      video.previewUrl !== pendingVideo.previewUrl
-    ) {
-      URL.revokeObjectURL(video.previewUrl);
-    }
+    if (!video) return;
     const nextVideo: VideoDraft = {
-      file: pendingVideo.file,
-      nativePath: pendingVideo.nativePath,
-      mimeType: pendingVideo.mimeType,
-      size: pendingVideo.size,
-      previewUrl: pendingVideo.previewUrl,
-      fileName: pendingVideo.fileName,
+      ...video,
       title: value.title,
       description: value.description,
       category: value.category,
-      duration: value.duration,
+      duration: value.duration || video.duration,
       videoImage: value.videoImage,
       extracts: value.extracts,
-      compressLevel: value.compressLevel,
+      preset: value.preset,
     };
-    const sameSource =
-      video != null &&
-      video.nativePath === pendingVideo.nativePath &&
-      video.size === pendingVideo.size &&
-      video.previewUrl === pendingVideo.previewUrl;
     const needsNewJob =
-      !sameSource ||
-      video?.compressLevel !== value.compressLevel ||
+      video.preset !== value.preset ||
       (!preparedVideo && !compressJobRef.current);
+    rememberTorqVideoCategory(value.category);
     setVideo(nextVideo);
-    setPendingVideo(null);
     // Minimize editor immediately; compression continues with OS notification.
     setEditorOpen(false);
     setExpanded(true);
@@ -789,54 +902,18 @@ export const HomeQuitterComposer = ({
     }
   };
 
-  const editorSource = pendingVideo || video;
-  const editingExisting =
-    Boolean(pendingVideo) &&
-    Boolean(video) &&
-    video!.previewUrl === pendingVideo!.previewUrl;
-  const editorInitial: QuitterVideoEditorValue = useMemo(() => {
-    if (editingExisting && video) {
-      return {
-        title: video.title,
-        description: video.description,
-        category: video.category,
-        duration: video.duration,
-        videoImage: video.videoImage,
-        extracts: video.extracts,
-        compressLevel: video.compressLevel,
-      };
-    }
-    if (pendingVideo) {
-      return {
-        title:
-          pendingVideo.fileName.replace(/\.[^.]+$/, '').slice(0, 50) || 'Video',
-        description: '',
-        category: 26,
-        duration: 0,
-        videoImage: undefined,
-        extracts: undefined,
-        compressLevel: 'high' as CompressLevel,
-      };
-    }
-    if (video) {
-      return {
-        title: video.title,
-        description: video.description,
-        category: video.category,
-        duration: video.duration,
-        videoImage: video.videoImage,
-        extracts: video.extracts,
-        compressLevel: video.compressLevel,
-      };
-    }
-    return {
-      title: 'Video',
-      description: '',
-      category: 26,
-      duration: 0,
-      compressLevel: 'high' as CompressLevel,
-    };
-  }, [editingExisting, pendingVideo, video]);
+  const editorInitial: QuitterVideoEditorValue = useMemo(
+    () => ({
+      title: video?.title || '',
+      description: video?.description || '',
+      category: video?.category || lastTorqVideoCategory(),
+      duration: video?.duration || 0,
+      videoImage: video?.videoImage,
+      extracts: video?.extracts,
+      preset: video?.preset || DEFAULT_TORQ_VIDEO_PRESET,
+    }),
+    [video]
+  );
 
   const videoCompressing =
     Boolean(video) &&
@@ -858,10 +935,13 @@ export const HomeQuitterComposer = ({
     files.length > 0 ||
     normalizedPoll != null;
 
+  const videoReading = videoProgress?.stage === 'reading';
+
   const canPublish =
     hasName &&
     !publishing &&
     !pollInvalid &&
+    !videoReading &&
     (hasBody || hasMedia) &&
     (!video || (video.title.trim().length > 0 && video.category > 0));
 
@@ -1039,6 +1119,54 @@ export const HomeQuitterComposer = ({
     }
   };
 
+  /** The video card's second line: what the compressor is doing, in words. */
+  const describeVideoProgress = (progress: SessionVideoProgress): string => {
+    switch (progress.stage) {
+      case 'reading':
+        return videoText.tv('status.probing');
+      case 'compressing':
+        return [
+          tc('status.compressing_percent', { percent: progress.percent }),
+          progress.etaSec != null ? videoText.timeLeft(progress.etaSec) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      case 'ready': {
+        const size = formatBytes(progress.bytes);
+        if (!progress.compressed) return tc('status.ready_as_is', { size });
+        if (progress.originalBytes > progress.bytes) {
+          return tc('status.ready_smaller', {
+            size,
+            percent: Math.round(
+              (1 - progress.bytes / progress.originalBytes) * 100
+            ),
+          });
+        }
+        return tc('status.ready_size', { size });
+      }
+      case 'original':
+        return progress.reason === 'not_smaller'
+          ? tc('status.original_not_smaller')
+          : tc('status.original_not_converted');
+      case 'failed':
+        return tc('error.compression_failed');
+      case 'canceled':
+        return tc('status.cancelled_retry');
+      default:
+        return '';
+    }
+  };
+  const videoCardLine = video
+    ? compressLabel ||
+      (videoProgress ? describeVideoProgress(videoProgress) : '') ||
+      [
+        formatBytes(preparedVideo?.file.size || video.size),
+        videoPlan ? videoText.presetName(videoPlan.preset) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   const isDark = theme.palette.mode === 'dark';
   // Folded, the entry shows the draft's first line: a draft is never hidden.
   const draftPreview =
@@ -1179,7 +1307,9 @@ export const HomeQuitterComposer = ({
                 minWidth: 0,
               }}
             >
-              {busy ? status || compressLabel : draftPreview || postToLabel}
+              {busy
+                ? status || compressLabel || videoCardLine
+                : draftPreview || postToLabel}
             </Typography>
           </ButtonBase>
         )}
@@ -1396,11 +1526,30 @@ export const HomeQuitterComposer = ({
                       fontSize: 12,
                     }}
                   >
-                    {compressLabel ||
-                      `${formatBytes(preparedVideo?.file.size || video.size)}${
-                        videoPlan ? ` · ${videoPlan.label}` : ''
-                      }`}
+                    {videoCardLine}
                   </Typography>
+                  {videoPlan?.steppedDown && !publishing ? (
+                    <Typography
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      {videoText.tv('quality.stepped_down', {
+                        quality: videoText.presetName(videoPlan.requested),
+                        used: videoText.presetName(videoPlan.preset),
+                      })}
+                    </Typography>
+                  ) : null}
+                  {videoPlan?.overLimit && !publishing ? (
+                    <Typography
+                      sx={{ color: theme.palette.warning.main, fontSize: 11.5 }}
+                    >
+                      {tc('video.over_limit', {
+                        limit: formatBytes(video.nodeLimitBytes),
+                      })}
+                    </Typography>
+                  ) : null}
                   {publishing && liveSentBytes > 0 ? (
                     <Typography
                       sx={{
@@ -1415,10 +1564,13 @@ export const HomeQuitterComposer = ({
                   ) : null}
                   {publishing ||
                   videoCompressing ||
+                  videoReading ||
                   (compressPercent != null && compressPercent < 100) ? (
                     <LinearProgress
                       variant={
-                        compressPercent == null || compressPercent < 0
+                        videoReading ||
+                        compressPercent == null ||
+                        compressPercent < 0
                           ? 'indeterminate'
                           : 'determinate'
                       }
@@ -1432,21 +1584,20 @@ export const HomeQuitterComposer = ({
                     />
                   ) : null}
                 </Box>
+                {videoCompressing ? (
+                  <IconButton
+                    size="small"
+                    aria-label={tc('video.stop')}
+                    onClick={stopCompressing}
+                  >
+                    <StopRoundedIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   size="small"
                   aria-label={tc('edit_video')}
-                  disabled={publishing}
-                  onClick={() => {
-                    setPendingVideo({
-                      file: video.file,
-                      nativePath: video.nativePath,
-                      mimeType: video.mimeType,
-                      size: video.size,
-                      previewUrl: video.previewUrl,
-                      fileName: video.fileName,
-                    });
-                    setEditorOpen(true);
-                  }}
+                  disabled={publishing || videoReading}
+                  onClick={() => setEditorOpen(true)}
                 >
                   <EditRoundedIcon sx={{ fontSize: 18 }} />
                 </IconButton>
@@ -1680,13 +1831,15 @@ export const HomeQuitterComposer = ({
         </DialogContent>
       </Dialog>
 
-      {editorSource ? (
+      {video ? (
         <QuitterVideoEditorDialog
           open={editorOpen}
-          previewUrl={editorSource.previewUrl}
-          size={editorSource.size}
-          fileName={editorSource.fileName}
-          mimeType={editorSource.mimeType}
+          previewUrl={video.previewUrl}
+          size={video.size}
+          fileName={video.fileName}
+          mimeType={video.mimeType}
+          probe={video.probe}
+          nodeLimitBytes={video.nodeLimitBytes}
           initial={editorInitial}
           onCancel={handleEditorCancel}
           onConfirm={handleEditorConfirm}

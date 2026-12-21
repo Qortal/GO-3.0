@@ -1,0 +1,251 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { I18nextProvider } from 'react-i18next';
+import i18n from 'i18next';
+
+vi.mock('../../../utils/events', () => ({
+  executeEvent: vi.fn(),
+  subscribeToEvent: vi.fn(),
+  unsubscribeFromEvent: vi.fn(),
+}));
+
+vi.mock('../../../plugins/ShareReceiver', () => ({
+  ShareReceiver: {
+    setShareTarget: vi.fn(async () => undefined),
+    getPendingShare: vi.fn(async () => []),
+    consumeSharedFile: vi.fn(async () => undefined),
+    addShareListener: vi.fn(async () => null),
+  },
+  isShareReceiverAvailable: () => false,
+}));
+
+vi.mock('./TorqTextEditor', () => ({
+  TorqTextEditor: () => <textarea aria-label="post text" />,
+}));
+
+// The phone's encoder: probe answers for a 1080p HEVC clip, compress runs
+// until cancelled, progress comes through the listener.
+const native = vi.hoisted(() => ({
+  progress: null as null | ((event: Record<string, unknown>) => void),
+  probe: vi.fn(),
+  compress: vi.fn(),
+  cancel: vi.fn(async () => undefined),
+}));
+vi.mock('../../../plugins/VideoCompress', () => ({
+  isNativeVideoCompressAvailable: () => true,
+  VideoCompress: {
+    probe: native.probe,
+    compress: native.compress,
+    cancel: native.cancel,
+    addProgressListener: vi.fn(
+      async (listener: (event: Record<string, unknown>) => void) => {
+        native.progress = listener;
+        return { remove: vi.fn(async () => undefined) };
+      }
+    ),
+    serveFile: vi.fn(),
+    stopServe: vi.fn(async () => undefined),
+    stat: vi.fn(),
+  },
+}));
+
+vi.mock('../../../qortal/qortal-requests', () => ({
+  isRunningGateway: async () => true,
+}));
+
+vi.mock('./quitterPublish', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./quitterPublish')>()),
+  extractVideoThumbnailBase64: vi.fn(async () => ({
+    duration: 60,
+    videoImage: 'data:image/jpeg;base64,AAAA',
+  })),
+  extractVideoHoverFrames: vi.fn(async () => []),
+}));
+
+const shared = vi.hoisted(() => ({ media: null as unknown }));
+vi.mock('./quitterShareIntake', () => ({
+  QUITTER_SHARED_MEDIA_EVENT: 'quitterSharedMedia',
+  takePendingQuitterShare: () => {
+    const media = shared.media;
+    shared.media = null;
+    return media;
+  },
+}));
+
+i18n.init({
+  lng: 'en',
+  fallbackLng: 'en',
+  resources: {
+    en: {
+      group: {
+        home_composer: {
+          edit_video: 'edit video details',
+          remove_video: 'remove video',
+          post_to: 'post to {{app}}',
+          publish_when_ready: 'publish when ready',
+          open_app: 'open {{app}}',
+          rev_aria: 'make a Rev in Torq',
+          action_rev: 'Rev',
+          editor: { title: 'edit video', done: 'done' },
+          status: {
+            cancelled_retry: 'cancelled, publish again to retry',
+            compressing_background: 'compressing in the background.',
+            compressing_percent: 'compressing · {{percent}} %',
+          },
+          video: {
+            dated_title: 'video {{date}}',
+            stop: 'stop compressing',
+            preset: { recommended: 'recommended for Torq' },
+            notification: { cancel: 'cancel' },
+          },
+        },
+      },
+      core: {
+        action: { cancel: 'cancel', close: 'close', publish: 'publish' },
+        video_publisher: {
+          eta: { minutes: '{{minutes}} min left' },
+          fields: { title: 'Title', characters: '{{count}} / {{max}}' },
+          status: { probing: 'Reading the file…' },
+        },
+      },
+    },
+  },
+  interpolation: { escapeValue: false },
+});
+
+import { getDefaultStore } from 'jotai';
+import { userInfoAtom } from '../../../atoms/global';
+import { HomeQuitterComposer } from './HomeQuitterComposer';
+import { clearQuitterComposerSession } from './quitterComposerSession';
+
+const MB = 1024 * 1024;
+/** The camera's file name below, worded as the day it was filmed. */
+const DATED_TITLE = `Video ${new Intl.DateTimeFormat('en', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+}).format(new Date(2026, 11, 21))}`;
+
+const shareVideo = () => {
+  shared.media = {
+    images: [],
+    video: {
+      nativePath: '/storage/DCIM/VID_20261221_101530.mp4',
+      mimeType: 'video/mp4',
+      size: 40 * MB,
+      fileName: 'VID_20261221_101530.mp4',
+    },
+  };
+};
+
+const renderComposer = () =>
+  render(
+    <ThemeProvider theme={createTheme()}>
+      <I18nextProvider i18n={i18n}>
+        <HomeQuitterComposer />
+      </I18nextProvider>
+    </ThemeProvider>
+  );
+
+beforeEach(() => {
+  native.progress = null;
+  native.probe.mockReset();
+  native.probe.mockResolvedValue({
+    durationSec: 60,
+    width: 1920,
+    height: 1080,
+    rotation: 0,
+    bitRate: 5_500_000,
+    videoBitRate: 5_300_000,
+    audioBitRate: 128_000,
+    frameRate: 30,
+    container: 'video/mp4',
+    videoMime: 'video/hevc',
+    audioMime: 'audio/mp4a-latm',
+    audioChannels: 2,
+    sampleRate: 48_000,
+    size: 40 * MB,
+    encoder1080p: true,
+  });
+  native.compress.mockReset();
+  native.compress.mockImplementation(() => new Promise(() => undefined));
+  native.cancel.mockClear();
+  localStorage.clear();
+  clearQuitterComposerSession();
+  getDefaultStore().set(userInfoAtom, { name: 'Alice' } as any);
+});
+
+describe('Home composer video, one tap', () => {
+  it('attaches a shared video and compresses it without the editor', async () => {
+    shareVideo();
+    renderComposer();
+
+    // No editor in the way: the card is on the post at once.
+    expect(screen.queryByText('Edit video')).toBeNull();
+    await waitFor(() => expect(native.compress).toHaveBeenCalledTimes(1));
+    const options = native.compress.mock.calls[0][0];
+    // HEVC never goes up as it is; Recommended's 720p numbers.
+    expect(options).toMatchObject({
+      path: '/storage/DCIM/VID_20261221_101530.mp4',
+      shortSide: 720,
+      videoBitRate: 2_200_000,
+      audioBitRate: 128_000,
+      notificationTitle: DATED_TITLE,
+    });
+    expect(options).not.toHaveProperty('passThroughAudio');
+    expect(options.labels.cancel).toBe('Cancel');
+
+    // The camera's file name became the day it was filmed.
+    expect(screen.getByText(DATED_TITLE)).toBeInTheDocument();
+    // A video with its default title and category is a post already.
+    expect(
+      screen.getByRole('button', { name: 'Publish when ready' })
+    ).toBeEnabled();
+
+    act(() => {
+      native.progress?.({ progress: 40, state: 'compressing', etaSec: 90 });
+    });
+    expect(
+      screen.getByText('Compressing · 40 % · 2 min left')
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/quitter/i);
+  });
+
+  it('stops compressing from the card', async () => {
+    shareVideo();
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop compressing' }));
+
+    expect(native.cancel).toHaveBeenCalled();
+    expect(
+      screen.getByText('Cancelled, publish again to retry')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Stop compressing' })
+    ).toBeNull();
+    // The video stays on the post; Publish starts the compression again.
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+  });
+
+  it('edits the details in a window that takes 100-character titles', async () => {
+    shareVideo();
+    renderComposer();
+    await waitFor(() => expect(native.compress).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit video details' }));
+    const title = await screen.findByRole('textbox', { name: 'Title' });
+    expect(title).toHaveValue(DATED_TITLE);
+    fireEvent.change(title, { target: { value: 'x'.repeat(140) } });
+    expect(title).toHaveValue('x'.repeat(100));
+    expect(screen.getByText('100 / 100')).toBeInTheDocument();
+  });
+});

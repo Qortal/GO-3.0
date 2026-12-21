@@ -1972,6 +1972,69 @@
   "video_embed": "Videoeinbettung",
   "video_failed": "Download fehlgeschlagen",
   "video_fetching": "Video wird aus dem Qortal-Netzwerk abgerufen...",
+  "video_publisher": {
+    "category": {
+      "animation": "Animation",
+      "anime": "Anime",
+      "art_design": "Kunst & Design",
+      "business_finance": "Wirtschaft & Finanzen",
+      "cartoons": "Zeichentrick",
+      "comedy": "Comedy",
+      "cooking_food": "Kochen & Essen",
+      "diy_crafts": "Heimwerken & Basteln",
+      "education": "Bildung",
+      "gaming": "Gaming",
+      "health_wellness": "Gesundheit & Wellness",
+      "history": "Geschichte",
+      "kids_family": "Kinder & Familie",
+      "lifestyle": "Lifestyle",
+      "movies": "Filme",
+      "music": "Musik",
+      "nature_environment": "Natur & Umwelt",
+      "news_politics": "Nachrichten & Politik",
+      "other": "Sonstiges",
+      "paranormal": "Paranormales",
+      "personal_development": "Persönliche Entwicklung",
+      "privacy": "Privatsphäre",
+      "qortal": "Qortal",
+      "religion": "Religion",
+      "science": "Wissenschaft",
+      "series": "Serien",
+      "spirituality": "Spiritualität",
+      "sports": "Sport",
+      "technology": "Technik",
+      "travel_adventure": "Reisen & Abenteuer"
+    },
+    "cover": {
+      "heading": "Titelbild",
+      "image_failed": "Dieses Bild konnte nicht gelesen werden.",
+      "loading": "Bilder werden geladen…",
+      "upload": "Bild auswählen"
+    },
+    "eta": {
+      "hours": "noch {{hours}} h {{minutes}} min",
+      "minutes": "noch {{minutes}} min",
+      "seconds": "noch {{seconds}} s",
+      "under_minute": "noch weniger als eine Minute"
+    },
+    "fields": {
+      "category": "Kategorie",
+      "characters": "{{count}} / {{max}}",
+      "description": "Beschreibung",
+      "title": "Titel"
+    },
+    "limit": {
+      "public_node": "Bis zu {{size}} pro Video auf einem öffentlichen Node. Nutzen Sie Ihren eigenen Node für größere Videos."
+    },
+    "quality": {
+      "keep": "Unverändert lassen",
+      "section": "Qualität",
+      "stepped_down": "Zu lang für {{quality}} innerhalb des Limits: wird in {{used}} umgewandelt."
+    },
+    "status": {
+      "probing": "Datei wird gelesen…"
+    }
+  },
   "voice_call": {
     "failed": "sprachanruf fehlgeschlagen",
     "no_answer": "Keine Antwort von {{name}}.",

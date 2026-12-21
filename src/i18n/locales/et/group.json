@@ -753,6 +753,20 @@
     "cover_hint": "Puuduta kaanepilti, et lisada või muuta selle pisipilti.",
     "edit_attachment": "muuda: {{name}}",
     "edit_video": "muuda video andmeid",
+    "editor": {
+      "background_hint": "tihendatakse pärast „Valmis“ taustal, nii et saad postitust edasi kirjutada.",
+      "capture_frame": "kasuta seda kaadrit",
+      "cover_hint": "need 4 kaadrit vahelduvad Q-Tube’is, kui kursor on video kohal. Puuduta üht, et see kaanepildiks valida.",
+      "description_placeholder": "kirjelda seda videot vaatajatele…",
+      "done": "valmis",
+      "error": {
+        "capture_failed": "sellest kaadrist ei saanud kaanepilti teha"
+      },
+      "keep_hint": "originaalfail laaditakse üles sellisena, nagu see on, ilma teisendamata.",
+      "play": "esita video",
+      "subtitle": "{{size}} · Torq ja Q-Tube",
+      "title": "muuda videot"
+    },
     "error": {
       "compression_failed": "video tihendamine ebaõnnestus",
       "empty_post": "avaldamiseks kirjuta midagi või lisa meediat",
@@ -774,8 +788,11 @@
       "too_many_images": "postituses võib olla kuni {{count}} pilti",
       "video_category_required": "video kategooria on kohustuslik",
       "video_invalid": "videofail ei sobi avaldamiseks ({{size}} baiti)",
+      "video_missing": "videofail puudub. Vali see uuesti.",
+      "video_output_invalid": "tihendatud video tuli vigane. Proovi jaotises „Muuda üksikasju“ teist kvaliteeti.",
       "video_pick_failed": "video valimine ebaõnnestus",
       "video_publish_failed": "video avaldamine ebaõnnestus, seega postitust ei lõpetatud",
+      "video_read_failed": "videot ei õnnestunud lugeda. Vali see uuesti.",
       "video_thumbnail_required": "Torqi ja Q-Tube'i jaoks on vaja video pisipilti",
       "video_title_required": "video pealkiri on kohustuslik"
     },
@@ -828,20 +845,52 @@
       "cancelled": "tühistatud",
       "cancelled_retry": "tühistatud; uuesti proovimiseks avalda uuesti",
       "cancelling": "tühistamine…",
-      "compressing": "sinu video tihendamine",
       "compressing_background": "tihendamine käib taustal. Võid postituse kirjutamist jätkata.",
+      "compressing_percent": "tihendamine · {{percent}} %",
       "live_uploaded": "tihendamise ajal on juba üles laaditud {{size}}",
+      "original_not_converted": "seda videot ei saa siin teisendada, seega postitatakse originaal",
+      "original_not_smaller": "teisendamine ei teinud seda väiksemaks, seega postitatakse originaal",
       "preparing": "ettevalmistamine…",
       "published": "avaldatud",
       "publishing_chunks": "avaldamine… {{done}}/{{total}}",
       "publishing_size": "avaldatakse {{size}}…",
       "publishing_video": "video avaldamine…",
+      "ready_as_is": "valmis · {{size}}, postitatakse muutmata",
       "ready_size": "valmis · {{size}}",
+      "ready_smaller": "valmis · {{size}}, {{percent}} % väiksem",
       "uploading_while_compressing": "üleslaadimine video tihendamise ajal…",
-      "video_ready": "video valmis",
       "waiting_compression": "video tihendamise ootamine…"
     },
-    "torq_placeholder": "Mis toimub?"
+    "torq_placeholder": "Mis toimub?",
+    "video": {
+      "big_hint": "üle 100 MB puhul ootavad vaatajad, kuni kogu video on alla laaditud, enne kui see mängima hakkab. „Väiksem, postitub kiiremini“ oleks umbes {{size}}.",
+      "converts_format": "Torq ei saa selle video vormingut esitada, seega teisendatakse see MP4-ks.",
+      "converts_hevc": "see video on HEVC-vormingus, mida Torq esitada ei saa, seega teisendatakse see H.264-ks.",
+      "dated_title": "video {{date}}",
+      "keep_detail": "{{size}}, midagi ei teisendata",
+      "notification": {
+        "cancel": "tühista",
+        "canceled": "tihendamine tühistati",
+        "failed": "tihendamine ebaõnnestus",
+        "progress": "tihendamine… {{percent}} %",
+        "ready": "video on valmis",
+        "ready_text": "tihendatud suuruseni {{size}}",
+        "retrying": "uus katse turvalisemate seadetega…",
+        "starting": "alustamine…",
+        "time_left": "jäänud {{time}}",
+        "title": "video tihendamine"
+      },
+      "original": "originaal: {{details}}",
+      "over_limit": "isegi kõige väiksemas suuruses ületab see video sõlme {{limit}} piiri ja ei pruugi avalduda.",
+      "preset": {
+        "recommended": "soovitatud Torqi jaoks",
+        "sharper": "teravam",
+        "smaller": "väiksem, postitub kiiremini",
+        "smallest": "kõige väiksem"
+      },
+      "preset_detail": "{{resolution}} · umbes {{size}}",
+      "stop": "peata tihendamine"
+    }
   },
   "important_info": "oluline teave",
   "initial": {

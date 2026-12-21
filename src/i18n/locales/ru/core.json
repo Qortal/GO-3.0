@@ -1994,6 +1994,69 @@
   "video_embed": "Видео встроено",
   "video_failed": "не удалось скачать",
   "video_fetching": "получение видео из сети Qortal...",
+  "video_publisher": {
+    "category": {
+      "animation": "Анимация",
+      "anime": "Аниме",
+      "art_design": "Искусство и дизайн",
+      "business_finance": "Бизнес и финансы",
+      "cartoons": "Мультфильмы",
+      "comedy": "Юмор",
+      "cooking_food": "Кулинария и еда",
+      "diy_crafts": "Своими руками и рукоделие",
+      "education": "Образование",
+      "gaming": "Игры",
+      "health_wellness": "Здоровье и самочувствие",
+      "history": "История",
+      "kids_family": "Дети и семья",
+      "lifestyle": "Образ жизни",
+      "movies": "Фильмы",
+      "music": "Музыка",
+      "nature_environment": "Природа и экология",
+      "news_politics": "Новости и политика",
+      "other": "Другое",
+      "paranormal": "Паранормальное",
+      "personal_development": "Саморазвитие",
+      "privacy": "Приватность",
+      "qortal": "Qortal",
+      "religion": "Религия",
+      "science": "Наука",
+      "series": "Сериалы",
+      "spirituality": "Духовность",
+      "sports": "Спорт",
+      "technology": "Технологии",
+      "travel_adventure": "Путешествия и приключения"
+    },
+    "cover": {
+      "heading": "Обложка",
+      "image_failed": "Не удалось прочитать это изображение.",
+      "loading": "Загрузка кадров…",
+      "upload": "Выбрать изображение"
+    },
+    "eta": {
+      "hours": "осталось {{hours}} ч {{minutes}} мин",
+      "minutes": "осталось {{minutes}} мин",
+      "seconds": "осталось {{seconds}} с",
+      "under_minute": "осталось меньше минуты"
+    },
+    "fields": {
+      "category": "Категория",
+      "characters": "{{count}} / {{max}}",
+      "description": "Описание",
+      "title": "Название"
+    },
+    "limit": {
+      "public_node": "До {{size}} на видео на публичном узле. Для видео побольше используйте свой узел."
+    },
+    "quality": {
+      "keep": "Оставить как есть",
+      "section": "Качество",
+      "stepped_down": "Слишком длинное для {{quality}} в пределах лимита: конвертируется в {{used}}."
+    },
+    "status": {
+      "probing": "Чтение файла…"
+    }
+  },
   "voice_call": {
     "failed": "не удалось совершить голосовой вызов",
     "no_answer": "{{name}} не отвечает.",

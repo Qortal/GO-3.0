@@ -1972,6 +1972,69 @@
   "video_embed": "動画埋め込み",
   "video_failed": "ダウンロードに失敗しました",
   "video_fetching": "Qortalネットワークから動画を取得しています...",
+  "video_publisher": {
+    "category": {
+      "animation": "アニメーション",
+      "anime": "アニメ",
+      "art_design": "アート・デザイン",
+      "business_finance": "ビジネス・金融",
+      "cartoons": "カートゥーン",
+      "comedy": "コメディ",
+      "cooking_food": "料理・グルメ",
+      "diy_crafts": "DIY・クラフト",
+      "education": "教育",
+      "gaming": "ゲーム",
+      "health_wellness": "健康・ウェルネス",
+      "history": "歴史",
+      "kids_family": "キッズ・ファミリー",
+      "lifestyle": "ライフスタイル",
+      "movies": "映画",
+      "music": "音楽",
+      "nature_environment": "自然・環境",
+      "news_politics": "ニュース・政治",
+      "other": "その他",
+      "paranormal": "超常現象",
+      "personal_development": "自己啓発",
+      "privacy": "プライバシー",
+      "qortal": "Qortal",
+      "religion": "宗教",
+      "science": "科学",
+      "series": "シリーズ",
+      "spirituality": "スピリチュアル",
+      "sports": "スポーツ",
+      "technology": "テクノロジー",
+      "travel_adventure": "旅行・冒険"
+    },
+    "cover": {
+      "heading": "カバー画像",
+      "image_failed": "その画像を読み込めませんでした。",
+      "loading": "コマを読み込み中…",
+      "upload": "画像を選ぶ"
+    },
+    "eta": {
+      "hours": "残り {{hours}} 時間 {{minutes}} 分",
+      "minutes": "残り {{minutes}} 分",
+      "seconds": "残り {{seconds}} 秒",
+      "under_minute": "残り 1 分未満"
+    },
+    "fields": {
+      "category": "カテゴリー",
+      "characters": "{{count}} / {{max}}",
+      "description": "説明",
+      "title": "タイトル"
+    },
+    "limit": {
+      "public_node": "公開ノードでは動画 1 本につき {{size}} まで。大きな動画には自分のノードを使ってください。"
+    },
+    "quality": {
+      "keep": "そのまま",
+      "section": "画質",
+      "stepped_down": "上限内では {{quality}} には長すぎるため、{{used}} で変換します。"
+    },
+    "status": {
+      "probing": "ファイルを読み込み中…"
+    }
+  },
   "voice_call": {
     "failed": "音声通話に失敗しました",
     "no_answer": "{{name}}は応答しませんでした。",

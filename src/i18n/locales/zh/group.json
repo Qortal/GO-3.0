@@ -753,6 +753,20 @@
     "cover_hint": "点按封面即可添加或更换缩略图。",
     "edit_attachment": "编辑{{name}}",
     "edit_video": "编辑视频详情",
+    "editor": {
+      "background_hint": "点按“完成”后会在后台压缩，你可以继续撰写帖子。",
+      "capture_frame": "使用此帧",
+      "cover_hint": "在 Q-Tube 中将指针悬停在视频上时，这 4 帧会轮流显示。点按其中一帧作为封面。",
+      "description_placeholder": "为观众描述这个视频…",
+      "done": "完成",
+      "error": {
+        "capture_failed": "无法从此帧生成封面"
+      },
+      "keep_hint": "原始文件将按原样上传，不做转换。",
+      "play": "播放视频",
+      "subtitle": "{{size}} · Torq 和 Q-Tube",
+      "title": "编辑视频"
+    },
     "error": {
       "compression_failed": "视频压缩失败",
       "empty_post": "请输入内容或附加媒体后再发布",
@@ -774,8 +788,11 @@
       "too_many_images": "每条帖子最多{{count}}张图片",
       "video_category_required": "视频类别为必填项",
       "video_invalid": "视频文件无效，无法发布（{{size}}字节）",
+      "video_missing": "找不到视频文件。请重新选择。",
+      "video_output_invalid": "压缩后的视频已损坏。请在“编辑视频详情”中尝试其他画质。",
       "video_pick_failed": "选择视频失败",
       "video_publish_failed": "视频发布失败，因此帖子未能完成发布",
+      "video_read_failed": "无法读取视频。请重新选择。",
       "video_thumbnail_required": "Torq和Q-Tube需要视频缩略图",
       "video_title_required": "视频标题为必填项"
     },
@@ -828,20 +845,52 @@
       "cancelled": "已取消",
       "cancelled_retry": "已取消，重新发布即可重试",
       "cancelling": "正在取消…",
-      "compressing": "正在压缩视频",
       "compressing_background": "正在后台压缩。你可以继续撰写帖子。",
+      "compressing_percent": "正在压缩 · {{percent}} %",
       "live_uploaded": "压缩期间已上传{{size}}",
+      "original_not_converted": "此视频无法在这里转换，因此发布原视频",
+      "original_not_smaller": "转换后没有变小，因此发布原视频",
       "preparing": "正在准备…",
       "published": "已发布",
       "publishing_chunks": "正在发布…{{done}}/{{total}}",
       "publishing_size": "正在发布{{size}}…",
       "publishing_video": "正在发布视频…",
+      "ready_as_is": "已就绪 · {{size}}，按原样发布",
       "ready_size": "已就绪 · {{size}}",
+      "ready_smaller": "已就绪 · {{size}}，缩小了 {{percent}} %",
       "uploading_while_compressing": "正在边压缩视频边上传…",
-      "video_ready": "视频已就绪",
       "waiting_compression": "正在等待视频压缩…"
     },
-    "torq_placeholder": "有什么新鲜事？"
+    "torq_placeholder": "有什么新鲜事？",
+    "video": {
+      "big_hint": "超过 100 MB 时，观众需要等整个视频下载完才能播放。选择“更小，发布更快”约为 {{size}}。",
+      "converts_format": "Torq 无法播放此视频的格式，因此会转换为 MP4。",
+      "converts_hevc": "此视频为 HEVC 格式，Torq 无法播放，因此会转换为 H.264。",
+      "dated_title": "{{date}} 的视频",
+      "keep_detail": "{{size}}，不做转换",
+      "notification": {
+        "cancel": "取消",
+        "canceled": "已取消压缩",
+        "failed": "压缩失败",
+        "progress": "正在压缩… {{percent}} %",
+        "ready": "视频已就绪",
+        "ready_text": "已压缩至 {{size}}",
+        "retrying": "正在使用更稳妥的设置重试…",
+        "starting": "正在开始…",
+        "time_left": "还剩 {{time}}",
+        "title": "正在压缩视频"
+      },
+      "original": "原视频：{{details}}",
+      "over_limit": "即使用最小尺寸，此视频仍超过节点 {{limit}} 的上限，可能无法发布。",
+      "preset": {
+        "recommended": "Torq 推荐",
+        "sharper": "更清晰",
+        "smaller": "更小，发布更快",
+        "smallest": "最小"
+      },
+      "preset_detail": "{{resolution}} · 约 {{size}}",
+      "stop": "停止压缩"
+    }
   },
   "important_info": "重要信息",
   "initial": {

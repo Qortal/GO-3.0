@@ -2012,6 +2012,69 @@
   "video_embed": "تضمين فيديو",
   "video_failed": "فشل في التنزيل",
   "video_fetching": "جارٍ جلب الفيديو من شبكة كورتال...",
+  "video_publisher": {
+    "category": {
+      "animation": "رسوم متحركة",
+      "anime": "أنمي",
+      "art_design": "فن وتصميم",
+      "business_finance": "أعمال ومال",
+      "cartoons": "كرتون",
+      "comedy": "كوميديا",
+      "cooking_food": "طبخ وطعام",
+      "diy_crafts": "اصنعها بنفسك وحِرَف",
+      "education": "تعليم",
+      "gaming": "ألعاب",
+      "health_wellness": "صحة وعافية",
+      "history": "تاريخ",
+      "kids_family": "أطفال وعائلة",
+      "lifestyle": "أسلوب حياة",
+      "movies": "أفلام",
+      "music": "موسيقى",
+      "nature_environment": "طبيعة وبيئة",
+      "news_politics": "أخبار وسياسة",
+      "other": "أخرى",
+      "paranormal": "ما وراء الطبيعة",
+      "personal_development": "تطوير الذات",
+      "privacy": "خصوصية",
+      "qortal": "Qortal",
+      "religion": "دين",
+      "science": "علوم",
+      "series": "مسلسلات",
+      "spirituality": "روحانيات",
+      "sports": "رياضة",
+      "technology": "تقنية",
+      "travel_adventure": "سفر ومغامرة"
+    },
+    "cover": {
+      "heading": "صورة الغلاف",
+      "image_failed": "تعذّرت قراءة هذه الصورة.",
+      "loading": "جارٍ تحميل اللقطات…",
+      "upload": "اختيار صورة"
+    },
+    "eta": {
+      "hours": "متبقٍ {{hours}} س {{minutes}} د",
+      "minutes": "متبقٍ {{minutes}} د",
+      "seconds": "متبقٍ {{seconds}} ث",
+      "under_minute": "متبقٍ أقل من دقيقة"
+    },
+    "fields": {
+      "category": "الفئة",
+      "characters": "{{count}} / {{max}}",
+      "description": "الوصف",
+      "title": "العنوان"
+    },
+    "limit": {
+      "public_node": "حتى {{size}} لكل فيديو على عقدة عامة. استخدم عقدتك الخاصة للفيديوهات الأكبر."
+    },
+    "quality": {
+      "keep": "الإبقاء كما هو",
+      "section": "الجودة",
+      "stepped_down": "أطول من أن يتسع بجودة {{quality}} ضمن الحدّ: يُحوَّل بجودة {{used}}."
+    },
+    "status": {
+      "probing": "جارٍ قراءة الملف…"
+    }
+  },
   "voice_call": {
     "failed": "فشلت المكالمة الصوتية",
     "no_answer": "لا رد من {{name}}.",

@@ -753,6 +753,20 @@
     "cover_hint": "カバーをタップしてサムネイルを追加・変更できます。",
     "edit_attachment": "{{name}}を編集",
     "edit_video": "動画の詳細を編集",
+    "editor": {
+      "background_hint": "「完了」の後はバックグラウンドで圧縮されるので、投稿を書き続けられます。",
+      "capture_frame": "このフレームを使う",
+      "cover_hint": "Q-Tubeで動画にポインターを重ねると、この4枚のフレームが順に表示されます。カバーにする1枚をタップしてください。",
+      "description_placeholder": "視聴者向けにこの動画の説明を書く…",
+      "done": "完了",
+      "error": {
+        "capture_failed": "このフレームからカバーを作れませんでした"
+      },
+      "keep_hint": "元のファイルを変換せずそのままアップロードします。",
+      "play": "動画を再生",
+      "subtitle": "{{size}} · Torq と Q-Tube",
+      "title": "動画を編集"
+    },
     "error": {
       "compression_failed": "動画の圧縮に失敗しました",
       "empty_post": "公開するには、テキストを入力するかメディアを添付してください",
@@ -774,8 +788,11 @@
       "too_many_images": "1投稿あたりの画像は最大{{count}}枚です",
       "video_category_required": "動画のカテゴリーは必須です",
       "video_invalid": "動画ファイルは公開に使用できません（{{size}}バイト）",
+      "video_missing": "動画ファイルが見つかりません。もう一度選んでください。",
+      "video_output_invalid": "圧縮した動画が壊れています。「動画の詳細を編集」で別の画質を試してください。",
       "video_pick_failed": "動画を選択できませんでした",
       "video_publish_failed": "動画の公開に失敗したため、投稿は完了しませんでした",
+      "video_read_failed": "動画を読み込めませんでした。もう一度選んでください。",
       "video_thumbnail_required": "TorqとQ-Tubeでは動画のサムネイルが必要です",
       "video_title_required": "動画のタイトルは必須です"
     },
@@ -828,20 +845,52 @@
       "cancelled": "キャンセルしました",
       "cancelled_retry": "キャンセルしました。再試行するにはもう一度公開してください",
       "cancelling": "キャンセル中…",
-      "compressing": "動画を圧縮しています",
       "compressing_background": "バックグラウンドで圧縮しています。投稿の作成はそのまま続けられます。",
+      "compressing_percent": "圧縮中 · {{percent}} %",
       "live_uploaded": "圧縮中に{{size}}をアップロード済み",
+      "original_not_converted": "この動画はここでは変換できないため、元の動画を投稿します",
+      "original_not_smaller": "変換しても小さくならなかったため、元の動画を投稿します",
       "preparing": "準備中…",
       "published": "公開しました",
       "publishing_chunks": "公開中…{{done}}/{{total}}",
       "publishing_size": "{{size}}を公開中…",
       "publishing_video": "動画を公開中…",
+      "ready_as_is": "準備完了 · {{size}}、そのまま投稿",
       "ready_size": "準備完了 · {{size}}",
+      "ready_smaller": "準備完了 · {{size}}、{{percent}} %小さく",
       "uploading_while_compressing": "動画の圧縮と並行してアップロード中…",
-      "video_ready": "動画の準備完了",
       "waiting_compression": "動画の圧縮を待っています…"
     },
-    "torq_placeholder": "いまどうしてる？"
+    "torq_placeholder": "いまどうしてる？",
+    "video": {
+      "big_hint": "100 MBを超えると、視聴者は動画全体のダウンロードを待ってから再生することになります。「小さめ、早く投稿」なら約{{size}}です。",
+      "converts_format": "この動画の形式はTorqで再生できないので、MP4に変換されます。",
+      "converts_hevc": "この動画はTorqで再生できないHEVCなので、H.264に変換されます。",
+      "dated_title": "{{date}}の動画",
+      "keep_detail": "{{size}}、変換なし",
+      "notification": {
+        "cancel": "キャンセル",
+        "canceled": "圧縮をキャンセルしました",
+        "failed": "圧縮に失敗しました",
+        "progress": "圧縮中… {{percent}} %",
+        "ready": "動画の準備ができました",
+        "ready_text": "{{size}}に圧縮しました",
+        "retrying": "より安全な設定で再試行しています…",
+        "starting": "開始しています…",
+        "time_left": "残り{{time}}",
+        "title": "動画を圧縮しています"
+      },
+      "original": "元の動画: {{details}}",
+      "over_limit": "最小サイズでもこの動画はノードの上限{{limit}}を超えるため、公開できない場合があります。",
+      "preset": {
+        "recommended": "Torq向けのおすすめ",
+        "sharper": "より鮮明",
+        "smaller": "小さめ、早く投稿",
+        "smallest": "最小"
+      },
+      "preset_detail": "{{resolution}} · 約{{size}}",
+      "stop": "圧縮を停止"
+    }
   },
   "important_info": "重要な情報",
   "initial": {
