@@ -12,6 +12,8 @@
  * still points inside the app it is labelled as.
  */
 
+import { withHubQuery } from '../components/Apps/appRenderUrl';
+
 type QappTabTarget = {
   service: string;
   name: string;
@@ -229,6 +231,11 @@ const pathIsInside = (url: string, root: string): boolean => {
  * `rest` is whatever follows the name ("", "/path", "/path?x=1", "#/route");
  * a leading "/" is added when it starts with a path segment. `query` is GO's
  * own suffix ("?theme=…&lang=…") and is appended unchanged.
+ *
+ * `hubQuery` ("theme=…&lang=…", no leading "?" or "&") is GO's parameters for
+ * a page that may carry its own query or fragment: they go after the page's
+ * query and before its fragment (withHubQuery), so `/page#top` and a hash
+ * router's `/#/search?q=a` keep their fragment and `search?q=a` keeps `q`.
  */
 export const buildQappRenderUrl = ({
   baseUrl,
@@ -236,12 +243,14 @@ export const buildQappRenderUrl = ({
   name,
   rest,
   query = '',
+  hubQuery,
 }: {
   baseUrl: string;
   service: unknown;
   name: unknown;
   rest?: string | null;
   query?: string;
+  hubQuery?: string;
 }): string | null => {
   if (!isSafeQappService(service) || !isSafeQappName(name)) return null;
   const encodedName = encodeQappSegment(name, { encodeSemicolon: true });
@@ -252,7 +261,8 @@ export const buildQappRenderUrl = ({
   const encodedRest = encodeQappPath(after);
   if (encodedRest === null) return null;
   const root = `${baseUrl}/render/${service}/${encodedName}`;
-  const url = `${root}${encodedRest}${query}`;
+  const address = `${root}${encodedRest}${query}`;
+  const url = hubQuery ? withHubQuery(address, hubQuery) : address;
   return pathIsInside(url, root) ? url : null;
 };
 
