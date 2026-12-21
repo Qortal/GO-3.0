@@ -35,6 +35,7 @@ import { ChatList } from './ChatList';
 import { useFullscreenComposerAttachmentSlot } from './composerSlots';
 import { restoreComposerTyping } from './composerKeyboard';
 import { AdminSpaceInner } from './AdminSpaceInner';
+import { ReticulumAdminChannelKeyNotice } from './ReticulumAdminChannelKeyNotice';
 import Tiptap, {
   composerHasSendableText,
   type MentionSuggestionItem,
@@ -15030,6 +15031,18 @@ export const ChatGroup = ({
                 );
               })}
             </Box>
+            <ReticulumAdminChannelKeyNotice
+              adminsOnly={
+                newReticulumChannelAccessMode ===
+                RETICULUM_CHANNEL_ACCESS_ADMIN_PRIVATE
+              }
+              needsAdminKey={reticulumAdminChannelNeedsAdminKey}
+              onOpenAdminKeys={(event) =>
+                toggleReticulumAdminFromEvent({
+                  anchorRect: event.currentTarget.getBoundingClientRect(),
+                })
+              }
+            />
           </Box>
 
           <ReticulumChannelExpiryField
@@ -15558,6 +15571,19 @@ export const ChatGroup = ({
                     );
                   })}
                 </Box>
+                <ReticulumAdminChannelKeyNotice
+                  adminsOnly={
+                    !isEditingReticulumSystemChannel &&
+                    reticulumChannelAccessMode ===
+                      RETICULUM_CHANNEL_ACCESS_ADMIN_PRIVATE
+                  }
+                  needsAdminKey={reticulumAdminChannelNeedsAdminKey}
+                  onOpenAdminKeys={(event) =>
+                    toggleReticulumAdminFromEvent({
+                      anchorRect: event.currentTarget.getBoundingClientRect(),
+                    })
+                  }
+                />
               </Box>
 
               {editingReticulumChannel &&
