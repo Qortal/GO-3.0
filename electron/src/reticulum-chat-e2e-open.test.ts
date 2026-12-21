@@ -2083,3 +2083,163 @@ describe('reticulum chat: older private-group payloads waiting for their key', (
     manager.close();
   });
 });
+
+describe('reticulum chat: envelopes read before their keys came back', () => {
+  const groupKeys = (key: Uint8Array) => ({
+    group: [{ groupId: GROUP_ID, scope: 'g' as const, keyNumber: 1, key }],
+  });
+
+  it('shows a DM read after a start, before its key came, once the key comes', async () => {
+    const { manager, local } = makeManager();
+    const peer = identity();
+    const convKey = groupKey(5);
+    const event = signDmEvent(peer, local, {
+      eventId: 'dm-read-early',
+      convKey,
+    });
+    const keys = {
+      dm: [{ conversationId: event.conversationId, key: convKey }],
+    };
+    // Stored while the key was held: it opened then, so nothing is pending.
+    expect(manager.setE2eKeys(keys).ok).toBe(true);
+    expect((manager as any).acceptDirectEvent(event, false)).toBe(true);
+    // The next start: no keys yet when the chat reads its history.
+    manager.dropE2eKeys();
+    const [early] = manager.getDirectHistory(local.address, peer.address);
+    expect(early.payloadState).toBe('waiting_key');
+    const emitted: any[] = [];
+    manager.on('directEvent', (payload: any) => emitted.push(payload.event));
+    const summaries: any[] = [];
+    manager.on('directSummaryChanged', (payload: any) =>
+      summaries.push(payload)
+    );
+    expect(manager.setE2eKeys(keys).ok).toBe(true);
+    await vi.waitFor(() => expect(emitted).toHaveLength(1));
+    expect(emitted[0]).toMatchObject({
+      eventId: event.eventId,
+      payloadState: 'opened',
+      openedPayload: '{"messageText":"secret dm","expiryDurationMs":0}',
+    });
+    expect(summaries).toEqual([
+      { conversationId: event.conversationId, peerAddress: peer.address },
+    ]);
+    // Shown once: the same keys again show nothing more.
+    manager.dropE2eKeys();
+    expect(manager.setE2eKeys(keys).ok).toBe(true);
+    await (manager as any).runE2eReprocess();
+    expect(emitted).toHaveLength(1);
+    manager.close();
+  });
+
+  it('shows a group message read while locked once the keys come back after the unlock', async () => {
+    const { manager } = makeManager();
+    const author = identity();
+    const key = groupKey(6);
+    const event = signGroupEvent(author, {
+      eventId: 'group-read-locked',
+      plaintext: '{"messageText":"sealed group"}',
+      seal: { scope: 'g', key },
+    });
+    expect(manager.setE2eKeys(groupKeys(key)).ok).toBe(true);
+    expect(accept(manager, event)).toBe(true);
+    expect((manager as any).eventForRenderer(event).payloadState).toBe(
+      'opened'
+    );
+    manager.setLocked(true);
+    expect((manager as any).eventForRenderer(event).payloadState).toBe(
+      'waiting_key'
+    );
+    const emitted: any[] = [];
+    manager.on('event', (payload: any) => emitted.push(payload.event));
+    const summaries: any[] = [];
+    manager.on('summaryChanged', (payload: any) => summaries.push(payload));
+    // Refused while locked; kept for the keys after the unlock.
+    expect(manager.setE2eKeys(groupKeys(key)).ok).toBe(false);
+    manager.setLocked(false);
+    expect(manager.setE2eKeys(groupKeys(key)).ok).toBe(true);
+    await vi.waitFor(() => expect(emitted).toHaveLength(1));
+    expect(emitted[0]).toMatchObject({
+      eventId: event.eventId,
+      payloadState: 'opened',
+      openedPayload: '{"messageText":"sealed group"}',
+    });
+    expect(
+      summaries.filter((summary) => summary.eventId === event.eventId)
+    ).toHaveLength(1);
+    manager.close();
+  });
+
+  it('shows an envelope stored and read while its key was missing only once', async () => {
+    const { manager } = makeManager();
+    const author = identity();
+    const key = groupKey(8);
+    const event = signGroupEvent(author, {
+      eventId: 'group-stored-waiting',
+      seal: { scope: 'g', key },
+    });
+    expect(accept(manager, event)).toBe(true);
+    expect((manager as any).eventForRenderer(event).payloadState).toBe(
+      'waiting_key'
+    );
+    // The SQL waiting list is tested in the scenario harness: here it holds
+    // the envelope until the first pass takes it.
+    let pending = true;
+    vi.spyOn((manager as any).db, 'listE2ePending').mockImplementation(
+      (...args: unknown[]) => {
+        if (args[1] || !pending) return [];
+        pending = false;
+        return [
+          {
+            event_id: event.eventId,
+            kind: 'group',
+            group_id: GROUP_ID,
+            conversation_id: null,
+            scope: 'g',
+            key_number: 1,
+            key_fp: null,
+            attempts: 0,
+          },
+        ];
+      }
+    );
+    const reprocessed = vi.spyOn(
+      (manager as any).db,
+      'reprocessOpenedGroupEvent'
+    );
+    const emitted: any[] = [];
+    manager.on('event', (payload: any) => emitted.push(payload.event));
+    expect(manager.setE2eKeys(groupKeys(key)).ok).toBe(true);
+    await vi.waitFor(() => expect(reprocessed).toHaveBeenCalled());
+    await (manager as any).runE2eReprocess();
+    expect(emitted.map((rendered) => rendered.eventId)).toEqual([
+      event.eventId,
+    ]);
+    expect(emitted[0].payloadState).toBe('opened');
+    manager.close();
+  });
+
+  it('keeps no more than its cap of envelopes waiting to show again', () => {
+    const store = new ReticulumChatE2eKeyStore();
+    // Read without an account: nothing is opened, so one event will do.
+    const event = signGroupEvent(identity(), {
+      seal: { scope: 'g', key: groupKey(3) },
+    });
+    for (let i = 0; i < 1_005; i += 1) {
+      store.openGroupEvent(null, { ...event, eventId: `cap-${i}` });
+    }
+    const taken = store.takeEnvelopeWaitingEvents({
+      conversations: [],
+      groupScopes: [{ groupId: GROUP_ID, scope: 'g' }],
+      rejected: 0,
+    });
+    expect(taken).toHaveLength(1_000);
+    expect(taken[0].eventId).toBe('cap-5');
+    expect(
+      store.takeEnvelopeWaitingEvents({
+        conversations: [],
+        groupScopes: [{ groupId: GROUP_ID, scope: 'g' }],
+        rejected: 0,
+      })
+    ).toEqual([]);
+  });
+});

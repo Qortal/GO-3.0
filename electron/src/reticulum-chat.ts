@@ -3516,6 +3516,8 @@ export const RETICULUM_CHAT_SERVE_MAX_AGE_MS =
 const RETICULUM_CHAT_MAX_MENTION_ADDRESS_HASHES = 32;
 const RETICULUM_CHAT_E2E_KEYS_NEEDED_INTERVAL_MS = 3 * 60_000;
 const RETICULUM_CHAT_E2E_REPROCESS_BATCH = 100;
+/** Envelopes given to the screens as waiting, queued to show again. */
+const RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX = 2_000;
 const RETICULUM_CHAT_E2E_BACKFILL_DELAY_MS = 250;
 const RETICULUM_CHAT_CONTROL_MAX_AGE_MS = 2 * 60_000;
 const RETICULUM_CHAT_CONTROL_MAX_FUTURE_SKEW_MS = 30_000;
@@ -10680,6 +10682,15 @@ export class ReticulumChatManager extends EventEmitter {
   private e2eReprocessScheduled = false;
   private e2eReprocessRunning = false;
   private e2eReprocessAgain = false;
+  /**
+   * Envelopes the screens were given as waiting for their key, that keys
+   * handed in since may open (`<kind>|<event ID>`): shown again by the next
+   * reprocess, after the pending list.
+   */
+  private readonly e2eWaitingReopen = new Map<
+    string,
+    { kind: 'group' | 'dm'; eventId: string }
+  >();
   private e2eBackfillTimer: ReturnType<typeof setTimeout> | null = null;
   /** Channel settings envelopes waiting for their key (never on the retry ladder). */
   private readonly parkedChannelMetadataEventIds = new Set<string>();
@@ -14641,6 +14652,7 @@ export class ReticulumChatManager extends EventEmitter {
     }
     const added = this.e2eKeys.addKeys(account, input);
     if (added.conversations.length > 0 || added.groupScopes.length > 0) {
+      this.queueE2eWaitingReopen(this.e2eKeys.takeEnvelopeWaitingEvents(added));
       this.scheduleE2eReprocess();
     }
     for (const { groupId, scope } of added.groupScopes) {
@@ -15559,6 +15571,8 @@ export class ReticulumChatManager extends EventEmitter {
     }
     this.e2eReprocessRunning = true;
     let processed = 0;
+    // Shown by the pending list in this run: not shown again below.
+    const shown = new Set<string>();
     try {
       do {
         this.e2eReprocessAgain = false;
@@ -15572,15 +15586,105 @@ export class ReticulumChatManager extends EventEmitter {
           if (rows.length === 0) break;
           for (const row of rows) {
             cursor = row.event_id;
-            if (this.reprocessE2ePendingRow(row)) processed += 1;
+            if (this.reprocessE2ePendingRow(row)) {
+              processed += 1;
+              shown.add(row.event_id);
+            }
           }
           await this.yieldEventPageImportTurn();
         }
+        // Keys came in during the pass: the pending list first, so what they
+        // open there is processed before anything is shown.
+        if (this.e2eReprocessAgain) continue;
+        processed += await this.reopenE2eWaitingEvents(shown);
       } while (this.e2eReprocessAgain && !this.isClosed);
     } finally {
       this.e2eReprocessRunning = false;
     }
     return processed;
+  }
+
+  private queueE2eWaitingReopen(
+    entries: Array<{ kind: 'group' | 'dm'; eventId: string }>
+  ): void {
+    for (const entry of entries) {
+      const id = `${entry.kind}|${entry.eventId}`;
+      this.e2eWaitingReopen.delete(id);
+      this.e2eWaitingReopen.set(id, entry);
+    }
+    while (
+      this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX
+    ) {
+      const oldest = this.e2eWaitingReopen.keys().next().value;
+      if (oldest === undefined) break;
+      this.e2eWaitingReopen.delete(oldest);
+    }
+  }
+
+  /**
+   * Envelopes the screens were given as waiting for their key (read before
+   * the keys came, after a start or an unlock) that open now: given to the
+   * screens again, as a pending envelope that opens is. Unlike those, they
+   * were processed when stored, so nothing else is done again.
+   */
+  private async reopenE2eWaitingEvents(shown: Set<string>): Promise<number> {
+    const entries = [...this.e2eWaitingReopen.values()];
+    this.e2eWaitingReopen.clear();
+    let reopened = 0;
+    const groups = new Map<number, ReticulumChatEvent>();
+    const conversations = new Map<string, string>();
+    for (let i = 0; i < entries.length; i += 1) {
+      if (i > 0 && i % RETICULUM_CHAT_E2E_REPROCESS_BATCH === 0) {
+        await this.yieldEventPageImportTurn();
+      }
+      if (this.isClosed) return reopened;
+      if (!this.e2eAccount()) {
+        // Locked or signed out meanwhile: kept for the next keys.
+        this.queueE2eWaitingReopen(entries.slice(i));
+        return reopened;
+      }
+      const { kind, eventId } = entries[i];
+      if (shown.has(eventId)) continue;
+      if (kind === 'dm') {
+        const event = this.db.getDirectEvent(eventId);
+        if (!event || this.openDirectEventPayload(event).state !== 'opened') {
+          continue;
+        }
+        this.emitDirectEventIfVisible(event);
+        const peerAddress = ownAddressMatches(
+          this.localDmAddresses,
+          event.senderAddress
+        )
+          ? event.recipientAddress
+          : event.senderAddress;
+        conversations.set(event.conversationId, peerAddress);
+      } else {
+        const event = this.db.getEvent(eventId);
+        if (
+          !event ||
+          this.db.isEventPayloadScrubbed(eventId) ||
+          this.openGroupEventPayload(event).state !== 'opened'
+        ) {
+          continue;
+        }
+        if (this.localGroupIds.has(event.groupId)) {
+          this.emitGroupEventIfVisible(event);
+        }
+        const newest = groups.get(event.groupId);
+        if (!newest || Number(event.timestamp) > Number(newest.timestamp)) {
+          groups.set(event.groupId, event);
+        }
+      }
+      reopened += 1;
+    }
+    // Once per chat, for the list's previews.
+    for (const [groupId, event] of groups) {
+      this.emitSummaryChanged(groupId, event);
+    }
+    for (const [conversationId, peerAddress] of conversations) {
+      this.emit('directSummaryChanged', { conversationId, peerAddress });
+    }
+    return reopened;
   }
 
   private reprocessE2ePendingRow(row: ReticulumChatE2ePendingRow): boolean {

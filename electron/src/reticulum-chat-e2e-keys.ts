@@ -111,6 +111,8 @@ const LEGACY_METADATA_EVENT_PREFIXES = ['channel_', 'category_'];
 const DEFAULT_MAX_OPENED_ENTRIES = 4_000;
 /** Older payloads read while waiting for their key, kept to show again. */
 const MAX_LEGACY_WAITING_EVENTS = 1_000;
+/** Envelopes read while waiting for their key, kept to show again. */
+const MAX_ENVELOPE_WAITING_EVENTS = 1_000;
 const DEFAULT_MAX_OPENED_CHARS = 8_000_000;
 const MAX_KEYS_PER_LIST = 1_024;
 const MAX_DM_KEYS = 20_000;
@@ -277,6 +279,18 @@ export class ReticulumChatE2eKeyStore {
    * before an account's first keys, or while locked, opens when they come.
    */
   private readonly legacyWaiting = new Map<string, number>();
+  /**
+   * Envelopes last read as waiting for their key, oldest first: `<kind>|<event
+   * ID>` to the list that opens them (`<group>|<scope>`, or the DM
+   * conversation). One stored while its key was missing is in the database's
+   * pending list too; one stored while the keys were held (in an earlier
+   * session, or before a lock) and read before they came back is only here.
+   * Kept when the keys are dropped, as legacyWaiting is.
+   */
+  private readonly envelopeWaiting = new Map<
+    string,
+    { kind: 'group' | 'dm'; eventId: string; list: string }
+  >();
   private openedChars = 0;
   private readonly maxOpenedEntries: number;
   private readonly maxOpenedChars: number;
@@ -575,8 +589,9 @@ export class ReticulumChatE2eKeyStore {
     if (!envelopeKindMatches(envelope, 'group')) {
       return { state: 'unreadable', text: null };
     }
+    const groupList = groupListKey(event.groupId, envelope.s as E2eGroupScope);
     if (!account || account !== this.account) {
-      return { state: 'waiting_key', text: null };
+      return this.envelopeWaitingFor('group', event.eventId, groupList);
     }
     const cacheKey = groupCacheKey(event);
     const cached = this.cachedOpen(cacheKey, event.encryptedPayload);
@@ -597,6 +612,7 @@ export class ReticulumChatE2eKeyStore {
     for (const record of candidates) {
       const result = openPayload(event.encryptedPayload, record.key, info);
       if (result.ok === true) {
+        this.envelopeWaiting.delete(`group|${event.eventId}`);
         return this.remember(
           cacheKey,
           event.encryptedPayload,
@@ -608,6 +624,7 @@ export class ReticulumChatE2eKeyStore {
     }
     if (fingerprintMatched) {
       // The key the envelope names is held and it doesn't open: it never will.
+      this.envelopeWaiting.delete(`group|${event.eventId}`);
       return this.remember(
         cacheKey,
         event.encryptedPayload,
@@ -615,7 +632,7 @@ export class ReticulumChatE2eKeyStore {
         null
       );
     }
-    return { state: 'waiting_key', text: null };
+    return this.envelopeWaitingFor('group', event.eventId, groupList);
   }
 
   /** Opens a DM event's payload for `account`, as openGroupEvent does. */
@@ -628,19 +645,22 @@ export class ReticulumChatE2eKeyStore {
       return { state: 'plain', text: String(event?.payload ?? '') };
     if (envelope.s !== 'd') return { state: 'unreadable', text: null };
     if (!account || account !== this.account) {
-      return { state: 'waiting_key', text: null };
+      return this.envelopeWaitingFor('dm', event.eventId, event.conversationId);
     }
     const cacheKey = directCacheKey(event);
     const cached = this.cachedOpen(cacheKey, event.payload);
     if (cached) return cached;
     const key = this.dmKeys.get(event.conversationId);
-    if (!key) return { state: 'waiting_key', text: null };
+    if (!key) {
+      return this.envelopeWaitingFor('dm', event.eventId, event.conversationId);
+    }
     const result = openPayload(event.payload, key, {
       conversationId: event.conversationId,
       eventId: event.eventId,
       senderAddress: event.senderAddress,
       eventType: event.eventType,
     });
+    this.envelopeWaiting.delete(`dm|${event.eventId}`);
     if (result.ok === true) {
       return this.remember(cacheKey, event.payload, 'opened', result.plaintext);
     }
@@ -758,6 +778,50 @@ export class ReticulumChatE2eKeyStore {
     }
     for (const eventId of eventIds) this.legacyWaiting.delete(eventId);
     return eventIds;
+  }
+
+  /** Notes an envelope read as waiting for its key; waiting_key. */
+  private envelopeWaitingFor(
+    kind: 'group' | 'dm',
+    eventId: string,
+    list: string
+  ): ReticulumChatOpenedPayload {
+    if (typeof eventId === 'string' && eventId && typeof list === 'string') {
+      const id = `${kind}|${eventId}`;
+      this.envelopeWaiting.delete(id);
+      this.envelopeWaiting.set(id, { kind, eventId, list });
+      while (this.envelopeWaiting.size > MAX_ENVELOPE_WAITING_EVENTS) {
+        const oldest = this.envelopeWaiting.keys().next().value;
+        if (oldest === undefined) break;
+        this.envelopeWaiting.delete(oldest);
+      }
+    }
+    return { state: 'waiting_key', text: null };
+  }
+
+  /**
+   * The envelopes last read as waiting for their key that the keys in
+   * `added` may open, forgotten here: open them again (those still waiting
+   * are noted again).
+   */
+  takeEnvelopeWaitingEvents(
+    added: ReticulumChatE2eKeysAdded
+  ): Array<{ kind: 'group' | 'dm'; eventId: string }> {
+    const conversations = new Set(added?.conversations ?? []);
+    const groupLists = new Set(
+      (added?.groupScopes ?? []).map(({ groupId, scope }) =>
+        groupListKey(groupId, scope)
+      )
+    );
+    const taken: Array<{ kind: 'group' | 'dm'; eventId: string }> = [];
+    if (conversations.size === 0 && groupLists.size === 0) return taken;
+    for (const [id, entry] of this.envelopeWaiting) {
+      const lists = entry.kind === 'dm' ? conversations : groupLists;
+      if (!lists.has(entry.list)) continue;
+      taken.push({ kind: entry.kind, eventId: entry.eventId });
+      this.envelopeWaiting.delete(id);
+    }
+    return taken;
   }
 
   private groupKeyCandidates(
