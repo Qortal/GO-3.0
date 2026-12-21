@@ -23,6 +23,7 @@ import {
   ReticulumCategoryHeader,
   ReticulumSortableChannelButton,
 } from '../ChatGroup';
+import { adminKeyFileExists, useGroupKeyStatePair } from '../groupE2eUi';
 import {
   RETICULUM_CATEGORY_CONTENT_GAP_PX,
   RETICULUM_CHANNEL_LIST_HEADER_PX,
@@ -127,10 +128,19 @@ export function ChatShareChannelStep({
     };
   }, [groupId]);
 
+  // Whether the group has an admin key file: which categories are for
+  // admins only, so an admin sees them where the channel list puts them.
+  const keyStatePair = useGroupKeyStatePair(groupId);
+  const hasAdminKeyFile = adminKeyFileExists(keyStatePair?.a);
   const defaultCategoryName = t('group:chat_group.channels');
   const sections = useMemo(
-    () => shareChannelSections(bundle, { isAdmin, defaultCategoryName }),
-    [bundle, defaultCategoryName, isAdmin]
+    () =>
+      shareChannelSections(bundle, {
+        isAdmin,
+        defaultCategoryName,
+        adminKeyFileExists: hasAdminKeyFile,
+      }),
+    [bundle, defaultCategoryName, hasAdminKeyFile, isAdmin]
   );
   const step = useMemo(() => shareChannelStep(sections), [sections]);
 
