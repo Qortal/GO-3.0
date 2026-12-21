@@ -106,6 +106,36 @@ describe('directSearchHits', () => {
   });
 });
 
+describe('directSearchHits with end-to-end envelopes', () => {
+  const SEALED =
+    '{"e2e":1,"s":"d","n":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","c":"AAAAAAAAAAAAAAAAAAAAAA==","expiryDurationMs":0}';
+
+  it('finds a sealed message by the text the engine opened, never by the envelope', () => {
+    const hits = directSearchHits(
+      [
+        dm('opened', '', {
+          payload: SEALED,
+          payloadState: 'opened',
+          openedPayload: JSON.stringify({ messageText: '<p>lunch soon</p>' }),
+        }),
+        dm('waiting', '', { payload: SEALED, payloadState: 'waiting_key' }),
+      ],
+      'lunch',
+      ME
+    );
+    expect(hits.map((hit) => hit.messageId)).toEqual(['opened']);
+    expect(hits[0].text).toBe('lunch soon');
+    // The envelope's own fields are never searched.
+    expect(
+      directSearchHits(
+        [dm('waiting', '', { payload: SEALED, payloadState: 'waiting_key' })],
+        'e2e',
+        ME
+      )
+    ).toEqual([]);
+  });
+});
+
 describe('directSearchSnippet', () => {
   it('splits around the first match', () => {
     expect(directSearchSnippet('Lunch at noon?', 'NOON')).toEqual({

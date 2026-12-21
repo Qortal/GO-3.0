@@ -41,14 +41,27 @@ export const ComposerReplyPreview = ({
   const { t } = useTranslation(['core', 'group']);
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
+  // A message still sealed for its key quotes that it is waiting (or can't
+  // be opened), never an empty line.
+  const payloadPending = message?.reticulumPayloadPending;
   const previewText = useMemo(
     () =>
-      extractReplyPreviewText(
-        message?.messageText ||
-          message?.text ||
-          message?.decryptedData?.data?.message
-      ),
-    [message?.messageText, message?.text, message?.decryptedData?.data?.message]
+      payloadPending === 'unreadable'
+        ? t('group:message_item.cannot_open')
+        : payloadPending === 'waiting_key'
+          ? t('group:message_item.waiting_for_key')
+          : extractReplyPreviewText(
+              message?.messageText ||
+                message?.text ||
+                message?.decryptedData?.data?.message
+            ),
+    [
+      message?.messageText,
+      message?.text,
+      message?.decryptedData?.data?.message,
+      payloadPending,
+      t,
+    ]
   );
 
   // The quoted message's picture, shown Telegram style between the accent

@@ -39,19 +39,20 @@ import {
   getPublicKey,
   resolveRecipient,
   transferAsset,
-  sendChatNotification,
-  sendChatGroup,
 } from '../background/background.ts';
 import { getSigningContextRevision } from '../utils/chromeStorage.ts';
 import { encodeQdnPathSegment, qdnResourcePath } from '../utils/qdnPath';
 import {
+  assertSignedInGroupAdmin,
   encryptAndPublishSymmetricKeyGroupChat,
   getAllUserNames,
   getNameInfo,
   uint8ArrayToObject,
 } from '../encryption/encryption.ts';
+import { sendLegacyGroupKeyNotices } from '../background/groupKeyLegacyNotices';
 import { showSaveFilePicker } from '../hooks/useQortalMessageListener.tsx';
 import { getPublishesFromAdminsAdminSpace } from '../components/Chat/AdminSpaceInner.tsx';
+import { isNoAdminNames } from '../components/Group/adminKeyFiles';
 import { openQortalLink } from '../utils/qortalLink/openQortalLink.ts';
 import { decryptResource } from '../components/Group/groupDataPublishes.ts';
 import {
@@ -67,7 +68,6 @@ import {
   MAX_SIZE_PUBLIC_NODE,
   MAX_SIZE_PUBLISH,
   MIN_REQUIRED_QORTS,
-  PUBLIC_NOTIFICATION_CODE_FIRST_SECRET_KEY,
   QORT_DECIMALS,
   QORTAL_PROTOCOL,
   RVN_FEE_PER_BYTE,
@@ -125,6 +125,8 @@ import { executeEvent } from '../utils/events.ts';
 import { getElectronPersistentStorage } from '../utils/electronPersistentStorage';
 import { fileToBase64 } from '../utils/fileReading/index.ts';
 import { mimeToExtensionMap } from '../utils/memeTypes.ts';
+import { holdsGroupKeyList } from './group-key-list';
+import { isGroupKeyFileIdentifier } from '../components/Group/groupKeyFileIdentifiers';
 import { filterSeenInAppKeysForApp } from '../utils/notificationSeenInAppScope.ts';
 import { RequestQueueWithPromise } from '../utils/queue/queue.ts';
 import utils from '../utils/utils.ts';
@@ -921,6 +923,20 @@ export const encryptData = async (data, sender) => {
   }
 };
 
+// A key-file search names the group's admins. When Core lists admins but none
+// has a registered name, the group can have no key file to find; when it lists
+// none (an unknown group, or a failed read), there's no group key either.
+const noAdminNamesError = (adminAddresses: string[]) =>
+  new Error(
+    adminAddresses?.length
+      ? i18n.t('group:message.error.no_admin_names', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      : i18n.t('question:message.error.no_group_key', {
+          postProcess: 'capitalizeFirstChar',
+        })
+  );
+
 export const encryptQortalGroupData = async (data, sender) => {
   let data64 = data?.data64 || data?.base64;
   const groupId = data?.groupId;
@@ -959,9 +975,10 @@ export const encryptQortalGroupData = async (data, sender) => {
     }
 
     if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
+      const { names, addresses } = await getGroupAdmins(groupId);
 
       const publish = await getPublishesFromAdmins(names, groupId);
+      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
       if (publish === false)
         throw new Error(
           i18n.t('question:message.error.no_group_key', {
@@ -1006,9 +1023,10 @@ export const encryptQortalGroupData = async (data, sender) => {
     }
 
     if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
+      const { names, addresses } = await getGroupAdmins(groupId);
 
       const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
+      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
       if (publish === false)
         throw new Error(
           i18n.t('question:message.error.no_group_key', {
@@ -1127,9 +1145,10 @@ export const decryptQortalGroupData = async (data, sender) => {
       }
     }
     if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
+      const { names, addresses } = await getGroupAdmins(groupId);
 
       const publish = await getPublishesFromAdmins(names, groupId);
+      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
       if (publish === false)
         throw new Error(
           i18n.t('question:message.error.no_group_key', {
@@ -1171,9 +1190,10 @@ export const decryptQortalGroupData = async (data, sender) => {
       secretKeyObject = groupSecretkeys[`admins-${groupId}`].secretKeyObject;
     }
     if (!secretKeyObject) {
-      const { names } = await getGroupAdmins(groupId);
+      const { names, addresses } = await getGroupAdmins(groupId);
 
       const publish = await getPublishesFromAdminsAdminSpace(names, groupId);
+      if (isNoAdminNames(publish)) throw noAdminNamesError(addresses);
       if (publish === false)
         throw new Error(
           i18n.t('question:message.error.no_group_key', {
@@ -1472,6 +1492,21 @@ export const decryptData = async (data) => {
       postProcess: 'capitalizeFirstChar',
     })
   );
+};
+
+// DECRYPT_DATA for a Q-App: decryptData, except that a group's key list stays
+// in the app. Q-Apps use those keys through ENCRYPT_QORTAL_GROUP_DATA and
+// DECRYPT_QORTAL_GROUP_DATA.
+export const decryptDataForQapp = async (data) => {
+  const decrypted = await decryptData(data);
+  if (holdsGroupKeyList(decrypted)) {
+    throw new Error(
+      i18n.t('question:message.error.group_key_not_for_apps', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
+  return decrypted;
 };
 
 export const getListItems = async (data, appInfo, isFromExtension) => {
@@ -1857,10 +1892,7 @@ export const publishQDNResource = async (
     );
   }
 
-  if (
-    typeof data.identifier === 'string' &&
-    data.identifier.trim().startsWith('symmetric-qchat-group-')
-  ) {
+  if (isGroupKeyFileIdentifier(data.identifier)) {
     throw new Error(
       i18n.t('group:message.generic.invalid_data', {
         postProcess: 'capitalizeFirstChar',
@@ -2252,11 +2284,8 @@ export const publishMultipleQDNResources = async (
     );
   }
 
-  const FORBIDDEN_IDENTIFIER_PREFIX = 'symmetric-qchat-group-';
-  const hasForbiddenIdentifier = resources.some(
-    (resource) =>
-      typeof resource?.identifier === 'string' &&
-      resource.identifier.trim().startsWith(FORBIDDEN_IDENTIFIER_PREFIX)
+  const hasForbiddenIdentifier = resources.some((resource) =>
+    isGroupKeyFileIdentifier(resource?.identifier)
   );
   if (hasForbiddenIdentifier) {
     throw new Error(
@@ -7757,6 +7786,15 @@ export const signTransaction = async (data, isFromExtension, appInfo?) => {
     ownPublicKey: (await getKeyPair()).publicKey,
     shown: decodedData,
   });
+  // A publish (ARBITRARY) goes out under the signer's name: never as a group
+  // key file.
+  if (isGroupKeyFileIdentifier(decodedData?.identifier)) {
+    throw new Error(
+      i18n.t('group:message.generic.invalid_data', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+  }
   const text1 = shouldProcess
     ? i18n.t('question:permission.sign_process_transaction', {
         postProcess: 'capitalizeFirstChar',
@@ -9307,6 +9345,15 @@ export const multiPaymentWithPrivateData = async (
           }
         }
 
+        // Published under the account's name: never as a group key file.
+        if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+          throw new Error(
+            i18n.t('group:message.generic.invalid_data', {
+              postProcess: 'capitalizeFirstChar',
+            })
+          );
+        }
+
         if (!name) {
           const getName = await getNameInfo();
           if (!getName)
@@ -9363,6 +9410,15 @@ export const multiPaymentWithPrivateData = async (
             })
           );
         }
+      }
+
+      // Published under the account's name: never as a group key file.
+      if (isGroupKeyFileIdentifier(arbitraryTx.identifier)) {
+        throw new Error(
+          i18n.t('group:message.generic.invalid_data', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
       }
 
       if (!name) {
@@ -9746,8 +9802,21 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     }
   });
 
+  // One group ID however the request writes it ("5", 5, "05"): the cooldown
+  // and every request below use the number.
+  const groupId =
+    typeof data.groupId === 'number' ||
+    (typeof data.groupId === 'string' && /^\d{1,15}$/.test(data.groupId))
+      ? Number(data.groupId)
+      : NaN;
+  if (!Number.isSafeInteger(groupId) || groupId <= 0)
+    throw new Error(
+      i18n.t('question:message.error.fetch_group', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+
   // Check if re-encryption was done recently for this groupId
-  const groupId = data.groupId;
   const lastTime = lastReEncryptionTime.get(groupId);
   const currentTime = Date.now();
 
@@ -9756,13 +9825,33 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
       (RE_ENCRYPTION_COOLDOWN_MS - (currentTime - lastTime)) / 1000
     );
     throw new Error(
-      `Re-encryption cooldown in effect. Please wait ${remainingTime} seconds before re-encrypting keys for this group again.`
+      i18n.t('question:message.error.reencrypt_cooldown', {
+        seconds: remainingTime,
+        postProcess: 'capitalizeFirstChar',
+      })
     );
   }
+  // Taken now, before anything is awaited, so a second request made at the
+  // same time waits out the cooldown too; given back when nothing was
+  // published.
+  lastReEncryptionTime.set(groupId, currentTime);
+  try {
+    return await reEncryptGroupKeys(groupId, isFromExtension, appInfo);
+  } catch (error) {
+    if (lastReEncryptionTime.get(groupId) === currentTime) {
+      if (lastTime === undefined) lastReEncryptionTime.delete(groupId);
+      else lastReEncryptionTime.set(groupId, lastTime);
+    }
+    throw error;
+  }
+};
 
-  const urlGroupInfo = await createEndpoint(
-    `/groups/${nodePathSegment(data?.groupId)}`
-  );
+const reEncryptGroupKeys = async (
+  groupId: number,
+  isFromExtension,
+  appInfo
+): Promise<true> => {
+  const urlGroupInfo = await createEndpoint(`/groups/${groupId}`);
   const response = await fetch(urlGroupInfo);
   if (!response.ok)
     throw new Error(
@@ -9772,11 +9861,9 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     );
 
   const groupInfo = await response.json();
-  const wallet = await getSaveWallet();
-  const address = wallet.address0;
-  if (groupInfo?.owner !== address) {
-    throw new Error('Only the group owner can perform this request');
-  }
+  // Any admin of the group may add a key, as Core lists them now; the publish
+  // checks again, and publishes only for the account asked here.
+  const { address: account } = await assertSignedInGroupAdmin(groupId);
   let skip = false;
   let acceptedVar = false;
   if (
@@ -9795,7 +9882,10 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
         text1: i18n.t('question:permission.reencrypt_keys', {
           postProcess: 'capitalizeFirstChar',
         }),
-        highlightedText: `Group: ${groupName}`,
+        highlightedText: i18n.t('group:group.group_name', {
+          name: groupName,
+          postProcess: 'capitalizeFirstChar',
+        }),
       },
       isFromExtension,
       appInfo
@@ -9805,64 +9895,67 @@ export const reEncryptQortalKeys = async (data, isFromExtension, appInfo) => {
     acceptedVar = accepted;
   }
   if (acceptedVar || skip) {
-    const groupId = data.groupId;
-    const addKey = data?.addKey || false;
-
-    const { names } = await getGroupAdmins(groupId);
-
-    const publish = await getPublishesFromAdmins(names, groupId);
-    if (publish === false) {
-      // create new key
-
-      await encryptAndPublishSymmetricKeyGroupChat({
-        groupId,
-        previousData: null,
-        addKey: true,
-      });
-
-      sendChatGroup({
-        groupId,
-        typeMessage: undefined,
-        chatReference: undefined,
-        messageText: PUBLIC_NOTIFICATION_CODE_FIRST_SECRET_KEY,
-      });
-
-      // Update last re-encryption timestamp
-      lastReEncryptionTime.set(groupId, Date.now());
-      return true;
-    }
-
-    const url = await createEndpoint(
-      `/arbitrary/DOCUMENT_PRIVATE/${publish.name}/${
-        publish.identifier
-      }?encoding=base64&rebuild=true`
+    // Every key update adds a key on the merged key list (a Q-App's `addKey`
+    // no longer matters), and sends the key notice and the legacy notices.
+    // A publish GO refused to sign keeps its NODE_TX_REFUSED code for the
+    // Q-App.
+    // Loaded here: the key list's loader brings the app shell with it.
+    const { groupKeyPublishFailureKey, publishGroupKeyUpdate } =
+      await import('../components/Group/groupKeyPublish');
+    let refusal: unknown = null;
+    const result = await publishGroupKeyUpdate(
+      { groupId, scope: 'g', account },
+      {
+        publish: async (request) => {
+          let published;
+          try {
+            published = await encryptAndPublishSymmetricKeyGroupChat({
+              groupId: request.groupId,
+              previousData: request.previousData,
+              account: request.account,
+            });
+          } catch (error) {
+            if (isNodeTxRefusal(error)) refusal = error;
+            throw error;
+          }
+          sendLegacyGroupKeyNotices(
+            request.groupId,
+            published,
+            request.legacyNoticeKeys
+          );
+          return {
+            ...(published.data && typeof published.data === 'object'
+              ? published.data
+              : {}),
+            groupKey: {
+              keyNumber: published.keyNumber,
+              fingerprint: published.fingerprint,
+              memberCount: published.memberCount,
+              first: published.first,
+            },
+          };
+        },
+      }
     );
-
-    const resData = await fetchGroupKeyPublish(url);
-
-    const decryptedKey: any = await decryptResource(resData, true);
-
-    const dataint8Array = base64ToUint8Array(decryptedKey.data);
-    const decryptedKeyToObject = uint8ArrayToObject(dataint8Array);
-    if (!validateSecretKey(decryptedKeyToObject))
+    if (result.ok === false) {
+      if (refusal) throw refusal;
+      const failure = result as { code: string; message?: string };
+      if (failure.code === 'publish_failed' && failure.message)
+        throw new Error(failure.message);
+      // Core lists admins (this account is one) but none has a registered
+      // name: said as Q-Apps were told before.
+      if (failure.code === 'no_admin_names')
+        throw new Error(
+          i18n.t('group:message.error.no_admin_names', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
       throw new Error(
-        i18n.t('auth:message.error.invalid_secret_key', {
+        i18n.t(groupKeyPublishFailureKey(failure.code), {
           postProcess: 'capitalizeFirstChar',
         })
       );
-    const { data: responseData, numberOfMembers } =
-      await encryptAndPublishSymmetricKeyGroupChat({
-        groupId,
-        previousData: decryptedKeyToObject,
-        addKey: addKey,
-      });
-
-    sendChatNotification(
-      responseData,
-      groupId,
-      decryptedKeyToObject,
-      numberOfMembers
-    );
+    }
 
     // Update last re-encryption timestamp
     lastReEncryptionTime.set(groupId, Date.now());

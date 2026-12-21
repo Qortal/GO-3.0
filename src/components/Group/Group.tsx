@@ -55,7 +55,7 @@ import {
 } from '../Mobile/widgets/widgetSwipeZone';
 import { mobileQappFrameShowingAtom } from '../Mobile/mobileQappFrame';
 import { immersiveMotionReduced } from '../Mobile/immersive/useImmersiveBars';
-import { CreateCommonSecret } from '../Chat/CreateCommonSecret';
+import { isNoAdminNames } from './adminKeyFiles';
 import { base64ToUint8Array } from '../../qdn/encryption/group-encryption';
 import { uint8ArrayToObject } from '../../encryption/encryption';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -107,6 +107,9 @@ import {
 } from './groupApi';
 import { timeDifferenceForNotificationChats } from './groupConstants';
 import { decryptResource } from './groupDataPublishes';
+import { appLockedAtom } from '../../atoms/presence';
+import { useGroupE2eKeyLoader } from './useGroupE2eKeyLoader';
+import { privateGroupIdsFromProperties } from './groupE2eKeyLoader';
 import { requestQueueMemberNames } from './groupQueues';
 import {
   groupPrivacyKnown,
@@ -311,7 +314,6 @@ import {
   CenterBox,
   ChatContentBox,
   EncryptionKeyMessageDiv,
-  FloatingButtonContainerBox,
   InnerChatBox,
   MainContentBox,
   NewChatOverlay,
@@ -402,6 +404,10 @@ const keepEmptyRecord = <T,>(previous: Record<string, T>) =>
 // GO: how long a group's notification tapped before the group list arrived
 // still opens its group once the list is in.
 const WAITING_GROUP_MESSAGE_MS = 30_000;
+/** The admin groups are read again for one group at most this often. */
+const ADMIN_GROUPS_REREAD_INTERVAL_MS = 30_000;
+/** No group IDs (one object, so a memo that reads it keeps its value). */
+const NO_GROUP_IDS: Set<number> = new Set();
 
 const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
   if (!Array.isArray(groups)) return [];
@@ -1569,6 +1575,65 @@ const GroupInner = ({
     if (groupsProperties[selectedGroup?.groupId]?.isOpen === false) return true;
     return null;
   }, [selectedGroup]);
+
+  // Group keys for Reticulum chat (docs/qchat-encryption.md): every private
+  // group this account is in, the admin key where it is an admin. The admin
+  // list counts once it was loaded for this account; until a reload
+  // succeeds the last one stays. Nothing is loaded while the app is locked.
+  const chatKeysLocked = useAtomValue(appLockedAtom);
+  const groupKeyAdminIdsRef = useRef<{ account: string; ids: Set<number> }>({
+    account: '',
+    ids: new Set(),
+  });
+  if (reticulumAdminGroupsLoadedAddress === myAddress && myAddress) {
+    groupKeyAdminIdsRef.current = {
+      account: myAddress,
+      ids: reticulumAdminGroupIds,
+    };
+  }
+  const groupKeyAdminIds =
+    groupKeyAdminIdsRef.current.account === myAddress
+      ? groupKeyAdminIdsRef.current.ids
+      : NO_GROUP_IDS;
+  const groupKeyLoaderGroups = useMemo(
+    () =>
+      privateGroupIdsFromProperties(groupsProperties).map((groupId) => ({
+        groupId,
+        isAdmin: groupKeyAdminIds.has(groupId),
+      })),
+    [groupsProperties, groupKeyAdminIds]
+  );
+  useGroupE2eKeyLoader({
+    account: reticulumChatEnabled && myAddress ? myAddress : '',
+    groups: groupKeyLoaderGroups,
+    locked: chatKeysLocked,
+  });
+
+  // The chat engine got what only admins' apps get for a group this account
+  // isn't listed as an admin of: read the admin groups again, at most once
+  // per group every ADMIN_GROUPS_REREAD_INTERVAL_MS.
+  const getGroupsWhereIAmAMemberRef = useRef<
+    (groups: any[]) => Promise<boolean>
+  >(async () => false);
+  useEffect(() => {
+    if (!myAddress) return;
+    const account = myAddress;
+    const lastReadAt = new Map<string, number>();
+    const unsubscribe = window.reticulumChat?.onAdminGroupsStale?.((stale) => {
+      if (stale?.account !== account || myAddressRef.current !== account)
+        return;
+      const key = String(stale?.groupId ?? '');
+      const now = Date.now();
+      const last = lastReadAt.get(key);
+      if (last !== undefined && now - last < ADMIN_GROUPS_REREAD_INTERVAL_MS)
+        return;
+      lastReadAt.set(key, now);
+      void getGroupsWhereIAmAMemberRef.current(memberGroupsRef.current || []);
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [myAddress]);
 
   const setSelectedGroupId = useSetAtom(selectedGroupIdAtom);
 
@@ -2864,6 +2929,7 @@ const GroupInner = ({
         const publish =
           publishFromStorage ||
           (await getPublishesFromAdmins(names, selectedGroup?.groupId));
+        if (isNoAdminNames(publish)) throw new Error('Network error');
 
         if (!selectedGroupIsCurrent()) {
           if (settimeoutForRefetchSecretKey.current) {
@@ -3055,6 +3121,7 @@ const GroupInner = ({
         const { names, addresses, both } = await getGroupAdmins(groupIdNum);
         if (!names?.length) return null;
         const publish = await getPublishesFromAdmins(names, groupIdStr);
+        if (isNoAdminNames(publish)) return null;
         if (publish === false) {
           return new Promise((resolve) => {
             setTimeout(
@@ -3635,6 +3702,7 @@ const GroupInner = ({
     },
     [myAddress, setMyGroupsWhereIAmAdmin]
   );
+  getGroupsWhereIAmAMemberRef.current = getGroupsWhereIAmAMember;
 
   useEffect(() => {
     // Handler function for incoming messages
@@ -6846,35 +6914,6 @@ const GroupInner = ({
                     </CenterBox>
                   </PersistentSectionLayer>
                 )}
-
-              <FloatingButtonContainerBox>
-                {activeSectionUsesSecretKey &&
-                  ((isPrivate &&
-                    admins.includes(myAddress) &&
-                    shouldReEncrypt &&
-                    triedToFetchSecretKey &&
-                    !firstSecretKeyInCreation &&
-                    !hideCommonKeyPopup) ||
-                    isForceShowCreationKeyPopup) && (
-                    <CreateCommonSecret
-                      isForceShowCreationKeyPopup={isForceShowCreationKeyPopup}
-                      setHideCommonKeyPopup={setHideCommonKeyPopup}
-                      groupId={selectedGroup?.groupId}
-                      secretKey={secretKey}
-                      secretKeyDetails={secretKeyDetails}
-                      myAddress={myAddress}
-                      isOwner={groupOwner?.owner === myAddress}
-                      setIsForceShowCreationKeyPopup={
-                        setIsForceShowCreationKeyPopup
-                      }
-                      noSecretKey={
-                        admins.includes(myAddress) &&
-                        !secretKey &&
-                        triedToFetchSecretKey
-                      }
-                    />
-                  )}
-              </FloatingButtonContainerBox>
             </ChatContentBox>
 
             {reticulumChatEnabled &&

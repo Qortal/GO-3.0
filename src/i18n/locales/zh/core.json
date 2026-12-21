@@ -885,6 +885,11 @@
       "app_need_name": "您的应用需要一个名称",
       "build_app": "无法构建私人应用",
       "decrypt_app": "无法解密私人应用程序'",
+      "dm_encrypt_failed": "无法加密此消息，因此未发送。",
+      "dm_encrypt_locked": "GO已锁定。请解锁后再发送此消息。",
+      "dm_encryption_unknown": "无法确认此对话是否已加密，因此未发送任何内容。请重试。",
+      "dm_peer_key_unknown": "尚不知道{{name}}的密钥，因此无法加密发送。未发送任何内容。",
+      "dm_too_large": "此消息太长，无法发送。请删除部分文字或文件后重试。",
       "download_image": "无法下载图像。请单击“刷新”按钮，请稍后再试",
       "download_private_app": "无法下载私人应用",
       "edit_message_too_long": "已编辑的消息无法拆分。请将其缩短至 {{maximum}} 字节以内。",
@@ -1042,7 +1047,8 @@
       "unread_messages": "下面未读消息",
       "unsaved_changes": "您对固定应用程序有未保存的更改。将它们保存到QDN。",
       "updating": "更新",
-      "wait": "请稍等"
+      "wait": "请稍等",
+      "dm_not_encrypted_tooltip": "未加密：在此对话开始加密之前发送，或来自不加密消息的应用。"
     },
     "message": "信息",
     "promotion_text": "促销文本",

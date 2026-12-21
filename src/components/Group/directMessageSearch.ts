@@ -1,4 +1,5 @@
 import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
+import { reticulumDirectPayloadText } from '../../utils/reticulumOpenedPayload';
 
 /** Fewer letters than this find nothing (as in the engine's search). */
 export const DM_SEARCH_MIN_LENGTH = 2;
@@ -31,6 +32,9 @@ export interface DirectSearchEvent {
   recipientAddress?: string;
   timestamp?: number;
   payload?: string;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: string;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -103,7 +107,10 @@ export function directSearchHits(
         ? event.targetEventId
         : event.eventId;
     if (seen.has(messageId)) continue;
-    const text = directMessageVisibleText(event.payload ?? '');
+    // An envelope is searched only once the engine has opened it.
+    const payloadText = reticulumDirectPayloadText(event);
+    if (payloadText === null) continue;
+    const text = directMessageVisibleText(payloadText);
     if (!text.toLowerCase().includes(needle)) continue;
     const sender = String(event.senderAddress || '');
     const recipient = String(event.recipientAddress || '');

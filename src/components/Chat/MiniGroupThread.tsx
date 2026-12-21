@@ -41,6 +41,7 @@ import {
   RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS,
   TIME_MINUTES_2_IN_MILLISECONDS,
 } from '../../constants/constants';
+import { mergeChatPayloadUnderTransaction } from '../../utils/chatPayloadMerge';
 
 const uid = new ShortUniqueId({ length: 5 });
 
@@ -264,11 +265,13 @@ export function MiniGroupThread({
         (item: any) => !isExtMsg(item?.data)
       );
       const decodedUI = decodeBase64ForUIChatMessages(filterUIMessages);
-      const combined = (decrypted || []).map((item: any, i: number) => ({
-        ...(decodedUI[i] || {}),
-        ...item,
-        ...(item?.decryptedData || {}),
-      }));
+      // The transaction's own sender, name, time and signature always win.
+      const combined = (decrypted || []).map((item: any, i: number) =>
+        mergeChatPayloadUnderTransaction(
+          { ...(decodedUI[i] || {}), ...item },
+          item?.decryptedData
+        )
+      );
       processWithNewMessages(combined, groupId);
       const formatted = combined
         .filter((item: any) => !item?.chatReference)
@@ -445,11 +448,13 @@ export function MiniGroupThread({
           (item: any) => !isExtMsg(item?.data)
         );
         const decodedUI = decodeBase64ForUIChatMessages(filterUIMessages);
-        const combined = (decrypted || []).map((item: any, i: number) => ({
-          ...(decodedUI[i] || {}),
-          ...item,
-          ...(item?.decryptedData || {}),
-        }));
+        // The transaction's own sender, name, time and signature always win.
+        const combined = (decrypted || []).map((item: any, i: number) =>
+          mergeChatPayloadUnderTransaction(
+            { ...(decodedUI[i] || {}), ...item },
+            item?.decryptedData
+          )
+        );
         processWithNewMessages(combined, groupId ?? '');
         setChatReferences((prev) => mergeGroupChatReferences(combined, prev));
         const formatted = combined
@@ -756,10 +761,7 @@ export function MiniGroupThread({
   const groupName =
     group?.groupName || group?.name || `Group ${group?.groupId}`;
   const ownerName =
-    resolvedOwnerName ||
-    group?.ownerPrimaryName ||
-    group?.ownerName ||
-    null;
+    resolvedOwnerName || group?.ownerPrimaryName || group?.ownerName || null;
   const { src: avatarUrl } = useQdnGroupAvatar(ownerName, groupId);
 
   if (keyError && isPrivate !== false) {

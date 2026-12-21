@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "管理者の鍵",
+    "create_ask": "管理者の鍵を作成",
+    "create_gsk": "グループの鍵を作成",
+    "create_gsk_confirm": "最初のグループの鍵を作成して公開しますか？鍵はグループのメンバー向けに暗号化されます。QDNの公開手数料がかかります。",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "グループの鍵",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "現在のメンバー向けに新しいグループの鍵を公開しますか？以前の鍵はファイルに残るため、以前のメッセージも読めます。QDNの公開手数料がかかります。",
+    "published": "秘密鍵を公開しました。表示されるまで数分かかる場合があります。",
     "title": "管理者キー"
   },
   "advanced_options": "高度なオプション",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "最大ブロック遅延",
     "minimum": "最小ブロック遅延"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "このチャンネルはもう利用できないため、何も送信されませんでした。",
+    "seal_failed": "暗号化できなかったため、送信されませんでした。",
+    "send_wait": {
+      "awaiting_admin_key": "新しい管理者鍵が間に合わなかったため、何も送信されませんでした。",
+      "awaiting_key": "新しいグループ鍵が間に合わなかったため、何も送信されませんでした。",
+      "check_failed": "グループ鍵を確認できなかったため、何も送信されませんでした。",
+      "checking": "GO はまだグループ鍵を取得中のため、何も送信されませんでした。少ししてからもう一度お試しください。",
+      "locked": "GO はロックされています。送信するにはロックを解除してください。",
+      "newest_key_not_current": "最新の鍵は現在の管理者によって公開されなくなったため、何も送信されませんでした。現在の管理者がグループの管理パネルで新しい鍵を作成する必要があります。",
+      "no_admin_key": "まだ管理者鍵を持っていないため、何も送信されませんでした。",
+      "no_file": "グループ鍵が見つからなかったため、何も送信されませんでした。",
+      "not_covered": "管理者があなたをグループ鍵に追加すると、ここで送信できるようになります。何も送信されませんでした。",
+      "privacy_unknown": "GO はこのグループが非公開かどうかをまだ確認中のため、何も送信されませんでした。"
+    }
   },
   "chat_group": {
     "admins_area_only": "この領域はグループ管理者が利用できます。",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "未読の返信 {{count}} 件",
     "unread_reply": "未読の返信",
     "write_not_allowed": "このチャンネルには書き込めません"
+  },
+  "chat_keys": {
+    "check_failed": "グループの鍵を確認できませんでした。"
   },
   "context_menu": {
     "about_group": "グループについて",
@@ -897,7 +923,12 @@
       "group_join": "グループへの参加に失敗しました",
       "group_promotion": "プロモーションの投稿中にエラーが発生しました。もう一度お試しください",
       "group_secret_key": "グループの秘密鍵を取得できません",
+      "key_not_covered": "あなたはまだ最新の鍵に含まれていません。別の管理者に新しい鍵の作成を依頼してください。",
+      "key_number_limit": "新しい鍵を追加できません。このグループの鍵は最大の鍵番号に達しています。",
+      "key_publish_busy": "この鍵はすでに更新中です。終わるまでお待ちください。",
       "name_required": "名前を入力してください",
+      "no_admin_names": "このグループの管理者は誰も登録済みの名前を持っていないため、鍵ファイルがありません",
+      "not_group_admin": "この操作はこのグループの管理者だけが行えます。",
       "notify_admins": "以下の管理者に通知してみてください：",
       "qortals_required": "メッセージを送信するには少なくとも {{ quantity }} QORT が必要です",
       "thread_id": "スレッドIDを特定できません",
@@ -1059,8 +1090,10 @@
     "try_again": "再試行",
     "unencrypted": "暗号化されていません",
     "verification_failed": "検証に失敗しました",
+    "waiting_for_key": "このメッセージを表示するための鍵を待っています",
     "view_replies_one": "{{count}} 件の返信を表示",
-    "view_replies_other": "{{count}} 件の返信を表示"
+    "view_replies_other": "{{count}} 件の返信を表示",
+    "cannot_open": "このメッセージは開けません"
   },
   "onboarding": {
     "action": {
@@ -1163,6 +1196,26 @@
     "welcome": {
       "copy": "ホームダッシュボードはQortal Hubの出発点です。\n\n基本を簡単に見てみましょう！",
       "title": "Qortal Hubへようこそ"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "このメッセージを暗号化できなかったため、送信されませんでした。",
+      "send_failed": "このメッセージを送信できませんでした。もう一度お試しください。",
+      "too_large": "このメッセージは長すぎます。"
+    },
+    "waiting": {
+      "awaiting_key": "新しいグループの鍵を取得しています…",
+      "check_failed": "グループの鍵を確認できなかったため、まだ送信できません。",
+      "checking": "グループの鍵を取得しています…",
+      "locked": "GOはロックされています。メッセージを送信するにはロックを解除してください。",
+      "newest_key_not_current": "最新のグループの鍵は現在の管理者によって公開されなくなったため、現在の管理者がグループの管理パネルで新しい鍵を作成するまで送信できません。",
+      "newest_key_not_current_admin": "最新のグループの鍵は現在の管理者によって公開されなくなりました。ここで送信するには、新しいグループの鍵を作成してください。",
+      "no_admin_key": "管理者の鍵がまだ利用できないため、送信できません。",
+      "no_file": "グループの鍵が見つからないため、まだ送信できません。グループの鍵を作成できます。",
+      "no_file_member": "グループの鍵が見つからないため、まだ送信できません。管理者が鍵を作成する必要があります。",
+      "not_covered": "管理者があなたをグループの鍵に追加すると、ここでチャットできるようになります。",
+      "privacy_unknown": "このグループが非公開かどうかを確認しています…"
     }
   },
   "panel": {
@@ -1345,5 +1398,10 @@
     "resize": "サイズ変更",
     "retry": "再試行",
     "title": "ウィジェット"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "このメッセージは暗号化されずに送信されました。"
+    }
   }
 }

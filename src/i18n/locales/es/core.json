@@ -885,6 +885,11 @@
       "app_need_name": "Tu aplicación necesita un nombre",
       "build_app": "Incapaz de crear una aplicación privada",
       "decrypt_app": "No se puede descifrar la aplicación privada '",
+      "dm_encrypt_failed": "Este mensaje no se pudo cifrar, así que no se envió.",
+      "dm_encrypt_locked": "GO está bloqueado. Desbloquéalo para enviar este mensaje.",
+      "dm_encryption_unknown": "No se pudo comprobar si esta conversación está cifrada, así que no se envió nada. Inténtalo de nuevo.",
+      "dm_peer_key_unknown": "La clave de {{name}} aún no se conoce, así que no se pudo enviar cifrado. No se envió nada.",
+      "dm_too_large": "Este mensaje es demasiado largo para enviarlo. Quita algo de texto o archivos e inténtalo de nuevo.",
       "download_image": "No se puede descargar la imagen. Vuelva a intentarlo más tarde haciendo clic en el botón Actualizar",
       "download_private_app": "No se puede descargar la aplicación privada",
       "edit_message_too_long": "Los mensajes editados no se pueden dividir. Acórtalo a {{maximum}} bytes.",
@@ -1042,7 +1047,8 @@
       "unread_messages": "mensajes no leídos a continuación",
       "unsaved_changes": "tiene cambios no salvos en sus aplicaciones fijadas. Guárdelos a QDN.",
       "updating": "actualización",
-      "wait": "espera por favor"
+      "wait": "espera por favor",
+      "dm_not_encrypted_tooltip": "No cifrado: enviado antes de que esta conversación se cifrara, o desde una aplicación que no cifra los mensajes."
     },
     "message": "mensaje",
     "promotion_text": "texto de promoción",

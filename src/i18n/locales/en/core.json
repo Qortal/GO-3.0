@@ -885,6 +885,11 @@
       "app_need_name": "your app needs a name",
       "build_app": "unable to build private app",
       "decrypt_app": "unable to decrypt private app'",
+      "dm_encrypt_failed": "This message couldn't be encrypted, so it wasn't sent.",
+      "dm_encrypt_locked": "GO is locked. Unlock it to send this message.",
+      "dm_encryption_unknown": "Couldn't check whether this conversation is encrypted, so nothing was sent. Please try again.",
+      "dm_peer_key_unknown": "{{name}}'s key isn't known yet, so this couldn't be sent encrypted. Nothing was sent.",
+      "dm_too_large": "This message is too long to send. Remove some text or files and try again.",
       "download_image": "unable to download IMAGE. Please try again later by clicking the refresh button",
       "download_private_app": "unable to download private app",
       "edit_message_too_long": "Edited messages cannot be split. Shorten it to {{maximum}} bytes.",
@@ -1042,7 +1047,8 @@
       "unread_messages": "unread messages below",
       "unsaved_changes": "you have unsaved changes to your pinned apps. Save them to QDN.",
       "updating": "updating",
-      "wait": "please wait"
+      "wait": "please wait",
+      "dm_not_encrypted_tooltip": "Not encrypted: sent before this conversation was encrypted, or from an app that doesn't encrypt messages."
     },
     "message": "message",
     "promotion_text": "promotion text",

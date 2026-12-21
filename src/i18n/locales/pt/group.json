@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Chave dos administradores",
+    "create_ask": "Criar a chave dos administradores",
+    "create_gsk": "Criar a chave do grupo",
+    "create_gsk_confirm": "Criar e publicar a primeira chave do grupo? Ela é cifrada para os membros do grupo. Aplica-se uma taxa de publicação no QDN.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Chave do grupo",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Publicar uma nova chave do grupo para os membros atuais? As chaves anteriores ficam no arquivo, então as mensagens anteriores continuam legíveis. Aplica-se uma taxa de publicação no QDN.",
+    "published": "Chave secreta publicada. Pode demorar alguns minutos a aparecer.",
     "title": "chaves de administrador"
   },
   "advanced_options": "opções avancadas",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "maximo atraso de Bloco",
     "minimum": "minimo atraso de Bloco"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "Este canal já não está disponível, por isso nada foi enviado.",
+    "seal_failed": "Não foi possível cifrar isto, por isso não foi enviado.",
+    "send_wait": {
+      "awaiting_admin_key": "A nova chave dos administradores não chegou a tempo, por isso nada foi enviado.",
+      "awaiting_key": "A nova chave do grupo não chegou a tempo, por isso nada foi enviado.",
+      "check_failed": "Não foi possível verificar a chave do grupo, por isso nada foi enviado.",
+      "checking": "O GO ainda está a obter a chave do grupo, por isso nada foi enviado. Tente novamente daqui a pouco.",
+      "locked": "O GO está bloqueado. Desbloqueie-o para enviar isto.",
+      "newest_key_not_current": "A chave mais recente não é mais publicada por um administrador atual, por isso nada foi enviado. Um administrador atual precisa criar uma nova chave no painel de administração do grupo.",
+      "no_admin_key": "Você ainda não tem a chave dos administradores, por isso nada foi enviado.",
+      "no_file": "A chave do grupo não foi encontrada, por isso nada foi enviado.",
+      "not_covered": "Poderá enviar aqui quando um administrador o adicionar à chave do grupo. Nada foi enviado.",
+      "privacy_unknown": "O GO ainda está a verificar se este grupo é privado, por isso nada foi enviado."
+    }
   },
   "chat_group": {
     "admins_area_only": "Esta área está disponível para os administradores do grupo.",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "{{count}} respostas não lidas",
     "unread_reply": "Resposta não lida",
     "write_not_allowed": "Não podes escrever neste canal"
+  },
+  "chat_keys": {
+    "check_failed": "não foi possível verificar a chave do grupo."
   },
   "context_menu": {
     "about_group": "Sobre o grupo",
@@ -897,7 +923,12 @@
       "group_join": "falha ao entrar no grupo",
       "group_promotion": "erro ao publicar a promoção. Por favor, tente novamente",
       "group_secret_key": "não é possível obter a chave secreta do grupo",
+      "key_not_covered": "você ainda não está na chave mais recente. Peça a outro administrador para criar uma nova.",
+      "key_number_limit": "não é possível adicionar uma nova chave: as chaves deste grupo chegaram ao número de chave mais alto.",
+      "key_publish_busy": "esta chave já está sendo atualizada. Espere terminar.",
       "name_required": "por favor, forneça um nome",
+      "no_admin_names": "nenhum administrador deste grupo tem um nome registrado, então ele não tem arquivo de chaves",
+      "not_group_admin": "só um administrador deste grupo pode fazer isso.",
       "notify_admins": "tente notificar um administrador da lista abaixo:",
       "qortals_required": "você precisa de pelo menos {{ quantity }} QORTs para enviar uma mensagem",
       "thread_id": "não foi possível localizar o ID do tópico",
@@ -1059,8 +1090,10 @@
     "try_again": "Tentar novamente",
     "unencrypted": "Não encriptado",
     "verification_failed": "A verificação falhou",
+    "waiting_for_key": "Aguardando a chave para mostrar esta mensagem",
     "view_replies_one": "ver {{count}} resposta",
-    "view_replies_other": "ver {{count}} respostas"
+    "view_replies_other": "ver {{count}} respostas",
+    "cannot_open": "Esta mensagem não pode ser aberta"
   },
   "onboarding": {
     "action": {
@@ -1163,6 +1196,26 @@
     "welcome": {
       "copy": "O Painel inicial é seu ponto de partida no Qortal Hub.\n\nVamos fazer um tour rápido pelo básico!",
       "title": "Boas-vindas ao Qortal Hub"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "Esta mensagem não pôde ser criptografada, por isso não foi enviada.",
+      "send_failed": "Não foi possível enviar esta mensagem. Tente novamente.",
+      "too_large": "Esta mensagem é longa demais."
+    },
+    "waiting": {
+      "awaiting_key": "Obtendo a nova chave do grupo…",
+      "check_failed": "Não foi possível verificar a chave do grupo, por isso ainda não é possível enviar nada.",
+      "checking": "Obtendo a chave do grupo…",
+      "locked": "O GO está bloqueado. Desbloqueie-o para enviar mensagens.",
+      "newest_key_not_current": "A chave do grupo mais recente não é mais publicada por um administrador atual, por isso não é possível enviar nada até que um administrador atual crie uma nova chave no painel de administração do grupo.",
+      "newest_key_not_current_admin": "A chave do grupo mais recente não é mais publicada por um administrador atual. Crie uma nova chave do grupo para enviar aqui.",
+      "no_admin_key": "A chave dos administradores ainda não está disponível, por isso não é possível enviar nada.",
+      "no_file": "A chave do grupo não foi encontrada, por isso ainda não é possível enviar nada. Você pode criar a chave do grupo.",
+      "no_file_member": "A chave do grupo não foi encontrada, por isso ainda não é possível enviar nada. Um administrador precisa criá-la.",
+      "not_covered": "Você poderá conversar aqui assim que um administrador adicionar você à chave do grupo.",
+      "privacy_unknown": "Verificando se este grupo é privado…"
     }
   },
   "panel": {
@@ -1345,5 +1398,10 @@
     "resize": "Redimensionar",
     "retry": "Tentar novamente",
     "title": "Widgets"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "Esta mensagem foi enviada sem criptografia."
+    }
   }
 }

@@ -17,6 +17,7 @@
  * delete of any own add for that peer, means "not a friend".
  */
 import { publicKeyBelongsToAddress } from '../../encryption/addressKeyCheck';
+import { reticulumDirectPayloadText } from '../../utils/reticulumOpenedPayload';
 
 /** The fields of a stored DM event this module reads (ReticulumDmEvent). */
 export type DmFriendHistoryEvent = {
@@ -28,6 +29,12 @@ export type DmFriendHistoryEvent = {
   targetEventId?: string;
   timestamp?: number;
   payload?: string;
+  /**
+   * Set by the engine: the opened text of an end-to-end envelope (a
+   * conversation that encrypts seals the add notice too).
+   */
+  openedPayload?: string;
+  payloadState?: string;
 };
 
 export type RestoredDmFriend = {
@@ -105,7 +112,8 @@ export function dmFriendFromHistory(
     if (eventType !== 'message') continue;
     const eventId = str(event.eventId);
     if (!eventId) continue;
-    const otherData = parseOtherData(event.payload);
+    // A sealed notice counts once the engine has opened it.
+    const otherData = parseOtherData(reticulumDirectPayloadText(event));
     if (!otherData || otherData.type !== 'dm_friend_added') continue;
     const friendEvent = otherData.dmFriendEvent as
       | Record<string, unknown>

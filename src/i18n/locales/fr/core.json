@@ -885,6 +885,11 @@
       "app_need_name": "Votre application a besoin d'un nom",
       "build_app": "Impossible de créer une application privée",
       "decrypt_app": "Impossible de décrypter l'application privée '",
+      "dm_encrypt_failed": "Ce message n'a pas pu être chiffré, il n'a donc pas été envoyé.",
+      "dm_encrypt_locked": "GO est verrouillé. Déverrouillez-le pour envoyer ce message.",
+      "dm_encryption_unknown": "Impossible de vérifier si cette conversation est chiffrée, rien n'a donc été envoyé. Veuillez réessayer.",
+      "dm_peer_key_unknown": "La clé de {{name}} n'est pas encore connue, ce message n'a donc pas pu être envoyé chiffré. Rien n'a été envoyé.",
+      "dm_too_large": "Ce message est trop long pour être envoyé. Retirez du texte ou des fichiers et réessayez.",
       "download_image": "Impossible de télécharger l'image. Veuillez réessayer plus tard en cliquant sur le bouton Actualiser",
       "download_private_app": "Impossible de télécharger l'application privée",
       "edit_message_too_long": "Les messages modifiés ne peuvent pas être divisés. Raccourcissez-le à {{maximum}} octets.",
@@ -1042,7 +1047,8 @@
       "unread_messages": "messages non lus ci-dessous",
       "unsaved_changes": "vous avez des modifications non enregistrées à vos applications épinglées. Enregistrez-les sur QDN.",
       "updating": "mise à jour",
-      "wait": "attendez s'il vous plaît"
+      "wait": "attendez s'il vous plaît",
+      "dm_not_encrypted_tooltip": "Non chiffré : envoyé avant que cette conversation soit chiffrée, ou depuis une application qui ne chiffre pas les messages."
     },
     "message": "message",
     "promotion_text": "texte de promotion",

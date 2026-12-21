@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "管理员密钥",
+    "create_ask": "创建管理员密钥",
+    "create_gsk": "创建群组密钥",
+    "create_gsk_confirm": "创建并发布第一个群组密钥？它将为群组成员加密。需支付 QDN 发布费用。",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "群组密钥",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "为当前成员发布新的群组密钥？之前的密钥会保留在文件中，因此之前的消息仍可读取。需支付 QDN 发布费用。",
+    "published": "密钥已发布，可能需要几分钟才能显示。",
     "title": "管理员密钥"
   },
   "advanced_options": "高级选项",
@@ -89,6 +96,22 @@
   "block_delay": {
     "maximum": "最大区块延迟",
     "minimum": "最小区块延迟"
+  },
+  "chat_e2e": {
+    "channel_unavailable": "此频道已不可用，因此未发送任何内容。",
+    "seal_failed": "无法加密，因此未发送。",
+    "send_wait": {
+      "awaiting_admin_key": "新的管理员密钥未及时到达，因此未发送任何内容。",
+      "awaiting_key": "新的群组密钥未及时到达，因此未发送任何内容。",
+      "check_failed": "无法检查群组密钥，因此未发送任何内容。",
+      "checking": "GO 仍在获取群组密钥，因此未发送任何内容。请稍后再试。",
+      "locked": "GO 已锁定。请解锁后再发送。",
+      "newest_key_not_current": "最新的密钥已不再由现任管理员发布，因此未发送任何内容。需要由现任管理员在群组的管理面板中创建新的密钥。",
+      "no_admin_key": "你还没有管理员密钥，因此未发送任何内容。",
+      "no_file": "未找到群组密钥，因此未发送任何内容。",
+      "not_covered": "管理员将你加入群组密钥后，你就可以在这里发送。未发送任何内容。",
+      "privacy_unknown": "GO 仍在检查此群组是否为私密群组，因此未发送任何内容。"
+    }
   },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
@@ -215,6 +238,9 @@
     "unread_replies_count_other": "{{count}} 条未读回复",
     "unread_reply": "未读回复",
     "write_not_allowed": "你无法在此频道发言"
+  },
+  "chat_keys": {
+    "check_failed": "无法检查群组密钥。"
   },
   "context_menu": {
     "about_group": "关于群组",
@@ -897,7 +923,12 @@
       "group_join": "加入群组失败",
       "group_promotion": "发布推广失败，请重试",
       "group_secret_key": "无法获取群组密钥",
+      "key_not_covered": "你还不在最新的密钥中。请让其他管理员创建一个新的。",
+      "key_number_limit": "无法添加新密钥：此群组的密钥已达到最大密钥编号。",
+      "key_publish_busy": "此密钥正在更新中。请等待其完成。",
       "name_required": "请提供名称",
+      "no_admin_names": "该群组的管理员均没有注册名称，因此群组没有密钥文件",
+      "not_group_admin": "只有此群组的管理员才能执行此操作。",
       "notify_admins": "请尝试联系以下管理员：",
       "qortals_required": "发送消息至少需 {{ quantity }} QORT",
       "thread_id": "找不到主题 ID",
@@ -1059,8 +1090,10 @@
     "try_again": "重试",
     "unencrypted": "未加密",
     "verification_failed": "验证失败",
+    "waiting_for_key": "正在等待密钥以显示此消息",
     "view_replies_one": "查看 {{count}} 条回复",
-    "view_replies_other": "查看 {{count}} 条回复"
+    "view_replies_other": "查看 {{count}} 条回复",
+    "cannot_open": "无法打开此消息"
   },
   "onboarding": {
     "action": {
@@ -1163,6 +1196,26 @@
     "welcome": {
       "copy": "主页仪表板是你使用Qortal Hub的起点。\n\n让我们快速了解一下基础功能！",
       "title": "欢迎使用Qortal Hub"
+    }
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "无法加密此消息，因此未发送。",
+      "send_failed": "无法发送此消息。请重试。",
+      "too_large": "此消息太长。"
+    },
+    "waiting": {
+      "awaiting_key": "正在获取新的群组密钥…",
+      "check_failed": "无法检查群组密钥，因此暂时无法发送任何内容。",
+      "checking": "正在获取群组密钥…",
+      "locked": "GO已锁定。请解锁后再发送消息。",
+      "newest_key_not_current": "最新的群组密钥已不再由现任管理员发布，因此在现任管理员于群组的管理面板中创建新的密钥之前无法发送任何内容。",
+      "newest_key_not_current_admin": "最新的群组密钥已不再由现任管理员发布。请创建新的群组密钥，以便在这里发送。",
+      "no_admin_key": "管理员密钥尚不可用，因此无法发送任何内容。",
+      "no_file": "未找到群组密钥，因此暂时无法发送任何内容。你可以创建群组密钥。",
+      "no_file_member": "未找到群组密钥，因此暂时无法发送任何内容。需要由管理员创建。",
+      "not_covered": "管理员将你加入群组密钥后，你就可以在这里聊天了。",
+      "privacy_unknown": "正在检查此群组是否为私密群组…"
     }
   },
   "panel": {
@@ -1345,5 +1398,10 @@
     "resize": "调整大小",
     "retry": "重试",
     "title": "小组件"
+  },
+  "chat_e2e_ui": {
+    "message": {
+      "not_encrypted_tooltip": "此消息未加密发送。"
+    }
   }
 }

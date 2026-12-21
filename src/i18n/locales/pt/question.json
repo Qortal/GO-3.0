@@ -26,6 +26,7 @@
   },
   "message": {
     "error": {
+      "account_changed": "A conta ou o nó mudou antes da assinatura, por isso nada foi enviado.",
       "add_to_list": "falha ao adicionar à lista",
       "app_fee_not_sent": "a publicação foi concluída, mas a taxa do aplicativo não foi enviada: {{ error }}",
       "app_fee_outcome_unknown": "a publicação foi concluída, mas o GO não conseguiu determinar se a taxa do aplicativo foi paga. Confira nas suas transações.",
@@ -67,6 +68,7 @@
       "gateway_retrieve_balance": "recuperar o saldo de {{ token }} não é permitido através de um gateway",
       "gateway_wallet_local_node": "não é possível visualizar a carteira de {{ token }} pelo gateway. Por favor, use seu nó local.",
       "get_foreign_fee": "erro ao obter taxa externa",
+      "group_key_not_for_apps": "Esta é a chave de criptografia de um grupo, que os aplicativos não podem ler. Use ENCRYPT_QORTAL_GROUP_DATA e DECRYPT_QORTAL_GROUP_DATA em vez disso.",
       "group_key_unavailable": "não foi possível baixar a chave do grupo do nó. Tente novamente mais tarde",
       "insufficient_balance": "seu saldo do ativo é insuficiente",
       "insufficient_balance_qort": "seu saldo de QORT é insuficiente",
@@ -104,6 +106,7 @@
       "public_key_mismatch": "não foi possível confirmar a chave pública de {{ address }}, então nada foi criptografado nem enviado",
       "recipient_invisible_characters": "o nome do destinatário contém caracteres invisíveis. Nada foi enviado.",
       "recipient_lookup_failed": "o GO não conseguiu consultar o nome {{ name }} no nó. Nada foi enviado.",
+      "reencrypt_cooldown": "uma chave acabou de ser adicionada para este grupo. Aguarde {{seconds}} segundos antes de adicionar outra.",
       "registered_name": "um nome registrado é necessário para publicar",
       "resources_publish": "alguns recursos falharam ao serem publicados",
       "retrieve_file": "falha ao recuperar o arquivo",
