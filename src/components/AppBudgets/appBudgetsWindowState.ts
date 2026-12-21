@@ -51,7 +51,8 @@ export function closeAppBudgetsWindow(): void {
 
 /**
  * The Q-App or website on screen, for its budget: only in the apps view, and
- * not one of GO's own pages or a private app (Dev Mode has its own view).
+ * not one of GO's own pages, a private app or a preview, whose requests a
+ * budget never pays for (Dev Mode has its own view).
  */
 export function budgetAppOfTab(
   tab: Record<string, unknown> | null | undefined,
@@ -59,6 +60,6 @@ export function budgetAppOfTab(
 ): BudgetApp | null {
   if (viewMode !== 'apps' || !tab) return null;
   if (tab.internal || tab.service === 'INTERNAL') return null;
-  if (isPrivateAppTab(tab)) return null;
+  if (isPrivateAppTab(tab) || tab.isPreview) return null;
   return budgetAppFrom(tab.service, tab.name);
 }

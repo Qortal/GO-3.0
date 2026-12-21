@@ -198,6 +198,16 @@ describe('the app budgets window', () => {
     ['a launcher tab', { tabId: 't2', internal: 'launcher' }],
     ['a page of GO', { tabId: 't3', name: 'Wallets', service: 'INTERNAL' }],
     [
+      'a preview',
+      {
+        tabId: 't5',
+        name: 'Opened-App',
+        service: 'APP',
+        isPreview: true,
+        url: 'blob:preview',
+      },
+    ],
+    [
       'a private app',
       {
         tabId: 't4',

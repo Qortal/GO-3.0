@@ -330,8 +330,9 @@ export const MobileTopBar = ({
   // around the avatar shows how far they are, on its own clock).
   const txPending = useAtomValue(txPendingCountAtom);
   // App budgets: the Q-App or website on screen (not one of GO's own pages,
-  // a private app or Dev Mode) is listed first, and the tile is marked while
-  // it has a budget running. Read when the bar renders: no clock of its own.
+  // a private app or a preview) is listed first, and the tile is marked
+  // while it has a budget running. Read when the bar renders: no clock of
+  // its own.
   const budgetApp = useMemo(
     () => budgetAppOfTab(activeAppTab, desktopViewMode),
     [desktopViewMode, activeAppTab]
