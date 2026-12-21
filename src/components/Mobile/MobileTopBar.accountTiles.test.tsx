@@ -170,7 +170,6 @@ const renderBar = (store = createStore(), desktopViewMode = 'chat') => {
         onOpenMinting={vi.fn()}
         onOpenSettings={vi.fn()}
         onLogout={vi.fn()}
-        onOpenTabs={vi.fn()}
         desktopViewMode={desktopViewMode}
         setDesktopViewMode={vi.fn()}
       />
