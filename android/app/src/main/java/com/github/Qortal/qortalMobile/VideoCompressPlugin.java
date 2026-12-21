@@ -78,7 +78,7 @@ import fi.iki.elonen.NanoHTTPD;
 public class VideoCompressPlugin extends Plugin {
     private static final String TAG = "VideoCompress";
     private static final String CHANNEL_ID = "qortal_video_compress";
-    private static final int NOTIFICATION_ID = 0x71C0;
+    static final int NOTIFICATION_ID = 0x71C0;
     private static final long DEFAULT_SKIP_BELOW = 0L;
     private static final long MIN_VALID_OUTPUT_BYTES = 32L * 1024L;
     /** filesDir: compressed videos and staged copies the page reads. */
@@ -177,10 +177,13 @@ public class VideoCompressPlugin extends Plugin {
         executor.execute(this::removeOldFiles);
     }
 
-    /** Cancel from the progress notification (VideoCompressCancelReceiver). */
-    static void cancelFromNotification() {
+    /**
+     * Cancel from the progress notification (VideoCompressCancelReceiver).
+     * False when nothing here runs, so nothing will update the notification.
+     */
+    static boolean cancelFromNotification() {
         VideoCompressPlugin plugin = instance.get();
-        if (plugin != null) plugin.requestCancel();
+        return plugin != null && plugin.requestCancel();
     }
 
     /**
