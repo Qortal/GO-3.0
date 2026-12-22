@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -130,25 +131,20 @@ type QortinoCardWindowId = 'workspace' | 'qortino';
  * and Qortino's each render an empty slot, and the one card (so its state
  * is shared: Getting started, the music, Qortino's reactions) shows its
  * part in each.
+ *
+ * The slots are kept while Home is parked (see useKeptElement): its
+ * <Activity> detaches their refs, and emptied slots built both parts again
+ * on the way back, losing what they held (a question typed to Qortino).
  */
 const useQortinoCardSlots = () => {
-  const [slots, setSlots] = useState<
-    Record<QortinoCardWindowId, HTMLElement | null>
-  >({ qortino: null, workspace: null });
-  const refs = useRef(
-    new Map<QortinoCardWindowId, (node: HTMLElement | null) => void>()
+  const [workspace, workspaceRef] = useKeptElement<HTMLElement>();
+  const [qortino, qortinoRef] = useKeptElement<HTMLElement>();
+  const slots = useMemo(() => ({ qortino, workspace }), [qortino, workspace]);
+  const slotRef = useCallback(
+    (id: QortinoCardWindowId) =>
+      id === 'workspace' ? workspaceRef : qortinoRef,
+    [qortinoRef, workspaceRef]
   );
-  const slotRef = useCallback((id: QortinoCardWindowId) => {
-    let ref = refs.current.get(id);
-    if (!ref) {
-      ref = (node: HTMLElement | null) =>
-        setSlots((current) =>
-          current[id] === node ? current : { ...current, [id]: node }
-        );
-      refs.current.set(id, ref);
-    }
-    return ref;
-  }, []);
   return [slots, slotRef] as const;
 };
 

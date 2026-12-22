@@ -1,6 +1,7 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { Provider as JotaiProvider, createStore } from 'jotai';
+import { Activity, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOME_WINDOW_ATTR } from './HomeWindowStack';
@@ -21,8 +22,21 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }));
 
 // The Qortino card as Home gives it its windows: each part in the slot of
-// its window, or the whole card in place without them.
+// its window, or the whole card in place without them. Each part keeps a
+// draft in its own state, as Qortino's question box does.
 const cardRenders = vi.fn();
+const Part = ({ name }: { name: string }) => {
+  const [draft, setDraft] = useState('');
+  return (
+    <div data-part={name}>
+      <input
+        aria-label={`draft ${name}`}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+    </div>
+  );
+};
 vi.mock('../HomeQortinoWorkspaceCard', () => ({
   HomeQortinoWorkspaceCard: ({
     windows,
@@ -30,14 +44,14 @@ vi.mock('../HomeQortinoWorkspaceCard', () => ({
     windows?: { qortino: HTMLElement | null; workspace: HTMLElement | null };
   }) => {
     cardRenders();
-    if (!windows) return <div data-part="whole card" />;
+    if (!windows) return <Part name="whole card" />;
     return (
       <>
         {windows.workspace
-          ? createPortal(<div data-part="workspace" />, windows.workspace)
+          ? createPortal(<Part name="workspace" />, windows.workspace)
           : null}
         {windows.qortino
-          ? createPortal(<div data-part="qortino" />, windows.qortino)
+          ? createPortal(<Part name="qortino" />, windows.qortino)
           : null}
       </>
     );
@@ -92,6 +106,30 @@ const renderHome = () =>
       </ThemeProvider>
     </JotaiProvider>
   );
+
+// Home in its section's <Activity>, as Group shows it, with the same props
+// on each render.
+const parkedHomeStore = createStore();
+const parkedHomeTheme = createTheme();
+const parkedHomeHandlers = {
+  onOpenQortalLand: vi.fn(),
+  onOpenSettings: vi.fn(),
+  setDesktopViewMode: vi.fn(),
+  setGroupSection: vi.fn(),
+};
+const homeInActivity = (mode: 'visible' | 'hidden') => (
+  <JotaiProvider store={parkedHomeStore}>
+    <ThemeProvider theme={parkedHomeTheme}>
+      <Activity mode={mode}>
+        <HomeDesktop
+          desktopViewMode="home"
+          myAddress={ADDRESS}
+          {...parkedHomeHandlers}
+        />
+      </Activity>
+    </ThemeProvider>
+  </JotaiProvider>
+);
 
 const homeWindow = (container: HTMLElement, id: string) =>
   container.querySelector<HTMLElement>(`[${HOME_WINDOW_ATTR}="${id}"]`);
@@ -150,5 +188,32 @@ describe("Home on a phone: the hotkeys and Qortino's windows", () => {
     expect(homeWindow(container, 'qortino')).toBeNull();
     // With neither window, no card runs.
     expect(cardRenders).not.toHaveBeenCalled();
+  });
+
+  it('keeps both parts, and what they hold, while Home is parked', async () => {
+    const view = render(homeInActivity('visible'));
+    const before = Array.from(view.container.querySelectorAll('[data-part]'));
+    expect(before.map((part) => part.getAttribute('data-part'))).toEqual([
+      'workspace',
+      'qortino',
+    ]);
+    fireEvent.change(view.getByLabelText('draft qortino'), {
+      target: { value: 'what is QORT' },
+    });
+
+    await act(async () => {
+      view.rerender(homeInActivity('hidden'));
+    });
+    // Still there while parked: a section swipe shows Home's last look.
+    expect(view.container.querySelectorAll('[data-part]')).toHaveLength(2);
+
+    await act(async () => {
+      view.rerender(homeInActivity('visible'));
+    });
+    const after = Array.from(view.container.querySelectorAll('[data-part]'));
+    expect(after).toHaveLength(2);
+    expect(after.every((part, index) => part === before[index])).toBe(true);
+    const draft = view.getByLabelText('draft qortino') as HTMLInputElement;
+    expect(draft.value).toBe('what is QORT');
   });
 });
