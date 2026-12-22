@@ -110,13 +110,44 @@ export function explorerGoTheme(outer: Theme, phone: boolean): Theme {
   } as Theme;
 }
 
+/** Whether `element` is in the Explorer's own window or in one opened over it. */
+function inOrOver(own: Element, element: Element) {
+  return (
+    own.contains(element) ||
+    Boolean(
+      own.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  );
+}
+
 /**
- * Closes the window, menu or list open over the Explorer's own window (the
- * newest MUI modal after it in the page), as Escape would. Returns whether
- * there was one.
+ * Closes the suggestions of the search field being typed in (in the
+ * Explorer or in a window over it), as Escape would. Returns whether there
+ * were any showing.
+ */
+function closeSuggestions(own: Element): boolean {
+  const field = document.activeElement;
+  if (
+    !(field instanceof HTMLElement) ||
+    field.getAttribute('role') !== 'combobox' ||
+    !inOrOver(own, field) ||
+    !document.querySelector('.MuiAutocomplete-popper')
+  )
+    return false;
+  field.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })
+  );
+  return true;
+}
+
+/**
+ * Closes the suggestions, window, menu or list open over the Explorer's own
+ * window (a search field's suggestions first, then the newest MUI modal
+ * after it in the page), as Escape would. Returns whether there was one.
  */
 export function closeOverlayOver(own: Element | null): boolean {
   if (!own || typeof document === 'undefined') return false;
+  if (closeSuggestions(own)) return true;
   const over = Array.from(
     document.querySelectorAll<HTMLElement>('.MuiModal-root')
   ).filter(

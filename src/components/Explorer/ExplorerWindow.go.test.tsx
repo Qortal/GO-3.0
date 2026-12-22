@@ -249,6 +249,70 @@ describe('the Explorer on a GO phone', () => {
     expect(pressBack()).toBe(false);
   });
 
+  describe('with a search field’s suggestions showing', () => {
+    const suggestNames = () =>
+      routes.push((path) =>
+        path.startsWith('/names/search?')
+          ? {
+              body: [
+                { name: 'Publisher', owner: PUBLISHER },
+                { name: 'Pubby', owner: SECOND },
+              ],
+            }
+          : undefined
+      );
+    const typeIn = async (box: HTMLElement) => {
+      act(() => box.focus());
+      fireEvent.change(box, { target: { value: 'Pu' } });
+      expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    };
+
+    it('closes them with Android Back first, and the Explorer stays open', async () => {
+      suggestNames();
+      renderWindow();
+      await lookUp();
+      await typeIn(
+        await within(dialog()).findByRole('combobox', {
+          name: /find an account/i,
+        })
+      );
+
+      expect(pressBack()).toBe(true);
+      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+      expect(
+        within(dialog()).getByRole('heading', { level: 1, name: 'Explorer' })
+      ).toBeInTheDocument();
+      // The next press closes the Explorer.
+      expect(pressBack()).toBe(true);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('closes them with Android Back first, and stays on its page', async () => {
+      suggestNames();
+      routes.push(
+        quietAccount(PUBLISHER, 'Publisher'),
+        quietAccount(SECOND, 'Second')
+      );
+      renderWindow();
+      await lookUp(PUBLISHER);
+      await heading('Publisher');
+      await lookUp(SECOND);
+      await heading('Second');
+      await typeIn(
+        within(dialog()).getByRole('combobox', {
+          name: /search the explorer/i,
+        })
+      );
+
+      expect(pressBack()).toBe(true);
+      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+      expect(await heading('Second')).toBeInTheDocument();
+      // The next press steps back.
+      expect(pressBack()).toBe(true);
+      expect(await heading('Publisher')).toBeInTheDocument();
+    });
+  });
+
   it('closes its settings menu with Android Back first, and stays on its page', async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     renderWindow();
