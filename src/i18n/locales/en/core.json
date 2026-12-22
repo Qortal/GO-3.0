@@ -1204,6 +1204,8 @@
       "devmode_local_node": "please use your local node for dev mode! Logout and use Local node.",
       "disable_os_push": "Disable OS push",
       "disable_os_push_desc": "Mute desktop alerts for this app while keeping in-GO activity visible.",
+      "dm_e2e_label": "End-to-end encrypted",
+      "dm_e2e_tooltip": "Messages in this conversation are encrypted on your device. Only the people in it can read them. Photos and files aren't encrypted yet.",
       "dm_not_encrypted_tooltip": "Not encrypted: sent before this conversation was encrypted, or from an app that doesn't encrypt messages.",
       "downloading": "downloading",
       "downloading_decrypting_app": "downloading and decrypting private app.",

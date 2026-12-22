@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Un canale che solo gli amministratori possono leggere richiede prima la chiave degli amministratori.",
     "channel_unavailable": "Questo canale non è più disponibile, quindi non è stato inviato nulla.",
+    "composer_admins_only": "Messaggio agli amministratori (solo gli amministratori lo vedranno)",
     "seal_failed": "Non è stato possibile cifrarlo, quindi non è stato inviato.",
     "send_wait": {
       "awaiting_admin_key": "La nuova chiave degli amministratori non è arrivata in tempo, quindi non è stato inviato nulla.",
@@ -115,6 +116,12 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "solo amministratori",
+    "admins_only_tooltip": "Solo gli amministratori del gruppo possono leggerlo",
+    "header": {
+      "encrypted": "Crittografia end-to-end",
+      "encrypted_tooltip": "I messaggi di questo gruppo vengono crittografati sul tuo dispositivo. Solo i suoi membri possono leggerli. Foto e file non vengono ancora crittografati."
+    },
     "message": {
       "not_encrypted_tooltip": "Questo messaggio è stato inviato senza crittografia."
     }

@@ -1204,6 +1204,8 @@
       "devmode_local_node": "palun kasuta arendusrežiimis oma kohalikku sõlme! Logi välja ja vali kohalik sõlm.",
       "disable_os_push": "Lülita OS-i väljatõuketeatised välja",
       "disable_os_push_desc": "Summuta selle rakenduse töölauateatised, säilitades samal ajal Hubi tegevuse nähtavana.",
+      "dm_e2e_label": "Otspunktkrüpteeritud",
+      "dm_e2e_tooltip": "Selle vestluse sõnumid krüpteeritakse sinu seadmes. Neid saavad lugeda ainult vestluses osalejad. Fotosid ja faile veel ei krüpteerita.",
       "dm_not_encrypted_tooltip": "Pole krüpteeritud: saadetud enne, kui see vestlus krüpteeritud sai, või rakendusest, mis sõnumeid ei krüpteeri.",
       "downloading": "allalaadimine",
       "downloading_decrypting_app": "laadin ja dekrüpteerin privaatset rakendust.",

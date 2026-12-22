@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Ein Kanal, den nur Admins lesen können, braucht zuerst den Admin-Schlüssel.",
     "channel_unavailable": "Dieser Kanal ist nicht mehr verfügbar, daher wurde nichts gesendet.",
+    "composer_admins_only": "Nachricht an die Admins (nur Admins sehen sie)",
     "seal_failed": "Das konnte nicht verschlüsselt werden und wurde daher nicht gesendet.",
     "send_wait": {
       "awaiting_admin_key": "Der neue Admin-Schlüssel kam nicht rechtzeitig an, daher wurde nichts gesendet.",
@@ -115,6 +116,12 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "nur Admins",
+    "admins_only_tooltip": "Nur die Admins der Gruppe können das lesen",
+    "header": {
+      "encrypted": "Ende-zu-Ende-verschlüsselt",
+      "encrypted_tooltip": "Nachrichten in dieser Gruppe werden auf deinem Gerät verschlüsselt. Nur ihre Mitglieder können sie lesen. Fotos und Dateien werden noch nicht verschlüsselt."
+    },
     "message": {
       "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
     }

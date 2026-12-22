@@ -390,6 +390,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * or one of a closed thread refuses without a word.
  */
 const ParentHarness = ({
+  adminsOnly,
   canWrite = true,
   closeDuringFirstSend = false,
   failAtSend = -1,
@@ -401,6 +402,8 @@ const ParentHarness = ({
   onTypingChange = () => undefined,
   preparingFile = false,
 }: {
+  /** A reply here is sealed with the admin key. */
+  adminsOnly?: boolean;
   canWrite?: boolean;
   /** The thread closes (a group switch) while the first reply goes out. */
   closeDuringFirstSend?: boolean;
@@ -465,6 +468,7 @@ const ParentHarness = ({
   );
   return (
     <ReticulumDiscussionDialog
+      adminsOnly={adminsOnly}
       canWrite={canWrite}
       channelId="general"
       compressingGif={false}
@@ -1190,5 +1194,40 @@ describe('ReticulumDiscussionDialog desktop composer', () => {
     } finally {
       outside.remove();
     }
+  });
+});
+
+// A reply sealed with the admin key (in a channel only admins read, or under
+// an admins-only message) says so in the reply box, as the chat's composer
+// does: the placeholder everywhere, and the "Admins only" chip beside the
+// send controls off phones.
+describe('ReticulumDiscussionDialog admins-only replies', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    composer.editor = null;
+    composer.props = null;
+  });
+
+  it.each([true, false])(
+    'says a reply goes to the admins (phone: %s)',
+    async (phone) => {
+      setPhone(phone);
+      await renderDialog({ adminsOnly: true, log: [] });
+      expect(composer.props.placeholder).toBe(
+        'Message the admins (only admins will see it)'
+      );
+      expect(screen.queryAllByTestId('admins-only-badge')).toHaveLength(
+        phone ? 0 : 1
+      );
+    }
+  );
+
+  it('keeps the usual placeholder for a reply everyone reads', async () => {
+    setPhone(false);
+    await renderDialog({ log: [] });
+    expect(composer.props.placeholder).toBe('Reply to discussion...');
+    expect(screen.queryByTestId('admins-only-badge')).toBeNull();
   });
 });

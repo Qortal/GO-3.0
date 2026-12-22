@@ -1204,6 +1204,8 @@
       "devmode_local_node": "请使用您的本地节点进行开发模式！注销并使用本地节点。",
       "disable_os_push": "关闭系统推送",
       "disable_os_push_desc": "关闭此应用的桌面提醒，同时继续在 Hub 中查看活动。",
+      "dm_e2e_label": "端到端加密",
+      "dm_e2e_tooltip": "此对话中的消息在你的设备上加密。只有对话中的人才能阅读。照片和文件尚未加密。",
       "dm_not_encrypted_tooltip": "未加密：在此对话开始加密之前发送，或来自不加密消息的应用。",
       "downloading": "下载",
       "downloading_decrypting_app": "下载和解密私人应用程序。",

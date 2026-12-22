@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Un canal que solo pueden leer los admins necesita primero la clave de admins.",
     "channel_unavailable": "Este canal ya no está disponible, así que no se envió nada.",
+    "composer_admins_only": "Mensaje a los admins (solo los admins lo verán)",
     "seal_failed": "No se pudo cifrar, así que no se envió.",
     "send_wait": {
       "awaiting_admin_key": "La nueva clave de admins no llegó a tiempo, así que no se envió nada.",
@@ -115,6 +116,12 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "solo admins",
+    "admins_only_tooltip": "Solo los admins del grupo pueden leer esto",
+    "header": {
+      "encrypted": "Cifrado de extremo a extremo",
+      "encrypted_tooltip": "Los mensajes de este grupo se cifran en tu dispositivo. Solo sus miembros pueden leerlos. Las fotos y los archivos aún no se cifran."
+    },
     "message": {
       "not_encrypted_tooltip": "Este mensaje se envió sin cifrar."
     }

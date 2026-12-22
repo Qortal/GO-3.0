@@ -100,6 +100,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "A channel only admins can read needs the admin key first.",
     "channel_unavailable": "This channel is no longer available, so nothing was sent.",
+    "composer_admins_only": "Message the admins (only admins will see it)",
     "seal_failed": "This couldn't be encrypted, so it wasn't sent.",
     "send_wait": {
       "awaiting_admin_key": "The new admin key didn't arrive in time, so nothing was sent.",
@@ -115,6 +116,12 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "admins only",
+    "admins_only_tooltip": "Only the group's admins can read this",
+    "header": {
+      "encrypted": "End-to-end encrypted",
+      "encrypted_tooltip": "Messages in this group are encrypted on your device. Only its members can read them. Photos and files aren't encrypted yet."
+    },
     "message": {
       "not_encrypted_tooltip": "This message was sent without encryption."
     }

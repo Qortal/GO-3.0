@@ -37,6 +37,7 @@ import Tiptap, {
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
+import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import { ReticulumMessageExpiryButton } from './ReticulumMessageExpiryButton';
 import {
@@ -88,6 +89,11 @@ export type ReticulumDiscussionDraft = {
 };
 
 type ReticulumDiscussionDialogProps = {
+  /**
+   * A reply here is sealed with the admin key (in a channel only admins
+   * read, or under an admins-only message): the reply box says so.
+   */
+  adminsOnly?: boolean;
   canWrite: boolean;
   channelExpiryDurationMs?: number;
   /** The thread's channel: its expiry choice is kept per channel. */
@@ -272,6 +278,7 @@ export const mergeReticulumDiscussionDrafts = (
 });
 
 export const ReticulumDiscussionDialog = ({
+  adminsOnly = false,
   canWrite,
   channelExpiryDurationMs,
   channelId,
@@ -732,9 +739,13 @@ export const ReticulumDiscussionDialog = ({
         onTypingChange(composerHasSendableText(nextEditor.getText()));
       }}
       onEnter={send}
-      placeholder={t('reticulum:discussion.reply_placeholder', {
-        postProcess: 'capitalizeFirstChar',
-      })}
+      placeholder={
+        adminsOnly
+          ? t('group:chat_e2e.composer_admins_only')
+          : t('reticulum:discussion.reply_placeholder', {
+              postProcess: 'capitalizeFirstChar',
+            })
+      }
       setEditorRef={setEditor}
       setIsFocusedParent={setFocused}
     />
@@ -1311,6 +1322,9 @@ export const ReticulumDiscussionDialog = ({
                 fixed width controls beside it squeeze the typing area to
                 nothing. */}
             <Box sx={{ flex: 1, minWidth: 0 }}>{composerEditor}</Box>
+            {/* Phones get the placeholder only, so the field keeps its
+                width. */}
+            {adminsOnly && <AdminsOnlyBadge variant="chip" />}
             <Tooltip
               title={t('reticulum:discussion.choose_emoji', {
                 postProcess: 'capitalizeFirstChar',

@@ -60,6 +60,52 @@ desktop Hub. The format is based on
   video in a Q-App or website copies the picture it shows at that moment, or
   saves it as a PNG in Documents/Qortal Go/Images, also for a video the app
   plays in parts. Frames larger than 4K are saved at 4K.
+- **"Admins only" on messages only admins can read** _(shared)_ — in an
+  encrypted Q-Chat group, a message sealed with the admin key (one in an
+  admins-only channel, one a Hub admin marked "Admins only", or a reply to
+  either) looked like any other. It now shows a small orange shield beside
+  its time, with the words "Admins only" where the screen is wide enough
+  for them; on a phone the shield stands alone, so the time line fits in
+  every language. A message grouped under the one before it, which has no
+  time line, shows the shield after its text, so the label never adds a
+  line or moves the text. A message still waiting for the admin key is
+  marked too. Holding the mark says that only the group's admins can read
+  it.
+- **"Admins only" on admins-only channels** _(shared)_ — an admin told a
+  channel only admins read from the others by its crossed-out eye alone.
+  Its row in the channel list (also when sharing to a channel) now carries
+  the orange shield too, the phone chat header shows the shield after the
+  open channel's name, and the wider two-pane layout shows an "Admins only"
+  chip beside it. Nothing in the header grows. Members never see these
+  channels, and General and Qortal Land are never admins only.
+- **The message box says when a message goes to the admins only**
+  _(shared)_ — writing in an admins-only channel, or replying to or editing
+  an admins-only message, gave no sign that only the admins would see it.
+  The empty message box now reads "Message the admins (only admins will see
+  it)" while the admin key can seal it, and the wider two-pane layout also
+  shows the "Admins only" chip beside the send controls. A thread's reply
+  box does the same for a reply in an admins-only channel or under an
+  admins-only message. On a phone nothing is added beside either box, so
+  each keeps its size.
+- **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
+  chat said whether its messages were encrypted. Where Hub's chat header
+  says "End-to-end encrypted" (a private group whose new messages are
+  sealed with the group key), the channel list now shows it under the
+  group's name, in the phone drawer and the desktop sidebar, and the phone
+  chat header shows a small green lock after the group's name. Holding
+  either says who can read the messages and that photos and files aren't
+  encrypted yet. It is not shown in a public group, in a private group that
+  doesn't encrypt yet, while an admin hasn't added You to the newest group
+  key, or where no group key was found. Neither changes the height of the
+  header or the list.
+- **"End-to-end encrypted" in direct messages** _(shared)_ — a direct
+  message that encrypts looked the same as one that doesn't. While the next
+  message there will be encrypted (as Hub's DM header shows it), the phone
+  header now shows a small green lock after the partner's name, and the
+  desktop header says "End-to-end encrypted" under the name. Holding the
+  lock says that only the people in the conversation can read it and that
+  photos and files aren't encrypted yet. The phone header keeps its two
+  lines.
 
 ### Fixed
 
