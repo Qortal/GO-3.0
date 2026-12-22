@@ -10,7 +10,8 @@ export type AdminsOnlyBadgeVariant = 'message' | 'channel' | 'chip';
  * "Admins only": on a message sealed with the admin key (`message`: the
  * shield and the words, sized like the time beside it), the shield alone
  * where there is no room for words (`channel`: an admins-only channel's row,
- * the phone header's channel line, a grouped message) and the outlined chip
+ * the phone header's channel line, a grouped message, a message's time line
+ * on a phone) and the outlined chip
  * of the wider layouts (`chip`: the channel header and the composer). Its
  * tooltip, also its accessible name, says who can read it. Never takes more
  * than its own line height, so nothing around it moves.

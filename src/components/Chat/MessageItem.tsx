@@ -3763,9 +3763,21 @@ export const MessageItemComponent = ({
 
                     {!collapseGroupedHeader && reticulumDeliveryGlyph}
 
-                    {!collapseGroupedHeader && showAdminsOnlyBadge && (
-                      <AdminsOnlyBadge variant="message" />
-                    )}
+                    {/* A phone's time line has no room for the words in
+                        every language: the shield alone, no taller than the
+                        time, so the header keeps its line. The words are its
+                        tooltip and its name. */}
+                    {!collapseGroupedHeader &&
+                      showAdminsOnlyBadge &&
+                      (mobileStackedLayout ? (
+                        <AdminsOnlyBadge
+                          iconSize={qchatMetaTextSize(13)}
+                          sx={{ my: qchatMetaTextSize(-1) }}
+                          variant="channel"
+                        />
+                      ) : (
+                        <AdminsOnlyBadge variant="message" />
+                      ))}
 
                     {!collapseGroupedHeader && reticulumExpiringSoonLabel}
 

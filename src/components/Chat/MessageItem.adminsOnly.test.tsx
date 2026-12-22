@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 import { MessageItem } from './MessageItem';
 
@@ -190,5 +190,47 @@ describe('MessageItem: "Admins only"', () => {
         'admins-only-badge'
       ).textContent
     ).toBe('');
+  });
+});
+
+describe('MessageItem: "Admins only" on a phone', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('puts the shield alone in the time line, so the header keeps its line', () => {
+    renderItem(
+      groupMessage({
+        e2eScope: 'a',
+        expiresAt: Date.now() + 60 * 60 * 1000,
+        isEdit: true,
+        payloadState: 'opened',
+      })
+    );
+    const badge = screen.getByTestId('admins-only-badge');
+    expect(badge.getAttribute('data-variant')).toBe('channel');
+    expect(badge.textContent).toBe('');
+    expect(screen.getByRole('img', { name: TOOLTIP })).toBe(badge);
+    expect(
+      within(screen.getByTestId('message-display')).queryByTestId(
+        'admins-only-badge'
+      )
+    ).toBeNull();
   });
 });
