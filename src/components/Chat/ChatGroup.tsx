@@ -11677,6 +11677,48 @@ export const ChatGroup = ({
     returnToReticulumChannelSettings,
   ]);
 
+  const closeReticulumHiddenUsersDialog = () => {
+    if (reticulumUnhidingAddress) return;
+    setIsReticulumHiddenUsersDialogOpen(false);
+    setReticulumHiddenUsersError('');
+  };
+
+  // Android Back closes the dialogs opened from the channel list (the emoji
+  // picker over a name field first) as a tap outside them does, before the
+  // list under them or the group. One that is busy (deleting, unhiding) stays
+  // open, as it does for that tap.
+  useAndroidBack(
+    () => {
+      if (reticulumNameEmojiPicker) {
+        closeReticulumNameEmojiPicker();
+      } else if (isReticulumHiddenUsersDialogOpen) {
+        closeReticulumHiddenUsersDialog();
+      } else if (isGroupAvatarDialogOpen) {
+        setIsGroupAvatarDialogOpen(false);
+      } else if (isReticulumCategoryDialogOpen) {
+        if (reticulumCategoryDialogMode === 'create') {
+          closeReticulumCategoryDialog();
+        } else {
+          handleReticulumCategoryDialogClose();
+        }
+      } else if (reticulumChannelSettingsOpen) {
+        handleReticulumChannelSettingsDialogClose();
+      } else {
+        closeCreateReticulumChannelDialog();
+      }
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled:
+        isCreateReticulumChannelOpen ||
+        reticulumChannelSettingsOpen ||
+        isReticulumCategoryDialogOpen ||
+        isReticulumHiddenUsersDialogOpen ||
+        isGroupAvatarDialogOpen,
+    }
+  );
+
   useEffect(() => {
     if (
       !reticulumChannelSettingsOpen ||
@@ -16970,11 +17012,7 @@ export const ChatGroup = ({
         fullWidth
         maxWidth={false}
         open={isReticulumHiddenUsersDialogOpen}
-        onClose={() => {
-          if (reticulumUnhidingAddress) return;
-          setIsReticulumHiddenUsersDialogOpen(false);
-          setReticulumHiddenUsersError('');
-        }}
+        onClose={closeReticulumHiddenUsersDialog}
         PaperProps={{
           sx: {
             ...reticulumDialogPaperSx,

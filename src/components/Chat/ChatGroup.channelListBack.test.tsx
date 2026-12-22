@@ -74,7 +74,8 @@ vi.mock('./ChatList', () => ({ ChatList: () => null }));
 // On phones a group's channel list slides over its chat. Android Back closes
 // the list, as a tap on the dimmed chat does, and only with the list closed
 // does Back leave the group for the Groups list (Group.tsx, at
-// BACK_PRIORITY.detail). A channel's menu over the list closes before it.
+// BACK_PRIORITY.detail). A channel's menu over the list closes before it,
+// and so does a dialog opened from the list.
 
 const source = ts.createSourceFile(
   'ChatGroup.tsx',
@@ -277,6 +278,138 @@ describe('Android Back as before', () => {
   });
 });
 
+/** ChatGroup's Back handlers whose handler text includes `marker`. */
+const backCallsClosing = (marker: string) =>
+  (
+    findAll(
+      (node) =>
+        ts.isCallExpression(node) &&
+        node.expression.getText(source) === 'useAndroidBack'
+    ) as ts.CallExpression[]
+  ).filter((call) =>
+    (call.arguments[0]?.getText(source) ?? '').includes(marker)
+  );
+
+const listDialogBackCalls = backCallsClosing(
+  'closeCreateReticulumChannelDialog()'
+);
+
+type ListDialog =
+  | 'avatar'
+  | 'categoryCreate'
+  | 'categoryRename'
+  | 'channelSettings'
+  | 'createChannel'
+  | 'hiddenUsers';
+
+/** The dialogs opened from the channel list, with their own closes. */
+const ListDialogs = ({
+  busy = false,
+  emojiPicker = false,
+  onClosed,
+  open,
+}: {
+  busy?: boolean;
+  emojiPicker?: boolean;
+  onClosed: (what: string) => void;
+  open: ListDialog;
+}) => {
+  const [shown, setShown] = useState<ListDialog | null>(open);
+  const [picker, setPicker] = useState(emojiPicker);
+  // As the dialogs' own closes: one that is busy stays open.
+  const close = (name: ListDialog) => () => {
+    if (busy) return;
+    onClosed(name);
+    setShown(null);
+  };
+  const scope = {
+    BACK_PRIORITY,
+    closeCreateReticulumChannelDialog: close('createChannel'),
+    closeReticulumCategoryDialog: close('categoryCreate'),
+    closeReticulumHiddenUsersDialog: close('hiddenUsers'),
+    closeReticulumNameEmojiPicker: () => {
+      onClosed('emojiPicker');
+      setPicker(false);
+    },
+    handleReticulumCategoryDialogClose: close('categoryRename'),
+    handleReticulumChannelSettingsDialogClose: close('channelSettings'),
+    isCreateReticulumChannelOpen: shown === 'createChannel',
+    isGroupAvatarDialogOpen: shown === 'avatar',
+    isReticulumCategoryDialogOpen:
+      shown === 'categoryCreate' || shown === 'categoryRename',
+    isReticulumHiddenUsersDialogOpen: shown === 'hiddenUsers',
+    reticulumCategoryDialogMode:
+      shown === 'categoryRename' ? 'rename' : 'create',
+    reticulumChannelSettingsOpen: shown === 'channelSettings',
+    reticulumNameEmojiPicker: picker ? { target: 'channel-create' } : null,
+    setIsGroupAvatarDialogOpen: (value: boolean) => {
+      if (!value) close('avatar')();
+    },
+  };
+  return (
+    <>
+      {listDialogBackCalls.map((call) => (
+        <LiftedBack call={call} key={call.pos} scope={scope} />
+      ))}
+    </>
+  );
+};
+
+describe('Android Back with a dialog from the channel list open', () => {
+  const renderDialog = (
+    props: Omit<Parameters<typeof ListDialogs>[0], 'onClosed'>
+  ) => {
+    const leaveGroup = vi.fn();
+    const onClosed = vi.fn();
+    render(
+      <GroupSection leaveGroup={leaveGroup}>
+        <ListDialogs {...props} onClosed={onClosed} />
+      </GroupSection>
+    );
+    return { leaveGroup, onClosed };
+  };
+
+  it.each([
+    'avatar',
+    'categoryCreate',
+    'categoryRename',
+    'channelSettings',
+    'createChannel',
+    'hiddenUsers',
+  ] as const)('closes %s as a tap outside it does, not the group', (open) => {
+    const { leaveGroup, onClosed } = renderDialog({ open });
+    expect(pressBack()).toBe(true);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledWith(open);
+    expect(leaveGroup).not.toHaveBeenCalled();
+    // Closed: Back leaves the group, as before.
+    pressBack();
+    expect(leaveGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the emoji picker over a name field before its dialog', () => {
+    const { leaveGroup, onClosed } = renderDialog({
+      emojiPicker: true,
+      open: 'createChannel',
+    });
+    pressBack();
+    expect(onClosed.mock.calls).toEqual([['emojiPicker']]);
+    pressBack();
+    expect(onClosed.mock.calls).toEqual([['emojiPicker'], ['createChannel']]);
+    expect(leaveGroup).not.toHaveBeenCalled();
+  });
+
+  it('keeps a busy dialog open and the group with it', () => {
+    const { leaveGroup, onClosed } = renderDialog({
+      busy: true,
+      open: 'channelSettings',
+    });
+    expect(pressBack()).toBe(true);
+    expect(onClosed).not.toHaveBeenCalled();
+    expect(leaveGroup).not.toHaveBeenCalled();
+  });
+});
+
 describe('the real group chat on a phone', () => {
   const ME = 'QMeAddress0000000000000000000000000';
   const originalMatchMedia = window.matchMedia;
@@ -369,7 +502,8 @@ describe('the real group chat on a phone', () => {
     return event.defaultPrevented;
   };
 
-  it('Back closes the channel list the header opened; then it is left to what is under the chat', async () => {
+  /** The group chat on a phone; resolves to the header's channel opener. */
+  const renderPhoneChat = () => {
     const Chat = ChatGroup as any;
     root = createRoot(document.body.appendChild(document.createElement('div')));
     root.render(
@@ -391,7 +525,7 @@ describe('the real group chat on a phone', () => {
         />
       </ThemeProvider>
     );
-    const opener = await waitFor(
+    return waitFor(
       () =>
         screen
           .getAllByRole('button', { name: /^Show channels/ })
@@ -400,6 +534,13 @@ describe('the real group chat on a phone', () => {
           ) as HTMLElement,
       { timeout: 10_000 }
     );
+  };
+
+  // Queries over the whole chat are slow on a busy machine.
+  const patiently = { timeout: 10_000 };
+
+  it('Back closes the channel list the header opened; then it is left to what is under the chat', async () => {
+    const opener = await renderPhoneChat();
     expect(opener).toBeTruthy();
     // Nothing in the chat takes Back while the list is closed.
     expect(pressAndroidBack()).toBe(false);
@@ -415,4 +556,46 @@ describe('the real group chat on a phone', () => {
     // Closed again: Back goes on to leave the group, as before.
     expect(pressAndroidBack()).toBe(false);
   }, 30_000);
+
+  it('Back closes a dialog opened from the channel list before the list', async () => {
+    const opener = await renderPhoneChat();
+    fireEvent.click(opener);
+    await waitFor(
+      () => expect(opener.getAttribute('aria-expanded')).toBe('true'),
+      patiently
+    );
+    // The group menu at the top of the list: Hidden users, open to members.
+    const drawer = document.querySelector(
+      '[data-tour="hub-channel-list"]'
+    ) as HTMLElement;
+    fireEvent.click(
+      Array.from(drawer.querySelectorAll('p')).find(
+        (element) => element.textContent === 'Painters'
+      ) as HTMLElement
+    );
+    fireEvent.click(
+      await waitFor(
+        () => screen.getByRole('menuitem', { name: /Hidden users/i }),
+        patiently
+      )
+    );
+    await waitFor(
+      () => expect(screen.getAllByRole('dialog')).toHaveLength(1),
+      patiently
+    );
+
+    expect(pressAndroidBack()).toBe(true);
+    await waitFor(
+      () => expect(screen.queryAllByRole('dialog')).toHaveLength(0),
+      patiently
+    );
+    expect(opener.getAttribute('aria-expanded')).toBe('true');
+
+    expect(pressAndroidBack()).toBe(true);
+    await waitFor(
+      () => expect(opener.getAttribute('aria-expanded')).toBe('false'),
+      patiently
+    );
+    expect(pressAndroidBack()).toBe(false);
+  }, 60_000);
 });
