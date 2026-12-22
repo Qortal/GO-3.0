@@ -1434,32 +1434,6 @@ export async function resolveRecipient(
 }
 
 /**
- * The address User lookup shows for an address or a name. Unlike
- * resolveRecipient, a name with characters hasInvisibleCharacters flags is
- * looked up, not refused, so the account behind it can be inspected (User
- * lookup strikes such a name through); nothing is paid or sent here. A
- * lookup the node gave no usable answer to says the user could not be looked
- * up, without the payment wording.
- */
-export async function lookUpUserAddress(
-  addressOrName: unknown
-): Promise<string> {
-  const value = typeof addressOrName === 'string' ? addressOrName.trim() : '';
-  if (isValidPaymentAddress(value)) return value;
-  if (isAddressShaped(value)) throw new InvalidRecipientError();
-  try {
-    return (await lookUpNameOwner(value)).address;
-  } catch (error) {
-    if (!(error instanceof RecipientLookupFailedError)) throw error;
-    throw new Error(
-      i18n.t('core:account_lookup.error_lookup_failed', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-}
-
-/**
  * The owner of the registered name `value`, from the node. The name is
  * checked before it goes into the /names/<name> path (encoded), and the
  * owner the node returns must be a valid Qortal address. Only the node's
