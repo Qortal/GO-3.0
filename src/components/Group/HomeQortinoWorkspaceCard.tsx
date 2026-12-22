@@ -77,6 +77,7 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../utils/events';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
 import { handleQortalDeepLink } from '../../utils/paymentLink';
 import { openHttpUrlExternally } from '../../utils/openExternalHttp';
@@ -2193,6 +2194,23 @@ export const HomeQortinoWorkspaceCard = ({
   const [openMusicSearchDialog, setOpenMusicSearchDialog] = useState(false);
   const [openModulePickerDialog, setOpenModulePickerDialog] = useState(false);
   const [openHotkeyPickerDialog, setOpenHotkeyPickerDialog] = useState(false);
+  // Android Back closes the open dialog (hotkeys, the module chooser, music
+  // search, getting QORT) instead of sending GO to the background.
+  const isCardDialogOpen =
+    openQortsDialog ||
+    openMusicSearchDialog ||
+    openModulePickerDialog ||
+    openHotkeyPickerDialog;
+  useAndroidBack(
+    () => {
+      setOpenQortsDialog(false);
+      setOpenMusicSearchDialog(false);
+      setOpenModulePickerDialog(false);
+      setOpenHotkeyPickerDialog(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isCardDialogOpen }
+  );
   const [availableHotkeyApps, setAvailableHotkeyApps] = useState<
     HotkeyAppDefinition[]
   >([]);
