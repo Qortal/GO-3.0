@@ -5,7 +5,7 @@
     "chip_blocked": "Bloqué",
     "chip_level": "Niveau {{level}}",
     "chip_no_registered_name": "Aucun nom enregistré",
-    "dialog_title": "Recherche d'utilisateur",
+    "dialog_title": "Explorateur",
     "empty_subtitle": "Saisissez un nom ou une adresse",
     "empty_title": "Rechercher des comptes",
     "error_lookup_failed": "Impossible de consulter ce compte.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "retirer le favori",
     "folder_move_to": "déplacer vers un dossier",
+    "library": {
+      "view_grid": "grille",
+      "view_list": "liste"
+    },
     "restore": "restaurer depuis QDN",
     "restore_action": "restaurer",
     "restore_bookmarks": "restaurer les favoris depuis QDN",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Couper les notifications",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Téléchargez le fichier de votre portefeuille. Il est nécessaire pour accéder à votre compte.",
-    "user_search": "Recherche d’utilisateur",
+    "user_search": "Explorateur",
     "wallets": "Portefeuilles"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "inconnu",
   "url": "URL",
-  "user_lookup": "recherche d'utilisateur",
+  "user_lookup": "ouvrir dans l'Explorateur",
   "video_building": "téléchargement terminé : construction de la vidéo...",
   "video_embed": "Vidéo intégrer",
   "video_failed": "échec du téléchargement",

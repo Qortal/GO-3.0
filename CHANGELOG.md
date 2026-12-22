@@ -11,6 +11,24 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Explorer** _(mobile)_ — User lookup is now the Explorer, as in Hub 3.1,
+  and everything that opened User lookup opens it: Home's quick tool (now
+  called Explorer), "open in Explorer" on a name, the Q-Chat user card, app
+  pages, ratings and reviews, and Q-Apps that ask for it. It looks up any
+  name, address or transaction signature. An account shows its overview
+  (level, minting, balance, groups, Q-Assets and its first steps on chain),
+  the accounts it paid and was paid by as a list or a circle, its
+  transactions by kind, its trades, Q-Assets and names, and an account
+  report to save; two accounts can be compared side by side. A transaction
+  shows its block, fee, signature and the accounts involved, and the whole
+  chain's transactions can be listed by block range. On a phone it fills the
+  screen, with its search under the title, buttons and tabs big enough for a
+  finger, and nothing to scroll sideways. Android Back closes a menu or
+  window open over it first, then steps back through the pages You opened,
+  then closes it.
+
 ### Fixed
 
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct

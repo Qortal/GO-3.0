@@ -5,7 +5,7 @@
     "chip_blocked": "Blocked",
     "chip_level": "Level {{level}}",
     "chip_no_registered_name": "No registered name",
-    "dialog_title": "User search",
+    "dialog_title": "Explorer",
     "empty_subtitle": "Enter a name or address",
     "empty_title": "Search accounts",
     "error_lookup_failed": "Unable to look up this user.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "remove bookmark",
     "folder_move_to": "move to folder",
+    "library": {
+      "view_grid": "grid",
+      "view_list": "list"
+    },
     "restore": "restore from QDN",
     "restore_action": "restore",
     "restore_bookmarks": "restore bookmarks from QDN",
@@ -2109,7 +2113,7 @@
     "notifications_mute": "Mute Notifications",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Download your wallet file. This is required to access your account",
-    "user_search": "User Search",
+    "user_search": "Explorer",
     "wallets": "Wallets"
   },
   "quitter_feed": {
@@ -2369,7 +2373,7 @@
   },
   "unknown": "unknown",
   "url": "url",
-  "user_lookup": "user lookup",
+  "user_lookup": "open in Explorer",
   "video_building": "download completed: building video...",
   "video_embed": "video embed",
   "video_failed": "failed to download",

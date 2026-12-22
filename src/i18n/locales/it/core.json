@@ -5,7 +5,7 @@
     "chip_blocked": "Bloccato",
     "chip_level": "Livello {{level}}",
     "chip_no_registered_name": "Nessun nome registrato",
-    "dialog_title": "Cerca utente",
+    "dialog_title": "Explorer",
     "empty_subtitle": "Inserisci un nome o un indirizzo",
     "empty_title": "Cerca account",
     "error_lookup_failed": "Impossibile consultare questo account.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "rimuovi segnalibro",
     "folder_move_to": "sposta in una cartella",
+    "library": {
+      "view_grid": "griglia",
+      "view_list": "elenco"
+    },
     "restore": "ripristina da QDN",
     "restore_action": "ripristina",
     "restore_bookmarks": "ripristina i segnalibri da QDN",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Disattiva notifiche",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Scarica il file del wallet. È richiesto per accedere al tuo account.",
-    "user_search": "Ricerca utente",
+    "user_search": "Explorer",
     "wallets": "Wallet"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "sconosciuto",
   "url": "uRL",
-  "user_lookup": "ricerca utente",
+  "user_lookup": "apri nell'Explorer",
   "video_building": "download completato: creazione del video...",
   "video_embed": "video incorporato",
   "video_failed": "download non riuscito",

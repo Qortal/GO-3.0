@@ -5,7 +5,7 @@
     "chip_blocked": "Gesperrt",
     "chip_level": "Stufe {{level}}",
     "chip_no_registered_name": "Kein registrierter Name",
-    "dialog_title": "Nutzersuche",
+    "dialog_title": "Explorer",
     "empty_subtitle": "Gib einen Namen oder eine Adresse ein.",
     "empty_title": "Konten durchsuchen",
     "error_lookup_failed": "Dieses Konto konnte nicht abgerufen werden.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "Lesezeichen entfernen",
     "folder_move_to": "in Ordner verschieben",
+    "library": {
+      "view_grid": "Raster",
+      "view_list": "Liste"
+    },
     "restore": "von QDN wiederherstellen",
     "restore_action": "wiederherstellen",
     "restore_bookmarks": "Lesezeichen von QDN wiederherstellen",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Benachrichtigungen stumm schalten",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Lade deine Wallet-Datei herunter. Sie wird für den Kontozugang benötigt.",
-    "user_search": "Benutzersuche",
+    "user_search": "Explorer",
     "wallets": "Wallets"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "unbekannt",
   "url": "URL",
-  "user_lookup": "Benutzer suchen",
+  "user_lookup": "im Explorer öffnen",
   "video_building": "Download abgeschlossen: Video wird erstellt...",
   "video_embed": "Videoeinbettung",
   "video_failed": "Download fehlgeschlagen",

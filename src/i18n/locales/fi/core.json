@@ -5,7 +5,7 @@
     "chip_blocked": "Estetty",
     "chip_level": "Taso {{level}}",
     "chip_no_registered_name": "Ei rekisteröityä nimeä",
-    "dialog_title": "Käyttäjähaku",
+    "dialog_title": "Lohkoketjuselain",
     "empty_subtitle": "Syötä nimi tai osoite",
     "empty_title": "Etsi tilejä",
     "error_lookup_failed": "Tätä tiliä ei voitu hakea.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "poista kirjanmerkki",
     "folder_move_to": "siirrä kansioon",
+    "library": {
+      "view_grid": "ruudukko",
+      "view_list": "luettelo"
+    },
     "restore": "palauta QDN:stä",
     "restore_action": "palauta",
     "restore_bookmarks": "palauta kirjanmerkit QDN:stä",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Mykistä ilmoitukset",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Lataa lompakkotiedostosi. Sitä tarvitaan tilin käyttöön.",
-    "user_search": "Käyttäjähaku",
+    "user_search": "Lohkoketjuselain",
     "wallets": "Lompakot"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "tuntematon",
   "url": "URL",
-  "user_lookup": "käyttäjähaku",
+  "user_lookup": "avaa lohkoketjuselaimessa",
   "video_building": "lataus valmis: muodostetaan videota...",
   "video_embed": "videon upotus",
   "video_failed": "lataus epäonnistui",

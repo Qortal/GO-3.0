@@ -5,7 +5,7 @@
     "chip_blocked": "Заблокирован",
     "chip_level": "Уровень {{level}}",
     "chip_no_registered_name": "Нет зарегистрированного имени",
-    "dialog_title": "Поиск пользователя",
+    "dialog_title": "Обозреватель",
     "empty_subtitle": "Введите имя или адрес",
     "empty_title": "Поиск аккаунтов",
     "error_lookup_failed": "Не удалось найти этот аккаунт.",
@@ -1126,6 +1126,10 @@
   "launcher": {
     "bookmark_remove": "убрать закладку",
     "folder_move_to": "переместить в папку",
+    "library": {
+      "view_grid": "сетка",
+      "view_list": "список"
+    },
     "restore": "восстановить из QDN",
     "restore_action": "восстановить",
     "restore_bookmarks": "восстановить закладки из QDN",
@@ -2140,7 +2144,7 @@
     "notifications_mute": "Отключить уведомления",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Скачайте файл кошелька — он нужен для доступа к аккаунту.",
-    "user_search": "Поиск пользователя",
+    "user_search": "Обозреватель",
     "wallets": "Кошельки"
   },
   "quitter_feed": {
@@ -2408,7 +2412,7 @@
   },
   "unknown": "неизвестно",
   "url": "URL",
-  "user_lookup": "Посмотреть пользователя",
+  "user_lookup": "открыть в обозревателе",
   "video_building": "загрузка завершена: создание видео...",
   "video_embed": "Видео встроено",
   "video_failed": "не удалось скачать",

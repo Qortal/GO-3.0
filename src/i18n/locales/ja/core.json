@@ -5,7 +5,7 @@
     "chip_blocked": "ブロック中",
     "chip_level": "レベル {{level}}",
     "chip_no_registered_name": "登録名なし",
-    "dialog_title": "ユーザー検索",
+    "dialog_title": "エクスプローラー",
     "empty_subtitle": "名前またはアドレスを入力",
     "empty_title": "アカウントを検索",
     "error_lookup_failed": "このアカウントを照会できませんでした。",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "ブックマークを削除",
     "folder_move_to": "フォルダーに移動",
+    "library": {
+      "view_grid": "グリッド",
+      "view_list": "リスト"
+    },
     "restore": "QDNから復元",
     "restore_action": "復元",
     "restore_bookmarks": "QDNからブックマークを復元",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "通知をオフ",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "ウォレットファイルをダウンロードしてください。アカウントにアクセスするために必要です。",
-    "user_search": "ユーザー検索",
+    "user_search": "エクスプローラー",
     "wallets": "ウォレット"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "不明",
   "url": "URL",
-  "user_lookup": "ユーザールックアップ",
+  "user_lookup": "エクスプローラーで開く",
   "video_building": "ダウンロード完了：動画を構築中...",
   "video_embed": "動画埋め込み",
   "video_failed": "ダウンロードに失敗しました",

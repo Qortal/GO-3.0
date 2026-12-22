@@ -5,7 +5,7 @@
     "chip_blocked": "محظور",
     "chip_level": "المستوى {{level}}",
     "chip_no_registered_name": "لا يوجد اسم مسجل",
-    "dialog_title": "بحث المستخدم",
+    "dialog_title": "المستكشف",
     "empty_subtitle": "أدخل اسمًا أو عنوانًا",
     "empty_title": "البحث في الحسابات",
     "error_lookup_failed": "تعذر البحث عن هذا الحساب.",
@@ -1150,6 +1150,10 @@
   "launcher": {
     "bookmark_remove": "إزالة الإشارة المرجعية",
     "folder_move_to": "نقل إلى مجلد",
+    "library": {
+      "view_grid": "شبكة",
+      "view_list": "قائمة"
+    },
     "restore": "استعادة من QDN",
     "restore_action": "استعادة",
     "restore_bookmarks": "استعادة الإشارات المرجعية من QDN",
@@ -2172,7 +2176,7 @@
     "notifications_mute": "كتم الإشعارات",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "نزِّل ملف محفظتك. هذا مطلوب للوصول إلى حسابك.",
-    "user_search": "بحث مستخدم",
+    "user_search": "المستكشف",
     "wallets": "المحافظ"
   },
   "quitter_feed": {
@@ -2448,7 +2452,7 @@
   },
   "unknown": "غير معروف",
   "url": "رابط",
-  "user_lookup": "بحث عن المستخدم",
+  "user_lookup": "فتح في المستكشف",
   "video_building": "اكتمل التنزيل: جارٍ إنشاء الفيديو...",
   "video_embed": "تضمين فيديو",
   "video_failed": "فشل في التنزيل",

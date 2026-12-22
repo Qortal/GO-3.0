@@ -5,7 +5,7 @@
     "chip_blocked": "Bloqueado",
     "chip_level": "Nível {{level}}",
     "chip_no_registered_name": "Sem nome registado",
-    "dialog_title": "Pesquisa de utilizador",
+    "dialog_title": "Explorador",
     "empty_subtitle": "Introduza um nome ou endereço",
     "empty_title": "Pesquisar contas",
     "error_lookup_failed": "Não foi possível consultar esta conta.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "remover marcador",
     "folder_move_to": "mover para pasta",
+    "library": {
+      "view_grid": "grade",
+      "view_list": "lista"
+    },
     "restore": "restaurar da QDN",
     "restore_action": "restaurar",
     "restore_bookmarks": "restaurar marcadores da QDN",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Silenciar notificações",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Transferir o ficheiro da tua carteira. É necessário para acederes à conta.",
-    "user_search": "Pesquisa de utilizador",
+    "user_search": "Explorador",
     "wallets": "Carteiras"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "desconhecido",
   "url": "url",
-  "user_lookup": "pesquisa de usuário",
+  "user_lookup": "abrir no Explorador",
   "video_building": "download concluído: construindo vídeo...",
   "video_embed": "vídeo incorporado",
   "video_failed": "falha no download",

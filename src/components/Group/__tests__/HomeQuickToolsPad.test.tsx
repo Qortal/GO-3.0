@@ -33,7 +33,7 @@ import {
 
 /** Accessible name (the tooltip), the name shown, the detail shown. */
 const TOOLS = [
-  ['User Search', 'User Search', 'Find a name or address'],
+  ['Explorer', 'Explorer', 'Find a name or address'],
   ['Wallets', 'Wallets', 'QORT and other coins'],
   ['Apps', 'Apps', 'Browse and open Q-Apps'],
   ['Q-Chat', 'Q-Chat', 'Messages and groups'],
@@ -173,7 +173,7 @@ describe('HomeQuickToolsPad', () => {
     const query = `@container home-window (width < ${QUICK_TOOLS_NARROW_MAX_WIDTH_PX}px)`;
     const narrowRule = (pad: HTMLElement) => {
       const grid = within(pad).getByRole('button', {
-        name: 'User Search',
+        name: 'Explorer',
       }).parentElement as HTMLElement;
       const { name, text } = cssOf(grid);
       return new RegExp(

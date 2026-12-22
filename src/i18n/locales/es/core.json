@@ -5,7 +5,7 @@
     "chip_blocked": "Bloqueado",
     "chip_level": "Nivel {{level}}",
     "chip_no_registered_name": "Sin nombre registrado",
-    "dialog_title": "Búsqueda de usuario",
+    "dialog_title": "Explorador",
     "empty_subtitle": "Introduce un nombre o una dirección",
     "empty_title": "Buscar cuentas",
     "error_lookup_failed": "No se pudo consultar esta cuenta.",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "quitar marcador",
     "folder_move_to": "mover a carpeta",
+    "library": {
+      "view_grid": "cuadrícula",
+      "view_list": "lista"
+    },
     "restore": "restaurar desde QDN",
     "restore_action": "restaurar",
     "restore_bookmarks": "restaurar marcadores desde QDN",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "Silenciar notificaciones",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Descarga el archivo de tu cartera. Es necesario para acceder a tu cuenta.",
-    "user_search": "Búsqueda de usuario",
+    "user_search": "Explorador",
     "wallets": "Carteras"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "desconocido",
   "url": "url",
-  "user_lookup": "búsqueda de usuarios",
+  "user_lookup": "abrir en el Explorador",
   "video_building": "descarga completada: construyendo video...",
   "video_embed": "inserción de video",
   "video_failed": "error al descargar",

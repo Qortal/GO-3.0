@@ -5,7 +5,7 @@
     "chip_blocked": "已屏蔽",
     "chip_level": "等级 {{level}}",
     "chip_no_registered_name": "未注册名称",
-    "dialog_title": "用户搜索",
+    "dialog_title": "区块浏览器",
     "empty_subtitle": "输入名称或地址",
     "empty_title": "搜索账户",
     "error_lookup_failed": "无法查询此账户。",
@@ -1098,6 +1098,10 @@
   "launcher": {
     "bookmark_remove": "移除书签",
     "folder_move_to": "移到文件夹",
+    "library": {
+      "view_grid": "网格",
+      "view_list": "列表"
+    },
     "restore": "从QDN恢复",
     "restore_action": "恢复",
     "restore_bookmarks": "从QDN恢复书签",
@@ -2104,7 +2108,7 @@
     "notifications_mute": "静音通知",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "请下载钱包文件，访问账户需要它。",
-    "user_search": "用户搜索",
+    "user_search": "区块浏览器",
     "wallets": "钱包"
   },
   "quitter_feed": {
@@ -2364,7 +2368,7 @@
   },
   "unknown": "未知",
   "url": "URL",
-  "user_lookup": "用户查找",
+  "user_lookup": "在区块浏览器中打开",
   "video_building": "下载完成：正在生成视频...",
   "video_embed": "嵌入视频",
   "video_failed": "下载失败",
