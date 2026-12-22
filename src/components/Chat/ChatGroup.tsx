@@ -342,7 +342,11 @@ import {
   type GroupEventPayloadSource,
 } from './groupE2eSend';
 import { useGroupKeyUpdateNoticeSender } from './useGroupKeyUpdateNoticeSender';
-import { adminKeyFileExists, groupPublishErrorMessage } from './groupE2eUi';
+import {
+  adminKeyFileExists,
+  groupPublishErrorMessage,
+  threadReplyE2eState,
+} from './groupE2eUi';
 import {
   isAdminsOnlyCategory,
   isAdminsOnlyChannel,
@@ -3929,6 +3933,49 @@ export const ChatGroup = ({
     reticulumChatEnabled,
     reticulumComposerScope,
     selectedGroup,
+  ]);
+  // A thread reply goes to admins only as its send seals it (in a channel
+  // only admins read, or under an admins-only message: the root found as
+  // sendReticulumDiscussionReply finds it) when the admin key can seal it
+  // now. The thread's reply box then says so, as the composer does.
+  const reticulumDiscussionReplyAdminsOnly = useMemo(() => {
+    if (!reticulumChatEnabled || !reticulumDiscussionRootId) return false;
+    const groupId = Number(selectedGroup);
+    if (!Number.isInteger(groupId) || groupId <= 0) return false;
+    const rootMessage = messages.find(
+      (item) => (item?.signature || item?.id) === reticulumDiscussionRootId
+    );
+    const scope = groupEventScope({
+      eventType: 'message',
+      channelId: selectedReticulumChannelId,
+      channelReadMode: selectedReticulumChannel?.readMode,
+      targetScope: groupEnvelopeScopeOf(rootMessage?.e2eScope),
+    });
+    return threadReplyE2eState({
+      preview: previewGroupSend(decideGroupSendNow(groupId, scope)),
+      sendSwitchOn: qchatE2eGroupSend,
+      encrypts: groupE2eEncrypts,
+      groupId,
+      isAdmin: isReticulumChannelAdmin,
+      scope,
+    }).adminsOnly;
+    // groupKeyState, isPrivate, groupSendingKeysRevision, groupSendClock and
+    // chatKeysLocked stand for what the decision reads without naming them.
+  }, [
+    chatKeysLocked,
+    decideGroupSendNow,
+    groupE2eEncrypts,
+    groupKeyState,
+    groupSendClock,
+    groupSendingKeysRevision,
+    isPrivate,
+    isReticulumChannelAdmin,
+    messages,
+    reticulumChatEnabled,
+    reticulumDiscussionRootId,
+    selectedGroup,
+    selectedReticulumChannel?.readMode,
+    selectedReticulumChannelId,
   ]);
   // Why a message from the composer can't go now (null: it can): a wait of
   // the send policy other than a newer key's, or an edit or reply to an
@@ -17069,6 +17116,7 @@ export const ChatGroup = ({
       </Dialog>
 
       <ReticulumDiscussionDialog
+        adminsOnly={reticulumDiscussionReplyAdminsOnly}
         canWrite={canWriteSelectedReticulumChannel}
         channelExpiryDurationMs={selectedReticulumChannelExpiryDurationMs}
         channelId={selectedReticulumChannelId}

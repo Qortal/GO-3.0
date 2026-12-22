@@ -36,8 +36,10 @@ desktop Hub. The format is based on
   an admins-only message, gave no sign that only the admins would see it.
   The empty message box now reads "Message the admins (only admins will see
   it)" while the admin key can seal it, and the wider two-pane layout also
-  shows the "Admins only" chip beside the send controls. On a phone nothing
-  is added beside the box, so it keeps its size.
+  shows the "Admins only" chip beside the send controls. A thread's reply
+  box does the same for a reply in an admins-only channel or under an
+  admins-only message. On a phone nothing is added beside either box, so
+  it keeps its size.
 - **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
   chat said whether its messages were encrypted. Where Hub's chat header
   says "End-to-end encrypted" (a private group whose new messages are
