@@ -64,9 +64,10 @@ import java.util.concurrent.Executors;
  *
  * <p>GO's page then asks for what was chosen. A file from the app's own node
  * is fetched here, never with the node's API key and never from anywhere
- * else (redirects included); a blob: or data: one is read by the frame that
- * showed it and sent here in chunks, which this class takes as fast as it
- * writes them. Saves go to Documents/Qortal Go/&lt;type&gt;, like GO's other
+ * else (redirects included); a data: one is read here too, since the app's
+ * Content-Security-Policy keeps its frame from fetching it; a blob: one is
+ * read by the frame that showed it and sent here in chunks, which this class
+ * takes as fast as it writes them. Saves go to Documents/Qortal Go/&lt;type&gt;, like GO's other
  * saves, under a name no other file has there. A video's sound is saved as
  * M4A by the phone's own media tools (QappSoundSaver), without ffmpeg.
  */
@@ -730,7 +731,13 @@ public class QappPressPlugin extends Plugin {
             jobs.execute(() -> fetchFromNode(url, node, max, saveId, done));
             return;
         }
-        if (!lower.startsWith("blob:") && !lower.startsWith("data:")) {
+        if (QappDataUrl.isDataUrl(url)) {
+            // The app's own Content-Security-Policy keeps its frame from
+            // fetching data: addresses: they are read here.
+            jobs.execute(() -> fromDataUrl(url, max, saveId, done));
+            return;
+        }
+        if (!lower.startsWith("blob:")) {
             done.failed("refused");
             return;
         }
@@ -745,6 +752,28 @@ public class QappPressPlugin extends Plugin {
                 done.failed(code);
             }
         });
+    }
+
+    /** jobs thread. */
+    private void fromDataUrl(String url, long max, String saveId, Fetched done) {
+        File file = null;
+        try {
+            QappDataUrl.Decoded decoded = QappDataUrl.decode(url, max);
+            file = File.createTempFile("data-", ".part", workDir());
+            try (OutputStream out = new FileOutputStream(file)) {
+                out.write(decoded.bytes);
+            }
+            reportProgress(saveId, decoded.bytes.length, decoded.bytes.length);
+            File read = file;
+            file = null;
+            done.ok(read, decoded.mime, decoded.bytes.length);
+        } catch (QappDataUrl.TooBig e) {
+            done.failed("too-big");
+        } catch (IOException e) {
+            done.failed("read");
+        } finally {
+            if (file != null) deleteQuietly(file);
+        }
     }
 
     /** jobs thread. */
