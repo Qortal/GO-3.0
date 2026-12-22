@@ -136,6 +136,8 @@ import {
 } from '../App/dialogSurface';
 import { namesOwnResources } from './libraryResources';
 import { pickNextTabFromMru, tabsLeftByCloseAll } from './tabSelection';
+import { forgetQappBack } from './qappBack';
+import { useQappAndroidBack } from './useQappAndroidBack';
 
 const uid = new ShortUniqueId({ length: 8 });
 /**
@@ -1007,6 +1009,15 @@ const AppsDesktopInner = ({
     setPublishEditTarget,
   ]);
 
+  // Android Back while a Q-App's frame is on screen (the same test as
+  // isTabActive below).
+  useQappAndroidBack(
+    show && qappFrameShowing && !selectedTab?.internal
+      ? (selectedTab?.tabId ?? null)
+      : null,
+    (tabId) => iframeRefs.current[tabId]?.current
+  );
+
   useEffect(() => {
     subscribeToEvent('navigateBack', navigateBackFunc);
 
@@ -1490,6 +1501,7 @@ const AppsDesktopInner = ({
   const performTabRemoval = (tabId) => {
     // Clear session permissions for this tab
     clearSessionPermissionsByTabId(tabId);
+    forgetQappBack(tabId);
 
     recentTabIdsRef.current = recentTabIdsRef.current.filter(
       (id) => id !== tabId
@@ -1817,6 +1829,7 @@ const AppsDesktopInner = ({
     tabs.forEach((tab) => {
       if (tab?.tabId && !tab.lock) {
         clearSessionPermissionsByTabId(tab.tabId);
+        forgetQappBack(tab.tabId);
       }
     });
     if (lockedTabs.length > 0) {

@@ -40,6 +40,10 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
+import {
+  setQappListensForBack,
+  settleQappBack,
+} from '../components/Apps/qappBack';
 import { QORTAL_PROTOCOL } from '../constants/constants';
 import { qappRequestTimeoutMs } from '../qortal/qappRequestTimeout';
 import { serializeQortalRequestError } from '../qortal/qortal-request-errors';
@@ -816,6 +820,9 @@ export const useQortalMessageListener = (
         // Preserve identifier in qortal:// links when present because QDN
         // targeting depends on it. Links without identifier must still work.
         const entry = {
+          // Where the app is in its history: Android Back tells an app that
+          // went back from one that jumped forward again by it.
+          pageIndex: history?.currentIndex,
           hasBack: history?.currentIndex > 0,
           hasForward:
             history?.currentIndex >= 0 &&
@@ -838,6 +845,7 @@ export const useQortalMessageListener = (
         )?.[tabId];
         if (
           current &&
+          current.pageIndex === entry.pageIndex &&
           current.hasBack === entry.hasBack &&
           current.hasForward === entry.hasForward &&
           current.currentLink === entry.currentLink
@@ -1263,6 +1271,23 @@ export const useQortalMessageListener = (
         if (tabId) {
           setFullScreenTab((current) =>
             enabled ? tabId : current === tabId ? null : current
+          );
+        }
+        event.ports?.[0]?.postMessage({ result: true, error: null });
+      } else if (event?.data?.action === 'SET_BACK_HANDLER') {
+        // { action: 'SET_BACK_HANDLER', enabled: boolean }: the app wants to
+        // see Android Back first (see components/Apps/qappBack.ts).
+        const enabled = Boolean(
+          event?.data?.enabled ?? event?.data?.payload?.enabled
+        );
+        if (tabId) setQappListensForBack(tabId, enabled);
+        event.ports?.[0]?.postMessage({ result: true, error: null });
+      } else if (event?.data?.action === 'ANDROID_BACK_RESULT') {
+        if (tabId) {
+          settleQappBack(
+            tabId,
+            event?.data?.requestId ?? event?.data?.payload?.requestId,
+            event?.data?.consumed ?? event?.data?.payload?.consumed
           );
         }
         event.ports?.[0]?.postMessage({ result: true, error: null });

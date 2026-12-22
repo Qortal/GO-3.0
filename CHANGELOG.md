@@ -13,6 +13,12 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Back inside Q-Apps** _(mobile)_ — Android Back in an open Q-App left
+  the app for GO's Home, wherever You were in it. It now goes back a page in
+  the app first, as the desktop Hub's back arrow does, and leaves the app
+  only when there is no page to go back to, or when the app jumps straight
+  back to the page You left. An app can also ask to see Back first, to close
+  its own menu, drawer or dialog (`docs/go/qapp-android-back.md`).
 - **Back with a chat left open** _(mobile)_ — with a group, a direct chat,
   its member list or the slide-in list left open in Chat, the first Back in
   Apps or Widgets closed that out of sight and seemed to do nothing. Chat now

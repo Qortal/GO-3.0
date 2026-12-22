@@ -60,6 +60,23 @@ export const BACK_PRIORITY = {
   root: 10,
 } as const;
 
+/** Runs the handlers below `belowPriority`, highest first; true if one took it. */
+function runHandlers(belowPriority = Infinity): boolean {
+  const ordered = entries
+    .filter((entry) => entry.priority < belowPriority)
+    .sort((a, b) => b.priority - a.priority || b.seq - a.seq);
+  for (const entry of ordered) {
+    let consumed = false;
+    try {
+      consumed = entry.handler();
+    } catch {
+      consumed = false;
+    }
+    if (consumed) return true;
+  }
+  return false;
+}
+
 function dispatch(ev: Event): void {
   // Work still on its way that the press must see done goes first, so the
   // handlers picked below are those of where it went.
@@ -70,24 +87,27 @@ function dispatch(ev: Event): void {
       // The press goes on regardless.
     }
   }
-  if (entries.length === 0) return;
-  const ordered = [...entries].sort(
-    (a, b) => b.priority - a.priority || b.seq - a.seq
-  );
-  for (const entry of ordered) {
-    let consumed = false;
-    try {
-      consumed = entry.handler();
-    } catch {
-      consumed = false;
-    }
-    if (consumed) {
-      if (typeof (ev as CustomEvent).preventDefault === 'function') {
-        ev.preventDefault();
-      }
-      return;
-    }
+  if (
+    runHandlers() &&
+    typeof (ev as CustomEvent).preventDefault === 'function'
+  ) {
+    ev.preventDefault();
   }
+}
+
+/**
+ * Finishes a back press that a handler took but then decided not to use (it
+ * asked something first, such as a Q-App, and the answer was "not mine"):
+ * the handlers below `belowPriority` get it, and if none takes it GO goes to
+ * the background, as for any back press nobody takes.
+ */
+export function continueAndroidBack(belowPriority: number): void {
+  if (runHandlers(belowPriority)) return;
+  void import('@capacitor/app')
+    .then(({ App }) => App.minimizeApp())
+    .catch(() => {
+      // minimizeApp is Android-only; ignore elsewhere.
+    });
 }
 
 /**
