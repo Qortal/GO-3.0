@@ -220,6 +220,12 @@ export const cachedNameOwner = (name: string): string | null | undefined => {
 };
 
 /**
+ * `fresh` skips the answer kept here and asks Core now (joining a read
+ * already asking it).
+ */
+export type NameOwnerReadOptions = { fresh?: boolean };
+
+/**
  * Who owns `name` (see NameOwnerOf), from the answer kept here while it is
  * trusted, else from `nameOwnerOf`, asked once for reads that overlap. Every
  * reader of name owners shares these answers, so a name that changes hands
@@ -227,10 +233,11 @@ export const cachedNameOwner = (name: string): string | null | undefined => {
  */
 export const readNameOwner = (
   name: string,
-  nameOwnerOf: NameOwnerOf
+  nameOwnerOf: NameOwnerOf,
+  { fresh = false }: NameOwnerReadOptions = {}
 ): Promise<string | null | undefined> => {
   const key = nameKey(name);
-  const cached = cachedNameOwner(name);
+  const cached = fresh ? undefined : cachedNameOwner(name);
   if (cached !== undefined) return Promise.resolve(cached);
   const pending = ownerReads.get(key);
   if (pending) return pending;
@@ -261,9 +268,10 @@ export const readNameOwner = (
 const ownsName = async (
   address: string,
   name: string,
-  nameOwnerOf: NameOwnerOf
+  nameOwnerOf: NameOwnerOf,
+  options?: NameOwnerReadOptions
 ): Promise<boolean> => {
-  const owner = await readNameOwner(name, nameOwnerOf);
+  const owner = await readNameOwner(name, nameOwnerOf, options);
   if (owner === undefined) return false;
   const known = knownOwnedNames.get(address) ?? new Set<string>();
   if (owner === address) {
@@ -285,18 +293,20 @@ const ownsName = async (
 /**
  * The name `address` chose, once Core confirms the account still owns it.
  * Null without a choice, and also while Core can't say (the primary name is
- * used then, and the choice kept for later).
+ * used then, and the choice kept for later). With `fresh`, Core is asked now
+ * even when an earlier answer is still trusted.
  */
 export const confirmedChosenName = async (
   address: string | null | undefined,
-  nameOwnerOf: NameOwnerOf
+  nameOwnerOf: NameOwnerOf,
+  options?: NameOwnerReadOptions
 ): Promise<string | null> => {
   if (!address) return null;
   // Another name may be chosen while Core is asked: that one is checked then.
   for (let tries = 0; tries < 3; tries += 1) {
     const { chosen } = readStored(address);
     if (!chosen) return null;
-    const owned = await ownsName(address, chosen, nameOwnerOf);
+    const owned = await ownsName(address, chosen, nameOwnerOf, options);
     if (readStored(address).chosen === chosen) return owned ? chosen : null;
   }
   return null;

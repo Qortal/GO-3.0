@@ -360,6 +360,19 @@ describe('a chosen name Core no longer gives the account', () => {
     await expect(ask(OWN)).resolves.toBe('Publisher');
   });
 
+  it('is checked with Core at once when asked for fresh, while its earlier answer is still trusted', async () => {
+    await expect(confirmedChosenName(OWN, nameOwnerOf)).resolves.toBe('Second');
+    owners.Second = BUYER;
+    await expect(confirmedChosenName(OWN, nameOwnerOf)).resolves.toBe('Second');
+    expect(nameOwnerOf).toHaveBeenCalledTimes(1);
+
+    await expect(
+      confirmedChosenName(OWN, nameOwnerOf, { fresh: true })
+    ).resolves.toBeNull();
+    expect(nameOwnerOf).toHaveBeenCalledTimes(2);
+    expect(chosenNameFor(OWN)).toBeNull();
+  });
+
   it("is not given once Core gives it as another address's primary name", async () => {
     await expect(ask(OWN)).resolves.toBe('Second');
     owners.Second = BUYER;

@@ -333,6 +333,42 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
     expect(chosenNameFor(address)).toBeNull();
   });
 
+  it('asks Core again for the next post after the chosen name was sold', async () => {
+    const address = 'QAliceAddress';
+    chooseBob(address);
+    stubNameOwners({ Bob: address });
+    publishTorqPost.mockResolvedValue({
+      postIdentifier: 'qpost-5',
+      post: { name: 'Bob', text: 'First', timestamp: 1700 },
+    });
+    const onPublished = renderComposer();
+    fireEvent.click(entry());
+    typePost('First');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
+    expect(publishTorqPost).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'First', userName: 'Bob' })
+    );
+
+    // Bob is sold a minute later, well within the time Core's earlier
+    // answer is kept.
+    const asked = stubNameOwners({ Bob: 'QBuyerAddress' });
+    publishTorqPost.mockResolvedValue({
+      postIdentifier: 'qpost-6',
+      post: { name: 'Alice', text: 'Second', timestamp: 1760 },
+    });
+    fireEvent.click(entry());
+    typePost('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(2));
+
+    expect(asked).toEqual(['Bob']);
+    expect(publishTorqPost).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'Second', userName: 'Alice' })
+    );
+    expect(chosenNameFor(address)).toBeNull();
+  });
+
   it("posts under the chosen name while Core can't say who owns it", async () => {
     const address = 'QAliceAddress';
     chooseBob(address);

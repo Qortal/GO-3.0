@@ -1047,13 +1047,16 @@ export const HomeQuitterComposer = ({
     let postName = userName;
     try {
       if (chosenName) {
-        // Core is asked whether the account still owns the chosen name. One
+        // Core is asked now whether the account still owns the chosen name,
+        // not trusted from an earlier answer (a post a minute ago, say). One
         // sold or given away since is dropped, and the post goes under the
         // primary name; while Core can't say, the choice stands and Core
         // checks the name when it takes the post.
         const address = userInfo?.address;
         postName =
-          (await confirmedChosenName(address, nodeNameOwner)) ||
+          (await confirmedChosenName(address, nodeNameOwner, {
+            fresh: true,
+          })) ||
           chosenNameFor(address) ||
           primaryName;
         if (abort.signal.aborted) {
