@@ -908,6 +908,7 @@ export const GroupsWidget = ({
   const [hasLoadedPromotionsOnce, setHasLoadedPromotionsOnce] = useState(false);
   const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
+  const [promotionSelectOpen, setPromotionSelectOpen] = useState(false);
   const [promotionFee, setPromotionFee] = useState<string | null>(null);
   const [promotionGroupId, setPromotionGroupId] = useState<string>('');
   const [promotionText, setPromotionText] = useState('');
@@ -1895,6 +1896,22 @@ export const GroupsWidget = ({
     {
       priority: BACK_PRIORITY.dialog,
       enabled: promotionDialogOpen && !reticulumChatEnabled,
+    }
+  );
+  // The dialog's group list floats over it: Back closes the list first. The
+  // list goes with the dialog, so it does not open by itself with it again.
+  const promotionDialogShown = promotionDialogOpen && !reticulumChatEnabled;
+  useEffect(() => {
+    if (!promotionDialogShown) setPromotionSelectOpen(false);
+  }, [promotionDialogShown]);
+  useAndroidBack(
+    () => {
+      setPromotionSelectOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog + 1,
+      enabled: promotionSelectOpen && promotionDialogShown,
     }
   );
 
@@ -3698,6 +3715,9 @@ export const GroupsWidget = ({
           </Typography>
           <Select
             displayEmpty
+            open={promotionSelectOpen}
+            onOpen={() => setPromotionSelectOpen(true)}
+            onClose={() => setPromotionSelectOpen(false)}
             value={promotionGroupId}
             onChange={(event) => {
               setPromotionGroupId(String(event.target.value));

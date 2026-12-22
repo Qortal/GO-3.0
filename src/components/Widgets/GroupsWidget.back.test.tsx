@@ -80,4 +80,95 @@ describe("Android Back on Home's group activity window", () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(pressBack()).toBe(false);
   });
+
+  it('closes the group list over the promotion dialog first', async () => {
+    const store = createStore();
+    store.set(userInfoAtom, { address: ME });
+    store.set(reticulumChatEnabledAtom, false);
+    store.set(myGroupsWhereIAmAdminAtom, [
+      { groupId: 7, groupName: 'mine' },
+      { groupId: 8, groupName: 'other' },
+    ]);
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <GroupsWidget displayMode="expanded" myAddress={ME} />
+        </ThemeProvider>
+      </Provider>
+    );
+    fireEvent.click(
+      await screen.findByText(i18n.t('group:groups_widget.tab_promoted'))
+    );
+    fireEvent.click(
+      await screen.findByText(i18n.t('group:groups_widget.promote_group'))
+    );
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('textarea') as HTMLTextAreaElement, {
+      target: { value: 'come join us' },
+    });
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    await screen.findByRole('listbox');
+
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('come join us')).toBeInTheDocument();
+
+    // The next Back closes the dialog.
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('does not open the group list by itself when the dialog opens again', async () => {
+    let publish: (value: unknown) => void = () => undefined;
+    window.sendMessage = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          publish = resolve;
+        })
+    ) as typeof window.sendMessage;
+    const store = createStore();
+    store.set(userInfoAtom, { address: ME });
+    store.set(reticulumChatEnabledAtom, false);
+    store.set(myGroupsWhereIAmAdminAtom, [
+      { groupId: 7, groupName: 'mine' },
+      { groupId: 8, groupName: 'other' },
+    ]);
+    render(
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <GroupsWidget displayMode="expanded" myAddress={ME} />
+        </ThemeProvider>
+      </Provider>
+    );
+    fireEvent.click(
+      await screen.findByText(i18n.t('group:groups_widget.tab_promoted'))
+    );
+    const promote = i18n.t('group:groups_widget.promote_group');
+    fireEvent.click(await screen.findByText(promote));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(dialog.querySelector('textarea') as HTMLTextAreaElement, {
+      target: { value: 'come join us' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n.t('group:groups_widget.publish'),
+      })
+    );
+    // The list is opened while the promotion publishes, and the dialog
+    // closes under it once it is published.
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    await screen.findByRole('listbox');
+    await act(async () => {
+      publish({});
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+    );
+    expect(pressBack()).toBe(false);
+
+    fireEvent.click(screen.getAllByText(promote)[0]);
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('listbox', { hidden: true })).toBeNull();
+  });
 });
