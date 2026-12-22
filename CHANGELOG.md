@@ -11,178 +11,6 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
-### Added
-
-- **Explorer** _(mobile)_ — User lookup is now the Explorer, as in Hub 3.1,
-  and everything that opened User lookup opens it: Home's quick tool and
-  the account menu's Address book (both now called Explorer), "open in
-  Explorer" on a name, the Q-Chat user card, app pages, ratings and
-  reviews, and Q-Apps that ask for it. It looks up any
-  name, address or transaction signature. An account shows its overview
-  (level, minting, balance, groups, Q-Assets and its first steps on chain),
-  the accounts it paid and was paid by as a list or a circle, its
-  transactions by kind, its trades, Q-Assets and names, and an account
-  report to save; two accounts can be compared side by side. A transaction
-  shows its block, fee, signature and the accounts involved, and the whole
-  chain's transactions can be listed by block range. On a phone it fills the
-  screen, with its search under the title, buttons and tabs big enough for a
-  finger, and nothing to scroll sideways. Android Back closes a menu or
-  window open over it first, then steps back through the pages You opened,
-  then closes it.
-- **See in Explorer in Ongoing transactions** _(mobile)_ — each transaction
-  in the Ongoing transactions window that has a signature now offers See in
-  Explorer, which closes the window and opens the transaction in the
-  Explorer. A send the node dropped has none.
-- **Long-press menu in Q-Apps and websites** _(mobile)_ — a long press on a
-  name, an address, a link, a picture, a video or a sound in a Q-App or
-  website opens a menu at the bottom of the screen, like the right-click
-  menu of the desktop Hub. **See "…" in Explorer** shows the details of a
-  name or address in the Explorer: on a profile picture, on a name the app
-  shows, or on an address. Links into Q-Apps and websites open in a new tab,
-  an app's page and group links open as GO opens them, and web links open in
-  the browser; any of them can be copied, links into apps as qortal://
-  links. Pictures, videos, sounds and linked files of the app can be saved to
-  Documents/Qortal Go: a picture says where it went (tap to open or share
-  it), and videos, sounds and files show their progress on the save card and
-  in the notifications. A picture can also be copied, or copied as the
-  Qortal link Q-Chat shows as the picture, and the word a long press selected
-  can be copied. A video or sound the app plays in parts can't be saved, and
-  the menu says so. A long press anywhere else still selects text as before.
-  Only a real long press opens the menu, so a page can't open it by itself,
-  and it saves only files from the app's own node or the app's own page.
-- **Save a video's sound** _(mobile)_ — the long-press menu on a video in a
-  Q-App or website can save just its sound, as an M4A file in
-  Documents/Qortal Go/Audio. Sound that is AAC already (most videos) is
-  copied as it is, in its original quality; other sound is converted to AAC
-  by the phone. The save card shows its progress, and a video without sound
-  says so.
-- **Copy or save a video's frame** _(mobile)_ — the long-press menu on a
-  video in a Q-App or website copies the picture it shows at that moment, or
-  saves it as a PNG in Documents/Qortal Go/Images, also for a video the app
-  plays in parts. Frames larger than 4K are saved at 4K.
-- **"Admins only" on messages only admins can read** _(shared)_ — in an
-  encrypted Q-Chat group, a message sealed with the admin key (one in an
-  admins-only channel, one a Hub admin marked "Admins only", or a reply to
-  either) looked like any other. It now shows a small orange shield beside
-  its time, with the words "Admins only" where the screen is wide enough
-  for them; on a phone the shield stands alone, so the time line fits in
-  every language. A message grouped under the one before it, which has no
-  time line, shows the shield after its text, so the label never adds a
-  line or moves the text. A message still waiting for the admin key is
-  marked too. Holding the mark says that only the group's admins can read
-  it.
-- **"Admins only" on admins-only channels** _(shared)_ — an admin told a
-  channel only admins read from the others by its crossed-out eye alone.
-  Its row in the channel list (also when sharing to a channel) now carries
-  the orange shield too, the phone chat header shows the shield after the
-  open channel's name, and the wider two-pane layout shows an "Admins only"
-  chip beside it. Nothing in the header grows. Members never see these
-  channels, and General and Qortal Land are never admins only.
-- **The message box says when a message goes to the admins only**
-  _(shared)_ — writing in an admins-only channel, or replying to or editing
-  an admins-only message, gave no sign that only the admins would see it.
-  The empty message box now reads "Message the admins (only admins will see
-  it)" while the admin key can seal it, and the wider two-pane layout also
-  shows the "Admins only" chip beside the send controls. A thread's reply
-  box does the same for a reply in an admins-only channel or under an
-  admins-only message. On a phone nothing is added beside either box, so
-  each keeps its size.
-- **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
-  chat said whether its messages were encrypted. Where Hub's chat header
-  says "End-to-end encrypted" (a private group whose new messages are
-  sealed with the group key), the channel list now shows it under the
-  group's name, in the phone drawer and the desktop sidebar, and the phone
-  chat header shows a small green lock after the group's name. Holding
-  either says who can read the messages and that photos and files aren't
-  encrypted yet. It is not shown in a public group, in a private group that
-  doesn't encrypt yet, while an admin hasn't added You to the newest group
-  key, or where no group key was found. Neither changes the height of the
-  header or the list.
-- **"End-to-end encrypted" in direct messages** _(shared)_ — a direct
-  message that encrypts looked the same as one that doesn't. While the next
-  message there will be encrypted (as Hub's DM header shows it), the phone
-  header now shows a small green lock after the partner's name, and the
-  desktop header says "End-to-end encrypted" under the name. Holding the
-  lock says that only the people in the conversation can read it and that
-  photos and files aren't encrypted yet. The phone header keeps its two
-  lines.
-- **Choose which of Your names GO uses** _(mobile)_ — an account with more
-  than one registered name gets a Name tile in the account panel at the top
-  right: the name in use, and Switch, which lists the account's names (the
-  ones You choose most first, then the primary name; a search past 20
-  names). The choice is kept on this phone and sends nothing to the chain;
-  choosing the primary name goes back to it. The avatar at the top right and
-  the panel show the name in use, with Your primary name under it. Q-Apps You
-  signed in to get the chosen name when they ask for Your name, and a
-  publish that names no name goes under it, as long as Core says the account
-  still owns it: a name sold or given away is dropped. Home's Torq feed
-  follows it too, and Post to Torq posts under it. After a switch the tile
-  offers to reload the open Q-Apps (Q-Manager, the wallets app and widgets
-  among them) that still use the earlier name. Q-Chat still shows Your
-  messages under Your primary name.
-- **Avatars for groups without an owner** _(shared)_ — a group owned by the
-  null account, MINTER among them, had no one who could publish its avatar,
-  so it showed none, or a picture left by a former owner. Its admins now get
-  Change group avatar in the group's menu: the picture goes out under the
-  admin's own name after the fee question, and only while the group still
-  has no owner and they are still one of its admins. The group list, Find
-  groups, the chat header, Home, the group's About window, invite cards and
-  the group details show the newest picture a current admin published, never
-  a former owner's or an outsider's. A picture You publish shows at once.
-- **Qortino has a window of his own on Home** _(mobile)_ — Qortino sat at the
-  bottom of the Hotkeys window, so the two moved, resized and hid together.
-  They are now two windows, as in the desktop Hub: in Edit Home each one can
-  be moved, made narrower or hidden on its own, and **Show a window** brings
-  either back by name. The Qortino AI switch in Your Home settings hides
-  Qortino alone. The hotkeys and the music player stay in the Hotkeys
-  window, and the music and Qortino's reactions carry on across both.
-  Getting started shows over Qortino in his window, as in the desktop Hub,
-  so the options he points a new account to are right above him wherever
-  his window goes; while his window is hidden, it shows in the Hotkeys
-  window. A Home You arranged before keeps its look on a phone: Qortino
-  comes right under the hotkeys, and stays hidden if the Hotkeys window was
-  hidden. On a wider Home (a tablet, or a phone on its side) where You had
-  made the Hotkeys window half wide, Qortino's window is as wide and sits
-  beside it, and the window that was beside the hotkeys moves under them;
-  Edit Home moves either. The texts that placed the workspace "above
-  Qortino" now say what it shows instead.
-
-### Fixed
-
-- **The number of open apps sits inside the Apps button** _(mobile)_ — it
-  was a filled badge over the button's top right corner, louder than
-  anything else in the tab bar. It is now part of the Apps icon: the number
-  takes the middle of its dots, between a row of them above and below, in
-  the button's own colour, and lights up with the button when Apps is
-  open. Up to two figures read at full size; from 100 it shows 99+.
-- **The hotkey picker recommends the official apps** _(mobile)_ — its
-  Recommended list still offered the "+" pre-release versions of Q-Share and
-  Q-Mail, which the updated Q-Share and Q-Mail now replace, and Q-Blog. It
-  now recommends Q-Tube, Torq, Q-Share, Q-Mail, SubWire, Q-Trade and
-  Ear-Bump, also while the app library can't be read. The "+" versions and
-  Q-Blog are still in the list under it, and a hotkey You already set to one
-  of them stays.
-- **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
-  message opened from a group chat (through the list its back arrow slides
-  in, or by tapping a notification) left the group open underneath. The DM's
-  back arrow then put You back in the group, and Android Back or the swipe
-  back led to the Groups list. All three now lead to the DM list, and tapping
-  Chat twice brings back the DM instead of the group. Leaving a group still
-  leads to the Groups list, and a tablet with the list beside the chat works
-  as before.
-- **The "DMs expire after 1 month" notice shows on phones** _(mobile)_ — it
-  was drawn just outside the message box, where the phone layout cuts
-  everything off, so You never saw it. It now sits between the messages and
-  the message box until You close it, and closing it keeps the keyboard up.
-  While a text is too long for one message, the long-message warning takes
-  its place.
-- **The long-message warning shows above the message box on phones**
-  _(mobile)_ — in groups and direct messages the warning that a text will go
-  out as several messages, or is too long to send, was cut off the same way
-  and left only a small line under the text. It now sits above the message
-  box, and the small line no longer repeats it. The full-screen message box,
-  which covered both, shows the warning at its top.
-
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
@@ -444,6 +272,139 @@ desktop Hub. The format is based on
   capture and hiding an app from the library are not in GO yet. In 12
   languages. Qortino's built-in answers about an app's page, rating it and
   pinning it describe the new page.
+- **Explorer** _(mobile)_ — User lookup is now the Explorer, as in Hub 3.1,
+  and everything that opened User lookup opens it: Home's quick tool and
+  the account menu's Address book (both now called Explorer), "open in
+  Explorer" on a name, the Q-Chat user card, app pages, ratings and
+  reviews, and Q-Apps that ask for it. It looks up any
+  name, address or transaction signature. An account shows its overview
+  (level, minting, balance, groups, Q-Assets and its first steps on chain),
+  the accounts it paid and was paid by as a list or a circle, its
+  transactions by kind, its trades, Q-Assets and names, and an account
+  report to save; two accounts can be compared side by side. A transaction
+  shows its block, fee, signature and the accounts involved, and the whole
+  chain's transactions can be listed by block range. On a phone it fills the
+  screen, with its search under the title, buttons and tabs big enough for a
+  finger, and nothing to scroll sideways. Android Back closes a menu or
+  window open over it first, then steps back through the pages You opened,
+  then closes it.
+- **See in Explorer in Ongoing transactions** _(mobile)_ — each transaction
+  in the Ongoing transactions window that has a signature now offers See in
+  Explorer, which closes the window and opens the transaction in the
+  Explorer. A send the node dropped has none.
+- **Long-press menu in Q-Apps and websites** _(mobile)_ — a long press on a
+  name, an address, a link, a picture, a video or a sound in a Q-App or
+  website opens a menu at the bottom of the screen, like the right-click
+  menu of the desktop Hub. **See "…" in Explorer** shows the details of a
+  name or address in the Explorer: on a profile picture, on a name the app
+  shows, or on an address. Links into Q-Apps and websites open in a new tab,
+  an app's page and group links open as GO opens them, and web links open in
+  the browser; any of them can be copied, links into apps as qortal://
+  links. Pictures, videos, sounds and linked files of the app can be saved to
+  Documents/Qortal Go: a picture says where it went (tap to open or share
+  it), and videos, sounds and files show their progress on the save card and
+  in the notifications. A picture can also be copied, or copied as the
+  Qortal link Q-Chat shows as the picture, and the word a long press selected
+  can be copied. A video or sound the app plays in parts can't be saved, and
+  the menu says so. A long press anywhere else still selects text as before.
+  Only a real long press opens the menu, so a page can't open it by itself,
+  and it saves only files from the app's own node or the app's own page.
+- **Save a video's sound** _(mobile)_ — the long-press menu on a video in a
+  Q-App or website can save just its sound, as an M4A file in
+  Documents/Qortal Go/Audio. Sound that is AAC already (most videos) is
+  copied as it is, in its original quality; other sound is converted to AAC
+  by the phone. The save card shows its progress, and a video without sound
+  says so.
+- **Copy or save a video's frame** _(mobile)_ — the long-press menu on a
+  video in a Q-App or website copies the picture it shows at that moment, or
+  saves it as a PNG in Documents/Qortal Go/Images, also for a video the app
+  plays in parts. Frames larger than 4K are saved at 4K.
+- **"Admins only" on messages only admins can read** _(shared)_ — in an
+  encrypted Q-Chat group, a message sealed with the admin key (one in an
+  admins-only channel, one a Hub admin marked "Admins only", or a reply to
+  either) looked like any other. It now shows a small orange shield beside
+  its time, with the words "Admins only" where the screen is wide enough
+  for them; on a phone the shield stands alone, so the time line fits in
+  every language. A message grouped under the one before it, which has no
+  time line, shows the shield after its text, so the label never adds a
+  line or moves the text. A message still waiting for the admin key is
+  marked too. Holding the mark says that only the group's admins can read
+  it.
+- **"Admins only" on admins-only channels** _(shared)_ — an admin told a
+  channel only admins read from the others by its crossed-out eye alone.
+  Its row in the channel list (also when sharing to a channel) now carries
+  the orange shield too, the phone chat header shows the shield after the
+  open channel's name, and the wider two-pane layout shows an "Admins only"
+  chip beside it. Nothing in the header grows. Members never see these
+  channels, and General and Qortal Land are never admins only.
+- **The message box says when a message goes to the admins only**
+  _(shared)_ — writing in an admins-only channel, or replying to or editing
+  an admins-only message, gave no sign that only the admins would see it.
+  The empty message box now reads "Message the admins (only admins will see
+  it)" while the admin key can seal it, and the wider two-pane layout also
+  shows the "Admins only" chip beside the send controls. A thread's reply
+  box does the same for a reply in an admins-only channel or under an
+  admins-only message. On a phone nothing is added beside either box, so
+  each keeps its size.
+- **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
+  chat said whether its messages were encrypted. Where Hub's chat header
+  says "End-to-end encrypted" (a private group whose new messages are
+  sealed with the group key), the channel list now shows it under the
+  group's name, in the phone drawer and the desktop sidebar, and the phone
+  chat header shows a small green lock after the group's name. Holding
+  either says who can read the messages and that photos and files aren't
+  encrypted yet. It is not shown in a public group, in a private group that
+  doesn't encrypt yet, while an admin hasn't added You to the newest group
+  key, or where no group key was found. Neither changes the height of the
+  header or the list.
+- **"End-to-end encrypted" in direct messages** _(shared)_ — a direct
+  message that encrypts looked the same as one that doesn't. While the next
+  message there will be encrypted (as Hub's DM header shows it), the phone
+  header now shows a small green lock after the partner's name, and the
+  desktop header says "End-to-end encrypted" under the name. Holding the
+  lock says that only the people in the conversation can read it and that
+  photos and files aren't encrypted yet. The phone header keeps its two
+  lines.
+- **Choose which of Your names GO uses** _(mobile)_ — an account with more
+  than one registered name gets a Name tile in the account panel at the top
+  right: the name in use, and Switch, which lists the account's names (the
+  ones You choose most first, then the primary name; a search past 20
+  names). The choice is kept on this phone and sends nothing to the chain;
+  choosing the primary name goes back to it. The avatar at the top right and
+  the panel show the name in use, with Your primary name under it. Q-Apps You
+  signed in to get the chosen name when they ask for Your name, and a
+  publish that names no name goes under it, as long as Core says the account
+  still owns it: a name sold or given away is dropped. Home's Torq feed
+  follows it too, and Post to Torq posts under it. After a switch the tile
+  offers to reload the open Q-Apps (Q-Manager, the wallets app and widgets
+  among them) that still use the earlier name. Q-Chat still shows Your
+  messages under Your primary name.
+- **Avatars for groups without an owner** _(shared)_ — a group owned by the
+  null account, MINTER among them, had no one who could publish its avatar,
+  so it showed none, or a picture left by a former owner. Its admins now get
+  Change group avatar in the group's menu: the picture goes out under the
+  admin's own name after the fee question, and only while the group still
+  has no owner and they are still one of its admins. The group list, Find
+  groups, the chat header, Home, the group's About window, invite cards and
+  the group details show the newest picture a current admin published, never
+  a former owner's or an outsider's. A picture You publish shows at once.
+- **Qortino has a window of his own on Home** _(mobile)_ — Qortino sat at the
+  bottom of the Hotkeys window, so the two moved, resized and hid together.
+  They are now two windows, as in the desktop Hub: in Edit Home each one can
+  be moved, made narrower or hidden on its own, and **Show a window** brings
+  either back by name. The Qortino AI switch in Your Home settings hides
+  Qortino alone. The hotkeys and the music player stay in the Hotkeys
+  window, and the music and Qortino's reactions carry on across both.
+  Getting started shows over Qortino in his window, as in the desktop Hub,
+  so the options he points a new account to are right above him wherever
+  his window goes; while his window is hidden, it shows in the Hotkeys
+  window. A Home You arranged before keeps its look on a phone: Qortino
+  comes right under the hotkeys, and stays hidden if the Hotkeys window was
+  hidden. On a wider Home (a tablet, or a phone on its side) where You had
+  made the Hotkeys window half wide, Qortino's window is as wide and sits
+  beside it, and the window that was beside the hotkeys moves under them;
+  Edit Home moves either. The texts that placed the workspace "above
+  Qortino" now say what it shows instead.
 
 ### Changed
 
@@ -1307,6 +1268,39 @@ desktop Hub. The format is based on
   notifications panel open (from Notifications in the account panel), or
   its settings or history, Android Back sent GO to the background. It now
   closes the one on top; from the settings, You are back in the panel.
+- **The number of open apps sits inside the Apps button** _(mobile)_ — it
+  was a filled badge over the button's top right corner, louder than
+  anything else in the tab bar. It is now part of the Apps icon: the number
+  takes the middle of its dots, between a row of them above and below, in
+  the button's own colour, and lights up with the button when Apps is
+  open. Up to two figures read at full size; from 100 it shows 99+.
+- **The hotkey picker recommends the official apps** _(mobile)_ — its
+  Recommended list still offered the "+" pre-release versions of Q-Share and
+  Q-Mail, which the updated Q-Share and Q-Mail now replace, and Q-Blog. It
+  now recommends Q-Tube, Torq, Q-Share, Q-Mail, SubWire, Q-Trade and
+  Ear-Bump, also while the app library can't be read. The "+" versions and
+  Q-Blog are still in the list under it, and a hotkey You already set to one
+  of them stays.
+- **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
+  message opened from a group chat (through the list its back arrow slides
+  in, or by tapping a notification) left the group open underneath. The DM's
+  back arrow then put You back in the group, and Android Back or the swipe
+  back led to the Groups list. All three now lead to the DM list, and tapping
+  Chat twice brings back the DM instead of the group. Leaving a group still
+  leads to the Groups list, and a tablet with the list beside the chat works
+  as before.
+- **The "DMs expire after 1 month" notice shows on phones** _(mobile)_ — it
+  was drawn just outside the message box, where the phone layout cuts
+  everything off, so You never saw it. It now sits between the messages and
+  the message box until You close it, and closing it keeps the keyboard up.
+  While a text is too long for one message, the long-message warning takes
+  its place.
+- **The long-message warning shows above the message box on phones**
+  _(mobile)_ — in groups and direct messages the warning that a text will go
+  out as several messages, or is too long to send, was cut off the same way
+  and left only a small line under the text. It now sits above the message
+  box, and the small line no longer repeats it. The full-screen message box,
+  which covered both, shows the warning at its top.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
