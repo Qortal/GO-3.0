@@ -30,6 +30,7 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { userInfoAtom } from '../../../atoms/global';
+import { useChosenName } from '../../../hooks/useAccountNames';
 import { useSoftKeyboardInset } from '../../../hooks/useSoftKeyboardInset';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import {
@@ -196,7 +197,11 @@ export const HomeQuitterComposer = ({
   );
   const videoText = useTorqVideoText();
   const userInfo = useAtomValue(userInfoAtom);
-  const userName = String(userInfo?.name || userInfo?.primaryName || '').trim();
+  // Posts go under the name chosen in the account panel, or the primary.
+  const chosenName = useChosenName(userInfo?.address);
+  const userName = String(
+    chosenName || userInfo?.name || userInfo?.primaryName || ''
+  ).trim();
   const hasName = Boolean(userName);
 
   const session = getQuitterComposerSession();
