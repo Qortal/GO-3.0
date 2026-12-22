@@ -25,6 +25,28 @@ const splitNameSuffix = (value: string): [string, string] => {
 };
 
 /**
+ * A link's address, its query and its fragment: "APP/X/page?q=1#top" →
+ * ["APP/X/page", "q=1", "#top"]. The query ends at a "#" after it, so
+ * "?identifier=x#/route" names the resource x and opens its route. A "#"
+ * before any "?" stays in the address with what follows it, and the "?" part
+ * is read as the query: GO writes a hash route's identifier after the route
+ * ("#/route?identifier=x", buildQortalResourceLink).
+ */
+const splitQuery = (value: string): [string, string, string] => {
+  const queryAt = value.indexOf('?');
+  if (queryAt === -1) return [value, '', ''];
+  const hashAt = value.indexOf('#');
+  if (hashAt === -1 || hashAt < queryAt) {
+    return [value.slice(0, queryAt), value.slice(queryAt + 1), ''];
+  }
+  return [
+    value.slice(0, queryAt),
+    value.slice(queryAt + 1, hashAt),
+    value.slice(hashAt),
+  ];
+};
+
+/**
  * A Q-App's or website's link, read: GO's own reader (audit GO-21), which
  * refuses a name or path that could leave /render/<SERVICE>/<name>/.
  */
@@ -48,7 +70,7 @@ export const extractComponents = (url: string) => {
   if (url.includes('/')) {
     // Identifier is part of QDN resource identity when present. Keep older
     // links without identifier working, and route future reopen flows here.
-    const [basePart, queryString = ''] = url.split('?');
+    const [basePart, queryString, queryFragment] = splitQuery(url);
     const parts = basePart.split('/');
     const service = parts[0].toUpperCase();
     parts.shift();
@@ -66,7 +88,7 @@ export const extractComponents = (url: string) => {
     const basePath = fragment
       ? [fragment, ...parts].join('/')
       : parts.join('/');
-    const path = `${basePath}${remainingQuery ? `?${remainingQuery}` : ''}`;
+    const path = `${basePath}${remainingQuery ? `?${remainingQuery}` : ''}${queryFragment}`;
 
     // GO-21: a name or path that could leave /render/<SERVICE>/<name>/
     // ("..", "%2e%2e", "\", "..;") would open another app under this name.

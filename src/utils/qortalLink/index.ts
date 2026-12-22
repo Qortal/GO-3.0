@@ -52,6 +52,14 @@ export function buildQortalResourceLink({
   const identifierSuffix = identifier
     ? `${normalizedPath.includes('?') ? '&' : '?'}identifier=${encodeQortalLinkName(identifier)}`
     : '';
+  // A page with a query and a fragment ("page?q=1#top"): the identifier goes
+  // at the end of the query, before the fragment, where the reader takes it.
+  // A hash route's goes after the route ("#/route?identifier=x").
+  const queryAt = normalizedPath.indexOf('?');
+  const hashAt = normalizedPath.indexOf('#');
+  if (identifierSuffix && queryAt !== -1 && hashAt > queryAt) {
+    return `${QORTAL_PROTOCOL}${service}/${encodedName}${normalizedPath.slice(0, hashAt)}${identifierSuffix}${normalizedPath.slice(hashAt)}`;
+  }
 
   return `${QORTAL_PROTOCOL}${service}/${encodedName}${normalizedPath}${identifierSuffix}`;
 }

@@ -92,6 +92,27 @@ describe('Qortal link name round trips', () => {
     });
   });
 
+  it.each([
+    ['page?q=1#top', 'qortal://APP/Q-Blog/page?q=1&identifier=v1#top'],
+    ['#/post/1', 'qortal://APP/Q-Blog#/post/1?identifier=v1'],
+    ['#/find?q=a', 'qortal://APP/Q-Blog#/find?q=a&identifier=v1'],
+    ['page?q=1', 'qortal://APP/Q-Blog/page?q=1&identifier=v1'],
+  ])('round trips the page %s with an identifier', (path, expected) => {
+    const copied = buildQortalResourceLink({
+      service: 'APP',
+      name: 'Q-Blog',
+      path,
+      identifier: 'v1',
+    });
+    expect(copied).toBe(expected);
+    expect(extractComponents(copied)).toEqual({
+      service: 'APP',
+      name: 'Q-Blog',
+      path,
+      identifier: 'v1',
+    });
+  });
+
   it('escapes the name the same way with a page or an identifier after it', () => {
     expect(
       buildQortalResourceLink({

@@ -92,6 +92,32 @@ describe('parseQortalLink', () => {
     });
   });
 
+  it('ends the query at the fragment after it', () => {
+    expect(parseQortalLink('qortal://APP/Q-Blog/page?q=1#top')).toMatchObject({
+      identifier: undefined,
+      path: 'page?q=1#top',
+    });
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site/?identifier=blog-2#/threads')
+    ).toMatchObject({
+      service: 'WEBSITE',
+      name: 'Site',
+      identifier: 'blog-2',
+      path: '#/threads',
+    });
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site?identifier=blog-2#/find?q=a?b')
+    ).toMatchObject({
+      name: 'Site',
+      identifier: 'blog-2',
+      path: '#/find?q=a?b',
+    });
+    // A hash route's own query: the identifier GO writes after the route.
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site#/threads?identifier=blog-2')
+    ).toMatchObject({ identifier: 'blog-2', path: '#/threads' });
+  });
+
   it('takes nothing else for a link', () => {
     expect(parseQortalLink('qortal://use-embed/POLL?name=x')).toBeNull();
     expect(parseQortalLink('qortal://use-group/x')).toBeNull();

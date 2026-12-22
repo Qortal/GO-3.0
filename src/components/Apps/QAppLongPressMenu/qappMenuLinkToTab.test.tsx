@@ -181,4 +181,44 @@ describe('a link pressed in a page opens where it points', () => {
     expect(tab).toMatchObject({ identifier: undefined });
     expect(new URL(opens as string).hash).toBe('#/search?q=qort');
   });
+
+  it("opens the page's own query and a fragment of it", async () => {
+    const page = tabAddress({
+      service: 'APP',
+      name: 'Q-Blog',
+      path: 'search?q=qort',
+    });
+    expect(page).toBe(
+      `${NODE}/render/APP/Q-Blog/search?q=qort&theme=dark&lang=en&identifier=`
+    );
+    const { copied, tab, opens } = await copyAndOpen('#results', page);
+    expect(copied).toBe('qortal://APP/Q-Blog/search?q=qort#results');
+    expect(tab).toEqual({
+      service: 'APP',
+      name: 'Q-Blog',
+      identifier: undefined,
+      path: 'search?q=qort#results',
+    });
+    expect(opens).toBe(
+      `${NODE}/render/APP/Q-Blog/search?q=qort&theme=dark&lang=en&identifier=#results`
+    );
+  });
+
+  it('opens a hash route of a website with a real identifier', async () => {
+    const page = `${NODE}/render/WEBSITE/Site/?theme=dark&lang=en&identifier=blog-2`;
+    expect(
+      tabAddress({ service: 'WEBSITE', name: 'Site', identifier: 'blog-2' })
+    ).toBe(`${NODE}/render/WEBSITE/Site?theme=dark&lang=en&identifier=blog-2`);
+    const { copied, tab, opens } = await copyAndOpen('#/threads', page);
+    expect(copied).toBe('qortal://WEBSITE/Site/?identifier=blog-2#/threads');
+    expect(tab).toEqual({
+      service: 'WEBSITE',
+      name: 'Site',
+      identifier: 'blog-2',
+      path: '#/threads',
+    });
+    expect(opens).toBe(
+      `${NODE}/render/WEBSITE/Site/?theme=dark&lang=en&identifier=blog-2#/threads`
+    );
+  });
 });
