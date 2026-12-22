@@ -378,8 +378,9 @@ function TransferCard({
 }
 
 /**
- * Progress cards for files on their way to the phone: QDN saves, and big
- * downloads a Q-App makes before asking GO to save them. A hidden card carries
+ * Progress cards for files on their way to the phone: QDN saves, including a
+ * big file a Q-App downloaded itself and then asked GO to save. A Q-App's
+ * downloads that no save takes over never get a card. A hidden card carries
  * on in GO's notifications panel (QdnDownloadsNotice).
  */
 export function QdnTransfersOverlay() {
