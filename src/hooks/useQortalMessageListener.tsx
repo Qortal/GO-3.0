@@ -1117,9 +1117,12 @@ export const useQortalMessageListener = (
         // A Q-App that downloaded this very file a moment ago (GO followed the
         // download out of sight) hands it over here; the save carries on from
         // it, and only then does it show. A save GO keeps silent claims
-        // nothing, so it never shows.
+        // nothing, so it never shows. Neither does a save from a QDN
+        // location: GO fetches that file again on its own card.
         const transferId =
-          isCapacitor() && !isSilentSaveFile(event.data?.filename)
+          isCapacitor() &&
+          !event.data?.location &&
+          !isSilentSaveFile(event.data?.filename)
             ? claimQappFetchForSave(
                 event.data?.blob?.size,
                 event.data?.filename
