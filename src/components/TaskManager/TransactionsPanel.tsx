@@ -48,6 +48,7 @@ import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../../utils/events';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../Explorer/goWindow';
 import {
   metricLabelSx,
   metricRowSx,
@@ -529,6 +530,12 @@ function TxRow({
                 flexShrink: 0,
                 mr: 0.5,
                 mt: 1,
+                // GO: a finger's size on a touch screen.
+                [TOUCH_SCREEN]: {
+                  minHeight: TOUCH_TARGET_PX,
+                  minWidth: TOUCH_TARGET_PX,
+                  mt: 0.5,
+                },
                 '&:hover': { color: theme.palette.primary.main },
               }}
               onClick={onExplore}

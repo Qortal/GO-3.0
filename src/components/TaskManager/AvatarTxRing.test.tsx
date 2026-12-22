@@ -24,6 +24,7 @@ import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
 import { lightTheme } from '../../styles/theme-light';
 import { closeGoWindows } from '../../utils/closeGoWindows';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+import { touchRules } from '../Explorer/touchRules';
 import { AvatarTxRing } from './AvatarTxRing';
 import { PhoneOngoingTransactions } from './PhoneOngoingTransactions';
 import {
@@ -335,6 +336,24 @@ describe('the ongoing transactions window on GO', () => {
     } finally {
       unsubscribeFromEvent('openUserLookupDrawer', listener);
     }
+  });
+
+  it('makes See in Explorer 44 px square on a touch screen', async () => {
+    node.txs = { [SIG]: { ...paymentTx, blockHeight: node.height } };
+    const { store } = renderShell([
+      { ...payment(), done: true, dropped: false },
+    ]);
+    act(() => {
+      store.set(taskWindowOpenAtom, true);
+    });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Ongoing transactions',
+    });
+    const button = within(dialog).getByRole('button', {
+      name: 'See in Explorer',
+    });
+    expect(touchRules(button)).toMatch(/min-height:44px/);
+    expect(touchRules(button)).toMatch(/min-width:44px/);
   });
 
   it('offers no See in Explorer on a send the node dropped', async () => {
