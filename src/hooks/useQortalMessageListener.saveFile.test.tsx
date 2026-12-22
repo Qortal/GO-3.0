@@ -290,6 +290,24 @@ describe('SAVE_FILE from a Q-App', () => {
     expect(mocks.cancel).not.toHaveBeenCalled();
   });
 
+  // A save from a location fetches the file again and does not use the
+  // claimed download; declining it left a Save that only asked again.
+  it('claims nothing for a save from a QDN location', async () => {
+    mocks.transferId = 'qapp-fetch:loc';
+    mocks.saveFile.mockRejectedValue(
+      new Error('question:message.generic.user_declined_save_file')
+    );
+    const replies = saveFromApp({
+      location: { service: 'VIDEO', name: 'Alice', identifier: 'clip' },
+    });
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.saveFile.mock.calls[0][0].transferId).toBeUndefined();
+    expect(mocks.decline).not.toHaveBeenCalled();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
   it("ignores a transfer id in the Q-App's own request", async () => {
     mocks.saveFile.mockResolvedValue(undefined);
     const replies = saveFromApp({ transferId: 'qdn-save:DOCUMENT/a/b' });
