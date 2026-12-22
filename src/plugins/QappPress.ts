@@ -31,6 +31,11 @@ export type QappSaveProgress = {
   bytes: number;
   /** 0 when the size isn't known. */
   total: number;
+  /**
+   * "sound": a video's sound being taken out of it, once the video came;
+   * bytes of total are how far through the video. Else the download.
+   */
+  step?: 'sound';
 };
 
 export interface QappPressPlugin {

@@ -599,9 +599,10 @@ public class QappPressPlugin extends Plugin {
                     try {
                         sound = File.createTempFile("sound-", ".m4a", workDir());
                         final long size = Math.max(bytes, 1L);
-                        // The sound's progress, through the video.
+                        // The sound's progress, through the video: a step of
+                        // its own after the download, on the same card.
                         QappSoundSaver.save(video, sound,
-                            fraction -> reportProgress(saveId, Math.round(fraction * size), size));
+                            fraction -> reportProgress(saveId, Math.round(fraction * size), size, "sound"));
                         call.resolve(store(sound, "audio/mp4", fileName));
                     } catch (QappSoundSaver.NoSound e) {
                         call.reject("This video has no sound", "no-sound");
@@ -934,11 +935,17 @@ public class QappPressPlugin extends Plugin {
     }
 
     private void reportProgress(String saveId, long bytes, long total) {
+        reportProgress(saveId, bytes, total, null);
+    }
+
+    /** {@code step}: "sound" while a video's sound is taken out, else null. */
+    private void reportProgress(String saveId, long bytes, long total, String step) {
         if (saveId == null || saveId.isEmpty()) return;
         JSObject event = new JSObject();
         event.put("saveId", saveId);
         event.put("bytes", bytes);
         event.put("total", total);
+        if (step != null) event.put("step", step);
         notifyListeners("saveProgress", event);
     }
 

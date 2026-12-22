@@ -7,7 +7,7 @@
  * saved as M4A by the phone itself (QappSoundSaver.java).
  */
 import i18n from 'i18next';
-import { QappPress } from '../../../plugins/QappPress';
+import { QappPress, type QappSaveProgress } from '../../../plugins/QappPress';
 import { executeEvent } from '../../../utils/events';
 import {
   ensureStorageAccess,
@@ -72,6 +72,31 @@ let saveSequence = 0;
 /** How a file is saved: as it is, a video's sound as M4A, or its frame. */
 type SaveKind = 'file' | 'm4a' | 'frame';
 
+/** How much of the save card's bar a video's download takes, in percent. */
+const VIDEO_PERCENT = 80;
+
+/**
+ * A video's sound saves in two steps on one bar: the video comes in (its
+ * bytes shown), then its sound is taken out of it (the rest of the bar).
+ */
+const soundSaveProgress = ({ bytes, total, step }: QappSaveProgress) => {
+  const part = total > 0 ? Math.min(1, Math.max(0, bytes / total)) : -1;
+  if (step === 'sound') {
+    return {
+      bytes: total,
+      total,
+      percent: Math.round(
+        VIDEO_PERCENT + (100 - VIDEO_PERCENT) * Math.max(0, part)
+      ),
+    };
+  }
+  return {
+    bytes,
+    total,
+    percent: part < 0 ? -1 : Math.round(VIDEO_PERCENT * part),
+  };
+};
+
 /** The error code native rejects with ("no-sound"), if any. */
 const codeOf = (error: unknown): string =>
   error && typeof error === 'object' && 'code' in error
@@ -117,7 +142,16 @@ async function saveFile(
   if (!onCard) notify('info', 'core:file_transfer.saving_file');
   const progress = onCard
     ? await QappPress.addListener('saveProgress', (event) => {
-        if (event?.saveId === saveId) {
+        if (event?.saveId !== saveId) return;
+        if (kind === 'm4a') {
+          const shown = soundSaveProgress(event);
+          reportQdnTransferProgress(
+            saveId,
+            shown.bytes,
+            shown.total,
+            shown.percent
+          );
+        } else {
           reportQdnTransferProgress(saveId, event.bytes, event.total);
         }
       })

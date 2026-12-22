@@ -281,11 +281,20 @@ describe('runQAppMenuAction', () => {
   });
 
   it("saves a video's sound as M4A, named after the video", async () => {
-    mocks.saveSoundM4a.mockResolvedValueOnce({
-      ...SAVED,
-      name: 'vid-1.m4a',
-      folder: 'Documents/Qortal Go/Audio',
-      mimeType: 'audio/mp4',
+    mocks.saveSoundM4a.mockImplementationOnce(async ({ saveId }) => {
+      for (const listener of mocks.listeners) {
+        // The video comes in, then its sound is taken out of it.
+        listener({ saveId, bytes: 50, total: 200 });
+        listener({ saveId, bytes: 200, total: 200 });
+        listener({ saveId, bytes: 0, total: 200, step: 'sound' });
+        listener({ saveId, bytes: 100, total: 200, step: 'sound' });
+      }
+      return {
+        ...SAVED,
+        name: 'vid-1.m4a',
+        folder: 'Documents/Qortal Go/Audio',
+        mimeType: 'audio/mp4',
+      };
     });
     const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
     await runQAppMenuAction(
@@ -310,6 +319,13 @@ describe('runQAppMenuAction', () => {
     expect(mocks.begin).toHaveBeenCalledWith(request.saveId, 'vid-1.m4a', {
       stage: 'saving',
     });
+    // One bar for both steps, never going back.
+    expect(mocks.progress.mock.calls).toEqual([
+      [request.saveId, 50, 200, 20],
+      [request.saveId, 200, 200, 80],
+      [request.saveId, 200, 200, 80],
+      [request.saveId, 200, 200, 90],
+    ]);
     expect(mocks.finish).toHaveBeenCalledWith(
       request.saveId,
       'Documents/Qortal Go/Audio',
