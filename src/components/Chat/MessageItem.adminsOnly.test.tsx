@@ -1,4 +1,11 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
@@ -39,6 +46,12 @@ vi.mock('../Embeds/Embed', () => ({ Embed: () => null }));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: () => null }));
 vi.mock('./ReticulumImageViewer', () => ({ ReticulumImageViewer: () => null }));
 vi.mock('./AvatarPreviewModal', () => ({ AvatarPreviewModal: () => null }));
+// The phone's message popup, reduced to whether it is open.
+vi.mock('./MessageActionsPopup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./MessageActionsPopup')>()),
+  MessageActionsPopup: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="phone-message-actions" /> : null,
+}));
 
 const ME = 'QMeAddress';
 const PEER = 'QPeerAddress';
@@ -211,6 +224,7 @@ describe('MessageItem: "Admins only" on a phone', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     window.matchMedia = originalMatchMedia;
   });
 
@@ -232,5 +246,36 @@ describe('MessageItem: "Admins only" on a phone', () => {
         'admins-only-badge'
       )
     ).toBeNull();
+  });
+
+  it('holding the mark says who can read it, not the message popup', () => {
+    vi.useFakeTimers();
+    renderItem(groupMessage({ e2eScope: 'a', payloadState: 'opened' }));
+    const badge = screen.getByTestId('admins-only-badge');
+    fireEvent.touchStart(badge, { touches: [{ clientX: 40, clientY: 20 }] });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(TOOLTIP);
+    expect(screen.queryByTestId('phone-message-actions')).toBeNull();
+    // Android's own long-press menu, the lift and the click after it.
+    fireEvent.contextMenu(badge, { clientX: 40, clientY: 20 });
+    fireEvent.touchEnd(badge);
+    fireEvent.click(badge, { clientX: 40, clientY: 20 });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByTestId('phone-message-actions')).toBeNull();
+  });
+
+  it('holding the rest of the message still opens its popup', () => {
+    vi.useFakeTimers();
+    renderItem(groupMessage({ e2eScope: 'a', payloadState: 'opened' }));
+    const row = document.querySelector('.message-item-row') as HTMLElement;
+    fireEvent.touchStart(row, { touches: [{ clientX: 40, clientY: 60 }] });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId('phone-message-actions')).toBeTruthy();
   });
 });

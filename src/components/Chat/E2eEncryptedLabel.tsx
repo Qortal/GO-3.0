@@ -2,6 +2,7 @@ import { Box, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import { useTranslation } from 'react-i18next';
+import { useHoldTooltip } from './useHoldTooltip';
 
 export type E2eEncryptedLabelConversation = 'group' | 'direct';
 export type E2eEncryptedLabelVariant = 'line' | 'icon';
@@ -12,7 +13,9 @@ export type E2eEncryptedLabelVariant = 'line' | 'icon';
  * (`line`), the lock alone beside a name where it has not (`icon`: the phone
  * chat headers). Green, as in Hub's chat headers. Its tooltip, also its
  * accessible name, says who can read the messages and that photos and files
- * aren't encrypted yet. Never taller than its line, so nothing moves.
+ * aren't encrypted yet; on a phone, holding the label shows it (not the
+ * group menu or button around it). Never taller than its line, so nothing
+ * moves.
  */
 export function E2eEncryptedLabel({
   conversation,
@@ -35,13 +38,15 @@ export function E2eEncryptedLabel({
     conversation === 'direct'
       ? t('core:message.generic.dm_e2e_tooltip')
       : t('group:chat_e2e_ui.header.encrypted_tooltip');
+  const { targetProps, tooltipProps } = useHoldTooltip();
   const extraSx = Array.isArray(sx) ? sx : [sx];
 
   if (variant === 'icon') {
     return (
       // Named by the words it stands for; the tooltip describes it.
-      <Tooltip describeChild title={tooltip}>
+      <Tooltip describeChild title={tooltip} {...tooltipProps}>
         <Box
+          {...targetProps}
           aria-label={label}
           component="span"
           data-testid="e2e-encrypted-label"
@@ -64,8 +69,9 @@ export function E2eEncryptedLabel({
   }
 
   return (
-    <Tooltip title={tooltip}>
+    <Tooltip title={tooltip} {...tooltipProps}>
       <Box
+        {...targetProps}
         data-testid="e2e-encrypted-label"
         data-variant="line"
         sx={[

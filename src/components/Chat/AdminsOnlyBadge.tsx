@@ -3,6 +3,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import ShieldRoundedIcon from '@mui/icons-material/ShieldRounded';
 import { useTranslation } from 'react-i18next';
 import { qchatMetaTextSize } from './reticulumChatTextScale';
+import { useHoldTooltip } from './useHoldTooltip';
 
 export type AdminsOnlyBadgeVariant = 'message' | 'channel' | 'chip';
 
@@ -13,8 +14,9 @@ export type AdminsOnlyBadgeVariant = 'message' | 'channel' | 'chip';
  * the phone header's channel line, a grouped message, a message's time line
  * on a phone) and the outlined chip
  * of the wider layouts (`chip`: the channel header and the composer). Its
- * tooltip, also its accessible name, says who can read it. Never takes more
- * than its own line height, so nothing around it moves.
+ * tooltip, also its accessible name, says who can read it; on a phone,
+ * holding the mark shows it (not the menu of the row around it). Never
+ * takes more than its own line height, so nothing around it moves.
  */
 export function AdminsOnlyBadge({
   variant,
@@ -31,12 +33,14 @@ export function AdminsOnlyBadge({
     postProcess: 'capitalizeFirstChar',
   });
   const tooltip = t('group:chat_e2e_ui.admins_only_tooltip');
+  const { targetProps, tooltipProps } = useHoldTooltip();
   const extraSx = Array.isArray(sx) ? sx : [sx];
 
   if (variant === 'chip') {
     return (
-      <Tooltip title={tooltip}>
+      <Tooltip title={tooltip} {...tooltipProps}>
         <Chip
+          {...targetProps}
           data-testid="admins-only-badge"
           data-variant="chip"
           icon={<ShieldRoundedIcon aria-hidden />}
@@ -65,8 +69,9 @@ export function AdminsOnlyBadge({
 
   if (variant === 'channel') {
     return (
-      <Tooltip title={tooltip}>
+      <Tooltip title={tooltip} {...tooltipProps}>
         <Box
+          {...targetProps}
           component="span"
           data-testid="admins-only-badge"
           data-variant="channel"
@@ -89,8 +94,9 @@ export function AdminsOnlyBadge({
   }
 
   return (
-    <Tooltip title={tooltip}>
+    <Tooltip title={tooltip} {...tooltipProps}>
       <Box
+        {...targetProps}
         component="span"
         data-testid="admins-only-badge"
         data-variant="message"
