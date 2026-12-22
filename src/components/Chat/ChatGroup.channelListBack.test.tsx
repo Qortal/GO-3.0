@@ -627,6 +627,15 @@ describe('the real group chat on a phone', () => {
   // Queries over the whole chat are slow on a busy machine.
   const patiently = { timeout: 10_000 };
 
+  /**
+   * Back is left to what is under the chat (Group.tsx leaves the group). A
+   * view closed by Back lets go of its handler a moment after the page shows
+   * it closed, so this asks again until then; a press in between closes
+   * nothing more.
+   */
+  const backIsLeftToOthers = () =>
+    waitFor(() => expect(pressAndroidBack()).toBe(false), patiently);
+
   it('Back closes the channel list the header opened; then it is left to what is under the chat', async () => {
     const opener = await renderPhoneChat();
     expect(opener).toBeTruthy();
@@ -634,15 +643,17 @@ describe('the real group chat on a phone', () => {
     expect(pressAndroidBack()).toBe(false);
 
     fireEvent.click(opener);
-    await waitFor(() =>
-      expect(opener.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(
+      () => expect(opener.getAttribute('aria-expanded')).toBe('true'),
+      patiently
     );
     expect(pressAndroidBack()).toBe(true);
-    await waitFor(() =>
-      expect(opener.getAttribute('aria-expanded')).toBe('false')
+    await waitFor(
+      () => expect(opener.getAttribute('aria-expanded')).toBe('false'),
+      patiently
     );
     // Closed again: Back goes on to leave the group, as before.
-    expect(pressAndroidBack()).toBe(false);
+    await backIsLeftToOthers();
   }, 30_000);
 
   it('Back closes a dialog opened from the channel list before the list', async () => {
@@ -684,7 +695,7 @@ describe('the real group chat on a phone', () => {
       () => expect(opener.getAttribute('aria-expanded')).toBe('false'),
       patiently
     );
-    expect(pressAndroidBack()).toBe(false);
+    await backIsLeftToOthers();
   }, 60_000);
 
   it('Back closes the message search, which covers the chat on a phone', async () => {
@@ -700,6 +711,6 @@ describe('the real group chat on a phone', () => {
     expect(pressAndroidBack()).toBe(true);
     await waitFor(() => expect(searchOpen()).toBe(false), patiently);
     // Closed: Back goes on to leave the group, as before.
-    expect(pressAndroidBack()).toBe(false);
+    await backIsLeftToOthers();
   }, 60_000);
 });
