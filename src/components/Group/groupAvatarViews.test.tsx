@@ -13,7 +13,12 @@ vi.mock('../../App', async () => {
     QORTAL_APP_CONTEXT: createContext({ show: vi.fn() }),
   };
 });
-vi.mock('./groupApi', () => ({ getNameInfo: vi.fn(async () => '') }));
+vi.mock('./groupApi', () => ({
+  getNameInfo: vi.fn(async () => ''),
+  // The details dialog's member list (not what its avatar is chosen from).
+  getGroupAdmins: vi.fn(async () => ({ both: [] })),
+  getGroupMembers: vi.fn(async () => ({ members: [] })),
+}));
 vi.mock('./reticulumGroupScore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./reticulumGroupScore')>()),
   useReticulumGroupScore: () => null,
@@ -40,6 +45,8 @@ import {
 import { ReticulumGroupAboutModal } from './ReticulumGroupAbout';
 import { ReturningUserActivityDashboard } from './ReturningUserActivityDashboard';
 import { ReticulumGroupInvitePreviews } from '../Chat/ReticulumGroupInvitePreview';
+import { ChatShareChannelStep } from '../Chat/share/ChatShareChannelStep';
+import { GroupDetailsDialog } from './GroupDetailsDialog';
 
 i18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { core: {} } } });
 
@@ -235,5 +242,75 @@ describe('a chat invite card', () => {
     );
 
     await waitFor(() => expect(avatarNameOf(container, 105)).toBe('Admin-One'));
+  });
+});
+
+describe("a group's details", () => {
+  it("show a current admin's picture for a group owned by the null account", async () => {
+    node.groups['106'] = { owner: NULL_OWNER_ADDRESS };
+    node.admins['106'] = [{ member: ADMIN_ONE, primaryName: 'Admin-One' }];
+    node.pictures = [{ name: 'Admin-One', groupId: 106, updated: 1_000 }];
+
+    render(
+      wrap(
+        <GroupDetailsDialog
+          open
+          onClose={() => {}}
+          groupId={106}
+          groupName="Group 106"
+          ownerName=""
+          isPrivate={false}
+        />
+      )
+    );
+
+    await waitFor(() => expect(avatarNameOf(document, 106)).toBe('Admin-One'));
+  });
+});
+
+describe('the channel step of a share', () => {
+  afterEach(() => {
+    delete (window as { reticulumChat?: unknown }).reticulumChat;
+  });
+
+  it("shows a current admin's picture for a group owned by the null account", async () => {
+    node.admins['107'] = [{ member: ADMIN_ONE, primaryName: 'Admin-One' }];
+    node.pictures = [{ name: 'Admin-One', groupId: 107, updated: 1_000 }];
+    store.set(groupsPropertiesAtom, {
+      '107': { groupId: 107, owner: NULL_OWNER_ADDRESS },
+    });
+    // Two channels to post in, so the step shows.
+    const channel = (channelId: string) => ({
+      archived: false,
+      channelId,
+      createdAt: 1,
+      createdBy: 'tester',
+      groupId: 107,
+      name: channelId,
+      position: 0,
+      updatedAt: 1,
+    });
+    window.reticulumChat = {
+      subscribeGroup: vi.fn(),
+      getChannelMetadataBundle: vi.fn(() => ({
+        channels: [channel('general'), channel('news')],
+        categories: [],
+        ready: true,
+        snapshotVersion: 1,
+      })),
+    } as unknown as typeof window.reticulumChat;
+
+    const { container } = render(
+      wrap(
+        <ChatShareChannelStep
+          group={{ groupId: 107, groupName: 'Group 107' }}
+          isAdmin={false}
+          onBack={() => {}}
+          onPick={() => {}}
+        />
+      )
+    );
+
+    await waitFor(() => expect(avatarNameOf(container, 107)).toBe('Admin-One'));
   });
 });
