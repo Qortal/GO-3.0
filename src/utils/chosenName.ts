@@ -422,6 +422,42 @@ export const nameForNamelessPublish = async (
 };
 
 /**
+ * Forgets what is kept for `address`: its choice and the names it chose, on
+ * this device and in memory. For a wallet removed from the device.
+ */
+export const forgetChosenName = (address: string) => {
+  if (!address) return;
+  try {
+    localStorage.removeItem(storageKey(address));
+  } catch {
+    // Unavailable storage kept nothing.
+  }
+  unsavedChoices.delete(address);
+  knownOwnedNames.delete(address);
+  namesGivenToTabs.delete(address);
+  nameOwners.forEach((answer, key) => {
+    if (answer.owner === address) nameOwners.delete(key);
+  });
+  announce(address);
+};
+
+/** The addresses with a choice kept on this device. */
+export const addressesWithStoredChoice = (): string[] => {
+  const addresses: string[] = [];
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(STORAGE_PREFIX)) {
+        addresses.push(key.slice(STORAGE_PREFIX.length));
+      }
+    }
+  } catch {
+    // Unavailable storage: nothing kept there.
+  }
+  return [...new Set([...addresses, ...unsavedChoices.keys()])];
+};
+
+/**
  * For tests: empties every store this module keeps in memory (at its top).
  * The Q-Apps listed outside the tab strip are kept apart, in
  * useAppsOutsideStrip: resetAppsOutsideStrip forgets those.

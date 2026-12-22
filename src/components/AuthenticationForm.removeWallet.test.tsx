@@ -59,6 +59,11 @@ import { clearQdnAvatarPrewarmPeerNames } from '../lib/qdnAvatars/prewarmSources
 import { clearReceivedChatFiles } from '../utils/receivedChatFiles';
 import { clearWalletAvatarCache } from '../utils/walletAvatarCache';
 import { forgetWalletPrimaryName } from '../utils/walletPrimaryNameCache';
+import {
+  chooseName,
+  chosenNameFor,
+  rememberAccountNames,
+} from '../utils/chosenName';
 import { lightTheme } from '../styles/theme-light';
 import { AuthenticationForm } from './AuthenticationForm';
 
@@ -111,5 +116,40 @@ describe('AuthenticationForm account removal', () => {
     // Cached avatars and DM partner names show who the account talked to.
     expect(clearQdnAvatarCache).toHaveBeenCalledTimes(1);
     expect(clearQdnAvatarPrewarmPeerNames).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the names the removed account chose to use', async () => {
+    vi.mocked(getWallets).mockResolvedValue([
+      { address0: ADDRESS },
+      { address0: 'QOther' },
+    ]);
+    localStorage.clear();
+    rememberAccountNames(ADDRESS, ['Alice', 'Bob']);
+    chooseName(ADDRESS, 'Bob', 'Alice');
+    chooseName('QOther', 'Carol Two', 'Carol');
+    const onWalletRemoved = vi.fn();
+    render(
+      <Provider store={createStore()}>
+        <ThemeProvider theme={lightTheme}>
+          <AuthenticationForm
+            rawWallet={{ address0: ADDRESS }}
+            selectedNode={null}
+            walletToBeDecryptedError=""
+            initialPasswordFallback
+            onBack={vi.fn()}
+            onAuthenticate={vi.fn(async () => undefined)}
+            onWalletRemoved={onWalletRemoved}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'remove account' }));
+
+    await waitFor(() => expect(onWalletRemoved).toHaveBeenCalled());
+    expect(localStorage.getItem(`chosen-name-v1:${ADDRESS}`)).toBeNull();
+    expect(chosenNameFor(ADDRESS)).toBeNull();
+    // Other accounts on the device keep theirs.
+    expect(localStorage.getItem('chosen-name-v1:QOther')).not.toBeNull();
   });
 });

@@ -3,10 +3,12 @@ import {
   CHOSEN_NAME_CHANGE_EVENT,
   MAX_NAME_USES,
   NAME_OWNER_TTL_MS,
+  addressesWithStoredChoice,
   chooseName,
   chosenNameFor,
   confirmedChosenName,
   filterNames,
+  forgetChosenName,
   forgetNamesGivenToTabs,
   nameForApp,
   ownerFromNameAnswer,
@@ -150,6 +152,49 @@ describe('chosen name', () => {
     expect(readNameUses(OWN)).toEqual({});
     localStorage.setItem(`chosen-name-v1:${OWN}`, 'not json');
     expect(chosenNameFor(OWN)).toBeNull();
+  });
+
+  it('forgets everything kept for an account removed from the device', async () => {
+    rememberAccountNames(OWN, ['Publisher', 'Second']);
+    chooseName(OWN, 'Second', 'Publisher', 1_000);
+    chooseName(OTHER, 'Other Two', 'Other', 1_000);
+    owners = { Publisher: OWN, Second: OWN };
+    await nameForApp(OWN, {
+      ownAddress: OWN,
+      primaryNameOf: async () => 'Publisher',
+      nameOwnerOf,
+      tabId: 't1',
+    });
+    localStorage.setItem('unrelated', 'kept');
+    expect(addressesWithStoredChoice().sort()).toEqual([OTHER, OWN].sort());
+
+    forgetChosenName(OWN);
+
+    expect(localStorage.getItem(`chosen-name-v1:${OWN}`)).toBeNull();
+    expect(chosenNameFor(OWN)).toBeNull();
+    expect(readNameUses(OWN)).toEqual({});
+    expect(tabsGivenOtherName(OWN, ['t1'], 'Publisher')).toEqual([]);
+    expect(addressesWithStoredChoice()).toEqual([OTHER]);
+    expect(localStorage.getItem('unrelated')).toBe('kept');
+  });
+
+  it('forgets a choice storage could not keep', () => {
+    rememberAccountNames(OWN, ['Publisher', 'Second']);
+    const setItem = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      });
+    try {
+      chooseName(OWN, 'Second', 'Publisher', 1_000);
+      expect(addressesWithStoredChoice()).toEqual([OWN]);
+      forgetChosenName(OWN);
+      expect(chosenNameFor(OWN)).toBeNull();
+      expect(readNameUses(OWN)).toEqual({});
+      expect(addressesWithStoredChoice()).toEqual([]);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('keeps the uses of at most MAX_NAME_USES names', () => {
