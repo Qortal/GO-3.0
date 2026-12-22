@@ -118,6 +118,7 @@
   "chat_e2e_ui": {
     "admins_only": "solo admins",
     "admins_only_tooltip": "Solo los admins del grupo pueden leer esto",
+    "find_groups_encrypted": "Grupo privado, cifrado de extremo a extremo",
     "header": {
       "encrypted": "Cifrado de extremo a extremo",
       "encrypted_tooltip": "Los mensajes de este grupo se cifran en tu dispositivo. Solo sus miembros pueden leerlos. Las fotos y los archivos aún no se cifran."
