@@ -999,7 +999,18 @@ export function qappPressFrame(
     }
   };
 
-  w.addEventListener('contextmenu', onPress, false);
+  // The press is looked at last, after the page's own listeners, its
+  // window's included: a listener on the window runs after the ones added
+  // there before it, and the page adds its own after this script ran. So on
+  // its way down each press moves this one to the end.
+  w.addEventListener(
+    'contextmenu',
+    () => {
+      w.removeEventListener('contextmenu', onPress, false);
+      w.addEventListener('contextmenu', onPress, false);
+    },
+    true
+  );
   if (typeof bridge.addEventListener === 'function') {
     bridge.addEventListener('message', onCommand);
   } else {

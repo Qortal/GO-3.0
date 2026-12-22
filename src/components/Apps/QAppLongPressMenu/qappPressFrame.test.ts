@@ -10,11 +10,15 @@ const NODE = window.location.origin;
 
 type Listener = (event: unknown) => void;
 
+/** Listeners frames put on jsdom's window, taken off after each test. */
+const onWindow: (() => void)[] = [];
+
 /**
  * Runs the frame script the way QappPressPlugin.java does, in a frame of the
  * app's node: the channel object on the window, then (source)(config,
- * secret). The window is jsdom's, with its listeners caught, since jsdom's
- * own events are never trusted.
+ * secret). Its listeners go on jsdom's window, so a press goes through the
+ * page's own listeners in the browser's order; the script sees the press as
+ * trusted (jsdom's own events never are) unless the test says otherwise.
  */
 function runInFrame({
   origin = NODE,
@@ -26,13 +30,39 @@ function runInFrame({
   channel?: boolean;
 } = {}) {
   const posted: unknown[] = [];
-  let press: Listener | null = null;
+  let hasPress = false;
   let command: Listener | null = null;
+  let trusted = true;
+  let preventDefault = vi.fn();
   const bridge = {
     postMessage: (message: unknown) => posted.push(message),
     addEventListener: (type: string, listener: Listener) => {
       if (type === 'message') command = listener;
     },
+  };
+  /** The press as the script sees it. */
+  const asSeen = (event: Event) =>
+    new Proxy(event, {
+      get(target, prop) {
+        if (prop === 'isTrusted') return trusted;
+        if (prop === 'preventDefault') {
+          return () => {
+            preventDefault();
+            target.preventDefault();
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  const wrapped = new Map<Listener, (event: Event) => void>();
+  const wrap = (listener: Listener) => {
+    let found = wrapped.get(listener);
+    if (!found) {
+      found = (event: Event) => listener(asSeen(event));
+      wrapped.set(listener, found);
+    }
+    return found;
   };
   const own: Record<string | symbol, unknown> = channel
     ? { [QAPP_PRESS_CHANNEL]: bridge }
@@ -41,8 +71,28 @@ function runInFrame({
     get(target, prop) {
       if (prop in own) return own[prop];
       if (prop === 'addEventListener') {
-        return (type: string, listener: Listener) => {
-          if (type === 'contextmenu') press = listener;
+        return (
+          type: string,
+          listener: Listener,
+          options?: boolean | AddEventListenerOptions
+        ) => {
+          if (type !== 'contextmenu') return;
+          hasPress = true;
+          const listening = wrap(listener);
+          window.addEventListener(type, listening, options);
+          onWindow.push(() =>
+            window.removeEventListener(type, listening, options)
+          );
+        };
+      }
+      if (prop === 'removeEventListener') {
+        return (
+          type: string,
+          listener: Listener,
+          options?: boolean | EventListenerOptions
+        ) => {
+          const listening = wrapped.get(listener);
+          if (listening) window.removeEventListener(type, listening, options);
         };
       }
       if (prop === 'location') return { origin };
@@ -73,25 +123,34 @@ function runInFrame({
     posted,
     messages,
     channelLeft: () => QAPP_PRESS_CHANNEL in own,
+    /**
+     * A long press on `target`: `trusted` false for one the page made up,
+     * `prevented` for one the element's own listener cancels.
+     */
     press: (
       target: Node,
       init: { trusted?: boolean; prevented?: boolean } = {}
     ) => {
-      const event = {
-        isTrusted: init.trusted ?? true,
-        defaultPrevented: init.prevented ?? false,
-        clientX: 10,
-        clientY: 20,
-        composedPath: () => [target],
-        preventDefault: vi.fn(),
-      };
-      press?.(event);
-      return event;
+      trusted = init.trusted ?? true;
+      preventDefault = vi.fn();
+      const cancel = (event: Event) => event.preventDefault();
+      if (init.prevented) target.addEventListener('contextmenu', cancel);
+      target.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: 10,
+          clientY: 20,
+        })
+      );
+      target.removeEventListener('contextmenu', cancel);
+      return { preventDefault };
     },
     command: (message: Record<string, unknown>) =>
       command?.({ data: JSON.stringify({ n: NONCE, ...message }) }),
     rawCommand: (data: string) => command?.({ data }),
-    hasPressListener: () => press !== null,
+    hasPressListener: () => hasPress,
   };
 }
 
@@ -111,6 +170,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onWindow.splice(0).forEach((remove) => remove());
   vi.restoreAllMocks();
   delete (document as unknown as Record<string, unknown>).caretRangeFromPoint;
 });
@@ -169,6 +229,27 @@ describe('Q-App long-press frame script', () => {
     ).not.toHaveBeenCalled();
     await settle();
     expect(frame.posted).toHaveLength(0);
+  });
+
+  it('leaves the press to an app that cancels it on its window', async () => {
+    document.body.innerHTML = '<a id="a" href="https://example.com">x</a>';
+    const link = document.getElementById('a')!;
+    // The page's own scripts run after the frame script.
+    const frame = runInFrame();
+    const ownMenu = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('contextmenu', ownMenu);
+    try {
+      expect(frame.press(link).preventDefault).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('contextmenu', ownMenu);
+    }
+    expect(ownMenu).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(frame.posted).toHaveLength(0);
+    // Once the app stops taking it, GO's menu opens again.
+    expect(frame.press(link).preventDefault).toHaveBeenCalled();
+    await settle();
+    expect(frame.messages()).toHaveLength(1);
   });
 
   it('leaves fields to Android’s own text tools', async () => {
