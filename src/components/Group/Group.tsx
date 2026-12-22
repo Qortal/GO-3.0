@@ -4995,6 +4995,10 @@ const GroupInner = ({
     setMobileListPanelOpen(false);
   }, [chatTwoPane]);
 
+  // What is open in Chat stays open while another section is on screen. Back
+  // must not close it from there: the press would seem to do nothing.
+  const chatOnPhoneScreen = isMobile && desktopViewMode === 'chat';
+
   // The slide-in list sits above the conversation, so back dismisses it before
   // the thread underneath.
   useAndroidBack(
@@ -5005,7 +5009,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.overlay,
-      enabled: isMobile && mobileListPanelOpen,
+      enabled: chatOnPhoneScreen && mobileListPanelOpen,
     }
   );
 
@@ -5037,7 +5041,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.detail,
-      enabled: isMobile && desktopViewMode !== 'home',
+      enabled: chatOnPhoneScreen,
     }
   );
 
@@ -5639,7 +5643,7 @@ const GroupInner = ({
     {
       priority: BACK_PRIORITY.sheet,
       enabled:
-        isMobile &&
+        chatOnPhoneScreen &&
         reticulumChatEnabled &&
         (reticulumMembersPanelOpen || mobileSectionPanelOpen),
     }
@@ -6090,7 +6094,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.overlay,
-      enabled: isMobile && Boolean(shareChannelGroup),
+      enabled: chatOnPhoneScreen && Boolean(shareChannelGroup),
     }
   );
   const selectDirectFromShareList = useCallback(

@@ -11,6 +11,13 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Back with a chat left open** _(mobile)_ — with a group, a direct chat,
+  its member list or the slide-in list left open in Chat, the first Back in
+  Apps or Widgets closed that out of sight and seemed to do nothing. Chat now
+  takes Back only while it is on screen.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
