@@ -119,6 +119,74 @@ describe('what the menu may save and copy', () => {
     }
   });
 
+  // A link in a page is read against the page's address, which carries the
+  // parameters GO adds to it (AppViewer, GoWidgetFrame): "#/threads" on a
+  // site GO shows becomes <node>/render/…/?theme=dark&lang=en&identifier=#/threads.
+  const page = (rest: string, goQuery = 'theme=dark&lang=en&identifier=') => {
+    const at = rest.indexOf('#');
+    const before = at === -1 ? rest : rest.slice(0, at);
+    const fragment = at === -1 ? '' : rest.slice(at);
+    const join = before.includes('?') ? '&' : '?';
+    return `${NODE}/render/${before}${join}${goQuery}${fragment}`;
+  };
+
+  it.each([
+    [
+      'a hash route',
+      page('WEBSITE/Powered-By-Qortal/#/threads'),
+      'qortal://WEBSITE/Powered-By-Qortal/#/threads',
+    ],
+    [
+      'a page of the site',
+      page('APP/Q-Blog/post/1'),
+      'qortal://APP/Q-Blog/post/1',
+    ],
+    [
+      "the page's own query, as it was written",
+      page('APP/Q-Blog/search?q=a%20b&tag=x+y'),
+      'qortal://APP/Q-Blog/search?q=a%20b&tag=x+y',
+    ],
+    [
+      "the page's own query and fragment",
+      page('APP/Q-Blog/page?q=1#top'),
+      'qortal://APP/Q-Blog/page?q=1#top',
+    ],
+    [
+      'a real identifier',
+      page('WEBSITE/Site/#/threads', 'theme=light&lang=de&identifier=blog-2'),
+      'qortal://WEBSITE/Site/?identifier=blog-2#/threads',
+    ],
+    [
+      'a page loaded again by Refresh or a back step',
+      page(
+        'APP/Q-Blog/post/1#c2',
+        'theme=dark&lang=en&identifier=&time=1766000000000&isManualNavigation=false'
+      ),
+      'qortal://APP/Q-Blog/post/1#c2',
+    ],
+    [
+      "a widget's page",
+      page(
+        'APP/Widget-App',
+        'theme=dark&lang=en&identifier=&goWidget=1&time=3'
+      ),
+      'qortal://APP/Widget-App',
+    ],
+    [
+      'a page whose address has a secret',
+      page('APP/Q-Blog/x', 'secret=s3cr3t&theme=dark&lang=en&identifier='),
+      'qortal://APP/Q-Blog/x',
+    ],
+    [
+      "a hash route's own query, whatever it holds",
+      page('WEBSITE/Site/#/search?theme=x&identifier='),
+      'qortal://WEBSITE/Site/#/search?theme=x&identifier=',
+    ],
+  ])("copies and opens %s without GO's parameters", (_, url, link) => {
+    expect(copyableLink(url, NODE)).toBe(link);
+    expect(openableLink(url, NODE)).toBe(link);
+  });
+
   it('copies the text a press selected without what could hide in it', () => {
     expect(copyableText('  Publisher\u202e Name ')).toBe('Publisher  Name');
     expect(copyableText('   ')).toBeNull();

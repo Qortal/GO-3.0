@@ -201,9 +201,56 @@ export function isLinkedFile(url: unknown, nodeOrigin: string): boolean {
 }
 
 /**
+ * What GO adds to an app's address on the node (AppViewer, GoWidgetFrame,
+ * a private app's preview): its theme and language, a Refresh's `time`, a
+ * back step's `isManualNavigation`, a widget's `goWidget` and a preview's
+ * `secret`. The identifier is GO's too when empty; a real one names the
+ * resource and stays.
+ */
+const GO_RENDER_PARAMS = new Set([
+  'theme',
+  'lang',
+  'time',
+  'isManualNavigation',
+  'goWidget',
+  'secret',
+]);
+
+const decodeQueryPart = (part: string): string => {
+  const spaced = part.replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(spaced);
+  } catch {
+    return spaced;
+  }
+};
+
+/** One of GO's parameters, from "key=value" as written in a query. */
+const isGoRenderParam = (pair: string): boolean => {
+  const at = pair.indexOf('=');
+  const key = decodeQueryPart(at === -1 ? pair : pair.slice(0, at));
+  if (GO_RENDER_PARAMS.has(key)) return true;
+  return key === 'identifier' && (at === -1 || pair.slice(at + 1) === '');
+};
+
+/**
+ * A page's query without GO's parameters. A link in a page is read against
+ * the page's address, so "#/threads" or "?page=2" there carries them. The
+ * page's own parameters stay as they were written.
+ */
+const withoutGoRenderParams = (search: string): string => {
+  const kept = search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter((pair) => pair !== '' && !isGoRenderParam(pair));
+  return kept.length ? `?${kept.join('&')}` : '';
+};
+
+/**
  * The text "Copy link" copies: a link into a Q-App or website as the
  * qortal:// link GO opens (the node's own address works on this phone
- * only), other web and qortal:// links as they are, anything else not at all.
+ * only), without what GO adds to an app's address; other web and qortal://
+ * links as they are, anything else not at all.
  */
 export function copyableLink(url: unknown, nodeOrigin: string): string | null {
   if (typeof url !== 'string' || !url || url.length > MAX_LINK) return null;
@@ -221,7 +268,8 @@ export function copyableLink(url: unknown, nodeOrigin: string): string | null {
       SERVICE.test(segments[2] ?? '') &&
       segments[3]
     ) {
-      return `qortal://${segments.slice(2).join('/')}${parsed.search}${parsed.hash}`;
+      const query = withoutGoRenderParams(parsed.search);
+      return `qortal://${segments.slice(2).join('/')}${query}${parsed.hash}`;
     }
   }
   return url;
