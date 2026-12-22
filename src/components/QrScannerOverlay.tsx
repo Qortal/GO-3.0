@@ -10,6 +10,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import { useTranslation } from 'react-i18next';
 import type jsQRDecode from 'jsqr';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { SAFE_AREA_TOP } from '../utils/mobileSafeArea';
 
 type QrScannerOverlayProps = {
@@ -40,6 +41,15 @@ export function QrScannerOverlay({
   const resolvedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'starting' | 'ready'>('starting');
+  // Android Back closes the camera, which covers Send QORT (dialog + 1),
+  // instead of Send under it.
+  useAndroidBack(
+    () => {
+      onClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 2, enabled: open }
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -228,7 +238,8 @@ export function QrScannerOverlay({
               }}
             >
               {t('core:message.generic.starting_camera', {
-                defaultValue: 'Starting camera… allow camera access if prompted.',
+                defaultValue:
+                  'Starting camera… allow camera access if prompted.',
                 postProcess: 'capitalizeFirstChar',
               })}
             </Typography>
