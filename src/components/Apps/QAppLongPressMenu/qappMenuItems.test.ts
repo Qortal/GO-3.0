@@ -183,6 +183,19 @@ describe('what the menu may save and copy', () => {
       'qortal://APP/Q-Blog/x?page=2',
     ],
     [
+      'a hash route whose own query has an identifier, kept in the route',
+      page('APP/Q-Blog/#/post?identifier=abc'),
+      'qortal://APP/Q-Blog/?#/post?identifier=abc',
+    ],
+    [
+      'a hash route whose own query has an identifier, and a real one',
+      page(
+        'APP/Q-Blog/#/post?identifier=abc',
+        'theme=dark&lang=en&identifier=v1'
+      ),
+      'qortal://APP/Q-Blog/?identifier=v1#/post?identifier=abc',
+    ],
+    [
       "a hash route's own query, whatever it holds",
       page('WEBSITE/Site/#/search?theme=x&identifier='),
       'qortal://WEBSITE/Site/#/search?theme=x&identifier=',

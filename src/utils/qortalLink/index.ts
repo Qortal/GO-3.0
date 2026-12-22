@@ -32,6 +32,20 @@ export function encodeQortalLinkName(name: string): string {
   return encoded.slice(0, end) + '%2E'.repeat(encoded.length - end);
 }
 
+/**
+ * Whether a fragment's own query names an identifier: "#/post?identifier=x".
+ * With no "?" before the "#" the reader takes that query for the link's
+ * (parseQortalLink), so a link to such a route puts the resource's own
+ * identifier, or a bare "?" for none, before the "#".
+ */
+export function fragmentNamesIdentifier(fragment: string): boolean {
+  const queryAt = fragment.indexOf('?');
+  if (queryAt === -1) return false;
+  return Boolean(
+    new URLSearchParams(fragment.slice(queryAt + 1)).get('identifier')
+  );
+}
+
 type QortalResourceLinkInput = {
   service?: string;
   name?: string;
@@ -59,6 +73,18 @@ export function buildQortalResourceLink({
   const hashAt = normalizedPath.indexOf('#');
   if (identifierSuffix && queryAt !== -1 && hashAt > queryAt) {
     return `${QORTAL_PROTOCOL}${service}/${encodedName}${normalizedPath.slice(0, hashAt)}${identifierSuffix}${normalizedPath.slice(hashAt)}`;
+  }
+  // A hash route whose own query names an identifier ("#/post?identifier=x"):
+  // after the route the reader would take that one for the resource's.
+  if (
+    hashAt !== -1 &&
+    queryAt > hashAt &&
+    fragmentNamesIdentifier(normalizedPath.slice(hashAt))
+  ) {
+    const query = identifier
+      ? `?identifier=${encodeQortalLinkName(identifier)}`
+      : '?';
+    return `${QORTAL_PROTOCOL}${service}/${encodedName}${normalizedPath.slice(0, hashAt)}${query}${normalizedPath.slice(hashAt)}`;
   }
 
   return `${QORTAL_PROTOCOL}${service}/${encodedName}${normalizedPath}${identifierSuffix}`;

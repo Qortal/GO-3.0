@@ -11,6 +11,7 @@
  */
 import { isValidQortalAddress } from '../../../encryption/addressKeyCheck';
 import { hasInvisibleCharacters } from '../../../utils/hasInvisibleCharacters';
+import { fragmentNamesIdentifier } from '../../../utils/qortalLink';
 import { cleanFileName } from '../../../utils/receivedFileName';
 import type { QappPressReport } from './qappPressFrame';
 
@@ -279,7 +280,10 @@ export function copyableLink(url: unknown, nodeOrigin: string): string | null {
       segments[3]
     ) {
       const query = withoutGoRenderParams(parsed.search);
-      return `qortal://${segments.slice(2).join('/')}${query}${parsed.hash}`;
+      // With no query before it, a hash route's own is read as the link's:
+      // "#/post?identifier=x" would name the resource x.
+      const bare = !query && fragmentNamesIdentifier(parsed.hash) ? '?' : '';
+      return `qortal://${segments.slice(2).join('/')}${query || bare}${parsed.hash}`;
     }
   }
   return url;

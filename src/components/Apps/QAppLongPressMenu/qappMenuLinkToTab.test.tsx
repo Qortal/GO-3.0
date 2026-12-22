@@ -203,6 +203,29 @@ describe('a link pressed in a page opens where it points', () => {
     expect(new URL(opens as string).hash).toBe('#/search?q=qort');
   });
 
+  it("keeps a hash route's own identifier in the route", async () => {
+    const page = `${NODE}/render/APP/Q-Blog/?theme=dark&lang=en&identifier=`;
+    const { copied, tab, opens } = await copyAndOpen(
+      '#/post?identifier=abc',
+      page
+    );
+    expect(copied).toBe('qortal://APP/Q-Blog/?#/post?identifier=abc');
+    expect(tab).toEqual({
+      service: 'APP',
+      name: 'Q-Blog',
+      identifier: undefined,
+      path: '#/post?identifier=abc',
+    });
+    expect(opens).toBe(
+      `${NODE}/render/APP/Q-Blog/?theme=dark&lang=en&identifier=#/post?identifier=abc`
+    );
+    // The same resource the link opens in the page itself.
+    const inPage = new URL('#/post?identifier=abc', page);
+    expect(new URL(opens as string).searchParams.get('identifier')).toBe(
+      inPage.searchParams.get('identifier')
+    );
+  });
+
   it("opens the page's own query and a fragment of it", async () => {
     const page = tabAddress({
       service: 'APP',

@@ -113,6 +113,42 @@ describe('Qortal link name round trips', () => {
     });
   });
 
+  // A hash route's own query read as the link's would name another resource.
+  it.each([
+    [
+      '#/post?identifier=abc',
+      undefined,
+      'qortal://APP/Q-Blog?#/post?identifier=abc',
+    ],
+    [
+      '#/post?identifier=abc',
+      'v1',
+      'qortal://APP/Q-Blog?identifier=v1#/post?identifier=abc',
+    ],
+    [
+      'page#/find?q=a&identifier=abc',
+      undefined,
+      'qortal://APP/Q-Blog/page?#/find?q=a&identifier=abc',
+    ],
+  ])(
+    'round trips the hash route %s whose own query has an identifier (%s)',
+    (path, identifier, expected) => {
+      const copied = buildQortalResourceLink({
+        service: 'APP',
+        name: 'Q-Blog',
+        path,
+        identifier,
+      });
+      expect(copied).toBe(expected);
+      expect(extractComponents(copied)).toEqual({
+        service: 'APP',
+        name: 'Q-Blog',
+        path,
+        identifier,
+      });
+    }
+  );
+
   it('escapes the name the same way with a page or an identifier after it', () => {
     expect(
       buildQortalResourceLink({
