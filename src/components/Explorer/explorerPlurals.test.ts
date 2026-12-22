@@ -135,6 +135,7 @@ const COUNTED: Array<[string, string]> = [
   ['explorer:notes.names_listed', 'shown'],
   ['explorer:notes.other_names', 'shown'],
   ['explorer:notes.other_names_listed', 'shown'],
+  ['explorer:notes.penalty', 'blocks'],
   ['explorer:set_checks.done', 'shown'],
   ['explorer:set_checks.failed', 'shown'],
   ['explorer:set_checks.first.none', 'shown'],
@@ -161,6 +162,7 @@ const COUNTED: Array<[string, string]> = [
   ['explorer:tx.say.multi.none', 'accounts'],
   ['explorer:tx.say.multi.out', 'accounts'],
   ['explorer:tx.show_all', 'count'],
+  ['explorer:tx.size_bytes', 'shown'],
   // Connections as a circle, and the Account report.
   ['explorer:circle.figure_label', 'shown'],
   ['explorer:circle.figure_label_found', 'shown'],
@@ -266,6 +268,30 @@ describe('explorer plurals', () => {
           });
           expect(text, `${language} ${key} ${count}`).toContain(marker);
         }
+      }
+    }
+  );
+});
+
+describe('the note on a minting penalty', () => {
+  // Penalties are whole millions of blocks (−5,000,000 and −10,000,000 on
+  // the chain): French, Spanish, Italian and Portuguese count those with a
+  // form of their own.
+  const PENALTIES = [1_000_000, 5_000_000, 10_000_000];
+
+  it.each(LANGUAGES)(
+    '%s: says a penalty of millions of blocks in its own words',
+    async (language) => {
+      await i18n.changeLanguage(language);
+      const forms = new Intl.PluralRules(language);
+      for (const count of PENALTIES) {
+        const own = `notes.penalty_${forms.select(count)}`;
+        const sentence = i18n.getResource(language, 'explorer', own);
+        expect(sentence, `${language} ${own}`).toEqual(expect.any(String));
+        expect(
+          i18n.t('explorer:notes.penalty', { count, blocks: `#${count}#` }),
+          `${language} ${count}`
+        ).toBe(String(sentence).replace('{{blocks}}', `#${count}#`));
       }
     }
   );

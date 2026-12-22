@@ -89,9 +89,8 @@ const commonRoutes: Route = (path) => {
   // The Overview's Q-Assets: none held.
   if (path.startsWith('/assets/balances?')) return { body: [] };
   if (path.startsWith('/assets?')) return { body: [] };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },
@@ -306,6 +305,28 @@ describe('ExplorerWindow', () => {
       await within(dialog()).findByText(/never been used/i)
     ).toBeInTheDocument();
   });
+
+  it.each([
+    [-1, 'The node recorded a minting penalty of −1 block on this account.'],
+    [
+      -5_000_000,
+      'The node recorded a minting penalty of −5,000,000 blocks on this account.',
+    ],
+  ])(
+    'notes a minting penalty of %d with the plural its number takes',
+    async (penalty, note) => {
+      routes.push(
+        (path) =>
+          path === `/addresses/${PUBLISHER}`
+            ? { body: account(PUBLISHER, { blocksMintedPenalty: penalty }) }
+            : undefined,
+        quietAccount(PUBLISHER, 'Publisher')
+      );
+      renderWindow(signedIn());
+      await lookUp(PUBLISHER);
+      expect(await within(dialog()).findByText(note)).toBeInTheDocument();
+    }
+  );
 
   it('says when no one has a name', async () => {
     routes.push((path) =>
@@ -543,7 +564,7 @@ describe('ExplorerWindow', () => {
   it("shows Retry when the node's pace can't be read, never a figure worked out another way", async () => {
     let fail = true;
     routes.push((path) =>
-      path === '/admin/status' && fail
+      path === '/blocks/last' && fail
         ? { status: 503, body: { error: 1, message: 'busy' } }
         : undefined
     );
@@ -566,6 +587,34 @@ describe('ExplorerWindow', () => {
     ).toBeInTheDocument();
   });
 
+  it('says how far the next level is on a public node, which refuses the node’s clock', async () => {
+    // As ext-node.qortal.link answers: its status and blocks, but not /admin/info.
+    routes.push((path) =>
+      path === '/admin/info'
+        ? { status: 403, body: '<html>403 Forbidden</html>' }
+        : path === '/admin/status'
+          ? { body: { height: 2_000_500 } }
+          : undefined
+    );
+    routes.push(quietAccount(PUBLISHER, 'Publisher'));
+    renderWindow(signedIn());
+    await lookUp(PUBLISHER);
+    const facts = await within(dialog()).findByRole('region', {
+      name: /at a glance/i,
+    });
+    expect(
+      await within(facts).findByText('125,500 blocks to level 4')
+    ).toBeInTheDocument();
+    // 1,440 blocks in the day before the newest block.
+    expect(
+      within(facts).getByText('About 87 days of minting')
+    ).toBeInTheDocument();
+    expect(
+      within(facts).queryByText(/couldn't load the node's pace/i)
+    ).not.toBeInTheDocument();
+    expect(calls.some((call) => call.path === '/admin/info')).toBe(false);
+  });
+
   it('says its received and sent figures count QORT payments only', async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     renderWindow(signedIn());
@@ -578,6 +627,7 @@ describe('ExplorerWindow', () => {
   it("doesn't add a step when the account on screen is sent again", async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     renderWindow(signedIn());
+    await lookUp();
     await lookUp(PUBLISHER);
     await within(dialog()).findByRole('heading', {
       level: 2,

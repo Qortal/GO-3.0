@@ -194,9 +194,8 @@ const commonRoutes: Route = (path) => {
   if (path.startsWith('/names/search?')) return { body: [] };
   if (path.startsWith('/transactions/creator/')) return { body: [] };
   if (path.startsWith('/transactions/unconfirmed?')) return { body: [] };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },
@@ -1554,13 +1553,10 @@ describe('the Overview’s ways to the Names tab', () => {
         within(dialog()).getByRole('tab', { name: /^names$/i })
       ).toHaveFocus()
     );
-    // In place: Back leaves the account.
-    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
+    // In place: no step to go back to (the window opened on the account).
     expect(
-      await within(dialog()).findByRole('combobox', {
-        name: /find an account/i,
-      })
-    ).toBeInTheDocument();
+      within(dialog()).getByRole('button', { name: /^back$/i })
+    ).toBeDisabled();
   });
 
   it('counts the notes on its other names, and opens the Names tab that shows them', async () => {

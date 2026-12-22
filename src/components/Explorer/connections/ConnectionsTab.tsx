@@ -32,7 +32,7 @@
  * sponsor's minting list, and, when more than one account sponsored it,
  * which one Core counts. Nothing polls.
  */
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   Box,
   Button,
@@ -103,6 +103,7 @@ import {
   type ConnectionsData,
 } from './useConnections';
 import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../goWindow';
+import { useFittedPlaceholder } from '../fittedPlaceholder';
 
 /** Rows of one part shown before "Show all". */
 const PART_ROWS = 20;
@@ -239,6 +240,12 @@ export function ConnectionsTab({ account }: { account: AccountInfo }) {
   const typed = typeof storedTyped === 'string' ? storedTyped : '';
   const words = useMemo(() => queryWords(typed), [typed]);
   const searching = words.length > 0;
+  // Its placeholder cut short with "…" where the field is too narrow (a phone).
+  const [searchInput, setSearchInput] = useState<HTMLInputElement | null>(null);
+  const placeholder = useFittedPlaceholder(
+    searchInput,
+    t('explorer:connections.search.placeholder', cap)
+  );
   const setTyped = (next: string) => {
     if (queryWords(next).length && view === 'circle') {
       setView('list');
@@ -510,8 +517,9 @@ export function ConnectionsTab({ account }: { account: AccountInfo }) {
             size="small"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
+            inputRef={setSearchInput}
             label={t('explorer:connections.search.label', cap)}
-            placeholder={t('explorer:connections.search.placeholder', cap)}
+            placeholder={placeholder}
             sx={{ flex: '1 1 280px', maxWidth: 520 }}
             slotProps={{
               input: {

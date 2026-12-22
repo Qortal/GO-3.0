@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "{{shown}} der {{total}} aufgeführten anderen Namen haben Hinweise.",
     "other_names_one": "{{shown}} seiner {{total}} anderen Namen hat Hinweise.",
     "other_names_other": "{{shown}} seiner {{total}} anderen Namen haben Hinweise.",
-    "penalty": "Der Node hat für dieses Konto eine Minting-Strafe von {{blocks}} Blöcken erfasst.",
+    "penalty_one": "Der Node hat für dieses Konto eine Minting-Strafe von {{blocks}} Block erfasst.",
+    "penalty_other": "Der Node hat für dieses Konto eine Minting-Strafe von {{blocks}} Blöcken erfasst.",
     "title": "Hinweise"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "alle {{count}} anzeigen",
     "show_all_other": "alle {{count}} anzeigen",
+    "size_bytes_one": "{{shown}} Byte",
+    "size_bytes_other": "{{shown}} Byte",
     "unknown_account": "ein unbekanntes Konto",
     "value": {
       "approve": "genehmigen",

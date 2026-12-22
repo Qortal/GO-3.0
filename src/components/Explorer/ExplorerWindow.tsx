@@ -24,7 +24,9 @@
  * GO's header (Back and Forward only when there is a step to go to, the
  * search on a row of its own, no full-screen toggle), and the windows it
  * opens fill the screen too (goWindow). Android Back closes what is open
- * over it first, then steps back through its pages, then closes it.
+ * over it first, then steps back through its pages, then closes it. Opened
+ * on an account from elsewhere in GO, that account is its first page: Back
+ * never shows the start page it didn't open on.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -253,14 +255,20 @@ export function ExplorerWindow({
     setIsOpenDrawerLookup(false);
   }, [setIsOpenDrawerLookup]);
 
-  const openAccount = useCallback(
-    (who: string, options: OpenAccountOptions = {}) => {
+  /**
+   * Show `who`: a step more, or, as the window opens on it from elsewhere
+   * in GO (`first`), its first page, so Back has only the pages opened in
+   * the window to go back to before it closes.
+   */
+  const show = useCallback(
+    (who: string, options: OpenAccountOptions, first: boolean) => {
       const trimmed = who.trim();
       if (!trimmed) return;
       setMenuAnchor(null);
       lastId.current += 1;
       const id = lastId.current;
-      setHistory((current) => {
+      setHistory((shown) => {
+        const current: History = first ? { views: [], index: -1 } : shown;
         const here = current.views[current.index];
         let next: View;
         if (isSignature(trimmed)) {
@@ -294,6 +302,11 @@ export function ExplorerWindow({
       });
     },
     []
+  );
+  const openAccount = useCallback(
+    (who: string, options: OpenAccountOptions = {}) =>
+      show(who, options, false),
+    [show]
   );
 
   const openTransaction = useCallback(
@@ -487,11 +500,11 @@ export function ExplorerWindow({
         openRef.current = true;
         setIsOpenDrawerLookup(true);
       }
-      if (who) openAccount(who, { fromExplorer: alreadyOpen });
+      if (who) show(who, { fromExplorer: alreadyOpen }, !alreadyOpen);
     };
     subscribeToEvent('openUserLookupDrawer', onOpen);
     return () => unsubscribeFromEvent('openUserLookupDrawer', onOpen);
-  }, [openAccount, setIsOpenDrawerLookup]);
+  }, [show, setIsOpenDrawerLookup]);
 
   // The Activity settings: only for a viewer who sees the detailed parts.
   const openActivitySettings = useCallback(() => {
@@ -866,6 +879,8 @@ export function ExplorerWindow({
                       <ExplorerStart
                         recent={recent}
                         onClearRecent={forgetRecent}
+                        // Only as the window opens on it: back on it, the keyboard stays down.
+                        focusSearch={history.views.length === 1}
                       />
                     ) : view.kind === 'tx' ? (
                       <TxView key={view.id} signature={view.signature} />

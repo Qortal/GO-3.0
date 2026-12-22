@@ -2,6 +2,7 @@
  * Numbers and dates in Hub's language (pass i18next's `language`). A
  * language the browser doesn't know falls back to English formats.
  */
+import type { TFunction } from 'i18next';
 import { formatQortAmount } from '../../utils/numberFunctions';
 
 function safe<T>(make: (language: string) => T, language: string): T {
@@ -154,12 +155,27 @@ export function formatPercent(value: string, language: string): string {
   ).format(n / 100);
 }
 
-const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
+const SIZE_UNITS = ['kilobyte', 'megabyte', 'gigabyte'] as const;
 
-/** A size in the language's own units: "240 byte", "1.2 kB", "3.5 MB" (1 kB = 1,000 bytes). */
-export function formatSize(bytes: number, language: string): string {
-  let value = Math.max(0, bytes);
+/**
+ * A size: "1 byte", "240 bytes" in each language's own plural forms (from
+ * `t`: Intl's short byte has none, "240 byte" in English, and Japanese
+ * gets "byte"), then the language's own units, "1.2 kB", "3.5 MB" (1 kB =
+ * 1,000 bytes).
+ */
+export function formatSize(
+  bytes: number,
+  language: string,
+  t: TFunction
+): string {
+  let value = Math.max(0, Math.round(bytes));
+  if (value < 1000)
+    return t('explorer:tx.size_bytes', {
+      count: value,
+      shown: formatCount(value, language),
+    });
   let unit = 0;
+  value /= 1000;
   while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
     value /= 1000;
     unit += 1;
@@ -170,7 +186,7 @@ export function formatSize(bytes: number, language: string): string {
         style: 'unit',
         unit: SIZE_UNITS[unit],
         unitDisplay: 'short',
-        maximumFractionDigits: unit === 0 ? 0 : 1,
+        maximumFractionDigits: 1,
       }),
     language
   ).format(value);

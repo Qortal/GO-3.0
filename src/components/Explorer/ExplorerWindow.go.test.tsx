@@ -72,9 +72,8 @@ const commonRoutes: Route = (path) => {
   if (path.startsWith('/transactions/')) return { body: [] };
   if (path.startsWith('/assets')) return { body: [] };
   if (path.startsWith('/blocks/height')) return { body: 2_000_500 };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },
@@ -249,6 +248,70 @@ describe('the Explorer on a GO phone', () => {
     expect(pressBack()).toBe(false);
   });
 
+  it('closes with Android Back when it was opened straight to an account, never showing its start page', async () => {
+    routes.push(quietAccount(PUBLISHER, 'Publisher'));
+    renderWindow();
+    // A member's card, a name in a Q-App, See in Explorer: the window opens on the account.
+    await lookUp(PUBLISHER);
+    await heading('Publisher');
+    // Nothing to go back to in the Explorer.
+    expect(within(dialog()).queryByRole('button', { name: 'Back' })).toBeNull();
+
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.queryByRole('combobox', { name: /find an account/i })
+    ).toBeNull();
+  });
+
+  it('steps back only through the pages opened in it after opening on an account', async () => {
+    routes.push(
+      quietAccount(PUBLISHER, 'Publisher'),
+      quietAccount(SECOND, 'Second')
+    );
+    renderWindow();
+    await lookUp(PUBLISHER);
+    await heading('Publisher');
+    await lookUp(SECOND);
+    await heading('Second');
+
+    expect(pressBack()).toBe(true);
+    expect(await heading('Publisher')).toBeInTheDocument();
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['Android Back', () => expect(pressBack()).toBe(true)],
+    [
+      'the header’s back arrow',
+      () =>
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Back' })),
+    ],
+  ])(
+    'leaves the search alone on the start page reached by %s',
+    async (_way, goBack) => {
+      routes.push(quietAccount(PUBLISHER, 'Publisher'));
+      renderWindow();
+      // Opened from Home's quick tool: its start page's search takes the focus.
+      await lookUp();
+      const first = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      await waitFor(() => expect(document.activeElement).toBe(first));
+
+      await lookUp(PUBLISHER);
+      await heading('Publisher');
+      goBack();
+      const search = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      // Give a focus on mount its chance to happen.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(document.activeElement).not.toBe(search);
+    }
+  );
+
   describe('with a search field’s suggestions showing', () => {
     const suggestNames = () =>
       routes.push((path) =>
@@ -310,6 +373,71 @@ describe('the Explorer on a GO phone', () => {
       // The next press steps back.
       expect(pressBack()).toBe(true);
       expect(await heading('Publisher')).toBeInTheDocument();
+    });
+  });
+
+  describe('with a search field narrower than its placeholder', () => {
+    /** Every character 8 px wide, in a field `width` px wide. */
+    const narrowFields = (width: number) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+        () =>
+          ({
+            font: '',
+            letterSpacing: '0px',
+            measureText: (text: string) => ({
+              width: Array.from(text).length * 8,
+            }),
+          }) as never
+      );
+      vi.spyOn(
+        HTMLInputElement.prototype,
+        'clientWidth',
+        'get'
+      ).mockReturnValue(width);
+    };
+    /** Cut after a whole word, and ends with "…". */
+    const expectCutAtAWord = (shown: string | null, whole: string) => {
+      expect(shown).toMatch(/…$/);
+      const kept = (shown ?? '').slice(0, -1);
+      expect(kept.length).toBeGreaterThan(0);
+      expect(whole.startsWith(kept)).toBe(true);
+      expect([' ', ',']).toContain(whole.charAt(kept.length));
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('ends the start page’s placeholder with “…” after a whole word', async () => {
+      narrowFields(280);
+      renderWindow();
+      await lookUp();
+      const search = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      await waitFor(() =>
+        expect(search.getAttribute('placeholder')).toMatch(/…$/)
+      );
+      expectCutAtAWord(
+        search.getAttribute('placeholder'),
+        'Name, address or transaction signature'
+      );
+    });
+
+    it('ends the bar’s placeholder with “…” too, and keeps its whole name', async () => {
+      narrowFields(120);
+      routes.push(quietAccount(PUBLISHER, 'Publisher'));
+      renderWindow();
+      await lookUp(PUBLISHER);
+      await heading('Publisher');
+      const search = within(dialog()).getByRole('combobox', {
+        name: 'Search the Explorer',
+      });
+      await waitFor(() =>
+        expect(search.getAttribute('placeholder')).toMatch(/…$/)
+      );
+      expectCutAtAWord(
+        search.getAttribute('placeholder'),
+        'Search the Explorer'
+      );
     });
   });
 

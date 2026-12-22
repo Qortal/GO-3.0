@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "表示されている他の名前 {{total}} 件のうち {{shown}} 件に注記があります。",
     "other_names_one": "他の名前 {{total}} 件のうち {{shown}} 件に注記があります。",
     "other_names_other": "他の名前 {{total}} 件のうち {{shown}} 件に注記があります。",
-    "penalty": "ノードはこのアカウントに {{blocks}} ブロックのミンティングペナルティを記録しています。",
+    "penalty_one": "ノードはこのアカウントに {{blocks}} ブロックのミンティングペナルティを記録しています。",
+    "penalty_other": "ノードはこのアカウントに {{blocks}} ブロックのミンティングペナルティを記録しています。",
     "title": "注記"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "すべて表示（{{count}}）",
     "show_all_other": "すべて表示（{{count}}）",
+    "size_bytes_one": "{{shown}} バイト",
+    "size_bytes_other": "{{shown}} バイト",
     "unknown_account": "不明なアカウント",
     "value": {
       "approve": "承認",

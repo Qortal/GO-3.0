@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "Huomioita on {{shown}} nimessä {{total}} luetellusta muusta nimestä.",
     "other_names_one": "Huomioita on {{shown}} nimessä sen {{total}} muusta nimestä.",
     "other_names_other": "Huomioita on {{shown}} nimessä sen {{total}} muusta nimestä.",
-    "penalty": "Solmu on kirjannut tälle tilille {{blocks}} lohkon minttausrangaistuksen.",
+    "penalty_one": "Solmu on kirjannut tälle tilille {{blocks}} lohkon minttausrangaistuksen.",
+    "penalty_other": "Solmu on kirjannut tälle tilille {{blocks}} lohkon minttausrangaistuksen.",
     "title": "huomiot"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "näytä kaikki {{count}}",
     "show_all_other": "näytä kaikki {{count}}",
+    "size_bytes_one": "{{shown}} tavu",
+    "size_bytes_other": "{{shown}} tavua",
     "unknown_account": "(tuntematon)",
     "value": {
       "approve": "hyväksyntä",

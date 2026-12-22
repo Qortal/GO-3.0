@@ -1200,7 +1200,9 @@
     "other_names_listed_other": "{{shown}} de los {{total}} otros nombres listados tienen notas.",
     "other_names_one": "{{shown}} de sus {{total}} otros nombres tiene notas.",
     "other_names_other": "{{shown}} de sus {{total}} otros nombres tienen notas.",
-    "penalty": "El nodo registró en esta cuenta una penalización de minting de {{blocks}} bloques.",
+    "penalty_many": "El nodo registró en esta cuenta una penalización de minting de {{blocks}} bloques.",
+    "penalty_one": "El nodo registró en esta cuenta una penalización de minting de {{blocks}} bloque.",
+    "penalty_other": "El nodo registró en esta cuenta una penalización de minting de {{blocks}} bloques.",
     "title": "notas"
   },
   "payments": {
@@ -2134,6 +2136,8 @@
     },
     "show_all_one": "mostrar todos ({{count}})",
     "show_all_other": "mostrar todos ({{count}})",
+    "size_bytes_one": "{{shown}} byte",
+    "size_bytes_other": "{{shown}} bytes",
     "unknown_account": "una cuenta desconocida",
     "value": {
       "approve": "aprobación",

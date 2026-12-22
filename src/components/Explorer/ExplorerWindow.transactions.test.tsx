@@ -120,9 +120,8 @@ const commonRoutes: Route = (path) => {
   if (path.startsWith('/names/search?')) return { body: [] };
   if (path.startsWith('/transactions/creator/')) return { body: [] };
   if (path.startsWith('/transactions/unconfirmed?')) return { body: [] };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },
@@ -363,13 +362,13 @@ describe('the account tabs', () => {
     expect(
       within(dialog()).getByRole('tab', { name: /transactions/i })
     ).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
+    // Publisher is the page the window opened on: nothing before it.
     expect(
-      await within(dialog()).findByRole('combobox', {
-        name: /find an account/i,
-      })
-    ).toBeInTheDocument();
+      within(dialog()).getByRole('button', { name: /^back$/i })
+    ).toBeDisabled();
     fireEvent.click(within(dialog()).getByRole('button', { name: /forward/i }));
+    await within(dialog()).findByRole('heading', { level: 2, name: 'Second' });
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
     await within(dialog()).findByRole('heading', {
       level: 2,
       name: 'Publisher',
@@ -1749,6 +1748,7 @@ describe('what each safeguard keeps', () => {
       quietAccount(SECOND, 'Second')
     );
     renderWindow();
+    await lookUp();
     await lookUp(sig(1));
     await within(dialog()).findByRole('heading', { level: 2, name: 'Payment' });
     await lookUp(sig(1));
@@ -1758,6 +1758,30 @@ describe('what each safeguard keeps', () => {
         name: /find an account/i,
       })
     ).toBeInTheDocument();
+  });
+
+  it('says a published resource’s size in bytes with the plural its number takes', async () => {
+    routes.push(
+      (path) =>
+        path === `/transactions/signature/${sig(7)}`
+          ? {
+              body: payment(7, {
+                type: 'ARBITRARY',
+                service: 'WEBSITE',
+                name: 'Publisher',
+                identifier: 'default',
+                size: 224,
+                recipient: undefined,
+                amount: undefined,
+              }),
+            }
+          : undefined,
+      quietAccount(PUBLISHER, 'Publisher'),
+      quietAccount(SECOND, 'Second')
+    );
+    renderWindow();
+    await lookUp(sig(7));
+    expect(await within(dialog()).findByText('224 bytes')).toBeInTheDocument();
   });
 
   it('reads a transaction waiting for a block again on Refresh', async () => {

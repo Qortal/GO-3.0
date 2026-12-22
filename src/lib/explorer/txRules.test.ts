@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import i18n, { ensureLanguageLoaded } from '../../i18n/i18n';
 import {
   formatAmountExact,
   formatList,
@@ -263,11 +264,38 @@ describe('formats', () => {
     expect(formatAmountExact('not a number', 'en')).toBe('not a number');
   });
 
+  describe('a size in bytes', () => {
+    beforeAll(() =>
+      Promise.all(['ar', 'ja', 'ru'].map((lng) => ensureLanguageLoaded(lng)))
+    );
+    const size = (bytes: number, language: string) =>
+      formatSize(bytes, language, i18n.getFixedT(language));
+
+    it('takes the plural form its number needs, in each language', () => {
+      expect(size(1, 'en')).toBe('1 byte');
+      expect(size(224, 'en')).toBe('224 bytes');
+      expect(size(999, 'en')).toBe('999 bytes');
+      expect(size(1, 'ru')).toBe('1 байт');
+      expect(size(224, 'ru')).toBe('224 байта');
+      expect(size(225, 'ru')).toBe('225 байт');
+      expect(size(5, 'ar')).toContain('بايتات');
+      // Intl's short unit says "byte" in Japanese.
+      expect(size(224, 'ja')).toBe('224 バイト');
+    });
+
+    it('goes to the language’s own units from 1,000 bytes', () => {
+      expect(size(1_000, 'en')).toBe('1 kB');
+      expect(size(1_250, 'en')).toBe('1.3 kB');
+      expect(size(1_250, 'de')).toBe('1,3 kB');
+      expect(size(2_000_000_000, 'en')).toBe('2 GB');
+    });
+  });
+
   it('shows percents, sizes and lists as the language writes them', () => {
     expect(formatPercent('5.50', 'en')).toBe('5.5%');
     expect(formatPercent('0.00', 'en')).toBe('0%');
-    expect(formatSize(240, 'en')).toBe('240 byte');
-    expect(formatSize(3_500_000, 'en')).toBe('3.5 MB');
+    expect(formatSize(240, 'en', i18n.getFixedT('en'))).toBe('240 bytes');
+    expect(formatSize(3_500_000, 'en', i18n.getFixedT('en'))).toBe('3.5 MB');
     expect(formatList(['a', 'b', 'c'], 'en')).toBe('a, b, and c');
     expect(formatList(['a', 'b'], 'de')).toBe('a und b');
   });

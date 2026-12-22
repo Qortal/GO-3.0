@@ -15,10 +15,16 @@ export const windowBackdropSx = {
   backgroundColor: alpha('#07090D', 0.66),
 } as const;
 
-/** The window's frame (its size is the caller's). */
+/**
+ * The window's frame (its size is the caller's). Opaque: its shading is
+ * laid over the frame's own colour, so nothing behind the window shows
+ * through, as with GO's other windows (the ongoing transactions window
+ * floats over the chat with no backdrop).
+ */
 export const windowPaperSx = (theme: Theme) =>
   ({
-    background: isDark(theme)
+    backgroundColor: windowSurfaceColor(theme),
+    backgroundImage: isDark(theme)
       ? 'linear-gradient(180deg, rgba(20,23,30,0.985) 0%, rgba(15,17,23,0.99) 100%)'
       : 'linear-gradient(180deg, rgba(251,253,255,0.985) 0%, rgba(244,247,251,0.99) 100%)',
     border: `1px solid ${alpha(theme.palette.divider, 0.42)}`,

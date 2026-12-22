@@ -432,9 +432,8 @@ const commonRoutes: Route = (path) => {
   // The Overview's Q-Assets (everyone's): none held.
   if (path.startsWith('/assets/balances?')) return { body: [] };
   if (path.startsWith('/assets?')) return { body: [] };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },
@@ -1949,6 +1948,37 @@ describe('Connections: the search, and what it couldn’t read', () => {
       T
     );
     expect(panel).not.toHaveTextContent(/nothing found: [^.]*Q-Asset trades/);
+  });
+
+  it('ends its placeholder with “…” after a whole word where the field is too narrow for it (a phone)', async () => {
+    // Every character 8 px wide, in a field 200 px wide.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          font: '',
+          letterSpacing: '0px',
+          measureText: (text: string) => ({
+            width: Array.from(text).length * 8,
+          }),
+        }) as never
+    );
+    vi.spyOn(HTMLInputElement.prototype, 'clientWidth', 'get').mockReturnValue(
+      200
+    );
+    const whole = 'A name, an address, an amount, a date…';
+    await openPublisher(LEVEL_FIVE);
+    const field = searchField(await openConnections());
+    await waitFor(() =>
+      expect(field.getAttribute('placeholder')).not.toBe(whole)
+    );
+    const shown = field.getAttribute('placeholder') ?? '';
+    expect(shown).toMatch(/…$/);
+    expect(Array.from(shown).length * 8).toBeLessThanOrEqual(200);
+    // Cut after a whole word.
+    const kept = shown.slice(0, -1);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(whole.startsWith(kept)).toBe(true);
+    expect([' ', ',']).toContain(whole.charAt(kept.length));
   });
 });
 

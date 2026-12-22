@@ -101,7 +101,7 @@ function FieldValue({ value }: { value: TxFieldValue }) {
         </Box>
       );
     case 'size':
-      return <>{formatSize(value.bytes, i18n.language)}</>;
+      return <>{formatSize(value.bytes, i18n.language, t)}</>;
     case 'option':
       return <>{t('explorer:tx.value.option', { n: value.number, ...cap })}</>;
     case 'texts':
