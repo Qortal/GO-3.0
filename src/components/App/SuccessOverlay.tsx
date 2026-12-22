@@ -3,6 +3,7 @@ import { Box, ButtonBase, Typography, alpha, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { CustomButton, TextP } from '../../styles/App-styles.ts';
 import { SuccessIcon } from '../../assets/Icons/SuccessIcon.tsx';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 
 type SuccessOverlayProps = {
   messageKey: string;
@@ -23,6 +24,15 @@ export function SuccessOverlay({
 }: SuccessOverlayProps) {
   const { t } = useTranslation([messageNs, buttonLabelNs]);
   const theme = useTheme();
+  // Android Back does what its button does (after Send: Continue) instead
+  // of sending GO to the background.
+  useAndroidBack(
+    () => {
+      onAction();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 1 }
+  );
   const message = t(`${messageNs}:${messageKey}`, {
     postProcess: 'capitalizeFirstChar',
   });

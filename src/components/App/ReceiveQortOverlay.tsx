@@ -15,6 +15,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import QRCode from 'react-qr-code';
 import { useTranslation } from 'react-i18next';
 import { getBlueTier1ButtonSx } from '../../styles/blueMaterial';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 
 type ReceiveQortOverlayProps = {
   address: string;
@@ -39,6 +40,15 @@ export function ReceiveQortOverlay({
   targetRect = null,
   onReturn,
 }: ReceiveQortOverlayProps) {
+  // Android Back closes it, over Home or the window it came from, instead
+  // of sending GO to the background.
+  useAndroidBack(
+    () => {
+      onReturn();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 1 }
+  );
   const theme = useTheme();
   const { t } = useTranslation(['group']);
   const td = (key: string, defaultValue: string) =>
@@ -165,7 +175,10 @@ export function ReceiveQortOverlay({
         <Box
           component={motion.button}
           type="button"
-          aria-label={td('close_receive_qort_modal', 'Close receive QORT modal')}
+          aria-label={td(
+            'close_receive_qort_modal',
+            'Close receive QORT modal'
+          )}
           initial={{
             opacity: 0,
             backdropFilter: 'blur(0px) brightness(1) saturate(1)',
@@ -270,7 +283,9 @@ export function ReceiveQortOverlay({
                 py: 1.45,
               }}
             >
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Box
+                sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+              >
                 <Typography
                   sx={{
                     color: theme.palette.text.primary,
@@ -300,7 +315,10 @@ export function ReceiveQortOverlay({
                   height: 30,
                   width: 30,
                   '&:hover': {
-                    backgroundColor: alpha(theme.palette.common.white, isDarkMode ? 0.05 : 0.55),
+                    backgroundColor: alpha(
+                      theme.palette.common.white,
+                      isDarkMode ? 0.05 : 0.55
+                    ),
                     color: theme.palette.text.primary,
                   },
                 }}
@@ -365,7 +383,10 @@ export function ReceiveQortOverlay({
               >
                 <Typography
                   sx={{
-                    color: alpha(theme.palette.text.secondary, isDarkMode ? 0.9 : 0.82),
+                    color: alpha(
+                      theme.palette.text.secondary,
+                      isDarkMode ? 0.9 : 0.82
+                    ),
                     fontSize: '0.84rem',
                     fontWeight: 600,
                     letterSpacing: '-0.01em',
@@ -393,7 +414,9 @@ export function ReceiveQortOverlay({
                   startIcon={<ContentCopyIcon sx={{ fontSize: '0.95rem' }} />}
                   sx={{
                     backgroundColor: alpha(
-                      isDarkMode ? theme.palette.common.white : theme.palette.background.paper,
+                      isDarkMode
+                        ? theme.palette.common.white
+                        : theme.palette.background.paper,
                       isDarkMode ? 0.024 : 0.72
                     ),
                     borderColor: alpha(theme.palette.divider, 0.18),
