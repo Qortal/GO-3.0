@@ -24,6 +24,7 @@ import { QORTAL_APP_CONTEXT } from '../../App';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
 import { getFee } from '../../background/background.ts';
 import { useModal } from '../../hooks/useModal';
+import { setQdnAvatarApiBaseResolver } from '../../lib/qdnAvatars/defaultCache';
 import { NULL_ACCOUNT } from '../../lib/explorer/reads';
 import { forgetGroupAvatarSearches } from '../Group/groupAvatarName';
 import {
@@ -353,6 +354,9 @@ beforeEach(() => {
   window.localStorage.clear();
   forgetGroupAvatarSearches();
   forgetGroupPictures();
+  // The search for whose picture a group shows reads the node as the avatar
+  // cache does; in the app, utils/globalApi.ts points it at the current node.
+  setQdnAvatarApiBaseResolver(() => 'http://node.test');
   stubNode();
   vi.mocked(getFee).mockResolvedValue({ fee: '0.01' } as never);
   window.sendMessage = vi.fn(async () => ({
@@ -368,6 +372,7 @@ afterEach(() => {
   unsubscribeFromEvent('globalActionJoinGroup', onJoinOpened);
   delete window.sendMessage;
   forgetGroupPictures();
+  setQdnAvatarApiBaseResolver(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
