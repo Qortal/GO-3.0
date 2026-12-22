@@ -248,6 +248,23 @@ describe('a link pressed in a page opens where it points', () => {
     );
   });
 
+  it('opens an older qortal:// link at its resource and page', async () => {
+    // GO 0.0.21 and Hub 3.1 put the identifier after the fragment.
+    const link = 'qortal://APP/Q-Blog/page?q=1#top&identifier=v1';
+    const page = `${NODE}/render/APP/Q-Chat-Page/?theme=dark&lang=en&identifier=`;
+    const { copied, tab, opens } = await copyAndOpen(link, page);
+    expect(copied).toBe(link);
+    expect(tab).toEqual({
+      service: 'APP',
+      name: 'Q-Blog',
+      identifier: 'v1',
+      path: 'page?q=1#top',
+    });
+    expect(opens).toBe(
+      `${NODE}/render/APP/Q-Blog/page?q=1&theme=dark&lang=en&identifier=v1#top`
+    );
+  });
+
   it('opens a hash route of a website with a real identifier', async () => {
     const page = `${NODE}/render/WEBSITE/Site/?theme=dark&lang=en&identifier=blog-2`;
     expect(

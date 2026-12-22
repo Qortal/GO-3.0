@@ -113,6 +113,23 @@ describe('Qortal link name round trips', () => {
     });
   });
 
+  // How GO 0.0.21 and Hub 3.1 wrote a tab's link: the identifier after the
+  // whole page. Such links are in chats already.
+  const olderLink = (path: string, identifier: string) =>
+    `qortal://APP/Q-Blog${path}${path.includes('?') ? '&' : '?'}identifier=${identifier}`;
+
+  it.each(['/page?q=1#top', '/page#top', '#/post/1', '/page?q=1'])(
+    'reads the page %s and its identifier from an older link',
+    (path) => {
+      expect(extractComponents(olderLink(path, 'v1'))).toEqual({
+        service: 'APP',
+        name: 'Q-Blog',
+        path: path.replace(/^\//, ''),
+        identifier: 'v1',
+      });
+    }
+  );
+
   // A hash route's own query read as the link's would name another resource.
   it.each([
     [

@@ -24,6 +24,9 @@ const splitNameSuffix = (value: string): [string, string] => {
   return cut === -1 ? [value, ''] : [value.slice(0, cut), value.slice(cut)];
 };
 
+/** What older links put after the whole page: "#top&identifier=v1". */
+const OLDER_IDENTIFIER = /&identifier=([^&#?]+)$/;
+
 /**
  * A link's address, its query and its fragment: "APP/X/page?q=1#top" →
  * ["APP/X/page", "q=1", "#top"]. The query ends at a "#" after it, so
@@ -31,6 +34,11 @@ const splitNameSuffix = (value: string): [string, string] => {
  * before any "?" stays in the address with what follows it, and the "?" part
  * is read as the query: GO writes a hash route's identifier after the route
  * ("#/route?identifier=x", buildQortalResourceLink).
+ *
+ * Links GO 0.0.21 and Hub 3.1 wrote for a page with a query and a fragment
+ * have the identifier after the fragment ("page?q=1#top&identifier=v1"). A
+ * fragment with no query of its own ends in one only that way, so it is read
+ * as the link's when the query names none.
  */
 const splitQuery = (value: string): [string, string, string] => {
   const queryAt = value.indexOf('?');
@@ -39,11 +47,21 @@ const splitQuery = (value: string): [string, string, string] => {
   if (hashAt === -1 || hashAt < queryAt) {
     return [value.slice(0, queryAt), value.slice(queryAt + 1), ''];
   }
-  return [
-    value.slice(0, queryAt),
-    value.slice(queryAt + 1, hashAt),
-    value.slice(hashAt),
-  ];
+  const query = value.slice(queryAt + 1, hashAt);
+  const fragment = value.slice(hashAt);
+  const older = OLDER_IDENTIFIER.exec(fragment);
+  if (
+    older &&
+    !fragment.includes('?') &&
+    !new URLSearchParams(query).has('identifier')
+  ) {
+    return [
+      value.slice(0, queryAt),
+      `${query}&identifier=${older[1]}`,
+      fragment.slice(0, older.index),
+    ];
+  }
+  return [value.slice(0, queryAt), query, fragment];
 };
 
 /**
