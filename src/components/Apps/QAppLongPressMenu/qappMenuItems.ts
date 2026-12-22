@@ -11,6 +11,7 @@
  */
 import { isValidQortalAddress } from '../../../encryption/addressKeyCheck';
 import { hasInvisibleCharacters } from '../../../utils/hasInvisibleCharacters';
+import { fragmentNamesIdentifier } from '../../../utils/qortalLink';
 import { cleanFileName } from '../../../utils/receivedFileName';
 import type { QappPressReport } from './qappPressFrame';
 
@@ -201,9 +202,66 @@ export function isLinkedFile(url: unknown, nodeOrigin: string): boolean {
 }
 
 /**
+ * What GO adds to an app's address on the node (AppViewer, GoWidgetFrame),
+ * as one run after the page's own query: theme, lang and identifier, then a
+ * Refresh's `time`, a back step's `isManualNavigation` or a widget's
+ * `goWidget`. The identifier is GO's too when empty; a real one names the
+ * resource and stays.
+ */
+const GO_RENDER_RUN = ['theme', 'lang', 'identifier'];
+const GO_RENDER_EXTRAS = new Set(['time', 'isManualNavigation', 'goWidget']);
+
+const decodeQueryPart = (part: string): string => {
+  const spaced = part.replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(spaced);
+  } catch {
+    return spaced;
+  }
+};
+
+/** A parameter's name, from "key=value" as written in a query. */
+const queryKey = (pair: string): string => {
+  const at = pair.indexOf('=');
+  return decodeQueryPart(at === -1 ? pair : pair.slice(0, at));
+};
+
+/**
+ * A page's query without GO's parameters. A link in a page is read against
+ * the page's address, so "#/threads" there carries them; a link with a query
+ * of its own ("?lang=de") has replaced them. Only GO's run is left out: the
+ * page's own parameters stay as they were written, also ones with the same
+ * names as GO's.
+ */
+const withoutGoRenderParams = (search: string): string => {
+  const pairs = search.replace(/^\?/, '').split('&');
+  const keys = pairs.map(queryKey);
+  // The last such run: GO adds its own after the page's.
+  let start = keys.length - GO_RENDER_RUN.length;
+  while (
+    start >= 0 &&
+    GO_RENDER_RUN.some((key, at) => keys[start + at] !== key)
+  ) {
+    start -= 1;
+  }
+  if (start < 0) return search;
+  let end = start + GO_RENDER_RUN.length;
+  while (end < keys.length && GO_RENDER_EXTRAS.has(keys[end])) end += 1;
+  const identifier = pairs[start + GO_RENDER_RUN.indexOf('identifier')];
+  const realIdentifier = /=./.test(identifier);
+  const kept = [
+    ...pairs.slice(0, start),
+    ...(realIdentifier ? [identifier] : []),
+    ...pairs.slice(end),
+  ].filter((pair) => pair !== '');
+  return kept.length ? `?${kept.join('&')}` : '';
+};
+
+/**
  * The text "Copy link" copies: a link into a Q-App or website as the
  * qortal:// link GO opens (the node's own address works on this phone
- * only), other web and qortal:// links as they are, anything else not at all.
+ * only), without what GO adds to an app's address; other web and qortal://
+ * links as they are, anything else not at all.
  */
 export function copyableLink(url: unknown, nodeOrigin: string): string | null {
   if (typeof url !== 'string' || !url || url.length > MAX_LINK) return null;
@@ -221,7 +279,11 @@ export function copyableLink(url: unknown, nodeOrigin: string): string | null {
       SERVICE.test(segments[2] ?? '') &&
       segments[3]
     ) {
-      return `qortal://${segments.slice(2).join('/')}${parsed.search}${parsed.hash}`;
+      const query = withoutGoRenderParams(parsed.search);
+      // With no query before it, a hash route's own is read as the link's:
+      // "#/post?identifier=x" would name the resource x.
+      const bare = !query && fragmentNamesIdentifier(parsed.hash) ? '?' : '';
+      return `qortal://${segments.slice(2).join('/')}${query || bare}${parsed.hash}`;
     }
   }
   return url;

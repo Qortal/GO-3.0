@@ -119,6 +119,109 @@ describe('what the menu may save and copy', () => {
     }
   });
 
+  // A link in a page is read against the page's address, which carries the
+  // parameters GO adds to it (AppViewer, GoWidgetFrame): "#/threads" on a
+  // site GO shows becomes <node>/render/…/?theme=dark&lang=en&identifier=#/threads.
+  const page = (rest: string, goQuery = 'theme=dark&lang=en&identifier=') => {
+    const at = rest.indexOf('#');
+    const before = at === -1 ? rest : rest.slice(0, at);
+    const fragment = at === -1 ? '' : rest.slice(at);
+    const join = before.includes('?') ? '&' : '?';
+    return `${NODE}/render/${before}${join}${goQuery}${fragment}`;
+  };
+
+  it.each([
+    [
+      'a hash route',
+      page('WEBSITE/Powered-By-Qortal/#/threads'),
+      'qortal://WEBSITE/Powered-By-Qortal/#/threads',
+    ],
+    [
+      'a page of the site',
+      page('APP/Q-Blog/post/1'),
+      'qortal://APP/Q-Blog/post/1',
+    ],
+    [
+      "the page's own query, as it was written",
+      page('APP/Q-Blog/search?q=a%20b&tag=x+y'),
+      'qortal://APP/Q-Blog/search?q=a%20b&tag=x+y',
+    ],
+    [
+      "the page's own query and fragment",
+      page('APP/Q-Blog/page?q=1#top'),
+      'qortal://APP/Q-Blog/page?q=1#top',
+    ],
+    [
+      'a real identifier',
+      page('WEBSITE/Site/#/threads', 'theme=light&lang=de&identifier=blog-2'),
+      'qortal://WEBSITE/Site/?identifier=blog-2#/threads',
+    ],
+    [
+      'a page loaded again by Refresh or a back step',
+      page(
+        'APP/Q-Blog/post/1#c2',
+        'theme=dark&lang=en&identifier=&time=1766000000000&isManualNavigation=false'
+      ),
+      'qortal://APP/Q-Blog/post/1#c2',
+    ],
+    [
+      "a widget's page",
+      page(
+        'APP/Widget-App',
+        'theme=dark&lang=en&identifier=&goWidget=1&time=3'
+      ),
+      'qortal://APP/Widget-App',
+    ],
+    [
+      "the page's own parameters named as GO's",
+      page('APP/Q-Blog/x?theme=light&lang=de&time=90'),
+      'qortal://APP/Q-Blog/x?theme=light&lang=de&time=90',
+    ],
+    [
+      "the page's own parameters after GO's",
+      page('APP/Q-Blog/x', 'theme=dark&lang=en&identifier=&page=2'),
+      'qortal://APP/Q-Blog/x?page=2',
+    ],
+    [
+      'a hash route whose own query has an identifier, kept in the route',
+      page('APP/Q-Blog/#/post?identifier=abc'),
+      'qortal://APP/Q-Blog/?#/post?identifier=abc',
+    ],
+    [
+      'a hash route whose own query has an identifier, and a real one',
+      page(
+        'APP/Q-Blog/#/post?identifier=abc',
+        'theme=dark&lang=en&identifier=v1'
+      ),
+      'qortal://APP/Q-Blog/?identifier=v1#/post?identifier=abc',
+    ],
+    [
+      "a hash route's own query, whatever it holds",
+      page('WEBSITE/Site/#/search?theme=x&identifier='),
+      'qortal://WEBSITE/Site/#/search?theme=x&identifier=',
+    ],
+  ])("copies and opens %s without GO's parameters", (_, url, link) => {
+    expect(copyableLink(url, NODE)).toBe(link);
+    expect(openableLink(url, NODE)).toBe(link);
+  });
+
+  // A link's own query ("?lang=de") takes the place of the page's, GO's
+  // parameters with it: what is left is the link's own.
+  it.each([
+    [`${NODE}/render/WEBSITE/Site/?lang=de`, 'qortal://WEBSITE/Site/?lang=de'],
+    [
+      `${NODE}/render/APP/Q-Tube/video/abc?time=90`,
+      'qortal://APP/Q-Tube/video/abc?time=90',
+    ],
+    [
+      `${NODE}/render/WEBSITE/Site/?theme=light&lang=de`,
+      'qortal://WEBSITE/Site/?theme=light&lang=de',
+    ],
+  ])("keeps the link's own query in %s", (url, link) => {
+    expect(copyableLink(url, NODE)).toBe(link);
+    expect(openableLink(url, NODE)).toBe(link);
+  });
+
   it('copies the text a press selected without what could hide in it', () => {
     expect(copyableText('  Publisher\u202e Name ')).toBe('Publisher  Name');
     expect(copyableText('   ')).toBeNull();

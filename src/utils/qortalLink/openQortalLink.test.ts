@@ -92,6 +92,61 @@ describe('parseQortalLink', () => {
     });
   });
 
+  it('ends the query at the fragment after it', () => {
+    expect(parseQortalLink('qortal://APP/Q-Blog/page?q=1#top')).toMatchObject({
+      identifier: undefined,
+      path: 'page?q=1#top',
+    });
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site/?identifier=blog-2#/threads')
+    ).toMatchObject({
+      service: 'WEBSITE',
+      name: 'Site',
+      identifier: 'blog-2',
+      path: '#/threads',
+    });
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site?identifier=blog-2#/find?q=a?b')
+    ).toMatchObject({
+      name: 'Site',
+      identifier: 'blog-2',
+      path: '#/find?q=a?b',
+    });
+    // A hash route's own query: the identifier GO writes after the route.
+    expect(
+      parseQortalLink('qortal://WEBSITE/Site#/threads?identifier=blog-2')
+    ).toMatchObject({ identifier: 'blog-2', path: '#/threads' });
+  });
+
+  // GO 0.0.21 and Hub 3.1 wrote a tab's identifier after its whole page,
+  // fragment and all: "page?q=1#top" with v1 as "page?q=1#top&identifier=v1".
+  it('reads the identifier older links put after the fragment', () => {
+    expect(
+      parseQortalLink('qortal://APP/Q-Blog/page?q=1#top&identifier=v1')
+    ).toMatchObject({
+      service: 'APP',
+      name: 'Q-Blog',
+      identifier: 'v1',
+      path: 'page?q=1#top',
+    });
+    expect(
+      parseQortalLink('qortal://APP/Q-Blog/page?q=1#a&b&identifier=v%2B1')
+    ).toMatchObject({ identifier: 'v+1', path: 'page?q=1#a&b' });
+    // A hash route's own query keeps what it holds, an identifier too.
+    expect(
+      parseQortalLink('qortal://APP/Q-Blog/page?q=1#/find?a=1&identifier=x')
+    ).toMatchObject({
+      identifier: undefined,
+      path: 'page?q=1#/find?a=1&identifier=x',
+    });
+    // An identifier in the query is the link's.
+    expect(
+      parseQortalLink(
+        'qortal://APP/Q-Blog/page?identifier=v2#top&identifier=v1'
+      )
+    ).toMatchObject({ identifier: 'v2', path: 'page#top&identifier=v1' });
+  });
+
   it('takes nothing else for a link', () => {
     expect(parseQortalLink('qortal://use-embed/POLL?name=x')).toBeNull();
     expect(parseQortalLink('qortal://use-group/x')).toBeNull();
