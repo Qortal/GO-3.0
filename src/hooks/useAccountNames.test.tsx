@@ -6,7 +6,11 @@ import {
   rememberAccountNames,
   resetChosenNameMemory,
 } from '../utils/chosenName';
-import { useAccountNames, useChosenName } from './useAccountNames';
+import {
+  nodeNameOwner,
+  useAccountNames,
+  useChosenName,
+} from './useAccountNames';
 
 vi.mock('../utils/globalApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/globalApi')>()),
@@ -129,5 +133,31 @@ describe('useChosenName', () => {
     await waitFor(() => expect(result.current).toBe('Second'));
     act(() => chooseName(OWN, 'Publisher', 'Publisher'));
     await waitFor(() => expect(result.current).toBeNull());
+  });
+});
+
+describe('nodeNameOwner', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('asks the node for the name and gives its owner, null for no such name, undefined when unsure', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        asked.push(String(url));
+        if (String(url).endsWith('/Gone')) {
+          return { ok: false, status: 404, json: async () => ({}) };
+        }
+        if (String(url).endsWith('/Down')) throw new Error('unreachable');
+        return { ok: true, status: 200, json: async () => ({ owner: OWN }) };
+      })
+    );
+
+    expect(await nodeNameOwner('Two Words')).toBe(OWN);
+    expect(await nodeNameOwner('Gone')).toBeNull();
+    expect(await nodeNameOwner('Down')).toBeUndefined();
+    expect(asked[0]).toBe('http://node.test/names/Two%20Words');
   });
 });

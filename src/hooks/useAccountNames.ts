@@ -8,10 +8,13 @@ import {
 import { useAtomValue } from 'jotai';
 import { userInfoAtom } from '../atoms/global';
 import { getBaseApiReact } from '../utils/globalApi';
+import { nodePathSegment } from '../utils/nodeEndpointPath';
 import {
   CHOSEN_NAME_CHANGE_EVENT,
   chosenNameFor,
+  ownerFromNameAnswer,
   rememberAccountNames,
+  type NameOwnerOf,
 } from '../utils/chosenName';
 
 export type AccountNamesStatus = 'loading' | 'ready' | 'failed';
@@ -122,4 +125,19 @@ export const useAccountShownName = (): string => {
   const primaryName =
     typeof userInfo?.name === 'string' ? userInfo.name.trim() : '';
   return chosenName || primaryName;
+};
+
+/**
+ * Who owns `name`, as the node GO reads from says (see NameOwnerOf):
+ * undefined when it couldn't say.
+ */
+export const nodeNameOwner: NameOwnerOf = async (name) => {
+  try {
+    const response = await fetch(
+      `${getBaseApiReact()}/names/${nodePathSegment(name)}`
+    );
+    return await ownerFromNameAnswer(response);
+  } catch {
+    return undefined;
+  }
 };

@@ -30,7 +30,8 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { userInfoAtom } from '../../../atoms/global';
-import { useChosenName } from '../../../hooks/useAccountNames';
+import { nodeNameOwner, useChosenName } from '../../../hooks/useAccountNames';
+import { chosenNameFor, confirmedChosenName } from '../../../utils/chosenName';
 import { useSoftKeyboardInset } from '../../../hooks/useSoftKeyboardInset';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import {
@@ -199,9 +200,10 @@ export const HomeQuitterComposer = ({
   const userInfo = useAtomValue(userInfoAtom);
   // Posts go under the name chosen in the account panel, or the primary.
   const chosenName = useChosenName(userInfo?.address);
-  const userName = String(
-    chosenName || userInfo?.name || userInfo?.primaryName || ''
+  const primaryName = String(
+    userInfo?.name || userInfo?.primaryName || ''
   ).trim();
+  const userName = String(chosenName || primaryName).trim();
   const hasName = Boolean(userName);
 
   const session = getQuitterComposerSession();
@@ -1041,7 +1043,23 @@ export const HomeQuitterComposer = ({
     );
     let live: LiveVideoUpload | null = null;
     let videoFile: File | null = null;
+    // The name the post goes under, video chunks included.
+    let postName = userName;
     try {
+      if (chosenName) {
+        // Core is asked whether the account still owns the chosen name. One
+        // sold or given away since is dropped, and the post goes under the
+        // primary name; while Core can't say, the choice stands and Core
+        // checks the name when it takes the post.
+        const address = userInfo?.address;
+        postName =
+          (await confirmedChosenName(address, nodeNameOwner)) ||
+          chosenNameFor(address) ||
+          primaryName;
+        if (abort.signal.aborted) {
+          throw new QuitterPublishCancelledError();
+        }
+      }
       let videoIdentifier: string | undefined;
       if (video) {
         let prepared = preparedVideo;
@@ -1052,7 +1070,7 @@ export const HomeQuitterComposer = ({
           videoIdentifier = buildQtubeVideoIdentifier(video.title);
           live = startLiveVideoUpload({
             job,
-            userName,
+            userName: postName,
             videoIdentifier,
             onLiveProgress: (sent) => {
               if (!abort.signal.aborted) setLiveSentBytes(sent);
@@ -1146,7 +1164,7 @@ export const HomeQuitterComposer = ({
         published = await publishTorqPost({
           text: torqBody.text,
           richText: torqBody.richText,
-          userName,
+          userName: postName,
           images: images.map((item) => ({ file: item.file })),
           video: videoInput,
           gifs,
@@ -1173,13 +1191,13 @@ export const HomeQuitterComposer = ({
       }
 
       const nextPublished: LastPublishedPost | null = published?.postIdentifier
-        ? { author: userName, postIdentifier: published.postIdentifier }
+        ? { author: postName, postIdentifier: published.postIdentifier }
         : null;
       resetDraft();
       setLastPublished(nextPublished);
       setStatus(tc('status.published'));
       if (published?.postIdentifier) {
-        onPublished?.({ ...published, author: userName });
+        onPublished?.({ ...published, author: postName });
       }
     } catch (err: any) {
       if (isCancelError(err)) {
