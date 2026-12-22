@@ -159,9 +159,8 @@ const commonRoutes: Route = (path) => {
   if (path.startsWith('/groups/members/1?')) return { body: { members: [] } };
   if (path.startsWith('/names/search?')) return { body: [] };
   if (path.startsWith('/transactions/creator/')) return { body: [] };
-  if (path === '/admin/status') return { body: { height: 2_000_500 } };
-  if (path === '/admin/info')
-    return { body: { currentTimestamp: 2_000_000_000_000 } };
+  if (path === '/blocks/last')
+    return { body: { height: 2_000_500, timestamp: 2_000_000_000_000 } };
   if (path.startsWith('/blocks/byheight/'))
     return {
       body: { height: 1_999_060, timestamp: 2_000_000_000_000 - 86_400_000 },

@@ -61,7 +61,7 @@ const quietAccount =
     if (path === '/addresses/online') return { body: [] };
     if (path.startsWith('/groups/members/1?')) return { body: { members: [] } };
     if (path.startsWith('/transactions/')) return { body: [] };
-    if (path === '/admin/status') return { status: 500, body: {} };
+    if (path === '/blocks/last') return { status: 500, body: {} };
     return undefined;
   };
 

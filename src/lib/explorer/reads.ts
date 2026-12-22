@@ -504,32 +504,42 @@ export const recentPaymentsRead = (
 
 export interface NodeTiming {
   height: number;
-  /** The node's clock now. */
+  /** When the newest block was made. */
   currentTimestamp: number;
   /** When the block 1,440 blocks back was made. */
   dayBackTimestamp: number;
 }
 
-/** What Hub's Minting window measures the pace of blocks with (MintingStats.tsx). */
+/**
+ * The pace of blocks as Hub's Minting window measures it (MintingStats.tsx):
+ * the time the latest 1,440 blocks took. Hub reads the node's clock from
+ * /admin/info, which public nodes refuse (ext-node.qortal.link answers
+ * 403), so the Level card could never say how far the next level is there.
+ * The newest block's time is read in its place, from block reads every node
+ * serves: a minute at most from the node's clock, over a day of blocks.
+ */
 export const nodeTimingRead = (): ReadSpec<NodeTiming> => ({
   key: 'nodetiming',
   ttlMs: 10 * MINUTE,
   load: async () => {
-    const status = await getJson<{ height?: unknown }>('/admin/status');
-    const height = num(status?.height, NaN);
-    if (!Number.isFinite(height) || height <= 1440)
-      throw new CoreHttpError(200, JSON.stringify(status));
-    const [block, info] = await Promise.all([
-      getJson<{ timestamp?: unknown }>(
-        `/blocks/byheight/${seg(height - 1440)}`
-      ),
-      getJson<{ currentTimestamp?: unknown }>('/admin/info'),
-    ]);
+    const tip = await getJson<{ height?: unknown; timestamp?: unknown }>(
+      '/blocks/last'
+    );
+    const height = num(tip?.height, NaN);
+    const currentTimestamp = num(tip?.timestamp, NaN);
+    if (
+      !Number.isFinite(height) ||
+      height <= 1440 ||
+      !Number.isFinite(currentTimestamp)
+    )
+      throw new CoreHttpError(200, 'timing');
+    const block = await getJson<{ timestamp?: unknown }>(
+      `/blocks/byheight/${seg(height - 1440)}`
+    );
     const dayBackTimestamp = num(block?.timestamp, NaN);
-    const currentTimestamp = num(info?.currentTimestamp, NaN);
     if (
       !Number.isFinite(dayBackTimestamp) ||
-      !Number.isFinite(currentTimestamp)
+      dayBackTimestamp >= currentTimestamp
     )
       throw new CoreHttpError(200, 'timing');
     return { height, currentTimestamp, dayBackTimestamp };
