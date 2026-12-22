@@ -180,11 +180,6 @@ export interface TransactionsPanelProps {
   height: number | null;
   onRetry: () => void;
   onClose: () => void;
-  /**
-   * GO: whether rows offer "See in Explorer". GO has no Explorer that opens
-   * a transaction yet, so its window leaves it out.
-   */
-  explorer?: boolean;
 }
 
 export function TransactionsPanel({
@@ -193,7 +188,6 @@ export function TransactionsPanel({
   height,
   onRetry,
   onClose,
-  explorer = true,
 }: TransactionsPanelProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -203,8 +197,8 @@ export function TransactionsPanel({
   } | null>(null);
   const now = useNow();
 
-  // The Explorer opens a transaction for its signature, sent as User
-  // search's address or name.
+  // The Explorer opens a transaction for its signature, sent as the
+  // address or name it looks up.
   const seeInExplorer = (signature: string) => {
     executeEvent('openUserLookupDrawer', { addressOrName: signature });
     onClose();
@@ -251,7 +245,7 @@ export function TransactionsPanel({
               read={read}
               record={record}
               onExplore={
-                signature && explorable && explorer
+                signature && explorable
                   ? () => seeInExplorer(signature)
                   : undefined
               }

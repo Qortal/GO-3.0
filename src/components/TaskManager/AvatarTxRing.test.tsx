@@ -4,7 +4,8 @@ import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // GO: the ring around the account avatar and the window it stands for, with
-// the real TaskManager (no button of its own) against a made-up node.
+// the phone shell's real TaskManager (no button of its own) against a
+// made-up node.
 vi.mock('../../App', () => ({
   getBaseApiReact: () => 'http://node.test',
 }));
@@ -22,12 +23,13 @@ import { txListAtom, userInfoAtom } from '../../atoms/global';
 import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
 import { lightTheme } from '../../styles/theme-light';
 import { closeGoWindows } from '../../utils/closeGoWindows';
+import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
 import { AvatarTxRing } from './AvatarTxRing';
+import { PhoneOngoingTransactions } from './PhoneOngoingTransactions';
 import {
   CONFIRMED_SHOWN_MS,
   SENT_CHECK_INTERVAL_MS,
   SENT_DROPPED_AFTER_MS,
-  TaskManager,
 } from './TaskManager';
 import {
   IDLE_TX_INDICATOR,
@@ -120,11 +122,7 @@ const renderShell = (records: object[] = [], withManager = true) => {
           <AvatarTxRing labelId={LABEL_ID} />
         </div>
         {withManager && (
-          <TaskManager
-            explorer={false}
-            getUserInfo={vi.fn(async () => {})}
-            hideTrigger
-          />
+          <PhoneOngoingTransactions getUserInfo={vi.fn(async () => {})} />
         )}
       </ThemeProvider>
     </Provider>
@@ -311,7 +309,45 @@ describe('the ongoing transactions window on GO', () => {
       name: 'Ongoing transactions',
     });
     expect(within(dialog).getByText('Payment of 5 QORT')).toBeTruthy();
-    // GO has no Explorer that opens a transaction.
+  });
+
+  it('opens a transaction in the Explorer and closes', async () => {
+    const opened: unknown[] = [];
+    const listener = (event: Event) =>
+      opened.push((event as CustomEvent).detail);
+    subscribeToEvent('openUserLookupDrawer', listener);
+    try {
+      node.txs = { [SIG]: { ...paymentTx, blockHeight: node.height } };
+      const { store } = renderShell([
+        { ...payment(), done: true, dropped: false },
+      ]);
+      act(() => {
+        store.set(taskWindowOpenAtom, true);
+      });
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Ongoing transactions',
+      });
+      act(() => {
+        within(dialog).getByRole('button', { name: 'See in Explorer' }).click();
+      });
+      expect(opened).toEqual([{ addressOrName: SIG }]);
+      expect(store.get(taskWindowOpenAtom)).toBe(false);
+    } finally {
+      unsubscribeFromEvent('openUserLookupDrawer', listener);
+    }
+  });
+
+  it('offers no See in Explorer on a send the node dropped', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { store } = renderShell([payment()]);
+    await pass(SENT_DROPPED_AFTER_MS + SENT_CHECK_INTERVAL_MS);
+    act(() => {
+      store.set(taskWindowOpenAtom, true);
+    });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Ongoing transactions',
+    });
+    expect(within(dialog).getByText(/Dropped by/)).toBeTruthy();
     expect(
       within(dialog).queryByRole('button', { name: 'See in Explorer' })
     ).toBeNull();

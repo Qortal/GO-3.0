@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 // is, without what doesn't take part (as in App.joinWindow.test.tsx).
 const taskManagers = vi.hoisted(() => ({ mounted: 0, live: 0 }));
 vi.mock('./components/TaskManager/TaskManager', () => ({
-  TaskManager: (props: { hideTrigger?: boolean; explorer?: boolean }) => {
+  TaskManager: (props: { hideTrigger?: boolean }) => {
     useEffect(() => {
       taskManagers.mounted += 1;
       taskManagers.live += 1;
@@ -22,7 +22,6 @@ vi.mock('./components/TaskManager/TaskManager', () => ({
     }, []);
     return (
       <div
-        data-explorer={String(props.explorer)}
         data-hide-trigger={String(props.hideTrigger)}
         data-testid="task-manager"
       />
@@ -165,14 +164,13 @@ afterEach(() => {
 });
 
 describe('the ongoing transactions in App', () => {
-  it('runs one TaskManager in the phone shell, without a button or the Explorer', async () => {
+  it('runs one TaskManager in the phone shell, without a button', async () => {
     useWidth(true);
     renderApp();
     await act(async () => {});
     const managers = screen.getAllByTestId('task-manager');
     expect(managers).toHaveLength(1);
     expect(managers[0].getAttribute('data-hide-trigger')).toBe('true');
-    expect(managers[0].getAttribute('data-explorer')).toBe('false');
     expect(taskManagers.live).toBe(1);
   });
 

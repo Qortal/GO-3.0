@@ -28,6 +28,10 @@ desktop Hub. The format is based on
   finger, and nothing to scroll sideways. Android Back closes a menu or
   window open over it first, then steps back through the pages You opened,
   then closes it.
+- **See in Explorer in Ongoing transactions** _(mobile)_ — each transaction
+  in the Ongoing transactions window that has a signature now offers See in
+  Explorer, which closes the window and opens the transaction in the
+  Explorer. A send the node dropped has none.
 
 ### Fixed
 

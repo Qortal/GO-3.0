@@ -74,7 +74,6 @@ export const TaskManager = ({
   tooltipSlotProps,
   tooltipTitle,
   hideTrigger = false,
-  explorer = true,
 }: {
   getUserInfo: (useTimer?: boolean) => Promise<void>;
   buttonSx?: any;
@@ -88,8 +87,6 @@ export const TaskManager = ({
    * (txIndicatorAtom).
    */
   hideTrigger?: boolean;
-  /** GO: whether the window offers "See in Explorer". */
-  explorer?: boolean;
 }) => {
   const [memberGroups, setMemberGroups] = useAtom(memberGroupsAtom);
   const [txList, setTxList] = useAtom(txListAtom);
@@ -692,7 +689,6 @@ export const TaskManager = ({
         onClose={() => showWindow(false)}
       >
         <Panel
-          explorer={explorer}
           height={chain.height}
           reads={chain.reads}
           txList={txList}
@@ -765,7 +761,6 @@ export const TaskManager = ({
             }}
           >
             <Panel
-              explorer={explorer}
               height={chain.height}
               reads={chain.reads}
               txList={txList}
