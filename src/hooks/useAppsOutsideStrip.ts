@@ -2,8 +2,9 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 /**
  * Q-Apps shown outside the tab strip (Q-Manager in a group's chat, the
- * wallets app, Home widgets) while they are mounted, with how to reload
- * each. The account panel checks them with the strip's tabs.
+ * wallets app, widgets on Home and on the widgets screen) while they are
+ * mounted, with how to reload each. The account panel checks them with the
+ * strip's tabs.
  */
 const appsOutsideStrip = new Map<
   symbol,

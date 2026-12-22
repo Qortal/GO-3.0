@@ -24,9 +24,9 @@ desktop Hub. The format is based on
   publish that names no name goes under it, as long as Core says the account
   still owns it: a name sold or given away is dropped. Home's Torq feed
   follows it too, and Post to Torq posts under it. After a switch the tile
-  offers to reload the open Q-Apps (Q-Manager and the wallets app among
-  them) that still use the earlier name. Q-Chat still shows Your messages
-  under Your primary name.
+  offers to reload the open Q-Apps (Q-Manager, the wallets app and widgets
+  among them) that still use the earlier name. Q-Chat still shows Your
+  messages under Your primary name.
 - **Avatars for groups without an owner** _(shared)_ — a group owned by the
   null account, MINTER among them, had no one who could publish its avatar,
   so it showed none, or a picture left by a former owner. Its admins now get

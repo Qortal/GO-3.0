@@ -2,6 +2,7 @@ import { Box } from '@mui/material';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import Frame, { useFrame } from 'react-frame-component';
 import { useTranslation } from 'react-i18next';
+import { useAppOutsideStrip } from '../../../hooks/useAppsOutsideStrip';
 import { useQortalMessageListener } from '../../../hooks/useQortalMessageListener';
 import { getBaseApiReact } from '../../../utils/globalApi';
 import { buildQappRenderUrl } from '../../../utils/qappPath';
@@ -95,6 +96,8 @@ type GoWidgetFrameProps = {
   /** Bumped to load the widget again. */
   reloadKey: number;
   onLoaded: (key: string) => void;
+  /** Loads the widget again (bumps reloadKey). */
+  onReload: (key: string) => void;
 };
 
 const WidgetDocument = ({
@@ -106,6 +109,7 @@ const WidgetDocument = ({
   interactive,
   reloadKey,
   onLoaded,
+  onReload,
 }: GoWidgetFrameProps) => {
   const { window: frameWindow } = useFrame();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -171,6 +175,10 @@ const WidgetDocument = ({
     }),
     [isOnScreen, key]
   );
+
+  // The account panel reloads it after a name switch, like a Q-App tab: it
+  // may hold the name it was given (GET_PRIMARY_NAME, GET_USER_ACCOUNT).
+  useAppOutsideStrip(goWidgetTabId(widget), () => onReload(key));
 
   useQortalMessageListener(
     frameWindow,
