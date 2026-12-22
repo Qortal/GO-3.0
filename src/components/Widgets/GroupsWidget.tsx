@@ -26,6 +26,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { measureVirtualItem } from '../../utils/virtualMeasure';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useSetAtom } from 'jotai';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
@@ -1884,6 +1885,18 @@ export const GroupsWidget = ({
     });
     setPromotionDialogOpen(true);
   }, [hasPromotionAdminAccess, promotionAdminGroups]);
+  // Android Back closes the promotion dialog (not while it publishes)
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      if (!publishingPromotion) setPromotionDialogOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: promotionDialogOpen && !reticulumChatEnabled,
+    }
+  );
 
   const sharedScrollerSx = {
     display: 'flex',
