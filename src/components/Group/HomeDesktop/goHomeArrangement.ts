@@ -319,7 +319,10 @@ export const normalizeGoHomeArrangement = (
   ];
   const sizes = normalizeSizes(raw.sizes ?? start?.sizes);
   // Saved before Qortino had a window of his own: he was at the bottom of
-  // the workspace window, so he was hidden with it and as wide as it.
+  // the workspace window, so he was hidden with it and as wide as it. On a
+  // phone both windows are whole, so he shows under it as before; on a
+  // wider Home a part-width workspace has him beside it (the grid holds an
+  // order and widths, not columns of windows).
   if ((raw as { v?: unknown }).v === 1) {
     if (hiddenSource.includes('workspace')) {
       hiddenSource.push('qortino');

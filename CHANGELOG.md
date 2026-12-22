@@ -23,10 +23,13 @@ desktop Hub. The format is based on
   Getting started shows over Qortino in his window, as in the desktop Hub,
   so the options he points a new account to are right above him wherever
   his window goes; while his window is hidden, it shows in the Hotkeys
-  window. A Home You arranged before looks the same: Qortino comes right
-  under the hotkeys, as wide as they were, and stays hidden if the Hotkeys
-  window was hidden. The texts that placed the workspace "above Qortino" now
-  say what it shows instead.
+  window. A Home You arranged before keeps its look on a phone: Qortino
+  comes right under the hotkeys, and stays hidden if the Hotkeys window was
+  hidden. On a wider Home (a tablet, or a phone on its side) where You had
+  made the Hotkeys window half wide, Qortino's window is as wide and sits
+  beside it, and the window that was beside the hotkeys moves under them;
+  Edit Home moves either. The texts that placed the workspace "above
+  Qortino" now say what it shows instead.
 
 ### Fixed
 
