@@ -33,6 +33,12 @@ desktop Hub. The format is based on
   and left only a small line under the text. It now sits above the message
   box, and the small line no longer repeats it. The full-screen message box,
   which covered both, shows the warning at its top.
+- **Opening a Q-App no longer pops up download cards** _(mobile)_ — a Q-App
+  that loads a song, a video or other big file for itself put a "Downloading"
+  card over the app, which then flew into the bell, and a notification in the
+  phone's tray, as if GO were saving files to the phone. GO now follows those
+  downloads out of sight. Only when the Q-App asks to save the file and You
+  agree does the save show, carrying on from the download.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
