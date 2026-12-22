@@ -1200,6 +1200,7 @@
     "other_names_listed_other": "{{shown}} dei {{total}} altri nomi elencati hanno note.",
     "other_names_one": "{{shown}} dei suoi {{total}} altri nomi ha note.",
     "other_names_other": "{{shown}} dei suoi {{total}} altri nomi hanno note.",
+    "penalty_many": "Il nodo ha registrato su questo account una penalità di minting di {{blocks}} blocchi.",
     "penalty_one": "Il nodo ha registrato su questo account una penalità di minting di {{blocks}} blocco.",
     "penalty_other": "Il nodo ha registrato su questo account una penalità di minting di {{blocks}} blocchi.",
     "title": "note"

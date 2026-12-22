@@ -1200,6 +1200,7 @@
     "other_names_listed_other": "{{shown}} des {{total}} autres noms listés ont des remarques.",
     "other_names_one": "{{shown}} de ses {{total}} autres noms a des remarques.",
     "other_names_other": "{{shown}} de ses {{total}} autres noms ont des remarques.",
+    "penalty_many": "Le nœud a enregistré sur ce compte une pénalité de minting de {{blocks}} blocs.",
     "penalty_one": "Le nœud a enregistré sur ce compte une pénalité de minting de {{blocks}} bloc.",
     "penalty_other": "Le nœud a enregistré sur ce compte une pénalité de minting de {{blocks}} blocs.",
     "title": "remarques"

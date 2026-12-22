@@ -273,6 +273,30 @@ describe('explorer plurals', () => {
   );
 });
 
+describe('the note on a minting penalty', () => {
+  // Penalties are whole millions of blocks (−5,000,000 and −10,000,000 on
+  // the chain): French, Spanish, Italian and Portuguese count those with a
+  // form of their own.
+  const PENALTIES = [1_000_000, 5_000_000, 10_000_000];
+
+  it.each(LANGUAGES)(
+    '%s: says a penalty of millions of blocks in its own words',
+    async (language) => {
+      await i18n.changeLanguage(language);
+      const forms = new Intl.PluralRules(language);
+      for (const count of PENALTIES) {
+        const own = `notes.penalty_${forms.select(count)}`;
+        const sentence = i18n.getResource(language, 'explorer', own);
+        expect(sentence, `${language} ${own}`).toEqual(expect.any(String));
+        expect(
+          i18n.t('explorer:notes.penalty', { count, blocks: `#${count}#` }),
+          `${language} ${count}`
+        ).toBe(String(sentence).replace('{{blocks}}', `#${count}#`));
+      }
+    }
+  );
+});
+
 describe('the limit of what Funded reads', () => {
   it.each(LANGUAGES)(
     '%s: every form of its sentence says the number it is given, never one of its own',
