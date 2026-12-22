@@ -1,6 +1,13 @@
 import { createContext, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { createStore, Provider } from 'jotai';
 import i18n from 'i18next';
@@ -204,5 +211,69 @@ describe('Find groups, the avatar of a group owned by the null account', () => {
     });
 
     await waitFor(() => expect(avatarNameOf(7)).toBe(''));
+  });
+});
+
+describe('Find groups, a search for a private group owned by the null account', () => {
+  beforeEach(() => {
+    groups = [
+      {
+        groupId: 80,
+        groupName: 'minters',
+        owner: FORMER_OWNER,
+        ownerPrimaryName: 'Former-Owner',
+        memberCount: 185,
+        isOpen: true,
+      },
+      {
+        groupId: 694,
+        groupName: 'MINTER',
+        owner: NULL_OWNER_ADDRESS,
+        ownerPrimaryName: null,
+        memberCount: 631,
+        isOpen: false,
+      },
+    ];
+    pictures = [{ name: 'Admin-One', groupId: 694, updated: 2_000 }];
+    admins['694'] = [{ member: ADMIN_ONE, primaryName: 'Admin-One' }];
+  });
+
+  it.each(['top', 'active', 'newest', 'largest', 'holdings'])(
+    'lists it with its avatar when sorted by %s',
+    async (sort) => {
+      renderList();
+      await waitFor(() => expect(screen.getByText('minters')).toBeVisible());
+      fireEvent.change(screen.getByRole('textbox', { name: /search_aria/ }), {
+        target: { value: 'MINTER' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: new RegExp(`sort_${sort}$`) })
+      );
+
+      expect(screen.getByText('MINTER')).toBeVisible();
+      await waitFor(() => expect(avatarNameOf(694)).toBe('Admin-One'));
+    }
+  );
+
+  it('is what the Private filter keeps, under every sort', async () => {
+    renderList();
+    await waitFor(() => expect(screen.getByText('minters')).toBeVisible());
+    fireEvent.change(screen.getByRole('textbox', { name: /search_aria/ }), {
+      target: { value: 'MINTER' },
+    });
+    const privateFilter = screen.getByRole('button', {
+      name: /filter_private$/,
+    });
+    for (const sort of ['top', 'active', 'largest']) {
+      fireEvent.click(
+        screen.getByRole('button', { name: new RegExp(`sort_${sort}$`) })
+      );
+      if (privateFilter.getAttribute('aria-pressed') !== 'true') {
+        fireEvent.click(privateFilter);
+      }
+      expect(privateFilter).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('MINTER')).toBeVisible();
+      expect(screen.queryByText('minters')).toBeNull();
+    }
   });
 });

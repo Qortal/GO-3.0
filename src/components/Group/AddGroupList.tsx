@@ -238,7 +238,6 @@ export const AddGroupList = ({
   // Derive filtered list from groups + search so refetches (e.g. when memberGroups updates) don't clear the filter
   const filteredItems = useMemo(() => {
     const query = (inputValue || '').trim().toLowerCase();
-    const publicOnlySort = sortMode === 'top' || sortMode === 'active';
     const scoreFor = (group) =>
       isOpenGroup(group)
         ? groupScoreSnapshot.groups[String(group?.groupId)]
@@ -280,7 +279,8 @@ export const AddGroupList = ({
           String(item?.description || '')
             .toLowerCase()
             .includes(query);
-        if (publicOnlySort && !isOpenGroup(item)) return false;
+        // Every sort lists private groups too; they have no Group Score, so
+        // Top and Active put them after the scored groups.
         const matchesAccess =
           (!showOpen && !showPrivate) ||
           (showOpen && isOpenGroup(item)) ||
@@ -421,9 +421,6 @@ export const AddGroupList = ({
   const handleSortChange = (
     nextSortMode: 'top' | 'active' | 'newest' | 'largest' | 'holdings'
   ) => {
-    if (nextSortMode === 'top' || nextSortMode === 'active') {
-      setShowPrivate(false);
-    }
     setSortMode(nextSortMode);
   };
 
@@ -1105,13 +1102,6 @@ export const AddGroupList = ({
     ownerPrimaryName ||
     ownerAddress ||
     t('core:unknown', { postProcess: 'capitalizeFirstChar' });
-  const privateFilterDisabled = sortMode === 'top' || sortMode === 'active';
-  const privateFilterExplanation =
-    sortMode === 'top'
-      ? t('group:find_groups.private_filter_top')
-      : sortMode === 'active'
-        ? t('group:find_groups.private_filter_active')
-        : '';
   const sortDescription = {
     top: t('group:find_groups.sorted_by_top'),
     active: t('group:find_groups.sorted_by_active'),
@@ -1756,48 +1746,36 @@ export const AddGroupList = ({
                 <PublicRoundedIcon sx={{ fontSize: 17 }} />
                 {t('group:find_groups.filter_open')}
               </ButtonBase>
-              <Tooltip arrow title={privateFilterExplanation}>
-                <span style={{ display: 'inline-flex' }}>
-                  <ButtonBase
-                    aria-pressed={showPrivate}
-                    disabled={privateFilterDisabled}
-                    onClick={() => setShowPrivate((current) => !current)}
-                    sx={{
-                      backgroundColor: showPrivate
-                        ? 'primary.main'
-                        : 'transparent',
-                      border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
-                      borderRadius: '9px',
-                      color: showPrivate
-                        ? 'primary.contrastText'
-                        : 'text.secondary',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      gap: 1,
-                      height: { xs: 36, sm: 40 },
-                      letterSpacing: '-0.01em',
-                      px: 1.75,
-                      '&:hover': {
-                        backgroundColor: showPrivate
-                          ? 'primary.dark'
-                          : theme.palette.action.hover,
-                      },
-                      '&:focus-visible': {
-                        outline: '2px solid #60a5fa',
-                        outlineOffset: 2,
-                      },
-                      '&.Mui-disabled': {
-                        borderColor: theme.palette.divider,
-                        color: theme.palette.text.disabled,
-                        opacity: 0.58,
-                      },
-                    }}
-                  >
-                    <LockIcon sx={{ fontSize: 17 }} />
-                    {t('group:find_groups.filter_private')}
-                  </ButtonBase>
-                </span>
-              </Tooltip>
+              <ButtonBase
+                aria-pressed={showPrivate}
+                onClick={() => setShowPrivate((current) => !current)}
+                sx={{
+                  backgroundColor: showPrivate ? 'primary.main' : 'transparent',
+                  border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
+                  borderRadius: '9px',
+                  color: showPrivate
+                    ? 'primary.contrastText'
+                    : 'text.secondary',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  gap: 1,
+                  height: { xs: 36, sm: 40 },
+                  letterSpacing: '-0.01em',
+                  px: 1.75,
+                  '&:hover': {
+                    backgroundColor: showPrivate
+                      ? 'primary.dark'
+                      : theme.palette.action.hover,
+                  },
+                  '&:focus-visible': {
+                    outline: '2px solid #60a5fa',
+                    outlineOffset: 2,
+                  },
+                }}
+              >
+                <LockIcon sx={{ fontSize: 17 }} />
+                {t('group:find_groups.filter_private')}
+              </ButtonBase>
             </Box>
           </Box>
 

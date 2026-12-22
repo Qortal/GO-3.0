@@ -273,4 +273,28 @@ describe('the top bar and the name chosen in the account panel', () => {
     expect(panel.getAttribute('data-status')).toBe('ready');
     expect(panel.getAttribute('data-open-tabs')).toBe('tab-1|tab-2');
   });
+
+  it('falls back to the primary name when the panel opens after the chosen name was sold', async () => {
+    coreNames = ['Viewer', 'Second Name', 'Third'];
+    renderBar();
+    await waitFor(() => expect(namesReads).toBe(1));
+    act(() => chooseName(ADDRESS, 'Second Name', 'Viewer'));
+    expect(barAvatarName()).toBe('Second Name');
+
+    // Sold while GO runs: the account keeps its other two names.
+    coreNames = ['Viewer', 'Third'];
+    const panel = openPanel();
+    await waitFor(() => expect(namesReads).toBe(2));
+
+    await waitFor(() => expect(barAvatarName()).toBe('Viewer'));
+    expect(panel.getAttribute('data-shown-name')).toBe('Viewer');
+    // The names still owned stay there to switch to.
+    expect(panel.getAttribute('data-names')).toBe('Viewer|Third');
+    expect(window.localStorage.getItem(`chosen-name-v1:${ADDRESS}`)).toContain(
+      '"chosen":null'
+    );
+
+    act(() => chooseName(ADDRESS, 'Third', 'Viewer'));
+    expect(barAvatarName()).toBe('Third');
+  });
 });
