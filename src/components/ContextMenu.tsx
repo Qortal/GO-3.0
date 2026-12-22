@@ -635,7 +635,9 @@ export const ContextMenu = ({
             </Typography>
           </MenuItem>
         )}
-        {reticulumGroup && isGroupOwner && onChangeAvatar && (
+        {/* Given for the owner, and for an admin of a group owned by the null
+            account (see groupAvatarName.ts). */}
+        {reticulumGroup && onChangeAvatar && (
           <MenuItem
             onClick={(event) => {
               handleClose(event);

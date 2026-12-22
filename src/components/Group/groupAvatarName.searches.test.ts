@@ -87,7 +87,7 @@ describe('resolveAdminGroupAvatarName with many pictures', () => {
 });
 
 describe('noteGroupAvatarPublished while a search is on its way', () => {
-  it("keeps this Hub's own new picture when it was published while the search was on its way", async () => {
+  it("keeps GO's own new picture when it was published while the search was on its way", async () => {
     rows = [row('Admin-One', 7, 1_000)];
     admins['7'] = [
       { member: ADMIN, primaryName: 'Admin-One' },
@@ -100,7 +100,7 @@ describe('noteGroupAvatarPublished while a search is on its way', () => {
     const first = resolveAdminGroupAvatarName(7, BASE);
     await Promise.resolve();
 
-    // This Hub publishes Admin-Two's picture before the search comes back.
+    // GO publishes Admin-Two's picture before the search comes back.
     noteGroupAvatarPublished(7, 'Admin-Two', BASE);
     openGate();
     await first;

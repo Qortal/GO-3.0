@@ -89,6 +89,7 @@ vi.mock('../plugins/QortalBiometric', () => ({
 import { Wallets } from './Wallets';
 import { lightTheme } from '../styles/theme-light';
 import { selectedNodeInfoAtom } from '../atoms/global';
+import { chooseName } from '../utils/chosenName';
 import { resetWalletPrimaryNameCacheForTests } from '../utils/walletPrimaryNameCache';
 
 const AVATAR = 'data:image/png;base64,iVBORw0KGgoAAAA';
@@ -193,6 +194,10 @@ describe('Wallets account picker', () => {
       [BOB]: { name: 'Bob', at: 1 },
       [DAVE]: { name: 'Dave', at: 1 },
     });
+    // The names each account chose to use, kept in the browser's storage.
+    localStorage.clear();
+    chooseName(ALICE, 'Alice Two', 'Alice');
+    chooseName(DAVE, 'Dave Two', 'Dave');
 
     renderPicker();
 
@@ -203,7 +208,9 @@ describe('Wallets account picker', () => {
       expect(
         Object.keys(storage.get('walletAvatarByAddress') as object)
       ).toEqual([ALICE]);
+      expect(localStorage.getItem(`chosen-name-v1:${DAVE}`)).toBeNull();
     });
+    expect(localStorage.getItem(`chosen-name-v1:${ALICE}`)).not.toBeNull();
     expect(screen.queryByText('Dave')).toBeNull();
   });
 

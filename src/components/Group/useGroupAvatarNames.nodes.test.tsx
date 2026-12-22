@@ -4,7 +4,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 
 let base = 'http://node';
-vi.mock('../../App', () => ({ getBaseApiReact: () => base }));
+vi.mock('../../lib/qdnAvatars/defaultCache', () => ({
+  getQdnAvatarApiBase: () => base,
+}));
 
 const resolveMock =
   vi.fn<(groupId: number | string, base: string) => Promise<string>>();

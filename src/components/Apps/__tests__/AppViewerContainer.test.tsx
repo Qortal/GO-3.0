@@ -22,6 +22,11 @@ vi.mock('../AppViewer', () => ({
 }));
 
 import AppViewerContainer from '../AppViewerContainer';
+import {
+  appTabIdsOutsideStrip,
+  reloadAppOutsideStrip,
+  resetAppsOutsideStrip,
+} from '../../../hooks/useAppsOutsideStrip';
 
 let hidden = false;
 let fullscreenElement: Element | null = null;
@@ -183,5 +188,57 @@ describe('AppViewerContainer memo', () => {
     // A prop of its own still gets through.
     act(() => select(false));
     expect(viewerRenders.count).toBeGreaterThan(mounted);
+  });
+});
+
+describe('a Q-App viewer shown outside the tabs', () => {
+  const Q_MANAGER = {
+    name: 'Q-Manager',
+    path: '?groupId=1',
+    service: 'APP',
+    tabId: '5558588',
+  };
+  const refreshed: unknown[] = [];
+  const onRefresh = (event: Event) =>
+    refreshed.push((event as CustomEvent).detail);
+
+  afterEach(() => {
+    refreshed.length = 0;
+    document.removeEventListener('refreshApp', onRefresh);
+    resetAppsOutsideStrip();
+  });
+
+  it('is listed for the account panel while mounted, which can reload it', () => {
+    const { unmount } = render(
+      <AppViewerContainer
+        app={Q_MANAGER}
+        customHeight="100%"
+        hide={false}
+        isDevMode={false}
+        isSelected
+        outsideStrip
+      />
+    );
+    expect(appTabIdsOutsideStrip()).toEqual(['5558588']);
+
+    document.addEventListener('refreshApp', onRefresh);
+    expect(reloadAppOutsideStrip('5558588')).toBe(true);
+    expect(refreshed).toEqual([{ tabId: '5558588' }]);
+
+    unmount();
+    expect(appTabIdsOutsideStrip()).toEqual([]);
+    expect(reloadAppOutsideStrip('5558588')).toBe(false);
+  });
+
+  it('is not listed when it is a tab', () => {
+    render(
+      <AppViewerContainer
+        app={{ ...Q_MANAGER, tabId: 'tab-1' }}
+        hide={false}
+        isDevMode={false}
+        isSelected
+      />
+    );
+    expect(appTabIdsOutsideStrip()).toEqual([]);
   });
 });

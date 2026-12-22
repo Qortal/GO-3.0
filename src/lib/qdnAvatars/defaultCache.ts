@@ -24,6 +24,19 @@ export function setQdnAvatarApiBaseResolver(
 // '' until globalApi.ts has loaded: the cache then backs off, no request.
 const readApiBase = (): string => (apiBaseResolver ? apiBaseResolver() : '');
 
+/**
+ * The node URL avatars are read from, for code that must stay as light to
+ * import as the avatar components: '' until globalApi.ts has loaded, and
+ * when it can't be read (as the cache itself takes it).
+ */
+export function getQdnAvatarApiBase(): string {
+  try {
+    return readApiBase() || '';
+  } catch {
+    return '';
+  }
+}
+
 export function getQdnAvatarCache(): QdnAvatarCache {
   if (!instance) {
     instance = createQdnAvatarCache({

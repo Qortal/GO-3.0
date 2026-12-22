@@ -48,6 +48,7 @@ import { MessagingIcon } from '../../assets/Icons/MessagingIcon';
 import { ContextMenu } from '../ContextMenu';
 import type { QdnAvatarPriority } from '../../lib/qdnAvatars';
 import { rowAvatarPriority, useGroupRowAvatar } from './useGroupRowAvatar';
+import { useGroupAvatarName } from './useGroupAvatarNames';
 import { prefetchReticulumGroupAboutMetadata } from './ReticulumGroupAbout';
 import { formatEmailDate } from './qmailUtils';
 import CampaignIcon from '@mui/icons-material/Campaign';
@@ -2128,6 +2129,14 @@ const GroupItemBody = memo(
     const timestampEnterData = useParkedAtomValue(
       timestampEnterDataSelector(group?.groupId)
     );
+    // The name whose picture is the group's avatar: the owner's, or for a
+    // group owned by the null account a current admin's (groupAvatarName.ts).
+    const avatarOwner = groupProperty?.owner ?? group?.owner;
+    const avatarName = useGroupAvatarName(
+      group?.groupId,
+      avatarOwner,
+      ownerName
+    );
     const meshCallActiveByGroup = useParkedAtomValue(
       qortalGroupMeshCallActiveAtom
     );
@@ -2149,7 +2158,7 @@ const GroupItemBody = memo(
       previewSrc,
       openPreview: openAvatarPreview,
       closePreview: handleClosePreview,
-    } = useGroupRowAvatar(ownerName, group?.groupId, {
+    } = useGroupRowAvatar(avatarName, group?.groupId, {
       priority: avatarPriority,
     });
 
@@ -2266,7 +2275,7 @@ const GroupItemBody = memo(
         theme.palette.mode === 'dark'
           ? 'rgba(7, 10, 17, 0.82)'
           : 'rgba(49, 58, 72, 0.88)';
-      const avatarNode = ownerName ? (
+      const avatarNode = avatarName ? (
         <Avatar
           sx={{
             backgroundColor: isAvatarLoaded
@@ -2610,7 +2619,7 @@ const GroupItemBody = memo(
         >
           <Box sx={chatListRowContentSx}>
             <ListItemAvatar sx={chatListAvatarSlotSx}>
-              {ownerName ? (
+              {avatarName ? (
                 <Avatar
                   sx={{
                     height: CHAT_LIST_AVATAR_SIZE,

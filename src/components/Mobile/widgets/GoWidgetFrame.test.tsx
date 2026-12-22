@@ -20,8 +20,17 @@ vi.mock('./widgetAppOnDevice', () => ({
   useWidgetAppSource: () => ({ kind: 'node' }),
 }));
 
+import {
+  appTabIdsOutsideStrip,
+  reloadAppOutsideStrip,
+  resetAppsOutsideStrip,
+} from '../../../hooks/useAppsOutsideStrip';
+import {
+  noteNameGivenToTab,
+  tabsGivenOtherName,
+} from '../../../utils/chosenName';
 import { GoWidgetFrame } from './GoWidgetFrame';
-import type { SavedGoWidget } from './goWidgets';
+import { goWidgetKey, type SavedGoWidget } from './goWidgets';
 
 const clock: SavedGoWidget = {
   name: 'Clock',
@@ -33,7 +42,10 @@ const clock: SavedGoWidget = {
   sizedBy: 'default',
 };
 
-const frame = (mode: 'visible' | 'hidden') => (
+const frame = (
+  mode: 'visible' | 'hidden',
+  onReload: (key: string) => void = () => undefined
+) => (
   <Activity mode={mode}>
     <GoWidgetFrame
       widget={clock}
@@ -44,6 +56,7 @@ const frame = (mode: 'visible' | 'hidden') => (
       interactive
       reloadKey={0}
       onLoaded={() => undefined}
+      onReload={onReload}
     />
   </Activity>
 );
@@ -51,6 +64,25 @@ const frame = (mode: 'visible' | 'hidden') => (
 describe('GoWidgetFrame', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    resetAppsOutsideStrip();
+  });
+
+  it('is offered a reload after a name switch, like an open Q-App', () => {
+    const onReload = vi.fn();
+    const view = render(frame('visible', onReload));
+    // The widget asked for the account's name (its requests carry this id).
+    const tabId = 'go-widget:Clock:';
+    noteNameGivenToTab('QWidgetOwner', tabId, 'Alice');
+
+    expect(appTabIdsOutsideStrip()).toEqual([tabId]);
+    expect(
+      tabsGivenOtherName('QWidgetOwner', appTabIdsOutsideStrip(), 'Bob')
+    ).toEqual([tabId]);
+    expect(reloadAppOutsideStrip(tabId)).toBe(true);
+    expect(onReload).toHaveBeenCalledWith(goWidgetKey(clock));
+
+    view.unmount();
+    expect(appTabIdsOutsideStrip()).toEqual([]);
   });
 
   it('tells the widget nobody sees it once its screen is hidden, and again when it shows', () => {

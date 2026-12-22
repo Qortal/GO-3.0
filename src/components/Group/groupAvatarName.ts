@@ -2,7 +2,7 @@
  * Whose QDN picture is a group's avatar.
  *
  * A group's avatar is the THUMBNAIL `qortal_group_avatar_<groupId>`. Any
- * registered name can publish that identifier, so Hub shows only the one its
+ * registered name can publish that identifier, so GO shows only the one its
  * rule names:
  *
  * - a group whose owner has a name: the picture under the owner's primary
@@ -157,7 +157,7 @@ const putFirst = (byGroup: GroupAvatarIndex, groupId: string, name: string) => {
 };
 
 /**
- * This Hub's own publishes, per node and group, for as long as a search is
+ * GO's own publishes, per node and group, for as long as a search is
  * kept: a search that was on its way when one was made doesn't hold it yet.
  */
 const ownPublishes = new Map<
@@ -282,7 +282,7 @@ export const resolveAdminGroupAvatarName = (
   return promise;
 };
 
-/** Adds this Hub's own new picture, so the search kept here includes it. */
+/** Adds GO's own new picture, so the search kept here includes it. */
 export const noteGroupAvatarPublished = (
   groupId: number | string,
   name: string,

@@ -10,6 +10,7 @@ type FrameProps = {
   reloadKey: number;
   isOnScreen: () => boolean;
   onAskSize: (key: string, size: { w: number | null; h: number }) => void;
+  onReload: (key: string) => void;
 };
 const frames = vi.hoisted(() => ({ last: null as FrameProps | null }));
 vi.mock('../../Mobile/widgets/GoWidgetFrame', () => ({
@@ -177,6 +178,17 @@ describe('a widget window on Home', () => {
     expect(frames.last?.reloadKey).toBe(0);
     act(() => {
       reloadGoHomeWidgetWindow(ID);
+    });
+    expect(frames.last?.reloadKey).toBe(1);
+  });
+
+  it('loads its widget again when its frame asks (after a name switch)', () => {
+    renderWindow();
+    inView(true);
+    warmUp();
+    expect(frames.last?.reloadKey).toBe(0);
+    act(() => {
+      frames.last?.onReload('Clock');
     });
     expect(frames.last?.reloadKey).toBe(1);
   });

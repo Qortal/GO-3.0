@@ -106,6 +106,29 @@ desktop Hub. The format is based on
   lock says that only the people in the conversation can read it and that
   photos and files aren't encrypted yet. The phone header keeps its two
   lines.
+- **Choose which of Your names GO uses** _(mobile)_ — an account with more
+  than one registered name gets a Name tile in the account panel at the top
+  right: the name in use, and Switch, which lists the account's names (the
+  ones You choose most first, then the primary name; a search past 20
+  names). The choice is kept on this phone and sends nothing to the chain;
+  choosing the primary name goes back to it. The avatar at the top right and
+  the panel show the name in use, with Your primary name under it. Q-Apps You
+  signed in to get the chosen name when they ask for Your name, and a
+  publish that names no name goes under it, as long as Core says the account
+  still owns it: a name sold or given away is dropped. Home's Torq feed
+  follows it too, and Post to Torq posts under it. After a switch the tile
+  offers to reload the open Q-Apps (Q-Manager, the wallets app and widgets
+  among them) that still use the earlier name. Q-Chat still shows Your
+  messages under Your primary name.
+- **Avatars for groups without an owner** _(shared)_ — a group owned by the
+  null account, MINTER among them, had no one who could publish its avatar,
+  so it showed none, or a picture left by a former owner. Its admins now get
+  Change group avatar in the group's menu: the picture goes out under the
+  admin's own name after the fee question, and only while the group still
+  has no owner and they are still one of its admins. The group list, Find
+  groups, the chat header, Home, the group's About window, invite cards and
+  the group details show the newest picture a current admin published, never
+  a former owner's or an outsider's. A picture You publish shows at once.
 
 ### Fixed
 

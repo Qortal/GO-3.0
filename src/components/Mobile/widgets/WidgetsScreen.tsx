@@ -234,6 +234,11 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
     (key: string) => setLoaded((prev) => ({ ...prev, [key]: true })),
     []
   );
+  // Loads a widget again: from its menu, or after a name switch.
+  const onReload = useCallback((key: string) => {
+    setLoaded((prev) => ({ ...prev, [key]: false }));
+    setReloadKeys((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+  }, []);
   const onAskSize = useCallback(
     (key: string, size: { w: number | null; h: number }) =>
       setWidgets((list) => applyWidgetAskedSize(list, key, size)),
@@ -601,8 +606,7 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
 
   const reloadWidget = (key: string) => {
     setMenu(null);
-    setLoaded((prev) => ({ ...prev, [key]: false }));
-    setReloadKeys((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+    onReload(key);
   };
 
   // To a window of the account's Home, once it is there (Home may be full).
@@ -818,6 +822,7 @@ export const WidgetsScreen = memo(({ active, address }: WidgetsScreenProps) => {
                                 interactive={!editing}
                                 reloadKey={reloadKeys[key] ?? 0}
                                 onLoaded={onLoaded}
+                                onReload={onReload}
                               />
                             ) : null}
                             <WidgetPlaceholder

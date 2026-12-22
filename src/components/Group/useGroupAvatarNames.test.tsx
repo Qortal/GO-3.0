@@ -4,7 +4,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 
 let base = 'http://node';
-vi.mock('../../App', () => ({ getBaseApiReact: () => base }));
+vi.mock('../../lib/qdnAvatars/defaultCache', () => ({
+  getQdnAvatarApiBase: () => base,
+}));
 
 const resolveMock =
   vi.fn<(groupId: number | string, base: string) => Promise<string>>();
@@ -244,7 +246,7 @@ describe('useGroupAvatarNames', () => {
 });
 
 describe('useRememberGroupAvatar', () => {
-  it("shows this Hub's own new picture at once, and an older answer arriving later does not undo it", async () => {
+  it("shows GO's own new picture at once, and an older answer arriving later does not undo it", async () => {
     const slow = deferred<string>();
     resolveMock.mockReturnValueOnce(slow.promise);
     const { result } = renderHook(

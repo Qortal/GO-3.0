@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { selectAtom } from 'jotai/utils';
-import { getBaseApiReact } from '../../App';
 import { groupAvatarAdminNamesAtom } from '../../atoms/global';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
+import { getQdnAvatarApiBase } from '../../lib/qdnAvatars/defaultCache';
 import {
   isNullOwner,
   noteGroupAvatarPublished,
@@ -64,7 +65,7 @@ const keyOf = (groupId: unknown) => {
 export const useGroupAvatarNames = (
   subjects: GroupAvatarSubject[]
 ): Record<string, string | null> => {
-  const base = getBaseApiReact();
+  const base = getQdnAvatarApiBase();
   const setAnswers = useSetAtom(groupAvatarAdminNamesAtom);
   // Bumped to ask again: after a failure, and when an answer reaches its time.
   const [round, setRound] = useState(0);
@@ -93,7 +94,8 @@ export const useGroupAvatarNames = (
       ),
     [adminRunKey]
   );
-  const answers = useAtomValue(pickedAtom);
+  // Parked: group rows and the chat read it in the phone's parked sections.
+  const answers = useParkedAtomValue(pickedAtom);
 
   // The groups to ask about as of this render: no answer for this node yet,
   // or one past its time.
@@ -125,7 +127,7 @@ export const useGroupAvatarNames = (
             setAnswers((previous) => {
               const current = previous[key];
               // An answer written since this one was asked for (another
-              // node's, or this Hub's own publish) is newer: it stays.
+              // node's, or GO's own publish) is newer: it stays.
               if (current && current.at >= startedAt) return previous;
               return { ...previous, [key]: { name, base, at: Date.now() } };
             });
@@ -206,7 +208,7 @@ export const useGroupAvatarName = (
   return useGroupAvatarNames(subjects)[key] ?? null;
 };
 
-/** Records this Hub's own new picture for a group, so it shows at once. */
+/** Records GO's own new picture for a group, so it shows at once. */
 export const useRememberGroupAvatar = () => {
   const setAnswers = useSetAtom(groupAvatarAdminNamesAtom);
   return useCallback(
@@ -214,7 +216,7 @@ export const useRememberGroupAvatar = () => {
       const key = keyOf(groupId);
       const value = trimmed(name);
       if (!key || !value) return;
-      const base = getBaseApiReact();
+      const base = getQdnAvatarApiBase();
       noteGroupAvatarPublished(key, value, base);
       setAnswers((previous) => ({
         ...previous,

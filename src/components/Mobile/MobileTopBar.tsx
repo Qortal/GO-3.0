@@ -90,7 +90,12 @@ import { getPrimaryNameForAvatar } from '../Group/groupApi';
 import { useUnseenNotificationCount } from '../../hooks/useUnseenNotificationCount';
 import { HTTPS_EXT_NODE_QORTAL_LINK } from '../../constants/constants';
 import { MintingPublicNodeDialog } from './MintingPublicNodeDialog';
-import { MobileAccountPanel, type AccountAction } from './MobileAccountPanel';
+import {
+  MobileAccountPanel,
+  type AccountAction,
+  type AccountPanelNames,
+} from './MobileAccountPanel';
+import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
@@ -255,7 +260,30 @@ export const MobileTopBar = ({
     userInfo?.name?.trim() ||
     userInfo?.primaryName?.trim() ||
     '';
-  const { selectedTab } = useOpenTabs();
+  // Read at sign-in, so a chosen name the account no longer owns is dropped.
+  const accountNames = useAccountNames(address || null);
+  const chosenName = useChosenName(address || null);
+  // The name GO uses for the account: chosen in the account panel, or the
+  // primary name.
+  const shownName = chosenName || effectivePrimaryName;
+  const { selectedTab, tabs: openTabs } = useOpenTabs();
+  const openTabIds = useMemo(
+    () =>
+      openTabs
+        .map((tab) => (tab?.tabId == null ? '' : String(tab.tabId)))
+        .filter(Boolean),
+    [openTabs]
+  );
+  const { reload: reloadAccountNames } = accountNames;
+  const panelNames = useMemo<AccountPanelNames>(
+    () => ({
+      names: accountNames.names,
+      status: accountNames.status,
+      onRetry: reloadAccountNames,
+      openTabIds,
+    }),
+    [accountNames.names, accountNames.status, reloadAccountNames, openTabIds]
+  );
   const navigationController = useAtomValue(navigationControllerAtom);
   const activeAppTab = useMemo(
     () => (selectedTab && !isQChatOpenTab(selectedTab) ? selectedTab : null),
@@ -465,6 +493,11 @@ export const MobileTopBar = ({
         : theme.palette.text.disabled;
 
   const closeAccount = () => setAccountOpen(false);
+
+  // Names registered or sold since show when the panel opens.
+  useEffect(() => {
+    if (accountOpen) reloadAccountNames();
+  }, [accountOpen, reloadAccountNames]);
 
   const openAccount = () => {
     const rect = avatarButtonRef.current?.getBoundingClientRect();
@@ -815,8 +848,8 @@ export const MobileTopBar = ({
                 }}
               >
                 <QortalUserAvatar
-                  key={`${address}-${effectivePrimaryName}`}
-                  primaryName={effectivePrimaryName}
+                  key={`${address}-${shownName}`}
+                  primaryName={shownName}
                   walletAddress={address}
                   cachedAvatarEntry={cachedAvatarEntry}
                   ownAvatar
@@ -1032,6 +1065,8 @@ export const MobileTopBar = ({
                 actions={accountActions}
                 address={address}
                 primaryName={effectivePrimaryName}
+                shownName={shownName}
+                accountNames={panelNames}
                 cachedAvatarEntry={cachedAvatarEntry}
                 onClose={closeAccount}
               />

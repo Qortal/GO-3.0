@@ -123,6 +123,11 @@ import {
   mobileContentBehindTabBarAtom,
   mobileTabBarCoveredAtom,
 } from '../../Mobile/mobileTabBarCover';
+import {
+  chooseName,
+  rememberAccountNames,
+  resetChosenNameMemory,
+} from '../../../utils/chosenName';
 import { HomeQuitterComposer } from './HomeQuitterComposer';
 import {
   clearQuitterComposerSession,
@@ -151,6 +156,7 @@ beforeEach(() => {
   mockExecuteEvent.mockClear();
   publishTorqPost.mockReset();
   localStorage.clear();
+  resetChosenNameMemory();
   clearQuitterComposerSession();
   getDefaultStore().set(userInfoAtom, { name: 'Alice' } as any);
 });
@@ -228,6 +234,31 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
         service: 'APP',
       },
     });
+  });
+
+  it('posts under the name chosen in the account panel', async () => {
+    const address = 'QAliceAddress';
+    getDefaultStore().set(userInfoAtom, { address, name: 'Alice' } as any);
+    rememberAccountNames(address, ['Alice', 'Bob']);
+    chooseName(address, 'Bob', 'Alice');
+    const post = { name: 'Bob', text: 'Hello as Bob', timestamp: 1700 };
+    publishTorqPost.mockResolvedValue({ postIdentifier: 'qpost-2', post });
+    const onPublished = renderComposer();
+
+    fireEvent.click(entry());
+    typePost('Hello as Bob');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() =>
+      expect(onPublished).toHaveBeenCalledWith({
+        author: 'Bob',
+        post,
+        postIdentifier: 'qpost-2',
+      })
+    );
+    expect(publishTorqPost).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Hello as Bob', userName: 'Bob' })
+    );
   });
 
   it('stays open with the draft when publishing fails', async () => {

@@ -341,7 +341,7 @@ describe('resolveAdminGroupAvatarName', () => {
 });
 
 describe('noteGroupAvatarPublished', () => {
-  it("puts this Hub's own new picture first in the kept search", async () => {
+  it("puts GO's own new picture first in the kept search", async () => {
     node.state.rows = [row('Admin-One', 7, 5_000_000_000_000)];
     node.state.admins['7'] = [
       { member: ADMIN, primaryName: 'Admin-One' },
