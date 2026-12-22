@@ -11,6 +11,7 @@ import {
   Portal,
   TextField,
   Typography,
+  useMediaQuery,
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -2110,6 +2111,18 @@ export const HomeQortinoWorkspaceCard = ({
     [t]
   );
   const theme = useTheme();
+  // On touch screens the small buttons (the hotkeys' tune and X, the
+  // dialogs' X) take a thumb, 44 px, and look as before: the extra size
+  // reaches into the room around them, so nothing else moves.
+  const isTouchPointer = useMediaQuery('(pointer: coarse)');
+  const touchTargetSx = (visiblePx: number) =>
+    isTouchPointer
+      ? {
+          height: '44px',
+          m: `${(visiblePx - 44) / 2}px`,
+          width: '44px',
+        }
+      : {};
 
   const isDarkMode = theme.palette.mode === 'dark';
   const panelRef = useDashboardPanelMouseLight<HTMLDivElement>();
@@ -5639,8 +5652,15 @@ export const HomeQortinoWorkspaceCard = ({
             >
               {qw('workspace_header_hotkeys', 'Hotkeys')}
             </Typography>
-            <Box sx={{ display: 'flex', gap: '6px' }}>
+            <Box
+              sx={{
+                display: 'flex',
+                // Thumb-sized, the two must not overlap.
+                gap: isTouchPointer ? '14px' : '6px',
+              }}
+            >
               <IconButton
+                aria-label={qw('edit_apps', 'Choose the apps')}
                 onClick={() =>
                   handleOpenHotkeyPicker(
                     firstEmptyHotkeySlot >= 0 ? firstEmptyHotkeySlot : 0
@@ -5652,6 +5672,7 @@ export const HomeQortinoWorkspaceCard = ({
                   color: alpha('#9FC4FF', 0.92),
                   height: '30px',
                   width: '30px',
+                  ...touchTargetSx(30),
                   '&:hover': {
                     background: alpha('#8DB8FF', 0.1),
                   },
@@ -5660,6 +5681,9 @@ export const HomeQortinoWorkspaceCard = ({
                 <TuneRoundedIcon sx={{ fontSize: '18px' }} />
               </IconButton>
               <IconButton
+                aria-label={qw('close_module', 'Close {{module}}', {
+                  module: qw('workspace_header_hotkeys', 'Hotkeys'),
+                })}
                 onClick={() => handleSelectWorkspaceMode('empty')}
                 size="small"
                 sx={{
@@ -5667,6 +5691,7 @@ export const HomeQortinoWorkspaceCard = ({
                   color: alpha(theme.palette.text.secondary, 0.84),
                   height: '30px',
                   width: '30px',
+                  ...touchTargetSx(30),
                   '&:hover': {
                     background: alpha(
                       theme.palette.common.white,
@@ -6691,8 +6716,12 @@ export const HomeQortinoWorkspaceCard = ({
               </Typography>
             </Box>
             <IconButton
+              aria-label={t('core:action.close', {
+                postProcess: 'capitalizeFirstChar',
+              })}
               onClick={() => setOpenModulePickerDialog(false)}
               size="small"
+              sx={touchTargetSx(34)}
             >
               <CloseRoundedIcon />
             </IconButton>
@@ -6819,8 +6848,12 @@ export const HomeQortinoWorkspaceCard = ({
             </Typography>
           </Box>
           <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
             onClick={() => setOpenHotkeyPickerDialog(false)}
             size="small"
+            sx={touchTargetSx(34)}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -7119,8 +7152,12 @@ export const HomeQortinoWorkspaceCard = ({
             </Typography>
           </Box>
           <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
             onClick={() => setOpenMusicSearchDialog(false)}
             size="small"
+            sx={touchTargetSx(34)}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -7416,7 +7453,14 @@ export const HomeQortinoWorkspaceCard = ({
               )}
             </Typography>
           </Box>
-          <IconButton onClick={() => setOpenQortsDialog(false)} size="small">
+          <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={() => setOpenQortsDialog(false)}
+            size="small"
+            sx={touchTargetSx(34)}
+          >
             <CloseRoundedIcon />
           </IconButton>
         </DialogTitle>

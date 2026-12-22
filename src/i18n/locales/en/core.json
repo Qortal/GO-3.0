@@ -1902,6 +1902,7 @@
   },
   "qortino_workspace": {
     "a11y_clear_hotkey_slot": "Clear slot {{n}}",
+    "close_module": "Close {{module}}",
     "composer": {
       "placeholder": "Ask Qortino…",
       "send": "Ask Qortino"
@@ -1913,6 +1914,7 @@
     "dialog_module_title": "Choose a module",
     "dialog_music_search_subtitle": "Find a track, press play, and drop it into the player above.",
     "dialog_music_search_title": "Search Earbump",
+    "edit_apps": "Choose the apps",
     "error_earbump_discovery": "Unable to load EarBump right now.",
     "error_earbump_search": "Unable to search EarBump right now.",
     "error_hotkey_catalog": "Unable to load Q-Apps right now.",

@@ -1897,6 +1897,7 @@
   },
   "qortino_workspace": {
     "a11y_clear_hotkey_slot": "Tyhjennä slotti {{n}}",
+    "close_module": "Sulje {{module}}",
     "composer": {
       "placeholder": "Kysy Qortinolta…",
       "send": "Kysy Qortinolta"
@@ -1908,6 +1909,7 @@
     "dialog_module_title": "Valitse moduuli",
     "dialog_music_search_subtitle": "Etsi kappale, näppäile toisto ja vie se yläpuolen soittimeen.",
     "dialog_music_search_title": "Etsi Earbumppia",
+    "edit_apps": "Valitse sovellukset",
     "error_earbump_discovery": "EarBumpia ei voida ladata juuri nyt.",
     "error_earbump_search": "EarBumppia ei voida hakea juuri nyt.",
     "error_hotkey_catalog": "Q-appeja ei voi ladata juuri nyt.",
