@@ -2080,7 +2080,7 @@
     "track_meta_separator": "·",
     "workspace_add_app": "Add app",
     "workspace_empty_prompt": "このワークスペースに表示するものを選んでください。",
-    "workspace_header_hotkeys": "Hotkeys",
+    "workspace_header_hotkeys": "ホットキー",
     "workspace_header_music": "Music player"
   },
   "quick_tools_pad": {

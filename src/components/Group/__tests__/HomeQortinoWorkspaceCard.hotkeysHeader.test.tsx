@@ -6,6 +6,7 @@ import i18n from 'i18next';
 import { createStore, Provider as JotaiProvider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { balanceAtom, txListAtom, userInfoAtom } from '../../../atoms/global';
+import ruCore from '../../../i18n/locales/ru/core.json';
 import { HomeQortinoWorkspaceCard } from '../HomeQortinoWorkspaceCard';
 
 vi.mock('../../../App', () => ({
@@ -44,7 +45,7 @@ const usePointer = (coarse: boolean) =>
     }))
   );
 
-const renderHotkeys = async () => {
+const renderHotkeys = async (addApp = 'Add app') => {
   localStorage.setItem('getting_started_status_QADDR', 'completed');
   const store = createStore();
   store.set(userInfoAtom, { address: 'QADDR', name: 'b-test' });
@@ -73,7 +74,7 @@ const renderHotkeys = async () => {
       </ThemeProvider>
     </JotaiProvider>
   );
-  await screen.findAllByText('Add app');
+  await screen.findAllByText(addApp);
 };
 
 const size = (element: HTMLElement) => {
@@ -90,9 +91,10 @@ describe("The Hotkeys window's buttons", () => {
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    await i18n.changeLanguage('en');
   });
 
   it('say what they do', async () => {
@@ -103,6 +105,17 @@ describe("The Hotkeys window's buttons", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Close Hotkeys' })
+    ).toBeInTheDocument();
+  });
+
+  it('say it in the language GO is in', async () => {
+    i18n.addResourceBundle('ru', 'core', ruCore);
+    await i18n.changeLanguage('ru');
+    usePointer(false);
+    await renderHotkeys(ruCore.qortino_workspace.workspace_add_app);
+    expect(screen.getByText('Горячие клавиши')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Закрыть «Горячие клавиши»' })
     ).toBeInTheDocument();
   });
 
