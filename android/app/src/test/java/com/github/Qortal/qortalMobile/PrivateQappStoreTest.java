@@ -66,6 +66,31 @@ public class PrivateQappStoreTest {
     }
 
     @Test
+    public void aFileIsFoundByItsWholeAddress() throws Exception {
+        PrivateQappStore store = store();
+        String id = store.add("http://127.0.0.1:12391", PrivateQappArchive.unzip(PrivateQappArchiveTest.zip(
+            "index.html", "<html><head></head><body>private</body></html>",
+            "my logo.svg", "<svg/>"
+        )), T0);
+        String app = "http://127.0.0.1:12391/render/hash/" + id;
+
+        PrivateQappRenderer.Reply logo = store.respondTo(app + "/my%20logo.svg");
+        assertNotNull(logo);
+        assertEquals(200, logo.status);
+        assertEquals("image/svg+xml", logo.mimeType);
+        assertEquals("<svg/>", new String(logo.body, StandardCharsets.UTF_8));
+        assertEquals(404, store.respondTo(app + "/gone.png?x=1#y").status);
+
+        // Not an app kept here: for the node to answer.
+        assertNull(store.respondTo("http://127.0.0.1:12392/render/hash/" + id + "/my%20logo.svg"));
+        assertNull(store.respondTo("http://127.0.0.1:12391/render/hash/nodeOwnPreview/logo.png"));
+        assertNull(store.respondTo("http://127.0.0.1:12391/arbitrary/IMAGE/Alice/logo"));
+        assertNull(store.respondTo("blob:http://127.0.0.1:12391/" + id));
+        assertNull(store.respondTo("not an address"));
+        assertNull(store.respondTo(null));
+    }
+
+    @Test
     public void portsAndLocalNodesMatch() throws Exception {
         PrivateQappStore store = store();
         String id = store.add("http://127.0.0.1:12398/", app(), T0);

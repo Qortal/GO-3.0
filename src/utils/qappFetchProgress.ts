@@ -1,6 +1,7 @@
 /**
- * GO's end of the Q-App download reports (see qappFetchReporter.ts): each
- * report becomes a stage of the transfer card and tray notification.
+ * GO's end of the Q-App download reports (see qappFetchReporter.ts). GO
+ * follows each download out of sight; a save the Q-App then asks for carries
+ * on from it (qdnDownloadNotifications.ts).
  */
 import { reportPublicNodeTrouble } from '../publicNode/publicNodeWatch';
 import { getBaseApiReact } from './globalApi';
@@ -8,13 +9,11 @@ import {
   parseQappFetchMessage,
   type QappFetchMessage,
 } from './qappFetchReporter';
-import { qdnResourcePath } from './qdnPath';
 import {
-  beginQappFetchNotification,
-  cancelQdnSaveNotification,
+  beginQappFetch,
+  cancelQappFetch,
   completeQappFetch,
   failQappFetch,
-  renameQdnTransfer,
   reportQappFetchProgress,
 } from './qdnDownloadNotifications';
 
@@ -30,41 +29,12 @@ function nodeOrigin(): string | null {
   }
 }
 
-/**
- * The frame only knows the URL. The file name ("GO 3.0 v0.0.11.apk") is in
- * the resource properties, asked of GO's own node rather than of the frame.
- */
-async function lookUpFilename(
-  message: QappFetchMessage,
-  transferId: string
-): Promise<void> {
-  try {
-    const response = await fetch(
-      `${getBaseApiReact()}/arbitrary/resource/properties/${qdnResourcePath({
-        service: message.service,
-        name: message.name,
-        identifier: message.identifier || undefined,
-      })}`
-    );
-    if (!response.ok) return;
-    const properties = await response.json();
-    const filename =
-      typeof properties?.filename === 'string'
-        ? properties.filename.trim().slice(0, 200)
-        : '';
-    if (filename) renameQdnTransfer(transferId, filename);
-  } catch {
-    /* the card keeps the resource name */
-  }
-}
-
 function handleQappFetchMessage(message: QappFetchMessage): void {
   const id = qappFetchTransferId(message);
   switch (message.phase) {
     case 'start':
-      if (beginQappFetchNotification(id, message.name, message.total)) {
-        void lookUpFilename(message, id);
-      }
+      // No file-name lookup: nothing shows until a save names the file.
+      beginQappFetch(id, message.name, message.total);
       break;
     case 'progress':
       reportQappFetchProgress(id, message.loaded, message.total);
@@ -73,10 +43,10 @@ function handleQappFetchMessage(message: QappFetchMessage): void {
       completeQappFetch(id);
       break;
     case 'error':
-      failQappFetch(id, message.message);
+      failQappFetch(id);
       break;
     case 'cancel':
-      cancelQdnSaveNotification(id);
+      cancelQappFetch(id);
       break;
     case 'node-trouble':
       reportPublicNodeTrouble();

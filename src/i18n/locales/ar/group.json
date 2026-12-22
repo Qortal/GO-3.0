@@ -93,6 +93,11 @@
     "dashboard": "١.لوحة معلومات التطبيقات",
     "navigation": "٢.التنقل بين التطبيقات"
   },
+  "avatar_admin": {
+    "check_failed": "تعذّر التحقق من مشرفي الجروب، لذلك لم يُنشر شيء. يُرجى المحاولة مرة أخرى.",
+    "not_allowed": "يمكن فقط لمشرفي جروب ليس له مالك تغيير صورته.",
+    "note": "هذا الجروب ليس له مالك، لذا يحدد مشرفوه صورته. يعرض GO أحدث صورة نشرها مشرف حالي."
+  },
   "block_delay": {
     "maximum": "أقصى وقت بين البلوكات",
     "minimum": "أقل وقت بين البلوكات"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "القناة التي لا يقرؤها إلا المشرفون تحتاج إلى مفتاح المشرفين أولًا.",
     "channel_unavailable": "لم تعد هذه القناة متاحة، لذا لم يُرسَل شيء.",
+    "composer_admins_only": "راسل المشرفين (لن يراها إلا المشرفون)",
     "seal_failed": "تعذّر تشفير هذا، لذا لم يُرسَل.",
     "send_wait": {
       "awaiting_admin_key": "لم يصل مفتاح المشرفين الجديد في الوقت المناسب، لذا لم يُرسَل شيء.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "للمشرفين فقط",
+    "admins_only_tooltip": "لا يستطيع قراءة هذا إلا مشرفو المجموعة",
+    "find_groups_encrypted": "مجموعة خاصة، مشفّرة من طرف إلى طرف",
+    "header": {
+      "encrypted": "مشفّرة من طرف إلى طرف",
+      "encrypted_tooltip": "تُشفَّر الرسائل في هذه المجموعة على جهازك. لا يستطيع قراءتها إلا أعضاؤها. الصور والملفات غير مشفّرة بعد."
+    },
     "message": {
       "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
     }
@@ -360,7 +373,6 @@
     "home_reorder_hint": "لنقل نافذة، اضغط مطولًا على خلفيتها في الرئيسية واسحبها لأعلى أو لأسفل.",
     "home_reorder_reset": "إعادة تعيين الترتيب",
     "home_window_hotkeys": "مفاتيح الاختصار",
-    "home_window_hotkeys_qortino": "مفاتيح الاختصار وQortino",
     "home_window_quick_tools": "أدوات سريعة",
     "home_window_status": "الحالة",
     "hub": "Hub",
@@ -447,6 +459,7 @@
     "qort_balance": "رصيد QORT",
     "qortal_address_or_name": "عنوان Qortal أو اسم مسجّل",
     "qortal_name_address": "اسم QORTAL والعنوان",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "بقية لوحة التحكم ما زالت آمنة. حدّث Hub، وإذا تكرر ذلك أبلغ الفريق.",
     "qortino_runtime_title": "واجهة بطاقة QORTINO واجهت خطأ أثناء التشغيل.",
     "quitter_show_less": "عرض أقل",
@@ -785,7 +798,7 @@
     "persistent_guide_get_qorts": "لنبدأ بـ2 QORT. اختر أي خيار أعلاه.",
     "persistent_guide_load_avatar": "وأخيرًا أضف صورة رمزية.",
     "persistent_guide_register_name": "بعد ذلك سجِّل اسمك.",
-    "post_onboarding_workspace_ready": "تمّ كل شيء. يمكنك البدء ببناء مساحة العمل أعلاه.",
+    "post_onboarding_workspace_ready": "تمّ كل شيء. يمكنك الآن البدء ببناء مساحة العمل.",
     "qorts_acquired": "تم الحصول على QORT",
     "qorts_acquired_hint": "انتهى الجزء الأصعب. اضغط «التالي» عندما تكون مستعدًا لتسجيل اسمك.",
     "register_name": "سجل اسمك",

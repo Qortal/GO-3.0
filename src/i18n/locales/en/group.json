@@ -93,6 +93,11 @@
     "dashboard": "1. Apps Dashboard",
     "navigation": "2. Apps Navigation"
   },
+  "avatar_admin": {
+    "check_failed": "couldn't check the group's admins, so nothing was published. Please try again.",
+    "not_allowed": "only admins of a group without an owner can change its avatar.",
+    "note": "This group has no owner, so its admins set its avatar. GO shows the newest avatar a current admin published."
+  },
   "block_delay": {
     "maximum": "maximum Block delay",
     "minimum": "minimum Block delay"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "A channel only admins can read needs the admin key first.",
     "channel_unavailable": "This channel is no longer available, so nothing was sent.",
+    "composer_admins_only": "Message the admins (only admins will see it)",
     "seal_failed": "This couldn't be encrypted, so it wasn't sent.",
     "send_wait": {
       "awaiting_admin_key": "The new admin key didn't arrive in time, so nothing was sent.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "admins only",
+    "admins_only_tooltip": "Only the group's admins can read this",
+    "find_groups_encrypted": "Private group, end-to-end encrypted",
+    "header": {
+      "encrypted": "End-to-end encrypted",
+      "encrypted_tooltip": "Messages in this group are encrypted on your device. Only its members can read them. Photos and files aren't encrypted yet."
+    },
     "message": {
       "not_encrypted_tooltip": "This message was sent without encryption."
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "To move a window, long press its background on Home and drag it up or down.",
     "home_reorder_reset": "Reset order",
     "home_window_hotkeys": "Hotkeys",
-    "home_window_hotkeys_qortino": "Hotkeys and Qortino",
     "home_window_quick_tools": "Quick tools",
     "home_window_status": "Status",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT Balance",
     "qortal_address_or_name": "Qortal address or registered name",
     "qortal_name_address": "QORTAL NAME & ADDRESS",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "The rest of the dashboard is still safe. Refresh the Hub and if this keeps happening report it to the team.",
     "qortino_runtime_title": "QORTINO card shell hit a runtime snag.",
     "quitter_show_less": "Show less",
@@ -781,7 +794,7 @@
     "persistent_guide_get_qorts": "Let's start with 2 QORT. Pick any option above.",
     "persistent_guide_load_avatar": "Finally, add your avatar.",
     "persistent_guide_register_name": "Next, register your name.",
-    "post_onboarding_workspace_ready": "All set. You can start building your workspace above.",
+    "post_onboarding_workspace_ready": "All set. You can start building your workspace now.",
     "qorts_acquired": "QORT acquired",
     "qorts_acquired_hint": "The hardest part is over. Press Next when you are ready to register your name.",
     "register_name": "Register your name",

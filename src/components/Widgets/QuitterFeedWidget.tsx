@@ -23,6 +23,7 @@ import {
   quitterDashboardFeedCacheAtom,
   userInfoAtom,
 } from '../../atoms/global';
+import { useAccountShownName } from '../../hooks/useAccountNames';
 import { executeEvent } from '../../utils/events';
 import { onVisibleAfterNextPaint } from '../../utils/afterNextPaint';
 import type { WidgetDisplayMode } from './DashboardWidgetFrame';
@@ -194,10 +195,9 @@ export const QuitterFeedWidget = ({
   // Torq posts are Quitter posts: same feed, shown and opened in Torq.
   const app = HOME_POST_APP;
   const isCompact = displayMode === 'compact';
-  const currentUserName =
-    typeof userInfo?.name === 'string' && userInfo.name.trim().length > 0
-      ? userInfo.name.trim()
-      : null;
+  // Torq follows and hides for the name chosen in the account panel.
+  const shownName = useAccountShownName();
+  const currentUserName = shownName || null;
   const feedModeStorageKey = useMemo(() => {
     const addr =
       typeof userInfo?.address === 'string' &&

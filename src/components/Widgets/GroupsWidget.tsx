@@ -26,6 +26,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { measureVirtualItem } from '../../utils/virtualMeasure';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useSetAtom } from 'jotai';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
@@ -59,6 +60,7 @@ import {
 } from '../../atoms/global';
 import { getFee } from '../../background/background';
 import { CachedGroupAvatar } from '../Group/CachedAvatars';
+import { useGroupAvatarNames } from '../Group/useGroupAvatarNames';
 import { TIME_WEEKS_1_IN_MILLISECONDS } from '../../constants/constants';
 import { executeEvent } from '../../utils/events';
 import {
@@ -93,6 +95,8 @@ type GroupsWidgetProps = {
 type GroupNotificationItem = {
   /** Group owner's name: the group avatar is published under it. */
   avatarOwnerName: string | null;
+  /** Group owner's address, when known. */
+  avatarOwner?: string | null;
   groupId: string;
   groupName: string;
   id: string;
@@ -860,7 +864,7 @@ export const GroupsWidget = ({
   ) as Record<string, string | null>;
   const groupsProperties = useParkedAtomValue(groupsPropertiesAtom) as Record<
     string,
-    { isOpen?: boolean } | undefined
+    { isOpen?: boolean; owner?: string } | undefined
   >;
   const groupChatTimestamps = useParkedAtomValue(
     groupChatTimestampsAtom
@@ -907,6 +911,7 @@ export const GroupsWidget = ({
   const [hasLoadedPromotionsOnce, setHasLoadedPromotionsOnce] = useState(false);
   const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
+  const [promotionSelectOpen, setPromotionSelectOpen] = useState(false);
   const [promotionFee, setPromotionFee] = useState<string | null>(null);
   const [promotionGroupId, setPromotionGroupId] = useState<string>('');
   const [promotionText, setPromotionText] = useState('');
@@ -1034,6 +1039,7 @@ export const GroupsWidget = ({
 
           return {
             avatarOwnerName: ownerName,
+            avatarOwner: groupsProperties[groupId]?.owner ?? group?.owner,
             groupId,
             groupName,
             id: `reticulum:${groupId}`,
@@ -1099,6 +1105,7 @@ export const GroupsWidget = ({
 
         return {
           avatarOwnerName: ownerName,
+          avatarOwner: groupsProperties[groupId]?.owner ?? group?.owner,
           groupId,
           groupName,
           id: `${groupId}:${timestamp}:${group.sender ?? 'unknown'}`,
@@ -1884,6 +1891,34 @@ export const GroupsWidget = ({
     });
     setPromotionDialogOpen(true);
   }, [hasPromotionAdminAccess, promotionAdminGroups]);
+  // Android Back closes the promotion dialog (not while it publishes)
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      if (!publishingPromotion) setPromotionDialogOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: promotionDialogOpen && !reticulumChatEnabled,
+    }
+  );
+  // The dialog's group list floats over it: Back closes the list first. The
+  // list goes with the dialog, so it does not open by itself with it again.
+  const promotionDialogShown = promotionDialogOpen && !reticulumChatEnabled;
+  useEffect(() => {
+    if (!promotionDialogShown) setPromotionSelectOpen(false);
+  }, [promotionDialogShown]);
+  useAndroidBack(
+    () => {
+      setPromotionSelectOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog + 1,
+      enabled: promotionSelectOpen && promotionDialogShown,
+    }
+  );
 
   const sharedScrollerSx = {
     display: 'flex',
@@ -2089,13 +2124,29 @@ export const GroupsWidget = ({
       ? alpha(theme.palette.primary.main, 0.16)
       : alpha(theme.palette.primary.main, 0.22);
 
-  const effectiveNotificationItems = useMemo(
+  // The name whose picture is each group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarSubjects = useMemo(
     () =>
-      reticulumChatEnabled
-        ? notificationItems
-        : [...notificationItems].sort(sortGroupNotificationItems),
-    [notificationItems, reticulumChatEnabled]
+      notificationItems.map((item) => ({
+        groupId: item.groupId,
+        owner: item.avatarOwner,
+        ownerName: item.avatarOwnerName,
+      })),
+    [notificationItems]
   );
+  const avatarNames = useGroupAvatarNames(avatarSubjects);
+  const effectiveNotificationItems = useMemo(() => {
+    const items = notificationItems.map((item) => {
+      const avatarOwnerName = avatarNames[item.groupId] ?? null;
+      return avatarOwnerName === item.avatarOwnerName
+        ? item
+        : { ...item, avatarOwnerName };
+    });
+    return reticulumChatEnabled
+      ? items
+      : items.sort(sortGroupNotificationItems);
+  }, [avatarNames, notificationItems, reticulumChatEnabled]);
   const effectiveInvites = showIgnoredInvites ? ignoredInvites : visibleInvites;
   const effectiveRequests = showIgnoredRequests
     ? ignoredRequests
@@ -3685,6 +3736,9 @@ export const GroupsWidget = ({
           </Typography>
           <Select
             displayEmpty
+            open={promotionSelectOpen}
+            onOpen={() => setPromotionSelectOpen(true)}
+            onClose={() => setPromotionSelectOpen(false)}
             value={promotionGroupId}
             onChange={(event) => {
               setPromotionGroupId(String(event.target.value));

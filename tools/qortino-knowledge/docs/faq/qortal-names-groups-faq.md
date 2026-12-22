@@ -724,7 +724,7 @@ Also asked as: group score formula · how group score works · group score weigh
 
 ## Q: Why don't private groups have a Group Score?
 
-A: On purpose: a score would expose a private group's activity and membership in public discovery, so private groups get none. Find groups says 'Group Scores are available only for Open Groups', and activity ranking is limited to open groups too.
+A: On purpose: a score would expose a private group's activity and membership in public discovery, so private groups get none. Find groups still lists them under every sort: Top and Active put them after the scored open groups, and the Private filter shows only them.
 
 Also asked as: no score for my private group · group score missing · private group score · group score only for open groups
 

@@ -14,6 +14,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { getBaseApiReact } from '../App';
 import { getFee } from '../background/background.ts';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { BarSpinner } from '../common/Spinners/BarSpinner/BarSpinner';
 import CheckIcon from '@mui/icons-material/Check';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -141,6 +142,14 @@ export const RegisterName = ({
     setRegisterNameValue('');
     setIsNameAvailable(NameAvailability.NULL);
   }, [isLoadingRegisterName]);
+  // Android Back closes it instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      closeRegisterName();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isOpen }
+  );
 
   const registerName = async () => {
     try {

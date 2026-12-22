@@ -93,6 +93,11 @@
     "dashboard": "1. App-Dashboard",
     "navigation": "2. App-Navigation"
   },
+  "avatar_admin": {
+    "check_failed": "Die Admins der Gruppe konnten nicht geprüft werden, daher wurde nichts veröffentlicht. Bitte versuche es erneut.",
+    "not_allowed": "Nur Admins einer Gruppe ohne Eigentümer können ihren Avatar ändern.",
+    "note": "Diese Gruppe hat keinen Eigentümer, daher setzen ihre Admins den Avatar. GO zeigt den neuesten Avatar, den ein aktueller Admin veröffentlicht hat."
+  },
   "block_delay": {
     "maximum": "Maximale Blockverzögerung",
     "minimum": "Minimale Blockverzögerung"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Ein Kanal, den nur Admins lesen können, braucht zuerst den Admin-Schlüssel.",
     "channel_unavailable": "Dieser Kanal ist nicht mehr verfügbar, daher wurde nichts gesendet.",
+    "composer_admins_only": "Nachricht an die Admins (nur Admins sehen sie)",
     "seal_failed": "Das konnte nicht verschlüsselt werden und wurde daher nicht gesendet.",
     "send_wait": {
       "awaiting_admin_key": "Der neue Admin-Schlüssel kam nicht rechtzeitig an, daher wurde nichts gesendet.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "nur Admins",
+    "admins_only_tooltip": "Nur die Admins der Gruppe können das lesen",
+    "find_groups_encrypted": "Private Gruppe, Ende-zu-Ende-verschlüsselt",
+    "header": {
+      "encrypted": "Ende-zu-Ende-verschlüsselt",
+      "encrypted_tooltip": "Nachrichten in dieser Gruppe werden auf deinem Gerät verschlüsselt. Nur ihre Mitglieder können sie lesen. Fotos und Dateien werden noch nicht verschlüsselt."
+    },
     "message": {
       "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "Um ein Fenster zu verschieben, drücke auf Home lange auf seinen Hintergrund und ziehe es nach oben oder unten.",
     "home_reorder_reset": "Reihenfolge zurücksetzen",
     "home_window_hotkeys": "Hotkeys",
-    "home_window_hotkeys_qortino": "Hotkeys und Qortino",
     "home_window_quick_tools": "Schnellzugriff",
     "home_window_status": "Status",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT-Kontostand",
     "qortal_address_or_name": "Qortal-Adresse oder registrierter Name",
     "qortal_name_address": "QORTAL-NAME & ADRESSE",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "Der Rest des Dashboards bleibt sicher. Aktualisieren Sie den Hub und melden Sie es dem Team, falls es weiterhin auftritt.",
     "qortino_runtime_title": "Die QORTINO-Kartenoberfläche ist auf einen Laufzeitfehler gestoßen.",
     "quitter_show_less": "Weniger anzeigen",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "Wir starten mit 2 QORT. Wähle oben eine Option.",
     "persistent_guide_load_avatar": "Zum Schluss fügst du deinen Avatar hinzu.",
     "persistent_guide_register_name": "Als Nächstes registrierst du deinen Namen.",
-    "post_onboarding_workspace_ready": "Alles bereit. Du kannst deinen Workspace oben aufbauen.",
+    "post_onboarding_workspace_ready": "Alles bereit. Du kannst jetzt deinen Workspace aufbauen.",
     "qorts_acquired": "QORT erhalten",
     "qorts_acquired_hint": "Der schwierigste Teil ist geschafft. Drücke „Weiter“, wenn du bereit bist, deinen Namen zu registrieren.",
     "register_name": "Namen registrieren",

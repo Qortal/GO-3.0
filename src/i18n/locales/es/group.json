@@ -93,6 +93,11 @@
     "dashboard": "1. Panel de aplicaciones",
     "navigation": "2. Navegación de aplicaciones"
   },
+  "avatar_admin": {
+    "check_failed": "no se pudieron comprobar los administradores del grupo, así que no se publicó nada. Inténtalo de nuevo.",
+    "not_allowed": "solo los administradores de un grupo sin propietario pueden cambiar su avatar.",
+    "note": "Este grupo no tiene propietario, así que sus administradores establecen su avatar. GO muestra el avatar más reciente que haya publicado un administrador actual."
+  },
   "block_delay": {
     "maximum": "retraso máximo de bloque",
     "minimum": "retraso mínimo de bloque"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Un canal que solo pueden leer los admins necesita primero la clave de admins.",
     "channel_unavailable": "Este canal ya no está disponible, así que no se envió nada.",
+    "composer_admins_only": "Mensaje a los admins (solo los admins lo verán)",
     "seal_failed": "No se pudo cifrar, así que no se envió.",
     "send_wait": {
       "awaiting_admin_key": "La nueva clave de admins no llegó a tiempo, así que no se envió nada.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "solo admins",
+    "admins_only_tooltip": "Solo los admins del grupo pueden leer esto",
+    "find_groups_encrypted": "Grupo privado, cifrado de extremo a extremo",
+    "header": {
+      "encrypted": "Cifrado de extremo a extremo",
+      "encrypted_tooltip": "Los mensajes de este grupo se cifran en tu dispositivo. Solo sus miembros pueden leerlos. Las fotos y los archivos aún no se cifran."
+    },
     "message": {
       "not_encrypted_tooltip": "Este mensaje se envió sin cifrar."
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "Para mover una ventana, mantén pulsado su fondo en Inicio y arrástrala hacia arriba o hacia abajo.",
     "home_reorder_reset": "Restablecer orden",
     "home_window_hotkeys": "Atajos",
-    "home_window_hotkeys_qortino": "Atajos y Qortino",
     "home_window_quick_tools": "Herramientas rápidas",
     "home_window_status": "Estado",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "Saldo QORT",
     "qortal_address_or_name": "Dirección Qortal o nombre registrado",
     "qortal_name_address": "NOMBRE Y DIRECCION QORTAL",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "El resto del panel sigue siendo seguro. Actualiza Hub y si se repite, infórmalo al equipo.",
     "qortino_runtime_title": "La tarjeta QORTINO encontró un problema en tiempo de ejecución.",
     "quitter_show_less": "Ver menos",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "Empezamos con 2 QORT. Elige cualquier opción de arriba.",
     "persistent_guide_load_avatar": "Por último, añade tu avatar.",
     "persistent_guide_register_name": "Ahora registra tu nombre.",
-    "post_onboarding_workspace_ready": "Todo listo. Puedes empezar a montar tu espacio de trabajo arriba.",
+    "post_onboarding_workspace_ready": "Todo listo. Ya puedes empezar a montar tu espacio de trabajo.",
     "qorts_acquired": "QORT adquiridos",
     "qorts_acquired_hint": "Lo más difícil ya está hecho. Pulsa Siguiente cuando estés listo para registrar tu nombre.",
     "register_name": "Registra tu nombre",

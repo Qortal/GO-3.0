@@ -147,6 +147,7 @@ import {
   replyMediaLabelKey,
 } from './replyMedia';
 import { ReticulumRoleBadge } from './ReticulumRoleBadge';
+import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { createReticulumImageRequestGate } from './reticulumImageRequestGate';
 import { ReticulumDmDeliveryGlyph } from './ReticulumDmDeliveryGlyph';
 import { hasReticulumDmDeliveryState } from './reticulumDmDeliveryState';
@@ -1227,11 +1228,13 @@ export const MessageItemComponent = ({
   const isSyntheticReticulumItem =
     markFields?.syntheticReticulumCalendarSystem === true ||
     markFields?.eventType === 'calendar_system';
-  const isNotEncryptedGroup =
+  const isReticulumGroupItem =
     reticulumChatEnabled &&
     markFields?.reticulumChat === true &&
     markFields?.reticulumDirect !== true &&
-    !isSyntheticReticulumItem &&
+    !isSyntheticReticulumItem;
+  const isNotEncryptedGroup =
+    isReticulumGroupItem &&
     markFields?.isNotEncrypted === true &&
     (messagePayloadState === null || messagePayloadState === 'plain');
   const showNotEncryptedMark =
@@ -1249,6 +1252,13 @@ export const MessageItemComponent = ({
     : isNotEncryptedGroup
       ? t('group:chat_e2e_ui.message.not_encrypted_tooltip')
       : notEncryptedMarkLabel;
+  // Sealed with the admin key (the envelope's scope, which an edit keeps):
+  // only an envelope can be admins only, so a plain payload never shows it.
+  const showAdminsOnlyBadge =
+    isReticulumGroupItem &&
+    markFields?.e2eScope === 'a' &&
+    messagePayloadState !== null &&
+    messagePayloadState !== 'plain';
   // An end-to-end encrypted message the engine hasn't opened (yet).
   const payloadPendingField =
     messagePayloadState ?? markFields?.reticulumPayloadPending;
@@ -2807,13 +2817,25 @@ export const MessageItemComponent = ({
     ) : reticulumDeliveryGlyphKind === 'post' ? (
       <ReticulumPostDeliveryGlyph message={message} myAddress={myAddress} />
     ) : null;
+  // "Admins only" in the header's time line; a grouped message, which has
+  // no header, gets the shield alone after its text, so it takes no line.
+  const adminsOnlyShield = showAdminsOnlyBadge ? (
+    <AdminsOnlyBadge
+      iconSize={qchatMetaTextSize(13)}
+      sx={{ ml: '6px', verticalAlign: 'middle' }}
+      variant="channel"
+    />
+  ) : null;
   // A grouped message has no header row, so its labels trail the text.
   const collapsedTrailingContent =
     collapseGroupedHeader &&
-    (reticulumExpiringSoonLabel || reticulumDeliveryGlyph) ? (
+    (reticulumExpiringSoonLabel ||
+      reticulumDeliveryGlyph ||
+      adminsOnlyShield) ? (
       <>
         {reticulumExpiringSoonLabel}
         {reticulumDeliveryGlyph}
+        {adminsOnlyShield}
       </>
     ) : null;
   const isReticulumDiscussionInitialPost =
@@ -3741,6 +3763,22 @@ export const MessageItemComponent = ({
 
                     {!collapseGroupedHeader && reticulumDeliveryGlyph}
 
+                    {/* A phone's time line has no room for the words in
+                        every language: the shield alone, no taller than the
+                        time, so the header keeps its line. The words are its
+                        tooltip and its name. */}
+                    {!collapseGroupedHeader &&
+                      showAdminsOnlyBadge &&
+                      (mobileStackedLayout ? (
+                        <AdminsOnlyBadge
+                          iconSize={qchatMetaTextSize(13)}
+                          sx={{ my: qchatMetaTextSize(-1) }}
+                          variant="channel"
+                        />
+                      ) : (
+                        <AdminsOnlyBadge variant="message" />
+                      ))}
+
                     {!collapseGroupedHeader && reticulumExpiringSoonLabel}
 
                     {!collapseGroupedHeader &&
@@ -4405,6 +4443,12 @@ export const MessageItemComponent = ({
                     ? t('group:message_item.cannot_open')
                     : t('group:message_item.waiting_for_key')}
                 </Typography>
+                {collapseGroupedHeader && showAdminsOnlyBadge && (
+                  <AdminsOnlyBadge
+                    iconSize={qchatMetaTextSize(13)}
+                    variant="channel"
+                  />
+                )}
               </Box>
             )}
 

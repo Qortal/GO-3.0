@@ -68,6 +68,8 @@ export const goHomeWindowLabel = (t: TFunction, id: HomeWindowId): string => {
       return t('group:dashboard.home_window_hotkeys', {
         defaultValue: 'Hotkeys',
       });
+    case 'qortino':
+      return t('group:dashboard.qortino_module', { defaultValue: 'Qortino' });
     case 'account':
       return t('group:dashboard.account_overview', {
         defaultValue: 'Account Overview',
@@ -182,8 +184,13 @@ const GoHomeEditBarOpen = ({ address, widgets = false }: BarProps) => {
     setEditing(false);
   };
 
+  // Android Back closes the "Show a window" menu first, then ends editing.
   useAndroidBack(
     () => {
+      if (showMenu) {
+        setShowMenu(null);
+        return true;
+      }
       done();
       return true;
     },

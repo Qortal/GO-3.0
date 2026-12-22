@@ -901,6 +901,7 @@ export const ChatDirect = ({
     markRead: markReticulumDirectRead,
     sendTyping: sendReticulumDirectTyping,
     loadHistoryFrom: loadReticulumDirectHistoryFrom,
+    e2e: reticulumDirectE2e,
   } = useReticulumDirectChat(myAddress, selectedDirect?.address);
   // Friends are stored per device. When this device has no entry for the
   // open DM but the account's own signed "added as a friend" event is in the
@@ -4124,6 +4125,10 @@ export const ChatDirect = ({
             onStart: handleStartDirectVoiceCall,
             onHangUp: hangUp,
           }}
+          // As Hub's DM header: while the next message here is sealed.
+          encrypted={
+            reticulumDirectUiEnabled && reticulumDirectE2e?.sealsNext === true
+          }
         />
       )}
 
@@ -4711,16 +4716,10 @@ export const ChatDirect = ({
           // On phones, above the floating tab buttons while they are shown.
           paddingBottom: reticulumDirectUiEnabled
             ? isMobile
-              ? withTabBarSpace(
-                  6,
-                  `max(6px, ${COMPOSER_SAFE_BOTTOM})`
-                )
+              ? withTabBarSpace(6, `max(6px, ${COMPOSER_SAFE_BOTTOM})`)
               : 'max(8px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))'
             : isMobile
-              ? withTabBarSpace(
-                  10,
-                  `max(10px, ${COMPOSER_SAFE_BOTTOM})`
-                )
+              ? withTabBarSpace(10, `max(10px, ${COMPOSER_SAFE_BOTTOM})`)
               : undefined,
           position:
             reticulumDirectUiEnabled && isFocusedParent && !isMobile

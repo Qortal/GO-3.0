@@ -654,37 +654,6 @@ describe('resolveRecipient (GO-20)', () => {
     }
   );
 
-  it.each(failedLookups)(
-    'User lookup says the user could not be looked up, without the payment wording, for %s',
-    async (_label, answer) => {
-      stubNode({ name: answer });
-      const error = await bg.lookUpUserAddress('alice').then(
-        () => null,
-        (e: Error) => e
-      );
-      expect(error?.message).toBe(
-        i18n.t('core:account_lookup.error_lookup_failed', {
-          postProcess: 'capitalizeFirstChar',
-        })
-      );
-      expect(error?.message).toBe('Unable to look up this user.');
-    }
-  );
-
-  it('User lookup returns an address as given and reports an unknown name as resolveRecipient does', async () => {
-    const fetchMock = stubNode({ name: new RawAnswer(404, 'Not Found') });
-    await expect(bg.lookUpUserAddress(` ${crowdfund} `)).resolves.toBe(
-      crowdfund
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-    await expect(bg.lookUpUserAddress('nobody')).rejects.toBeInstanceOf(
-      RecipientNameNotFoundError
-    );
-    await expect(
-      bg.lookUpUserAddress(withTypo(alice.address))
-    ).rejects.toBeInstanceOf(InvalidRecipientError);
-  });
-
   it('signs nothing when the lookup fails', async () => {
     const fetchMock = stubNode({
       name: new RawAnswer(503, '<html><body>Service Unavailable</body></html>'),
@@ -757,25 +726,6 @@ describe('names with invisible characters', () => {
       expect(createTransaction).not.toHaveBeenCalled();
     }
   );
-
-  it.each(invisibleNames.filter(([, name]) => !name.includes('\u200B')))(
-    'User lookup looks up a name with %s, so the account behind it can be inspected',
-    async (_label, name) => {
-      const fetchMock = stubNode({ name: { name, owner: mallory.address } });
-      await expect(bg.lookUpUserAddress(name)).resolves.toBe(mallory.address);
-      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
-        `${NODE}/names/${encodeURIComponent(name)}`,
-      ]);
-    }
-  );
-
-  it('User lookup still refuses a zero-width space, which no name can hold', async () => {
-    const fetchMock = stubNode({});
-    await expect(bg.lookUpUserAddress('al\u200Bice')).rejects.toBeInstanceOf(
-      InvalidRecipientError
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 
   it.each(invisibleNames)(
     'a DM to a name with %s is refused before any lookup and sends nothing',

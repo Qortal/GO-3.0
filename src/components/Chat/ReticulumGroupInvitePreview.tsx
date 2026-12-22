@@ -35,6 +35,7 @@ import { executeEvent } from '../../utils/events';
 import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
 import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
 import { getNameInfo } from '../Group/groupApi';
+import { useGroupAvatarName } from '../Group/useGroupAvatarNames';
 import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
 import {
   isJoinOnItsWay,
@@ -248,8 +249,11 @@ function InviteCard({ groupId }: { groupId: string }) {
   const groupScoreColor = groupScore
     ? getReticulumGroupScoreColor(groupScore.score)
     : 'rgba(151,161,178,0.38)';
+  // The name whose picture is the group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarName = useGroupAvatarName(groupId, group?.owner, ownerName);
   // Cached on the device, so it shows at once also on a slow node.
-  const { src: avatarUrl } = useQdnGroupAvatar(ownerName, groupId);
+  const { src: avatarUrl } = useQdnGroupAvatar(avatarName, groupId);
 
   const updateActionState = useCallback(
     (nextState: 'idle' | 'joined' | 'pending') => {

@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { GifImage } from '../../Chat/gifs/GifImage';
 import { libraryGifKey, type LibraryGif } from '../../Chat/gifs/libraryGifs';
 import type { SessionFileDraft } from './quitterComposerSession';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { formatBytes } from './quitterVideoCompress';
 import { guessFileMime, prepareTorqThumbnail } from './torqPublish';
 
@@ -927,6 +928,14 @@ export const ComposerAttachmentEditDialog = ({
   const tc = useComposerT();
   const [title, setTitle] = useState('');
   const [filename, setFilename] = useState('');
+  // Android Back cancels it instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      onCancel();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: Boolean(draft) }
+  );
 
   useEffect(() => {
     if (!draft) return;

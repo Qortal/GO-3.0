@@ -93,6 +93,11 @@
     "dashboard": "1. 应用仪表盘",
     "navigation": "2. 应用导航"
   },
+  "avatar_admin": {
+    "check_failed": "无法核实群组管理员，因此没有发布任何内容。请重试。",
+    "not_allowed": "只有无所有者群组的管理员才能更改其头像。",
+    "note": "此群组没有所有者，因此由管理员设置头像。GO 显示现任管理员发布的最新头像。"
+  },
   "block_delay": {
     "maximum": "最大区块延迟",
     "minimum": "最小区块延迟"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "只有管理员能阅读的频道需要先有管理员密钥。",
     "channel_unavailable": "此频道已不可用，因此未发送任何内容。",
+    "composer_admins_only": "发给管理员的消息（只有管理员能看到）",
     "seal_failed": "无法加密，因此未发送。",
     "send_wait": {
       "awaiting_admin_key": "新的管理员密钥未及时到达，因此未发送任何内容。",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "仅管理员",
+    "admins_only_tooltip": "只有群组管理员可以阅读",
+    "find_groups_encrypted": "私人群组，端到端加密",
+    "header": {
+      "encrypted": "端到端加密",
+      "encrypted_tooltip": "此群组中的消息在你的设备上加密。只有群组成员才能阅读。照片和文件尚未加密。"
+    },
     "message": {
       "not_encrypted_tooltip": "此消息未加密发送。"
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "要移动窗口，请在主页长按其背景，然后上下拖动。",
     "home_reorder_reset": "重置顺序",
     "home_window_hotkeys": "快捷键",
-    "home_window_hotkeys_qortino": "快捷键和 Qortino",
     "home_window_quick_tools": "快捷工具",
     "home_window_status": "状态",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT 余额",
     "qortal_address_or_name": "Qortal 地址或已注册名称",
     "qortal_name_address": "QORTAL 名称与地址",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "仪表盘其余部分仍安全。请刷新 Hub；若重复出现请告知团队。",
     "qortino_runtime_title": "QORTINO 卡片外壳遇到运行时错误。",
     "quitter_show_less": "收起",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "先从2个QORT开始。任选上方的一种方式。",
     "persistent_guide_load_avatar": "最后上传你的头像。",
     "persistent_guide_register_name": "接下来注册你的名字。",
-    "post_onboarding_workspace_ready": "全部就绪。你可以开始在上方搭建工作区。",
+    "post_onboarding_workspace_ready": "全部就绪。现在可以开始搭建你的工作区。",
     "qorts_acquired": "已获得 QORT",
     "qorts_acquired_hint": "最难的部分已经结束。准备好注册名称后请按“下一步”。",
     "register_name": "注册您的名称",

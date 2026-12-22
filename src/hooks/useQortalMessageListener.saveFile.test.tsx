@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   capacitor: true,
+  silent: false,
+  isSilent: vi.fn(),
+  claim: vi.fn(),
   saveFile: vi.fn(),
   saveBlob: vi.fn(),
   ensureAccess: vi.fn(),
@@ -18,7 +21,7 @@ vi.mock('../utils/platform', async (importOriginal) => ({
 }));
 vi.mock('../qortal/get', () => ({ saveFile: mocks.saveFile }));
 vi.mock('../utils/mobileFileSave', () => ({
-  isSilentSaveFile: vi.fn(() => false),
+  isSilentSaveFile: mocks.isSilent,
   mobileSaveLocationLabelFor: vi.fn(() => ''),
   describeMobileSave: vi.fn(() => ({ name: 'a', folder: 'b' })),
   saveBlobToMobileDocuments: mocks.saveBlob,
@@ -27,7 +30,7 @@ vi.mock('../utils/mobileFileSave', () => ({
 vi.mock('../utils/qdnDownloadNotifications', () => ({
   beginQdnSaveNotification: vi.fn(() => false),
   cancelQdnSaveNotification: mocks.cancel,
-  claimQappFetchForSave: vi.fn(() => mocks.transferId),
+  claimQappFetchForSave: mocks.claim,
   continueQdnSaveNotification: vi.fn(() => true),
   declineQdnSave: mocks.decline,
   failQdnSaveNotification: mocks.fail,
@@ -65,7 +68,10 @@ const blob = new Blob(['x'], { type: 'text/plain' });
 
 beforeEach(() => {
   mocks.capacitor = true;
+  mocks.silent = false;
+  mocks.isSilent.mockReset().mockImplementation(() => mocks.silent);
   mocks.transferId = null;
+  mocks.claim.mockReset().mockImplementation(() => mocks.transferId);
   mocks.saveFile.mockReset();
   mocks.saveBlob.mockReset();
   mocks.ensureAccess.mockReset().mockResolvedValue(undefined);
@@ -199,7 +205,7 @@ describe('SAVE_FILE from a Q-App', () => {
 
   afterEach(() => iframe.remove());
 
-  const saveFromApp = () => {
+  const saveFromApp = (extra: Record<string, unknown> = {}) => {
     const replies: unknown[] = [];
     const event = new MessageEvent('message', {
       data: {
@@ -207,6 +213,7 @@ describe('SAVE_FILE from a Q-App', () => {
         requestedHandler: 'UI',
         filename: 'a.txt',
         blob,
+        ...extra,
       },
       origin: APP_ORIGIN,
       source: iframe.contentWindow,
@@ -246,5 +253,75 @@ describe('SAVE_FILE from a Q-App', () => {
     // The save already failed the card: it is not cancelled or re-offered.
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(mocks.decline).not.toHaveBeenCalled();
+  });
+
+  // The download was followed out of sight under the publisher's name; the
+  // save names it as the Q-App saves it.
+  it('claims the download under the name the Q-App saves it as', async () => {
+    mocks.transferId = 'qapp-fetch:x';
+    mocks.saveFile.mockRejectedValue(
+      new Error('question:message.generic.user_declined_save_file')
+    );
+    const replies = saveFromApp();
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.claim).toHaveBeenCalledWith(blob.size, 'a.txt');
+    expect(mocks.decline).toHaveBeenCalledWith(
+      'qapp-fetch:x',
+      expect.any(Function)
+    );
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  // A declined silent save was offered again on a card whose Save did
+  // nothing, and the card never went.
+  it('claims nothing for a save GO keeps silent', async () => {
+    mocks.silent = true;
+    mocks.transferId = 'qapp-fetch:y';
+    mocks.saveFile.mockRejectedValue(
+      new Error('question:message.generic.user_declined_save_file')
+    );
+    const replies = saveFromApp();
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.isSilent).toHaveBeenCalledWith('a.txt');
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.decline).not.toHaveBeenCalled();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  // A save from a location fetches the file again and does not use the
+  // claimed download; declining it left a Save that only asked again.
+  it('claims nothing for a save from a QDN location', async () => {
+    mocks.transferId = 'qapp-fetch:loc';
+    mocks.saveFile.mockRejectedValue(
+      new Error('question:message.generic.user_declined_save_file')
+    );
+    const replies = saveFromApp({
+      location: { service: 'VIDEO', name: 'Alice', identifier: 'clip' },
+    });
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.saveFile.mock.calls[0][0].transferId).toBeUndefined();
+    expect(mocks.decline).not.toHaveBeenCalled();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+
+  it("ignores a transfer id in the Q-App's own request", async () => {
+    mocks.saveFile.mockResolvedValue(undefined);
+    const replies = saveFromApp({ transferId: 'qdn-save:DOCUMENT/a/b' });
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.saveFile.mock.calls[0][0].transferId).toBeUndefined();
+  });
+
+  it('passes on the id of the download it claimed', async () => {
+    mocks.transferId = 'qapp-fetch:z';
+    mocks.saveFile.mockResolvedValue(undefined);
+    const replies = saveFromApp({ transferId: 'qdn-save:DOCUMENT/a/b' });
+
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(mocks.saveFile.mock.calls[0][0].transferId).toBe('qapp-fetch:z');
   });
 });

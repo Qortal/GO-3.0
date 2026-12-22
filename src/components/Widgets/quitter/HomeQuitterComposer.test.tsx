@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
   fireEvent,
@@ -27,6 +27,11 @@ vi.mock('../../../plugins/ShareReceiver', () => ({
   isShareReceiverAvailable: () => false,
 }));
 
+// The GIF library is not the point here.
+vi.mock('../../Chat/gifs/ChatGifPicker', () => ({
+  ChatGifPicker: () => <div>gif library</div>,
+}));
+
 // A plain field for the rich editor: typing in it gives the composer the
 // document Torq's editor would.
 vi.mock('./TorqTextEditor', async () => {
@@ -47,6 +52,12 @@ vi.mock('./TorqTextEditor', async () => {
     ),
   };
 });
+
+// The node asked who owns the chosen name (stubNameOwners answers).
+vi.mock('../../../utils/globalApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../utils/globalApi')>()),
+  getBaseApiReact: () => 'http://node.test',
+}));
 
 const publishTorqPost = vi.hoisted(() => vi.fn());
 vi.mock('./torqPublish', async (importOriginal) => ({
@@ -119,10 +130,17 @@ i18n.init({
 
 import { getDefaultStore } from 'jotai';
 import { userInfoAtom } from '../../../atoms/global';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import {
   mobileContentBehindTabBarAtom,
   mobileTabBarCoveredAtom,
 } from '../../Mobile/mobileTabBarCover';
+import {
+  chooseName,
+  chosenNameFor,
+  rememberAccountNames,
+  resetChosenNameMemory,
+} from '../../../utils/chosenName';
 import { HomeQuitterComposer } from './HomeQuitterComposer';
 import {
   clearQuitterComposerSession,
@@ -151,9 +169,46 @@ beforeEach(() => {
   mockExecuteEvent.mockClear();
   publishTorqPost.mockReset();
   localStorage.clear();
+  resetChosenNameMemory();
   clearQuitterComposerSession();
   getDefaultStore().set(userInfoAtom, { name: 'Alice' } as any);
 });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/**
+ * Core's answers to /names/{name}: the owner's address, or the node failing
+ * (undefined).
+ */
+const stubNameOwners = (owners: Record<string, string | undefined>) => {
+  const asked: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const name = decodeURIComponent(
+        String(input).match(/\/names\/([^/?]+)$/)?.[1] ?? ''
+      );
+      asked.push(name);
+      const owner = owners[name];
+      if (owner === undefined) throw new Error('node unreachable');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ name, owner }),
+      } as Response;
+    })
+  );
+  return asked;
+};
+
+/** An account with two names that chose its second, Bob. */
+const chooseBob = (address: string) => {
+  getDefaultStore().set(userInfoAtom, { address, name: 'Alice' } as any);
+  rememberAccountNames(address, ['Alice', 'Bob']);
+  chooseName(address, 'Bob', 'Alice');
+};
 
 describe('HomeQuitterComposer in the Torq feed window', () => {
   it('folds to a Post to Torq entry that opens the composer in place', () => {
@@ -228,6 +283,118 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
         service: 'APP',
       },
     });
+  });
+
+  it('posts under the name chosen in the account panel', async () => {
+    const address = 'QAliceAddress';
+    chooseBob(address);
+    const asked = stubNameOwners({ Bob: address });
+    const post = { name: 'Bob', text: 'Hello as Bob', timestamp: 1700 };
+    publishTorqPost.mockResolvedValue({ postIdentifier: 'qpost-2', post });
+    const onPublished = renderComposer();
+
+    fireEvent.click(entry());
+    typePost('Hello as Bob');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() =>
+      expect(onPublished).toHaveBeenCalledWith({
+        author: 'Bob',
+        post,
+        postIdentifier: 'qpost-2',
+      })
+    );
+    expect(publishTorqPost).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Hello as Bob', userName: 'Bob' })
+    );
+    // Core was asked whether the account still owns it.
+    expect(asked).toEqual(['Bob']);
+  });
+
+  it('posts under the primary name once Core gives the chosen one to another account', async () => {
+    const address = 'QAliceAddress';
+    chooseBob(address);
+    // Bob was sold while GO ran.
+    stubNameOwners({ Bob: 'QBuyerAddress' });
+    const post = { name: 'Alice', text: 'Still me', timestamp: 1700 };
+    publishTorqPost.mockResolvedValue({ postIdentifier: 'qpost-3', post });
+    const onPublished = renderComposer();
+
+    fireEvent.click(entry());
+    typePost('Still me');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() =>
+      expect(onPublished).toHaveBeenCalledWith({
+        author: 'Alice',
+        post,
+        postIdentifier: 'qpost-3',
+      })
+    );
+    expect(publishTorqPost).toHaveBeenCalledTimes(1);
+    expect(publishTorqPost).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Still me', userName: 'Alice' })
+    );
+    // The choice is dropped everywhere, not only for this post.
+    expect(chosenNameFor(address)).toBeNull();
+  });
+
+  it('asks Core again for the next post after the chosen name was sold', async () => {
+    const address = 'QAliceAddress';
+    chooseBob(address);
+    stubNameOwners({ Bob: address });
+    publishTorqPost.mockResolvedValue({
+      postIdentifier: 'qpost-5',
+      post: { name: 'Bob', text: 'First', timestamp: 1700 },
+    });
+    const onPublished = renderComposer();
+    fireEvent.click(entry());
+    typePost('First');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
+    expect(publishTorqPost).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'First', userName: 'Bob' })
+    );
+
+    // Bob is sold a minute later, well within the time Core's earlier
+    // answer is kept.
+    const asked = stubNameOwners({ Bob: 'QBuyerAddress' });
+    publishTorqPost.mockResolvedValue({
+      postIdentifier: 'qpost-6',
+      post: { name: 'Alice', text: 'Second', timestamp: 1760 },
+    });
+    fireEvent.click(entry());
+    typePost('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(2));
+
+    expect(asked).toEqual(['Bob']);
+    expect(publishTorqPost).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'Second', userName: 'Alice' })
+    );
+    expect(chosenNameFor(address)).toBeNull();
+  });
+
+  it("posts under the chosen name while Core can't say who owns it", async () => {
+    const address = 'QAliceAddress';
+    chooseBob(address);
+    stubNameOwners({});
+    publishTorqPost.mockResolvedValue({
+      postIdentifier: 'qpost-4',
+      post: { name: 'Bob', text: 'Offline check', timestamp: 1700 },
+    });
+    renderComposer();
+
+    fireEvent.click(entry());
+    typePost('Offline check');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() =>
+      expect(publishTorqPost).toHaveBeenCalledWith(
+        expect.objectContaining({ text: 'Offline check', userName: 'Bob' })
+      )
+    );
+    expect(chosenNameFor(address)).toBe('Bob');
   });
 
   it('stays open with the draft when publishing fails', async () => {
@@ -382,5 +549,23 @@ describe('HomeQuitterComposer and the floating tab buttons', () => {
     fireEvent.focus(screen.getByRole('textbox', { name: 'elsewhere on Home' }));
     setKeyboard(300);
     expect(covered()).toBe(false);
+  });
+});
+
+describe('Android Back in the Torq composer', () => {
+  it('closes the GIF picker, and GO stays', async () => {
+    renderComposer();
+    fireEvent.click(entry());
+    fireEvent.click(screen.getByRole('button', { name: /add_gif/ }));
+    await screen.findByText('gif library');
+
+    const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The composer stays open with it.
+    expect(screen.getByRole('textbox', { name: 'post text' })).toBeVisible();
   });
 });

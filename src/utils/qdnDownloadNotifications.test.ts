@@ -19,8 +19,9 @@ import '../i18n/i18n';
 vi.mock('./platform', () => ({ isCapacitor: () => true }));
 
 import {
-  beginQappFetchNotification,
+  beginQappFetch,
   beginQdnSaveNotification,
+  cancelQappFetch,
   cancelQdnSaveNotification,
   claimQappFetchForSave,
   completeQappFetch,
@@ -28,6 +29,7 @@ import {
   countUnseenQdnDownloads,
   declineQdnSave,
   dismissQdnTransfer,
+  failQappFetch,
   failQdnSaveNotification,
   finishQdnSaveNotification,
   getPanelSavedQdnFiles,
@@ -37,11 +39,11 @@ import {
   markSavedQdnFilesSeen,
   minimizeQdnTransfer,
   removeSavedQdnFile,
-  renameQdnTransfer,
   reportQappFetchProgress,
   reportQdnTransferProgress,
   resetQdnTransfersForTests,
   retryQdnSave,
+  subscribeQdnTransfers,
 } from './qdnDownloadNotifications';
 
 const setGoVisible = (visible: boolean) =>
@@ -77,27 +79,47 @@ describe('QDN transfer progress', () => {
     vi.useRealTimers();
   });
 
+  it('shows the percent a save in steps gives, with its bytes', () => {
+    beginQdnSaveNotification('steps', 'clip.m4a', { stage: 'saving' });
+    vi.advanceTimersByTime(2000);
+    // The video is in (50 of 50 bytes), its sound is part way out.
+    reportQdnTransferProgress('steps', 50, 50, 85);
+    vi.advanceTimersByTime(500);
+    expect(only()).toMatchObject({
+      stage: 'saving',
+      percent: 85,
+      bytes: 50,
+      totalBytes: 50,
+    });
+    expect(lastNotification()).toMatchObject({ progress: 85 });
+  });
+
   it('follows a Q-App download into its save, on one card', () => {
     const size = 125_946_226;
-    beginQappFetchNotification('qapp-fetch:a', 'GO 3.0', size);
-    renameQdnTransfer('qapp-fetch:a', 'GO 3.0 v0.0.11.apk');
+    beginQappFetch('qapp-fetch:a', 'GO 3.0', size);
     vi.advanceTimersByTime(2000);
     reportQappFetchProgress('qapp-fetch:a', size / 2, size);
     vi.advanceTimersByTime(500);
-    expect(only()).toMatchObject({
-      filename: 'GO 3.0 v0.0.11.apk',
-      stage: 'fetching',
-      percent: 50,
-    });
-
     completeQappFetch('qapp-fetch:a');
-    expect(only().stage).toBe('awaiting_save');
 
-    // The Q-App's SAVE_FILE carries a blob of exactly that size.
+    // The Q-App's SAVE_FILE carries a blob of exactly that size. Until the
+    // person agrees to save it, the download stays out of sight.
     expect(claimQappFetchForSave(size)).toBe('qapp-fetch:a');
     expect(claimQappFetchForSave(size - 1)).toBeNull();
+    expect(getQdnTransfers()).toHaveLength(0);
+    expect(plugin.showTransferNotification).not.toHaveBeenCalled();
 
     continueQdnSaveNotification('qapp-fetch:a', 'GO 3.0 v0.0.11.apk');
+    expect(only()).toMatchObject({
+      id: 'qapp-fetch:a',
+      filename: 'GO 3.0 v0.0.11.apk',
+      stage: 'saving',
+      minimized: false,
+    });
+    expect(lastNotification()).toMatchObject({
+      transferId: 'qapp-fetch:a',
+      ongoing: true,
+    });
     vi.advanceTimersByTime(2000);
     reportQdnTransferProgress('qapp-fetch:a', size, size);
     vi.advanceTimersByTime(500);
@@ -148,12 +170,14 @@ describe('QDN transfer progress', () => {
   });
 
   it('sends a hidden card to the panel, not to the phone', () => {
-    beginQappFetchNotification('qapp-fetch:e', 'GO 3.0 v0.0.11.apk', 1000);
+    beginQdnSaveNotification('save:e', 'GO 3.0 v0.0.11.apk', {
+      stage: 'saving',
+    });
     vi.advanceTimersByTime(2000);
-    reportQappFetchProgress('qapp-fetch:e', 400, 1000);
+    reportQdnTransferProgress('save:e', 400, 1000);
     const posted = plugin.showTransferNotification.mock.calls.length;
 
-    minimizeQdnTransfer('qapp-fetch:e');
+    minimizeQdnTransfer('save:e');
     expect(only().minimized).toBe(true);
     expect(plugin.showTransferNotification.mock.calls.length).toBe(posted);
     // The bell counts it while it runs.
@@ -223,14 +247,141 @@ describe('QDN transfer progress', () => {
     ).toBe(true);
   });
 
-  it('drops a Q-App download nobody saves', () => {
-    beginQappFetchNotification('qapp-fetch:b', 'clip', 8_000_000);
+  // Opening a Q-App that loads songs or videos put a "Downloading" card over
+  // it and in the tray, then in the bell, for files nobody was saving.
+  it("keeps a Q-App's own downloads out of sight", () => {
+    const changes = vi.fn();
+    const unsubscribe = subscribeQdnTransfers(changes);
+    beginQappFetch('qapp-fetch:b', 'clip', 8_000_000);
+    vi.advanceTimersByTime(2000);
+    reportQappFetchProgress('qapp-fetch:b', 4_000_000, 8_000_000);
     completeQappFetch('qapp-fetch:b');
-    vi.advanceTimersByTime(21_000);
+    vi.advanceTimersByTime(1000);
+
     expect(getQdnTransfers()).toHaveLength(0);
-    expect(plugin.dismissTransferNotification).toHaveBeenCalledWith({
-      transferId: 'qapp-fetch:b',
+    expect(unseen()).toBe(0);
+    expect(changes).not.toHaveBeenCalled();
+    expect(plugin.showTransferNotification).not.toHaveBeenCalled();
+
+    // Nobody saves it: it goes as quietly as it came.
+    vi.advanceTimersByTime(21_000);
+    expect(claimQappFetchForSave(8_000_000)).toBeNull();
+    expect(changes).not.toHaveBeenCalled();
+    expect(plugin.dismissTransferNotification).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('drops a failed Q-App download without a word', () => {
+    beginQappFetch('qapp-fetch:n', 'clip', 8_000_000);
+    failQappFetch('qapp-fetch:n');
+    expect(getQdnTransfers()).toHaveLength(0);
+    expect(claimQappFetchForSave(8_000_000)).toBeNull();
+    expect(plugin.showTransferNotification).not.toHaveBeenCalled();
+    expect(plugin.dismissTransferNotification).not.toHaveBeenCalled();
+  });
+
+  it('leaves a claimed download out of sight when the save does not go ahead', () => {
+    beginQappFetch('qapp-fetch:o', 'clip', 8_000_000);
+    completeQappFetch('qapp-fetch:o');
+    expect(claimQappFetchForSave(8_000_000)).toBe('qapp-fetch:o');
+    expect(getQdnTransfers()).toHaveLength(0);
+    vi.advanceTimersByTime(5 * 60_000 + 1000);
+    // Dropped, not just left claimed: the id starts afresh.
+    beginQappFetch('qapp-fetch:o', 'clip', 8_000_000);
+    completeQappFetch('qapp-fetch:o');
+    expect(claimQappFetchForSave(8_000_000)).toBe('qapp-fetch:o');
+    expect(getQdnTransfers()).toHaveLength(0);
+    expect(plugin.showTransferNotification).not.toHaveBeenCalled();
+  });
+
+  // SAVE_FILE can arrive before the frame's 'done'.
+  it('leaves a download claimed mid-way alone when the frame reports on', () => {
+    beginQappFetch('qapp-fetch:v', 'p', 6000);
+    reportQappFetchProgress('qapp-fetch:v', 3000, 6000);
+    const id = claimQappFetchForSave(6000, 'clip.mp4')!;
+    reportQappFetchProgress(id, 6000, 6000);
+    completeQappFetch(id);
+    failQappFetch(id);
+    // Past the 20 s a finished download waits, inside the 5 min to answer.
+    vi.advanceTimersByTime(60_000);
+    declineQdnSave(id, async () => undefined);
+    expect(only()).toMatchObject({
+      id,
+      filename: 'clip.mp4',
+      stage: 'declined',
     });
+  });
+
+  // The download only knows the publisher's name. A save that fails before
+  // it starts (storage refused on Android 8/9) said "Download failed —
+  // Publisher" on its first and only card.
+  it('names a claimed download after the file the Q-App saves', () => {
+    beginQappFetch('qapp-fetch:q', 'Some Publisher', 6000);
+    completeQappFetch('qapp-fetch:q');
+    const id = claimQappFetchForSave(6000, '  song.m4a ')!;
+    failQdnSaveNotification(id, 'no storage');
+    expect(only()).toMatchObject({ filename: 'song.m4a', stage: 'failed' });
+    expect(lastNotification().text).toBe('song.m4a · no storage');
+  });
+
+  it('claims a download for one save only', () => {
+    beginQappFetch('qapp-fetch:r', 'p', 6000);
+    completeQappFetch('qapp-fetch:r');
+    expect(claimQappFetchForSave(6000, 'a.zip')).toBe('qapp-fetch:r');
+    expect(claimQappFetchForSave(6000, 'a.zip')).toBeNull();
+  });
+
+  // Q-App frames share the node's origin, so any of them can post reports.
+  it('lets frame reports touch only a download no save has taken over', () => {
+    beginQappFetch('qapp-fetch:s', 'p', 6000);
+    cancelQappFetch('qapp-fetch:s');
+    expect(claimQappFetchForSave(6000)).toBeNull();
+
+    beginQappFetch('qapp-fetch:t', 'p', 6000);
+    completeQappFetch('qapp-fetch:t');
+    const id = claimQappFetchForSave(6000, 'clip.mp4')!;
+    cancelQappFetch(id);
+    // Still there for the person's answer: a No keeps it with a Save button.
+    declineQdnSave(id, async () => undefined);
+    expect(only()).toMatchObject({ id, stage: 'declined' });
+    continueQdnSaveNotification(id, 'clip.mp4');
+    cancelQappFetch(id);
+    vi.advanceTimersByTime(91_000);
+    expect(only()).toMatchObject({
+      id: 'qapp-fetch:t',
+      filename: 'clip.mp4',
+      stage: 'saving',
+    });
+    expect(plugin.dismissTransferNotification).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second start for a download a save shows', () => {
+    beginQappFetch('qapp-fetch:u', 'p', 6000);
+    completeQappFetch('qapp-fetch:u');
+    const id = claimQappFetchForSave(6000, 'clip.mp4')!;
+    continueQdnSaveNotification(id, 'clip.mp4');
+
+    beginQappFetch(id, 'p', 6000);
+    finishQdnSaveNotification(id, 'Documents/Qortal Go/Video', {
+      uri: 'content://media/external_primary/file/11',
+      mimeType: 'video/mp4',
+    });
+    expect(only()).toMatchObject({ filename: 'clip.mp4', stage: 'saved' });
+    expect(getSavedQdnFiles()[0]).toMatchObject({ filename: 'clip.mp4' });
+  });
+
+  it('shows a save that fails on a claimed download', () => {
+    beginQappFetch('qapp-fetch:p', 'clip', 8_000_000);
+    completeQappFetch('qapp-fetch:p');
+    const id = claimQappFetchForSave(8_000_000)!;
+    continueQdnSaveNotification(id, 'clip.mp4');
+    failQdnSaveNotification(id, 'Disk full');
+    expect(only()).toMatchObject({
+      filename: 'clip.mp4',
+      stage: 'failed',
+      error: 'Disk full',
+    });
+    expect(lastNotification()).toMatchObject({ ongoing: false });
   });
 
   // Torq fetched a song twice (to play it, then to save it); the save carried
@@ -238,10 +389,10 @@ describe('QDN transfer progress', () => {
   it('drops the other downloads of a file once it is saved', () => {
     const size = 9_421_337;
     for (const id of ['qapp-fetch:play', 'qapp-fetch:save']) {
-      beginQappFetchNotification(id, 'El Sueño.m4a', size);
+      beginQappFetch(id, 'El Sueño.m4a', size);
       completeQappFetch(id);
     }
-    beginQappFetchNotification('qapp-fetch:other', 'other.m4a', size + 1);
+    beginQappFetch('qapp-fetch:other', 'other.m4a', size + 1);
     completeQappFetch('qapp-fetch:other');
 
     const id = claimQappFetchForSave(size)!;
@@ -253,19 +404,16 @@ describe('QDN transfer progress', () => {
       mimeType: 'audio/mp4',
     });
 
-    expect(
-      getQdnTransfers().map((transfer) => [transfer.id, transfer.stage])
-    ).toEqual([
-      ['qapp-fetch:save', 'saved'],
-      ['qapp-fetch:other', 'awaiting_save'],
-    ]);
-    expect(plugin.dismissTransferNotification).toHaveBeenCalledWith({
-      transferId: 'qapp-fetch:play',
-    });
+    expect(only()).toMatchObject({ id: 'qapp-fetch:save', stage: 'saved' });
+    // The play download is gone; another file's is still there to claim.
+    expect(claimQappFetchForSave(size)).toBeNull();
+    expect(claimQappFetchForSave(size + 1)).toBe('qapp-fetch:other');
+    // Neither was ever in the tray.
+    expect(plugin.dismissTransferNotification).not.toHaveBeenCalled();
   });
 
   it('drops a waiting download when the save brought its own copy', () => {
-    beginQappFetchNotification('qapp-fetch:i', 'song.m4a', 4_000_000);
+    beginQappFetch('qapp-fetch:i', 'song.m4a', 4_000_000);
     completeQappFetch('qapp-fetch:i');
     // A save that claimed nothing (a different size at claim time) still
     // says how big the file was.
@@ -276,33 +424,44 @@ describe('QDN transfer progress', () => {
       sizeBytes: 4_000_000,
     });
     expect(only()).toMatchObject({ id: 'qdn-save:song', stage: 'saved' });
+    expect(claimQappFetchForSave(4_000_000)).toBeNull();
   });
 
   it('drops a Q-App download that stops reporting', () => {
-    beginQappFetchNotification('qapp-fetch:c', 'clip', 8_000_000);
+    beginQappFetch('qapp-fetch:c', 'clip', 8_000_000);
     vi.advanceTimersByTime(91_000);
-    expect(getQdnTransfers()).toHaveLength(0);
+    expect(claimQappFetchForSave(8_000_000)).toBeNull();
   });
 
   it('clears the card when the save fails', () => {
-    beginQappFetchNotification('qapp-fetch:d', 'a.zip', 9_000_000);
+    beginQappFetch('qapp-fetch:d', 'a.zip', 9_000_000);
     completeQappFetch('qapp-fetch:d');
     const id = claimQappFetchForSave(9_000_000);
     expect(id).toBe('qapp-fetch:d');
     cancelQdnSaveNotification(id!);
     expect(getQdnTransfers()).toHaveLength(0);
+    // Gone, and nothing to take down in the tray: it was never there.
+    expect(plugin.dismissTransferNotification).not.toHaveBeenCalled();
+    beginQappFetch('qapp-fetch:d', 'a.zip', 9_000_000);
+    completeQappFetch('qapp-fetch:d');
+    expect(claimQappFetchForSave(9_000_000)).toBe('qapp-fetch:d');
   });
 
   it('keeps a declined file with a Save that needs no second answer', async () => {
-    beginQappFetchNotification('qapp-fetch:f', 'GO 3.0 v0.0.11.apk', 5000);
+    beginQappFetch('qapp-fetch:f', 'Qortal', 5000);
     completeQappFetch('qapp-fetch:f');
-    const id = claimQappFetchForSave(5000)!;
+    const id = claimQappFetchForSave(5000, 'GO 3.0 v0.0.11.apk')!;
     const retry = vi.fn(async () => {
       continueQdnSaveNotification(id, 'GO 3.0 v0.0.11.apk');
     });
 
+    // Its first card: named as the Q-App saves it, not after the publisher.
     declineQdnSave(id, retry);
-    expect(only()).toMatchObject({ stage: 'declined', minimized: false });
+    expect(only()).toMatchObject({
+      filename: 'GO 3.0 v0.0.11.apk',
+      stage: 'declined',
+      minimized: false,
+    });
     expect(lastNotification()).toMatchObject({ ongoing: false });
 
     // Off the card after a moment, still in the panel and on the bell.
@@ -319,7 +478,7 @@ describe('QDN transfer progress', () => {
   });
 
   it('fails the card when a Save fails before the save starts', async () => {
-    beginQappFetchNotification('qapp-fetch:k', 'odd', 7000);
+    beginQappFetch('qapp-fetch:k', 'odd', 7000);
     completeQappFetch('qapp-fetch:k');
     const id = claimQappFetchForSave(7000)!;
     declineQdnSave(id, async () => {
@@ -336,7 +495,7 @@ describe('QDN transfer progress', () => {
   });
 
   it('leaves a card the failed save already marked as it is', async () => {
-    beginQappFetchNotification('qapp-fetch:m', 'b.zip', 8000);
+    beginQappFetch('qapp-fetch:m', 'b.zip', 8000);
     completeQappFetch('qapp-fetch:m');
     const id = claimQappFetchForSave(8000)!;
     declineQdnSave(id, async () => {
@@ -357,13 +516,13 @@ describe('QDN transfer progress', () => {
   });
 
   it('drops a declined file on dismiss, or after half an hour', () => {
-    beginQappFetchNotification('qapp-fetch:g', 'x.zip', 5000);
+    beginQappFetch('qapp-fetch:g', 'x.zip', 5000);
     completeQappFetch('qapp-fetch:g');
     declineQdnSave(claimQappFetchForSave(5000)!, async () => undefined);
     dismissQdnTransfer('qapp-fetch:g');
     expect(getQdnTransfers()).toHaveLength(0);
 
-    beginQappFetchNotification('qapp-fetch:h', 'y.zip', 6000);
+    beginQappFetch('qapp-fetch:h', 'y.zip', 6000);
     completeQappFetch('qapp-fetch:h');
     declineQdnSave(claimQappFetchForSave(6000)!, async () => undefined);
     vi.advanceTimersByTime(30 * 60_000 + 1000);

@@ -22,6 +22,7 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { escapeHtml } from '../../../utils/escapeHtml';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 
 export const QORTINO_TEACHING_SUBJECT = 'Teaching Qortino AI';
 export const QORTINO_TEACHING_RECIPIENT = 'Qortino AI';
@@ -121,6 +122,15 @@ export function QortinoAnswerReportDialog({ open, payload, onClose }: Props) {
     if (phase === 'sending') return;
     onClose();
   };
+  // Android Back closes the report, over Qortino's window (or keeps it while
+  // it is being sent), instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      handleClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 2, enabled: open && !!payload }
+  );
 
   return (
     <Dialog

@@ -6,17 +6,21 @@ import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import DynamicFeedRoundedIcon from '@mui/icons-material/DynamicFeedRounded';
 import MonitorHeartRoundedIcon from '@mui/icons-material/MonitorHeartRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
+import SmartToyRoundedIcon from '@mui/icons-material/SmartToyRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import { alpha, darken } from '@mui/material/styles';
 import {
+  type ReactNode,
   memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   SECTION_ATTR,
   SECTION_SURFACE_TOUCH_ACTION,
@@ -105,6 +109,45 @@ import {
 import { useGoLayout } from '../../../layout/goLayout';
 import { goHomeMaxWidth, goHomeWidgetHeight } from './goHomeLayout';
 
+/** A fallback shown in each of the windows the Qortino card fills. */
+const QortinoPartsFallback = ({
+  fallback,
+  nodes,
+}: {
+  fallback: ReactNode;
+  nodes: readonly (HTMLElement | null)[];
+}) => (
+  <>
+    {nodes.map((node, index) =>
+      node ? createPortal(fallback, node, String(index)) : null
+    )}
+  </>
+);
+
+type QortinoCardWindowId = 'workspace' | 'qortino';
+
+/**
+ * Where the Qortino card puts its parts on a phone: the workspace window
+ * and Qortino's each render an empty slot, and the one card (so its state
+ * is shared: Getting started, the music, Qortino's reactions) shows its
+ * part in each.
+ *
+ * The slots are kept while Home is parked (see useKeptElement): its
+ * <Activity> detaches their refs, and emptied slots built both parts again
+ * on the way back, losing what they held (a question typed to Qortino).
+ */
+const useQortinoCardSlots = () => {
+  const [workspace, workspaceRef] = useKeptElement<HTMLElement>();
+  const [qortino, qortinoRef] = useKeptElement<HTMLElement>();
+  const slots = useMemo(() => ({ qortino, workspace }), [qortino, workspace]);
+  const slotRef = useCallback(
+    (id: QortinoCardWindowId) =>
+      id === 'workspace' ? workspaceRef : qortinoRef,
+    [qortinoRef, workspaceRef]
+  );
+  return [slots, slotRef] as const;
+};
+
 /**
  * Windows whose content sizes itself by the window's set height (Edit
  * Home): only these re-render when it changes, not the rest of Home.
@@ -163,6 +206,8 @@ const HomeDesktopInner = ({
   // What Home shows for this account (Profile settings), and on a phone in
   // which order (HomeWindowStack reads that itself).
   const hiddenWindows = useGoHomeHidden(myAddress);
+  // On a phone the Qortino card fills two windows: the workspace and Qortino.
+  const [qortinoCardSlots, qortinoCardSlotRef] = useQortinoCardSlots();
   // Widgets in windows of Home's own (GO): which ones; each window follows
   // its own size, so a resize re-renders none of Home.
   const canHaveWidgetWindows = isGoApp();
@@ -635,6 +680,27 @@ const HomeDesktopInner = ({
       />
     </ErrorBoundary>
   );
+  // On a phone the card's two parts are windows of their own, each hidden
+  // and moved on its own; the one card shows them in their windows' slots
+  // while either window shows.
+  const isPhoneQortinoCardShown =
+    !hiddenWindows.includes('workspace') || !hiddenWindows.includes('qortino');
+  const phoneQortinoCard = isPhoneQortinoCardShown ? (
+    <ErrorBoundary
+      fallback={
+        <QortinoPartsFallback
+          fallback={qortinoWorkspaceShellFallback}
+          nodes={[qortinoCardSlots.workspace, qortinoCardSlots.qortino]}
+        />
+      }
+    >
+      <HomeQortinoWorkspaceCard
+        onGettingStartedComplete={handleGettingStartedComplete}
+        onOpenAppsPanel={handleOpenAppsPanel}
+        windows={qortinoCardSlots}
+      />
+    </ErrorBoundary>
+  ) : null;
   const profileCard = <HomeProfileCard onOpenReceive={handleOpenReceiveQort} />;
   const quickToolsCard = (
     <SizedQuickToolsPad
@@ -734,10 +800,17 @@ const HomeDesktopInner = ({
     const byId: Partial<Record<HomeWindowId, Omit<HomeWindow, 'id'>>> = {
       workspace: {
         icon: <AppsRoundedIcon fontSize="small" />,
-        label: moduleVisibility.qortino
-          ? td('home_window_hotkeys_qortino', 'Hotkeys and Qortino')
-          : td('home_window_hotkeys', 'Hotkeys'),
-        node: qortinoWorkspaceCard,
+        label: td('home_window_hotkeys', 'Hotkeys'),
+        node: (
+          <Box ref={qortinoCardSlotRef('workspace')} sx={{ width: '100%' }} />
+        ),
+      },
+      qortino: {
+        icon: <SmartToyRoundedIcon fontSize="small" />,
+        label: td('qortino_module', 'Qortino'),
+        node: (
+          <Box ref={qortinoCardSlotRef('qortino')} sx={{ width: '100%' }} />
+        ),
       },
       account: {
         icon: <PersonRoundedIcon fontSize="small" />,
@@ -870,6 +943,7 @@ const HomeDesktopInner = ({
         >
           {isPhoneStack ? (
             <>
+              {phoneQortinoCard}
               <HomeWindowStack
                 address={myAddress}
                 gap={HOME_DASHBOARD_VERTICAL_GAP_PX}

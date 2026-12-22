@@ -93,6 +93,11 @@
     "dashboard": "1. Sovellusten hallintapaneeli",
     "navigation": "2. Sovellusten navigointi"
   },
+  "avatar_admin": {
+    "check_failed": "ryhmän ylläpitäjiä ei voitu tarkistaa, joten mitään ei julkaistu. Yritä uudelleen.",
+    "not_allowed": "vain omistajattoman ryhmän ylläpitäjät voivat vaihtaa sen profiilikuvan.",
+    "note": "Tällä ryhmällä ei ole omistajaa, joten sen ylläpitäjät asettavat sen profiilikuvan. GO näyttää uusimman profiilikuvan, jonka nykyinen ylläpitäjä on julkaissut."
+  },
   "block_delay": {
     "maximum": "enimmäislohkon viive",
     "minimum": "vähimmäislohkon viive"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Kanava, jota vain ylläpitäjät voivat lukea, tarvitsee ensin ylläpitäjien avaimen.",
     "channel_unavailable": "Tämä kanava ei ole enää käytettävissä, joten mitään ei lähetetty.",
+    "composer_admins_only": "Viesti ylläpitäjille (vain ylläpitäjät näkevät sen)",
     "seal_failed": "Tätä ei voitu salata, joten sitä ei lähetetty.",
     "send_wait": {
       "awaiting_admin_key": "Ylläpitäjien uusi avain ei saapunut ajoissa, joten mitään ei lähetetty.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "vain ylläpitäjille",
+    "admins_only_tooltip": "Vain ryhmän ylläpitäjät voivat lukea tämän",
+    "find_groups_encrypted": "Yksityinen ryhmä, päästä päähän salattu",
+    "header": {
+      "encrypted": "Päästä päähän salattu",
+      "encrypted_tooltip": "Tämän ryhmän viestit salataan laitteellasi. Vain sen jäsenet voivat lukea ne. Kuvia ja tiedostoja ei vielä salata."
+    },
     "message": {
       "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "Siirrä ikkunaa painamalla pitkään sen taustaa kotinäkymässä ja vetämällä sitä ylös tai alas.",
     "home_reorder_reset": "Palauta järjestys",
     "home_window_hotkeys": "Pikanäppäimet",
-    "home_window_hotkeys_qortino": "Pikanäppäimet ja Qortino",
     "home_window_quick_tools": "Pikatyökalut",
     "home_window_status": "Tila",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT-saldo",
     "qortal_address_or_name": "Qortal-osoite tai rekisteröity nimi",
     "qortal_name_address": "QORTAL-NIMI JA -OSOITE",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "Muu kojelauta on edelleen turvallinen. Päivitä Hub ja jos ongelma toistuu, ilmoita tiimille.",
     "qortino_runtime_title": "QORTINO-kortin kuori kohtasi ajonaikaisen virheen.",
     "quitter_show_less": "Näytä vähemmän",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "Aloitetaan 2 QORTista. Valitse jokin yllä olevista vaihtoehdoista.",
     "persistent_guide_load_avatar": "Vielä lisää avatarisi.",
     "persistent_guide_register_name": "Seuraavaksi rekisteröi nimesi.",
-    "post_onboarding_workspace_ready": "Valmista. Voit alkaa rakentaa työtilaa yläpuolella.",
+    "post_onboarding_workspace_ready": "Valmista. Voit nyt alkaa rakentaa työtilaasi.",
     "qorts_acquired": "QORT hankittu",
     "qorts_acquired_hint": "Vaikein osuus on ohi. Paina Seuraava, kun olet valmis rekisteröimään nimesi.",
     "register_name": "Rekisteröi nimesi",

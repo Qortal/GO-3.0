@@ -23,7 +23,8 @@ import com.getcapacitor.CapacitorWebView;
  * Also shows every touch to {@link ImmersivePlugin} first (it only reads
  * them), so immersive mode can tell scrolling inside Q-App frames, and to
  * {@link SectionSwipePlugin}, which takes sideways swipes over GO widgets
- * for the swipe between sections.
+ * for the swipe between sections, and to {@link QappPressPlugin}, which
+ * only opens GO's long-press menu in a Q-App while a real long press is on.
  *
  * Swapped in for Capacitor's through res/layout/bridge_layout_main.xml.
  */
@@ -59,6 +60,7 @@ public class GoWebView extends CapacitorWebView {
   @Override
   public boolean dispatchTouchEvent(MotionEvent event) {
     ImmersivePlugin.onWebViewTouch(this, event);
+    QappPressPlugin.onWebViewTouch(this, event);
     SectionSwipeClaim.Decision decision = SectionSwipePlugin.onWebViewTouch(this, event);
     if (decision == SectionSwipeClaim.Decision.CLAIM) {
       // From here the swipe between sections has it: the page (and the

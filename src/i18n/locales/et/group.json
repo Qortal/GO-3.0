@@ -93,6 +93,11 @@
     "dashboard": "1. Rakenduste juhtpaneel",
     "navigation": "2. Rakenduste navigeerimine"
   },
+  "avatar_admin": {
+    "check_failed": "rühma administraatoreid ei õnnestunud kontrollida, seega midagi ei avaldatud. Palun proovi uuesti.",
+    "not_allowed": "omanikuta rühma avatari saavad muuta ainult selle administraatorid.",
+    "note": "Sellel rühmal pole omanikku, seega määravad selle avatari administraatorid. GO näitab uusimat avatari, mille praegune administraator on avaldanud."
+  },
   "block_delay": {
     "maximum": "maksimaalne ploki viivitus",
     "minimum": "minimaalne ploki viivitus"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "Kanal, mida saavad lugeda ainult administraatorid, vajab enne administraatorite võtit.",
     "channel_unavailable": "See kanal pole enam saadaval, seega midagi ei saadetud.",
+    "composer_admins_only": "Sõnum administraatoritele (näevad ainult administraatorid)",
     "seal_failed": "Seda ei õnnestunud krüpteerida, seega seda ei saadetud.",
     "send_wait": {
       "awaiting_admin_key": "Uus administraatorite võti ei jõudnud õigel ajal kohale, seega midagi ei saadetud.",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "ainult administraatoritele",
+    "admins_only_tooltip": "Seda saavad lugeda ainult rühma administraatorid",
+    "find_groups_encrypted": "Privaatne grupp, otspunktkrüpteeritud",
+    "header": {
+      "encrypted": "Otspunktkrüpteeritud",
+      "encrypted_tooltip": "Selle rühma sõnumid krüpteeritakse sinu seadmes. Neid saavad lugeda ainult rühma liikmed. Fotosid ja faile veel ei krüpteerita."
+    },
     "message": {
       "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "Akna liigutamiseks vajuta avalehel pikalt selle taustale ja lohista see üles või alla.",
     "home_reorder_reset": "Lähtesta järjekord",
     "home_window_hotkeys": "Kiirklahvid",
-    "home_window_hotkeys_qortino": "Kiirklahvid ja Qortino",
     "home_window_quick_tools": "Kiirtööriistad",
     "home_window_status": "Olek",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT saldo",
     "qortal_address_or_name": "Qortal aadress või registreeritud nimi",
     "qortal_name_address": "QORTALI NIMI JA AADRESS",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "Ülejäänud armatuurlaud on ikka ohutu. Värskenda Hubi ning kui see kordub, anna sellest tiimile teada.",
     "qortino_runtime_title": "QORTINO kaardiümbris jooksis ootamatult kokku.",
     "quitter_show_less": "Näita vähem",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "Alustame 2 QORT-iga. Vali ülalt mõni võimalus.",
     "persistent_guide_load_avatar": "Viimaks lisage avatar.",
     "persistent_guide_register_name": "Järgmisena registreerige oma nimi.",
-    "post_onboarding_workspace_ready": "Kõik valmis. Tööjaama saate üles ehitada ülal.",
+    "post_onboarding_workspace_ready": "Kõik valmis. Nüüd saad oma tööala üles ehitada.",
     "qorts_acquired": "QORT hangitud",
     "qorts_acquired_hint": "Kõige raskem osa on läbi. Vajuta „Edasi“, kui oled valmis oma nime registreerima.",
     "register_name": "Registreeri oma nimi",

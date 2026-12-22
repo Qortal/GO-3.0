@@ -25,13 +25,22 @@ vi.mock('./GoWidgetFrame', () => ({
   GoWidgetFrame: ({
     widget,
     interactive,
+    reloadKey,
+    onReload,
   }: {
-    widget: { name: string };
+    widget: { name: string; identifier: string | null };
     interactive: boolean;
+    reloadKey: number;
+    onReload?: (key: string) => void;
   }) => (
     <div
       data-testid={`frame-${widget.name}`}
       data-interactive={String(interactive)}
+      data-reload-key={String(reloadKey)}
+      // The frame asks for a reload (the account panel, after a name switch).
+      onClick={() =>
+        onReload?.(`${widget.name}\u0000${widget.identifier ?? ''}`)
+      }
     />
   ),
 }));
@@ -216,6 +225,15 @@ describe('WidgetsScreen', () => {
       await screen.findByRole('listitem', { name: 'Clock' })
     ).toBeInTheDocument();
     expect(screen.getByTestId('frame-Clock').dataset.interactive).toBe('true');
+  });
+
+  it('loads a widget again when its frame asks (after a name switch)', async () => {
+    setup();
+    await addFromPicker('Clock');
+    const frame = await screen.findByTestId('frame-Clock');
+    expect(frame.dataset.reloadKey).toBe('0');
+    fireEvent.click(frame);
+    expect(screen.getByTestId('frame-Clock').dataset.reloadKey).toBe('1');
   });
 
   it('shows only the widgets: no title, no corner button', async () => {

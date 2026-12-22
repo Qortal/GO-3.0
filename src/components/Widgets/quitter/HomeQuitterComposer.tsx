@@ -30,6 +30,8 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { userInfoAtom } from '../../../atoms/global';
+import { nodeNameOwner, useChosenName } from '../../../hooks/useAccountNames';
+import { chosenNameFor, confirmedChosenName } from '../../../utils/chosenName';
 import { useSoftKeyboardInset } from '../../../hooks/useSoftKeyboardInset';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import {
@@ -43,6 +45,7 @@ import {
 } from '../../../utils/events';
 import { openTorqRevComposer } from './torqRevShare';
 import { detachStreamedChunkUpload } from '../../../utils/streamedChunkUpload';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { ChatGifPicker } from '../../Chat/gifs/ChatGifPicker';
 import { libraryGifKey, type LibraryGif } from '../../Chat/gifs/libraryGifs';
 import { MAX_SIZE_PUBLIC_NODE } from '../../../constants/constants';
@@ -196,7 +199,12 @@ export const HomeQuitterComposer = ({
   );
   const videoText = useTorqVideoText();
   const userInfo = useAtomValue(userInfoAtom);
-  const userName = String(userInfo?.name || userInfo?.primaryName || '').trim();
+  // Posts go under the name chosen in the account panel, or the primary.
+  const chosenName = useChosenName(userInfo?.address);
+  const primaryName = String(
+    userInfo?.name || userInfo?.primaryName || ''
+  ).trim();
+  const userName = String(chosenName || primaryName).trim();
   const hasName = Boolean(userName);
 
   const session = getQuitterComposerSession();
@@ -547,6 +555,16 @@ export const HomeQuitterComposer = ({
     );
     setEditingFileId(null);
   };
+
+  // Android Back closes the GIF picker instead of sending GO to the
+  // background.
+  useAndroidBack(
+    () => {
+      setGifDialogOpen(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: gifDialogOpen }
+  );
 
   const handleSelectGif = (gif: LibraryGif) => {
     setGifDialogOpen(false);
@@ -1036,7 +1054,26 @@ export const HomeQuitterComposer = ({
     );
     let live: LiveVideoUpload | null = null;
     let videoFile: File | null = null;
+    // The name the post goes under, video chunks included.
+    let postName = userName;
     try {
+      if (chosenName) {
+        // Core is asked now whether the account still owns the chosen name,
+        // not trusted from an earlier answer (a post a minute ago, say). One
+        // sold or given away since is dropped, and the post goes under the
+        // primary name; while Core can't say, the choice stands and Core
+        // checks the name when it takes the post.
+        const address = userInfo?.address;
+        postName =
+          (await confirmedChosenName(address, nodeNameOwner, {
+            fresh: true,
+          })) ||
+          chosenNameFor(address) ||
+          primaryName;
+        if (abort.signal.aborted) {
+          throw new QuitterPublishCancelledError();
+        }
+      }
       let videoIdentifier: string | undefined;
       if (video) {
         let prepared = preparedVideo;
@@ -1047,7 +1084,7 @@ export const HomeQuitterComposer = ({
           videoIdentifier = buildQtubeVideoIdentifier(video.title);
           live = startLiveVideoUpload({
             job,
-            userName,
+            userName: postName,
             videoIdentifier,
             onLiveProgress: (sent) => {
               if (!abort.signal.aborted) setLiveSentBytes(sent);
@@ -1141,7 +1178,7 @@ export const HomeQuitterComposer = ({
         published = await publishTorqPost({
           text: torqBody.text,
           richText: torqBody.richText,
-          userName,
+          userName: postName,
           images: images.map((item) => ({ file: item.file })),
           video: videoInput,
           gifs,
@@ -1168,13 +1205,13 @@ export const HomeQuitterComposer = ({
       }
 
       const nextPublished: LastPublishedPost | null = published?.postIdentifier
-        ? { author: userName, postIdentifier: published.postIdentifier }
+        ? { author: postName, postIdentifier: published.postIdentifier }
         : null;
       resetDraft();
       setLastPublished(nextPublished);
       setStatus(tc('status.published'));
       if (published?.postIdentifier) {
-        onPublished?.({ ...published, author: userName });
+        onPublished?.({ ...published, author: postName });
       }
     } catch (err: any) {
       if (isCancelError(err)) {

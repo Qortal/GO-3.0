@@ -1,6 +1,6 @@
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -33,7 +33,7 @@ import {
 
 /** Accessible name (the tooltip), the name shown, the detail shown. */
 const TOOLS = [
-  ['User Search', 'User Search', 'Find a name or address'],
+  ['Explorer', 'Explorer', 'Find a name or address'],
   ['Wallets', 'Wallets', 'QORT and other coins'],
   ['Apps', 'Apps', 'Browse and open Q-Apps'],
   ['Q-Chat', 'Q-Chat', 'Messages and groups'],
@@ -173,7 +173,7 @@ describe('HomeQuickToolsPad', () => {
     const query = `@container home-window (width < ${QUICK_TOOLS_NARROW_MAX_WIDTH_PX}px)`;
     const narrowRule = (pad: HTMLElement) => {
       const grid = within(pad).getByRole('button', {
-        name: 'User Search',
+        name: 'Explorer',
       }).parentElement as HTMLElement;
       const { name, text } = cssOf(grid);
       return new RegExp(
@@ -222,5 +222,66 @@ describe('HomeQuickToolsPad', () => {
     expect(
       within(button).getByText('Desktop alerts muted')
     ).toBeInTheDocument();
+  });
+});
+
+describe('the tools’ tooltips', () => {
+  /** A touch screen (a coarse pointer), or a mouse. */
+  const pointer = (coarse: boolean) =>
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: coarse && query.includes('pointer: coarse'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }))
+    );
+
+  /**
+   * The focus given back to a tool as the window it opened closes, after
+   * typing in it: the browser shows that focus (:focus-visible).
+   */
+  const focusAsAfterTyping = async (button: HTMLElement) => {
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string
+    ) {
+      if (selector === ':focus-visible') return this === document.activeElement;
+      return matches.call(this, selector);
+    });
+    act(() => button.focus());
+    // Past the tooltip's delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  };
+
+  beforeEach(() => {
+    window.sendMessage = vi.fn(async () => false) as typeof window.sendMessage;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves no tooltip over Home on a touch screen when the focus comes back to a tool', async () => {
+    pointer(true);
+    renderPad();
+    const explorer = await screen.findByRole('button', { name: 'Explorer' });
+    await focusAsAfterTyping(explorer);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('still names a tool focused from the keyboard with a mouse', async () => {
+    pointer(false);
+    renderPad();
+    const explorer = await screen.findByRole('button', { name: 'Explorer' });
+    await focusAsAfterTyping(explorer);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Explorer');
   });
 });

@@ -92,6 +92,80 @@ describe('Qortal link name round trips', () => {
     });
   });
 
+  it.each([
+    ['page?q=1#top', 'qortal://APP/Q-Blog/page?q=1&identifier=v1#top'],
+    ['#/post/1', 'qortal://APP/Q-Blog#/post/1?identifier=v1'],
+    ['#/find?q=a', 'qortal://APP/Q-Blog#/find?q=a&identifier=v1'],
+    ['page?q=1', 'qortal://APP/Q-Blog/page?q=1&identifier=v1'],
+  ])('round trips the page %s with an identifier', (path, expected) => {
+    const copied = buildQortalResourceLink({
+      service: 'APP',
+      name: 'Q-Blog',
+      path,
+      identifier: 'v1',
+    });
+    expect(copied).toBe(expected);
+    expect(extractComponents(copied)).toEqual({
+      service: 'APP',
+      name: 'Q-Blog',
+      path,
+      identifier: 'v1',
+    });
+  });
+
+  // How GO 0.0.21 and Hub 3.1 wrote a tab's link: the identifier after the
+  // whole page. Such links are in chats already.
+  const olderLink = (path: string, identifier: string) =>
+    `qortal://APP/Q-Blog${path}${path.includes('?') ? '&' : '?'}identifier=${identifier}`;
+
+  it.each(['/page?q=1#top', '/page#top', '#/post/1', '/page?q=1'])(
+    'reads the page %s and its identifier from an older link',
+    (path) => {
+      expect(extractComponents(olderLink(path, 'v1'))).toEqual({
+        service: 'APP',
+        name: 'Q-Blog',
+        path: path.replace(/^\//, ''),
+        identifier: 'v1',
+      });
+    }
+  );
+
+  // A hash route's own query read as the link's would name another resource.
+  it.each([
+    [
+      '#/post?identifier=abc',
+      undefined,
+      'qortal://APP/Q-Blog?#/post?identifier=abc',
+    ],
+    [
+      '#/post?identifier=abc',
+      'v1',
+      'qortal://APP/Q-Blog?identifier=v1#/post?identifier=abc',
+    ],
+    [
+      'page#/find?q=a&identifier=abc',
+      undefined,
+      'qortal://APP/Q-Blog/page?#/find?q=a&identifier=abc',
+    ],
+  ])(
+    'round trips the hash route %s whose own query has an identifier (%s)',
+    (path, identifier, expected) => {
+      const copied = buildQortalResourceLink({
+        service: 'APP',
+        name: 'Q-Blog',
+        path,
+        identifier,
+      });
+      expect(copied).toBe(expected);
+      expect(extractComponents(copied)).toEqual({
+        service: 'APP',
+        name: 'Q-Blog',
+        path,
+        identifier,
+      });
+    }
+  );
+
   it('escapes the name the same way with a page or an identifier after it', () => {
     expect(
       buildQortalResourceLink({

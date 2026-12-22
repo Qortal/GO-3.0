@@ -19,6 +19,7 @@ import {
   type QortinoChatSession,
 } from '../../../qortinoAgent/chatHistoryStore';
 import type { QortinoInstallState } from '../../../qortinoAgent/store';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { SAFE_AREA_TOP } from '../../../utils/mobileSafeArea';
 import { QortinoSettingsSection } from './QortinoSettingsSection';
 
@@ -63,6 +64,14 @@ export function QortinoChatHistoryDrawer({
   const [dragX, setDragX] = useState(0);
   const dragStartX = useRef<number | null>(null);
   const dragging = useRef(false);
+  // Android Back closes the drawer first, then Qortino's window.
+  useAndroidBack(
+    () => {
+      onClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 1, enabled: open }
+  );
 
   const resetDrag = () => {
     dragStartX.current = null;

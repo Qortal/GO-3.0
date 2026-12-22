@@ -175,6 +175,7 @@ import {
 import TradeBotRespondRequest from '../transactions/TradeBotRespondRequest';
 import { noteSentTransaction } from '../transactions/sentTransactions';
 import { isGroupMuted } from '../utils/mutedGroups';
+import { ownerFromNameAnswer } from '../utils/chosenName';
 
 export let groupSecretkeys = {};
 
@@ -1030,6 +1031,22 @@ export async function getNameInfoForOthers(address) {
   }
 }
 
+/**
+ * Who owns `name`, as the node says: the owner's address, null when there is
+ * no such name, undefined when the node couldn't say.
+ */
+export async function getNameOwner(
+  name: string
+): Promise<string | null | undefined> {
+  try {
+    const validApi = await getBaseApi();
+    const response = await fetch(`${validApi}/names/${nodePathSegment(name)}`);
+    return await ownerFromNameAnswer(response);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getAddressInfo(address) {
   const validApi = await getBaseApi();
   const response = await fetch(validApi + '/addresses/' + address);
@@ -1431,32 +1448,6 @@ export async function resolveRecipient(
     throw new RecipientInvisibleCharactersError();
   }
   return lookUpNameOwner(value);
-}
-
-/**
- * The address User lookup shows for an address or a name. Unlike
- * resolveRecipient, a name with characters hasInvisibleCharacters flags is
- * looked up, not refused, so the account behind it can be inspected (User
- * lookup strikes such a name through); nothing is paid or sent here. A
- * lookup the node gave no usable answer to says the user could not be looked
- * up, without the payment wording.
- */
-export async function lookUpUserAddress(
-  addressOrName: unknown
-): Promise<string> {
-  const value = typeof addressOrName === 'string' ? addressOrName.trim() : '';
-  if (isValidPaymentAddress(value)) return value;
-  if (isAddressShaped(value)) throw new InvalidRecipientError();
-  try {
-    return (await lookUpNameOwner(value)).address;
-  } catch (error) {
-    if (!(error instanceof RecipientLookupFailedError)) throw error;
-    throw new Error(
-      i18n.t('core:account_lookup.error_lookup_failed', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
 }
 
 /**

@@ -16,7 +16,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
-import { groupsOwnerNamesAtom } from '../../atoms/global';
+import {
+  groupPropertySelector,
+  groupsOwnerNamesAtom,
+} from '../../atoms/global';
+import { useGroupAvatarName } from './useGroupAvatarNames';
 import {
   orderReticulumGroups,
   readReticulumGroupOrder,
@@ -33,6 +37,7 @@ type ActivityGroup = {
   groupId: string | number;
   groupName?: string;
   name?: string;
+  owner?: string;
   reticulumChatSummary?: {
     unreadCount?: number;
     mentionCount?: number;
@@ -89,8 +94,18 @@ function GroupActivityCard({
   const theme = useTheme();
   const initial = item.name.trim().charAt(0).toUpperCase() || 'G';
   const lightMode = theme.palette.mode === 'light';
+  // The name whose picture is the group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const listedGroup = useAtomValue(groupPropertySelector(item.groupId)) as {
+    owner?: string;
+  } | null;
+  const avatarName = useGroupAvatarName(
+    item.groupId,
+    listedGroup?.owner ?? item.group?.owner,
+    item.ownerName
+  );
   // Cached on the device, so it shows at once also on a slow node.
-  const { src: avatarSrc } = useQdnGroupAvatar(item.ownerName, item.groupId);
+  const { src: avatarSrc } = useQdnGroupAvatar(avatarName, item.groupId);
   return (
     <ButtonBase
       aria-label={activityLabel(item, t)}

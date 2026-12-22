@@ -2255,6 +2255,22 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       enabled: reticulumDisableConfirmOpen,
     }
   );
+  // The avatar panel and the status menu sit over Home: Back closes them
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      closeAvatarPanel();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isAvatarPanelOpen }
+  );
+  useAndroidBack(
+    () => {
+      handleCloseAccountStatusMenu();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isAccountStatusMenuOpen }
+  );
   // A share from another app opens the chat lists over Settings' place.
   // Home hides right after, and a hidden Home finishes the dialogs' fade only
   // in idle time: until then an invisible dialog would cover Chat and take

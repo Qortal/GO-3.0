@@ -93,6 +93,11 @@
     "dashboard": "1. アプリ ダッシュボード",
     "navigation": "2. アプリ ナビゲーション"
   },
+  "avatar_admin": {
+    "check_failed": "グループの管理者を確認できなかったため、何も公開されませんでした。もう一度お試しください。",
+    "not_allowed": "所有者のいないグループのアバターを変更できるのは、そのグループの管理者だけです。",
+    "note": "このグループには所有者がいないため、管理者がアバターを設定します。GO は現在の管理者が公開した最新のアバターを表示します。"
+  },
   "block_delay": {
     "maximum": "最大ブロック遅延",
     "minimum": "最小ブロック遅延"
@@ -100,6 +105,7 @@
   "chat_e2e": {
     "admin_channel_needs_admin_key": "管理者だけが読めるチャンネルには、先に管理者鍵が必要です。",
     "channel_unavailable": "このチャンネルはもう利用できないため、何も送信されませんでした。",
+    "composer_admins_only": "管理者へのメッセージ（管理者だけに表示されます）",
     "seal_failed": "暗号化できなかったため、送信されませんでした。",
     "send_wait": {
       "awaiting_admin_key": "新しい管理者鍵が間に合わなかったため、何も送信されませんでした。",
@@ -115,6 +121,13 @@
     }
   },
   "chat_e2e_ui": {
+    "admins_only": "管理者のみ",
+    "admins_only_tooltip": "グループの管理者だけが読めます",
+    "find_groups_encrypted": "非公開グループ、エンドツーエンド暗号化",
+    "header": {
+      "encrypted": "エンドツーエンド暗号化",
+      "encrypted_tooltip": "このグループのメッセージはあなたのデバイスで暗号化されます。読めるのはメンバーだけです。写真とファイルはまだ暗号化されません。"
+    },
     "message": {
       "not_encrypted_tooltip": "このメッセージは暗号化されずに送信されました。"
     }
@@ -352,7 +365,6 @@
     "home_reorder_hint": "ウィンドウを移動するには、ホームでその背景を長押しして上下にドラッグします。",
     "home_reorder_reset": "並び順をリセット",
     "home_window_hotkeys": "ホットキー",
-    "home_window_hotkeys_qortino": "ホットキーとQortino",
     "home_window_quick_tools": "クイックツール",
     "home_window_status": "ステータス",
     "hub": "Hub",
@@ -439,6 +451,7 @@
     "qort_balance": "QORT 残高",
     "qortal_address_or_name": "Qortalアドレスまたは登録済みの名前",
     "qortal_name_address": "QORTAL 名とアドレス",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "ダッシュボードの他の部分は安全です。Hub を更新し、繰り返す場合はチームに報告してください。",
     "qortino_runtime_title": "QORTINO カードシェルでランタイムエラーが発生しました。",
     "quitter_show_less": "表示を減らす",
@@ -777,7 +790,7 @@
     "persistent_guide_get_qorts": "まずは2 QORTから。上の選択肢から選んでください。",
     "persistent_guide_load_avatar": "最後にアバターを設定しましょう。",
     "persistent_guide_register_name": "次に名前を登録しましょう。",
-    "post_onboarding_workspace_ready": "準備完了です。上のワークスペースを組み立て始められます。",
+    "post_onboarding_workspace_ready": "準備完了です。ワークスペースを組み立て始められます。",
     "qorts_acquired": "QORT を取得しました",
     "qorts_acquired_hint": "最難関は終わりました。名前を登録する準備ができたら「次へ」を押してください。",
     "register_name": "名前を登録する",

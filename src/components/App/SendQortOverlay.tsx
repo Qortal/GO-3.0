@@ -8,8 +8,9 @@ import {
   useTheme,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useIsPresent, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QortPayment } from '../QortPayment';
 
 type SendQortOriginRect = {
@@ -40,6 +41,16 @@ export function SendQortOverlay({
   onSuccess,
   show,
 }: SendQortOverlayProps) {
+  // Android Back closes it, as its X does, instead of sending GO to the
+  // background. Fading out, it is closed already.
+  const isPresent = useIsPresent();
+  useAndroidBack(
+    () => {
+      onReturn();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog + 1, enabled: isPresent }
+  );
   const theme = useTheme();
   const { t } = useTranslation(['group']);
   const td = (key: string, defaultValue: string) =>
@@ -228,7 +239,9 @@ export function SendQortOverlay({
                 py: 1.45,
               }}
             >
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <Box
+                sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+              >
                 <Typography
                   sx={{
                     color: theme.palette.text.primary,
@@ -261,7 +274,10 @@ export function SendQortOverlay({
                   height: 30,
                   width: 30,
                   '&:hover': {
-                    backgroundColor: alpha(theme.palette.common.white, isDarkMode ? 0.05 : 0.55),
+                    backgroundColor: alpha(
+                      theme.palette.common.white,
+                      isDarkMode ? 0.05 : 0.55
+                    ),
                     color: theme.palette.text.primary,
                   },
                 }}

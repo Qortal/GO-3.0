@@ -4,6 +4,8 @@ import { AppViewer } from './AppViewer';
 import Frame from 'react-frame-component';
 import { appChromeOffsetPx } from '../Desktop/CustomTitleBar';
 import { usePageVisible } from '../../hooks/usePageVisible';
+import { useAppOutsideStrip } from '../../hooks/useAppsOutsideStrip';
+import { executeEvent } from '../../utils/events';
 
 // Whether a frame (a Q-App's video) is fullscreen. Subscribed, so the
 // background pause below follows it without a render from the parent.
@@ -25,6 +27,11 @@ type AppViewerContainerProps = {
   isDevMode: boolean;
   customHeight?: string;
   fillParent?: boolean;
+  /**
+   * Shown outside the Q-App tabs (Q-Manager in a group, the wallets app),
+   * where the account panel can't see it.
+   */
+  outsideStrip?: boolean;
 };
 
 const AppViewerContainerInner = forwardRef<
@@ -32,9 +39,22 @@ const AppViewerContainerInner = forwardRef<
   AppViewerContainerProps
 >(
   (
-    { app, isSelected, hide, isDevMode, customHeight, fillParent = false },
+    {
+      app,
+      isSelected,
+      hide,
+      isDevMode,
+      customHeight,
+      fillParent = false,
+      outsideStrip = false,
+    },
     ref
   ) => {
+    // The account panel reloads it after a name switch, like a Q-App tab: it
+    // may hold the name it was given (GET_PRIMARY_NAME, GET_USER_ACCOUNT).
+    useAppOutsideStrip(outsideStrip ? app?.tabId : null, () =>
+      executeEvent('refreshApp', { tabId: app?.tabId })
+    );
     // Q-App frames are cross-origin, so the phone's page-visibility override
     // does not reach them: while native keep-alive holds the WebView visible in
     // the background, the open Q-App would keep rendering. While GO is off

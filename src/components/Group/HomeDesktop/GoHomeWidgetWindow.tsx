@@ -142,15 +142,17 @@ export const GoHomeWidgetWindow = memo(({ address, widget }: Props) => {
     };
   }, [ready, inView, pageVisible]);
 
+  const reload = useCallback(() => {
+    setLoaded(false);
+    setReloadKey((key) => key + 1);
+  }, []);
   useEffect(() => {
     const onReload = (event: CustomEvent<{ id: string }>) => {
-      if (event.detail?.id !== id) return;
-      setLoaded(false);
-      setReloadKey((key) => key + 1);
+      if (event.detail?.id === id) reload();
     };
     subscribeToEvent(RELOAD_EVENT, onReload);
     return () => unsubscribeFromEvent(RELOAD_EVENT, onReload);
-  }, [id]);
+  }, [id, reload]);
 
   const onLoaded = useCallback(() => setLoaded(true), []);
   const onAskSize = useCallback(
@@ -217,6 +219,7 @@ export const GoHomeWidgetWindow = memo(({ address, widget }: Props) => {
               interactive={!editing}
               reloadKey={reloadKey}
               onLoaded={onLoaded}
+              onReload={reload}
             />
           ) : null}
           <Box

@@ -23,6 +23,7 @@ import { PasswordField } from '../index';
 import { getBlueTier1ButtonSx } from '../../styles/blueMaterial';
 import { getWalletErrorMessage } from '../../utils/walletErrorMessages';
 import { useSecureScreen } from '../../hooks/useSecureScreen';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { isGoLayout } from '../../layout/goLayout';
 
 type BackupWalletModalProps = {
@@ -89,6 +90,15 @@ export const BackupWalletModal = ({
     resetState();
     onClose();
   }, [isDownloading, onClose, resetState]);
+  // Android Back closes it (not while the backup is being saved) instead of
+  // sending GO to the background.
+  useAndroidBack(
+    () => {
+      handleClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
 
   const handleDownload = useCallback(async () => {
     try {

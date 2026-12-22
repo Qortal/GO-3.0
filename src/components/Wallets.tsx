@@ -58,6 +58,10 @@ import {
   registerDeviceWalletAddresses,
   staleWalletAddresses,
 } from '../utils/walletPrimaryNameCache';
+import {
+  addressesWithStoredChoice,
+  forgetChosenName,
+} from '../utils/chosenName';
 import { getBaseApiReactForPrimaryName } from '../utils/globalApi';
 import { QortalUserAvatar } from './QortalUserAvatar';
 import PhraseWallet from '../utils/generateWallet/phrase-wallet.ts';
@@ -360,8 +364,15 @@ export const Wallets = ({
         });
       }
 
-      // A removed wallet's name and avatar do not stay on the device.
+      // A removed wallet's name and avatar do not stay on the device, nor
+      // the names it chose to use.
       await forgetWalletPrimaryNames(walletAddresses).catch(() => []);
+      for (const address of staleWalletAddresses(
+        addressesWithStoredChoice(),
+        walletAddresses
+      )) {
+        forgetChosenName(address);
+      }
       for (const address of staleAvatars) {
         // One at a time: each clear rewrites the whole stored map.
         await clearWalletAvatarCache(address).catch(() => undefined);

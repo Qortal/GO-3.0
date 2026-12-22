@@ -129,6 +129,7 @@ import { useAppReset } from './hooks/useAppReset';
 import { useAppMessageHandler } from './hooks/useAppMessageHandler';
 import { QortinoNotificationHost } from './components/Snackbar/QortinoNotificationHost';
 import { SavedFileActionsSheet } from './components/Mobile/SavedFileActionsSheet';
+import { QAppLongPressMenu } from './components/Apps/QAppLongPressMenu/QAppLongPressMenu';
 import { AppUpdateWindow } from './components/AppUpdate/AppUpdateWindow';
 import { AppBudgetsWindow } from './components/AppBudgets/AppBudgetsWindow';
 import { BackgroundPlayerHost } from './components/Mobile/backgroundPlayer/BackgroundPlayerHost';
@@ -177,7 +178,7 @@ import { useHandleTutorials } from './hooks/useHandleTutorials.tsx';
 import { Minting } from './components/Minting/Minting';
 import { isRunningGateway } from './qortal/qortal-requests.ts';
 import { useBlockedAddressesLoader } from './hooks/useBlockUsers.tsx';
-import { UserLookup } from './components/UserLookup.tsx/UserLookup';
+import { ExplorerWindow } from './components/Explorer/ExplorerWindow';
 import { RegisterName } from './components/RegisterName';
 import { BuyQortInformation } from './components/BuyQortInformation';
 import { PdfViewer } from './common/PdfViewer';
@@ -872,12 +873,10 @@ function App() {
       enabled: isMobile && isAuthenticated,
     }
   );
+  // The Explorer (isOpenDrawerLookup) takes Android Back itself: it steps
+  // back through its pages before it closes.
   useAndroidBack(
     () => {
-      if (isOpenDrawerLookup) {
-        setIsOpenDrawerLookup(false);
-        return true;
-      }
       if (mintingPublicNodeDialogOpen) {
         setMintingPublicNodeDialogOpen(false);
         return true;
@@ -2728,6 +2727,10 @@ function App() {
         />
 
         <SavedFileActionsSheet />
+        {/* GO: the long-press menu inside Q-Apps and websites. */}
+        {isGoApp() ? (
+          <QAppLongPressMenu enabled={isAuthenticated && !isAppLocked} />
+        ) : null}
 
         <AppUpdateWindow />
         {/* GO: app budgets (account panel's Budgets tile, bell notice). */}
@@ -2744,7 +2747,7 @@ function App() {
           <QortalCardWindow address={address} />
         )}
 
-        <UserLookup
+        <ExplorerWindow
           isOpenDrawerLookup={isOpenDrawerLookup}
           setIsOpenDrawerLookup={setIsOpenDrawerLookup}
         />

@@ -74,6 +74,14 @@ export const reticulumEnabledAtom = atomWithReset(true);
 /** Group payload for the About Group overlay; null when closed. */
 export const reticulumGroupAboutAtom = atom<any>(null);
 export const groupsOwnerNamesAtom = atomWithReset({});
+/**
+ * For groups owned by the null account: the name whose picture is the group's
+ * avatar ('' for none), per group id, with the node and time of the answer.
+ * Filled by `useGroupAvatarNames`.
+ */
+export const groupAvatarAdminNamesAtom = atomWithReset<
+  Record<string, { name: string; base: string; at: number }>
+>({});
 export const groupsPropertiesAtom = atomWithReset({});
 export const hasSettingsChangedAtom = atomWithReset(false);
 /**

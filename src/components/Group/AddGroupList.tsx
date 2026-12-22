@@ -38,8 +38,12 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { useTranslation } from 'react-i18next';
-import { useAtom, useStore } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
+import { groupE2eKeyStatesAtom } from '../../atoms/groupE2eKeys';
+import { qchatE2eGroupSend } from '../../constants/featureFlags';
+import { groupEncrypts } from '../Chat/groupE2eSendPolicy';
+import type { GroupKeyStates } from './groupE2eKeyLoader';
 import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
 import {
   isJoinOnItsWay,
@@ -53,11 +57,51 @@ import {
 } from './reticulumGroupScore';
 import { GroupScoreBadge } from './ReticulumGroupLevel';
 import { CachedGroupAvatar, CachedUserAvatar } from './CachedAvatars';
+import { isNullOwner } from './groupAvatarName';
+import { useGroupAvatarNames } from './useGroupAvatarNames';
 import {
   comparePinnedTopGroups,
   isPinnedTopGroup,
   isQortalProjectGroup,
 } from './findGroupsPinned';
+
+/**
+ * The label of a private group in Find groups: "end-to-end encrypted" only
+ * when it is known here that the group encrypts (the signed-in account is in
+ * it and its key state says so), otherwise plainly "Private group". Groups
+ * the account isn't in are never called encrypted: nothing here knows. Like
+ * the chat header's "End-to-end encrypted", it shows only with the group
+ * send switch on (labels that depend on key coverage).
+ */
+export const findGroupsPrivateLabelKey = (
+  groupId: unknown,
+  keyStates: { account: string; states: GroupKeyStates } | null | undefined,
+  account: string | null | undefined,
+  sendSwitchOn: boolean = qchatE2eGroupSend
+): string => {
+  const id = Number(groupId);
+  const known =
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    typeof account === 'string' &&
+    account !== '' &&
+    keyStates?.account === account;
+  // A record alone (no key list loaded: the account may not be in the group)
+  // says nothing about this account's groups.
+  const keyState = known ? (keyStates.states?.[String(id)] ?? null) : null;
+  const encrypts =
+    sendSwitchOn === true &&
+    known &&
+    keyState?.g?.recordOnly !== true &&
+    groupEncrypts({
+      sendSwitchOn,
+      isPrivate: true,
+      keyState,
+    }) === true;
+  return encrypts
+    ? 'group:chat_e2e_ui.find_groups_encrypted'
+    : 'group:groups_widget.private_group';
+};
 
 const GROUP_ROW_HEIGHT = 82;
 const FIND_GROUPS_PAGE_SIZE = 10;
@@ -108,6 +152,7 @@ export const AddGroupList = ({
   const [memberGroups] = useAtom(memberGroupsAtom);
   const [txList, setTxList] = useAtom(txListAtom);
   const [userInfo] = useAtom(userInfoAtom);
+  const groupKeyStates = useAtomValue(groupE2eKeyStatesAtom);
   // GO: read after a join's waits (the fee lookup, its confirmation).
   const store = useStore();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
@@ -193,7 +238,6 @@ export const AddGroupList = ({
   // Derive filtered list from groups + search so refetches (e.g. when memberGroups updates) don't clear the filter
   const filteredItems = useMemo(() => {
     const query = (inputValue || '').trim().toLowerCase();
-    const publicOnlySort = sortMode === 'top' || sortMode === 'active';
     const scoreFor = (group) =>
       isOpenGroup(group)
         ? groupScoreSnapshot.groups[String(group?.groupId)]
@@ -235,7 +279,8 @@ export const AddGroupList = ({
           String(item?.description || '')
             .toLowerCase()
             .includes(query);
-        if (publicOnlySort && !isOpenGroup(item)) return false;
+        // Every sort lists private groups too; they have no Group Score, so
+        // Top and Active put them after the scored groups.
         const matchesAccess =
           (!showOpen && !showPrivate) ||
           (showOpen && isOpenGroup(item)) ||
@@ -353,6 +398,22 @@ export const AddGroupList = ({
     };
   }, [avatarEligibleGroupIds, groups]);
 
+  // The name whose picture is each group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarSubjects = useMemo(
+    () =>
+      groups
+        .filter((group) => avatarEligibleGroupIds.has(String(group?.groupId)))
+        .map((group) => ({
+          groupId: group?.groupId,
+          owner: group?.owner,
+          ownerName:
+            groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName,
+        })),
+    [avatarEligibleGroupIds, groupOwnerNames, groups]
+  );
+  const avatarNames = useGroupAvatarNames(avatarSubjects);
+
   const handleChange = (event) => {
     setInputValue(event.target.value);
   };
@@ -360,9 +421,6 @@ export const AddGroupList = ({
   const handleSortChange = (
     nextSortMode: 'top' | 'active' | 'newest' | 'largest' | 'holdings'
   ) => {
-    if (nextSortMode === 'top' || nextSortMode === 'active') {
-      setShowPrivate(false);
-    }
     setSortMode(nextSortMode);
   };
 
@@ -669,6 +727,13 @@ export const AddGroupList = ({
     const group = visibleItems[index];
     const memberCount = group?.memberCount ?? 0;
     const openGroup = isOpenGroup(group);
+    const privateGroupLabel = t(
+      findGroupsPrivateLabelKey(
+        group?.groupId,
+        groupKeyStates,
+        userInfo?.address
+      )
+    );
     const joinedGroup = isJoinedGroup(memberGroups, group?.groupId);
     const pendingGroup = isPendingGroup(txList, group?.groupId);
     const joiningGroup = joiningGroupId === String(group?.groupId);
@@ -677,8 +742,13 @@ export const AddGroupList = ({
     const groupScore = openGroup
       ? groupScoreSnapshot.groups[String(group?.groupId)]
       : undefined;
-    const ownerName =
-      groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName;
+    // A group owned by the null account shows only its admins' picture: an
+    // owner name read before it was handed over doesn't count.
+    const avatarName =
+      avatarNames[String(group?.groupId)] ||
+      (isNullOwner(group?.owner)
+        ? undefined
+        : groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName);
     return (
       <div key={key} style={style}>
         <ListItem
@@ -719,7 +789,7 @@ export const AddGroupList = ({
             <CachedGroupAvatar
               alt=""
               groupId={group?.groupId}
-              ownerName={ownerName}
+              ownerName={avatarName}
               // Browsing only: behind the user's own chats and groups.
               priority="low"
               countUse={false}
@@ -773,7 +843,7 @@ export const AddGroupList = ({
                   title={
                     openGroup
                       ? t('group:find_groups.open_group')
-                      : t('group:find_groups.encrypted_group')
+                      : privateGroupLabel
                   }
                 >
                   {openGroup ? (
@@ -787,7 +857,7 @@ export const AddGroupList = ({
                     />
                   ) : (
                     <LockIcon
-                      aria-label={t('group:find_groups.encrypted_group')}
+                      aria-label={privateGroupLabel}
                       sx={{
                         color: 'text.secondary',
                         flexShrink: 0,
@@ -1032,13 +1102,6 @@ export const AddGroupList = ({
     ownerPrimaryName ||
     ownerAddress ||
     t('core:unknown', { postProcess: 'capitalizeFirstChar' });
-  const privateFilterDisabled = sortMode === 'top' || sortMode === 'active';
-  const privateFilterExplanation =
-    sortMode === 'top'
-      ? t('group:find_groups.private_filter_top')
-      : sortMode === 'active'
-        ? t('group:find_groups.private_filter_active')
-        : '';
   const sortDescription = {
     top: t('group:find_groups.sorted_by_top'),
     active: t('group:find_groups.sorted_by_active'),
@@ -1683,48 +1746,36 @@ export const AddGroupList = ({
                 <PublicRoundedIcon sx={{ fontSize: 17 }} />
                 {t('group:find_groups.filter_open')}
               </ButtonBase>
-              <Tooltip arrow title={privateFilterExplanation}>
-                <span style={{ display: 'inline-flex' }}>
-                  <ButtonBase
-                    aria-pressed={showPrivate}
-                    disabled={privateFilterDisabled}
-                    onClick={() => setShowPrivate((current) => !current)}
-                    sx={{
-                      backgroundColor: showPrivate
-                        ? 'primary.main'
-                        : 'transparent',
-                      border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
-                      borderRadius: '9px',
-                      color: showPrivate
-                        ? 'primary.contrastText'
-                        : 'text.secondary',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      gap: 1,
-                      height: { xs: 36, sm: 40 },
-                      letterSpacing: '-0.01em',
-                      px: 1.75,
-                      '&:hover': {
-                        backgroundColor: showPrivate
-                          ? 'primary.dark'
-                          : theme.palette.action.hover,
-                      },
-                      '&:focus-visible': {
-                        outline: '2px solid #60a5fa',
-                        outlineOffset: 2,
-                      },
-                      '&.Mui-disabled': {
-                        borderColor: theme.palette.divider,
-                        color: theme.palette.text.disabled,
-                        opacity: 0.58,
-                      },
-                    }}
-                  >
-                    <LockIcon sx={{ fontSize: 17 }} />
-                    {t('group:find_groups.filter_private')}
-                  </ButtonBase>
-                </span>
-              </Tooltip>
+              <ButtonBase
+                aria-pressed={showPrivate}
+                onClick={() => setShowPrivate((current) => !current)}
+                sx={{
+                  backgroundColor: showPrivate ? 'primary.main' : 'transparent',
+                  border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
+                  borderRadius: '9px',
+                  color: showPrivate
+                    ? 'primary.contrastText'
+                    : 'text.secondary',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  gap: 1,
+                  height: { xs: 36, sm: 40 },
+                  letterSpacing: '-0.01em',
+                  px: 1.75,
+                  '&:hover': {
+                    backgroundColor: showPrivate
+                      ? 'primary.dark'
+                      : theme.palette.action.hover,
+                  },
+                  '&:focus-visible': {
+                    outline: '2px solid #60a5fa',
+                    outlineOffset: 2,
+                  },
+                }}
+              >
+                <LockIcon sx={{ fontSize: 17 }} />
+                {t('group:find_groups.filter_private')}
+              </ButtonBase>
             </Box>
           </Box>
 

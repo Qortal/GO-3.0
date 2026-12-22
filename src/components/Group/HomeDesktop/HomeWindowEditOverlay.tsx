@@ -29,6 +29,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
 import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { executeEvent } from '../../../utils/events';
 import {
   addSavedWidget,
@@ -307,6 +308,14 @@ export const HomeWindowEditOverlay = ({
 
   // A widget window's menu.
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  // Android Back closes the menu; the next Back ends the editing.
+  useAndroidBack(
+    () => {
+      setMenuAnchor(null);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: Boolean(menuAnchor) }
+  );
   const setEditing = useSetAtom(goHomeEditingAtom);
   const setScreenWidgets = useSetAtom(savedGoWidgetsAtom);
   const widgetsScreenOn = useParkedAtomValue(goWidgetsEnabledAtom);

@@ -36,6 +36,7 @@ import {
   getBaseApi,
   getAssetBalanceInfo,
   getAssetInfo,
+  getNameOwner,
   getPublicKey,
   resolveRecipient,
   transferAsset,
@@ -54,6 +55,11 @@ import {
   showSaveFilePicker,
 } from '../hooks/useQortalMessageListener.tsx';
 import { openQortalLink } from '../utils/qortalLink/openQortalLink.ts';
+import {
+  confirmedChosenName,
+  nameForNamelessPublish,
+  noteNameGivenToTab,
+} from '../utils/chosenName';
 import { getGroupAdmins } from '../components/Group/groupApi.ts';
 import { validateSecretKey } from '../components/Group/groupValidation.ts';
 import {
@@ -689,6 +695,44 @@ export const getWhichUI = async () => {
   }
 };
 
+/**
+ * The name a Q-App's publish goes under when it names none: the name its tab
+ * was given, else the name chosen in the account panel, while Core confirms
+ * the account owns it; or else the account's primary name.
+ */
+const nameToPublishUnder = async (
+  tabId: string | number | null | undefined
+): Promise<string> => {
+  const wallet = await getSaveWallet();
+  return (
+    (await nameForNamelessPublish(wallet?.address0, tabId, getNameOwner)) ||
+    (await getNameInfo())
+  );
+};
+
+/**
+ * The names a signed-in Q-App gets with the account: `name`, the one chosen
+ * in the account panel while Core confirms the account owns it (else the
+ * primary), and `primaryName`, Core's. An app with its own name switch can
+ * then mark the primary name and start on the chosen one. A failed lookup
+ * leaves them out rather than the sign-in.
+ */
+const accountNamesForApp = async (
+  address: string,
+  tabId: string | number | null | undefined
+): Promise<{ name?: string; primaryName?: string }> => {
+  try {
+    const primaryName = (await getNameInfo()) || '';
+    const name =
+      (await confirmedChosenName(address, getNameOwner)) || primaryName;
+    noteNameGivenToTab(address, tabId, name);
+    return { name, primaryName };
+  } catch (error) {
+    console.error('Unable to read the account names for a Q-App:', error);
+    return {};
+  }
+};
+
 export const getUserAccount = async ({ isFromExtension, appInfo }) => {
   try {
     const value =
@@ -759,6 +803,7 @@ export const getUserAccount = async ({ isFromExtension, appInfo }) => {
       return {
         address,
         publicKey,
+        ...(await accountNamesForApp(address, appInfo?.tabId)),
       };
     } else {
       throw new Error(
@@ -1913,7 +1958,8 @@ export const publishQDNResource = async (
   // Use "default" if user hasn't specified an identifier
   const service = data.service;
   const { appFee, hasAppFee } = readAppFee(data);
-  const registeredName = data?.name || (await getNameInfo());
+  const registeredName =
+    data?.name || (await nameToPublishUnder(appInfo?.tabId));
   const name = registeredName;
   if (!name) {
     throw new Error(
@@ -2430,7 +2476,7 @@ export const publishMultipleQDNResources = async (
   const fee = await getFee('ARBITRARY');
   // A17: a fee of nothing or above the limit is refused before the dialog.
   checkShownPublishFee(fee?.fee);
-  const registeredName = await getNameInfo();
+  const registeredName = await nameToPublishUnder(appInfo?.tabId);
 
   const name = registeredName;
 
@@ -9448,7 +9494,7 @@ export const multiPaymentWithPrivateData = async (
         }
 
         if (!name) {
-          const getName = await getNameInfo();
+          const getName = await nameToPublishUnder(appInfo?.tabId);
           if (!getName)
             throw new Error(
               i18n.t('question:message.error.registered_name', {
@@ -9515,7 +9561,7 @@ export const multiPaymentWithPrivateData = async (
       }
 
       if (!name) {
-        const getName = await getNameInfo();
+        const getName = await nameToPublishUnder(appInfo?.tabId);
         if (!getName)
           throw new Error(
             i18n.t('question:message.error.registered_name', {

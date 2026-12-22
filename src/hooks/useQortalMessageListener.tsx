@@ -535,7 +535,7 @@ export const showSaveFilePicker = async (
       //
       // A big file takes long enough that the screen it was started from is
       // usually gone by the time it lands, so the wait goes to the progress
-      // card and the tray. A Q-App download already on the card (the app
+      // card and the tray. A Q-App download GO followed out of sight (the app
       // fetched the file itself first) carries straight on into the save.
       const notificationId = transferId || `qdn-save:${filename}:${Date.now()}`;
       // Android 8/9 ask for storage first, so GO's word on why is not covered
@@ -1114,12 +1114,23 @@ export const useQortalMessageListener = (
       } else if (event?.data?.action === 'SAVE_FILE') {
         if (!eventPort) return;
 
-        // A Q-App that downloaded this very file a moment ago (the card is
-        // already showing it) hands it over here; the save continues that card.
-        const transferId = isCapacitor()
-          ? claimQappFetchForSave(event.data?.blob?.size)
-          : null;
-        const request = transferId ? { ...event.data, transferId } : event.data;
+        // A Q-App that downloaded this very file a moment ago (GO followed the
+        // download out of sight) hands it over here; the save carries on from
+        // it, and only then does it show. A save GO keeps silent claims
+        // nothing, so it never shows. Neither does a save from a QDN
+        // location: GO fetches that file again on its own card.
+        const transferId =
+          isCapacitor() &&
+          !event.data?.location &&
+          !isSilentSaveFile(event.data?.filename)
+            ? claimQappFetchForSave(
+                event.data?.blob?.size,
+                event.data?.filename
+              )
+            : null;
+        // The transfer id is GO's own, from the claim. One the Q-App put in
+        // its request would let it take over a save it has nothing to do with.
+        const request = { ...event.data, transferId: transferId ?? undefined };
         const snackMethods = {
           openSnackGlobal,
           setOpenSnackGlobal,

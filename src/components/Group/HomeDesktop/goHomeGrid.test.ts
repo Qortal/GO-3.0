@@ -84,6 +84,7 @@ describe('widths', () => {
     ]);
     for (const id of [
       'workspace',
+      'qortino',
       'account',
       'featured',
       'status',
