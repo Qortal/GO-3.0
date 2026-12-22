@@ -64,7 +64,8 @@ import java.util.concurrent.Executors;
  *
  * <p>GO's page then asks for what was chosen. A file from the app's own node
  * is fetched here, never with the node's API key and never from anywhere
- * else (redirects included); a data: one is read here too, since the app's
+ * else (redirects included), or read from memory for an app GO keeps itself
+ * (PrivateQappStore); a data: one is read here too, since the app's
  * Content-Security-Policy keeps its frame from fetching it; a blob: one is
  * read by the frame that showed it and sent here in chunks, which this class
  * takes as fast as it writes them. Saves go to Documents/Qortal Go/&lt;type&gt;, like GO's other
@@ -717,7 +718,8 @@ public class QappPressPlugin extends Plugin {
 
     /**
      * Gets a file the frame's page shows into GO's own cache folder: from
-     * the app's own node over http(s), else through the frame. Main thread.
+     * the app's own node over http(s) (from memory for an app GO keeps
+     * itself), else through the frame. Main thread.
      */
     private void fetch(Menu menu, String url, long max, String saveId, Fetched done) {
         String lower = url.trim().toLowerCase(Locale.ROOT);
@@ -728,7 +730,18 @@ public class QappPressPlugin extends Plugin {
                 done.failed("refused");
                 return;
             }
-            jobs.execute(() -> fetchFromNode(url, node, max, saveId, done));
+            jobs.execute(() -> {
+                // A private Q-App, dev-mode app or widget GO keeps itself
+                // (PrivateQappStore) is read from memory, as its frame is
+                // served: the node has no such address, and the request
+                // stays on the phone.
+                PrivateQappRenderer.Reply kept = PrivateQappStore.shared().respondTo(url);
+                if (kept != null) {
+                    fromPrivateApp(kept, max, saveId, done);
+                } else {
+                    fetchFromNode(url, node, max, saveId, done);
+                }
+            });
             return;
         }
         if (QappDataUrl.isDataUrl(url)) {
@@ -756,19 +769,44 @@ public class QappPressPlugin extends Plugin {
 
     /** jobs thread. */
     private void fromDataUrl(String url, long max, String saveId, Fetched done) {
-        File file = null;
+        QappDataUrl.Decoded decoded;
         try {
-            QappDataUrl.Decoded decoded = QappDataUrl.decode(url, max);
-            file = File.createTempFile("data-", ".part", workDir());
-            try (OutputStream out = new FileOutputStream(file)) {
-                out.write(decoded.bytes);
-            }
-            reportProgress(saveId, decoded.bytes.length, decoded.bytes.length);
-            File read = file;
-            file = null;
-            done.ok(read, decoded.mime, decoded.bytes.length);
+            decoded = QappDataUrl.decode(url, max);
         } catch (QappDataUrl.TooBig e) {
             done.failed("too-big");
+            return;
+        } catch (IOException e) {
+            done.failed("read");
+            return;
+        }
+        fromBytes(decoded.bytes, decoded.mime, saveId, done);
+    }
+
+    /** jobs thread: a file of an app GO keeps itself. */
+    private void fromPrivateApp(PrivateQappRenderer.Reply reply, long max, String saveId, Fetched done) {
+        if (reply.status < 200 || reply.status >= 300) {
+            done.failed("http-" + reply.status);
+            return;
+        }
+        if (reply.body.length > max) {
+            done.failed("too-big");
+            return;
+        }
+        fromBytes(reply.body, reply.mimeType != null ? reply.mimeType : "", saveId, done);
+    }
+
+    /** jobs thread: bytes GO already has, in a file of its own. */
+    private void fromBytes(byte[] bytes, String type, String saveId, Fetched done) {
+        File file = null;
+        try {
+            file = File.createTempFile("bytes-", ".part", workDir());
+            try (OutputStream out = new FileOutputStream(file)) {
+                out.write(bytes);
+            }
+            reportProgress(saveId, bytes.length, bytes.length);
+            File read = file;
+            file = null;
+            done.ok(read, type, bytes.length);
         } catch (IOException e) {
             done.failed("read");
         } finally {
