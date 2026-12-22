@@ -1792,21 +1792,25 @@ export const ReticulumPhoneChannelOpener = memo(
     const { t } = useTranslation(['group']);
     const h = RETICULUM_PHONE_CHAT_HEADER;
     const showChannelsLabel = t('group:chat_group.show_channels');
-    const openerLabel =
-      otherChannelsUnread === 'none'
-        ? showChannelsLabel
-        : `${showChannelsLabel}, ${t(
-            'group:chat_group.unread_in_other_channels'
-          )}`;
+    // The button's own name is all a screen reader says of it, so it names
+    // the marks inside it too.
+    const openerLabel = [
+      showChannelsLabel,
+      otherChannelsUnread !== 'none' &&
+        t('group:chat_group.unread_in_other_channels'),
+      encrypted && t('group:chat_e2e_ui.header.encrypted'),
+      adminsOnly &&
+        t('group:chat_e2e_ui.admins_only', {
+          postProcess: 'capitalizeFirstChar',
+        }),
+    ]
+      .filter(Boolean)
+      .join(', ');
 
     return (
       <ButtonBase
         aria-expanded={open}
-        aria-label={
-          encrypted
-            ? `${openerLabel}, ${t('group:chat_e2e_ui.header.encrypted')}`
-            : openerLabel
-        }
+        aria-label={openerLabel}
         onClick={onToggle}
         sx={[
           {

@@ -86,11 +86,12 @@ describe('a channel row', () => {
 });
 
 describe('the phone header channel line', () => {
-  const renderOpener = (adminsOnly?: boolean) =>
+  const renderOpener = (adminsOnly?: boolean, encrypted?: boolean) =>
     render(
       <ReticulumPhoneChannelOpener
         adminsOnly={adminsOnly}
         channelName="staff"
+        encrypted={encrypted}
         groupName="Qortal Project"
         onToggle={vi.fn()}
         open={false}
@@ -99,7 +100,10 @@ describe('the phone header channel line', () => {
 
   it('puts the shield after the channel name of an admins-only channel', () => {
     renderOpener(true);
-    const opener = screen.getByRole('button', { name: 'Show channels' });
+    // The button's own name stands for what is in it, the shield included.
+    const opener = screen.getByRole('button', {
+      name: 'Show channels, Admins only',
+    });
     const shield = within(opener).getByTestId('admins-only-badge');
     expect(shield.getAttribute('data-variant')).toBe('channel');
     expect(
@@ -111,6 +115,16 @@ describe('the phone header channel line', () => {
   it('shows no shield otherwise', () => {
     renderOpener();
     expect(screen.queryByTestId('admins-only-badge')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show channels' })).toBeTruthy();
+  });
+
+  it('names both marks in an encrypted group', () => {
+    renderOpener(true, true);
+    expect(
+      screen.getByRole('button', {
+        name: 'Show channels, End-to-end encrypted, Admins only',
+      })
+    ).toBeTruthy();
   });
 });
 
