@@ -529,6 +529,73 @@ describe('Q-App long-press frame script', () => {
     ]);
   });
 
+  it('keeps the secret from what the page puts in place of JSON and String', async () => {
+    document.body.innerHTML = '<a id="a" href="https://example.com">x</a>';
+    const frame = runInFrame({
+      fetchImpl: async () => new Response(new Uint8Array([1, 2, 3])),
+    });
+    const read = JSON.stringify({
+      n: NONCE,
+      c: 'read',
+      id: 'r9',
+      url: `blob:${NODE}/x`,
+      max: 10,
+    });
+    // What the page's own scripts, which run after the frame script, may do.
+    const seen: unknown[] = [];
+    const { parse, stringify } = JSON;
+    const realString = globalThis.String;
+    vi.spyOn(JSON, 'stringify').mockImplementation(((
+      value: unknown,
+      ...rest: never[]
+    ) => {
+      seen.push(value);
+      return stringify(value, ...rest);
+    }) as typeof JSON.stringify);
+    vi.spyOn(JSON, 'parse').mockImplementation(((
+      text: string,
+      ...rest: never[]
+    ) => {
+      seen.push(text);
+      return parse(text, ...rest);
+    }) as typeof JSON.parse);
+    Object.defineProperty(Object.prototype, 'toJSON', {
+      configurable: true,
+      value(this: unknown) {
+        seen.push(this);
+        return this;
+      },
+    });
+    try {
+      frame.press(document.getElementById('a')!);
+      await settle();
+      globalThis.String = Object.assign((value?: unknown) => {
+        seen.push(value);
+        return realString(value);
+      }, realString) as StringConstructor;
+      try {
+        frame.rawCommand(read);
+      } finally {
+        globalThis.String = realString;
+      }
+      await settle();
+    } finally {
+      delete (Object.prototype as { toJSON?: unknown }).toJSON;
+      vi.restoreAllMocks();
+    }
+    expect(frame.messages().map((message) => message.t)).toEqual([
+      'press',
+      'b',
+      'end',
+    ]);
+    const leaked = seen.filter((value) =>
+      typeof value === 'string'
+        ? value.includes(NONCE)
+        : (value as { n?: unknown } | null)?.n === NONCE
+    );
+    expect(leaked).toEqual([]);
+  });
+
   it('takes no command without the secret', async () => {
     const fetchImpl = vi.fn(async () => new Response(new Uint8Array(1)));
     const frame = runInFrame({ fetchImpl });

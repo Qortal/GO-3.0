@@ -72,6 +72,11 @@ export function qappPressFrame(
   nonce: string
 ): void {
   const w = window as any;
+  // The page's scripts run after this one and may put their own JSON or
+  // String in place: what the secret goes through is taken now.
+  const toJson = JSON.stringify;
+  const fromJson = JSON.parse;
+  const toText = String;
   let bridge: any = null;
   try {
     bridge = w[config.channel];
@@ -160,7 +165,10 @@ export function qappPressFrame(
 
   const post = (message: Record<string, unknown>) => {
     try {
-      bridge.postMessage(JSON.stringify({ ...message, v: 1, n: nonce }));
+      // No prototype, so no toJSON the page put on Object.prototype sees it.
+      bridge.postMessage(
+        toJson({ __proto__: null, ...message, v: 1, n: nonce })
+      );
     } catch {
       // Reporting must never break the app.
     }
@@ -970,7 +978,7 @@ export function qappPressFrame(
   const onCommand = (event: { data: unknown }) => {
     let message: Record<string, unknown>;
     try {
-      message = JSON.parse(String(event?.data));
+      message = fromJson(toText(event?.data));
     } catch {
       return;
     }
