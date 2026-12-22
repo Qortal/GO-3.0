@@ -7,7 +7,14 @@ import {
   type MouseEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
+import {
+  Box,
+  ButtonBase,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
@@ -214,6 +221,13 @@ export const HomeQuickToolsPad = ({
   const transparentDragImageRef = useRef<HTMLCanvasElement | null>(null);
   const [notificationsMuted, setNotificationsMuted] = useState(false);
   const isDarkMode = theme.palette.mode === 'dark';
+  /**
+   * On a touch screen a tool's tooltip doesn't open on focus: the focus a
+   * closing window gives back to the tool that opened it (shown as from the
+   * keyboard after typing in that window) left its tooltip over Home until
+   * something else was tapped. The button's label already names it.
+   */
+  const touchScreen = useMediaQuery('(pointer: coarse)');
 
   useEffect(() => {
     const dragCanvas = document.createElement('canvas');
@@ -525,6 +539,7 @@ export const HomeQuickToolsPad = ({
         {items.map((item) => (
           <Tooltip
             key={item.key}
+            disableFocusListener={touchScreen}
             disableHoverListener={!item.label}
             enterDelay={350}
             title={item.label}
