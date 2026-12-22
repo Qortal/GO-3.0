@@ -75,7 +75,8 @@ vi.mock('./ChatList', () => ({ ChatList: () => null }));
 // the list, as a tap on the dimmed chat does, and only with the list closed
 // does Back leave the group for the Groups list (Group.tsx, at
 // BACK_PRIORITY.detail). A channel's menu over the list closes before it,
-// and so does a dialog opened from the list.
+// and so does a dialog opened from the list. The message search, which also
+// covers the chat on a phone, closes on Back too.
 
 const source = ts.createSourceFile(
   'ChatGroup.tsx',
@@ -410,6 +411,93 @@ describe('Android Back with a dialog from the channel list open', () => {
   });
 });
 
+const searchBackCalls = backCallsClosing('toggleReticulumSearch(false)');
+
+type SearchState = {
+  filterMenuOpen?: boolean;
+  isActive?: boolean;
+  isMobile?: boolean;
+};
+
+/** The group chat with its message search open. */
+const SearchChat = ({
+  filterMenuOpen = false,
+  isActive = true,
+  isMobile = true,
+}: SearchState) => {
+  const [searchOpen, setSearchOpen] = useState(true);
+  const [filterMenu, setFilterMenu] = useState(filterMenuOpen);
+  const scope = {
+    BACK_PRIORITY,
+    Boolean,
+    closeReticulumSearchFilterMenu: () => setFilterMenu(false),
+    isActive,
+    isMobile,
+    reticulumChatEnabled: true,
+    reticulumSearchFilterAnchorEl: filterMenu ? document.body : null,
+    reticulumSearchOpen: searchOpen,
+    toggleReticulumSearch: (forceOpen?: boolean) =>
+      setSearchOpen(forceOpen ?? !searchOpen),
+  };
+  return (
+    <>
+      {searchBackCalls.map((call) => (
+        <LiftedBack call={call} key={call.pos} scope={scope} />
+      ))}
+      <div
+        data-filter-menu={filterMenu ? 'open' : 'closed'}
+        data-search={searchOpen ? 'open' : 'closed'}
+        data-testid="search-chat"
+      />
+    </>
+  );
+};
+
+describe('Android Back with the message search open', () => {
+  const renderSearch = (state: SearchState = {}) => {
+    const leaveGroup = vi.fn();
+    render(
+      <GroupSection leaveGroup={leaveGroup}>
+        <SearchChat {...state} />
+      </GroupSection>
+    );
+    return { leaveGroup };
+  };
+  const searchChat = () => screen.getByTestId('search-chat');
+
+  it('closes the search and stays in the group; the next Back leaves it', () => {
+    const { leaveGroup } = renderSearch();
+    expect(pressBack()).toBe(true);
+    expect(searchChat().dataset.search).toBe('closed');
+    expect(leaveGroup).not.toHaveBeenCalled();
+    pressBack();
+    expect(leaveGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes its filter menu first, then the search', () => {
+    const { leaveGroup } = renderSearch({ filterMenuOpen: true });
+    pressBack();
+    expect(searchChat().dataset.filterMenu).toBe('closed');
+    expect(searchChat().dataset.search).toBe('open');
+    pressBack();
+    expect(searchChat().dataset.search).toBe('closed');
+    expect(leaveGroup).not.toHaveBeenCalled();
+  });
+
+  it('leaves the search alone beside the chat (wide screens) or behind another view', () => {
+    const wide = renderSearch({ isMobile: false });
+    pressBack();
+    expect(wide.leaveGroup).toHaveBeenCalledTimes(1);
+    expect(searchChat().dataset.search).toBe('open');
+    cleanup();
+
+    const behind = renderSearch({ isActive: false });
+    pressBack();
+    expect(behind.leaveGroup).toHaveBeenCalledTimes(1);
+    expect(searchChat().dataset.search).toBe('open');
+  });
+});
+
 describe('the real group chat on a phone', () => {
   const ME = 'QMeAddress0000000000000000000000000';
   const originalMatchMedia = window.matchMedia;
@@ -596,6 +684,22 @@ describe('the real group chat on a phone', () => {
       () => expect(opener.getAttribute('aria-expanded')).toBe('false'),
       patiently
     );
+    expect(pressAndroidBack()).toBe(false);
+  }, 60_000);
+
+  it('Back closes the message search, which covers the chat on a phone', async () => {
+    await renderPhoneChat();
+    const searchOpen = () => screen.queryByText('Search Results') !== null;
+    fireEvent.click(
+      screen
+        .getByLabelText('Search Chat')
+        .querySelector('button') as HTMLElement
+    );
+    await waitFor(() => expect(searchOpen()).toBe(true), patiently);
+
+    expect(pressAndroidBack()).toBe(true);
+    await waitFor(() => expect(searchOpen()).toBe(false), patiently);
+    // Closed: Back goes on to leave the group, as before.
     expect(pressAndroidBack()).toBe(false);
   }, 60_000);
 });

@@ -9665,6 +9665,23 @@ export const ChatGroup = ({
     [dismissReticulumOverlays]
   );
 
+  // On phones the message search covers the chat: Android Back closes it
+  // (its filter menu first), as the search button does, before it can leave
+  // the group.
+  useAndroidBack(
+    () => {
+      if (reticulumSearchFilterAnchorEl) closeReticulumSearchFilterMenu();
+      else toggleReticulumSearch(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: Boolean(
+        isMobile && reticulumChatEnabled && reticulumSearchOpen && isActive
+      ),
+    }
+  );
+
   useEffect(() => {
     if (!reticulumChatEnabled) return;
     const openSearch = (event: any) => {
