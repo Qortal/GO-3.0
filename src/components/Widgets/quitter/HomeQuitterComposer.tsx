@@ -43,6 +43,7 @@ import {
 } from '../../../utils/events';
 import { openTorqRevComposer } from './torqRevShare';
 import { detachStreamedChunkUpload } from '../../../utils/streamedChunkUpload';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { ChatGifPicker } from '../../Chat/gifs/ChatGifPicker';
 import { libraryGifKey, type LibraryGif } from '../../Chat/gifs/libraryGifs';
 import { MAX_SIZE_PUBLIC_NODE } from '../../../constants/constants';
@@ -547,6 +548,16 @@ export const HomeQuitterComposer = ({
     );
     setEditingFileId(null);
   };
+
+  // Android Back closes the GIF picker instead of sending GO to the
+  // background.
+  useAndroidBack(
+    () => {
+      setGifDialogOpen(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: gifDialogOpen }
+  );
 
   const handleSelectGif = (gif: LibraryGif) => {
     setGifDialogOpen(false);

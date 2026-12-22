@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -32,9 +38,11 @@ i18n.init({
   interpolation: { escapeValue: false },
 });
 
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import {
   composerMediaGridSx,
   ComposerAttachmentCards,
+  ComposerAttachmentEditDialog,
   ComposerImageGrid,
 } from './ComposerPostPreview';
 import type { SessionFileDraft } from './quitterComposerSession';
@@ -146,5 +154,42 @@ describe('ComposerImageGrid', () => {
     expect(composerMediaGridSx(1).gridTemplateColumns).toBe('repeat(1, 1fr)');
     expect(composerMediaGridSx(3).gridTemplateColumns).toBe('repeat(2, 1fr)');
     expect(composerMediaGridSx(6).gridTemplateColumns).toBe('repeat(3, 1fr)');
+  });
+});
+
+describe('ComposerAttachmentEditDialog', () => {
+  const pressBack = () => {
+    const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    return back.defaultPrevented;
+  };
+
+  it('cancels on Android Back instead of GO going to the background', () => {
+    const onCancel = vi.fn();
+    const draft: SessionFileDraft = {
+      id: 'f1',
+      file: new File(['pdf'], 'notes.pdf', { type: 'application/pdf' }),
+    };
+    const dialog = (open: boolean) => (
+      <ThemeProvider theme={createTheme()}>
+        <I18nextProvider i18n={i18n}>
+          <ComposerAttachmentEditDialog
+            draft={open ? draft : null}
+            onCancel={onCancel}
+            onSave={vi.fn()}
+          />
+        </I18nextProvider>
+      </ThemeProvider>
+    );
+    const view = render(dialog(true));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    expect(pressBack()).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    view.rerender(dialog(false));
+    expect(pressBack()).toBe(false);
   });
 });
