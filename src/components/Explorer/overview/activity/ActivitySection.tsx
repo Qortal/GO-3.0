@@ -75,6 +75,7 @@ import {
   ReadError,
   Section,
 } from '../../parts';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../../goWindow';
 import { familyAccent } from '../../transactions/txLook';
 import { TxList } from '../../transactions/TxListRow';
 import type { AccountHistory } from '../useAccountHistory';
@@ -274,6 +275,8 @@ function Legend({ state }: { state: ActivityState }) {
                 fontSize: '0.8rem',
                 gap: 0.75,
                 minHeight: 30,
+                // GO: a finger's size on a touch screen.
+                [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
                 px: 1.25,
                 textDecoration: shown ? 'none' : 'line-through',
                 '&.Mui-focusVisible': {
@@ -346,6 +349,7 @@ function Milestones({ state }: { state: ActivityState }) {
                   gap: 1,
                   justifyContent: 'flex-start',
                   minHeight: 40,
+                  [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
                   px: 0.5,
                   textAlign: 'start',
                   width: '100%',

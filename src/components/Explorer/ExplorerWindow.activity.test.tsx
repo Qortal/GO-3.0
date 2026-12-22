@@ -25,6 +25,7 @@ import {
 } from '../../lib/explorer/activitySettings';
 import { executeEvent } from '../../utils/events';
 import { ExplorerWindow } from './ExplorerWindow';
+import { touchRules } from './touchRules';
 
 // These tests drive the whole Explorer window against a made-up node: up to
 // about 3-5 s each on a fast machine, past Vitest's 5 s default on a busy CI
@@ -696,6 +697,25 @@ describe('the Activity chart', () => {
     );
     const inline = chart(region).querySelector('svg') as SVGElement;
     expect(inline.getAttribute('viewBox')).toMatch(/ 160$/);
+  });
+});
+
+describe('the Activity chart on a touch screen', () => {
+  it('makes its legend and its milestones 44 px tall', async () => {
+    await openPublisher();
+    const region = await activity();
+    const legend = within(region).getByRole('list', {
+      name: /kinds of transactions/i,
+    });
+    for (const button of within(legend).getAllByRole('button'))
+      expect(touchRules(button)).toMatch(/min-height:44px/);
+    const marks = await within(region).findByRole(
+      'list',
+      { name: /milestones/i },
+      T
+    );
+    for (const button of within(marks).getAllByRole('button'))
+      expect(touchRules(button)).toMatch(/min-height:44px/);
   });
 });
 
