@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ACTIVITY_FAMILIES,
   activityBuckets,
+  axisLabelWidth,
   axisTicks,
   bucketCount,
   hoverCardLeft,
@@ -65,6 +66,25 @@ const BAR = 10;
 /** The flags' row above the bars, and the dates' row under them (px). */
 const FLAG_ROW = 20;
 const AXIS_ROW = 24;
+/** The dates' size (px), as the Explorer draws its secondary lines. */
+const AXIS_FONT_PX = 14;
+
+/**
+ * A date under the bars, among `ticks` over `span` ms: with the time when
+ * they are under a day apart, the month alone over 400 days.
+ */
+function axisDate(
+  at: number,
+  ticks: readonly number[],
+  span: number,
+  language: string
+): string {
+  return span / Math.max(1, ticks.length - 1) < DAY
+    ? formatDayTime(at, language)
+    : span > 400 * DAY
+      ? formatMonthYear(at, language)
+      : formatDay(at, language);
+}
 
 /** The width `node` is drawn at; 0 where the browser can't tell. */
 function useWidth(node: HTMLElement | null): number {
@@ -122,21 +142,41 @@ export function ActivityChart({
     [rows, from, to, count, readFrom, hidden]
   );
   const max = Math.max(1, ...buckets.map((bucket) => bucket.total));
-  const ticks = useMemo(
-    () => axisTicks(from, to, width || 640),
-    [from, to, width]
+  // As many dates as keep apart in this language: each as wide as it was
+  // drawn, or till then about as wide as its words.
+  const axisRow = useRef<HTMLDivElement | null>(null);
+  const [drawnWidths, setDrawnWidths] = useState<ReadonlyMap<string, number>>(
+    () => new Map()
   );
+  const ticks = useMemo(
+    () =>
+      axisTicks(from, to, width || 640, (set) =>
+        set.map((at) => {
+          const text = axisDate(at, set, Math.max(1, to - from), language);
+          return drawnWidths.get(text) ?? axisLabelWidth(text, AXIS_FONT_PX);
+        })
+      ),
+    [from, to, width, language, drawnWidths]
+  );
+  // Before it shows: a date wider than thought takes the dates down to
+  // as many as keep apart.
+  useLayoutEffect(() => {
+    let learnt: Map<string, number> | null = null;
+    for (const date of Array.from(axisRow.current?.children ?? [])) {
+      const drawn = date.getBoundingClientRect().width;
+      const text = date.textContent ?? '';
+      const known = drawnWidths.get(text);
+      if (drawn > 0 && (known === undefined || Math.abs(known - drawn) > 0.5))
+        (learnt ??= new Map(drawnWidths)).set(text, drawn);
+    }
+    if (learnt) setDrawnWidths(learnt);
+  });
   const [hover, setHover] = useState<{ i: number; x: number } | null>(null);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const span = Math.max(1, to - from);
   const pct = (at: number) =>
     Math.max(0, Math.min(100, ((at - from) / span) * 100));
-  const tickText = (at: number) =>
-    span / Math.max(1, ticks.length - 1) < DAY
-      ? formatDayTime(at, language)
-      : span > 400 * DAY
-        ? formatMonthYear(at, language)
-        : formatDay(at, language);
+  const tickText = (at: number) => axisDate(at, ticks, span, language);
 
   /** The period picked: by its start, or (drawn anew since) the one holding it. */
   const pickedIndex = periodIndexOf(buckets, picked);
@@ -344,7 +384,11 @@ export function ActivityChart({
         </svg>
       </Box>
       {/* The dates under the bars. */}
-      <Box aria-hidden sx={{ height: AXIS_ROW, position: 'relative' }}>
+      <Box
+        ref={axisRow}
+        aria-hidden
+        sx={{ height: AXIS_ROW, position: 'relative' }}
+      >
         {ticks.map((at, i) => (
           <Typography
             key={i}
@@ -352,7 +396,7 @@ export function ActivityChart({
             variant="body2"
             sx={(themed) => ({
               color: mutedText(themed),
-              fontSize: '0.75rem',
+              fontSize: AXIS_FONT_PX,
               left: `${pct(at)}%`,
               position: 'absolute',
               top: 4,

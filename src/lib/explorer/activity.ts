@@ -222,13 +222,69 @@ export function hoverCardLeft(x: number, width: number, card: number): number {
   return Math.min(most, Math.max(CARD_EDGE, left));
 }
 
-/** Date ticks for an axis `width` px wide: one about every 160 px, at least two. */
-export function axisTicks(from: number, to: number, width: number): number[] {
-  const count = Math.max(2, Math.min(24, Math.floor(width / 160)));
-  return Array.from(
-    { length: count + 1 },
-    (_, i) => from + ((to - from) * i) / count
-  );
+/** The room kept between two dates on the axis (px). */
+const AXIS_LABEL_GAP = 8;
+
+/**
+ * Date ticks for an axis `width` px wide: one about every 160 px, at least
+ * two steps. Told how wide each date is (`labelWidths`, for the dates a set
+ * of ticks would show), fewer, down to the first and the last, while the
+ * dates would run into each other.
+ */
+export function axisTicks(
+  from: number,
+  to: number,
+  width: number,
+  labelWidths?: (ticks: readonly number[]) => readonly number[]
+): number[] {
+  const ticksFor = (count: number) =>
+    Array.from(
+      { length: count + 1 },
+      (_, i) => from + ((to - from) * i) / count
+    );
+  const most = Math.max(2, Math.min(24, Math.floor(width / 160)));
+  for (let count = most; count > 1; count--) {
+    const ticks = ticksFor(count);
+    if (!labelWidths || labelsApart(labelWidths(ticks), width)) return ticks;
+  }
+  return ticksFor(1);
+}
+
+/**
+ * Whether dates this wide, on ticks spread evenly over `width` px, keep
+ * apart: the first and the last stand inside the axis, the others are
+ * centred on their tick.
+ */
+function labelsApart(widths: readonly number[], width: number): boolean {
+  const last = widths.length - 1;
+  let end = -Infinity;
+  for (let i = 0; i <= last; i++) {
+    const start =
+      i === 0
+        ? 0
+        : i === last
+          ? width - widths[i]
+          : (width * i) / last - widths[i] / 2;
+    if (start < end + AXIS_LABEL_GAP) return false;
+    end = start + widths[i];
+  }
+  return true;
+}
+
+/** Characters about as wide as they are tall: Chinese, Japanese, Korean. */
+const WIDE_CHARACTER =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60\uffe0-\uffe6]/u;
+
+/**
+ * About how wide a date on the axis is at `fontPx`, before it is drawn,
+ * a little under rather than over (its width once drawn tells the rest):
+ * most characters half the font's size, Chinese, Japanese and Korean ones
+ * all of it.
+ */
+export function axisLabelWidth(text: string, fontPx: number): number {
+  let ems = 0;
+  for (const character of text) ems += WIDE_CHARACTER.test(character) ? 1 : 0.5;
+  return ems * fontPx;
 }
 
 // ---- Milestones ---------------------------------------------------------------------

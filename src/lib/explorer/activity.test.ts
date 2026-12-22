@@ -3,6 +3,7 @@ import {
   activityBuckets,
   activitySpan,
   approvalHeights,
+  axisLabelWidth,
   axisTicks,
   bucketCount,
   chainMarks,
@@ -153,6 +154,43 @@ describe('activityBuckets', () => {
     expect(bucketCount(100)).toBe(24);
     expect(bucketCount(10_000)).toBe(240);
     expect(bucketCount(0)).toBe(48);
+  });
+});
+
+describe('the dates on the axis', () => {
+  // The widths of a set of dates: each this many px.
+  const each = (px: number) => (ticks: readonly number[]) =>
+    ticks.map(() => px);
+
+  it('keep one about every 160 px while they stay apart', () => {
+    expect(axisTicks(0, 100, 640, each(90))).toEqual([0, 25, 50, 75, 100]);
+    // 300 px: the middle date, centred at 150, starts 9 px after the first.
+    expect(axisTicks(0, 100, 300, each(94))).toEqual([0, 50, 100]);
+  });
+
+  it('are fewer, down to the first and the last, where long dates would run into each other', () => {
+    // The first would end where the middle one starts.
+    expect(axisTicks(0, 100, 300, each(100))).toEqual([0, 100]);
+    expect(axisTicks(0, 100, 640, each(130))).toEqual([
+      0, 33.333333333333336, 66.66666666666667, 100,
+    ]);
+    // Never fewer than the two ends.
+    expect(axisTicks(0, 100, 200, each(150))).toEqual([0, 100]);
+  });
+
+  it('are asked their widths for the dates each set of ticks would show', () => {
+    const asked: number[] = [];
+    axisTicks(0, 100, 640, (ticks) => {
+      asked.push(ticks.length);
+      return ticks.map(() => 200);
+    });
+    expect(asked).toEqual([5, 4, 3]);
+  });
+
+  it('are about as wide as their text before they are drawn, wider for Chinese and Japanese', () => {
+    expect(axisLabelWidth('Nov 20, 2026', 14)).toBeCloseTo(84);
+    expect(axisLabelWidth('20. marrask. 2026', 14)).toBeCloseTo(119);
+    expect(axisLabelWidth('2026年11月20日', 14)).toBeCloseTo(98);
   });
 });
 
