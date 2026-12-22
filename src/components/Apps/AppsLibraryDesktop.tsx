@@ -1,4 +1,5 @@
 import {
+  memo,
   useState,
   useEffect,
   useCallback,
@@ -33,7 +34,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { atom, useAtom, useAtomValue } from 'jotai';
 import { appSortAtom } from '../../atoms/appsAtoms';
-import { ratingsStoreAtom } from '../../hooks/useAppRatings';
+import { ratingsWithPendingVotesAtom } from './AppPage/optimisticRatings';
 import type { AppRatingData } from '../../types/ratings';
 import { filterAndSortApps } from '../../atoms/appsAtoms';
 import {
@@ -56,6 +57,8 @@ import { AppCardEnhanced, AppCardListItem } from './AppCard';
 import { withTabBarSpace } from '../Mobile/mobileBarHeights';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
 import { PinnedHome } from '../Mobile/tabsHome/PinnedHome';
+import { OpenTabsSection } from '../Mobile/tabsHome/OpenTabsSection';
+import { getOpenAppTabCount } from '../Mobile/openAppTabCount';
 import {
   libraryScrollerMaxWidth,
   selectGoLibraryWide,
@@ -75,12 +78,15 @@ const SearchContainer = styled(Box)(({ theme }) => ({
   minWidth: '200px',
 }));
 
-export const AppsLibraryDesktop = ({
+const AppsLibraryDesktopInner = ({
   availableQapps,
   setMode,
   myName,
   myAddress,
   isShow,
+  // GO: the Apps window is up (no app over it), whichever of its pages
+  // shows: the library, an app's info, a category or a publish form.
+  isWindowOpen = isShow,
   isMobile = false,
   // Apps is the section on screen (phones keep the library laid out while
   // another section shows).
@@ -90,12 +96,15 @@ export const AppsLibraryDesktop = ({
   externalSearchRequest,
   contentHeight,
 }) => {
-  // Phones open on the Pinned home, the Tabs folders full screen.
+  // GO: phones open on the open tabs when there are any, else on the
+  // pinned apps (and land there again each time the window opens, below).
   const [currentTab, setCurrentTab] = useState<AppsLibraryTabValue>(() =>
-    isMobile ? 'pinned' : 'official'
+    isMobile ? (getOpenAppTabCount() > 0 ? 'tabs' : 'pinned') : 'official'
   );
+  // Both phone sections from the start: the open tabs follow the tab
+  // broadcasts from then on, so they never show empty for a moment.
   const [mountedTabs, setMountedTabs] = useState<Set<AppsLibraryTabValue>>(
-    () => new Set([isMobile ? 'pinned' : 'official'])
+    () => new Set(isMobile ? ['tabs', 'pinned'] : ['official'])
   );
   // Every tab shares one scroll container; remember each tab's position.
   const tabScrollTopRef = useRef<Partial<Record<AppsLibraryTabValue, number>>>(
@@ -130,14 +139,8 @@ export const AppsLibraryDesktop = ({
     setDebouncedSearchValue(externalSearchRequest?.query || '');
   }, [externalSearchRequest?.nonce]);
 
-  // An urgent update on purpose: inside a transition the tab strip itself
-  // did not move until the whole switch committed, and nothing did at all
-  // while other work kept the transition lanes waiting.
-  const handleTabChange = useCallback((tab: AppsLibraryTabValue) => {
-    // Picking a tab leaves search results; otherwise the click changed
-    // nothing visible (every tab looks unselected while searching).
-    setSearchValue('');
-    setDebouncedSearchValue('');
+  // Shows a section; search results, if any, stay over it.
+  const showSection = useCallback((tab: AppsLibraryTabValue) => {
     setCurrentTab(tab);
     setMountedTabs((prev) => {
       if (prev.has(tab)) return prev;
@@ -146,6 +149,49 @@ export const AppsLibraryDesktop = ({
       return next;
     });
   }, []);
+
+  // An urgent update on purpose: inside a transition the tab strip itself
+  // did not move until the whole switch committed, and nothing did at all
+  // while other work kept the transition lanes waiting.
+  const handleTabChange = useCallback(
+    (tab: AppsLibraryTabValue) => {
+      // Picking a tab leaves search results; otherwise the click changed
+      // nothing visible (every tab looks unselected while searching).
+      setSearchValue('');
+      setDebouncedSearchValue('');
+      showSection(tab);
+    },
+    [showSection]
+  );
+
+  // GO: each time the Apps window comes on screen on a phone (over an app,
+  // or Apps coming back from another section), it opens on the open tabs if
+  // there are any, else on the pinned apps. Going to an app's info, a
+  // category or a publish form and back is not opening it: the section the
+  // user was in stays. A search from the top bar that opened it keeps its
+  // results; the section is picked under them. The count is read, not
+  // watched, so the library does not render for the tab broadcasts.
+  const windowOnScreen = Boolean(isWindowOpen) && isSectionActive;
+  const wasOnScreenRef = useRef(windowOnScreen);
+  useLayoutEffect(() => {
+    const wasOnScreen = wasOnScreenRef.current;
+    wasOnScreenRef.current = windowOnScreen;
+    if (!isMobile || !windowOnScreen || wasOnScreen) return;
+    showSection(getOpenAppTabCount() > 0 ? 'tabs' : 'pinned');
+  }, [isMobile, showSection, windowOnScreen]);
+  // The Pinned home's "browse apps" (memoized there too).
+  const browseOfficialApps = useCallback(
+    () => handleTabChange('official'),
+    [handleTabChange]
+  );
+  const showOpenTabs = useCallback(
+    () => handleTabChange('tabs'),
+    [handleTabChange]
+  );
+  const showPinned = useCallback(
+    () => handleTabChange('pinned'),
+    [handleTabChange]
+  );
 
   const handleTabReselect = useCallback(() => {
     scrollParent?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -161,6 +207,10 @@ export const AppsLibraryDesktop = ({
   // the container), and put it back when the tab or the results go away.
   const currentTabRef = useRef(currentTab);
   currentTabRef.current = currentTab;
+  // The last open tab closed (by its ×, or Close all): on to the pinned apps.
+  const onOpenTabsEmpty = useCallback(() => {
+    if (currentTabRef.current === 'tabs') showSection('pinned');
+  }, [showSection]);
   const searchResultsActiveRef = useRef(isSearchResultsActive);
   searchResultsActiveRef.current = isSearchResultsActive;
 
@@ -211,13 +261,15 @@ export const AppsLibraryDesktop = ({
   }, [isMobile, scrollParent]);
 
   // Ratings only matter (and only re-render the library) for a rating sort
-  // of search results.
+  // of search results. A vote the account just sent counts at once.
   const needsRatings =
     isSearchResultsActive &&
     (sortOption === 'highest_rated' || sortOption === 'most_rated');
   const searchRatingsAtom = useMemo(
     () =>
-      atom((get) => (needsRatings ? get(ratingsStoreAtom) : EMPTY_RATINGS_MAP)),
+      atom((get) =>
+        needsRatings ? get(ratingsWithPendingVotesAtom) : EMPTY_RATINGS_MAP
+      ),
     [needsRatings]
   );
   const searchRatings = useAtomValue(searchRatingsAtom);
@@ -304,6 +356,26 @@ export const AppsLibraryDesktop = ({
         {isMobile ? (
           <LibraryTabPanel
             activeTab={currentTab}
+            isMounted={mountedTabs.has('tabs')}
+            isSearchActive={isSearchResultsActive}
+            tab="tabs"
+          >
+            <OpenTabsSection
+              isVisible={
+                Boolean(isShow) &&
+                isSectionActive &&
+                isTabActive('tabs') &&
+                !isSearchResultsActive
+              }
+              onEmpty={onOpenTabsEmpty}
+              onShowPinned={showPinned}
+            />
+          </LibraryTabPanel>
+        ) : null}
+
+        {isMobile ? (
+          <LibraryTabPanel
+            activeTab={currentTab}
             isMounted={mountedTabs.has('pinned')}
             isSearchActive={isSearchResultsActive}
             tab="pinned"
@@ -315,7 +387,8 @@ export const AppsLibraryDesktop = ({
                 isTabActive('pinned') &&
                 !isSearchResultsActive
               }
-              onBrowseApps={() => handleTabChange('official')}
+              onBrowseApps={browseOfficialApps}
+              onShowOpenTabs={showOpenTabs}
               scrollParent={scrollParent}
             />
           </LibraryTabPanel>
@@ -658,3 +731,10 @@ export const AppsLibraryDesktop = ({
     </AppsLibraryContainer>
   );
 };
+
+/**
+ * Memoized: AppsDesktop renders for its tabs, the selected tab and its mode
+ * (opening a Q-App goes through several of those), and the library and
+ * Pinned home behind the app need none of them.
+ */
+export const AppsLibraryDesktop = memo(AppsLibraryDesktopInner);

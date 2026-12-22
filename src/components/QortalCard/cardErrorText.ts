@@ -1,7 +1,11 @@
 import type { TFunction } from 'i18next';
-import { NodeError } from '../../qortalCard/cardNode';
+import { NodeError, NodeOutcomeUnknownError } from '../../qortalCard/cardNode';
 import { CardError, formatSw } from '../../qortalCard/cardProtocol';
 import { WalletKeyError } from '../../qortalCard/mainKey';
+import {
+  isNodeTxRefusal,
+  NodeTxRefusedError,
+} from '../../transactions/nodeTxCheck';
 
 export const isCancelled = (error: unknown): boolean =>
   error instanceof CardError && error.code === 'CANCELLED';
@@ -11,6 +15,8 @@ export function cardErrorText(t: TFunction, error: unknown): string {
   if (error instanceof WalletKeyError) {
     return t('core:qortal_card.error.wallet_locked');
   }
+  // It may have gone through: the message asks the user to check first.
+  if (error instanceof NodeOutcomeUnknownError) return error.message;
   if (error instanceof NodeError) {
     // Usually a top up the node has not counted yet (or a node a block behind).
     if (/NO_BALANCE/.test(error.message)) {
@@ -21,6 +27,13 @@ export function cardErrorText(t: TFunction, error: unknown): string {
       return t('core:qortal_card.error.node_no_upload');
     }
     return t('core:qortal_card.error.node', { message: error.message });
+  }
+  // The node's transaction was not the one asked for: nothing was signed.
+  if (isNodeTxRefusal(error)) {
+    if ((error as NodeTxRefusedError).reason === 'creator') {
+      return t('core:qortal_card.error.key_mismatch');
+    }
+    return (error as Error).message;
   }
   if (error instanceof CardError) {
     switch (error.code) {

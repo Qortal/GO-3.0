@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import type { Editor } from '@tiptap/core';
 import {
   Box,
@@ -29,9 +37,14 @@ import Tiptap, {
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
+import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import { ReticulumMessageExpiryButton } from './ReticulumMessageExpiryButton';
-import { resolveReticulumPreferredMessageExpiryDurationMs } from './reticulumMessageExpiry';
+import {
+  loadReticulumMessageExpiryPreference,
+  resolveReticulumPreferredMessageExpiryDurationMs,
+  saveReticulumMessageExpiryPreference,
+} from './reticulumMessageExpiry';
 import { reticulumChatTextScaleClassName } from './reticulumChatTextScale';
 import { ReactionPicker } from '../ReactionPicker';
 import { fetchLibraryGifFile, type LibraryGif } from './gifs/libraryGifs';
@@ -69,14 +82,22 @@ export type ReticulumDiscussionFile = {
 };
 
 export type ReticulumDiscussionDraft = {
-  expiryDurationMs?: number;
+  /** `null` sends "No expiry"; absent keeps the channel's default. */
+  expiryDurationMs?: number | null;
   htmlContent: string;
   messageText: Record<string, unknown>;
 };
 
 type ReticulumDiscussionDialogProps = {
+  /**
+   * A reply here is sealed with the admin key (in a channel only admins
+   * read, or under an admins-only message): the reply box says so.
+   */
+  adminsOnly?: boolean;
   canWrite: boolean;
   channelExpiryDurationMs?: number;
+  /** The thread's channel: its expiry choice is kept per channel. */
+  channelId: string;
   compressingGif: boolean;
   files: ReticulumDiscussionFile[];
   loading: boolean;
@@ -85,7 +106,6 @@ type ReticulumDiscussionDialogProps = {
   messages: any[];
   myAddress: string;
   onClose: () => void;
-  onPreferredExpiryChange: (durationMs: number | undefined) => void;
   onRemoveFile: (index: number) => void;
   onSelectFiles: (files: File[]) => void | Promise<void>;
   onSend: (draft: ReticulumDiscussionDraft) => Promise<boolean>;
@@ -103,7 +123,6 @@ type ReticulumDiscussionDialogProps = {
   >;
   reticulumChannelLinkAccess?: ReticulumChannelLinkAccess;
   preparingFile: boolean;
-  preferredExpiryDurationMs?: number;
   selectedGroup: number | string;
 };
 
@@ -259,8 +278,10 @@ export const mergeReticulumDiscussionDrafts = (
 });
 
 export const ReticulumDiscussionDialog = ({
+  adminsOnly = false,
   canWrite,
   channelExpiryDurationMs,
+  channelId,
   compressingGif,
   files,
   loading,
@@ -269,7 +290,6 @@ export const ReticulumDiscussionDialog = ({
   messages,
   myAddress,
   onClose,
-  onPreferredExpiryChange,
   onRemoveFile,
   onSelectFiles,
   onSend,
@@ -284,7 +304,6 @@ export const ReticulumDiscussionDialog = ({
   reticulumMentionUsers,
   reticulumChannelLinkAccess,
   preparingFile,
-  preferredExpiryDurationMs,
   selectedGroup,
 }: ReticulumDiscussionDialogProps) => {
   const theme = useTheme();
@@ -294,8 +313,33 @@ export const ReticulumDiscussionDialog = ({
   const textScale = useAtomValue(reticulumChatTextScaleAtom);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [expiryDurationMs, setExpiryDurationMs] = useState<
-    number | undefined
+    number | null | undefined
   >();
+  // The channel's kept expiry choice (shared with the main composer).
+  const preferredExpiryDurationMs = useCallback(
+    () =>
+      resolveReticulumPreferredMessageExpiryDurationMs(
+        loadReticulumMessageExpiryPreference(
+          myAddress,
+          selectedGroup,
+          channelId
+        ),
+        channelExpiryDurationMs
+      ),
+    [channelExpiryDurationMs, channelId, myAddress, selectedGroup]
+  );
+  const handleExpiryChange = useCallback(
+    (durationMs: number | null | undefined) => {
+      saveReticulumMessageExpiryPreference(
+        myAddress,
+        selectedGroup,
+        durationMs,
+        channelId
+      );
+      setExpiryDurationMs(durationMs);
+    },
+    [channelId, myAddress, selectedGroup]
+  );
   const [formattingResetKey, setFormattingResetKey] = useState(0);
   const [focused, setFocused] = useState(false);
   const [messageSize, setMessageSize] = useState(0);
@@ -327,6 +371,8 @@ export const ReticulumDiscussionDialog = ({
     getItemKey: (index) =>
       String(messages[index]?.signature || `discussion-message-${index}`),
     getScrollElement: () => scrollRef.current,
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 8,
   });
 
@@ -440,13 +486,8 @@ export const ReticulumDiscussionDialog = ({
       setFormattingResetKey((key) => key + 1);
       return;
     }
-    setExpiryDurationMs(
-      resolveReticulumPreferredMessageExpiryDurationMs(
-        preferredExpiryDurationMs,
-        channelExpiryDurationMs
-      )
-    );
-  }, [channelExpiryDurationMs, editor, open, preferredExpiryDurationMs]);
+    setExpiryDurationMs(preferredExpiryDurationMs());
+  }, [editor, open, preferredExpiryDurationMs]);
 
   useEffect(() => {
     if (!open || messages.length === 0) return;
@@ -511,12 +552,7 @@ export const ReticulumDiscussionDialog = ({
       if (sent === plan.drafts.length) {
         if (composerKept) {
           editor.commands.clearContent();
-          setExpiryDurationMs(
-            resolveReticulumPreferredMessageExpiryDurationMs(
-              preferredExpiryDurationMs,
-              channelExpiryDurationMs
-            )
-          );
+          setExpiryDurationMs(preferredExpiryDurationMs());
           resetComposerSize();
           setFormattingResetKey((key) => key + 1);
         }
@@ -595,12 +631,7 @@ export const ReticulumDiscussionDialog = ({
     for (let index = files.length - 1; index >= 0; index -= 1) {
       onRemoveFile(index);
     }
-    setExpiryDurationMs(
-      resolveReticulumPreferredMessageExpiryDurationMs(
-        preferredExpiryDurationMs,
-        channelExpiryDurationMs
-      )
-    );
+    setExpiryDurationMs(preferredExpiryDurationMs());
     resetComposerSize();
     // Clearing the editor emits no update, so the typing signal would linger.
     onTypingChange(false);
@@ -627,9 +658,7 @@ export const ReticulumDiscussionDialog = ({
           disabledReason={t('reticulum:discussion.wait_until_ready', {
             postProcess: 'capitalizeFirstChar',
           })}
-          onChange={setExpiryDurationMs}
-          onPreferredExpiryChange={onPreferredExpiryChange}
-          preferredExpiryDurationMs={preferredExpiryDurationMs}
+          onChange={handleExpiryChange}
           value={expiryDurationMs}
         />
       </Box>
@@ -710,9 +739,13 @@ export const ReticulumDiscussionDialog = ({
         onTypingChange(composerHasSendableText(nextEditor.getText()));
       }}
       onEnter={send}
-      placeholder={t('reticulum:discussion.reply_placeholder', {
-        postProcess: 'capitalizeFirstChar',
-      })}
+      placeholder={
+        adminsOnly
+          ? t('group:chat_e2e.composer_admins_only')
+          : t('reticulum:discussion.reply_placeholder', {
+              postProcess: 'capitalizeFirstChar',
+            })
+      }
       setEditorRef={setEditor}
       setIsFocusedParent={setFocused}
     />
@@ -1289,6 +1322,9 @@ export const ReticulumDiscussionDialog = ({
                 fixed width controls beside it squeeze the typing area to
                 nothing. */}
             <Box sx={{ flex: 1, minWidth: 0 }}>{composerEditor}</Box>
+            {/* Phones get the placeholder only, so the field keeps its
+                width. */}
+            {adminsOnly && <AdminsOnlyBadge variant="chip" />}
             <Tooltip
               title={t('reticulum:discussion.choose_emoji', {
                 postProcess: 'capitalizeFirstChar',
@@ -1332,9 +1368,7 @@ export const ReticulumDiscussionDialog = ({
                 disabledReason={t('reticulum:discussion.wait_until_ready', {
                   postProcess: 'capitalizeFirstChar',
                 })}
-                onChange={setExpiryDurationMs}
-                onPreferredExpiryChange={onPreferredExpiryChange}
-                preferredExpiryDurationMs={preferredExpiryDurationMs}
+                onChange={handleExpiryChange}
                 segmented
                 value={expiryDurationMs}
               />

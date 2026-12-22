@@ -1,5 +1,9 @@
-import { useAtomValue } from 'jotai';
-import { groupsOwnerNamesSelector } from '../../atoms/global';
+import {
+  groupPropertySelector,
+  groupsOwnerNamesSelector,
+} from '../../atoms/global';
+import { useGroupAvatarName } from '../Group/useGroupAvatarNames';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useQdnAvatarSrc } from '../../hooks/useQdnAvatarSrc';
 import { qdnGroupAvatarIdentifier } from '../../lib/qdnAvatars';
 
@@ -30,26 +34,44 @@ export function pickGroupAvatarOwnerName(options: {
 /**
  * Avatar of the open group from the device cache. Returns only the src, so
  * a status-only change (a retry on a slow node) does not re-render the
- * (large) chat component.
+ * (large) chat component. `ownerName` is the name whose picture is the
+ * group's avatar: the owner's, or for a group owned by the null account a
+ * current admin's (see `groupAvatarName.ts`); '' while none is known.
  */
 export function useSelectedGroupAvatar(
   selectedGroup: string | number | null | undefined,
   fetchedOwnerName: string | null | undefined,
-  fetchedForGroupId: number | null | undefined
+  fetchedForGroupId: number | null | undefined,
+  fetchedOwnerAddress?: string | null
 ): { ownerName: string; src: string | undefined } {
   const hasGroup = selectedGroup != null && String(selectedGroup).trim() !== '';
-  const listedOwnerName = useAtomValue(
+  // Parked: the chat reads it in the phone's Chat section, and a plain
+  // useAtomValue renders the chat once more on every show.
+  const listedOwnerName = useParkedAtomValue(
     groupsOwnerNamesSelector(hasGroup ? selectedGroup : '')
   );
+  const listedGroup = useParkedAtomValue(
+    groupPropertySelector(hasGroup ? selectedGroup : '')
+  ) as { owner?: unknown } | null;
   const ownerName = pickGroupAvatarOwnerName({
     selectedGroup,
     listedOwnerName,
     fetchedOwnerName,
     fetchedForGroupId,
   });
-  const src = useQdnAvatarSrc(ownerName, {
+  const fetchedForThisGroup =
+    hasGroup &&
+    fetchedForGroupId != null &&
+    fetchedForGroupId === Number(selectedGroup);
+  const listedOwner =
+    typeof listedGroup?.owner === 'string' ? listedGroup.owner : '';
+  const owner =
+    listedOwner || (fetchedForThisGroup ? cleanName(fetchedOwnerAddress) : '');
+  const avatarName =
+    useGroupAvatarName(hasGroup ? selectedGroup : null, owner, ownerName) ?? '';
+  const src = useQdnAvatarSrc(avatarName, {
     identifier: hasGroup ? qdnGroupAvatarIdentifier(selectedGroup) : null,
     enabled: hasGroup,
   });
-  return { ownerName, src };
+  return { ownerName: avatarName, src };
 }

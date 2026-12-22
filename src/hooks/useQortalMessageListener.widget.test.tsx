@@ -116,6 +116,9 @@ describe('a GO widget frame', () => {
     'NOTIFICATION_ADD',
     'GET_USER_WALLET',
     'SOMETHING_NEW',
+    // Desktop Hub actions GO answers in a tab as not available.
+    'FILE_SAVE_OPEN',
+    'RNS_CONNECT',
   ])('refuses %s, and never asks GO for it', async (action) => {
     const port = await send({ action });
     expect(sendMessage).not.toHaveBeenCalled();

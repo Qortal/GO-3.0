@@ -41,14 +41,14 @@ const autoFillColumns = (
   return Math.max(1, Math.floor((width + gap) / (track + gap)));
 };
 
-// The overlay's list has 16 px padding each side; cards have a 10 px gap,
+// With 16 px padding each side, cards have a 10 px gap,
 // folder icons an 8 px column gap.
 const cardColumns = (innerWidth: number) =>
   autoFillColumns(innerWidth - 32, GO_TABS_CARD_MIN_PX, 50, 5, 10);
 const folderIconColumns = (innerWidth: number) =>
   autoFillColumns(innerWidth - 32, GO_TABS_FOLDER_ICON_MIN_PX, 25, 6, 8);
 
-describe('Tabs overlay templates', () => {
+describe('open tab and folder templates', () => {
   it('keeps the Hub templates off GO', () => {
     expect(tabsCardColumnsTemplate(false, false)).toBe(
       'repeat(2, minmax(0, 1fr))'

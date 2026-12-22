@@ -51,7 +51,7 @@ interface ShareReceiverNativePlugin {
   getPendingChatShare(): Promise<{ share: PendingChatShare | null }>;
   getPendingRevShare(): Promise<{ share: PendingRevShare | null }>;
   consumeSharedFile(options: { path: string }): Promise<void>;
-  setShareTarget(options: { target: 'quitter' | 'torq' }): Promise<void>;
+  setShareTarget(options: { target: 'torq' }): Promise<void>;
   addListener(
     eventName: 'shareReceived',
     listenerFunc: (event: ShareReceivedEvent) => void
@@ -108,8 +108,8 @@ export const ShareReceiver = {
       // best-effort cleanup
     }
   },
-  /** Name the share-sheet entry after the app the composer posts to. */
-  setShareTarget: async (target: 'quitter' | 'torq'): Promise<void> => {
+  /** Show the "Torq" and "Torq Rev" share-sheet entries. */
+  setShareTarget: async (target: 'torq'): Promise<void> => {
     if (!isShareReceiverAvailable()) return;
     try {
       await ShareReceiverNative.setShareTarget({ target });

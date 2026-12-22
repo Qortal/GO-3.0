@@ -52,10 +52,11 @@
         "label": "sul tuo altro dispositivo"
       },
       "only_on_this_device": {
+        "hint": "Non ancora inviato. Non c'è una casella di posta: parte quando il destinatario è online nello stesso momento di questo dispositivo o del tuo altro dispositivo. L'invio viene ritentato per un massimo di 7 giorni finché l'app è in esecuzione.",
         "label": "solo su questo dispositivo"
       },
       "only_on_this_phone": {
-        "hint": "Non ancora inviato. L'invio verrà ritentato automaticamente.",
+        "hint": "Non ancora inviato. Non c'è una casella di posta: parte quando il destinatario è online nello stesso momento di questo telefono o del tuo altro dispositivo. GO riprova per un massimo di 7 giorni finché è in esecuzione.",
         "label": "solo su questo telefono"
       },
       "sending": {
@@ -94,11 +95,8 @@
     "channel_default_no_expiry": "impostazione predefinita del canale (nessuna scadenza)",
     "channel_default_with": "impostazione predefinita del canale ({{duration}})",
     "do_not_auto_delete": "non eliminare automaticamente",
-    "lock_preferred": "Imposta {{duration}} come scadenza preferita",
     "maximum": "massimo {{duration}}",
     "no_expiry": "nessuna scadenza",
-    "preferred_locked": "Scadenza preferita impostata",
-    "remove_preferred": "Rimuovi la scadenza preferita di {{duration}}",
     "set": "imposta la scadenza del messaggio",
     "title": "scadenza del messaggio",
     "tooltip_value": "scadenza del messaggio: {{value}}",
@@ -191,6 +189,15 @@
     "chat": "Chat",
     "enter_qortal_land": "Entra in Qortal Land",
     "return_to_chat": "Torna alla chat"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} ha menzionato {{target}} in {{groupName}}",
+    "mention_you_in_group": "{{sender}} ti ha menzionato in {{groupName}}",
+    "posted_in_group": "{{sender}} ha pubblicato in {{groupName}}",
+    "reacted_in_group": "{{sender}} ha reagito con {{reaction}} al tuo post in {{groupName}}",
+    "reply_you_in_group": "{{sender}} ti ha risposto in {{groupName}}",
+    "someone": "qualcuno",
+    "welcome_joined": "{{name}} è entrato nel gruppo {{groupName}}"
   },
   "onboarding": {
     "find_communities": "Trova community",
@@ -293,8 +300,7 @@
         "aria": "Mostra i vecchi Threads",
         "description": "Mostra le vecchie icone Threads e Admin.",
         "label": "Threads"
-      },
-      "warning": "I Threads saranno rimossi nella prossima versione. Sposta le informazioni importanti dei thread in un luogo sicuro o in un nuovo canale di Q-Chat prima di aggiornare."
+      }
     },
     "messages": {
       "description": "Regola l'aspetto dei tuoi messaggi in Reticulum Q-Chat.",
@@ -305,18 +311,17 @@
       "title": "Messaggi"
     },
     "nav": {
-      "mentions": "Menzioni",
       "messages": "Messaggi",
+      "notifications": "Notifiche",
       "text_size": "Dimensione del testo",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Mostra le menzioni di Reticulum Q-Chat nel pannello notifiche dell'Hub. I normali messaggi non letti non generano notifiche dell'Hub.",
-      "mentions": {
-        "description": "Avvisami quando qualcuno mi menziona in un canale.",
-        "label": "Notifiche di menzione"
-      },
-      "title": "Notifiche"
+      "apply_button": "Applica a tutti i gruppi",
+      "description": "Scegli come Q-Chat ti avvisa in tutti i tuoi gruppi. Applicando si sostituiscono le scelte fatte per singole categorie e canali; i canali silenziati restano silenziati.",
+      "revert_button": "Ripristina predefiniti",
+      "title": "Notifiche",
+      "where_to_set": "Scegli le notifiche di Q-Chat nelle impostazioni di Q-Chat, oppure per un singolo gruppo, categoria o canale dal suo menu."
     },
     "text_size": {
       "default": {
@@ -391,7 +396,7 @@
         "title": "Nome della rete"
       },
       "online_accounts": {
-        "body": "Quanti account Qortal questo telefono vede attualmente presenti sulla mesh. Stesso numero di «Casa». Non è il numero di hub o di nodi Reticulum.",
+        "body": "Quanti account Qortal questo telefono vede attualmente presenti sulla mesh. Stesso numero di «Home». Non è il numero di hub o di nodi Reticulum.",
         "title": "Account online"
       },
       "received": {

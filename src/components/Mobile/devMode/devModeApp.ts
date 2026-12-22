@@ -71,6 +71,26 @@ export const isDevZipTab = (tab: unknown): boolean =>
   (tab as Record<string, unknown>).isDevZip === true;
 
 /**
+ * The open Dev Mode tab a newly picked zip replaces: the one built from a zip
+ * of the same name. Picking it again opens the new build there, rather than in
+ * a second tab that looks just like the first.
+ */
+export function devZipTabToReplace<T>(
+  tabs: readonly T[],
+  picked: unknown
+): T | null {
+  if (!isDevZipTab(picked)) return null;
+  const name = (picked as Record<string, unknown>).name;
+  if (typeof name !== 'string' || !name) return null;
+  return (
+    tabs.find(
+      (tab) =>
+        isDevZipTab(tab) && (tab as Record<string, unknown>).name === name
+    ) ?? null
+  );
+}
+
+/**
  * True when the base64 starts like a zip: a local file header ("PK\3\4") or
  * the end record of an empty one ("PK\5\6").
  */

@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "Admin key",
+    "create_ask": "Create the admin key",
+    "create_gsk": "Create the group key",
+    "create_gsk_confirm": "Create and publish the first group key? It is encrypted for the group's members. A QDN publishing fee applies.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "Group key",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "Publish a new group key for the current members? Earlier keys stay in the file, so earlier messages stay readable. A QDN publishing fee applies.",
+    "published": "Secret key published. It may take a few minutes to appear.",
     "title": "admin keys"
   },
   "advanced_options": "advanced options",
@@ -86,9 +93,44 @@
     "dashboard": "1. Apps Dashboard",
     "navigation": "2. Apps Navigation"
   },
+  "avatar_admin": {
+    "check_failed": "couldn't check the group's admins, so nothing was published. Please try again.",
+    "not_allowed": "only admins of a group without an owner can change its avatar.",
+    "note": "This group has no owner, so its admins set its avatar. GO shows the newest avatar a current admin published."
+  },
   "block_delay": {
     "maximum": "maximum Block delay",
     "minimum": "minimum Block delay"
+  },
+  "chat_e2e": {
+    "admin_channel_needs_admin_key": "A channel only admins can read needs the admin key first.",
+    "channel_unavailable": "This channel is no longer available, so nothing was sent.",
+    "composer_admins_only": "Message the admins (only admins will see it)",
+    "seal_failed": "This couldn't be encrypted, so it wasn't sent.",
+    "send_wait": {
+      "awaiting_admin_key": "The new admin key didn't arrive in time, so nothing was sent.",
+      "awaiting_key": "The new group key didn't arrive in time, so nothing was sent.",
+      "check_failed": "Couldn't check the group key, so nothing was sent.",
+      "checking": "GO is still getting the group key, so nothing was sent. Try again in a moment.",
+      "locked": "GO is locked. Unlock it to send this.",
+      "newest_key_not_current": "The newest key is no longer published by a current admin, so nothing was sent. A current admin needs to make a new key in the group's admin panel.",
+      "no_admin_key": "You don't have the admin key yet, so nothing was sent.",
+      "no_file": "The group key wasn't found, so nothing was sent.",
+      "not_covered": "You'll be able to send here once an admin adds you to the group key. Nothing was sent.",
+      "privacy_unknown": "GO is still checking whether this group is private, so nothing was sent."
+    }
+  },
+  "chat_e2e_ui": {
+    "admins_only": "admins only",
+    "admins_only_tooltip": "Only the group's admins can read this",
+    "find_groups_encrypted": "Private group, end-to-end encrypted",
+    "header": {
+      "encrypted": "End-to-end encrypted",
+      "encrypted_tooltip": "Messages in this group are encrypted on your device. Only its members can read them. Photos and files aren't encrypted yet."
+    },
+    "message": {
+      "not_encrypted_tooltip": "This message was sent without encryption."
+    }
   },
   "chat_group": {
     "admins_area_only": "This area is available to group admins.",
@@ -216,6 +258,10 @@
     "unread_reply": "Unread reply",
     "write_not_allowed": "You cannot write in this channel"
   },
+  "chat_keys": {
+    "check_failed": "couldn't check the group key.",
+    "getting_new_key": "getting the new group key…"
+  },
   "context_menu": {
     "about_group": "About group",
     "change_group_avatar": "Change group avatar",
@@ -227,8 +273,14 @@
     "leave_group": "Leave group",
     "mark_all_read": "Mark all as read",
     "mark_as_read": "Mark as read",
+    "mute_channel": "Mute Channel",
+    "mute_group": "Mute Group",
     "mute_push_notifications": "Mute push notifications",
+    "mute_section": "Mute Category",
+    "muted_for": "Muted for {{hours}}",
+    "notification_settings": "Notification Settings",
     "pin_group": "Pin group",
+    "unmute": "Unmute",
     "unmute_push_notifications": "Unmute push notifications",
     "unpin_group": "Unpin group"
   },
@@ -278,6 +330,8 @@
     "disable_startup_sound": "Disable Startup Sound",
     "disable_startup_sound_desc": "Turn on to mute the intro audio played when the Hub starts.",
     "download_qr": "Download QR",
+    "edit_home": "Edit Home",
+    "edit_home_touch_hint": "Drag a window by its handle to move it, and by its corner to resize it.",
     "enable_dev_mode": "Enable Dev Mode",
     "enable_dev_mode_desc": "Unlock local developer surfaces, diagnostics, and testing tools across the Hub.",
     "explore_all_q_apps": "Explore All Q-Apps",
@@ -298,19 +352,19 @@
     "help": "Help",
     "help_settings": "Help",
     "help_settings_description": "Restart the guided introduction to Hub and Q-Chat.",
+    "hide_window": "Hide {{window}}",
+    "home_layout_saved_per_account": "Saved for this account.",
     "home_module_featured_desc": "Community apps worth trying, one tap away.",
-    "home_module_feed_desc": "The newest posts on {{app}}.",
     "home_module_group_activity_desc": "The latest messages from your groups.",
     "home_module_qortino": "Qortino AI",
     "home_module_qortino_desc": "Qortino under your hotkeys. Tap him to ask anything.",
     "home_module_status": "Status",
     "home_module_status_desc": "Your balance, node, sync and minting at a glance.",
+    "home_module_torq_feed_desc": "The newest posts on Torq, with a box at the top to post your own.",
     "home_modules": "On Home",
     "home_reorder_hint": "To move a window, long press its background on Home and drag it up or down.",
     "home_reorder_reset": "Reset order",
-    "home_window_composer": "Post to {{app}}",
     "home_window_hotkeys": "Hotkeys",
-    "home_window_hotkeys_qortino": "Hotkeys and Qortino",
     "home_window_quick_tools": "Quick tools",
     "home_window_status": "Status",
     "hub": "Hub",
@@ -340,6 +394,7 @@
     "minter_level": "Minter Level",
     "minter_pin_save_dots_default": "Save minting dots as default view",
     "minter_pin_save_progress_default": "Save level bar as default view",
+    "move_window": "Move {{window}}",
     "name_availability_available": "Name is available.",
     "name_availability_checking": "Checking name availability...",
     "name_availability_same_as_current": "Choose a different name from the one you already use.",
@@ -396,10 +451,9 @@
     "qort_balance": "QORT Balance",
     "qortal_address_or_name": "Qortal address or registered name",
     "qortal_name_address": "QORTAL NAME & ADDRESS",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "The rest of the dashboard is still safe. Refresh the Hub and if this keeps happening report it to the team.",
     "qortino_runtime_title": "QORTINO card shell hit a runtime snag.",
-    "quitter_feed": "Quitter Feed",
-    "quitter_feed_module": "Quitter Feed",
     "quitter_show_less": "Show less",
     "quitter_show_more": "Show more",
     "quitter_video_attachment": "Video attachment",
@@ -415,7 +469,12 @@
     "reduce_ui_animations": "Reduce UI Animations",
     "reduce_ui_animations_desc": "Turn on to minimize motion throughout the Hub. Leave off for the normal animated interface.",
     "reload": "Reload",
+    "remove_window": "Remove {{window}}",
+    "reset_layout": "Reset layout",
+    "reset_layout_undo": "Undo reset",
     "reset_reticulum_default": "Reset to Hub default",
+    "resize_window": "Resize {{window}}",
+    "resize_window_width": "Change the width of {{window}}. Its height follows its content.",
     "restart_hub_tutorial": "Restart Tutorial",
     "reticulum": "Reticulum",
     "reticulum_chat_update_error": "We could not update Reticulum group chat right now.",
@@ -453,6 +512,7 @@
     "send_qort_subtitle": "Transfer QORT to any registered name or address.",
     "sent_to": "sent to ",
     "show_receive_qr": "Show receive QR",
+    "show_window": "Show a window",
     "startup_sound_update_error": "We could not update startup sound right now.",
     "sync_percent": "{{percent}}% Synced",
     "synchronizing": "Synchronizing",
@@ -734,7 +794,7 @@
     "persistent_guide_get_qorts": "Let's start with 2 QORT. Pick any option above.",
     "persistent_guide_load_avatar": "Finally, add your avatar.",
     "persistent_guide_register_name": "Next, register your name.",
-    "post_onboarding_workspace_ready": "All set. You can start building your workspace above.",
+    "post_onboarding_workspace_ready": "All set. You can start building your workspace now.",
     "qorts_acquired": "QORT acquired",
     "qorts_acquired_hint": "The hardest part is over. Press Next when you are ready to register your name.",
     "register_name": "Register your name",
@@ -742,7 +802,6 @@
     "register_name_workspace_hint": "A registered name turns this account into a recognizable identity."
   },
   "home_composer": {
-    "action_compose": "compose",
     "action_rev": "Rev",
     "add_files": "attach files or audio",
     "add_gif": "add GIF",
@@ -761,6 +820,20 @@
     "cover_hint": "Tap a cover to add or change its thumbnail.",
     "edit_attachment": "edit {{name}}",
     "edit_video": "edit video details",
+    "editor": {
+      "background_hint": "compresses in the background after Done, so you can keep writing your post.",
+      "capture_frame": "use this frame",
+      "cover_hint": "these 4 frames take turns when the pointer is over the video in Q-Tube. Tap one for the cover.",
+      "description_placeholder": "describe this video for viewers…",
+      "done": "done",
+      "error": {
+        "capture_failed": "couldn't take a cover from this frame"
+      },
+      "keep_hint": "the original file goes up as it is, without converting.",
+      "play": "play video",
+      "subtitle": "{{size}} · Torq and Q-Tube",
+      "title": "edit video"
+    },
     "error": {
       "compression_failed": "video compression failed",
       "empty_post": "write something or attach media to publish",
@@ -774,7 +847,7 @@
       "images_too_large": "these images are too large to post together. Remove an image and try again.",
       "name_required": "a Qortal name is required to publish",
       "not_a_video": "please choose a video file",
-      "post_too_large": "this post is over 5 MB, so Quitter would not show it. Shorten it or remove an image.",
+      "post_too_large": "this post is over 5 MB, so {{app}} would not show it. Shorten it or remove an image.",
       "publish_failed": "failed to publish",
       "thumbnail_not_image": "choose a JPEG, PNG or WebP picture for the thumbnail",
       "thumbnail_too_large": "this picture is too large for a thumbnail",
@@ -782,9 +855,12 @@
       "too_many_images": "maximum {{count}} images per post",
       "video_category_required": "video category is required",
       "video_invalid": "video file is invalid for publish ({{size}} bytes)",
+      "video_missing": "the video file is missing. Pick it again.",
+      "video_output_invalid": "the compressed video came out damaged. Try another quality in Edit video details.",
       "video_pick_failed": "failed to pick video",
       "video_publish_failed": "the video failed to publish, so the post was not completed",
-      "video_thumbnail_required": "a video thumbnail is required for Quitter and Q-Tube",
+      "video_read_failed": "the video couldn't be read. Pick it again.",
+      "video_thumbnail_required": "a video thumbnail is required for Torq and Q-Tube",
       "video_title_required": "video title is required"
     },
     "format_bold": "bold",
@@ -823,8 +899,6 @@
     "publish_when_ready": "publish when ready",
     "published_to": "published to {{app}}",
     "publishing": "publishing…",
-    "quitter_image_limit": "Quitter takes up to {{count}} images. Remove some, or switch back to Torq.",
-    "quitter_placeholder": "What are you sharing?\n\nBlank lines create space between paragraphs.",
     "register_name": "Register a Qortal name to publish on {{app}}.",
     "remove_file": "remove {{name}}",
     "remove_gif": "remove GIF",
@@ -838,26 +912,53 @@
       "cancelled": "cancelled",
       "cancelled_retry": "cancelled, publish again to retry",
       "cancelling": "cancelling…",
-      "compressing": "compressing your video",
       "compressing_background": "compressing in the background. You can keep writing your post.",
+      "compressing_percent": "compressing · {{percent}} %",
       "live_uploaded": "{{size}} already uploaded while compressing",
+      "original_not_converted": "this video can't be converted here, so the original is posted",
+      "original_not_smaller": "converting didn't make it smaller, so the original is posted",
       "preparing": "preparing…",
       "published": "published",
       "publishing_chunks": "publishing… {{done}}/{{total}}",
       "publishing_size": "publishing {{size}}…",
       "publishing_video": "publishing video…",
+      "ready_as_is": "ready · {{size}}, posted as it is",
       "ready_size": "ready · {{size}}",
+      "ready_smaller": "ready · {{size}}, {{percent}} % smaller",
       "uploading_while_compressing": "uploading while the video compresses…",
-      "video_ready": "video ready",
       "waiting_compression": "waiting for video compression…"
     },
-    "subtitle_quitter": "Share a quick public update: text, photos, or a video.",
-    "subtitle_torq": "Harness Your unmutable momentum!",
-    "switch_to_torq": "switch to Torq",
-    "target_label": "publish to",
-    "torq_only_content": "GIFs, polls and files only publish on Torq. Remove them, or switch back to Torq.",
     "torq_placeholder": "What's happening?",
-    "try_torq": "You can try switching to Torq for more features."
+    "video": {
+      "big_hint": "over 100 MB, viewers wait for the whole video to download before it plays. “Smaller, posts faster” would be about {{size}}.",
+      "big_hint_wait": "over 100 MB, viewers wait for the whole video to download before it plays.",
+      "converts_format": "Torq can't play this video's format, so it is converted to MP4.",
+      "converts_hevc": "this video is HEVC, which Torq can't play, so it is converted to H.264.",
+      "dated_title": "video {{date}}",
+      "keep_detail": "{{size}}, nothing converted",
+      "notification": {
+        "cancel": "cancel",
+        "canceled": "compression cancelled",
+        "failed": "compression failed",
+        "progress": "compressing… {{percent}} %",
+        "ready": "video ready",
+        "ready_text": "compressed to {{size}}",
+        "retrying": "retrying with safer settings…",
+        "starting": "starting…",
+        "time_left": "{{time}} left",
+        "title": "compressing video"
+      },
+      "original": "original: {{details}}",
+      "over_limit": "even at the smallest size this video is over the node’s {{limit}} limit, so it may not publish.",
+      "preset": {
+        "recommended": "recommended for Torq",
+        "sharper": "sharper",
+        "smaller": "smaller, posts faster",
+        "smallest": "smallest"
+      },
+      "preset_detail": "{{resolution}} · about {{size}}",
+      "stop": "stop compressing"
+    }
   },
   "important_info": "important information",
   "initial": {
@@ -868,6 +969,36 @@
   "invitees_list": "invitees list",
   "join_link": "join group link",
   "join_requests": "join requests",
+  "key_prompt": {
+    "waiting_more": "and {{count}} more"
+  },
+  "key_update": {
+    "added_admins": "new admins",
+    "added_members": "added",
+    "key_number": "key {{number}}",
+    "reason": {
+      "admins_added": "New admins can now read admins only messages.",
+      "admins_removed": "Former admins can't read new admins only messages.",
+      "first_key_admin": "Admins only messages can now be sent.",
+      "first_key_group": "Messages in this group are now end-to-end encrypted.",
+      "members_joined": "New members can now read the chat.",
+      "members_left": "Members who are out can't read new messages.",
+      "not_current": "The newest key was made by someone who is no longer an admin.",
+      "refresh": "A new key for new messages."
+    },
+    "removed_admins": "no longer in the admin key",
+    "removed_members": "removed",
+    "title_first_admin": "{{name}} made the admin key",
+    "title_first_group": "{{name}} made the group key",
+    "title_updated_admin": "{{name}} updated the admin key",
+    "title_updated_group": "{{name}} updated the group key",
+    "why": {
+      "banned": "banned",
+      "demoted": "no longer an admin",
+      "kicked": "removed by an admin",
+      "left": "left the group"
+    }
+  },
   "last_message": "last message",
   "last_message_date": "last message: {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -914,7 +1045,12 @@
       "group_join": "failed to join the group",
       "group_promotion": "error publishing the promotion. Please try again",
       "group_secret_key": "cannot get group secret key",
+      "key_not_covered": "you aren't in the newest key yet. Ask another admin to make a new one.",
+      "key_number_limit": "no new key can be added: this group's keys have reached the highest key number.",
+      "key_publish_busy": "this key is already being updated. Wait for it to finish.",
       "name_required": "please provide a name",
+      "no_admin_names": "no admin of this group has a registered name, so it has no key file",
+      "not_group_admin": "only an admin of this group can do this.",
       "notify_admins": "try notifying an admin from the list of admins below:",
       "qortals_required": "you need at least {{ quantity }} QORT to send a message",
       "thread_id": "unable to locate thread Id",
@@ -1013,6 +1149,7 @@
   },
   "message_item": {
     "all_chats": "all chats",
+    "cannot_open": "This message can't be opened",
     "change_double_tap_other_chats": "change the double tap reaction for other chats ({{emoji}})",
     "change_double_tap_this_chat": "change the double tap reaction for this chat ({{emoji}})",
     "change_quick_reaction": "change quick reaction {{number}} ({{emoji}})",
@@ -1078,7 +1215,26 @@
     "unencrypted": "Unencrypted",
     "verification_failed": "Verification failed",
     "view_replies_one": "view {{count}} reply",
-    "view_replies_other": "view {{count}} replies"
+    "view_replies_other": "view {{count}} replies",
+    "waiting_for_key": "Waiting for the key to show this message"
+  },
+  "mute": {
+    "for_15_minutes": "For 15 Minutes",
+    "for_1_hour": "For 1 Hour",
+    "for_24_hours": "For 24 Hours",
+    "for_3_hours": "For 3 Hours",
+    "for_8_hours": "For 8 Hours",
+    "until_i_turn_it_back_on": "Until I turn it back on"
+  },
+  "notification_settings": {
+    "all_messages": "All Messages",
+    "hide_muted_channels": "Hide Muted Channels",
+    "none": "None",
+    "notify_on_reactions": "Notify on Reactions",
+    "notify_on_replies": "Notify on Replies",
+    "notify_on_welcome_posts": "Notify on Welcome Posts",
+    "only_mentions": "Only @Mentions",
+    "suppress_everyone_here": "Suppress @everyone and @here"
   },
   "onboarding": {
     "action": {
@@ -1186,6 +1342,26 @@
   "panel": {
     "files": "files",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "This message couldn't be encrypted, so it wasn't sent.",
+      "send_failed": "Couldn't send this message. Try again.",
+      "too_large": "This message is too long."
+    },
+    "waiting": {
+      "awaiting_key": "Getting the new group key…",
+      "check_failed": "Couldn't check the group key, so nothing can be sent yet.",
+      "checking": "Getting the group key…",
+      "locked": "GO is locked. Unlock it to send messages.",
+      "newest_key_not_current": "The newest group key is no longer published by a current admin, so nothing can be sent until a current admin makes a new key in the group's admin panel.",
+      "newest_key_not_current_admin": "The newest group key is no longer published by a current admin. Make a new group key to send here.",
+      "no_admin_key": "The admin key isn't available yet, so nothing can be sent.",
+      "no_file": "The group key wasn't found, so nothing can be sent yet. You can make the group key.",
+      "no_file_member": "The group key wasn't found, so nothing can be sent yet. An admin needs to make it.",
+      "not_covered": "You'll be able to chat here once an admin adds you to the group key.",
+      "privacy_unknown": "Checking whether this group is private…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} action",
@@ -1350,8 +1526,10 @@
     "done": "Done",
     "empty_hint": "Later, hold a widget or an empty spot to add, move or resize widgets. Drag one down to Remove to take it away.",
     "limit": "You can have up to {{max}} widgets.",
+    "move_to_home": "Move to Home",
+    "move_to_widgets_screen": "Move to the widgets screen",
     "open_app": "Open {{name}}",
-    "picker_developers": "Q-App developers: publish a widget as an APP with the tag go-widget, or with an identifier starting with go-widget.",
+    "picker_developers": "Q-App developers: publish a widget as an APP with the tag go-widget, ideally with an identifier starting with go-widget.",
     "picker_empty": "No widgets published yet.",
     "picker_error": "Couldn't load the widgets. Check the node connection.",
     "picker_none_found": "No widgets match.",

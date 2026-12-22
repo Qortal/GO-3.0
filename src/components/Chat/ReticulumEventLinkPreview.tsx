@@ -12,7 +12,9 @@ import {
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import EventRoundedIcon from '@mui/icons-material/EventRounded';
 import LocationOnRoundedIcon from '@mui/icons-material/LocationOnRounded';
-import { useAtom, useAtomValue } from 'jotai';
+import { useSetAtom, useStore } from 'jotai';
+import { useEffectUntilDone } from '../../hooks/useEffectOnKeyChange';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n/i18n';
 import { QORTAL_APP_CONTEXT } from '../../App';
@@ -23,9 +25,16 @@ import {
   userInfoAtom,
 } from '../../atoms/global';
 import { getFee } from '../../background/background';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
 import { executeEvent } from '../../utils/events';
 import { parseQortalUseGroupLink } from '../../utils/qortalGroupLinks';
 import { getReticulumGroupMetadata } from '../Group/ReticulumGroupAbout';
+import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
+import {
+  isJoinOnItsWay,
+  isMemberOfGroup,
+  joiningGroupRecord,
+} from '../GlobalActions/joinRecords';
 
 const EVENT_LINK_PATTERN =
   /qortal:\/\/(?:APP\/Q-Chat\/calendar\?[^\s<>"']+|use-group\/action-calendar\/[^\s<>"']+)/gi;
@@ -731,36 +740,82 @@ function EventUnavailableCard({
   const theme = useTheme();
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation();
-  const userInfo = useAtomValue(userInfoAtom);
-  const [txList, setTxList] = useAtom(txListAtom);
+  // Parked, as in EventPreview.
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const txList = useParkedAtomValue(txListAtom);
+  const setTxList = useSetAtom(txListAtom);
+  // Read after the join's waits (the fee lookup, its confirmation, the node).
+  const store = useStore();
   const [isJoining, setIsJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
   const openGroup = isOpenGroup(group);
   const groupName = String(
     group?.groupName || group?.name || `Group ${groupId}`
   ).trim();
-  const pending = (txList || []).some(
-    (transaction: any) =>
-      (transaction?.type === 'joined-group' ||
-        transaction?.type === 'joined-group-request') &&
-      transaction?.done !== true &&
-      String(transaction?.groupId) === String(groupId)
-  );
+  // GO: any join of the group on its way, also one still being sent from
+  // here, the join window, Find groups or a chat invite card.
+  const pending = isJoinOnItsWay(txList, groupId);
 
   const join = useCallback(async () => {
     if (isJoining || pending) return;
+    // GO: the join goes on only for the account that pressed Join, as a chat
+    // invite card's does (joinAccount.ts).
+    const sameAccount = keepsSignedInAccount(store);
     setJoinError('');
     setIsJoining(true);
+    // GO: this join's record in the task list while it is being sent.
+    let sending: object | null = null;
     try {
       const fee = await getFee('JOIN_GROUP');
+      if (!sameAccount()) return;
       await show({
         message: openGroup
           ? t('core:calendar.joinSourceGroupQuestion')
           : t('core:calendar.requestSourceGroupQuestion'),
         publishFee: `${fee.fee} QORT`,
       });
-      const response = await window.sendMessage('joinGroup', { groupId });
-      if (response?.error) throw new Error(response.error);
+      if (!sameAccount()) return;
+      // GO: another join of this group went out while this one waited, or
+      // the account is in the group now: nothing more to send.
+      if (
+        isJoinOnItsWay(store.get(txListAtom), groupId) ||
+        isMemberOfGroup(store.get(memberGroupsAtom), groupId)
+      )
+        return;
+      // GO: on the task list from now on, before the node has answered, as
+      // the join window's join is, so no other Join of the group is offered
+      // meanwhile; the record of the join that was sent takes its place.
+      const record = joiningGroupRecord(
+        groupId,
+        openGroup
+          ? t('group:message.success.group_join_name', {
+              group_name: groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+          : t('group:message.success.group_join_request', {
+              group_name: groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+      );
+      sending = record;
+      setTxList((current: any[]) => [record, ...current]);
+      const response = (await window.sendMessage('joinGroup', {
+        groupId,
+        approvedFee: fee.fee,
+      })) as { error?: unknown; [key: string]: unknown } | undefined;
+      if (response?.error) {
+        // GO: the node's (or GO's) refusal says why, to that account only.
+        if (sameAccount()) setJoinError(String(response.error));
+        return;
+      }
+      // GO: the join that was sent takes the place of its record, on the
+      // task list of the account that sent it only.
+      const sent = sending;
+      sending = null;
+      if (!sameAccount()) {
+        setTxList((current: any[]) => current.filter((item) => item !== sent));
+        return;
+      }
       setTxList((current: any[]) => [
         {
           ...response,
@@ -775,13 +830,27 @@ function EventUnavailableCard({
           memberAddress: openGroup ? userInfo?.address : undefined,
           type: openGroup ? 'joined-group' : 'joined-group-request',
         },
-        ...current,
+        ...current.filter((item) => item !== sent),
       ]);
     } catch (error: any) {
-      if (!error?.isCanceled) {
-        setJoinError(error?.message || t('core:calendar.sourceGroupJoinError'));
+      // GO: a decline says nothing. A fee GO refuses (above its ceiling, or
+      // one it can't read) says why; anything else says the join didn't go,
+      // to that account only.
+      if (!error?.isCanceled && sameAccount()) {
+        setJoinError(
+          error instanceof FeeNotApprovedError
+            ? error.message
+            : t('core:calendar.sourceGroupJoinError')
+        );
       }
     } finally {
+      // GO: a join that wasn't sent comes off the task list.
+      if (sending) {
+        const failed = sending;
+        setTxList((current: any[]) =>
+          current.filter((item) => item !== failed)
+        );
+      }
       setIsJoining(false);
     }
   }, [
@@ -792,6 +861,7 @@ function EventUnavailableCard({
     pending,
     setTxList,
     show,
+    store,
     t,
     userInfo?.address,
   ]);
@@ -914,9 +984,12 @@ function EventUnavailableCard({
 
 function EventPreview({ link }: { link: ReticulumEventLink }) {
   const { t } = useTranslation();
-  const memberGroups = useAtomValue(memberGroupsAtom);
-  const memberGroupsLoadedAddress = useAtomValue(memberGroupsLoadedAddressAtom);
-  const userInfo = useAtomValue(userInfoAtom);
+  // Parked: the preview sits in the chat of the phone's Chat section.
+  const memberGroups = useParkedAtomValue(memberGroupsAtom);
+  const memberGroupsLoadedAddress = useParkedAtomValue(
+    memberGroupsLoadedAddressAtom
+  );
+  const userInfo = useParkedAtomValue(userInfoAtom);
   const key = previewKey(link);
   const [data, setData] = useState<EventPreviewData | null>(() =>
     readCachedPreview(key)
@@ -935,25 +1008,40 @@ function EventPreview({ link }: { link: ReticulumEventLink }) {
     [link.groupId, memberGroups]
   );
 
-  useEffect(() => {
-    if (!membershipResolved || isMember) {
-      setGroup(null);
+  // Once per membership state and group: a show of the parked Chat section
+  // does not load the group again, which put the skeleton back in place of
+  // the card (two row resizes) on every return.
+  useEffectUntilDone(
+    (done) => {
+      if (!membershipResolved || isMember) {
+        setGroup(null);
+        setGroupLoadFinished(false);
+        done();
+        return undefined;
+      }
+      let active = true;
+      // Done once the group, or that it does not exist, is known; not after
+      // a failed load, which the next show tries again (as the invite card).
+      let settled = false;
       setGroupLoadFinished(false);
-      return undefined;
-    }
-    let active = true;
-    setGroupLoadFinished(false);
-    void getReticulumGroupMetadata(link.groupId)
-      .then((next) => {
-        if (active) setGroup(next);
-      })
-      .finally(() => {
-        if (active) setGroupLoadFinished(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [isMember, link.groupId, membershipResolved]);
+      void getReticulumGroupMetadata(link.groupId)
+        .then((next) => {
+          if (active) setGroup(next);
+          settled =
+            !!next?.__reticulumGroupMissing ||
+            !(next?.__reticulumGroupLoadError && !next?.groupName);
+        })
+        .finally(() => {
+          if (!active) return;
+          setGroupLoadFinished(true);
+          if (settled) done();
+        });
+      return () => {
+        active = false;
+      };
+    },
+    [isMember, link.groupId, membershipResolved]
+  );
 
   const load = useCallback(
     async (force = false) => {

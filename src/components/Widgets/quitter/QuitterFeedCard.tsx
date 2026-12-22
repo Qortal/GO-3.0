@@ -13,12 +13,13 @@ import type { QuitterFeedItem } from './quitterFeedTypes';
 import { useQdnAvatar } from '../../../lib/qdnAvatars';
 import { GifImage } from '../../Chat/gifs/GifImage';
 import { libraryGifKey } from '../../Chat/gifs/libraryGifs';
-import type { ComposerAppName } from './composerTarget';
 import { visibleTorqPostText } from './torqFeedText';
 
+/**
+ * A post in Home's Torq feed, shown as Torq shows it: its GIFs, files and
+ * poll, without the links written for Quitter readers.
+ */
 type QuitterFeedCardProps = {
-  /** Torq shows its GIFs, files and polls and hides the links for Quitter. */
-  app?: ComposerAppName;
   displayMode?: WidgetDisplayMode;
   item: QuitterFeedItem;
   onOpen?: () => void;
@@ -28,7 +29,6 @@ type QuitterFeedCardProps = {
 const TORQ_CARD_PICTURES = 4;
 
 export const QuitterFeedCard = ({
-  app = 'Quitter',
   displayMode = 'compact',
   item,
   onOpen,
@@ -36,26 +36,21 @@ export const QuitterFeedCard = ({
   const theme = useTheme();
   const { src: authorAvatarSrc } = useQdnAvatar(item.author);
   const { t } = useTranslation('group');
-  const isTorq = app === 'Torq';
-  const gifs = isTorq ? (item.gifs ?? []) : [];
-  const attachments = isTorq ? (item.attachments ?? []) : [];
-  const pollOptions = isTorq ? (item.pollOptions ?? []) : [];
+  const gifs = item.gifs ?? [];
+  const attachments = item.attachments ?? [];
+  const pollOptions = item.pollOptions ?? [];
   const shownText = useMemo(
     () =>
-      isTorq
-        ? visibleTorqPostText(item.text, {
-            author: item.author,
-            identifier: item.identifier,
-            hasAttachments: (item.attachments?.length ?? 0) > 0,
-          })
-        : item.text,
-    [isTorq, item.attachments, item.author, item.identifier, item.text]
+      visibleTorqPostText(item.text, {
+        author: item.author,
+        identifier: item.identifier,
+        hasAttachments: (item.attachments?.length ?? 0) > 0,
+      }),
+    [item.attachments, item.author, item.identifier, item.text]
   );
   const hasText = shownText.trim().length > 0;
   const hasUnsafeAuthorName = hasInvisibleCharacters(item.author);
-  const shownImages = isTorq
-    ? item.images.slice(0, TORQ_CARD_PICTURES)
-    : item.images;
+  const shownImages = item.images.slice(0, TORQ_CARD_PICTURES);
   const hiddenImageCount = item.images.length - shownImages.length;
   const imageCount = shownImages.length;
   const hasMedia =
@@ -65,13 +60,7 @@ export const QuitterFeedCard = ({
     attachments.length > 0 ||
     pollOptions.length > 0;
   const isCompact = displayMode === 'compact';
-  const collapsedLineCount = hasMedia
-    ? isCompact
-      ? 2
-      : 3
-    : isCompact
-      ? 3
-      : 4;
+  const collapsedLineCount = hasMedia ? (isCompact ? 2 : 3) : isCompact ? 3 : 4;
   const cardGap = isCompact ? '10px' : '12px';
   const imageHeight =
     imageCount > 1 ? (isCompact ? 118 : 142) : isCompact ? 172 : 204;
@@ -358,7 +347,8 @@ export const QuitterFeedCard = ({
               theme.palette.mode === 'dark'
                 ? `inset 0 1px 0 ${alpha(theme.palette.common.white, 0.045)}`
                 : `inset 0 1px 0 ${alpha(theme.palette.common.white, 0.64)}`,
-            minHeight: imageCount > 0 ? (isCompact ? 88 : 100) : isCompact ? 104 : 120,
+            minHeight:
+              imageCount > 0 ? (isCompact ? 88 : 100) : isCompact ? 104 : 120,
             overflow: 'hidden',
             position: 'relative',
             px: isCompact ? 1.2 : 1.35,
@@ -549,7 +539,14 @@ export const QuitterFeedCard = ({
                   theme.palette.mode === 'dark' ? 0.24 : 0.12
                 )}`,
                 borderRadius: '8px',
-                height: gifs.length > 1 ? (isCompact ? 118 : 142) : isCompact ? 172 : 204,
+                height:
+                  gifs.length > 1
+                    ? isCompact
+                      ? 118
+                      : 142
+                    : isCompact
+                      ? 172
+                      : 204,
                 overflow: 'hidden',
               }}
             >

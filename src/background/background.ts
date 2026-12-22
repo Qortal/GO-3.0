@@ -1,10 +1,12 @@
 // @ts-nocheck
+import { mergeChatPayloadUnderTransaction } from '../utils/chatPayloadMerge';
 import '../qortal/qortal-requests.ts';
 import { getNotificationOsPushDisabled } from '../qortal/qortal-requests';
 import isArray from 'lodash/isArray';
 import { uint8ArrayToObject } from '../encryption/encryption.ts';
 import Base58 from '../encryption/Base58';
 import axios from 'axios';
+import i18n from 'i18next';
 import {
   base64ToUint8Array,
   decryptSingle,
@@ -41,15 +43,23 @@ import {
   publicKeyBelongsToAddress,
 } from '../encryption/addressKeyCheck';
 import {
+  checkTransactionFee,
   checkValueTransferFee,
   InvalidRecipientError,
   isLookupSafeName,
   isValidPaymentAddress,
+  parseAssetId,
   parseDecimalAmount,
+  RecipientInvisibleCharactersError,
+  RecipientLookupFailedError,
   RecipientNameNotFoundError,
   recipientFromNameRecord,
   type ResolvedRecipient,
 } from '../transactions/paymentSafety';
+import {
+  type PaymentResult,
+  readPaymentAnswer,
+} from '../transactions/paymentAnswer';
 import { submitSignedTransactionOnce } from '../transactions/submitSignedOnce';
 import { getWalletErrorMessage } from '../utils/walletErrorMessages';
 import { deriveAltcoinFieldsInWorker } from '../utils/generateWallet/deriveAltcoinFields';
@@ -108,6 +118,7 @@ import {
   getRewardSharePrivateKeyCase,
   signPresenceMessageCase,
   signReticulumChatEventCase,
+  deriveReticulumDmKeyCase,
   decryptBoxWithMyKeyCase,
   encryptSupportMessageCase,
   decryptSupportMessageCase,
@@ -162,7 +173,9 @@ import {
   storeData,
 } from '../utils/chromeStorage';
 import TradeBotRespondRequest from '../transactions/TradeBotRespondRequest';
+import { noteSentTransaction } from '../transactions/sentTransactions';
 import { isGroupMuted } from '../utils/mutedGroups';
+import { ownerFromNameAnswer } from '../utils/chosenName';
 
 export let groupSecretkeys = {};
 
@@ -1018,6 +1031,22 @@ export async function getNameInfoForOthers(address) {
   }
 }
 
+/**
+ * Who owns `name`, as the node says: the owner's address, null when there is
+ * no such name, undefined when the node couldn't say.
+ */
+export async function getNameOwner(
+  name: string
+): Promise<string | null | undefined> {
+  try {
+    const validApi = await getBaseApi();
+    const response = await fetch(`${validApi}/names/${nodePathSegment(name)}`);
+    return await ownerFromNameAnswer(response);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getAddressInfo(address) {
   const validApi = await getBaseApi();
   const response = await fetch(validApi + '/addresses/' + address);
@@ -1035,6 +1064,43 @@ export async function getAddressInfo(address) {
 
 let altcoinKeyPairReady: Promise<void> | null = null;
 
+/**
+ * Writes that change which account is stored (unlock, the late merge of the
+ * other coins' keys, logout) run one after another, so the merge's account
+ * check and its write see the same account.
+ */
+let accountWrites: Promise<unknown> = Promise.resolve();
+function runAccountWrite<T>(write: () => Promise<T>): Promise<T> {
+  const run = accountWrites.then(write, write);
+  accountWrites = run.catch(() => {});
+  return run;
+}
+
+/**
+ * Adds the other coins' keys derived after an unlock to the stored wallet,
+ * only while it is still the account they were derived from. Returns false
+ * when the account changed (logout, another account unlocked) and nothing
+ * was written.
+ */
+async function mergeAltcoinKeys(
+  accountPublicKey: string,
+  extra: { ltcAddress: string }
+): Promise<boolean> {
+  return runAccountWrite(async () => {
+    const existing = await getData<any>('keyPair').catch(() => null);
+    if (!existing || existing.publicKey !== accountPublicKey) return false;
+    await storeData('keyPair', { ...existing, ...extra });
+    const info = await getData<any>('walletInfo').catch(() => null);
+    if (info && info.publicKey === accountPublicKey) {
+      await storeData('walletInfo', {
+        ...info,
+        ltcAddress: extra.ltcAddress,
+      });
+    }
+    return true;
+  });
+}
+
 export async function getKeyPair() {
   const res = await getData<any>('keyPair').catch(() => null);
   if (res) {
@@ -1045,10 +1111,15 @@ export async function getKeyPair() {
 }
 
 /** Wait until BTC/LTC/… keys are merged into storage after a fast QORT unlock. */
-export async function ensureAltcoinKeyPair() {
+export async function waitForAltcoinKeys(): Promise<void> {
   if (altcoinKeyPairReady) {
     await altcoinKeyPairReady.catch(() => {});
   }
+}
+
+/** The key pair with the BTC/LTC/… keys in it, also right after an unlock. */
+export async function ensureAltcoinKeyPair() {
+  await waitForAltcoinKeys();
   return getKeyPair();
 }
 
@@ -1248,9 +1319,9 @@ export const processTransactionVersion2 = async (body: any) => {
     //   throw new Error(`HTTP error! Status: ${response.status}`);
     // }
 
+    let json;
     try {
-      const json = await response.clone().json();
-      return json;
+      json = await response.clone().json();
     } catch (jsonError) {
       try {
         const text = await response.text();
@@ -1259,30 +1330,43 @@ export const processTransactionVersion2 = async (body: any) => {
         throw new Error(`Failed to parse response as both JSON and text.`);
       }
     }
+    // Taken by the node: into the ongoing transactions window.
+    noteSentTransaction(json);
+    return json;
   } catch (error) {
     console.error('Error processing transaction:', error);
     throw error; // Re-throw the error after logging it
   }
 };
 
+/**
+ * Signs and posts a QORT payment (sendCoin's `res`). `success` is true only
+ * when the node's answer carries the payment's signature; `outcome` tells a
+ * refusal from an answer that doesn't say whether the payment went through
+ * (see transactions/paymentAnswer.ts).
+ */
 const transaction = async (
   { type, params, apiVersion, keyPair }: any,
   validApi
-) => {
+): Promise<PaymentResult> => {
   const tx = createTransaction(type, keyPair, params);
   let res;
+  // A signed transaction ends with its 64-byte signature.
+  const signature = Base58.encode(tx.signedBytes.slice(-64));
 
   if (apiVersion && apiVersion === 2) {
     const signedBytes = Base58.encode(tx.signedBytes);
-    res = await processTransactionVersion2(signedBytes, validApi);
+    try {
+      res = await processTransactionVersion2(signedBytes, validApi);
+    } catch {
+      // No answer was read, yet the payment may have reached the node.
+    }
   }
-  let success = true;
-  if (res?.error) {
-    success = false;
-  }
+  const outcome = readPaymentAnswer(res, signature);
 
   return {
-    success,
+    success: outcome === 'sent',
+    outcome,
     data: res,
   };
 };
@@ -1326,7 +1410,8 @@ export const getLastRef = async () => {
   return data;
 };
 
-export const sendQortFee = async (): Promise<number> => {
+/** The PAYMENT fee the node quotes, as QORT text ("0.01000000"). */
+export const sendQortFee = async (): Promise<string> => {
   const validApi = await getBaseApi();
   const response = await fetch(
     validApi + '/transactions/unitfee?txType=PAYMENT'
@@ -1346,11 +1431,12 @@ export const sendQortFee = async (): Promise<number> => {
  * address or a name. An account ("Q…") or AT ("A…") address with a valid
  * checksum is returned without asking the node; text that decodes like an
  * address but fails the checksum is a mistyped address and is refused, also
- * without asking the node. A name is checked before it goes into the
- * /names/<name> path (encoded), and the owner the node returns must be a valid
- * Qortal address. Call this before showing a confirmation, show the result,
- * and sign with the returned address so nothing is looked up again after
- * approval.
+ * without asking the node. A name with characters hasInvisibleCharacters
+ * flags (an impersonation trick) is refused before any lookup; through
+ * getNameOrAddress this also covers DMs by name and group invites. A name is
+ * then looked up as lookUpNameOwner says. Call this before showing a
+ * confirmation, show the result, and sign with the returned address so
+ * nothing is looked up again after approval.
  */
 export async function resolveRecipient(
   receiver: unknown
@@ -1358,18 +1444,43 @@ export async function resolveRecipient(
   const value = typeof receiver === 'string' ? receiver.trim() : '';
   if (isValidPaymentAddress(value)) return { address: value, name: '' };
   if (isAddressShaped(value)) throw new InvalidRecipientError();
+  if (hasInvisibleCharacters(value)) {
+    throw new RecipientInvisibleCharactersError();
+  }
+  return lookUpNameOwner(value);
+}
+
+/**
+ * The owner of the registered name `value`, from the node. The name is
+ * checked before it goes into the /names/<name> path (encoded), and the
+ * owner the node returns must be a valid Qortal address. Only the node's
+ * answer for an unknown name (HTTP 404, or JSON error 401) is reported as a
+ * name that does not exist; any other failed lookup, no answer included, is
+ * reported as a lookup that failed.
+ */
+async function lookUpNameOwner(value: string): Promise<ResolvedRecipient> {
   if (!isLookupSafeName(value)) throw new InvalidRecipientError();
 
   const validApi = await getBaseApi();
-  const response = await fetch(`${validApi}/names/${nodePathSegment(value)}`);
+  const url = `${validApi}/names/${nodePathSegment(value)}`;
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new RecipientLookupFailedError(value);
+  }
   let data: unknown = null;
   try {
     data = await response.json();
   } catch {
     data = null;
   }
-  if (!response?.ok || !data || (data as { error?: unknown }).error) {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (response?.status === 404 || error === 401) {
     throw new RecipientNameNotFoundError();
+  }
+  if (!response?.ok || !data || error) {
+    throw new RecipientLookupFailedError(value);
   }
   return recipientFromNameRecord(value, data);
 }
@@ -1605,24 +1716,26 @@ export async function decryptWallet({ password, wallet, walletVersion }) {
       privateKey: Base58.encode(keyPair.privateKey),
       publicKey: Base58.encode(keyPair.publicKey),
     };
-    await new Promise((resolve, reject) => {
-      storeData('keyPair', toSave)
-        .then(() => resolve(true))
-        .catch((error) => {
-          reject(new Error(error.message || 'Error saving data'));
-        });
-    });
     const newWallet = {
       ...wallet,
       ...(verified.versionFixed ? { version: verified.version } : {}),
       publicKey: Base58.encode(keyPair.publicKey),
     };
-    await new Promise((resolve, reject) => {
-      storeData('walletInfo', newWallet)
-        .then(() => resolve(true))
-        .catch((error) => {
-          reject(new Error(error.message || 'Error saving data'));
-        });
+    await runAccountWrite(async () => {
+      await new Promise((resolve, reject) => {
+        storeData('keyPair', toSave)
+          .then(() => resolve(true))
+          .catch((error) => {
+            reject(new Error(error.message || 'Error saving data'));
+          });
+      });
+      await new Promise((resolve, reject) => {
+        storeData('walletInfo', newWallet)
+          .then(() => resolve(true))
+          .catch((error) => {
+            reject(new Error(error.message || 'Error saving data'));
+          });
+      });
     });
     if (verified.versionFixed) {
       // Saved so the next unlock, backup or send derives it right away.
@@ -1646,15 +1759,11 @@ export async function decryptWallet({ password, wallet, walletVersion }) {
           ? wallet2.seed
           : new Uint8Array(response);
       const extra = await deriveAltcoinFieldsInWorker(seed, verified.version);
-      const existing = await getData('keyPair').catch(() => null);
-      if (!existing) return;
-      await storeData('keyPair', { ...existing, ...extra });
-      const info = await getData('walletInfo').catch(() => null);
-      if (info) {
-        await storeData('walletInfo', {
-          ...info,
-          ltcAddress: extra.ltcAddress,
-        });
+      // Up to 120 s later: the account may have been logged out or another
+      // one unlocked meanwhile: no other account is given these keys.
+      if (!(await mergeAltcoinKeys(toSave.publicKey, extra))) {
+        console.info('[Unlock] altcoin HD result dropped: account changed');
+        return;
       }
       console.info(
         `[Unlock] altcoin HD ${Math.round(performance.now() - hdStarted)}ms (worker)`
@@ -2091,8 +2200,6 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
     );
     return [];
   }
-  let holdMessages = [];
-
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2101,6 +2208,11 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
+  return decryptDirectMessages(messages, keyPair, senderPublicKey);
+}
+
+export function decryptDirectMessages(messages, keyPair, senderPublicKey) {
+  const holdMessages = [];
   for (const message of messages) {
     try {
       const decodedMessage = decryptChatMessage(
@@ -2110,7 +2222,10 @@ export async function decryptDirectFunc({ messages, involvingAddress }) {
         message.reference
       );
       const parsedMessage = JSON.parse(decodedMessage);
-      holdMessages.push({ ...message, ...parsedMessage });
+      // The transaction's own sender, name, time and signature always win.
+      holdMessages.push(
+        mergeChatPayloadUnderTransaction(message, parsedMessage)
+      );
     } catch (error) {
       console.error(error);
     }
@@ -2311,7 +2426,15 @@ export async function sendChatNotification(
   }
 }
 
-export const getFee = async (txType) => {
+/**
+ * The fee the node quotes for `txType`, as QORT text ("0.01000000").
+ *
+ * Refused (FeeNotApprovedError) when it is not a plain amount or is above
+ * GO's ceiling for the type (maxTransactionFeeQort): no dialog shows it and
+ * nothing is signed with it. With `approvedFee`, the fee a dialog showed, a
+ * higher fee is refused too, so an action signs no more than it showed.
+ */
+export const getFee = async (txType, approvedFee?: unknown) => {
   const timestamp = Date.now();
   const data = await reusableGet(
     `/transactions/unitfee?txType=${txType}&timestamp=${timestamp}`
@@ -2320,11 +2443,11 @@ export const getFee = async (txType) => {
 
   return {
     timestamp,
-    fee: arbitraryFee,
+    fee: checkTransactionFee(arbitraryFee, txType, approvedFee),
   };
 };
 
-export async function leaveGroup({ groupId }) {
+export async function leaveGroup({ groupId, approvedFee = null }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   const lastReference = await getLastRef();
@@ -2336,7 +2459,7 @@ export async function leaveGroup({ groupId }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('LEAVE_GROUP');
+  const feeres = await getFee('LEAVE_GROUP', approvedFee);
 
   const tx = await createTransaction(32, keyPair, {
     fee: feeres.fee,
@@ -2353,7 +2476,7 @@ export async function leaveGroup({ groupId }) {
   return res;
 }
 
-export async function joinGroup({ groupId }) {
+export async function joinGroup({ groupId, approvedFee = null }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   const lastReference = await getLastRef();
@@ -2365,7 +2488,7 @@ export async function joinGroup({ groupId }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('JOIN_GROUP');
+  const feeres = await getFee('JOIN_GROUP', approvedFee);
 
   const tx = await createTransaction(31, keyPair, {
     fee: feeres.fee,
@@ -2386,6 +2509,7 @@ export async function cancelInvitationToGroup({
   groupId,
   qortalAddress,
   txGroupId = 0,
+  approvedFee = null,
 }) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
@@ -2396,7 +2520,7 @@ export async function cancelInvitationToGroup({
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('CANCEL_GROUP_INVITE');
+  const feeres = await getFee('CANCEL_GROUP_INVITE', approvedFee);
 
   const tx = await createTransaction(30, keyPair, {
     fee: feeres.fee,
@@ -2414,7 +2538,12 @@ export async function cancelInvitationToGroup({
   return res;
 }
 
-export async function cancelBan({ groupId, qortalAddress, txGroupId = 0 }) {
+export async function cancelBan({
+  groupId,
+  qortalAddress,
+  txGroupId = 0,
+  approvedFee = null,
+}) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2424,7 +2553,7 @@ export async function cancelBan({ groupId, qortalAddress, txGroupId = 0 }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('CANCEL_GROUP_BAN');
+  const feeres = await getFee('CANCEL_GROUP_BAN', approvedFee);
 
   const tx = await createTransaction(27, keyPair, {
     fee: feeres.fee,
@@ -2441,7 +2570,11 @@ export async function cancelBan({ groupId, qortalAddress, txGroupId = 0 }) {
     throw new Error(res?.message || 'Transaction was not able to be processed');
   return res;
 }
-export async function registerName({ name, description = '' }) {
+export async function registerName({
+  name,
+  description = '',
+  approvedFee = null,
+}) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2451,7 +2584,7 @@ export async function registerName({ name, description = '' }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('REGISTER_NAME');
+  const feeres = await getFee('REGISTER_NAME', approvedFee);
 
   const tx = await createTransaction(3, keyPair, {
     fee: feeres.fee,
@@ -2467,7 +2600,12 @@ export async function registerName({ name, description = '' }) {
     throw new Error(res?.message || 'Transaction was not able to be processed');
   return res;
 }
-export async function updateName({ newName, oldName, description }) {
+export async function updateName({
+  newName,
+  oldName,
+  description,
+  approvedFee = null,
+}) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2477,7 +2615,7 @@ export async function updateName({ newName, oldName, description }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('UPDATE_NAME');
+  const feeres = await getFee('UPDATE_NAME', approvedFee);
 
   const tx = await createTransaction(4, keyPair, {
     fee: feeres.fee,
@@ -2494,7 +2632,12 @@ export async function updateName({ newName, oldName, description }) {
     throw new Error(res?.message || 'Transaction was not able to be processed');
   return res;
 }
-export async function makeAdmin({ groupId, qortalAddress, txGroupId = 0 }) {
+export async function makeAdmin({
+  groupId,
+  qortalAddress,
+  txGroupId = 0,
+  approvedFee = null,
+}) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2504,7 +2647,7 @@ export async function makeAdmin({ groupId, qortalAddress, txGroupId = 0 }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('ADD_GROUP_ADMIN');
+  const feeres = await getFee('ADD_GROUP_ADMIN', approvedFee);
 
   const tx = await createTransaction(24, keyPair, {
     fee: feeres.fee,
@@ -2522,7 +2665,12 @@ export async function makeAdmin({ groupId, qortalAddress, txGroupId = 0 }) {
   return res;
 }
 
-export async function removeAdmin({ groupId, qortalAddress, txGroupId = 0 }) {
+export async function removeAdmin({
+  groupId,
+  qortalAddress,
+  txGroupId = 0,
+  approvedFee = null,
+}) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2532,7 +2680,7 @@ export async function removeAdmin({ groupId, qortalAddress, txGroupId = 0 }) {
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('REMOVE_GROUP_ADMIN');
+  const feeres = await getFee('REMOVE_GROUP_ADMIN', approvedFee);
 
   const tx = await createTransaction(25, keyPair, {
     fee: feeres.fee,
@@ -2556,6 +2704,7 @@ export async function banFromGroup({
   rBanReason = '',
   rBanTime,
   txGroupId = 0,
+  approvedFee = null,
 }) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
@@ -2566,7 +2715,7 @@ export async function banFromGroup({
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('GROUP_BAN');
+  const feeres = await getFee('GROUP_BAN', approvedFee);
 
   const tx = await createTransaction(26, keyPair, {
     fee: feeres.fee,
@@ -2591,6 +2740,7 @@ export async function kickFromGroup({
   qortalAddress,
   rBanReason = '',
   txGroupId = 0,
+  approvedFee = null,
 }) {
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
@@ -2601,7 +2751,7 @@ export async function kickFromGroup({
     privateKey: uint8PrivateKey,
     publicKey: uint8PublicKey,
   };
-  const feeres = await getFee('GROUP_KICK');
+  const feeres = await getFee('GROUP_KICK', approvedFee);
 
   const tx = await createTransaction(28, keyPair, {
     fee: feeres.fee,
@@ -2627,7 +2777,9 @@ const ED25519_SIGNATURE_BYTES = 64;
  * user saw in the confirmation; a higher fee from the node is refused before
  * signing (see checkValueTransferFee). The transfer is signed exactly once: a
  * failed submit is followed by a signature lookup and a resend of the same
- * bytes, never by a new signature (see submitSignedTransactionOnce).
+ * bytes, never by a new signature (see submitSignedTransactionOnce). The
+ * recipient, the amount and the asset id are checked before the node is
+ * asked anything.
  */
 export async function transferAsset({
   amount,
@@ -2642,6 +2794,7 @@ export async function transferAsset({
 }) {
   if (!isValidPaymentAddress(recipient)) throw new InvalidRecipientError();
   const parsedAmount = parseDecimalAmount(amount);
+  const parsedAssetId = parseAssetId(assetId);
   const lastReference = await getLastRef();
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
@@ -2658,7 +2811,7 @@ export async function transferAsset({
     fee,
     recipient: recipient,
     amount: parsedAmount.value,
-    assetId: assetId,
+    assetId: parsedAssetId,
     lastReference: lastReference,
   });
 
@@ -2684,12 +2837,13 @@ export async function createGroup({
   groupApprovalThreshold,
   minBlock,
   maxBlock,
+  approvedFee = null,
 }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('CREATE_GROUP');
+  const feeres = await getFee('CREATE_GROUP', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2718,12 +2872,12 @@ export async function createGroup({
     throw new Error(res?.message || 'Transaction was not able to be processed');
   return res;
 }
-export async function sellName({ name, sellPrice }) {
+export async function sellName({ name, sellPrice, approvedFee = null }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('SELL_NAME');
+  const feeres = await getFee('SELL_NAME', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2748,12 +2902,12 @@ export async function sellName({ name, sellPrice }) {
   return res;
 }
 
-export async function cancelSellName({ name }) {
+export async function cancelSellName({ name, approvedFee = null }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('SELL_NAME');
+  const feeres = await getFee('CANCEL_SELL_NAME', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2777,12 +2931,17 @@ export async function cancelSellName({ name }) {
   return res;
 }
 
-export async function buyName({ name, sellerAddress, sellPrice }) {
+export async function buyName({
+  name,
+  sellerAddress,
+  sellPrice,
+  approvedFee = null,
+}) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('BUY_NAME');
+  const feeres = await getFee('BUY_NAME', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2816,12 +2975,13 @@ export async function updateGroup({
   newMinimumBlockDelay,
   newMaximumBlockDelay,
   txGroupId = 0,
+  approvedFee = null,
 }) {
   const wallet = await getSaveWallet();
   const address = wallet.address0;
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('UPDATE_GROUP');
+  const feeres = await getFee('UPDATE_GROUP', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2856,11 +3016,12 @@ export async function inviteToGroup({
   qortalAddress,
   inviteTime,
   txGroupId = 0,
+  approvedFee = null,
 }) {
   const address = await getNameOrAddress(qortalAddress);
   if (!address) throw new Error('Cannot find user');
   const lastReference = await getLastRef();
-  const feeres = await getFee('GROUP_INVITE');
+  const feeres = await getFee('GROUP_INVITE', approvedFee);
   const resKeyPair = await getKeyPair();
   const parsedData = resKeyPair;
   const uint8PrivateKey = Base58.decode(parsedData.privateKey);
@@ -2910,7 +3071,7 @@ export async function sendCoin(
 ) {
   try {
     if (!validateAddress(receiver) && hasInvisibleCharacters(receiver)) {
-      throw new Error('Recipient name contains invisible characters');
+      throw new RecipientInvisibleCharactersError();
     }
     const parsedAmount = parseDecimalAmount(amount);
 
@@ -3708,6 +3869,9 @@ function setupMessageListener() {
       case 'signReticulumChatEvent':
         signReticulumChatEventCase(request, event);
         break;
+      case 'deriveReticulumDmKey':
+        deriveReticulumDmKeyCase(request, event);
+        break;
       case 'decryptBoxWithMyKey':
         decryptBoxWithMyKeyCase(request, event);
         break;
@@ -3762,7 +3926,9 @@ function setupMessageListener() {
                 key3,
               ];
 
-              removeKeysAndLogout(keysToRemove, event, request);
+              void runAccountWrite(() =>
+                removeKeysAndLogout(keysToRemove, event, request)
+              );
             };
             logoutFunc();
           } catch (error) {

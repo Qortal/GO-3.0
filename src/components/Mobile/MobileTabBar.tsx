@@ -1,10 +1,20 @@
-import { Box, ButtonBase, Typography, useTheme, alpha } from '@mui/material';
+import {
+  Box,
+  ButtonBase,
+  SvgIcon,
+  Typography,
+  useTheme,
+  alpha,
+  type SxProps,
+  type Theme,
+} from '@mui/material';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mobileTabBarElementAtom } from './mobileTabBarElement';
+import { deferTabSwitch, flushPendingTabSwitch } from './tabTapSwitch';
 import { mobileTabOrderAtom } from './mobileTabOrder';
 import {
   directChatHasUnreadAtom,
@@ -18,6 +28,7 @@ import { SAFE_AREA_BOTTOM } from '../../utils/mobileSafeArea';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useGoLayout } from '../../layout/goLayout';
 import { tabBarCoverMotion } from './mobileTabBarCover';
+import { useOpenAppTabCount } from './openAppTabCount';
 
 // Defined in mobileBarHeights.ts so mobileLayout.ts needn't import this
 // component; re-exported for existing importers.
@@ -107,6 +118,64 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
   },
 });
 
+/** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
+const APPS_DOTS_AT = [6, 12, 18];
+/**
+ * With apps open: the number takes the middle row, and the top and bottom
+ * rows, a little smaller and nearer the edges, frame it.
+ */
+const APPS_FRAME_DOTS_X = [5, 12, 19];
+const APPS_FRAME_DOTS_Y = [4, 20];
+
+/** The number's size in the icon's 24 units, by its length. */
+const appsCountFontSize = (text: string) =>
+  text.length === 1 ? 12 : text.length === 2 ? 11.5 : 9;
+
+/**
+ * GO: the Apps icon, with the number of open app tabs (they are in the Apps
+ * window) in its middle, between two rows of its dots, in the button's own
+ * colour.
+ */
+const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
+  if (count <= 0) {
+    return (
+      <SvgIcon sx={sx}>
+        {APPS_DOTS_AT.flatMap((cy) =>
+          APPS_DOTS_AT.map((cx) => (
+            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
+          ))
+        )}
+      </SvgIcon>
+    );
+  }
+  const text = count > 99 ? '99+' : String(count);
+  const fontSize = appsCountFontSize(text);
+  return (
+    <SvgIcon sx={sx}>
+      {APPS_FRAME_DOTS_Y.flatMap((cy) =>
+        APPS_FRAME_DOTS_X.map((cx) => (
+          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
+        ))
+      )}
+      <text
+        aria-hidden
+        data-testid="apps-open-tab-count"
+        fontSize={fontSize}
+        fontWeight={500}
+        letterSpacing={text.length > 1 ? '-0.03em' : undefined}
+        style={{ fontVariantNumeric: 'tabular-nums' }}
+        textAnchor="middle"
+        x={12}
+        // Figures centred on the middle: their baseline under it by half
+        // their height (about 0.72 of the size).
+        y={12 + fontSize * 0.36}
+      >
+        {text}
+      </text>
+    </SvgIcon>
+  );
+};
+
 /**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
  * Wallet remains available from the account menu in the top bar.
@@ -136,10 +205,51 @@ export const MobileTabBar = ({
   );
   const hasPmUnread = useAtomValue(directChatHasUnreadAtom);
   const hasGroupUnread = useAtomValue(groupChatHasUnreadExcludingMutedAtom);
+  // Renders the bar only when the number changes, not for each broadcast.
+  const openTabCount = useOpenAppTabCount();
   const { active, go } = useMobileTabNavigation(
     desktopViewMode,
     setDesktopViewMode
   );
+  // The button tapped lights up on the very next frame. `active` follows
+  // desktopViewMode, which changes only once the switch has rendered
+  // (170-450 ms on an S8+), so the switch now runs after that frame
+  // (deferTabSwitch). Only the bar renders for this.
+  const [tapped, setTapped] = useState<TabKey | null>(null);
+  // What the screen shows (committed), for a switch run later: never a
+  // render still on its way (a swipe's switch renders in a transition).
+  const shownRef = useRef({ active, go });
+  useLayoutEffect(() => {
+    shownRef.current = { active, go };
+  });
+  const shownActive = tapped ?? active;
+  // While lit up ahead of the switch, the colours change without their
+  // transitions: those run on the main thread, whose next frames wait for
+  // the switch's render, so they would show only once it is done.
+  const snap = tapped !== null;
+  const tap = (key: TabKey) => {
+    // A switch still waiting from the last tap goes first, so this tap acts
+    // on where that one went.
+    flushPendingTabSwitch();
+    if (key === shownRef.current.active) {
+      // A re-tap (Chat: chat <-> list, Apps: library <-> last app): as
+      // before, at once.
+      shownRef.current.go(key);
+      return;
+    }
+    setTapped(key);
+    deferTabSwitch(() => {
+      try {
+        // Already there (a swipe or a notification got there first): going
+        // again would be a second press (Chat's flips an open chat to its
+        // list).
+        if (shownRef.current.active !== key) shownRef.current.go(key);
+      } finally {
+        // Same render as the switch, so no frame shows the old button again.
+        setTapped(null);
+      }
+    });
+  };
 
   // As the user arranged them (Settings → System → Bottom buttons).
   const order = useAtomValue(mobileTabOrderAtom);
@@ -161,7 +271,7 @@ export const MobileTabBar = ({
         }}
       >
         {items.map(({ key, label, Icon }) => {
-          const isActive = active === key;
+          const isActive = shownActive === key;
           const color = isActive
             ? theme.palette.primary.main
             : theme.palette.text.secondary;
@@ -171,7 +281,7 @@ export const MobileTabBar = ({
             <ButtonBase
               key={key}
               focusRipple
-              onClick={() => go(key)}
+              onClick={() => tap(key)}
               aria-label={label}
               aria-current={isActive ? 'page' : undefined}
               sx={{
@@ -190,13 +300,30 @@ export const MobileTabBar = ({
                   width: 36,
                   height: 30,
                   borderRadius: 999,
-                  transition: 'background-color 160ms ease',
+                  transition: snap ? 'none' : 'background-color 160ms ease',
                   backgroundColor: isActive
                     ? alpha(theme.palette.primary.main, 0.16)
                     : 'transparent',
                 }}
               >
-                <Icon sx={{ fontSize: 21, color }} />
+                {key === 'apps' ? (
+                  <AppsTabIcon
+                    count={openTabCount}
+                    sx={{
+                      fontSize: 21,
+                      color,
+                      ...(snap ? { transition: 'none' } : {}),
+                    }}
+                  />
+                ) : (
+                  <Icon
+                    sx={{
+                      fontSize: 21,
+                      color,
+                      ...(snap ? { transition: 'none' } : {}),
+                    }}
+                  />
+                )}
                 {showGroupDot && (
                   <Box
                     aria-hidden
@@ -296,7 +423,7 @@ export const MobileTabBar = ({
       }}
     >
       {items.map(({ key, label, Icon }) => {
-        const isActive = active === key;
+        const isActive = shownActive === key;
         const color = isActive
           ? theme.palette.primary.main
           : theme.palette.text.secondary;
@@ -306,7 +433,7 @@ export const MobileTabBar = ({
           <ButtonBase
             key={key}
             focusRipple
-            onClick={() => go(key)}
+            onClick={() => tap(key)}
             aria-label={
               key === 'chat' && (showPmDot || showGroupDot)
                 ? `${label}${showPmDot ? ', unread direct messages' : ''}${showGroupDot ? ', unread group messages' : ''}`
@@ -319,8 +446,9 @@ export const MobileTabBar = ({
               alignItems: 'center',
               justifyContent: 'center',
               color,
-              transition:
-                'color 160ms ease, transform 120ms ease, background-color 200ms ease, border-color 200ms ease',
+              transition: snap
+                ? 'transform 120ms ease'
+                : 'color 160ms ease, transform 120ms ease, background-color 200ms ease, border-color 200ms ease',
               '&:active': { transform: 'scale(0.92)' },
               ...(floating
                 ? {
@@ -360,7 +488,7 @@ export const MobileTabBar = ({
                       height: 3,
                       borderRadius: '0 0 3px 3px',
                       backgroundColor: theme.palette.primary.main,
-                      transition: 'width 180ms ease',
+                      transition: snap ? 'none' : 'width 180ms ease',
                     },
                   }),
             }}
@@ -374,14 +502,31 @@ export const MobileTabBar = ({
                 width: floating ? 32 : 40,
                 height: floating ? 28 : 26,
                 borderRadius: 999,
-                transition: 'background-color 160ms ease',
+                transition: snap ? 'none' : 'background-color 160ms ease',
                 backgroundColor:
                   isActive && !floating
                     ? alpha(theme.palette.primary.main, 0.14)
                     : 'transparent',
               }}
             >
-              <Icon sx={{ fontSize: floating ? 26 : 23, color }} />
+              {key === 'apps' ? (
+                <AppsTabIcon
+                  count={openTabCount}
+                  sx={{
+                    fontSize: floating ? 26 : 23,
+                    color,
+                    ...(snap ? { transition: 'none' } : {}),
+                  }}
+                />
+              ) : (
+                <Icon
+                  sx={{
+                    fontSize: floating ? 26 : 23,
+                    color,
+                    ...(snap ? { transition: 'none' } : {}),
+                  }}
+                />
+              )}
               {showGroupDot && (
                 <Box
                   aria-hidden

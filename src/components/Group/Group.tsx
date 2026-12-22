@@ -45,17 +45,15 @@ import {
   type MobileSectionKey,
 } from '../Mobile/useMobileTabNavigation';
 import { WidgetsScreen } from '../Mobile/widgets/WidgetsScreen';
-import {
-  goWidgetsEditingAtom,
-  goWidgetsEnabledAtom,
-} from '../Mobile/widgets/goWidgets';
+import { GoWidgetAppsKeeper } from '../Mobile/widgets/GoWidgetAppsKeeper';
+import { goWidgetsEnabledAtom } from '../Mobile/widgets/goWidgets';
 import {
   nativeSwipeZoneAtom,
   widgetSwipeFeed,
 } from '../Mobile/widgets/widgetSwipeZone';
 import { mobileQappFrameShowingAtom } from '../Mobile/mobileQappFrame';
 import { immersiveMotionReduced } from '../Mobile/immersive/useImmersiveBars';
-import { CreateCommonSecret } from '../Chat/CreateCommonSecret';
+import { isNoAdminNames } from './adminKeyFiles';
 import { base64ToUint8Array } from '../../qdn/encryption/group-encryption';
 import { uint8ArrayToObject } from '../../encryption/encryption';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -107,7 +105,20 @@ import {
 } from './groupApi';
 import { timeDifferenceForNotificationChats } from './groupConstants';
 import { decryptResource } from './groupDataPublishes';
+import { appLockedAtom } from '../../atoms/presence';
+import { useGroupE2eKeyLoader } from './useGroupE2eKeyLoader';
+import { privateGroupIdsFromProperties } from './groupE2eKeyLoader';
 import { requestQueueMemberNames } from './groupQueues';
+import {
+  groupPrivacyKnown,
+  groupRolesKey,
+  rememberGroupAdmins,
+  rememberGroupOwner,
+  sameAddresses,
+  sameAdminEntries,
+  sameGroupOwner,
+} from './groupRolesCache';
+import type { GroupRolesCache } from './groupRolesCache';
 import {
   groupSectionUsesSecretKey,
   shouldLoadSecretKeyForSection,
@@ -115,16 +126,27 @@ import {
 } from './groupSecretKeyPolicy';
 import type { GroupProps } from './groupTypes';
 import { areKeysEqual, validateSecretKey } from './groupValidation';
+import {
+  createDirectNameRetryTimer,
+  dueDirectNameRetries,
+} from './directNameRetry';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { HomeDesktop } from './HomeDesktop';
+import { useMobileSectionSwipeEnabled } from './useMobileSectionSwipeEnabled';
 import { DesktopHeader } from '../Desktop/DesktopHeader';
-import { AppsDesktop } from '../Apps/AppsDesktop';
+import {
+  AppsDesktop,
+  type InternalTabVisibilityArgs,
+  type RenderInternalTabArgs,
+} from '../Apps/AppsDesktop';
+import { appsSectionViewMode } from '../Apps/appsViewMode';
 import { DesktopSideBar } from '../Desktop/DesktopLeftSideBar';
 import { AdminSpace } from '../Chat/AdminSpace';
 import {
   addressInfoControllerAtom,
   chatWidgetClosedAtom,
   enabledDevModeAtom,
+  groupAnnouncementSelector,
   groupAnnouncementsAtom,
   groupChatTimestampsAtom,
   groupsOwnerNamesAtom,
@@ -132,12 +154,14 @@ import {
   isDisabledEditorEnterAtom,
   isOpenBlockedModalAtom,
   isRunningPublicNodeAtom,
+  legacyTimestampEnterDataAtom,
   memberGroupsAtom,
   memberDirectsAtom,
   memberGroupsLoadedAddressAtom,
   memberGroupsWithReticulumChatAtom,
   mobileGroupPanelOpenAtom,
   mutedGroupsAtom,
+  globalNotificationFormAtom,
   myGroupsWhereIAmAdminAtom,
   reticulumDirectSummariesAtom,
   reticulumChatSummariesAtom,
@@ -149,6 +173,8 @@ import {
   userInfoAtom,
   qortalGroupVoiceCallMinimizedAtom,
   qortalGroupCallPrimaryNamesAtom,
+  qortalGroupMeshCallActiveAtom,
+  qortalGroupMeshCallParticipantCountAtom,
   dmFriendsByAddressAtom,
   qortinoAgentOpenAtom,
 } from '../../atoms/global';
@@ -166,9 +192,10 @@ const LazyQortinoAgentSheet = lazy(() =>
 );
 import { mergeDirectsWithFriends } from '../../lib/dm/mergeDirectsWithFriends';
 import { validateAddress } from '../../utils/validateAddress';
+import { createResumeRefresh } from '../../utils/resumeRefresh';
 import { sortArrayByTimestampAndGroupName } from '../../utils/time';
 import { dismissChatOsNotifications } from '../../utils/mobileOsNotifications';
-import { isGroupMuted } from '../../utils/mutedGroups';
+import { markReticulumChannelsRead } from '../Chat/reticulumMarkChannelsRead';
 import {
   applyPinnedGroupOrder,
   loadPinnedGroupIds,
@@ -181,6 +208,20 @@ import { FirstTimeQChatEmptyState } from './FirstTimeQChatEmptyState';
 import { ReturningUserActivityDashboard } from './ReturningUserActivityDashboard';
 import { ReturningUserCaughtUpState } from './ReturningUserCaughtUpState';
 import { startReticulumGroupScoreScheduler } from './reticulumGroupScore';
+import { useNotificationSettingsCache } from '../../hooks/useNotificationSettingsCache';
+import {
+  getEffectiveNotificationSettings,
+  getGroupNotificationStore,
+  isScopeMuted,
+  NOTIFICATION_SETTINGS_UPDATED_EVENT,
+} from '../../utils/qChatNotificationSettings';
+import { planReticulumNotifications } from './reticulumNotificationPlan';
+import {
+  mentionBroadcastScope,
+  type MentionBroadcastScope,
+} from './reticulumMentionNotificationTitle';
+import { reticulumVisibleSearchTextFromPayload } from './reticulumSearchText';
+import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 import {
   RETICULUM_GO_PREFETCH_CONCURRENCY,
   createReticulumBackgroundEventTracker,
@@ -205,6 +246,7 @@ import { useGroupCallContext } from '../../contexts/GroupCallContext';
 import { useCallSwitchGuard } from '../../contexts/CallSwitchGuardContext';
 import { traceGcallAudioSurface } from '../../lib/group-call/gcallAudioSurfaceTrace';
 import {
+  TIME_MINUTES_1_IN_MILLISECONDS,
   TIME_MINUTES_10_IN_MILLISECONDS,
   TIME_MINUTES_2_IN_MILLISECONDS,
   TIME_DAYS_1_IN_MILLISECONDS,
@@ -240,11 +282,20 @@ import { ChatShareChannelStep } from '../Chat/share/ChatShareChannelStep';
 import { getChatListPanelSx } from './chatListRowStyles';
 import { useSwipeBackToList } from './useSwipeBackToList';
 import { PerfProfiler } from '../../utils/perfProfiler';
+import { useKeptElement } from '../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { FreezeWhenHidden } from '../Mobile/FreezeWhenHidden';
 import { QortinoMusicPlaybackController } from './HomeQortinoWorkspaceCard';
-import { GlobalChatWidget } from './GlobalChatWidget';
-import { openQChatTab, QCHAT_INTERNAL_TAB_ID } from '../../utils/openQChatTab';
+import {
+  GlobalChatWidget,
+  type GlobalChatWidgetProps,
+} from './GlobalChatWidget';
+import {
+  openQChatTab,
+  QCHAT_INTERNAL_TAB_ID,
+  shouldUseMobileChatPanel,
+} from '../../utils/openQChatTab';
 import { HubOnboardingTour } from '../Onboarding/HubOnboardingTour';
 import { OnboardingQChatPreview } from '../Onboarding/OnboardingQChatPreview';
 import { QORTAL_PROJECT_GROUP_ID } from './findGroupsPinned';
@@ -266,16 +317,18 @@ import {
   noteReticulumSummaryRefreshRun,
   RETICULUM_SUMMARY_REFRESH_GO_DEBOUNCE_MS,
   RETICULUM_SUMMARY_REFRESH_GO_MAX_WAIT_MS,
+  reticulumSummaryValuesEqual,
   runReticulumSummaryRefreshSingleFlight,
   scheduleReticulumSummaryRefresh,
   shareReticulumChatSummaries,
+  sharePlainList,
+  sharePlainRecord,
 } from './reticulumSummaryRefresh';
 import {
   AdminRowBox,
   CenterBox,
   ChatContentBox,
   EncryptionKeyMessageDiv,
-  FloatingButtonContainerBox,
   InnerChatBox,
   MainContentBox,
   NewChatOverlay,
@@ -337,6 +390,9 @@ type ReticulumBackgroundEvent = {
   eventType?: string;
   groupId?: number;
   mentionTargets?: Array<Record<string, unknown>>;
+  /** Set by the engine: the opened text of an end-to-end envelope. */
+  openedPayload?: string;
+  payloadState?: string;
   privilegedMentionAuthorized?: boolean;
   targetEventId?: string;
   timestamp?: number;
@@ -360,6 +416,16 @@ type ReticulumNotificationSummary = {
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_TTL_MS = 2 * 60 * 60_000;
 const RETICULUM_BACKGROUND_PROCESSED_EVENT_MAX = 10_000;
 const RETICULUM_DIRECT_NAME_RETRY_DELAY_MS = 5 * 60_000;
+/** An empty record that keeps the current one when that is empty already. */
+const keepEmptyRecord = <T,>(previous: Record<string, T>) =>
+  previous && Object.keys(previous).length === 0 ? previous : {};
+// GO: how long a group's notification tapped before the group list arrived
+// still opens its group once the list is in.
+const WAITING_GROUP_MESSAGE_MS = 30_000;
+/** The admin groups are read again for one group at most this often. */
+const ADMIN_GROUPS_REREAD_INTERVAL_MS = 30_000;
+/** No group IDs (one object, so a memo that reads it keeps its value). */
+const NO_GROUP_IDS: Set<number> = new Set();
 
 const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
   if (!Array.isArray(groups)) return [];
@@ -371,6 +437,44 @@ const getGroupIdsFromGroupLikeList = (groups: unknown): number[] => {
     ),
   ];
 };
+
+/**
+ * Whether the group properties loaded (keyed by group id, as strings) are
+ * those of exactly these groups. The ids from the list are numbers: compared
+ * as they were, the two never matched, and every group list the node sent
+ * (each new chat message, each reconnect of its socket) fetched the
+ * properties again.
+ */
+const groupsPropertiesCoverGroups = (
+  groups: unknown,
+  groupsProperties: Record<string, unknown> | null | undefined
+): boolean =>
+  areKeysEqual(
+    getGroupIdsFromGroupLikeList(groups).map(String),
+    Object.keys(groupsProperties || {})
+  );
+
+/**
+ * How long group properties (open or closed, owner) and the owner names are
+ * kept before the next group list fetches them again. A group's admins can
+ * close it or hand it to a new owner, and an owner can register a name, while
+ * GO stays open for days; an answer with nothing new redraws nothing.
+ */
+const GROUPS_PROPERTIES_MAX_AGE_MS = TIME_MINUTES_10_IN_MILLISECONDS;
+
+/**
+ * How long after a failed owner name lookup the next group list asks again.
+ * A node without POST /names/list fails every time, and the node sends a
+ * group list with each new chat message.
+ */
+const GROUPS_OWNER_NAMES_RETRY_MS = TIME_MINUTES_1_IN_MILLISECONDS;
+
+/**
+ * How old the group properties may be when a group is opened before they are
+ * fetched again. Whether the group is open or closed decides if its chat is
+ * encrypted.
+ */
+const GROUPS_PROPERTIES_OPEN_RECHECK_MS = TIME_MINUTES_1_IN_MILLISECONDS;
 
 const parseReticulumPublicPayload = (value: unknown): unknown => {
   if (typeof value !== 'string') return null;
@@ -462,38 +566,98 @@ const resolveReticulumMentionAddressesFromPayload = (
   return [...mentioned];
 };
 
+/**
+ * Which authorized `@here` / `@everyone` reached the reader, if any (the rule
+ * is in reticulumMentionNotificationTitle.ts; this supplies the session clock).
+ */
+const reticulumBroadcastScopeForEvent = (
+  event: ReticulumBackgroundEvent
+): MentionBroadcastScope =>
+  mentionBroadcastScope({
+    privilegedMentionAuthorized: event.privilegedMentionAuthorized === true,
+    groupId: Number(event.groupId),
+    channelId: String(event.channelId || 'general'),
+    timestamp: Number(event.timestamp || 0),
+    onlineSinceMs: RETICULUM_RENDERER_ONLINE_SINCE_MS,
+    mentionTargets: event.mentionTargets,
+  });
+
+/**
+ * "An authorized broadcast applies to this post": defined through the scope,
+ * so the notification gate and the title never disagree about a post.
+ */
 const authorizedReticulumBroadcastApplies = (
   event: ReticulumBackgroundEvent
-): boolean => {
-  if (event.privilegedMentionAuthorized !== true) return false;
-  const groupId = Number(event.groupId);
-  const eventChannelId = String(event.channelId || 'general');
-  for (const target of event.mentionTargets || []) {
-    if (Number(target?.groupId) !== groupId) continue;
-    if (target?.type === 'everyone') return true;
-    if (
-      target?.type === 'here' &&
-      String(target?.channelId || eventChannelId) === eventChannelId &&
-      Number(event.timestamp || 0) >= RETICULUM_RENDERER_ONLINE_SINCE_MS
-    ) {
-      return true;
-    }
+): boolean => reticulumBroadcastScopeForEvent(event) !== null;
+
+/** Primary names of post authors, for notification titles. */
+const reticulumAuthorNameCache = new Map<string, string>();
+
+const reticulumNotificationSenderName = async (
+  event: ReticulumBackgroundEvent
+): Promise<string> => {
+  const known = event.authorPrimaryName?.trim();
+  if (known) return known;
+  const address = String(event.authorAddress || '');
+  if (!address) return '';
+  const cached = reticulumAuthorNameCache.get(address);
+  if (cached) return cached;
+  try {
+    const name = (await getNameInfo(address)).trim();
+    if (name) reticulumAuthorNameCache.set(address, name);
+    return name;
+  } catch {
+    return '';
   }
-  return false;
 };
+
+/**
+ * The reaction a `reaction_add` carries (its `content`), or null while it
+ * can't be read: in a group that encrypts it is read from the text the
+ * engine opened, never from the envelope.
+ */
+const reticulumReactionFromEvent = (
+  event: ReticulumBackgroundEvent
+): string | null => {
+  const payloadText = reticulumGroupPayloadText(event);
+  if (payloadText === null) return null;
+  try {
+    const parsed = JSON.parse(payloadText);
+    return String(
+      parsed?.content || parsed?.message || parsed?.messageText || ''
+    ).trim();
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * The chat widget (wide screens) shows DM dots that are not gated on
+ * Reticulum chat, so it reads the real enter-chat times itself: Group reads
+ * only the legacy copy, which stays one constant while Reticulum chat is on.
+ */
+function GlobalChatWidgetWithEnterTimes(
+  props: Omit<GlobalChatWidgetProps, 'timestampEnterData'>
+) {
+  const timestampEnterData = (useAtomValue(timestampEnterDataAtom) ??
+    {}) as Record<string, number>;
+  return (
+    <GlobalChatWidget {...props} timestampEnterData={timestampEnterData} />
+  );
+}
 
 /** Subscribes to memberGroupsAtom and runs effects (Group does not subscribe). */
 function MemberGroupsEffects({
   getGroupsWhereIAmAMember,
   getGroupsProperties,
   myAddress,
-  groupsPropertiesRef,
+  groupsPropertiesNeedFetch,
   hasInitializedWebsocketRef,
 }: {
   getGroupsWhereIAmAMember: (groups: any[]) => Promise<boolean>;
   getGroupsProperties: (address: string) => void;
   myAddress: string;
-  groupsPropertiesRef: React.MutableRefObject<Record<string, unknown>>;
+  groupsPropertiesNeedFetch: (groups: unknown) => boolean;
   hasInitializedWebsocketRef: React.MutableRefObject<boolean>;
 }) {
   const memberGroups = useAtomValue(memberGroupsAtom);
@@ -517,15 +681,10 @@ function MemberGroupsEffects({
   }, [memberGroups, myAddress, getGroupsWhereIAmAMember]);
   useEffect(() => {
     if (!myAddress) return;
-    if (
-      !areKeysEqual(
-        getGroupIdsFromGroupLikeList(memberGroups),
-        Object.keys(groupsPropertiesRef.current || {})
-      )
-    ) {
+    if (groupsPropertiesNeedFetch(memberGroups)) {
       getGroupsProperties(myAddress);
     }
-  }, [memberGroups, myAddress, getGroupsProperties, groupsPropertiesRef]);
+  }, [memberGroups, myAddress, getGroupsProperties, groupsPropertiesNeedFetch]);
   useEffect(() => {
     if (
       !myAddress ||
@@ -627,7 +786,11 @@ function ReticulumGroupSectionHeader({
   sectionLabel: string;
 }) {
   const theme = useTheme();
-  const legacyThreadsEnabled = useAtomValue(reticulumLegacyThreadsEnabledAtom);
+  // Parked reader (see useParkedAtomValue): the header sits in the parked
+  // Chat section, and a plain one rendered it again on every return.
+  const legacyThreadsEnabled = useParkedAtomValue(
+    reticulumLegacyThreadsEnabledAtom
+  );
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [isQManagerOpen, setIsQManagerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -987,6 +1150,9 @@ const GroupInner = ({
   const [adminsWithNames, setAdminsWithNames] = useState([]);
   const [members, setMembers] = useState([]);
   const [groupOwner, setGroupOwner] = useState(null);
+  // Last known admins and owner per account and group: a re-opened group
+  // starts with them, and a refetch that finds them unchanged commits nothing.
+  const groupRolesCacheRef = useRef<GroupRolesCache>(new Map());
   const [triedToFetchSecretKey, setTriedToFetchSecretKey] = useState(false);
   const [openAddGroup, setOpenAddGroup] = useState(false);
   const [openFindGroup, setOpenFindGroup] = useState(false);
@@ -994,9 +1160,10 @@ const GroupInner = ({
   const [openManageMembers, setOpenManageMembers] = useState(false);
   const setMemberGroups = useSetAtom(memberGroupsAtom);
   const setMemberDirects = useSetAtom(memberDirectsAtom);
-  const [timestampEnterData, setTimestampEnterData] = useAtom(
-    timestampEnterDataAtom
-  );
+  const setTimestampEnterData = useSetAtom(timestampEnterDataAtom);
+  // Read only for Core-chat (legacy) unread dots: a constant while Reticulum
+  // chat is on, so the enter-chat refreshes do not re-render Group.
+  const timestampEnterData = useAtomValue(legacyTimestampEnterDataAtom);
   const groupsPropertiesRef = useRef({});
   const [chatMode, setChatMode] = useState('groups');
   const [newChat, setNewChat] = useState(false);
@@ -1009,9 +1176,7 @@ const GroupInner = ({
   const [firstSecretKeyInCreation, setFirstSecretKeyInCreation] =
     useState(false);
   const [groupSection, setGroupSection] = useState('home');
-  const [groupAnnouncements, setGroupAnnouncements] = useAtom(
-    groupAnnouncementsAtom
-  );
+  const setGroupAnnouncements = useSetAtom(groupAnnouncementsAtom);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // GO tablets and wide windows: the chat list pinned beside the chat
@@ -1031,6 +1196,19 @@ const GroupInner = ({
     });
     if (sideView) setDesktopSideView(sideView);
   }
+  // One column: a DM or new chat takes the place of the group it was opened
+  // over, as picking a group takes a DM's. Left open underneath, the group
+  // came back when the DM closed, instead of the DM list. Its Threads or
+  // Qortal Land page goes with it: that page would take the next Android back.
+  if (
+    isMobile &&
+    !chatTwoPane &&
+    selectedGroup &&
+    (newChat || (selectedDirect && desktopSideView === 'directs'))
+  ) {
+    setSelectedGroup(null);
+    setGroupSection('chat');
+  }
 
   const [defaultThread, setDefaultThread] = useState(null);
   const [, setIsOpenDrawer] = useState(false);
@@ -1040,16 +1218,14 @@ const GroupInner = ({
   const [hideCommonKeyPopup, setHideCommonKeyPopup] = useState(false);
   const [isLoadingGroupMessage, setIsLoadingGroupMessage] = useState('');
   const setMutedGroups = useSetAtom(mutedGroupsAtom);
-  const mutedGroups = useAtomValue(mutedGroupsAtom);
-  // Mention alerts read mute from these, not from a render's closure: an
-  // event can wait seconds for the member list, and the first ones after
-  // login can arrive before the stored list has loaded.
-  const mutedGroupsRef = useRef<unknown>(mutedGroups);
-  const mutedGroupsLoadedRef = useRef<Promise<unknown>>(Promise.resolve());
-  useEffect(() => {
-    mutedGroupsRef.current = mutedGroups;
-  }, [mutedGroups]);
+  const globalNotifForm = useAtomValue(globalNotificationFormAtom);
+  const globalNotifFormRef = useRef(globalNotifForm);
+  globalNotifFormRef.current = globalNotifForm;
   const memberGroupsForReticulum = useAtomValue(memberGroupsAtom);
+  // Read when a group's link opens, after the listener was set up. A group
+  // joined a moment ago is in this list before the background sends it.
+  const memberGroupsAtomRef = useRef(memberGroupsForReticulum);
+  memberGroupsAtomRef.current = memberGroupsForReticulum;
   const memberGroupsWithReticulumActivity = useAtomValue(
     memberGroupsWithReticulumChatAtom
   );
@@ -1094,11 +1270,12 @@ const GroupInner = ({
   const phoneChatListPagerRef = useRef<MobileChatListPagerHandle>(null);
   const [directMessageSearchOpen, setDirectMessageSearchOpen] = useState(false);
   // Phones: the open conversation and the list panel, for the swipe back from
-  // a DM to the DM list.
+  // a DM to the DM list. Kept while the Chat section is parked: hiding and
+  // showing it rendered all of Group twice per switch through these refs.
   const [phoneChatDetailEl, setPhoneChatDetailEl] =
-    useState<HTMLElement | null>(null);
+    useKeptElement<HTMLElement>();
   const [phoneChatListPanelEl, setPhoneChatListPanelEl] =
-    useState<HTMLElement | null>(null);
+    useKeptElement<HTMLElement>();
   const setDirectMessageJump = useSetAtom(directMessageJumpAtom);
   const [reticulumSearchOverlayOpen, setReticulumSearchOverlayOpen] =
     useState(false);
@@ -1106,7 +1283,6 @@ const GroupInner = ({
   const [mobileViewMode, setMobileViewMode] = useState('home');
   const [, setMobileViewModeKeepOpen] = useState('');
   const [isQChatTabActive, setIsQChatTabActive] = useState(false);
-  const timestampEnterDataRef = useRef({});
   const myAddressRef = useRef('');
   const selectedGroupRef = useRef(null);
   const selectedDirectRef = useRef(null);
@@ -1117,6 +1293,12 @@ const GroupInner = ({
   const selectGroupFuncRef = useRef<((group: any) => void) | null>(null);
   const groupSectionRef = useRef(null);
   const isLoadingOpenSectionFromNotification = useRef(false);
+  // GO: a group's notification tapped before the account's group list has
+  // arrived (a cold start from the tray), opened once the list is in.
+  const waitingGroupMessageRef = useRef<{ detail: unknown; at: number } | null>(
+    null
+  );
+  const replayingGroupMessageRef = useRef(false);
   const settimeoutForRefetchSecretKey = useRef(null);
   const threadKeyLoadRef = useRef<{ groupId: string } | null>(null);
   const secretKeyRef = useRef(null);
@@ -1142,6 +1324,26 @@ const GroupInner = ({
   const reticulumDirectNamesByAddressRef = useRef<Record<string, string>>({});
   const reticulumDirectNameResolutionsRef = useRef(new Set<string>());
   const reticulumDirectNameRetryAfterRef = useRef(new Map<string, number>());
+  // A lookup that failed (or found no name) is tried again by its own timer,
+  // with no re-render. An unchanged DM list no longer refreshes every 30 s,
+  // which is what used to re-run the lookups.
+  const retryDueReticulumDirectNamesRef = useRef<() => void>(() => {});
+  const [reticulumDirectNameRetry] = useState(() =>
+    createDirectNameRetryTimer(reticulumDirectNameRetryAfterRef.current, () =>
+      retryDueReticulumDirectNamesRef.current()
+    )
+  );
+  useEffect(() => {
+    reticulumDirectNameRetry.start();
+    const onVisibilityChange = () => {
+      if (!document.hidden) reticulumDirectNameRetry.shown();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      reticulumDirectNameRetry.stop();
+    };
+  }, [reticulumDirectNameRetry]);
   const reticulumSubscribedGroupIdsRef = useRef<Set<number>>(new Set());
   // Which events this page has indexed and which mention notifications it
   // has recorded, kept apart: a repeated emission of an indexed event only
@@ -1195,7 +1397,7 @@ const GroupInner = ({
         reticulumSummariesRefreshSequenceRef.current += 1;
         setReticulumChatEnabled(false);
         setReticulumChatSummaries({});
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         void window.reticulumChat?.updateMentionBadge?.(0);
         return;
       }
@@ -1318,6 +1520,12 @@ const GroupInner = ({
   const inOtherGcall =
     gcallRoomState !== 'idle' && gcallActiveRoomId !== gcallRoomIdForGroup;
 
+  // The section on screen, for code that reads it only when it runs.
+  const desktopViewModeRef = useRef(desktopViewMode);
+
+  // Reads the section for its trace from the ref: with desktopViewMode in its
+  // deps, every return to Chat handed the open chat a new handler, so the chat
+  // (a memo) rendered again with everything in it.
   const handleGroupCallHeaderClick = useCallback(async () => {
     traceGcallAudioSurface('ui.Group: header call icon clicked', {
       gcallGroupNumericId,
@@ -1326,7 +1534,7 @@ const GroupInner = ({
         typeof window !== 'undefined' &&
         (window as Window & { audioSurface?: unknown }).audioSurface
       ),
-      desktopViewMode,
+      desktopViewMode: desktopViewModeRef.current,
     });
     if (gcallGroupNumericId === null || !gcallRoomIdForGroup) {
       traceGcallAudioSurface(
@@ -1394,18 +1602,33 @@ const GroupInner = ({
       setQcallPrimaryNames({});
       return;
     }
+    // The group row's call badge: people already in this call. The engine
+    // then waits for their root instead of electing itself after a second.
+    // Read here, at join time (after the member fetch), not subscribed: Group
+    // renders nothing from these maps.
+    const gcallBadgeKey = String(gcallGroupNumericId);
+    const meshCallActiveByGroupId = jotaiStore.get(
+      qortalGroupMeshCallActiveAtom
+    );
+    const meshCallParticipantCountByGroupId = jotaiStore.get(
+      qortalGroupMeshCallParticipantCountAtom
+    );
+    const occupiedRoomParticipantHint = meshCallActiveByGroupId[gcallBadgeKey]
+      ? Math.max(1, meshCallParticipantCountByGroupId[gcallBadgeKey] ?? 0)
+      : 0;
     await joinGroupCall(gcallRoomIdForGroup, `group:${gcallGroupNumericId}`, {
       memberGateGroupId: gcallGroupNumericId,
       memberGateGroupName: selectedGroup?.groupName,
       memberGateAddresses,
+      occupiedRoomParticipantHint,
     });
   }, [
-    desktopViewMode,
     gcallGroupNumericId,
     gcallRoomIdForGroup,
     inThisGroupGcall,
     confirmCallSwitch,
     joinGroupCall,
+    jotaiStore,
     leaveGroupCall,
     selectedGroup?.groupName,
     setQcallMinimized,
@@ -1429,11 +1652,25 @@ const GroupInner = ({
   const reticulumAdminListOkAddressRef = useRef('');
   const [reticulumMembershipsAppliedKey, setReticulumMembershipsAppliedKey] =
     useState('');
+  // Q-Chat notification levels and mutes per group, category and channel
+  // (utils/qChatNotificationSettings): loads them, moves the old group mutes
+  // and mention switch over once (again once the chat engine has the
+  // memberships), and keeps the cache atom current.
+  useNotificationSettingsCache({
+    account: myAddress,
+    membershipsAppliedKey: reticulumMembershipsAppliedKey,
+  });
   const [
     reticulumSummariesLoadedMembershipKey,
     setReticulumSummariesLoadedMembershipKey,
   ] = useState('');
   const [reticulumTransportReadyRevision, setReticulumTransportReadyRevision] =
+    useState(0);
+  // A membership sync that failed is run again by the next group list push,
+  // even an equal one (equal pushes keep the list, so they no longer re-run
+  // it by themselves).
+  const reticulumMembershipSyncFailedRef = useRef(false);
+  const [reticulumMembershipSyncRetry, setReticulumMembershipSyncRetry] =
     useState(0);
   const [reticulumChatReadinessState, setReticulumChatReadinessState] =
     useState<'idle' | 'starting' | 'ready' | 'failed'>('idle');
@@ -1441,14 +1678,78 @@ const GroupInner = ({
     () => new Set(getGroupIdsFromGroupLikeList(myGroupsWhereIAmAdmin)),
     [myGroupsWhereIAmAdmin]
   );
+  // The open group's open or closed flag. isPrivate follows it, so an answer
+  // that finds the group closed (or opened) applies while it stays open too.
+  const selectedGroupId = selectedGroup?.groupId;
+  const selectedGroupIsOpen = selectedGroupId
+    ? (groupsProperties?.[selectedGroupId] as { isOpen?: unknown } | undefined)
+        ?.isOpen
+    : undefined;
   const isPrivate = useMemo(() => {
-    if (selectedGroup?.groupId === '0') return false;
-    if (!selectedGroup?.groupId || !groupsProperties[selectedGroup?.groupId])
-      return null;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === true) return false;
-    if (groupsProperties[selectedGroup?.groupId]?.isOpen === false) return true;
+    if (selectedGroupId === '0') return false;
+    if (selectedGroupIsOpen === true) return false;
+    if (selectedGroupIsOpen === false) return true;
     return null;
-  }, [selectedGroup]);
+  }, [selectedGroupId, selectedGroupIsOpen]);
+
+  // Group keys for Reticulum chat (docs/qchat-encryption.md): every private
+  // group this account is in, the admin key where it is an admin. The admin
+  // list counts once it was loaded for this account; until a reload
+  // succeeds the last one stays. Nothing is loaded while the app is locked.
+  const chatKeysLocked = useAtomValue(appLockedAtom);
+  const groupKeyAdminIdsRef = useRef<{ account: string; ids: Set<number> }>({
+    account: '',
+    ids: new Set(),
+  });
+  if (reticulumAdminGroupsLoadedAddress === myAddress && myAddress) {
+    groupKeyAdminIdsRef.current = {
+      account: myAddress,
+      ids: reticulumAdminGroupIds,
+    };
+  }
+  const groupKeyAdminIds =
+    groupKeyAdminIdsRef.current.account === myAddress
+      ? groupKeyAdminIdsRef.current.ids
+      : NO_GROUP_IDS;
+  const groupKeyLoaderGroups = useMemo(
+    () =>
+      privateGroupIdsFromProperties(groupsProperties).map((groupId) => ({
+        groupId,
+        isAdmin: groupKeyAdminIds.has(groupId),
+      })),
+    [groupsProperties, groupKeyAdminIds]
+  );
+  useGroupE2eKeyLoader({
+    account: reticulumChatEnabled && myAddress ? myAddress : '',
+    groups: groupKeyLoaderGroups,
+    locked: chatKeysLocked,
+  });
+
+  // The chat engine got what only admins' apps get for a group this account
+  // isn't listed as an admin of: read the admin groups again, at most once
+  // per group every ADMIN_GROUPS_REREAD_INTERVAL_MS.
+  const getGroupsWhereIAmAMemberRef = useRef<
+    (groups: any[]) => Promise<boolean>
+  >(async () => false);
+  useEffect(() => {
+    if (!myAddress) return;
+    const account = myAddress;
+    const lastReadAt = new Map<string, number>();
+    const unsubscribe = window.reticulumChat?.onAdminGroupsStale?.((stale) => {
+      if (stale?.account !== account || myAddressRef.current !== account)
+        return;
+      const key = String(stale?.groupId ?? '');
+      const now = Date.now();
+      const last = lastReadAt.get(key);
+      if (last !== undefined && now - last < ADMIN_GROUPS_REREAD_INTERVAL_MS)
+        return;
+      lastReadAt.set(key, now);
+      void getGroupsWhereIAmAMemberRef.current(memberGroupsRef.current || []);
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [myAddress]);
 
   const setSelectedGroupId = useSetAtom(selectedGroupIdAtom);
 
@@ -1465,10 +1766,6 @@ const GroupInner = ({
     }
     setIsOpenSideViewGroups((prev) => !prev);
   }, [isOpenSideViewDirects]);
-
-  useEffect(() => {
-    timestampEnterDataRef.current = timestampEnterData;
-  }, [timestampEnterData]);
 
   useEffect(() => {
     groupSectionRef.current = groupSection;
@@ -1506,7 +1803,6 @@ const GroupInner = ({
   }, [myAddress, reticulumBackgroundEventTracker]);
 
   // Track view modes to prevent marking messages as read when not viewing chat
-  const desktopViewModeRef = useRef(desktopViewMode);
   const mobileViewModeRef = useRef(mobileViewMode);
   const qChatTabActiveRef = useRef(false);
   const lastNonQappDesktopViewModeRef = useRef(
@@ -1526,14 +1822,25 @@ const GroupInner = ({
     mobileViewModeRef.current = mobileViewMode;
   }, [mobileViewMode]);
 
-  useEffect(() => {
-    qChatTabActiveRef.current = isQChatTabActive;
-  }, [isQChatTabActive]);
+  // On phones Q-Chat is the Chat section, so the flag is the section itself,
+  // worked out in render: set from an effect it rendered Group (and the
+  // section it had just shown) a second time on every switch, and marked a
+  // return to the chat entered twice. Desktop sets it from the Apps tab's
+  // visibility.
+  const [layoutWasPhone, setLayoutWasPhone] = useState(isMobile);
+  if (layoutWasPhone !== isMobile) {
+    // Leaving the phone layout (a rotation past the breakpoint): desktop
+    // starts from the section's flag, as the phone's effect left it.
+    setLayoutWasPhone(isMobile);
+    if (!isMobile) setIsQChatTabActive(desktopViewMode === 'chat');
+  }
+  const qChatTabActive = isMobile
+    ? desktopViewMode === 'chat'
+    : isQChatTabActive;
 
   useEffect(() => {
-    if (!isMobile) return;
-    setIsQChatTabActive(desktopViewMode === 'chat');
-  }, [desktopViewMode, isMobile]);
+    qChatTabActiveRef.current = qChatTabActive;
+  }, [qChatTabActive]);
 
   // Track previous view mode to detect when user returns to chat
   const prevDesktopViewModeRef = useRef(desktopViewMode);
@@ -1546,7 +1853,7 @@ const GroupInner = ({
       prevQChatTabActiveRef.current || prevMobileViewModeRef.current === 'chat';
 
     const isNowInChatMode =
-      isQChatTabActive ||
+      qChatTabActive ||
       mobileViewMode === 'chat' ||
       (isMobile && desktopViewMode === 'chat');
 
@@ -1599,8 +1906,8 @@ const GroupInner = ({
     // Update previous view mode refs
     prevDesktopViewModeRef.current = desktopViewMode;
     prevMobileViewModeRef.current = mobileViewMode;
-    prevQChatTabActiveRef.current = isQChatTabActive;
-  }, [desktopViewMode, isMobile, isQChatTabActive, mobileViewMode]);
+    prevQChatTabActiveRef.current = qChatTabActive;
+  }, [desktopViewMode, isMobile, qChatTabActive, mobileViewMode]);
 
   const getUserSettings = useCallback(async () => {
     try {
@@ -1611,7 +1918,6 @@ const GroupInner = ({
           })
           .then((response) => {
             if (!response?.error) {
-              mutedGroupsRef.current = response || [];
               setMutedGroups(response || []);
               res(response);
               return;
@@ -1633,7 +1939,21 @@ const GroupInner = ({
   }, [setMutedGroups]);
 
   useEffect(() => {
-    mutedGroupsLoadedRef.current = getUserSettings().catch(() => undefined);
+    void getUserSettings().catch(() => undefined);
+  }, [getUserSettings]);
+
+  // A group muted until turned back on is kept in `mutedGroups` too, which
+  // the legacy chat badge reads: reload it after a change.
+  useEffect(() => {
+    const reloadMutedGroups = () => {
+      void getUserSettings().catch(() => undefined);
+    };
+    subscribeToEvent(NOTIFICATION_SETTINGS_UPDATED_EVENT, reloadMutedGroups);
+    return () =>
+      unsubscribeFromEvent(
+        NOTIFICATION_SETTINGS_UPDATED_EVENT,
+        reloadMutedGroups
+      );
   }, [getUserSettings]);
 
   const getTimestampEnterChat = useCallback(async () => {
@@ -1643,7 +1963,9 @@ const GroupInner = ({
           .sendMessage('getTimestampEnterChat')
           .then((response) => {
             if (!response?.error) {
-              setTimestampEnterData(response);
+              setTimestampEnterData((previous) =>
+                sharePlainRecord(previous, response as Record<string, number>)
+              );
               res(response);
               return;
             }
@@ -1693,6 +2015,8 @@ const GroupInner = ({
           groupName:
             group?.groupName || group?.name || `Group ${String(groupId)}`,
           mentionCount,
+          // Lets the tray alerts for replies and posts go once all is read.
+          unreadCount: Math.max(0, Number(summary?.unreadCount) || 0),
           syncUnreadCount: true,
           timestamp: Number(
             latestMentionedChannel?.updatedAt ||
@@ -1939,6 +2263,10 @@ const GroupInner = ({
     const groupIds = getGroupIdsFromGroupLikeList(memberGroupsForReticulum);
 
     let cancelled = false;
+    reticulumMembershipSyncFailedRef.current = false;
+    const markSyncFailed = () => {
+      if (!cancelled) reticulumMembershipSyncFailedRef.current = true;
+    };
     setReticulumMembershipsAppliedKey('');
     setReticulumSummariesLoadedMembershipKey('');
     void (async () => {
@@ -1947,6 +2275,7 @@ const GroupInner = ({
           console.error(
             '[ReticulumChat] Membership sync cannot initialize: isEnabled bridge is unavailable'
           );
+          markSyncFailed();
           return;
         }
         const enabled = await window.reticulumChat.isEnabled();
@@ -1969,6 +2298,7 @@ const GroupInner = ({
           console.error(
             '[ReticulumChat] Membership sync cannot initialize: setLocalGroupMemberships bridge is unavailable'
           );
+          markSyncFailed();
           return;
         }
         const resolvedReticulumMemberships = await Promise.all(
@@ -1997,6 +2327,7 @@ const GroupInner = ({
                 ? membershipResult.error
                 : 'unknown',
           });
+          markSyncFailed();
           return;
         }
         await Promise.all(
@@ -2051,6 +2382,7 @@ const GroupInner = ({
             '[ReticulumChat] Activity dashboard did not load after membership sync',
             { groupCount: groupIds.length }
           );
+          markSyncFailed();
           return;
         }
         setReticulumSummariesLoadedMembershipKey(reticulumMembershipsKey);
@@ -2062,6 +2394,7 @@ const GroupInner = ({
             error
           );
         }
+        markSyncFailed();
       }
     })();
 
@@ -2075,6 +2408,7 @@ const GroupInner = ({
     reticulumAdminGroupsLoadedAddress,
     reticulumMemberships,
     reticulumMembershipsKey,
+    reticulumMembershipSyncRetry,
     reticulumTransportReadyRevision,
     refreshReticulumChatSummaries,
     scheduleReticulumChatSummariesRefresh,
@@ -2122,14 +2456,14 @@ const GroupInner = ({
   const refreshReticulumDirectSummaries = useCallback(
     async (enabled = reticulumChatEnabled) => {
       if (!myAddress || !enabled) {
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         return;
       }
       try {
         const summaries =
           await window.reticulumChat?.getDirectSummaries?.(myAddress);
         if (!Array.isArray(summaries)) {
-          setReticulumDirectSummaries({});
+          setReticulumDirectSummaries(keepEmptyRecord);
           return;
         }
         const next = summaries.reduce(
@@ -2141,7 +2475,11 @@ const GroupInner = ({
           },
           {} as Record<string, any>
         );
-        setReticulumDirectSummaries(next);
+        // Equal refreshes (every 30 s, after sign-in, on the DM list) keep
+        // the record, so the DM rows, Group and the warm-up stay still.
+        setReticulumDirectSummaries((previous) =>
+          sharePlainRecord(previous, next)
+        );
       } catch (error) {
         console.error('[ReticulumChat] Failed to refresh DM summaries:', error);
       }
@@ -2165,6 +2503,15 @@ const GroupInner = ({
             )
           : undefined;
         setReticulumDirectSummaries((previous) => {
+          const had =
+            !!previous && Object.prototype.hasOwnProperty.call(previous, peer);
+          if (
+            summary
+              ? had && reticulumSummaryValuesEqual(previous[peer], summary)
+              : !had
+          ) {
+            return previous;
+          }
           const next = { ...previous };
           if (summary) next[peer] = summary;
           else delete next[peer];
@@ -2198,7 +2545,7 @@ const GroupInner = ({
       if (cancelled) return;
       setReticulumChatEnabled(enabled);
       if (!enabled || !myAddress) {
-        setReticulumDirectSummaries({});
+        setReticulumDirectSummaries(keepEmptyRecord);
         return;
       }
       await refreshReticulumDirectSummaries(true);
@@ -2294,7 +2641,9 @@ const GroupInner = ({
           .sendMessage('getGroupNotificationTimestamp')
           .then((response) => {
             if (!response?.error) {
-              setGroupAnnouncements(response);
+              setGroupAnnouncements((previous) =>
+                sharePlainRecord(previous, response as Record<string, any>)
+              );
               res(response);
               return;
             }
@@ -2338,16 +2687,93 @@ const GroupInner = ({
       if (name) {
         data.name = name;
       }
-      setGroupOwner(data);
+      rememberGroupOwner(
+        groupRolesCacheRef.current,
+        groupRolesKey(myAddressRef.current, groupId),
+        data?.owner
+      );
+      // Only the owner's address is read: an unchanged one commits nothing.
+      setGroupOwner((prev) => (sameGroupOwner(prev, data) ? prev : data));
     } catch (error) {
       console.log(error);
     }
   }, []);
 
+  const lookUpReticulumDirectNames = useCallback(
+    (addresses: string[]) => {
+      addresses.forEach((address) =>
+        reticulumDirectNameResolutionsRef.current.add(address)
+      );
+      void Promise.all(
+        addresses.map(async (address) => {
+          try {
+            const name = await requestQueueMemberNames.enqueue(() =>
+              getNameInfo(address)
+            );
+            return [address, name || null] as const;
+          } catch {
+            return [address, null] as const;
+          } finally {
+            reticulumDirectNameResolutionsRef.current.delete(address);
+          }
+        })
+      ).then((resolved) => {
+        const entries = resolved.filter(
+          (entry): entry is readonly [string, string] => Boolean(entry[1])
+        );
+        for (const [address, name] of resolved) {
+          if (name) {
+            reticulumDirectNameRetryAfterRef.current.delete(address);
+          } else {
+            reticulumDirectNameRetryAfterRef.current.set(
+              address,
+              Date.now() + RETICULUM_DIRECT_NAME_RETRY_DELAY_MS
+            );
+          }
+        }
+        reticulumDirectNameRetry.schedule();
+        if (!entries.length) return;
+        rememberQdnAvatarPrewarmPeerNames(Object.fromEntries(entries));
+        setReticulumDirectNamesByAddress((previous) => {
+          const additions = Object.fromEntries(entries);
+          const changed = Object.entries(additions).some(
+            ([address, name]) => previous[address] !== name
+          );
+          if (!changed) return previous;
+          const next = { ...previous, ...additions };
+          reticulumDirectNamesByAddressRef.current = next;
+          return next;
+        });
+      });
+    },
+    [reticulumDirectNameRetry]
+  );
+
+  useEffect(() => {
+    retryDueReticulumDirectNamesRef.current = () => {
+      if (!reticulumChatEnabledRef.current) return;
+      const summaries = (jotaiStore.get(reticulumDirectSummariesAtom) ||
+        {}) as Record<string, any>;
+      const due = dueDirectNameRetries(
+        Object.values(summaries).map((summary: any) =>
+          String(summary?.peerAddress || '').trim()
+        ),
+        reticulumDirectNameRetryAfterRef.current,
+        (address) =>
+          !!reticulumDirectNamesByAddressRef.current[address] ||
+          reticulumDirectNameResolutionsRef.current.has(address),
+        Date.now()
+      );
+      if (due.length) lookUpReticulumDirectNames(due);
+      else reticulumDirectNameRetry.schedule();
+    };
+  }, [jotaiStore, lookUpReticulumDirectNames, reticulumDirectNameRetry]);
+
   useEffect(() => {
     if (!reticulumChatEnabled) {
       reticulumDirectNameResolutionsRef.current.clear();
       reticulumDirectNameRetryAfterRef.current.clear();
+      reticulumDirectNameRetry.cancel();
       reticulumDirectNamesByAddressRef.current = {};
       setReticulumDirectNamesByAddress((previous) =>
         Object.keys(previous).length ? {} : previous
@@ -2390,54 +2816,17 @@ const GroupInner = ({
           !reticulumDirectNameResolutionsRef.current.has(address) &&
           (reticulumDirectNameRetryAfterRef.current.get(address) || 0) <= now
       );
-    if (!unresolvedAddresses.length) return;
-    unresolvedAddresses.forEach((address) =>
-      reticulumDirectNameResolutionsRef.current.add(address)
-    );
-    void Promise.all(
-      unresolvedAddresses.map(async (address) => {
-        try {
-          const name = await requestQueueMemberNames.enqueue(() =>
-            getNameInfo(address)
-          );
-          return [address, name || null] as const;
-        } catch {
-          return [address, null] as const;
-        } finally {
-          reticulumDirectNameResolutionsRef.current.delete(address);
-        }
-      })
-    ).then((resolved) => {
-      const entries = resolved.filter(
-        (entry): entry is readonly [string, string] => Boolean(entry[1])
-      );
-      for (const [address, name] of resolved) {
-        if (name) {
-          reticulumDirectNameRetryAfterRef.current.delete(address);
-        } else {
-          reticulumDirectNameRetryAfterRef.current.set(
-            address,
-            Date.now() + RETICULUM_DIRECT_NAME_RETRY_DELAY_MS
-          );
-        }
-      }
-      if (!entries.length) return;
-      rememberQdnAvatarPrewarmPeerNames(Object.fromEntries(entries));
-      setReticulumDirectNamesByAddress((previous) => {
-        const additions = Object.fromEntries(entries);
-        const changed = Object.entries(additions).some(
-          ([address, name]) => previous[address] !== name
-        );
-        if (!changed) return previous;
-        const next = { ...previous, ...additions };
-        reticulumDirectNamesByAddressRef.current = next;
-        return next;
-      });
-    });
+    if (!unresolvedAddresses.length) {
+      reticulumDirectNameRetry.schedule();
+      return;
+    }
+    lookUpReticulumDirectNames(unresolvedAddresses);
   }, [
     directs,
     dmFriendsByAddress,
+    lookUpReticulumDirectNames,
     reticulumChatEnabled,
+    reticulumDirectNameRetry,
     reticulumDirectSummaries,
   ]);
 
@@ -2651,14 +3040,27 @@ const GroupInner = ({
         const { names, addresses, both } =
           adminsFromStorage || (await getGroupAdmins(selectedGroup?.groupId));
         if (!selectedGroupIsCurrent()) return;
-        setAdmins(addresses);
-        setAdminsWithNames(both);
+        const knownAdmins = rememberGroupAdmins(
+          groupRolesCacheRef.current,
+          groupRolesKey(myAddressRef.current, prevGroupId),
+          addresses,
+          both
+        );
+        setAdmins((prev) =>
+          sameAddresses(prev, knownAdmins.addresses)
+            ? prev
+            : knownAdmins.addresses
+        );
+        setAdminsWithNames((prev) =>
+          sameAdminEntries(prev, knownAdmins.both) ? prev : knownAdmins.both
+        );
 
         if (!names.length) throw new Error('Network error');
 
         const publish =
           publishFromStorage ||
           (await getPublishesFromAdmins(names, selectedGroup?.groupId));
+        if (isNoAdminNames(publish)) throw new Error('Network error');
 
         if (!selectedGroupIsCurrent()) {
           if (settimeoutForRefetchSecretKey.current) {
@@ -2850,6 +3252,7 @@ const GroupInner = ({
         const { names, addresses, both } = await getGroupAdmins(groupIdNum);
         if (!names?.length) return null;
         const publish = await getPublishesFromAdmins(names, groupIdStr);
+        if (isNoAdminNames(publish)) return null;
         if (publish === false) {
           return new Promise((resolve) => {
             setTimeout(
@@ -2943,41 +3346,234 @@ const GroupInner = ({
     reticulumGroupMentionNameCacheRef.current.clear();
   }, [reticulumMentionNameCacheGroupsKey, myAddress, userInfo?.name]);
 
-  const recordReticulumMentionNotification = useCallback(
-    (
+  /**
+   * One notification per live post, the most specific kind that applies
+   * (reply > welcome > mention > message, see reticulumNotificationPlan.ts),
+   * as the reader's notification settings allow. WebsocketNotifications
+   * shows it in the tray.
+   */
+  const recordReticulumPostNotification = useCallback(
+    async (
       event: ReticulumBackgroundEvent,
       groupId: number,
-      mentionedAddresses: string[]
+      payload: unknown,
+      text: string
     ) => {
+      const processingAccount = myAddressRef.current;
       const eventId = String(event?.eventId || '');
       if (
-        event.eventType === 'edit' ||
+        event.eventType !== 'message' ||
         event.readByOwner === true ||
         !eventId ||
-        !myAddressRef.current ||
-        event.authorAddress === myAddressRef.current ||
-        !mentionedAddresses.includes(myAddressRef.current)
+        !processingAccount ||
+        event.authorAddress === processingAccount
       ) {
         return;
       }
+      const channelId = String(event.channelId || 'general');
+      const system = (payload as any)?.qchatSystem;
+      const isWelcomePost = system?.type === 'group-welcome';
+      const notifyOnWelcomePosts =
+        (await getGroupNotificationStore(groupId)
+          .then(
+            (store) =>
+              store?.notifyOnWelcomePosts ??
+              globalNotifFormRef.current.notifyOnWelcomePosts
+          )
+          .catch(() => globalNotifFormRef.current.notifyOnWelcomePosts)) !==
+        false;
+      const plan = await planReticulumNotifications(
+        {
+          isMessage: true,
+          isFromOther: true,
+          hasMyAddress: true,
+          replyLookupAllowed: true,
+          repliedToEventId:
+            (payload as any)?.repliedTo ||
+            (payload as any)?.replyToEventId ||
+            undefined,
+          recordMentionNotification: true,
+          isWelcomePost,
+          notifyOnWelcomePosts,
+        },
+        {
+          myAddress: processingAccount,
+          lookupReplyParentAuthor: async (repliedToEventId) => {
+            const parents =
+              await window.reticulumChat?.getMessageWindowAroundEvent?.(
+                groupId,
+                channelId,
+                repliedToEventId,
+                { afterLimit: 1, beforeLimit: 0 }
+              );
+            const parent = Array.isArray(parents) ? (parents[0] as any) : null;
+            return parent?.authorAddress ?? null;
+          },
+          getNotifyOnReplies: async () =>
+            (
+              await getEffectiveNotificationSettings(
+                groupId,
+                undefined,
+                channelId,
+                globalNotifFormRef.current
+              ).catch(() => null)
+            )?.notifyOnReplies === true,
+          isChannelMuted: async () => {
+            const store = await getGroupNotificationStore(groupId).catch(
+              () => null
+            );
+            return store ? isScopeMuted(store, undefined, channelId) : false;
+          },
+          isAuthorizedBroadcast: () =>
+            authorizedReticulumBroadcastApplies(event),
+          isDirectMention: () => event.directMentionAuthorized === true,
+        }
+      );
+      if (!plan.kind) return;
+      const senderName = await reticulumNotificationSenderName(event);
+      // The lookups above can end after a switch to another account.
+      if (myAddressRef.current !== processingAccount) return;
 
       const group = memberGroupsRef.current?.find(
         (item: any) => Number(item?.groupId) === groupId
       );
-      const groupName =
-        group?.groupName || group?.name || `Group ${String(groupId)}`;
-      const channelId = String(event.channelId || 'general');
-      const timestamp = Number(event.timestamp || Date.now());
-
-      void mutedGroupsLoadedRef.current.then(() => {
-        if (isGroupMuted(mutedGroupsRef.current, groupId)) return;
-        executeEvent('q-chat-mention-notification', {
-          channelId,
-          eventId,
-          groupId,
-          groupName,
-          timestamp,
+      const base = {
+        channelId,
+        eventId,
+        groupId,
+        // Unknown yet: the alert names it "Group <id>" in the reader's language.
+        groupName: group?.groupName || group?.name || '',
+        timestamp: Number(event.timestamp || Date.now()),
+      };
+      if (plan.kind === 'reply') {
+        executeEvent('q-chat-reply-notification', {
+          ...base,
+          messageText: text,
+          senderName,
         });
+      } else if (plan.kind === 'welcome') {
+        // The joiner's name travels in the post: no name lookup for someone
+        // the reader just met.
+        const joinedName =
+          String(system?.joinedName || '').trim() || senderName;
+        executeEvent('q-chat-welcome-notification', {
+          ...base,
+          joinedName,
+          senderName: joinedName,
+        });
+      } else if (plan.kind === 'mention') {
+        // A direct ping outranks a broadcast on the same post.
+        const broadcastScope: MentionBroadcastScope = plan.directMention
+          ? null
+          : reticulumBroadcastScopeForEvent(event);
+        executeEvent('q-chat-mention-notification', {
+          ...base,
+          broadcastScope,
+          // `suppressEveryoneHere` reads this; derived from the scope so the
+          // gate and the title agree.
+          isEveryoneOrHere: broadcastScope !== null,
+          messageText: text,
+          senderName,
+        });
+      } else {
+        executeEvent('q-chat-message-notification', {
+          ...base,
+          messageText: text,
+          senderName,
+        });
+      }
+    },
+    []
+  );
+
+  const recordReticulumMentionNotification = useCallback(
+    (
+      event: ReticulumBackgroundEvent,
+      groupId: number,
+      _mentionedAddresses: string[],
+      payload?: unknown,
+      text?: string
+    ) => {
+      void recordReticulumPostNotification(
+        event,
+        groupId,
+        payload,
+        String(text || '')
+      ).catch((error) => {
+        console.error('[ReticulumChat] Mention notification failed:', error);
+      });
+    },
+    [recordReticulumPostNotification]
+  );
+
+  /** "Someone reacted to your post": only for the reader's own posts. */
+  const recordReticulumReactionNotification = useCallback(
+    async (event: ReticulumBackgroundEvent) => {
+      const processingAccount = myAddressRef.current;
+      const groupId = Number(event.groupId);
+      const targetEventId = String(event.targetEventId || '');
+      const reactionEmoji = reticulumReactionFromEvent(event);
+      if (
+        reactionEmoji === null ||
+        !processingAccount ||
+        event.readByOwner === true ||
+        event.authorAddress === processingAccount ||
+        !targetEventId ||
+        !Number.isInteger(groupId) ||
+        groupId <= 0
+      ) {
+        return;
+      }
+      const channelId = String(event.channelId || 'general');
+      const parents = await window.reticulumChat?.getMessageWindowAroundEvent?.(
+        groupId,
+        channelId,
+        targetEventId,
+        { afterLimit: 1, beforeLimit: 0 }
+      );
+      const parent = Array.isArray(parents) ? (parents[0] as any) : null;
+      if (
+        !parent ||
+        (parent.eventId && String(parent.eventId) !== targetEventId) ||
+        parent.authorAddress !== processingAccount
+      ) {
+        return;
+      }
+      const settings = await getEffectiveNotificationSettings(
+        groupId,
+        undefined,
+        channelId,
+        globalNotifFormRef.current
+      ).catch(() => null);
+      if (!settings?.notifyOnReactions) return;
+      const store = await getGroupNotificationStore(groupId).catch(() => null);
+      if (store && isScopeMuted(store, undefined, channelId)) return;
+      const senderName = await reticulumNotificationSenderName(event);
+      if (myAddressRef.current !== processingAccount) return;
+
+      let messageText = '';
+      try {
+        // A post still sealed for its key shows no text.
+        messageText = reticulumVisibleSearchTextFromPayload(
+          JSON.parse(reticulumGroupPayloadText(parent) ?? '')
+        );
+      } catch {
+        messageText = '';
+      }
+      const group = memberGroupsRef.current?.find(
+        (item: any) => Number(item?.groupId) === groupId
+      );
+      executeEvent('q-chat-reaction-notification', {
+        channelId,
+        // The post reacted to: one alert per post, not per reaction.
+        eventId: targetEventId,
+        groupId,
+        // Unknown yet: the alert names it "Group <id>" in the reader's language.
+        groupName: group?.groupName || group?.name || '',
+        messageText,
+        reactionEmoji,
+        senderName,
+        timestamp: Number(event.timestamp || Date.now()),
       });
     },
     []
@@ -2987,8 +3583,22 @@ const GroupInner = ({
     (
       event: ReticulumBackgroundEvent,
       options: { recordMentionNotification?: boolean } = {}
-    ): Promise<void> =>
-      processReticulumBackgroundIndexEvent(event, options, {
+    ): Promise<void> => {
+      // Live reactions only (the prefetch never notifies), once each. One
+      // still sealed for its key is left until the engine has opened it (it
+      // comes again then), so its alert can name the emoji.
+      if (
+        event?.eventType === 'reaction_add' &&
+        options.recordMentionNotification === true &&
+        event.eventId &&
+        reticulumGroupPayloadText(event) !== null &&
+        reticulumBackgroundEventTracker.claimNotification(String(event.eventId))
+      ) {
+        void recordReticulumReactionNotification(event).catch((error) => {
+          console.error('[ReticulumChat] Reaction notification failed:', error);
+        });
+      }
+      return processReticulumBackgroundIndexEvent(event, options, {
         tracker: reticulumBackgroundEventTracker,
         bridge: window.reticulumChat,
         isGroupReady: (groupId) => {
@@ -3022,11 +3632,24 @@ const GroupInner = ({
             : [];
         },
         recordMentionNotification: recordReticulumMentionNotification,
+        recordPostNotification: (event, groupId, payload, text) => {
+          void recordReticulumPostNotification(
+            event,
+            groupId,
+            payload,
+            text
+          ).catch((error) => {
+            console.error('[ReticulumChat] Post notification failed:', error);
+          });
+        },
         scheduleSummaryRefresh: scheduleReticulumChatSummariesRefresh,
-      }),
+      });
+    },
     [
       getReticulumMentionNameMap,
       recordReticulumMentionNotification,
+      recordReticulumPostNotification,
+      recordReticulumReactionNotification,
       reticulumBackgroundEventTracker,
       scheduleReticulumChatSummariesRefresh,
     ]
@@ -3176,8 +3799,21 @@ const GroupInner = ({
       ) {
         return;
       }
-      setAdmins(addresses);
-      setAdminsWithNames(both);
+      const knownAdmins = rememberGroupAdmins(
+        groupRolesCacheRef.current,
+        groupRolesKey(myAddressRef.current, groupId),
+        addresses,
+        both
+      );
+      // Unchanged roles (a re-open primed from the cache) commit nothing.
+      setAdmins((prev) =>
+        sameAddresses(prev, knownAdmins.addresses)
+          ? prev
+          : knownAdmins.addresses
+      );
+      setAdminsWithNames((prev) =>
+        sameAdminEntries(prev, knownAdmins.both) ? prev : knownAdmins.both
+      );
     } catch (error) {
       console.log(error);
     }
@@ -3271,46 +3907,82 @@ const GroupInner = ({
     }
   };
 
-  const getLatestRegularChat = useCallback(async (groups) => {
-    try {
-      // Reticulum derives unread state from local summaries, so these legacy
-      // per-group `/chat/messages` probes are pure startup cost — one request
-      // per joined group before the chat list can settle.
-      if (reticulumChatEnabledRef.current) return;
-      const groupData = {};
+  const getLatestRegularChat = useCallback(
+    async (groups) => {
+      try {
+        // Reticulum derives unread state from local summaries, so these legacy
+        // per-group `/chat/messages` probes are pure startup cost — one request
+        // per joined group before the chat list can settle.
+        if (reticulumChatEnabledRef.current) return;
+        const groupData = {};
 
-      const getGroupData = groups.map(async (group) => {
-        if (!group.groupId || !group?.timestamp) return null;
-        if (
-          !groupData[group.groupId] ||
-          groupData[group.groupId] < group.timestamp
-        ) {
-          const hasMoreRecentMsg = await getCountNewMesg(
-            group.groupId,
-            timestampEnterDataRef.current[group?.groupId] ||
-              Date.now() - TIME_DAYS_1_IN_MILLISECONDS
-          );
-          if (hasMoreRecentMsg) {
-            groupData[group.groupId] = hasMoreRecentMsg;
+        const getGroupData = groups.map(async (group) => {
+          if (!group.groupId || !group?.timestamp) return null;
+          if (
+            !groupData[group.groupId] ||
+            groupData[group.groupId] < group.timestamp
+          ) {
+            const hasMoreRecentMsg = await getCountNewMesg(
+              group.groupId,
+              (
+                jotaiStore.get(timestampEnterDataAtom) as Record<string, number>
+              )[group?.groupId] || Date.now() - TIME_DAYS_1_IN_MILLISECONDS
+            );
+            if (hasMoreRecentMsg) {
+              groupData[group.groupId] = hasMoreRecentMsg;
+            }
+          } else {
+            return null;
           }
-        } else {
-          return null;
-        }
-      });
+        });
 
-      await Promise.all(getGroupData);
-      setGroupChatTimestamps(groupData);
-    } catch (error) {
-      console.log(error);
-    }
-  }, []);
+        await Promise.all(getGroupData);
+        setGroupChatTimestamps(groupData);
+      } catch (error) {
+        console.log(error);
+      }
+    },
+    [jotaiStore]
+  );
 
   useEffect(() => {
     groupsPropertiesRef.current = groupsProperties;
   }, [groupsProperties]);
 
+  // When the last answer came (0: none yet), how many requests are out, and
+  // when the owner names last could not be looked up (0: they could).
+  const groupsPropertiesFetchedAtRef = useRef(0);
+  const groupsPropertiesLoadingRef = useRef(0);
+  const groupsOwnerNamesFailedAtRef = useRef(0);
+
+  /**
+   * Whether a group list should fetch the group properties: when they are
+   * not those of exactly these groups (one joined or left, or the node left
+   * one out), and otherwise when the last answer is 10 minutes old, or a
+   * minute after the owner names could not be looked up.
+   */
+  const groupsPropertiesNeedFetch = useCallback((groups: unknown) => {
+    if (!groupsPropertiesCoverGroups(groups, groupsPropertiesRef.current)) {
+      return true;
+    }
+    if (
+      groupsPropertiesLoadingRef.current > 0 ||
+      groupsPropertiesFetchedAtRef.current === 0
+    ) {
+      return false;
+    }
+    const now = Date.now();
+    const ownerNamesFailedAt = groupsOwnerNamesFailedAtRef.current;
+    return (
+      (ownerNamesFailedAt > 0 &&
+        now - ownerNamesFailedAt >= GROUPS_OWNER_NAMES_RETRY_MS) ||
+      now - groupsPropertiesFetchedAtRef.current >= GROUPS_PROPERTIES_MAX_AGE_MS
+    );
+  }, []);
+
   const getGroupsProperties = useCallback(
     async (address) => {
+      groupsPropertiesLoadingRef.current += 1;
       try {
         const url = `${getBaseApiReact()}/groups/member/${address}`;
         const response = await fetch(url);
@@ -3320,7 +3992,11 @@ const GroupInner = ({
           result[item.groupId] = item;
           return result;
         }, {});
-        setGroupsProperties(transformToObject);
+        groupsPropertiesFetchedAtRef.current = Date.now();
+        // An answer with nothing new keeps the record (and its readers still).
+        setGroupsProperties((previous) =>
+          sharePlainRecord(previous, transformToObject)
+        );
 
         const ownerNamesFromApi: Record<string, string> = {};
         const addressesToResolve: string[] = [];
@@ -3340,6 +4016,7 @@ const GroupInner = ({
           }
         });
 
+        let ownerNamesLookupFailed = false;
         if (addressesToResolve.length > 0) {
           try {
             const namesByAddress =
@@ -3354,19 +4031,47 @@ const GroupInner = ({
               }
             });
           } catch (resolveError) {
+            ownerNamesLookupFailed = true;
             console.log(resolveError);
           }
         }
+        groupsOwnerNamesFailedAtRef.current = ownerNamesLookupFailed
+          ? Date.now()
+          : 0;
 
         if (Object.keys(ownerNamesFromApi).length > 0) {
-          setGroupsOwnerNames((prev) => ({ ...prev, ...ownerNamesFromApi }));
+          setGroupsOwnerNames((prev) =>
+            Object.keys(ownerNamesFromApi).every(
+              (groupId) => prev?.[groupId] === ownerNamesFromApi[groupId]
+            )
+              ? prev
+              : { ...prev, ...ownerNamesFromApi }
+          );
         }
       } catch (error) {
         console.log(error);
+      } finally {
+        groupsPropertiesLoadingRef.current -= 1;
       }
     },
     [setGroupsOwnerNames, setGroupsProperties]
   );
+
+  // Opening a group fetches the group properties again when the last answer
+  // is a minute old or more, so a group closed since then reads as private.
+  useEffect(() => {
+    const address = myAddressRef.current;
+    if (!address || !selectedGroupId || String(selectedGroupId) === '0') return;
+    if (groupsPropertiesLoadingRef.current > 0) return;
+    const fetchedAt = groupsPropertiesFetchedAtRef.current;
+    if (
+      fetchedAt > 0 &&
+      Date.now() - fetchedAt < GROUPS_PROPERTIES_OPEN_RECHECK_MS
+    ) {
+      return;
+    }
+    void getGroupsProperties(address);
+  }, [selectedGroupId, getGroupsProperties]);
 
   const getGroupsWhereIAmAMember = useCallback(
     async (_groups) => {
@@ -3413,6 +4118,7 @@ const GroupInner = ({
     },
     [myAddress, setMyGroupsWhereIAmAdmin]
   );
+  getGroupsWhereIAmAMemberRef.current = getGroupsWhereIAmAMember;
 
   useEffect(() => {
     // Handler function for incoming messages
@@ -3422,17 +4128,48 @@ const GroupInner = ({
       }
       const message = event.data;
       if (message?.action === 'SET_GROUPS') {
-        const sortedFiltered = applyPinnedGroupOrder(
-          sortArrayByTimestampAndGroupName(message.payload || []).filter(
-            (item: any) => item?.groupId !== '0'
-          )
+        // Every push is a new copy. Equal groups keep their objects, and an
+        // equal list (start-up cache then socket, reconnects, the 10-minute
+        // poll) keeps the list, so rows and effects keyed on it stay still.
+        const previousGroups = jotaiStore.get(memberGroupsAtom) as any[];
+        const sortedFiltered = sharePlainList(
+          previousGroups,
+          applyPinnedGroupOrder(
+            sortArrayByTimestampAndGroupName(message.payload || []).filter(
+              (item: any) => item?.groupId !== '0'
+            )
+          ),
+          (group: any) => String(group?.groupId ?? '')
         );
+        if (sortedFiltered === previousGroups) {
+          // Equal pushes used to retry these through the new list; keep
+          // those retries: group properties missing or old, and a failed
+          // membership sync.
+          const address = myAddressRef.current;
+          if (address && groupsPropertiesNeedFetch(sortedFiltered)) {
+            void getGroupsProperties(address);
+          }
+          if (reticulumMembershipSyncFailedRef.current) {
+            reticulumMembershipSyncFailedRef.current = false;
+            setReticulumMembershipSyncRetry((retry) => retry + 1);
+          }
+        }
         setMemberGroups(sortedFiltered);
         if (myAddressRef.current) {
           setMemberGroupsLoadedAddress(myAddressRef.current);
         }
         memberGroupsRef.current = sortedFiltered;
         getLatestRegularChat(sortedFiltered);
+        const waiting = waitingGroupMessageRef.current;
+        waitingGroupMessageRef.current = null;
+        if (waiting && Date.now() - waiting.at <= WAITING_GROUP_MESSAGE_MS) {
+          replayingGroupMessageRef.current = true;
+          try {
+            executeEvent('openGroupMessage', waiting.detail);
+          } finally {
+            replayingGroupMessageRef.current = false;
+          }
+        }
 
         // Only mark messages as read if user is actually viewing the chat
         if (
@@ -3482,7 +4219,10 @@ const GroupInner = ({
 
       if (message?.action === 'SET_GROUP_ANNOUNCEMENTS') {
         // Update the component state with the received 'sendqort' state
-        setGroupAnnouncements(message.payload);
+        // (an equal record, every 10 minutes, keeps the current one).
+        setGroupAnnouncements((previous) =>
+          sharePlainRecord(previous, message.payload)
+        );
 
         // Only mark announcements as read if user is actually viewing the announcement section
         if (
@@ -3511,8 +4251,17 @@ const GroupInner = ({
       }
 
       if (message?.action === 'SET_DIRECTS') {
-        setDirects(message.payload);
-        setMemberDirects(message.payload ?? []);
+        const payload = message.payload;
+        const directKey = (direct: any) =>
+          String(direct?.address ?? direct?.name ?? '');
+        setDirects((previous) =>
+          Array.isArray(payload)
+            ? sharePlainList(previous, payload, directKey)
+            : payload
+        );
+        setMemberDirects((previous) =>
+          sharePlainList(previous, payload ?? [], directKey)
+        );
       } else if (message?.action === 'PLAY_NOTIFICATION_SOUND') {
         // audio.play();
       }
@@ -3628,12 +4377,13 @@ const GroupInner = ({
     [selectedGroup?.groupName, t]
   );
 
-  const isUnread = useMemo(() => {
-    if (!selectedGroup) return false;
-    return (
-      groupAnnouncements?.[selectedGroup?.groupId]?.seentimestamp === false
-    );
-  }, [groupAnnouncements, selectedGroup]);
+  // Only the open group's entry: other groups' announcements do not
+  // re-render Group.
+  const selectedGroupAnnouncement = useAtomValue(
+    groupAnnouncementSelector(selectedGroup?.groupId)
+  );
+  const isUnread =
+    !!selectedGroup && selectedGroupAnnouncement?.seentimestamp === false;
 
   const openDirectChatFromNotification = useCallback(
     (e) => {
@@ -3873,6 +4623,51 @@ const GroupInner = ({
     return subscribePinnedGroups(reapplyPins);
   }, [setMemberGroups]);
 
+  // Mark as read for one channel, or for every channel of a section, from
+  // the channel list's menus. The tray alert of a mention goes with the
+  // summaries refresh once the group has no unread mention left.
+  const markReticulumChannelsReadFromMenu = useCallback(
+    async (groupId: unknown, channelIds: unknown[]) => {
+      if (!reticulumChatEnabled || !myAddress) return;
+      await markReticulumChannelsRead({
+        channelIds,
+        groupId,
+        markRead: window.reticulumChat?.markRead,
+        myAddress,
+        summaries: jotaiStore.get(reticulumChatSummariesAtom),
+      });
+      executeEvent('reticulum-chat-summaries-refresh', {});
+    },
+    [jotaiStore, myAddress, reticulumChatEnabled]
+  );
+
+  const handleMarkChannelRead = useCallback(
+    (e: Event) => {
+      const { groupId, channelId } = (e as CustomEvent).detail || {};
+      void markReticulumChannelsReadFromMenu(groupId, [channelId]);
+    },
+    [markReticulumChannelsReadFromMenu]
+  );
+
+  const handleMarkSectionRead = useCallback(
+    (e: Event) => {
+      const { groupId, channelIds } = (e as CustomEvent).detail || {};
+      if (!Array.isArray(channelIds) || channelIds.length === 0) return;
+      void markReticulumChannelsReadFromMenu(groupId, channelIds);
+    },
+    [markReticulumChannelsReadFromMenu]
+  );
+
+  useEffect(() => {
+    subscribeToEvent('markChannelRead', handleMarkChannelRead);
+    subscribeToEvent('markSectionRead', handleMarkSectionRead);
+
+    return () => {
+      unsubscribeFromEvent('markChannelRead', handleMarkChannelRead);
+      unsubscribeFromEvent('markSectionRead', handleMarkSectionRead);
+    };
+  }, [handleMarkChannelRead, handleMarkSectionRead]);
+
   useEffect(() => {
     subscribeToEvent('markAsRead', handleMarkAsRead);
 
@@ -3914,6 +4709,7 @@ const GroupInner = ({
     setAdminsWithNames([]);
     setMembers([]);
     setGroupOwner(null);
+    groupRolesCacheRef.current.clear();
     setTriedToFetchSecretKey(false);
     setHideCommonKeyPopup(false);
     setOpenAddGroup(false);
@@ -3939,6 +4735,7 @@ const GroupInner = ({
     // Reset all useRef values to their initial states
     hasInitializedWebsocket.current = false;
     myAddressRef.current = '';
+    waitingGroupMessageRef.current = null;
     selectedGroupRef.current = null;
     selectedDirectRef.current = null;
     newChatRef.current = false;
@@ -4103,19 +4900,22 @@ const GroupInner = ({
     } else if (last.kind === 'direct') {
       const direct = displayDirects?.find((d) => d?.address === last.id);
       if (direct) {
+        // Only reached with no conversation open (handleMobileChatTab), so
+        // there is no other DM to take down first: it opens at once, as a tap
+        // on its row does, instead of 200 ms later. The entry times are read
+        // once this entry is stored, as the wait used to allow for.
         setDesktopSideView('directs');
-        setSelectedDirect(null);
         setNewChat(false);
+        setSelectedDirect(direct);
         window
           .sendMessage('addTimestampEnterChat', {
             timestamp: Date.now(),
             groupId: direct.address,
           })
-          .catch(() => {});
-        setTimeout(() => {
-          setSelectedDirect(direct);
-          getTimestampEnterChat();
-        }, 200);
+          .catch(() => {})
+          .then(() => {
+            getTimestampEnterChat();
+          });
       }
     }
   }, [myAddress, displayDirects, getTimestampEnterChat, restoreChatSideView]);
@@ -4290,7 +5090,7 @@ const GroupInner = ({
     reticulumSummariesLoadedMembershipKey === reticulumMembershipsKey;
   useEffect(() => {
     if (
-      !isQChatTabActive ||
+      !qChatTabActive ||
       !hasConfirmedReticulumGroups ||
       reticulumChatReadinessState !== 'ready' ||
       reticulumActivityDashboardReady ||
@@ -4318,7 +5118,7 @@ const GroupInner = ({
     return () => window.clearTimeout(timeout);
   }, [
     hasConfirmedReticulumGroups,
-    isQChatTabActive,
+    qChatTabActive,
     memberGroupsForReticulum,
     myAddress,
     newChat,
@@ -4397,10 +5197,11 @@ const GroupInner = ({
         }
         setNotificationReticulumMessageId(eventId);
       }
-      const findGroup = memberGroupsRef.current?.find(
-        (group: any) => +group?.groupId === +groupId
-      );
-      if (findGroup?.groupId === selectedGroup?.groupId) {
+      const isTheGroup = (group: any) => +group?.groupId === +groupId;
+      const findGroup =
+        memberGroupsRef.current?.find(isTheGroup) ??
+        memberGroupsAtomRef.current?.find(isTheGroup);
+      if (findGroup && findGroup.groupId === selectedGroup?.groupId) {
         isLoadingOpenSectionFromNotification.current = false;
         setChatMode('groups');
         setGroupSection('chat');
@@ -4451,6 +5252,18 @@ const GroupInner = ({
           getTimestampEnterChat();
           isLoadingOpenSectionFromNotification.current = false;
         }, 350);
+      } else if (
+        !replayingGroupMessageRef.current &&
+        (!myAddressRef.current ||
+          memberGroupsLoadedAddressRef.current !== myAddressRef.current)
+      ) {
+        // GO: the account's groups aren't in yet (a notification tapped at a
+        // cold start): Q-Chat opens now, and the group once its list is in.
+        waitingGroupMessageRef.current = { detail: e.detail, at: Date.now() };
+        isLoadingOpenSectionFromNotification.current = false;
+        setChatMode('groups');
+        setGroupSection('chat');
+        openQChatTab();
       } else {
         isLoadingOpenSectionFromNotification.current = false;
       }
@@ -4891,9 +5704,14 @@ const GroupInner = ({
   );
 
   const closeChatDirect = useCallback(() => {
+    // One column: the header's arrow leads where Android back does.
+    if (isMobile && !chatTwoPane) {
+      closeMobileChatDetail();
+      return;
+    }
     setSelectedDirect(null);
     setNewChat(false);
-  }, []);
+  }, [chatTwoPane, closeMobileChatDetail, isMobile]);
   const getNoReticulumGroupSecretKey = useCallback(async () => null, []);
 
   // Phones run the new chat as a single column: the DM list sits beside the
@@ -4970,7 +5788,9 @@ const GroupInner = ({
             ? 'directs'
             : 'groups'
       ),
-    reducedMotion: immersiveMotionReduced(),
+    // Read at gesture time: the UI-animations setting can change without
+    // Group rendering again.
+    reducedMotion: immersiveMotionReduced,
   });
 
   useLayoutEffect(() => {
@@ -5023,8 +5843,16 @@ const GroupInner = ({
   const mobileTabOrder = useAtomValue(mobileTabOrderAtom);
   const widgetsEnabled = useAtomValue(goWidgetsEnabledAtom);
   const showWidgets = isMobile && widgetsEnabled && isGoApp();
-  const widgetsEditing = useAtomValue(goWidgetsEditingAtom);
-  const widgetSwipeZone = useAtomValue(nativeSwipeZoneAtom);
+  // Where Android takes swipes over widgets (the widgets screen, Home's
+  // widget windows), read at each touch: it comes and goes with them, and
+  // Group needn't render again for it.
+  const widgetSwipeZone = useMemo(
+    () => ({
+      contains: (node: Node | null) =>
+        jotaiStore.get(nativeSwipeZoneAtom)?.contains(node) ?? false,
+    }),
+    [jotaiStore]
+  );
   const mobileSectionOrder = useMemo(
     () => mobileSectionOrderFor(mobileTabOrder, showWidgets),
     [showWidgets, mobileTabOrder]
@@ -5042,15 +5870,15 @@ const GroupInner = ({
       setDesktopViewMode('home');
     }
   }, [desktopViewMode, showWidgets, setDesktopViewMode]);
+  const sectionSwipeEnabled = useMobileSectionSwipeEnabled({
+    isMobile,
+    section: currentMobileTab,
+    devMode: desktopViewMode === 'dev',
+    qappFrameOnScreen,
+    groupPanelOpen: mobileGroupPanelOpen,
+  });
   useSectionSwipe(mainContentRef, {
-    enabled:
-      isMobile &&
-      currentMobileTab !== null &&
-      desktopViewMode !== 'dev' &&
-      !(currentMobileTab === 'apps' && qappFrameOnScreen) &&
-      !mobileGroupPanelOpen &&
-      // Arranging widgets: drags are the widgets'.
-      !(currentMobileTab === 'widgets' && widgetsEditing),
+    enabled: sectionSwipeEnabled,
     bar: mobileTabBarElement,
     barEnabled:
       isMobile &&
@@ -5061,7 +5889,8 @@ const GroupInner = ({
     onNavigate: goToMobileSection,
     externalTouches: widgetSwipeFeed,
     nativeZone: widgetSwipeZone,
-    reducedMotion: immersiveMotionReduced(),
+    // Read at gesture time (see the swipe back to the list above).
+    reducedMotion: immersiveMotionReduced,
     // A Q-App ends above the round buttons once Apps is current; Home and
     // Chat (immersive mode on) scroll on behind them (GO_TAB_BAR_SPACE is
     // that room, 0 when they don't).
@@ -5154,10 +5983,25 @@ const GroupInner = ({
       setIsLoadingThreadKey(false);
       lastFetchedSecretKey.current = null;
       setSecretKeyPublishDate(null);
-      setAdmins([]);
+      // With Reticulum chat, start from the roles last seen for this group
+      // (the refetch on entry corrects them), so a re-open has them in its
+      // first frame and no extra redraw when they arrive. Not when the
+      // group's privacy is unknown: nothing refetches them until it is known.
+      // The legacy key flows gated on `admins` also wait for
+      // triedToFetchSecretKey and secretKey, both reset above.
+      const cachedRoles =
+        reticulumChatEnabledRef.current &&
+        groupPrivacyKnown(groupsPropertiesRef.current, group?.groupId)
+          ? groupRolesCacheRef.current.get(
+              groupRolesKey(myAddressRef.current, group?.groupId)
+            )
+          : undefined;
+      setAdmins(cachedRoles?.addresses ?? []);
       setSecretKeyDetails(null);
-      setAdminsWithNames([]);
-      setGroupOwner(null);
+      setAdminsWithNames(cachedRoles?.both ?? []);
+      setGroupOwner(
+        cachedRoles?.ownerAddress ? { owner: cachedRoles.ownerAddress } : null
+      );
       setMembers([]);
       setMemberCountFromSecretKeyData(null);
       setHideCommonKeyPopup(false);
@@ -5416,20 +6260,27 @@ const GroupInner = ({
         );
       }
     };
+    // A resume brings window focus and the visible edge together (focus a
+    // frame before or after): one fetch for both, after the first frame back,
+    // and none when one has just started.
+    const joinRequestRefresh = createResumeRefresh(() => {
+      void refreshJoinRequestCount();
+    });
+    const refreshSoon = joinRequestRefresh.soon;
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshJoinRequestCount();
-      }
+      if (document.visibilityState === 'visible') refreshSoon();
+      else joinRequestRefresh.cancel();
     };
 
-    void refreshJoinRequestCount();
-    const refreshTimer = window.setInterval(refreshJoinRequestCount, 30_000);
-    window.addEventListener('focus', refreshJoinRequestCount);
+    joinRequestRefresh.now();
+    const refreshTimer = window.setInterval(joinRequestRefresh.now, 30_000);
+    window.addEventListener('focus', refreshSoon);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       cancelled = true;
+      joinRequestRefresh.cancel();
       window.clearInterval(refreshTimer);
-      window.removeEventListener('focus', refreshJoinRequestCount);
+      window.removeEventListener('focus', refreshSoon);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [
@@ -6109,11 +6960,19 @@ const GroupInner = ({
                     getSecretKey={getNoReticulumGroupSecretKey}
                     secretKey={null}
                     isPrivate={isPrivate}
+                    // The list slid over the chat, or the Members panel
+                    // where it fills the section (isMobile: phones, GO
+                    // tablets, narrow desktop windows), keeps the chat open
+                    // but unread, so new messages keep their badges until
+                    // it is in front again. The wide desktop layout shows
+                    // Members as a rail beside the chat, which stays read.
                     isActive={
                       isVisible &&
                       groupSection === 'chat' &&
                       !isReticulumDirectOverlayOpen &&
-                      !mobileDirectConversationOpen
+                      !mobileDirectConversationOpen &&
+                      !chatPane.listOverlayOpen &&
+                      !(isMobile && reticulumMembersPanelOpen)
                     }
                     handleNewEncryptionNotification={
                       setNewEncryptionNotification
@@ -6531,35 +7390,6 @@ const GroupInner = ({
                     </CenterBox>
                   </PersistentSectionLayer>
                 )}
-
-              <FloatingButtonContainerBox>
-                {activeSectionUsesSecretKey &&
-                  ((isPrivate &&
-                    admins.includes(myAddress) &&
-                    shouldReEncrypt &&
-                    triedToFetchSecretKey &&
-                    !firstSecretKeyInCreation &&
-                    !hideCommonKeyPopup) ||
-                    isForceShowCreationKeyPopup) && (
-                    <CreateCommonSecret
-                      isForceShowCreationKeyPopup={isForceShowCreationKeyPopup}
-                      setHideCommonKeyPopup={setHideCommonKeyPopup}
-                      groupId={selectedGroup?.groupId}
-                      secretKey={secretKey}
-                      secretKeyDetails={secretKeyDetails}
-                      myAddress={myAddress}
-                      isOwner={groupOwner?.owner === myAddress}
-                      setIsForceShowCreationKeyPopup={
-                        setIsForceShowCreationKeyPopup
-                      }
-                      noSecretKey={
-                        admins.includes(myAddress) &&
-                        !secretKey &&
-                        triedToFetchSecretKey
-                      }
-                    />
-                  )}
-              </FloatingButtonContainerBox>
             </ChatContentBox>
 
             {reticulumChatEnabled &&
@@ -6739,6 +7569,37 @@ const GroupInner = ({
     );
   };
 
+  // AppsDesktop is memoized; these keep its props the same while nothing
+  // it uses changes. It only tells Apps and the dev mode apart, so it gets
+  // 'home' for Home, Chat and the widgets alike (switching between them
+  // does not re-render it).
+  const appsViewMode = appsSectionViewMode(desktopViewMode);
+  const handleAppsInternalTabVisibility = useCallback(
+    ({ isVisible, tab }: InternalTabVisibilityArgs) => {
+      if (isMobile) return;
+      setIsQChatTabActive(isVisible && tab?.internal === QCHAT_INTERNAL_TAB_ID);
+    },
+    [isMobile]
+  );
+  const renderAppsInternalTab = ({
+    hide,
+    isSelected,
+    tab,
+  }: RenderInternalTabArgs) =>
+    tab?.internal === QCHAT_INTERNAL_TAB_ID
+      ? renderQChatTabContent({ hide, isSelected })
+      : null;
+  const renderAppsInternalTabStable = useLatestCallback(renderAppsInternalTab);
+  // Q-Chat as an Apps tab (the only internal tab) follows Group's state, so
+  // where it can exist AppsDesktop gets a new render function every Group
+  // render, as before. On GO and narrow screens it cannot exist: there
+  // openQChatTab (the only thing that makes one) opens the Chat panel
+  // instead, and on narrow screens AppsDesktop also sends a Q-Chat addTab
+  // to the Chat panel and removes any Q-Chat tab. There a function that
+  // never changes is safe. Should any of those guards change, pass
+  // renderAppsInternalTab everywhere again.
+  const qchatCanBeAppsTab = !shouldUseMobileChatPanel();
+
   return (
     <>
       <WebSocketNotifications
@@ -6764,7 +7625,7 @@ const GroupInner = ({
           getGroupsWhereIAmAMember={getGroupsWhereIAmAMember}
           getGroupsProperties={getGroupsProperties}
           myAddress={myAddress}
-          groupsPropertiesRef={groupsPropertiesRef}
+          groupsPropertiesNeedFetch={groupsPropertiesNeedFetch}
           hasInitializedWebsocketRef={hasInitializedWebsocket}
         />
         {!isMobile && (
@@ -6819,24 +7680,19 @@ const GroupInner = ({
 
           <PerfProfiler id="apps">
             <AppsDesktop
-              desktopViewMode={desktopViewMode}
+              desktopViewMode={appsViewMode}
               setDesktopViewMode={setDesktopViewMode}
               devMode={appsModeDev}
               setDevMode={setAppsModeDev}
               mode={appsMode}
               setMode={setAppsMode}
-              onInternalTabVisibilityChange={({ isVisible, tab }) => {
-                if (isMobile) return;
-                setIsQChatTabActive(
-                  isVisible && tab?.internal === QCHAT_INTERNAL_TAB_ID
-                );
-              }}
-              renderInternalTab={({ hide, isSelected, tab }) =>
-                tab?.internal === QCHAT_INTERNAL_TAB_ID
-                  ? renderQChatTabContent({ hide, isSelected })
-                  : null
+              onInternalTabVisibilityChange={handleAppsInternalTabVisibility}
+              renderInternalTab={
+                qchatCanBeAppsTab
+                  ? renderAppsInternalTab
+                  : renderAppsInternalTabStable
               }
-              show={desktopViewMode === 'apps' || desktopViewMode === 'dev'}
+              show={appsViewMode !== 'home'}
             />
           </PerfProfiler>
 
@@ -6881,9 +7737,14 @@ const GroupInner = ({
 
           {showWidgets ? (
             <PerfProfiler id="widgets">
-              <WidgetsScreen active={desktopViewMode === 'widgets'} />
+              <WidgetsScreen
+                active={desktopViewMode === 'widgets'}
+                address={myAddress}
+              />
             </PerfProfiler>
           ) : null}
+          {/* With the widgets screen switched off too: Home has widgets. */}
+          {isGoApp() ? <GoWidgetAppsKeeper /> : null}
 
           {desktopViewMode !== 'home' ? (
             <QortinoMusicPlaybackController />
@@ -6923,10 +7784,9 @@ const GroupInner = ({
         <WalletsAppWrapper />
 
         {!chatWidgetClosed && !isMobile && (
-          <GlobalChatWidget
+          <GlobalChatWidgetWithEnterTimes
             directs={displayDirects}
             directChatHasUnread={directChatHasUnread}
-            timestampEnterData={timestampEnterData}
             timeDifferenceForNotificationChats={
               timeDifferenceForNotificationChats
             }

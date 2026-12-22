@@ -38,7 +38,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { formatTimestamp } from '../../utils/time';
+import { ChatRowTime } from './ChatRowTime';
 import { QORTAL_APP_CONTEXT, getBaseApiReact } from '../../App';
 import { generateHTML } from '@tiptap/react';
 import Highlight from '@tiptap/extension-highlight';
@@ -56,6 +56,8 @@ import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import { ReactionPicker } from '../ReactionPicker';
 import KeyOffIcon from '@mui/icons-material/KeyOff';
+import { GroupKeyUpdateNotice } from '../Group/GroupKeyUpdateNotice';
+import { parseGroupKeyUpdateSystem } from '../Group/groupKeyUpdateNotice';
 import EditIcon from '@mui/icons-material/Edit';
 import { canEditOwnReticulumMessage } from './reticulumMessagePermissions';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -76,6 +78,10 @@ import {
   QDN_AVATAR_DEFAULT_IDENTIFIER,
 } from '../../lib/qdnAvatars';
 import { useQdnAvatarSrc } from '../../hooks/useQdnAvatarSrc';
+import {
+  useEffectOnKeyChange,
+  useEffectUntilDone,
+} from '../../hooks/useEffectOnKeyChange';
 import { useAvatarPreviewSrc } from './useAvatarPreviewSrc';
 import CancelRoundedIcon from '@mui/icons-material/CancelRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
@@ -95,6 +101,8 @@ import level9Img from '../../assets/badges/level-9.png';
 import level10Img from '../../assets/badges/level-10.png';
 import { Embed } from '../Embeds/Embed';
 import CommentsDisabledIcon from '@mui/icons-material/CommentsDisabled';
+import LockClockRoundedIcon from '@mui/icons-material/LockClockRounded';
+import NoEncryptionGmailerrorredRoundedIcon from '@mui/icons-material/NoEncryptionGmailerrorredRounded';
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import {
   buildImageEmbedLink,
@@ -139,6 +147,7 @@ import {
   replyMediaLabelKey,
 } from './replyMedia';
 import { ReticulumRoleBadge } from './ReticulumRoleBadge';
+import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { createReticulumImageRequestGate } from './reticulumImageRequestGate';
 import { ReticulumDmDeliveryGlyph } from './ReticulumDmDeliveryGlyph';
 import { hasReticulumDmDeliveryState } from './reticulumDmDeliveryState';
@@ -174,7 +183,7 @@ import {
   recordReactionUse,
 } from './reactionPreferences';
 import { executeEvent } from '../../utils/events';
-import { useAtomValue } from 'jotai';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   reticulumChatTextScaleAtom,
   reticulumHighlightOwnMessagesAtom,
@@ -491,6 +500,17 @@ type MessageItemProps = {
   scrollToItem: (index: number) => void;
 };
 
+/** A Reticulum item's payload state as the engine set it, else null. */
+const reticulumItemPayloadState = (
+  value: unknown
+): 'plain' | 'opened' | 'waiting_key' | 'unreadable' | null =>
+  value === 'plain' ||
+  value === 'opened' ||
+  value === 'waiting_key' ||
+  value === 'unreadable'
+    ? value
+    : null;
+
 export const MessageItemComponent = ({
   handleReaction,
   isLast,
@@ -550,11 +570,11 @@ export const MessageItemComponent = ({
     typeof queuedRow?.sendError === 'string'
       ? queuedRow.sendError
       : '';
-  const highlightOwnReticulumMessages = useAtomValue(
+  const highlightOwnReticulumMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
   );
   // Only for the Select text sheet: a portal, outside the chat's size root.
-  const reticulumChatTextScale = useAtomValue(reticulumChatTextScaleAtom);
+  const reticulumChatTextScale = useParkedAtomValue(reticulumChatTextScaleAtom);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
   const [userInfo, setUserInfo] = useState(null);
@@ -691,70 +711,111 @@ export const MessageItemComponent = ({
     Number(message.qchatSystem.groupId) === Number(message?.groupId)
       ? message.qchatSystem
       : null;
-  const officialGroupSystem = groupWelcomeSystem || calendarSystem;
+  // A group key or admin key update note (groupKeyUpdateNotice.ts): drawn as
+  // the group's, in orange, only when its sender is an admin of the group;
+  // otherwise its text shows as the sender's message.
+  const keyUpdateMessage = message as any;
+  const signedKeyUpdate =
+    keyUpdateMessage?.qchatSystem?.type === 'group-key-update'
+      ? keyUpdateMessage.qchatSystem
+      : keyUpdateMessage?.decryptedData?.qchatSystem?.type ===
+          'group-key-update'
+        ? keyUpdateMessage.decryptedData.qchatSystem
+        : null;
+  const keyUpdateSenderRole =
+    reticulumMemberRolesByAddress?.[keyUpdateMessage?.sender];
+  const keyUpdateSystem =
+    reticulumChatEnabled &&
+    reticulumMemberRolesReady &&
+    signedKeyUpdate &&
+    (keyUpdateSenderRole === 'admin' || keyUpdateSenderRole === 'owner')
+      ? parseGroupKeyUpdateSystem(
+          signedKeyUpdate,
+          keyUpdateMessage?.sender,
+          keyUpdateMessage?.groupId
+        )
+      : null;
+  const officialGroupSystem =
+    groupWelcomeSystem || keyUpdateSystem || calendarSystem;
   const isOfficialGroupSystem = Boolean(
-    isOfficialGroupWelcome || calendarSystem
+    isOfficialGroupWelcome || keyUpdateSystem || calendarSystem
   );
   const displaySenderName = isOfficialGroupSystem
     ? reticulumGroupDisplayName || officialGroupSystem?.groupName || 'Group'
     : message?.senderName || message?.sender;
 
-  useEffect(() => {
-    const getInfo = async () => {
-      if (isOfficialGroupSystem) {
-        setUserInfo(null);
-        setIsUserInfoResolved(true);
-        return;
-      }
-      if (!message?.sender) {
-        setIsUserInfoResolved(true);
-        return;
-      }
-      setIsUserInfoResolved(false);
-      try {
-        const res = await getIndividualUserInfo(message?.sender);
-        if (!res && !(reticulumChatEnabled && res === 0)) return null;
-        setUserInfo(res);
-      } catch (error) {
-        //
-      } finally {
-        setIsUserInfoResolved(true);
-      }
-    };
+  // The lookups and resets below run once per key, not on every return to
+  // the phone's parked Chat <Activity>: each visible row reset its state
+  // there, so avatars, minter badges and pictures flashed out and back, and
+  // encrypted pictures were decrypted again. A lookup that failed still runs
+  // again on the next return.
+  useEffectUntilDone(
+    (done) => {
+      const getInfo = async () => {
+        if (isOfficialGroupSystem) {
+          setUserInfo(null);
+          setIsUserInfoResolved(true);
+          done();
+          return;
+        }
+        if (!message?.sender) {
+          setIsUserInfoResolved(true);
+          done();
+          return;
+        }
+        setIsUserInfoResolved(false);
+        try {
+          const res = await getIndividualUserInfo(message?.sender);
+          if (!res && !(reticulumChatEnabled && res === 0)) return null;
+          setUserInfo(res);
+          done();
+        } catch (error) {
+          //
+        } finally {
+          setIsUserInfoResolved(true);
+        }
+      };
 
-    getInfo();
-  }, [
-    getIndividualUserInfo,
-    isOfficialGroupSystem,
-    message?.sender,
-    reticulumChatEnabled,
-  ]);
+      getInfo();
+    },
+    [
+      getIndividualUserInfo,
+      isOfficialGroupSystem,
+      message?.sender,
+      reticulumChatEnabled,
+    ]
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-    const senderAddress = message?.sender;
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      const senderAddress = message?.sender;
 
-    if (!reticulumChatEnabled || !senderAddress || isOfficialGroupSystem) {
+      if (!reticulumChatEnabled || !senderAddress || isOfficialGroupSystem) {
+        setIsReticulumMinter(false);
+        setIsReticulumMinterResolved(isOfficialGroupSystem);
+        done();
+        return () => {
+          cancelled = true;
+        };
+      }
+
       setIsReticulumMinter(false);
-      setIsReticulumMinterResolved(isOfficialGroupSystem);
+      setIsReticulumMinterResolved(false);
+      void getReticulumMintership(senderAddress).then((isMinter) => {
+        if (!cancelled) {
+          setIsReticulumMinter(isMinter);
+          setIsReticulumMinterResolved(true);
+          done();
+        }
+      });
+
       return () => {
         cancelled = true;
       };
-    }
-
-    setIsReticulumMinter(false);
-    setIsReticulumMinterResolved(false);
-    void getReticulumMintership(senderAddress).then((isMinter) => {
-      if (!cancelled) {
-        setIsReticulumMinter(isMinter);
-        setIsReticulumMinterResolved(true);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOfficialGroupSystem, message?.sender, reticulumChatEnabled]);
+    },
+    [isOfficialGroupSystem, message?.sender, reticulumChatEnabled]
+  );
 
   // Defer only main message body so generateHTML runs when React has time (reduces scroll-time CPU spikes).
   // Reply block uses reply/replyExpiredMeta directly so the reply preview always shows.
@@ -910,9 +971,11 @@ export const MessageItemComponent = ({
     message?.senderName,
   ]);
 
-  useEffect(() => {
-    setIsAvatarLoaded(false);
-  }, [userAvatarUrl]);
+  // The <img> stays and fires no second onLoad when the parked chat shows
+  // again: resetting there left the fallback outline on and the preview off.
+  useEffectOnKeyChange(String(userAvatarUrl ?? ''), () =>
+    setIsAvatarLoaded(false)
+  );
 
   // Opens with the small cached image at once; the full-size one replaces it
   // when it has loaded (it can take long on a slow node).
@@ -946,6 +1009,9 @@ export const MessageItemComponent = ({
   }, [message?.id]);
 
   const theme = useTheme();
+  const officialGroupTone = keyUpdateSystem
+    ? theme.palette.warning.main
+    : theme.palette.primary.main;
   const isMobileLayout = useMediaQuery(theme.breakpoints.down('md'));
   const reactionListRef = useRef<HTMLDivElement | null>(null);
   const closeReactionList = useCallback(() => {
@@ -1147,6 +1213,71 @@ export const MessageItemComponent = ({
     'question',
     'tutorial',
   ]);
+  // A plain DM in a conversation that encrypts (set by useReticulumDirectChat
+  // after the payload's own fields), a plain Reticulum group message in a
+  // group that encrypts (never a local calendar reminder), or the legacy
+  // group mark. The `message` prop is typed loosely, so its fields are read
+  // through a record type.
+  const markFields = message as unknown as Record<string, unknown> | null;
+  const messagePayloadState =
+    reticulumItemPayloadState(markFields?.payloadState) ??
+    reticulumItemPayloadState(markFields?.reticulumPayloadState);
+  const isNotEncryptedDirect =
+    markFields?.reticulumDirect === true &&
+    markFields?.reticulumNotEncrypted === true;
+  const isSyntheticReticulumItem =
+    markFields?.syntheticReticulumCalendarSystem === true ||
+    markFields?.eventType === 'calendar_system';
+  const isReticulumGroupItem =
+    reticulumChatEnabled &&
+    markFields?.reticulumChat === true &&
+    markFields?.reticulumDirect !== true &&
+    !isSyntheticReticulumItem;
+  const isNotEncryptedGroup =
+    isReticulumGroupItem &&
+    markFields?.isNotEncrypted === true &&
+    (messagePayloadState === null || messagePayloadState === 'plain');
+  const showNotEncryptedMark =
+    isNotEncryptedDirect ||
+    isNotEncryptedGroup ||
+    Boolean(markFields?.isNotEncrypted && isPrivate && !reticulumChatEnabled);
+  const notEncryptedMarkLabel =
+    isNotEncryptedDirect || isNotEncryptedGroup
+      ? t('core:message.generic.encrypted_not', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      : t('group:message_item.unencrypted');
+  const notEncryptedMarkText = isNotEncryptedDirect
+    ? t('core:message.generic.dm_not_encrypted_tooltip')
+    : isNotEncryptedGroup
+      ? t('group:chat_e2e_ui.message.not_encrypted_tooltip')
+      : notEncryptedMarkLabel;
+  // Sealed with the admin key (the envelope's scope, which an edit keeps):
+  // only an envelope can be admins only, so a plain payload never shows it.
+  const showAdminsOnlyBadge =
+    isReticulumGroupItem &&
+    markFields?.e2eScope === 'a' &&
+    messagePayloadState !== null &&
+    messagePayloadState !== 'plain';
+  // An end-to-end encrypted message the engine hasn't opened (yet).
+  const payloadPendingField =
+    messagePayloadState ?? markFields?.reticulumPayloadPending;
+  const reticulumPayloadPending =
+    payloadPendingField === 'waiting_key' ||
+    payloadPendingField === 'unreadable'
+      ? payloadPendingField
+      : null;
+  // The quoted message, when it is still sealed here: its card says so
+  // instead of showing an empty quote (as the composer's reply strip does).
+  const replyFields = reply as unknown as Record<string, unknown> | null;
+  const replyPayloadField =
+    reticulumItemPayloadState(replyFields?.payloadState) ??
+    reticulumItemPayloadState(replyFields?.reticulumPayloadState) ??
+    replyFields?.reticulumPayloadPending;
+  const replyPayloadPending =
+    replyPayloadField === 'waiting_key' || replyPayloadField === 'unreadable'
+      ? replyPayloadField
+      : null;
   const hasUnsafeSenderName = Boolean(
     message?.senderName && hasInvisibleCharacters(message.senderName)
   );
@@ -1333,9 +1464,9 @@ export const MessageItemComponent = ({
   const [reticulumImageViewerGallery, setReticulumImageViewerGallery] =
     useState<{ items: ChatMediaItem[]; index: number } | null>(null);
   const displayImageUrl = localResourceImageUrl || imageEmbedLink;
-  useEffect(() => {
-    setLoadedResourceImageSize(null);
-  }, [imageResourceId]);
+  useEffectOnKeyChange(String(imageResourceId ?? ''), () =>
+    setLoadedResourceImageSize(null)
+  );
   const reticulumImageFileName =
     typeof imageResourceManifest?.fileName === 'string' &&
     imageResourceManifest.fileName.trim()
@@ -1371,9 +1502,9 @@ export const MessageItemComponent = ({
             }`
           : ''
       : '';
-  useEffect(() => {
-    setReticulumImageDownloadIssue(null);
-  }, [imageResourceId]);
+  useEffectOnKeyChange(String(imageResourceId ?? ''), () =>
+    setReticulumImageDownloadIssue(null)
+  );
   const retryReticulumImageDownload = useCallback(() => {
     if (reticulumImageRequestKey) {
       reticulumImageRequestGate.clear(reticulumImageRequestKey);
@@ -1794,94 +1925,105 @@ export const MessageItemComponent = ({
     }
   })();
 
-  useEffect(() => {
-    let cancelled = false;
-    const timers: number[] = [];
-    setLocalResourceImageUrl(null);
-    if (!imageResourceId || !shouldAutoDownloadReticulumImage) return;
-    const arrayBufferToBinaryString = (buffer: ArrayBuffer): string => {
-      const bytes = new Uint8Array(buffer);
-      const chunkSize = 0x8000;
-      let out = '';
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        out += String.fromCharCode(
-          ...bytes.subarray(offset, offset + chunkSize)
-        );
+  // Once a picture is shown it stays across a return to the parked chat (its
+  // URL is never revoked); a picture still missing is tried again then.
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      const timers: number[] = [];
+      setLocalResourceImageUrl(null);
+      if (!imageResourceId || !shouldAutoDownloadReticulumImage) {
+        done();
+        return;
       }
-      return out;
-    };
-    const load = async (attempt = 0) => {
-      const result = await window.reticulumResources
-        ?.getUrl?.(imageResourceId)
-        .catch(() => null);
-      if (cancelled) return;
-      if (result?.success && result.url) {
-        const manifest = result.manifest as
-          | {
-              encrypted?: boolean;
-              metadata?: Record<string, unknown>;
-            }
-          | undefined;
-        if (manifest?.encrypted) {
-          if (!secretKeyObject) return;
-          try {
-            const response = await fetch(result.url);
-            if (response.ok) {
-              const encryptedPayload = arrayBufferToBinaryString(
-                await response.arrayBuffer()
-              );
-              const decrypted = await window.sendMessage?.('decryptSingle', {
-                data: [{ data: encryptedPayload }],
-                secretKeyObject,
-              });
-              if (cancelled) return;
-              const decryptedData = decrypted?.[0]?.decryptedData;
-              const imageBase64 =
-                typeof decryptedData?.imageBase64 === 'string'
-                  ? decryptedData.imageBase64
-                  : '';
-              if (imageBase64) {
-                const mimeType =
-                  typeof decryptedData?.mimeType === 'string'
-                    ? decryptedData.mimeType
-                    : typeof manifest.metadata?.originalMimeType === 'string'
-                      ? manifest.metadata.originalMimeType
-                      : 'image/webp';
-                setLocalResourceImageUrl(
-                  `data:${mimeType};base64,${imageBase64}`
-                );
-                return;
+      const arrayBufferToBinaryString = (buffer: ArrayBuffer): string => {
+        const bytes = new Uint8Array(buffer);
+        const chunkSize = 0x8000;
+        let out = '';
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          out += String.fromCharCode(
+            ...bytes.subarray(offset, offset + chunkSize)
+          );
+        }
+        return out;
+      };
+      const load = async (attempt = 0) => {
+        const result = await window.reticulumResources
+          ?.getUrl?.(imageResourceId)
+          .catch(() => null);
+        if (cancelled) return;
+        if (result?.success && result.url) {
+          const manifest = result.manifest as
+            | {
+                encrypted?: boolean;
+                metadata?: Record<string, unknown>;
               }
+            | undefined;
+          if (manifest?.encrypted) {
+            if (!secretKeyObject) return;
+            try {
+              const response = await fetch(result.url);
+              if (response.ok) {
+                const encryptedPayload = arrayBufferToBinaryString(
+                  await response.arrayBuffer()
+                );
+                const decrypted = await window.sendMessage?.('decryptSingle', {
+                  data: [{ data: encryptedPayload }],
+                  secretKeyObject,
+                });
+                if (cancelled) return;
+                const decryptedData = decrypted?.[0]?.decryptedData;
+                const imageBase64 =
+                  typeof decryptedData?.imageBase64 === 'string'
+                    ? decryptedData.imageBase64
+                    : '';
+                if (imageBase64) {
+                  const mimeType =
+                    typeof decryptedData?.mimeType === 'string'
+                      ? decryptedData.mimeType
+                      : typeof manifest.metadata?.originalMimeType === 'string'
+                        ? manifest.metadata.originalMimeType
+                        : 'image/webp';
+                  setLocalResourceImageUrl(
+                    `data:${mimeType};base64,${imageBase64}`
+                  );
+                  done();
+                  return;
+                }
+              }
+            } catch (error) {
+              console.error(
+                '[ReticulumResource] Failed to load encrypted image:',
+                error
+              );
             }
-          } catch (error) {
-            console.error(
-              '[ReticulumResource] Failed to load encrypted image:',
-              error
-            );
+          }
+          if (!manifest?.encrypted) {
+            setLocalResourceImageUrl(result.url);
+            done();
+            return;
           }
         }
-        if (!manifest?.encrypted) {
-          setLocalResourceImageUrl(result.url);
-          return;
+        if (attempt < 5) {
+          const delay =
+            attempt === 0 ? 1_500 : Math.min(8_000, 2_000 * attempt);
+          timers.push(window.setTimeout(() => void load(attempt + 1), delay));
         }
-      }
-      if (attempt < 5) {
-        const delay = attempt === 0 ? 1_500 : Math.min(8_000, 2_000 * attempt);
-        timers.push(window.setTimeout(() => void load(attempt + 1), delay));
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-  }, [
-    imageResourceFileHash,
-    imageResourceId,
-    resourceReloadNonce,
-    secretKeyObject,
-    shouldAutoDownloadReticulumImage,
-  ]);
+      };
+      void load();
+      return () => {
+        cancelled = true;
+        timers.forEach((timer) => window.clearTimeout(timer));
+      };
+    },
+    [
+      imageResourceFileHash,
+      imageResourceId,
+      resourceReloadNonce,
+      secretKeyObject,
+      shouldAutoDownloadReticulumImage,
+    ]
+  );
 
   const applyFileResourceStatus = useCallback(
     (payload?: {
@@ -1890,7 +2032,9 @@ export const MessageItemComponent = ({
       progress?: number;
       complete?: boolean;
       failed?: boolean;
-      failureReason?: 'verification_failed';
+      canceled?: boolean;
+      // `disk_full` shows as an ordinary failed download.
+      failureReason?: 'verification_failed' | 'disk_full';
       latestRangeUpdatedAt?: number | null;
       checkedAt?: number;
       runtime?: {
@@ -2204,36 +2348,43 @@ export const MessageItemComponent = ({
     }
   }, [fileResourceStatus, reticulumFileName, reticulumFileResourceId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!reticulumFileResourceId) {
-      setFileResourceStatus('idle');
-      setFileResourceFailureReason(null);
-      setFileResourceProgress(null);
-      setFileResourceBytes(null);
-      return;
-    }
-    void window.reticulumResources
-      ?.getStatus?.(reticulumFileResourceId)
-      .then((result) => {
-        if (cancelled) return;
-        if (result?.success && result.complete) {
-          applyFileResourceStatus(result);
-        } else {
-          setFileResourceStatus('idle');
-          setFileResourceFailureReason(null);
-          setFileResourceProgress(null);
-          setFileResourceBytes(null);
-          setFileResourceLastChunkAt(null);
-          setFileResourceCheckedAt(null);
-          setFileResourceStartedAt(null);
-          setFileResourceRuntime(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyFileResourceStatus, reticulumFileResourceId, resourceReloadNonce]);
+  // A complete file stays complete; any other answer is asked again on the
+  // next return, so a download finished elsewhere meanwhile still shows.
+  useEffectUntilDone(
+    (done) => {
+      let cancelled = false;
+      if (!reticulumFileResourceId) {
+        setFileResourceStatus('idle');
+        setFileResourceFailureReason(null);
+        setFileResourceProgress(null);
+        setFileResourceBytes(null);
+        done();
+        return;
+      }
+      void window.reticulumResources
+        ?.getStatus?.(reticulumFileResourceId)
+        .then((result) => {
+          if (cancelled) return;
+          if (result?.success && result.complete) {
+            applyFileResourceStatus(result);
+            done();
+          } else {
+            setFileResourceStatus('idle');
+            setFileResourceFailureReason(null);
+            setFileResourceProgress(null);
+            setFileResourceBytes(null);
+            setFileResourceLastChunkAt(null);
+            setFileResourceCheckedAt(null);
+            setFileResourceStartedAt(null);
+            setFileResourceRuntime(null);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    },
+    [applyFileResourceStatus, reticulumFileResourceId, resourceReloadNonce]
+  );
 
   useEffect(() => {
     if (!reticulumFileResourceId || fileResourceStatus !== 'downloading')
@@ -2439,6 +2590,7 @@ export const MessageItemComponent = ({
     reticulumFileSize
   )}`;
   const hasNoMessage =
+    !reticulumPayloadPending &&
     !qchatFileTransfer &&
     !reticulumDownloadAttachment &&
     (!message.decryptedData?.data?.message ||
@@ -2615,32 +2767,6 @@ export const MessageItemComponent = ({
   const isRepliedToMe =
     reply?.sender === myAddress || replyExpiredMeta?.sender === myAddress;
   const isQchatFileOffer = qchatFileTransfer?.data?.status === 'offer';
-  const displayTimestamp = reticulumChatEnabled
-    ? (() => {
-        const timestamp = Number(message?.timestamp);
-        if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-        const timestampMs =
-          timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp;
-        const date = new Date(timestampMs);
-        const now = new Date();
-        const isToday =
-          date.getFullYear() === now.getFullYear() &&
-          date.getMonth() === now.getMonth() &&
-          date.getDate() === now.getDate();
-        const time = date.toLocaleTimeString(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-        });
-        const minutesAgo = Math.max(
-          0,
-          Math.floor((Date.now() - timestampMs) / 60_000)
-        );
-        if (minutesAgo < 60) {
-          return `${time} (${minutesAgo}min ago)`;
-        }
-        return isToday ? time : `${date.toLocaleDateString()} ${time}`;
-      })()
-    : formatTimestamp(message.timestamp);
   const hasReticulumDiscussion =
     reticulumChatEnabled && reticulumDiscussionReplyCount > 0;
   const collapseGroupedHeader = isGroupedWithPrevious;
@@ -2691,13 +2817,25 @@ export const MessageItemComponent = ({
     ) : reticulumDeliveryGlyphKind === 'post' ? (
       <ReticulumPostDeliveryGlyph message={message} myAddress={myAddress} />
     ) : null;
+  // "Admins only" in the header's time line; a grouped message, which has
+  // no header, gets the shield alone after its text, so it takes no line.
+  const adminsOnlyShield = showAdminsOnlyBadge ? (
+    <AdminsOnlyBadge
+      iconSize={qchatMetaTextSize(13)}
+      sx={{ ml: '6px', verticalAlign: 'middle' }}
+      variant="channel"
+    />
+  ) : null;
   // A grouped message has no header row, so its labels trail the text.
   const collapsedTrailingContent =
     collapseGroupedHeader &&
-    (reticulumExpiringSoonLabel || reticulumDeliveryGlyph) ? (
+    (reticulumExpiringSoonLabel ||
+      reticulumDeliveryGlyph ||
+      adminsOnlyShield) ? (
       <>
         {reticulumExpiringSoonLabel}
         {reticulumDeliveryGlyph}
+        {adminsOnlyShield}
       </>
     ) : null;
   const isReticulumDiscussionInitialPost =
@@ -3117,6 +3255,7 @@ export const MessageItemComponent = ({
       >
         <Box sx={toolbarGroupSx}>
           {reticulumChatEnabled &&
+            handleReaction &&
             RETICULUM_QUICK_REACTIONS.map((emoji) => (
               <Tooltip
                 key={emoji}
@@ -3348,11 +3487,8 @@ export const MessageItemComponent = ({
             minWidth: 0,
             boxSizing: 'border-box',
             ...(isOfficialGroupSystem && {
-              backgroundColor: alpha(theme.palette.primary.main, 0.085),
-              boxShadow: `inset 3px 0 0 ${alpha(
-                theme.palette.primary.main,
-                0.9
-              )}`,
+              backgroundColor: alpha(officialGroupTone, 0.085),
+              boxShadow: `inset 3px 0 0 ${alpha(officialGroupTone, 0.9)}`,
             }),
             ...(isCurrentUserMentioned && {
               backgroundColor: alpha(theme.palette.warning.main, 0.06),
@@ -3614,11 +3750,34 @@ export const MessageItemComponent = ({
                             : 1,
                         }}
                       >
-                        {displayTimestamp}
+                        {/* Keyed so a new time starts from the clock. */}
+                        <ChatRowTime
+                          key={`${reticulumChatEnabled ? 'r' : 'c'}:${String(
+                            message?.timestamp
+                          )}`}
+                          timestamp={message?.timestamp}
+                          reticulumChatEnabled={reticulumChatEnabled}
+                        />
                       </Typography>
                     )}
 
                     {!collapseGroupedHeader && reticulumDeliveryGlyph}
+
+                    {/* A phone's time line has no room for the words in
+                        every language: the shield alone, no taller than the
+                        time, so the header keeps its line. The words are its
+                        tooltip and its name. */}
+                    {!collapseGroupedHeader &&
+                      showAdminsOnlyBadge &&
+                      (mobileStackedLayout ? (
+                        <AdminsOnlyBadge
+                          iconSize={qchatMetaTextSize(13)}
+                          sx={{ my: qchatMetaTextSize(-1) }}
+                          variant="channel"
+                        />
+                      ) : (
+                        <AdminsOnlyBadge variant="message" />
+                      ))}
 
                     {!collapseGroupedHeader && reticulumExpiringSoonLabel}
 
@@ -3834,7 +3993,23 @@ export const MessageItemComponent = ({
                     </Typography>
                   </Box>
 
-                  {htmlReply ? (
+                  {replyPayloadPending ? (
+                    <Typography
+                      data-testid="reply-payload-pending"
+                      sx={{
+                        color: 'text.secondary',
+                        fontSize: reticulumChatEnabled
+                          ? qchatTextSize(14)
+                          : '13px',
+                        fontStyle: 'italic',
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {replyPayloadPending === 'unreadable'
+                        ? t('group:message_item.cannot_open')
+                        : t('group:message_item.waiting_for_key')}
+                    </Typography>
+                  ) : htmlReply ? (
                     <MessageDisplay
                       isReply
                       htmlContent={htmlReply}
@@ -4197,7 +4372,9 @@ export const MessageItemComponent = ({
                 }
                 reticulumChannelLinkAccess={reticulumChannelLinkAccess}
               />
-            ) : hasNoMessage ? null : htmlText ? (
+            ) : keyUpdateSystem ? (
+              <GroupKeyUpdateNotice system={keyUpdateSystem} />
+            ) : hasNoMessage || reticulumPayloadPending ? null : htmlText ? (
               <MessageDisplay
                 fitContent={ownAligned}
                 htmlContent={htmlText}
@@ -4239,6 +4416,40 @@ export const MessageItemComponent = ({
                     : undefined
                 }
               />
+            )}
+
+            {reticulumPayloadPending && (
+              <Box
+                data-testid="reticulum-payload-pending"
+                sx={{
+                  alignItems: 'center',
+                  color: theme.palette.text.secondary,
+                  display: 'flex',
+                  gap: '8px',
+                }}
+              >
+                {reticulumPayloadPending === 'unreadable' ? (
+                  <NoEncryptionGmailerrorredRoundedIcon
+                    aria-hidden
+                    sx={{ fontSize: '18px' }}
+                  />
+                ) : (
+                  <LockClockRoundedIcon aria-hidden sx={{ fontSize: '18px' }} />
+                )}
+                <Typography
+                  sx={{ fontSize: qchatTextSize(14), fontStyle: 'italic' }}
+                >
+                  {reticulumPayloadPending === 'unreadable'
+                    ? t('group:message_item.cannot_open')
+                    : t('group:message_item.waiting_for_key')}
+                </Typography>
+                {collapseGroupedHeader && showAdminsOnlyBadge && (
+                  <AdminsOnlyBadge
+                    iconSize={qchatMetaTextSize(13)}
+                    variant="channel"
+                  />
+                )}
+              </Box>
             )}
 
             {hasNoMessage && (
@@ -4991,22 +5202,18 @@ export const MessageItemComponent = ({
                   marginTop: touchSizedChips ? '6px' : '4px',
                 }}
               >
-                {message?.isNotEncrypted &&
-                  isPrivate &&
-                  !reticulumChatEnabled && (
-                    <Tooltip
-                      title={t('group:message_item.unencrypted')}
-                      disableFocusListener
-                    >
-                      <KeyOffIcon
-                        sx={{
-                          color: theme.palette.text.secondary,
-                          fontSize: '16px',
-                          mr: '4px',
-                        }}
-                      />
-                    </Tooltip>
-                  )}
+                {showNotEncryptedMark && (
+                  <Tooltip title={notEncryptedMarkText} disableFocusListener>
+                    <KeyOffIcon
+                      titleAccess={notEncryptedMarkLabel}
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: '16px',
+                        mr: '4px',
+                      }}
+                    />
+                  </Tooltip>
+                )}
 
                 {Object.entries(reactions || {}).map(([reaction, reactors]) => {
                   if (!Array.isArray(reactors) || reactors.length === 0) {
@@ -5030,8 +5237,10 @@ export const MessageItemComponent = ({
                         setAnchorEl(anchor);
                         setSelectedReaction(reaction);
                       }}
-                      onToggle={() =>
-                        handleReaction(reaction, message, !isMine)
+                      onToggle={
+                        handleReaction
+                          ? () => handleReaction(reaction, message, !isMine)
+                          : undefined
                       }
                       onTouchEnd={endReactionHold}
                       onTouchMove={moveReactionHold}
@@ -5049,23 +5258,18 @@ export const MessageItemComponent = ({
             )}
 
             {/* KeyOff when no reactions to show it beside */}
-            {message?.isNotEncrypted &&
-              isPrivate &&
-              !reticulumChatEnabled &&
-              !hasVisibleReactions && (
-                <Tooltip
-                  title={t('group:message_item.unencrypted')}
-                  disableFocusListener
-                >
-                  <KeyOffIcon
-                    sx={{
-                      color: theme.palette.text.secondary,
-                      fontSize: '16px',
-                      marginTop: '2px',
-                    }}
-                  />
-                </Tooltip>
-              )}
+            {showNotEncryptedMark && !hasVisibleReactions && (
+              <Tooltip title={notEncryptedMarkText} disableFocusListener>
+                <KeyOffIcon
+                  titleAccess={notEncryptedMarkLabel}
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    fontSize: '16px',
+                    marginTop: '2px',
+                  }}
+                />
+              </Tooltip>
+            )}
 
             {/* Reaction popover — zIndex 1400 so it appears above GlobalChatWidget (1300).
                 Own (right-aligned) messages use top-end so the panel opens left of
@@ -5573,63 +5777,65 @@ export const MessageItemComponent = ({
           },
         }}
       >
-        <Box
-          aria-label={t('group:message_item.quick_reactions')}
-          role="group"
-          sx={{
-            alignItems: 'center',
-            backgroundColor: theme.palette.background.surface,
-            border: '1px solid',
-            borderColor: theme.palette.divider,
-            borderRadius: '8px',
-            boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
-            display: 'flex',
-            gap: '8px',
-            justifyContent: 'center',
-            boxSizing: 'border-box',
-            minWidth: `${menuSizes.menuMinWidthPx}px`,
-            padding: '7px 10px',
-            width: '100%',
-          }}
-        >
-          {RETICULUM_QUICK_REACTIONS.map((emoji) => (
-            <Tooltip
-              key={emoji}
-              title={t('group:message_item.react_with', {
-                defaultValue: 'react with {{emoji}}',
-                emoji,
-                postProcess: 'capitalizeFirstChar',
-              })}
-              disableFocusListener
-            >
-              <ButtonBase
-                aria-label={t('group:message_item.react_with', {
+        {handleReaction && (
+          <Box
+            aria-label={t('group:message_item.quick_reactions')}
+            role="group"
+            sx={{
+              alignItems: 'center',
+              backgroundColor: theme.palette.background.surface,
+              border: '1px solid',
+              borderColor: theme.palette.divider,
+              borderRadius: '8px',
+              boxShadow: '0 12px 28px rgba(0, 0, 0, 0.28)',
+              display: 'flex',
+              gap: '8px',
+              justifyContent: 'center',
+              boxSizing: 'border-box',
+              minWidth: `${menuSizes.menuMinWidthPx}px`,
+              padding: '7px 10px',
+              width: '100%',
+            }}
+          >
+            {RETICULUM_QUICK_REACTIONS.map((emoji) => (
+              <Tooltip
+                key={emoji}
+                title={t('group:message_item.react_with', {
                   defaultValue: 'react with {{emoji}}',
                   emoji,
                   postProcess: 'capitalizeFirstChar',
                 })}
-                sx={{
-                  borderRadius: '6px',
-                  fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
-                  lineHeight: 1,
-                  padding: '5px 8px',
-                  '&:hover': {
-                    backgroundColor: theme.palette.action.hover,
-                  },
-                }}
-                onClick={() => {
-                  const hasReacted = reactions?.[emoji]?.some(
-                    (item) => item?.sender === myAddress
-                  );
-                  setReticulumMessageMenuPosition(null);
-                  handleReaction(emoji, message, !hasReacted);
-                }}
+                disableFocusListener
               >
-                {emoji}
-              </ButtonBase>
-            </Tooltip>
-          ))}
-        </Box>
+                <ButtonBase
+                  aria-label={t('group:message_item.react_with', {
+                    defaultValue: 'react with {{emoji}}',
+                    emoji,
+                    postProcess: 'capitalizeFirstChar',
+                  })}
+                  sx={{
+                    borderRadius: '6px',
+                    fontSize: `${menuSizes.menuQuickReactionEmojiPx}px`,
+                    lineHeight: 1,
+                    padding: '5px 8px',
+                    '&:hover': {
+                      backgroundColor: theme.palette.action.hover,
+                    },
+                  }}
+                  onClick={() => {
+                    const hasReacted = reactions?.[emoji]?.some(
+                      (item) => item?.sender === myAddress
+                    );
+                    setReticulumMessageMenuPosition(null);
+                    handleReaction(emoji, message, !hasReacted);
+                  }}
+                >
+                  {emoji}
+                </ButtonBase>
+              </Tooltip>
+            ))}
+          </Box>
+        )}
         <Box
           sx={{
             backgroundColor: theme.palette.background.surface,

@@ -6,6 +6,8 @@ import {
   useState,
 } from 'react';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
+import { reticulumPayloadFieldsChanged } from '../utils/reticulumOpenedPayload';
+import { isE2eEnvelope } from '../../electron/src/reticulum-e2e';
 import {
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
@@ -40,6 +42,8 @@ type ReticulumChatHookEvent = {
   senderName?: unknown;
   authorPrimaryName?: unknown;
   expiresAt?: number | null;
+  openedPayload?: string;
+  payloadState?: string;
   [key: string]: unknown;
 };
 
@@ -177,8 +181,16 @@ const mergeReticulumEvents = (
       const authorizationChanged =
         existing.privilegedMentionAuthorized !==
         event.privilegedMentionAuthorized;
-      if (authorizationChanged) {
-        next[existingIndex] = { ...existing, ...event };
+      // A message opened after its key arrived (or no longer readable after
+      // the keys were dropped) comes again with its new payload fields.
+      const payloadChanged = reticulumPayloadFieldsChanged(existing, event);
+      if (authorizationChanged || payloadChanged) {
+        next[existingIndex] = {
+          ...existing,
+          ...event,
+          openedPayload: event.openedPayload,
+          payloadState: event.payloadState,
+        };
         changed = true;
       }
       continue;
@@ -263,6 +275,11 @@ const sameEventIds = (left: readonly unknown[], right: readonly unknown[]) =>
       (right[index] as ReticulumChatHookEvent)?.eventId
   );
 
+/** The same event objects, in the same order. */
+const sameEvents = (left: readonly unknown[], right: readonly unknown[]) =>
+  left.length === right.length &&
+  left.every((item, index) => item === right[index]);
+
 /**
  * The newest page of a window, the way the engine reads one: its latest
  * `limit` messages and what targets them. For keeping a window the user
@@ -320,6 +337,8 @@ export function useReticulumGroupChat(
       : null
   );
   const warmStartRef = useRef<WarmGroupHistory | null>(warmStart);
+  /** The chat the subscription below last ran for (refs outlive a parked <Activity>). */
+  const lastRunChatKeyRef = useRef<string | null>(null);
   const [events, setEvents] = useState<unknown[]>(
     () => warmStart?.events ?? []
   );
@@ -452,7 +471,13 @@ export function useReticulumGroupChat(
           return item;
         }
         changed = true;
-        return replacement;
+        // The list may hold a newer copy of the event than the one enriched
+        // (opened since its key arrived): keep that copy's payload fields.
+        return {
+          ...replacement,
+          openedPayload: current.openedPayload,
+          payloadState: current.payloadState,
+        };
       });
       if (!changed || activeChatKeyRef.current !== expectedChatKey) return;
       eventsRef.current = next;
@@ -573,7 +598,12 @@ export function useReticulumGroupChat(
   );
 
   useEffect(() => {
-    if (!enabled || validGroupId == null) return;
+    if (!enabled || validGroupId == null) {
+      // Whatever runs next publishes its copy again: turning chat off and on
+      // is not the same chat shown again.
+      lastRunChatKeyRef.current = null;
+      return;
+    }
     let cancelled = false;
     const expectedChatKey = `${validGroupId}:${normalizedChannelId}`;
     const historyWindowGeneration = ++historyWindowGenerationRef.current;
@@ -598,11 +628,21 @@ export function useReticulumGroupChat(
             .filter((eventId): eventId is string => typeof eventId === 'string')
         )
       : null;
+    // Shown again by the <Activity> it is parked in (the phone's Chat
+    // section): the copy kept on hiding holds the very events still on
+    // screen. Publishing it again made the chat convert and draw every
+    // message anew on each return. The read below still runs, and replaces
+    // the window when anything arrived meanwhile.
+    const reshown =
+      !!warm &&
+      lastRunChatKeyRef.current === expectedChatKey &&
+      sameEvents(eventsRef.current, warm.events);
+    lastRunChatKeyRef.current = expectedChatKey;
     // On mount the first render already shows it.
     const warmAlreadyShown =
-      !!warm && warmStartRef.current?.events === warm.events;
+      !!warm && (reshown || warmStartRef.current?.events === warm.events);
     warmStartRef.current = null;
-    eventsRef.current = warm ? warm.events : [];
+    if (!reshown) eventsRef.current = warm ? warm.events : [];
     setVisibilityChange(null);
     setTyping((current) => (Object.keys(current).length === 0 ? current : {}));
     setLoadingOlder(false);
@@ -662,7 +702,8 @@ export function useReticulumGroupChat(
         showingWarmCopy = false;
         // The copy shown stands in for this read: the read replaces it
         // (whatever left the channel since goes too), keeping what arrived
-        // live meanwhile. The same events: nothing to redo on screen.
+        // live meanwhile. The same events: only what changed in them since
+        // the copy was made is redone on screen.
         const concurrentEvents = concurrentEventsForReplacement(
           eventsRef.current as ReticulumChatHookEvent[],
           historyEvents,
@@ -677,6 +718,12 @@ export function useReticulumGroupChat(
           if (concurrentEvents.length > 0) {
             mergeEvents(concurrentEvents, expectedChatKey);
           }
+        } else {
+          // A message the copy holds sealed may have opened since (its key
+          // reached the engine after the copy was made, with no chat open to
+          // take the opened copy the engine sent), or no longer open after
+          // the engine dropped its keys: it shows as the read has it.
+          mergeEvents(historyEvents, expectedChatKey);
         }
       } else {
         mergeEvents(historyEvents, expectedChatKey);
@@ -1064,7 +1111,13 @@ export function useReticulumGroupChat(
   ]);
 
   const publishEvent = useCallback(
-    async (event: unknown) => {
+    /**
+     * Publishes a signed event. `local.openedPayload`, the payload before
+     * sealing, goes only onto the sender's own copy in the chat (as the
+     * engine's copies carry it), never to the engine: it opens its stored
+     * copy itself.
+     */
+    async (event: unknown, local?: { openedPayload?: string }) => {
       if (!enabled || validGroupId == null) {
         return { success: false, error: 'Reticulum chat is disabled' };
       }
@@ -1075,7 +1128,16 @@ export function useReticulumGroupChat(
       };
       if (activeChatKeyRef.current !== expectedChatKey) return result;
       if (result?.success) {
-        const chatEvent = event as ReticulumChatHookEvent;
+        const signedEvent = event as ReticulumChatHookEvent;
+        const chatEvent: ReticulumChatHookEvent =
+          typeof local?.openedPayload === 'string' &&
+          isE2eEnvelope(signedEvent?.encryptedPayload)
+            ? {
+                ...signedEvent,
+                openedPayload: local.openedPayload,
+                payloadState: 'opened',
+              }
+            : signedEvent;
         if (
           Number(chatEvent?.groupId) === validGroupId &&
           ((typeof chatEvent?.channelId === 'string' &&

@@ -25,6 +25,7 @@ import { buildUserAvatarPreviewUrl } from '../Group/avatarPreviewUrls';
 import { mergeAvatarSx } from '../Group/CachedAvatars';
 import { SavedMessagesLogo } from '../Group/SavedMessagesLogo';
 import { AvatarPreviewModal } from './AvatarPreviewModal';
+import { E2eEncryptedLabel } from './E2eEncryptedLabel';
 import { getFallbackAvatarOutlineSx } from './clickableAvatarStyles';
 import {
   CHAT_HEADER_PHONE_GUTTER_PX,
@@ -62,6 +63,11 @@ export type DirectChatHeaderCall = {
   connected: boolean;
   /** A call with this partner is ringing out. */
   ringing: boolean;
+  /**
+   * GO: the partner can be rung although shown offline (their GO was heard
+   * within the hour; lib/call/recentCallEndpoint). Defaults to peerOnline.
+   */
+  peerCallable?: boolean;
   blockedByFriend: boolean;
   blockedByP2p: boolean;
   /** Why a bad peer-to-peer connection blocks the call. */
@@ -88,6 +94,11 @@ export type DirectChatHeaderProps = {
   friendActionBusy: boolean;
   onToggleFriend: () => void;
   call: DirectChatHeaderCall;
+  /**
+   * The next message here is sealed (the conversation encrypts): a lock
+   * after the name on phones, "End-to-end encrypted" under it on desktop.
+   */
+  encrypted?: boolean;
 };
 
 type HeaderAvatarProps = {
@@ -190,6 +201,7 @@ export function DirectChatHeader({
   friendActionBusy,
   onToggleFriend,
   call,
+  encrypted = false,
 }: DirectChatHeaderProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core', 'group']);
@@ -227,15 +239,19 @@ export function DirectChatHeader({
   const showActions = !isNewChat && Boolean(partnerAddress) && !isSelfDirect;
 
   const callBusy = call.connected || call.ringing;
+  const peerCallable = call.peerCallable ?? peerOnline;
   const callDisabled = !(
-    (peerOnline && !callBusy && !call.blockedByFriend && !call.blockedByP2p) ||
+    (peerCallable &&
+      !callBusy &&
+      !call.blockedByFriend &&
+      !call.blockedByP2p) ||
     call.connected
   );
   const callTooltip = call.connected
     ? t('group:dm.end_call', { postProcess: 'capitalizeFirstChar' })
     : call.ringing
       ? ''
-      : !peerOnline
+      : !peerCallable
         ? t('core:presence.call_offline_tooltip')
         : call.blockedByFriend
           ? t('group:dm.add_friend_before_calling')
@@ -257,7 +273,7 @@ export function DirectChatHeader({
           // Warming up (peers receiving, not steady yet): "try again
           // shortly". No receiving peers at all: the Hub's own reason.
           showCallHint(
-            peerOnline &&
+            peerCallable &&
               !call.blockedByFriend &&
               call.blockedByP2p &&
               isCallNetworkWarmingUp()
@@ -392,19 +408,38 @@ export function DirectChatHeader({
             />
           )}
           <Box sx={{ minWidth: 0 }}>
-            <Typography
+            {/* Phones: the lock after the name keeps the header's two
+                lines; desktop has room for the words under the name. */}
+            <Box
               sx={{
-                color: theme.palette.text.primary,
-                fontSize: 17,
-                fontWeight: 700,
-                lineHeight: 1.2,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
+                alignItems: 'center',
+                display: 'flex',
+                gap: '5px',
+                minWidth: 0,
               }}
             >
-              {partnerLabel}
-            </Typography>
+              <Typography
+                sx={{
+                  color: theme.palette.text.primary,
+                  fontSize: 17,
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {partnerLabel}
+              </Typography>
+              {isMobile && encrypted && (
+                <E2eEncryptedLabel
+                  conversation="direct"
+                  iconSize={15}
+                  variant="icon"
+                />
+              )}
+            </Box>
             {!isMobile &&
               !isSelfDirect &&
               partner?.name &&
@@ -423,6 +458,13 @@ export function DirectChatHeader({
                   {partner.address}
                 </Typography>
               )}
+            {!isMobile && encrypted && (
+              <E2eEncryptedLabel
+                conversation="direct"
+                sx={{ mt: 0.25 }}
+                variant="line"
+              />
+            )}
             {/* Phones: presence under the name, like the channel line under
                 the group name, which leaves the actions room to grow. */}
             {isMobile && showActions && (

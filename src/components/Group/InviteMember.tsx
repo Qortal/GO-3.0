@@ -83,6 +83,7 @@ export const InviteMember = ({ groupId, setInfoSnack, setOpenSnack, show }) => {
         groupId,
         qortalAddress: invitee,
         inviteTime: +expiryTime,
+        approvedFee: fee.fee,
       });
 
       if (response?.error) {

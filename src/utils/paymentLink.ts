@@ -1,6 +1,9 @@
 import { validateAddress } from './validateAddress';
+import { hasInvisibleCharacters } from './hasInvisibleCharacters';
 import { executeEvent } from './events';
-import { extractComponents } from '../components/Chat/MessageDisplay';
+import { parseQortalLink } from './qortalLink/parseQortalLink';
+import { openQortalLink } from './qortalLink/openQortalLink';
+import { parseQortalUseGroupLink } from './qortalGroupLinks';
 import {
   isLookupSafeName,
   isValidPaymentAddress,
@@ -13,8 +16,12 @@ import {
  * Two things can arrive here:
  *   1. A PAYMENT target — open the Send-QORT screen pre-filled with recipient
  *      (+ optional amount) so the user only has to confirm with their password.
- *   2. A QDN resource/app link (`qortal://SERVICE/name/...`) — open it in the
- *      apps view, mirroring the in-chat qortal-link behavior.
+ *   2. Any other qortal:// link GO reads (parseQortalLink.ts): a QDN
+ *      resource/app link (`qortal://SERVICE/name/...`) or an app's page
+ *      (`qortal://use-app-page/...`), opened the way a chat link opens
+ *      (openQortalLink.ts), or a group's link, which opens the group's join
+ *      window. Payments are read first, so a bare `qortal://<address>` stays
+ *      a payment and is never a WEBSITE.
  *
  * Supported payment forms (case-insensitive scheme):
  *   • qortal://pay?recipient=<address|name>&amount=<qort>   ← recommended standard
@@ -89,11 +96,13 @@ const parseAmount = (raw: string | null | undefined): number | undefined => {
 
 /**
  * A recipient from a link: a valid account or AT address, or text that can
- * be a registered name. Anything else (paths, control characters, "..") is
+ * be a registered name. Anything else (paths, control characters, "..", a
+ * name with invisible characters, which the Send screen refuses anyway) is
  * not a payment target.
  */
 const isAcceptableRecipient = (recipient: string): boolean =>
-  isValidPaymentAddress(recipient) || isLookupSafeName(recipient);
+  isValidPaymentAddress(recipient) ||
+  (isLookupSafeName(recipient) && !hasInvisibleCharacters(recipient));
 
 const readParam = (
   params: URLSearchParams,
@@ -213,8 +222,9 @@ export function parsePaymentTarget(rawInput: string): ParsedPaymentTarget {
         ...(amount ? { amount } : {}),
       };
     }
-    // Otherwise it's a resource/app link.
-    if (extractComponents(input)) {
+    // Otherwise any link GO opens: a resource/app link, an app's page, or a
+    // group's calendar link.
+    if (parseQortalLink(input)) {
       return { kind: 'appLink', link: input };
     }
     return { kind: 'none' };
@@ -264,6 +274,9 @@ export function parsePaymentTarget(rawInput: string): ParsedPaymentTarget {
 type PendingPayment = { recipient: string; amount?: number };
 let pendingPayment: PendingPayment | null = null;
 let pendingJoinGroupId: string | null = null;
+// When the waiting join-group link arrived. The lock screen holds the link's
+// event, so the Send overlay hook may never see it arrive.
+let pendingJoinGroupAt: number | null = null;
 
 export const getPendingPaymentRequest = (): PendingPayment | null =>
   pendingPayment;
@@ -275,15 +288,27 @@ export const clearPendingPaymentRequest = (): void => {
 export const getPendingJoinGroupRequest = (): string | null =>
   pendingJoinGroupId;
 
+/** When the waiting join-group link arrived (Date.now), if one waits. */
+export const getPendingJoinGroupArrivedAt = (): number | null =>
+  pendingJoinGroupAt;
+
 export const clearPendingJoinGroupRequest = (): void => {
   pendingJoinGroupId = null;
+  pendingJoinGroupAt = null;
+};
+
+/** A group's link opens its join window, and waits for a cold launch. */
+const openGroupJoinLink = (groupId: string) => {
+  pendingJoinGroupId = groupId;
+  pendingJoinGroupAt = Date.now();
+  executeEvent('globalActionJoinGroup', { groupId });
 };
 
 /**
  * Route a scanned/deep-linked string: open the pre-filled Send screen for
- * payments, open the Join Group dialog for use-group join links, or open the
- * resource in the apps view for QDN links. Returns true when the input was
- * recognized and handled.
+ * payments, open the Join Group dialog for a group's links (join or calendar
+ * event), or open any other qortal:// link GO reads (a QDN resource, an app's
+ * page). Returns true when the input was recognized and handled.
  */
 export function handleQortalDeepLink(rawInput: string): boolean {
   const parsed = parsePaymentTarget(rawInput);
@@ -297,18 +322,24 @@ export function handleQortalDeepLink(rawInput: string): boolean {
     return true;
   }
   if (parsed.kind === 'joinGroup') {
-    pendingJoinGroupId = parsed.groupId;
-    executeEvent('globalActionJoinGroup', { groupId: parsed.groupId });
+    openGroupJoinLink(parsed.groupId);
     return true;
   }
   if (parsed.kind === 'appLink') {
-    const res = extractComponents(parsed.link);
-    if (res) {
-      const { service, name, identifier, path } = res;
-      executeEvent('addTab', { data: { service, name, identifier, path } });
-      executeEvent('open-apps-mode', {});
+    // A calendar event's link from outside GO (another app, a QR code) goes
+    // the way of its group's join link: it waits behind the lock screen and
+    // for a cold launch, then opens the group for a member and the join
+    // window for anyone else. The event itself opens through
+    // openGroupMessage, which the lock screen doesn't hold.
+    const groupLink = parseQortalUseGroupLink(parsed.link);
+    if (groupLink) {
+      openGroupJoinLink(String(groupLink.groupId));
       return true;
     }
+    // Anything else opens now, behind the lock screen's gate
+    // (appLockEventGate) if GO is locked.
+    void openQortalLink(parsed.link);
+    return true;
   }
   return false;
 }

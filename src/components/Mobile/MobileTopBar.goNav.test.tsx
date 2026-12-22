@@ -27,6 +27,7 @@ vi.mock('../../atoms/global', async () => {
     mobileFullscreenComposerActiveAtom: a(false),
     mobileGroupPanelOpenAtom: a(false),
     navigationControllerAtom: a({}),
+    userInfoAtom: a(null),
   };
 });
 vi.mock('../../appUpdate/appUpdateAtoms', async () => {
@@ -56,6 +57,7 @@ vi.mock('./useOpenTabs', () => ({
   useOpenTabs: () => ({ tabs: [], selectedTab: null }),
 }));
 vi.mock('./tabQortalLink', () => ({ liveTabQortalUrl: () => '' }));
+vi.mock('./useTopBarPin', () => ({ useTopBarPin: () => null }));
 vi.mock('../QortalUserAvatar', () => ({ QortalUserAvatar: () => null }));
 vi.mock('../Transfers/QdnDownloadsNotice', () => ({
   useQdnDownloadsBadge: () => ({ unseen: 0 }),
@@ -78,7 +80,8 @@ vi.mock('../../hooks/useUnseenNotificationCount', () => ({
     unseenCount: 0,
   }),
 }));
-vi.mock('../../constants/constants', () => ({
+vi.mock('../../constants/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../constants/constants')>()),
   HTTPS_EXT_NODE_QORTAL_LINK: 'https://ext-node.qortal.link',
 }));
 vi.mock('./MintingPublicNodeDialog', () => ({
@@ -160,7 +163,6 @@ const renderBar = (
         onOpenMinting={vi.fn()}
         onOpenSettings={vi.fn()}
         onLogout={vi.fn()}
-        onOpenTabs={vi.fn()}
         desktopViewMode="chat"
         setDesktopViewMode={vi.fn()}
         {...props}
@@ -273,9 +275,27 @@ describe('MobileTopBar collapsed', () => {
 });
 
 describe('MobileTopBar right-hand controls', () => {
-  // The Tabs button sits in the right-hand cluster with the bell and avatar.
+  // The right-hand cluster holds the inline nav (landscape) and the avatar.
   const clusterCss = () =>
-    cssFor(screen.getByRole('button', { name: 'Open tabs' }).parentElement!);
+    cssFor(
+      screen
+        .getByRole('button', { name: 'Account menu' })
+        .closest('[data-go-notifications-anchor]')!.parentElement!
+    );
+
+  // The open tabs are in the Apps window now, not in the top bar.
+  it.each([
+    ['phone portrait', { width: 393, stableHeight: 873 }],
+    ['phone landscape', { width: 873, stableHeight: 393 }],
+    ['tablet portrait', { width: 800, stableHeight: 1280 }],
+    ['tablet landscape', { width: 1280, stableHeight: 800 }],
+  ])('have no Tabs button on GO %s', (_label, size) => {
+    __setGoLayoutForTests({ go: true, ...size });
+    renderBar();
+    expect(screen.queryByRole('button', { name: /tabs/i })).toBeNull();
+    expect(screen.queryByText('Tabs')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy();
+  });
 
   it.each([
     ['tablet landscape', { width: 1280, stableHeight: 800 }],

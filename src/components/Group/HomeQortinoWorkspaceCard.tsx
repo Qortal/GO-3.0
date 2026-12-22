@@ -11,11 +11,14 @@ import {
   Portal,
   TextField,
   Typography,
+  useMediaQuery,
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { createPortal } from 'react-dom';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
@@ -32,6 +35,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -42,6 +46,7 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import GroupAddRoundedIcon from '@mui/icons-material/GroupAddRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
 import SpaRoundedIcon from '@mui/icons-material/SpaRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
@@ -73,6 +78,8 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../utils/events';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
+import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
 import { handleQortalDeepLink } from '../../utils/paymentLink';
 import { openHttpUrlExternally } from '../../utils/openExternalHttp';
 import {
@@ -138,6 +145,7 @@ import {
   emitSharedEarbumpActivity,
   getSharedEarbumpAudio,
   getSharedEarbumpTrackSnapshot,
+  labelSharedEarbumpAudio,
   setSharedEarbumpTrackSnapshot,
   stopSharedEarbumpPlayback,
 } from './earbumpSharedAudio';
@@ -158,6 +166,7 @@ import {
   QORTINO_DONATION_THANK_YOU_MESSAGE,
 } from './qortinoDonationEasterEgg';
 import { hasRequiredQortinoOnboardingBalance } from './qortinoOnboarding';
+import { namesOwnResources } from '../Apps/libraryResources';
 
 const LS_KEY = GETTING_STARTED_LS_KEY;
 const AVATAR_SERVICE = 'THUMBNAIL';
@@ -191,12 +200,17 @@ const HOTKEY_SLOT_COUNT = 6;
 const HOTKEY_PICKER_SEARCH_DEBOUNCE_MS = 320;
 /** "Suggest a module": the GO 3.0 group's invite in Q-Chat. */
 const GO_GROUP_INVITE_LINK = 'qortal://use-group/action-join/groupid-1152';
+/**
+ * The apps the hotkey picker recommends, in this order: the official apps
+ * themselves (Q-Share and Q-Mail now do what their "+" versions did), and
+ * SubWire for writing. A hotkey already set to another app keeps it.
+ */
 const CURATED_HOTKEY_APP_NAMES = [
   'Q-Tube',
   'Torq',
-  'Q-Share+',
-  'Q-Mail+',
-  'Q-Blog',
+  'Q-Share',
+  'Q-Mail',
+  'SubWire',
   'Q-Trade',
   'Ear-Bump',
 ] as const;
@@ -231,12 +245,27 @@ type WorkspaceState = {
   version: 1;
 };
 
+/**
+ * Where the card's two parts show on a phone's Home, each in a window of
+ * its own: the workspace (Getting started, then the hotkeys or the music
+ * player) and Qortino. Null while that window is hidden.
+ */
+export type QortinoCardWindows = {
+  qortino: HTMLElement | null;
+  workspace: HTMLElement | null;
+};
+
 type HomeQortinoWorkspaceCardProps = {
   onGettingStartedComplete?: () => void;
   onOpenAppsPanel?: () => void;
   /** Qortino under the hotkeys (Home's Qortino AI module); off, the card
-   * is the workspace bay alone. */
+   * is the workspace bay alone. Only without `windows`. */
   showQortino?: boolean;
+  /**
+   * The windows the parts show in (a phone's Home). Left out, both parts
+   * are one card, Qortino under the workspace.
+   */
+  windows?: QortinoCardWindows;
 };
 
 type QortinoSectionRuntimeFallbackProps = {
@@ -610,9 +639,13 @@ const persistWorkspaceState = async (
   }
 };
 
-const loadWorkspaceState = async (
+/**
+ * The account's saved workspace, or the local copy when the account has none
+ * (or cannot be read): `fromAccount` says which.
+ */
+const loadWorkspaceStateWithSource = async (
   userAddress: string | undefined
-): Promise<WorkspaceState> => {
+): Promise<{ state: WorkspaceState; fromAccount: boolean }> => {
   try {
     if (typeof window.sendMessage === 'function') {
       const stored = await window.sendMessage('getUserSettings', {
@@ -620,15 +653,23 @@ const loadWorkspaceState = async (
       });
 
       if (stored && !stored.error) {
-        return sanitizeWorkspaceState(stored);
+        return { state: sanitizeWorkspaceState(stored), fromAccount: true };
       }
     }
   } catch {
     // Fallback local storage below.
   }
 
-  return loadWorkspaceStateFromFallbackStorage(userAddress);
+  return {
+    state: loadWorkspaceStateFromFallbackStorage(userAddress),
+    fromAccount: false,
+  };
 };
+
+const loadWorkspaceState = async (
+  userAddress: string | undefined
+): Promise<WorkspaceState> =>
+  (await loadWorkspaceStateWithSource(userAddress)).state;
 
 const resetQortinoWorkspaceOnboardingCelebration = async (
   userAddress: string | undefined
@@ -751,16 +792,28 @@ export const QortinoMusicPlaybackController = memo(
       audioRef.current = getSharedEarbumpAudio();
     }, []);
 
+    // The workspace as read, when the account and the local copy both hold
+    // it: this mounts on every switch away from Home, and saved what it had
+    // just read back to both.
+    const hydratedJsonRef = useRef<string | null>(null);
+
     useEffect(() => {
       let active = true;
-      setWorkspaceState(loadWorkspaceStateFromFallbackStorage(userAddress));
+      const local = loadWorkspaceStateFromFallbackStorage(userAddress);
+      hydratedJsonRef.current = null;
+      setWorkspaceState(local);
       setWorkspaceHydrated(false);
 
-      void loadWorkspaceState(userAddress).then((nextState) => {
-        if (!active) return;
-        setWorkspaceState(nextState);
-        setWorkspaceHydrated(true);
-      });
+      void loadWorkspaceStateWithSource(userAddress).then(
+        ({ state: nextState, fromAccount }) => {
+          if (!active) return;
+          const json = JSON.stringify(nextState);
+          hydratedJsonRef.current =
+            fromAccount && json === JSON.stringify(local) ? json : null;
+          setWorkspaceState(nextState);
+          setWorkspaceHydrated(true);
+        }
+      );
 
       return () => {
         active = false;
@@ -771,10 +824,12 @@ export const QortinoMusicPlaybackController = memo(
 
     useEffect(() => {
       if (!workspaceHydrated) return;
-      void persistWorkspaceState(workspaceState, userAddress);
       emitSharedEarbumpActivity(
         workspaceState.mode === 'music' && workspaceState.musicPlaying
       );
+      if (JSON.stringify(workspaceState) === hydratedJsonRef.current) return;
+      hydratedJsonRef.current = null;
+      void persistWorkspaceState(workspaceState, userAddress);
     }, [userAddress, workspaceHydrated, workspaceState]);
 
     useEffect(() => {
@@ -1111,6 +1166,11 @@ export const QortinoMusicPlaybackController = memo(
         audio.src = activeTrackPlaybackUrl;
         audio.load();
       }
+      labelSharedEarbumpAudio(audio, {
+        artist: activeTrack.artist,
+        id: activeTrack.id,
+        title: activeTrack.title,
+      });
 
       if (workspaceState.mode !== 'music' || !workspaceState.musicPlaying) {
         audio.pause();
@@ -1125,7 +1185,9 @@ export const QortinoMusicPlaybackController = memo(
         }));
       });
     }, [
+      activeTrack.artist,
       activeTrack.id,
+      activeTrack.title,
       activeTrackPlaybackUrl,
       applyWorkspaceState,
       isResolvingSelectedTrack,
@@ -1934,6 +1996,8 @@ const HotkeyPickerVirtualScroll = memo(function HotkeyPickerVirtualScroll({
     getScrollElement: () => scrollRef.current,
     estimateSize,
     getItemKey,
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
   });
@@ -2026,8 +2090,11 @@ const HotkeyPickerVirtualScroll = memo(function HotkeyPickerVirtualScroll({
 export const HomeQortinoWorkspaceCard = ({
   onGettingStartedComplete,
   onOpenAppsPanel,
-  showQortino = true,
+  showQortino: showQortinoInCard = true,
+  windows,
 }: HomeQortinoWorkspaceCardProps) => {
+  // In windows of their own, Qortino shows while his window does.
+  const showQortino = windows ? windows.qortino != null : showQortinoInCard;
   const { t } = useTranslation(['group', 'core']);
   const qw = useCallback(
     (
@@ -2044,12 +2111,24 @@ export const HomeQortinoWorkspaceCard = ({
     [t]
   );
   const theme = useTheme();
+  // On touch screens the small buttons (the hotkeys' tune and X, the
+  // dialogs' X) take a thumb, 44 px, and look as before: the extra size
+  // reaches into the room around them, so nothing else moves.
+  const isTouchPointer = useMediaQuery('(pointer: coarse)');
+  const touchTargetSx = (visiblePx: number) =>
+    isTouchPointer
+      ? {
+          height: '44px',
+          m: `${(visiblePx - 44) / 2}px`,
+          width: '44px',
+        }
+      : {};
 
   const isDarkMode = theme.palette.mode === 'dark';
   const panelRef = useDashboardPanelMouseLight<HTMLDivElement>();
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
-  const txList = useAtomValue(txListAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
+  const txList = useParkedAtomValue(txListAtom);
   const userAddress = userInfo?.address;
   const name = userInfo?.name;
   const openApp = useCallback(
@@ -2128,6 +2207,23 @@ export const HomeQortinoWorkspaceCard = ({
   const [openMusicSearchDialog, setOpenMusicSearchDialog] = useState(false);
   const [openModulePickerDialog, setOpenModulePickerDialog] = useState(false);
   const [openHotkeyPickerDialog, setOpenHotkeyPickerDialog] = useState(false);
+  // Android Back closes the open dialog (hotkeys, the module chooser, music
+  // search, getting QORT) instead of sending GO to the background.
+  const isCardDialogOpen =
+    openQortsDialog ||
+    openMusicSearchDialog ||
+    openModulePickerDialog ||
+    openHotkeyPickerDialog;
+  useAndroidBack(
+    () => {
+      setOpenQortsDialog(false);
+      setOpenMusicSearchDialog(false);
+      setOpenModulePickerDialog(false);
+      setOpenHotkeyPickerDialog(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isCardDialogOpen }
+  );
   const [availableHotkeyApps, setAvailableHotkeyApps] = useState<
     HotkeyAppDefinition[]
   >([]);
@@ -2176,8 +2272,9 @@ export const HomeQortinoWorkspaceCard = ({
     setShowOnboardingCompletionConfetti,
   ] = useState(false);
   const [isQortinoTickled, setIsQortinoTickled] = useState(false);
-  const [qortinoSheetOpen, setQortinoAgentOpen] = useAtom(qortinoAgentOpenAtom);
-  const [, setQortinoAgentParked] = useAtom(qortinoAgentParkedAtom);
+  const qortinoSheetOpen = useParkedAtomValue(qortinoAgentOpenAtom);
+  const setQortinoAgentOpen = useSetAtom(qortinoAgentOpenAtom);
+  const setQortinoAgentParked = useSetAtom(qortinoAgentParkedAtom);
   // Qortino AI on Home: now and then a line from his mouth and, once Qortino
   // AI is on the phone, a box next to him to ask it something.
   const qortinoAiPossible = isQortinoLlmInferenceAvailable();
@@ -2711,7 +2808,9 @@ export const HomeQortinoWorkspaceCard = ({
     };
   }, []);
 
-  useEffect(() => {
+  // Another account, not each show of Home's <Activity>: that undid the
+  // getting-started steps acknowledged on this one.
+  useEffectOnKeyChange(String(userAddress ?? ''), () => {
     if (userAddress == null) {
       setDismissed(null);
       setAvatarStepCompleted(false);
@@ -2730,18 +2829,62 @@ export const HomeQortinoWorkspaceCard = ({
     setShowRegisterNameDelayHint(false);
     setShowOnboardingCompletionConfetti(false);
     avatarCompletionAfterPanelCloseRef.current = false;
-  }, [userAddress]);
+  });
+
+  // Leaving Home stops the confetti's timer (the unmount cleanup above runs
+  // on each hide), so each show still ends a celebration cut short, as the
+  // reset above did on every show. Before the effect that starts it.
+  useEffect(() => {
+    setShowOnboardingCompletionConfetti(false);
+  }, []);
+
+  // What the account's settings and the local copy both hold (refs outlive
+  // Home's parked <Activity>).
+  const workspaceSyncedRef = useRef<{
+    address: string | undefined;
+    json: string;
+  } | null>(null);
+  // Set while the read below runs. The save effect waits for it: on a show
+  // of Home's <Activity> (or another account) it first runs with the state
+  // from before, and saving that would write over what the music controller
+  // saved while Home was hidden (or into the other account).
+  const workspaceHydratingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    setWorkspaceState(loadWorkspaceStateFromFallbackStorage(userAddress));
+    const local = loadWorkspaceStateFromFallbackStorage(userAddress);
+    const synced = workspaceSyncedRef.current;
+    if (
+      synced &&
+      synced.address === userAddress &&
+      synced.json === JSON.stringify(local)
+    ) {
+      // Shown again with nothing changed in storage: every show read the
+      // account's settings, set it all again and saved it back. Music the
+      // controller played on while Home was hidden saves to the local copy
+      // first, so a change there still loads.
+      return;
+    }
+    workspaceSyncedRef.current = null;
+    workspaceHydratingRef.current = true;
+    setWorkspaceState(local);
     setWorkspaceHydrated(false);
 
-    void loadWorkspaceState(userAddress).then((nextState) => {
-      if (!active) return;
-      setWorkspaceState(nextState);
-      setWorkspaceHydrated(true);
-    });
+    void loadWorkspaceStateWithSource(userAddress).then(
+      ({ state: nextState, fromAccount }) => {
+        if (!active) return;
+        const json = JSON.stringify(nextState);
+        // Only when the account holds it too; otherwise the save below
+        // writes it there (a first run, or an older local copy).
+        workspaceSyncedRef.current =
+          fromAccount && json === JSON.stringify(local)
+            ? { address: userAddress, json }
+            : null;
+        workspaceHydratingRef.current = false;
+        setWorkspaceState(nextState);
+        setWorkspaceHydrated(true);
+      }
+    );
 
     return () => {
       active = false;
@@ -2749,7 +2892,13 @@ export const HomeQortinoWorkspaceCard = ({
   }, [userAddress]);
 
   useEffect(() => {
-    if (!workspaceHydrated) return;
+    if (!workspaceHydrated || workspaceHydratingRef.current) return;
+    const json = JSON.stringify(workspaceState);
+    const synced = workspaceSyncedRef.current;
+    if (synced && synced.address === userAddress && synced.json === json) {
+      return;
+    }
+    workspaceSyncedRef.current = { address: userAddress, json };
     void persistWorkspaceState(workspaceState, userAddress);
   }, [userAddress, workspaceHydrated, workspaceState]);
 
@@ -2783,7 +2932,19 @@ export const HomeQortinoWorkspaceCard = ({
     }
   }, [name]);
 
+  // Once per name, and again on each show only while the getting-started
+  // avatar step still waits for one (it may be published elsewhere).
+  const avatarCheckedForRef = useRef<string | null>(null);
+  const avatarStillAwaitedRef = useRef(false);
+  avatarStillAwaitedRef.current = dismissed === false && !hasAvatar;
   useEffect(() => {
+    if (
+      avatarCheckedForRef.current === (name ?? '') &&
+      !avatarStillAwaitedRef.current
+    ) {
+      return;
+    }
+    avatarCheckedForRef.current = name ?? '';
     void checkAvatar();
   }, [checkAvatar]);
 
@@ -2871,14 +3032,14 @@ export const HomeQortinoWorkspaceCard = ({
         label: 'Ear-Bump',
         run: () => openApp('Ear-Bump'),
       },
-      'q-blog': {
+      'q-share': {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
-          appName: 'Q-Blog',
+          appName: 'Q-Share',
         }),
-        icon: EditRoundedIcon,
-        id: 'q-blog',
-        label: 'Q-Blog',
-        run: () => openApp('Q-Blog'),
+        icon: ShareRoundedIcon,
+        id: 'q-share',
+        label: 'Q-Share',
+        run: () => openApp('Q-Share'),
       },
       'q-mail': {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
@@ -2916,14 +3077,23 @@ export const HomeQortinoWorkspaceCard = ({
         label: 'Q-Tube',
         run: () => openApp('Q-Tube'),
       },
-      quitter: {
+      subwire: {
         description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
-          appName: 'Quitter',
+          appName: 'SubWire',
+        }),
+        icon: EditRoundedIcon,
+        id: 'subwire',
+        label: 'SubWire',
+        run: () => openApp('SubWire'),
+      },
+      torq: {
+        description: qw('hotkeys_launch_description', 'Launch {{appName}}', {
+          appName: 'Torq',
         }),
         icon: ForumRoundedIcon,
-        id: 'quitter',
-        label: 'Quitter',
-        run: () => openApp('Quitter'),
+        id: 'torq',
+        label: 'Torq',
+        run: () => openApp('Torq'),
       },
     }),
     [openApp, qw]
@@ -2975,8 +3145,7 @@ export const HomeQortinoWorkspaceCard = ({
       ).flat() as QAppResourceRecord[];
       const nextCatalog = Array.from(
         new Map(
-          (Array.isArray(responseData) ? responseData : [])
-            ?.filter((res) => !res?.identifier)
+          namesOwnResources(responseData)
             .map((resource) => {
               const appName =
                 typeof resource?.name === 'string' ? resource.name.trim() : '';
@@ -3321,7 +3490,7 @@ export const HomeQortinoWorkspaceCard = ({
     setPostOnboardingMessage(
       t(
         'group:home.post_onboarding_workspace_ready',
-        'All set. You can start building your workspace above.'
+        'All set. You can start building your workspace now.'
       )
     );
     setShowOnboardingCompletionConfetti(true);
@@ -3552,7 +3721,7 @@ export const HomeQortinoWorkspaceCard = ({
     () => buildTrackResourceKey(activeTrack),
     [activeTrack]
   );
-  const activeTrackResource = useAtomValue(
+  const activeTrackResource = useParkedAtomValue(
     resourceKeySelector(activeTrackResourceKey)
   );
   const activeTrackResourceStatus =
@@ -4252,6 +4421,11 @@ export const HomeQortinoWorkspaceCard = ({
       audio.src = activeTrackPlaybackUrl;
       audio.load();
     }
+    labelSharedEarbumpAudio(audio, {
+      artist: activeTrack.artist,
+      id: activeTrack.id,
+      title: activeTrack.title,
+    });
 
     if (workspaceState.mode !== 'music' || !workspaceState.musicPlaying) {
       audio.pause();
@@ -4266,7 +4440,9 @@ export const HomeQortinoWorkspaceCard = ({
       }));
     });
   }, [
+    activeTrack.artist,
     activeTrack.id,
+    activeTrack.title,
     activeTrackPlaybackUrl,
     applyWorkspaceState,
     isResolvingSelectedTrack,
@@ -5055,8 +5231,19 @@ export const HomeQortinoWorkspaceCard = ({
   const workspaceBayHeightPx =
     QORTINO_WORKSPACE_BAY_HEIGHT_PX + workspaceBaySeparatorExtension;
   const onboardingCompanionLift = 8;
+  // Getting started, for a new account: in windows of their own it shows
+  // over Qortino while his window does, as in the desktop Hub, so the
+  // options he points to are right above him wherever his window goes.
+  // Without his window it stays in the workspace's.
+  const isGettingStartedOverQortino =
+    windows?.qortino != null && isOnboardingVisible;
 
-  const workspaceBaySection = (
+  // The workspace bay: Getting started, or else the workspace's hotkeys or
+  // music. `hasQortinoUnder` draws the line over Qortino.
+  const renderWorkspaceBaySection = (
+    isGettingStarted: boolean,
+    hasQortinoUnder: boolean
+  ) => (
     <Box
       sx={{
         background: workspaceBayBackground,
@@ -5064,15 +5251,14 @@ export const HomeQortinoWorkspaceCard = ({
         flexDirection: 'column',
         justifyContent: 'center',
         minHeight: 0,
-        px: isOnboardingVisible ? 2.15 : 2,
-        py: isOnboardingVisible ? 1.72 : 1.25,
+        px: isGettingStarted ? 2.15 : 2,
+        py: isGettingStarted ? 1.72 : 1.25,
         position: 'relative',
         zIndex: 1,
         '&::after': {
           background: alpha(theme.palette.common.white, 0.05),
           content: '""',
-          // The line over Qortino; nothing under it without him.
-          display: showQortino ? undefined : 'none',
+          display: hasQortinoUnder ? undefined : 'none',
           height: '1px',
           left: '18px',
           position: 'absolute',
@@ -5081,7 +5267,7 @@ export const HomeQortinoWorkspaceCard = ({
         },
       }}
     >
-      {isOnboardingVisible ? (
+      {isGettingStarted ? (
         <Box
           sx={{
             display: 'flex',
@@ -5425,7 +5611,7 @@ export const HomeQortinoWorkspaceCard = ({
               maxWidth: '24ch',
             }}
           >
-            {qw('workspace_empty_prompt', 'Choose what lives above QORTINO.')}
+            {qw('workspace_empty_prompt', 'Choose what this workspace shows.')}
           </Typography>
         </Box>
       ) : workspaceState.mode === 'hotkeys' ? (
@@ -5466,8 +5652,15 @@ export const HomeQortinoWorkspaceCard = ({
             >
               {qw('workspace_header_hotkeys', 'Hotkeys')}
             </Typography>
-            <Box sx={{ display: 'flex', gap: '6px' }}>
+            <Box
+              sx={{
+                display: 'flex',
+                // Thumb-sized, the two must not overlap.
+                gap: isTouchPointer ? '14px' : '6px',
+              }}
+            >
               <IconButton
+                aria-label={qw('edit_apps', 'Choose the apps')}
                 onClick={() =>
                   handleOpenHotkeyPicker(
                     firstEmptyHotkeySlot >= 0 ? firstEmptyHotkeySlot : 0
@@ -5479,6 +5672,7 @@ export const HomeQortinoWorkspaceCard = ({
                   color: alpha('#9FC4FF', 0.92),
                   height: '30px',
                   width: '30px',
+                  ...touchTargetSx(30),
                   '&:hover': {
                     background: alpha('#8DB8FF', 0.1),
                   },
@@ -5487,6 +5681,9 @@ export const HomeQortinoWorkspaceCard = ({
                 <TuneRoundedIcon sx={{ fontSize: '18px' }} />
               </IconButton>
               <IconButton
+                aria-label={qw('close_module', 'Close {{module}}', {
+                  module: qw('workspace_header_hotkeys', 'Hotkeys'),
+                })}
                 onClick={() => handleSelectWorkspaceMode('empty')}
                 size="small"
                 sx={{
@@ -5494,6 +5691,7 @@ export const HomeQortinoWorkspaceCard = ({
                   color: alpha(theme.palette.text.secondary, 0.84),
                   height: '30px',
                   width: '30px',
+                  ...touchTargetSx(30),
                   '&:hover': {
                     background: alpha(
                       theme.palette.common.white,
@@ -6350,67 +6548,123 @@ export const HomeQortinoWorkspaceCard = ({
     </AnimatePresence>
   );
 
+  const cardPanelSx = {
+    ...dashboardPanelSx(theme, 'base'),
+    borderRadius: '18px',
+    containerName: 'qortino-card',
+    containerType: 'inline-size',
+    display: 'grid',
+    overflow: 'hidden',
+    position: 'relative',
+    width: '100%',
+  } as const;
+  const renderWorkspacePart = (
+    isGettingStarted: boolean,
+    hasQortinoUnder: boolean
+  ) => (
+    <ErrorBoundary
+      fallback={
+        <QortinoSectionRuntimeFallback
+          body={qw(
+            'runtime_workspace_bay_body',
+            'The rest of Home is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
+          )}
+          theme={theme}
+          title={qw(
+            'runtime_workspace_bay_title',
+            'Workspace bay hit a runtime snag.'
+          )}
+          variant="workspace"
+        />
+      }
+    >
+      {renderWorkspaceBaySection(isGettingStarted, hasQortinoUnder)}
+    </ErrorBoundary>
+  );
+  const qortinoPart = (
+    <ErrorBoundary
+      fallback={
+        <QortinoSectionRuntimeFallback
+          body={qw(
+            'runtime_qortino_body',
+            'The rest of Home is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
+          )}
+          theme={theme}
+          title={qw('runtime_qortino_title', 'QORTINO hit a runtime snag.')}
+          variant="qortino"
+        />
+      }
+    >
+      {qortinoCompanionSection}
+    </ErrorBoundary>
+  );
+
   return (
     <>
-      <Box
-        ref={panelRef}
-        sx={{
-          ...dashboardPanelSx(theme, 'base'),
-          borderRadius: '18px',
-          containerName: 'qortino-card',
-          containerType: 'inline-size',
-          display: 'grid',
-          gridTemplateRows: showQortino
-            ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
-            : `minmax(${workspaceBayHeightPx}px, 1fr)`,
-          height: '100%',
-          overflow: 'hidden',
-          position: 'relative',
-          width: '100%',
-        }}
-        onMouseMove={handleDashboardPanelPointerMove}
-        onMouseLeave={handleDashboardPanelPointerLeave}
-      >
-        <ErrorBoundary
-          fallback={
-            <QortinoSectionRuntimeFallback
-              body={qw(
-                'runtime_workspace_bay_body',
-                'QORTINO below is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
-              )}
-              theme={theme}
-              title={qw(
-                'runtime_workspace_bay_title',
-                'Workspace bay hit a runtime snag.'
-              )}
-              variant="workspace"
-            />
-          }
+      {windows ? (
+        <>
+          {/* The workspace keeps the height it had over Qortino; Qortino's
+              window takes the height of what he shows (under Getting
+              started, the bay's height more). */}
+          {windows.workspace
+            ? createPortal(
+                <Box
+                  data-qortino-part="workspace"
+                  sx={{
+                    ...cardPanelSx,
+                    gridTemplateRows: `${workspaceBayHeightPx}px`,
+                  }}
+                  onMouseMove={handleDashboardPanelPointerMove}
+                  onMouseLeave={handleDashboardPanelPointerLeave}
+                >
+                  {renderWorkspacePart(
+                    isOnboardingVisible && !isGettingStartedOverQortino,
+                    false
+                  )}
+                </Box>,
+                windows.workspace
+              )
+            : null}
+          {windows.qortino
+            ? createPortal(
+                <Box
+                  ref={panelRef}
+                  data-qortino-part="qortino"
+                  sx={{
+                    ...cardPanelSx,
+                    gridTemplateRows: isGettingStartedOverQortino
+                      ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
+                      : 'minmax(0, 1fr)',
+                  }}
+                  onMouseMove={handleDashboardPanelPointerMove}
+                  onMouseLeave={handleDashboardPanelPointerLeave}
+                >
+                  {isGettingStartedOverQortino
+                    ? renderWorkspacePart(true, true)
+                    : null}
+                  {qortinoPart}
+                </Box>,
+                windows.qortino
+              )
+            : null}
+        </>
+      ) : (
+        <Box
+          ref={panelRef}
+          sx={{
+            ...cardPanelSx,
+            gridTemplateRows: showQortino
+              ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
+              : `minmax(${workspaceBayHeightPx}px, 1fr)`,
+            height: '100%',
+          }}
+          onMouseMove={handleDashboardPanelPointerMove}
+          onMouseLeave={handleDashboardPanelPointerLeave}
         >
-          {workspaceBaySection}
-        </ErrorBoundary>
-
-        {showQortino ? (
-          <ErrorBoundary
-            fallback={
-              <QortinoSectionRuntimeFallback
-                body={qw(
-                  'runtime_qortino_body',
-                  'The workspace bay above is still safe. Refresh GO and if this keeps happening we will trace the exact crash from here.'
-                )}
-                theme={theme}
-                title={qw(
-                  'runtime_qortino_title',
-                  'QORTINO hit a runtime snag.'
-                )}
-                variant="qortino"
-              />
-            }
-          >
-            {qortinoCompanionSection}
-          </ErrorBoundary>
-        ) : null}
-      </Box>
+          {renderWorkspacePart(isOnboardingVisible, showQortino)}
+          {showQortino ? qortinoPart : null}
+        </Box>
+      )}
       {qortinoDonationOverlay}
       {openModulePickerDialog ? (
         <Dialog
@@ -6455,12 +6709,19 @@ export const HomeQortinoWorkspaceCard = ({
                   mt: 0.3,
                 }}
               >
-                {qw('dialog_module_subtitle', 'Pick what lives above QORTINO.')}
+                {qw(
+                  'dialog_module_subtitle',
+                  'Pick what this workspace shows.'
+                )}
               </Typography>
             </Box>
             <IconButton
+              aria-label={t('core:action.close', {
+                postProcess: 'capitalizeFirstChar',
+              })}
               onClick={() => setOpenModulePickerDialog(false)}
               size="small"
+              sx={touchTargetSx(34)}
             >
               <CloseRoundedIcon />
             </IconButton>
@@ -6587,8 +6848,12 @@ export const HomeQortinoWorkspaceCard = ({
             </Typography>
           </Box>
           <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
             onClick={() => setOpenHotkeyPickerDialog(false)}
             size="small"
+            sx={touchTargetSx(34)}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -6887,8 +7152,12 @@ export const HomeQortinoWorkspaceCard = ({
             </Typography>
           </Box>
           <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
             onClick={() => setOpenMusicSearchDialog(false)}
             size="small"
+            sx={touchTargetSx(34)}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -7184,7 +7453,14 @@ export const HomeQortinoWorkspaceCard = ({
               )}
             </Typography>
           </Box>
-          <IconButton onClick={() => setOpenQortsDialog(false)} size="small">
+          <IconButton
+            aria-label={t('core:action.close', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={() => setOpenQortsDialog(false)}
+            size="small"
+            sx={touchTargetSx(34)}
+          >
             <CloseRoundedIcon />
           </IconButton>
         </DialogTitle>

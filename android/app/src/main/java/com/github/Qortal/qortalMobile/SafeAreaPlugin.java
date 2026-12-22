@@ -1,7 +1,6 @@
 package com.github.Qortal.qortalMobile;
 
 import android.app.Activity;
-import android.content.res.Configuration;
 import android.view.View;
 import android.view.ViewParent;
 import androidx.core.view.ViewCompat;
@@ -47,16 +46,13 @@ public class SafeAreaPlugin extends Plugin {
           call.resolve(ret);
           return;
         }
-        // Same math as MainActivity, which writes the same CSS vars:
-        // immersive mode still counts the cutout, the keyboard drops the
-        // bottom inset, and landscape side margins zero the sides.
-        boolean landscape =
-          activity.getResources().getConfiguration().orientation ==
-          Configuration.ORIENTATION_LANDSCAPE;
+        // Same math as MainActivity, which writes the same CSS vars: while
+        // the page hides the status bar only the cutout counts at the top,
+        // the keyboard drops the bottom inset, and landscape side margins
+        // zero the sides.
         SafeAreaInsetsPolicy.Result r = SafeAreaInsetsPolicy.fromInsets(
-          insets,
-          landscape,
-          density
+          activity,
+          insets
         );
         ret.put("top", r.cssTop);
         ret.put("bottom", r.cssBottom);

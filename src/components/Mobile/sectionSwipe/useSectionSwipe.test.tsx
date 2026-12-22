@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claimHorizontalGesture } from '../../../hooks/horizontalGestureClaim';
+import type { PagerReducedMotion } from '../../../hooks/horizontalPagerSwipe';
 import type { MobileSectionKey as MobileTabKey } from '../useMobileTabNavigation';
 import { SECTION_ATTR } from './sectionSwipe';
 import { useSectionSwipe } from './useSectionSwipe';
@@ -28,6 +29,7 @@ const Harness = ({
   externalTouches = undefined as ExternalTouchSource | undefined,
   /** A section key whose element Android watches (see nativeZone). */
   nativeZoneKey = undefined as MobileTabKey | undefined,
+  reducedMotion = undefined as PagerReducedMotion | undefined,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [current, setCurrent] = useState<MobileTabKey>(start);
@@ -48,6 +50,7 @@ const Harness = ({
     },
     peekPaddingBottom,
     order,
+    reducedMotion,
     externalTouches,
     nativeZone: nativeZoneKey
       ? document.querySelector<HTMLElement>(
@@ -177,6 +180,44 @@ describe('useSectionSwipe', () => {
     );
     expect(section('home').style.transform).toBe('translate3d(-100%, 0, 0)');
     expect(section('home')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // Group does not render when the UI-animations setting changes (it lives
+  // on the Home profile card), so the setting is read as each swipe starts.
+  it('reads a reducedMotion function as each swipe starts', () => {
+    let reduced = false;
+    const { getByTestId } = render(<Harness reducedMotion={() => reduced} />);
+    reduced = true;
+    const home = getByTestId('home-content');
+    touch('touchstart', home, [{ x: 700, y: MID_Y }], 1000);
+    touch('touchmove', home, [{ x: 680, y: MID_Y }], 1016);
+    touch('touchmove', home, [{ x: 300, y: MID_Y }], 1032);
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    // Nothing follows the finger...
+    expect(section('home').style.transform).toBe('');
+    expect(section('apps').style.transform).toBe('');
+    touch('touchend', home, [], 1040, [{ x: 300, y: MID_Y }]);
+    // ...and the switch comes at once, without a glide.
+    expect(navigations).toEqual(['apps']);
+
+    // Turned back on: the next swipe follows the finger again.
+    reduced = false;
+    const apps = getByTestId('apps-content');
+    touch('touchstart', apps, [{ x: 300, y: MID_Y }], 3000);
+    touch('touchmove', apps, [{ x: 320, y: MID_Y }], 3016);
+    touch('touchmove', apps, [{ x: 700, y: MID_Y }], 3032);
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    expect(section('apps').style.transform).toBe('translate3d(380px, 0, 0)');
+    touch('touchend', apps, [], 3040, [{ x: 700, y: MID_Y }]);
+    expect(navigations).toEqual(['apps']);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(navigations).toEqual(['apps', 'home']);
   });
 
   it('springs back from a short, slow drag', () => {

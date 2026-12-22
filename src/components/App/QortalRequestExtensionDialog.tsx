@@ -40,6 +40,20 @@ import {
 import { DECLINE_GUARD_MS } from '../../utils/qappApprovalQueue';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QappIcon, QappIconFrame } from './QappIcon';
+import type {
+  ApprovalBudgetInfo,
+  ApprovalBudgetNote,
+} from '../../qortal/appBudgetApproval';
+import {
+  BudgetRefillSection,
+  refillMinimum,
+} from '../AppBudgets/BudgetRefillSection';
+import { isDraftValid } from '../AppBudgets/BudgetChoices';
+import {
+  draftAnswer,
+  newBudgetDraft,
+  type BudgetDraft,
+} from '../AppBudgets/budgetDraft';
 
 const QORTAL_REQUEST_DIALOG_Z_INDEX = 11000;
 
@@ -67,6 +81,12 @@ export type MessageQortalRequestExtension = {
   requestingApp?: RequestingApp | null;
   /** When the requester stops waiting (ms since epoch). */
   expiresAt?: number;
+  /**
+   * Why the app's budget doesn't pay for this request: used up or ended (the
+   * dialog offers to refill it), at its limit, or a publish that would
+   * replace something or is being published already. Set by get.ts.
+   */
+  budget?: ApprovalBudgetInfo | ApprovalBudgetNote | null;
 };
 
 type QortalRequestExtensionDialogProps = {
@@ -214,15 +234,41 @@ function QortalRequestApprovalContent({
   const needsConfirm = Boolean(requestMessage.confirmCheckbox);
   const canAccept = acceptArmed && !timedOut && (!needsConfirm || confirmed);
 
-  const handleAccept = () => {
-    if (!canAccept) return;
+  // App budgets: a used-up or ended budget can be topped up here, which
+  // approves this request too; "Approve this one only" leaves it as it is.
+  const budgetInfo = requestMessage.budget ?? null;
+  const refill =
+    budgetInfo?.state === 'used_up' || budgetInfo?.state === 'ended'
+      ? budgetInfo
+      : null;
+  const [budgetDraft, setBudgetDraft] = useState<BudgetDraft>(() =>
+    newBudgetDraft(refill?.limits)
+  );
+  const now = Date.now();
+  const canTopUp =
+    !!refill &&
+    canAccept &&
+    isDraftValid(budgetDraft, now, { minAmount: refillMinimum(refill) });
+
+  const accept = (budgetTopUp?: unknown) => {
     // Checked again at the tap: the countdown may be a tick behind.
     if (approvalSecondsLeft(expiresAt, Date.now()) <= 0) return;
     onAccept({
       requestId,
       checkbox1: requestMessage.checkbox1 ? checkbox1Checked : undefined,
       confirmed,
+      ...(budgetTopUp !== undefined ? { budgetTopUp } : {}),
     });
+  };
+
+  const handleAccept = () => {
+    if (!canAccept) return;
+    accept();
+  };
+
+  const handleTopUp = () => {
+    if (!canTopUp) return;
+    accept(draftAnswer(budgetDraft));
   };
 
   const handleDecline = () => {
@@ -246,6 +292,7 @@ function QortalRequestApprovalContent({
   );
 
   const requestingApp = requestMessage.requestingApp || null;
+  const appNameForBudget = requestingApp?.name ?? '';
   const bodyLines = [
     requestMessage.text2,
     requestMessage.text3,
@@ -269,6 +316,17 @@ function QortalRequestApprovalContent({
   const wrappingTextSx = {
     overflowWrap: 'anywhere',
     wordBreak: 'break-word',
+  };
+  // Why the app's budget doesn't pay for this request, in one line.
+  const budgetNoteSx = {
+    backgroundColor: alpha(theme.palette.warning.main, 0.08),
+    border: `1px solid ${alpha(theme.palette.warning.main, 0.24)}`,
+    borderRadius: '12px',
+    color: theme.palette.text.primary,
+    fontSize: '13.5px',
+    lineHeight: 1.5,
+    padding: '10px 12px',
+    ...wrappingTextSx,
   };
 
   return (
@@ -369,6 +427,37 @@ function QortalRequestApprovalContent({
               <DetailLines lines={bodyLines} />
             ) : null}
           </Box>
+        ) : null}
+
+        {budgetInfo?.state === 'limit' && budgetInfo.limit ? (
+          <Typography data-testid="budget-limit-note" sx={budgetNoteSx}>
+            {t(
+              budgetInfo.limit.per === 'day'
+                ? 'core:app_budgets.refill.limit_day'
+                : 'core:app_budgets.refill.limit_minute',
+              {
+                name: appNameForBudget,
+                max: budgetInfo.limit.max,
+                postProcess: 'capitalizeFirstChar',
+              }
+            )}
+          </Typography>
+        ) : null}
+
+        {(budgetInfo?.state === 'replaces' ||
+          budgetInfo?.state === 'publishing') &&
+        appNameForBudget ? (
+          <Typography data-testid="budget-not-covered-note" sx={budgetNoteSx}>
+            {t(
+              budgetInfo.state === 'publishing'
+                ? 'core:app_budgets.not_covered.publishing'
+                : 'core:app_budgets.not_covered.replaces',
+              {
+                name: appNameForBudget,
+                postProcess: 'capitalizeFirstChar',
+              }
+            )}
+          </Typography>
         ) : null}
 
         {requestMessage.details && (
@@ -531,6 +620,16 @@ function QortalRequestApprovalContent({
           </Box>
         )}
 
+        {refill ? (
+          <BudgetRefillSection
+            appName={appNameForBudget}
+            draft={budgetDraft}
+            info={refill}
+            now={now}
+            onDraftChange={setBudgetDraft}
+          />
+        ) : null}
+
         {sendPaymentError ? (
           <ErrorText sx={{ width: '100%' }}>{sendPaymentError}</ErrorText>
         ) : null}
@@ -591,6 +690,36 @@ function QortalRequestApprovalContent({
           </Box>
         ) : null}
 
+        {refill ? (
+          <CustomButtonAccept
+            role="button"
+            aria-disabled={!canTopUp}
+            data-testid="qortal-request-top-up"
+            customBgColor={theme.palette.primary.main}
+            customColor={theme.palette.primary.contrastText}
+            onClick={handleTopUp}
+            sx={{
+              boxShadow: 'none',
+              cursor: canTopUp ? 'pointer' : 'default',
+              filter: 'none',
+              minWidth: 0,
+              opacity: canTopUp ? 1 : 0.35,
+              width: '100%',
+              '&:hover': {
+                backgroundColor: canTopUp
+                  ? theme.palette.primary.dark
+                  : theme.palette.primary.main,
+                color: theme.palette.primary.contrastText,
+                opacity: canTopUp ? 1 : 0.35,
+              },
+            }}
+          >
+            {t('core:app_budgets.refill.top_up_and_approve', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+          </CustomButtonAccept>
+        ) : null}
+
         <Box sx={{ display: 'flex', gap: '10px' }}>
           <CustomButtonAccept
             role="button"
@@ -642,7 +771,13 @@ function QortalRequestApprovalContent({
             }}
             onClick={handleAccept}
           >
-            {t('core:action.accept', { postProcess: 'capitalizeFirstChar' })}
+            {refill
+              ? t('core:app_budgets.refill.approve_once', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              : t('core:action.accept', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
           </CustomButtonAccept>
         </Box>
       </Box>

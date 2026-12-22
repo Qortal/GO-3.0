@@ -10,7 +10,6 @@ import {
   useTheme,
 } from '@mui/material';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
-import NotificationsOffIcon from '@mui/icons-material/NotificationsOff';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
@@ -22,8 +21,8 @@ import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../utils/events';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
-import { mutedGroupsAtom, txListAtom } from '../atoms/global';
-import { useAtom, useSetAtom } from 'jotai';
+import { txListAtom } from '../atoms/global';
+import { useSetAtom } from 'jotai';
 import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../App';
 import { getFee } from '../background/background.ts';
 import { QORTAL_PROTOCOL } from '../constants/constants.ts';
@@ -38,7 +37,8 @@ import {
   subscribePinnedGroups,
   togglePinnedGroup,
 } from '../utils/pinnedGroups';
-import { isGroupMuted, toggleGroupMute } from '../utils/mutedGroups';
+import { NotificationSettingsSubmenu } from './NotificationSettingsSubmenu';
+import { MuteSubmenu } from './MuteSubmenu';
 
 export const CustomStyledMenu = styled(Menu, {
   shouldForwardProp: (prop) => prop !== 'reticulumMenu',
@@ -128,7 +128,6 @@ export const ContextMenu = ({
     crypto.randomUUID?.() || `group-menu-${Math.random()}`
   );
   const theme = useTheme();
-  const [mutedGroups, setMutedGroups] = useAtom(mutedGroupsAtom);
   const setTxList = useSetAtom(txListAtom);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation(['core', 'group', 'reticulum']);
@@ -176,11 +175,6 @@ export const ContextMenu = ({
         true
       );
   }, [isMenuOpen, menuArmed]);
-
-  const isMuted = useMemo(
-    () => isGroupMuted(mutedGroups, groupId),
-    [mutedGroups, groupId]
-  );
 
   const [pinned, setPinned] = useState(() => isGroupPinned(groupId));
   useEffect(() => {
@@ -293,39 +287,6 @@ export const ContextMenu = ({
     event.stopPropagation();
   };
 
-  const handleSetGroupMute = () => {
-    try {
-      const value = toggleGroupMute(mutedGroups, groupId);
-      // Alerts read this list: mute takes effect now, not after the reload
-      // below (which some callers skip).
-      setMutedGroups(value);
-      window
-        .sendMessage('addUserSettings', {
-          keyValue: {
-            key: 'mutedGroups',
-            value,
-          },
-        })
-        .then((response) => {
-          if (response?.error) {
-            console.error('Error adding user settings:', response.error);
-          }
-        })
-        .catch((error) => {
-          console.error(
-            'Failed to add user settings:',
-            error.message || 'An error occurred'
-          );
-        });
-
-      setTimeout(() => {
-        getUserSettings();
-      }, 400);
-    } catch (error) {
-      console.error('Failed to update muted groups:', error);
-    }
-  };
-
   /**
    * Lifting the finger after a long press dispatches a synthetic click, and by
    * then the menu's own backdrop is what sits under that point — so the menu
@@ -380,10 +341,20 @@ export const ContextMenu = ({
     };
   }, [reticulumGroup]);
 
+  // Tells the row only of a change. Sending the false on mount and on every
+  // show of the parked Chat section rendered every row again. The false sent
+  // on a hide or unmount counts as told, so a menu still open on the next
+  // show is reported open again.
+  const reportedMenuOpenRef = useRef(false);
   useEffect(() => {
-    onMenuOpenChange?.(isMenuOpen);
+    if (reportedMenuOpenRef.current !== isMenuOpen) {
+      reportedMenuOpenRef.current = isMenuOpen;
+      onMenuOpenChange?.(isMenuOpen);
+    }
     return () => {
-      if (isMenuOpen) onMenuOpenChange?.(false);
+      if (!reportedMenuOpenRef.current) return;
+      reportedMenuOpenRef.current = false;
+      onMenuOpenChange?.(false);
     };
   }, [isMenuOpen, onMenuOpenChange]);
 
@@ -483,10 +454,17 @@ export const ContextMenu = ({
         }),
         publishFee: `${fee.fee} QORT`,
       });
-      const response = await window.sendMessage('leaveGroup', {
+      // A failure can come back as `{ error: undefined, message }` (see
+      // sendMessageBackground), as in AddGroupList's join.
+      const response = (await window.sendMessage('leaveGroup', {
         groupId: displayedGroupInfo.groupId,
-      });
-      if (response?.error) throw new Error(response.error);
+        approvedFee: fee.fee,
+      })) as
+        | { error?: string; message?: string; [key: string]: unknown }
+        | undefined;
+      if (response?.error || response?.message) {
+        throw new Error(response.error || response.message);
+      }
       setTxList((previous) => [
         {
           ...response,
@@ -617,30 +595,16 @@ export const ContextMenu = ({
                   })}
             </Typography>
           </MenuItem>,
-          <MenuItem
+          <NotificationSettingsSubmenu
+            key="notification-settings"
+            scope={{ groupId }}
+          />,
+          <MuteSubmenu
             key="mute-group"
-            onClick={(e) => {
-              handleClose(e);
-              handleSetGroupMute();
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: '32px' }}>
-              <NotificationsOffIcon
-                fontSize="small"
-                sx={{
-                  color: isMuted ? 'red' : theme.palette.text.primary,
-                }}
-              />
-            </ListItemIcon>
-            <Typography
-              variant="inherit"
-              sx={{ fontSize: '14px', color: isMuted && 'red' }}
-            >
-              {isMuted
-                ? t('group:context_menu.unmute_push_notifications')
-                : t('group:context_menu.mute_push_notifications')}
-            </Typography>
-          </MenuItem>,
+            scope={{ groupId }}
+            scopeType="Group"
+            onDone={handleClose}
+          />,
           <MenuItem
             key="mark-all-groups-read"
             onClick={(e) => {
@@ -671,7 +635,9 @@ export const ContextMenu = ({
             </Typography>
           </MenuItem>
         )}
-        {reticulumGroup && isGroupOwner && onChangeAvatar && (
+        {/* Given for the owner, and for an admin of a group owned by the null
+            account (see groupAvatarName.ts). */}
+        {reticulumGroup && onChangeAvatar && (
           <MenuItem
             onClick={(event) => {
               handleClose(event);

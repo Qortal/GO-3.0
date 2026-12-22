@@ -69,12 +69,12 @@ describe('Home window order', () => {
       completeHomeWindowOrder(['status', 'nope', 'status', 'account', 42])
     ).toEqual([
       'workspace',
+      'qortino',
       'status',
       'wallet',
       'groupActivity',
       'feed',
       'account',
-      'composer',
       'tools',
       'featured',
     ]);
@@ -110,14 +110,99 @@ describe('Home window order', () => {
     expect(mergeVisibleWindowOrder(full, reordered)).toEqual([
       'wallet',
       'workspace',
+      'qortino',
       'account',
-      'composer',
       'featured',
       'status',
       'tools',
       'groupActivity',
       'feed',
     ]);
+  });
+
+  it('reads an order saved with the old composer window', () => {
+    // Posting had a window of its own before it moved into the Torq window.
+    localStorage.setItem(
+      HOME_WINDOW_ORDER_STORAGE_KEY,
+      JSON.stringify([
+        'composer',
+        'feed',
+        'workspace',
+        'account',
+        'tools',
+        'featured',
+        'status',
+        'wallet',
+        'groupActivity',
+      ])
+    );
+    expect(readHomeWindowOrder()).toEqual([
+      'feed',
+      'workspace',
+      'qortino',
+      'account',
+      'tools',
+      'featured',
+      'status',
+      'wallet',
+      'groupActivity',
+    ]);
+
+    // The old default order is today's default without it.
+    localStorage.setItem(
+      HOME_WINDOW_ORDER_STORAGE_KEY,
+      JSON.stringify([
+        'workspace',
+        'account',
+        'composer',
+        'tools',
+        'featured',
+        'status',
+        'wallet',
+        'groupActivity',
+        'feed',
+      ])
+    );
+    expect(readHomeWindowOrder()).toEqual([...HOME_WINDOW_ORDER_DEFAULT]);
+    expect(isDefaultHomeWindowOrder(readHomeWindowOrder())).toBe(true);
+    expect(HOME_WINDOW_ORDER_DEFAULT as readonly string[]).not.toContain(
+      'composer'
+    );
+  });
+
+  it('gives Qortino his window right after the workspace in an older order', () => {
+    // Saved while Qortino was at the bottom of the workspace window: he
+    // stays under the hotkeys, wherever they were moved.
+    localStorage.setItem(
+      HOME_WINDOW_ORDER_STORAGE_KEY,
+      JSON.stringify([
+        'account',
+        'tools',
+        'workspace',
+        'featured',
+        'status',
+        'wallet',
+        'groupActivity',
+        'feed',
+      ])
+    );
+    expect(readHomeWindowOrder()).toEqual([
+      'account',
+      'tools',
+      'workspace',
+      'qortino',
+      'featured',
+      'status',
+      'wallet',
+      'groupActivity',
+      'feed',
+    ]);
+    // The default order from before is still the default.
+    localStorage.setItem(
+      HOME_WINDOW_ORDER_STORAGE_KEY,
+      JSON.stringify(HOME_WINDOW_ORDER_DEFAULT.filter((id) => id !== 'qortino'))
+    );
+    expect(isDefaultHomeWindowOrder(readHomeWindowOrder())).toBe(true);
   });
 
   it('shows the shown windows in the saved order, new ones last', () => {

@@ -161,7 +161,28 @@ public class FileWriter extends Plugin {
             resolveStoragePermission(call, true);
             return;
         }
+        // Always ask, even after "Don't ask again". Capacitor keeps that
+        // answer until a request comes back granted, so it is out of date
+        // when the permission was allowed in Settings and later turned off
+        // there. If it still holds, Android refuses at once without a dialog
+        // and the callback answers canAsk false.
         requestPermissionForAlias("storage", call, "storagePermissionCallback");
+    }
+
+    /**
+     * Whether saving to Documents needs the storage permission here (Android
+     * 8/9 only), and where it stands: "granted", "prompt" (never asked),
+     * "prompt-with-rationale" (refused once, Android asks again) or "denied"
+     * (refused for good: only Settings can allow it).
+     */
+    @PluginMethod
+    public void storagePermissionState(PluginCall call) {
+        boolean needed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q;
+        PermissionState state = needed ? getPermissionState("storage") : PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("needed", needed);
+        ret.put("state", state == null ? PermissionState.PROMPT.toString() : state.toString());
+        call.resolve(ret);
     }
 
     @PermissionCallback
@@ -172,6 +193,8 @@ public class FileWriter extends Plugin {
     private void resolveStoragePermission(PluginCall call, boolean granted) {
         JSObject ret = new JSObject();
         ret.put("granted", granted);
+        // false: refused for good; Android won't show its dialog again.
+        ret.put("canAsk", granted || getPermissionState("storage") != PermissionState.DENIED);
         call.resolve(ret);
     }
 

@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import i18n from 'i18next';
 import { executeEvent } from '../utils/events';
+import { listenOnFrameWindow } from '../utils/frameWindowListener';
 import {
   infoSnackGlobalAtom,
   navigationControllerAtom,
@@ -13,6 +20,7 @@ import FileSaver from 'file-saver';
 import { isCapacitor } from '../utils/platform';
 import {
   describeMobileSave,
+  ensureStorageAccess,
   isSilentSaveFile,
   mobileSaveLocationLabelFor,
   saveBlobToMobileDocuments,
@@ -32,12 +40,10 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
-import {
-  QORTAL_PROTOCOL,
-  TIME_HOURS_1_IN_MILLISECONDS,
-  TIME_MINUTES_30_IN_MILLISECONDS,
-  TIME_SECONDS_30_IN_MILLISECONDS,
-} from '../constants/constants';
+import { QORTAL_PROTOCOL } from '../constants/constants';
+import { qappRequestTimeoutMs } from '../qortal/qappRequestTimeout';
+import { serializeQortalRequestError } from '../qortal/qortal-request-errors';
+import { unavailableQappActionError } from '../qortal/qappUnavailableActions';
 import { buildQortalResourceLink } from '../utils/qortalLink';
 import { isSafeQappPath, pickQappTabTarget } from '../utils/qappPath';
 import {
@@ -45,9 +51,56 @@ import {
   widgetRequestVerdict,
   type QappWidgetPolicy,
 } from '../components/Mobile/widgets/widgetRequests';
+import {
+  isQortPaymentRequest,
+  paymentOutcomeUnknownError,
+} from '../transactions/paymentAnswer';
+
+/** A failed request's answer from the background, with its code if any. */
+type QortalRequestAnswer = {
+  error?: unknown;
+  code?: unknown;
+  message?: unknown;
+};
 
 /** Below this a save is over before a notification would be read. */
 const NOTIFY_SAVE_MIN_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The origin a Q-App frame was opened on, or null when its src is empty,
+ * unreadable or has no origin of its own (about:blank, data:). Q-Apps are
+ * always served over http(s) (the node, or a local dev server in Dev Mode),
+ * and every Q-App on one node shares this origin.
+ */
+export const qappFrameOrigin = (
+  frame: HTMLIFrameElement | null | undefined
+): string | null => {
+  const src = frame?.src;
+  if (!src) return null;
+  try {
+    const url = new URL(src);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A save that failed after GO already told the person (snack or card): the
+ * error still goes back to the Q-App, but nothing shows or cancels it again.
+ */
+const markSaveReported = (error: unknown): Error => {
+  const reported =
+    error instanceof Error
+      ? error
+      : new Error(String((error as { message?: unknown })?.message ?? error));
+  (reported as Error & { saveReported?: boolean }).saveReported = true;
+  return reported;
+};
+
+export const isSaveReported = (error: unknown): boolean =>
+  Boolean((error as { saveReported?: boolean } | null)?.saveReported);
 
 export const saveFileInChunks = async (
   blob: Blob,
@@ -482,9 +535,17 @@ export const showSaveFilePicker = async (
       //
       // A big file takes long enough that the screen it was started from is
       // usually gone by the time it lands, so the wait goes to the progress
-      // card and the tray. A Q-App download already on the card (the app
+      // card and the tray. A Q-App download GO followed out of sight (the app
       // fetched the file itself first) carries straight on into the save.
       const notificationId = transferId || `qdn-save:${filename}:${Date.now()}`;
+      // Android 8/9 ask for storage first, so GO's word on why is not covered
+      // by "Saving file…".
+      try {
+        await ensureStorageAccess();
+      } catch (error: any) {
+        if (transferId) failQdnSaveNotification(transferId, error?.message);
+        throw error;
+      }
       const announce =
         !silent &&
         (transferId
@@ -575,17 +636,24 @@ export const showSaveFilePicker = async (
 
     setOpenSnackGlobal(true);
   } catch (error) {
-    setInfoSnackCustom({
-      type: 'error',
-      message: error?.message
-        ? i18n.t('core:file_transfer.save_error', {
-            message: error.message,
-          })
-        : i18n.t('core:file_transfer.save_error_generic'),
-    });
+    // Storage refused for good: GO already said where to allow it.
+    const permissionShown =
+      error?.name === 'StoragePermissionError' && error?.canAsk === false;
+    if (!permissionShown) {
+      setInfoSnackCustom({
+        type: 'error',
+        message: error?.message
+          ? i18n.t('core:file_transfer.save_error', {
+              message: error.message,
+            })
+          : i18n.t('core:file_transfer.save_error_generic'),
+      });
 
-    setOpenSnackGlobal(true);
+      setOpenSnackGlobal(true);
+    }
     console.error('Error saving file:', error);
+    // The asking Q-App learns it failed (SAVE_FILE answers with the error).
+    throw markSaveReported(error);
   }
 };
 
@@ -676,8 +744,13 @@ export const useQortalMessageListener = (
    * A GO widget's frame (widgets screen): only the requests widgetRequests
    * allows get through, and its own GO_WIDGET_* ones are answered by it.
    */
-  widget?: QappWidgetPolicy
+  widget?: QappWidgetPolicy,
+  // What the tab is, for app budgets: a private app and a preview of an
+  // unpublished app never use one.
+  tabKind: { isPrivate?: boolean; isPreview?: boolean } = {}
 ) => {
+  const isPrivateApp = !!tabKind.isPrivate;
+  const isPreviewApp = !!tabKind.isPreview;
   const widgetRef = useRef(widget);
   widgetRef.current = widget;
   const [path, setPath] = useState('');
@@ -742,24 +815,38 @@ export const useQortalMessageListener = (
       setHasSettingsChangedAtom((prev) => {
         // Preserve identifier in qortal:// links when present because QDN
         // targeting depends on it. Links without identifier must still work.
+        const entry = {
+          hasBack: history?.currentIndex > 0,
+          hasForward:
+            history?.currentIndex >= 0 &&
+            history?.currentIndex <
+              (history?.customQDNHistoryPaths?.length || 0) - 1,
+          currentLink:
+            appService && appName
+              ? buildQortalResourceLink({
+                  service: appService,
+                  name: appName,
+                  path: path || '',
+                  identifier: appIdentifier,
+                })
+              : '',
+        };
+        // The same report again (an app's load sends several): the same
+        // value, so nothing that reads it renders for it.
+        const current = (
+          prev as Record<string, typeof entry | undefined> | undefined
+        )?.[tabId];
+        if (
+          current &&
+          current.hasBack === entry.hasBack &&
+          current.hasForward === entry.hasForward &&
+          current.currentLink === entry.currentLink
+        ) {
+          return prev;
+        }
         return {
           ...prev,
-          [tabId]: {
-            hasBack: history?.currentIndex > 0,
-            hasForward:
-              history?.currentIndex >= 0 &&
-              history?.currentIndex <
-                (history?.customQDNHistoryPaths?.length || 0) - 1,
-            currentLink:
-              appService && appName
-                ? buildQortalResourceLink({
-                    service: appService,
-                    name: appName,
-                    path: path || '',
-                    identifier: appIdentifier,
-                  })
-                : '',
-          },
+          [tabId]: entry,
         };
       });
     }
@@ -791,7 +878,10 @@ export const useQortalMessageListener = (
     });
   }, []);
 
-  useEffect(() => {
+  // A layout effect: the tab's frame gets its address in the render that
+  // mounts it (AppViewer), so the listener is on before the app can post,
+  // as it was when the address came one render later.
+  useLayoutEffect(() => {
     // Deduplication map: prevents identical concurrent requests from piling up
     const pendingRequests = new Map<string, Promise<any>>();
 
@@ -845,15 +935,13 @@ export const useQortalMessageListener = (
       const appWindow = iframeRef.current?.contentWindow;
       if (!appWindow || event.source !== appWindow) return;
 
-      let appOrigin = null;
-      try {
-        appOrigin = iframeRef.current?.src
-          ? new URL(iframeRef.current.src).origin
-          : null;
-      } catch {
-        return;
-      }
-      if (appOrigin && event.origin !== appOrigin) return;
+      // Only documents from the origin this tab's frame was opened on are
+      // answered. Every Q-App on one node shares that origin, so this does
+      // not tell one app from another. A frame with no http(s) address
+      // (being reset, or between two apps) may still hold the previous
+      // document, which must not ask under this tab's name.
+      const appOrigin = qappFrameOrigin(iframeRef.current);
+      if (!appOrigin || event.origin !== appOrigin) return;
 
       const eventPort = event.ports?.[0];
 
@@ -887,20 +975,15 @@ export const useQortalMessageListener = (
       const sendMessageToRuntime = (message, eventPort) => {
         if (!eventPort) return;
 
-        let timeout: number = TIME_SECONDS_30_IN_MILLISECONDS;
-        if (
-          message?.action === 'PUBLISH_MULTIPLE_QDN_RESOURCES' &&
-          message?.payload?.resources?.length > 0
-        ) {
-          timeout =
-            message?.payload?.resources?.length *
-            TIME_MINUTES_30_IN_MILLISECONDS;
-        } else if (message?.action === 'PUBLISH_QDN_RESOURCE') {
-          timeout = TIME_HOURS_1_IN_MILLISECONDS;
-        }
-
         // Build deduplication key for read-only actions
         const isDeduplicable = deduplicableActions.has(message?.action);
+        // Long enough for an approval and the work after it, and never less
+        // than the app itself waits.
+        const timeout = qappRequestTimeoutMs(
+          message?.action,
+          message?.payload,
+          isDeduplicable
+        );
         let requestKey = '';
         if (isDeduplicable) {
           requestKey = `${message.action}-${JSON.stringify(message.payload || {})}`;
@@ -916,12 +999,18 @@ export const useQortalMessageListener = (
                   result: null,
                   error: {
                     error: response?.error,
+                    ...(typeof response?.code === 'string'
+                      ? { code: response.code }
+                      : {}),
                     message:
-                      typeof response?.error === 'string'
-                        ? response?.error
-                        : typeof response?.message === 'string'
-                          ? response?.message
-                          : 'An error has occurred',
+                      typeof response?.code === 'string' &&
+                      typeof response?.message === 'string'
+                        ? response?.message
+                        : typeof response?.error === 'string'
+                          ? response?.error
+                          : typeof response?.message === 'string'
+                            ? response?.message
+                            : 'An error has occurred',
                   },
                 });
               } else {
@@ -943,7 +1032,7 @@ export const useQortalMessageListener = (
           return;
         }
 
-        const requestPromise = window.sendMessage(
+        const requestPromise: Promise<any> = window.sendMessage(
           message.action,
           message.payload,
           timeout,
@@ -952,30 +1041,42 @@ export const useQortalMessageListener = (
             name: appName,
             service: appService,
             tabId,
+            // A private app, a preview or an app in Dev Mode never uses an
+            // app budget.
+            ...(isPrivateApp ? { isPrivate: true } : {}),
+            ...(isPreviewApp ? { isPreview: true } : {}),
+            ...(isDevMode ? { isDevMode: true } : {}),
           }
         );
 
         // Store the promise for deduplication
         if (isDeduplicable) {
           pendingRequests.set(requestKey, requestPromise);
-          requestPromise.finally(() => {
-            pendingRequests.delete(requestKey);
-          });
+          // Forget it once settled. A failure reaches the app below, so the
+          // cleanup must not leave a rejected promise of its own behind.
+          const forget = () => pendingRequests.delete(requestKey);
+          requestPromise.then(forget, forget);
         }
 
         requestPromise
-          .then((response) => {
+          .then((response: QortalRequestAnswer) => {
             if (response.error) {
               eventPort.postMessage({
                 result: null,
                 error: {
                   error: response?.error,
+                  ...(typeof response?.code === 'string'
+                    ? { code: response.code }
+                    : {}),
                   message:
-                    typeof response?.error === 'string'
-                      ? response?.error
-                      : typeof response?.message === 'string'
-                        ? response?.message
-                        : 'An error has occurred',
+                    typeof response?.code === 'string' &&
+                    typeof response?.message === 'string'
+                      ? response?.message
+                      : typeof response?.error === 'string'
+                        ? response?.error
+                        : typeof response?.message === 'string'
+                          ? response?.message
+                          : 'An error has occurred',
                 },
               });
             } else {
@@ -989,10 +1090,12 @@ export const useQortalMessageListener = (
             console.error('Failed qortalRequest', error);
             eventPort.postMessage({
               result: null,
-              error: {
-                error: error?.message || 'Request failed',
-                message: error?.message || 'An error has occurred',
-              },
+              error: serializeQortalRequestError(
+                // GO stopped waiting, yet the payment may still go through.
+                isQortPaymentRequest(message?.payload)
+                  ? paymentOutcomeUnknownError()
+                  : error
+              ),
             });
           });
       };
@@ -1011,12 +1114,23 @@ export const useQortalMessageListener = (
       } else if (event?.data?.action === 'SAVE_FILE') {
         if (!eventPort) return;
 
-        // A Q-App that downloaded this very file a moment ago (the card is
-        // already showing it) hands it over here; the save continues that card.
-        const transferId = isCapacitor()
-          ? claimQappFetchForSave(event.data?.blob?.size)
-          : null;
-        const request = transferId ? { ...event.data, transferId } : event.data;
+        // A Q-App that downloaded this very file a moment ago (GO followed the
+        // download out of sight) hands it over here; the save carries on from
+        // it, and only then does it show. A save GO keeps silent claims
+        // nothing, so it never shows. Neither does a save from a QDN
+        // location: GO fetches that file again on its own card.
+        const transferId =
+          isCapacitor() &&
+          !event.data?.location &&
+          !isSilentSaveFile(event.data?.filename)
+            ? claimQappFetchForSave(
+                event.data?.blob?.size,
+                event.data?.filename
+              )
+            : null;
+        // The transfer id is GO's own, from the claim. One the Q-App put in
+        // its request would let it take over a save it has nothing to do with.
+        const request = { ...event.data, transferId: transferId ?? undefined };
         const snackMethods = {
           openSnackGlobal,
           setOpenSnackGlobal,
@@ -1032,7 +1146,7 @@ export const useQortalMessageListener = (
             error: null,
           });
         } catch (error) {
-          if (transferId) {
+          if (transferId && !isSaveReported(error)) {
             const declined =
               error?.message ===
               i18n.t('question:message.generic.user_declined_save_file', {
@@ -1186,17 +1300,31 @@ export const useQortalMessageListener = (
         if (event.ports[0]) {
           event.ports[0].postMessage({ result: true, error: null });
         }
+      } else {
+        // A desktop Hub action GO does not offer: answered at once, so the
+        // app can fall back instead of waiting for its own timeout.
+        const unavailable = unavailableQappActionError(event?.data?.action);
+        if (unavailable) {
+          eventPort?.postMessage({
+            result: null,
+            error: serializeQortalRequestError(unavailable),
+          });
+        }
       }
     };
 
-    // Add the listener for messages coming from the frameWindow
-    frameWindow.addEventListener('message', listener);
-
-    // Cleanup function to remove the event listener when the component is unmounted
-    return () => {
-      frameWindow.removeEventListener('message', listener);
-    };
-  }, [isDevMode, appName, appService, tabId, setFullScreenTab]); // Empty dependency array to run once when the component mounts
+    // Messages from the Q-App arrive at the wrapper frame's window. Removing
+    // the listener must not throw if that frame went to another origin.
+    return listenOnFrameWindow(frameWindow, 'message', listener);
+  }, [
+    isDevMode,
+    appName,
+    appService,
+    tabId,
+    setFullScreenTab,
+    isPrivateApp,
+    isPreviewApp,
+  ]); // Empty dependency array to run once when the component mounts
 
   return { path, history, resetHistory, changeCurrentIndex };
 };

@@ -9,9 +9,6 @@ import {
   DialogTitle,
   IconButton,
   LinearProgress,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -20,7 +17,7 @@ import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
@@ -28,14 +25,19 @@ import GifBoxOutlinedIcon from '@mui/icons-material/GifBoxOutlined';
 import PollOutlinedIcon from '@mui/icons-material/PollOutlined';
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import PlayCircleFilledRoundedIcon from '@mui/icons-material/PlayCircleFilledRounded';
-import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
-import { useAtomValue } from 'jotai';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
+import { useAtom, useAtomValue } from 'jotai';
 import { Capacitor } from '@capacitor/core';
 import { useTranslation } from 'react-i18next';
 import { userInfoAtom } from '../../../atoms/global';
-import { dashboardPanelSx } from '../../Group/dashboardPanelEffects';
+import { nodeNameOwner, useChosenName } from '../../../hooks/useAccountNames';
+import { chosenNameFor, confirmedChosenName } from '../../../utils/chosenName';
+import { useSoftKeyboardInset } from '../../../hooks/useSoftKeyboardInset';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
-import { useQdnAvatar } from '../../../lib/qdnAvatars';
+import {
+  mobileContentBehindTabBarAtom,
+  useCoverMobileTabBar,
+} from '../../Mobile/mobileTabBarCover';
 import {
   executeEvent,
   subscribeToEvent,
@@ -43,14 +45,16 @@ import {
 } from '../../../utils/events';
 import { openTorqRevComposer } from './torqRevShare';
 import { detachStreamedChunkUpload } from '../../../utils/streamedChunkUpload';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { ChatGifPicker } from '../../Chat/gifs/ChatGifPicker';
 import { libraryGifKey, type LibraryGif } from '../../Chat/gifs/libraryGifs';
+import { MAX_SIZE_PUBLIC_NODE } from '../../../constants/constants';
 import {
   buildQtubeVideoIdentifier,
-  publishQuitterPost,
-  QUITTER_MAX_IMAGES,
+  extractVideoThumbnailBase64,
   QuitterPublishCancelledError,
   quitterThumbSrc,
+  TORQ_VIDEO_TITLE_MAX_LENGTH,
 } from './quitterPublish';
 import {
   normalizeTorqPoll,
@@ -59,6 +63,7 @@ import {
   TORQ_MAX_GIFS,
   TORQ_MAX_IMAGES,
   TORQ_MIN_POLL_OPTIONS,
+  type PublishedTorqPost,
 } from './torqPublish';
 import {
   plainTextToTorqDoc,
@@ -72,13 +77,7 @@ import {
   QuitterVideoEditorDialog,
   type QuitterVideoEditorValue,
 } from './QuitterVideoEditorDialog';
-import {
-  composerAppName,
-  composerTargetOrder,
-  setComposerTarget,
-  useComposerTarget,
-  type ComposerTarget,
-} from './composerTarget';
+import { HOME_POST_APP } from './composerTarget';
 import {
   ComposerAttachmentCards,
   ComposerAttachmentEditDialog,
@@ -88,29 +87,46 @@ import {
 import {
   clearQuitterComposerSession,
   getQuitterComposerSession,
+  homeComposerOpenAtom,
+  lastTorqVideoCategory,
   patchQuitterComposerSession,
+  rememberTorqVideoCategory,
   type SessionFileDraft,
   type SessionImageDraft,
   type SessionVideoDraft,
+  type SessionVideoProbe,
+  type SessionVideoProgress,
 } from './quitterComposerSession';
 import {
   formatBytes,
   isCapacitorAndroid,
-  planVideoCompression,
+  probeVideo,
   startBackgroundVideoPrepare,
+  torqVideoNodeLimit,
   VideoPrepareCancelledError,
-  type CompressLevel,
+  VideoPrepareError,
   type PrepareVideoResult,
+  type VideoPrepareErrorCode,
   type VideoPrepareJob,
 } from './quitterVideoCompress';
+import {
+  DEFAULT_TORQ_VIDEO_PRESET,
+  defaultTorqVideoPreset,
+  planTorqVideo,
+  videoTitleFromFileName,
+} from './torqVideoPlan';
+import { useTorqVideoText } from './torqVideoText';
 import {
   QUITTER_SHARED_MEDIA_EVENT,
   takePendingQuitterShare,
   type SharedComposerMedia,
 } from './quitterShareIntake';
 
+/** A post the composer just published, with the DOCUMENT it wrote. */
+export type HomeComposerPublished = PublishedTorqPost & { author: string };
+
 type HomeQuitterComposerProps = {
-  onPublished?: () => void;
+  onPublished?: (published: HomeComposerPublished) => void;
 };
 
 type ImageDraft = SessionImageDraft;
@@ -126,7 +142,6 @@ type PendingVideoPick = {
 };
 
 type LastPublishedPost = {
-  app: 'Quitter' | 'Torq';
   author: string;
   postIdentifier: string;
 };
@@ -140,16 +155,22 @@ const isCancelError = (err: any) =>
   err?.name === 'VideoPrepareCancelledError' ||
   /cancel/i.test(String(err?.message || err));
 
+const VIDEO_ERROR_KEYS: Record<VideoPrepareErrorCode, string> = {
+  missing: 'error.video_missing',
+  read_failed: 'error.video_read_failed',
+  invalid_output: 'error.video_output_invalid',
+};
+
 const revokeBlobUrl = (url?: string) => {
   if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
 };
 
-/** Open Quitter or Torq in a Q-Apps tab (optionally at one of its pages). */
-const openComposerApp = (app: string, path?: string) => {
+/** Open Torq in a Q-Apps tab (optionally at one of its pages). */
+const openComposerApp = (path?: string) => {
   executeEvent('addTab', {
     data: {
       identifier: '',
-      name: app,
+      name: HOME_POST_APP,
       ...(path ? { path } : {}),
       service: 'APP',
     },
@@ -157,6 +178,12 @@ const openComposerApp = (app: string, path?: string) => {
   executeEvent('open-apps-mode', {});
 };
 
+/**
+ * Posting to Torq from Home, at the top of the Torq feed window: folded, a
+ * one-line "Post to Torq" entry; open, the whole composer (text, images,
+ * GIFs, a video, files, a poll). It folds away again after a post or a
+ * Cancel, keeping an unfinished draft for next time.
+ */
 export const HomeQuitterComposer = ({
   onPublished,
 }: HomeQuitterComposerProps) => {
@@ -170,18 +197,23 @@ export const HomeQuitterComposer = ({
       }),
     [t]
   );
+  const videoText = useTorqVideoText();
   const userInfo = useAtomValue(userInfoAtom);
-  const userName = String(userInfo?.name || userInfo?.primaryName || '').trim();
+  // Posts go under the name chosen in the account panel, or the primary.
+  const chosenName = useChosenName(userInfo?.address);
+  const primaryName = String(
+    userInfo?.name || userInfo?.primaryName || ''
+  ).trim();
+  const userName = String(chosenName || primaryName).trim();
   const hasName = Boolean(userName);
 
   const session = getQuitterComposerSession();
-  const target = useComposerTarget();
-  const isTorq = target === 'torq';
-  const appName = composerAppName(target);
-  const [expanded, setExpanded] = useState(session.expanded);
-  const [text, setText] = useState(session.text);
+  const appName = HOME_POST_APP;
+  const [expanded, setExpanded] = useAtom(homeComposerOpenAtom);
+  // The editor takes the focus when the entry opens it, not on a remount.
+  const [focusEditor, setFocusEditor] = useState(false);
   const [torqDoc, setTorqDoc] = useState<TorqDocNode>(
-    () => session.torqDoc || plainTextToTorqDoc(session.text)
+    () => session.torqDoc || plainTextToTorqDoc('')
   );
   // Bumped to remount the editor when its content is replaced from outside.
   const [editorKey, setEditorKey] = useState(0);
@@ -195,9 +227,6 @@ export const HomeQuitterComposer = ({
   const [files, setFiles] = useState<SessionFileDraft[]>(session.files);
   const [gifDialogOpen, setGifDialogOpen] = useState(false);
   const [editingFileId, setEditingFileId] = useState<string | null>(null);
-  const [pendingVideo, setPendingVideo] = useState<PendingVideoPick | null>(
-    null
-  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [status, setStatus] = useState(session.status);
@@ -206,6 +235,8 @@ export const HomeQuitterComposer = ({
     session.compressPercent
   );
   const [compressLabel, setCompressLabel] = useState(session.compressLabel);
+  const [videoProgress, setVideoProgress] =
+    useState<SessionVideoProgress | null>(session.videoProgress);
   const [preparedVideo, setPreparedVideo] = useState<PrepareVideoResult | null>(
     session.preparedVideo
   );
@@ -213,6 +244,9 @@ export const HomeQuitterComposer = ({
   const [lastPublished, setLastPublished] = useState<LastPublishedPost | null>(
     null
   );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const editorBoxRef = useRef<HTMLDivElement>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -221,6 +255,18 @@ export const HomeQuitterComposer = ({
   const liveUploadRef = useRef<LiveVideoUpload | null>(null);
   // Prevent the persist effect from writing stale draft back after clear.
   const clearingDraftRef = useRef(false);
+  // Bumped for each attached video: a slow probe of an earlier one is dropped.
+  const attachSeqRef = useRef(0);
+  // A probe that ends after an unmount is finished by the next composer.
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const videoStateRef = useRef(video);
+  videoStateRef.current = video;
 
   const torqBody = useMemo(() => torqDocToPostBody(torqDoc), [torqDoc]);
 
@@ -231,13 +277,12 @@ export const HomeQuitterComposer = ({
       return;
     }
     patchQuitterComposerSession({
-      text,
       images,
       video,
       preparedVideo,
       compressPercent,
       compressLabel,
-      expanded,
+      videoProgress,
       status,
       error,
       compressJob: compressJobRef.current,
@@ -248,13 +293,12 @@ export const HomeQuitterComposer = ({
       files,
     });
   }, [
-    text,
     images,
     video,
     preparedVideo,
     compressPercent,
     compressLabel,
-    expanded,
+    videoProgress,
     status,
     error,
     torqDoc,
@@ -274,11 +318,8 @@ export const HomeQuitterComposer = ({
         if (!active) return;
         setPreparedVideo(result);
         setCompressPercent(100);
-        setCompressLabel(
-          result.compressed
-            ? tc('status.ready_size', { size: formatBytes(result.file.size) })
-            : tc('status.video_ready')
-        );
+        // The last word the compressor sent while away is in the session.
+        setVideoProgress(getQuitterComposerSession().videoProgress);
         setStatus('');
       })
       .catch((err) => {
@@ -288,35 +329,46 @@ export const HomeQuitterComposer = ({
         compressJobRef.current = null;
         const cancelled = isCancelError(err);
         setCompressPercent(null);
-        setCompressLabel(cancelled ? tc('status.cancelled_retry') : '');
+        setVideoProgress({ stage: cancelled ? 'canceled' : 'failed' });
         setStatus(cancelled ? tc('status.cancelled') : '');
-        if (!cancelled) {
-          setError(err?.message || tc('error.compression_failed'));
-        }
+        if (!cancelled) setError(videoErrorMessage(err));
       });
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preparedVideo, tc]);
+
+  /**
+   * What went wrong with the video, in GO's language. The encoder's own
+   * words (English, technical) only go to the log.
+   */
+  const videoErrorMessage = (err: any) => {
+    console.warn('[torq video]', err?.message || err);
+    return err instanceof VideoPrepareError
+      ? tc(VIDEO_ERROR_KEYS[err.code])
+      : tc('error.compression_failed');
+  };
 
   const videoPlan = useMemo(
     () =>
       video
-        ? planVideoCompression(
-            video.size,
-            video.mimeType,
-            video.fileName,
-            video.compressLevel,
-            video.duration || undefined
+        ? planTorqVideo(
+            {
+              size: video.size,
+              mimeType: video.mimeType,
+              fileName: video.fileName,
+              probe: video.probe,
+              nodeLimitBytes: video.nodeLimitBytes,
+            },
+            video.preset
           )
         : null,
     [video]
   );
 
   const resetDraft = useCallback(() => {
-    if (pendingVideo?.previewUrl?.startsWith('blob:') && !video) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
-    }
+    attachSeqRef.current += 1;
     if (video?.previewUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(video.previewUrl);
     }
@@ -332,10 +384,8 @@ export const HomeQuitterComposer = ({
     compressJobRef.current?.cancel();
     compressJobRef.current = null;
     clearingDraftRef.current = true;
-    setPendingVideo(null);
     setEditorOpen(false);
     setPublishing(false);
-    setText('');
     setTorqDoc(plainTextToTorqDoc(''));
     setEditorKey((key) => key + 1);
     setImages([]);
@@ -348,35 +398,38 @@ export const HomeQuitterComposer = ({
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel('');
+    setVideoProgress(null);
     setLiveSentBytes(0);
     setStatus('');
     setError('');
     setExpanded(false);
+    setFocusEditor(false);
+    setEditorFocused(false);
     clearQuitterComposerSession();
-  }, [pendingVideo, video, images, files]);
+  }, [video, images, files, setExpanded]);
 
   const openPublishedPost = useCallback((post: LastPublishedPost) => {
     openComposerApp(
-      post.app,
       `post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.postIdentifier)}`
     );
   }, []);
 
-  const handleTargetChange = (next: ComposerTarget | null) => {
-    if (!next || next === target || publishing) return;
-    if (next === 'torq') {
-      setTorqDoc(plainTextToTorqDoc(text));
-      setEditorKey((key) => key + 1);
-    } else {
-      // Formatting has no Quitter equivalent; lists stay as "• " lines.
-      setText(torqDocToPostBody(torqDoc).text);
-    }
-    // Home's feed, Featured Q-Apps and the share sheet follow this choice.
-    setComposerTarget(next);
-    setError('');
+  /** The entry opens the composer and puts the cursor in it. */
+  const openComposer = () => {
+    setLastPublished(null);
+    setStatus('');
+    setFocusEditor(true);
+    setExpanded(true);
   };
 
-  const maxImages = isTorq ? TORQ_MAX_IMAGES : QUITTER_MAX_IMAGES;
+  /** Fold it away; an unfinished draft stays for next time. */
+  const foldComposer = () => {
+    setFocusEditor(false);
+    setEditorFocused(false);
+    setExpanded(false);
+  };
+
+  const maxImages = TORQ_MAX_IMAGES;
 
   /**
    * Resolve an image mime type without trusting `file.type` — files handed over
@@ -503,6 +556,16 @@ export const HomeQuitterComposer = ({
     setEditingFileId(null);
   };
 
+  // Android Back closes the GIF picker instead of sending GO to the
+  // background.
+  useAndroidBack(
+    () => {
+      setGifDialogOpen(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: gifDialogOpen }
+  );
+
   const handleSelectGif = (gif: LibraryGif) => {
     setGifDialogOpen(false);
     if (gifs.some((item) => libraryGifKey(item) === libraryGifKey(gif))) {
@@ -516,16 +579,133 @@ export const HomeQuitterComposer = ({
     setGifs((prev) => [...prev, gif]);
   };
 
-  const openVideoEditor = (pick: PendingVideoPick) => {
-    setError('');
-    if (pendingVideo?.previewUrl?.startsWith('blob:')) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
+  /** A title for a new video: its file name, or the day a camera filmed it. */
+  const defaultVideoTitle = (fileName: string) => {
+    const parsed = videoTitleFromFileName(fileName);
+    if (parsed?.kind === 'name') {
+      return parsed.title.slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
     }
-    setPendingVideo(pick);
-    setEditorOpen(true);
+    return videoText
+      .datedTitle(parsed?.kind === 'date' ? parsed.date : new Date())
+      .slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
   };
 
-  // Media shared from other apps via the Android "Quitter" share target:
+  /**
+   * The probe's answer for a new video: its size, the node's limit and the
+   * preset it starts with, then compression and a cover. A composer that
+   * unmounted meanwhile leaves this to the next one, which finds the probe
+   * in the session.
+   */
+  const finishVideoProbe = async (pending: SessionVideoProbe) => {
+    const seq = attachSeqRef.current;
+    const { probe, nodeLimitBytes } = await pending.promise;
+    if (!mountedRef.current) return;
+    if (getQuitterComposerSession().videoProbe !== pending) return;
+    const current = videoStateRef.current;
+    if (!current || current.previewUrl !== pending.previewUrl) return;
+    patchQuitterComposerSession({ videoProbe: null });
+    const size = current.size > 0 ? current.size : probe?.size || 0;
+    const next: VideoDraft = {
+      ...current,
+      size,
+      probe,
+      nodeLimitBytes,
+      duration: current.duration || probe?.durationSec || 0,
+      preset: defaultTorqVideoPreset({
+        size,
+        mimeType: current.mimeType,
+        fileName: current.fileName,
+        probe,
+        nodeLimitBytes,
+      }),
+    };
+    videoStateRef.current = next;
+    setVideo(next);
+    startVideoPrepareJob(next);
+
+    // The cover: the clearest of a few early frames (the editor offers more).
+    const cover = await extractVideoThumbnailBase64(pending.previewUrl).catch(
+      () => null
+    );
+    if (attachSeqRef.current !== seq || !cover) return;
+    setVideo((prev) =>
+      prev && prev.previewUrl === pending.previewUrl
+        ? {
+            ...prev,
+            videoImage: prev.videoImage || cover.videoImage,
+            duration: prev.duration || cover.duration || 0,
+          }
+        : prev
+    );
+  };
+
+  // A video attached just before this composer (re)mounted: finish its probe.
+  useEffect(() => {
+    const pending = getQuitterComposerSession().videoProbe;
+    if (pending) void finishVideoProbe(pending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * One tap: the picked video goes on the post at once with a title, the
+   * last category and a cover, and starts compressing for Torq. "Edit
+   * details" changes any of it.
+   */
+  const attachVideo = (pick: PendingVideoPick) => {
+    setError('');
+    attachSeqRef.current += 1;
+    compressJobRef.current?.cancel();
+    compressJobRef.current = null;
+    const previous = videoStateRef.current;
+    if (
+      previous?.previewUrl?.startsWith('blob:') &&
+      previous.previewUrl !== pick.previewUrl
+    ) {
+      URL.revokeObjectURL(previous.previewUrl);
+    }
+    const draft: VideoDraft = {
+      file: pick.file,
+      nativePath: pick.nativePath,
+      mimeType: pick.mimeType,
+      size: pick.size,
+      previewUrl: pick.previewUrl,
+      fileName: pick.fileName,
+      title: defaultVideoTitle(pick.fileName),
+      description: '',
+      category: lastTorqVideoCategory(),
+      duration: 0,
+      videoImage: undefined,
+      extracts: undefined,
+      preset: DEFAULT_TORQ_VIDEO_PRESET,
+      probe: null,
+      nodeLimitBytes: MAX_SIZE_PUBLIC_NODE,
+    };
+    const pending: SessionVideoProbe = {
+      previewUrl: pick.previewUrl,
+      promise: Promise.all([
+        probeVideo(pick.nativePath),
+        torqVideoNodeLimit(),
+      ]).then(([probe, nodeLimitBytes]) => ({ probe, nodeLimitBytes })),
+    };
+    // In the session at once: a remount before the next render still has it.
+    patchQuitterComposerSession({
+      video: draft,
+      videoProbe: pending,
+      videoProgress: { stage: 'reading' },
+      preparedVideo: null,
+      compressJob: null,
+    });
+    videoStateRef.current = draft;
+    setVideo(draft);
+    setPreparedVideo(null);
+    setCompressPercent(null);
+    setCompressLabel('');
+    setVideoProgress({ stage: 'reading' });
+    setExpanded(true);
+    void finishVideoProbe(pending);
+  };
+
+  // Media shared from other apps via the Android "Torq" share target:
   // expand the composer and pre-attach the photo(s) / video.
   const applySharedMediaRef = useRef<
     (media: SharedComposerMedia | null) => void
@@ -538,7 +718,7 @@ export const HomeQuitterComposer = ({
     }
 
     if (media.video) {
-      openVideoEditor({
+      attachVideo({
         file: null,
         nativePath: media.video.nativePath,
         mimeType: media.video.mimeType,
@@ -549,22 +729,84 @@ export const HomeQuitterComposer = ({
     }
   };
   useEffect(() => {
-    const handler = () =>
-      applySharedMediaRef.current(takePendingQuitterShare());
+    let scrollTimer: number | undefined;
+    const handler = () => {
+      const media = takePendingQuitterShare();
+      if (!media) return;
+      applySharedMediaRef.current(media);
+      // The Torq window can be far down Home: once Home is on screen, bring
+      // the composer with the shared media to the top.
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        rootRef.current?.scrollIntoView?.({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 400);
+    };
     // Media may have arrived before this composer mounted (cold launch).
     handler();
     subscribeToEvent(QUITTER_SHARED_MEDIA_EVENT, handler);
     return () => {
+      window.clearTimeout(scrollTimer);
       unsubscribeFromEvent(QUITTER_SHARED_MEDIA_EVENT, handler);
     };
   }, []);
 
+  // Typing in the open composer (its text, a poll choice, ...) with the
+  // keyboard up: the floating Home, Apps and Chat buttons would sit over its
+  // lower part (Cancel, Publish), so they step aside until the keyboard goes
+  // down or the typing moves out of the composer, as they do for typing in
+  // Chat and Q-Apps. Tracked on the document so focus that ends anywhere else
+  // on Home counts as leaving. Only when Home runs on behind the buttons
+  // (immersive mode on): otherwise it ends above them and they cover nothing.
+  const keyboardUp = useSoftKeyboardInset() > 0;
+  const contentBehindTabBar = useAtomValue(mobileContentBehindTabBarAtom);
+  const [focusInside, setFocusInside] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const inside = (node: EventTarget | null) =>
+      node instanceof Node && Boolean(rootRef.current?.contains(node));
+    const onFocusIn = (event: FocusEvent) =>
+      setFocusInside(inside(event.target));
+    const onFocusOut = (event: FocusEvent) =>
+      setFocusInside(inside(event.relatedTarget));
+    setFocusInside(inside(document.activeElement));
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, [expanded]);
+  useCoverMobileTabBar(
+    expanded && focusInside && keyboardUp && contentBehindTabBar
+  );
+
+  // The keyboard opens over the bottom of Home: once it is up, bring the
+  // editor to the middle of what is left (as Qortino's box on Home does).
+  useEffect(() => {
+    if (!editorFocused) return;
+    const bringIntoView = () =>
+      editorBoxRef.current?.scrollIntoView?.({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', bringIntoView);
+    const timer = window.setTimeout(bringIntoView, 450);
+    return () => {
+      viewport?.removeEventListener('resize', bringIntoView);
+      window.clearTimeout(timer);
+    };
+  }, [editorFocused]);
+
   const handlePickVideoAndroid = async () => {
     try {
-      const { pickVideoForQuitter } = await import('./quitterVideoCompress');
-      const picked = await pickVideoForQuitter();
+      const { pickVideoFile } = await import('./quitterVideoCompress');
+      const picked = await pickVideoFile();
       if (!picked) return;
-      openVideoEditor({
+      attachVideo({
         file: picked.file,
         nativePath: picked.nativePath,
         mimeType: picked.mimeType,
@@ -589,7 +831,7 @@ export const HomeQuitterComposer = ({
       setError(tc('error.not_a_video'));
       return;
     }
-    openVideoEditor({
+    attachVideo({
       file,
       mimeType: file.type || 'video/*',
       size: file.size,
@@ -607,15 +849,29 @@ export const HomeQuitterComposer = ({
   };
 
   const clearVideo = () => {
+    attachSeqRef.current += 1;
     if (video?.previewUrl && video.previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(video.previewUrl);
     }
     compressJobRef.current?.cancel();
     compressJobRef.current = null;
+    patchQuitterComposerSession({ videoProbe: null });
     setVideo(null);
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel('');
+    setVideoProgress(null);
+  };
+
+  /** ✕ on the card while compressing: Publish starts it again. */
+  const stopCompressing = () => {
+    compressJobRef.current?.cancel();
+    compressJobRef.current = null;
+    setPreparedVideo(null);
+    setCompressPercent(null);
+    setCompressLabel('');
+    setVideoProgress({ stage: 'canceled' });
+    setStatus('');
   };
 
   const handleCancelPublish = () => {
@@ -634,14 +890,11 @@ export const HomeQuitterComposer = ({
     setPreparedVideo(null);
     setCompressPercent(null);
     setCompressLabel(tc('status.cancelled_retry'));
+    setVideoProgress(null);
     setStatus(tc('status.cancelled'));
   };
 
   const handleEditorCancel = () => {
-    if (pendingVideo?.previewUrl?.startsWith('blob:') && !video) {
-      URL.revokeObjectURL(pendingVideo.previewUrl);
-    }
-    setPendingVideo(null);
     setEditorOpen(false);
   };
 
@@ -649,21 +902,27 @@ export const HomeQuitterComposer = ({
   const startVideoPrepareJob = (draft: VideoDraft): VideoPrepareJob => {
     compressJobRef.current?.cancel();
     setPreparedVideo(null);
-    const plan = planVideoCompression(
-      draft.size,
-      draft.mimeType,
-      draft.fileName,
-      draft.compressLevel,
-      draft.duration || undefined
+    const plan = planTorqVideo(
+      {
+        size: draft.size,
+        mimeType: draft.mimeType,
+        fileName: draft.fileName,
+        probe: draft.probe,
+        nodeLimitBytes: draft.nodeLimitBytes,
+      },
+      draft.preset
     );
-    const needsWork = plan.shouldCompress || plan.forceTranscode;
+    const needsWork = plan.transcode;
+    setCompressLabel('');
     if (needsWork) {
       setCompressPercent(0);
-      setCompressLabel(tc('status.compressing'));
+      setVideoProgress({ stage: 'compressing', percent: 0, etaSec: null });
       setStatus(tc('status.compressing_background'));
     } else {
       setCompressPercent(100);
-      setCompressLabel(tc('status.video_ready'));
+      setVideoProgress(null);
+      // An earlier preset's "compressing in the background" is over.
+      setStatus('');
     }
     const job = startBackgroundVideoPrepare({
       file: draft.file,
@@ -671,22 +930,24 @@ export const HomeQuitterComposer = ({
       name: `${draft.title || 'video'}.mp4`,
       mimeType: draft.mimeType,
       nativePath: draft.nativePath,
-      compressLevel: needsWork ? draft.compressLevel : 'none',
-      durationSec: draft.duration || undefined,
-      notificationTitle: draft.title || tc('status.compressing'),
-      onProgress: needsWork
-        ? (message, percent) => {
-            setCompressLabel(message);
-            if (typeof percent === 'number') {
-              setCompressPercent(percent < 0 ? null : percent);
-            }
-            patchQuitterComposerSession({
-              compressLabel: message,
-              compressPercent:
-                typeof percent === 'number' && percent >= 0 ? percent : null,
-            });
-          }
-        : undefined,
+      plan,
+      notificationTitle: draft.title || tc('video.notification.title'),
+      labels: videoText.notificationLabels(),
+      onProgress: (progress) => {
+        setVideoProgress(progress);
+        const percent =
+          progress.stage === 'compressing'
+            ? progress.percent
+            : progress.stage === 'failed' || progress.stage === 'canceled'
+              ? null
+              : undefined;
+        if (percent !== undefined) setCompressPercent(percent);
+        // Kept for a remount while compressing (layout/node changes).
+        patchQuitterComposerSession({
+          videoProgress: progress,
+          ...(percent !== undefined ? { compressPercent: percent } : {}),
+        });
+      },
     });
     compressJobRef.current = job;
     patchQuitterComposerSession({ compressJob: job });
@@ -695,11 +956,6 @@ export const HomeQuitterComposer = ({
         if (compressJobRef.current !== job) return;
         setPreparedVideo(result);
         setCompressPercent(100);
-        setCompressLabel(
-          result.compressed
-            ? tc('status.ready_size', { size: formatBytes(result.file.size) })
-            : tc('status.video_ready')
-        );
         if (needsWork) setStatus('');
       })
       .catch((err: any) => {
@@ -708,51 +964,30 @@ export const HomeQuitterComposer = ({
         compressJobRef.current = null;
         const cancelled = isCancelError(err);
         setCompressPercent(null);
-        setCompressLabel(cancelled ? tc('status.cancelled_retry') : '');
-        if (!cancelled) {
-          setError(err?.message || tc('error.compression_failed'));
-        }
+        setVideoProgress({ stage: cancelled ? 'canceled' : 'failed' });
+        if (!cancelled) setError(videoErrorMessage(err));
         setStatus(cancelled ? tc('status.cancelled') : '');
       });
     return job;
   };
 
   const handleEditorConfirm = (value: QuitterVideoEditorValue) => {
-    if (!pendingVideo) return;
-    // Replace any previous confirmed video.
-    if (
-      video?.previewUrl &&
-      video.previewUrl.startsWith('blob:') &&
-      video.previewUrl !== pendingVideo.previewUrl
-    ) {
-      URL.revokeObjectURL(video.previewUrl);
-    }
+    if (!video) return;
     const nextVideo: VideoDraft = {
-      file: pendingVideo.file,
-      nativePath: pendingVideo.nativePath,
-      mimeType: pendingVideo.mimeType,
-      size: pendingVideo.size,
-      previewUrl: pendingVideo.previewUrl,
-      fileName: pendingVideo.fileName,
+      ...video,
       title: value.title,
       description: value.description,
       category: value.category,
-      duration: value.duration,
+      duration: value.duration || video.duration,
       videoImage: value.videoImage,
       extracts: value.extracts,
-      compressLevel: value.compressLevel,
+      preset: value.preset,
     };
-    const sameSource =
-      video != null &&
-      video.nativePath === pendingVideo.nativePath &&
-      video.size === pendingVideo.size &&
-      video.previewUrl === pendingVideo.previewUrl;
     const needsNewJob =
-      !sameSource ||
-      video?.compressLevel !== value.compressLevel ||
+      video.preset !== value.preset ||
       (!preparedVideo && !compressJobRef.current);
+    rememberTorqVideoCategory(value.category);
     setVideo(nextVideo);
-    setPendingVideo(null);
     // Minimize editor immediately; compression continues with OS notification.
     setEditorOpen(false);
     setExpanded(true);
@@ -761,54 +996,18 @@ export const HomeQuitterComposer = ({
     }
   };
 
-  const editorSource = pendingVideo || video;
-  const editingExisting =
-    Boolean(pendingVideo) &&
-    Boolean(video) &&
-    video!.previewUrl === pendingVideo!.previewUrl;
-  const editorInitial: QuitterVideoEditorValue = useMemo(() => {
-    if (editingExisting && video) {
-      return {
-        title: video.title,
-        description: video.description,
-        category: video.category,
-        duration: video.duration,
-        videoImage: video.videoImage,
-        extracts: video.extracts,
-        compressLevel: video.compressLevel,
-      };
-    }
-    if (pendingVideo) {
-      return {
-        title:
-          pendingVideo.fileName.replace(/\.[^.]+$/, '').slice(0, 50) || 'Video',
-        description: '',
-        category: 26,
-        duration: 0,
-        videoImage: undefined,
-        extracts: undefined,
-        compressLevel: 'high' as CompressLevel,
-      };
-    }
-    if (video) {
-      return {
-        title: video.title,
-        description: video.description,
-        category: video.category,
-        duration: video.duration,
-        videoImage: video.videoImage,
-        extracts: video.extracts,
-        compressLevel: video.compressLevel,
-      };
-    }
-    return {
-      title: 'Video',
-      description: '',
-      category: 26,
-      duration: 0,
-      compressLevel: 'high' as CompressLevel,
-    };
-  }, [editingExisting, pendingVideo, video]);
+  const editorInitial: QuitterVideoEditorValue = useMemo(
+    () => ({
+      title: video?.title || '',
+      description: video?.description || '',
+      category: video?.category || lastTorqVideoCategory(),
+      duration: video?.duration || 0,
+      videoImage: video?.videoImage,
+      extracts: video?.extracts,
+      preset: video?.preset || DEFAULT_TORQ_VIDEO_PRESET,
+    }),
+    [video]
+  );
 
   const videoCompressing =
     Boolean(video) &&
@@ -821,27 +1020,22 @@ export const HomeQuitterComposer = ({
     () => (pollChoices ? normalizeTorqPoll(pollChoices) : null),
     [pollChoices]
   );
-  const torqOnlyContent =
-    gifs.length > 0 || files.length > 0 || pollChoices != null;
-  const quitterBlockedReason = isTorq
-    ? ''
-    : torqOnlyContent
-      ? tc('torq_only_content')
-      : images.length > QUITTER_MAX_IMAGES
-        ? tc('quitter_image_limit', { count: QUITTER_MAX_IMAGES })
-        : '';
-  const pollInvalid = isTorq && pollChoices != null && !normalizedPoll;
-  const hasBody = isTorq ? torqBody.text.length > 0 : text.trim().length > 0;
+  const pollInvalid = pollChoices != null && !normalizedPoll;
+  const hasBody = torqBody.text.length > 0;
   const hasMedia =
     images.length > 0 ||
     video != null ||
-    (isTorq && (gifs.length > 0 || files.length > 0 || normalizedPoll != null));
+    gifs.length > 0 ||
+    files.length > 0 ||
+    normalizedPoll != null;
+
+  const videoReading = videoProgress?.stage === 'reading';
 
   const canPublish =
     hasName &&
     !publishing &&
-    !quitterBlockedReason &&
     !pollInvalid &&
+    !videoReading &&
     (hasBody || hasMedia) &&
     (!video || (video.title.trim().length > 0 && video.category > 0));
 
@@ -850,7 +1044,6 @@ export const HomeQuitterComposer = ({
     publishAbortRef.current?.abort();
     const abort = new AbortController();
     publishAbortRef.current = abort;
-    const publishTarget = target;
     setPublishing(true);
     setError('');
     setLiveSentBytes(0);
@@ -861,7 +1054,26 @@ export const HomeQuitterComposer = ({
     );
     let live: LiveVideoUpload | null = null;
     let videoFile: File | null = null;
+    // The name the post goes under, video chunks included.
+    let postName = userName;
     try {
+      if (chosenName) {
+        // Core is asked now whether the account still owns the chosen name,
+        // not trusted from an earlier answer (a post a minute ago, say). One
+        // sold or given away since is dropped, and the post goes under the
+        // primary name; while Core can't say, the choice stands and Core
+        // checks the name when it takes the post.
+        const address = userInfo?.address;
+        postName =
+          (await confirmedChosenName(address, nodeNameOwner, {
+            fresh: true,
+          })) ||
+          chosenNameFor(address) ||
+          primaryName;
+        if (abort.signal.aborted) {
+          throw new QuitterPublishCancelledError();
+        }
+      }
       let videoIdentifier: string | undefined;
       if (video) {
         let prepared = preparedVideo;
@@ -872,7 +1084,7 @@ export const HomeQuitterComposer = ({
           videoIdentifier = buildQtubeVideoIdentifier(video.title);
           live = startLiveVideoUpload({
             job,
-            userName,
+            userName: postName,
             videoIdentifier,
             onLiveProgress: (sent) => {
               if (!abort.signal.aborted) setLiveSentBytes(sent);
@@ -884,7 +1096,13 @@ export const HomeQuitterComposer = ({
               ? tc('status.uploading_while_compressing')
               : tc('status.waiting_compression')
           );
-          prepared = await job.promise;
+          try {
+            prepared = await job.promise;
+          } catch (err) {
+            // In GO's language, as the card says it; the detail is logged.
+            if (isCancelError(err)) throw err;
+            throw new Error(videoErrorMessage(err));
+          }
           if (abort.signal.aborted) {
             throw new QuitterPublishCancelledError();
           }
@@ -955,40 +1173,29 @@ export const HomeQuitterComposer = ({
         }
       };
 
-      let published: { postIdentifier: string } | undefined;
+      let published: PublishedTorqPost | undefined;
       try {
-        published =
-          publishTarget === 'torq'
-            ? await publishTorqPost({
-                text: torqBody.text,
-                richText: torqBody.richText,
-                userName,
-                images: images.map((item) => ({ file: item.file })),
-                video: videoInput,
-                gifs,
-                poll: pollChoices
-                  ? normalizeTorqPoll(pollChoices, {
-                      anonymous: pollAnonymous,
-                    })
-                  : null,
-                files: files.map((item) => ({
-                  file: item.file,
-                  title: item.title,
-                  filename: item.filename,
-                  thumbnail: item.thumbnail,
-                })),
-                onProgress,
-                signal: abort.signal,
+        published = await publishTorqPost({
+          text: torqBody.text,
+          richText: torqBody.richText,
+          userName: postName,
+          images: images.map((item) => ({ file: item.file })),
+          video: videoInput,
+          gifs,
+          poll: pollChoices
+            ? normalizeTorqPoll(pollChoices, {
+                anonymous: pollAnonymous,
               })
-            : await publishQuitterPost({
-                // Quitter stores/renders plain text (pre-wrap) — never HTML tags.
-                text,
-                userName,
-                images: images.map((item) => ({ file: item.file })),
-                video: videoInput,
-                onProgress,
-                signal: abort.signal,
-              });
+            : null,
+          files: files.map((item) => ({
+            file: item.file,
+            title: item.title,
+            filename: item.filename,
+            thumbnail: item.thumbnail,
+          })),
+          onProgress,
+          signal: abort.signal,
+        });
       } finally {
         unsubscribeFromEvent('receiveChunks', onChunkProgress);
       }
@@ -998,16 +1205,14 @@ export const HomeQuitterComposer = ({
       }
 
       const nextPublished: LastPublishedPost | null = published?.postIdentifier
-        ? {
-            app: publishTarget === 'torq' ? 'Torq' : 'Quitter',
-            author: userName,
-            postIdentifier: published.postIdentifier,
-          }
+        ? { author: postName, postIdentifier: published.postIdentifier }
         : null;
       resetDraft();
       setLastPublished(nextPublished);
       setStatus(tc('status.published'));
-      onPublished?.();
+      if (published?.postIdentifier) {
+        onPublished?.({ ...published, author: postName });
+      }
     } catch (err: any) {
       if (isCancelError(err)) {
         setStatus(tc('status.cancelled'));
@@ -1033,262 +1238,227 @@ export const HomeQuitterComposer = ({
     }
   };
 
+  /** The video card's second line: what the compressor is doing, in words. */
+  const describeVideoProgress = (progress: SessionVideoProgress): string => {
+    switch (progress.stage) {
+      case 'reading':
+        return videoText.tv('status.probing');
+      case 'compressing':
+        return [
+          tc('status.compressing_percent', { percent: progress.percent }),
+          progress.etaSec != null ? videoText.timeLeft(progress.etaSec) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      case 'ready': {
+        const size = formatBytes(progress.bytes);
+        if (!progress.compressed) return tc('status.ready_as_is', { size });
+        if (progress.originalBytes > progress.bytes) {
+          return tc('status.ready_smaller', {
+            size,
+            percent: Math.round(
+              (1 - progress.bytes / progress.originalBytes) * 100
+            ),
+          });
+        }
+        return tc('status.ready_size', { size });
+      }
+      case 'original':
+        return progress.reason === 'not_smaller'
+          ? tc('status.original_not_smaller')
+          : tc('status.original_not_converted');
+      case 'failed':
+        return tc('error.compression_failed');
+      case 'canceled':
+        return tc('status.cancelled_retry');
+      default:
+        return '';
+    }
+  };
+  const videoCardLine = video
+    ? compressLabel ||
+      (videoProgress ? describeVideoProgress(videoProgress) : '') ||
+      [
+        formatBytes(preparedVideo?.file.size || video.size),
+        videoPlan ? videoText.presetName(videoPlan.preset) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   const isDark = theme.palette.mode === 'dark';
-  const hazeAccent = '#7EB6FF';
-  const hazeWarm = '#E8D5C4';
-  // Quitter and Torq ship bundled icons, so this is set even on a slow node.
-  const { src: appLogoUrl } = useQdnAvatar(appName, { countUse: false });
+  // Folded, the entry shows the draft's first line: a draft is never hidden.
+  const draftPreview =
+    torqBody.text.split('\n').find((line) => line.trim().length > 0) || '';
+  const busy = publishing || videoCompressing;
+  const postToLabel = tc('post_to', { app: appName });
+
+  const torqLogoButton = (
+    <ButtonBase
+      aria-label={tc('open_app', { app: appName })}
+      onClick={() => openComposerApp()}
+      sx={{
+        borderRadius: '50%',
+        flexShrink: 0,
+        transition: 'transform 140ms ease',
+        '&:active': { transform: 'scale(0.94)' },
+        '&:focus-visible': {
+          outline: `2px solid ${alpha(theme.palette.primary.main, 0.6)}`,
+          outlineOffset: 2,
+        },
+      }}
+    >
+      <AppThumbnailAvatar
+        appName={appName}
+        fallbackSize={20}
+        sx={{
+          bgcolor: alpha(theme.palette.common.black, isDark ? 0.25 : 0.06),
+          border: `1px solid ${alpha(theme.palette.common.white, isDark ? 0.12 : 0.5)}`,
+          height: 34,
+          width: 34,
+          '& img': { objectFit: 'cover' },
+        }}
+      />
+    </ButtonBase>
+  );
+
+  const revButton = (
+    // Torq's own Rev editor (torqRevShare).
+    <Button
+      size="small"
+      variant="outlined"
+      aria-label={tc('rev_aria')}
+      startIcon={<AddCircleOutlineRoundedIcon />}
+      onClick={() => void openTorqRevComposer()}
+      sx={{
+        borderRadius: '10px',
+        flexShrink: 0,
+        fontWeight: 600,
+        minWidth: 0,
+        px: 1.1,
+        textTransform: 'none',
+        '& .MuiButton-startIcon': { mr: 0.5 },
+      }}
+    >
+      {tc('action_rev')}
+    </Button>
+  );
 
   return (
     <Box
+      ref={rootRef}
+      data-home-composer={expanded ? 'open' : 'folded'}
       sx={{
-        ...dashboardPanelSx(theme, 'base'),
-        // Contain decoration — dashboardPanelSx sets overflow:visible by default.
-        borderRadius: '12px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 1.25,
-        isolation: 'isolate',
+        gap: 1,
         minWidth: 0,
-        overflow: 'hidden',
-        padding: expanded ? '16px 18px 18px' : '14px 18px',
-        position: 'relative',
         width: '100%',
-        // Soft tint stays inside the card only.
-        backgroundImage: isDark
-          ? `radial-gradient(90% 120% at 12% 30%, ${alpha(hazeAccent, 0.12)} 0%, transparent 55%), radial-gradient(80% 100% at 88% 70%, ${alpha(hazeWarm, 0.08)} 0%, transparent 50%), linear-gradient(180deg, rgba(255,255,255,0.018) 0%, rgba(255,255,255,0.008) 22%, rgba(255,255,255,0) 100%)`
-          : `radial-gradient(90% 120% at 12% 30%, ${alpha(hazeAccent, 0.1)} 0%, transparent 55%), radial-gradient(80% 100% at 88% 70%, ${alpha(hazeWarm, 0.14)} 0%, transparent 50%), linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.22) 22%, rgba(255,255,255,0) 100%)`,
-        '@keyframes quitterLogoFloat0': {
-          '0%, 100%': { transform: 'translate3d(0, 0, 0) rotate(-6deg)' },
-          '50%': { transform: 'translate3d(10px, -8px, 0) rotate(4deg)' },
-        },
-        '@keyframes quitterLogoFloat1': {
-          '0%, 100%': { transform: 'translate3d(0, 0, 0) rotate(8deg)' },
-          '50%': { transform: 'translate3d(-12px, 10px, 0) rotate(-4deg)' },
-        },
-        '@keyframes quitterLogoFloat2': {
-          '0%, 100%': {
-            transform: 'translate3d(0, 0, 0) scale(1) rotate(-3deg)',
-          },
-          '50%': {
-            transform: 'translate3d(8px, 12px, 0) scale(1.06) rotate(6deg)',
-          },
-        },
-        '@keyframes quitterLogoFloat3': {
-          '0%, 100%': { transform: 'translate3d(0, 0, 0) rotate(5deg)' },
-          '50%': { transform: 'translate3d(-8px, -10px, 0) rotate(-8deg)' },
-        },
-        // Kill the panel's external top glow so it can't spill onto the page.
-        '&::after': { display: 'none' },
       }}
     >
-      {/* Floating faded logos — must use dashboard-panel-decoration so
-          dashboardPanelSx does not force position:relative (which blew up the layout). */}
-      <Box
-        aria-hidden
-        className="dashboard-panel-decoration"
-        sx={{
-          borderRadius: 'inherit',
-          inset: 0,
-          overflow: 'hidden',
-          pointerEvents: 'none',
-          position: 'absolute',
-          zIndex: 0,
-        }}
-      >
-        {[
-          {
-            top: '8%',
-            left: '72%',
-            size: 56,
-            anim: 0,
-            dur: '11s',
-            opacity: 0.14,
-          },
-          {
-            top: '42%',
-            left: '78%',
-            size: 40,
-            anim: 1,
-            dur: '15s',
-            opacity: 0.1,
-          },
-          {
-            top: '18%',
-            left: '58%',
-            size: 34,
-            anim: 2,
-            dur: '13s',
-            opacity: 0.08,
-          },
-          {
-            top: '62%',
-            left: '64%',
-            size: 48,
-            anim: 3,
-            dur: '17s',
-            opacity: 0.11,
-          },
-        ].map((logo) => (
-          <Box
-            key={logo.anim}
-            component="img"
-            alt=""
-            src={appLogoUrl}
-            sx={{
-              animation: `quitterLogoFloat${logo.anim} ${logo.dur} ease-in-out infinite`,
-              borderRadius: '14px',
-              filter: isDark
-                ? 'saturate(0.8) brightness(1.05)'
-                : 'saturate(0.85)',
-              height: logo.size,
-              left: logo.left,
-              objectFit: 'cover',
-              opacity: logo.opacity,
-              position: 'absolute',
-              top: logo.top,
-              width: logo.size,
-              willChange: 'transform',
-            }}
-          />
-        ))}
-      </Box>
-
       <Box
         sx={{
           alignItems: 'center',
           display: 'flex',
-          gap: 1.1,
-          justifyContent: 'space-between',
+          gap: 1,
           minWidth: 0,
-          position: 'relative',
-          zIndex: 1,
         }}
       >
-        <Box
-          sx={{
-            alignItems: 'center',
-            display: 'flex',
-            gap: 1.1,
-            minWidth: 0,
-          }}
-        >
-          <ButtonBase
-            aria-label={tc('open_app', { app: appName })}
-            onClick={() => openComposerApp(appName)}
+        {torqLogoButton}
+        {expanded ? (
+          <Typography
+            noWrap
             sx={{
-              borderRadius: '50%',
-              flexShrink: 0,
-              transition: 'transform 140ms ease',
-              '&:active': { transform: 'scale(0.94)' },
+              color: theme.palette.text.primary,
+              flex: 1,
+              fontSize: '0.95rem',
+              fontWeight: 650,
+              minWidth: 0,
+            }}
+          >
+            {postToLabel}
+          </Typography>
+        ) : (
+          <ButtonBase
+            aria-label={postToLabel}
+            onClick={openComposer}
+            sx={{
+              alignItems: 'center',
+              backgroundColor: isDark
+                ? alpha(theme.palette.common.white, 0.04)
+                : alpha(theme.palette.common.black, 0.03),
+              border: `1px solid ${alpha(theme.palette.text.primary, isDark ? 0.2 : 0.16)}`,
+              borderRadius: '999px',
+              display: 'flex',
+              flex: 1,
+              gap: 1,
+              height: 40,
+              justifyContent: 'flex-start',
+              minWidth: 0,
+              px: 1.5,
+              transition:
+                'background-color 140ms ease, border-color 140ms ease',
+              '&:hover': {
+                backgroundColor: alpha(theme.palette.primary.main, 0.06),
+                borderColor: alpha(theme.palette.primary.main, 0.4),
+              },
               '&:focus-visible': {
                 outline: `2px solid ${alpha(theme.palette.primary.main, 0.6)}`,
                 outlineOffset: 2,
               },
             }}
           >
-            <AppThumbnailAvatar
-              key={appName}
-              appName={appName}
-              fallbackSize={22}
-              sx={{
-                bgcolor: alpha(
-                  theme.palette.common.black,
-                  isDark ? 0.25 : 0.06
-                ),
-                border: `1px solid ${alpha(theme.palette.common.white, isDark ? 0.12 : 0.5)}`,
-                boxShadow: `0 4px 14px ${alpha(hazeAccent, 0.18)}`,
-                height: 36,
-                width: 36,
-                '& img': { objectFit: 'cover' },
-              }}
-            />
-          </ButtonBase>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              sx={{
-                color: theme.palette.text.primary,
-                fontSize: '1rem',
-                fontWeight: 650,
-                letterSpacing: '0.01em',
-              }}
-            >
-              {tc('post_to', { app: appName })}
-            </Typography>
-            <Typography
+            <EditRoundedIcon
               sx={{
                 color: theme.palette.text.secondary,
-                fontSize: '0.78rem',
-                lineHeight: 1.45,
-                mt: 0.15,
-              }}
-            >
-              {isTorq ? tc('subtitle_torq') : tc('subtitle_quitter')}
-            </Typography>
-          </Box>
-        </Box>
-        <Box
-          // Rev above Compose, the same width.
-          sx={{
-            alignItems: 'stretch',
-            display: 'flex',
-            flexDirection: 'column',
-            flexShrink: 0,
-            gap: 0.5,
-          }}
-        >
-          {isTorq ? (
-            // Torq's own Rev editor (torqRevShare).
-            <Button
-              size="small"
-              variant="outlined"
-              aria-label={tc('rev_aria')}
-              startIcon={<AddCircleOutlineRoundedIcon />}
-              onClick={() => void openTorqRevComposer()}
-              sx={{
-                borderRadius: '10px',
                 flexShrink: 0,
-                fontWeight: 600,
+                fontSize: 17,
+              }}
+            />
+            <Typography
+              noWrap
+              sx={{
+                color:
+                  draftPreview && !busy
+                    ? theme.palette.text.primary
+                    : theme.palette.text.secondary,
+                fontSize: 14,
                 minWidth: 0,
-                px: 1.1,
-                textTransform: 'none',
-                '& .MuiButton-startIcon': { mr: 0.5 },
               }}
             >
-              {tc('action_rev')}
-            </Button>
-          ) : null}
-          <Button
+              {busy
+                ? status || compressLabel || videoCardLine
+                : draftPreview || postToLabel}
+            </Typography>
+          </ButtonBase>
+        )}
+        {revButton}
+        {expanded ? (
+          <IconButton
             size="small"
-            endIcon={
-              <ExpandMoreRoundedIcon
-                sx={{
-                  transform: expanded ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 160ms ease',
-                }}
-              />
-            }
-            onClick={() => {
-              setLastPublished(null);
-              setStatus('');
-              setExpanded((v) => !v);
-            }}
-            sx={{
-              borderRadius: '10px',
-              flexShrink: 0,
-              fontWeight: 600,
-              px: 1.25,
-              textTransform: 'none',
-            }}
+            aria-label={t('core:action.hide', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={foldComposer}
           >
-            {expanded
-              ? t('core:action.hide', { postProcess: 'capitalizeFirstChar' })
-              : tc('action_compose')}
-          </Button>
-        </Box>
+            <ExpandLessRoundedIcon />
+          </IconButton>
+        ) : null}
       </Box>
 
-      {lastPublished ? (
+      {!expanded && busy ? (
+        <LinearProgress
+          variant={
+            compressPercent == null || compressPercent < 0
+              ? 'indeterminate'
+              : 'determinate'
+          }
+          value={Math.max(0, compressPercent ?? 0)}
+          sx={{ borderRadius: 999, height: 3 }}
+        />
+      ) : null}
+
+      {lastPublished && !expanded ? (
         <Box
           sx={{
             alignItems: 'center',
@@ -1299,10 +1469,8 @@ export const HomeQuitterComposer = ({
             flexWrap: 'wrap',
             gap: 1,
             justifyContent: 'space-between',
-            position: 'relative',
             px: 1.25,
-            py: 1,
-            zIndex: 1,
+            py: 0.75,
           }}
         >
           <Typography
@@ -1313,7 +1481,7 @@ export const HomeQuitterComposer = ({
               minWidth: 0,
             }}
           >
-            {tc('published_to', { app: lastPublished.app })}
+            {tc('published_to', { app: appName })}
           </Typography>
           <Button
             size="small"
@@ -1338,99 +1506,8 @@ export const HomeQuitterComposer = ({
             display: 'flex',
             flexDirection: 'column',
             gap: 1.25,
-            position: 'relative',
-            zIndex: 1,
           }}
         >
-          <Box
-            sx={{
-              alignItems: 'center',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 1,
-            }}
-          >
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={target}
-              disabled={publishing}
-              aria-label={tc('target_label')}
-              onChange={(_event, next) => handleTargetChange(next)}
-              sx={{
-                '& .MuiToggleButton-root': {
-                  borderRadius: '999px',
-                  fontSize: 12.5,
-                  fontWeight: 650,
-                  gap: 0.75,
-                  lineHeight: 1.2,
-                  px: 1.5,
-                  py: 0.5,
-                  textTransform: 'none',
-                },
-                '& .MuiToggleButtonGroup-grouped:not(:first-of-type)': {
-                  ml: 0.5,
-                  borderLeft: `1px solid ${theme.palette.divider}`,
-                },
-              }}
-            >
-              {composerTargetOrder(target).map((option) => {
-                const optionApp = composerAppName(option);
-                return (
-                  <ToggleButton key={option} value={option}>
-                    <AppThumbnailAvatar
-                      appName={optionApp}
-                      fallbackSize={12}
-                      sx={{
-                        height: 18,
-                        width: 18,
-                        '& img': { objectFit: 'cover' },
-                      }}
-                    />
-                    {optionApp}
-                  </ToggleButton>
-                );
-              })}
-            </ToggleButtonGroup>
-            {!isTorq ? (
-              <Box
-                sx={{
-                  alignItems: 'center',
-                  color: theme.palette.text.secondary,
-                  display: 'flex',
-                  flex: '1 1 180px',
-                  gap: 0.5,
-                  minWidth: 0,
-                }}
-              >
-                <AutoAwesomeRoundedIcon
-                  sx={{ color: theme.palette.primary.main, fontSize: 15 }}
-                />
-                <Typography sx={{ fontSize: 12, lineHeight: 1.35 }}>
-                  {tc('try_torq')}{' '}
-                  <Box
-                    component="button"
-                    type="button"
-                    disabled={publishing}
-                    onClick={() => handleTargetChange('torq')}
-                    sx={{
-                      background: 'none',
-                      border: 0,
-                      color: theme.palette.primary.main,
-                      cursor: 'pointer',
-                      font: 'inherit',
-                      fontWeight: 650,
-                      p: 0,
-                      textDecoration: 'underline',
-                    }}
-                  >
-                    {tc('switch_to_torq')}
-                  </Box>
-                </Typography>
-              </Box>
-            ) : null}
-          </Box>
-
           {!hasName ? (
             <Typography
               sx={{
@@ -1447,36 +1524,23 @@ export const HomeQuitterComposer = ({
             </Typography>
           ) : null}
 
-          {isTorq ? (
+          <Box
+            ref={editorBoxRef}
+            onFocus={() => setEditorFocused(true)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                setEditorFocused(false);
+              }
+            }}
+          >
             <TorqTextEditor
               key={editorKey}
               initialDoc={torqDoc}
+              autoFocus={focusEditor && hasName}
               disabled={!hasName || publishing}
               onChange={setTorqDoc}
             />
-          ) : (
-            <TextField
-              multiline
-              minRows={4}
-              maxRows={10}
-              fullWidth
-              disabled={!hasName || publishing}
-              placeholder={tc('quitter_placeholder')}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              sx={{
-                '& .MuiOutlinedInput-root': {
-                  backgroundColor:
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(255,255,255,0.03)'
-                      : alpha(theme.palette.common.black, 0.02),
-                  borderRadius: '12px',
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                },
-              }}
-            />
-          )}
+          </Box>
 
           {/* Attachments in the order the post shows them. */}
           <ComposerGifStack
@@ -1504,7 +1568,7 @@ export const HomeQuitterComposer = ({
             }
           />
 
-          {isTorq && pollChoices ? (
+          {pollChoices ? (
             <TorqPollEditor
               choices={pollChoices}
               anonymous={pollAnonymous}
@@ -1581,11 +1645,30 @@ export const HomeQuitterComposer = ({
                       fontSize: 12,
                     }}
                   >
-                    {compressLabel ||
-                      `${formatBytes(preparedVideo?.file.size || video.size)}${
-                        videoPlan ? ` · ${videoPlan.label}` : ''
-                      }`}
+                    {videoCardLine}
                   </Typography>
+                  {videoPlan?.steppedDown && !publishing ? (
+                    <Typography
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      {videoText.tv('quality.stepped_down', {
+                        quality: videoText.presetName(videoPlan.requested),
+                        used: videoText.presetName(videoPlan.preset),
+                      })}
+                    </Typography>
+                  ) : null}
+                  {videoPlan?.overLimit && !publishing ? (
+                    <Typography
+                      sx={{ color: theme.palette.warning.main, fontSize: 11.5 }}
+                    >
+                      {tc('video.over_limit', {
+                        limit: formatBytes(video.nodeLimitBytes),
+                      })}
+                    </Typography>
+                  ) : null}
                   {publishing && liveSentBytes > 0 ? (
                     <Typography
                       sx={{
@@ -1600,10 +1683,13 @@ export const HomeQuitterComposer = ({
                   ) : null}
                   {publishing ||
                   videoCompressing ||
+                  videoReading ||
                   (compressPercent != null && compressPercent < 100) ? (
                     <LinearProgress
                       variant={
-                        compressPercent == null || compressPercent < 0
+                        videoReading ||
+                        compressPercent == null ||
+                        compressPercent < 0
                           ? 'indeterminate'
                           : 'determinate'
                       }
@@ -1617,21 +1703,20 @@ export const HomeQuitterComposer = ({
                     />
                   ) : null}
                 </Box>
+                {videoCompressing ? (
+                  <IconButton
+                    size="small"
+                    aria-label={tc('video.stop')}
+                    onClick={stopCompressing}
+                  >
+                    <StopRoundedIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   size="small"
                   aria-label={tc('edit_video')}
-                  disabled={publishing}
-                  onClick={() => {
-                    setPendingVideo({
-                      file: video.file,
-                      nativePath: video.nativePath,
-                      mimeType: video.mimeType,
-                      size: video.size,
-                      previewUrl: video.previewUrl,
-                      fileName: video.fileName,
-                    });
-                    setEditorOpen(true);
-                  }}
+                  disabled={publishing || videoReading}
+                  onClick={() => setEditorOpen(true)}
                 >
                   <EditRoundedIcon sx={{ fontSize: 18 }} />
                 </IconButton>
@@ -1695,17 +1780,15 @@ export const HomeQuitterComposer = ({
               >
                 <ImageOutlinedIcon />
               </IconButton>
-              {isTorq ? (
-                <IconButton
-                  aria-label={tc('add_gif')}
-                  disabled={
-                    !hasName || publishing || gifs.length >= TORQ_MAX_GIFS
-                  }
-                  onClick={() => setGifDialogOpen(true)}
-                >
-                  <GifBoxOutlinedIcon />
-                </IconButton>
-              ) : null}
+              <IconButton
+                aria-label={tc('add_gif')}
+                disabled={
+                  !hasName || publishing || gifs.length >= TORQ_MAX_GIFS
+                }
+                onClick={() => setGifDialogOpen(true)}
+              >
+                <GifBoxOutlinedIcon />
+              </IconButton>
               <IconButton
                 aria-label={tc('add_video')}
                 disabled={!hasName || publishing || Boolean(video)}
@@ -1719,67 +1802,60 @@ export const HomeQuitterComposer = ({
               >
                 <VideocamOutlinedIcon />
               </IconButton>
-              {isTorq ? (
-                <>
-                  <IconButton
-                    aria-label={tc('add_files')}
-                    disabled={!hasName || publishing}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <AttachFileRoundedIcon />
-                  </IconButton>
-                  <IconButton
-                    aria-label={tc('add_poll')}
-                    aria-pressed={pollChoices != null}
-                    disabled={!hasName || publishing}
-                    onClick={() => {
-                      if (pollChoices) {
-                        setPollChoices(null);
-                        setPollAnonymous(false);
-                      } else {
-                        setPollChoices(
-                          Array.from(
-                            { length: TORQ_MIN_POLL_OPTIONS },
-                            () => ''
-                          )
-                        );
+              <IconButton
+                aria-label={tc('add_files')}
+                disabled={!hasName || publishing}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <AttachFileRoundedIcon />
+              </IconButton>
+              <IconButton
+                aria-label={tc('add_poll')}
+                aria-pressed={pollChoices != null}
+                disabled={!hasName || publishing}
+                onClick={() => {
+                  if (pollChoices) {
+                    setPollChoices(null);
+                    setPollAnonymous(false);
+                  } else {
+                    setPollChoices(
+                      Array.from({ length: TORQ_MIN_POLL_OPTIONS }, () => '')
+                    );
+                  }
+                }}
+                sx={
+                  pollChoices
+                    ? {
+                        backgroundColor: alpha(
+                          theme.palette.primary.main,
+                          0.12
+                        ),
+                        color: theme.palette.primary.main,
                       }
-                    }}
-                    sx={
-                      pollChoices
-                        ? {
-                            backgroundColor: alpha(
-                              theme.palette.primary.main,
-                              0.12
-                            ),
-                            color: theme.palette.primary.main,
-                          }
-                        : undefined
-                    }
-                  >
-                    <PollOutlinedIcon />
-                  </IconButton>
-                </>
-              ) : null}
+                    : undefined
+                }
+              >
+                <PollOutlinedIcon />
+              </IconButton>
             </Box>
-            <Box sx={{ display: 'flex', gap: 0.75 }}>
-              {publishing || videoCompressing ? (
-                <Button
-                  variant="outlined"
-                  color="inherit"
-                  onClick={handleCancelPublish}
-                  sx={{
-                    borderRadius: '999px',
-                    fontWeight: 650,
-                    px: 1.75,
-                    textTransform: 'none',
-                  }}
-                >
-                  {t('core:action.cancel', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
-              ) : null}
+            <Box sx={{ display: 'flex', gap: 0.75, ml: 'auto' }}>
+              <Button
+                variant="outlined"
+                color="inherit"
+                // Stops a publish or a compression that is running; with
+                // nothing running it folds the composer, keeping the draft.
+                onClick={busy ? handleCancelPublish : foldComposer}
+                sx={{
+                  borderRadius: '999px',
+                  fontWeight: 650,
+                  px: 1.75,
+                  textTransform: 'none',
+                }}
+              >
+                {t('core:action.cancel', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Button>
               <Button
                 variant="contained"
                 disabled={!canPublish}
@@ -1809,13 +1885,6 @@ export const HomeQuitterComposer = ({
             </Box>
           </Box>
 
-          {quitterBlockedReason ? (
-            <Typography
-              sx={{ color: theme.palette.warning.main, fontSize: 12.5 }}
-            >
-              {quitterBlockedReason}
-            </Typography>
-          ) : null}
           {pollInvalid ? (
             <Typography
               sx={{ color: theme.palette.text.secondary, fontSize: 12 }}
@@ -1881,13 +1950,15 @@ export const HomeQuitterComposer = ({
         </DialogContent>
       </Dialog>
 
-      {editorSource ? (
+      {video ? (
         <QuitterVideoEditorDialog
           open={editorOpen}
-          previewUrl={editorSource.previewUrl}
-          size={editorSource.size}
-          fileName={editorSource.fileName}
-          mimeType={editorSource.mimeType}
+          previewUrl={video.previewUrl}
+          size={video.size}
+          fileName={video.fileName}
+          mimeType={video.mimeType}
+          probe={video.probe}
+          nodeLimitBytes={video.nodeLimitBytes}
           initial={editorInitial}
           onCancel={handleEditorCancel}
           onConfirm={handleEditorConfirm}

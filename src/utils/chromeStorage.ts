@@ -5,6 +5,29 @@ let inMemoryKey: CryptoKey | null = null;
 let keyInitPromise: Promise<void> | null = null;
 
 const keysToEncrypt = ['keyPair'];
+
+/**
+ * Counts the changes to the signed-in account and the node in use. A request
+ * that asks the user to approve signing notes the number first; a different
+ * one afterwards means the account or node changed meanwhile, also when it was
+ * switched away and back. Null while a change is being written.
+ */
+const SIGNING_CONTEXT_KEYS = ['keyPair', 'walletInfo', 'apiKey'];
+let signingContextRevision = 0;
+let signingContextChanges = 0;
+export const getSigningContextRevision = (): number | null =>
+  signingContextChanges ? null : signingContextRevision;
+
+function beginSigningContextChange(keys: string[]): () => void {
+  if (!keys.some((key) => SIGNING_CONTEXT_KEYS.includes(key))) return () => {};
+  signingContextRevision++;
+  signingContextChanges++;
+  return () => {
+    signingContextChanges--;
+    signingContextRevision++;
+  };
+}
+
 const PERSISTED_STORAGE_KEY = 'storageSessionAesKey';
 // Mirrors ENABLED_LS_KEY in walletBiometricAuth (not imported: circular dep).
 const BIOMETRIC_ENABLED_LS_KEY = 'walletBiometricEnabledAddresses';
@@ -305,6 +328,12 @@ const isHotKey = (key: string): boolean =>
 const memoryCache = new Map<string, unknown>();
 
 /**
+ * Bumped whenever cached values are dropped, so a read that began before
+ * keeps its value out of the cache and storage.
+ */
+let cacheGeneration = 0;
+
+/**
  * Keys whose cached value must never be handed out by reference. Consumers of
  * the keypair wipe its secret fields after use (see wipeTemporaryKeyPairSecrets
  * in background-cases); handing back the cached instance would let the first
@@ -321,6 +350,7 @@ const cacheSafeCopy = <T>(key: string, value: T): T => {
 };
 
 export const invalidateStorageCache = (key?: string): void => {
+  cacheGeneration++;
   if (key === undefined) {
     memoryCache.clear();
   } else {
@@ -365,32 +395,41 @@ async function decodePayload(key: string, value: string): Promise<any | null> {
 }
 
 export const storeData = async (key: string, payload: any): Promise<string> => {
-  await initializeKeyAndIV();
-  await initializeVaultKey();
+  const finishContextChange = beginSigningContextChange([key]);
+  try {
+    await initializeKeyAndIV();
+    await initializeVaultKey();
 
-  if (isHotKey(key)) {
-    memoryCache.set(key, cacheSafeCopy(key, payload));
+    if (isHotKey(key)) {
+      memoryCache.set(key, cacheSafeCopy(key, payload));
+    }
+    // A read still on its way back holds the value from before.
+    cacheGeneration++;
+
+    const encoded = await encodePayload(key, payload);
+
+    const vaultValue = await vaultEncrypt(encoded);
+    if (vaultValue !== null) {
+      await Preferences.set({ key: VAULT_PREFIX + key, value: vaultValue });
+      // Drop any legacy copy so the slow RSA path never runs for this key
+      // again.
+      void SecureStoragePlugin.remove({ key }).catch(() => {});
+    } else {
+      // Vault unavailable: legacy slow-but-safe path.
+      await SecureStoragePlugin.set({ key, value: encoded });
+    }
+
+    return 'Data saved successfully';
+  } finally {
+    finishContextChange();
   }
-
-  const encoded = await encodePayload(key, payload);
-
-  const vaultValue = await vaultEncrypt(encoded);
-  if (vaultValue !== null) {
-    await Preferences.set({ key: VAULT_PREFIX + key, value: vaultValue });
-    // Drop any legacy copy so the slow RSA path never runs for this key again.
-    void SecureStoragePlugin.remove({ key }).catch(() => {});
-  } else {
-    // Vault unavailable: legacy slow-but-safe path.
-    await SecureStoragePlugin.set({ key, value: encoded });
-  }
-
-  return 'Data saved successfully';
 };
 
 export const getData = async <T = any>(key: string): Promise<T | null> => {
   if (memoryCache.has(key)) {
     return cacheSafeCopy(key, memoryCache.get(key) as T);
   }
+  const generation = cacheGeneration;
 
   await initializeKeyAndIV();
   await initializeVaultKey();
@@ -403,7 +442,9 @@ export const getData = async <T = any>(key: string): Promise<T | null> => {
       if (decoded !== null) {
         const parsed = await decodePayload(key, decoded);
         if (parsed !== null) {
-          if (isHotKey(key)) memoryCache.set(key, parsed);
+          if (isHotKey(key) && generation === cacheGeneration) {
+            memoryCache.set(key, parsed);
+          }
           return cacheSafeCopy(key, parsed);
         }
       }
@@ -421,10 +462,12 @@ export const getData = async <T = any>(key: string): Promise<T | null> => {
     const parsed = await decodePayload(key, storedDataBase64.value);
     if (parsed === null) return null;
 
-    if (isHotKey(key)) memoryCache.set(key, parsed);
+    if (isHotKey(key) && generation === cacheGeneration) {
+      memoryCache.set(key, parsed);
+    }
 
     const vaultValue = await vaultEncrypt(storedDataBase64.value);
-    if (vaultValue !== null) {
+    if (vaultValue !== null && generation === cacheGeneration) {
       try {
         await Preferences.set({ key: VAULT_PREFIX + key, value: vaultValue });
         await SecureStoragePlugin.remove({ key });
@@ -440,7 +483,8 @@ export const getData = async <T = any>(key: string): Promise<T | null> => {
 
 /** Remove a stored value from the vault, legacy storage and memory cache. */
 export const removeData = async (key: string): Promise<void> => {
-  memoryCache.delete(key);
+  const finishContextChange = beginSigningContextChange([key]);
+  invalidateStorageCache(key);
   try {
     await Preferences.remove({ key: VAULT_PREFIX + key });
   } catch {
@@ -451,6 +495,8 @@ export const removeData = async (key: string): Promise<void> => {
   } catch {
     /* ignore */
   }
+  invalidateStorageCache(key);
+  finishContextChange();
 };
 
 // Remove keys from storage and log out
@@ -459,6 +505,7 @@ export async function removeKeysAndLogout(
   event: MessageEvent,
   request: any
 ) {
+  const finishContextChange = beginSigningContextChange(keys);
   try {
     invalidateStorageCache();
     for (const key of keys) {
@@ -470,6 +517,8 @@ export async function removeKeysAndLogout(
         console.warn(`Key not found: ${key}`);
       }
     }
+    // Reads that overlapped the removal must not leave values behind.
+    invalidateStorageCache();
 
     event.source.postMessage(
       {
@@ -482,5 +531,7 @@ export async function removeKeysAndLogout(
     );
   } catch (error) {
     console.error('Error removing keys:', error);
+  } finally {
+    finishContextChange();
   }
 }

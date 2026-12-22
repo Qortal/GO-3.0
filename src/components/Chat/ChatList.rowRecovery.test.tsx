@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Initialises the shared i18n instance so useTranslation resolves real strings
@@ -259,6 +260,34 @@ describe('ChatList row recovery', () => {
     // 6 catches (1 + 5 timed retries), then 3 data changes a minute.
     expect(entries[0].count).toBe(9);
     expect(entries[0].healed).toBe(0);
+  });
+
+  it('draws a row on its fallback again when a parked chat shows again', async () => {
+    // Something the row is not keyed on (member roles still loading, say)
+    // makes it throw for longer than the timed retries last.
+    rows.throwsLeft.set('m3', 1_000);
+    const messages = [message('m1'), message('m2'), message('m3')];
+    const parked = (visible: boolean) => (
+      <Activity mode={visible ? 'visible' : 'hidden'}>
+        <ChatList {...baseProps} initialMessages={messages} />
+      </Activity>
+    );
+    const view = render(parked(true), ROOT_OPTIONS);
+    await waitFor(() => expect(catches()).toBe(6), { timeout: 3_000 });
+    await sleep(200);
+    expect(invalidRows()).toBe(1);
+
+    // What it needed is there now. Chat -> Apps -> Chat: the same messages,
+    // so only the show can draw it again.
+    rows.throwsLeft.set('m3', 0);
+    view.rerender(parked(false));
+    await sleep(50);
+    view.rerender(parked(true));
+    await waitFor(() =>
+      expect(screen.getByTestId('message-m3')).toBeInTheDocument()
+    );
+    expect(invalidRows()).toBe(0);
+    expect(getRecentAppErrors()[0].healed).toBeGreaterThanOrEqual(1);
   });
 });
 

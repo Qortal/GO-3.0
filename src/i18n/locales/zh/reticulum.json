@@ -52,10 +52,11 @@
         "label": "在你的其他设备上"
       },
       "only_on_this_device": {
+        "hint": "尚未发送。没有邮箱：收件人与此设备或你的其他设备同时在线时才会发出。应用运行期间最多重试 7 天。",
         "label": "仅在此设备上"
       },
       "only_on_this_phone": {
-        "hint": "尚未发送。将自动重试发送。",
+        "hint": "尚未发送。没有邮箱：收件人与此手机或你的其他设备同时在线时才会发出。GO 运行期间最多重试 7 天。",
         "label": "仅在此手机上"
       },
       "sending": {
@@ -94,11 +95,8 @@
     "channel_default_no_expiry": "频道默认设置（永不过期）",
     "channel_default_with": "频道默认设置（{{duration}}）",
     "do_not_auto_delete": "不自动删除",
-    "lock_preferred": "将 {{duration}} 设为首选过期时间",
     "maximum": "最长 {{duration}}",
     "no_expiry": "永不过期",
-    "preferred_locked": "已设置首选过期时间",
-    "remove_preferred": "移除 {{duration}} 的首选过期时间",
     "set": "设置消息过期时间",
     "title": "消息过期时间",
     "tooltip_value": "消息过期时间：{{value}}",
@@ -191,6 +189,15 @@
     "chat": "聊天",
     "enter_qortal_land": "进入 Qortal Land",
     "return_to_chat": "返回聊天"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}}在{{groupName}}中提到了{{target}}",
+    "mention_you_in_group": "{{sender}}在{{groupName}}中提到了你",
+    "posted_in_group": "{{sender}} 在 {{groupName}} 发布了消息",
+    "reacted_in_group": "{{sender}} 在 {{groupName}} 用 {{reaction}} 回应了你的帖子",
+    "reply_you_in_group": "{{sender}}在{{groupName}}中回复了你",
+    "someone": "有人",
+    "welcome_joined": "{{name}}加入了{{groupName}}群组"
   },
   "onboarding": {
     "find_communities": "寻找社区",
@@ -293,8 +300,7 @@
         "aria": "显示旧版 Threads",
         "description": "显示旧版的 Threads 和 Admin 图标。",
         "label": "Threads"
-      },
-      "warning": "Threads 将在下一个版本中移除。更新前请把重要的主题信息转移到安全的位置或 Q-Chat 的新频道。"
+      }
     },
     "messages": {
       "description": "调整你自己的消息在 Reticulum Q-Chat 中的显示方式。",
@@ -305,18 +311,17 @@
       "title": "消息"
     },
     "nav": {
-      "mentions": "提及",
       "messages": "消息",
+      "notifications": "通知",
       "text_size": "文字大小",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "在 Hub 通知面板中显示 Reticulum Q-Chat 的提及。普通未读消息不会产生 Hub 通知。",
-      "mentions": {
-        "description": "当有人在频道中提及我时通知我。",
-        "label": "提及通知"
-      },
-      "title": "通知"
+      "apply_button": "应用到所有群组",
+      "description": "选择 Q-Chat 在你所有群组中的通知方式。应用后会替换为单个分类和频道所做的选择；已静音的频道保持静音。",
+      "revert_button": "恢复默认设置",
+      "title": "通知",
+      "where_to_set": "在 Q-Chat 设置中选择 Q-Chat 通知；单个群组、分类或频道可在其菜单中单独设置。"
     },
     "text_size": {
       "default": {
@@ -391,7 +396,7 @@
         "title": "网络名称"
       },
       "online_accounts": {
-        "body": "这台手机当前在网状网络上看到的 Qortal 账户数量。与“家”中的数字相同。它不是枢纽或 Reticulum 节点的数量。",
+        "body": "这台手机当前在网状网络上看到的 Qortal 账户数量。与“主页”中的数字相同。它不是枢纽或 Reticulum 节点的数量。",
         "title": "在线账户"
       },
       "received": {

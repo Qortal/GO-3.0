@@ -38,8 +38,18 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { useTranslation } from 'react-i18next';
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
+import { groupE2eKeyStatesAtom } from '../../atoms/groupE2eKeys';
+import { qchatE2eGroupSend } from '../../constants/featureFlags';
+import { groupEncrypts } from '../Chat/groupE2eSendPolicy';
+import type { GroupKeyStates } from './groupE2eKeyLoader';
+import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
+import {
+  isJoinOnItsWay,
+  joiningGroupRecord,
+} from '../GlobalActions/joinRecords';
+import { FeeNotApprovedError } from '../../transactions/paymentSafety';
 import qortalWhiteLogo from '../../assets/sidebar/qortal-logo-white.png';
 import {
   ensureReticulumGroupScore,
@@ -47,20 +57,86 @@ import {
 } from './reticulumGroupScore';
 import { GroupScoreBadge } from './ReticulumGroupLevel';
 import { CachedGroupAvatar, CachedUserAvatar } from './CachedAvatars';
+import { isNullOwner } from './groupAvatarName';
+import { useGroupAvatarNames } from './useGroupAvatarNames';
 import {
   comparePinnedTopGroups,
   isPinnedTopGroup,
   isQortalProjectGroup,
 } from './findGroupsPinned';
 
+/**
+ * The label of a private group in Find groups: "end-to-end encrypted" only
+ * when it is known here that the group encrypts (the signed-in account is in
+ * it and its key state says so), otherwise plainly "Private group". Groups
+ * the account isn't in are never called encrypted: nothing here knows. Like
+ * the chat header's "End-to-end encrypted", it shows only with the group
+ * send switch on (labels that depend on key coverage).
+ */
+export const findGroupsPrivateLabelKey = (
+  groupId: unknown,
+  keyStates: { account: string; states: GroupKeyStates } | null | undefined,
+  account: string | null | undefined,
+  sendSwitchOn: boolean = qchatE2eGroupSend
+): string => {
+  const id = Number(groupId);
+  const known =
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    typeof account === 'string' &&
+    account !== '' &&
+    keyStates?.account === account;
+  // A record alone (no key list loaded: the account may not be in the group)
+  // says nothing about this account's groups.
+  const keyState = known ? (keyStates.states?.[String(id)] ?? null) : null;
+  const encrypts =
+    sendSwitchOn === true &&
+    known &&
+    keyState?.g?.recordOnly !== true &&
+    groupEncrypts({
+      sendSwitchOn,
+      isPrivate: true,
+      keyState,
+    }) === true;
+  return encrypts
+    ? 'group:chat_e2e_ui.find_groups_encrypted'
+    : 'group:groups_widget.private_group';
+};
+
 const GROUP_ROW_HEIGHT = 82;
 const FIND_GROUPS_PAGE_SIZE = 10;
 const FIND_GROUPS_AVATAR_LIMIT = 20;
 
+/**
+ * Whether joining this group sends a JOIN transaction (open) or a join request
+ * (private).
+ *
+ * Normalised through `Number()`, the same way `GroupList` reads `groupType`. The
+ * strict `=== 0` here treated a string `'0'` from the node as private, so a
+ * public group rendered as private and recorded a join *request* instead of the
+ * join. An absent or unrecognised type is treated as closed on purpose: assuming
+ * open would send a JOIN the group may reject, taking a fee for nothing.
+ */
 export const isOpenGroup = (group) =>
   group?.isOpen === true ||
-  group?.groupType === 0 ||
+  Number(group?.groupType) === 0 ||
   group?.groupType === 'OPEN';
+
+/**
+ * Whether a join for `groupId` is already in flight, from the tx list.
+ *
+ * Every join record counts: `joined-group-request` (a private group; matching
+ * only `joined-group` left the row looking un-joined, and every further click
+ * signed and paid for another JOIN_GROUP) and, in GO, `joining-group`, the
+ * record of a join still being sent from here, the join window or a chat
+ * card.
+ */
+export const isPendingGroup = isJoinOnItsWay;
+
+export const isJoinedGroup = (memberGroups, groupId) =>
+  (memberGroups || []).some(
+    (group) => String(group?.groupId) === String(groupId)
+  );
 const formatMemberCount = (count) =>
   new Intl.NumberFormat().format(Math.max(0, Number(count) || 0));
 
@@ -76,10 +152,17 @@ export const AddGroupList = ({
   const [memberGroups] = useAtom(memberGroupsAtom);
   const [txList, setTxList] = useAtom(txListAtom);
   const [userInfo] = useAtom(userInfoAtom);
+  const groupKeyStates = useAtomValue(groupE2eKeyStatesAtom);
+  // GO: read after a join's waits (the fee lookup, its confirmation).
+  const store = useStore();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
   const [groups, setGroups] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [selectedGroup, setSelectedGroup] = useState(initialSelectedGroup);
+  // GO: the group whose overview is open now, for a join that fails after
+  // the overview was opened or closed.
+  const overviewGroupIdRef = useRef('');
+  overviewGroupIdRef.current = String(selectedGroup?.groupId ?? '');
   const [ownerAddress, setOwnerAddress] = useState(null);
   const [ownerPrimaryName, setOwnerPrimaryName] = useState(null);
   const [ownerLoading, setOwnerLoading] = useState(false);
@@ -155,7 +238,6 @@ export const AddGroupList = ({
   // Derive filtered list from groups + search so refetches (e.g. when memberGroups updates) don't clear the filter
   const filteredItems = useMemo(() => {
     const query = (inputValue || '').trim().toLowerCase();
-    const publicOnlySort = sortMode === 'top' || sortMode === 'active';
     const scoreFor = (group) =>
       isOpenGroup(group)
         ? groupScoreSnapshot.groups[String(group?.groupId)]
@@ -197,7 +279,8 @@ export const AddGroupList = ({
           String(item?.description || '')
             .toLowerCase()
             .includes(query);
-        if (publicOnlySort && !isOpenGroup(item)) return false;
+        // Every sort lists private groups too; they have no Group Score, so
+        // Top and Active put them after the scored groups.
         const matchesAccess =
           (!showOpen && !showPrivate) ||
           (showOpen && isOpenGroup(item)) ||
@@ -315,6 +398,22 @@ export const AddGroupList = ({
     };
   }, [avatarEligibleGroupIds, groups]);
 
+  // The name whose picture is each group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarSubjects = useMemo(
+    () =>
+      groups
+        .filter((group) => avatarEligibleGroupIds.has(String(group?.groupId)))
+        .map((group) => ({
+          groupId: group?.groupId,
+          owner: group?.owner,
+          ownerName:
+            groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName,
+        })),
+    [avatarEligibleGroupIds, groupOwnerNames, groups]
+  );
+  const avatarNames = useGroupAvatarNames(avatarSubjects);
+
   const handleChange = (event) => {
     setInputValue(event.target.value);
   };
@@ -322,23 +421,8 @@ export const AddGroupList = ({
   const handleSortChange = (
     nextSortMode: 'top' | 'active' | 'newest' | 'largest' | 'holdings'
   ) => {
-    if (nextSortMode === 'top' || nextSortMode === 'active') {
-      setShowPrivate(false);
-    }
     setSortMode(nextSortMode);
   };
-
-  const isJoinedGroup = (groupId) =>
-    (memberGroups || []).some(
-      (group) => String(group?.groupId) === String(groupId)
-    );
-  const isPendingGroup = (groupId) =>
-    (txList || []).some(
-      (tx) =>
-        tx?.type === 'joined-group' &&
-        tx?.done !== true &&
-        String(tx?.groupId) === String(groupId)
-    );
 
   const getGroups = async () => {
     setGroupsLoading(true);
@@ -365,7 +449,7 @@ export const AddGroupList = ({
   };
 
   const handleGroupClick = (group) => {
-    if (isJoinedGroup(group?.groupId) && onJoinedGroupOpen) {
+    if (isJoinedGroup(memberGroups, group?.groupId) && onJoinedGroupOpen) {
       const joinedGroup = (memberGroups || []).find(
         (memberGroup) => String(memberGroup?.groupId) === String(group?.groupId)
       );
@@ -421,10 +505,20 @@ export const AddGroupList = ({
     joiningGroupIdRef.current = groupIdKey;
     setJoiningGroupId(groupIdKey);
     setJoinError('');
+    // GO: the join goes on only for the account that pressed Join, as in the
+    // join window (joinAccount.ts).
+    const sameAccount = keepsSignedInAccount(store);
+    // GO: this join's record in the task list while it is being sent.
+    let sending: object | null = null;
+    // GO: the node's answer already said why, in a snack.
+    let saidWhy = false;
     try {
       const groupId = group.groupId;
 
       const fee = await getFee('JOIN_GROUP');
+      // GO: signed out, or another account signed in, meanwhile: no
+      // confirmation.
+      if (!sameAccount()) return;
 
       await show({
         message: t('core:message.question.perform_transaction', {
@@ -433,15 +527,51 @@ export const AddGroupList = ({
         }),
         publishFee: fee.fee + ' QORT',
       });
+      // GO: the same while the confirmation was up: nothing is sent.
+      if (!sameAccount()) return;
+      // GO: another join of this group went out while this one waited (from
+      // the join window or a chat card), or the account is in the group now:
+      // nothing more to send, as in the join window.
+      if (
+        isJoinOnItsWay(store.get(txListAtom), groupId) ||
+        isJoinedGroup(store.get(memberGroupsAtom), groupId)
+      )
+        return;
+      // GO: on the task list from now on, before the node has answered, as
+      // the join window's join is, so no other Join of the group is offered
+      // meanwhile; the record of the join that was sent takes its place, on
+      // the task list of the account that sent it only.
+      const record = joiningGroupRecord(
+        groupId,
+        isOpen
+          ? t('group:message.success.group_join_name', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+          : t('group:message.success.group_join_request', {
+              group_name: group?.groupName,
+              postProcess: 'capitalizeFirstChar',
+            })
+      );
+      sending = record;
+      setTxList((prev) => [record, ...prev]);
       setIsLoading(true);
 
       await new Promise((res, rej) => {
         window
           .sendMessage('joinGroup', {
             groupId,
+            approvedFee: fee.fee,
           })
-          .then((response) => {
-            if (!response?.error) {
+          .then((rawResponse) => {
+            // `sendMessageBackground` reports a failed payload as
+            // `{ error: undefined, message: '...' }`, so a bare `.error` test
+            // read that as success: the user got the success toast and a
+            // signature-less pending entry nothing could clear.
+            const response = rawResponse as
+              | { error?: string; message?: string; [key: string]: unknown }
+              | undefined;
+            if (!response?.error && !response?.message) {
               setInfoSnack({
                 type: 'success',
                 message: t('group:message.success.group_join', {
@@ -449,12 +579,18 @@ export const AddGroupList = ({
                 }),
               });
 
-              if (isOpen) {
+              const sent = sending;
+              sending = null;
+              if (!sameAccount()) {
+                // Another account's list now: the join isn't one of its
+                // tasks, and its record of the join being sent goes.
+                setTxList((prev) => prev.filter((item) => item !== sent));
+              } else if (isOpen) {
                 setTxList((prev) => [
                   {
                     ...response,
                     type: 'joined-group',
-                    label: t('group:message.success.group_join_label', {
+                    label: t('group:message.success.group_join_name', {
                       group_name: group?.groupName,
                       postProcess: 'capitalizeFirstChar',
                     }),
@@ -466,7 +602,7 @@ export const AddGroupList = ({
                     groupId,
                     memberAddress: userInfo?.address,
                   },
-                  ...prev,
+                  ...prev.filter((item) => item !== sent),
                 ]);
               } else {
                 setTxList((prev) => [
@@ -484,7 +620,7 @@ export const AddGroupList = ({
                     done: false,
                     groupId,
                   },
-                  ...prev,
+                  ...prev.filter((item) => item !== sent),
                 ]);
               }
               setOpenSnack(true);
@@ -495,14 +631,16 @@ export const AddGroupList = ({
               setJoinError(t('group:find_groups.join_error'));
               setInfoSnack({
                 type: 'error',
-                message: response?.error,
+                message: response?.error || response?.message,
               });
               setOpenSnack(true);
-              rej(response.error);
+              saidWhy = true;
+              rej(response?.error || response?.message);
             }
           })
           .catch((error) => {
             setJoinError(t('group:find_groups.join_error'));
+            saidWhy = true;
             setInfoSnack({
               type: 'error',
               message:
@@ -518,10 +656,29 @@ export const AddGroupList = ({
       setIsLoading(false);
     } catch (error) {
       if (!error?.isCanceled) {
-        setJoinError(t('group:find_groups.join_error'));
+        // GO: a fee GO refuses (above its ceiling, or one it can't read)
+        // says why, as in the join window.
+        const why =
+          error instanceof FeeNotApprovedError
+            ? error.message
+            : t('group:find_groups.join_error');
+        // GO: this group's overview, if it is open now, shows why under its
+        // Join; otherwise a snack says it. The overview may have been opened
+        // or closed since Join was pressed.
+        if (overviewGroupIdRef.current === groupIdKey) {
+          setJoinError(why);
+        } else if (!saidWhy) {
+          setInfoSnack({ type: 'error', message: why });
+          setOpenSnack(true);
+        }
         console.log(error);
       }
     } finally {
+      // GO: a join that wasn't sent comes off the task list.
+      if (sending) {
+        const failed = sending;
+        setTxList((prev) => prev.filter((item) => item !== failed));
+      }
       setIsLoading(false);
       joiningGroupIdRef.current = null;
       setJoiningGroupId(null);
@@ -570,16 +727,28 @@ export const AddGroupList = ({
     const group = visibleItems[index];
     const memberCount = group?.memberCount ?? 0;
     const openGroup = isOpenGroup(group);
-    const joinedGroup = isJoinedGroup(group?.groupId);
-    const pendingGroup = isPendingGroup(group?.groupId);
+    const privateGroupLabel = t(
+      findGroupsPrivateLabelKey(
+        group?.groupId,
+        groupKeyStates,
+        userInfo?.address
+      )
+    );
+    const joinedGroup = isJoinedGroup(memberGroups, group?.groupId);
+    const pendingGroup = isPendingGroup(txList, group?.groupId);
     const joiningGroup = joiningGroupId === String(group?.groupId);
     const pinnedGroup = isPinnedTopGroup(sortMode, group);
     const membershipUnavailable = joinedGroup || pendingGroup;
     const groupScore = openGroup
       ? groupScoreSnapshot.groups[String(group?.groupId)]
       : undefined;
-    const ownerName =
-      groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName;
+    // A group owned by the null account shows only its admins' picture: an
+    // owner name read before it was handed over doesn't count.
+    const avatarName =
+      avatarNames[String(group?.groupId)] ||
+      (isNullOwner(group?.owner)
+        ? undefined
+        : groupOwnerNames[String(group?.groupId)] || group?.ownerPrimaryName);
     return (
       <div key={key} style={style}>
         <ListItem
@@ -620,7 +789,7 @@ export const AddGroupList = ({
             <CachedGroupAvatar
               alt=""
               groupId={group?.groupId}
-              ownerName={ownerName}
+              ownerName={avatarName}
               // Browsing only: behind the user's own chats and groups.
               priority="low"
               countUse={false}
@@ -674,7 +843,7 @@ export const AddGroupList = ({
                   title={
                     openGroup
                       ? t('group:find_groups.open_group')
-                      : t('group:find_groups.encrypted_group')
+                      : privateGroupLabel
                   }
                 >
                   {openGroup ? (
@@ -688,7 +857,7 @@ export const AddGroupList = ({
                     />
                   ) : (
                     <LockIcon
-                      aria-label={t('group:find_groups.encrypted_group')}
+                      aria-label={privateGroupLabel}
                       sx={{
                         color: 'text.secondary',
                         flexShrink: 0,
@@ -920,8 +1089,11 @@ export const AddGroupList = ({
 
   const isSelectedGroupOpen =
     selectedGroup != null && isOpenGroup(selectedGroup);
-  const isSelectedGroupJoined = isJoinedGroup(selectedGroup?.groupId);
-  const isSelectedGroupPending = isPendingGroup(selectedGroup?.groupId);
+  const isSelectedGroupJoined = isJoinedGroup(
+    memberGroups,
+    selectedGroup?.groupId
+  );
+  const isSelectedGroupPending = isPendingGroup(txList, selectedGroup?.groupId);
   const selectedGroupMemberCount = Math.max(
     0,
     Number(selectedGroup?.memberCount) || 0
@@ -930,13 +1102,6 @@ export const AddGroupList = ({
     ownerPrimaryName ||
     ownerAddress ||
     t('core:unknown', { postProcess: 'capitalizeFirstChar' });
-  const privateFilterDisabled = sortMode === 'top' || sortMode === 'active';
-  const privateFilterExplanation =
-    sortMode === 'top'
-      ? t('group:find_groups.private_filter_top')
-      : sortMode === 'active'
-        ? t('group:find_groups.private_filter_active')
-        : '';
   const sortDescription = {
     top: t('group:find_groups.sorted_by_top'),
     active: t('group:find_groups.sorted_by_active'),
@@ -1581,48 +1746,36 @@ export const AddGroupList = ({
                 <PublicRoundedIcon sx={{ fontSize: 17 }} />
                 {t('group:find_groups.filter_open')}
               </ButtonBase>
-              <Tooltip arrow title={privateFilterExplanation}>
-                <span style={{ display: 'inline-flex' }}>
-                  <ButtonBase
-                    aria-pressed={showPrivate}
-                    disabled={privateFilterDisabled}
-                    onClick={() => setShowPrivate((current) => !current)}
-                    sx={{
-                      backgroundColor: showPrivate
-                        ? 'primary.main'
-                        : 'transparent',
-                      border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
-                      borderRadius: '9px',
-                      color: showPrivate
-                        ? 'primary.contrastText'
-                        : 'text.secondary',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      gap: 1,
-                      height: { xs: 36, sm: 40 },
-                      letterSpacing: '-0.01em',
-                      px: 1.75,
-                      '&:hover': {
-                        backgroundColor: showPrivate
-                          ? 'primary.dark'
-                          : theme.palette.action.hover,
-                      },
-                      '&:focus-visible': {
-                        outline: '2px solid #60a5fa',
-                        outlineOffset: 2,
-                      },
-                      '&.Mui-disabled': {
-                        borderColor: theme.palette.divider,
-                        color: theme.palette.text.disabled,
-                        opacity: 0.58,
-                      },
-                    }}
-                  >
-                    <LockIcon sx={{ fontSize: 17 }} />
-                    {t('group:find_groups.filter_private')}
-                  </ButtonBase>
-                </span>
-              </Tooltip>
+              <ButtonBase
+                aria-pressed={showPrivate}
+                onClick={() => setShowPrivate((current) => !current)}
+                sx={{
+                  backgroundColor: showPrivate ? 'primary.main' : 'transparent',
+                  border: `1px solid ${showPrivate ? theme.palette.primary.main : theme.palette.divider}`,
+                  borderRadius: '9px',
+                  color: showPrivate
+                    ? 'primary.contrastText'
+                    : 'text.secondary',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  gap: 1,
+                  height: { xs: 36, sm: 40 },
+                  letterSpacing: '-0.01em',
+                  px: 1.75,
+                  '&:hover': {
+                    backgroundColor: showPrivate
+                      ? 'primary.dark'
+                      : theme.palette.action.hover,
+                  },
+                  '&:focus-visible': {
+                    outline: '2px solid #60a5fa',
+                    outlineOffset: 2,
+                  },
+                }}
+              >
+                <LockIcon sx={{ fontSize: 17 }} />
+                {t('group:find_groups.filter_private')}
+              </ButtonBase>
             </Box>
           </Box>
 

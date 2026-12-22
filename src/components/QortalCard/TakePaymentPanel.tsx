@@ -145,7 +145,12 @@ export function TakePaymentPanel({
     } else {
       setOutcome({
         state: 'failed',
-        message: t('core:qortal_card.pay.failed', { message: result.message }),
+        // When the node's answer doesn't say, it may have been paid: the
+        // message says so, and only these same signed bytes can be sent again.
+        message:
+          result.outcome === 'unknown'
+            ? result.message
+            : t('core:qortal_card.pay.failed', { message: result.message }),
         amount: charged,
         retry: 'send',
         signed,

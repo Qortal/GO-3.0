@@ -11,7 +11,7 @@ import com.otaliastudios.transcoder.source.DataSourceWrapper;
  *
  * DeepMedia's engine copies the first non-null {@link DataSource#getLocation()}
  * into {@code DataSink.setLocation}, which makes MediaMuxer write the GPS
- * position into the output's {@code moov/udta/©xyz} box. Quitter videos are
+ * position into the output's {@code moov/udta/©xyz} box. Torq videos are
  * published to public, permanent QDN, so the compressed copy must never carry
  * it. Everything else (tracks, orientation, duration, seeking) is delegated
  * unchanged.

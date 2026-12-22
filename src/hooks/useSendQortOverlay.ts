@@ -9,6 +9,7 @@ import {
 import {
   clearPendingJoinGroupRequest,
   clearPendingPaymentRequest,
+  getPendingJoinGroupArrivedAt,
   getPendingJoinGroupRequest,
   getPendingPaymentRequest,
 } from '../utils/paymentLink';
@@ -157,18 +158,15 @@ export function useSendQortOverlay({
     return () => unsubscribeFromEvent('openPaymentInternal', onOpenPayment);
   }, [openPayment]);
 
-  // Note when a waiting deep link was first seen (a cold launch delivers it
-  // before this mounts), and forget a join-group link once it has reached the
-  // open, unlocked wallet so it is not replayed later.
+  // Note when a waiting deep link was seen (a cold launch delivers it before
+  // this mounts). A join-group link is forgotten by the join window
+  // (JoinGroup) once it has opened for it, so a link that reached the open
+  // wallet but that nothing opened still waits, for the next unlock.
   useEffect(() => {
     if (getPendingPaymentRequest() || getPendingJoinGroupRequest()) {
       pendingSeenAtRef.current = nowRef.current();
     }
     const onJoinGroupDelivered = () => {
-      if (walletUnlockedRef.current) {
-        clearPendingJoinGroupRequest();
-        return;
-      }
       if (getPendingJoinGroupRequest()) {
         pendingSeenAtRef.current = nowRef.current();
       }
@@ -176,7 +174,7 @@ export function useSendQortOverlay({
     subscribeToEvent('globalActionJoinGroup', onJoinGroupDelivered);
     return () =>
       unsubscribeFromEvent('globalActionJoinGroup', onJoinGroupDelivered);
-  }, [walletUnlockedRef]);
+  }, []);
 
   // Replay a payment / join-group link that arrived before the wallet was
   // open and unlocked (cold launch from an external scanner, the login
@@ -185,20 +183,32 @@ export function useSendQortOverlay({
     if (!walletUnlocked || !address) return;
     const pending = getPendingPaymentRequest();
     const pendingJoinGroupId = getPendingJoinGroupRequest();
-    if (!pending && !pendingJoinGroupId) return;
-    const fresh = isPendingDeepLinkFresh(
-      pendingSeenAtRef.current,
-      nowRef.current()
-    );
+    if (!pending && !pendingJoinGroupId) {
+      // Nothing waits (the join window took what came): no time to keep.
+      pendingSeenAtRef.current = null;
+      return;
+    }
+    const seenAt = pendingSeenAtRef.current;
+    const fresh = isPendingDeepLinkFresh(seenAt, nowRef.current());
+    // A join-group link is also judged by when it arrived: one that came at
+    // the lock screen was never seen here (the lock holds its event).
+    const joinFresh =
+      fresh &&
+      isPendingDeepLinkFresh(getPendingJoinGroupArrivedAt(), nowRef.current());
     pendingSeenAtRef.current = null;
     clearPendingPaymentRequest();
-    clearPendingJoinGroupRequest();
+    if (!joinFresh) clearPendingJoinGroupRequest();
     if (!fresh) return;
     if (pending?.recipient) {
       openPayment({ address: pending.recipient, amount: pending.amount });
     }
-    if (pendingJoinGroupId) {
+    if (pendingJoinGroupId && joinFresh) {
       executeEvent('globalActionJoinGroup', { groupId: pendingJoinGroupId });
+      // Still waiting: nothing opened it. It stays fresh only as long as it
+      // would have from when it was first seen (or from now).
+      if (getPendingJoinGroupRequest()) {
+        pendingSeenAtRef.current = seenAt ?? nowRef.current();
+      }
     }
   }, [address, openPayment, walletUnlocked]);
 

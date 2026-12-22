@@ -1,12 +1,13 @@
 /**
- * Makes a Q-App's own big QDN downloads visible in GO.
+ * Tells GO about a Q-App's own big QDN downloads.
  *
  * Q-Share fetches the whole file (`/arbitrary/FILE/...`) inside its frame and
- * only then asks GO to save it. On mobile data that is minutes with nothing on
- * screen. The script below runs at document start in Q-App frames (installed
- * natively, since those frames are cross-origin; see qappFrameScripts.ts) and
- * reports the progress of large QDN GETs to GO's window. GO turns the reports
- * into the same progress card and tray notification its own saves use.
+ * only then asks GO to save it. The script below runs at document start in
+ * Q-App frames (installed natively, since those frames are cross-origin; see
+ * qappFrameScripts.ts) and reports the progress of large QDN GETs to GO's
+ * window. GO follows them out of sight: most are songs, videos and data the
+ * Q-App loads for itself. When the Q-App asks GO to save one, the save's
+ * progress card and tray notification carry on from the download.
  *
  * Only responses of at least {@link QAPP_FETCH_MIN_BYTES} are touched. Their
  * body is passed through a pull-based counter: nothing is read ahead of the

@@ -29,6 +29,7 @@ import {
 } from '../../utils/events';
 import { WrapperUserAction } from '../WrapperUserAction';
 import { getNameInfo } from './groupApi';
+import { useGroupAvatarName } from './useGroupAvatarNames';
 import { GroupScoreBadge } from './ReticulumGroupLevel';
 import {
   getCommunityLevel,
@@ -164,8 +165,11 @@ export const ReticulumGroupAboutModal = () => {
     data?.groupType === 0 ||
     data?.groupType === 'OPEN';
   const groupScore = useReticulumGroupScore(groupId, isOpen);
+  // The name whose picture is the group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarName = useGroupAvatarName(groupId, ownerAddress, ownerName);
   // Cached on the device, so it shows at once also on a slow node.
-  const { src: avatarUrl } = useQdnGroupAvatar(ownerName, groupId);
+  const { src: avatarUrl } = useQdnGroupAvatar(avatarName, groupId);
 
   const measureDescription = useCallback(() => {
     const element = descriptionRef.current;

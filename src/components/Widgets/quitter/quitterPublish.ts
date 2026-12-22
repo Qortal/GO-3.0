@@ -16,20 +16,13 @@ import {
   clearPublishAbort,
   isPublishAborted,
 } from '../../../utils/publishAbort';
-import {
-  buildQuitterPostIdentifier,
-  QTUBE_VIDEO_BASE,
-  quitterHashString,
-} from './quitterIdentity';
+import { QTUBE_VIDEO_BASE, quitterHashString } from './quitterIdentity';
 import {
   attachStreamedChunkUpload,
   type StreamedChunkUpload,
 } from '../../../utils/streamedChunkUpload';
 import i18n from '../../../i18n/i18n';
 import { GO_INTERNAL_APP_INFO } from '../../../utils/qappApproval';
-
-/** Quitter renders at most 2 images per post. */
-export const QUITTER_MAX_IMAGES = 2;
 
 /**
  * qapp-core lists skip any QDN resource of 5 MiB or more, and Quitter builds
@@ -61,10 +54,6 @@ type QuitterVideoMetadata = {
   extracts?: string[];
 };
 
-type QuitterPublishImage = {
-  file: File;
-};
-
 export type QuitterPublishVideo = {
   file: File;
   metadata: QuitterVideoMetadata;
@@ -72,18 +61,6 @@ export type QuitterPublishVideo = {
   identifier?: string;
   /** Chunks already sent to `identifier` while the file was compressing. */
   streamedUpload?: StreamedChunkUpload | null;
-};
-
-type QuitterPublishInput = {
-  /**
-   * Plain post body. Quitter renders with white-space: pre-wrap — do NOT send HTML.
-   */
-  text?: string;
-  userName: string;
-  images?: QuitterPublishImage[];
-  video?: QuitterPublishVideo | null;
-  onProgress?: (message: string, percent?: number) => void;
-  signal?: AbortSignal;
 };
 
 /** Normalize stored/published thumbs for <img>/CSS — Quitter expects a data URL. */
@@ -111,10 +88,6 @@ const throwIfPublishAborted = (signal?: AbortSignal) => {
   }
 };
 
-type QuitterPublishResult = {
-  postIdentifier: string;
-};
-
 const stripHtmlTags = (html: string): string => {
   if (!html) return '';
   // Prefer regex so we can keep paragraph breaks (textContent collapses them).
@@ -132,9 +105,6 @@ const stripHtmlTags = (html: string): string => {
     .trim();
 };
 
-const normalizeKeywords = (keywords: string[]) =>
-  keywords.map((tag) => `~${tag}~`).join(',');
-
 const fileToRawBase64 = (file: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -147,23 +117,6 @@ const fileToRawBase64 = (file: Blob): Promise<string> =>
       reject(reader.error || new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
-
-const IMAGE_COMPRESS_THRESHOLD_BYTES = 5 * 1024 * 1024;
-
-/**
- * Only compress Quitter images above 5 MB. Smaller images keep their pixels
- * but lose their EXIF/XMP/IPTC metadata (GPS, camera, capture time) — posts
- * are public and permanent. When compressing, retry harder if the first pass
- * stays over the threshold.
- */
-async function compressImageForQuitter(file: File): Promise<File> {
-  return compressImageFile(file, {
-    thresholdBytes: IMAGE_COMPRESS_THRESHOLD_BYTES,
-    first: { quality: 0.72, maxWidth: 1920, mimeType: 'image/webp' },
-    second: { quality: 0.6, maxWidth: 1280, mimeType: 'image/webp' },
-    fallback: { quality: 0.65, maxWidth: 1600, mimeType: 'image/jpeg' },
-  });
-}
 
 export const publishMultipleResources = async (
   resources: unknown[],
@@ -271,6 +224,40 @@ export type QtubeVideoResources = {
   stashedFileId: string;
 };
 
+/**
+ * Torq's video dialog takes titles up to 100 characters; they go whole into
+ * the metadata, while the QDN resource titles keep their 50.
+ */
+export const TORQ_VIDEO_TITLE_MAX_LENGTH = 100;
+const QDN_RESOURCE_TITLE_MAX_LENGTH = 50;
+
+/**
+ * The type a published video is labelled with, as Torq does (its E4): MP4,
+ * QuickTime, M4V and 3GPP are MP4, WebM stays WebM, anything else is MP4.
+ */
+export function normalizeTorqVideoType(type?: string, name?: string): string {
+  const mime = String(type || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (mime === 'video/webm') return 'video/webm';
+  if (
+    [
+      'video/mp4',
+      'video/quicktime',
+      'video/x-quicktime',
+      'video/x-m4v',
+      'video/m4v',
+      'video/3gpp',
+    ].includes(mime)
+  ) {
+    return 'video/mp4';
+  }
+  const ext = /\.([^.]+)$/.exec(String(name || ''))?.[1]?.toLowerCase() || '';
+  if (ext === 'webm') return 'video/webm';
+  return 'video/mp4';
+}
+
 /** Q-Tube VIDEO identifier: `qtube_vid_<title-slug>_<id8>`. */
 export function buildQtubeVideoIdentifier(title: string): string {
   const slug = title
@@ -284,8 +271,8 @@ export function buildQtubeVideoIdentifier(title: string): string {
 }
 
 /**
- * Build the Q-Tube VIDEO + metadata DOCUMENT pair shared by Quitter and Torq
- * posts. The file is stashed (not cloned through postMessage); a streamed
+ * Build the Q-Tube VIDEO + metadata DOCUMENT pair of a Torq video post.
+ * The file is stashed (not cloned through postMessage); a streamed
  * upload rides along on the same Blob so publishData can finish it.
  */
 export async function buildQtubeVideoResources({
@@ -316,7 +303,9 @@ export async function buildQtubeVideoResources({
     );
   }
 
-  const title = video.metadata.title.trim();
+  const title = video.metadata.title
+    .trim()
+    .slice(0, TORQ_VIDEO_TITLE_MAX_LENGTH);
   const videoIdentifier = video.identifier || buildQtubeVideoIdentifier(title);
   const id = videoIdentifier.slice(videoIdentifier.lastIndexOf('_') + 1);
   const metadataIdentifier = `${videoIdentifier}_metadata`;
@@ -384,15 +373,15 @@ export async function buildQtubeVideoResources({
     while (extracts.length < 4) extracts.push(videoImage);
   }
 
+  // Players only take the registered types; a phone's MOV or 3GP is an MP4.
+  const mimeType = normalizeTorqVideoType(video.file.type, video.file.name);
   // Match Q-Tube filename sanitization (alphanumeric + underscore + ext).
-  const fileExt =
-    (video.file.name.split('.').pop() || 'mp4').replace(/[^\w]/g, '') || 'mp4';
+  const fileExt = mimeType === 'video/webm' ? 'webm' : 'mp4';
   const safeBase = title
     .slice(0, 15)
     .replace(/[\s\uFEFF\xA0]+/g, '_')
     .replace(/[^a-zA-Z0-9_]/g, '');
   const publishFilename = `${safeBase || 'video'}.${fileExt}`;
-  const mimeType = video.file.type || 'video/mp4';
 
   const videoMetadataDoc = {
     title,
@@ -438,7 +427,7 @@ export async function buildQtubeVideoResources({
         service: 'VIDEO',
         fileId: stashedFileId,
         name: userName,
-        title: title.slice(0, 50),
+        title: title.slice(0, QDN_RESOURCE_TITLE_MAX_LENGTH),
         description: metadescription,
         filename: publishFilename,
         tag1: QTUBE_VIDEO_BASE,
@@ -448,7 +437,7 @@ export async function buildQtubeVideoResources({
         service: 'DOCUMENT',
         base64: metadataBase64,
         name: userName,
-        title: title.slice(0, 50),
+        title: title.slice(0, QDN_RESOURCE_TITLE_MAX_LENGTH),
         description: metadescription,
         filename: 'video_metadata.json',
         tag1: QTUBE_VIDEO_BASE,
@@ -512,211 +501,6 @@ export function normalizePostText(raw: string): string {
 }
 
 /**
- * Publish a public Quitter post (text + up to 2 images + optional 1 video).
- * Matches Quitter's publishPost resource shape so posts appear in the feed.
- */
-export async function publishQuitterPost(
-  input: QuitterPublishInput
-): Promise<QuitterPublishResult> {
-  const { userName, onProgress, signal } = input;
-  if (!userName?.trim()) {
-    throw new Error(
-      i18n.t('group:home_composer.error.name_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  const images = input.images || [];
-  const video = input.video || null;
-
-  if (images.length > QUITTER_MAX_IMAGES) {
-    throw new Error(
-      i18n.t('group:home_composer.error.too_many_images', {
-        count: QUITTER_MAX_IMAGES,
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (images.some((item) => item.file.type === 'image/gif')) {
-    throw new Error(
-      i18n.t('group:home_composer.error.gif_images_unsupported', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (video && !video.metadata?.title?.trim()) {
-    throw new Error(
-      i18n.t('group:home_composer.error.video_title_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-  if (video && !video.metadata?.category) {
-    throw new Error(
-      i18n.t('group:home_composer.error.video_category_required', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  // Quitter feed renders `text` as plain React children (pre-wrap) — never HTML.
-  const publishText = normalizePostText(input.text ?? '');
-  if (!publishText && images.length === 0 && !video) {
-    throw new Error(
-      i18n.t('group:home_composer.error.empty_post', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
-  }
-
-  throwIfPublishAborted(signal);
-  onProgress?.(
-    i18n.t('group:home_composer.progress.preparing_post', {
-      postProcess: 'capitalizeFirstChar',
-    }),
-    5
-  );
-
-  const postIdentifier = await buildQuitterPostIdentifier();
-  throwIfPublishAborted(signal);
-  const resources: Record<string, unknown>[] = [];
-  const postImages: { src: string }[] = [];
-  const postVideos: {
-    identifier: string;
-    name: string;
-    service: string;
-    mimeType?: string;
-  }[] = [];
-
-  for (let imgIdx = 0; imgIdx < images.length; imgIdx += 1) {
-    const attachment = images[imgIdx];
-    throwIfPublishAborted(signal);
-    const needsCompress =
-      attachment.file.size > IMAGE_COMPRESS_THRESHOLD_BYTES &&
-      attachment.file.type !== 'image/gif';
-    onProgress?.(
-      i18n.t(
-        needsCompress
-          ? 'group:home_composer.progress.compressing_images'
-          : 'group:home_composer.progress.preparing_images',
-        {
-          current: imgIdx + 1,
-          total: images.length,
-          postProcess: 'capitalizeFirstChar',
-        }
-      ),
-      8 + Math.round((imgIdx / Math.max(1, images.length)) * 10)
-    );
-    const prepared = await compressImageForQuitter(attachment.file);
-    throwIfPublishAborted(signal);
-    const base64 = await encodeImageForPost(prepared, imgIdx);
-    // Quitter prefixes data:image/jpeg;base64, at render time for images[].src
-    postImages.push({ src: base64 });
-  }
-  // Two photos just under the 5 MB compress threshold made a post Quitter
-  // never lists; shrink them together to fit.
-  const fitted = await shrinkPostImagesToBudget(
-    images.map((item) => item.file),
-    postImages.map((item) => item.src),
-    POST_IMAGE_BUDGET,
-    signal
-  );
-  fitted.forEach((src, index) => {
-    postImages[index] = { src };
-  });
-
-  let videoParts: QtubeVideoResources | null = null;
-  try {
-    if (video) {
-      videoParts = await buildQtubeVideoResources({
-        video,
-        userName,
-        onProgress,
-        signal,
-      });
-      // VIDEO first — if it fails we must not leave a post pointing at nothing.
-      resources.push(...videoParts.resources);
-      postVideos.push({
-        identifier: videoParts.metadataIdentifier,
-        service: 'DOCUMENT',
-        name: userName,
-        mimeType: videoParts.mimeType,
-      });
-    }
-
-    const post = {
-      text: publishText,
-      timestamp: Date.now(),
-      name: userName,
-      ...(postImages.length > 0 ? { images: postImages } : {}),
-      ...(postVideos.length > 0 ? { videos: postVideos } : {}),
-    };
-
-    const hashtagMatches = publishText.match(/#\w+/g);
-    let keywordString = '';
-    if (hashtagMatches?.length) {
-      const keywords = hashtagMatches
-        .slice(0, 2)
-        .map((tag) => (tag.length > 70 ? tag.substring(0, 70) : tag));
-      keywordString = normalizeKeywords(keywords);
-    }
-    const mentionString = await firstMentionKeyword(publishText);
-
-    const postBase64 = String(await objectToBase64(post));
-    assertPostFitsQuitter(postBase64);
-    const postResource: Record<string, unknown> = {
-      identifier: postIdentifier,
-      service: 'DOCUMENT',
-      base64: postBase64,
-      name: userName,
-    };
-
-    const descriptionParts: string[] = [];
-    if (keywordString) descriptionParts.push(keywordString);
-    if (mentionString) descriptionParts.push(mentionString);
-    if (descriptionParts.length > 0) {
-      postResource.description = descriptionParts.join(',');
-    }
-
-    resources.push(postResource);
-
-    throwIfPublishAborted(signal);
-    onProgress?.(
-      i18n.t(
-        video
-          ? 'group:home_composer.progress.publishing_video'
-          : 'group:home_composer.progress.publishing_post',
-        { postProcess: 'capitalizeFirstChar' }
-      ),
-      video ? 35 : 70
-    );
-    // Video publishes can take longer on private/public nodes.
-    const timeoutMs = video ? 900_000 : 300_000;
-    const publishResult = await publishMultipleResources(
-      resources,
-      signal,
-      timeoutMs
-    );
-    onProgress?.(
-      i18n.t('group:home_composer.progress.finalizing', {
-        postProcess: 'capitalizeFirstChar',
-      }),
-      95
-    );
-    throwIfVideoPublishFailed(
-      publishResult,
-      videoParts?.videoIdentifier || null
-    );
-    throwIfPublishAborted(signal);
-    return { postIdentifier };
-  } catch (err) {
-    if (videoParts) discardPublishFile(videoParts.stashedFileId);
-    throw err;
-  }
-}
-
-/**
  * Re-compress the largest photos (from their originals) until all of them fit
  * `budget` base64 characters together, like Torq's compressPostImages.
  */
@@ -747,7 +531,7 @@ export async function shrinkPostImagesToBudget(
       // known to be gone may replace the photo already encoded.
       const clean = await ensureImageMetadataFree(smaller);
       if (clean.ok === false) continue;
-      const src = await fileToRawBase64(clean.file);
+      const src = await fileToRawBase64(clean.file).catch(() => '');
       if (src && src.length < out[i].length) out[i] = src;
     }
   }
@@ -761,11 +545,12 @@ export async function shrinkPostImagesToBudget(
   return out;
 }
 
-/** Refuse a post that Quitter would silently leave out of its feed. */
+/** Refuse a post that Torq and Quitter would silently leave out of a feed. */
 export function assertPostFitsQuitter(postBase64: string): void {
   if (Math.ceil((postBase64.length * 3) / 4) >= QUITTER_MAX_POST_BYTES) {
     throw new Error(
       i18n.t('group:home_composer.error.post_too_large', {
+        app: 'Torq',
         postProcess: 'capitalizeFirstChar',
       })
     );
@@ -798,7 +583,7 @@ export async function encodeImageForPost(
       })
     );
   }
-  const base64 = await fileToRawBase64(clean.file);
+  const base64 = await fileToRawBase64(clean.file).catch(() => '');
   if (!base64) {
     throw new Error(
       i18n.t('group:home_composer.error.image_encode_failed', {
@@ -810,37 +595,41 @@ export async function encodeImageForPost(
   return base64;
 }
 
+/**
+ * Q-Tube's categories (Torq's video dialog uses the same list). `key` names
+ * the category under `core:video_publisher.category.*`, as in Hub.
+ */
 export const QUITTER_VIDEO_CATEGORIES = [
-  { id: 1, name: 'Movies' },
-  { id: 2, name: 'Series' },
-  { id: 3, name: 'Music' },
-  { id: 4, name: 'Education' },
-  { id: 5, name: 'Lifestyle' },
-  { id: 6, name: 'Gaming' },
-  { id: 7, name: 'Technology' },
-  { id: 8, name: 'Sports' },
-  { id: 9, name: 'News & Politics' },
-  { id: 10, name: 'Cooking & Food' },
-  { id: 11, name: 'Animation' },
-  { id: 12, name: 'Science' },
-  { id: 13, name: 'Health & Wellness' },
-  { id: 14, name: 'DIY & Crafts' },
-  { id: 15, name: 'Kids & Family' },
-  { id: 16, name: 'Comedy' },
-  { id: 17, name: 'Travel & Adventure' },
-  { id: 18, name: 'Art & Design' },
-  { id: 19, name: 'Nature & Environment' },
-  { id: 20, name: 'Business & Finance' },
-  { id: 21, name: 'Personal Development' },
-  { id: 22, name: 'Religion' },
-  { id: 23, name: 'History' },
-  { id: 24, name: 'Anime' },
-  { id: 25, name: 'Cartoons' },
-  { id: 26, name: 'Qortal' },
-  { id: 27, name: 'Paranormal' },
-  { id: 28, name: 'Spirituality' },
-  { id: 29, name: 'Privacy' },
-  { id: 99, name: 'Other' },
+  { id: 1, key: 'movies', name: 'Movies' },
+  { id: 2, key: 'series', name: 'Series' },
+  { id: 3, key: 'music', name: 'Music' },
+  { id: 4, key: 'education', name: 'Education' },
+  { id: 5, key: 'lifestyle', name: 'Lifestyle' },
+  { id: 6, key: 'gaming', name: 'Gaming' },
+  { id: 7, key: 'technology', name: 'Technology' },
+  { id: 8, key: 'sports', name: 'Sports' },
+  { id: 9, key: 'news_politics', name: 'News & Politics' },
+  { id: 10, key: 'cooking_food', name: 'Cooking & Food' },
+  { id: 11, key: 'animation', name: 'Animation' },
+  { id: 12, key: 'science', name: 'Science' },
+  { id: 13, key: 'health_wellness', name: 'Health & Wellness' },
+  { id: 14, key: 'diy_crafts', name: 'DIY & Crafts' },
+  { id: 15, key: 'kids_family', name: 'Kids & Family' },
+  { id: 16, key: 'comedy', name: 'Comedy' },
+  { id: 17, key: 'travel_adventure', name: 'Travel & Adventure' },
+  { id: 18, key: 'art_design', name: 'Art & Design' },
+  { id: 19, key: 'nature_environment', name: 'Nature & Environment' },
+  { id: 20, key: 'business_finance', name: 'Business & Finance' },
+  { id: 21, key: 'personal_development', name: 'Personal Development' },
+  { id: 22, key: 'religion', name: 'Religion' },
+  { id: 23, key: 'history', name: 'History' },
+  { id: 24, key: 'anime', name: 'Anime' },
+  { id: 25, key: 'cartoons', name: 'Cartoons' },
+  { id: 26, key: 'qortal', name: 'Qortal' },
+  { id: 27, key: 'paranormal', name: 'Paranormal' },
+  { id: 28, key: 'spirituality', name: 'Spirituality' },
+  { id: 29, key: 'privacy', name: 'Privacy' },
+  { id: 99, key: 'other', name: 'Other' },
 ] as const;
 
 function frameInterestingnessScore(

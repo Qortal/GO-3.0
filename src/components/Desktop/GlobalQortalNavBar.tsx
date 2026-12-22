@@ -27,6 +27,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { extractComponents } from '../Chat/MessageDisplay';
+import { openNavBarInput } from './navBarInput';
 import {
   balanceAtom,
   infoSnackGlobalAtom,
@@ -46,6 +47,14 @@ import {
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { useQdnAvatar } from '../../lib/qdnAvatars';
 import { useOwnQdnAvatarRefresh } from '../../hooks/useOwnQdnAvatarRefresh';
+import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
+import {
+  MobileAccountNames,
+  hasAccountNamesTile,
+  useAppsWithEarlierName,
+} from '../Mobile/MobileAccountNames';
+import { useOpenTabs } from '../Mobile/useOpenTabs';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { formatQortAmount } from '../../utils/numberFunctions';
 import { useAccountStatusDisplay } from '../common/accountStatus';
 import { AccountStatusPicker } from '../common/AccountStatusPicker';
@@ -56,7 +65,8 @@ import {
 import { QMailStatus } from '../QMailStatus';
 import { GeneralNotifications } from '../GeneralNotifications';
 import { TaskManager } from '../TaskManager/TaskManager';
-import { GlobalActions } from '../GlobalActions/GlobalActions';
+import { taskWindowOpenAtom } from '../TaskManager/taskWindowState';
+import { useSentTransactions } from '../TaskManager/useSentTransactions';
 import { SubscriptionsStatus } from './SubscriptionsStatus';
 import { AppBookmarksButton } from '../Apps/AppBookmarks';
 import { saveToLocalStorage } from '../Apps/AppsNavBarDesktop';
@@ -227,14 +237,55 @@ function AuthenticatedUserMenu({
     useAccountStatusDisplay();
   const address = userInfo?.address || '';
   const primaryName = (userInfo?.name || userInfo?.primaryName || '').trim();
+  // Read at sign-in, so a chosen name the account no longer owns is dropped.
+  const accountNames = useAccountNames(address || null);
+  const chosenName = useChosenName(address || null);
+  // The name GO uses for the account: the one chosen in this menu (or in
+  // the phone layout's account panel), or the primary name.
+  const shownName = chosenName || primaryName;
   const formattedBalance = formatQortBalance(balance, i18n.language);
-  const { src: avatarUrl, status: avatarStatus } = useQdnAvatar(primaryName, {
+  const { src: avatarUrl, status: avatarStatus } = useQdnAvatar(shownName, {
     priority: 'high',
   });
-  useOwnQdnAvatarRefresh(primaryName, avatarStatus);
+  useOwnQdnAvatarRefresh(shownName, avatarStatus);
   const open = Boolean(anchorEl);
   const popoverId = open ? 'authenticated-user-menu' : undefined;
   const isDarkMode = theme.palette.mode === 'dark';
+  const { reload: reloadAccountNames } = accountNames;
+  const { tabs: openTabs } = useOpenTabs();
+  const openTabIds = useMemo(
+    () =>
+      openTabs
+        .map((tab) => (tab?.tabId == null ? '' : String(tab.tabId)))
+        .filter(Boolean),
+    [openTabs]
+  );
+  const appsWithEarlierName = useAppsWithEarlierName(
+    address,
+    openTabIds,
+    shownName
+  );
+  const showNamesTile =
+    Boolean(address) &&
+    hasAccountNamesTile(
+      accountNames.names,
+      accountNames.status,
+      appsWithEarlierName.tabIds.length
+    );
+
+  // Names registered or sold since show when the menu opens.
+  useEffect(() => {
+    if (open) reloadAccountNames();
+  }, [open, reloadAccountNames]);
+
+  // Android Back closes the menu (its list of names first).
+  useAndroidBack(
+    () => {
+      setAnchorEl(null);
+      return true;
+    },
+    { priority: BACK_PRIORITY.overlay, enabled: open }
+  );
 
   const handleCopyAddress = useCallback(() => {
     if (!address || !navigator.clipboard?.writeText) {
@@ -334,7 +385,7 @@ function AuthenticatedUserMenu({
         >
           <AuthenticatedUserAvatar
             avatarUrl={avatarUrl}
-            primaryName={primaryName}
+            primaryName={shownName}
             size={27}
           />
         </Box>
@@ -358,9 +409,9 @@ function AuthenticatedUserMenu({
 
   return (
     <>
-      {primaryName ? (
+      {shownName ? (
         <Tooltip
-          title={tooltipTitle(primaryName)}
+          title={tooltipTitle(shownName)}
           placement="bottom"
           arrow
           slotProps={tooltipSlotProps}
@@ -390,7 +441,8 @@ function AuthenticatedUserMenu({
                 ? '0 18px 42px rgba(0,0,0,0.36)'
                 : '0 18px 42px rgba(15,23,42,0.14)',
               mt: 1,
-              overflow: 'hidden',
+              // Taller than a short window with the names listed: it scrolls.
+              overflowX: 'hidden',
               width: 310,
             },
           },
@@ -427,7 +479,7 @@ function AuthenticatedUserMenu({
             >
               <AuthenticatedUserAvatar
                 avatarUrl={avatarUrl}
-                primaryName={primaryName}
+                primaryName={shownName}
                 size={54}
                 borderRadius="10px"
               />
@@ -444,8 +496,25 @@ function AuthenticatedUserMenu({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {primaryName || t('core:message.generic.no_primary_name', {})}
+                {shownName || t('core:message.generic.no_primary_name', {})}
               </Typography>
+              {shownName && primaryName && shownName !== primaryName ? (
+                <Typography
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    fontSize: 12,
+                    lineHeight: 1.35,
+                    mt: 0.35,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {t('core:account_names.primary_name_is', {
+                    name: primaryName,
+                  })}
+                </Typography>
+              ) : null}
               <Typography
                 sx={{
                   color: theme.palette.text.secondary,
@@ -462,6 +531,29 @@ function AuthenticatedUserMenu({
           </Box>
 
           <AccountStatusPicker labelId="nav-account-status-label" />
+
+          {showNamesTile ? (
+            <Box
+              role="menu"
+              aria-labelledby="go-account-name-label"
+              sx={{
+                border: `1px solid ${theme.palette.border.subtle}`,
+                borderRadius: '10px',
+                mt: 1,
+              }}
+            >
+              <MobileAccountNames
+                address={address}
+                names={accountNames.names}
+                status={accountNames.status}
+                onRetry={reloadAccountNames}
+                primaryName={primaryName}
+                shownName={shownName}
+                appsWithEarlierName={appsWithEarlierName.tabIds.length}
+                onReloadApps={appsWithEarlierName.reload}
+              />
+            </Box>
+          ) : null}
 
           <Box
             sx={{
@@ -649,6 +741,8 @@ export function GlobalQortalNavBar({
   const balance = useAtomValue(balanceAtom);
   const qortBalanceLoading = useAtomValue(qortBalanceLoadingAtom);
   const txList = useAtomValue(txListAtom);
+  // Every transaction the node takes from Hub, into the ongoing window.
+  useSentTransactions();
   const userInfo = useAtomValue(userInfoAtom);
   const sortablePinnedApps = useAtomValue(sortablePinnedAppsAtom);
   const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
@@ -811,28 +905,10 @@ export function GlobalQortalNavBar({
     setInputValue('');
   }, [currentLink, desktopViewMode]);
 
+  // Every kind of qortal:// link opens as such; other text searches the
+  // library (navBarInput.ts).
   const handleOpenInput = useCallback(() => {
-    const trimmed = inputValue.trim();
-    if (!trimmed) return;
-
-    const isExplicitQortalLink = /^qortal:\/\//i.test(trimmed);
-    const parsedLink = isExplicitQortalLink
-      ? extractComponents(normalizeQortalInput(trimmed))
-      : null;
-
-    if (parsedLink) {
-      const { service, name, identifier, path } = parsedLink;
-      executeEvent('addTab', { data: { service, name, identifier, path } });
-      executeEvent('open-apps-mode', {});
-      return;
-    }
-
-    executeEvent('openAppsLibrarySearch', {
-      data: {
-        query: trimmed,
-      },
-    });
-    executeEvent('open-apps-mode', {});
+    openNavBarInput(inputValue);
   }, [inputValue]);
 
   const canCopyCurrentLink = Boolean(currentLink);
@@ -1073,7 +1149,13 @@ export function GlobalQortalNavBar({
     ml: 0.125,
     pl: 0.25,
   } as const;
-  const hasActiveTasks = !!txList?.some((item: any) => item && !item.done);
+  // The ongoing transactions button: always there while signed in, and
+  // while a task is on its way or its window is open.
+  const taskWindowOpen = useAtomValue(taskWindowOpenAtom);
+  const hasActiveTasks =
+    taskWindowOpen || !!txList?.some((item: any) => item && !item.done);
+  const showTaskManager =
+    utilityNav?.extState === 'authenticated' || hasActiveTasks;
   const utilityLayoutTransition = {
     duration: 0.22,
     ease: [0.22, 1, 0.36, 1],
@@ -1690,7 +1772,8 @@ export function GlobalQortalNavBar({
               transition={utilityLayoutTransition}
               sx={utilitySectionSx}
             >
-              <GlobalActions />
+              {/* GO: the join window (GlobalActions) is mounted by App for
+                  both layouts, so it stays when the screen crosses 900 px. */}
               <Box
                 component={motion.span}
                 layout
@@ -1736,7 +1819,7 @@ export function GlobalQortalNavBar({
                   />
                 </Box>
               )}
-              {hasActiveTasks && (
+              {showTaskManager && (
                 <Box
                   component={motion.span}
                   layout
@@ -1748,9 +1831,7 @@ export function GlobalQortalNavBar({
                     buttonSx={utilityModuleButtonSx}
                     iconSx={utilityModuleIconSx}
                     tooltipSlotProps={tooltipSlotProps}
-                    tooltipTitle={tooltipTitle(
-                      t('core:message.generic.ongoing_transactions')
-                    )}
+                    tooltipTitle={tooltipTitle}
                   />
                 </Box>
               )}

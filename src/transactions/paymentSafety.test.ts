@@ -21,14 +21,18 @@ import { Sha256 } from 'asmcrypto.js';
 import Base58Untyped from '../encryption/Base58';
 import publicKeyToAddressUntyped from '../utils/generateWallet/publicKeyToAddress';
 import {
+  checkTransactionFee,
   checkValueTransferFee,
   FeeNotApprovedError,
   formatAtomicAmount,
   InvalidAmountError,
+  InvalidAssetIdError,
   InvalidRecipientError,
   isLookupSafeName,
   isValidPaymentAddress,
   MAX_VALUE_TRANSFER_FEE_QORT,
+  maxTransactionFeeQort,
+  parseAssetId,
   parseDecimalAmount,
   recipientDisplayLabel,
   recipientFromNameRecord,
@@ -197,6 +201,39 @@ describe('checkValueTransferFee (GO-19)', () => {
   });
 });
 
+describe('parseAssetId', () => {
+  it.each([
+    [0, 0],
+    [5, 5],
+    ['0', 0],
+    ['17', 17],
+  ])('reads %j as asset %j', (input, id) => {
+    expect(parseAssetId(input)).toBe(id);
+  });
+
+  it.each([
+    ['abc'],
+    [''],
+    [' 5'],
+    ['5abc'],
+    ['1e3'],
+    ['-1'],
+    [-1],
+    [1.5],
+    [Number.NaN],
+    [Number.MAX_SAFE_INTEGER + 1],
+    ['9007199254740993'],
+    [null],
+    [undefined],
+    [{}],
+  ])('refuses %j', (input) => {
+    expect(() => parseAssetId(input)).toThrow(InvalidAssetIdError);
+    expect(() => parseAssetId(input)).toThrow(
+      'question:message.error.invalid_asset_id'
+    );
+  });
+});
+
 describe('isLookupSafeName (GO-20)', () => {
   it.each([
     'alice',
@@ -288,5 +325,50 @@ describe('recipientDisplayLabel', () => {
     expect(recipientDisplayLabel({ address: ownerAddress, name: '' }, t)).toBe(
       ownerAddress
     );
+  });
+});
+
+describe('checkTransactionFee (JOINFEE)', () => {
+  it('passes the fee Core asks for every type through unchanged', () => {
+    for (const type of ['JOIN_GROUP', 'GROUP_INVITE', 'CREATE_GROUP']) {
+      expect(checkTransactionFee('0.01000000', type)).toBe('0.01000000');
+    }
+    expect(checkTransactionFee('1.25000000', 'REGISTER_NAME')).toBe(
+      '1.25000000'
+    );
+  });
+
+  it('refuses a fee above the ceiling for the type', () => {
+    expect(() => checkTransactionFee('1.00000001', 'JOIN_GROUP')).toThrow(
+      'question:message.error.fee_above_limit {"fee":"1.00000001","limit":"1"}'
+    );
+    expect(() => checkTransactionFee('5.00000001', 'REGISTER_NAME')).toThrow(
+      'question:message.error.fee_above_limit {"fee":"5.00000001","limit":"5"}'
+    );
+  });
+
+  it('gives a name registration its own, higher ceiling only', () => {
+    expect(maxTransactionFeeQort('REGISTER_NAME')).toBe('5');
+    expect(maxTransactionFeeQort('UPDATE_NAME')).toBe(
+      MAX_VALUE_TRANSFER_FEE_QORT
+    );
+    expect(maxTransactionFeeQort(undefined)).toBe(MAX_VALUE_TRANSFER_FEE_QORT);
+  });
+
+  it('refuses a fee above the one the dialog showed', () => {
+    expect(() =>
+      checkTransactionFee('0.02000000', 'JOIN_GROUP', '0.01000000')
+    ).toThrow('question:message.error.fee_above_approved');
+    expect(checkTransactionFee('0.01000000', 'JOIN_GROUP', '0.01000000')).toBe(
+      '0.01000000'
+    );
+  });
+
+  it('refuses a fee that is no amount', () => {
+    for (const fee of ['NaN', '', '-0.01000000', undefined]) {
+      expect(() => checkTransactionFee(fee, 'JOIN_GROUP')).toThrow(
+        'question:message.error.fee_invalid'
+      );
+    }
   });
 });

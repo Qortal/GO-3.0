@@ -1,7 +1,7 @@
 import { useEffect, MutableRefObject } from 'react';
 import { executeEvent } from '../utils/events';
 import { handleGetFileFromIndexedDB } from '../utils/indexedDB';
-import { extractComponents } from '../components/Chat/MessageDisplay';
+import { openQortalLink } from '../utils/qortalLink/openQortalLink';
 import { openQWalletsTab } from '../utils/openQWalletsTab';
 
 type PermissionHandler = (
@@ -54,7 +54,13 @@ export function useAppMessageHandler(
             address: payload.from,
             name: payload.name,
           });
-        } else if (payload?.qChatMention) {
+        } else if (
+          payload?.qChatMention ||
+          payload?.qChatMessage ||
+          payload?.qChatReply ||
+          payload?.qChatWelcome ||
+          payload?.qChatReaction
+        ) {
           executeEvent('openGroupMessage', {
             channelId: payload.channelId,
             eventId: payload.eventId,
@@ -71,11 +77,10 @@ export function useAppMessageHandler(
         } else if (payload?.openWallets) {
           openQWalletsTab();
         } else if (payload?.link) {
-          const data = extractComponents(payload.link);
-          if (data) {
-            executeEvent('addTab', { data });
-            executeEvent('open-apps-mode', {});
-          }
+          // Any kind of qortal:// link: a Q-App or website, an app's page,
+          // or a group's link. A Q-App's own notification already points at
+          // that Q-App (notificationOwnerApp.ts).
+          void openQortalLink(payload.link);
         }
       } else if (message.action === 'NOTIFICATION_PERMISSION_REQUEST') {
         executeEvent('show-notification-permission', {

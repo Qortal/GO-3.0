@@ -60,7 +60,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import {
   mobileChatComposeActiveAtom,
   mobileEmojiPanelOpenAtom,
@@ -93,6 +93,8 @@ import type { LibraryGif } from './gifs/libraryGifs';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 import { fileToBase64 } from '../../utils/fileReading/index.js';
 import { useSoftKeyboardOpen } from '../../hooks/useSoftKeyboardOpen';
+import { useKeptElement } from '../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   getLastSoftKeyboardHeight,
   useSoftKeyboardInset,
@@ -1119,6 +1121,10 @@ type TiptapProps = {
       }) => ReactNode);
   placeholder?: string;
   collapseFormattingTraySignal?: number;
+  /** Shown in the full-screen composer in place of its title: it covers the
+   *  chat around it, and a row of its own would leave no room to type with the
+   *  keyboard up on a sideways phone. */
+  fullscreenNotice?: ReactNode;
 };
 
 export type MentionSuggestionItem = {
@@ -1162,6 +1168,7 @@ const Tiptap = ({
   compactActions,
   placeholder,
   collapseFormattingTraySignal,
+  fullscreenNotice,
 }: TiptapProps) => {
   const theme = useTheme();
   const { t } = useTranslation(['core', 'group']);
@@ -1213,7 +1220,9 @@ const Tiptap = ({
     return claimKeyboardImageTarget(insertPastedImage);
   }, [composerFocused, insertPastedImage, takesPastedImages]);
   const setMobileComposeActive = useSetAtom(mobileChatComposeActiveAtom);
-  const emojiPanelOpen = useAtomValue(mobileEmojiPanelOpenAtom);
+  // Parked readers (see useParkedAtomValue): the composer sits in the
+  // parked Chat section.
+  const emojiPanelOpen = useParkedAtomValue(mobileEmojiPanelOpenAtom);
   const setEmojiPanelOpen = useSetAtom(mobileEmojiPanelOpenAtom);
   const setFullscreenComposerActive = useSetAtom(
     mobileFullscreenComposerActiveAtom
@@ -1222,8 +1231,10 @@ const Tiptap = ({
   const attachResumeTypingRef = useRef(false);
   const [showFormattingTray, setShowFormattingTray] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
+  // Kept while the Chat section is parked (hiding it nulls the ref and
+  // showing it sets the same node again, a render each time).
   const [formattingTrayHost, setFormattingTrayHost] =
-    useState<HTMLDivElement | null>(null);
+    useKeptElement<HTMLDivElement>();
   const editorRef = useRef(null);
   const compactRowRef = useRef<HTMLDivElement | null>(null);
   const composerRootRef = useRef<HTMLDivElement | null>(null);
@@ -1565,9 +1576,8 @@ const Tiptap = ({
     scheduleSideChromeMeasure();
   });
 
-  const [isDisabledEditorEnter, setIsDisabledEditorEnter] = useAtom(
-    isDisabledEditorEnterAtom
-  );
+  const isDisabledEditorEnter = useParkedAtomValue(isDisabledEditorEnterAtom);
+  const setIsDisabledEditorEnter = useSetAtom(isDisabledEditorEnterAtom);
 
   // GO: a short window, which the keyboard cannot fake (it shrinks the
   // WebView) and a tablet in landscape is not. The Hub: the orientation query.
@@ -2666,17 +2676,21 @@ const Tiptap = ({
                   pb: 1,
                 }}
               >
-                <Typography
-                  sx={{
-                    color: theme.palette.text.secondary,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    letterSpacing: '0.02em',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {t('core:composer.title')}
-                </Typography>
+                {fullscreenNotice ? (
+                  <Box sx={{ flex: 1, minWidth: 0 }}>{fullscreenNotice}</Box>
+                ) : (
+                  <Typography
+                    sx={{
+                      color: theme.palette.text.secondary,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {t('core:composer.title')}
+                  </Typography>
+                )}
                 <Box sx={{ ml: 'auto' }}>{expandControl}</Box>
               </Box>
             )}

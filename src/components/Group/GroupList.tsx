@@ -2,16 +2,21 @@ import {
   alpha,
   Avatar,
   Box,
+  Button,
   ButtonBase,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   GlobalStyles,
   IconButton,
   List,
   ListItem,
   ListItemAvatar,
   ListItemText,
+  Radio,
+  RadioGroup,
   Switch,
   Tooltip,
   Typography,
@@ -23,7 +28,9 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
+  type KeyboardSensorOptions,
   PointerSensor,
+  type PointerSensorOptions,
   type DragEndEvent,
   type DragOverEvent,
   useSensor,
@@ -41,6 +48,7 @@ import { MessagingIcon } from '../../assets/Icons/MessagingIcon';
 import { ContextMenu } from '../ContextMenu';
 import type { QdnAvatarPriority } from '../../lib/qdnAvatars';
 import { rowAvatarPriority, useGroupRowAvatar } from './useGroupRowAvatar';
+import { useGroupAvatarName } from './useGroupAvatarNames';
 import { prefetchReticulumGroupAboutMetadata } from './ReticulumGroupAbout';
 import { formatEmailDate } from './qmailUtils';
 import CampaignIcon from '@mui/icons-material/Campaign';
@@ -66,7 +74,10 @@ import {
   groupsAnnHasUnreadAtom,
   groupChatHasUnreadAtom,
   groupsOwnerNamesSelector,
+  DEFAULT_GLOBAL_NOTIF_FORM,
+  globalNotificationFormAtom,
   isRunningPublicNodeAtom,
+  memberGroupsAtom,
   memberGroupsWithReticulumChatAtom,
   qortalGroupMeshCallActiveAtom,
   qortalGroupMeshCallMaxParticipantsAtom,
@@ -78,9 +89,11 @@ import {
 } from '../../atoms/global';
 import { timeDifferenceForNotificationChats } from './groupConstants';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { groupIdsWithDrafts } from '../../utils/chatPersistence';
 import { DraftBadge } from '../Chat/DraftBadge';
-import { useAtom, useAtomValue } from 'jotai';
+import { PrivateGroupLock } from '../Chat/PrivateGroupLock';
+import { useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
 import { getClickableAvatarSx } from '../Chat/clickableAvatarStyles';
@@ -97,11 +110,11 @@ import {
 } from './reticulumGroupRail';
 import { QChatWhatsNewDialog } from './QChatWhatsNewDialog';
 import {
-  getQChatMentionNotificationsEnabled,
-  QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-  setQChatMentionNotificationsEnabled,
-} from '../../utils/qChatMentionNotifications';
-import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+  type PushLevel,
+  setGlobalNotificationSettings,
+  wipeAllChannelOverrides,
+} from '../../utils/qChatNotificationSettings';
+import { saveNotificationGroupDefaults } from '../../utils/qChatNotificationForm';
 import { GO_VERSION } from '../../appVersion';
 import {
   ReticulumUnreadCountBadge,
@@ -142,6 +155,31 @@ const RETICULUM_CALL_GREEN = '#22c55e';
 /** Finger travel that turns a hold on a group's pin into a swipe or scroll
  * (same as the row's long-press menu). */
 const PIN_HOLD_SLOP_PX = 10;
+// The sensors' options are module constants: useSensor memoizes on them,
+// and inline objects gave every row new dnd-kit listeners on each render of
+// the list, so the memoized rows rendered again anyway.
+const GROUP_POINTER_SENSOR_OPTIONS: PointerSensorOptions = {
+  activationConstraint: { distance: 6 },
+};
+const PINNED_POINTER_SENSOR_OPTIONS: PointerSensorOptions = {
+  activationConstraint: { distance: 4 },
+};
+const KEYBOARD_SENSOR_OPTIONS: KeyboardSensorOptions = {
+  coordinateGetter: sortableKeyboardCoordinates,
+};
+
+/**
+ * The ids, as the same array while they stay the same. SortableContext hands
+ * its items to every row by identity, and for a new array, even with the
+ * same ids, dnd-kit gives each row a "no transition" for one render: every
+ * row then drew twice on any group's unread or read change. Group ids never
+ * hold a line break.
+ */
+const useSameIdList = (ids: string[]): string[] => {
+  const count = ids.length;
+  const key = ids.join('\n');
+  return useMemo(() => (count === 0 ? [] : key.split('\n')), [count, key]);
+};
 
 export const ReticulumChatSettingsDialog = ({
   open,
@@ -151,7 +189,7 @@ export const ReticulumChatSettingsDialog = ({
   onClose: () => void;
 }) => {
   const theme = useTheme();
-  const { t } = useTranslation(['core', 'reticulum']);
+  const { t } = useTranslation(['core', 'reticulum', 'group']);
   const isNarrow = useSheetFullScreen();
   const [activeSection, setActiveSection] = useState<
     'text-size' | 'messages' | 'notifications' | 'legacy-threads'
@@ -164,38 +202,148 @@ export const ReticulumChatSettingsDialog = ({
   const accessibilityExpanded = isNarrow || accessibilityOpen;
   const notificationsExpanded = isNarrow || notificationsOpen;
   const legacyExpanded = isNarrow || legacyOpen;
-  const [highlightOwnMessages, setHighlightOwnMessages] = useAtom(
+  // Parked readers (the Chat section is parked in an <Activity>): see
+  // useParkedAtomValue. Both stores read synchronously.
+  const highlightOwnMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
   );
-  const [legacyThreadsEnabled, setLegacyThreadsEnabled] = useAtom(
+  const setHighlightOwnMessages = useSetAtom(reticulumHighlightOwnMessagesAtom);
+  const legacyThreadsEnabled = useParkedAtomValue(
     reticulumLegacyThreadsEnabledAtom
   );
-  const [mentionNotificationsEnabled, setMentionNotificationsEnabled] =
-    useState(true);
-
+  const setLegacyThreadsEnabled = useSetAtom(reticulumLegacyThreadsEnabledAtom);
+  const jotaiStore = useStore();
+  const committedNotifForm = useParkedAtomValue(globalNotificationFormAtom);
+  const setNotifForm = useSetAtom(globalNotificationFormAtom);
+  const [draftNotifForm, setDraftNotifForm] = useState(committedNotifForm);
+  const [applying, setApplying] = useState(false);
+  // `writeUserSetting` throws when `addUserSettings` fails, so a failed save
+  // says so instead of closing the dialog on a partial write.
+  const [applyError, setApplyError] = useState('');
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    void getQChatMentionNotificationsEnabled().then((enabled) => {
-      if (!cancelled) setMentionNotificationsEnabled(enabled);
-    });
-    const handleSettingUpdated = (
-      event: CustomEvent<{ enabled?: boolean }>
-    ) => {
-      setMentionNotificationsEnabled(event.detail?.enabled === true);
-    };
-    subscribeToEvent(
-      QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-      handleSettingUpdated as EventListener
-    );
-    return () => {
-      cancelled = true;
-      unsubscribeFromEvent(
-        QCHAT_MENTION_NOTIFICATIONS_UPDATED_EVENT,
-        handleSettingUpdated as EventListener
+    setDraftNotifForm(committedNotifForm);
+    setApplyError('');
+  }, [open, committedNotifForm]);
+  const notifFormChanged =
+    draftNotifForm.pushLevel !== DEFAULT_GLOBAL_NOTIF_FORM.pushLevel ||
+    draftNotifForm.suppressEveryoneHere !==
+      DEFAULT_GLOBAL_NOTIF_FORM.suppressEveryoneHere ||
+    draftNotifForm.notifyOnReplies !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnReplies ||
+    draftNotifForm.notifyOnReactions !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnReactions ||
+    draftNotifForm.notifyOnWelcomePosts !==
+      DEFAULT_GLOBAL_NOTIF_FORM.notifyOnWelcomePosts ||
+    draftNotifForm.hideMutedChannels !==
+      DEFAULT_GLOBAL_NOTIF_FORM.hideMutedChannels;
+  const applyDisabled =
+    draftNotifForm.pushLevel === committedNotifForm.pushLevel &&
+    draftNotifForm.suppressEveryoneHere ===
+      committedNotifForm.suppressEveryoneHere &&
+    draftNotifForm.notifyOnReplies === committedNotifForm.notifyOnReplies &&
+    draftNotifForm.notifyOnReactions === committedNotifForm.notifyOnReactions &&
+    draftNotifForm.notifyOnWelcomePosts ===
+      committedNotifForm.notifyOnWelcomePosts &&
+    draftNotifForm.hideMutedChannels === committedNotifForm.hideMutedChannels;
+  const memberGroupIds = () =>
+    (
+      (jotaiStore.get(memberGroupsAtom) || []) as Array<{
+        groupId?: number | string;
+      }>
+    )
+      .map((group) => group?.groupId)
+      .filter((id) => id != null && id !== '' && String(id) !== '0');
+  /**
+   * The global defaults become `form`, every channel drops its own choices so
+   * it inherits them (mutes stay), and the group-only options that differ
+   * from `previous` reach every group.
+   */
+  const applyNotificationForm = async (
+    form: typeof committedNotifForm,
+    previous: typeof committedNotifForm
+  ) => {
+    setApplying(true);
+    try {
+      await setGlobalNotificationSettings({
+        pushLevel: form.pushLevel,
+        suppressEveryoneHere: form.suppressEveryoneHere,
+        notifyOnReplies: form.notifyOnReplies,
+        notifyOnReactions: form.notifyOnReactions,
+      });
+      const groupOnly: {
+        notifyOnWelcomePosts?: boolean;
+        hideMutedChannels?: boolean;
+      } = {};
+      if (form.notifyOnWelcomePosts !== previous.notifyOnWelcomePosts) {
+        groupOnly.notifyOnWelcomePosts = form.notifyOnWelcomePosts;
+      }
+      if (form.hideMutedChannels !== previous.hideMutedChannels) {
+        groupOnly.hideMutedChannels = form.hideMutedChannels;
+      }
+      await wipeAllChannelOverrides(memberGroupIds(), groupOnly);
+      // GO: kept with the account's settings (utils/qChatNotificationForm).
+      await saveNotificationGroupDefaults(form);
+      setNotifForm(form);
+      setApplyError('');
+      onClose();
+    } catch (error) {
+      console.error('Failed to apply notification settings:', error);
+      setApplyError(
+        t('core:message.error.generic', {
+          postProcess: 'capitalizeFirstChar',
+        })
       );
-    };
-  }, [open]);
+    } finally {
+      setApplying(false);
+    }
+  };
+  const notifOptionSx = {
+    borderRadius: '8px',
+    m: 0,
+    px: 1.5,
+    py: 0.75,
+    '&:hover': {
+      backgroundColor: theme.palette.action.hover,
+    },
+  };
+  const notifCheckbox = (
+    field:
+      | 'suppressEveryoneHere'
+      | 'notifyOnReplies'
+      | 'notifyOnReactions'
+      | 'notifyOnWelcomePosts'
+      | 'hideMutedChannels',
+    labelKey: string
+  ) => {
+    // The options only narrow "All Messages" down, so they wait while it is
+    // picked. Hiding muted channels is about the list, not alerts.
+    const disabled =
+      field !== 'hideMutedChannels' && draftNotifForm.pushLevel === 'all';
+    return (
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={draftNotifForm[field]}
+            disabled={disabled}
+            onChange={(_, checked) => {
+              if (disabled) return;
+              setDraftNotifForm((prev) => ({ ...prev, [field]: checked }));
+            }}
+          />
+        }
+        label={
+          <Typography
+            sx={{ fontSize: 14, fontWeight: 600, opacity: disabled ? 0.4 : 1 }}
+          >
+            {t(labelKey)}
+          </Typography>
+        }
+        sx={notifOptionSx}
+      />
+    );
+  };
   const navButtonSx = (selected: boolean) => ({
     alignItems: 'center',
     backgroundColor: selected ? theme.palette.action.hover : 'transparent',
@@ -392,7 +540,7 @@ export const ReticulumChatSettingsDialog = ({
               sx={navButtonSx(activeSection === 'notifications')}
             >
               <NotificationsNoneRoundedIcon sx={{ fontSize: 19 }} />
-              {t('reticulum:settings.nav.mentions')}
+              {t('reticulum:settings.nav.notifications')}
             </ButtonBase>
           )}
           <ButtonBase
@@ -519,57 +667,112 @@ export const ReticulumChatSettingsDialog = ({
               >
                 {t('reticulum:settings.notifications.description')}
               </Typography>
+              <RadioGroup
+                value={draftNotifForm.pushLevel}
+                onChange={(_, value: string) =>
+                  setDraftNotifForm((prev) => ({
+                    ...prev,
+                    pushLevel: value as PushLevel,
+                  }))
+                }
+                sx={{ display: 'flex', gap: 0, mt: 2.5 }}
+              >
+                {(
+                  [
+                    ['all', 'group:notification_settings.all_messages'],
+                    ['mentions', 'group:notification_settings.only_mentions'],
+                    ['none', 'group:notification_settings.none'],
+                  ] as const
+                ).map(([level, labelKey]) => (
+                  <FormControlLabel
+                    key={level}
+                    value={level}
+                    control={<Radio size="small" />}
+                    label={
+                      <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+                        {t(labelKey)}
+                      </Typography>
+                    }
+                    sx={notifOptionSx}
+                  />
+                ))}
+              </RadioGroup>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 0,
+                  mt: 1.5,
+                }}
+              >
+                {notifCheckbox(
+                  'suppressEveryoneHere',
+                  'group:notification_settings.suppress_everyone_here'
+                )}
+                {notifCheckbox(
+                  'notifyOnReplies',
+                  'group:notification_settings.notify_on_replies'
+                )}
+                {notifCheckbox(
+                  'notifyOnReactions',
+                  'group:notification_settings.notify_on_reactions'
+                )}
+                {notifCheckbox(
+                  'notifyOnWelcomePosts',
+                  'group:notification_settings.notify_on_welcome_posts'
+                )}
+                {notifCheckbox(
+                  'hideMutedChannels',
+                  'group:notification_settings.hide_muted_channels'
+                )}
+              </Box>
               <Box
                 sx={{
                   alignItems: 'center',
-                  backgroundColor: 'background.default',
-                  border: `1px solid ${theme.palette.divider}`,
-                  borderRadius: '10px',
                   display: 'flex',
+                  flexWrap: 'wrap',
                   gap: 2,
-                  justifyContent: 'space-between',
-                  mt: 2.5,
-                  px: 2,
-                  py: 1.5,
+                  mt: 3,
                 }}
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography
-                    sx={{
-                      color: 'text.primary',
-                      fontSize: 14,
-                      fontWeight: 600,
-                      lineHeight: '20px',
-                    }}
-                  >
-                    {t('reticulum:settings.notifications.mentions.label')}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      color: 'text.secondary',
-                      fontSize: 13,
-                      lineHeight: '18px',
-                      mt: 0.25,
-                    }}
-                  >
-                    {t('reticulum:settings.notifications.mentions.description')}
-                  </Typography>
-                </Box>
-                <Switch
-                  checked={mentionNotificationsEnabled === true}
-                  inputProps={{
-                    'aria-label': t(
-                      'reticulum:settings.notifications.mentions.label'
-                    ),
+                <Button
+                  variant="contained"
+                  disabled={applying || applyDisabled}
+                  onClick={() =>
+                    void applyNotificationForm(
+                      draftNotifForm,
+                      committedNotifForm
+                    )
+                  }
+                  sx={{
+                    color: 'common.white',
+                    fontWeight: 600,
+                    textTransform: 'none',
                   }}
-                  onChange={(_, checked) => {
-                    setMentionNotificationsEnabled(checked);
-                    void setQChatMentionNotificationsEnabled(checked).catch(
-                      () => setMentionNotificationsEnabled(!checked)
-                    );
-                  }}
-                />
+                >
+                  {t('reticulum:settings.notifications.apply_button')}
+                </Button>
+                {notifFormChanged && (
+                  <Button
+                    variant="text"
+                    disabled={applying}
+                    onClick={() =>
+                      void applyNotificationForm(
+                        DEFAULT_GLOBAL_NOTIF_FORM,
+                        committedNotifForm
+                      )
+                    }
+                    sx={{ fontWeight: 600, textTransform: 'none' }}
+                  >
+                    {t('reticulum:settings.notifications.revert_button')}
+                  </Button>
+                )}
               </Box>
+              {applyError ? (
+                <Typography sx={{ color: 'error.main', fontSize: 14, mt: 1 }}>
+                  {applyError}
+                </Typography>
+              ) : null}
             </>
           ) : activeSection === 'legacy-threads' ? (
             <>
@@ -640,16 +843,6 @@ export const ReticulumChatSettingsDialog = ({
                   onChange={(_, checked) => setLegacyThreadsEnabled(checked)}
                 />
               </Box>
-              <Typography
-                sx={{
-                  color: theme.palette.error.main,
-                  fontSize: 13,
-                  lineHeight: '19px',
-                  mt: 1.5,
-                }}
-              >
-                {t('reticulum:settings.legacy.warning')}
-              </Typography>
             </>
           ) : null}
         </DialogContent>
@@ -857,12 +1050,13 @@ const GroupListInner = ({
     'reticulum',
     'tutorial',
   ]);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
+  // Parked readers: a return to Chat with nothing changed renders nothing.
+  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [reticulumSettingsOpen, setReticulumSettingsOpen] = useState(false);
   const [reticulumWhatsNewOpen, setReticulumWhatsNewOpen] = useState(false);
-  const groups = useAtomValue(memberGroupsWithReticulumChatAtom);
-  const groupChatHasUnread = useAtomValue(groupChatHasUnreadAtom);
-  const groupsAnnHasUnread = useAtomValue(groupsAnnHasUnreadAtom);
+  const groups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
+  const groupChatHasUnread = useParkedAtomValue(groupChatHasUnreadAtom);
+  const groupsAnnHasUnread = useParkedAtomValue(groupsAnnHasUnreadAtom);
   const draftKeys = useChatDraftKeys(myAddress);
   // A draft in any of a group's channels marks the group.
   const draftGroupIds = useMemo(
@@ -883,8 +1077,8 @@ const GroupListInner = ({
     useState<GroupDragTarget | null>(null);
   const groupDragTargetRef = useRef<GroupDragTarget | null>(null);
   const groupDndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, GROUP_POINTER_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
   const pinnedGroupIds = usePinnedGroupIds();
   const orderedGroups = useMemo(() => {
@@ -914,9 +1108,13 @@ const GroupListInner = ({
     if (pinnedGroups.length < 2) setPinnedReorderMode(false);
   }, [pinnedGroups.length]);
   const pinnedDragSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(PointerSensor, PINNED_POINTER_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
+  const pinnedGroupSortIds = useSameIdList(
+    pinnedGroups.map((group: any) => String(group.groupId))
+  );
+  const requestPinReorder = useCallback(() => setPinnedReorderMode(true), []);
   const handlePinnedDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
@@ -929,9 +1127,8 @@ const GroupListInner = ({
     },
     [pinnedGroups]
   );
-  const orderedGroupIds = useMemo(
-    () => orderedGroups.map((group: any) => String(group?.groupId)),
-    [orderedGroups]
+  const orderedGroupIds = useSameIdList(
+    orderedGroups.map((group: any) => String(group?.groupId))
   );
 
   const persistManualGroupOrder = useCallback((nextOrder: string[]) => {
@@ -1440,9 +1637,7 @@ const GroupListInner = ({
                   sensors={pinnedDragSensors}
                 >
                   <SortableContext
-                    items={pinnedGroups.map((group: any) =>
-                      String(group.groupId)
-                    )}
+                    items={pinnedGroupSortIds}
                     strategy={verticalListSortingStrategy}
                   >
                     {pinnedGroups.map((group: any, index: number) => (
@@ -1459,7 +1654,7 @@ const GroupListInner = ({
                         isPinned
                         canReorderPins={pinnedGroups.length > 1}
                         pinDragEnabled={pinnedReorderMode}
-                        onRequestPinReorder={() => setPinnedReorderMode(true)}
+                        onRequestPinReorder={requestPinReorder}
                       />
                     ))}
                   </SortableContext>
@@ -1851,7 +2046,50 @@ interface GroupItemProps {
   avatarPriority?: QdnAvatarPriority;
 }
 
-const GroupItem = memo(
+/** What a group row takes from dnd-kit's useSortable. */
+type GroupItemDnd = Pick<
+  ReturnType<typeof useSortable>,
+  | 'attributes'
+  | 'isDragging'
+  | 'listeners'
+  | 'setNodeRef'
+  | 'transform'
+  | 'transition'
+>;
+
+/**
+ * A group row: only useSortable here, the row itself in a memoized body.
+ * dnd-kit's contexts change whenever a row registers (or drops out as the
+ * Chat section hides), and every row rendered for each change; the body now
+ * renders only when its own props or dnd-kit's values for it change (they
+ * stay the same while nothing is dragged).
+ */
+const GroupItem = memo((props: GroupItemProps) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    isDragging,
+    transform,
+    transition,
+  } = useSortable({
+    id: String(props.group?.groupId),
+    disabled: !props.railMode && !props.pinDragEnabled,
+  });
+  return (
+    <GroupItemBody
+      {...props}
+      attributes={attributes}
+      isDragging={isDragging}
+      listeners={listeners}
+      setNodeRef={setNodeRef}
+      transform={transform}
+      transition={transition}
+    />
+  );
+});
+
+const GroupItemBody = memo(
   ({
     selectGroupFunc,
     group,
@@ -1867,39 +2105,49 @@ const GroupItem = memo(
     pinDragEnabled = false,
     onRequestPinReorder,
     avatarPriority = 'normal',
-  }: GroupItemProps) => {
+    attributes,
+    listeners,
+    setNodeRef,
+    isDragging,
+    transform,
+    transition,
+  }: GroupItemProps & GroupItemDnd) => {
     const theme = useTheme();
     const { t } = useTranslation(['core', 'group', 'reticulum']);
-    const {
-      attributes,
-      listeners,
-      setNodeRef,
-      isDragging,
-      transform,
-      transition,
-    } = useSortable({
-      id: String(group?.groupId),
-      disabled: !railMode && !pinDragEnabled,
-    });
-    const ownerName = useAtomValue(groupsOwnerNamesSelector(group?.groupId));
-    const announcement = useAtomValue(
+    // Parked readers: every row rendered once more on each return to Chat.
+    const ownerName = useParkedAtomValue(
+      groupsOwnerNamesSelector(group?.groupId)
+    );
+    const announcement = useParkedAtomValue(
       groupAnnouncementSelector(group?.groupId)
     );
-    const groupProperty = useAtomValue(groupPropertySelector(group?.groupId));
-    const groupChatTimestamp = useAtomValue(
+    const groupProperty = useParkedAtomValue(
+      groupPropertySelector(group?.groupId)
+    );
+    const groupChatTimestamp = useParkedAtomValue(
       groupChatTimestampSelector(group?.groupId)
     );
-    const timestampEnterData = useAtomValue(
+    const timestampEnterData = useParkedAtomValue(
       timestampEnterDataSelector(group?.groupId)
     );
-    const meshCallActiveByGroup = useAtomValue(qortalGroupMeshCallActiveAtom);
-    const meshCallParticipantCountByGroup = useAtomValue(
+    // The name whose picture is the group's avatar: the owner's, or for a
+    // group owned by the null account a current admin's (groupAvatarName.ts).
+    const avatarOwner = groupProperty?.owner ?? group?.owner;
+    const avatarName = useGroupAvatarName(
+      group?.groupId,
+      avatarOwner,
+      ownerName
+    );
+    const meshCallActiveByGroup = useParkedAtomValue(
+      qortalGroupMeshCallActiveAtom
+    );
+    const meshCallParticipantCountByGroup = useParkedAtomValue(
       qortalGroupMeshCallParticipantCountAtom
     );
-    const meshCallMaxParticipantsByGroup = useAtomValue(
+    const meshCallMaxParticipantsByGroup = useParkedAtomValue(
       qortalGroupMeshCallMaxParticipantsAtom
     );
-    const selfGcallRoomId = useAtomValue(qortalGroupSelfGcallRoomIdAtom);
+    const selfGcallRoomId = useParkedAtomValue(qortalGroupSelfGcallRoomIdAtom);
     const [isGroupTooltipOpen, setIsGroupTooltipOpen] = useState(false);
     const [isGroupContextMenuOpen, setIsGroupContextMenuOpen] = useState(false);
     // Cached on the device, so it shows at once also on a slow node.
@@ -1911,7 +2159,7 @@ const GroupItem = memo(
       previewSrc,
       openPreview: openAvatarPreview,
       closePreview: handleClosePreview,
-    } = useGroupRowAvatar(ownerName, group?.groupId, {
+    } = useGroupRowAvatar(avatarName, group?.groupId, {
       priority: avatarPriority,
     });
 
@@ -2028,7 +2276,7 @@ const GroupItem = memo(
         theme.palette.mode === 'dark'
           ? 'rgba(7, 10, 17, 0.82)'
           : 'rgba(49, 58, 72, 0.88)';
-      const avatarNode = ownerName ? (
+      const avatarNode = avatarName ? (
         <Avatar
           sx={{
             backgroundColor: isAvatarLoaded
@@ -2372,7 +2620,7 @@ const GroupItem = memo(
         >
           <Box sx={chatListRowContentSx}>
             <ListItemAvatar sx={chatListAvatarSlotSx}>
-              {ownerName ? (
+              {avatarName ? (
                 <Avatar
                   sx={{
                     height: CHAT_LIST_AVATAR_SIZE,
@@ -2509,12 +2757,17 @@ const GroupItem = memo(
               )}
 
               {groupProperty?.isOpen === false && (
-                <LockIcon
-                  sx={{
-                    color: theme.palette.other.positive,
-                    fontSize: '18px',
-                  }}
-                />
+                // A private group, not "End-to-end encrypted": the lock
+                // says so when held or hovered.
+                <PrivateGroupLock reticulumChat={reticulumChatEnabled}>
+                  <LockIcon
+                    aria-hidden
+                    sx={{
+                      color: theme.palette.other.positive,
+                      fontSize: '18px',
+                    }}
+                  />
+                </PrivateGroupLock>
               )}
 
               {showGroupCallIndicator && (

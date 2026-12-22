@@ -29,6 +29,15 @@ interface BackEntry {
 const entries: BackEntry[] = [];
 let seqCounter = 0;
 let listening = false;
+/** Run at the start of every press, before the handlers are picked. */
+const beforeDispatch = new Set<() => void>();
+
+function listen(): void {
+  if (!listening && typeof window !== 'undefined') {
+    window.addEventListener(ANDROID_BACK_EVENT, dispatch);
+    listening = true;
+  }
+}
 
 /** Conventional priority bands so call sites stay readable. */
 export const BACK_PRIORITY = {
@@ -36,7 +45,7 @@ export const BACK_PRIORITY = {
   call: 100,
   /** Modal dialogs (settings, request prompts). */
   dialog: 80,
-  /** Slide-in overlays (tabs grid, drawers, minting). */
+  /** Slide-in overlays (drawers, minting). */
   overlay: 70,
   /**
    * Screens stacked on an open conversation (the phone member list). Below
@@ -52,6 +61,15 @@ export const BACK_PRIORITY = {
 } as const;
 
 function dispatch(ev: Event): void {
+  // Work still on its way that the press must see done goes first, so the
+  // handlers picked below are those of where it went.
+  for (const before of [...beforeDispatch]) {
+    try {
+      before();
+    } catch {
+      // The press goes on regardless.
+    }
+  }
   if (entries.length === 0) return;
   const ordered = [...entries].sort(
     (a, b) => b.priority - a.priority || b.seq - a.seq
@@ -78,17 +96,29 @@ function dispatch(ev: Event): void {
  */
 export function registerAndroidBackHandler(
   handler: AndroidBackHandler,
-  priority = BACK_PRIORITY.root
+  priority: number = BACK_PRIORITY.root
 ): () => void {
   const entry: BackEntry = { handler, priority, seq: seqCounter++ };
   entries.push(entry);
-  if (!listening && typeof window !== 'undefined') {
-    window.addEventListener(ANDROID_BACK_EVENT, dispatch);
-    listening = true;
-  }
+  listen();
   return () => {
     const idx = entries.indexOf(entry);
     if (idx >= 0) entries.splice(idx, 1);
+  };
+}
+
+/**
+ * Run `before` at the start of every back press, before any handler is
+ * picked: for a change still on its way that the press must act on (a round
+ * button's section switch waiting for its frame, see tabTapSwitch). It may
+ * render synchronously (flushSync); handlers it registers or removes count
+ * for this press. Returns an unregister function.
+ */
+export function registerBeforeAndroidBack(before: () => void): () => void {
+  beforeDispatch.add(before);
+  listen();
+  return () => {
+    beforeDispatch.delete(before);
   };
 }
 

@@ -96,7 +96,7 @@ type UseImmersiveBarsOptions = {
   eligible: boolean;
   /** Changes when the section or the open Q-App changes. */
   surfaceKey: string;
-  /** Something opened from the bars is showing (Tabs grid): keep them. */
+  /** Something opened from the bars is showing: keep them. */
   holdOpen: boolean;
   /**
    * Hide the phone's status bar even where the bars themselves stay (the

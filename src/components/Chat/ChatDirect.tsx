@@ -94,11 +94,17 @@ import {
   COMPOSER_SEND_ICON_PX,
 } from './composerCornerLayout';
 import { ComposerDismissButton } from './ComposerDismissButton';
+import { ComposerNotices } from './ComposerNotices';
 import { Trans, useTranslation } from 'react-i18next';
 import { useNameSearch } from '../../hooks/useNameSearch';
 import { validateAddress } from '../../utils/validateAddress';
 import { getQchatFileApi } from '../../utils/qchatFileApi';
 import { resolveDirectTarget } from '../../lib/dm/resolveDirectTarget';
+import {
+  isOwnFriendAddDeleted,
+  restoreDmFriendFromHistory,
+} from '../../lib/dm/dmFriendRestore';
+import { useCallReachable } from '../../lib/call/recentCallEndpoint';
 import {
   MAX_SIZE_MESSAGE,
   MAX_SPLIT_MESSAGE_PARTS,
@@ -669,6 +675,9 @@ export const ChatDirect = ({
   const { confirmCallSwitch } = useCallSwitchGuard();
 
   const peerOnline = useIsOnline(selectedDirect?.address);
+  // GO: a friend heard within the hour can be rung even while shown
+  // offline (their phone may just be asleep); lib/call/recentCallEndpoint.
+  const peerCallable = useCallReachable(selectedDirect?.address, peerOnline);
   const isSelfDirect = Boolean(
     myAddress && selectedDirect?.address === myAddress
   );
@@ -725,7 +734,7 @@ export const ChatDirect = ({
   const handleStartDirectVoiceCall = useCallback(async () => {
     if (!directVoiceChatId || !selectedDirect?.address) return;
     if (callMatchesThisDirect) return;
-    if (!peerOnline) return;
+    if (!peerCallable) return;
     if (directVoiceBlockedByP2p) return;
     if (directVoiceBlockedByFriend) return;
     const confirmed = await confirmCallSwitch({
@@ -748,7 +757,7 @@ export const ChatDirect = ({
     directVoiceBlockedByFriend,
     directVoiceBlockedByP2p,
     initiateVoiceCall,
-    peerOnline,
+    peerCallable,
     selectedDirect?.address,
     selectedDirect?.name,
     signCallRequest,
@@ -892,7 +901,106 @@ export const ChatDirect = ({
     markRead: markReticulumDirectRead,
     sendTyping: sendReticulumDirectTyping,
     loadHistoryFrom: loadReticulumDirectHistoryFrom,
+    e2e: reticulumDirectE2e,
   } = useReticulumDirectChat(myAddress, selectedDirect?.address);
+  // Friends are stored per device. When this device has no entry for the
+  // open DM but the account's own signed "added as a friend" event is in the
+  // DM history (added on another device of the account), restore it, so the
+  // call button and the friend icon match (lib/dm/dmFriendRestore). Re-runs
+  // when such an event arrives with the history.
+  const directPeerAddress = selectedDirect?.address ?? '';
+  const directPeerIsLocalFriend = Boolean(
+    directPeerAddress && dmFriendsByAddress[directPeerAddress]
+  );
+  const ownDmFriendEventCount = useMemo(
+    () =>
+      myAddress && directPeerAddress && !directPeerIsLocalFriend
+        ? reticulumDirectMessages.filter(
+            (message: any) =>
+              String(message?.dmFriendEvent?.actorAddress || '') ===
+                myAddress &&
+              String(message?.dmFriendEvent?.targetAddress || '') ===
+                directPeerAddress
+          ).length
+        : 0,
+    [
+      myAddress,
+      directPeerAddress,
+      directPeerIsLocalFriend,
+      reticulumDirectMessages,
+    ]
+  );
+  // The other half: a stored friend whose add event this account deleted
+  // (removed on another device) stops being a friend when the DM opens.
+  const directPeerFriendEventId = directPeerAddress
+    ? String(dmFriendsByAddress[directPeerAddress]?.eventId || '')
+    : '';
+  useEffect(() => {
+    if (!myAddress || !directPeerAddress || !directPeerFriendEventId) return;
+    let cancelled = false;
+    void isOwnFriendAddDeleted(
+      myAddress,
+      directPeerAddress,
+      directPeerFriendEventId
+    ).then((deleted) => {
+      if (cancelled || !deleted) return;
+      setDmFriendsByAddress((prev) => {
+        if (prev[directPeerAddress]?.eventId !== directPeerFriendEventId) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[directPeerAddress];
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    myAddress,
+    directPeerAddress,
+    directPeerFriendEventId,
+    setDmFriendsByAddress,
+  ]);
+  useEffect(() => {
+    if (!myAddress || !directPeerAddress) return;
+    if (directPeerAddress === myAddress || directPeerIsLocalFriend) return;
+    // GO's engine finds an own add however old (one small local query); with
+    // no such query only an add in the loaded messages can be restored.
+    const ownEventsReadable =
+      typeof window.reticulumChat?.getOwnDirectFriendEvents === 'function';
+    if (ownDmFriendEventCount === 0 && !ownEventsReadable) return;
+    let cancelled = false;
+    void restoreDmFriendFromHistory(myAddress, directPeerAddress, {
+      // No add in the loaded window: skip the long history read.
+      ...(ownDmFriendEventCount === 0 ? { getDirectHistory: null } : {}),
+      lookupPublicKey: (address) => getPublicKey(address),
+    }).then((restored) => {
+      if (cancelled || !restored) return;
+      setDmFriendsByAddress((prev) =>
+        prev[directPeerAddress]
+          ? prev
+          : {
+              ...prev,
+              [directPeerAddress]: {
+                publicKey: restored.publicKey,
+                ...(restored.name ? { name: restored.name } : {}),
+                addedAt: restored.addedAt,
+                eventId: restored.eventId,
+              },
+            }
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    myAddress,
+    directPeerAddress,
+    directPeerIsLocalFriend,
+    ownDmFriendEventCount,
+    setDmFriendsByAddress,
+  ]);
   // A message search result opened this chat: scroll to that message,
   // loading the conversation from it on when it is older than the history
   // the chat loads.
@@ -976,23 +1084,34 @@ export const ChatDirect = ({
   const [reticulumDirectCallHistory, setReticulumDirectCallHistory] = useState<
     any[]
   >(() => warmDirectCalls ?? []);
-  const [reticulumDirectCallHistoryReady, setReticulumDirectCallHistoryReady] =
-    useState(() => warmDirectCalls !== null);
+  // The DM the calls above were read for (or warmed for). Right after another
+  // DM is opened they are still the previous DM's, so "ready" compares this
+  // with the DM on screen (as useReticulumDirectChat does for its history)
+  // instead of a flag that is only reset once the effects have run.
+  const reticulumDirectCallHistoryWantedKey = [
+    String(myAddress || '').trim(),
+    String(selectedDirect?.address || '').trim(),
+  ].join(':');
+  const [reticulumDirectCallHistoryKey, setReticulumDirectCallHistoryKey] =
+    useState(() =>
+      warmDirectCalls !== null ? reticulumDirectCallHistoryWantedKey : ''
+    );
+  const reticulumDirectCallHistoryReady =
+    reticulumDirectCallHistoryKey !== '' &&
+    reticulumDirectCallHistoryKey === reticulumDirectCallHistoryWantedKey;
   useEffect(() => {
     const ownerAddress = String(myAddress || '').trim();
     const peerAddress = String(selectedDirect?.address || '').trim();
     if (!reticulumDirectUiEnabled || !ownerAddress || !peerAddress) {
       setReticulumDirectCallHistory([]);
-      setReticulumDirectCallHistoryReady(false);
+      setReticulumDirectCallHistoryKey('');
       return;
     }
     let cancelled = false;
     const warmCalls = readWarmDirectCalls<any>(ownerAddress, peerAddress);
     if (warmCalls) {
       setReticulumDirectCallHistory(warmCalls);
-      setReticulumDirectCallHistoryReady(true);
-    } else {
-      setReticulumDirectCallHistoryReady(false);
+      setReticulumDirectCallHistoryKey(`${ownerAddress}:${peerAddress}`);
     }
     const reload = async () => {
       const records = await window.reticulumChat
@@ -1001,7 +1120,7 @@ export const ChatDirect = ({
       if (records) writeWarmDirectCalls(ownerAddress, peerAddress, records);
       if (!cancelled) {
         setReticulumDirectCallHistory(records || []);
-        setReticulumDirectCallHistoryReady(true);
+        setReticulumDirectCallHistoryKey(`${ownerAddress}:${peerAddress}`);
       }
     };
     void reload();
@@ -1422,8 +1541,13 @@ export const ChatDirect = ({
   }, [selectedDirect?.address]);
 
   useEffect(() => {
+    // Mark only what is on screen: ChatList shows this DM once its history and
+    // its calls have loaded (the same two flags). Before that the calls can
+    // still be the DM open before, and a live message of this DM can come in
+    // ahead of the older messages it would mark read.
     if (
       !reticulumDirectEnabled ||
+      !reticulumDirectInitialHistoryReady ||
       !reticulumDirectCallHistoryReady ||
       !selectedDirect?.address ||
       !isActive ||
@@ -1439,6 +1563,7 @@ export const ChatDirect = ({
   }, [
     markReticulumDirectRead,
     reticulumDirectEnabled,
+    reticulumDirectInitialHistoryReady,
     reticulumDirectCallHistoryReady,
     reticulumDirectMessagesWithCalls,
     isActive,
@@ -1925,9 +2050,10 @@ export const ChatDirect = ({
                 type: 'delete',
               },
               peerAddressOverride: address,
+              resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(address),
             });
             if (result?.error || result?.success === false) {
-              throw new Error(result?.error || 'Could not remove friend');
+              throw new Error(reticulumDirectPublishErrorText(result));
             }
           }
           setDmFriendsByAddress((prev) => {
@@ -1999,9 +2125,11 @@ export const ChatDirect = ({
           },
           peerAddressOverride: address,
           expiryDurationMs: null,
+          peerPublicKey: pk,
+          resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(address),
         });
         if (result?.error || result?.success === false) {
-          throw new Error(result?.error || 'Could not publish friend event');
+          throw new Error(reticulumDirectPublishErrorText(result, targetLabel));
         }
         const eventId = String(result?.eventId || '').trim();
         if (eventId) {
@@ -2114,6 +2242,49 @@ export const ChatDirect = ({
     reticulumDirectEnabled,
   ]);
 
+  // The key to seal a Reticulum DM to `address`: your own for Saved
+  // Messages, else the one Core has for that address. The engine's DM key
+  // check makes sure it belongs to the address before it is used.
+  const reticulumPeerPublicKeyFor = async (address: string) => {
+    if (!address) return '';
+    if (
+      address === myAddress &&
+      userInfo?.address === myAddress &&
+      typeof userInfo?.publicKey === 'string' &&
+      userInfo.publicKey
+    ) {
+      return userInfo.publicKey;
+    }
+    try {
+      const fetched = await getPublicKey(address);
+      return typeof fetched === 'string' ? fetched : '';
+    } catch {
+      // Not known yet (an account that never made a transaction).
+      return '';
+    }
+  };
+
+  // Why a Reticulum DM wasn't sent, in the user's language.
+  const reticulumDirectPublishErrorText = (result, peerLabel = '') => {
+    switch (result?.code) {
+      case 'too_large':
+        return t('core:message.error.dm_too_large');
+      case 'e2e_state_unavailable':
+      case 'e2e_required':
+        return t('core:message.error.dm_encryption_unknown');
+      case 'peer_key_unknown':
+        return t('core:message.error.dm_peer_key_unknown', {
+          name: peerLabel,
+        });
+      case 'e2e_key_failed':
+        return result?.keyFailure === 'locked'
+          ? t('core:message.error.dm_encrypt_locked')
+          : t('core:message.error.dm_encrypt_failed');
+      default:
+        return result?.error || t('group:dm.message_failed');
+    }
+  };
+
   const sendChatDirect = async (
     {
       chatReference = undefined,
@@ -2139,9 +2310,15 @@ export const ChatDirect = ({
           otherData,
           peerAddressOverride: directTo,
           expiryDurationMs,
+          resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(directTo),
         });
         if (!result?.success) {
-          throw new Error(result?.error || 'Reticulum direct message failed');
+          throw new Error(
+            reticulumDirectPublishErrorText(
+              result,
+              newChatTarget?.name || selectedDirect?.name || directTo
+            )
+          );
         }
         if (isNewChatVar) {
           let getRecipientName = null;
@@ -3808,6 +3985,8 @@ export const ChatDirect = ({
   // has to stop it, or it arrives in the emptied composer as a new message.
   const editLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onEdit = useCallback((message) => {
+    // A message still sealed for its key can't be edited: its text isn't here.
+    if (message?.reticulumPayloadPending) return;
     setOnEditMessage(message);
     setReplyMessage(null);
     setIsFocusedParent(true);
@@ -3821,6 +4000,73 @@ export const ChatDirect = ({
         .run();
     }, 250);
   }, []);
+
+  // Desktop floats the notices over the band's top edge. The phone band clips
+  // what sticks out of it, so there they sit in the page flow above it. The
+  // floating landscape card (never on GO) has no flow above it to sit in.
+  const composerNoticesInFlow = isMobile && !composerFabMode;
+  // The notice says it right above the card, so the card does not repeat it.
+  // It takes the expiry notice's place: with the keyboard up there is no room
+  // for both, and the expiry notice would push it out of view.
+  const messageSizeInNotices =
+    reticulumDirectUiEnabled &&
+    composerNoticesInFlow &&
+    messageOverLimit &&
+    messageSplitParts !== 1;
+  const messageSizeLimitLip = reticulumDirectUiEnabled && (
+    <MessageSizeLimitLip
+      floating={!composerNoticesInFlow}
+      maximum={directMessageBudget}
+      shakeKey={messageSizeLimitShakeKey}
+      size={messageSize}
+      splitParts={messageSplitParts}
+      splitError={messageSplitError}
+    />
+  );
+  const composerNotices = reticulumDirectUiEnabled && (
+    <>
+      {showDmExpiryNotice && !messageSizeInNotices && (
+        <Box
+          role="status"
+          sx={{
+            alignItems: 'center',
+            backgroundColor: alpha(theme.palette.info.main, 0.12),
+            border: `1px solid ${alpha(theme.palette.info.main, 0.42)}`,
+            borderRadius: '8px',
+            color: theme.palette.info.main,
+            display: 'flex',
+            gap: '10px',
+            minHeight: 38,
+            padding: '7px 8px 7px 12px',
+            ...(!composerNoticesInFlow && {
+              borderRadius: '8px 8px 0 0',
+              bottom: '100%',
+              left: '12px',
+              position: 'absolute',
+              right: '12px',
+              zIndex: 4,
+            }),
+          }}
+        >
+          <Typography sx={{ color: 'inherit', flex: 1, fontSize: 12.5 }}>
+            <Trans
+              i18nKey="group:dm.expiry_notice_full"
+              components={{ strong: <strong /> }}
+            />
+          </Typography>
+          <ComposerDismissButton
+            desktopIcon={<ExitIcon />}
+            inheritColor
+            keepFocus={preventComposerBlur}
+            label={t('group:dm.dismiss_expiry_notice')}
+            onClick={dismissDmExpiryNotice}
+          />
+        </Box>
+      )}
+      {/* The full-screen composer covers this and shows it itself. */}
+      {!(messageSizeInNotices && composerAttachmentSlot) && messageSizeLimitLip}
+    </>
+  );
 
   return (
     <Box
@@ -3870,6 +4116,7 @@ export const ChatDirect = ({
           }}
           call={{
             enabled: reticulumEnabled,
+            peerCallable,
             connected: callMatchesThisDirect && callState === 'connected',
             ringing: callMatchesThisDirect && callState === 'calling',
             blockedByFriend: directVoiceBlockedByFriend,
@@ -3878,6 +4125,10 @@ export const ChatDirect = ({
             onStart: handleStartDirectVoiceCall,
             onHangUp: hangUp,
           }}
+          // As Hub's DM header: while the next message here is sealed.
+          encrypted={
+            reticulumDirectUiEnabled && reticulumDirectE2e?.sealsNext === true
+          }
         />
       )}
 
@@ -4389,6 +4640,9 @@ export const ChatDirect = ({
         </DialogActions>
       </Dialog>
 
+      {composerNoticesInFlow && composerNotices && (
+        <ComposerNotices>{composerNotices}</ComposerNotices>
+      )}
       <Box
         sx={{
           alignItems:
@@ -4462,16 +4716,10 @@ export const ChatDirect = ({
           // On phones, above the floating tab buttons while they are shown.
           paddingBottom: reticulumDirectUiEnabled
             ? isMobile
-              ? withTabBarSpace(
-                  6,
-                  `max(6px, ${COMPOSER_SAFE_BOTTOM})`
-                )
+              ? withTabBarSpace(6, `max(6px, ${COMPOSER_SAFE_BOTTOM})`)
               : 'max(8px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))'
             : isMobile
-              ? withTabBarSpace(
-                  10,
-                  `max(10px, ${COMPOSER_SAFE_BOTTOM})`
-                )
+              ? withTabBarSpace(10, `max(10px, ${COMPOSER_SAFE_BOTTOM})`)
               : undefined,
           position:
             reticulumDirectUiEnabled && isFocusedParent && !isMobile
@@ -4509,50 +4757,7 @@ export const ChatDirect = ({
             : {}),
         }}
       >
-        {reticulumDirectUiEnabled && showDmExpiryNotice && (
-          <Box
-            role="status"
-            sx={{
-              alignItems: 'center',
-              backgroundColor: alpha(theme.palette.info.main, 0.12),
-              border: `1px solid ${alpha(theme.palette.info.main, 0.42)}`,
-              borderRadius: '8px 8px 0 0',
-              bottom: '100%',
-              color: theme.palette.info.main,
-              display: 'flex',
-              gap: '10px',
-              left: '12px',
-              minHeight: 38,
-              padding: '7px 8px 7px 12px',
-              position: 'absolute',
-              right: '12px',
-              zIndex: 4,
-            }}
-          >
-            <Typography sx={{ color: 'inherit', flex: 1, fontSize: 12.5 }}>
-              <Trans
-                i18nKey="group:dm.expiry_notice_full"
-                components={{ strong: <strong /> }}
-              />
-            </Typography>
-            <ComposerDismissButton
-              desktopIcon={<ExitIcon />}
-              inheritColor
-              label={t('group:dm.dismiss_expiry_notice')}
-              onClick={dismissDmExpiryNotice}
-            />
-          </Box>
-        )}
-        {reticulumDirectUiEnabled && (
-          <MessageSizeLimitLip
-            floating
-            maximum={directMessageBudget}
-            shakeKey={messageSizeLimitShakeKey}
-            size={messageSize}
-            splitParts={messageSplitParts}
-            splitError={messageSplitError}
-          />
-        )}
+        {!composerNoticesInFlow && composerNotices}
         <Box
           sx={{
             display: 'flex',
@@ -4636,6 +4841,7 @@ export const ChatDirect = ({
                   insertGif={insertLibraryGif}
                   compactChat={reticulumDirectUiEnabled}
                   collapseFormattingTraySignal={formattingTrayResetKey}
+                  fullscreenNotice={messageSizeInNotices && messageSizeLimitLip}
                   placeholder={
                     reticulumDirectUiEnabled
                       ? t('group:dm.send_placeholder')
@@ -4910,7 +5116,7 @@ export const ChatDirect = ({
                   </IconButton>
                 </>
               )}
-              {messageSizeTextShown && (
+              {messageSizeTextShown && !messageSizeInNotices && (
                 <Box
                   sx={{
                     display: 'flex',

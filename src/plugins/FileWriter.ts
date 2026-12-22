@@ -21,8 +21,16 @@ export interface FileWriterPlugin {
     /** Sent as X-API-KEY when the node requires a key. */
     apiKey?: string;
   }): Promise<{ path: string; uri: string; bytesWritten: number }>;
-  /** Android 8/9 only ask; later versions always answer granted. */
-  ensureStoragePermission(): Promise<{ granted: boolean }>;
+  /**
+   * Android 8/9 only ask; later versions always answer granted. `canAsk`
+   * false: refused for good, only Android's Settings can allow it now.
+   */
+  ensureStoragePermission(): Promise<{ granted: boolean; canAsk?: boolean }>;
+  /** Android 8/9: where the storage permission stands (see FileWriter.java). */
+  storagePermissionState(): Promise<{
+    needed: boolean;
+    state: 'granted' | 'prompt' | 'prompt-with-rationale' | 'denied';
+  }>;
   /** Document-start script for every frame loaded from now on. */
   installFrameScript(options: {
     script: string;
@@ -185,9 +193,32 @@ export async function writeNativeDocumentBytes(
 }
 
 export async function ensureNativeStoragePermission(): Promise<boolean> {
-  if (!Capacitor.isNativePlatform()) return true;
-  const { granted } = await FileWriter.ensureStoragePermission();
-  return granted === true;
+  return (await requestNativeStoragePermission()).granted;
+}
+
+/** Asks for the storage permission (Android 8/9); `canAsk` as above. */
+export async function requestNativeStoragePermission(): Promise<{
+  granted: boolean;
+  canAsk: boolean;
+}> {
+  if (!Capacitor.isNativePlatform()) return { granted: true, canAsk: true };
+  const { granted, canAsk } = await FileWriter.ensureStoragePermission();
+  return { granted: granted === true, canAsk: canAsk !== false };
+}
+
+/** Whether a save needs to ask first (Android 8/9 without the permission). */
+export async function nativeStoragePermissionState(): Promise<{
+  needed: boolean;
+  state: string;
+}> {
+  if (!Capacitor.isNativePlatform()) return { needed: false, state: 'granted' };
+  try {
+    const { needed, state } = await FileWriter.storagePermissionState();
+    return { needed: needed === true, state: String(state) };
+  } catch {
+    // An older native side: ensureStoragePermission still asks.
+    return { needed: true, state: 'prompt' };
+  }
 }
 
 export async function installNativeFrameScript(

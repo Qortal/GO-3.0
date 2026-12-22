@@ -4,20 +4,23 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import DynamicFeedRoundedIcon from '@mui/icons-material/DynamicFeedRounded';
-import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import MonitorHeartRoundedIcon from '@mui/icons-material/MonitorHeartRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
+import SmartToyRoundedIcon from '@mui/icons-material/SmartToyRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import { alpha, darken } from '@mui/material/styles';
 import {
+  type ReactNode,
   memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   SECTION_ATTR,
   SECTION_SURFACE_TOUCH_ACTION,
@@ -30,8 +33,9 @@ import { GETTING_STARTED_LS_KEY } from '../gettingStartedStorage';
 import { HomeQortinoWorkspaceCard } from '../HomeQortinoWorkspaceCard';
 import { HomeQuickToolsPad } from '../HomeQuickToolsPad';
 import { HomeFeaturedApps } from '../HomeFeaturedApps';
-import { HomeQuitterComposer } from '../../Widgets/quitter/HomeQuitterComposer';
 import { useTranslation } from 'react-i18next';
+import { useKeptElement } from '../../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import {
   LazyMotion,
   domAnimation,
@@ -41,13 +45,14 @@ import {
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
 import { openQChatTab } from '../../../utils/openQChatTab';
+import { isGoApp } from '../../../utils/platform';
 import {
   dashboardPanelSx,
   useDashboardPanelMouseLight,
 } from '../dashboardPanelEffects';
 import { DashboardWidgetFrame } from '../../Widgets/DashboardWidgetFrame';
 import { GroupsWidget } from '../../Widgets/GroupsWidget';
-import { QuitterFeedWidget } from '../../Widgets/QuitterFeedWidget';
+import { TorqFeedWindow } from '../../Widgets/TorqFeedWindow';
 import { InfoPreviewPanel } from './InfoPreviewPanel';
 import { HomeDesktopWalletActivity } from './HomeDesktopWalletActivity';
 import {
@@ -83,21 +88,88 @@ import {
   parseHomeCustomizableCardsLayout,
 } from './utils';
 import { returnToQChat } from './homeNavigation';
+import { HOME_POST_APP } from '../../Widgets/quitter/composerTarget';
+import { homeComposerOpenAtom } from '../../Widgets/quitter/quitterComposerSession';
+import { HOME_WINDOW_ORDER_DEFAULT, type HomeWindowId } from './homeLayout';
 import {
-  composerAppName,
-  useComposerTarget,
-} from '../../Widgets/quitter/composerTarget';
+  type GoHomeWindowId,
+  goHomeModuleVisibility,
+  updateGoHomeArrangement,
+  useGoHomeHidden,
+  useGoHomeWidgetWindowNames,
+  withGoHomeShownOrder,
+} from './goHomeArrangement';
+import { GoHomeWidgetWindowSlot } from './GoHomeWidgetWindow';
+import { GoHomeEditBar, GoHomeEditButton } from './GoHomeEditBar';
 import {
-  HOME_WINDOW_ORDER_DEFAULT,
-  type HomeWindowId,
-  mergeVisibleWindowOrder,
-  readHomeWindowOrder,
-  useHomeModuleVisibility,
-  writeHomeWindowOrder,
-} from './homeLayout';
-import { type HomeWindow, HomeWindowStack } from './HomeWindowStack';
+  type HomeWindow,
+  HomeWindowStack,
+  useHomeWindowHeight,
+} from './HomeWindowStack';
 import { useGoLayout } from '../../../layout/goLayout';
 import { goHomeMaxWidth, goHomeWidgetHeight } from './goHomeLayout';
+
+/** A fallback shown in each of the windows the Qortino card fills. */
+const QortinoPartsFallback = ({
+  fallback,
+  nodes,
+}: {
+  fallback: ReactNode;
+  nodes: readonly (HTMLElement | null)[];
+}) => (
+  <>
+    {nodes.map((node, index) =>
+      node ? createPortal(fallback, node, String(index)) : null
+    )}
+  </>
+);
+
+type QortinoCardWindowId = 'workspace' | 'qortino';
+
+/**
+ * Where the Qortino card puts its parts on a phone: the workspace window
+ * and Qortino's each render an empty slot, and the one card (so its state
+ * is shared: Getting started, the music, Qortino's reactions) shows its
+ * part in each.
+ *
+ * The slots are kept while Home is parked (see useKeptElement): its
+ * <Activity> detaches their refs, and emptied slots built both parts again
+ * on the way back, losing what they held (a question typed to Qortino).
+ */
+const useQortinoCardSlots = () => {
+  const [workspace, workspaceRef] = useKeptElement<HTMLElement>();
+  const [qortino, qortinoRef] = useKeptElement<HTMLElement>();
+  const slots = useMemo(() => ({ qortino, workspace }), [qortino, workspace]);
+  const slotRef = useCallback(
+    (id: QortinoCardWindowId) =>
+      id === 'workspace' ? workspaceRef : qortinoRef,
+    [qortinoRef, workspaceRef]
+  );
+  return [slots, slotRef] as const;
+};
+
+/**
+ * Windows whose content sizes itself by the window's set height (Edit
+ * Home): only these re-render when it changes, not the rest of Home.
+ */
+const SizedQuickToolsPad = (
+  props: Omit<Parameters<typeof HomeQuickToolsPad>[0], 'fillHeight'>
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <HomeQuickToolsPad {...props} fillHeight={heightPx != null} />;
+};
+
+const SizedDashboardWidgetFrame = (
+  props: Parameters<typeof DashboardWidgetFrame>[0]
+) => {
+  const heightPx = useHomeWindowHeight();
+  return <DashboardWidgetFrame {...props} height={heightPx ?? props.height} />;
+};
+
+const SizedTorqFeedWindow = (props: Parameters<typeof TorqFeedWindow>[0]) => {
+  const heightPx = useHomeWindowHeight();
+  return <TorqFeedWindow {...props} height={heightPx ?? props.height} />;
+};
 
 const HomeDesktopInner = ({
   myAddress,
@@ -131,11 +203,21 @@ const HomeDesktopInner = ({
         localStorage.getItem(HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY)
       )
     );
-  // What Home shows (Profile settings) and, on a phone, in which order.
-  const moduleVisibility = useHomeModuleVisibility();
+  // What Home shows for this account (Profile settings), and on a phone in
+  // which order (HomeWindowStack reads that itself).
+  const hiddenWindows = useGoHomeHidden(myAddress);
+  // On a phone the Qortino card fills two windows: the workspace and Qortino.
+  const [qortinoCardSlots, qortinoCardSlotRef] = useQortinoCardSlots();
+  // Widgets in windows of Home's own (GO): which ones; each window follows
+  // its own size, so a resize re-renders none of Home.
+  const canHaveWidgetWindows = isGoApp();
+  const widgetWindowNames = useGoHomeWidgetWindowNames(myAddress);
+  const moduleVisibility = goHomeModuleVisibility({ hidden: hiddenWindows });
   const isGroupActivityModuleVisible = moduleVisibility.groupActivity;
   const isQuitterFeedModuleVisible = moduleVisibility.feed;
-  const [homeScroller, setHomeScroller] = useState<HTMLDivElement | null>(null);
+  // Kept while Home is parked: hiding it nulled this ref and rendered all of
+  // Home again (in the background, and once more on the way back).
+  const [homeScroller, setHomeScroller] = useKeptElement<HTMLDivElement>();
   const [groupWidgetRefreshToken, setGroupWidgetRefreshToken] = useState(0);
   const [isGroupWidgetRefreshing, setIsGroupWidgetRefreshing] = useState(false);
   const [quitterWidgetRefreshToken, setQuitterWidgetRefreshToken] = useState(0);
@@ -149,8 +231,11 @@ const HomeDesktopInner = ({
     [t]
   );
   const theme = useTheme();
-  // The feed shows the app the Home composer posts to: Quitter or Torq.
-  const feedApp = composerAppName(useComposerTarget());
+  // Posting to Torq sits at the top of the Torq feed window. With the feed
+  // turned off, the window still shows while the composer is open (a share
+  // from another app opens it), with the composer alone.
+  const isHomeComposerOpen = useParkedAtomValue(homeComposerOpenAtom);
+  const isTorqWindowVisible = isQuitterFeedModuleVisible || isHomeComposerOpen;
   const isSplitDashboardLayout = useMediaQuery(theme.breakpoints.up('md'));
   const isWideDashboardLayout = useMediaQuery(
     theme.breakpoints.up(HOME_WIDE_DASHBOARD_MIN_WIDTH_PX)
@@ -214,11 +299,13 @@ const HomeDesktopInner = ({
     [groupActivityPanelRef]
   );
 
+  // What was saved last: each show of Home's <Activity> saved it again.
+  const savedCardsLayoutRef = useRef<string | null>(null);
   useEffect(() => {
-    localStorage.setItem(
-      HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY,
-      JSON.stringify(customizableCardsLayout)
-    );
+    const json = JSON.stringify(customizableCardsLayout);
+    if (savedCardsLayoutRef.current === json) return;
+    savedCardsLayoutRef.current = json;
+    localStorage.setItem(HOME_CUSTOMIZABLE_CARD_LAYOUT_STORAGE_KEY, json);
   }, [customizableCardsLayout]);
 
   useEffect(() => {
@@ -258,6 +345,16 @@ const HomeDesktopInner = ({
     const rootNode = homeLayoutDebugRootRef.current;
 
     if (!rootNode || desktopViewMode !== 'home') {
+      setWalletActivityTargetHeightPx(null);
+      return;
+    }
+
+    // The measuring below only sizes the wide dashboard's columns (never on
+    // GO). Narrower, it set both to null on every frame of a loop of up to
+    // 900 ms, restarted by fonts.ready, the ResizeObserver and each show of
+    // Home's <Activity>.
+    if (!isWideDashboardLayout) {
+      setQortinoCardTargetHeightPx(null);
       setWalletActivityTargetHeightPx(null);
       return;
     }
@@ -489,9 +586,9 @@ const HomeDesktopInner = ({
     setDesktopViewMode('apps');
   }, [setDesktopViewMode]);
   const handleOpenEmbeddedQuitter = useCallback(() => {
-    executeEvent('addTab', { data: { service: 'APP', name: feedApp } });
+    executeEvent('addTab', { data: { service: 'APP', name: HOME_POST_APP } });
     executeEvent('open-apps-mode', {});
-  }, [feedApp]);
+  }, []);
   const handleOpenQChatPanel = useCallback(() => {
     returnToQChat(setGroupSection, openQChatTab);
   }, [setGroupSection]);
@@ -561,11 +658,14 @@ const HomeDesktopInner = ({
   // move it). Wider screens keep the dashboard layout.
   const isPhoneStack = !isSplitDashboardLayout;
 
-  const handlePhoneReorder = useCallback((visibleOrder: HomeWindowId[]) => {
-    writeHomeWindowOrder(
-      mergeVisibleWindowOrder(readHomeWindowOrder(), visibleOrder)
-    );
-  }, []);
+  const handlePhoneReorder = useCallback(
+    (visibleOrder: GoHomeWindowId[]) => {
+      updateGoHomeArrangement(myAddress, (arrangement) =>
+        withGoHomeShownOrder(arrangement, visibleOrder)
+      );
+    },
+    [myAddress]
+  );
 
   const qortinoWorkspaceCard = (
     // The card stays built while Home is parked (its <Activity> stops the
@@ -580,13 +680,30 @@ const HomeDesktopInner = ({
       />
     </ErrorBoundary>
   );
+  // On a phone the card's two parts are windows of their own, each hidden
+  // and moved on its own; the one card shows them in their windows' slots
+  // while either window shows.
+  const isPhoneQortinoCardShown =
+    !hiddenWindows.includes('workspace') || !hiddenWindows.includes('qortino');
+  const phoneQortinoCard = isPhoneQortinoCardShown ? (
+    <ErrorBoundary
+      fallback={
+        <QortinoPartsFallback
+          fallback={qortinoWorkspaceShellFallback}
+          nodes={[qortinoCardSlots.workspace, qortinoCardSlots.qortino]}
+        />
+      }
+    >
+      <HomeQortinoWorkspaceCard
+        onGettingStartedComplete={handleGettingStartedComplete}
+        onOpenAppsPanel={handleOpenAppsPanel}
+        windows={qortinoCardSlots}
+      />
+    </ErrorBoundary>
+  ) : null;
   const profileCard = <HomeProfileCard onOpenReceive={handleOpenReceiveQort} />;
-  const composerCard = (
-    <HomeQuitterComposer onPublished={handleRefreshQuitterWidget} />
-  );
   const quickToolsCard = (
-    <HomeQuickToolsPad
-      fillHeight={false}
+    <SizedQuickToolsPad
       onOpenApps={handleOpenAppsPanel}
       onOpenChat={handleOpenQChatPanel}
       onOpenQortalLand={onOpenQortalLand}
@@ -614,7 +731,7 @@ const HomeDesktopInner = ({
     <InfoPreviewPanel maxExpandedHeightPx={infoPanelMaxExpandedHeightPx} />
   );
   const groupActivityCard = (
-    <DashboardWidgetFrame
+    <SizedDashboardWidgetFrame
       actionIcon={<ForumRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_chat', 'Open in Q-Chat')}
       height={dashboardWidgetHeightPx}
@@ -639,16 +756,29 @@ const HomeDesktopInner = ({
         onRefreshStateChange={setIsGroupWidgetRefreshing}
         refreshToken={groupWidgetRefreshToken}
       />
-    </DashboardWidgetFrame>
+    </SizedDashboardWidgetFrame>
   );
-  const feedTitle =
-    feedApp === 'Torq'
-      ? td('torq_feed', 'Torq Feed')
-      : td('quitter_feed', 'Quitter Feed');
+  // Without the feed (a share while it is off) the window is just "Torq":
+  // the composer in it says "Post to Torq" itself.
+  const feedTitle = isQuitterFeedModuleVisible
+    ? td('torq_feed', 'Torq Feed')
+    : HOME_POST_APP;
   const feedCard = (
-    <DashboardWidgetFrame
+    <SizedTorqFeedWindow
       actionIcon={<OpenInNewRoundedIcon sx={{ fontSize: '0.86rem' }} />}
       actionLabel={td('open_in_q_apps', 'Open in Q-Apps')}
+      feed={
+        isQuitterFeedModuleVisible
+          ? {
+              batchSize: quitterWidgetLoadMoreBatchSize,
+              displayMode: HOME_DASHBOARD_WIDGET_DISPLAY_MODE,
+              initialBatchSize: quitterWidgetInitialBatchSize,
+              onRefreshStateChange: setIsQuitterWidgetRefreshing,
+              refreshToken: quitterWidgetRefreshToken,
+              searchLimit: quitterWidgetSearchLimit,
+            }
+          : null
+      }
       height={dashboardWidgetHeightPx}
       onAction={handleOpenEmbeddedQuitter}
       onRefresh={handleRefreshQuitterWidget}
@@ -662,16 +792,7 @@ const HomeDesktopInner = ({
       refreshing={isQuitterWidgetRefreshing}
       title={feedTitle}
       widgetId="quitter"
-    >
-      <QuitterFeedWidget
-        batchSize={quitterWidgetLoadMoreBatchSize}
-        displayMode={HOME_DASHBOARD_WIDGET_DISPLAY_MODE}
-        initialBatchSize={quitterWidgetInitialBatchSize}
-        onRefreshStateChange={setIsQuitterWidgetRefreshing}
-        refreshToken={quitterWidgetRefreshToken}
-        searchLimit={quitterWidgetSearchLimit}
-      />
-    </DashboardWidgetFrame>
+    />
   );
 
   const phoneWindows: HomeWindow[] = [];
@@ -679,22 +800,22 @@ const HomeDesktopInner = ({
     const byId: Partial<Record<HomeWindowId, Omit<HomeWindow, 'id'>>> = {
       workspace: {
         icon: <AppsRoundedIcon fontSize="small" />,
-        label: moduleVisibility.qortino
-          ? td('home_window_hotkeys_qortino', 'Hotkeys and Qortino')
-          : td('home_window_hotkeys', 'Hotkeys'),
-        node: qortinoWorkspaceCard,
+        label: td('home_window_hotkeys', 'Hotkeys'),
+        node: (
+          <Box ref={qortinoCardSlotRef('workspace')} sx={{ width: '100%' }} />
+        ),
+      },
+      qortino: {
+        icon: <SmartToyRoundedIcon fontSize="small" />,
+        label: td('qortino_module', 'Qortino'),
+        node: (
+          <Box ref={qortinoCardSlotRef('qortino')} sx={{ width: '100%' }} />
+        ),
       },
       account: {
         icon: <PersonRoundedIcon fontSize="small" />,
         label: td('account_overview', 'Account Overview'),
         node: profileCard,
-      },
-      composer: {
-        icon: <EditRoundedIcon fontSize="small" />,
-        label: td('home_window_composer', 'Post to {{app}}', {
-          app: feedApp,
-        }),
-        node: composerCard,
       },
       tools: {
         icon: <WidgetsRoundedIcon fontSize="small" />,
@@ -735,22 +856,39 @@ const HomeDesktopInner = ({
               postProcess: 'capitalizeFirstChar',
             }),
             node: groupActivityCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
-      feed: isQuitterFeedModuleVisible
+      feed: isTorqWindowVisible
         ? {
             icon: <DynamicFeedRoundedIcon fontSize="small" />,
             label: feedTitle,
             node: feedCard,
+            defaultHeightPx: dashboardWidgetHeightPx,
           }
         : undefined,
     };
     // In a fixed order: the stack shows them in the saved one (CSS order),
-    // so a new order never re-renders Home.
+    // so a new order never re-renders Home. Any window may be hidden (Edit
+    // Home); the Torq window still shows while its composer is open.
     HOME_WINDOW_ORDER_DEFAULT.forEach((id) => {
       const entry = byId[id];
-      if (entry) phoneWindows.push({ id, ...entry });
+      if (!entry) return;
+      if (id !== 'feed' && (hiddenWindows as readonly string[]).includes(id)) {
+        return;
+      }
+      phoneWindows.push({ id, ...entry });
     });
+    if (canHaveWidgetWindows) {
+      widgetWindowNames.forEach((widget) => {
+        phoneWindows.push({
+          id: widget.id,
+          icon: <WidgetsRoundedIcon fontSize="small" />,
+          label: widget.title ?? widget.name,
+          node: <GoHomeWidgetWindowSlot address={myAddress} id={widget.id} />,
+        });
+      });
+    }
   }
 
   return (
@@ -804,12 +942,21 @@ const HomeDesktopInner = ({
           }}
         >
           {isPhoneStack ? (
-            <HomeWindowStack
-              gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
-              onReorder={handlePhoneReorder}
-              scroller={homeScroller}
-              windows={phoneWindows}
-            />
+            <>
+              {phoneQortinoCard}
+              <HomeWindowStack
+                address={myAddress}
+                gap={HOME_DASHBOARD_VERTICAL_GAP_PX}
+                onReorder={handlePhoneReorder}
+                scroller={homeScroller}
+                windows={phoneWindows}
+              />
+              <GoHomeEditButton />
+              <GoHomeEditBar
+                address={myAddress}
+                widgets={canHaveWidgetWindows}
+              />
+            </>
           ) : (
             <>
               <Box
@@ -910,17 +1057,6 @@ const HomeDesktopInner = ({
                           >
                             {profileCard}
                           </Box>
-                          <Box
-                            sx={{
-                              display: 'block',
-                              minWidth: 0,
-                              position: 'relative',
-                              width: '100%',
-                              '& > *': { width: '100%' },
-                            }}
-                          >
-                            {composerCard}
-                          </Box>
                           {isFeaturedAppsVisible ? (
                             <Box ref={featuredAppsDebugRef} sx={featuredAppsSx}>
                               <HomeFeaturedApps />
@@ -976,17 +1112,6 @@ const HomeDesktopInner = ({
                             width: '100%',
                           }}
                         >
-                          <Box
-                            sx={{
-                              display: 'block',
-                              minWidth: 0,
-                              position: 'relative',
-                              width: '100%',
-                              '& > *': { width: '100%' },
-                            }}
-                          >
-                            {composerCard}
-                          </Box>
                           <Box
                             sx={{
                               display: 'grid',
@@ -1079,7 +1204,7 @@ const HomeDesktopInner = ({
                 </Box>
               </Box>
 
-              {isGroupActivityModuleVisible || isQuitterFeedModuleVisible ? (
+              {isGroupActivityModuleVisible || isTorqWindowVisible ? (
                 <Box
                   sx={{
                     alignItems: 'start',
@@ -1095,7 +1220,7 @@ const HomeDesktopInner = ({
                   }}
                 >
                   {isGroupActivityModuleVisible ? groupActivityCard : null}
-                  {isQuitterFeedModuleVisible ? feedCard : null}
+                  {isTorqWindowVisible ? feedCard : null}
                 </Box>
               ) : null}
             </>

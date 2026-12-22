@@ -72,6 +72,10 @@ const goPerfHookPlugin = () => ({
 });
 
 export default defineConfig({
+  // Measurement builds only (VITE_GO_PERF=1): keep component names through
+  // minification, so the commit inspector shows real names. Other builds
+  // are unchanged.
+  esbuild: process.env.VITE_GO_PERF === '1' ? { keepNames: true } : undefined,
   server: {
     host: true,
     allowedHosts: true,

@@ -13,24 +13,25 @@ import '../../src/styles/index.css';
 import { ThemeProvider } from '../../src/components/Theme/ThemeContext';
 import { QdnTransfersOverlay } from '../../src/components/Transfers/QdnTransfersOverlay';
 import {
-  beginQappFetchNotification,
   beginQdnSaveNotification,
   finishQdnSaveNotification,
-  reportQappFetchProgress,
+  reportQdnTransferProgress,
 } from '../../src/utils/qdnDownloadNotifications';
 
 let next = 0;
 const MB = 1024 * 1024;
 
+// A save on its way to the phone. (A Q-App's own downloads never get a card;
+// only a save shows.)
 const addDownload = () => {
-  const id = `preview-fetch:${++next}`;
+  const id = `preview-save:${++next}`;
   const total = 40 * MB;
-  beginQappFetchNotification(id, `Track ${next}.m4a`, total);
-  let loaded = 0;
+  beginQdnSaveNotification(id, `Track ${next}.m4a`, { stage: 'saving' });
+  let written = 0;
   const timer = setInterval(() => {
-    loaded = Math.min(total, loaded + 2 * MB);
-    reportQappFetchProgress(id, loaded, total);
-    if (loaded >= total) clearInterval(timer);
+    written = Math.min(total, written + 2 * MB);
+    reportQdnTransferProgress(id, written, total);
+    if (written >= total) clearInterval(timer);
   }, 250);
 };
 

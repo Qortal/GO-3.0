@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -70,7 +71,10 @@ import {
 } from './hooks/useSoftKeyboardInset';
 import { MobileTopBar } from './components/Mobile/MobileTopBar';
 import { GO_TAB_BAR_SPACE_VAR } from './components/Mobile/mobileBarHeights';
-import { mobileTabBarCoveredAtom } from './components/Mobile/mobileTabBarCover';
+import {
+  mobileContentBehindTabBarAtom,
+  mobileTabBarCoveredAtom,
+} from './components/Mobile/mobileTabBarCover';
 import {
   shouldCollapseForTyping,
   useChatComposerFocus,
@@ -88,24 +92,16 @@ import {
   immersiveModeAtom,
   isImmersiveSurface,
 } from './components/Mobile/immersive/immersiveMode';
-import {
-  immersiveMotionReduced,
-  useImmersiveBars,
-} from './components/Mobile/immersive/useImmersiveBars';
-import { useTabsPullDown } from './components/Mobile/tabsPull';
+import { useImmersiveBars } from './components/Mobile/immersive/useImmersiveBars';
 import {
   immersiveContentTop,
   immersiveTabBarProps,
   immersiveTopBarSx,
 } from './components/Mobile/immersive/immersiveStyles';
-import { MobileTabsOverlay } from './components/Mobile/MobileTabsOverlay';
 import { ChatShareHost } from './components/Chat/share/ChatShareHost';
 import { initChatShareIntake } from './components/Chat/share/chatShareIntake';
 import { isShareReceiverAvailable } from './plugins/ShareReceiver';
-import {
-  TabSnapshotScheduler,
-  captureVisibleTabSnapshot,
-} from './components/Mobile/tabsHome/TabSnapshotScheduler';
+import { TabSnapshotScheduler } from './components/Mobile/tabsHome/TabSnapshotScheduler';
 import { MobileBackgroundSetup } from './components/Mobile/MobileBackgroundSetup';
 import { MobileCallRoot } from './components/Mobile/call/MobileCallRoot';
 import { MobileCallStripSlot } from './components/Mobile/call/MobileCallStrip';
@@ -133,7 +129,10 @@ import { useAppReset } from './hooks/useAppReset';
 import { useAppMessageHandler } from './hooks/useAppMessageHandler';
 import { QortinoNotificationHost } from './components/Snackbar/QortinoNotificationHost';
 import { SavedFileActionsSheet } from './components/Mobile/SavedFileActionsSheet';
+import { QAppLongPressMenu } from './components/Apps/QAppLongPressMenu/QAppLongPressMenu';
 import { AppUpdateWindow } from './components/AppUpdate/AppUpdateWindow';
+import { AppBudgetsWindow } from './components/AppBudgets/AppBudgetsWindow';
+import { BackgroundPlayerHost } from './components/Mobile/backgroundPlayer/BackgroundPlayerHost';
 import { QortalCardWindow } from './components/QortalCard/QortalCardWindow';
 import { useAppUpdateWatcher } from './appUpdate/useAppUpdateWatcher';
 import { getWallets, storeWallets } from './background/background.ts';
@@ -179,7 +178,7 @@ import { useHandleTutorials } from './hooks/useHandleTutorials.tsx';
 import { Minting } from './components/Minting/Minting';
 import { isRunningGateway } from './qortal/qortal-requests.ts';
 import { useBlockedAddressesLoader } from './hooks/useBlockUsers.tsx';
-import { UserLookup } from './components/UserLookup.tsx/UserLookup';
+import { ExplorerWindow } from './components/Explorer/ExplorerWindow';
 import { RegisterName } from './components/RegisterName';
 import { BuyQortInformation } from './components/BuyQortInformation';
 import { PdfViewer } from './common/PdfViewer';
@@ -200,6 +199,8 @@ import {
 import { CoreSetup } from './components/CoreSetup.tsx';
 import { usePresence } from './hooks/usePresence';
 import { useReticulumDmAccountRegistration } from './hooks/useReticulumDmAccountRegistration';
+import { useReticulumDmKeys } from './hooks/useReticulumDmKeys';
+import { useReticulumChatLock } from './hooks/useReticulumChatLock';
 import { useAuth } from './hooks/useAuth.tsx';
 import type { extStates } from './types/app';
 import { AppContextInterface, QORTAL_APP_CONTEXT } from './context/AppContext';
@@ -213,6 +214,8 @@ import {
 import { isDisabledLegacy } from './constants/featureFlags';
 import { roundUpToDecimals } from './utils/numberFunctions.ts';
 import { GlobalQortalNavBar } from './components/Desktop/GlobalQortalNavBar.tsx';
+import { GlobalActions } from './components/GlobalActions/GlobalActions';
+import { PhoneOngoingTransactions } from './components/TaskManager/PhoneOngoingTransactions';
 import type { AuthUnlockTransitionSnapshot } from './types/authTransition';
 import { openQWalletsTab } from './utils/openQWalletsTab';
 import {
@@ -220,12 +223,14 @@ import {
   isApprovalAcceptable,
   type ApprovalDecision,
 } from './utils/qappApproval';
+import { permissionTurnCheckFor } from './qortal/permissionTurnChecks';
 import {
   DECLINE_ALL_MUTE_MS,
   createApprovalMuteList,
   requestQappApproval,
 } from './utils/qappApprovalQueue';
 import { clearLastAuthenticatedWalletAddress } from './utils/lastAuthenticatedWallet';
+import { currentAccountAddress } from './utils/currentAccountAddress';
 import { clearWalletKdfSessionCache } from './utils/walletKdfSessionCache';
 import { clearWalletUnlockSession } from './utils/walletUnlockSession';
 import {
@@ -491,13 +496,6 @@ function App() {
       );
     };
   }, [setReticulumEnabled]);
-  useEffect(() => {
-    const w = window as Window & { __qortalCurrentAddress?: string | null };
-    w.__qortalCurrentAddress = userInfo?.address ?? null;
-    return () => {
-      delete w.__qortalCurrentAddress;
-    };
-  }, [userInfo?.address]);
   const [balance, setBalance] = useAtom(balanceAtom);
   const [sendPaymentError, setSendPaymentError] = useState<string>('');
   const [countdown, setCountdown] = useState<null | number>(null);
@@ -534,22 +532,6 @@ function App() {
   // A panel open over the bottom of the screen (the channel list drawer and
   // the like): the buttons slide away while the layout stays.
   const mobileTabBarCovered = useAtomValue(mobileTabBarCoveredAtom);
-  const [tabsGridOpen, setTabsGridOpen] = useState(false);
-  const tabsGridOpeningRef = useRef(false);
-  // The tab cards show a picture of each page: take one of the page on
-  // screen before the Tabs panel covers it (waits at most a few frames).
-  const toggleTabsGrid = useCallback(() => {
-    if (tabsGridOpen) {
-      setTabsGridOpen(false);
-      return;
-    }
-    if (tabsGridOpeningRef.current) return;
-    tabsGridOpeningRef.current = true;
-    void captureVisibleTabSnapshot(160).finally(() => {
-      tabsGridOpeningRef.current = false;
-      setTabsGridOpen(true);
-    });
-  }, [tabsGridOpen]);
   // The in-app emoji keyboard replaces the soft keyboard *and* the tab bar it
   // was sitting above (if any), so the composer above it does not move when
   // they swap.
@@ -632,14 +614,6 @@ function App() {
   const [hasSettingsChanged, setHasSettingsChanged] = useAtom(
     hasSettingsChangedAtom
   );
-
-  useEffect(() => {
-    const w = window as Window & { __qortalCurrentAddress?: string | null };
-    w.__qortalCurrentAddress = userInfo?.address ?? null;
-    return () => {
-      delete w.__qortalCurrentAddress;
-    };
-  }, [userInfo?.address]);
 
   const downloadResource = useFetchResources();
   const holdRefExtState = useRef<extStates>('not-authenticated');
@@ -870,7 +844,11 @@ function App() {
   const [creationStep, setCreationStep] = useState(1);
   const getIndividualUserInfo = useHandleUserInfo();
   useRetrieveDataLocalStorage(userInfo?.address);
-  useQortalGetSaveSettings(userInfo?.name, extState === 'authenticated');
+  useQortalGetSaveSettings(
+    userInfo?.name,
+    extState === 'authenticated',
+    userInfo?.address
+  );
   const setEnableAuthWhenSyncing = useSetAtom(enableAuthWhenSyncingAtom);
 
   const [isOpenMinting, setIsOpenMinting] = useState(false);
@@ -895,16 +873,10 @@ function App() {
       enabled: isMobile && isAuthenticated,
     }
   );
+  // The Explorer (isOpenDrawerLookup) takes Android Back itself: it steps
+  // back through its pages before it closes.
   useAndroidBack(
     () => {
-      if (tabsGridOpen) {
-        setTabsGridOpen(false);
-        return true;
-      }
-      if (isOpenDrawerLookup) {
-        setIsOpenDrawerLookup(false);
-        return true;
-      }
       if (mintingPublicNodeDialogOpen) {
         setMintingPublicNodeDialogOpen(false);
         return true;
@@ -922,13 +894,11 @@ function App() {
   );
   // A share from another app opens the chat lists: these must not cover it.
   useCloseWithGoWindows(
-    tabsGridOpen ||
-      isSettingsOpen ||
+    isSettingsOpen ||
       isOpenDrawerLookup ||
       mintingPublicNodeDialogOpen ||
       isOpenMinting,
     () => {
-      setTabsGridOpen(false);
       setIsSettingsOpen(false);
       setIsOpenDrawerLookup(false);
       setMintingPublicNodeDialogOpen(false);
@@ -1157,6 +1127,18 @@ function App() {
     return rawWallet.address0;
   }, [rawWallet]);
 
+  useEffect(() => {
+    const w = window as Window & { __qortalCurrentAddress?: string | null };
+    w.__qortalCurrentAddress = currentAccountAddress(
+      userInfo?.address,
+      address,
+      extState === 'authenticated'
+    );
+    return () => {
+      delete w.__qortalCurrentAddress;
+    };
+  }, [userInfo?.address, address, extState]);
+
   // Send QORT and the payment / join-group deep links (GO-10): Send opens
   // only in an open, unlocked wallet, and never keeps an old recipient.
   const {
@@ -1178,6 +1160,23 @@ function App() {
     authenticated: extState === 'authenticated',
     enabled: reticulumEnabled && reticulumChatEnabled,
     address,
+  });
+
+  // DM conversation keys for the chat engine (docs/qchat-encryption.md):
+  // derived only while the wallet is open and unlocked, and dropped on lock,
+  // sign-out and account switch.
+  useReticulumDmKeys({
+    managed: isMainWindow,
+    authenticated: walletUnlocked,
+    enabled: reticulumEnabled && reticulumChatEnabled,
+    address,
+  });
+
+  // The chat engine drops its Q-Chat keys and opened messages while the app
+  // is locked, and takes keys again once it is unlocked.
+  useReticulumChatLock({
+    managed: isMainWindow,
+    locked: extState === 'authenticated' && (isAppLocked || lockScreenActive),
   });
 
   const { getRootProps, getInputProps } = useDropzone({
@@ -1288,6 +1287,9 @@ function App() {
       show: showQortalRequestExtension,
       now: Date.now(),
       muteList: approvalMuteListRef.current,
+      // A request that waited may be paid for by an app budget by then.
+      // Only one with a check is held off screen while it is checked.
+      turnCheck: permissionTurnCheckFor(message?.requestId),
       respond: (result) => {
         event.source.postMessage(
           {
@@ -1831,7 +1833,7 @@ function App() {
     subscribeToEvent('openReceiveQortInternal', openReceiveQortInternal);
 
     if (address) {
-      // Photos/videos shared from other apps via the "Quitter" share-sheet
+      // Photos/videos shared from other apps via the "Torq" share-sheet
       // target (Android). Idempotent — safe to call on every auth.
       void import('./components/Widgets/quitter/quitterShareIntake')
         .then(({ initQuitterShareIntake }) => initQuitterShareIntake())
@@ -2232,7 +2234,7 @@ function App() {
       !mobileGroupPanelOpen &&
       !mobileFullscreenComposerActive,
     surfaceKey: desktopViewMode,
-    holdOpen: tabsGridOpen,
+    holdOpen: false,
     forceHidden: Boolean(qappFullScreenTab),
     // With immersive mode on, the whole Apps section (the library too, which
     // keeps its bars) goes without the phone's status bar.
@@ -2249,42 +2251,13 @@ function App() {
   });
   // Immersive mode: the top bar floats see-through on the page's colour and
   // draws its controls for it (a light page gets a light bar even in the
-  // dark theme). Not over the Tabs grid, which has GO's own background.
+  // dark theme).
   const immersiveBarTheme = useImmersiveBarTheme(
     immersiveEdgeColor,
     theme.palette.mode,
-    immersive.active && !tabsGridOpen
+    immersive.active
   );
 
-  // Pulling down from the top of Home, the Q-Apps library or the chat lists
-  // brings the Tabs window down with the finger (see tabsPull).
-  const [tabsPulling, setTabsPulling] = useState(false);
-  useTabsPullDown({
-    enabled: isMobile && isAuthenticated && isMainWindow,
-    canStart:
-      !tabsGridOpen &&
-      !lockScreenActive &&
-      !globalRuntimeFault &&
-      !showEmojiPanel &&
-      !mobileGroupPanelOpen,
-    // Apps only shows a list (the library) with no Q-App on screen; open
-    // chats are marked to keep their own gestures.
-    sections: qappFrameOnScreen
-      ? ['widgets', 'home', 'chat']
-      : ['widgets', 'home', 'apps', 'chat'],
-    onPullStart: () => {
-      // The tab cards' pictures: the page on screen, before the panel
-      // covers it (as the Tabs button does).
-      void captureVisibleTabSnapshot();
-      setTabsPulling(true);
-      setTabsGridOpen(true);
-    },
-    onPullEnd: (open) => {
-      setTabsPulling(false);
-      if (!open) setTabsGridOpen(false);
-    },
-    reducedMotion: immersiveMotionReduced(),
-  });
   const mobileTabBarSlotShown =
     showMobileBottomBar &&
     !mobileChatComposeActive &&
@@ -2307,7 +2280,10 @@ function App() {
     mobileTabBarSlotShown &&
     !showEmojiPanel &&
     !qappFrameShowing;
-  useEffect(() => {
+  // Before the paint (a layout effect): a switch that renders in a
+  // transition (a swipe from a Q-App to Home or Chat) runs its passive
+  // effects after its first frame, where the lists' end would then jump.
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty(
       GO_TAB_BAR_SPACE_VAR,
       contentBehindTabBar
@@ -2315,6 +2291,12 @@ function App() {
         : '0px'
     );
   }, [contentBehindTabBar]);
+  // For the panels that send the buttons aside only when something there
+  // would be under them (the Torq composer on Home).
+  const setContentBehindTabBar = useSetAtom(mobileContentBehindTabBarAtom);
+  useLayoutEffect(() => {
+    setContentBehindTabBar(contentBehindTabBar);
+  }, [contentBehindTabBar, setContentBehindTabBar]);
 
   const mainContent = (
     <>
@@ -2745,15 +2727,27 @@ function App() {
         />
 
         <SavedFileActionsSheet />
+        {/* GO: the long-press menu inside Q-Apps and websites. */}
+        {isGoApp() ? (
+          <QAppLongPressMenu enabled={isAuthenticated && !isAppLocked} />
+        ) : null}
 
         <AppUpdateWindow />
+        {/* GO: app budgets (account panel's Budgets tile, bell notice). */}
+        <AppBudgetsWindow />
+
+        {/* Background player: notification + lock screen media controls,
+            opened from Settings → System or the notification's gear. */}
+        {isGoApp() && (
+          <BackgroundPlayerHost ready={isAuthenticated && !isAppLocked} />
+        )}
 
         {/* Qortal Card (testing): opened from the avatar menu. */}
         {isGoApp() && isAuthenticated && address && (
           <QortalCardWindow address={address} />
         )}
 
-        <UserLookup
+        <ExplorerWindow
           isOpenDrawerLookup={isOpenDrawerLookup}
           setIsOpenDrawerLookup={setIsOpenDrawerLookup}
         />
@@ -2833,16 +2827,32 @@ function App() {
           utilityNav={titleBarRightNav}
         />
       )}
+      {extState === 'authenticated' && isMainWindow && (
+        // GO: the join window for group join links (chat, QR codes, links
+        // from outside GO, Qortino), in both layouts instead of the desktop
+        // top bar: one window that stays open, with the join it is sending,
+        // when the screen turns across 900 px. It asks for the fee in
+        // mainContent's dialog.
+        <QORTAL_APP_CONTEXT.Provider
+          value={contextValue as AppContextInterface}
+        >
+          <GlobalActions mobile={isMobile} />
+        </QORTAL_APP_CONTEXT.Provider>
+      )}
+      {isMobile && extState === 'authenticated' && isMainWindow && (
+        // GO: the one TaskManager of the phone shell (the wide layout's is
+        // in its nav bar). Here, not in the top bar, so it keeps following
+        // transactions while the bar is away.
+        <PhoneOngoingTransactions getUserInfo={getUserInfo} />
+      )}
       {isMobile && extState === 'authenticated' && isMainWindow && (
         <Box
           ref={immersive.topBarRef}
-          // Over the Tabs grid while it is open, as the bar always is; see-
-          // through on the page's colour (its controls drawn for that
+          // See-through on the page's colour (its controls drawn for that
           // colour, immersiveBarTheme). On Home, in Chat and on the Q-Apps
           // library the bar takes the page's own background, so it blends
           // into the page; all three share the plain page colour.
           sx={immersiveTopBarSx(immersive, {
-            raisedZIndex: tabsGridOpen ? 2001 : undefined,
             transparent: true,
             pageBackground:
               desktopViewMode === 'home' ||
@@ -2855,7 +2865,7 @@ function App() {
         >
           <MobileTopBar
             barTheme={immersiveBarTheme}
-            floating={immersive.active && !tabsGridOpen}
+            floating={immersive.active}
             userInfo={userInfo}
             onOpenWalletsApp={onOpenWalletsApp}
             onOpenSendQort={onOpenSendQort}
@@ -2863,8 +2873,6 @@ function App() {
             onOpenMinting={onOpenMinting}
             onOpenSettings={onOpenSettings}
             onLogout={logoutFunc}
-            onOpenTabs={toggleTabsGrid}
-            tabsOverlayOpen={tabsGridOpen}
             desktopViewMode={desktopViewMode}
             setDesktopViewMode={setDesktopViewMode}
             collapsed={collapseTopBarForTyping}
@@ -2886,15 +2894,10 @@ function App() {
         isMainWindow &&
         address &&
         isShareReceiverAvailable() && <ChatShareHost account={address} />}
+      {/* Keeps a picture of the Q-App on screen for the open tabs' cards
+          in the Apps window. */}
       {isMobile && extState === 'authenticated' && isMainWindow && (
-        <>
-          <MobileTabsOverlay
-            open={tabsGridOpen}
-            pulling={tabsPulling}
-            onClose={() => setTabsGridOpen(false)}
-          />
-          <TabSnapshotScheduler paused={tabsGridOpen} />
-        </>
+        <TabSnapshotScheduler paused={false} />
       )}
 
       <Box

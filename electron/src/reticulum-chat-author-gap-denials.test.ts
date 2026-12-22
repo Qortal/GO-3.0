@@ -630,7 +630,7 @@ describe.skipIf(!DatabaseSync)('author-gap denials (real SQL)', () => {
       );
     });
 
-    it('without the option the no-history peer stays in the quorum (legacy)', async () => {
+    it('without the option the no-history peer is set aside but stays in the quorum (legacy)', async () => {
       quiet();
       const sim = makeSim({
         peers: [
@@ -642,10 +642,9 @@ describe.skipIf(!DatabaseSync)('author-gap denials (real SQL)', () => {
       sim.manager.db.ensureMissingRange(G, 'QHole', STREAM, 34, 34, P('a'));
       sim.manager.scheduleBackgroundAuthorGapRepair(1);
       await sim.run(55 * MIN);
-      // c keeps being asked and the 2 denials never reach the threshold of 3.
-      expect(
-        sim.stats.asked.filter((a) => a.peer === P('c')).length
-      ).toBeGreaterThan(1);
+      // c is not asked again while its no-history answer holds (upstream's
+      // own exclusion), and the 2 denials never reach the threshold of 3.
+      expect(sim.stats.asked.filter((a) => a.peer === P('c')).length).toBe(1);
       const row = rowOf(sim.manager, 'QHole', 34)!;
       expect(row.next_attempt_at).toBeLessThan(sim.clock.now + 6 * HOUR - MIN);
     });

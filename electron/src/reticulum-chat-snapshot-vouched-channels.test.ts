@@ -487,12 +487,14 @@ describe('snapshotVouchedChannelRows', () => {
     expect(state.deferredProjections).toBe(0);
   });
 
-  it('keeps the archive waiting for a base with the switch off (upstream)', async () => {
+  it('archives on the stored row as its base with the switch off (upstream)', async () => {
+    // Upstream takes a current admin's edit onto the stored channel row when
+    // no channel_create is held, without the snapshot vouching for it.
     for (const [index, profile] of [ROUND1, undefined].entries()) {
       const off = await adminArchivesVouchedChannel(profile, 821 + index);
       expect(off.visibleAfterSnapshot).toBe(true);
-      expect(off.archived).toBe(false);
-      expect(off.timers).toBe(1);
+      expect(off.archived).toBe(true);
+      expect(off.timers).toBe(0);
     }
     expect(snapshotBaseRebuilds()).toBe(0);
   });

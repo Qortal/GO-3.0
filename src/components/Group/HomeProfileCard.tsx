@@ -45,6 +45,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import DashboardCustomizeRoundedIcon from '@mui/icons-material/DashboardCustomizeRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -55,11 +56,14 @@ import { WidgetsScreenSetting } from '../Mobile/widgets/WidgetsScreenSetting';
 import { GoCallPrivacySetting } from '../Mobile/call/GoCallPrivacySetting';
 import { QortalCardSetting } from '../QortalCard/QortalCardSetting';
 import { DevModeSetting } from '../Mobile/devMode/DevModeSetting';
+import { BackgroundPlayerSetting } from '../Mobile/backgroundPlayer/BackgroundPlayerSetting';
 import { canOpenDevZips } from '../Mobile/devMode/devModeApp';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
 import { useSwipeBetweenTabs } from '../../hooks/useSwipeBetweenTabs';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
+import { useKeptElement } from '../../hooks/useKeptElement';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import {
   blockedAddressesAtom,
@@ -119,12 +123,19 @@ import { useBlockedAddresses } from '../../hooks/useBlockUsers';
 import { HOME_WIDE_DASHBOARD_MIN_WIDTH_PX } from './HomeDesktop/homeDesktopConstants';
 import {
   type HomeModuleId,
+  type HomeWindowId,
   isDefaultHomeWindowOrder,
-  setHomeModuleVisible,
-  useHomeModuleVisibility,
-  useHomeWindowOrder,
-  writeHomeWindowOrder,
+  parseHomeWindowOrder,
 } from './HomeDesktop/homeLayout';
+import {
+  type GoHomeWindowId,
+  isGoHomeWidgetWindowId,
+  updateGoHomeArrangement,
+  useGoHomeArrangementPart,
+  useGoHomeModuleVisibility,
+  withGoHomeHidden,
+} from './HomeDesktop/goHomeArrangement';
+import { goHomeEditingAtom } from './HomeDesktop/goHomeEditing';
 import {
   AUTO_LOCK_TIMEOUT_OPTIONS,
   normalizeAutoLockTimeoutMinutes,
@@ -134,10 +145,6 @@ import {
   writeAutoLockTimeoutToStorage,
 } from '../../lib/autoLock';
 import { requestHubOnboardingRestart } from '../Onboarding/hubOnboarding';
-import {
-  composerAppName,
-  useComposerTarget,
-} from '../Widgets/quitter/composerTarget';
 
 type HomeProfileCardProps = {
   onOpenReceive?: (anchorEl: HTMLElement) => void;
@@ -248,6 +255,23 @@ const formatReticulumConnectedDuration = (
   return `${seconds}s`;
 };
 
+/** The order of Home's own windows (widget windows left out). */
+const selectHomeWindowOrder = (arrangement: { order: GoHomeWindowId[] }) =>
+  arrangement.order.filter(
+    (id): id is HomeWindowId => !isGoHomeWidgetWindowId(id)
+  );
+const homeWindowOrderKey = (order: readonly HomeWindowId[]) => order.join('\n');
+/** Home's windows back in their first order; widget windows at the end. */
+const resetHomeWindowOrder = <T extends { order: GoHomeWindowId[] }>(
+  arrangement: T
+): T => ({
+  ...arrangement,
+  order: [
+    ...parseHomeWindowOrder(null),
+    ...arrangement.order.filter(isGoHomeWidgetWindowId),
+  ],
+});
+
 export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const { t } = useTranslation(['core', 'group']);
   const theme = useTheme();
@@ -258,22 +282,24 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   // GO (Android): settings that only reach the Electron shell are left out.
   const isGoApp = isCapacitor();
   // Same rule as isRunningGateway: no own node URL, or the public gateway.
-  const selectedNode = useAtomValue(selectedNodeInfoAtom);
+  const selectedNode = useParkedAtomValue(selectedNodeInfoAtom);
   const isOnPublicNode =
     !selectedNode?.url || selectedNode.url.includes(EXT_NODE_QORTAL_LINK);
   const hubTutorialAvailable = useMediaQuery(
     theme.breakpoints.up(HOME_WIDE_DASHBOARD_MIN_WIDTH_PX)
   );
   const { show } = useContext(QORTAL_APP_CONTEXT);
-  const userInfo = useAtomValue(userInfoAtom);
-  const rawWallet = useAtomValue(rawWalletAtom);
-  const blockedAddresses = useAtomValue(blockedAddressesAtom);
-  const blockedNames = useAtomValue(blockedNamesAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const rawWallet = useParkedAtomValue(rawWalletAtom);
+  const blockedAddresses = useParkedAtomValue(blockedAddressesAtom);
+  const blockedNames = useParkedAtomValue(blockedNamesAtom);
   const setUserInfo = useSetAtom(userInfoAtom);
   const setOpenSnack = useSetAtom(openSnackGlobalAtom);
   const setInfoSnack = useSetAtom(infoSnackGlobalAtom);
-  const [isEnabledDevMode, setIsEnabledDevMode] = useAtom(enabledDevModeAtom);
-  const [disableDevLogs, setDisableDevLogs] = useAtom(disableDevLogsAtom);
+  const isEnabledDevMode = useParkedAtomValue(enabledDevModeAtom);
+  const setIsEnabledDevMode = useSetAtom(enabledDevModeAtom);
+  const disableDevLogs = useParkedAtomValue(disableDevLogsAtom);
+  const setDisableDevLogs = useSetAtom(disableDevLogsAtom);
 
   const avatarAnchorRef = useRef<HTMLButtonElement | null>(null);
   const avatarPanelRef = useRef<HTMLDivElement | null>(null);
@@ -338,9 +364,16 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const [areUiAnimationsEnabled, setAreUiAnimationsEnabled] = useState(() =>
     readStoredBoolean(ACCOUNT_SETTINGS_UI_ANIMATIONS_STORAGE_KEY, true)
   );
-  // What Home shows (Profile tab), and the phone order of its windows.
-  const homeModuleVisibility = useHomeModuleVisibility();
-  const homeWindowOrder = useHomeWindowOrder();
+  // What Home shows for this account (Profile tab), and the phone order of
+  // its windows.
+  const homeLayoutAddress = userInfo?.address;
+  const setGoHomeEditing = useSetAtom(goHomeEditingAtom);
+  const homeModuleVisibility = useGoHomeModuleVisibility(homeLayoutAddress);
+  const homeWindowOrder = useGoHomeArrangementPart(
+    homeLayoutAddress,
+    selectHomeWindowOrder,
+    homeWindowOrderKey
+  );
   // Home is one column of windows a long press moves below md (HomeDesktop).
   const isPhoneHomeLayout = !useMediaQuery(theme.breakpoints.up('md'));
   const [closeAction, setCloseAction] = useState<CloseAction>('ask');
@@ -395,7 +428,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   // The app lock hides these settings but leaves them open. Drop a revealed
   // private key and the typed password as soon as it locks, so neither is
   // still on screen after the unlock.
-  const isAppLocked = useAtomValue(appLockedAtom);
+  const isAppLocked = useParkedAtomValue(appLockedAtom);
   const isAppLockedRef = useRef(isAppLocked);
   isAppLockedRef.current = isAppLocked;
   useEffect(() => {
@@ -492,7 +525,6 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       t(`group:dashboard.${key}`, { defaultValue, ...options }),
     [t]
   );
-  const feedApp = composerAppName(useComposerTarget());
   const homeModuleRows = useMemo(
     (): Array<{ id: HomeModuleId; title: string; description: string }> => [
       {
@@ -528,21 +560,16 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
         ),
       },
       {
+        // Posting to Torq is at the top of this window, so it goes too.
         id: 'feed',
-        title:
-          feedApp === 'Torq'
-            ? td('torq_feed', 'Torq Feed')
-            : td('quitter_feed_module', 'Quitter Feed'),
+        title: td('torq_feed', 'Torq Feed'),
         description: td(
-          'home_module_feed_desc',
-          'The newest posts on {{app}}.',
-          {
-            app: feedApp,
-          }
+          'home_module_torq_feed_desc',
+          'The newest posts on Torq, with a box at the top to post your own.'
         ),
       },
     ],
-    [feedApp, td]
+    [td]
   );
   const accountSettingsTabs = useMemo(
     () =>
@@ -788,12 +815,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
     }
   }, [areUiAnimationsEnabled]);
 
+  // Both write only on a change: each show of Home's <Activity> rewrote them,
+  // and a rewritten rule makes the browser restyle all of GO in the tap.
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
-    document.documentElement.dataset.hubUiAnimations = areUiAnimationsEnabled
-      ? 'on'
-      : 'off';
+    const value = areUiAnimationsEnabled ? 'on' : 'off';
+    if (document.documentElement.dataset.hubUiAnimations !== value) {
+      document.documentElement.dataset.hubUiAnimations = value;
+    }
   }, [areUiAnimationsEnabled]);
 
   useEffect(() => {
@@ -810,7 +840,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       document.head.appendChild(styleElement);
     }
 
-    styleElement.textContent = areUiAnimationsEnabled
+    const css = areUiAnimationsEnabled
       ? ''
       : `
         html[data-hub-ui-animations="off"] *,
@@ -821,6 +851,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
           transition: none !important;
         }
       `;
+    if (styleElement.textContent !== css) styleElement.textContent = css;
   }, [areUiAnimationsEnabled]);
 
   const loadAppNotificationsPreference = useCallback(async () => {
@@ -1892,6 +1923,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
             oldName,
             newName,
             description: currentNameDescription,
+            approvedFee: fee.fee,
           })
           .then((messageResponse) => {
             if (!messageResponse?.error) {
@@ -2223,6 +2255,22 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       enabled: reticulumDisableConfirmOpen,
     }
   );
+  // The avatar panel and the status menu sit over Home: Back closes them
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      closeAvatarPanel();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isAvatarPanelOpen }
+  );
+  useAndroidBack(
+    () => {
+      handleCloseAccountStatusMenu();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isAccountStatusMenuOpen }
+  );
   // A share from another app opens the chat lists over Settings' place.
   // Home hides right after, and a hidden Home finishes the dialogs' fade only
   // in idle time: until then an invisible dialog would cover Chat and take
@@ -2240,9 +2288,8 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
       if (!isChangeNameLoading) setSettingsDialogsKey((key) => key + 1);
     }
   );
-  const [settingsPageEl, setSettingsPageEl] = useState<HTMLElement | null>(
-    null
-  );
+  // Kept while Home is parked (see useKeptElement).
+  const [settingsPageEl, setSettingsPageEl] = useKeptElement<HTMLElement>();
   const activeSettingsIndex = Math.max(
     0,
     accountSettingsTabs.findIndex((tab) => tab.key === activeSettingsTab)
@@ -3531,7 +3578,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                               checked={homeModuleVisibility[row.id]}
                               inputProps={{ 'aria-label': row.title }}
                               onChange={(_event, checked) =>
-                                setHomeModuleVisible(row.id, checked)
+                                updateGoHomeArrangement(
+                                  homeLayoutAddress,
+                                  (arrangement) =>
+                                    withGoHomeHidden(
+                                      arrangement,
+                                      row.id,
+                                      !checked
+                                    )
+                                )
                               }
                               sx={settingsSwitchSx}
                             />
@@ -3539,6 +3594,19 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                         </Box>
                       ))}
                     </Box>
+                    <Typography
+                      sx={{
+                        color: theme.palette.text.secondary,
+                        fontSize: '0.72rem',
+                        lineHeight: 1.4,
+                        px: 0.25,
+                      }}
+                    >
+                      {td(
+                        'home_layout_saved_per_account',
+                        'Saved for this account.'
+                      )}
+                    </Typography>
                     {isPhoneHomeLayout ? (
                       <Box
                         sx={{
@@ -3570,7 +3638,12 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                         </Typography>
                         {!isDefaultHomeWindowOrder(homeWindowOrder) ? (
                           <ButtonBase
-                            onClick={() => writeHomeWindowOrder(null)}
+                            onClick={() =>
+                              updateGoHomeArrangement(
+                                homeLayoutAddress,
+                                resetHomeWindowOrder
+                              )
+                            }
                             sx={{
                               borderRadius: '8px',
                               color: theme.palette.primary.light,
@@ -3585,6 +3658,25 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                           </ButtonBase>
                         ) : null}
                       </Box>
+                    ) : null}
+                    {isPhoneHomeLayout ? (
+                      <Button
+                        onClick={() => {
+                          closeAccountSettingsModal();
+                          setGoHomeEditing(true);
+                        }}
+                        size="small"
+                        startIcon={<DashboardCustomizeRoundedIcon />}
+                        sx={{
+                          alignSelf: 'flex-start',
+                          borderRadius: '999px',
+                          fontWeight: 700,
+                          px: 1.5,
+                        }}
+                        variant="outlined"
+                      >
+                        {td('edit_home', 'Edit Home')}
+                      </Button>
                     ) : null}
                   </Box>
 
@@ -4819,6 +4911,15 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                           }}
                         />
                         <ImmersiveModeSetting />
+                        <Box
+                          sx={{
+                            borderTop: `1px solid ${avatarSectionDivider}`,
+                            mx: 1.35,
+                          }}
+                        />
+                        {/* Audio and video off screen, the notification
+                            and lock screen player. */}
+                        <BackgroundPlayerSetting />
                         <Box
                           sx={{
                             borderTop: `1px solid ${avatarSectionDivider}`,

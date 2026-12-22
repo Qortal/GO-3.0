@@ -27,10 +27,7 @@ import { CustomizedSnackbars } from '../Snackbar/Snackbar';
 import { getFee } from '../../background/background.ts';
 import { QORTAL_APP_CONTEXT } from '../../App';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
-import {
-  SAFE_AREA_BOTTOM,
-  SAFE_AREA_TOP,
-} from '../../utils/mobileSafeArea';
+import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 import { useSheetFullScreen } from '../../layout/goLayout';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
@@ -177,6 +174,7 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
             groupApprovalThreshold: +approvalThreshold,
             minBlock: +minBlock,
             maxBlock: +maxBlock,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

@@ -21,6 +21,7 @@ export type {
 } from './infoPreviewPanelTypes';
 import { useDashboardInfoPreviewRows } from './useDashboardInfoPreviewRows';
 import { useDashboardNodeMenu } from './useDashboardNodeMenu';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { nodeMenuItemSx, normalizeDashboardNodeUrl } from './utils';
 import { GROUP_ACTIVITY_BLUE } from '../groupActivityColorSystem';
 import {
@@ -61,6 +62,16 @@ export const InfoPreviewPanel = ({
     selectedNodeUrl,
     td,
   } = useDashboardNodeMenu();
+  // Android Back closes the node menu instead of sending GO to the
+  // background (while a switch is under way the menu stays, as on a tap
+  // outside it).
+  useAndroidBack(
+    () => {
+      handleCloseNodeMenu();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: Boolean(nodeMenuAnchorEl) }
+  );
   const { i18n } = useTranslation(['core', 'group', 'auth']);
   const resetKey = (i18n.resolvedLanguage || i18n.language || 'en').split(
     '-'

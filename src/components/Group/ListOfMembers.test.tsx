@@ -185,6 +185,8 @@ describe('ListOfMembers admin actions', () => {
       expect(window.sendMessage).toHaveBeenCalledWith('makeAdmin', {
         groupId: 42,
         qortalAddress: MEMBER,
+        // The fee shown, so a higher one from the node is not signed.
+        approvedFee: '0.01',
       })
     );
     expect(show).toHaveBeenCalledWith(

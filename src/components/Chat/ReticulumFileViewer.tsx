@@ -617,6 +617,8 @@ export const ReticulumFileViewer = () => {
         >
           <Box
             component="video"
+            // Its name stays off the notification and the lock screen.
+            data-media-private=""
             src={file.mediaUrl}
             controls
             playsInline
@@ -644,6 +646,7 @@ export const ReticulumFileViewer = () => {
           />
           <Box
             component="audio"
+            data-media-private=""
             src={file.mediaUrl}
             controls
             sx={{ maxWidth: 420, width: '100%' }}

@@ -13,7 +13,14 @@ import {
 // value-moving requests need the "I have read this request" tick.
 
 // ── Module mocks (hoisted before any import) ────────────────────────────────
-// Same factories as ./paymentRequests.test.ts.
+// Same factories as ./paymentRequests.test.ts, with the real SHA-256 and
+// utils/utils, so the test address is a real one GO's address checks accept.
+
+// src/test/setup.ts stubs asmcrypto out; SIGN_TRANSACTION checks a PAYMENT's
+// recipient address, which needs the real SHA-256.
+vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
+  importOriginal()
+);
 
 vi.mock('../qortal-requests', async () =>
   (await import('./common')).qortalRequestsFactory()
@@ -21,6 +28,7 @@ vi.mock('../qortal-requests', async () =>
 vi.mock('../../background/background', async () => ({
   ...(await import('./common')).backgroundFactory(),
   ensureAltcoinKeyPair: vi.fn(),
+  waitForAltcoinKeys: vi.fn(),
   resolveRecipient: vi.fn(),
 }));
 vi.mock('../../encryption/encryption', async () =>
@@ -70,9 +78,6 @@ vi.mock('../../utils/memeTypes', async () =>
 );
 vi.mock('../../utils/queue/queue', async () =>
   (await import('./common')).queueFactory()
-);
-vi.mock('../../utils/utils', async () =>
-  (await import('./common')).utilsFactory()
 );
 vi.mock('short-unique-id', async () =>
   (await import('./common')).shortUidFactory()
@@ -133,10 +138,20 @@ import {
 } from '../../qdn/encryption/group-encryption';
 import { publishData } from '../../qdn/publish/publish';
 import { isValidBase64WithDecode } from '../../utils/decode';
+import tweetnacl from 'tweetnacl';
+import { Base58 } from '../../qortalCard/cryptoDeps';
+import publicKeyToAddressUntyped from '../../utils/generateWallet/publicKeyToAddress';
+import {
+  addressOf,
+  paymentTxBytes,
+} from '../../transactions/__fixtures__/makeValueTx';
 
 // ── Fixtures and helpers ─────────────────────────────────────────────────────
 
-const ALICE = 'QAliceAddress000000000000000000001';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const publicKeyToAddress = publicKeyToAddressUntyped as any;
+// Alice's address: a real one, as a multi-payment's recipient must be.
+const ALICE = String(publicKeyToAddress(new Uint8Array(32).fill(31)));
 const FEE = '0.01000000';
 const APP_INFO = { name: 'Q-Wallets', service: 'APP', tabId: 'tab-1' };
 
@@ -188,7 +203,7 @@ beforeEach(() => {
     privateKey: 'PRIV',
     publicKey: 'PUB',
   });
-  vi.mocked(sendQortFee).mockResolvedValue(FEE as unknown as number);
+  vi.mocked(sendQortFee).mockResolvedValue(FEE);
   vi.mocked(getFee).mockResolvedValue({ timestamp: 1, fee: FEE });
   vi.mocked(getBalanceInfo).mockResolvedValue(100);
   vi.mocked(getAssetBalanceInfo).mockResolvedValue(100);
@@ -378,9 +393,24 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
   });
 
   it('SIGN_TRANSACTION', async () => {
-    stubBalance({ type: 'PAYMENT', amount: '1' });
+    // A PAYMENT of this account (A17 refuses anything else before asking).
+    const pair = tweetnacl.sign.keyPair();
+    vi.mocked(getKeyPair).mockResolvedValue({
+      privateKey: Base58.encode(pair.secretKey),
+      publicKey: Base58.encode(pair.publicKey),
+    });
+    const bytes = paymentTxBytes({
+      creatorPublicKey: pair.publicKey,
+      amount: 100000000n,
+    });
+    stubBalance({
+      type: 'PAYMENT',
+      recipient: addressOf(7),
+      amount: '1',
+      fee: '0.01000000',
+    });
     const payload = await promptOf(() =>
-      signTransaction({ unsignedBytes: 'BYTES' }, false, APP_INFO)
+      signTransaction({ unsignedBytes: Base58.encode(bytes) }, false, APP_INFO)
     );
     expect(payload.confirmCheckbox).toBe(true);
   });
@@ -436,9 +466,33 @@ describe('signing and other value-moving approvals need the tick (GO-28)', () =>
     expect(payload.confirmCheckbox).toBe(true);
   });
 
-  it('SIGN_FOREIGN_FEES', async () => {
+  it('SIGN_FOREIGN_FEES, with the fees to sign', async () => {
+    vi.mocked(getSaveWallet).mockResolvedValue({
+      address0: 'QmyAddress',
+      publicKey: 'PUB',
+    });
+    const fee = {
+      timestamp: 1700000000123,
+      atAddress: 'AFsBXShNPGXJCSpxmFnTWEm3UHqyohhEgP',
+      fee: 250,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                ...fee,
+                data: '119wyg1KH1Pbyvqbx5Xe862QJ4bw2Bn66q4A5CV9T4skC4utM',
+              },
+            ])
+          )
+      )
+    );
     const payload = await promptOf(() => signForeignFees({}, APP_INFO, false));
     expect(payload.confirmCheckbox).toBe(true);
+    expect(payload.json).toEqual([fee]);
   });
 
   it('PUBLISH_QDN_RESOURCE with an app fee, and not without one', async () => {

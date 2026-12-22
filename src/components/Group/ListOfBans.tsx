@@ -138,6 +138,7 @@ export const ListOfBans = ({
           .sendMessage('cancelBan', {
             groupId,
             qortalAddress: address,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

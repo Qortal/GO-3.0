@@ -4,10 +4,15 @@ import SouthWestRoundedIcon from '@mui/icons-material/SouthWestRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
 import { alpha } from '@mui/material/styles';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAtomValue } from 'jotai';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { balanceAtom, userInfoAtom } from '../../../atoms/global';
 import { getBaseApiReact } from '../../../App';
 import { executeEvent } from '../../../utils/events';
+import {
+  afterNextPaint,
+  onVisibleAfterNextPaint,
+} from '../../../utils/afterNextPaint';
+import { useEffectOnKeyChange } from '../../../hooks/useEffectOnKeyChange';
 import { useTranslation } from 'react-i18next';
 import { DashboardUtilityPanel } from './DashboardUtilityPanel';
 import { WalletActionButton } from './WalletActionButton';
@@ -26,6 +31,10 @@ import {
 } from './utils';
 
 const HOME_RIGHT_RAIL_DATA_ATTR = '[data-home-right-rail]';
+const WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS = 60_000;
+// Home shown again within this long, with the balance unchanged, keeps the
+// entry it has: a payment changes the balance, which reloads it.
+const WALLET_ACTIVITY_RESHOW_RELOAD_MS = 60_000;
 
 function getRightRailRectFromElement(element: HTMLElement | null) {
   if (!element) return null;
@@ -43,8 +52,8 @@ function getRightRailRectFromElement(element: HTMLElement | null) {
 
 export const HomeDesktopWalletActivity = () => {
   const theme = useTheme();
-  const userInfo = useAtomValue(userInfoAtom);
-  const balance = useAtomValue(balanceAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
   const userAddress = userInfo?.address;
   const { t } = useTranslation(['core', 'group', 'auth']);
   const td = useCallback(
@@ -66,6 +75,10 @@ export const HomeDesktopWalletActivity = () => {
   const [isWalletActivityLoading, setIsWalletActivityLoading] = useState(false);
   const [walletActivityRelativeTimeNow, setWalletActivityRelativeTimeNow] =
     useState(() => Date.now());
+  // The time the relative time was last moved to, and whether a tick was
+  // skipped in the background since: refs, which outlive Home's <Activity>.
+  const relativeTimeShownAtRef = useRef(walletActivityRelativeTimeNow);
+  const relativeTickSkippedRef = useRef(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const toggleHistory = useCallback(
     () => setIsHistoryOpen((current) => !current),
@@ -241,11 +254,12 @@ export const HomeDesktopWalletActivity = () => {
     ]
   );
 
-  const loadRecentWalletActivity = useCallback(async () => {
+  /** Resolves true when the node answered. */
+  const loadRecentWalletActivity = useCallback(async (): Promise<boolean> => {
     if (!userAddress) {
       setRecentWalletActivity(null);
       setIsWalletActivityLoading(false);
-      return;
+      return false;
     }
 
     setIsWalletActivityLoading(true);
@@ -290,6 +304,7 @@ export const HomeDesktopWalletActivity = () => {
 
         return recentEntry;
       });
+      return true;
     } catch (error) {
       console.error('Failed to load recent wallet activity:', error);
       setRecentWalletActivity((currentEntry) =>
@@ -297,26 +312,84 @@ export const HomeDesktopWalletActivity = () => {
           ? currentEntry
           : null
       );
+      return false;
     } finally {
       setIsWalletActivityLoading(false);
     }
   }, [buildWalletActivityEntry, userAddress]);
 
+  // "5 minutes ago": a tick a minute while GO is on screen, none in the
+  // background, and the tick it missed right after the first frame back.
+  // Missed: skipped in the background, or a minute gone by with no tick
+  // (Home hidden, whose <Activity> stops this interval, or the interval
+  // held while GO was in the background).
   useEffect(() => {
+    const tick = () => {
+      relativeTickSkippedRef.current = false;
+      const now = Date.now();
+      relativeTimeShownAtRef.current = now;
+      setWalletActivityRelativeTimeNow(now);
+    };
+    const missedTick = () =>
+      relativeTickSkippedRef.current ||
+      Date.now() - relativeTimeShownAtRef.current >=
+        WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS;
+    const catchUp = () => {
+      if (missedTick()) tick();
+    };
     const intervalId = window.setInterval(() => {
-      setWalletActivityRelativeTimeNow(Date.now());
-    }, 60000);
+      if (document.hidden) {
+        relativeTickSkippedRef.current = true;
+        return;
+      }
+      tick();
+    }, WALLET_ACTIVITY_RELATIVE_TIME_TICK_MS);
+    const stopCatchUp = onVisibleAfterNextPaint(catchUp);
+    // Home shown again: its frame first, then the catching up.
+    const stopShowCatchUp = missedTick()
+      ? afterNextPaint(catchUp, { onlyIfVisible: true })
+      : () => undefined;
 
     return () => {
       window.clearInterval(intervalId);
+      stopCatchUp();
+      stopShowCatchUp();
     };
   }, []);
 
-  useEffect(() => {
+  // Another account, not each show of Home's <Activity>: that closed an open
+  // Transaction history and emptied the entry until the reload below.
+  useEffectOnKeyChange(userAddress ?? '', () => {
     setRecentWalletActivity(null);
     setIsHistoryOpen(false);
     lastWalletActivityBalanceRef.current = null;
-  }, [userAddress]);
+  });
+
+  const balanceRef = useRef(balance);
+  balanceRef.current = balance;
+  // The last load the node answered, and the balance then (refs outlive
+  // Home's parked <Activity>).
+  const lastWalletActivityLoadRef = useRef<{
+    load: typeof loadRecentWalletActivity;
+    balance: string;
+    at: number;
+  } | null>(null);
+  const balanceReloadScheduledRef = useRef(false);
+  const loadAndRemember = useCallback(() => {
+    const load = loadRecentWalletActivity;
+    const balanceKey = String(balanceRef.current);
+    const startedAt = Date.now();
+    lastWalletActivityLoadRef.current = null;
+    void load().then((loaded) => {
+      if (loaded) {
+        lastWalletActivityLoadRef.current = {
+          load,
+          balance: balanceKey,
+          at: startedAt,
+        };
+      }
+    });
+  }, [loadRecentWalletActivity]);
 
   useEffect(() => {
     if (!userAddress || balance == null) {
@@ -334,18 +407,33 @@ export const HomeDesktopWalletActivity = () => {
     }
 
     lastWalletActivityBalanceRef.current = nextBalanceKey;
+    balanceReloadScheduledRef.current = true;
     const refreshTimer = window.setTimeout(() => {
-      loadRecentWalletActivity();
+      balanceReloadScheduledRef.current = false;
+      loadAndRemember();
     }, 650);
 
     return () => {
+      balanceReloadScheduledRef.current = false;
       window.clearTimeout(refreshTimer);
     };
-  }, [balance, loadRecentWalletActivity, userAddress]);
+  }, [balance, loadAndRemember, userAddress]);
 
+  // Shown again soon after a load, with the same balance (or its own reload
+  // just scheduled above), the entry on screen is current.
   useEffect(() => {
-    loadRecentWalletActivity();
-  }, [loadRecentWalletActivity]);
+    const last = lastWalletActivityLoadRef.current;
+    if (
+      last &&
+      last.load === loadRecentWalletActivity &&
+      (last.balance === String(balanceRef.current) ||
+        balanceReloadScheduledRef.current) &&
+      Date.now() - last.at < WALLET_ACTIVITY_RESHOW_RELOAD_MS
+    ) {
+      return;
+    }
+    loadAndRemember();
+  }, [loadAndRemember]);
 
   return (
     <DashboardUtilityPanel

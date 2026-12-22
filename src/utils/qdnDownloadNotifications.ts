@@ -14,6 +14,13 @@
  * listed as saved, with where it went, but never offered to open or install:
  * the Q-App names it, so GO's "Install" would vouch for anything (see
  * androidPackageFiles.ts).
+ *
+ * A big download a Q-App makes for itself is followed out of sight
+ * ({@link QdnTransfer.quiet}). Q-Apps load songs, videos and data that way
+ * all the time, and a card and notification for each one looked like GO was
+ * saving files nobody asked for. Only when the Q-App then asks GO to save the
+ * file, and the person agrees, does the transfer show, carrying on from the
+ * download.
  */
 import i18n from 'i18next';
 import { QortalBackground } from '../plugins/QortalBackground';
@@ -46,6 +53,12 @@ export type QdnTransfer = {
   error?: string;
   /** Hidden from the app; the tray notification carries on. */
   minimized: boolean;
+  /**
+   * A Q-App's own download that no save has taken over. Kept so a save can
+   * carry on from it, but shown nowhere: not on a card, not in GO's panel,
+   * not in the tray.
+   */
+  quiet?: boolean;
 };
 
 /** A file that landed, listed in GO's notifications panel until removed. */
@@ -86,6 +99,8 @@ const STALLED_FETCH_TTL_MS = 90_000;
 const AWAITING_SAVE_TTL_MS = 5 * 60_000;
 
 const saves = new Map<string, TrackedSave>();
+/** Q-App downloads a save request has taken over; never claimed twice. */
+const claimed = new Set<string>();
 /** How to save a declined file after all, held until it is saved or dropped. */
 const retries = new Map<string, () => Promise<unknown>>();
 
@@ -176,7 +191,9 @@ function emit(immediate: boolean): void {
   const flush = () => {
     emitTimer = null;
     lastEmitAt = Date.now();
-    snapshot = Array.from(transfers.values());
+    snapshot = Array.from(transfers.values()).filter(
+      (transfer) => !transfer.quiet
+    );
     listeners.forEach((listener) => listener());
   };
   if (immediate) {
@@ -201,6 +218,8 @@ function update(
   if (!current) return null;
   const next = { ...current, ...patch };
   transfers.set(id, next);
+  // Nothing on screen changes while it stays out of sight.
+  if (current.quiet && next.quiet) return next;
   emit(immediate || patch.stage !== undefined);
   return next;
 }
@@ -224,7 +243,9 @@ function clearExpiry(id: string): void {
 
 function removeTransfer(id: string): void {
   clearExpiry(id);
-  if (transfers.delete(id)) emit(true);
+  claimed.delete(id);
+  const quiet = transfers.get(id)?.quiet;
+  if (transfers.delete(id) && !quiet) emit(true);
 }
 
 export function subscribeQdnTransfers(listener: () => void): () => void {
@@ -380,7 +401,12 @@ const notify = (
   });
 };
 
-function track(id: string, filename: string, stage: QdnTransferStage): void {
+function track(
+  id: string,
+  filename: string,
+  stage: QdnTransferStage,
+  quiet = false
+): void {
   saves.set(id, { filename, lastNotifyAt: 0, lastPercent: -1 });
   const existing = transfers.get(id);
   transfers.set(id, {
@@ -391,8 +417,9 @@ function track(id: string, filename: string, stage: QdnTransferStage): void {
     bytes: 0,
     totalBytes: 0,
     minimized: existing?.minimized ?? false,
+    ...(quiet ? { quiet } : {}),
   });
-  emit(true);
+  if (!quiet) emit(true);
 }
 
 /**
@@ -434,7 +461,13 @@ export function continueQdnSaveNotification(
   }
   clearExpiry(id);
   saves.set(id, { filename, lastNotifyAt: 0, lastPercent: -1 });
-  update(id, { filename, stage: 'saving', percent: 0, bytes: 0 }, true);
+  // The person agreed to save a file the Q-App downloaded out of sight: from
+  // here on it shows.
+  update(
+    id,
+    { filename, stage: 'saving', percent: 0, bytes: 0, quiet: false },
+    true
+  );
   notify(id, t('saving_title', { filename }), '', 0, true);
   return true;
 }
@@ -473,15 +506,20 @@ export function reportQdnGatherProgress(
   );
 }
 
-/** The file is on the node and is now being written to the device. */
+/**
+ * The file is on the node and is now being written to the device.
+ * `shownPercent`: the bar's percent, for a save in steps whose bytes are
+ * only those of one step; else bytes of total.
+ */
 export function reportQdnTransferProgress(
   id: string,
   bytesWritten: number,
-  totalBytes: number
+  totalBytes: number,
+  shownPercent?: number
 ): void {
   const save = saves.get(id);
   if (!save) return;
-  const percent = percentOf(bytesWritten, totalBytes);
+  const percent = shownPercent ?? percentOf(bytesWritten, totalBytes);
   update(id, {
     stage: 'saving',
     percent,
@@ -580,7 +618,9 @@ export function failQdnSaveNotification(id: string, reason?: string): void {
   const save = saves.get(id);
   if (!save) return;
   saves.delete(id);
-  update(id, { stage: 'failed', error: reason }, true);
+  // Only a save fails out loud, so a quiet download that got this far was
+  // being saved.
+  update(id, { stage: 'failed', error: reason, quiet: false }, true);
   expireAfter(id, FINISHED_CARD_TTL_MS, () => removeTransfer(id));
   notify(
     id,
@@ -595,8 +635,10 @@ export function cancelQdnSaveNotification(id: string): void {
   retries.delete(id);
   const known = saves.delete(id);
   const shown = transfers.has(id);
+  // A quiet download never reached the tray.
+  const quiet = transfers.get(id)?.quiet;
   removeTransfer(id);
-  if (!known && !shown) return;
+  if (quiet || (!known && !shown)) return;
   void QortalBackground.dismissTransferNotification({ transferId: id }).catch(
     () => {
       /* best effort */
@@ -617,7 +659,13 @@ export function declineQdnSave(
   if (!current) return;
   retries.set(id, retry);
   const filename = current.filename;
-  update(id, { stage: 'declined', percent: 100, error: undefined }, true);
+  // A Q-App download followed out of sight shows from here: the person
+  // answered about it.
+  update(
+    id,
+    { stage: 'declined', percent: 100, error: undefined, quiet: false },
+    true
+  );
   notify(
     id,
     t('not_saved_title', { filename }),
@@ -640,36 +688,32 @@ export async function retryQdnSave(id: string): Promise<void> {
   retries.delete(id);
   clearExpiry(id);
   update(id, { minimized: false }, true);
-  await retry();
+  try {
+    await retry();
+  } catch (error: any) {
+    // A failure the save showed has already failed the card, and this does
+    // nothing then. One from before the save started (a file type GO can't
+    // tell, say) would otherwise leave the card on "declined" with no Save.
+    if (!error?.saveReported) console.error('Error saving file:', error);
+    failQdnSaveNotification(id, error?.message);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Downloads a Q-App makes by itself (see qappFetchReporter.ts)
+// Downloads a Q-App makes by itself (see qappFetchReporter.ts). They are
+// followed quietly, for a save to carry on from; see QdnTransfer.quiet.
 
-export function beginQappFetchNotification(
+export function beginQappFetch(
   id: string,
   filename: string,
   totalBytes: number
-): boolean {
-  if (!isCapacitor()) return false;
-  track(id, filename, 'fetching');
-  update(id, { totalBytes, percent: 0 }, true);
-  notify(
-    id,
-    t('downloading_title', { filename }),
-    sizeText(0, totalBytes),
-    0,
-    true
-  );
+): void {
+  // An id is started once; a repeated start (a frame may post anything)
+  // must not take back a transfer a save already shows.
+  if (!isCapacitor() || transfers.has(id)) return;
+  track(id, filename, 'fetching', true);
+  update(id, { totalBytes, percent: 0 });
   expireAfter(id, STALLED_FETCH_TTL_MS, () => cancelQdnSaveNotification(id));
-  return true;
-}
-
-/** The resource properties came back with the real file name. */
-export function renameQdnTransfer(id: string, filename: string): void {
-  const save = saves.get(id);
-  if (save) save.filename = filename;
-  update(id, { filename }, true);
 }
 
 export function reportQappFetchProgress(
@@ -677,62 +721,47 @@ export function reportQappFetchProgress(
   loaded: number,
   totalBytes: number
 ): void {
-  const save = saves.get(id);
-  const current = transfers.get(id);
-  if (!save || current?.stage !== 'fetching') return;
-  const percent = percentOf(loaded, totalBytes);
-  update(id, { percent, bytes: loaded, totalBytes });
+  if (transfers.get(id)?.stage !== 'fetching') return;
+  update(id, {
+    percent: percentOf(loaded, totalBytes),
+    bytes: loaded,
+    totalBytes,
+  });
   expireAfter(id, STALLED_FETCH_TTL_MS, () => cancelQdnSaveNotification(id));
-  if (!shouldNotify(save, percent)) return;
-  const size = sizeText(loaded, totalBytes);
-  notify(
-    id,
-    t('downloading_title', { filename: save.filename }),
-    percent >= 0 ? t('progress', { percent, size }) : size,
-    percent,
-    true
-  );
 }
 
 /**
  * The Q-App has the whole file. If it goes on to ask GO to save it, the save
- * takes this transfer over ({@link claimQappFetchForSave}); if not, the card
- * and the notification go quietly.
+ * takes this transfer over ({@link claimQappFetchForSave}); if not, it is
+ * dropped without ever having been shown.
  */
 export function completeQappFetch(id: string): void {
   const current = transfers.get(id);
   if (!current || current.stage !== 'fetching') return;
-  update(
-    id,
-    {
-      stage: 'awaiting_save',
-      percent: 100,
-      bytes: current.totalBytes,
-    },
-    true
-  );
-  const save = saves.get(id);
-  if (save) {
-    notify(
-      id,
-      t('downloading_title', { filename: save.filename }),
-      t('stage_awaiting_save'),
-      100,
-      true
-    );
-  }
+  update(id, {
+    stage: 'awaiting_save',
+    percent: 100,
+    bytes: current.totalBytes,
+  });
   expireAfter(id, UNCLAIMED_FETCH_TTL_MS, () => cancelQdnSaveNotification(id));
 }
 
 /**
- * A save request just arrived with a blob. When a Q-App download of exactly
- * that size is on screen, the save continues it; returns its id.
+ * A save request just arrived with a blob. When GO followed a Q-App download
+ * of exactly that size, the save continues it; returns its id. It stays out
+ * of sight until the person answers the save, and from now on carries the
+ * name the Q-App saves it under: the download only knew the publisher's name.
  */
-export function claimQappFetchForSave(sizeBytes: number): string | null {
+export function claimQappFetchForSave(
+  sizeBytes: number,
+  filename?: unknown
+): string | null {
   if (!sizeBytes) return null;
   let match: QdnTransfer | null = null;
   for (const transfer of transfers.values()) {
     if (
+      transfer.quiet &&
+      !claimed.has(transfer.id) &&
       (transfer.stage === 'awaiting_save' || transfer.stage === 'fetching') &&
       transfer.totalBytes === sizeBytes
     ) {
@@ -740,17 +769,33 @@ export function claimQappFetchForSave(sizeBytes: number): string | null {
     }
   }
   if (!match) return null;
+  const id = match.id;
+  claimed.add(id);
+  const name =
+    typeof filename === 'string' && filename.trim()
+      ? filename.trim().slice(0, 200)
+      : match.filename;
+  const save = saves.get(id);
+  if (save) save.filename = name;
   // The person still has to agree to the save; give them time to answer.
-  expireAfter(match.id, AWAITING_SAVE_TTL_MS, () =>
-    cancelQdnSaveNotification(match!.id)
-  );
-  update(match.id, { stage: 'awaiting_save', percent: 100 }, true);
-  return match.id;
+  expireAfter(id, AWAITING_SAVE_TTL_MS, () => cancelQdnSaveNotification(id));
+  update(id, { filename: name, stage: 'awaiting_save', percent: 100 }, true);
+  return id;
 }
 
-export function failQappFetch(id: string, reason?: string): void {
+/**
+ * The frame dropped its download. Only one no save has taken over goes: a
+ * save already has the whole file, whatever the frame says afterwards.
+ */
+export function cancelQappFetch(id: string): void {
+  if (!transfers.get(id)?.quiet || claimed.has(id)) return;
+  cancelQdnSaveNotification(id);
+}
+
+/** The Q-App's own download: whether it failing matters is the Q-App's to say. */
+export function failQappFetch(id: string): void {
   if (transfers.get(id)?.stage !== 'fetching') return;
-  failQdnSaveNotification(id, reason);
+  cancelQdnSaveNotification(id);
 }
 
 /**
@@ -774,6 +819,7 @@ function shouldNotify(save: TrackedSave, percent: number): boolean {
 /** Test hook. */
 export function resetQdnTransfersForTests(): void {
   saves.clear();
+  claimed.clear();
   retries.clear();
   transfers.clear();
   expiryTimers.forEach((timer) => clearTimeout(timer));

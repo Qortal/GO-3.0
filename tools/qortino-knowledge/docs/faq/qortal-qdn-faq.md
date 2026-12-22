@@ -812,7 +812,7 @@ Also asked as: publish the same file twice qdn · duplicate publish on qdn · tw
 
 ## Q: What is an app fee on a QDN publish?
 
-A: Some Q-Apps ask for a small payment to an address they name, along with a publish. The approval window then shows the app fee on top of the publish fee, and you must tick "accept app fee" to go ahead. The payment is sent after the publish succeeds; if it fails, you are told the publish went through but the app fee was not sent.
+A: Some Q-Apps ask for a small payment to a name or address they give, along with a publish. GO looks that name up before asking: the approval window shows the app fee on top of the publish fee, with a ticked box that says who gets it ("accept app fee, paid to Name (address)"); untick it to publish without paying. An app fee that is not a plain amount, or whose recipient does not exist, is refused before the window opens. The payment goes to that address after the publish succeeds; if it fails, you are told the publish went through but the app fee was not sent.
 
 Also asked as: app fee on qdn publish · accept app fee · why does an app charge an extra fee · app fee not sent · app fee publish · what is an app fee · q-app publish payment
 
@@ -1100,7 +1100,7 @@ Also asked as: qortal node lists · followedNames and blockedNames lists · what
 
 ## Q: Why does an app ask to access my list?
 
-A: Lists such as followedNames and blockedNames are kept on your node, and Hub and GO ask before an app reads or changes one: "allow this app to access the list?". Q-Share asks, for example, to show your Following feed or to follow a name. For apps you trust, you can tick "always allow lists to be retrieved automatically".
+A: Lists such as followedNames and blockedNames are kept on your node, and Hub and GO ask before an app reads or changes one: "allow this app to access the list?". Q-Share asks, for example, to show your Following feed or to follow a name. Ticking "always allow lists to be retrieved automatically" lets every app, not only the one that asked, read your node's lists without asking while you are signed in with this account, so tick it only if you trust all your apps with them. The lists are the node's, shared by every account that uses it: only the tick is kept per account, and your other accounts are still asked. Adding or removing items is still asked every time.
 
 Also asked as: allow this app to access the list · why does q-share ask for my list · followedNames permission · list permission popup · app wants to access my list · list access permission · always allow lists to be retrieved
 

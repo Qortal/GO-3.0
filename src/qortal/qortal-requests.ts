@@ -2,8 +2,11 @@ import {
   gateways,
   getApiKeyFromStorage,
   getNameInfoForOthers,
+  getNameOwner,
 } from '../background/background.ts';
+import { nameForApp } from '../utils/chosenName';
 import { listOfAllQortalRequests } from '../hooks/useQortalMessageListener.tsx';
+import { isPdfReaderPayload, isReadableBlob } from './pdf-reader';
 import {
   addForeignServer,
   addGroupAdminRequest,
@@ -19,7 +22,7 @@ import {
   createPoll,
   createSellOrder,
   decryptAESGCMRequest,
-  decryptData,
+  decryptDataForQapp,
   decryptDataWithSharingKey,
   decryptQortalGroupData,
   deleteHostedData,
@@ -84,6 +87,8 @@ import {
   notificationHasPermission,
   removeNotificationSubscriptions,
 } from './get.ts';
+import { serializeQortalRequestError } from './qortal-request-errors.ts';
+import { qortalRequestErrorFields } from './qortal-request-error-fields.ts';
 import { triggerMemberGroupsFetch } from '../subscriptions/useInitializeMySubscriptions.ts';
 import { getData, storeData } from '../utils/chromeStorage.ts';
 import {
@@ -92,6 +97,7 @@ import {
   clearForeignKeyConsentForTab,
 } from './foreignKeySessionConsent.ts';
 import { executeEvent } from '../utils/events.ts';
+import { alwaysAllowChoiceOf } from './alwaysAllowChoices';
 
 function getLocalStorage(key) {
   return getData(key).catch((error) => {
@@ -141,6 +147,13 @@ function normalizeNotificationPermissionAppName(appName: unknown): string {
   return String(appName ?? '')
     .trim()
     .toLowerCase();
+}
+
+/** The account signed in to GO, or null. */
+function getSignedInAddress(): string | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as Window & { __qortalCurrentAddress?: string | null };
+  return w.__qortalCurrentAddress || null;
 }
 
 function getCurrentAddress(): string {
@@ -237,16 +250,59 @@ function toPermissionRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-export async function setPermission(key, value) {
+// Every choice in the record but the notification ones (the "always allow"
+// boxes) belongs to the account that made it: one made while an account is
+// signed in never counts for another account on this Hub.
+const ACCOUNT_PERMISSION_PREFIX = 'account:';
+
+/** The key a choice is kept under, or null when no account is signed in. */
+function storedPermissionKey(key: unknown): string | null {
+  if (isNotificationPermissionKey(key)) return normalizePermissionKey(key);
+  const address = getCurrentAddress();
+  if (address === NOTIFICATION_PERMISSION_NO_ADDRESS) return null;
+  return `${ACCOUNT_PERMISSION_PREFIX}${address}:${String(key ?? '')}`;
+}
+
+/** Choices made before they were kept per account no longer count. */
+function withoutSharedChoices(
+  permissions: Record<string, unknown>
+): Record<string, unknown> {
+  const next = { ...permissions };
+  for (const key of Object.keys(next)) {
+    const kept =
+      key.startsWith(ACCOUNT_PERMISSION_PREFIX) ||
+      isNotificationPermissionKey(key);
+    if (!kept) delete next[key];
+  }
+  return next;
+}
+
+// One choice is saved at a time: each save reads the record the one before
+// it wrote, so two saved at once (two boxes turned off quickly) can't undo
+// each other.
+let permissionSaves: Promise<void> = Promise.resolve();
+
+export function setPermission(key, value): Promise<void> {
+  // The key names the account signed in when the choice is made, not when
+  // its turn to be saved comes.
+  const normalizedKey = storedPermissionKey(key);
+  if (!normalizedKey) return Promise.resolve();
+  const saved = permissionSaves.then(() =>
+    savePermission(normalizedKey, value)
+  );
+  permissionSaves = saved;
+  return saved;
+}
+
+async function savePermission(normalizedKey: string, value: unknown) {
   try {
-    const normalizedKey = normalizePermissionKey(key);
     const appStorage = getAppStorage();
     if (appStorage) {
       const rawPermissions = toPermissionRecord(
         await appStorage.get('qortalRequestPermissions')
       );
       const qortalRequestPermissions = migrateNotificationPermissionKeys(
-        rawPermissions,
+        withoutSharedChoices(rawPermissions),
         normalizedKey
       );
       qortalRequestPermissions[normalizedKey] = value;
@@ -264,7 +320,7 @@ export async function setPermission(key, value) {
       await getLocalStorage('qortalRequestPermissions')
     );
     const qortalRequestPermissions = migrateNotificationPermissionKeys(
-      rawPermissions,
+      withoutSharedChoices(rawPermissions),
       normalizedKey
     );
     qortalRequestPermissions[normalizedKey] = value;
@@ -280,7 +336,8 @@ export async function setPermission(key, value) {
 
 export async function getPermission(key) {
   try {
-    const normalizedKey = normalizePermissionKey(key);
+    const normalizedKey = storedPermissionKey(key);
+    if (!normalizedKey) return null;
     const appStorage = getAppStorage();
     if (appStorage) {
       const qortalRequestPermissions = toPermissionRecord(
@@ -330,6 +387,142 @@ export async function getAppsWithNotificationPermission(
     }
   }
   return apps;
+}
+
+// GO: earlier versions stored every answer to an "always allow" box, an
+// unticked one as `false`, so a stored `false` could not tell a Turn off from
+// a plain answer. Those are dropped once on each device; from then on only a
+// tick or a Turn off is stored.
+const UNTICKED_CHOICES_DROPPED_KEY = 'qortalRequestPermissionsUntickedDropped';
+
+async function dropUntickedChoices() {
+  try {
+    const appStorage = getAppStorage();
+    const read = (key: string) =>
+      appStorage ? appStorage.get(key) : getLocalStorage(key);
+    const write = (key: string, value: unknown) =>
+      appStorage ? appStorage.set(key, value) : setLocalStorage(key, value);
+    if ((await read(UNTICKED_CHOICES_DROPPED_KEY)) === true) return;
+    const permissions = toPermissionRecord(
+      await read('qortalRequestPermissions')
+    );
+    const kept = { ...permissions };
+    let dropped = false;
+    for (const key of Object.keys(kept)) {
+      if (kept[key] !== false || !key.startsWith(ACCOUNT_PERMISSION_PREFIX)) {
+        continue;
+      }
+      const rest = key.slice(ACCOUNT_PERMISSION_PREFIX.length);
+      const colon = rest.indexOf(':');
+      if (colon <= 0 || !alwaysAllowChoiceOf(rest.slice(colon + 1))) continue;
+      delete kept[key];
+      dropped = true;
+    }
+    if (dropped) await write('qortalRequestPermissions', kept);
+    await write(UNTICKED_CHOICES_DROPPED_KEY, true);
+  } catch (error) {
+    console.error('Error tidying permissions:', error);
+  }
+}
+
+/**
+ * GO: drops the unticked answers earlier versions stored, once, in turn with
+ * the saves (so a Turn off saved after it stays).
+ */
+function dropUntickedChoicesOnce(): Promise<void> {
+  const dropped = permissionSaves.then(dropUntickedChoices);
+  permissionSaves = dropped;
+  return dropped;
+}
+
+/**
+ * The choices stored for one account ("always allow" boxes), by the key their
+ * callers use, for listing them and turning them off.
+ */
+export async function accountChoices(
+  address: string
+): Promise<{ key: string; value: unknown }[]> {
+  if (!address) return [];
+  await dropUntickedChoicesOnce();
+  const prefix = `${ACCOUNT_PERMISSION_PREFIX}${address}:`;
+  const permissions = toPermissionRecord(await getQortalRequestPermissions());
+  return Object.keys(permissions)
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => ({ key: key.slice(prefix.length), value: permissions[key] }));
+}
+
+/**
+ * Turns one of an account's stored choices off. Choices are stored under the
+ * account signed in, so only while that is `address`. True when done.
+ */
+export async function turnOffAccountChoice(
+  address: string,
+  key: string
+): Promise<boolean> {
+  if (!address || getCurrentAddress() !== address) return false;
+  // GO: before it, so the tidy-up never takes this Turn off for an old answer.
+  void dropUntickedChoicesOnce();
+  await setPermission(key, false);
+  return true;
+}
+
+/**
+ * Turns one of an account's stored choices back on, as ticking its box in the
+ * approval window does. Only while that account is signed in. True when done.
+ */
+export async function turnOnAccountChoice(
+  address: string,
+  key: string
+): Promise<boolean> {
+  if (!address || getCurrentAddress() !== address) return false;
+  await setPermission(key, true);
+  return true;
+}
+
+/**
+ * Turns the app's notifications off for the account, as the notification
+ * settings do: its rules leave the websocket at the reconnect. Only while
+ * that account is signed in. True when done.
+ */
+export async function turnOffNotifications(
+  address: string,
+  appName: string
+): Promise<boolean> {
+  if (!address || !appName || getCurrentAddress() !== address) return false;
+  await setPermission(getNotificationPermissionKey(appName, address), false);
+  executeEvent('notifications-websocket-reconnect', undefined);
+  return true;
+}
+
+/**
+ * The account's answer about the app's notifications: allowed (`on`), turned
+ * off or declined (`off`), or never given (`none`).
+ */
+export async function notificationsChoice(
+  address: string,
+  appName: string
+): Promise<'on' | 'off' | 'none'> {
+  if (!address || !appName) return 'none';
+  const value = await getPermission(
+    getNotificationPermissionKey(appName, address)
+  );
+  if (value === true) return 'on';
+  return value === false ? 'off' : 'none';
+}
+
+/**
+ * Turns the app's notifications back on for the account, as allowing them in
+ * the prompt does: its rules join the websocket at the reconnect. Only while
+ * that account is signed in. True when done.
+ */
+export async function turnOnNotifications(
+  address: string,
+  appName: string
+): Promise<boolean> {
+  if (!address || !appName || getCurrentAddress() !== address) return false;
+  await setPermission(getNotificationPermissionKey(appName, address), true);
+  executeEvent('notifications-websocket-reconnect', undefined);
+  return true;
 }
 
 const QORTAL_NOTIFICATION_OS_PUSH_DISABLED_KEY =
@@ -398,6 +591,99 @@ function getAddressScopedSessionPermissionKey(tabId, qapName) {
   return `${tabId}-${getCurrentAddress()}-${qapName}`;
 }
 
+// What the user took back from a tab in the budget panel, until the tab
+// closes: the panel offers it again, and a sign-in doesn't hand it back.
+// Kept under the same keys as the permissions themselves.
+const takenBackSessionPermissions = new Map<string, Set<string>>();
+
+function takenBackKey(tabId, qapName, permission) {
+  return permission === 'NOTIFICATION_PERMISSION'
+    ? getAddressScopedSessionPermissionKey(tabId, qapName)
+    : getSessionPermissionKey(tabId, qapName);
+}
+
+/** What the user took back from the tab and hasn't allowed again. */
+export function getTakenBackSessionPermissions(tabId, qapName): string[] {
+  return [
+    ...new Set([
+      ...(takenBackSessionPermissions.get(
+        getSessionPermissionKey(tabId, qapName)
+      ) ?? []),
+      ...(takenBackSessionPermissions.get(
+        getAddressScopedSessionPermissionKey(tabId, qapName)
+      ) ?? []),
+    ]),
+  ];
+}
+
+export function isSessionPermissionTakenBack(tabId, qapName, permission) {
+  return !!takenBackSessionPermissions
+    .get(takenBackKey(tabId, qapName, permission))
+    ?.has(permission);
+}
+
+function forgetTakenBack(tabId, qapName, permission) {
+  const key = takenBackKey(tabId, qapName, permission);
+  const taken = takenBackSessionPermissions.get(key);
+  if (!taken?.delete(permission)) return;
+  if (!taken.size) takenBackSessionPermissions.delete(key);
+}
+
+const sessionPermissionListeners = new Set<() => void>();
+
+/** Calls `listener` whenever a tab's session permissions change. */
+export function subscribeSessionPermissions(listener: () => void) {
+  sessionPermissionListeners.add(listener);
+  return () => {
+    sessionPermissionListeners.delete(listener);
+  };
+}
+
+function sessionPermissionsChanged() {
+  for (const listener of [...sessionPermissionListeners]) {
+    try {
+      listener();
+    } catch (error) {
+      console.error('Error in a session permissions listener:', error);
+    }
+  }
+}
+
+/**
+ * Takes one permission out of a tab's session: the next such request asks.
+ *
+ * `takeBack`: the user took this one back in the panel. It is remembered
+ * until the tab closes, so the panel can offer it again and a sign-in doesn't
+ * hand it back.
+ */
+export function revokeSessionPermission(
+  tabId,
+  qapName,
+  permission,
+  { takeBack = false }: { takeBack?: boolean } = {}
+) {
+  for (const key of [
+    getSessionPermissionKey(tabId, qapName),
+    getAddressScopedSessionPermissionKey(tabId, qapName),
+  ]) {
+    const entry = sessionPermissionsStore.get(key);
+    if (!entry) continue;
+    const permissions = entry.permissions.filter((p) => p !== permission);
+    if (permissions.length) {
+      sessionPermissionsStore.set(key, { ...entry, permissions });
+    } else {
+      sessionPermissionsStore.delete(key);
+    }
+  }
+  if (takeBack) {
+    const key = takenBackKey(tabId, qapName, permission);
+    const taken = takenBackSessionPermissions.get(key) ?? new Set<string>();
+    taken.add(permission);
+    takenBackSessionPermissions.set(key, taken);
+  }
+  sessionPermissionsChanged();
+}
+
 // Valid permissions that can be granted in a session
 export const VALID_SESSION_PERMISSIONS = [
   'JOIN_GROUP',
@@ -422,7 +708,6 @@ export const VALID_SESSION_PERMISSIONS = [
   'PUBLISH_MULTIPLE_QDN_RESOURCES',
   'GET_USER_ACCOUNT',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'REENCRYPT_GROUP_KEYS',
   'START_CROSSCHAIN_SERVER',
   'NOTIFICATION_PERMISSION',
@@ -437,7 +722,6 @@ export const AUTO_GRANTED_PERMISSIONS_ON_AUTH = [
   'GET_USER_WALLET_INFO',
   'GET_USER_WALLET_TRANSACTIONS',
   'GET_LIST_ITEMS',
-  'SIGN_FOREIGN_FEES',
   'START_CROSSCHAIN_SERVER',
 ];
 
@@ -451,6 +735,11 @@ export function setSessionPermissions(tabId, qapName, permissions) {
     );
     const generalPermissions = validPermissions.filter(
       (permission) => permission !== 'NOTIFICATION_PERMISSION'
+    );
+
+    // Allowed again: no longer taken back.
+    validPermissions.forEach((permission) =>
+      forgetTakenBack(tabId, qapName, permission)
     );
 
     const savePermissions = (key, permissionsToSave) => {
@@ -475,6 +764,7 @@ export function setSessionPermissions(tabId, qapName, permissions) {
       getAddressScopedSessionPermissionKey(tabId, qapName),
       notificationPermissions
     );
+    sessionPermissionsChanged();
 
     return [
       ...new Set([
@@ -486,6 +776,14 @@ export function setSessionPermissions(tabId, qapName, permissions) {
     console.error('Error setting session permissions:', error);
     throw error;
   }
+}
+
+/**
+ * The user allowed again, in the panel, something taken back from the tab: it
+ * is the tab's again until the tab closes.
+ */
+export function allowSessionPermissionAgain(tabId, qapName, permission) {
+  setSessionPermissions(tabId, qapName, [permission]);
 }
 
 export function getSessionPermissions(tabId, qapName) {
@@ -526,6 +824,11 @@ export function clearSessionPermissions(tabId, qapName) {
     sessionPermissionsStore.delete(
       getAddressScopedSessionPermissionKey(tabId, qapName)
     );
+    takenBackSessionPermissions.delete(getSessionPermissionKey(tabId, qapName));
+    takenBackSessionPermissions.delete(
+      getAddressScopedSessionPermissionKey(tabId, qapName)
+    );
+    sessionPermissionsChanged();
   } catch (error) {
     console.error('Error clearing session permissions:', error);
     throw error;
@@ -536,6 +839,8 @@ export function clearAllSessionPermissions() {
   try {
     clearAllForeignKeyConsent();
     sessionPermissionsStore.clear();
+    takenBackSessionPermissions.clear();
+    sessionPermissionsChanged();
   } catch (error) {
     console.error('Error clearing all session permissions:', error);
     throw error;
@@ -553,6 +858,10 @@ export function clearSessionPermissionsByTabId(tabId) {
       }
     }
     keysToDelete.forEach((key) => sessionPermissionsStore.delete(key));
+    for (const key of [...takenBackSessionPermissions.keys()]) {
+      if (key.startsWith(`${tabId}-`)) takenBackSessionPermissions.delete(key);
+    }
+    sessionPermissionsChanged();
 
     // Also cleanup any encrypted media associated with this tab
     cleanupEncryptedMediaByTabId(tabId).catch((error) => {
@@ -784,7 +1093,7 @@ function setupMessageListenerQortalRequest() {
 
       case 'DECRYPT_DATA': {
         try {
-          const res = await decryptData(request.payload);
+          const res = await decryptDataForQapp(request.payload);
           event.source.postMessage(
             {
               requestId: request.requestId,
@@ -920,7 +1229,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -951,7 +1260,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1576,11 +1885,12 @@ function setupMessageListenerQortalRequest() {
             event.origin
           );
         } catch (error) {
+          const serializedError = serializeQortalRequestError(error);
           event.source.postMessage(
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...serializedError,
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1640,7 +1950,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1670,7 +1980,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -1756,7 +2066,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error?.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin
@@ -2610,12 +2920,23 @@ function setupMessageListenerQortalRequest() {
 
       case 'SHOW_PDF_READER': {
         try {
-          if (!request.payload?.blob) {
+          const file = request.payload?.blob;
+          if (!file) {
             throw new Error('Missing blob');
           }
-          if (request.payload?.blob?.type !== 'application/pdf')
+          // Q-Apps frequently hand over a Blob whose declared type is empty or
+          // generic (QDN responses, `new Blob([bytes])`, file pickers). Only a
+          // declaration that rules PDF out is rejected; PDF.js validates the
+          // actual bytes.
+          if (
+            !isReadableBlob(file) ||
+            !isPdfReaderPayload(
+              [file.type, request.payload?.mimeType],
+              request.payload?.filename ?? (file as File).name
+            )
+          )
             throw new Error('blob type must be application/pdf');
-          executeEvent('openPdf', { blob: request.payload?.blob });
+          executeEvent('openPdf', { blob: file });
           event.source.postMessage(
             {
               requestId: request.requestId,
@@ -2660,6 +2981,9 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
+              // The message only, never NODE_TX_REFUSED: each private-data
+              // publish comes after its payment, so a refused publish does
+              // not mean that nothing was sent.
               error: error?.message,
               type: 'backgroundMessageResponse',
             },
@@ -2821,7 +3145,24 @@ function setupMessageListenerQortalRequest() {
 
       case 'GET_PRIMARY_NAME': {
         try {
-          const res = await getNameInfoForOthers(request.payload?.address);
+          // A Q-App the account was given to (GET_USER_ACCOUNT) gets the name
+          // chosen in the account panel for it: the name it signs in and
+          // publishes with. Any other app gets the node's answer for every
+          // address, so the signed-in one doesn't stand out.
+          const accountGiven =
+            appInfo?.tabId != null &&
+            Boolean(appInfo?.name) &&
+            hasSessionPermission(
+              appInfo.tabId,
+              appInfo.name,
+              'GET_USER_ACCOUNT'
+            );
+          const res = await nameForApp(request.payload?.address, {
+            ownAddress: accountGiven ? getSignedInAddress() : null,
+            primaryNameOf: getNameInfoForOthers,
+            nameOwnerOf: getNameOwner,
+            tabId: appInfo?.tabId,
+          });
           const resData = res ? res : '';
           event.source.postMessage(
             {
@@ -2897,7 +3238,7 @@ function setupMessageListenerQortalRequest() {
             {
               requestId: request.requestId,
               action: request.action,
-              error: error.message,
+              ...qortalRequestErrorFields(error),
               type: 'backgroundMessageResponse',
             },
             event.origin

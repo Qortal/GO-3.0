@@ -26,12 +26,14 @@ import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { useAtom, useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { availableQappsAtom, appOpenCountsAtom } from '../../atoms/appsAtoms';
 import { AppThumbnailAvatar } from '../Apps/AppThumbnailAvatar';
+import { namesOwnResources } from '../Apps/libraryResources';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { executeEvent } from '../../utils/events';
 import { getBaseApiReact } from '../../utils/globalApi';
@@ -39,7 +41,7 @@ import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
 import { isGoLayout, useGoLayout } from '../../layout/goLayout';
 import { computeSearchResultsMaxHeight } from './goShellLayout';
-import { MOBILE_TABS_OVERLAY_Z } from './mobileLayout';
+import type { TopBarPin } from './useTopBarPin';
 import {
   SAFE_AREA_LEFT,
   SAFE_AREA_RIGHT,
@@ -76,7 +78,9 @@ type MobileTopBarSearchProps = {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   showActiveTabUrl?: boolean;
-  tabsOverlayOpen?: boolean;
+  /** Pins the app on screen to the pinned apps and bookmarks, as the
+   * desktop Hub's search bar does; shown with the address. */
+  pin?: TopBarPin | null;
   /** The bar floats see-through on a page's own colour (immersive mode):
    * the field is a neutral tint of it, not GO's paper. */
   floating?: boolean;
@@ -90,7 +94,7 @@ export const MobileTopBarSearch = ({
   expanded,
   onExpandedChange,
   showActiveTabUrl = false,
-  tabsOverlayOpen = false,
+  pin = null,
   floating = false,
 }: MobileTopBarSearchProps) => {
   const theme = useTheme();
@@ -138,9 +142,10 @@ export const MobileTopBarSearch = ({
           websitesRes.json(),
         ]);
         if (controller.signal.aborted) return;
-        const combined = [...(apps || []), ...(websites || [])].filter(
-          (res) => !res?.identifier
-        );
+        const combined = namesOwnResources([
+          ...(apps || []),
+          ...(websites || []),
+        ]);
         if (combined.length > 0) {
           setAvailableQapps(combined);
         }
@@ -446,6 +451,52 @@ export const MobileTopBarSearch = ({
     [collapse, dropdownOpen, handleSubmit, suggestions.length]
   );
 
+  const pinLabel = pin
+    ? t(pin.pinned ? 'core:action.unpin' : 'core:action.pin', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    : '';
+  const pinButton =
+    pin && showActiveTabUrl && !expanded ? (
+      <ButtonBase
+        aria-label={pinLabel}
+        aria-pressed={pin.pinned}
+        title={pinLabel}
+        // The address opens for editing on a tap; the pin is a tap of its own.
+        onClick={(event) => {
+          event.stopPropagation();
+          pin.toggle();
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+        sx={{
+          alignItems: 'center',
+          borderRadius: '50%',
+          color: pin.pinned
+            ? theme.palette.primary.main
+            : theme.palette.text.secondary,
+          display: 'flex',
+          flexShrink: 0,
+          height: 28,
+          justifyContent: 'center',
+          // Into the bar's right padding: a 28 px target that doesn't take
+          // room from the address.
+          mr: -0.75,
+          width: 28,
+          '&:active': {
+            backgroundColor: alpha(theme.palette.text.primary, 0.08),
+          },
+        }}
+      >
+        <PushPinRoundedIcon
+          sx={{
+            fontSize: 17,
+            transform: pin.pinned ? 'rotate(-18deg)' : 'rotate(0deg)',
+            transition: 'transform 140ms ease',
+          }}
+        />
+      </ButtonBase>
+    ) : null;
+
   const searchField = (
     <Paper
       elevation={0}
@@ -540,6 +591,7 @@ export const MobileTopBarSearch = ({
           },
         }}
       />
+      {pinButton}
       {expanded && query ? (
         <ButtonBase
           onClick={() => {
@@ -572,7 +624,7 @@ export const MobileTopBarSearch = ({
     </Paper>
   );
 
-  const searchChromeZ = (tabsOverlayOpen ? MOBILE_TABS_OVERLAY_Z : 1300) + 4;
+  const searchChromeZ = 1300 + 4;
   const resultsTop = showUrlActions
     ? `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP} + 48px)`
     : `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP})`;

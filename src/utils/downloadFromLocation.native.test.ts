@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createCipheriv, randomBytes, webcrypto } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   downloadUrlToMobileDocuments: vi.fn(
@@ -9,6 +10,18 @@ const mocks = vi.hoisted(() => ({
     url?: string;
     apikey?: string;
   } | null,
+  // Drains what the phone would write, as the native file sink does.
+  saved: [] as Uint8Array[],
+  saveStreamToMobileDocuments: vi.fn(
+    async (_filename: string, chunks: AsyncIterable<Uint8Array>) => {
+      let bytesWritten = 0;
+      for await (const chunk of chunks) {
+        mocks.saved.push(chunk);
+        bytesWritten += chunk.length;
+      }
+      return { path: '/x', uri: 'content://x', bytesWritten };
+    }
+  ),
 }));
 
 vi.mock('../background/background.ts', () => ({
@@ -34,7 +47,7 @@ vi.mock('./mobileFileSave', () => ({
   downloadUrlToMobileDocuments: mocks.downloadUrlToMobileDocuments,
   isSilentSaveFile: () => true,
   mobileSaveLocationLabelFor: () => 'Documents/Qortal Go/Docs',
-  saveStreamToMobileDocuments: vi.fn(),
+  saveStreamToMobileDocuments: mocks.saveStreamToMobileDocuments,
 }));
 
 import { downloadFromLocation } from './downloadFromLocation';
@@ -76,4 +89,70 @@ describe('downloadFromLocation on the phone', () => {
     );
     expect(apiKey).toBeUndefined();
   });
+});
+
+// A Q-App's SAVE_FILE of a streamed-v1 (encrypted) resource on the phone:
+// GO fetches the ciphertext and decrypts each network read before it is
+// written. Reads are not 16-byte aligned, so each one is decrypted at its
+// byte offset.
+describe('downloadFromLocation on the phone, encrypted', () => {
+  beforeEach(() => {
+    mocks.saved.length = 0;
+    mocks.saveStreamToMobileDocuments.mockClear();
+    mocks.downloadUrlToMobileDocuments.mockClear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const serve = (encrypted: Buffer, cuts: number[]) =>
+    vi.fn(
+      async (..._args: unknown[]) =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              let start = 0;
+              for (const end of [...cuts, encrypted.length]) {
+                controller.enqueue(
+                  new Uint8Array(encrypted.subarray(start, end))
+                );
+                start = end;
+              }
+              controller.close();
+            },
+          }),
+          { headers: { 'Content-Length': String(encrypted.length) } }
+        )
+    );
+
+  it.each([true, false])(
+    'saves the plaintext from reads that split AES blocks (WebCrypto: %s)',
+    async (native) => {
+      vi.stubGlobal('crypto', native ? webcrypto : {});
+      const key = randomBytes(32);
+      const iv = randomBytes(16);
+      const plain = randomBytes(1000);
+      const cipher = createCipheriv('aes-256-ctr', key, iv);
+      const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
+      const fetchMock = serve(encrypted, [1, 18, 65, 300, 301, 777]);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const result = await downloadFromLocation({
+        filename: 'private.bin',
+        location: { service: 'FILE', name: 'Alice', identifier: 'secret' },
+        encryption: {
+          encryptionType: 'streamed-v1',
+          key: key.toString('base64'),
+          iv: iv.toString('base64'),
+        },
+      });
+
+      expect(result).toMatchObject({ success: true, bytesWritten: 1000 });
+      // Decrypted in the WebView, never handed to native as a URL.
+      expect(mocks.downloadUrlToMobileDocuments).not.toHaveBeenCalled();
+      expect(String(fetchMock.mock.calls[0][0])).toContain(
+        '/arbitrary/FILE/Alice/secret'
+      );
+      expect(mocks.saved).toHaveLength(7);
+      expect(Buffer.concat(mocks.saved)).toEqual(plain);
+    }
+  );
 });

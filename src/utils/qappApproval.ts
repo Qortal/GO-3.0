@@ -54,6 +54,8 @@ export type ApprovalDecision = {
   checkbox1?: boolean;
   /** Whether the "I have read this request" box was ticked. */
   confirmed: boolean;
+  /** "Top up and approve": the refill of the app's budget. */
+  budgetTopUp?: unknown;
 };
 
 export type ApprovalDialogMessage = Record<string, unknown> & {
@@ -245,7 +247,16 @@ export function isApprovalAcceptable(
 export function acceptedPermissionResult(
   message: unknown,
   decision: ApprovalDecision
-): { accepted: true; checkbox1?: boolean } {
-  if (!approvalHasCheckbox1(message)) return { accepted: true };
-  return { accepted: true, checkbox1: decision.checkbox1 === true };
+): { accepted: true; checkbox1?: boolean; budgetTopUp?: unknown } {
+  // get.ts checks the refill choices again before using them.
+  const topUp =
+    decision.budgetTopUp !== undefined
+      ? { budgetTopUp: decision.budgetTopUp }
+      : {};
+  if (!approvalHasCheckbox1(message)) return { accepted: true, ...topUp };
+  return {
+    accepted: true,
+    checkbox1: decision.checkbox1 === true,
+    ...topUp,
+  };
 }

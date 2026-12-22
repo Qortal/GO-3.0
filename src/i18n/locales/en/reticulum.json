@@ -52,10 +52,11 @@
         "label": "on your other device"
       },
       "only_on_this_device": {
+        "hint": "Not sent yet. There is no mailbox: it goes out when the recipient is online at the same time as this device or your other device. It is retried for up to 7 days while the app is running.",
         "label": "only on this device"
       },
       "only_on_this_phone": {
-        "hint": "Not sent yet. It will be retried automatically.",
+        "hint": "Not sent yet. There is no mailbox: it goes out when the recipient is online at the same time as this phone or your other device. GO retries it for up to 7 days while it is running.",
         "label": "only on this phone"
       },
       "sending": {
@@ -94,11 +95,8 @@
     "channel_default_no_expiry": "channel default (no expiry)",
     "channel_default_with": "channel default ({{duration}})",
     "do_not_auto_delete": "do not auto-delete",
-    "lock_preferred": "lock {{duration}} as preferred expiry",
     "maximum": "maximum {{duration}}",
     "no_expiry": "no expiry",
-    "preferred_locked": "preferred locked expiry",
-    "remove_preferred": "remove {{duration}} preferred expiry",
     "set": "set message expiry",
     "title": "message expiry",
     "tooltip_value": "message expiry: {{value}}",
@@ -191,6 +189,15 @@
     "chat": "Chat",
     "enter_qortal_land": "Enter Qortal Land",
     "return_to_chat": "Return to Chat"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} mentioned {{target}} in {{groupName}}",
+    "mention_you_in_group": "{{sender}} mentioned you in {{groupName}}",
+    "posted_in_group": "{{sender}} posted in {{groupName}}",
+    "reacted_in_group": "{{sender}} reacted {{reaction}} to your post in {{groupName}}",
+    "reply_you_in_group": "{{sender}} replied to you in {{groupName}}",
+    "someone": "someone",
+    "welcome_joined": "{{name}} has joined the {{groupName}} group"
   },
   "onboarding": {
     "find_communities": "Find Communities",
@@ -293,8 +300,7 @@
         "aria": "Show legacy Threads",
         "description": "Display the legacy Threads and Admin icons.",
         "label": "Threads"
-      },
-      "warning": "Threads will be removed in the upcoming release. Move any important thread information to a safe place or to a new channel in Q-Chat before updating."
+      }
     },
     "messages": {
       "description": "Adjust how your own messages appear in Reticulum Q-Chat.",
@@ -305,18 +311,17 @@
       "title": "Messages"
     },
     "nav": {
-      "mentions": "Mentions",
       "messages": "Messages",
+      "notifications": "Notifications",
       "text_size": "Text size",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Show Reticulum Q-Chat mentions in the Hub notification panel. Regular unread messages will not create Hub notifications.",
-      "mentions": {
-        "description": "Alert me when someone mentions me in a channel.",
-        "label": "Mention notifications"
-      },
-      "title": "Notifications"
+      "apply_button": "Apply to All Groups",
+      "description": "Choose how Q-Chat notifies you in all of your groups. Applying replaces the choices made for single categories and channels; muted channels stay muted.",
+      "revert_button": "Revert to Defaults",
+      "title": "Notifications",
+      "where_to_set": "Choose Q-Chat notifications in Q-Chat's settings, or for a single group, category or channel from its menu."
     },
     "text_size": {
       "default": {

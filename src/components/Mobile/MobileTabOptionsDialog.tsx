@@ -12,13 +12,12 @@ import CreateNewFolderRoundedIcon from '@mui/icons-material/CreateNewFolderRound
 import DriveFileRenameOutlineRoundedIcon from '@mui/icons-material/DriveFileRenameOutlineRounded';
 import FolderOffRoundedIcon from '@mui/icons-material/FolderOffRounded';
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import RestoreRoundedIcon from '@mui/icons-material/RestoreRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
-import {
-  dialogModalBackdropSx,
-  getDialogPaperSx,
-} from '../App/dialogSurface';
+import { useTranslation } from 'react-i18next';
+import { dialogModalBackdropSx, getDialogPaperSx } from '../App/dialogSurface';
 import { MOBILE_TABS_DIALOG_Z } from './mobileLayout';
 import { isGoLayout } from '../../layout/goLayout';
 import type { TabFolder } from './mobileTabOrganization';
@@ -112,6 +111,8 @@ type MobileTabOptionsDialogProps = {
   /** Leave out to hide the address row. */
   onChangeAddress?: () => void;
   onRestoreName: () => void;
+  /** The app's details (name, publisher, rating); leave out to hide. */
+  onShowDetails?: () => void;
 };
 
 export function MobileTabOptionsDialog({
@@ -128,8 +129,12 @@ export function MobileTabOptionsDialog({
   onRename,
   onChangeAddress,
   onRestoreName,
+  onShowDetails,
 }: MobileTabOptionsDialogProps) {
   const theme = useTheme();
+  const { t } = useTranslation(['core']);
+  const label = (key: string) =>
+    t(key, { postProcess: 'capitalizeFirstChar' }) as string;
   useCloseWithGoWindows(open, onClose);
   const isInternal = Boolean(tab?.internal);
   // A Dev Mode app lives in memory only: no folder, no qortal:// address.
@@ -194,7 +199,7 @@ export function MobileTabOptionsDialog({
             </Box>
             <Box>
               <Typography sx={{ fontSize: '1.02rem', fontWeight: 700 }}>
-                Tab options
+                {label('core:tabs_home.tab_options')}
               </Typography>
               <Typography
                 sx={{
@@ -210,7 +215,11 @@ export function MobileTabOptionsDialog({
               </Typography>
             </Box>
           </Box>
-          <IconButton size="small" aria-label="Close" onClick={onClose}>
+          <IconButton
+            size="small"
+            aria-label={label('core:action.close')}
+            onClick={onClose}
+          >
             <CloseRoundedIcon fontSize="small" />
           </IconButton>
         </Box>
@@ -220,21 +229,21 @@ export function MobileTabOptionsDialog({
             <OptionRow
               delayMs={nextDelay()}
               icon={CreateNewFolderRoundedIcon}
-              label="New folder & add"
+              label={label('core:tabs_home.new_folder_with_tab')}
               onClick={onCreateFolder}
             />
           ) : null}
           <OptionRow
             delayMs={nextDelay()}
             icon={DriveFileRenameOutlineRoundedIcon}
-            label="Rename tab"
+            label={label('core:tabs_home.rename_tab')}
             onClick={onRename}
           />
           {!isInternal && !isDevZip && onChangeAddress ? (
             <OptionRow
               delayMs={nextDelay()}
               icon={LinkRoundedIcon}
-              label="Change qortal:// address"
+              label={label('core:tabs_home.change_address')}
               onClick={onChangeAddress}
             />
           ) : null}
@@ -243,7 +252,7 @@ export function MobileTabOptionsDialog({
               delayMs={nextDelay()}
               accent="neutral"
               icon={RestoreRoundedIcon}
-              label="Restore original name"
+              label={label('core:tabs_home.restore_name')}
               onClick={onRestoreName}
             />
           ) : null}
@@ -252,8 +261,17 @@ export function MobileTabOptionsDialog({
               delayMs={nextDelay()}
               accent="warning"
               icon={FolderOffRoundedIcon}
-              label="Remove from folder"
+              label={label('core:tabs_home.remove_from_folder')}
               onClick={onRemoveFromFolder}
+            />
+          ) : null}
+          {onShowDetails && !isInternal && !isDevZip ? (
+            <OptionRow
+              delayMs={nextDelay()}
+              accent="neutral"
+              icon={InfoOutlinedIcon}
+              label={label('core:tabs_home.app_details')}
+              onClick={onShowDetails}
             />
           ) : null}
         </Box>
@@ -272,7 +290,7 @@ export function MobileTabOptionsDialog({
                 textTransform: 'uppercase',
               }}
             >
-              Move to:
+              {label('core:tabs_home.add_to_folder')}
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.2 }}>
               {folders.map((folder, index) => (

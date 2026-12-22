@@ -7,7 +7,7 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { useAtomValue } from 'jotai';
+import { useParkedAtomValue } from '../../../hooks/useParkedAtomValue';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import {
@@ -47,11 +47,16 @@ export function useDashboardInfoPreviewRows({
   onOpenNodeMenu,
 }: UseDashboardInfoPreviewRowsParams): InfoPreviewPanelRows {
   const theme = useTheme();
-  const balance = useAtomValue(balanceAtom);
-  const memberGroups = useAtomValue(memberGroupsAtom);
-  const nodeInfos = useAtomValue(nodeInfosAtom);
-  const selectedNode = useAtomValue(selectedNodeInfoAtom);
-  const userInfo = useAtomValue(userInfoAtom);
+  const balance = useParkedAtomValue(balanceAtom);
+  const memberGroups = useParkedAtomValue(memberGroupsAtom);
+  // The node pushes its status about once a second (the peer and QDN
+  // connection counts move all the time). In the background nobody sees the
+  // panel, so it waits and catches up once GO is back.
+  const nodeInfos = useParkedAtomValue(nodeInfosAtom, {
+    pauseInBackground: true,
+  });
+  const selectedNode = useParkedAtomValue(selectedNodeInfoAtom);
+  const userInfo = useParkedAtomValue(userInfoAtom);
   const userAddress = userInfo?.address;
   const { i18n, t } = useTranslation(['core', 'group', 'auth']);
   const td = useCallback(

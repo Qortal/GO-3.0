@@ -140,6 +140,7 @@ export const ListOfJoinRequests = ({
             groupId,
             qortalAddress: address,
             inviteTime: 10800,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

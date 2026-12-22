@@ -32,7 +32,8 @@ const node = vi.hoisted(() => ({
     async (
       _signed: string
     ): Promise<
-      { ok: true; signature: string } | { ok: false; message: string }
+      | { ok: true; signature: string }
+      | { ok: false; outcome: 'refused' | 'unknown'; message: string }
     > => ({ ok: true, signature: 'sig' })
   ),
 }));
@@ -64,14 +65,14 @@ vi.mock('../../qortalCard/qortalNfc', () => ({
   },
 }));
 vi.mock('../../qortalCard/cardNode', async (importOriginal) => ({
-  NodeError: (
-    await importOriginal<typeof import('../../qortalCard/cardNode')>()
-  ).NodeError,
+  ...(await importOriginal<typeof import('../../qortalCard/cardNode')>()),
   fetchQortBalance: async () => node.balance,
   fetchUnitFee: async (kind: string) =>
     kind === 'register-name' ? 125000000n : 1000000n,
   fetchPrimaryName: async () => node.name,
   isNameFree: async () => true,
+  CARD_AVATAR_SERVICE: 'THUMBNAIL',
+  CARD_AVATAR_IDENTIFIER: 'qortal_avatar',
   uploadAvatarForSigning: vi.fn(),
   convertForSigning: vi.fn(),
   isAddressUsed: async () => false,
@@ -264,6 +265,7 @@ describe('Qortal Card window', () => {
     nfc.device = card;
     node.broadcast.mockImplementationOnce(async () => ({
       ok: false,
+      outcome: 'refused',
       message: 'busy',
     }));
     act(() => openQortalCardWindow('pay'));
@@ -281,6 +283,36 @@ describe('Qortal Card window', () => {
       node.broadcast.mock.calls[0][0]
     );
     expect(screen.getByText('2.99 QORT left on the card')).toBeInTheDocument();
+  });
+
+  it('says it cannot tell, not that the payment failed, when the node does not say', async () => {
+    const card = new SimulatedCard(['qortal-lab']);
+    await makeKeyOnCard(card);
+    nfc.device = card;
+    const unknown =
+      "GO couldn't tell whether this payment went through. Check your transactions before trying again.";
+    node.broadcast.mockImplementationOnce(async () => ({
+      ok: false,
+      outcome: 'unknown',
+      message: unknown,
+    }));
+    act(() => openQortalCardWindow('pay'));
+    render(<QortalCardWindow address={SHOP} />);
+
+    fireEvent.change(await screen.findByLabelText('Amount'), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Charge 2 QORT' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(unknown);
+    expect(screen.queryByText(/The payment was not sent/)).toBeNull();
+    // Only the very same signed payment can be sent again.
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }));
+    expect(await screen.findByText('Paid 2 QORT')).toBeInTheDocument();
+    expect(node.broadcast).toHaveBeenCalledTimes(2);
+    expect(node.broadcast.mock.calls[1][0]).toBe(
+      node.broadcast.mock.calls[0][0]
+    );
   });
 
   it('asks another GO phone for QORT and shows it arriving', async () => {
@@ -402,6 +434,31 @@ describe('My card', () => {
         Base58.decode(card.publicKey)
       )
     ).toBe(true);
+  });
+
+  it('does not say the QORT is on its way back when the node does not say', async () => {
+    await linkWalletCard();
+    const unknown =
+      "GO couldn't tell whether this payment went through. Check your transactions before trying again.";
+    node.broadcast.mockImplementationOnce(async () => ({
+      ok: false,
+      outcome: 'unknown',
+      message: unknown,
+    }));
+    act(() => openQortalCardWindow('card'));
+    render(<QortalCardWindow address={SHOP} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Move back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Percent' }));
+    fireEvent.click(screen.getByRole('button', { name: '25%' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move 1.2475 QORT back' })
+    );
+
+    expect(await screen.findByText(unknown)).toBeInTheDocument();
+    expect(screen.queryByText(/on its way back/)).toBeNull();
+    expect(screen.queryByText(/The node did not take it/)).toBeNull();
+    expect(node.broadcast).toHaveBeenCalledTimes(1);
   });
 
   it('will not move more than the card holds', async () => {

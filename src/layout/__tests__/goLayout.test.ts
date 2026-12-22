@@ -319,6 +319,116 @@ describe('store', () => {
     expect(getGoLayout().nativeMetrics).toBe(false);
   });
 
+  describe('repeated native metrics', () => {
+    const phone: GoWindowMetrics = {
+      width: 411,
+      height: 846,
+      ime: 0,
+      insetLeft: 0,
+      insetRight: 0,
+      smallestWidthDp: 411,
+    };
+
+    function dispatchMetrics(m: GoWindowMetrics) {
+      window.__goWindowMetrics = m;
+      window.dispatchEvent(
+        new CustomEvent(GO_WINDOW_METRICS_EVENT, { detail: { ...m } })
+      );
+    }
+
+    /** Counts window-size reads (each forces a layout on Android). */
+    function countSizeReads(w: number, h: number) {
+      const reads = { width: 0, height: 0 };
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        get: () => {
+          reads.width += 1;
+          return w;
+        },
+      });
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        get: () => {
+          reads.height += 1;
+          return h;
+        },
+      });
+      return reads;
+    }
+
+    beforeEach(() => {
+      setScreen(411, 846, 'portrait-primary');
+      setWindow(411, 846);
+      installGoLayout();
+      dispatchMetrics(phone);
+    });
+
+    it('identical metrics: no subscriber notify and no innerWidth read', () => {
+      const before = getGoLayout();
+      expect(before.nativeMetrics).toBe(true);
+      const cb = vi.fn();
+      const unsub = subscribeGoLayout(cb);
+      const reads = countSizeReads(411, 846);
+
+      dispatchMetrics({ ...phone });
+      dispatchMetrics({ ...phone });
+
+      expect(reads).toEqual({ width: 0, height: 0 });
+      expect(cb).not.toHaveBeenCalled();
+      expect(getGoLayout()).toBe(before);
+      unsub();
+    });
+
+    it('changed metrics: recomputes and publishes', () => {
+      const cb = vi.fn();
+      const unsub = subscribeGoLayout(cb);
+      const reads = countSizeReads(411, 846);
+
+      // Split screen: same width, a short window.
+      dispatchMetrics({ ...phone, height: 400 });
+
+      expect(reads.width).toBeGreaterThan(0);
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(getGoLayout().stableHeight).toBe(400);
+      expect(getGoLayout().short).toBe(true);
+      expect(getGoWindowMetrics()?.height).toBe(400);
+      unsub();
+    });
+
+    it('a repeat during the rotation hold keeps the hold and its deadline', () => {
+      const before = getGoLayout();
+      setScreen(846, 411, 'landscape-primary');
+      const landscape = { ...phone, width: 846, height: 411 };
+      dispatchMetrics(landscape); // the WebView is still portrait
+      expect(getGoLayout()).toBe(before);
+
+      vi.advanceTimersByTime(100);
+      dispatchMetrics({ ...landscape });
+      expect(getGoLayout()).toBe(before);
+
+      // Still held just before the deadline, then the fallback height.
+      vi.advanceTimersByTime(GO_LAYOUT.metricsHoldMs - 100 - 1);
+      expect(getGoLayout()).toBe(before);
+      vi.advanceTimersByTime(2);
+      expect(getGoLayout()).not.toBe(before);
+      expect(getGoLayout().nativeMetrics).toBe(false);
+    });
+
+    it('a keyboard change is not a repeat', () => {
+      const before = getGoLayout();
+      const cb = vi.fn();
+      const unsub = subscribeGoLayout(cb);
+      setWindow(411, 846 - 300);
+      window.dispatchEvent(new Event('resize'));
+      dispatchMetrics({ ...phone, ime: 300 });
+      expect(getGoWindowMetrics()?.ime).toBe(300);
+      // The layout itself ignores the keyboard.
+      expect(getGoLayout()).toBe(before);
+      expect(cb).not.toHaveBeenCalled();
+      unsub();
+    });
+  });
+
   it('reads largeScreen from smallestWidthDp, else from the screen', () => {
     setScreen(1280, 800, 'landscape-primary');
     setWindow(1280, 800);

@@ -52,10 +52,11 @@
         "label": "他のデバイスにあり"
       },
       "only_on_this_device": {
+        "hint": "まだ送信されていません。メールボックスはありません。受信者がこのデバイスまたは他のデバイスと同時にオンラインのときに送信されます。アプリの起動中、最大 7 日間再試行します。",
         "label": "このデバイスのみ"
       },
       "only_on_this_phone": {
-        "hint": "まだ送信されていません。自動的に再送信されます。",
+        "hint": "まだ送信されていません。メールボックスはありません。受信者がこのスマホまたは他のデバイスと同時にオンラインのときに送信されます。GO は起動中、最大 7 日間再試行します。",
         "label": "このスマホのみ"
       },
       "sending": {
@@ -94,11 +95,8 @@
     "channel_default_no_expiry": "チャンネルの既定（有効期限なし）",
     "channel_default_with": "チャンネルの既定（{{duration}}）",
     "do_not_auto_delete": "自動削除しない",
-    "lock_preferred": "{{duration}}を優先有効期限に設定",
     "maximum": "最大 {{duration}}",
     "no_expiry": "有効期限なし",
-    "preferred_locked": "優先有効期限を設定済み",
-    "remove_preferred": "{{duration}}の優先有効期限を解除",
     "set": "メッセージの有効期限を設定",
     "title": "メッセージの有効期限",
     "tooltip_value": "メッセージの有効期限: {{value}}",
@@ -191,6 +189,15 @@
     "chat": "チャット",
     "enter_qortal_land": "Qortal Landに入る",
     "return_to_chat": "チャットに戻る"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}}が{{groupName}}で{{target}}をメンションしました",
+    "mention_you_in_group": "{{sender}}が{{groupName}}であなたをメンションしました",
+    "posted_in_group": "{{sender}}が{{groupName}}に投稿しました",
+    "reacted_in_group": "{{sender}}が{{groupName}}であなたの投稿に{{reaction}}でリアクションしました",
+    "reply_you_in_group": "{{sender}}が{{groupName}}であなたに返信しました",
+    "someone": "誰か",
+    "welcome_joined": "{{name}}がグループ{{groupName}}に参加しました"
   },
   "onboarding": {
     "find_communities": "コミュニティを探す",
@@ -293,8 +300,7 @@
         "aria": "旧来のThreadsを表示",
         "description": "旧来のThreadsとAdminのアイコンを表示します。",
         "label": "Threads"
-      },
-      "warning": "Threadsは次回のリリースで削除されます。更新する前に、重要なスレッドの情報を安全な場所かQ-Chatの新しいチャンネルに移してください。"
+      }
     },
     "messages": {
       "description": "Reticulum Q-Chatでの自分のメッセージの表示を調整します。",
@@ -305,18 +311,17 @@
       "title": "メッセージ"
     },
     "nav": {
-      "mentions": "メンション",
       "messages": "メッセージ",
+      "notifications": "通知",
       "text_size": "文字サイズ",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Reticulum Q-ChatのメンションをHubの通知パネルに表示します。通常の未読メッセージではHubの通知は作成されません。",
-      "mentions": {
-        "description": "チャンネルで誰かが自分をメンションしたときに知らせます。",
-        "label": "メンションの通知"
-      },
-      "title": "通知"
+      "apply_button": "すべてのグループに適用",
+      "description": "すべてのグループでの Q-Chat の通知方法を選びます。適用すると、個別のカテゴリーやチャンネルで選んだ設定は置き換えられます。ミュート中のチャンネルはミュートのままです。",
+      "revert_button": "デフォルトに戻す",
+      "title": "通知",
+      "where_to_set": "Q-Chat の通知は Q-Chat の設定で選べます。個別のグループ・カテゴリー・チャンネルはそのメニューから選べます。"
     },
     "text_size": {
       "default": {
@@ -391,7 +396,7 @@
         "title": "ネットワーク名"
       },
       "online_accounts": {
-        "body": "この電話がメッシュ上に現在いると認識している Qortal アカウントの数。「家」と同じ数です。ハブや Reticulum ノードの数ではありません。",
+        "body": "この電話がメッシュ上に現在いると認識している Qortal アカウントの数。「ホーム」と同じ数です。ハブや Reticulum ノードの数ではありません。",
         "title": "オンラインのアカウント"
       },
       "received": {

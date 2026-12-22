@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
@@ -18,6 +18,7 @@ i18n.init({
         'tabs.my_apps': 'my apps',
         'tabs.add_private': '+ private app',
         'tabs.pinned': 'pinned',
+        'tabs_home.open_tabs': 'open tabs',
       },
     },
   },
@@ -37,6 +38,12 @@ const TestWrapper = ({ children }: { children: React.ReactNode }) => (
 );
 
 import { AppsTabs, AppsLibraryTabValue } from '../AppsLibrary';
+import { executeEvent } from '../../../utils/events';
+
+const showTabs = (tabs: Record<string, unknown>[]) =>
+  act(() => {
+    executeEvent('setTabsToNav', { data: { tabs, selectedTab: null } });
+  });
 
 describe('AppsTabs', () => {
   it('renders all five tabs', () => {
@@ -140,17 +147,41 @@ describe('AppsTabs', () => {
   });
 
   describe('on phones', () => {
-    it('shows six buttons with Pinned first and marks the current one', () => {
+    it('shows seven buttons with Open tabs, then Pinned, first', () => {
       render(
         <TestWrapper>
           <AppsTabs currentTab="pinned" isMobile onTabChange={vi.fn()} />
         </TestWrapper>
       );
       const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(6);
-      expect(tabs[0]).toHaveTextContent(/pinned/i);
-      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-      expect(tabs[1]).toHaveAttribute('aria-selected', 'false');
+      expect(tabs).toHaveLength(7);
+      expect(tabs[0]).toHaveTextContent(/open tabs/i);
+      expect(tabs[1]).toHaveTextContent(/pinned/i);
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'false');
+      expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('shows the number of open app tabs on the Open tabs button', () => {
+      render(
+        <TestWrapper>
+          <AppsTabs currentTab="tabs" isMobile onTabChange={vi.fn()} />
+        </TestWrapper>
+      );
+      const openTabs = screen.getAllByRole('tab')[0];
+      expect(within(openTabs).queryByTestId('open-tabs-count')).toBeNull();
+
+      // Q-Chat's tab lives on the Chat button, not here.
+      showTabs([
+        { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+        { tabId: 'b', service: 'APP', name: 'Q-Shop' },
+        { tabId: 'q', service: 'INTERNAL', internal: 'q-chat' },
+      ]);
+      expect(within(openTabs).getByTestId('open-tabs-count')).toHaveTextContent(
+        '2'
+      );
+
+      showTabs([]);
+      expect(within(openTabs).queryByTestId('open-tabs-count')).toBeNull();
     });
 
     it('switches on tap and reports a tap on the current one', async () => {

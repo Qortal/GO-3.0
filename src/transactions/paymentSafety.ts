@@ -41,7 +41,7 @@ const DECIMAL_TEXT = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
  */
 export const MAX_VALUE_TRANSFER_FEE_QORT = '1';
 
-type ParsedAmount = {
+export type ParsedAmount = {
   /** Amount in 1e-8 units. */
   atomic: bigint;
   /** Normalised decimal text, without trailing zeros ("1.5", "0.00000001"). */
@@ -126,25 +126,30 @@ function hasApprovedFee(approvedFee: unknown): boolean {
   );
 }
 
+const feeInvalidError = () =>
+  new FeeNotApprovedError(
+    i18n.t('question:message.error.fee_invalid', {
+      postProcess: 'capitalizeFirstChar',
+    })
+  );
+
 /**
- * Checks the fee the node gave just before signing. Returns `nodeFee`
- * unchanged when it is no higher than `approvedFee` (when one is given) and no
- * higher than MAX_VALUE_TRANSFER_FEE_QORT; throws FeeNotApprovedError
- * otherwise. Nothing is signed after a throw.
+ * `nodeFee` (QORT text) parsed, no higher than `ceilingQort` and, when one is
+ * given, no higher than `approvedFee`. Throws FeeNotApprovedError otherwise.
  */
-export function checkValueTransferFee<T>(nodeFee: T, approvedFee?: unknown): T {
+function checkFeeWithin(
+  nodeFee: unknown,
+  ceilingQort: string,
+  approvedFee?: unknown
+): void {
   let fee: ParsedAmount;
   try {
     fee = parseDecimalAmount(nodeFee, { allowZero: true });
   } catch {
-    throw new FeeNotApprovedError(
-      i18n.t('question:message.error.fee_invalid', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    );
+    throw feeInvalidError();
   }
 
-  const ceiling = parseDecimalAmount(MAX_VALUE_TRANSFER_FEE_QORT);
+  const ceiling = parseDecimalAmount(ceilingQort);
   if (fee.atomic > ceiling.atomic) {
     throw new FeeNotApprovedError(
       i18n.t('question:message.error.fee_above_limit', {
@@ -160,11 +165,7 @@ export function checkValueTransferFee<T>(nodeFee: T, approvedFee?: unknown): T {
     try {
       approved = parseDecimalAmount(approvedFee, { allowZero: true });
     } catch {
-      throw new FeeNotApprovedError(
-        i18n.t('question:message.error.fee_invalid', {
-          postProcess: 'capitalizeFirstChar',
-        })
-      );
+      throw feeInvalidError();
     }
     if (fee.atomic > approved.atomic) {
       throw new FeeNotApprovedError(
@@ -176,7 +177,78 @@ export function checkValueTransferFee<T>(nodeFee: T, approvedFee?: unknown): T {
       );
     }
   }
+}
+
+/**
+ * Checks the fee the node gave just before signing. Returns `nodeFee`
+ * unchanged when it is no higher than `approvedFee` (when one is given) and no
+ * higher than MAX_VALUE_TRANSFER_FEE_QORT; throws FeeNotApprovedError
+ * otherwise. Nothing is signed after a throw.
+ */
+export function checkValueTransferFee<T>(nodeFee: T, approvedFee?: unknown): T {
+  checkFeeWithin(nodeFee, MAX_VALUE_TRANSFER_FEE_QORT, approvedFee);
   return nodeFee;
+}
+
+/**
+ * The highest fee GO signs for a transaction type, in QORT, where it differs
+ * from MAX_VALUE_TRANSFER_FEE_QORT. Core asks 1.25 QORT to register a name
+ * (5 QORT at most so far) and 0.01 QORT for every other type.
+ */
+const MAX_FEE_QORT_BY_TYPE: ReadonlyMap<string, string> = new Map([
+  ['REGISTER_NAME', '5'],
+]);
+
+/** The highest fee GO signs for `txType` (Core's name, "JOIN_GROUP"), in QORT. */
+export function maxTransactionFeeQort(txType: unknown): string {
+  const name = typeof txType === 'string' ? txType.trim().toUpperCase() : '';
+  return MAX_FEE_QORT_BY_TYPE.get(name) ?? MAX_VALUE_TRANSFER_FEE_QORT;
+}
+
+/**
+ * Checks a fee the node quotes for `txType` (QORT text, as getFee answers it):
+ * a plain amount, no higher than the type's ceiling (maxTransactionFeeQort)
+ * and, when `approvedFee` is given, no higher than the fee the dialog showed.
+ * Returns `nodeFee` unchanged; throws FeeNotApprovedError otherwise.
+ */
+export function checkTransactionFee<T>(
+  nodeFee: T,
+  txType: unknown,
+  approvedFee?: unknown
+): T {
+  checkFeeWithin(nodeFee, maxTransactionFeeQort(txType), approvedFee);
+  return nodeFee;
+}
+
+/** Qortal transaction types the builders use. `TransferAssetTransaction` is 12. */
+export const PAYMENT_TX_TYPE = 2;
+export const TRANSFER_ASSET_TX_TYPE = 12;
+
+export class InvalidAssetIdError extends Error {
+  constructor() {
+    super(
+      i18n.t('question:message.error.invalid_asset_id', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'InvalidAssetIdError';
+  }
+}
+
+/**
+ * A Core asset id: a non-negative safe integer, given as a number or as a
+ * string of digits. Anything else is refused with InvalidAssetIdError before
+ * the transaction is built: the signer writes the id as an int64, so text
+ * such as "abc" would become 0, which is QORT.
+ */
+export function parseAssetId(value: unknown): number {
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value) && value >= 0) return value;
+  } else if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const id = Number(value);
+    if (Number.isSafeInteger(id)) return id;
+  }
+  throw new InvalidAssetIdError();
 }
 
 /** Core's limit for a registered name, in UTF-8 bytes. */
@@ -236,6 +308,34 @@ export class RecipientNameNotFoundError extends Error {
       })
     );
     this.name = 'RecipientNameNotFoundError';
+  }
+}
+
+/** A recipient name with characters that utils/hasInvisibleCharacters flags. */
+export class RecipientInvisibleCharactersError extends Error {
+  constructor() {
+    super(
+      i18n.t('question:message.error.recipient_invisible_characters', {
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'RecipientInvisibleCharactersError';
+  }
+}
+
+/**
+ * The node gave no usable answer for a name: an error other than its answer
+ * for an unknown name, a reply that isn't JSON, or no reply at all.
+ */
+export class RecipientLookupFailedError extends Error {
+  constructor(name: string) {
+    super(
+      i18n.t('question:message.error.recipient_lookup_failed', {
+        name,
+        postProcess: 'capitalizeFirstChar',
+      })
+    );
+    this.name = 'RecipientLookupFailedError';
   }
 }
 

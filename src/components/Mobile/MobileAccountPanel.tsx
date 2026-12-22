@@ -32,6 +32,12 @@ import type { WalletAvatarCacheEntry } from '../../utils/walletAvatarCache';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
 import { requestAppLockNow } from '../../lib/appLock';
+import type { AccountNamesStatus } from '../../hooks/useAccountNames';
+import {
+  MobileAccountNames,
+  hasAccountNamesTile,
+  useAppsWithEarlierName,
+} from './MobileAccountNames';
 
 export type AccountAction = {
   icon: SvgIconComponent;
@@ -43,12 +49,30 @@ export type AccountAction = {
 
 type AccountPanelAnchor = { top: number; right: number };
 
+/** The account's registered names, for the name tile. */
+export type AccountPanelNames = {
+  names: string[];
+  status: AccountNamesStatus;
+  onRetry: () => void;
+  /** The Q-App tabs open in GO, which may hold an earlier name. */
+  openTabIds: readonly string[];
+};
+
+const NO_TAB_IDS: readonly string[] = [];
+
 type MobileAccountPanelProps = {
   open: boolean;
   anchor: AccountPanelAnchor | null;
   actions: AccountAction[];
   address: string;
   primaryName: string;
+  /**
+   * The name GO uses for the account: the one chosen in the name tile, or
+   * the primary name. Defaults to the primary name.
+   */
+  shownName?: string;
+  /** The account's names; without them the name tile is left out. */
+  accountNames?: AccountPanelNames | null;
   cachedAvatarEntry: WalletAvatarCacheEntry | null;
   onClose: () => void;
   /**
@@ -178,6 +202,8 @@ export const MobileAccountPanel = ({
   actions,
   address,
   primaryName,
+  shownName,
+  accountNames = null,
   cachedAvatarEntry,
   onClose,
   onLockNow = requestAppLockNow,
@@ -214,6 +240,8 @@ export const MobileAccountPanel = ({
           actions={menuActions}
           address={address}
           primaryName={primaryName}
+          shownName={shownName || primaryName}
+          accountNames={accountNames}
           cachedAvatarEntry={cachedAvatarEntry}
           onClose={onClose}
         />
@@ -236,10 +264,29 @@ const AccountPanelSurface = ({
   actions,
   address,
   primaryName,
+  shownName = primaryName,
+  accountNames,
   cachedAvatarEntry,
   onClose,
 }: SurfaceProps) => {
   const theme = useTheme();
+  const { t } = useTranslation(['core']);
+  const appsWithEarlierName = useAppsWithEarlierName(
+    address,
+    accountNames?.openTabIds ?? NO_TAB_IDS,
+    shownName
+  );
+  const showNamesTile = Boolean(
+    address &&
+    accountNames &&
+    hasAccountNamesTile(
+      accountNames.names,
+      accountNames.status,
+      appsWithEarlierName.tabIds.length
+    )
+  );
+  // The list of names changes the panel's height: measured again below.
+  const [namesExpanded, setNamesExpanded] = useState(false);
   // useIsPresent, not usePresence: the latter would make AnimatePresence wait
   // for a manual safeToRemove() and the closed panel would never unmount.
   const isPresent = useIsPresent();
@@ -298,7 +345,13 @@ const AccountPanelSurface = ({
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [actions.length]);
+  }, [
+    actions.length,
+    showNamesTile,
+    namesExpanded,
+    accountNames?.names.length,
+    appsWithEarlierName.tabIds.length,
+  ]);
 
   const variants = useMemo(() => {
     const d = (seconds: number) => (reduced ? 0 : seconds);
@@ -379,8 +432,10 @@ const AccountPanelSurface = ({
   const isDark = theme.palette.mode === 'dark';
   const interactive = isPresent ? undefined : ('none' as const);
   const surface = panelSurfaceColor(theme);
-  // The header first, then the actions: one sequence of tiles.
-  const tileCount = actions.length + 1;
+  // The header first, then the names, then the actions: one sequence of
+  // tiles.
+  const firstActionIndex = showNamesTile ? 2 : 1;
+  const tileCount = actions.length + firstActionIndex;
 
   return (
     <>
@@ -420,7 +475,7 @@ const AccountPanelSurface = ({
       </motion.div>
       <motion.div
         role="menu"
-        aria-label="Account menu"
+        aria-label={t('core:message.generic.account_menu')}
         variants={variants.panel}
         initial="hidden"
         animate="show"
@@ -510,8 +565,8 @@ const AccountPanelSurface = ({
               }}
             >
               <QortalUserAvatar
-                key={`${address}-${primaryName}-panel`}
-                primaryName={primaryName}
+                key={`${address}-${shownName}-panel`}
+                primaryName={shownName}
                 walletAddress={address}
                 cachedAvatarEntry={cachedAvatarEntry}
                 ownAvatar
@@ -536,8 +591,27 @@ const AccountPanelSurface = ({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {primaryName || 'Account'}
+                  {shownName ||
+                    t('core:message.generic.no_primary_name', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
                 </Typography>
+                {shownName && primaryName && shownName !== primaryName ? (
+                  <Typography
+                    data-testid="account-menu-primary-name"
+                    sx={{
+                      color: theme.palette.text.secondary,
+                      fontSize: '0.7rem',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {t('core:account_names.primary_name_is', {
+                      name: primaryName,
+                    })}
+                  </Typography>
+                ) : null}
                 {address ? (
                   <Typography
                     sx={{
@@ -582,11 +656,33 @@ const AccountPanelSurface = ({
               WebkitOverflowScrolling: 'touch',
             }}
           >
+            {showNamesTile && accountNames ? (
+              <PanelTile
+                count={tileCount}
+                index={1}
+                surface={surface}
+                surfaceOpacity={tileSurfaceOpacity}
+                variants={variants.tile}
+                y={y}
+              >
+                <MobileAccountNames
+                  address={address}
+                  names={accountNames.names}
+                  status={accountNames.status}
+                  onRetry={accountNames.onRetry}
+                  primaryName={primaryName}
+                  shownName={shownName}
+                  appsWithEarlierName={appsWithEarlierName.tabIds.length}
+                  onReloadApps={appsWithEarlierName.reload}
+                  onExpandedChange={setNamesExpanded}
+                />
+              </PanelTile>
+            ) : null}
             {actions.map((action, index) => (
               <PanelTile
                 key={action.label}
                 count={tileCount}
-                index={index + 1}
+                index={index + firstActionIndex}
                 surface={surface}
                 surfaceOpacity={tileSurfaceOpacity}
                 variants={variants.tile}

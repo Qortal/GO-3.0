@@ -569,9 +569,10 @@ describe('reprojectSkippedChannelMetadata', () => {
     expect(on.adminCalls).toBeLessThanOrEqual(6);
   });
 
-  it('retries a deferred projection every 30 s with the switch off (upstream)', async () => {
+  it('backs a deferred projection off with the switch off too (upstream)', async () => {
     const off = await orphanReorderTenMinutes(undefined);
-    expect(off.retries).toBeGreaterThanOrEqual(19);
+    // 30 s, 1 min, 5 min: three retries in ten minutes.
+    expect(off.retries).toBe(3);
   });
 
   it('applies a waiting edit as soon as its channel_create is imported', async () => {
@@ -733,11 +734,11 @@ describe('metadataSnapshotRecovery', () => {
     expect(on.deferredLeft).toBe(0);
   });
 
-  it('keeps re-requesting the applied full snapshot with the switch off (upstream)', async () => {
+  it('stops asking for the applied full snapshot with the switch off too (upstream)', async () => {
     const off = await adminAppliesFullThenWaits(undefined);
     expect(off.readyAfterFull).toBe(true);
-    expect(off.requestsAfter).toBeGreaterThan(5);
-    expect(off.deferredLeft).toBe(1);
+    expect(off.requestsAfter).toBe(1);
+    expect(off.deferredLeft).toBe(0);
   });
 
   async function badResourceAuth(profile?: ReticulumChatMobileProfile) {
@@ -906,10 +907,10 @@ describe('metadataSnapshotRecovery', () => {
     expect(on.deferredLeft).toBe(0);
   });
 
-  it('retries a deferred snapshot for as long as the app runs with the switch off (upstream)', async () => {
+  it('drops a deferred snapshot after 4 retries with the switch off too (upstream)', async () => {
     const off = await deferralWhileCoreDown(undefined);
-    expect(off.handled).toBeGreaterThan(10);
-    expect(off.deferredLeft).toBe(1);
+    expect(off.handled).toBe(5);
+    expect(off.deferredLeft).toBe(0);
   });
 });
 
@@ -1005,10 +1006,15 @@ describe('lenientStaleSnapshotSigner', () => {
     expect(snapshotRequests(sent)).toEqual([]);
   });
 
-  it('cools the relay down after 3 stale snapshots with the switch off (upstream)', async () => {
+  it('does not cool the relay down with the switch off either (upstream)', async () => {
+    // A former admin's snapshot is remembered by hash, not charged to the
+    // peer that relayed it.
     const { go, cooledDown } = await staleSnapshotsFromOneRelay(undefined);
-    expect(cooledDown).toBe(true);
-    expect(channelIds(go, 604)).not.toContain('c604');
+    expect(cooledDown).toBe(false);
+    expect(channelIds(go, 604)).toContain('c604');
+    expect(
+      logLines().filter((line) => line.includes('Peer protocol violation'))
+    ).toEqual([]);
   });
 
   // The snapshot hash covers the body, not the signer: anyone can re-sign a
@@ -1159,15 +1165,16 @@ describe('lenientStaleSnapshotSigner', () => {
     ).toEqual([]);
   });
 
-  it('charges the forger and still applies the real snapshot with the switch off (upstream)', async () => {
+  it('applies the real inline snapshot after a forged copy with the switch off (upstream)', async () => {
     const { go, g, legit, forged } = await forgedCopyOfAdminSnapshot(undefined);
     await (go as any).handleMetadataSnapshotOffer(g, { s: forged }, PEER);
     await (go as any).handleMetadataSnapshotOffer(g, { s: legit }, RELAY);
     await sleep(150);
     expect(channelIds(go, g)).toContain('board');
+    // A non-admin signer is no longer a protocol violation upstream.
     expect(
       logLines().filter((line) => line.includes('Peer protocol violation'))
-    ).toHaveLength(1);
+    ).toEqual([]);
   });
 });
 
@@ -1215,7 +1222,9 @@ describe('adminPublicSnapshotFallback', () => {
   it('shows the member-visible channels to an admin with no full snapshot (H4)', async () => {
     const on = await adminGetsPublicSnapshot(PROFILE_ON, false);
     expect(on.channels).toContain('board');
-    expect(on.ready).toBe(false);
+    // A public snapshot is a usable layout for an admin too while the full
+    // one is fetched.
+    expect(on.ready).toBe(true);
     expect(on.deferred).toBe(0);
     // H4b: no "latest" request loop without a known full hash.
     expect(on.requests.length).toBeLessThanOrEqual(2);
@@ -1235,10 +1244,12 @@ describe('adminPublicSnapshotFallback', () => {
     expect(on.requests).toEqual([on.fullHash]);
   });
 
-  it('defers the public snapshot and keeps asking for "latest" with the switch off (upstream)', async () => {
+  it('applies the public snapshot at once with the switch off too (upstream)', async () => {
     const off = await adminGetsPublicSnapshot(undefined, false);
-    expect(off.channels).not.toContain('board');
-    expect(off.deferred).toBe(1);
-    expect(off.requests.length).toBeGreaterThan(5);
+    expect(off.channels).toContain('board');
+    expect(off.deferred).toBe(0);
+    // Without an advertised full hash "latest" would bring the same public
+    // snapshot back: nothing is asked for.
+    expect(off.requests).toEqual([]);
   });
 });

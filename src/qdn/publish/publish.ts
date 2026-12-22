@@ -16,6 +16,7 @@ import { takeStreamedChunkUpload } from '../../utils/streamedChunkUpload';
 import { qdnResourcePath } from '../../utils/qdnPath';
 import {
   fetchFromNode,
+  isAlreadyOnNode,
   isNodeApiKeyRequiredError,
   isNodeKeyRefusal,
   NodeApiKeyRequiredError,
@@ -28,6 +29,13 @@ import {
   QDN_PUBLISH_CHUNK_BYTES,
   type PublishProgress,
 } from './publishProgress';
+import {
+  checkPublishRequest,
+  isNodeTxRefusal,
+  publishBytesToSign,
+} from '../../transactions/nodeTxCheck';
+import { noteSentTransaction } from '../../transactions/sentTransactions';
+import publicKeyToAddress from '../../utils/generateWallet/publicKeyToAddress';
 import aesjs from 'aes-js';
 
 async function encryptAesCtrChunkWithFallback(
@@ -98,6 +106,16 @@ export async function reusableGet(endpoint) {
   const response = await fetch(validApi + endpoint);
   const data = await response.json();
   return data;
+}
+
+/** The node's own copy of a transaction it holds, or null if not read. */
+async function transactionOnNode(signature) {
+  try {
+    const tx = await reusableGet(`/transactions/signature/${signature}`);
+    return tx?.signature === signature ? tx : null;
+  } catch {
+    return null;
+  }
 }
 
 async function reusablePost(endpoint, _body) {
@@ -228,6 +246,7 @@ async function getKeyPair() {
 }
 
 export const publishData = async ({
+  beforeSigning,
   category,
   data,
   description,
@@ -263,16 +282,25 @@ export const publishData = async ({
     return await reusableGet(`/names/${receiverName}`);
   };
 
-  const convertBytesForSigning = async (transactionBytesBase58: string) => {
-    return await resuablePostRetry(
-      '/transactions/convert',
-      transactionBytesBase58,
-      3,
-      appInfo,
-      { identifier, name: registeredName, service },
-      reportRetry
-    );
-  };
+  // A17: what GO asks the node to build; set where `?fee=` is written.
+  let publishRequest = null;
+  // A17: the node's transaction must be the one asked for; GO works out the
+  // bytes to sign and the node's /transactions/convert answer must agree
+  // (transactions/nodeTxCheck.ts).
+  const convertBytesForSigning = async (transactionBytesBase58: string) =>
+    publishBytesToSign(transactionBytesBase58, {
+      request: publishRequest,
+      publicKey: (await getKeyPair()).publicKey,
+      nodeConvert: (bytes: string) =>
+        resuablePostRetry(
+          '/transactions/convert',
+          bytes,
+          3,
+          appInfo,
+          { identifier, name: registeredName, service },
+          reportRetry
+        ),
+    });
 
   const getArbitraryFee = async () => {
     const timestamp = Date.now();
@@ -327,15 +355,41 @@ export const publishData = async ({
     return utils.appendBuffer(arbitraryBytesBuffer, signature);
   };
 
-  const processTransactionVersion2 = async (bytes) => {
-    return await resuablePostRetry(
-      '/transactions/process?apiVersion=2',
-      Base58.encode(bytes),
-      3,
-      appInfo,
-      { identifier, name: registeredName, service },
-      reportRetry
-    );
+  const processTransactionVersion2 = async (bytes, publicKey) => {
+    const sentAt = Date.now();
+    let answer;
+    try {
+      answer = await resuablePostRetry(
+        '/transactions/process?apiVersion=2',
+        Base58.encode(bytes),
+        3,
+        appInfo,
+        { identifier, name: registeredName, service },
+        reportRetry
+      );
+    } catch (error) {
+      if (!isAlreadyOnNode(error)) throw error;
+      // An earlier try reached the node and its answer was lost: the
+      // transaction is there all the same (its signature is the last 64
+      // bytes signed), so the publish is done, as it would be with that
+      // answer. The node's own copy takes its place. If it can't be read,
+      // what was signed does: the account whose key signed it (so it goes
+      // only on that account's list in the window) and when it was first
+      // sent.
+      const signature = Base58.encode(bytes.slice(-64));
+      answer = (await transactionOnNode(signature)) ?? {
+        type: 'ARBITRARY',
+        signature,
+        creatorAddress: publicKeyToAddress(publicKey),
+        timestamp: sentAt,
+        name: registeredName,
+        service,
+        identifier,
+      };
+    }
+    // Taken by the node: into the ongoing transactions window.
+    noteSentTransaction(answer);
+    return answer;
   };
 
   const signAndProcessWithFee = async (transactionBytesBase58: string) => {
@@ -349,6 +403,9 @@ export const publishData = async ({
 
     const resKeyPair = await getKeyPair();
     const parsedData = resKeyPair;
+    // The caller's check of the key that signs (an app budget's: its own
+    // account's); throwing stops the publish before it is signed.
+    beforeSigning?.(parsedData.publicKey);
     const uint8PrivateKey = Base58.decode(parsedData.privateKey);
     const uint8PublicKey = Base58.decode(parsedData.publicKey);
     const keyPair = {
@@ -361,7 +418,10 @@ export const publishData = async ({
       convertedBytesBase58,
       keyPair
     );
-    const response = await processTransactionVersion2(signedArbitraryBytes);
+    const response = await processTransactionVersion2(
+      signedArbitraryBytes,
+      keyPair.publicKey
+    );
 
     let myResponse = { error: '' };
 
@@ -458,6 +518,19 @@ export const publishData = async ({
     }
 
     paramQueries = paramQueries + `?fee=${fee}`;
+    // A17: the fee, service, name and identifier are checked before anything
+    // is uploaded; the node's transaction must match them before signing.
+    try {
+      publishRequest = checkPublishRequest({
+        service,
+        name: registeredName,
+        identifier,
+        fee,
+      });
+    } catch (error) {
+      takeStreamedChunkUpload(data)?.cancel();
+      throw error;
+    }
 
     if (filename != null && filename != 'undefined') {
       paramQueries = paramQueries + '&filename=' + encodeURIComponent(filename);
@@ -649,7 +722,9 @@ export const publishData = async ({
         //  ENCRYPTION ENABLED — AES-CTR encrypt this chunk
         const rawBytes = new Uint8Array(await rawChunkBlob.arrayBuffer());
 
-        const blockOffset = BigInt(bytesProcessed >> 4);
+        // BigInt division, not `>> 4`: a 32-bit shift wraps past 2 GiB and
+        // would start the counter over.
+        const blockOffset = BigInt(bytesProcessed) / 16n;
 
         const encryptedBytes = await encryptAesCtrChunkWithFallback(
           keyBytes,
@@ -713,6 +788,8 @@ export const publishData = async ({
     if (
       error instanceof PublishAbortedError ||
       error?.name === 'PublishAbortedError' ||
+      // A17: keeps its code, so callers can tell a refusal from a failure.
+      isNodeTxRefusal(error) ||
       // Kept as it is: GO's publish window offers node settings for it.
       isNodeApiKeyRequiredError(error)
     ) {

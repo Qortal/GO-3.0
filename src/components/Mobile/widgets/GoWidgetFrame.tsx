@@ -2,6 +2,7 @@ import { Box } from '@mui/material';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import Frame, { useFrame } from 'react-frame-component';
 import { useTranslation } from 'react-i18next';
+import { useAppOutsideStrip } from '../../../hooks/useAppsOutsideStrip';
 import { useQortalMessageListener } from '../../../hooks/useQortalMessageListener';
 import { getBaseApiReact } from '../../../utils/globalApi';
 import { buildQappRenderUrl } from '../../../utils/qappPath';
@@ -95,6 +96,8 @@ type GoWidgetFrameProps = {
   /** Bumped to load the widget again. */
   reloadKey: number;
   onLoaded: (key: string) => void;
+  /** Loads the widget again (bumps reloadKey). */
+  onReload: (key: string) => void;
 };
 
 const WidgetDocument = ({
@@ -106,6 +109,7 @@ const WidgetDocument = ({
   interactive,
   reloadKey,
   onLoaded,
+  onReload,
 }: GoWidgetFrameProps) => {
   const { window: frameWindow } = useFrame();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -172,6 +176,10 @@ const WidgetDocument = ({
     [isOnScreen, key]
   );
 
+  // The account panel reloads it after a name switch, like a Q-App tab: it
+  // may hold the name it was given (GET_PRIMARY_NAME, GET_USER_ACCOUNT).
+  useAppOutsideStrip(goWidgetTabId(widget), () => onReload(key));
+
   useQortalMessageListener(
     frameWindow,
     iframeRef,
@@ -183,8 +191,10 @@ const WidgetDocument = ({
     policy
   );
 
-  const post = (message: Record<string, unknown>) => {
-    const frame = iframeRef.current;
+  const postTo = (
+    frame: HTMLIFrameElement | null,
+    message: Record<string, unknown>
+  ) => {
     if (!frame?.contentWindow || !frame.src) return;
     try {
       frame.contentWindow.postMessage(
@@ -195,6 +205,8 @@ const WidgetDocument = ({
       /* not loaded yet */
     }
   };
+  const post = (message: Record<string, unknown>) =>
+    postTo(iframeRef.current, message);
 
   useEffect(() => {
     post({ action: 'THEME_CHANGED', theme: themeMode });
@@ -209,6 +221,17 @@ const WidgetDocument = ({
     post({ action: GO_WIDGET_VISIBILITY, payload: { visible } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
+  // Hidden with its screen (Home in an <Activity>, whose effects stop) or
+  // gone: nobody sees it now. Shown again, the effect above says so.
+  useEffect(() => {
+    const frame = iframeRef.current;
+    return () =>
+      postTo(frame, {
+        action: GO_WIDGET_VISIBILITY,
+        payload: { visible: false },
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
   // A native listener: React's onLoad does not reach a frame rendered into
   // the wrapper frame's document.

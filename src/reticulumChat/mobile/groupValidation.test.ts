@@ -12,6 +12,7 @@ import {
   recordGroupValidationBatch,
   recordGroupValidationUnsent,
   redactDiagnosticText,
+  runGroupJoinRequestsRequest,
   runGroupValidationBatchRequest,
   runGroupValidationRequest,
   toWorkerNodeConfig,
@@ -946,5 +947,89 @@ describe('batched group validation', () => {
       reason: 'queue_full',
       addresses: 2,
     });
+  });
+});
+
+describe('runGroupJoinRequestsRequest', () => {
+  const answer = (status: number, body: unknown) =>
+    vi.fn(async (_url: string, _init: RequestInit) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+    })) as unknown as (url: string, init: RequestInit) => Promise<Response>;
+
+  it("lists the group's joiners from a plain GET, without the base's query", async () => {
+    const fetchImpl = answer(200, [
+      { groupId: 7, joiner: ADDRESS },
+      { groupId: '7', joiner: 'QOther' },
+      { groupId: 8, joiner: 'QElsewhere' },
+      { groupId: 7, joiner: 5 },
+      null,
+    ]);
+    const outcome = await runGroupJoinRequestsRequest(
+      'http://user:pw@node.example:12391/?apiKey=secret#x',
+      7,
+      { fetchImpl }
+    );
+    expect([...(outcome.joiners ?? [])]).toEqual([ADDRESS, 'QOther']);
+    expect(outcome.error).toBeNull();
+    const [url, init] = (fetchImpl as unknown as { mock: { calls: any[][] } })
+      .mock.calls[0];
+    expect(url).toBe('http://node.example:12391/groups/joinrequests/7?limit=0');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toBeUndefined();
+  });
+
+  it("answers null when Core can't tell", async () => {
+    await expect(
+      runGroupJoinRequestsRequest('http://node', 7, {
+        fetchImpl: answer(500, []),
+      })
+    ).resolves.toMatchObject({ joiners: null, status: 500 });
+    await expect(
+      runGroupJoinRequestsRequest('http://node', 7, {
+        fetchImpl: answer(200, { rows: [] }),
+      })
+    ).resolves.toMatchObject({
+      joiners: null,
+      error: 'unexpected response body',
+    });
+    await expect(
+      runGroupJoinRequestsRequest('http://node', 7, {
+        fetchImpl: vi.fn(async () => {
+          throw new TypeError('Failed to fetch');
+        }),
+      })
+    ).resolves.toMatchObject({ joiners: null, status: null });
+    const fetchImpl = answer(200, []);
+    await expect(
+      runGroupJoinRequestsRequest('', 7, { fetchImpl })
+    ).resolves.toMatchObject({ joiners: null, error: 'no Core API base' });
+    await expect(
+      runGroupJoinRequestsRequest('http://node', 0, { fetchImpl })
+    ).resolves.toMatchObject({ joiners: null, error: 'invalid group' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('gives up after its time budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runGroupJoinRequestsRequest('http://node', 7, {
+        timeoutMs: 1_000,
+        fetchImpl: (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError'))
+            );
+          }),
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(pending).resolves.toMatchObject({
+        joiners: null,
+        error: 'AbortError: no answer in time',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

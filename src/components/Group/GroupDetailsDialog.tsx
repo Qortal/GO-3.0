@@ -25,6 +25,7 @@ import {
 import { buildGroupAvatarPreviewUrl } from './avatarPreviewUrls';
 import { useFullSizeAvatarSrc } from './useFullSizeAvatarSrc';
 import { getGroupAdmins, getGroupMembers } from './groupApi';
+import { useGroupAvatarName } from './useGroupAvatarNames';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
 import { getDialogPaperSx } from '../App/dialogSurface';
 import { CachedUserAvatar } from './CachedAvatars';
@@ -129,7 +130,14 @@ export const GroupDetailsDialog = ({
   >([]);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const groupAvatar = useQdnGroupAvatar(ownerName, groupId, {
+  // The name whose picture is the group's avatar: the owner's, or for a
+  // group owned by the null account a current admin's (groupAvatarName.ts).
+  const avatarName = useGroupAvatarName(
+    open ? groupId : null,
+    info?.owner,
+    ownerName
+  );
+  const groupAvatar = useQdnGroupAvatar(avatarName, groupId, {
     enabled: open,
     priority: 'high',
   });
@@ -141,9 +149,9 @@ export const GroupDetailsDialog = ({
   const previewFullUrl = useMemo(
     () =>
       showPreview
-        ? buildGroupAvatarPreviewUrl(getBaseApiReact(), ownerName, groupId)
+        ? buildGroupAvatarPreviewUrl(getBaseApiReact(), avatarName, groupId)
         : null,
-    [showPreview, ownerName, groupId]
+    [showPreview, avatarName, groupId]
   );
   const previewSrc = useFullSizeAvatarSrc(
     showPreview ? groupAvatar.src : undefined,

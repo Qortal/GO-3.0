@@ -41,6 +41,7 @@ import {
   type WalletAvatarCacheEntry,
 } from '../utils/walletAvatarCache';
 import { forgetWalletPrimaryName } from '../utils/walletPrimaryNameCache';
+import { forgetChosenName } from '../utils/chosenName';
 import { clearLastAuthenticatedWalletAddress } from '../utils/lastAuthenticatedWallet';
 import { AuthButton, AuthFrame, authPasswordFieldSx } from './Auth/AuthShell';
 import {
@@ -476,6 +477,7 @@ export const AuthenticationForm = ({
         clearQdnAvatarCache(),
       ]);
       clearLastAuthenticatedWalletAddress(walletAddress);
+      forgetChosenName(walletAddress);
     }
     onWalletRemoved?.();
   }, [onWalletRemoved, walletAddress]);

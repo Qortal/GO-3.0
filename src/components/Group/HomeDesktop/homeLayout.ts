@@ -104,11 +104,20 @@ export function useHomeModuleVisibility(): HomeModuleVisibility {
   return visibility;
 }
 
-/** The windows of Home on a phone, one under the other. */
+/**
+ * The windows of Home on a phone, one under the other. 'feed' is the Torq
+ * window: posting at its top, the feed under it. Posting had a window of
+ * its own, 'composer', until November 2026; an order saved with it still
+ * reads fine, since ids no longer known are dropped (completeHomeWindowOrder).
+ * 'workspace' holds Getting started, then the hotkeys or the music player;
+ * 'qortino' is Qortino. Until December 2026 Qortino sat at the bottom of
+ * the workspace window; an order saved then gets his window right after
+ * the workspace's (completeHomeWindowOrder).
+ */
 export type HomeWindowId =
   | 'workspace'
+  | 'qortino'
   | 'account'
-  | 'composer'
   | 'tools'
   | 'featured'
   | 'status'
@@ -118,8 +127,8 @@ export type HomeWindowId =
 
 export const HOME_WINDOW_ORDER_DEFAULT: readonly HomeWindowId[] = [
   'workspace',
+  'qortino',
   'account',
-  'composer',
   'tools',
   'featured',
   'status',
@@ -277,10 +286,10 @@ export function useHomeWindowOrder(): HomeWindowId[] {
  * The shown windows in the saved order: those the order knows first, in
  * its order, then any it doesn't (in the order given).
  */
-export const orderShownWindows = (
-  shown: readonly HomeWindowId[],
-  order: readonly HomeWindowId[]
-): HomeWindowId[] => {
+export const orderShownWindows = <Id extends string = HomeWindowId>(
+  shown: readonly Id[],
+  order: readonly Id[]
+): Id[] => {
   const shownSet = new Set(shown);
   const known = order.filter((id) => shownSet.has(id));
   const knownSet = new Set(known);

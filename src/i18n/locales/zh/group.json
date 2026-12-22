@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "管理员密钥",
+    "create_ask": "创建管理员密钥",
+    "create_gsk": "创建群组密钥",
+    "create_gsk_confirm": "创建并发布第一个群组密钥？它将为群组成员加密。需支付 QDN 发布费用。",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "群组密钥",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "为当前成员发布新的群组密钥？之前的密钥会保留在文件中，因此之前的消息仍可读取。需支付 QDN 发布费用。",
+    "published": "密钥已发布，可能需要几分钟才能显示。",
     "title": "管理员密钥"
   },
   "advanced_options": "高级选项",
@@ -86,9 +93,44 @@
     "dashboard": "1. 应用仪表盘",
     "navigation": "2. 应用导航"
   },
+  "avatar_admin": {
+    "check_failed": "无法核实群组管理员，因此没有发布任何内容。请重试。",
+    "not_allowed": "只有无所有者群组的管理员才能更改其头像。",
+    "note": "此群组没有所有者，因此由管理员设置头像。GO 显示现任管理员发布的最新头像。"
+  },
   "block_delay": {
     "maximum": "最大区块延迟",
     "minimum": "最小区块延迟"
+  },
+  "chat_e2e": {
+    "admin_channel_needs_admin_key": "只有管理员能阅读的频道需要先有管理员密钥。",
+    "channel_unavailable": "此频道已不可用，因此未发送任何内容。",
+    "composer_admins_only": "发给管理员的消息（只有管理员能看到）",
+    "seal_failed": "无法加密，因此未发送。",
+    "send_wait": {
+      "awaiting_admin_key": "新的管理员密钥未及时到达，因此未发送任何内容。",
+      "awaiting_key": "新的群组密钥未及时到达，因此未发送任何内容。",
+      "check_failed": "无法检查群组密钥，因此未发送任何内容。",
+      "checking": "GO 仍在获取群组密钥，因此未发送任何内容。请稍后再试。",
+      "locked": "GO 已锁定。请解锁后再发送。",
+      "newest_key_not_current": "最新的密钥已不再由现任管理员发布，因此未发送任何内容。需要由现任管理员在群组的管理面板中创建新的密钥。",
+      "no_admin_key": "你还没有管理员密钥，因此未发送任何内容。",
+      "no_file": "未找到群组密钥，因此未发送任何内容。",
+      "not_covered": "管理员将你加入群组密钥后，你就可以在这里发送。未发送任何内容。",
+      "privacy_unknown": "GO 仍在检查此群组是否为私密群组，因此未发送任何内容。"
+    }
+  },
+  "chat_e2e_ui": {
+    "admins_only": "仅管理员",
+    "admins_only_tooltip": "只有群组管理员可以阅读",
+    "find_groups_encrypted": "私人群组，端到端加密",
+    "header": {
+      "encrypted": "端到端加密",
+      "encrypted_tooltip": "此群组中的消息在你的设备上加密。只有群组成员才能阅读。照片和文件尚未加密。"
+    },
+    "message": {
+      "not_encrypted_tooltip": "此消息未加密发送。"
+    }
   },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
@@ -216,6 +258,10 @@
     "unread_reply": "未读回复",
     "write_not_allowed": "你无法在此频道发言"
   },
+  "chat_keys": {
+    "check_failed": "无法检查群组密钥。",
+    "getting_new_key": "正在获取新的群组密钥…"
+  },
   "context_menu": {
     "about_group": "关于群组",
     "change_group_avatar": "更改群组头像",
@@ -227,8 +273,14 @@
     "leave_group": "退出群组",
     "mark_all_read": "全部标为已读",
     "mark_as_read": "标记为已读",
+    "mute_channel": "静音频道",
+    "mute_group": "静音群组",
     "mute_push_notifications": "静音推送通知",
+    "mute_section": "静音分类",
+    "muted_for": "已静音（剩余{{hours}}）",
+    "notification_settings": "通知设置",
     "pin_group": "置顶群组",
+    "unmute": "取消静音",
     "unmute_push_notifications": "取消静音推送通知",
     "unpin_group": "取消置顶群组"
   },
@@ -278,6 +330,8 @@
     "disable_startup_sound": "禁用启动声音",
     "disable_startup_sound_desc": "开启后在 Hub 启动时静音介绍音频。",
     "download_qr": "下载二维码",
+    "edit_home": "编辑首页",
+    "edit_home_touch_hint": "拖动窗口的手柄可移动窗口，拖动其角落可调整大小。",
     "enable_dev_mode": "启用开发者模式",
     "enable_dev_mode_desc": "在 Hub 中解锁本地开发界面、诊断与测试工具。",
     "explore_all_q_apps": "浏览全部 Q-Apps",
@@ -298,19 +352,19 @@
     "help": "帮助",
     "help_settings": "帮助",
     "help_settings_description": "重新开始Hub和Q-Chat引导介绍。",
+    "hide_window": "隐藏{{window}}",
+    "home_layout_saved_per_account": "为此账户保存。",
     "home_module_featured_desc": "值得一试的社区应用，一触即达。",
-    "home_module_feed_desc": "{{app}} 上的最新帖子。",
     "home_module_group_activity_desc": "你的群组的最新消息。",
     "home_module_qortino": "Qortino AI",
     "home_module_qortino_desc": "快捷键下方的 Qortino。点他即可提问。",
     "home_module_status": "状态",
     "home_module_status_desc": "余额、节点、同步和铸币一目了然。",
+    "home_module_torq_feed_desc": "Torq 上的最新帖子，顶部还有发帖框。",
     "home_modules": "在主页上",
     "home_reorder_hint": "要移动窗口，请在主页长按其背景，然后上下拖动。",
     "home_reorder_reset": "重置顺序",
-    "home_window_composer": "发布到 {{app}}",
     "home_window_hotkeys": "快捷键",
-    "home_window_hotkeys_qortino": "快捷键和 Qortino",
     "home_window_quick_tools": "快捷工具",
     "home_window_status": "状态",
     "hub": "Hub",
@@ -340,6 +394,7 @@
     "minter_level": "矿工等级",
     "minter_pin_save_dots_default": "将铸币圆点设为默认视图",
     "minter_pin_save_progress_default": "将进度条设为默认视图",
+    "move_window": "移动{{window}}",
     "name_availability_available": "该名称可用。",
     "name_availability_checking": "正在检查名称是否可用…",
     "name_availability_same_as_current": "请选择与您正在使用的名称不同的名称。",
@@ -396,10 +451,9 @@
     "qort_balance": "QORT 余额",
     "qortal_address_or_name": "Qortal 地址或已注册名称",
     "qortal_name_address": "QORTAL 名称与地址",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "仪表盘其余部分仍安全。请刷新 Hub；若重复出现请告知团队。",
     "qortino_runtime_title": "QORTINO 卡片外壳遇到运行时错误。",
-    "quitter_feed": "Quitter 动态",
-    "quitter_feed_module": "Quitter 动态",
     "quitter_show_less": "收起",
     "quitter_show_more": "显示更多",
     "quitter_video_attachment": "视频附件",
@@ -415,7 +469,12 @@
     "reduce_ui_animations": "减少界面动画",
     "reduce_ui_animations_desc": "开启以减少 Hub 中的动效。关闭则使用默认动画界面。",
     "reload": "重新加载",
+    "remove_window": "移除{{window}}",
+    "reset_layout": "重置布局",
+    "reset_layout_undo": "撤销重置",
     "reset_reticulum_default": "重置为 Hub 默认值",
+    "resize_window": "调整{{window}}的大小",
+    "resize_window_width": "调整{{window}}的宽度。高度随内容变化。",
     "restart_hub_tutorial": "重新开始教程",
     "reticulum": "Reticulum",
     "reticulum_chat_update_error": "目前无法更新 Reticulum 群组聊天。",
@@ -453,6 +512,7 @@
     "send_qort_subtitle": "向任意已注册名称或地址转账 QORT。",
     "sent_to": "发送至 ",
     "show_receive_qr": "显示收款二维码",
+    "show_window": "显示窗口",
     "startup_sound_update_error": "现在无法更新启动声音。",
     "sync_percent": "{{percent}}% 已同步",
     "synchronizing": "同步中",
@@ -730,7 +790,7 @@
     "persistent_guide_get_qorts": "先从2个QORT开始。任选上方的一种方式。",
     "persistent_guide_load_avatar": "最后上传你的头像。",
     "persistent_guide_register_name": "接下来注册你的名字。",
-    "post_onboarding_workspace_ready": "全部就绪。你可以开始在上方搭建工作区。",
+    "post_onboarding_workspace_ready": "全部就绪。现在可以开始搭建你的工作区。",
     "qorts_acquired": "已获得 QORT",
     "qorts_acquired_hint": "最难的部分已经结束。准备好注册名称后请按“下一步”。",
     "register_name": "注册您的名称",
@@ -738,7 +798,6 @@
     "register_name_workspace_hint": "注册姓名后，此账户会变成可识别的身份。"
   },
   "home_composer": {
-    "action_compose": "撰写",
     "action_rev": "Rev",
     "add_files": "附加文件或音频",
     "add_gif": "添加GIF",
@@ -757,6 +816,20 @@
     "cover_hint": "点按封面即可添加或更换缩略图。",
     "edit_attachment": "编辑{{name}}",
     "edit_video": "编辑视频详情",
+    "editor": {
+      "background_hint": "点按“完成”后会在后台压缩，你可以继续撰写帖子。",
+      "capture_frame": "使用此帧",
+      "cover_hint": "在 Q-Tube 中将指针悬停在视频上时，这 4 帧会轮流显示。点按其中一帧作为封面。",
+      "description_placeholder": "为观众描述这个视频…",
+      "done": "完成",
+      "error": {
+        "capture_failed": "无法从此帧生成封面"
+      },
+      "keep_hint": "原始文件将按原样上传，不做转换。",
+      "play": "播放视频",
+      "subtitle": "{{size}} · Torq 和 Q-Tube",
+      "title": "编辑视频"
+    },
     "error": {
       "compression_failed": "视频压缩失败",
       "empty_post": "请输入内容或附加媒体后再发布",
@@ -770,7 +843,7 @@
       "images_too_large": "这些图片太大，无法一起发布。请删除一张图片后重试。",
       "name_required": "需要Qortal名称才能发布",
       "not_a_video": "请选择视频文件",
-      "post_too_large": "此帖子超过5 MB，Quitter不会显示它。请缩短内容或删除一张图片。",
+      "post_too_large": "此帖子超过5 MB，{{app}}不会显示它。请缩短内容或删除一张图片。",
       "publish_failed": "发布失败",
       "thumbnail_not_image": "请选择 JPEG、PNG 或 WebP 图片作为缩略图",
       "thumbnail_too_large": "这张图片太大，不能用作缩略图",
@@ -778,9 +851,12 @@
       "too_many_images": "每条帖子最多{{count}}张图片",
       "video_category_required": "视频类别为必填项",
       "video_invalid": "视频文件无效，无法发布（{{size}}字节）",
+      "video_missing": "找不到视频文件。请重新选择。",
+      "video_output_invalid": "压缩后的视频已损坏。请在“编辑视频详情”中尝试其他画质。",
       "video_pick_failed": "选择视频失败",
       "video_publish_failed": "视频发布失败，因此帖子未能完成发布",
-      "video_thumbnail_required": "Quitter和Q-Tube需要视频缩略图",
+      "video_read_failed": "无法读取视频。请重新选择。",
+      "video_thumbnail_required": "Torq和Q-Tube需要视频缩略图",
       "video_title_required": "视频标题为必填项"
     },
     "format_bold": "粗体",
@@ -819,8 +895,6 @@
     "publish_when_ready": "准备好后即可发布",
     "published_to": "已发布到{{app}}",
     "publishing": "正在发布…",
-    "quitter_image_limit": "Quitter最多支持{{count}}张图片。请删除一些，或切换回Torq。",
-    "quitter_placeholder": "你想分享什么？\n\n空行会在段落之间留出间距。",
     "register_name": "注册Qortal名称后即可在{{app}}上发布。",
     "remove_file": "移除{{name}}",
     "remove_gif": "移除GIF",
@@ -834,26 +908,53 @@
       "cancelled": "已取消",
       "cancelled_retry": "已取消，重新发布即可重试",
       "cancelling": "正在取消…",
-      "compressing": "正在压缩视频",
       "compressing_background": "正在后台压缩。你可以继续撰写帖子。",
+      "compressing_percent": "正在压缩 · {{percent}} %",
       "live_uploaded": "压缩期间已上传{{size}}",
+      "original_not_converted": "此视频无法在这里转换，因此发布原视频",
+      "original_not_smaller": "转换后没有变小，因此发布原视频",
       "preparing": "正在准备…",
       "published": "已发布",
       "publishing_chunks": "正在发布…{{done}}/{{total}}",
       "publishing_size": "正在发布{{size}}…",
       "publishing_video": "正在发布视频…",
+      "ready_as_is": "已就绪 · {{size}}，按原样发布",
       "ready_size": "已就绪 · {{size}}",
+      "ready_smaller": "已就绪 · {{size}}，缩小了 {{percent}} %",
       "uploading_while_compressing": "正在边压缩视频边上传…",
-      "video_ready": "视频已就绪",
       "waiting_compression": "正在等待视频压缩…"
     },
-    "subtitle_quitter": "快速分享一条公开动态：文字、照片或视频。",
-    "subtitle_torq": "驾驭你无法被静音的势头！",
-    "switch_to_torq": "切换到Torq",
-    "target_label": "发布到",
-    "torq_only_content": "GIF、投票和文件只能发布到Torq。请移除它们，或切换回Torq。",
     "torq_placeholder": "有什么新鲜事？",
-    "try_torq": "你可以切换到Torq以使用更多功能。"
+    "video": {
+      "big_hint": "超过 100 MB 时，观众需要等整个视频下载完才能播放。选择“更小，发布更快”约为 {{size}}。",
+      "big_hint_wait": "超过 100 MB 时，观众需要等整个视频下载完才能播放。",
+      "converts_format": "Torq 无法播放此视频的格式，因此会转换为 MP4。",
+      "converts_hevc": "此视频为 HEVC 格式，Torq 无法播放，因此会转换为 H.264。",
+      "dated_title": "{{date}} 的视频",
+      "keep_detail": "{{size}}，不做转换",
+      "notification": {
+        "cancel": "取消",
+        "canceled": "已取消压缩",
+        "failed": "压缩失败",
+        "progress": "正在压缩… {{percent}} %",
+        "ready": "视频已就绪",
+        "ready_text": "已压缩至 {{size}}",
+        "retrying": "正在使用更稳妥的设置重试…",
+        "starting": "正在开始…",
+        "time_left": "还剩 {{time}}",
+        "title": "正在压缩视频"
+      },
+      "original": "原视频：{{details}}",
+      "over_limit": "即使用最小尺寸，此视频仍超过节点 {{limit}} 的上限，可能无法发布。",
+      "preset": {
+        "recommended": "Torq 推荐",
+        "sharper": "更清晰",
+        "smaller": "更小，发布更快",
+        "smallest": "最小"
+      },
+      "preset_detail": "{{resolution}} · 约 {{size}}",
+      "stop": "停止压缩"
+    }
   },
   "important_info": "重要信息",
   "initial": {
@@ -864,6 +965,36 @@
   "invitees_list": "被邀请者列表",
   "join_link": "加入群组链接",
   "join_requests": "加入请求",
+  "key_prompt": {
+    "waiting_more": "还有{{count}}人"
+  },
+  "key_update": {
+    "added_admins": "新管理员",
+    "added_members": "已添加",
+    "key_number": "密钥 {{number}}",
+    "reason": {
+      "admins_added": "新管理员现在可以阅读仅限管理员的消息。",
+      "admins_removed": "前管理员无法阅读新的仅限管理员消息。",
+      "first_key_admin": "现在可以发送仅限管理员的消息。",
+      "first_key_group": "此群组中的消息现已端到端加密。",
+      "members_joined": "新成员现在可以阅读聊天。",
+      "members_left": "已离开的人无法阅读新消息。",
+      "not_current": "最新的密钥由一位已不再是管理员的人创建。",
+      "refresh": "为新消息准备的新密钥。"
+    },
+    "removed_admins": "不再在管理员密钥中",
+    "removed_members": "已移除",
+    "title_first_admin": "{{name}}创建了管理员密钥",
+    "title_first_group": "{{name}}创建了群组密钥",
+    "title_updated_admin": "{{name}}更新了管理员密钥",
+    "title_updated_group": "{{name}}更新了群组密钥",
+    "why": {
+      "banned": "已封禁",
+      "demoted": "不再是管理员",
+      "kicked": "被管理员移除",
+      "left": "已离开群组"
+    }
+  },
   "last_message": "最后一条消息",
   "last_message_date": "最后一条消息：{{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -909,7 +1040,12 @@
       "group_join": "加入群组失败",
       "group_promotion": "发布推广失败，请重试",
       "group_secret_key": "无法获取群组密钥",
+      "key_not_covered": "你还不在最新的密钥中。请让其他管理员创建一个新的。",
+      "key_number_limit": "无法添加新密钥：此群组的密钥已达到最大密钥编号。",
+      "key_publish_busy": "此密钥正在更新中。请等待其完成。",
       "name_required": "请提供名称",
+      "no_admin_names": "该群组的管理员均没有注册名称，因此群组没有密钥文件",
+      "not_group_admin": "只有此群组的管理员才能执行此操作。",
       "notify_admins": "请尝试联系以下管理员：",
       "qortals_required": "发送消息至少需 {{ quantity }} QORT",
       "thread_id": "找不到主题 ID",
@@ -1007,6 +1143,7 @@
   },
   "message_item": {
     "all_chats": "所有聊天",
+    "cannot_open": "无法打开此消息",
     "change_double_tap_other_chats": "更改其他聊天的双击表情 ({{emoji}})",
     "change_double_tap_this_chat": "更改此聊天的双击表情 ({{emoji}})",
     "change_quick_reaction": "更改快捷表情 {{number}} ({{emoji}})",
@@ -1072,7 +1209,26 @@
     "unencrypted": "未加密",
     "verification_failed": "验证失败",
     "view_replies_one": "查看 {{count}} 条回复",
-    "view_replies_other": "查看 {{count}} 条回复"
+    "view_replies_other": "查看 {{count}} 条回复",
+    "waiting_for_key": "正在等待密钥以显示此消息"
+  },
+  "mute": {
+    "for_15_minutes": "15 分钟",
+    "for_1_hour": "1 小时",
+    "for_24_hours": "24 小时",
+    "for_3_hours": "3 小时",
+    "for_8_hours": "8 小时",
+    "until_i_turn_it_back_on": "直到我重新开启"
+  },
+  "notification_settings": {
+    "all_messages": "所有消息",
+    "hide_muted_channels": "隐藏已静音的频道",
+    "none": "无",
+    "notify_on_reactions": "收到表情回应时通知",
+    "notify_on_replies": "收到回复时通知",
+    "notify_on_welcome_posts": "有欢迎帖时通知",
+    "only_mentions": "仅 @提及",
+    "suppress_everyone_here": "屏蔽 @everyone 和 @here"
   },
   "onboarding": {
     "action": {
@@ -1180,6 +1336,26 @@
   "panel": {
     "files": "文件",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "无法加密此消息，因此未发送。",
+      "send_failed": "无法发送此消息。请重试。",
+      "too_large": "此消息太长。"
+    },
+    "waiting": {
+      "awaiting_key": "正在获取新的群组密钥…",
+      "check_failed": "无法检查群组密钥，因此暂时无法发送任何内容。",
+      "checking": "正在获取群组密钥…",
+      "locked": "GO已锁定。请解锁后再发送消息。",
+      "newest_key_not_current": "最新的群组密钥已不再由现任管理员发布，因此在现任管理员于群组的管理面板中创建新的密钥之前无法发送任何内容。",
+      "newest_key_not_current_admin": "最新的群组密钥已不再由现任管理员发布。请创建新的群组密钥，以便在这里发送。",
+      "no_admin_key": "管理员密钥尚不可用，因此无法发送任何内容。",
+      "no_file": "未找到群组密钥，因此暂时无法发送任何内容。你可以创建群组密钥。",
+      "no_file_member": "未找到群组密钥，因此暂时无法发送任何内容。需要由管理员创建。",
+      "not_covered": "管理员将你加入群组密钥后，你就可以在这里聊天了。",
+      "privacy_unknown": "正在检查此群组是否为私密群组…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} 项操作",
@@ -1344,8 +1520,10 @@
     "done": "完成",
     "empty_hint": "之后，长按小组件或空白处即可添加、移动或调整大小。拖到下方的“移除”即可删除。",
     "limit": "最多可以添加 {{max}} 个小组件。",
+    "move_to_home": "移到主页",
+    "move_to_widgets_screen": "移到小组件屏幕",
     "open_app": "打开 {{name}}",
-    "picker_developers": "Q-App 开发者：请将小组件以 APP 发布，并带上 go-widget 标签，或使用以 go-widget 开头的标识符。",
+    "picker_developers": "Q-App 开发者：请将小组件以 APP 发布并带上 go-widget 标签，最好使用以 go-widget 开头的标识符。",
     "picker_empty": "还没有已发布的小组件。",
     "picker_error": "无法加载小组件。请检查节点连接。",
     "picker_none_found": "没有匹配的小组件。",

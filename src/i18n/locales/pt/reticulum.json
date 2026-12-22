@@ -52,10 +52,11 @@
         "label": "no seu outro dispositivo"
       },
       "only_on_this_device": {
+        "hint": "Ainda não enviada. Não há caixa de correio: ela é enviada quando o destinatário estiver online ao mesmo tempo que este dispositivo ou seu outro dispositivo. O envio é repetido por até 7 dias enquanto o aplicativo estiver em execução.",
         "label": "apenas neste dispositivo"
       },
       "only_on_this_phone": {
-        "hint": "Ainda não enviada. O envio será repetido automaticamente.",
+        "hint": "Ainda não enviada. Não há caixa de correio: ela é enviada quando o destinatário estiver online ao mesmo tempo que este telefone ou seu outro dispositivo. O GO tenta novamente por até 7 dias enquanto estiver em execução.",
         "label": "apenas neste telefone"
       },
       "sending": {
@@ -94,11 +95,8 @@
     "channel_default_no_expiry": "predefinição do canal (sem expiração)",
     "channel_default_with": "predefinição do canal ({{duration}})",
     "do_not_auto_delete": "não eliminar automaticamente",
-    "lock_preferred": "Definir {{duration}} como expiração preferida",
     "maximum": "máximo {{duration}}",
     "no_expiry": "sem expiração",
-    "preferred_locked": "Expiração preferida definida",
-    "remove_preferred": "Remover a expiração preferida de {{duration}}",
     "set": "definir a expiração da mensagem",
     "title": "expiração da mensagem",
     "tooltip_value": "expiração da mensagem: {{value}}",
@@ -191,6 +189,15 @@
     "chat": "Chat",
     "enter_qortal_land": "Entrar no Qortal Land",
     "return_to_chat": "Voltar ao chat"
+  },
+  "notification": {
+    "mention_special_in_group": "{{sender}} mencionou {{target}} em {{groupName}}",
+    "mention_you_in_group": "{{sender}} mencionou você em {{groupName}}",
+    "posted_in_group": "{{sender}} publicou em {{groupName}}",
+    "reacted_in_group": "{{sender}} reagiu com {{reaction}} à sua publicação em {{groupName}}",
+    "reply_you_in_group": "{{sender}} respondeu a você em {{groupName}}",
+    "someone": "alguém",
+    "welcome_joined": "{{name}} entrou no grupo {{groupName}}"
   },
   "onboarding": {
     "find_communities": "Encontrar comunidades",
@@ -293,8 +300,7 @@
         "aria": "Mostrar os Threads antigos",
         "description": "Mostra os antigos ícones Threads e Admin.",
         "label": "Threads"
-      },
-      "warning": "Os Threads serão removidos na próxima versão. Move as informações importantes dos tópicos para um local seguro ou para um novo canal do Q-Chat antes de atualizar."
+      }
     },
     "messages": {
       "description": "Ajusta a forma como as tuas mensagens aparecem no Reticulum Q-Chat.",
@@ -305,18 +311,17 @@
       "title": "Mensagens"
     },
     "nav": {
-      "mentions": "Menções",
       "messages": "Mensagens",
+      "notifications": "Notificações",
       "text_size": "Tamanho do texto",
       "threads": "Threads"
     },
     "notifications": {
-      "description": "Mostrar as menções do Reticulum Q-Chat no painel de notificações do Hub. As mensagens não lidas normais não criam notificações do Hub.",
-      "mentions": {
-        "description": "Avisar-me quando alguém me mencionar num canal.",
-        "label": "Notificações de menções"
-      },
-      "title": "Notificações"
+      "apply_button": "Aplicar a todos os grupos",
+      "description": "Escolha como o Q-Chat o avisa em todos os seus grupos. Aplicar substitui as escolhas feitas para categorias e canais individuais; os canais silenciados continuam silenciados.",
+      "revert_button": "Repor predefinições",
+      "title": "Notificações",
+      "where_to_set": "Escolha as notificações do Q-Chat nas definições do Q-Chat, ou para um único grupo, categoria ou canal no respetivo menu."
     },
     "text_size": {
       "default": {

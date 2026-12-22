@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import { useAtom, useAtomValue } from 'jotai';
 import {
   useCallback,
@@ -18,22 +19,21 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { quitterDashboardFeedCacheAtom, userInfoAtom } from '../../atoms/global';
+import {
+  quitterDashboardFeedCacheAtom,
+  userInfoAtom,
+} from '../../atoms/global';
+import { useAccountShownName } from '../../hooks/useAccountNames';
 import { executeEvent } from '../../utils/events';
+import { onVisibleAfterNextPaint } from '../../utils/afterNextPaint';
 import type { WidgetDisplayMode } from './DashboardWidgetFrame';
 import {
   QAppWidgetContainer,
   QAppWidgetStatePanel,
 } from './QAppWidgetContainer';
 import { QuitterFeedCard } from './quitter/QuitterFeedCard';
-import {
-  composerAppName,
-  useComposerTarget,
-} from './quitter/composerTarget';
-import {
-  fetchTorqHiddenUsers,
-  hiddenUserKey,
-} from './quitter/torqHiddenUsers';
+import { HOME_POST_APP } from './quitter/composerTarget';
+import { fetchTorqHiddenUsers, hiddenUserKey } from './quitter/torqHiddenUsers';
 import {
   fetchQuitterFeedPage,
   fetchQuitterFollowedNames,
@@ -51,6 +51,12 @@ type QuitterFeedWidgetProps = {
   displayMode?: WidgetDisplayMode;
   initialBatchSize?: number;
   onRefreshStateChange?: (refreshing: boolean) => void;
+  /**
+   * A post this account just published from Home's composer. It goes to the
+   * top of the feed at once, in either tab: the node lists a new post only
+   * once a block takes it, and Following leaves out the account's own posts.
+   */
+  ownPost?: QuitterFeedItem | null;
   refreshToken?: number;
   searchLimit?: number;
 };
@@ -178,6 +184,7 @@ export const QuitterFeedWidget = ({
   displayMode = 'compact',
   initialBatchSize = 6,
   onRefreshStateChange,
+  ownPost = null,
   refreshToken = 0,
   searchLimit = 8,
 }: QuitterFeedWidgetProps) => {
@@ -186,12 +193,11 @@ export const QuitterFeedWidget = ({
   const userInfo = useAtomValue(userInfoAtom);
   const [feedCache, setFeedCache] = useAtom(quitterDashboardFeedCacheAtom);
   // Torq posts are Quitter posts: same feed, shown and opened in Torq.
-  const app = composerAppName(useComposerTarget());
+  const app = HOME_POST_APP;
   const isCompact = displayMode === 'compact';
-  const currentUserName =
-    typeof userInfo?.name === 'string' && userInfo.name.trim().length > 0
-      ? userInfo.name.trim()
-      : null;
+  // Torq follows and hides for the name chosen in the account panel.
+  const shownName = useAccountShownName();
+  const currentUserName = shownName || null;
   const feedModeStorageKey = useMemo(() => {
     const addr =
       typeof userInfo?.address === 'string' &&
@@ -216,7 +222,6 @@ export const QuitterFeedWidget = ({
   const isUpdateCheckInFlightRef = useRef(false);
   // The app is part of the key: Torq's feed leaves out its hidden users.
   const feedKey = `${feedMode}:${app}:${currentUserName ?? ''}`;
-  const isTorqFeed = app === 'Torq';
   const [torqHiddenKeys, setTorqHiddenKeys] = useState<Set<string>>(
     () => new Set()
   );
@@ -225,7 +230,9 @@ export const QuitterFeedWidget = ({
   const cacheMatches = feedCache?.feedKey === feedKey;
   const items = cacheMatches ? feedCache.items : [];
   const pendingItems = cacheMatches ? feedCache.pendingItems : [];
-  const followingEmptyReason = cacheMatches ? feedCache.followingEmptyReason : null;
+  const followingEmptyReason = cacheMatches
+    ? feedCache.followingEmptyReason
+    : null;
   const initialFeedState: QuitterDashboardInitialFeedState = cacheMatches
     ? feedCache.initialFeedState
     : 'loading';
@@ -256,6 +263,8 @@ export const QuitterFeedWidget = ({
     ),
     getScrollElement: () => scrollerRef.current,
     estimateSize: useCallback(() => (isCompact ? 220 : 285), [isCompact]),
+    // Rows under a display:none keep their sizes (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 6,
   });
 
@@ -278,31 +287,37 @@ export const QuitterFeedWidget = ({
     setFeedMode(readQuitterFeedMode(feedModeStorageKey));
   }, [feedModeStorageKey]);
 
-  const commitVisibleItems = useCallback((nextItems: QuitterFeedItem[]) => {
-    itemsRef.current = nextItems;
-    setFeedCache((prev) => {
-      const key = feedKeyRef.current;
-      const next: QuitterDashboardFeedCache =
-        prev?.feedKey === key
-          ? { ...prev, items: nextItems }
-          : { ...emptyCacheForKey(key), items: nextItems };
-      feedCacheRef.current = next;
-      return next;
-    });
-  }, [setFeedCache]);
+  const commitVisibleItems = useCallback(
+    (nextItems: QuitterFeedItem[]) => {
+      itemsRef.current = nextItems;
+      setFeedCache((prev) => {
+        const key = feedKeyRef.current;
+        const next: QuitterDashboardFeedCache =
+          prev?.feedKey === key
+            ? { ...prev, items: nextItems }
+            : { ...emptyCacheForKey(key), items: nextItems };
+        feedCacheRef.current = next;
+        return next;
+      });
+    },
+    [setFeedCache]
+  );
 
-  const commitPendingItems = useCallback((nextItems: QuitterFeedItem[]) => {
-    pendingItemsRef.current = nextItems;
-    setFeedCache((prev) => {
-      const key = feedKeyRef.current;
-      const next: QuitterDashboardFeedCache =
-        prev?.feedKey === key
-          ? { ...prev, pendingItems: nextItems }
-          : { ...emptyCacheForKey(key), pendingItems: nextItems };
-      feedCacheRef.current = next;
-      return next;
-    });
-  }, [setFeedCache]);
+  const commitPendingItems = useCallback(
+    (nextItems: QuitterFeedItem[]) => {
+      pendingItemsRef.current = nextItems;
+      setFeedCache((prev) => {
+        const key = feedKeyRef.current;
+        const next: QuitterDashboardFeedCache =
+          prev?.feedKey === key
+            ? { ...prev, pendingItems: nextItems }
+            : { ...emptyCacheForKey(key), pendingItems: nextItems };
+        feedCacheRef.current = next;
+        return next;
+      });
+    },
+    [setFeedCache]
+  );
 
   useEffect(() => {
     onRefreshStateChange?.(isRefreshing);
@@ -329,10 +344,10 @@ export const QuitterFeedWidget = ({
     };
   }, [revealedItemIds]);
 
-  /** Torq's hidden users for this account; [] for Quitter. */
+  /** Torq's hidden users for this account. */
   const resolveHiddenAuthors = useEffectEvent(
     async (signal: AbortSignal): Promise<string[]> => {
-      if (!isTorqFeed || !currentUserName) return [];
+      if (!currentUserName) return [];
       const force = forceHiddenRefreshRef.current;
       forceHiddenRefreshRef.current = false;
       const names = await fetchTorqHiddenUsers(currentUserName, {
@@ -562,7 +577,7 @@ export const QuitterFeedWidget = ({
         showRefreshIndicator?: boolean;
       } = {}
     ) => {
-      if (isInitialLoading || itemsRef.current.length === 0) {
+      if (isInitialLoading) {
         return;
       }
 
@@ -618,6 +633,37 @@ export const QuitterFeedWidget = ({
         const nextPendingItems = nextPage.items
           .slice(0, cutoffIndex)
           .filter((item) => !knownIds.has(item.id));
+
+        // A feed that shows nothing has no "N new posts" above its posts:
+        // what comes in shows at once.
+        if (itemsRef.current.length === 0) {
+          const freshItems = prependUniqueFeedItems(
+            nextPendingItems,
+            pendingItemsRef.current
+          );
+          if (freshItems.length === 0) {
+            return;
+          }
+          commitPendingItems([]);
+          commitVisibleItems(
+            prependUniqueFeedItems(freshItems, itemsRef.current)
+          );
+          // The reason it was empty no longer holds, as after a full load
+          // that finds posts.
+          setFeedCache((prev) => {
+            if (!prev || prev.feedKey !== pollFeedKey) {
+              return prev;
+            }
+            const next = { ...prev, followingEmptyReason: null };
+            feedCacheRef.current = next;
+            return next;
+          });
+          setRevealedItemIds(freshItems.map((item) => item.id));
+          if (scrollerRef.current) {
+            scrollerRef.current.scrollTop = 0;
+          }
+          return;
+        }
 
         if (nextPendingItems.length === 0) {
           return;
@@ -701,8 +747,10 @@ export const QuitterFeedWidget = ({
       return undefined;
     }
 
+    // An empty feed loads again, with its loading state: a feed that loaded
+    // fine is otherwise kept as it is.
     if (itemsRef.current.length === 0) {
-      setReloadToken((value) => value + 1);
+      handleRetryInitialFeed();
       return undefined;
     }
 
@@ -718,15 +766,33 @@ export const QuitterFeedWidget = ({
     };
   }, [feedMode, initialFeedState, isInitialLoading, refreshToken]);
 
+  // A check that fell due while GO was in the background and had not run yet
+  // when Home hid (GO came back to another section): it runs once Home shows.
+  const pollOwedForKeyRef = useRef<string | null>(null);
+
+  // Every 90 s, also while the feed is empty: a first post shows up too.
   useEffect(() => {
-    if (initialFeedState !== 'success' || items.length === 0) {
+    if (initialFeedState !== 'success') {
       return undefined;
     }
 
     let isCancelled = false;
     let timeoutId: number | null = null;
     let activeController: AbortController | null = null;
+    let stopWaitingForReturn: (() => void) | null = null;
     const pollKey = feedKey;
+
+    const poll = () => {
+      pollOwedForKeyRef.current = null;
+      activeController = new AbortController();
+
+      void checkForNewPosts(activeController.signal, {
+        feedMode,
+      }).finally(() => {
+        activeController = null;
+        scheduleNextPoll();
+      });
+    };
 
     const scheduleNextPoll = () => {
       if (isCancelled) {
@@ -739,23 +805,30 @@ export const QuitterFeedWidget = ({
           : null;
       const now = Date.now();
       const delay =
-        lastPollAt == null
-          ? FEED_POLL_INTERVAL_MS
-          : Math.max(0, FEED_POLL_INTERVAL_MS - (now - lastPollAt));
+        pollOwedForKeyRef.current === pollKey
+          ? 0
+          : lastPollAt == null
+            ? FEED_POLL_INTERVAL_MS
+            : Math.max(0, FEED_POLL_INTERVAL_MS - (now - lastPollAt));
 
       timeoutId = window.setTimeout(() => {
         if (isCancelled) {
           return;
         }
 
-        activeController = new AbortController();
+        // In the background nobody sees the feed: check once GO is back,
+        // right after its first frame, instead of every 90 s meanwhile.
+        if (document.hidden) {
+          pollOwedForKeyRef.current = pollKey;
+          stopWaitingForReturn = onVisibleAfterNextPaint(() => {
+            stopWaitingForReturn?.();
+            stopWaitingForReturn = null;
+            poll();
+          });
+          return;
+        }
 
-        void checkForNewPosts(activeController.signal, {
-          feedMode,
-        }).finally(() => {
-          activeController = null;
-          scheduleNextPoll();
-        });
+        poll();
       }, delay);
     };
 
@@ -768,14 +841,15 @@ export const QuitterFeedWidget = ({
         window.clearTimeout(timeoutId);
       }
 
+      stopWaitingForReturn?.();
       activeController?.abort();
     };
-  }, [feedMode, feedKey, initialFeedState, items.length]);
+  }, [feedMode, feedKey, initialFeedState]);
 
   // Posts already on screen (a cached feed, or a list saved in Torq since)
   // leave as soon as their author turns out to be hidden.
   useEffect(() => {
-    if (!isTorqFeed || torqHiddenKeys.size === 0) return;
+    if (torqHiddenKeys.size === 0) return;
     const isHidden = (item: QuitterFeedItem) =>
       torqHiddenKeys.has(hiddenUserKey(item.author));
     if (itemsRef.current.some(isHidden)) {
@@ -786,17 +860,36 @@ export const QuitterFeedWidget = ({
         pendingItemsRef.current.filter((item) => !isHidden(item))
       );
     }
-  }, [
-    commitPendingItems,
-    commitVisibleItems,
-    feedCache,
-    isTorqFeed,
-    torqHiddenKeys,
-  ]);
+  }, [commitPendingItems, commitVisibleItems, feedCache, torqHiddenKeys]);
 
   useEffect(() => {
     setTorqHiddenKeys((prev) => (prev.size === 0 ? prev : new Set()));
-  }, [currentUserName, isTorqFeed]);
+  }, [currentUserName]);
+
+  // A post just published from Home goes to the top once per feed (tab and
+  // account), as soon as that feed has loaded, and the list scrolls up to it.
+  const shownOwnPostsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ownPost || initialFeedState !== 'success') return;
+    const shownKey = `${feedKey}|${ownPost.id}`;
+    if (shownOwnPostsRef.current.has(shownKey)) return;
+    shownOwnPostsRef.current.add(shownKey);
+    if (pendingItemsRef.current.some((item) => item.id === ownPost.id)) {
+      commitPendingItems(
+        pendingItemsRef.current.filter((item) => item.id !== ownPost.id)
+      );
+    }
+    if (itemsRef.current.some((item) => item.id === ownPost.id)) return;
+    commitVisibleItems(prependUniqueFeedItems([ownPost], itemsRef.current));
+    setRevealedItemIds([ownPost.id]);
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [
+    commitPendingItems,
+    commitVisibleItems,
+    feedKey,
+    initialFeedState,
+    ownPost,
+  ]);
 
   const handleOpenPost = useCallback(
     (item: QuitterFeedItem) => {
@@ -1265,7 +1358,6 @@ export const QuitterFeedWidget = ({
                         >
                           <Box sx={revealSx}>
                             <QuitterFeedCard
-                              app={app}
                               displayMode={displayMode}
                               item={item}
                               onOpen={() => {

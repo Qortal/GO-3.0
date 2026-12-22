@@ -42,6 +42,7 @@ export const lightThemeOptions: ThemeOptions = {
       unread: 'rgb(66, 151, 226)',
       // Deeper than the dark theme's gold so it holds up on white.
       rating: '#D49A00',
+      minting: 'rgb(196, 146, 30)',
     },
   },
 

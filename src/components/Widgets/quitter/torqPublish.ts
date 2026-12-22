@@ -17,6 +17,7 @@ import {
 import i18n from '../../../i18n/i18n';
 import type { LibraryGif } from '../../Chat/gifs/libraryGifs';
 import { buildQuitterPostIdentifier } from './quitterIdentity';
+import { buildTorqSearchDescription } from './torqSearchText';
 import {
   assertPostFitsQuitter,
   buildQtubeVideoResources,
@@ -82,6 +83,15 @@ type TorqFileInput = {
   filename?: string;
   /** Cover picture; shrink it with prepareTorqThumbnail first. */
   thumbnail?: File | null;
+};
+
+/**
+ * What publishTorqPost published: the post's identifier and the DOCUMENT it
+ * wrote there, so Home's feed can show the post before the node lists it.
+ */
+export type PublishedTorqPost = {
+  postIdentifier: string;
+  post: Record<string, unknown>;
 };
 
 type TorqPublishInput = {
@@ -173,9 +183,13 @@ export function packTorqHashtagKeywords(
     if (!clipped) continue;
     const key = clipped.toLowerCase();
     if (seen.has(key)) continue;
-    const description = [[...chosen, clipped].map(wrap).join(','), ...reserved]
-      .join(',');
-    if (new TextEncoder().encode(description).length > QDN_DESCRIPTION_MAX_BYTES) {
+    const description = [
+      [...chosen, clipped].map(wrap).join(','),
+      ...reserved,
+    ].join(',');
+    if (
+      new TextEncoder().encode(description).length > QDN_DESCRIPTION_MAX_BYTES
+    ) {
       break;
     }
     seen.add(key);
@@ -202,7 +216,9 @@ function buildTorqGifEmbed(gif: LibraryGif, timestamp: number): string {
   return `qortal://use-embed/IMAGE?${params.toString()}`;
 }
 
-export function buildTorqAttachmentEmbed(attachment: TorqPostAttachment): string {
+export function buildTorqAttachmentEmbed(
+  attachment: TorqPostAttachment
+): string {
   const params = new URLSearchParams({
     name: attachment.name,
     service: attachment.service,
@@ -395,7 +411,7 @@ const throwIfAborted = (signal?: AbortSignal) => {
 
 export async function publishTorqPost(
   input: TorqPublishInput
-): Promise<{ postIdentifier: string }> {
+): Promise<PublishedTorqPost> {
   const { userName, onProgress, signal } = input;
   const images = input.images || [];
   const gifs = input.gifs || [];
@@ -587,10 +603,10 @@ export async function publishTorqPost(
         identifier: videoParts.metadataIdentifier,
         service: 'DOCUMENT',
         name: userName,
-        mimeType: /webm/i.test(videoParts.mimeType)
-          ? 'video/webm'
-          : 'video/mp4',
+        mimeType: videoParts.mimeType,
         source: 'upload',
+        // Torq shows an uploaded video as a card (title, cover, Watch).
+        display: 'card',
       });
     }
 
@@ -647,9 +663,11 @@ export async function publishTorqPost(
       base64: postBase64,
       name: userName,
     };
-    const description = [keywordString, mentionString]
-      .filter(Boolean)
-      .join(',');
+    // Torq's search finds a post by the words in its description.
+    const description = buildTorqSearchDescription(
+      [keywordString, mentionString].filter(Boolean).join(','),
+      text
+    );
     if (description) postResource.description = description;
     resources.push(postResource);
 
@@ -667,7 +685,7 @@ export async function publishTorqPost(
     onProgress?.(t('progress.finalizing'), 95);
     throwIfVideoPublishFailed(result, videoParts?.videoIdentifier || null);
     throwIfAborted(signal);
-    return { postIdentifier };
+    return { postIdentifier, post };
   } catch (err) {
     stashedIds.forEach(discardPublishFile);
     if (videoParts) discardPublishFile(videoParts.stashedFileId);

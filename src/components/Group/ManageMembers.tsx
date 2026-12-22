@@ -136,6 +136,7 @@ export const ManageMembers = ({
         window
           .sendMessage('leaveGroup', {
             groupId: selectedGroup?.groupId,
+            approvedFee: fee.fee,
           })
           .then((response) => {
             if (!response?.error) {

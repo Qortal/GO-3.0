@@ -31,6 +31,7 @@ import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { useQdnAvatar } from '../../lib/qdnAvatars';
 import { MessageDisplay } from './MessageDisplay';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { measureVirtualItem } from '../../utils/virtualMeasure';
 import { formatTimestamp } from '../../utils/time';
 import { ContextMenuMentions } from '../ContextMenuMentions';
 import { convert } from 'html-to-text';
@@ -391,6 +392,9 @@ export const ChatOptions = ({
     ),
     getScrollElement: () => parentRef.current,
     estimateSize: () => 80, // Provide an estimated height of items, adjust this as needed
+    // Rows of a chat hidden behind the chat list keep their sizes
+    // (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 10, // Number of items to render outside the visible area to improve smoothness
   });
 
@@ -402,6 +406,9 @@ export const ChatOptions = ({
     ),
     getScrollElement: () => parentRefMentions.current,
     estimateSize: () => 80, // Provide an estimated height of items, adjust this as needed
+    // Rows of a chat hidden behind the chat list keep their sizes
+    // (utils/virtualMeasure).
+    measureElement: measureVirtualItem,
     overscan: 10, // Number of items to render outside the visible area to improve smoothness
   });
 
@@ -749,19 +756,21 @@ export const ChatOptions = ({
             )}
           </Box>
 
-          {debouncedValue && searchedList?.length === 0 && !reticulumSearchLoading && (
-            <Typography
-              sx={{
-                fontSize: '11px',
-                fontWeight: 400,
-                color: theme.palette.text.secondary,
-              }}
-            >
-              {t('core:message.generic.no_results', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </Typography>
-          )}
+          {debouncedValue &&
+            searchedList?.length === 0 &&
+            !reticulumSearchLoading && (
+              <Typography
+                sx={{
+                  fontSize: '11px',
+                  fontWeight: 400,
+                  color: theme.palette.text.secondary,
+                }}
+              >
+                {t('core:message.generic.no_results', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Typography>
+            )}
 
           {reticulumSearchLoading && (
             <Typography

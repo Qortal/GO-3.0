@@ -17,8 +17,8 @@ import type { MobileCallKind, MobileCallView } from './callUiModel';
 export const isGoCallUi = (): boolean => isCapacitor();
 
 /**
- * Layers. The call screen sits over the top bar (1250), the tab bar, the
- * immersive pill and the Tabs grid (2001), under dialogs (MUI modals are
+ * Layers. The call screen sits over the top bar (1250), the tab bar and
+ * the immersive pill, under dialogs (MUI modals are
  * forced to 50000). The ring screen goes over everything GO draws (dialogs,
  * the Q-Wallets overlay, the PDF / file / image viewers at 990000000, the
  * avatar cropper at 2147483000): a call must never ring behind something.

@@ -38,7 +38,7 @@ type MosaicProps = {
 
 /**
  * A small folder icon: up to nine mini app icons, three by three, on the
- * rounded glass square. Used on the Pinned home and in the Tabs overlay.
+ * rounded glass square. Used on the Pinned home.
  */
 export function SmallFolderMosaic({ tabs, getTitle, size }: MosaicProps) {
   const theme = useTheme();

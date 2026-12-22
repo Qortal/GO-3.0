@@ -74,10 +74,17 @@
   },
   "admin_space": {
     "ask_description": "This key encrypts content visible only to admins.",
+    "ask_title": "مفتاح المشرفين",
+    "create_ask": "إنشاء مفتاح المشرفين",
+    "create_gsk": "إنشاء مفتاح المجموعة",
+    "create_gsk_confirm": "هل تريد إنشاء أول مفتاح للمجموعة ونشره؟ يُشفَّر لأعضاء المجموعة. تُطبَّق رسوم نشر على QDN.",
     "gsk_description": "This key encrypts group content visible to all group members. It is currently the only key used for group chat and shared data.",
     "gsk_description_compact": "This key encrypts group content visible to all group members. It is currently the only key used in this UI.",
+    "gsk_title": "مفتاح المجموعة",
     "publish_ask": "Publish ASK",
     "publish_gsk": "Publish GSK",
+    "publish_gsk_confirm": "هل تريد نشر مفتاح جديد للمجموعة للأعضاء الحاليين؟ تبقى المفاتيح السابقة في الملف، لذا تبقى الرسائل السابقة مقروءة. تُطبَّق رسوم نشر على QDN.",
+    "published": "نُشر المفتاح السري. قد يستغرق ظهوره بضع دقائق.",
     "title": "مفاتيح الأدمن"
   },
   "advanced_options": "خيارات متقدمة",
@@ -86,9 +93,44 @@
     "dashboard": "١.لوحة معلومات التطبيقات",
     "navigation": "٢.التنقل بين التطبيقات"
   },
+  "avatar_admin": {
+    "check_failed": "تعذّر التحقق من مشرفي الجروب، لذلك لم يُنشر شيء. يُرجى المحاولة مرة أخرى.",
+    "not_allowed": "يمكن فقط لمشرفي جروب ليس له مالك تغيير صورته.",
+    "note": "هذا الجروب ليس له مالك، لذا يحدد مشرفوه صورته. يعرض GO أحدث صورة نشرها مشرف حالي."
+  },
   "block_delay": {
     "maximum": "أقصى وقت بين البلوكات",
     "minimum": "أقل وقت بين البلوكات"
+  },
+  "chat_e2e": {
+    "admin_channel_needs_admin_key": "القناة التي لا يقرؤها إلا المشرفون تحتاج إلى مفتاح المشرفين أولًا.",
+    "channel_unavailable": "لم تعد هذه القناة متاحة، لذا لم يُرسَل شيء.",
+    "composer_admins_only": "راسل المشرفين (لن يراها إلا المشرفون)",
+    "seal_failed": "تعذّر تشفير هذا، لذا لم يُرسَل.",
+    "send_wait": {
+      "awaiting_admin_key": "لم يصل مفتاح المشرفين الجديد في الوقت المناسب، لذا لم يُرسَل شيء.",
+      "awaiting_key": "لم يصل مفتاح المجموعة الجديد في الوقت المناسب، لذا لم يُرسَل شيء.",
+      "check_failed": "تعذّر التحقق من مفتاح المجموعة، لذا لم يُرسَل شيء.",
+      "checking": "لا يزال GO يجلب مفتاح المجموعة، لذا لم يُرسَل شيء. حاول مرة أخرى بعد قليل.",
+      "locked": "GO مقفل. افتحه لإرسال هذا.",
+      "newest_key_not_current": "لم يعد أحدث مفتاح منشورًا من مشرف حالي، لذا لم يُرسَل شيء. يجب أن ينشئ مشرف حالي مفتاحًا جديدًا في لوحة إدارة المجموعة.",
+      "no_admin_key": "ليس لديك مفتاح المشرفين بعد، لذا لم يُرسَل شيء.",
+      "no_file": "لم يُعثر على مفتاح المجموعة، لذا لم يُرسَل شيء.",
+      "not_covered": "ستتمكن من الإرسال هنا بعد أن يضيفك أحد المشرفين إلى مفتاح المجموعة. لم يُرسَل شيء.",
+      "privacy_unknown": "لا يزال GO يتحقق مما إذا كانت هذه المجموعة خاصة، لذا لم يُرسَل شيء."
+    }
+  },
+  "chat_e2e_ui": {
+    "admins_only": "للمشرفين فقط",
+    "admins_only_tooltip": "لا يستطيع قراءة هذا إلا مشرفو المجموعة",
+    "find_groups_encrypted": "مجموعة خاصة، مشفّرة من طرف إلى طرف",
+    "header": {
+      "encrypted": "مشفّرة من طرف إلى طرف",
+      "encrypted_tooltip": "تُشفَّر الرسائل في هذه المجموعة على جهازك. لا يستطيع قراءتها إلا أعضاؤها. الصور والملفات غير مشفّرة بعد."
+    },
+    "message": {
+      "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
+    }
   },
   "chat_group": {
     "admins_area_only": "هذه المنطقة متاحة لمشرفي المجموعة.",
@@ -224,6 +266,10 @@
     "unread_reply": "رد غير مقروء",
     "write_not_allowed": "لا يمكنك الكتابة في هذه القناة"
   },
+  "chat_keys": {
+    "check_failed": "مقدرناش نتأكد من مفتاح الجروب.",
+    "getting_new_key": "جارٍ جلب مفتاح المجموعة الجديد…"
+  },
   "context_menu": {
     "about_group": "عن الجروب",
     "change_group_avatar": "تغيير صورة الجروب",
@@ -235,8 +281,14 @@
     "leave_group": "مغادرة الجروب",
     "mark_all_read": "وضع علامة مقروء على الكل",
     "mark_as_read": "وضع علامة مقروء",
+    "mute_channel": "كتم القناة",
+    "mute_group": "كتم المجموعة",
     "mute_push_notifications": "كتم إشعارات الدفع",
+    "mute_section": "كتم الفئة",
+    "muted_for": "مكتوم لمدة {{hours}}",
+    "notification_settings": "إعدادات الإشعارات",
     "pin_group": "تثبيت المجموعة",
+    "unmute": "إلغاء الكتم",
     "unmute_push_notifications": "إلغاء كتم إشعارات الدفع",
     "unpin_group": "إلغاء تثبيت المجموعة"
   },
@@ -286,6 +338,8 @@
     "disable_startup_sound": "تعطيل صوت بدء التشغيل",
     "disable_startup_sound_desc": "فعّل لكتم صوت المقدمة عند بدء Hub.",
     "download_qr": "تنزيل QR",
+    "edit_home": "تعديل الصفحة الرئيسية",
+    "edit_home_touch_hint": "اسحب النافذة من مقبضها لنقلها، ومن زاويتها لتغيير حجمها.",
     "enable_dev_mode": "تفعيل وضع المطوّر",
     "enable_dev_mode_desc": "افتح أسطح التطوير المحلية والتشخيص وأدوات الاختبار في Hub.",
     "explore_all_q_apps": "استكشف كل تطبيقات Q",
@@ -306,19 +360,19 @@
     "help": "المساعدة",
     "help_settings": "المساعدة",
     "help_settings_description": "أعد تشغيل المقدمة الإرشادية إلى Hub وQ-Chat.",
+    "hide_window": "إخفاء {{window}}",
+    "home_layout_saved_per_account": "يُحفَظ لهذا الحساب.",
     "home_module_featured_desc": "تطبيقات مجتمعية تستحق التجربة، بلمسة واحدة.",
-    "home_module_feed_desc": "أحدث المنشورات على {{app}}.",
     "home_module_group_activity_desc": "أحدث الرسائل من مجموعاتك.",
     "home_module_qortino": "Qortino AI",
     "home_module_qortino_desc": "Qortino أسفل مفاتيح الاختصار. اضغط عليه لتسأله أي شيء.",
     "home_module_status": "الحالة",
     "home_module_status_desc": "رصيدك والعقدة والمزامنة والسك في لمحة.",
+    "home_module_torq_feed_desc": "أحدث المنشورات على Torq، مع مربع في الأعلى لنشر منشوراتك.",
     "home_modules": "على الرئيسية",
     "home_reorder_hint": "لنقل نافذة، اضغط مطولًا على خلفيتها في الرئيسية واسحبها لأعلى أو لأسفل.",
     "home_reorder_reset": "إعادة تعيين الترتيب",
-    "home_window_composer": "النشر على {{app}}",
     "home_window_hotkeys": "مفاتيح الاختصار",
-    "home_window_hotkeys_qortino": "مفاتيح الاختصار وQortino",
     "home_window_quick_tools": "أدوات سريعة",
     "home_window_status": "الحالة",
     "hub": "Hub",
@@ -348,6 +402,7 @@
     "minter_level": "مستوى المُعدِّن",
     "minter_pin_save_dots_default": "حفظ نقاط التعدين كعرض افتراضي",
     "minter_pin_save_progress_default": "حفظ شريط المستوى كعرض افتراضي",
+    "move_window": "نقل {{window}}",
     "name_availability_available": "الاسم متاح.",
     "name_availability_checking": "جارٍ التحقق من توفر الاسم...",
     "name_availability_same_as_current": "اختر اسمًا يختلف عن الذي تستخدمه حاليًا.",
@@ -404,10 +459,9 @@
     "qort_balance": "رصيد QORT",
     "qortal_address_or_name": "عنوان Qortal أو اسم مسجّل",
     "qortal_name_address": "اسم QORTAL والعنوان",
+    "qortino_module": "Qortino",
     "qortino_runtime_body": "بقية لوحة التحكم ما زالت آمنة. حدّث Hub، وإذا تكرر ذلك أبلغ الفريق.",
     "qortino_runtime_title": "واجهة بطاقة QORTINO واجهت خطأ أثناء التشغيل.",
-    "quitter_feed": "موجز Quitter",
-    "quitter_feed_module": "موجز Quitter",
     "quitter_show_less": "عرض أقل",
     "quitter_show_more": "عرض المزيد",
     "quitter_video_attachment": "مرفق فيديو",
@@ -423,7 +477,12 @@
     "reduce_ui_animations": "تقليل حركة الواجهة",
     "reduce_ui_animations_desc": "فعّل لتقليل الحركة في Hub. اتركه معطلاً للواجهة المتحركة الافتراضية.",
     "reload": "إعادة التحميل",
+    "remove_window": "إزالة {{window}}",
+    "reset_layout": "إعادة تعيين الترتيب",
+    "reset_layout_undo": "تراجع عن إعادة التعيين",
     "reset_reticulum_default": "إعادة الضبط إلى افتراضي Hub",
+    "resize_window": "تغيير حجم {{window}}",
+    "resize_window_width": "غيّر عرض {{window}}. ارتفاعها يتبع محتواها.",
     "restart_hub_tutorial": "إعادة تشغيل الدليل",
     "reticulum": "Reticulum",
     "reticulum_chat_update_error": "تعذّر تحديث دردشة مجموعة Reticulum الآن.",
@@ -461,6 +520,7 @@
     "send_qort_subtitle": "أرسل QORT إلى أي اسم مسجّل أو عنوان.",
     "sent_to": "أُرسلت إلى ",
     "show_receive_qr": "إظهار رمز QR للاستقبال",
+    "show_window": "إظهار نافذة",
     "startup_sound_update_error": "تعذّر تحديث صوت بدء التشغيل الآن.",
     "sync_percent": "{{percent}}% متزامن",
     "synchronizing": "جارٍ المزامنة",
@@ -738,7 +798,7 @@
     "persistent_guide_get_qorts": "لنبدأ بـ2 QORT. اختر أي خيار أعلاه.",
     "persistent_guide_load_avatar": "وأخيرًا أضف صورة رمزية.",
     "persistent_guide_register_name": "بعد ذلك سجِّل اسمك.",
-    "post_onboarding_workspace_ready": "تمّ كل شيء. يمكنك البدء ببناء مساحة العمل أعلاه.",
+    "post_onboarding_workspace_ready": "تمّ كل شيء. يمكنك الآن البدء ببناء مساحة العمل.",
     "qorts_acquired": "تم الحصول على QORT",
     "qorts_acquired_hint": "انتهى الجزء الأصعب. اضغط «التالي» عندما تكون مستعدًا لتسجيل اسمك.",
     "register_name": "سجل اسمك",
@@ -746,7 +806,6 @@
     "register_name_workspace_hint": "الاسم المسجَّل يحوّل هذا الحساب إلى هوية مُعرَّفة."
   },
   "home_composer": {
-    "action_compose": "إنشاء منشور",
     "action_rev": "Rev",
     "add_files": "إرفاق ملفات أو صوت",
     "add_gif": "إضافة GIF",
@@ -765,6 +824,20 @@
     "cover_hint": "اضغط على الغلاف لإضافة صورته المصغرة أو تغييرها.",
     "edit_attachment": "تعديل {{name}}",
     "edit_video": "تعديل تفاصيل الفيديو",
+    "editor": {
+      "background_hint": "يُضغط في الخلفية بعد «تم»، فيمكنك متابعة كتابة منشورك.",
+      "capture_frame": "استخدام هذا الإطار",
+      "cover_hint": "تتناوب هذه الإطارات الأربعة في Q-Tube عندما يكون المؤشر فوق الفيديو. اضغط على أحدها لجعله الغلاف.",
+      "description_placeholder": "صف هذا الفيديو للمشاهدين…",
+      "done": "تم",
+      "error": {
+        "capture_failed": "تعذّر أخذ غلاف من هذا الإطار"
+      },
+      "keep_hint": "يُرفع الملف الأصلي كما هو، دون تحويل.",
+      "play": "تشغيل الفيديو",
+      "subtitle": "{{size}} · Torq وQ-Tube",
+      "title": "تعديل الفيديو"
+    },
     "error": {
       "compression_failed": "فشل ضغط الفيديو",
       "empty_post": "اكتب شيئًا أو أرفق وسائط للنشر",
@@ -778,7 +851,7 @@
       "images_too_large": "هذه الصور كبيرة جدًا لنشرها معًا. أزل صورة وحاول مرة أخرى.",
       "name_required": "يلزم وجود اسم Qortal للنشر",
       "not_a_video": "يرجى اختيار ملف فيديو",
-      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه Quitter. اختصره أو أزل صورة.",
+      "post_too_large": "حجم هذا المنشور أكبر من 5 ميجابايت، لذلك لن يعرضه {{app}}. اختصره أو أزل صورة.",
       "publish_failed": "فشل النشر",
       "thumbnail_not_image": "اختر صورة JPEG أو PNG أو WebP لتكون الصورة المصغرة",
       "thumbnail_too_large": "هذه الصورة كبيرة جدًا لتكون صورة مصغرة",
@@ -786,9 +859,12 @@
       "too_many_images": "الحد الأقصى لعدد الصور في المنشور الواحد: {{count}}",
       "video_category_required": "فئة الفيديو مطلوبة",
       "video_invalid": "ملف الفيديو غير صالح للنشر ({{size}} بايت)",
+      "video_missing": "ملف الفيديو مفقود. اختره مجددًا.",
+      "video_output_invalid": "خرج الفيديو المضغوط تالفًا. جرّب جودة أخرى من «تعديل تفاصيل الفيديو».",
       "video_pick_failed": "تعذّر اختيار الفيديو",
       "video_publish_failed": "فشل نشر الفيديو، لذا لم يكتمل المنشور",
-      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Quitter وQ-Tube",
+      "video_read_failed": "تعذّرت قراءة الفيديو. اختره مجددًا.",
+      "video_thumbnail_required": "يلزم وجود صورة مصغّرة للفيديو في Torq وQ-Tube",
       "video_title_required": "عنوان الفيديو مطلوب"
     },
     "format_bold": "غامق",
@@ -827,8 +903,6 @@
     "publish_when_ready": "انشر عندما تكون جاهزًا",
     "published_to": "تم النشر على {{app}}",
     "publishing": "جارٍ النشر…",
-    "quitter_image_limit": "يقبل Quitter ما يصل إلى {{count}} من الصور. أزل بعضها أو عُد إلى Torq.",
-    "quitter_placeholder": "ماذا تريد أن تشارك؟\n\nالأسطر الفارغة تُنشئ مسافة بين الفقرات.",
     "register_name": "سجّل اسم Qortal للنشر على {{app}}.",
     "remove_file": "إزالة {{name}}",
     "remove_gif": "إزالة GIF",
@@ -842,26 +916,53 @@
       "cancelled": "تم الإلغاء",
       "cancelled_retry": "تم الإلغاء، انشر مجددًا لإعادة المحاولة",
       "cancelling": "جارٍ الإلغاء…",
-      "compressing": "جارٍ ضغط الفيديو",
       "compressing_background": "جارٍ الضغط في الخلفية. يمكنك متابعة كتابة منشورك.",
+      "compressing_percent": "جارٍ الضغط · {{percent}} %",
       "live_uploaded": "تم رفع {{size}} بالفعل أثناء الضغط",
+      "original_not_converted": "لا يمكن تحويل هذا الفيديو هنا، لذا يُنشر الأصلي",
+      "original_not_smaller": "لم يجعله التحويل أصغر، لذا يُنشر الأصلي",
       "preparing": "جارٍ التجهيز…",
       "published": "تم النشر",
       "publishing_chunks": "جارٍ النشر… {{done}}/{{total}}",
       "publishing_size": "جارٍ نشر {{size}}…",
       "publishing_video": "جارٍ نشر الفيديو…",
+      "ready_as_is": "جاهز · {{size}}، يُنشر كما هو",
       "ready_size": "جاهز · {{size}}",
+      "ready_smaller": "جاهز · {{size}}، أصغر بنسبة {{percent}} %",
       "uploading_while_compressing": "جارٍ الرفع أثناء ضغط الفيديو…",
-      "video_ready": "الفيديو جاهز",
       "waiting_compression": "في انتظار ضغط الفيديو…"
     },
-    "subtitle_quitter": "شارك تحديثًا عامًا سريعًا: نص أو صور أو فيديو.",
-    "subtitle_torq": "استثمر زخمك الذي لا يمكن إسكاته!",
-    "switch_to_torq": "التبديل إلى Torq",
-    "target_label": "النشر على",
-    "torq_only_content": "لا تُنشر صور GIF والاستطلاعات والملفات إلا على Torq. أزلها أو عُد إلى Torq.",
     "torq_placeholder": "ما الجديد؟",
-    "try_torq": "يمكنك تجربة التبديل إلى Torq للحصول على مزيد من الميزات."
+    "video": {
+      "big_hint": "فوق 100 ميغابايت ينتظر المشاهدون تنزيل الفيديو كاملًا قبل أن يبدأ تشغيله. خيار «أصغر، يُنشر أسرع» سيكون نحو {{size}}.",
+      "big_hint_wait": "فوق 100 ميغابايت ينتظر المشاهدون تنزيل الفيديو كاملًا قبل أن يبدأ تشغيله.",
+      "converts_format": "لا يستطيع Torq تشغيل صيغة هذا الفيديو، لذا يُحوَّل إلى MP4.",
+      "converts_hevc": "هذا الفيديو بصيغة HEVC التي لا يستطيع Torq تشغيلها، لذا يُحوَّل إلى H.264.",
+      "dated_title": "فيديو {{date}}",
+      "keep_detail": "{{size}}، دون أي تحويل",
+      "notification": {
+        "cancel": "إلغاء",
+        "canceled": "تم إلغاء الضغط",
+        "failed": "فشل الضغط",
+        "progress": "جارٍ الضغط… {{percent}} %",
+        "ready": "الفيديو جاهز",
+        "ready_text": "تم الضغط إلى {{size}}",
+        "retrying": "إعادة المحاولة بإعدادات أكثر أمانًا…",
+        "starting": "جارٍ البدء…",
+        "time_left": "متبقٍ {{time}}",
+        "title": "جارٍ ضغط الفيديو"
+      },
+      "original": "الأصلي: {{details}}",
+      "over_limit": "حتى بأصغر حجم يتجاوز هذا الفيديو حدّ العقدة البالغ {{limit}}، لذا قد لا يُنشر.",
+      "preset": {
+        "recommended": "موصى به لـ Torq",
+        "sharper": "أوضح",
+        "smaller": "أصغر، يُنشر أسرع",
+        "smallest": "الأصغر"
+      },
+      "preset_detail": "{{resolution}} · نحو {{size}}",
+      "stop": "إيقاف الضغط"
+    }
   },
   "important_info": "معلومات هامة",
   "initial": {
@@ -872,6 +973,36 @@
   "invitees_list": "قائمة المدعوين",
   "join_link": "لينك الانضمام للجروب",
   "join_requests": "طلبات الانضمام",
+  "key_prompt": {
+    "waiting_more": "و{{count}} كمان"
+  },
+  "key_update": {
+    "added_admins": "أدمنز جداد",
+    "added_members": "اتضافوا",
+    "key_number": "مفتاح {{number}}",
+    "reason": {
+      "admins_added": "الأدمنز الجداد يقدروا دلوقتي يقروا رسايل الأدمنز بس.",
+      "admins_removed": "الأدمنز القدام مش هيقدروا يقروا رسايل الأدمنز الجديدة.",
+      "first_key_admin": "دلوقتي تقدر تبعت رسايل للأدمنز بس.",
+      "first_key_group": "الرسايل في الجروب ده بقت مشفرة من الطرف للطرف.",
+      "members_joined": "الأعضاء الجداد يقدروا دلوقتي يقروا الشات.",
+      "members_left": "اللي خرجوا مش هيقدروا يقروا الرسايل الجديدة.",
+      "not_current": "أحدث مفتاح عمله حد مبقاش أدمن.",
+      "refresh": "مفتاح جديد للرسايل الجديدة."
+    },
+    "removed_admins": "مبقوش في مفتاح الأدمنز",
+    "removed_members": "اتشالوا",
+    "title_first_admin": "{{name}} عمل مفتاح الأدمنز",
+    "title_first_group": "{{name}} عمل مفتاح الجروب",
+    "title_updated_admin": "{{name}} حدّث مفتاح الأدمنز",
+    "title_updated_group": "{{name}} حدّث مفتاح الجروب",
+    "why": {
+      "banned": "محظور",
+      "demoted": "مبقاش أدمن",
+      "kicked": "أدمن شاله",
+      "left": "خرج من الجروب"
+    }
+  },
   "last_message": "آخر رسالة",
   "last_message_date": "آخر رسالة: {{date}}",
   "last_message_from": "{{sender}} • {{date}}",
@@ -917,7 +1048,12 @@
       "group_join": "فشل الانضمام للجروب",
       "group_promotion": "غلط في نشر الترويجة، حاول تاني",
       "group_secret_key": "مش قادر اجيب المفتاح السري للجروب",
+      "key_not_covered": "لست مضمّنًا بعد في أحدث مفتاح. اطلب من مشرف آخر إنشاء مفتاح جديد.",
+      "key_number_limit": "لا يمكن إضافة مفتاح جديد: وصلت مفاتيح هذه المجموعة إلى أعلى رقم مفتاح.",
+      "key_publish_busy": "يجري تحديث هذا المفتاح بالفعل. انتظر حتى ينتهي.",
       "name_required": "مطلوب اسم",
+      "no_admin_names": "مفيش أدمن في الجروب ده عنده اسم مسجل، فمفيش ملف مفاتيح للجروب",
+      "not_group_admin": "لا يمكن القيام بهذا إلا لمشرف هذه المجموعة.",
       "notify_admins": "حاول توصل لأدمن من قائمة الأدمنز دي:",
       "qortals_required": "محتاج على الأقل {{ quantity }}  عشان ترسل رسالة عملة كورتال",
       "thread_id": "مش قادر ألاقي رقم الموضوع",
@@ -1015,6 +1151,7 @@
   },
   "message_item": {
     "all_chats": "كل المحادثات",
+    "cannot_open": "لا يمكن فتح هذه الرسالة",
     "change_double_tap_other_chats": "تغيير تفاعل النقر المزدوج للمحادثات الأخرى ({{emoji}})",
     "change_double_tap_this_chat": "تغيير تفاعل النقر المزدوج لهذه المحادثة ({{emoji}})",
     "change_quick_reaction": "تغيير التفاعل السريع {{number}} ({{emoji}})",
@@ -1088,7 +1225,26 @@
     "view_replies_one": "عرض {{count}} رد",
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
-    "view_replies_zero": "عرض الردود ({{count}})"
+    "view_replies_zero": "عرض الردود ({{count}})",
+    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة"
+  },
+  "mute": {
+    "for_15_minutes": "لمدة 15 دقيقة",
+    "for_1_hour": "لمدة ساعة واحدة",
+    "for_24_hours": "لمدة 24 ساعة",
+    "for_3_hours": "لمدة 3 ساعات",
+    "for_8_hours": "لمدة 8 ساعات",
+    "until_i_turn_it_back_on": "حتى أعيد تشغيلها"
+  },
+  "notification_settings": {
+    "all_messages": "كل الرسائل",
+    "hide_muted_channels": "إخفاء القنوات المكتومة",
+    "none": "لا شيء",
+    "notify_on_reactions": "الإشعار عند التفاعلات",
+    "notify_on_replies": "الإشعار عند الردود",
+    "notify_on_welcome_posts": "الإشعار عند منشورات الترحيب",
+    "only_mentions": "الإشارات @ فقط",
+    "suppress_everyone_here": "تجاهل @everyone و @here"
   },
   "onboarding": {
     "action": {
@@ -1196,6 +1352,26 @@
   "panel": {
     "files": "الملفات",
     "threads": "Threads"
+  },
+  "qland_e2e": {
+    "error": {
+      "encrypt_failed": "تعذّر تشفير هذه الرسالة، لذلك لم تُرسَل.",
+      "send_failed": "مقدرناش نبعت الرسالة دي. جرّب تاني.",
+      "too_large": "الرسالة دي طويلة أوي."
+    },
+    "waiting": {
+      "awaiting_key": "بنجيب مفتاح الجروب الجديد…",
+      "check_failed": "مقدرناش نتأكد من مفتاح الجروب، فمش هينفع تبعت حاجة دلوقتي.",
+      "checking": "بنجيب مفتاح الجروب…",
+      "locked": "GO مقفل. افتحه عشان تبعت رسايل.",
+      "newest_key_not_current": "أحدث مفتاح للجروب مبقاش منشور من أدمن حالي، فمش هينفع تبعت حاجة لحد ما أدمن حالي يعمل مفتاح جديد من لوحة الأدمن بتاعة الجروب.",
+      "newest_key_not_current_admin": "أحدث مفتاح للجروب مبقاش منشور من أدمن حالي. اعمل مفتاح جديد للجروب علشان تبعت هنا.",
+      "no_admin_key": "مفتاح الأدمنز لسه مش متاح، فمش هينفع تبعت حاجة.",
+      "no_file": "مفتاح الجروب ملقيناهوش، فمش هينفع تبعت حاجة لسه. تقدر تعمل مفتاح الجروب.",
+      "no_file_member": "مفتاح الجروب ملقيناهوش، فمش هينفع تبعت حاجة لسه. لازم أدمن يعمله.",
+      "not_covered": "هتقدر تدردش هنا لما أدمن يضيفك لمفتاح الجروب.",
+      "privacy_unknown": "بنتأكد إذا كان الجروب ده خاص…"
+    }
   },
   "subscription": {
     "actions_badge_one": "{{count}} إجراء",
@@ -1360,8 +1536,10 @@
     "done": "تم",
     "empty_hint": "لاحقًا، اضغط مطولًا على أداة أو مكان فارغ لإضافة الأدوات أو نقلها أو تغيير حجمها. اسحبها إلى «إزالة» في الأسفل لحذفها.",
     "limit": "يمكنك إضافة حتى {{max}} أدوات.",
+    "move_to_home": "نقل إلى الرئيسية",
+    "move_to_widgets_screen": "نقل إلى شاشة الأدوات",
     "open_app": "فتح {{name}}",
-    "picker_developers": "لمطوري تطبيقات Q: انشروا الأداة كـ APP مع الوسم go-widget، أو بمعرّف يبدأ بـ go-widget.",
+    "picker_developers": "لمطوري تطبيقات Q: انشروا الأداة كـ APP مع الوسم go-widget، ويُفضَّل بمعرّف يبدأ بـ go-widget.",
     "picker_empty": "لم تُنشر أي أدوات بعد.",
     "picker_error": "تعذر تحميل الأدوات. تحقق من الاتصال بالعقدة.",
     "picker_none_found": "لا توجد أدوات مطابقة.",

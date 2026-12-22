@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useResetAtom } from 'jotai/utils';
+import { forgetGroupAvatarSearches } from '../components/Group/groupAvatarName';
+import { forgetGroupPictures } from '../components/Group/groupAvatarPicture';
 import { clearMemberGroupsPolling } from '../subscriptions/useInitializeMySubscriptions';
 import {
   addressInfoControllerAtom,
@@ -10,6 +12,7 @@ import {
   fullScreenAtom,
   globalDownloadsAtom,
   groupAnnouncementsAtom,
+  groupAvatarAdminNamesAtom,
   groupChatTimestampsAtom,
   groupInvitesCacheAtom,
   groupsOwnerNamesAtom,
@@ -29,6 +32,9 @@ import {
   mobileFullscreenComposerActiveAtom,
   mobileGroupPanelOpenAtom,
   mutedGroupsAtom,
+  notificationSettingsCacheAtom,
+  globalNotificationSettingsAtom,
+  globalNotificationFormAtom,
   myGroupsWhereIAmAdminAtom,
   myMemberGroupsAtom,
   myMemberGroupsLastFetchedAtom,
@@ -96,9 +102,23 @@ export function useAppReset() {
     [setLastPaymentSeenTimestamp]
   );
   const resetGroupsOwnerNamesAtom = useResetAtom(groupsOwnerNamesAtom);
+  const resetGroupAvatarAdminNamesAtom = useResetAtom(
+    groupAvatarAdminNamesAtom
+  );
   const resetGroupAnnouncementsAtom = useResetAtom(groupAnnouncementsAtom);
   const resetMutedGroupsAtom = useResetAtom(mutedGroupsAtom);
-  const resetMobileChatComposeActiveAtom = useResetAtom(mobileChatComposeActiveAtom);
+  const resetNotificationSettingsCacheAtom = useResetAtom(
+    notificationSettingsCacheAtom
+  );
+  const resetGlobalNotificationSettingsAtom = useResetAtom(
+    globalNotificationSettingsAtom
+  );
+  const resetGlobalNotificationFormAtom = useResetAtom(
+    globalNotificationFormAtom
+  );
+  const resetMobileChatComposeActiveAtom = useResetAtom(
+    mobileChatComposeActiveAtom
+  );
   const resetMobileEmojiPanelOpenAtom = useResetAtom(mobileEmojiPanelOpenAtom);
   const resetMobileFullscreenComposerActiveAtom = useResetAtom(
     mobileFullscreenComposerActiveAtom
@@ -186,8 +206,14 @@ export function useAppReset() {
     resetGroupPropertiesAtom();
     resetLastPaymentSeenTimestampAtom();
     resetGroupsOwnerNamesAtom();
+    resetGroupAvatarAdminNamesAtom();
+    forgetGroupAvatarSearches();
+    forgetGroupPictures();
     resetGroupAnnouncementsAtom();
     resetMutedGroupsAtom();
+    resetNotificationSettingsCacheAtom();
+    resetGlobalNotificationSettingsAtom();
+    resetGlobalNotificationFormAtom();
     resetMobileChatComposeActiveAtom();
     resetMobileEmojiPanelOpenAtom();
     resetMobileFullscreenComposerActiveAtom();
@@ -243,8 +269,12 @@ export function useAppReset() {
     resetGroupPropertiesAtom,
     resetLastPaymentSeenTimestampAtom,
     resetGroupsOwnerNamesAtom,
+    resetGroupAvatarAdminNamesAtom,
     resetGroupAnnouncementsAtom,
     resetMutedGroupsAtom,
+    resetNotificationSettingsCacheAtom,
+    resetGlobalNotificationSettingsAtom,
+    resetGlobalNotificationFormAtom,
     resetMobileChatComposeActiveAtom,
     resetMobileEmojiPanelOpenAtom,
     resetMobileFullscreenComposerActiveAtom,

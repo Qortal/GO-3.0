@@ -28,6 +28,7 @@ export const qortalRequestsFactory = () => ({
   setPermission: vi.fn(),
   setSessionPermissions: vi.fn(),
   hasSessionPermission: vi.fn(),
+  isSessionPermissionTakenBack: vi.fn(() => false),
   VALID_SESSION_PERMISSIONS: [],
   AUTO_GRANTED_PERMISSIONS_ON_AUTH: [],
 });
@@ -52,6 +53,7 @@ export const backgroundFactory = () => ({
   getLastRef: vi.fn(),
   getNameInfoForOthers: vi.fn(),
   getNameOrAddress: vi.fn(),
+  getNameOwner: vi.fn(),
   getPublicKey: vi.fn(),
   getSaveWallet: vi.fn(),
   groupSecretkeys: vi.fn(),
@@ -77,6 +79,7 @@ export const backgroundFactory = () => ({
 });
 
 export const encryptionFactory = () => ({
+  assertSignedInGroupAdmin: vi.fn(),
   encryptAndPublishSymmetricKeyGroupChat: vi.fn(),
   getAllUserNames: vi.fn(),
   getNameInfo: vi.fn(),
@@ -111,6 +114,8 @@ export const groupEncryptionFactory = () => ({
   decryptGroupDataQortalRequest: vi.fn(),
   decryptGroupEncryptionWithSharingKey: vi.fn(),
   decryptSingle: vi.fn(),
+  decryptSingleWithEntries: vi.fn(),
+  decryptSingleWithEntriesAsync: vi.fn(),
   encryptDataGroup: vi.fn(),
   encryptSingle: vi.fn(),
   hasPrivateString: vi.fn(),
@@ -167,6 +172,10 @@ export const naclFactory = () => ({ default: {} });
 export const asmcryptoFactory = () => ({ Sha256: {} });
 export const messageListenerFactory = () => ({
   showSaveFilePicker: vi.fn(),
+  // The same rule as the real one: a failed save GO has already shown.
+  isSaveReported: vi.fn((error: unknown) =>
+    Boolean((error as { saveReported?: boolean } | null)?.saveReported)
+  ),
   listOfAllQortalRequests: [],
   UIQortalRequests: [],
 });
@@ -179,12 +188,16 @@ export const messageListenerFactory = () => ({
  * a real UI dialog.  get.ts attaches its own handleMessage listener at module
  * load time, so posting QORTAL_REQUEST_PERMISSION_RESPONSE back to window is
  * enough to resolve the getUserPermission() promise.
+ *
+ * Returns a list that receives the payload the dialog would have shown.
  */
-export function simulatePermission(accepted: boolean): void {
+export function simulatePermission(accepted: boolean): Record<string, any>[] {
+  const payloads: Record<string, any>[] = [];
   window.addEventListener(
     'message',
     (event: MessageEvent) => {
       if (event.data?.action === 'QORTAL_REQUEST_PERMISSION') {
+        payloads.push(event.data.payload);
         window.dispatchEvent(
           new MessageEvent('message', {
             data: {
@@ -200,4 +213,5 @@ export function simulatePermission(accepted: boolean): void {
     },
     { once: true }
   );
+  return payloads;
 }
