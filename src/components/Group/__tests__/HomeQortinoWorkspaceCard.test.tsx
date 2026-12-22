@@ -162,22 +162,76 @@ describe('HomeQortinoWorkspaceCard in windows of their own', () => {
     slots.splice(0).forEach((node) => node.remove());
   });
 
+  // Getting started comes before Qortino in his window, so the options he
+  // points to ("Pick any option above") are right above him.
+  const expectGettingStartedOverQortino = (qortino: HTMLElement) => {
+    const gettingStarted = within(qortino).getByText('Getting started');
+    const name = within(qortino).getByText('QORTINO');
+    expect(
+      gettingStarted.compareDocumentPosition(name) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(qortino.textContent).toContain('Pick any option above.');
+  };
+
   it('shows the workspace in its window and Qortino in his', async () => {
+    localStorage.setItem(`${LS_KEY}_QADDR`, 'completed');
+    const workspace = slot('workspace');
+    const qortino = slot('qortino');
+    const view = renderCard({
+      balance: 10,
+      name: 'b-test',
+      qortinoSettings: unlocked,
+      windows: { qortino, workspace },
+    });
+
+    await waitFor(() => {
+      expect(
+        within(workspace).getByText('Choose what this workspace shows.')
+      ).toBeInTheDocument();
+    });
+    expect(within(qortino).getByText('QORTINO')).toBeInTheDocument();
+    // Neither holds the other's part, and the card's own place holds none.
+    expect(within(workspace).queryByText('QORTINO')).toBeNull();
+    expect(
+      within(qortino).queryByText('Choose what this workspace shows.')
+    ).toBeNull();
+    expect(within(view.container).queryByText('QORTINO')).toBeNull();
+  });
+
+  it('shows Getting started over Qortino in his window', async () => {
     const workspace = slot('workspace');
     const qortino = slot('qortino');
     const view = renderCard({ windows: { qortino, workspace } });
+
+    await waitFor(() => {
+      expect(within(qortino).getByText('Getting started')).toBeInTheDocument();
+    });
+    expectGettingStartedOverQortino(qortino);
+    expect(within(workspace).queryByText('Getting started')).toBeNull();
+    expect(within(view.container).queryByText('Getting started')).toBeNull();
+  });
+
+  it('keeps Getting started over Qortino while the workspace window is hidden', async () => {
+    const qortino = slot('qortino');
+    renderCard({ windows: { qortino, workspace: null } });
+
+    await waitFor(() => {
+      expect(within(qortino).getByText('Getting started')).toBeInTheDocument();
+    });
+    expectGettingStartedOverQortino(qortino);
+  });
+
+  it('shows Getting started in the workspace window while Qortino is hidden', async () => {
+    const workspace = slot('workspace');
+    renderCard({ windows: { qortino: null, workspace } });
 
     await waitFor(() => {
       expect(
         within(workspace).getByText('Getting started')
       ).toBeInTheDocument();
     });
-    expect(within(qortino).getByText('QORTINO')).toBeInTheDocument();
-    // Neither holds the other's part, and the card's own place holds none.
-    expect(within(workspace).queryByText('QORTINO')).toBeNull();
-    expect(within(qortino).queryByText('Getting started')).toBeNull();
-    expect(within(view.container).queryByText('QORTINO')).toBeNull();
-    expect(within(view.container).queryByText('Getting started')).toBeNull();
+    expect(screen.queryByText('QORTINO')).toBeNull();
   });
 
   it('shows Qortino alone while the workspace window is hidden', async () => {

@@ -5200,8 +5200,19 @@ export const HomeQortinoWorkspaceCard = ({
   const workspaceBayHeightPx =
     QORTINO_WORKSPACE_BAY_HEIGHT_PX + workspaceBaySeparatorExtension;
   const onboardingCompanionLift = 8;
+  // Getting started, for a new account: in windows of their own it shows
+  // over Qortino while his window does, as in the desktop Hub, so the
+  // options he points to are right above him wherever his window goes.
+  // Without his window it stays in the workspace's.
+  const isGettingStartedOverQortino =
+    windows?.qortino != null && isOnboardingVisible;
 
-  const workspaceBaySection = (
+  // The workspace bay: Getting started, or else the workspace's hotkeys or
+  // music. `hasQortinoUnder` draws the line over Qortino.
+  const renderWorkspaceBaySection = (
+    isGettingStarted: boolean,
+    hasQortinoUnder: boolean
+  ) => (
     <Box
       sx={{
         background: workspaceBayBackground,
@@ -5209,16 +5220,14 @@ export const HomeQortinoWorkspaceCard = ({
         flexDirection: 'column',
         justifyContent: 'center',
         minHeight: 0,
-        px: isOnboardingVisible ? 2.15 : 2,
-        py: isOnboardingVisible ? 1.72 : 1.25,
+        px: isGettingStarted ? 2.15 : 2,
+        py: isGettingStarted ? 1.72 : 1.25,
         position: 'relative',
         zIndex: 1,
         '&::after': {
           background: alpha(theme.palette.common.white, 0.05),
           content: '""',
-          // The line over Qortino; nothing under it without him, nor in a
-          // window of its own.
-          display: showQortino && !windows ? undefined : 'none',
+          display: hasQortinoUnder ? undefined : 'none',
           height: '1px',
           left: '18px',
           position: 'absolute',
@@ -5227,7 +5236,7 @@ export const HomeQortinoWorkspaceCard = ({
         },
       }}
     >
-      {isOnboardingVisible ? (
+      {isGettingStarted ? (
         <Box
           sx={{
             display: 'flex',
@@ -6506,7 +6515,10 @@ export const HomeQortinoWorkspaceCard = ({
     position: 'relative',
     width: '100%',
   } as const;
-  const workspacePart = (
+  const renderWorkspacePart = (
+    isGettingStarted: boolean,
+    hasQortinoUnder: boolean
+  ) => (
     <ErrorBoundary
       fallback={
         <QortinoSectionRuntimeFallback
@@ -6523,7 +6535,7 @@ export const HomeQortinoWorkspaceCard = ({
         />
       }
     >
-      {workspaceBaySection}
+      {renderWorkspaceBaySection(isGettingStarted, hasQortinoUnder)}
     </ErrorBoundary>
   );
   const qortinoPart = (
@@ -6549,7 +6561,8 @@ export const HomeQortinoWorkspaceCard = ({
       {windows ? (
         <>
           {/* The workspace keeps the height it had over Qortino; Qortino's
-              window takes the height of what he shows. */}
+              window takes the height of what he shows (under Getting
+              started, the bay's height more). */}
           {windows.workspace
             ? createPortal(
                 <Box
@@ -6561,7 +6574,10 @@ export const HomeQortinoWorkspaceCard = ({
                   onMouseMove={handleDashboardPanelPointerMove}
                   onMouseLeave={handleDashboardPanelPointerLeave}
                 >
-                  {workspacePart}
+                  {renderWorkspacePart(
+                    isOnboardingVisible && !isGettingStartedOverQortino,
+                    false
+                  )}
                 </Box>,
                 windows.workspace
               )
@@ -6571,10 +6587,18 @@ export const HomeQortinoWorkspaceCard = ({
                 <Box
                   ref={panelRef}
                   data-qortino-part="qortino"
-                  sx={{ ...cardPanelSx, gridTemplateRows: 'minmax(0, 1fr)' }}
+                  sx={{
+                    ...cardPanelSx,
+                    gridTemplateRows: isGettingStartedOverQortino
+                      ? `${workspaceBayHeightPx}px minmax(0, 1fr)`
+                      : 'minmax(0, 1fr)',
+                  }}
                   onMouseMove={handleDashboardPanelPointerMove}
                   onMouseLeave={handleDashboardPanelPointerLeave}
                 >
+                  {isGettingStartedOverQortino
+                    ? renderWorkspacePart(true, true)
+                    : null}
                   {qortinoPart}
                 </Box>,
                 windows.qortino
@@ -6594,7 +6618,7 @@ export const HomeQortinoWorkspaceCard = ({
           onMouseMove={handleDashboardPanelPointerMove}
           onMouseLeave={handleDashboardPanelPointerLeave}
         >
-          {workspacePart}
+          {renderWorkspacePart(isOnboardingVisible, showQortino)}
           {showQortino ? qortinoPart : null}
         </Box>
       )}

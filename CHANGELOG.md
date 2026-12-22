@@ -18,12 +18,15 @@ desktop Hub. The format is based on
   They are now two windows, as in the desktop Hub: in Edit Home each one can
   be moved, made narrower or hidden on its own, and **Show a window** brings
   either back by name. The Qortino AI switch in Your Home settings hides
-  Qortino alone. Getting started, the hotkeys and the music player stay in
-  the Hotkeys window, and the music and Qortino's reactions carry on across
-  both. A Home You arranged before looks the same: Qortino comes right under
-  the hotkeys, as wide as they were, and stays hidden if the Hotkeys window
-  was hidden. The texts that placed the workspace "above Qortino" now say
-  what it shows instead.
+  Qortino alone. The hotkeys and the music player stay in the Hotkeys
+  window, and the music and Qortino's reactions carry on across both.
+  Getting started shows over Qortino in his window, as in the desktop Hub,
+  so the options he points a new account to are right above him wherever
+  his window goes; while his window is hidden, it shows in the Hotkeys
+  window. A Home You arranged before looks the same: Qortino comes right
+  under the hotkeys, as wide as they were, and stays hidden if the Hotkeys
+  window was hidden. The texts that placed the workspace "above Qortino" now
+  say what it shows instead.
 
 ### Fixed
 
