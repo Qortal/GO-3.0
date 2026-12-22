@@ -26,7 +26,7 @@ import {
 } from '@mui/material/styles';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import PersonSearchRoundedIcon from '@mui/icons-material/PersonSearchRounded';
+import TravelExploreRoundedIcon from '@mui/icons-material/TravelExploreRounded';
 import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
@@ -581,8 +581,8 @@ export const MobileTopBar = ({
       onClick: onOpenSendQort,
     },
     {
-      icon: PersonSearchRoundedIcon,
-      label: 'Address book',
+      icon: TravelExploreRoundedIcon,
+      label: t('core:quick_tools_pad.user_search'),
       onClick: onOpenDrawerLookup,
     },
     {

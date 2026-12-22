@@ -159,6 +159,7 @@ vi.mock('./MobileTopBarSearch', () => ({
   ),
 }));
 
+const openExplorer = vi.fn();
 const renderBar = (store = createStore(), desktopViewMode = 'chat') => {
   render(
     <Provider store={store}>
@@ -166,7 +167,7 @@ const renderBar = (store = createStore(), desktopViewMode = 'chat') => {
         userInfo={{ address: 'QAccount', name: 'Viewer' }}
         onOpenWalletsApp={vi.fn()}
         onOpenSendQort={vi.fn()}
-        onOpenDrawerLookup={vi.fn()}
+        onOpenDrawerLookup={openExplorer}
         onOpenMinting={vi.fn()}
         onOpenSettings={vi.fn()}
         onLogout={vi.fn()}
@@ -330,6 +331,20 @@ describe('the account panel’s budgets tile', () => {
     renderBar(createStore(), 'apps');
     openAccountPanel();
     expect(budgetsTile().getAttribute('data-accent')).toBe('false');
+  });
+});
+
+describe('the account panel’s Explorer tile', () => {
+  it('is named Explorer, as everywhere else that opens it', () => {
+    renderBar();
+    openAccountPanel();
+    expect(tileLabels()).not.toContain('Address book');
+    openExplorer.mockClear();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'core:quick_tools_pad.user_search' })
+    );
+    expect(openExplorer).toHaveBeenCalledTimes(1);
+    expect(enCore.quick_tools_pad.user_search).toBe('Explorer');
   });
 });
 

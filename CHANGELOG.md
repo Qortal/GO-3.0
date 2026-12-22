@@ -14,9 +14,10 @@ desktop Hub. The format is based on
 ### Added
 
 - **Explorer** _(mobile)_ — User lookup is now the Explorer, as in Hub 3.1,
-  and everything that opened User lookup opens it: Home's quick tool (now
-  called Explorer), "open in Explorer" on a name, the Q-Chat user card, app
-  pages, ratings and reviews, and Q-Apps that ask for it. It looks up any
+  and everything that opened User lookup opens it: Home's quick tool and
+  the account menu's Address book (both now called Explorer), "open in
+  Explorer" on a name, the Q-Chat user card, app pages, ratings and
+  reviews, and Q-Apps that ask for it. It looks up any
   name, address or transaction signature. An account shows its overview
   (level, minting, balance, groups, Q-Assets and its first steps on chain),
   the accounts it paid and was paid by as a list or a circle, its
