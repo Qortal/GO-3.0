@@ -116,6 +116,28 @@ const accountButton = () =>
 /** The letter the account button's avatar shows (no picture in tests). */
 const barAvatarLetter = () => accountButton().textContent;
 
+/**
+ * overflow-y as a browser takes it from the rules on `element`, the
+ * overflow shorthand included (jsdom's computed style leaves that out).
+ */
+const overflowYOf = (element: Element) => {
+  let value = '';
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      if (!(rule instanceof CSSStyleRule)) continue;
+      const classes = rule.selectorText.match(/^\.([\w-]+)$/);
+      if (!classes || !element.classList.contains(classes[1])) continue;
+      for (const property of Array.from(rule.style)) {
+        if (property === 'overflow' || property === 'overflow-y') {
+          // 'overflow: hidden auto' gives x, then y.
+          value = rule.style.getPropertyValue(property).split(' ').pop() ?? '';
+        }
+      }
+    }
+  }
+  return value;
+};
+
 const openMenu = () => {
   fireEvent.click(accountButton());
   return screen.getByRole('presentation');
@@ -202,6 +224,21 @@ describe('the account menu of the wide layout and the account names', () => {
 
     back();
     await waitFor(() => expect(screen.queryByRole('presentation')).toBeNull());
+  });
+
+  it('scrolls when the menu with the names listed is taller than the window', async () => {
+    renderBar();
+    await waitFor(() => expect(namesReads).toBe(1));
+    const menu = openMenu();
+    await waitFor(() => expect(namesReads).toBe(2));
+    fireEvent.click(
+      within(menu).getByRole('menuitem', { name: 'Switch name' })
+    );
+    const paper = menu.querySelector('.MuiPopover-paper');
+    expect(paper).not.toBeNull();
+    // Popover keeps the menu within the window: the rows below its edge,
+    // Send QORT among them, are reached by scrolling it.
+    expect(overflowYOf(paper as Element)).toBe('auto');
   });
 
   it('has no name tile for an account with one name', async () => {

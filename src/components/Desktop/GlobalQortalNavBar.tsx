@@ -441,7 +441,8 @@ function AuthenticatedUserMenu({
                 ? '0 18px 42px rgba(0,0,0,0.36)'
                 : '0 18px 42px rgba(15,23,42,0.14)',
               mt: 1,
-              overflow: 'hidden',
+              // Taller than a short window with the names listed: it scrolls.
+              overflowX: 'hidden',
               width: 310,
             },
           },
