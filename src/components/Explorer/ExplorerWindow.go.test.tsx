@@ -212,6 +212,17 @@ describe('the Explorer on a GO phone', () => {
     ).toBeInTheDocument();
   });
 
+  it('lets the start page’s subtitle wrap rather than cut it short', async () => {
+    renderWindow();
+    await lookUp();
+    const subtitle = within(dialog()).getByText(
+      'Look up any Qortal account or transaction'
+    );
+    expect(subtitle.className).not.toContain('MuiTypography-noWrap');
+    expect(getComputedStyle(subtitle).whiteSpace).not.toBe('nowrap');
+    expect(getComputedStyle(subtitle).textOverflow).not.toBe('ellipsis');
+  });
+
   it('steps back through its pages with Android Back, then closes', async () => {
     routes.push(
       quietAccount(PUBLISHER, 'Publisher'),

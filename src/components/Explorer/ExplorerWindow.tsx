@@ -627,9 +627,9 @@ export function ExplorerWindow({
         {t('core:account_lookup.dialog_title', cap)}
       </Typography>
       {view.kind === 'start' ? (
+        // Left to wrap, as the header is too narrow on a phone for it on one line.
         <Typography
           variant="body2"
-          noWrap={phone}
           sx={(theme) => ({
             color: mutedText(theme),
             lineHeight: 1.3,
@@ -750,6 +750,8 @@ export function ExplorerWindow({
                     minHeight: 56,
                     pl: canBack ? 0.5 : 1.5,
                     pr: 0.5,
+                    // Room above and below the subtitle when it wraps.
+                    py: 0.5,
                   }}
                 >
                   {canBack ? backButton : null}
