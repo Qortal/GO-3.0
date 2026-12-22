@@ -1931,6 +1931,7 @@
   },
   "qortino_workspace": {
     "a11y_clear_hotkey_slot": "Clear slot {{n}}",
+    "close_module": "Sulge {{module}}",
     "composer": {
       "placeholder": "Küsi Qortinolt…",
       "send": "Küsi Qortinolt"
@@ -1942,6 +1943,7 @@
     "dialog_module_title": "Choose a module",
     "dialog_music_search_subtitle": "Find a track, press play, and drop it into the player above.",
     "dialog_music_search_title": "Search Earbump",
+    "edit_apps": "Vali rakendused",
     "error_earbump_discovery": "Unable to load EarBump right now.",
     "error_earbump_search": "Unable to search EarBump right now.",
     "error_hotkey_catalog": "Unable to load Q-Apps right now.",
@@ -2112,7 +2114,7 @@
     "track_meta_separator": "·",
     "workspace_add_app": "Add app",
     "workspace_empty_prompt": "Vali, mida see tööala näitab.",
-    "workspace_header_hotkeys": "Hotkeys",
+    "workspace_header_hotkeys": "Kiirklahvid",
     "workspace_header_music": "Music player"
   },
   "quick_tools_pad": {

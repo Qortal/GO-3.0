@@ -1931,6 +1931,7 @@
   },
   "qortino_workspace": {
     "a11y_clear_hotkey_slot": "Slot {{n}} leeren",
+    "close_module": "{{module}} schließen",
     "composer": {
       "placeholder": "Frag Qortino…",
       "send": "Qortino fragen"
@@ -1942,6 +1943,7 @@
     "dialog_module_title": "Modul wählen",
     "dialog_music_search_subtitle": "Titel suchen, Wiedergabe starten und in den Player oben übernehmen.",
     "dialog_music_search_title": "Earbump durchsuchen",
+    "edit_apps": "Apps auswählen",
     "error_earbump_discovery": "EarBump kann gerade nicht geladen werden.",
     "error_earbump_search": "EarBump kann gerade nicht durchsucht werden.",
     "error_hotkey_catalog": "Q-Apps können gerade nicht geladen werden.",
@@ -2112,7 +2114,7 @@
     "track_meta_separator": "·",
     "workspace_add_app": "App hinzufügen",
     "workspace_empty_prompt": "Wähle, was dieser Workspace zeigt.",
-    "workspace_header_hotkeys": "Hotkeys",
+    "workspace_header_hotkeys": "Tastenkürzel",
     "workspace_header_music": "Musikplayer"
   },
   "quick_tools_pad": {

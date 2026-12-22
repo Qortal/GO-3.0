@@ -1931,6 +1931,7 @@
   },
   "qortino_workspace": {
     "a11y_clear_hotkey_slot": "Borrar ranura {{n}}",
+    "close_module": "Cerrar {{module}}",
     "composer": {
       "placeholder": "Pregúntale a Qortino…",
       "send": "Preguntar a Qortino"
@@ -1942,6 +1943,7 @@
     "dialog_module_title": "Elige un módulo",
     "dialog_music_search_subtitle": "Busca un tema, pulsa reproducir y pásalo al reproductor de arriba.",
     "dialog_music_search_title": "Buscar en Earbump",
+    "edit_apps": "Elegir las apps",
     "error_earbump_discovery": "No se puede cargar EarBump ahora mismo.",
     "error_earbump_search": "No se puede buscar en EarBump ahora mismo.",
     "error_hotkey_catalog": "No se pueden cargar las Q-Apps ahora mismo.",

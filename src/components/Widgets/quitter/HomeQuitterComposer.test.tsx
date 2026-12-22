@@ -27,6 +27,11 @@ vi.mock('../../../plugins/ShareReceiver', () => ({
   isShareReceiverAvailable: () => false,
 }));
 
+// The GIF library is not the point here.
+vi.mock('../../Chat/gifs/ChatGifPicker', () => ({
+  ChatGifPicker: () => <div>gif library</div>,
+}));
+
 // A plain field for the rich editor: typing in it gives the composer the
 // document Torq's editor would.
 vi.mock('./TorqTextEditor', async () => {
@@ -125,6 +130,7 @@ i18n.init({
 
 import { getDefaultStore } from 'jotai';
 import { userInfoAtom } from '../../../atoms/global';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import {
   mobileContentBehindTabBarAtom,
   mobileTabBarCoveredAtom,
@@ -543,5 +549,23 @@ describe('HomeQuitterComposer and the floating tab buttons', () => {
     fireEvent.focus(screen.getByRole('textbox', { name: 'elsewhere on Home' }));
     setKeyboard(300);
     expect(covered()).toBe(false);
+  });
+});
+
+describe('Android Back in the Torq composer', () => {
+  it('closes the GIF picker, and GO stays', async () => {
+    renderComposer();
+    fireEvent.click(entry());
+    fireEvent.click(screen.getByRole('button', { name: /add_gif/ }));
+    await screen.findByText('gif library');
+
+    const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The composer stays open with it.
+    expect(screen.getByRole('textbox', { name: 'post text' })).toBeVisible();
   });
 });

@@ -26,6 +26,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { measureVirtualItem } from '../../utils/virtualMeasure';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useSetAtom } from 'jotai';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
@@ -910,6 +911,7 @@ export const GroupsWidget = ({
   const [hasLoadedPromotionsOnce, setHasLoadedPromotionsOnce] = useState(false);
   const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [promotionDialogOpen, setPromotionDialogOpen] = useState(false);
+  const [promotionSelectOpen, setPromotionSelectOpen] = useState(false);
   const [promotionFee, setPromotionFee] = useState<string | null>(null);
   const [promotionGroupId, setPromotionGroupId] = useState<string>('');
   const [promotionText, setPromotionText] = useState('');
@@ -1889,6 +1891,34 @@ export const GroupsWidget = ({
     });
     setPromotionDialogOpen(true);
   }, [hasPromotionAdminAccess, promotionAdminGroups]);
+  // Android Back closes the promotion dialog (not while it publishes)
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      if (!publishingPromotion) setPromotionDialogOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: promotionDialogOpen && !reticulumChatEnabled,
+    }
+  );
+  // The dialog's group list floats over it: Back closes the list first. The
+  // list goes with the dialog, so it does not open by itself with it again.
+  const promotionDialogShown = promotionDialogOpen && !reticulumChatEnabled;
+  useEffect(() => {
+    if (!promotionDialogShown) setPromotionSelectOpen(false);
+  }, [promotionDialogShown]);
+  useAndroidBack(
+    () => {
+      setPromotionSelectOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog + 1,
+      enabled: promotionSelectOpen && promotionDialogShown,
+    }
+  );
 
   const sharedScrollerSx = {
     display: 'flex',
@@ -3706,6 +3736,9 @@ export const GroupsWidget = ({
           </Typography>
           <Select
             displayEmpty
+            open={promotionSelectOpen}
+            onOpen={() => setPromotionSelectOpen(true)}
+            onClose={() => setPromotionSelectOpen(false)}
             value={promotionGroupId}
             onChange={(event) => {
               setPromotionGroupId(String(event.target.value));

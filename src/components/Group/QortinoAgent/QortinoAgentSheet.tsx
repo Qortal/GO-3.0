@@ -3,6 +3,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useAtomValue } from 'jotai';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { qortinoAgentParkedAtom } from '../../../atoms/global';
+import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../../utils/mobileSafeArea';
 import {
   loadInstallState,
@@ -129,6 +130,15 @@ export function QortinoAgentSheet({ open, onClose }: Props) {
     }
     onClose();
   }, [install, onClose]);
+  // Android Back closes Qortino's window, back to where it was opened,
+  // instead of sending GO to the background.
+  useAndroidBack(
+    () => {
+      void handleClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
 
   // keepMounted while open OR parked so chat history + loaded model survive Q-App hops.
   const keepAlive = open || parked;
