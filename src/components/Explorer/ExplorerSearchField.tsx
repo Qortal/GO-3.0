@@ -25,6 +25,7 @@ import {
 } from '../../lib/explorer/addresses';
 import { seg } from '../../lib/explorer/core';
 import { visibleName } from '../../lib/explorer/rules';
+import { useFittedPlaceholder } from './fittedPlaceholder';
 import { cap } from './parts';
 
 const SUGGESTIONS = 8;
@@ -87,6 +88,12 @@ export function ExplorerSearchField({
 }) {
   const { t } = useTranslation(['core', 'explorer']);
   const [input, setInput] = useState('');
+  const words = compact
+    ? (placeholder ?? t('explorer:search.compact_placeholder', cap))
+    : t('explorer:search.placeholder', cap);
+  // Cut short with "…" where the field is too narrow for it (a phone).
+  const [field, setField] = useState<HTMLInputElement | null>(null);
+  const fitted = useFittedPlaceholder(field, words);
   const typed = input.trim();
   // An address or a signature is looked up as it is: no names to suggest.
   const nameLike =
@@ -150,18 +157,14 @@ export function ExplorerSearchField({
         <TextField
           {...params}
           autoFocus={autoFocus}
+          inputRef={setField}
           label={compact ? undefined : t('explorer:search.label', cap)}
-          placeholder={
-            compact
-              ? (placeholder ?? t('explorer:search.compact_placeholder', cap))
-              : t('explorer:search.placeholder', cap)
-          }
+          placeholder={fitted}
           helperText={compact ? undefined : t('explorer:search.helper', cap)}
           inputProps={{
             ...params.inputProps,
-            'aria-label': compact
-              ? (placeholder ?? t('explorer:search.compact_placeholder', cap))
-              : undefined,
+            // Its whole name, however much of it the placeholder shows.
+            'aria-label': compact ? words : undefined,
             autoCapitalize: 'off',
             spellCheck: false,
           }}

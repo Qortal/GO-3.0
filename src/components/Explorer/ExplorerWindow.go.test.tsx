@@ -376,6 +376,71 @@ describe('the Explorer on a GO phone', () => {
     });
   });
 
+  describe('with a search field narrower than its placeholder', () => {
+    /** Every character 8 px wide, in a field `width` px wide. */
+    const narrowFields = (width: number) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+        () =>
+          ({
+            font: '',
+            letterSpacing: '0px',
+            measureText: (text: string) => ({
+              width: Array.from(text).length * 8,
+            }),
+          }) as never
+      );
+      vi.spyOn(
+        HTMLInputElement.prototype,
+        'clientWidth',
+        'get'
+      ).mockReturnValue(width);
+    };
+    /** Cut after a whole word, and ends with "…". */
+    const expectCutAtAWord = (shown: string | null, whole: string) => {
+      expect(shown).toMatch(/…$/);
+      const kept = (shown ?? '').slice(0, -1);
+      expect(kept.length).toBeGreaterThan(0);
+      expect(whole.startsWith(kept)).toBe(true);
+      expect([' ', ',']).toContain(whole.charAt(kept.length));
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('ends the start page’s placeholder with “…” after a whole word', async () => {
+      narrowFields(280);
+      renderWindow();
+      await lookUp();
+      const search = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      await waitFor(() =>
+        expect(search.getAttribute('placeholder')).toMatch(/…$/)
+      );
+      expectCutAtAWord(
+        search.getAttribute('placeholder'),
+        'Name, address or transaction signature'
+      );
+    });
+
+    it('ends the bar’s placeholder with “…” too, and keeps its whole name', async () => {
+      narrowFields(120);
+      routes.push(quietAccount(PUBLISHER, 'Publisher'));
+      renderWindow();
+      await lookUp(PUBLISHER);
+      await heading('Publisher');
+      const search = within(dialog()).getByRole('combobox', {
+        name: 'Search the Explorer',
+      });
+      await waitFor(() =>
+        expect(search.getAttribute('placeholder')).toMatch(/…$/)
+      );
+      expectCutAtAWord(
+        search.getAttribute('placeholder'),
+        'Search the Explorer'
+      );
+    });
+  });
+
   it('closes its settings menu with Android Back first, and stays on its page', async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     renderWindow();
