@@ -17,6 +17,7 @@ import { Box, Tab, Tabs } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useStepState } from './ExplorerContext';
 import { cap } from './parts';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from './goWindow';
 
 export type AccountTabId =
   | 'overview'
@@ -125,7 +126,7 @@ export function AccountTabs({
         scrollButtons="auto"
         allowScrollButtonsMobile
         aria-label={t('explorer:tabs.label', cap)}
-        sx={{ minHeight: 40 }}
+        sx={{ minHeight: 40, [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX } }}
       >
         {tabs.map((each) => (
           <Tab
@@ -137,6 +138,7 @@ export function AccountTabs({
             sx={{
               fontWeight: 600,
               minHeight: 40,
+              [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
               minWidth: 0,
               px: { xs: 1.5, sm: 2 },
               textTransform: 'none',

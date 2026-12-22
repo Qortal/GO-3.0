@@ -38,6 +38,7 @@ import { cap, LoadingLine, mutedText, ReadError } from '../parts';
 import { TxList } from '../transactions/TxListRow';
 import { TxSentence, useAccountName } from '../transactions/TxSentence';
 import { useExchangeName } from '../useExplorerAccess';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../goWindow';
 
 /** Evidence rows shown before "Show all". */
 export const EVIDENCE_ROWS = 20;
@@ -168,6 +169,7 @@ export function PersonButton({
         justifyContent: 'flex-start',
         maxWidth: '100%',
         minHeight: 40,
+        [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
         ml: -0.75,
         px: 0.75,
         textAlign: 'left',

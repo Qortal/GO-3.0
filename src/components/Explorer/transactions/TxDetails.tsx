@@ -30,6 +30,7 @@ import { cap, mutedText, tileSx } from '../parts';
 import { useExchangeName } from '../useExplorerAccess';
 import { approvalText, marker, splitMarked } from './sentenceText';
 import { SlotView, TxSentence, useAccountName } from './TxSentence';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../goWindow';
 
 /** Rows shown before "Show all". */
 export const TX_LIST_CAP = 20;
@@ -222,6 +223,7 @@ function Person({ address, maker }: { address: string; maker: string | null }) {
         justifyContent: 'flex-start',
         maxWidth: '100%',
         minHeight: 40,
+        [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
         px: 0.75,
         textAlign: 'left',
         '&:hover': { backgroundColor: theme.palette.action.hover },

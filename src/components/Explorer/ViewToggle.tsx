@@ -10,6 +10,7 @@ import { alpha, darken, type Theme } from '@mui/material/styles';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import ViewListRoundedIcon from '@mui/icons-material/ViewListRounded';
 import { useTranslation } from 'react-i18next';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from './goWindow';
 import { cap } from './parts';
 
 // The launcher library's look (Hub's AppsLibrary/libraryStyles), which GO
@@ -93,6 +94,8 @@ export function ViewToggle({
         gap: '2px',
         height: 36,
         p: '2px',
+        // GO: a finger's size on a touch screen.
+        [TOUCH_SCREEN]: { height: TOUCH_TARGET_PX + 4 },
         '& .MuiToggleButton-root': {
           border: 0,
           borderRadius: '10px !important',
@@ -102,6 +105,11 @@ export function ViewToggle({
           minWidth: 0,
           p: 0,
           width: 32,
+          [TOUCH_SCREEN]: {
+            height: TOUCH_TARGET_PX,
+            minWidth: TOUCH_TARGET_PX,
+            width: TOUCH_TARGET_PX,
+          },
           '&:hover': {
             backgroundColor: alpha(theme.palette.text.primary, 0.06),
             color: theme.palette.text.primary,

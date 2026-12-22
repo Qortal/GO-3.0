@@ -102,6 +102,7 @@ import {
   useConnections,
   type ConnectionsData,
 } from './useConnections';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../goWindow';
 
 /** Rows of one part shown before "Show all". */
 const PART_ROWS = 20;
@@ -812,7 +813,12 @@ export function ConnectionsTab({ account }: { account: AccountInfo }) {
 type ConnectionsView = 'list' | 'circle';
 
 /** As tall as the search beside it. */
-const VIEW_BUTTON = { gap: 0.75, minHeight: 40, px: 1.5 } as const;
+const VIEW_BUTTON = {
+  gap: 0.75,
+  minHeight: 40,
+  [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
+  px: 1.5,
+} as const;
 
 /** Circle or list: what was recorded between them, drawn around the account or as text (Q-Mintership+'s toggle). */
 function ConnectionsViewToggle({

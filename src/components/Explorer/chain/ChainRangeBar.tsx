@@ -26,6 +26,7 @@ import { formatCount } from '../../../lib/explorer/format';
 import { useStepState } from '../ExplorerContext';
 import { cap } from '../parts';
 import { CHAIN_STATE, cleanDraft, type FromDraft } from './chainStep';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../goWindow';
 
 /** The block number the message for one that can't be read shows as an example. */
 const EXAMPLE_BLOCK = 2_700_000;
@@ -262,7 +263,11 @@ export function ChainRangeBar({
               type="submit"
               variant="outlined"
               aria-disabled={checking || undefined}
-              sx={{ flex: '0 0 auto', minHeight: 40 }}
+              sx={{
+                flex: '0 0 auto',
+                minHeight: 40,
+                [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX },
+              }}
             >
               {t('explorer:chain.blocks.show', cap)}
             </Button>
