@@ -130,12 +130,14 @@ async function saveFile(
     });
     return;
   }
+  // A link's own download name is for the file it links to.
+  const suggested = url === menu.report.link ? menu.report.download : null;
   const fileName =
     kind === 'frame'
       ? frameFileName(menu.app.appName, now)
       : kind === 'm4a'
         ? m4aFileName(saveFileName({ url, appName: menu.app.appName, now }))
-        : saveFileName({ url, appName: menu.app.appName, now });
+        : saveFileName({ url, appName: menu.app.appName, now, suggested });
   const saveId = `qapp-menu:${Date.now()}:${++saveSequence}`;
   const onCard =
     card && beginQdnSaveNotification(saveId, fileName, { stage: 'saving' });

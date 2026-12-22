@@ -88,6 +88,7 @@ const menu = (parts: Partial<QappPressReport> = {}) => ({
     x: 1,
     y: 2,
     link: null,
+    download: null,
     picture: null,
     video: null,
     audio: null,
@@ -409,6 +410,26 @@ describe('runQAppMenuAction', () => {
       type: 'success',
       message: 'Saved to Documents/Qortal Go/Images',
     });
+  });
+
+  it("saves a linked file under the link's own download name", async () => {
+    mocks.save.mockResolvedValueOnce({
+      ...SAVED,
+      name: 'invoice.pdf',
+      folder: 'Documents/Qortal Go/Documents',
+      mimeType: 'application/pdf',
+    });
+    await runQAppMenuAction(
+      'saveLinkedFile',
+      menu({ link: `blob:${NODE}/0f8a`, download: 'invoice.pdf' }),
+      NOW
+    );
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: `blob:${NODE}/0f8a`,
+        fileName: 'invoice.pdf',
+      })
+    );
   });
 
   it('says when a save failed', async () => {

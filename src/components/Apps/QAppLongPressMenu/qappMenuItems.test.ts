@@ -47,6 +47,7 @@ const report = (parts: Partial<QappPressReport> = {}): QappPressReport => ({
   x: 10,
   y: 20,
   link: null,
+  download: null,
   picture: null,
   video: null,
   audio: null,
@@ -148,6 +149,20 @@ describe('file names', () => {
         `${NODE}/arbitrary/FILE/Publisher/doc-1?attachment=true&attachmentFilename=notes.txt`
       )
     ).toBe('notes.txt');
+  });
+
+  it("uses a link's own download name first", () => {
+    const linked = (suggested: string | null) =>
+      saveFileName({
+        url: `blob:${NODE}/0f8a`,
+        appName: 'Opened-App',
+        now: NOW,
+        suggested,
+      });
+    expect(linked('invoice.pdf')).toBe('invoice.pdf');
+    expect(linked('../../bills/invoice.pdf')).not.toMatch(/[/\\]/);
+    expect(linked('  ')).toBe('Opened-App 2026-11-20 15-49-07');
+    expect(linked(null)).toBe('Opened-App 2026-11-20 15-49-07');
   });
 
   it('never names a file with a folder in it', () => {
@@ -284,6 +299,7 @@ describe('readPressReport', () => {
         x: 3,
         y: 'no',
         link: 'qortal://APP/Opened-App',
+        download: 'notes.txt',
         picture: { src: `${NODE}/arbitrary/IMAGE/P/p`, loaded: 'yes' },
         video: { src: 7 },
         audio: { src: `blob:${NODE}/1`, stream: true, error: false },
@@ -295,6 +311,7 @@ describe('readPressReport', () => {
       x: 3,
       y: 0,
       link: 'qortal://APP/Opened-App',
+      download: 'notes.txt',
       picture: { src: `${NODE}/arbitrary/IMAGE/P/p`, loaded: false },
       video: null,
       audio: { src: `blob:${NODE}/1`, stream: true, error: false },
@@ -310,9 +327,11 @@ describe('readPressReport', () => {
     const long = readPressReport({
       t: 'press',
       link: `https://example.org/${'x'.repeat(5000)}`,
+      download: 'x'.repeat(1001),
       selection: 'x'.repeat(2001),
     });
     expect(long?.link).toBeNull();
+    expect(long?.download).toBeNull();
     expect(long?.selection).toBe('');
   });
 });

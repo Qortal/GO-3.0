@@ -202,10 +202,23 @@ describe('Q-App long-press frame script', () => {
       x: 10,
       y: 20,
       link: 'qortal://APP/Q-Tube',
+      download: null,
       picture: null,
       video: null,
       name: null,
     });
+  });
+
+  it('reports the download name a link gives its file', async () => {
+    document.body.innerHTML = `<a id="f" href="blob:${NODE}/f1" download=" invoice\n.pdf ">Invoice</a><a id="w" href="https://example.com">site</a>`;
+    const frame = runInFrame();
+    frame.press(document.getElementById('f')!);
+    frame.press(document.getElementById('w')!);
+    await settle();
+    expect(frame.messages().map((message) => message.download)).toEqual([
+      'invoice .pdf',
+      null,
+    ]);
   });
 
   it('leaves plain text to Android’s selection', async () => {

@@ -52,6 +52,8 @@ export type QappPressReport = {
   x: number;
   y: number;
   link: string | null;
+  /** The name the link pressed gives its file (<a download="…">). */
+  download: string | null;
   picture: { src: string; loaded: boolean } | null;
   video: {
     src: string;
@@ -134,6 +136,8 @@ export function qappPressFrame(
     ['data-qortal-address', 'address'],
   ];
   const MAX_NAME_VALUE = 200;
+  /** The longest download name of a link reported. */
+  const MAX_DOWNLOAD_NAME = 1_000;
   /** A name's profile picture, /arbitrary/THUMBNAIL/<name>/qortal_avatar. */
   const AVATAR_PATH = /^\/arbitrary\/THUMBNAIL\/([^/]+)\/qortal_avatar$/;
   /** How many elements out a name's profile picture is looked for in. */
@@ -454,12 +458,23 @@ export function qappPressFrame(
     return null;
   };
 
-  /** The link of the <a> (or <area>) pressed, when it has one. */
-  const anchorLink = (target: Element): string | null => {
+  /**
+   * The link of the <a> (or <area>) pressed, when it has one, and the name
+   * it gives the file it links to.
+   */
+  const anchorLink = (
+    target: Element
+  ): { href: string; download: string | null } | null => {
     const anchor = target.closest('a[href], area[href]');
     if (!anchor) return null;
     const href = (anchor as HTMLAnchorElement).href;
-    return typeof href === 'string' && href.length <= MAX_LINK ? href : null;
+    if (typeof href !== 'string' || href.length > MAX_LINK) return null;
+    const given = anchor.getAttribute('download');
+    const download =
+      given !== null && given.length <= MAX_DOWNLOAD_NAME
+        ? oneLine(given)
+        : null;
+    return { href, download };
   };
 
   /** The name a picture is the profile picture of (from the app's node). */
@@ -780,8 +795,9 @@ export function qappPressFrame(
       if (isField(target)) return;
       point = { x: event.clientX, y: event.clientY };
       const anchored = anchorLink(target);
-      const linked = anchored ?? linkAt(target);
+      const linked = anchored?.href ?? linkAt(target);
       const link = linked && MENU_LINK.test(linked) ? linked : null;
+      const download = link && anchored ? anchored.download : null;
       const media = mediaUnder(target);
       const name = plausible(nameAt(target, media));
       if (!link && !media && !name) return;
@@ -804,6 +820,7 @@ export function qappPressFrame(
           t: 'press',
           ...at,
           link,
+          download,
           picture: null,
           video: null,
           audio: null,

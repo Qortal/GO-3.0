@@ -65,6 +65,8 @@ export const MAX_LINK = 4_096;
 export const MAX_MEDIA_SRC = 1_000_000;
 /** The longest selected text copied. */
 const MAX_SELECTION = 2_000;
+/** The longest download name of a link taken. */
+const MAX_DOWNLOAD_NAME = 1_000;
 /** A label from the page shown at most this long. */
 const MAX_LABEL = 60;
 /** A Qortal name is 3 to 40 bytes long. */
@@ -145,6 +147,7 @@ export function readPressReport(raw: unknown): QappPressReport | null {
     x: number(report.x),
     y: number(report.y),
     link: text(report.link, MAX_LINK) || null,
+    download: text(report.download, MAX_DOWNLOAD_NAME) || null,
     picture:
       picture && text(picture.src, MAX_MEDIA_SRC) !== null
         ? { src: picture.src as string, loaded: picture.loaded === true }
@@ -336,21 +339,27 @@ const decode = (part: string) => {
 };
 
 /**
- * The name a save is stored under: the file's name on QDN (its path, or its
- * identifier, else its publisher's name), or "<app> <date and time>" for
- * what has no name (a picture the app decrypted). Without a type in the name
- * native adds the one the file comes with.
+ * The name a save is stored under: the link's own download name, the file's
+ * name on QDN (its path, or its identifier, else its publisher's name), or
+ * "<app> <date and time>" for what has no name (a picture the app
+ * decrypted). Without a type in the name native adds the one the file comes
+ * with.
  */
 export function saveFileName({
   url,
   appName,
   now,
+  suggested,
 }: {
   url: string;
   appName: string;
   now: Date;
+  /** The link's download name (<a download>), for its linked file. */
+  suggested?: string | null;
 }): string {
   const fallback = `${cleanFileName(appName) || 'Qortal'} ${stamp(now)}`;
+  const given = cleanFileName(suggested);
+  if (given) return given;
   if (/^data:/i.test(url)) {
     const mime = /^data:([^;,]+)/i.exec(url)?.[1]?.toLowerCase() ?? '';
     return `${fallback}${MIME_EXTENSIONS[mime] ?? ''}`;
