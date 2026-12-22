@@ -163,6 +163,28 @@ public final class PrivateQappStore {
         return PrivateQappRenderer.render(entry.archive, id, inPath, theme, lang, goPolicy);
     }
 
+    /**
+     * The reply for a GET of {@code url} when that is the address of a file
+     * of an app kept here, else null: for GO itself reading an app's file
+     * (the long-press menu's Save and Copy), which must not go to the node
+     * either.
+     */
+    public PrivateQappRenderer.Reply respondTo(String url) {
+        if (url == null) {
+            return null;
+        }
+        URI uri;
+        try {
+            uri = new URI(url.trim());
+        } catch (Exception e) {
+            return null;
+        }
+        if (uri.getScheme() == null || uri.getHost() == null) {
+            return null;
+        }
+        return respond(uri.getScheme(), uri.getHost(), uri.getPort(), uri.getPath(), null, null);
+    }
+
     /** Ids of the kept apps, least recently used first. */
     synchronized List<String> ids() {
         return new ArrayList<>(apps.keySet());

@@ -33,6 +33,33 @@ desktop Hub. The format is based on
   in the Ongoing transactions window that has a signature now offers See in
   Explorer, which closes the window and opens the transaction in the
   Explorer. A send the node dropped has none.
+- **Long-press menu in Q-Apps and websites** _(mobile)_ — a long press on a
+  name, an address, a link, a picture, a video or a sound in a Q-App or
+  website opens a menu at the bottom of the screen, like the right-click
+  menu of the desktop Hub. **See "…" in Explorer** shows the details of a
+  name or address in the Explorer: on a profile picture, on a name the app
+  shows, or on an address. Links into Q-Apps and websites open in a new tab,
+  an app's page and group links open as GO opens them, and web links open in
+  the browser; any of them can be copied, links into apps as qortal://
+  links. Pictures, videos, sounds and linked files of the app can be saved to
+  Documents/Qortal Go: a picture says where it went (tap to open or share
+  it), and videos, sounds and files show their progress on the save card and
+  in the notifications. A picture can also be copied, or copied as the
+  Qortal link Q-Chat shows as the picture, and the word a long press selected
+  can be copied. A video or sound the app plays in parts can't be saved, and
+  the menu says so. A long press anywhere else still selects text as before.
+  Only a real long press opens the menu, so a page can't open it by itself,
+  and it saves only files from the app's own node or the app's own page.
+- **Save a video's sound** _(mobile)_ — the long-press menu on a video in a
+  Q-App or website can save just its sound, as an M4A file in
+  Documents/Qortal Go/Audio. Sound that is AAC already (most videos) is
+  copied as it is, in its original quality; other sound is converted to AAC
+  by the phone. The save card shows its progress, and a video without sound
+  says so.
+- **Copy or save a video's frame** _(mobile)_ — the long-press menu on a
+  video in a Q-App or website copies the picture it shows at that moment, or
+  saves it as a PNG in Documents/Qortal Go/Images, also for a video the app
+  plays in parts. Frames larger than 4K are saved at 4K.
 
 ### Fixed
 

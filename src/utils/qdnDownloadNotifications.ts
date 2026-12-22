@@ -473,15 +473,20 @@ export function reportQdnGatherProgress(
   );
 }
 
-/** The file is on the node and is now being written to the device. */
+/**
+ * The file is on the node and is now being written to the device.
+ * `shownPercent`: the bar's percent, for a save in steps whose bytes are
+ * only those of one step; else bytes of total.
+ */
 export function reportQdnTransferProgress(
   id: string,
   bytesWritten: number,
-  totalBytes: number
+  totalBytes: number,
+  shownPercent?: number
 ): void {
   const save = saves.get(id);
   if (!save) return;
-  const percent = percentOf(bytesWritten, totalBytes);
+  const percent = shownPercent ?? percentOf(bytesWritten, totalBytes);
   update(id, {
     stage: 'saving',
     percent,

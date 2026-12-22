@@ -77,6 +77,21 @@ describe('QDN transfer progress', () => {
     vi.useRealTimers();
   });
 
+  it('shows the percent a save in steps gives, with its bytes', () => {
+    beginQdnSaveNotification('steps', 'clip.m4a', { stage: 'saving' });
+    vi.advanceTimersByTime(2000);
+    // The video is in (50 of 50 bytes), its sound is part way out.
+    reportQdnTransferProgress('steps', 50, 50, 85);
+    vi.advanceTimersByTime(500);
+    expect(only()).toMatchObject({
+      stage: 'saving',
+      percent: 85,
+      bytes: 50,
+      totalBytes: 50,
+    });
+    expect(lastNotification()).toMatchObject({ progress: 85 });
+  });
+
   it('follows a Q-App download into its save, on one card', () => {
     const size = 125_946_226;
     beginQappFetchNotification('qapp-fetch:a', 'GO 3.0', size);

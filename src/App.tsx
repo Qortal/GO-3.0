@@ -129,6 +129,7 @@ import { useAppReset } from './hooks/useAppReset';
 import { useAppMessageHandler } from './hooks/useAppMessageHandler';
 import { QortinoNotificationHost } from './components/Snackbar/QortinoNotificationHost';
 import { SavedFileActionsSheet } from './components/Mobile/SavedFileActionsSheet';
+import { QAppLongPressMenu } from './components/Apps/QAppLongPressMenu/QAppLongPressMenu';
 import { AppUpdateWindow } from './components/AppUpdate/AppUpdateWindow';
 import { AppBudgetsWindow } from './components/AppBudgets/AppBudgetsWindow';
 import { BackgroundPlayerHost } from './components/Mobile/backgroundPlayer/BackgroundPlayerHost';
@@ -2726,6 +2727,10 @@ function App() {
         />
 
         <SavedFileActionsSheet />
+        {/* GO: the long-press menu inside Q-Apps and websites. */}
+        {isGoApp() ? (
+          <QAppLongPressMenu enabled={isAuthenticated && !isAppLocked} />
+        ) : null}
 
         <AppUpdateWindow />
         {/* GO: app budgets (account panel's Budgets tile, bell notice). */}
