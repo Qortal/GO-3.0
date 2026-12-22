@@ -65,7 +65,7 @@ describe('a new account', () => {
     for (const address of [ALICE, BOB]) {
       const arrangement = readGoHomeArrangement(address);
       expect(arrangement.order).toEqual(moved);
-      expect(arrangement.hidden).toEqual(['status', 'qortino']);
+      expect(arrangement.hidden).toEqual(['qortino', 'status']);
       expect(goHomeModuleVisibility(arrangement)).toEqual({
         qortino: false,
         featured: true,
@@ -149,9 +149,10 @@ describe('normalize', () => {
         { name: '  ' },
       ],
     });
-    expect(arrangement.order.slice(0, 4)).toEqual([
+    expect(arrangement.order.slice(0, 5)).toEqual([
       newsId,
       'workspace',
+      'qortino',
       'account',
       clockId,
     ]);
@@ -160,6 +161,103 @@ describe('normalize', () => {
       { ...clock, w: 4, h: 2, sizedBy: 'default' },
       { ...news, w: 4, h: 5, sizedBy: 'default' },
     ]);
+  });
+});
+
+describe('Qortino in a window of his own', () => {
+  const store = (value: unknown) =>
+    localStorage.setItem(goHomeLayoutStorageKey(ALICE), JSON.stringify(value));
+
+  it('comes right after the workspace, and hides on his own', () => {
+    const arrangement = readGoHomeArrangement(ALICE);
+    expect(arrangement.order.slice(0, 2)).toEqual(['workspace', 'qortino']);
+    const hidden = withGoHomeHidden(arrangement, 'qortino', true);
+    expect(hidden.hidden).toEqual(['qortino']);
+    expect(goHomeModuleVisibility(hidden).qortino).toBe(false);
+    // The workspace window hidden now leaves him on Home.
+    expect(withGoHomeHidden(arrangement, 'workspace', true).hidden).toEqual([
+      'workspace',
+    ]);
+  });
+
+  it('reads a layout saved with him in the workspace window as it showed', () => {
+    const clockId = homeWidgetWindowId(clock);
+    // The workspace window (him at its bottom) moved under Quick Tools,
+    // half wide, hidden, and a widget window right after it.
+    store({
+      v: 1,
+      order: [
+        'account',
+        'tools',
+        'workspace',
+        clockId,
+        'featured',
+        'status',
+        'wallet',
+        'groupActivity',
+        'feed',
+      ],
+      hidden: ['workspace'],
+      sizes: { workspace: { w: 2, sizedBy: 'user' } },
+      widgetWindows: [{ ...clock, w: 4, h: 5, sizedBy: 'default' }],
+      changedAt: 5,
+    });
+    const arrangement = readGoHomeArrangement(ALICE);
+    // Hidden with the workspace window, as wide as it, and before what
+    // followed it.
+    expect(arrangement.hidden).toEqual(['workspace', 'qortino']);
+    expect(arrangement.sizes.qortino).toEqual({ w: 2, sizedBy: 'user' });
+    expect(arrangement.order.slice(0, 5)).toEqual([
+      'account',
+      'tools',
+      'workspace',
+      'qortino',
+      clockId,
+    ]);
+    expect(arrangement.v).toBe(2);
+    expect(arrangement.changedAt).toBe(5);
+  });
+
+  it('keeps him shown under hotkeys that were shown', () => {
+    store({ v: 1, hidden: ['status'] });
+    expect(readGoHomeArrangement(ALICE).hidden).toEqual(['status']);
+    // Turned off in that layout: still off.
+    store({ v: 1, hidden: ['qortino'] });
+    expect(readGoHomeArrangement(ALICE).hidden).toEqual(['qortino']);
+  });
+
+  it('leaves a layout saved with his own window as it is', () => {
+    const order = [
+      'qortino',
+      ...HOME_WINDOW_ORDER_DEFAULT.filter((id) => id !== 'qortino'),
+    ];
+    store({
+      v: 2,
+      order,
+      hidden: ['workspace'],
+      sizes: { workspace: { w: 2, sizedBy: 'user' } },
+    });
+    const arrangement = readGoHomeArrangement(ALICE);
+    expect(arrangement.order).toEqual(order);
+    expect(arrangement.hidden).toEqual(['workspace']);
+    expect(arrangement.sizes).not.toHaveProperty('qortino');
+  });
+
+  it('saves a layout read from before in the new form', () => {
+    store({ v: 1, hidden: ['workspace'] });
+    updateGoHomeArrangement(ALICE, (current) =>
+      withGoHomeHidden(current, 'feed', true)
+    );
+    const saved = JSON.parse(
+      localStorage.getItem(goHomeLayoutStorageKey(ALICE)) ?? 'null'
+    );
+    expect(saved.v).toBe(2);
+    expect(saved.hidden).toEqual(['workspace', 'qortino', 'feed']);
+    // Read again, the workspace shown brings nothing else back.
+    updateGoHomeArrangement(ALICE, (current) =>
+      withGoHomeHidden(current, 'workspace', false)
+    );
+    expect(readGoHomeArrangement(ALICE).hidden).toEqual(['qortino', 'feed']);
   });
 });
 
@@ -175,12 +273,13 @@ describe('order and hiding', () => {
       ...shown.slice(1),
       shown[0],
     ]);
-    // Tools stays third, the workspace moved to the end.
-    expect(arrangement.order[2]).toBe('tools');
+    // Tools keeps its place, the workspace moved to the end.
+    const toolsAt = HOME_WINDOW_ORDER_DEFAULT.indexOf('tools');
+    expect(arrangement.order[toolsAt]).toBe('tools');
     expect(arrangement.order[arrangement.order.length - 1]).toBe('workspace');
     arrangement = withGoHomeHidden(arrangement, 'tools', false);
     expect(arrangement.hidden).toEqual([]);
-    expect(arrangement.order[2]).toBe('tools');
+    expect(arrangement.order[toolsAt]).toBe('tools');
   });
 
   it('never hides the account card: it holds the way to the settings', () => {

@@ -68,6 +68,8 @@ export const goHomeWindowLabel = (t: TFunction, id: HomeWindowId): string => {
       return t('group:dashboard.home_window_hotkeys', {
         defaultValue: 'Hotkeys',
       });
+    case 'qortino':
+      return t('group:dashboard.qortino_module', { defaultValue: 'Qortino' });
     case 'account':
       return t('group:dashboard.account_overview', {
         defaultValue: 'Account Overview',

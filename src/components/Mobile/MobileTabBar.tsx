@@ -1,4 +1,13 @@
-import { Box, ButtonBase, Typography, useTheme, alpha } from '@mui/material';
+import {
+  Box,
+  ButtonBase,
+  SvgIcon,
+  Typography,
+  useTheme,
+  alpha,
+  type SxProps,
+  type Theme,
+} from '@mui/material';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
@@ -109,49 +118,63 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
   },
 });
 
+/** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
+const APPS_DOTS_AT = [6, 12, 18];
 /**
- * GO: the number of open app tabs on the Apps button (they are in the Apps
- * window). Over the icon's top right corner, ringed like the chat dots.
+ * With apps open: the number takes the middle row, and the top and bottom
+ * rows, a little smaller and nearer the edges, frame it.
  */
-const AppsCountBadge = ({
-  count,
-  ringColor,
-  top,
-  right,
-}: {
-  count: number;
-  ringColor: string;
-  top: number;
-  right: number;
-}) => (
-  <Box
-    component="span"
-    aria-hidden
-    data-testid="apps-open-tab-count"
-    sx={{
-      alignItems: 'center',
-      backgroundColor: 'primary.main',
-      border: `2px solid ${ringColor}`,
-      borderRadius: 999,
-      boxSizing: 'content-box',
-      color: 'primary.contrastText',
-      display: 'flex',
-      fontSize: 9.5,
-      fontWeight: 700,
-      height: 14,
-      justifyContent: 'center',
-      lineHeight: 1,
-      minWidth: 14,
-      pointerEvents: 'none',
-      position: 'absolute',
-      px: '3px',
-      right,
-      top,
-    }}
-  >
-    {count > 99 ? '99+' : count}
-  </Box>
-);
+const APPS_FRAME_DOTS_X = [5, 12, 19];
+const APPS_FRAME_DOTS_Y = [4, 20];
+
+/** The number's size in the icon's 24 units, by its length. */
+const appsCountFontSize = (text: string) =>
+  text.length === 1 ? 12 : text.length === 2 ? 11.5 : 9;
+
+/**
+ * GO: the Apps icon, with the number of open app tabs (they are in the Apps
+ * window) in its middle, between two rows of its dots, in the button's own
+ * colour.
+ */
+const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
+  if (count <= 0) {
+    return (
+      <SvgIcon sx={sx}>
+        {APPS_DOTS_AT.flatMap((cy) =>
+          APPS_DOTS_AT.map((cx) => (
+            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
+          ))
+        )}
+      </SvgIcon>
+    );
+  }
+  const text = count > 99 ? '99+' : String(count);
+  const fontSize = appsCountFontSize(text);
+  return (
+    <SvgIcon sx={sx}>
+      {APPS_FRAME_DOTS_Y.flatMap((cy) =>
+        APPS_FRAME_DOTS_X.map((cx) => (
+          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
+        ))
+      )}
+      <text
+        aria-hidden
+        data-testid="apps-open-tab-count"
+        fontSize={fontSize}
+        fontWeight={500}
+        letterSpacing={text.length > 1 ? '-0.03em' : undefined}
+        style={{ fontVariantNumeric: 'tabular-nums' }}
+        textAnchor="middle"
+        x={12}
+        // Figures centred on the middle: their baseline under it by half
+        // their height (about 0.72 of the size).
+        y={12 + fontSize * 0.36}
+      >
+        {text}
+      </text>
+    </SvgIcon>
+  );
+};
 
 /**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
@@ -283,13 +306,24 @@ export const MobileTabBar = ({
                     : 'transparent',
                 }}
               >
-                <Icon
-                  sx={{
-                    fontSize: 21,
-                    color,
-                    ...(snap ? { transition: 'none' } : {}),
-                  }}
-                />
+                {key === 'apps' ? (
+                  <AppsTabIcon
+                    count={openTabCount}
+                    sx={{
+                      fontSize: 21,
+                      color,
+                      ...(snap ? { transition: 'none' } : {}),
+                    }}
+                  />
+                ) : (
+                  <Icon
+                    sx={{
+                      fontSize: 21,
+                      color,
+                      ...(snap ? { transition: 'none' } : {}),
+                    }}
+                  />
+                )}
                 {showGroupDot && (
                   <Box
                     aria-hidden
@@ -318,14 +352,6 @@ export const MobileTabBar = ({
                     }}
                   />
                 )}
-                {key === 'apps' && openTabCount > 0 ? (
-                  <AppsCountBadge
-                    count={openTabCount}
-                    right={-4}
-                    ringColor={dotRingColor}
-                    top={-5}
-                  />
-                ) : null}
               </Box>
             </ButtonBase>
           );
@@ -483,13 +509,24 @@ export const MobileTabBar = ({
                     : 'transparent',
               }}
             >
-              <Icon
-                sx={{
-                  fontSize: floating ? 26 : 23,
-                  color,
-                  ...(snap ? { transition: 'none' } : {}),
-                }}
-              />
+              {key === 'apps' ? (
+                <AppsTabIcon
+                  count={openTabCount}
+                  sx={{
+                    fontSize: floating ? 26 : 23,
+                    color,
+                    ...(snap ? { transition: 'none' } : {}),
+                  }}
+                />
+              ) : (
+                <Icon
+                  sx={{
+                    fontSize: floating ? 26 : 23,
+                    color,
+                    ...(snap ? { transition: 'none' } : {}),
+                  }}
+                />
+              )}
               {showGroupDot && (
                 <Box
                   aria-hidden
@@ -515,14 +552,6 @@ export const MobileTabBar = ({
                   }}
                 />
               )}
-              {key === 'apps' && openTabCount > 0 ? (
-                <AppsCountBadge
-                  count={openTabCount}
-                  right={floating ? -8 : -2}
-                  ringColor={dotRingColor}
-                  top={floating ? -6 : -5}
-                />
-              ) : null}
             </Box>
             {/* The round buttons show the icon alone; the name stays as the
                 button's accessible label. */}

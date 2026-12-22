@@ -129,9 +129,39 @@ desktop Hub. The format is based on
   groups, the chat header, Home, the group's About window, invite cards and
   the group details show the newest picture a current admin published, never
   a former owner's or an outsider's. A picture You publish shows at once.
+- **Qortino has a window of his own on Home** _(mobile)_ — Qortino sat at the
+  bottom of the Hotkeys window, so the two moved, resized and hid together.
+  They are now two windows, as in the desktop Hub: in Edit Home each one can
+  be moved, made narrower or hidden on its own, and **Show a window** brings
+  either back by name. The Qortino AI switch in Your Home settings hides
+  Qortino alone. The hotkeys and the music player stay in the Hotkeys
+  window, and the music and Qortino's reactions carry on across both.
+  Getting started shows over Qortino in his window, as in the desktop Hub,
+  so the options he points a new account to are right above him wherever
+  his window goes; while his window is hidden, it shows in the Hotkeys
+  window. A Home You arranged before keeps its look on a phone: Qortino
+  comes right under the hotkeys, and stays hidden if the Hotkeys window was
+  hidden. On a wider Home (a tablet, or a phone on its side) where You had
+  made the Hotkeys window half wide, Qortino's window is as wide and sits
+  beside it, and the window that was beside the hotkeys moves under them;
+  Edit Home moves either. The texts that placed the workspace "above
+  Qortino" now say what it shows instead.
 
 ### Fixed
 
+- **The number of open apps sits inside the Apps button** _(mobile)_ — it
+  was a filled badge over the button's top right corner, louder than
+  anything else in the tab bar. It is now part of the Apps icon: the number
+  takes the middle of its dots, between a row of them above and below, in
+  the button's own colour, and lights up with the button when Apps is
+  open. Up to two figures read at full size; from 100 it shows 99+.
+- **The hotkey picker recommends the official apps** _(mobile)_ — its
+  Recommended list still offered the "+" pre-release versions of Q-Share and
+  Q-Mail, which the updated Q-Share and Q-Mail now replace, and Q-Blog. It
+  now recommends Q-Tube, Torq, Q-Share, Q-Mail, SubWire, Q-Trade and
+  Ear-Bump, also while the app library can't be read. The "+" versions and
+  Q-Blog are still in the list under it, and a hotkey You already set to one
+  of them stays.
 - **Back from a direct message goes to Your DM list** _(mobile)_ — a direct
   message opened from a group chat (through the list its back arrow slides
   in, or by tapping a notification) left the group open underneath. The DM's
