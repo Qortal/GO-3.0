@@ -201,20 +201,14 @@ export function isLinkedFile(url: unknown, nodeOrigin: string): boolean {
 }
 
 /**
- * What GO adds to an app's address on the node (AppViewer, GoWidgetFrame,
- * a private app's preview): its theme and language, a Refresh's `time`, a
- * back step's `isManualNavigation`, a widget's `goWidget` and a preview's
- * `secret`. The identifier is GO's too when empty; a real one names the
+ * What GO adds to an app's address on the node (AppViewer, GoWidgetFrame),
+ * as one run after the page's own query: theme, lang and identifier, then a
+ * Refresh's `time`, a back step's `isManualNavigation` or a widget's
+ * `goWidget`. The identifier is GO's too when empty; a real one names the
  * resource and stays.
  */
-const GO_RENDER_PARAMS = new Set([
-  'theme',
-  'lang',
-  'time',
-  'isManualNavigation',
-  'goWidget',
-  'secret',
-]);
+const GO_RENDER_RUN = ['theme', 'lang', 'identifier'];
+const GO_RENDER_EXTRAS = new Set(['time', 'isManualNavigation', 'goWidget']);
 
 const decodeQueryPart = (part: string): string => {
   const spaced = part.replace(/\+/g, ' ');
@@ -225,24 +219,40 @@ const decodeQueryPart = (part: string): string => {
   }
 };
 
-/** One of GO's parameters, from "key=value" as written in a query. */
-const isGoRenderParam = (pair: string): boolean => {
+/** A parameter's name, from "key=value" as written in a query. */
+const queryKey = (pair: string): string => {
   const at = pair.indexOf('=');
-  const key = decodeQueryPart(at === -1 ? pair : pair.slice(0, at));
-  if (GO_RENDER_PARAMS.has(key)) return true;
-  return key === 'identifier' && (at === -1 || pair.slice(at + 1) === '');
+  return decodeQueryPart(at === -1 ? pair : pair.slice(0, at));
 };
 
 /**
  * A page's query without GO's parameters. A link in a page is read against
- * the page's address, so "#/threads" or "?page=2" there carries them. The
- * page's own parameters stay as they were written.
+ * the page's address, so "#/threads" there carries them; a link with a query
+ * of its own ("?lang=de") has replaced them. Only GO's run is left out: the
+ * page's own parameters stay as they were written, also ones with the same
+ * names as GO's.
  */
 const withoutGoRenderParams = (search: string): string => {
-  const kept = search
-    .replace(/^\?/, '')
-    .split('&')
-    .filter((pair) => pair !== '' && !isGoRenderParam(pair));
+  const pairs = search.replace(/^\?/, '').split('&');
+  const keys = pairs.map(queryKey);
+  // The last such run: GO adds its own after the page's.
+  let start = keys.length - GO_RENDER_RUN.length;
+  while (
+    start >= 0 &&
+    GO_RENDER_RUN.some((key, at) => keys[start + at] !== key)
+  ) {
+    start -= 1;
+  }
+  if (start < 0) return search;
+  let end = start + GO_RENDER_RUN.length;
+  while (end < keys.length && GO_RENDER_EXTRAS.has(keys[end])) end += 1;
+  const identifier = pairs[start + GO_RENDER_RUN.indexOf('identifier')];
+  const realIdentifier = /=./.test(identifier);
+  const kept = [
+    ...pairs.slice(0, start),
+    ...(realIdentifier ? [identifier] : []),
+    ...pairs.slice(end),
+  ].filter((pair) => pair !== '');
   return kept.length ? `?${kept.join('&')}` : '';
 };
 

@@ -173,9 +173,14 @@ describe('what the menu may save and copy', () => {
       'qortal://APP/Widget-App',
     ],
     [
-      'a page whose address has a secret',
-      page('APP/Q-Blog/x', 'secret=s3cr3t&theme=dark&lang=en&identifier='),
-      'qortal://APP/Q-Blog/x',
+      "the page's own parameters named as GO's",
+      page('APP/Q-Blog/x?theme=light&lang=de&time=90'),
+      'qortal://APP/Q-Blog/x?theme=light&lang=de&time=90',
+    ],
+    [
+      "the page's own parameters after GO's",
+      page('APP/Q-Blog/x', 'theme=dark&lang=en&identifier=&page=2'),
+      'qortal://APP/Q-Blog/x?page=2',
     ],
     [
       "a hash route's own query, whatever it holds",
@@ -183,6 +188,23 @@ describe('what the menu may save and copy', () => {
       'qortal://WEBSITE/Site/#/search?theme=x&identifier=',
     ],
   ])("copies and opens %s without GO's parameters", (_, url, link) => {
+    expect(copyableLink(url, NODE)).toBe(link);
+    expect(openableLink(url, NODE)).toBe(link);
+  });
+
+  // A link's own query ("?lang=de") takes the place of the page's, GO's
+  // parameters with it: what is left is the link's own.
+  it.each([
+    [`${NODE}/render/WEBSITE/Site/?lang=de`, 'qortal://WEBSITE/Site/?lang=de'],
+    [
+      `${NODE}/render/APP/Q-Tube/video/abc?time=90`,
+      'qortal://APP/Q-Tube/video/abc?time=90',
+    ],
+    [
+      `${NODE}/render/WEBSITE/Site/?theme=light&lang=de`,
+      'qortal://WEBSITE/Site/?theme=light&lang=de',
+    ],
+  ])("keeps the link's own query in %s", (url, link) => {
     expect(copyableLink(url, NODE)).toBe(link);
     expect(openableLink(url, NODE)).toBe(link);
   });

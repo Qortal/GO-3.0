@@ -174,6 +174,27 @@ describe('a link pressed in a page opens where it points', () => {
     );
   });
 
+  it("keeps a link's own lang, as a site's language switch has it", async () => {
+    const page = `${NODE}/render/WEBSITE/Site/?theme=dark&lang=en&identifier=`;
+    const { copied, tab, opens } = await copyAndOpen('?lang=de', page);
+    expect(copied).toBe('qortal://WEBSITE/Site/?lang=de');
+    expect(tab).toMatchObject({ identifier: undefined, path: '?lang=de' });
+    expect(opens).toBe(
+      `${NODE}/render/WEBSITE/Site/?lang=de&theme=dark&lang=en&identifier=`
+    );
+    expect(new URL(opens as string).searchParams.get('lang')).toBe('de');
+  });
+
+  it("keeps a link's own time on a page of the app", async () => {
+    const page = `${NODE}/render/APP/Q-Tube/video/abc?theme=dark&lang=en&identifier=`;
+    const { copied, tab, opens } = await copyAndOpen('?time=90', page);
+    expect(copied).toBe('qortal://APP/Q-Tube/video/abc?time=90');
+    expect(tab).toMatchObject({ path: 'video/abc?time=90' });
+    expect(opens).toBe(
+      `${NODE}/render/APP/Q-Tube/video/abc?time=90&theme=dark&lang=en&identifier=`
+    );
+  });
+
   it("keeps a hash route's own query in the route", async () => {
     const page = `${NODE}/render/WEBSITE/Site/?theme=dark&lang=en&identifier=`;
     const { copied, tab, opens } = await copyAndOpen('#/search?q=qort', page);
