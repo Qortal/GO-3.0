@@ -39,7 +39,7 @@ desktop Hub. The format is based on
   shows the "Admins only" chip beside the send controls. A thread's reply
   box does the same for a reply in an admins-only channel or under an
   admins-only message. On a phone nothing is added beside either box, so
-  it keeps its size.
+  each keeps its size.
 - **"End-to-end encrypted" in group chats** _(shared)_ — nothing in a group
   chat said whether its messages were encrypted. Where Hub's chat header
   says "End-to-end encrypted" (a private group whose new messages are
@@ -54,11 +54,11 @@ desktop Hub. The format is based on
 - **"End-to-end encrypted" in direct messages** _(shared)_ — a direct
   message that encrypts looked the same as one that doesn't. While the next
   message there will be encrypted (as Hub's DM header shows it), the phone
-  header now shows a small green lock after the partner's name, beside
-  their online status, and the desktop header says "End-to-end encrypted"
-  under the name. Holding the lock says that only the people in the
-  conversation can read it and that photos and files aren't encrypted yet.
-  The phone header keeps its two lines.
+  header now shows a small green lock after the partner's name, and the
+  desktop header says "End-to-end encrypted" under the name. Holding the
+  lock says that only the people in the conversation can read it and that
+  photos and files aren't encrypted yet. The phone header keeps its two
+  lines.
 
 ### Fixed
 
