@@ -87,8 +87,9 @@ desktop Hub. The format is based on
   back with **Show a window**. Sizes snap to a grid of 4 columns on a phone
   and 8 on a tablet, so Quick Tools can take half the width with another
   window beside it, and a taller Featured Q-Apps window shows more official
-  apps. **Reset layout** puts everything back (with an undo); Back or
-  **Done** ends editing. Sizes are kept per account.
+  apps. **Reset layout** puts everything back (with an undo); Back closes an
+  open menu first, then ends editing, as **Done** does. Sizes are kept per
+  account.
 - **Widgets on Home** _(mobile)_ — a widget can now sit in a window of Home's
   own, among the other windows, as in Hub 3.1: **Add** in Edit Home picks
   one, and a widget's menu on the widgets screen has **Move to Home**. While
@@ -300,7 +301,9 @@ desktop Hub. The format is based on
   shows, or on an address. Links into Q-Apps and websites open in a new tab,
   an app's page and group links open as GO opens them, and web links open in
   the browser; any of them can be copied, links into apps as qortal://
-  links. Pictures, videos, sounds and linked files of the app can be saved to
+  links. A link opened in a new tab or copied keeps its own query and
+  route, without the theme and language GO adds to the page's address.
+  Pictures, videos, sounds and linked files of the app can be saved to
   Documents/Qortal Go: a picture says where it went (tap to open or share
   it), and videos, sounds and files show their progress on the save card and
   in the notifications. A picture can also be copied, or copied as the
@@ -375,10 +378,14 @@ desktop Hub. The format is based on
   signed in to get the chosen name when they ask for Your name, and a
   publish that names no name goes under it, as long as Core says the account
   still owns it: a name sold or given away is dropped. Home's Torq feed
-  follows it too, and Post to Torq posts under it. After a switch the tile
-  offers to reload the open Q-Apps (Q-Manager, the wallets app and widgets
-  among them) that still use the earlier name. Q-Chat still shows Your
-  messages under Your primary name.
+  follows it too, and Post to Torq posts under it, asking Core at each post
+  whether the account still owns it. After a switch the tile offers to
+  reload the open Q-Apps (Q-Manager, the wallets app and widgets among them)
+  that still use the earlier name. On screens 900 px wide and more, where
+  the top bar's account menu takes the panel's place, the menu shows the
+  name in use with Your primary name under it and switches it the same way;
+  with the names listed it scrolls when taller than the window. Q-Chat still
+  shows Your messages under Your primary name.
 - **Avatars for groups without an owner** _(shared)_ — a group owned by the
   null account, MINTER among them, had no one who could publish its avatar,
   so it showed none, or a picture left by a former owner. Its admins now get
@@ -1307,6 +1314,72 @@ desktop Hub. The format is based on
   phone's tray, as if GO were saving files to the phone. GO now follows those
   downloads out of sight. Only when the Q-App asks to save the file and You
   agree does the save show, carrying on from the download.
+- **Android Back closes what is open on Home** _(mobile)_ — with one of
+  these open on Home, Android Back sent GO to the background and left it
+  open: Select hotkeys, the module chooser, music search and Get QORT in
+  the Hotkeys window; Qortino's window, with its chat list or answer report;
+  the Status window's Change node menu; the account window's avatar panel
+  and status menu (Online, Busy, Offline); Send QORT, Receive QORT, Back up
+  wallet and Register name; the Torq composer's GIF picker and an
+  attachment's title and file name; and Promote group in the group
+  activity window. Back now closes the one on top: the QR scanner opened
+  from Send QORT before Send (which keeps what You typed), and Promote
+  group's group list before the dialog. Back up wallet, Register name and
+  Promote group stay while they save, register or publish, as with a tap
+  outside them, and the screen after a sent payment carries on as its button
+  does.
+- **Android Back in a group chat on phones** _(mobile)_ — with a group's
+  channel list slid over the chat, a dialog opened from that list (Hidden
+  members, Create channel, a category, Channel settings, the group avatar)
+  or the message search open, Android Back left the group for the Groups
+  list. It now closes the dialog first (a channel's or category's emoji
+  picker before its dialog), then the channel list or the search (its filter
+  menu first), as a tap beside them does; with everything closed, Back
+  leaves the group as before. A dialog busy deleting or unhiding stays open.
+  Where the list and the search sit beside the chat (wide screens), nothing
+  changes.
+- **The Hotkeys window's buttons have names and room for a thumb**
+  _(mobile)_ — the tune and X buttons at its top had no names for screen
+  readers and were 30 px, too small for a finger. They are now "Choose the
+  apps" and "Close Hotkeys", 44 px on touch screens, and the window keeps
+  its height; the X of its dialogs (Select hotkeys, the module chooser,
+  music search, Get QORT) is named "Close" and is as big. The window's
+  title, and with it the close button's name, was still the English
+  "Hotkeys" in Arabic, German, Estonian, Japanese, Russian and Chinese; it
+  now uses Hub's translations.
+- **No Quick Tools tooltip left over Home** _(mobile)_ — closing a window
+  opened from Quick Tools after typing in it gave the focus back to the
+  tool, which opened its tooltip; it stayed over the window below until
+  something else was tapped. On a touch screen the tooltips no longer open
+  on focus; the buttons show their names.
+- **Find groups lists private groups under every sort** _(mobile)_ — the
+  Top and Active sorts left out every private group, so a search for one
+  such as MINTER found nothing there, and the Private filter was greyed out.
+  Every sort now lists private groups, with their avatars, and the Private
+  filter works under each; with no Group Score, they come after the scored
+  groups under Top and Active. Qortino's answer on private groups and Group
+  Score no longer quotes the old hint.
+- **A private group's lock no longer says it is encrypted** _(mobile)_ — in
+  Q-Chat the lock before a private group's name in the chat said "Private
+  Encrypted Group", and the one in Find groups "Reticulum Encrypted Group",
+  for every private group, also those whose messages aren't encrypted; the
+  green lock in the group list said nothing. As in Hub 3.1, each of them now
+  says "Private group"; Find groups says "Private group, end-to-end
+  encrypted" only for a group You are in that is known to encrypt. Whether a chat's messages are encrypted is what "End-to-end
+  encrypted" says. The legacy chat, which encrypts every private group's
+  messages, still says "Private Encrypted Group". Screen readers read the
+  same words, and on a phone holding the lock shows them; a tap still opens
+  the group.
+- **qortal:// links with a "?" and a "#"** _(mobile)_ — the link reader took
+  everything after the first "?" as the query, the "#" part included:
+  `qortal://APP/Name/page?q=1#top` opened `page?q=1%23top`, and a link with
+  an identifier and a route (`…/?identifier=x#/threads`) asked the node for
+  the resource `x#/threads`, so neither the page nor the route opened. The
+  query now ends at the "#", and the route stays with the page. A tab's link
+  (top bar, details, preview card) puts its identifier before the "#", and a
+  route whose own query names an identifier gets a "?" before the "#", so
+  the link opens the app's resource at that route. Links written the older
+  way, with "&identifier=…" after the "#", still open their resource.
 
 ## [0.0.20] — 2026-11-04 (GO 3.0)
 
