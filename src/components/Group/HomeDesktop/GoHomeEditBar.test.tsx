@@ -140,6 +140,30 @@ describe('Edit Home bar', () => {
     expect(store.get(goHomeEditingAtom)).toBe(false);
   });
 
+  it('closes the "Show a window" menu on Back before editing ends', () => {
+    updateGoHomeArrangement(ADDRESS, (arrangement) =>
+      withGoHomeHidden(arrangement, 'status', true)
+    );
+    store.set(goHomeEditingAtom, true);
+    const { getByLabelText } = renderBar();
+    fireEvent.click(getByLabelText('Show a window'));
+    expect(document.body.querySelector('[role="menu"]')).not.toBeNull();
+
+    const back = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(true);
+    // Only the menu closed: Home is still being edited.
+    expect(store.get(goHomeEditingAtom)).toBe(true);
+    expect(toolbar()).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event(ANDROID_BACK_EVENT, { cancelable: true }));
+    });
+    expect(store.get(goHomeEditingAtom)).toBe(false);
+  });
+
   it('ends when Home is parked in its <Activity> (another section shows)', () => {
     const home = (mode: 'visible' | 'hidden') => (
       <JotaiProvider store={store}>

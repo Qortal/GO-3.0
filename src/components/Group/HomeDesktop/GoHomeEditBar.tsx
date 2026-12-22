@@ -184,8 +184,13 @@ const GoHomeEditBarOpen = ({ address, widgets = false }: BarProps) => {
     setEditing(false);
   };
 
+  // Android Back closes the "Show a window" menu first, then ends editing.
   useAndroidBack(
     () => {
+      if (showMenu) {
+        setShowMenu(null);
+        return true;
+      }
       done();
       return true;
     },

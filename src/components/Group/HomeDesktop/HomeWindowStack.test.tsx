@@ -1,5 +1,10 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
+import {
+  BACK_PRIORITY,
+  registerAndroidBackHandler,
+} from '../../../utils/androidBack';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { Provider as JotaiProvider, createStore } from 'jotai';
 import {
@@ -686,6 +691,36 @@ describe('a widget window while Home is edited', () => {
       { name: 'Clock', identifier: null, title: 'Clock' },
     ]);
     expect(readGoHomeArrangement(ADDRESS).widgetWindows).toEqual([]);
+  });
+
+  it('closes its menu on Back before editing ends', () => {
+    // What the Edit Home bar does with Back: ends the editing.
+    const endEditing = vi.fn(() => true);
+    const unregister = registerAndroidBackHandler(
+      endEditing,
+      BACK_PRIORITY.overlay
+    );
+    const pressBack = () => {
+      const back = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+      act(() => {
+        window.dispatchEvent(back);
+      });
+      return back.defaultPrevented;
+    };
+    try {
+      const { container } = renderWithWidget();
+      openMenu(container);
+      expect(menuItem('Reload')).toBeTruthy();
+
+      expect(pressBack()).toBe(true);
+      expect(endEditing).not.toHaveBeenCalled();
+
+      // The menu is closed: the next Back ends the editing.
+      pressBack();
+      expect(endEditing).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 
   it('keeps it on Home while the widgets screen is full or off', () => {
