@@ -578,6 +578,7 @@ describe('ExplorerWindow', () => {
   it("doesn't add a step when the account on screen is sent again", async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     renderWindow(signedIn());
+    await lookUp();
     await lookUp(PUBLISHER);
     await within(dialog()).findByRole('heading', {
       level: 2,

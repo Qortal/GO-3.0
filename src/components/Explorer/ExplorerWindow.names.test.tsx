@@ -1554,13 +1554,10 @@ describe('the Overview’s ways to the Names tab', () => {
         within(dialog()).getByRole('tab', { name: /^names$/i })
       ).toHaveFocus()
     );
-    // In place: Back leaves the account.
-    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
+    // In place: no step to go back to (the window opened on the account).
     expect(
-      await within(dialog()).findByRole('combobox', {
-        name: /find an account/i,
-      })
-    ).toBeInTheDocument();
+      within(dialog()).getByRole('button', { name: /^back$/i })
+    ).toBeDisabled();
   });
 
   it('counts the notes on its other names, and opens the Names tab that shows them', async () => {

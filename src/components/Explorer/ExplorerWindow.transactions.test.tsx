@@ -363,13 +363,13 @@ describe('the account tabs', () => {
     expect(
       within(dialog()).getByRole('tab', { name: /transactions/i })
     ).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
+    // Publisher is the page the window opened on: nothing before it.
     expect(
-      await within(dialog()).findByRole('combobox', {
-        name: /find an account/i,
-      })
-    ).toBeInTheDocument();
+      within(dialog()).getByRole('button', { name: /^back$/i })
+    ).toBeDisabled();
     fireEvent.click(within(dialog()).getByRole('button', { name: /forward/i }));
+    await within(dialog()).findByRole('heading', { level: 2, name: 'Second' });
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^back$/i }));
     await within(dialog()).findByRole('heading', {
       level: 2,
       name: 'Publisher',
@@ -1749,6 +1749,7 @@ describe('what each safeguard keeps', () => {
       quietAccount(SECOND, 'Second')
     );
     renderWindow();
+    await lookUp();
     await lookUp(sig(1));
     await within(dialog()).findByRole('heading', { level: 2, name: 'Payment' });
     await lookUp(sig(1));

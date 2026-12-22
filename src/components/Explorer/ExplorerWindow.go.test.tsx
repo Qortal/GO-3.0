@@ -249,6 +249,70 @@ describe('the Explorer on a GO phone', () => {
     expect(pressBack()).toBe(false);
   });
 
+  it('closes with Android Back when it was opened straight to an account, never showing its start page', async () => {
+    routes.push(quietAccount(PUBLISHER, 'Publisher'));
+    renderWindow();
+    // A member's card, a name in a Q-App, See in Explorer: the window opens on the account.
+    await lookUp(PUBLISHER);
+    await heading('Publisher');
+    // Nothing to go back to in the Explorer.
+    expect(within(dialog()).queryByRole('button', { name: 'Back' })).toBeNull();
+
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.queryByRole('combobox', { name: /find an account/i })
+    ).toBeNull();
+  });
+
+  it('steps back only through the pages opened in it after opening on an account', async () => {
+    routes.push(
+      quietAccount(PUBLISHER, 'Publisher'),
+      quietAccount(SECOND, 'Second')
+    );
+    renderWindow();
+    await lookUp(PUBLISHER);
+    await heading('Publisher');
+    await lookUp(SECOND);
+    await heading('Second');
+
+    expect(pressBack()).toBe(true);
+    expect(await heading('Publisher')).toBeInTheDocument();
+    expect(pressBack()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['Android Back', () => expect(pressBack()).toBe(true)],
+    [
+      'the header’s back arrow',
+      () =>
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Back' })),
+    ],
+  ])(
+    'leaves the search alone on the start page reached by %s',
+    async (_way, goBack) => {
+      routes.push(quietAccount(PUBLISHER, 'Publisher'));
+      renderWindow();
+      // Opened from Home's quick tool: its start page's search takes the focus.
+      await lookUp();
+      const first = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      await waitFor(() => expect(document.activeElement).toBe(first));
+
+      await lookUp(PUBLISHER);
+      await heading('Publisher');
+      goBack();
+      const search = await within(dialog()).findByRole('combobox', {
+        name: /find an account/i,
+      });
+      // Give a focus on mount its chance to happen.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(document.activeElement).not.toBe(search);
+    }
+  );
+
   describe('with a search field’s suggestions showing', () => {
     const suggestNames = () =>
       routes.push((path) =>

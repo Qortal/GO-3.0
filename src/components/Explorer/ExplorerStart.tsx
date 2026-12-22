@@ -91,15 +91,21 @@ const LIST_SX = {
 export function ExplorerStart({
   recent,
   onClearRecent,
+  focusSearch = false,
 }: {
   recent: string[];
   onClearRecent: () => void;
+  /** Put the focus in its search (the window opened on this page). */
+  focusSearch?: boolean;
 }) {
   const { t } = useTranslation(['explorer']);
   const { openAccount, viewer } = useExplorer();
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <ExplorerSearchField autoFocus onLookUp={(who) => openAccount(who)} />
+      <ExplorerSearchField
+        autoFocus={focusSearch}
+        onLookUp={(who) => openAccount(who)}
+      />
       {viewer ? (
         <Section
           id="explorer-you"
