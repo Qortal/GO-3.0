@@ -157,6 +157,7 @@ export function readPressReport(raw: unknown): QappPressReport | null {
             hasAudio:
               typeof video.hasAudio === 'boolean' ? video.hasAudio : null,
             error: video.error === true,
+            frame: video.frame === true,
           }
         : null,
     audio:
@@ -446,8 +447,8 @@ export function menuItemsFor(
         group.push({ action: 'saveSoundM4a', hint: 'm4a' });
       }
     }
-    // The picture on screen: a streamed video has one too.
-    if (!video.error) {
+    // The picture on screen, once there is one: a streamed video has one too.
+    if (!video.error && video.frame) {
       if (abilities.copyPictures) group.push({ action: 'copyVideoFrame' });
       group.push({ action: 'saveVideoFrame' });
     }

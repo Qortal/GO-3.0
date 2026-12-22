@@ -130,6 +130,7 @@ describe('QAppLongPressMenu', () => {
         stream: true,
         hasAudio: true,
         error: false,
+        frame: true,
       },
     });
     expect(screen.getByText('Save video').closest('button')?.disabled).toBe(
@@ -149,6 +150,7 @@ describe('QAppLongPressMenu', () => {
         stream: false,
         hasAudio: true,
         error: false,
+        frame: true,
       },
     });
     expect(screen.getByText('Save the sound')).toBeTruthy();

@@ -260,6 +260,7 @@ describe('runQAppMenuAction', () => {
           stream: false,
           hasAudio: true,
           error: false,
+          frame: true,
         },
       }),
       NOW
@@ -289,7 +290,15 @@ describe('runQAppMenuAction', () => {
     const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
     await runQAppMenuAction(
       'saveSoundM4a',
-      menu({ video: { src, stream: false, hasAudio: true, error: false } })
+      menu({
+        video: {
+          src,
+          stream: false,
+          hasAudio: true,
+          error: false,
+          frame: true,
+        },
+      })
     );
     expect(mocks.save).not.toHaveBeenCalled();
     const request = mocks.saveSoundM4a.mock.calls[0][0];
@@ -320,6 +329,7 @@ describe('runQAppMenuAction', () => {
           stream: false,
           hasAudio: null,
           error: false,
+          frame: true,
         },
       })
     );
@@ -339,6 +349,7 @@ describe('runQAppMenuAction', () => {
       stream: true,
       hasAudio: true,
       error: false,
+      frame: true,
     };
     await runQAppMenuAction('copyVideoFrame', menu({ video }));
     expect(mocks.videoFrame).toHaveBeenCalledWith({
@@ -364,6 +375,7 @@ describe('runQAppMenuAction', () => {
           stream: false,
           hasAudio: true,
           error: false,
+          frame: true,
         },
       }),
       NOW

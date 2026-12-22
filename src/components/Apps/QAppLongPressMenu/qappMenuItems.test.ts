@@ -362,6 +362,7 @@ describe('menuItemsFor', () => {
           stream: true,
           hasAudio: true,
           error: false,
+          frame: true,
         },
       }),
       APP,
@@ -390,7 +391,13 @@ describe('menuItemsFor', () => {
       actions(
         menuItemsFor(
           report({
-            video: { src, stream: false, hasAudio: true, error: false },
+            video: {
+              src,
+              stream: false,
+              hasAudio: true,
+              error: false,
+              frame: true,
+            },
           }),
           APP,
           abilities
@@ -414,7 +421,9 @@ describe('menuItemsFor', () => {
     const src = `${NODE}/arbitrary/VIDEO/Publisher/vid-1`;
     // A video that failed to load: no frame items to get in the way.
     const video = (hasAudio: boolean | null) =>
-      report({ video: { src, stream: false, hasAudio, error: true } });
+      report({
+        video: { src, stream: false, hasAudio, error: true, frame: true },
+      });
     expect(menuItemsFor(video(null), APP, abilities)).toEqual([
       [{ action: 'saveVideo' }, { action: 'saveSoundM4a', hint: 'm4a' }],
     ]);
@@ -430,9 +439,15 @@ describe('menuItemsFor', () => {
   });
 
   it("offers a video's frame once it shows one, copied where the clipboard takes pictures", () => {
-    const video = (error: boolean, stream = false) =>
+    const video = (error: boolean, frame = true) =>
       report({
-        video: { src: `blob:${NODE}/1`, stream, hasAudio: false, error },
+        video: {
+          src: `blob:${NODE}/1`,
+          stream: false,
+          hasAudio: false,
+          error,
+          frame,
+        },
       });
     expect(actions(menuItemsFor(video(false), APP, abilities))).toEqual([
       ['saveVideo', 'copyVideoFrame', 'saveVideoFrame'],
@@ -446,6 +461,10 @@ describe('menuItemsFor', () => {
       )
     ).toEqual([['saveVideo', 'saveVideoFrame']]);
     expect(actions(menuItemsFor(video(true), APP, abilities))).toEqual([
+      ['saveVideo'],
+    ]);
+    // Not loaded yet, or not drawn: no picture to copy.
+    expect(actions(menuItemsFor(video(false, false), APP, abilities))).toEqual([
       ['saveVideo'],
     ]);
   });
@@ -513,6 +532,7 @@ describe('menuItemsFor', () => {
         stream: false,
         hasAudio: true,
         error: false,
+        frame: true,
       },
       audio: { src: `blob:${NODE}/aud`, stream: false, error: false },
     });

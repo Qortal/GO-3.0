@@ -58,6 +58,8 @@ export type QappPressReport = {
     stream: boolean;
     hasAudio: boolean | null;
     error: boolean;
+    /** It shows a picture (a frame to copy or save). */
+    frame: boolean;
   } | null;
   audio: { src: string; stream: boolean; error: boolean } | null;
   name: { kind: 'name' | 'address'; value: string } | null;
@@ -778,6 +780,8 @@ export function qappPressFrame(
           report.video = {
             ...(await mediaInfo(media)),
             hasAudio: typeof heard === 'number' && heard > 0 ? true : null,
+            // HAVE_CURRENT_DATA: a frame is there to draw.
+            frame: media.readyState >= 2 && media.videoWidth > 0,
           };
         } else if (media) {
           report.audio = await mediaInfo(media as HTMLAudioElement);

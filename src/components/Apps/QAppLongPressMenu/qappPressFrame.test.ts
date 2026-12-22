@@ -306,6 +306,8 @@ describe('Q-App long-press frame script', () => {
       stream: true,
       error: false,
       hasAudio: null,
+      // Not loaded: no picture yet.
+      frame: false,
     });
   });
 
@@ -423,6 +425,7 @@ describe('Q-App long-press frame script', () => {
     });
     frame.press(video);
     await settle();
+    expect(frame.messages()[0].video).toMatchObject({ frame: true });
     frame.command({ c: 'frame', id: 'f1', bin: true, max: 1_000_000 });
     await settle();
     expect(sizes).toEqual([[3840, 2160]]);
