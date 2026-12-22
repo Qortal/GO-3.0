@@ -38,8 +38,12 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { useTranslation } from 'react-i18next';
-import { useAtom, useStore } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
+import { groupE2eKeyStatesAtom } from '../../atoms/groupE2eKeys';
+import { qchatE2eGroupSend } from '../../constants/featureFlags';
+import { groupEncrypts } from '../Chat/groupE2eSendPolicy';
+import type { GroupKeyStates } from './groupE2eKeyLoader';
 import { keepsSignedInAccount } from '../GlobalActions/joinAccount';
 import {
   isJoinOnItsWay,
@@ -60,6 +64,44 @@ import {
   isPinnedTopGroup,
   isQortalProjectGroup,
 } from './findGroupsPinned';
+
+/**
+ * The label of a private group in Find groups: "end-to-end encrypted" only
+ * when it is known here that the group encrypts (the signed-in account is in
+ * it and its key state says so), otherwise plainly "Private group". Groups
+ * the account isn't in are never called encrypted: nothing here knows. Like
+ * the chat header's "End-to-end encrypted", it shows only with the group
+ * send switch on (labels that depend on key coverage).
+ */
+export const findGroupsPrivateLabelKey = (
+  groupId: unknown,
+  keyStates: { account: string; states: GroupKeyStates } | null | undefined,
+  account: string | null | undefined,
+  sendSwitchOn: boolean = qchatE2eGroupSend
+): string => {
+  const id = Number(groupId);
+  const known =
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    typeof account === 'string' &&
+    account !== '' &&
+    keyStates?.account === account;
+  // A record alone (no key list loaded: the account may not be in the group)
+  // says nothing about this account's groups.
+  const keyState = known ? (keyStates.states?.[String(id)] ?? null) : null;
+  const encrypts =
+    sendSwitchOn === true &&
+    known &&
+    keyState?.g?.recordOnly !== true &&
+    groupEncrypts({
+      sendSwitchOn,
+      isPrivate: true,
+      keyState,
+    }) === true;
+  return encrypts
+    ? 'group:chat_e2e_ui.find_groups_encrypted'
+    : 'group:groups_widget.private_group';
+};
 
 const GROUP_ROW_HEIGHT = 82;
 const FIND_GROUPS_PAGE_SIZE = 10;
@@ -110,6 +152,7 @@ export const AddGroupList = ({
   const [memberGroups] = useAtom(memberGroupsAtom);
   const [txList, setTxList] = useAtom(txListAtom);
   const [userInfo] = useAtom(userInfoAtom);
+  const groupKeyStates = useAtomValue(groupE2eKeyStatesAtom);
   // GO: read after a join's waits (the fee lookup, its confirmation).
   const store = useStore();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
@@ -687,6 +730,13 @@ export const AddGroupList = ({
     const group = visibleItems[index];
     const memberCount = group?.memberCount ?? 0;
     const openGroup = isOpenGroup(group);
+    const privateGroupLabel = t(
+      findGroupsPrivateLabelKey(
+        group?.groupId,
+        groupKeyStates,
+        userInfo?.address
+      )
+    );
     const joinedGroup = isJoinedGroup(memberGroups, group?.groupId);
     const pendingGroup = isPendingGroup(txList, group?.groupId);
     const joiningGroup = joiningGroupId === String(group?.groupId);
@@ -796,7 +846,7 @@ export const AddGroupList = ({
                   title={
                     openGroup
                       ? t('group:find_groups.open_group')
-                      : t('group:find_groups.encrypted_group')
+                      : privateGroupLabel
                   }
                 >
                   {openGroup ? (
@@ -810,7 +860,7 @@ export const AddGroupList = ({
                     />
                   ) : (
                     <LockIcon
-                      aria-label={t('group:find_groups.encrypted_group')}
+                      aria-label={privateGroupLabel}
                       sx={{
                         color: 'text.secondary',
                         flexShrink: 0,

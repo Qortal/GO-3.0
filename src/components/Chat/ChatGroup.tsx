@@ -165,6 +165,7 @@ import {
 import { ComposerNotices } from './ComposerNotices';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { E2eEncryptedLabel } from './E2eEncryptedLabel';
+import { PrivateGroupLock } from './PrivateGroupLock';
 import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS } from '../../constants/constants';
 import { getFee, isExtMsg } from '../../background/background.ts';
@@ -3005,6 +3006,23 @@ export const ChatGroup = ({
   // Home/Apps/Chat buttons step aside while it is open on the chat shown.
   useCoverMobileTabBar(
     isMobile && reticulumChatEnabled && reticulumChannelSidebarOpen && isActive
+  );
+  // Android Back closes that list, as a tap on the dimmed chat does, before
+  // it can leave the group; with the list closed, Back leaves as before.
+  useAndroidBack(
+    () => {
+      setReticulumChannelSidebarOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: Boolean(
+        isMobile &&
+        reticulumChatEnabled &&
+        reticulumChannelSidebarOpen &&
+        isActive
+      ),
+    }
   );
   const reticulumChatEnabledRef = useRef(false);
   const [, forceUpdate] = useReducer((x) => x + 1, 0);
@@ -9668,6 +9686,23 @@ export const ChatGroup = ({
     [dismissReticulumOverlays]
   );
 
+  // On phones the message search covers the chat: Android Back closes it
+  // (its filter menu first), as the search button does, before it can leave
+  // the group.
+  useAndroidBack(
+    () => {
+      if (reticulumSearchFilterAnchorEl) closeReticulumSearchFilterMenu();
+      else toggleReticulumSearch(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: Boolean(
+        isMobile && reticulumChatEnabled && reticulumSearchOpen && isActive
+      ),
+    }
+  );
+
   useEffect(() => {
     if (!reticulumChatEnabled) return;
     const openSearch = (event: any) => {
@@ -11680,6 +11715,48 @@ export const ChatGroup = ({
     returnToReticulumChannelSettings,
   ]);
 
+  const closeReticulumHiddenUsersDialog = () => {
+    if (reticulumUnhidingAddress) return;
+    setIsReticulumHiddenUsersDialogOpen(false);
+    setReticulumHiddenUsersError('');
+  };
+
+  // Android Back closes the dialogs opened from the channel list (the emoji
+  // picker over a name field first) as a tap outside them does, before the
+  // list under them or the group. One that is busy (deleting, unhiding) stays
+  // open, as it does for that tap.
+  useAndroidBack(
+    () => {
+      if (reticulumNameEmojiPicker) {
+        closeReticulumNameEmojiPicker();
+      } else if (isReticulumHiddenUsersDialogOpen) {
+        closeReticulumHiddenUsersDialog();
+      } else if (isGroupAvatarDialogOpen) {
+        setIsGroupAvatarDialogOpen(false);
+      } else if (isReticulumCategoryDialogOpen) {
+        if (reticulumCategoryDialogMode === 'create') {
+          closeReticulumCategoryDialog();
+        } else {
+          handleReticulumCategoryDialogClose();
+        }
+      } else if (reticulumChannelSettingsOpen) {
+        handleReticulumChannelSettingsDialogClose();
+      } else {
+        closeCreateReticulumChannelDialog();
+      }
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled:
+        isCreateReticulumChannelOpen ||
+        reticulumChannelSettingsOpen ||
+        isReticulumCategoryDialogOpen ||
+        isReticulumHiddenUsersDialogOpen ||
+        isGroupAvatarDialogOpen,
+    }
+  );
+
   useEffect(() => {
     if (
       !reticulumChannelSettingsOpen ||
@@ -12460,10 +12537,13 @@ export const ChatGroup = ({
                       {selectedGroupDisplayName.charAt(0).toUpperCase()}
                     </Avatar>
                     {isPrivate && (
-                      <Tooltip
-                        title={t('group:chat_group.private_encrypted_group')}
+                      // "Private group": whether its messages are encrypted
+                      // is what "End-to-end encrypted" under the name says.
+                      <PrivateGroupLock
+                        reticulumChat={Boolean(reticulumChatEnabled)}
                       >
                         <LockRoundedIcon
+                          aria-hidden
                           sx={{
                             color: 'text.secondary',
                             flexShrink: 0,
@@ -12472,7 +12552,7 @@ export const ChatGroup = ({
                             '&:hover': { color: 'text.primary' },
                           }}
                         />
-                      </Tooltip>
+                      </PrivateGroupLock>
                     )}
                     {reticulumChatEnabled && isPrivate === false && (
                       <Tooltip title={t('group:chat_group.open_group')}>
@@ -16973,11 +17053,7 @@ export const ChatGroup = ({
         fullWidth
         maxWidth={false}
         open={isReticulumHiddenUsersDialogOpen}
-        onClose={() => {
-          if (reticulumUnhidingAddress) return;
-          setIsReticulumHiddenUsersDialogOpen(false);
-          setReticulumHiddenUsersError('');
-        }}
+        onClose={closeReticulumHiddenUsersDialog}
         PaperProps={{
           sx: {
             ...reticulumDialogPaperSx,

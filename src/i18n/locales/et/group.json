@@ -123,6 +123,7 @@
   "chat_e2e_ui": {
     "admins_only": "ainult administraatoritele",
     "admins_only_tooltip": "Seda saavad lugeda ainult rühma administraatorid",
+    "find_groups_encrypted": "Privaatne grupp, otspunktkrüpteeritud",
     "header": {
       "encrypted": "Otspunktkrüpteeritud",
       "encrypted_tooltip": "Selle rühma sõnumid krüpteeritakse sinu seadmes. Neid saavad lugeda ainult rühma liikmed. Fotosid ja faile veel ei krüpteerita."

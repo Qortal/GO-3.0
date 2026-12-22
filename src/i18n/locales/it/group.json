@@ -123,6 +123,7 @@
   "chat_e2e_ui": {
     "admins_only": "solo amministratori",
     "admins_only_tooltip": "Solo gli amministratori del gruppo possono leggerlo",
+    "find_groups_encrypted": "Gruppo privato, crittografia end-to-end",
     "header": {
       "encrypted": "Crittografia end-to-end",
       "encrypted_tooltip": "I messaggi di questo gruppo vengono crittografati sul tuo dispositivo. Solo i suoi membri possono leggerli. Foto e file non vengono ancora crittografati."

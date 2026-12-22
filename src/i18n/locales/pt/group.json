@@ -123,6 +123,7 @@
   "chat_e2e_ui": {
     "admins_only": "só administradores",
     "admins_only_tooltip": "Só os administradores do grupo podem ler isto",
+    "find_groups_encrypted": "Grupo privado, criptografia de ponta a ponta",
     "header": {
       "encrypted": "Criptografia de ponta a ponta",
       "encrypted_tooltip": "As mensagens deste grupo são criptografadas no seu dispositivo. Só os membros dele podem lê-las. Fotos e arquivos ainda não são criptografados."
