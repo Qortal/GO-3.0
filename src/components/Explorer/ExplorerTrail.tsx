@@ -9,7 +9,7 @@ import { primaryNameRead } from '../../lib/explorer/reads';
 import { visibleName } from '../../lib/explorer/rules';
 import { useExplorer, useExplorerRead } from './ExplorerContext';
 import { ExplorerAvatar } from './ExplorerSearchField';
-import { cap } from './parts';
+import { cap, linkColor } from './parts';
 import { useExchangeName } from './useExplorerAccess';
 
 const CRUMB_SX = {
@@ -57,7 +57,7 @@ function Crumb({ address, current }: { address: string; current: boolean }) {
       onClick={() => openAccount(address, { fromExplorer: true })}
       sx={(theme) => ({
         ...CRUMB_SX,
-        color: theme.palette.primary.main,
+        color: linkColor(theme),
         '&:hover': { backgroundColor: theme.palette.action.hover },
         '&.Mui-focusVisible': {
           outline: `2px solid ${theme.palette.primary.main}`,

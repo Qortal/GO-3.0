@@ -34,7 +34,7 @@ import {
   useStepState,
 } from '../ExplorerContext';
 import { ExplorerAvatar } from '../ExplorerSearchField';
-import { cap, LoadingLine, mutedText, ReadError } from '../parts';
+import { cap, linkColor, LoadingLine, mutedText, ReadError } from '../parts';
 import { TxList } from '../transactions/TxListRow';
 import { TxSentence, useAccountName } from '../transactions/TxSentence';
 import { useExchangeName } from '../useExplorerAccess';
@@ -185,7 +185,7 @@ export function PersonButton({
           component="bdi"
           dir="auto"
           sx={(theme) => ({
-            color: theme.palette.primary.main,
+            color: linkColor(theme),
             fontWeight: 600,
             overflow: 'hidden',
             textOverflow: 'ellipsis',

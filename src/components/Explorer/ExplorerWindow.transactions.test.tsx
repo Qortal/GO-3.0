@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { ThemeProvider } from '@mui/material/styles';
+import {
+  getContrastRatio,
+  ThemeProvider,
+  type Theme,
+} from '@mui/material/styles';
 import {
   act,
   fireEvent,
@@ -18,6 +22,7 @@ vi.mock('../../App', () => ({
 import '../../i18n/i18n';
 import { userInfoAtom } from '../../atoms/global';
 import { darkTheme } from '../../styles/theme-dark';
+import { lightTheme } from '../../styles/theme-light';
 import { NULL_ACCOUNT } from '../../lib/explorer/reads';
 import { executeEvent } from '../../utils/events';
 import { ExplorerWindow } from './ExplorerWindow';
@@ -178,12 +183,12 @@ function Harness() {
   );
 }
 
-function renderWindow() {
+function renderWindow(theme: Theme = darkTheme) {
   const store = createStore();
   store.set(userInfoAtom, { address: READER, name: 'Reader' } as never);
   render(
     <Provider store={store}>
-      <ThemeProvider theme={darkTheme}>
+      <ThemeProvider theme={theme}>
         <Harness />
       </ThemeProvider>
     </Provider>
@@ -206,12 +211,12 @@ const lastListRead = () => {
   return reads.length ? reads[reads.length - 1].path : '';
 };
 
-async function openPublisher() {
+async function openPublisher(theme: Theme = darkTheme) {
   routes.push(
     quietAccount(PUBLISHER, 'Publisher'),
     quietAccount(SECOND, 'Second')
   );
-  renderWindow();
+  renderWindow(theme);
   await lookUp(PUBLISHER);
   await within(dialog()).findByRole('heading', {
     level: 2,
@@ -444,6 +449,35 @@ describe('the Transactions tab', () => {
     expect(box).toHaveTextContent(`"signature": "${sig(1)}"`);
     expect(box).toHaveTextContent('"data": "(not shown)"');
     expect(document.body.textContent).not.toContain(secret);
+  });
+
+  it('writes the accounts named in a row, and those involved, in words that read on the light theme', async () => {
+    routes.push(listOf(PUBLISHER, () => ({ body: [payment(1)] })));
+    await openPublisher(lightTheme);
+    const panel = await openTransactionsTab();
+    const row = await rowButton(panel, /Sent 15 QORT to Second/);
+    const named = within(row.parentElement as HTMLElement).getByRole('button', {
+      name: 'Second',
+      hidden: true,
+    });
+    fireEvent.click(row);
+    const people = within(panel).getByRole('list', {
+      name: /accounts involved/i,
+    });
+    const involved = (
+      await within(people).findByRole('button', { name: /Second/ })
+    ).querySelector('bdi') as HTMLElement;
+    const { background } = lightTheme.palette as Theme['palette'] & {
+      background: Record<string, string>;
+    };
+    for (const words of [named, involved]) {
+      const color = getComputedStyle(words).color;
+      for (const ground of ['default', 'surface', 'elevated'])
+        expect(
+          getContrastRatio(color, background[ground]),
+          `${words.textContent}: ${color} on ${ground}`
+        ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('opens an account named in a sentence in the Explorer, a step on the trail', async () => {

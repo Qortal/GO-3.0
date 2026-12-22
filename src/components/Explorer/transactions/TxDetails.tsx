@@ -26,7 +26,7 @@ import type {
 } from '../../../lib/explorer/txWords';
 import { useExplorer } from '../ExplorerContext';
 import { ExplorerAvatar } from '../ExplorerSearchField';
-import { cap, mutedText, tileSx } from '../parts';
+import { cap, linkColor, mutedText, tileSx } from '../parts';
 import { useExchangeName } from '../useExplorerAccess';
 import { approvalText, marker, splitMarked } from './sentenceText';
 import { SlotView, TxSentence, useAccountName } from './TxSentence';
@@ -238,7 +238,7 @@ function Person({ address, maker }: { address: string; maker: string | null }) {
           component="bdi"
           dir="auto"
           sx={(theme) => ({
-            color: theme.palette.primary.main,
+            color: linkColor(theme),
             fontWeight: 600,
             overflow: 'hidden',
             textOverflow: 'ellipsis',

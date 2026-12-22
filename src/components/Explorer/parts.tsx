@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import {
   alpha,
+  darken,
   decomposeColor,
   hslToRgb,
   recomposeColor,
@@ -111,13 +112,22 @@ export const tileSx = (theme: Theme) => ({
 });
 
 /**
+ * The colour of a link's words: the theme's blue, darker on the light
+ * theme, where its own is too pale to read on GO's beige grounds.
+ */
+export const linkColor = (theme: Theme) =>
+  theme.palette.mode === 'dark'
+    ? theme.palette.primary.main
+    : darken(theme.palette.primary.dark, 0.35);
+
+/**
  * A link in a line of text (a sentence's account, the Overview's "owns 3
  * names"), written like the words around it, in the theme's link colour.
  */
 export const InlineLink = styled('button')(({ theme }) => ({
   background: 'none',
   border: 0,
-  color: theme.palette.primary.main,
+  color: linkColor(theme),
   cursor: 'pointer',
   display: 'inline',
   font: 'inherit',
