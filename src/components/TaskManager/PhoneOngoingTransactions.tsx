@@ -16,5 +16,5 @@ export function PhoneOngoingTransactions({
   getUserInfo: (useTimer?: boolean) => Promise<void>;
 }) {
   useSentTransactions();
-  return <TaskManager explorer={false} getUserInfo={getUserInfo} hideTrigger />;
+  return <TaskManager getUserInfo={getUserInfo} hideTrigger />;
 }

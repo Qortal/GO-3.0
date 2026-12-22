@@ -5,21 +5,9 @@
     "chip_blocked": "Bloccato",
     "chip_level": "Livello {{level}}",
     "chip_no_registered_name": "Nessun nome registrato",
-    "dialog_title": "Cerca utente",
-    "empty_subtitle": "Inserisci un nome o un indirizzo",
-    "empty_title": "Cerca account",
-    "error_lookup_failed": "Impossibile consultare questo account.",
+    "dialog_title": "Explorer",
     "label_address": "Indirizzo",
     "label_public_key": "Chiave pubblica",
-    "minting_approx_one": "~{{count}} giorno di minting (circa)",
-    "minting_approx_other": "~{{count}} giorni di minting (circa)",
-    "minting_blocks_to_level": "{{remaining}} per il livello {{level}}",
-    "minting_days_label": "Minting:",
-    "minting_remaining": "{{remaining}} rimanenti",
-    "pagination_displayed_rows": "{{from}}–{{to}} di {{count}}",
-    "pagination_rows_per_page": "Righe per pagina:",
-    "payments_title": "Pagamenti recenti",
-    "section_minting_progress": "Avanzamento minting",
     "tooltip_block_public_node": "Il blocco utenti non è disponibile quando usi un nodo pubblico.",
     "tooltip_block_self": "Non puoi bloccare te stesso.",
     "tooltip_send_disabled": "Questo è il tuo profilo."
@@ -1098,6 +1086,10 @@
   "launcher": {
     "bookmark_remove": "rimuovi segnalibro",
     "folder_move_to": "sposta in una cartella",
+    "library": {
+      "view_grid": "griglia",
+      "view_list": "elenco"
+    },
     "restore": "ripristina da QDN",
     "restore_action": "ripristina",
     "restore_bookmarks": "ripristina i segnalibri da QDN",
@@ -2104,7 +2096,7 @@
     "notifications_mute": "Disattiva notifiche",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Scarica il file del wallet. È richiesto per accedere al tuo account.",
-    "user_search": "Ricerca utente",
+    "user_search": "Explorer",
     "wallets": "Wallet"
   },
   "quitter_feed": {
@@ -2364,7 +2356,7 @@
   },
   "unknown": "sconosciuto",
   "url": "uRL",
-  "user_lookup": "ricerca utente",
+  "user_lookup": "apri nell'Explorer",
   "video_building": "download completato: creazione del video...",
   "video_embed": "video incorporato",
   "video_failed": "download non riuscito",

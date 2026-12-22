@@ -48,6 +48,7 @@ import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { useTranslation } from 'react-i18next';
 import { executeEvent } from '../../utils/events';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../Explorer/goWindow';
 import {
   metricLabelSx,
   metricRowSx,
@@ -180,11 +181,6 @@ export interface TransactionsPanelProps {
   height: number | null;
   onRetry: () => void;
   onClose: () => void;
-  /**
-   * GO: whether rows offer "See in Explorer". GO has no Explorer that opens
-   * a transaction yet, so its window leaves it out.
-   */
-  explorer?: boolean;
 }
 
 export function TransactionsPanel({
@@ -193,7 +189,6 @@ export function TransactionsPanel({
   height,
   onRetry,
   onClose,
-  explorer = true,
 }: TransactionsPanelProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -203,8 +198,8 @@ export function TransactionsPanel({
   } | null>(null);
   const now = useNow();
 
-  // The Explorer opens a transaction for its signature, sent as User
-  // search's address or name.
+  // The Explorer opens a transaction for its signature, sent as the
+  // address or name it looks up.
   const seeInExplorer = (signature: string) => {
     executeEvent('openUserLookupDrawer', { addressOrName: signature });
     onClose();
@@ -251,7 +246,7 @@ export function TransactionsPanel({
               read={read}
               record={record}
               onExplore={
-                signature && explorable && explorer
+                signature && explorable
                   ? () => seeInExplorer(signature)
                   : undefined
               }
@@ -535,6 +530,12 @@ function TxRow({
                 flexShrink: 0,
                 mr: 0.5,
                 mt: 1,
+                // GO: a finger's size on a touch screen.
+                [TOUCH_SCREEN]: {
+                  minHeight: TOUCH_TARGET_PX,
+                  minWidth: TOUCH_TARGET_PX,
+                  mt: 0.5,
+                },
                 '&:hover': { color: theme.palette.primary.main },
               }}
               onClick={onExplore}

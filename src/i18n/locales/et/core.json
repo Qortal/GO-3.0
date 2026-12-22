@@ -5,21 +5,9 @@
     "chip_blocked": "Blokeeritud",
     "chip_level": "Tase {{level}}",
     "chip_no_registered_name": "Registreeritud nimi puudub",
-    "dialog_title": "Kasutaja otsing",
-    "empty_subtitle": "Sisesta nimi või aadress",
-    "empty_title": "Otsi kontosid",
-    "error_lookup_failed": "Selle kontoga ei saanud ühendust.",
+    "dialog_title": "Explorer",
     "label_address": "Aadress",
     "label_public_key": "Avalik võti",
-    "minting_approx_one": "~{{count}} päev mintimist (ligik.)",
-    "minting_approx_other": "~{{count}} päeva mintimist (ligik.)",
-    "minting_blocks_to_level": "{{remaining}} tasemele {{level}}",
-    "minting_days_label": "Mintimine:",
-    "minting_remaining": "{{remaining}} jäänud",
-    "pagination_displayed_rows": "{{from}}–{{to}} / {{count}}",
-    "pagination_rows_per_page": "Ridu lehel:",
-    "payments_title": "Viimased maksed",
-    "section_minting_progress": "Mintimise edenemine",
     "tooltip_block_public_node": "Kasutajate blokeerimine pole avaliku sõlme režiimis saadaval.",
     "tooltip_block_self": "Sa ei saa iseennast blokeerida.",
     "tooltip_send_disabled": "See on sinu enda profiil."
@@ -1098,6 +1086,10 @@
   "launcher": {
     "bookmark_remove": "eemalda järjehoidja",
     "folder_move_to": "teisalda kausta",
+    "library": {
+      "view_grid": "ruudustik",
+      "view_list": "loend"
+    },
     "restore": "taasta QDN-ist",
     "restore_action": "taasta",
     "restore_bookmarks": "taasta järjehoidjad QDN-ist",
@@ -2104,7 +2096,7 @@
     "notifications_mute": "Summuta teavitused",
     "q_chat": "Q-Chat",
     "snackbar_backup_wallet": "Laadi oma rahakotifail alla. Kontole juurdepääsuks see on vajalik.",
-    "user_search": "Kasutaja otsing",
+    "user_search": "Explorer",
     "wallets": "Rahakotid"
   },
   "quitter_feed": {
@@ -2364,7 +2356,7 @@
   },
   "unknown": "tundmatu",
   "url": "url",
-  "user_lookup": "kasutaja otsing",
+  "user_lookup": "ava Exploreris",
   "video_building": "allalaadimine lõpetatud: video koostamine...",
   "video_embed": "video manustamine",
   "video_failed": "allalaadimine ebaõnnestus",
