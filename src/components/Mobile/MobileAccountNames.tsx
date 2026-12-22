@@ -96,9 +96,10 @@ type MobileAccountNamesProps = {
 };
 
 /**
- * The account panel's name tile on GO: the name GO uses for the account, and
- * the account's other registered names to switch to. The choice is kept on
- * this device; nothing is sent to the chain.
+ * The name tile of GO's account panel, and of the account menu in the wide
+ * layout: the name GO uses for the account, and the account's other
+ * registered names to switch to. The choice is kept on this device; nothing
+ * is sent to the chain.
  */
 export const MobileAccountNames = ({
   address,

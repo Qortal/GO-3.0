@@ -47,6 +47,14 @@ import {
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { useQdnAvatar } from '../../lib/qdnAvatars';
 import { useOwnQdnAvatarRefresh } from '../../hooks/useOwnQdnAvatarRefresh';
+import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
+import {
+  MobileAccountNames,
+  hasAccountNamesTile,
+  useAppsWithEarlierName,
+} from '../Mobile/MobileAccountNames';
+import { useOpenTabs } from '../Mobile/useOpenTabs';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { formatQortAmount } from '../../utils/numberFunctions';
 import { useAccountStatusDisplay } from '../common/accountStatus';
 import { AccountStatusPicker } from '../common/AccountStatusPicker';
@@ -229,14 +237,55 @@ function AuthenticatedUserMenu({
     useAccountStatusDisplay();
   const address = userInfo?.address || '';
   const primaryName = (userInfo?.name || userInfo?.primaryName || '').trim();
+  // Read at sign-in, so a chosen name the account no longer owns is dropped.
+  const accountNames = useAccountNames(address || null);
+  const chosenName = useChosenName(address || null);
+  // The name GO uses for the account: the one chosen in this menu (or in
+  // the phone layout's account panel), or the primary name.
+  const shownName = chosenName || primaryName;
   const formattedBalance = formatQortBalance(balance, i18n.language);
-  const { src: avatarUrl, status: avatarStatus } = useQdnAvatar(primaryName, {
+  const { src: avatarUrl, status: avatarStatus } = useQdnAvatar(shownName, {
     priority: 'high',
   });
-  useOwnQdnAvatarRefresh(primaryName, avatarStatus);
+  useOwnQdnAvatarRefresh(shownName, avatarStatus);
   const open = Boolean(anchorEl);
   const popoverId = open ? 'authenticated-user-menu' : undefined;
   const isDarkMode = theme.palette.mode === 'dark';
+  const { reload: reloadAccountNames } = accountNames;
+  const { tabs: openTabs } = useOpenTabs();
+  const openTabIds = useMemo(
+    () =>
+      openTabs
+        .map((tab) => (tab?.tabId == null ? '' : String(tab.tabId)))
+        .filter(Boolean),
+    [openTabs]
+  );
+  const appsWithEarlierName = useAppsWithEarlierName(
+    address,
+    openTabIds,
+    shownName
+  );
+  const showNamesTile =
+    Boolean(address) &&
+    hasAccountNamesTile(
+      accountNames.names,
+      accountNames.status,
+      appsWithEarlierName.tabIds.length
+    );
+
+  // Names registered or sold since show when the menu opens.
+  useEffect(() => {
+    if (open) reloadAccountNames();
+  }, [open, reloadAccountNames]);
+
+  // Android Back closes the menu (its list of names first).
+  useAndroidBack(
+    () => {
+      setAnchorEl(null);
+      return true;
+    },
+    { priority: BACK_PRIORITY.overlay, enabled: open }
+  );
 
   const handleCopyAddress = useCallback(() => {
     if (!address || !navigator.clipboard?.writeText) {
@@ -336,7 +385,7 @@ function AuthenticatedUserMenu({
         >
           <AuthenticatedUserAvatar
             avatarUrl={avatarUrl}
-            primaryName={primaryName}
+            primaryName={shownName}
             size={27}
           />
         </Box>
@@ -360,9 +409,9 @@ function AuthenticatedUserMenu({
 
   return (
     <>
-      {primaryName ? (
+      {shownName ? (
         <Tooltip
-          title={tooltipTitle(primaryName)}
+          title={tooltipTitle(shownName)}
           placement="bottom"
           arrow
           slotProps={tooltipSlotProps}
@@ -429,7 +478,7 @@ function AuthenticatedUserMenu({
             >
               <AuthenticatedUserAvatar
                 avatarUrl={avatarUrl}
-                primaryName={primaryName}
+                primaryName={shownName}
                 size={54}
                 borderRadius="10px"
               />
@@ -446,8 +495,25 @@ function AuthenticatedUserMenu({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {primaryName || t('core:message.generic.no_primary_name', {})}
+                {shownName || t('core:message.generic.no_primary_name', {})}
               </Typography>
+              {shownName && primaryName && shownName !== primaryName ? (
+                <Typography
+                  sx={{
+                    color: theme.palette.text.secondary,
+                    fontSize: 12,
+                    lineHeight: 1.35,
+                    mt: 0.35,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {t('core:account_names.primary_name_is', {
+                    name: primaryName,
+                  })}
+                </Typography>
+              ) : null}
               <Typography
                 sx={{
                   color: theme.palette.text.secondary,
@@ -464,6 +530,29 @@ function AuthenticatedUserMenu({
           </Box>
 
           <AccountStatusPicker labelId="nav-account-status-label" />
+
+          {showNamesTile ? (
+            <Box
+              role="menu"
+              aria-labelledby="go-account-name-label"
+              sx={{
+                border: `1px solid ${theme.palette.border.subtle}`,
+                borderRadius: '10px',
+                mt: 1,
+              }}
+            >
+              <MobileAccountNames
+                address={address}
+                names={accountNames.names}
+                status={accountNames.status}
+                onRetry={reloadAccountNames}
+                primaryName={primaryName}
+                shownName={shownName}
+                appsWithEarlierName={appsWithEarlierName.tabIds.length}
+                onReloadApps={appsWithEarlierName.reload}
+              />
+            </Box>
+          ) : null}
 
           <Box
             sx={{
