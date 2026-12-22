@@ -385,6 +385,39 @@ export function qappPressFrame(
     }
   };
 
+  /** Seconds of a video played with no sound decoded that make it silent. */
+  const SILENT_AFTER_S = 1;
+
+  const playedFor = (media: HTMLMediaElement) => {
+    let seconds = 0;
+    try {
+      const ranges = media.played;
+      for (let at = 0; at < ranges.length; at += 1) {
+        seconds += ranges.end(at) - ranges.start(at);
+      }
+    } catch {
+      return 0;
+    }
+    return seconds;
+  };
+
+  /**
+   * Whether a video has sound, from what the WebView decoded of it: true
+   * once any sound was, false once it played a while with a picture and no
+   * sound, else null (not known yet).
+   */
+  const soundOf = (video: HTMLVideoElement): boolean | null => {
+    const heard = (video as any).webkitAudioDecodedByteCount;
+    const seen = (video as any).webkitVideoDecodedByteCount;
+    if (typeof heard !== 'number') return null;
+    if (heard > 0) return true;
+    const silent =
+      typeof seen === 'number' &&
+      seen > 0 &&
+      playedFor(video) >= SILENT_AFTER_S;
+    return silent ? false : null;
+  };
+
   const mediaInfo = async (media: HTMLVideoElement | HTMLAudioElement) => {
     const current = media.currentSrc || '';
     const src = current.length > MAX_MEDIA_SRC ? '' : current;
@@ -784,10 +817,9 @@ export function qappPressFrame(
             loaded: media.complete && media.naturalWidth > 0,
           };
         } else if (isVideo(media)) {
-          const heard = (media as any).webkitAudioDecodedByteCount;
           report.video = {
             ...(await mediaInfo(media)),
-            hasAudio: typeof heard === 'number' && heard > 0 ? true : null,
+            hasAudio: soundOf(media),
             // HAVE_CURRENT_DATA: a frame is there to draw.
             frame: media.readyState >= 2 && media.videoWidth > 0,
           };

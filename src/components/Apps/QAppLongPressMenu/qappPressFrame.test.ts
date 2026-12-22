@@ -392,6 +392,43 @@ describe('Q-App long-press frame script', () => {
     });
   });
 
+  it('says whether a video has sound, once it played long enough to tell', async () => {
+    document.body.innerHTML = '<video id="v"></video>';
+    const video = document.getElementById('v') as HTMLVideoElement;
+    const decoded = { audio: 0, video: 0, played: 0 };
+    Object.defineProperties(video, {
+      currentSrc: { value: `${NODE}/arbitrary/VIDEO/Publisher/vid-1` },
+      readyState: { value: 4 },
+      videoWidth: { value: 640 },
+      webkitAudioDecodedByteCount: { get: () => decoded.audio },
+      webkitVideoDecodedByteCount: { get: () => decoded.video },
+      played: {
+        get: () =>
+          decoded.played > 0
+            ? { length: 1, start: () => 3, end: () => 3 + decoded.played }
+            : { length: 0, start: () => 0, end: () => 0 },
+      },
+    });
+    const frame = runInFrame({
+      fetchImpl: async () => new Response('', { status: 200 }),
+    });
+    const hasAudio = async () => {
+      frame.press(video);
+      await settle();
+      return (frame.messages().pop()!.video as { hasAudio: unknown }).hasAudio;
+    };
+    // Its first picture is in: its sound may not be yet.
+    decoded.video = 9_000;
+    expect(await hasAudio()).toBeNull();
+    decoded.played = 0.5;
+    expect(await hasAudio()).toBeNull();
+    // A while of picture and no sound: a silent video.
+    decoded.played = 1.5;
+    expect(await hasAudio()).toBe(false);
+    decoded.audio = 300;
+    expect(await hasAudio()).toBe(true);
+  });
+
   it('reports a sound pressed', async () => {
     document.body.innerHTML = `<audio id="a" controls></audio>`;
     const audio = document.getElementById('a') as HTMLAudioElement;
