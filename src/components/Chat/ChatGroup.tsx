@@ -2995,6 +2995,23 @@ export const ChatGroup = ({
   useCoverMobileTabBar(
     isMobile && reticulumChatEnabled && reticulumChannelSidebarOpen && isActive
   );
+  // Android Back closes that list, as a tap on the dimmed chat does, before
+  // it can leave the group; with the list closed, Back leaves as before.
+  useAndroidBack(
+    () => {
+      setReticulumChannelSidebarOpen(false);
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: Boolean(
+        isMobile &&
+        reticulumChatEnabled &&
+        reticulumChannelSidebarOpen &&
+        isActive
+      ),
+    }
+  );
   const reticulumChatEnabledRef = useRef(false);
   const [, forceUpdate] = useReducer((x) => x + 1, 0);
   const lastReadTimestamp = useRef(null);
