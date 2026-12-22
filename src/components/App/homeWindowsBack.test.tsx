@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { createStore, Provider as JotaiProvider } from 'jotai';
+import { AnimatePresence } from 'framer-motion';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 
@@ -70,6 +71,39 @@ describe('Android Back on the windows Home opens', () => {
 
     view.unmount();
     expect(pressBack()).toBe(false);
+  });
+
+  it('leaves Back alone while Send or Receive fades out', () => {
+    const onReturn = vi.fn();
+    const overlays = (open: boolean) =>
+      themed(
+        <AnimatePresence>
+          {open && (
+            <ReceiveQortOverlay
+              key="receive"
+              address="QAddress"
+              onReturn={onReturn}
+            />
+          )}
+          {open && (
+            <SendQortOverlay
+              key="send"
+              balance={10}
+              paymentTo=""
+              onReturn={onReturn}
+              onSuccess={vi.fn()}
+              show={vi.fn()}
+            />
+          )}
+        </AnimatePresence>
+      );
+    const view = render(overlays(true));
+    view.rerender(overlays(false));
+    // Still on screen, fading: closed already, so Back goes on to what is
+    // under them.
+    expect(screen.getByText('send form')).toBeInTheDocument();
+    expect(pressBack()).toBe(false);
+    expect(onReturn).not.toHaveBeenCalled();
   });
 
   it('continues from the screen after a sent payment', () => {

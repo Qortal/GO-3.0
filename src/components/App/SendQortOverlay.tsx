@@ -8,7 +8,7 @@ import {
   useTheme,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useIsPresent, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QortPayment } from '../QortPayment';
@@ -42,13 +42,14 @@ export function SendQortOverlay({
   show,
 }: SendQortOverlayProps) {
   // Android Back closes it, as its X does, instead of sending GO to the
-  // background.
+  // background. Fading out, it is closed already.
+  const isPresent = useIsPresent();
   useAndroidBack(
     () => {
       onReturn();
       return true;
     },
-    { priority: BACK_PRIORITY.dialog + 1 }
+    { priority: BACK_PRIORITY.dialog + 1, enabled: isPresent }
   );
   const theme = useTheme();
   const { t } = useTranslation(['group']);

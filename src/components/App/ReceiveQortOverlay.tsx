@@ -11,7 +11,7 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import CloseIcon from '@mui/icons-material/Close';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useIsPresent, useReducedMotion } from 'framer-motion';
 import QRCode from 'react-qr-code';
 import { useTranslation } from 'react-i18next';
 import { getBlueTier1ButtonSx } from '../../styles/blueMaterial';
@@ -41,13 +41,14 @@ export function ReceiveQortOverlay({
   onReturn,
 }: ReceiveQortOverlayProps) {
   // Android Back closes it, over Home or the window it came from, instead
-  // of sending GO to the background.
+  // of sending GO to the background. Fading out, it is closed already.
+  const isPresent = useIsPresent();
   useAndroidBack(
     () => {
       onReturn();
       return true;
     },
-    { priority: BACK_PRIORITY.dialog + 1 }
+    { priority: BACK_PRIORITY.dialog + 1, enabled: isPresent }
   );
   const theme = useTheme();
   const { t } = useTranslation(['group']);
