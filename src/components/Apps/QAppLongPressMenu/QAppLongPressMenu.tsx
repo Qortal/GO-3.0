@@ -174,12 +174,14 @@ export const QAppLongPressMenu = ({ enabled }: { enabled: boolean }) => {
     return () => window.clearTimeout(timer);
   }, [menu, close]);
 
+  // Drawn over the app, so Back closes it before anything the app or its
+  // window put on Back (an app's full screen, Q-Manager over a chat).
   useAndroidBack(
     () => {
       close();
       return true;
     },
-    { priority: BACK_PRIORITY.sheet, enabled: !!menu }
+    { priority: BACK_PRIORITY.dialog, enabled: !!menu }
   );
   useCloseWithGoWindows(!!menu, close);
 

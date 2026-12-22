@@ -48,6 +48,11 @@ vi.mock('../../../utils/nativeClipboardImage', () => ({
   hasNativeClipboardImages: () => mocks.copyPictures,
 }));
 
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
+import {
+  BACK_PRIORITY,
+  registerAndroidBackHandler,
+} from '../../../utils/androidBack';
 import { closeGoWindows } from '../../../utils/closeGoWindows';
 import {
   QAppLongPressMenu,
@@ -67,6 +72,15 @@ const press = (report: Record<string, unknown>, origin = NODE) =>
       report: JSON.stringify({ t: 'press', v: 1, ...report }),
     })
   );
+
+/** Android's Back button; true when something took it. */
+const back = () => {
+  const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
+};
 
 const NAMED = {
   name: { kind: 'name', value: 'Publisher' },
@@ -183,6 +197,28 @@ describe('QAppLongPressMenu', () => {
     await waitFor(() => expect(screen.queryByText('Copy')).toBeNull());
     press(NAMED);
     expect(screen.queryByText('Copy')).toBeNull();
+  });
+
+  it('closes on Back before what the app under it put on Back', async () => {
+    // An app in full screen (SET_FULL_SCREEN), or Q-Manager over a chat.
+    const underneath = vi.fn(() => true);
+    const unregister = registerAndroidBackHandler(
+      underneath,
+      BACK_PRIORITY.overlay
+    );
+    try {
+      await mounted();
+      press(NAMED);
+      expect(screen.getByText('Copy')).toBeTruthy();
+      expect(back()).toBe(true);
+      await waitFor(() => expect(screen.queryByText('Copy')).toBeNull());
+      expect(underneath).not.toHaveBeenCalled();
+      // With the sheet gone, Back is the app's again.
+      back();
+      expect(underneath).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 
   it('stops listening when it goes', async () => {
