@@ -532,8 +532,9 @@ public class QappPressPlugin extends Plugin {
 
     /**
      * Saves a file the menu was opened on to Documents/Qortal Go/&lt;type&gt;.
-     * {@code url}: one from the app's own node (fetched here), or a blob: or
-     * data: one (read by the frame).
+     * {@code url}: one from the app's own node (fetched here, or read from
+     * memory for an app GO keeps itself), a data: one (decoded here), or a
+     * blob: one (read by the frame).
      */
     @PluginMethod
     public void save(PluginCall call) {

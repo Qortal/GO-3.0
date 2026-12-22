@@ -18,9 +18,9 @@
  * (QappPressWatch.java), so a page can't open the menu by itself.
  *
  * What it finds comes from the page, so GO checks every part of it
- * (qappMenuItems.ts). Native may then ask the frame to read a file the
- * report named (a blob: or data: one, or one from the app's own node) or the
- * pressed video's current frame, which the script sends back in chunks.
+ * (qappMenuItems.ts). Native may then ask the frame to read a blob: file
+ * the report named, or the pressed video's current frame, which the script
+ * sends back in chunks.
  *
  * The finding follows Hub's right-click menu (qapp-menu-guest.ts).
  *
@@ -935,19 +935,17 @@ export function qappPressFrame(
     }
   }
 
-  /** A file the frame may read for native: its own, or a blob: or data:. */
+  /**
+   * A file the frame may read for native: a blob: one of its own. Native
+   * reads the node's files and data: ones itself.
+   */
   const readableUrl = (url: unknown): url is string => {
     if (typeof url !== 'string' || !url || url.length > MAX_MEDIA_SRC) {
       return false;
     }
-    if (/^data:/i.test(url)) return true;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol === 'blob:') return parsed.origin === ownOrigin;
-      return (
-        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-        parsed.origin === ownOrigin
-      );
+      return parsed.protocol === 'blob:' && parsed.origin === ownOrigin;
     } catch {
       return false;
     }

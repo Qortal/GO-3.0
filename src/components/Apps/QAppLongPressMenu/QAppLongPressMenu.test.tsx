@@ -55,6 +55,7 @@ import {
 } from '../../../utils/androidBack';
 import { closeGoWindows } from '../../../utils/closeGoWindows';
 import {
+  MENU_OPEN_MS,
   QAppLongPressMenu,
   resetQAppLongPressInstall,
 } from './QAppLongPressMenu';
@@ -218,6 +219,21 @@ describe('QAppLongPressMenu', () => {
       expect(underneath).toHaveBeenCalledTimes(1);
     } finally {
       unregister();
+    }
+  });
+
+  it('closes by itself before native forgets the menu', async () => {
+    await mounted();
+    vi.useFakeTimers();
+    try {
+      press(NAMED);
+      expect(screen.getByText('Copy')).toBeTruthy();
+      act(() => vi.advanceTimersByTime(MENU_OPEN_MS - 1));
+      expect(screen.getByText('Copy')).toBeTruthy();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.queryByText('Copy')).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

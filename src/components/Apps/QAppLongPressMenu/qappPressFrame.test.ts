@@ -494,7 +494,7 @@ describe('Q-App long-press frame script', () => {
     frame.command({
       c: 'read',
       id: 'r2',
-      url: 'data:image/png;base64,AQID',
+      url: `blob:${NODE}/0f8a`,
       max: 100,
     });
     await settle();
@@ -504,25 +504,22 @@ describe('Q-App long-press frame script', () => {
     ]);
   });
 
-  it('reads nothing from another site, nor past the size asked', async () => {
+  it('reads only its own blob: files, and nothing past the size asked', async () => {
     const fetchImpl = vi.fn(async () => new Response(new Uint8Array(50)));
     const frame = runInFrame({ fetchImpl });
-    frame.command({
-      c: 'read',
-      id: 'r3',
-      url: 'https://elsewhere.example/x',
-      max: 100,
-    });
-    frame.command({
-      c: 'read',
-      id: 'r4',
-      url: `${NODE}/arbitrary/IMAGE/a/b`,
-      max: 10,
-    });
+    const read = (id: string, url: string, max = 100) =>
+      frame.command({ c: 'read', id, url, max });
+    read('r3', 'blob:https://elsewhere.example/0f8a');
+    // Native gets the node's files and data: ones itself.
+    read('r4', `${NODE}/arbitrary/IMAGE/a/b`);
+    read('r5', 'data:image/png;base64,AQID');
+    read('r6', `blob:${NODE}/0f8a`, 10);
     await settle();
     expect(frame.messages()).toEqual([
       expect.objectContaining({ t: 'fail', id: 'r3', e: 'refused' }),
-      expect.objectContaining({ t: 'fail', id: 'r4', e: 'too-big' }),
+      expect.objectContaining({ t: 'fail', id: 'r4', e: 'refused' }),
+      expect.objectContaining({ t: 'fail', id: 'r5', e: 'refused' }),
+      expect.objectContaining({ t: 'fail', id: 'r6', e: 'too-big' }),
     ]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
