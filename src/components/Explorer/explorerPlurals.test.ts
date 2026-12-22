@@ -135,6 +135,7 @@ const COUNTED: Array<[string, string]> = [
   ['explorer:notes.names_listed', 'shown'],
   ['explorer:notes.other_names', 'shown'],
   ['explorer:notes.other_names_listed', 'shown'],
+  ['explorer:notes.penalty', 'blocks'],
   ['explorer:set_checks.done', 'shown'],
   ['explorer:set_checks.failed', 'shown'],
   ['explorer:set_checks.first.none', 'shown'],
@@ -161,6 +162,7 @@ const COUNTED: Array<[string, string]> = [
   ['explorer:tx.say.multi.none', 'accounts'],
   ['explorer:tx.say.multi.out', 'accounts'],
   ['explorer:tx.show_all', 'count'],
+  ['explorer:tx.size_bytes', 'shown'],
   // Connections as a circle, and the Account report.
   ['explorer:circle.figure_label', 'shown'],
   ['explorer:circle.figure_label_found', 'shown'],

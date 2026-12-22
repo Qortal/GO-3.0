@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "{{shown}} of the {{total}} other names listed have notes.",
     "other_names_one": "{{shown}} of its {{total}} other names has notes.",
     "other_names_other": "{{shown}} of its {{total}} other names have notes.",
-    "penalty": "The node recorded a minting penalty of {{blocks}} blocks on this account.",
+    "penalty_one": "The node recorded a minting penalty of {{blocks}} block on this account.",
+    "penalty_other": "The node recorded a minting penalty of {{blocks}} blocks on this account.",
     "title": "notes"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "show all {{count}}",
     "show_all_other": "show all {{count}}",
+    "size_bytes_one": "{{shown}} byte",
+    "size_bytes_other": "{{shown}} bytes",
     "unknown_account": "an unknown account",
     "value": {
       "approve": "approve",

@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "{{shown}} nimel {{total}} loetletud teisest nimest on märkusi.",
     "other_names_one": "{{shown}} nimel tema {{total}} teisest nimest on märkusi.",
     "other_names_other": "{{shown}} nimel tema {{total}} teisest nimest on märkusi.",
-    "penalty": "Sõlm on sellele kontole registreerinud mintimise karistuse: {{blocks}} plokki.",
+    "penalty_one": "Sõlm on sellele kontole registreerinud mintimise karistuse: {{blocks}} plokk.",
+    "penalty_other": "Sõlm on sellele kontole registreerinud mintimise karistuse: {{blocks}} plokki.",
     "title": "märkused"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "näita kõiki {{count}}",
     "show_all_other": "näita kõiki {{count}}",
+    "size_bytes_one": "{{shown}} bait",
+    "size_bytes_other": "{{shown}} baiti",
     "unknown_account": "(teadmata)",
     "value": {
       "approve": "heakskiit",

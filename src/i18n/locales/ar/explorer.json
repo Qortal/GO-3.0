@@ -1784,7 +1784,12 @@
     "other_names_other": "عدد أسمائه الأخرى التي عليها ملاحظات: {{shown}} من {{total}}.",
     "other_names_two": "عدد أسمائه الأخرى التي عليها ملاحظات: {{shown}} من {{total}}.",
     "other_names_zero": "عدد أسمائه الأخرى التي عليها ملاحظات: {{shown}} من {{total}}.",
-    "penalty": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_few": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_many": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_one": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_other": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_two": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
+    "penalty_zero": "سجّلت العقدة على هذا الحساب عقوبة سك عدد كتلها {{blocks}}.",
     "title": "ملاحظات"
   },
   "payments": {
@@ -2938,6 +2943,12 @@
     "show_all_other": "عرض الكل ({{count}})",
     "show_all_two": "عرض الكل ({{count}})",
     "show_all_zero": "عرض الكل ({{count}})",
+    "size_bytes_few": "{{shown}} بايتات",
+    "size_bytes_many": "{{shown}} بايتًا",
+    "size_bytes_one": "{{shown}} بايت",
+    "size_bytes_other": "{{shown}} بايت",
+    "size_bytes_two": "{{shown}} بايتان",
+    "size_bytes_zero": "{{shown}} بايت",
     "unknown_account": "حساب غير معروف",
     "value": {
       "approve": "موافقة",

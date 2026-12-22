@@ -1761,6 +1761,30 @@ describe('what each safeguard keeps', () => {
     ).toBeInTheDocument();
   });
 
+  it('says a published resource’s size in bytes with the plural its number takes', async () => {
+    routes.push(
+      (path) =>
+        path === `/transactions/signature/${sig(7)}`
+          ? {
+              body: payment(7, {
+                type: 'ARBITRARY',
+                service: 'WEBSITE',
+                name: 'Publisher',
+                identifier: 'default',
+                size: 224,
+                recipient: undefined,
+                amount: undefined,
+              }),
+            }
+          : undefined,
+      quietAccount(PUBLISHER, 'Publisher'),
+      quietAccount(SECOND, 'Second')
+    );
+    renderWindow();
+    await lookUp(sig(7));
+    expect(await within(dialog()).findByText('224 bytes')).toBeInTheDocument();
+  });
+
   it('reads a transaction waiting for a block again on Refresh', async () => {
     let confirmed = false;
     routes.push(

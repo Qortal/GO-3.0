@@ -121,6 +121,7 @@ export function NotesSection({
             <li>
               <Typography>
                 {t('explorer:notes.penalty', {
+                  count: Math.abs(penalty),
                   blocks: `${penalty > 0 ? '+' : '−'}${formatCount(Math.abs(penalty), i18n.language)}`,
                   ...cap,
                 })}

@@ -1200,7 +1200,8 @@
     "other_names_listed_other": "列出的其他 {{total}} 个名称中有 {{shown}} 个有备注。",
     "other_names_one": "在其另外 {{total}} 个名称中，有 {{shown}} 个有备注。",
     "other_names_other": "在其另外 {{total}} 个名称中，有 {{shown}} 个有备注。",
-    "penalty": "节点在此账户上记录了 {{blocks}} 个区块的铸币惩罚。",
+    "penalty_one": "节点在此账户上记录了 {{blocks}} 个区块的铸币惩罚。",
+    "penalty_other": "节点在此账户上记录了 {{blocks}} 个区块的铸币惩罚。",
     "title": "备注"
   },
   "payments": {
@@ -2134,6 +2135,8 @@
     },
     "show_all_one": "显示全部 {{count}} 个",
     "show_all_other": "显示全部 {{count}} 个",
+    "size_bytes_one": "{{shown}} 字节",
+    "size_bytes_other": "{{shown}} 字节",
     "unknown_account": "未知账户",
     "value": {
       "approve": "批准",

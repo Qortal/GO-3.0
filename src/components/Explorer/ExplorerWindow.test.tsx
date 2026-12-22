@@ -307,6 +307,28 @@ describe('ExplorerWindow', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [-1, 'The node recorded a minting penalty of −1 block on this account.'],
+    [
+      -5_000_000,
+      'The node recorded a minting penalty of −5,000,000 blocks on this account.',
+    ],
+  ])(
+    'notes a minting penalty of %d with the plural its number takes',
+    async (penalty, note) => {
+      routes.push(
+        (path) =>
+          path === `/addresses/${PUBLISHER}`
+            ? { body: account(PUBLISHER, { blocksMintedPenalty: penalty }) }
+            : undefined,
+        quietAccount(PUBLISHER, 'Publisher')
+      );
+      renderWindow(signedIn());
+      await lookUp(PUBLISHER);
+      expect(await within(dialog()).findByText(note)).toBeInTheDocument();
+    }
+  );
+
   it('says when no one has a name', async () => {
     routes.push((path) =>
       path === '/names/Nobody'
