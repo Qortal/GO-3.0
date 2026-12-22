@@ -91,6 +91,7 @@ import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { groupIdsWithDrafts } from '../../utils/chatPersistence';
 import { DraftBadge } from '../Chat/DraftBadge';
+import { PrivateGroupLock } from '../Chat/PrivateGroupLock';
 import { useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AvatarPreviewModal } from '../Chat/AvatarPreviewModal';
@@ -2747,12 +2748,17 @@ const GroupItemBody = memo(
               )}
 
               {groupProperty?.isOpen === false && (
-                <LockIcon
-                  sx={{
-                    color: theme.palette.other.positive,
-                    fontSize: '18px',
-                  }}
-                />
+                // A private group, not "End-to-end encrypted": the lock
+                // says so when held or hovered.
+                <PrivateGroupLock reticulumChat={reticulumChatEnabled}>
+                  <LockIcon
+                    aria-hidden
+                    sx={{
+                      color: theme.palette.other.positive,
+                      fontSize: '18px',
+                    }}
+                  />
+                </PrivateGroupLock>
               )}
 
               {showGroupCallIndicator && (

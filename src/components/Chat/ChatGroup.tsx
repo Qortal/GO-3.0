@@ -165,6 +165,7 @@ import {
 import { ComposerNotices } from './ComposerNotices';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { E2eEncryptedLabel } from './E2eEncryptedLabel';
+import { PrivateGroupLock } from './PrivateGroupLock';
 import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { RESOURCE_TYPE_NUMBER_GROUP_CHAT_REACTIONS } from '../../constants/constants';
 import { getFee, isExtMsg } from '../../background/background.ts';
@@ -12456,10 +12457,13 @@ export const ChatGroup = ({
                       {selectedGroupDisplayName.charAt(0).toUpperCase()}
                     </Avatar>
                     {isPrivate && (
-                      <Tooltip
-                        title={t('group:chat_group.private_encrypted_group')}
+                      // "Private group": whether its messages are encrypted
+                      // is what "End-to-end encrypted" under the name says.
+                      <PrivateGroupLock
+                        reticulumChat={Boolean(reticulumChatEnabled)}
                       >
                         <LockRoundedIcon
+                          aria-hidden
                           sx={{
                             color: 'text.secondary',
                             flexShrink: 0,
@@ -12468,7 +12472,7 @@ export const ChatGroup = ({
                             '&:hover': { color: 'text.primary' },
                           }}
                         />
-                      </Tooltip>
+                      </PrivateGroupLock>
                     )}
                     {reticulumChatEnabled && isPrivate === false && (
                       <Tooltip title={t('group:chat_group.open_group')}>
