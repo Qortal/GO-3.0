@@ -306,6 +306,11 @@ public class QortalBackgroundPlugin extends Plugin {
         // Only a signed-in page starts the status service.
         if (markSession) {
             keepAlive.setSessionActive(true);
+            // A download kept the service running after the logout, which
+            // closed the hubs: no start of it will bring them back.
+            if (QortalForegroundService.isServiceRunning()) {
+                ReticulumPlugin.resumeNetwork("status_started");
+            }
         }
         QortalForegroundService.startOrUpdate(
             context,
@@ -401,7 +406,8 @@ public class QortalBackgroundPlugin extends Plugin {
             call.getString("openUri"),
             call.getString("openMimeType"),
             Boolean.TRUE.equals(call.getBoolean("alert", false)),
-            call.getString("actionLabel")
+            call.getString("actionLabel"),
+            call.getString("cancelLabel")
         );
 
         JSObject ret = new JSObject();

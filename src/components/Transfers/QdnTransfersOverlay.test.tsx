@@ -31,6 +31,7 @@ import {
   beginQdnSaveNotification,
   finishQdnSaveNotification,
   getQdnTransfers,
+  reportQdnTransferWaiting,
   resetQdnTransfersForTests,
 } from '../../utils/qdnDownloadNotifications';
 import { QdnTransfersOverlay } from './QdnTransfersOverlay';
@@ -87,6 +88,45 @@ describe('QdnTransfersOverlay', () => {
       'report.pdf',
       'application/pdf'
     );
+  });
+
+  it('says that a save waits for the connection, and can cancel it', () => {
+    const cancel = vi.fn();
+    render(<QdnTransfersOverlay />);
+    act(() => {
+      beginQdnSaveNotification('8', 'clip.mp4', { stage: 'saving', cancel });
+      reportQdnTransferWaiting('8', 0, 0);
+    });
+
+    expect(
+      screen.getByText('Waiting for the connection', { exact: false })
+    ).toBeTruthy();
+    // Nothing moves until the connection is back.
+    expect(screen.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuenow',
+      '0'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Cancel only for a save that can be cancelled', () => {
+    render(<QdnTransfersOverlay />);
+    act(() => {
+      beginQdnSaveNotification('9', 'clip.mp4', { stage: 'saving' });
+    });
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    act(() => resetQdnTransfersForTests());
+
+    act(() => {
+      beginQdnSaveNotification('9', 'clip.mp4', {
+        stage: 'saving',
+        cancel: vi.fn(),
+      });
+      finishQdnSaveNotification('9', 'Documents/Qortal Go/Videos');
+    });
+    expect(screen.getByText('clip.mp4')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 
   it('moves a card into the bell after 5 s', () => {

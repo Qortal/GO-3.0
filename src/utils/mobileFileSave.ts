@@ -8,6 +8,7 @@ import {
   nativeStoragePermissionState,
   requestNativeStoragePermission,
   type DownloadProgressEvent,
+  type NativeDownloadOptions,
 } from '../plugins/FileWriter';
 import { executeEvent } from './events';
 import {
@@ -400,7 +401,11 @@ export async function downloadUrlToMobileDocuments(
   url: string,
   mimeType?: string,
   onProgress?: (event: DownloadProgressEvent) => void,
-  apiKey?: string
+  apiKey?: string,
+  options: Pick<
+    NativeDownloadOptions,
+    'nodeHasFile' | 'atLeastBytes' | 'signal' | 'tray'
+  > = {}
 ): Promise<{ path: string; uri: string; bytesWritten: number }> {
   assertNative();
   await ensureStorageAccess();
@@ -408,7 +413,7 @@ export async function downloadUrlToMobileDocuments(
   return downloadNativeDocument(
     `${QORTAL_DOCUMENTS_FOLDER}/${safeName}`,
     url,
-    { categorize: true, mimeType, apiKey },
+    { ...options, categorize: true, mimeType, apiKey },
     onProgress
   );
 }

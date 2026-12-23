@@ -90,6 +90,8 @@ export async function saveQdnMediaToDevice(
       },
       mimeType: mimeForKind(item.kind),
     });
+    // Nothing to tell someone who ended the save themselves.
+    if (result.cancelled) return { message: '' };
     if (!result.success) {
       throw new Error(result.error || 'Save failed');
     }
