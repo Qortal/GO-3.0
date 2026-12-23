@@ -39,6 +39,18 @@ describe('where a phone save lands', () => {
     expect(categorizeSaveFile('a.pdf', 'application/pdf')).toBe('Documents');
   });
 
+  // Players offer subtitles they find next to the video.
+  it.each([
+    ['Movie.en.srt', 'application/x-subrip'],
+    ['Movie.en.vtt', 'text/vtt'],
+    ['Movie.en.ass', 'text/plain'],
+    ['Movie.en.SSA', undefined],
+    ['Movie.en.sub', 'application/octet-stream'],
+  ])('puts %s next to the video, under its own name', (name, type) => {
+    expect(categorizeSaveFile(name, type)).toBe('Videos');
+    expect(mobileSaveTarget(name, type).name).toBe(name);
+  });
+
   it('keeps apps and Qortino packs in their own folders', () => {
     expect(categorizeSaveFile('GO.apk', 'image/png')).toBe('Apps');
     expect(

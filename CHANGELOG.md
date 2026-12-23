@@ -11,6 +11,12 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **Subtitles next to the video** _(mobile)_ — subtitle files (.srt, .vtt,
+  .ass, .ssa and .sub) are now saved into Documents/Qortal Go/Videos, where
+  video players find them, instead of Documents/Qortal Go/Documents.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

@@ -69,6 +69,12 @@ const EXTENSION_CATEGORY: Record<string, string> = {
   mpg: SAVE_CATEGORY_FOLDERS.videos,
   mpeg: SAVE_CATEGORY_FOLDERS.videos,
   ts: SAVE_CATEGORY_FOLDERS.videos,
+  // Subtitles: players look for them next to the video.
+  srt: SAVE_CATEGORY_FOLDERS.videos,
+  vtt: SAVE_CATEGORY_FOLDERS.videos,
+  ass: SAVE_CATEGORY_FOLDERS.videos,
+  ssa: SAVE_CATEGORY_FOLDERS.videos,
+  sub: SAVE_CATEGORY_FOLDERS.videos,
   mp3: SAVE_CATEGORY_FOLDERS.audio,
   m4a: SAVE_CATEGORY_FOLDERS.audio,
   wav: SAVE_CATEGORY_FOLDERS.audio,
