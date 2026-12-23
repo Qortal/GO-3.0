@@ -176,22 +176,37 @@ const receiveGroups = (groups: unknown[]) =>
     );
   });
 
+const setSection = vi.fn();
 const renderChat = () => {
   const store = createStore();
-  render(
+  const at = (section: string) => (
     <Provider store={store}>
       <ThemeProvider theme={lightTheme}>
         <I18nextProvider i18n={i18n}>
           <Group
-            desktopViewMode="chat"
+            desktopViewMode={section}
             myAddress={ME}
-            setDesktopViewMode={vi.fn()}
+            setDesktopViewMode={setSection}
           />
         </I18nextProvider>
       </ThemeProvider>
     </Provider>
   );
+  const { rerender } = render(at('chat'));
+  showSection = async (section) => {
+    await act(async () => rerender(at(section)));
+  };
   return store;
+};
+let showSection: (section: string) => Promise<void>;
+
+/** Presses Android Back; true when something in GO took it. */
+const pressBack = async () => {
+  const event = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+  await act(async () => {
+    window.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
 };
 
 const openGroupChat = async (groupId: number) => {
@@ -311,6 +326,46 @@ describe('a phone panel over an open group chat', () => {
     expect(groupChat()?.membersPanelOpen).toBe(false);
     expect(groupChat()?.isActive).toBe(true);
   });
+
+  it.each(['apps', 'widgets'])(
+    'leaves Back alone while %s is on screen, and takes it again in Chat',
+    async (section) => {
+      const store = renderChat();
+      await receiveGroups([{ groupId: 5, groupName: 'Five', timestamp: 1 }]);
+      await openGroupChat(5);
+      await waitFor(() => expect(store.get(selectedGroupIdAtom)).toBe(5), {
+        timeout: 3_000,
+      });
+      await waitFor(() => expect(groupChat()?.isActive).toBe(true));
+
+      // The open chat stays open behind the other section.
+      await showSection(section);
+      expect(await pressBack()).toBe(false);
+      expect(store.get(selectedGroupIdAtom)).toBe(5);
+
+      // So do its Members panel and the slid-in list.
+      await showSection('chat');
+      await act(async () => groupChat()?.onMembersClick());
+      expect(groupChat()?.membersPanelOpen).toBe(true);
+      await showSection(section);
+      expect(await pressBack()).toBe(false);
+      await showSection('chat');
+      expect(groupChat()?.membersPanelOpen).toBe(true);
+      expect(await pressBack()).toBe(true);
+      expect(groupChat()?.membersPanelOpen).toBe(false);
+
+      await act(async () => groupChat()?.onMobileBack());
+      expect(groupChat()?.isActive).toBe(false);
+      await showSection(section);
+      expect(await pressBack()).toBe(false);
+      await showSection('chat');
+      expect(await pressBack()).toBe(true);
+      expect(groupChat()?.isActive).toBe(true);
+
+      expect(await pressBack()).toBe(true);
+      expect(store.get(selectedGroupIdAtom)).not.toBe(5);
+    }
+  );
 
   it('keeps the chat read on a wide screen, where Members is a rail beside it', async () => {
     stubScreen(false);
