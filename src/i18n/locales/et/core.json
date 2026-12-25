@@ -1278,7 +1278,7 @@
       "notifications": "Teavitused",
       "one_app_per_name": "märkus: hetkel on ühe nime alla lubatud ainult üks rakendus või veebileht.",
       "ongoing_transactions": "kestvad tehingud",
-      "open_q_trade_subtitle": "Ava Q-Trade ja osta QORT kauplemisportaalist.",
+      "open_q_trade_subtitle": "Ava Q-Trade ja osta QORT kauplemisportaalist. Selleks on vaja oma sõlme.",
       "opened": "avatud",
       "overwrite_qdn": "kirjuta üle QDN-is",
       "password_confirm": "palun kinnita parool",

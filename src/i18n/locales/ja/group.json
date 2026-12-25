@@ -776,7 +776,7 @@
     "get_six_qorts_way1_action": "オンボーディングへ",
     "get_six_qorts_way2": "Nextcloudサポートチャットで2 QORTを依頼してください。",
     "get_six_qorts_way2_action": "サポートチャットを開く",
-    "get_six_qorts_way3": "Q-TradeでQORTを購入してください。",
+    "get_six_qorts_way3": "Q-TradeでQORTを購入してください（自分のノードが必要です）。",
     "get_six_qorts_way3_action": "Q-Tradeを開く",
     "getting_started": "はじめに",
     "group_activity": "グループアクティビティ",

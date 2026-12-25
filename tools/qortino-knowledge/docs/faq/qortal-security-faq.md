@@ -640,7 +640,7 @@ Also asked as: qortal hub security on computer · keep my wallet safe on desktop
 
 ## Q: What is the trade proxy warning when I buy QORT on the public node?
 
-A: On the public node, a buy order paid with a foreign coin is finished by the Qortal trade proxy account. GO encrypts that coin's private key and sends it to that account, and whoever controls the account could spend that coin. GO tells you this and waits for you to tick that you understand. To keep the key to yourself, trade on your own node.
+A: Older versions of GO showed it. A buy on the public node was finished by the Qortal trade proxy account: GO encrypted your coin's private key and sent it there, so whoever controls that account could spend that coin. GO no longer does this and buys only through a node you run yourself. If you ever approved buying QORT on the public node, even if the buy failed, move what is left of that coin to a wallet that does not come from this Qortal account, and do not use the old address again. Sending it from GO needs your own node too.
 
 Also asked as: qortal trade proxy account · i understand the trade proxy receives my private key · buy qort public node private key · trade proxy warning go
 

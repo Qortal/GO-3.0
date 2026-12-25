@@ -33,6 +33,12 @@ desktop Hub. The format is based on
   named. The same could happen to the key of the ARRR wallet when selling
   QORT for ARRR.
 
+### Changed
+
+- **The guides say that trading coins needs Your own node** _(mobile)_ —
+  Getting Started on Home, the Get QORT window and Qortino's answers no
+  longer send people to buy QORT on the public node, where GO refuses it.
+
 ### Removed
 
 - **The trade proxy** _(mobile)_ — together with www.qort.trade, which it

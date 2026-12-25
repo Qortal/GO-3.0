@@ -780,7 +780,7 @@
     "get_six_qorts_way1_action": "Go to onboarding",
     "get_six_qorts_way2": "Ask in the Nextcloud support chat for 2 QORT.",
     "get_six_qorts_way2_action": "Open support chat",
-    "get_six_qorts_way3": "Buy QORT using Q-Trade",
+    "get_six_qorts_way3": "Buy QORT using Q-Trade (needs your own node)",
     "get_six_qorts_way3_action": "Open Q-Trade",
     "getting_started": "Getting Started",
     "group_activity": "Group Activity",

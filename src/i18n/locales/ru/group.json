@@ -780,7 +780,7 @@
     "get_six_qorts_way1_action": "Перейти к инструкции",
     "get_six_qorts_way2": "Запросите 2 QORT в чате поддержки Nextcloud.",
     "get_six_qorts_way2_action": "Открыть чат поддержки",
-    "get_six_qorts_way3": "Купите QORT в Q-Trade.",
+    "get_six_qorts_way3": "Купите QORT в Q-Trade (нужен собственный узел).",
     "get_six_qorts_way3_action": "Открыть Q-Trade",
     "getting_started": "Начало работы",
     "group_activity": "Активность группы",
