@@ -10,6 +10,7 @@ import android.util.Log;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 import org.json.JSONException;
@@ -25,7 +26,8 @@ import org.json.JSONObject;
  * announcement of a friend lets the page run for a moment
  * ({@link BackgroundKeepAlive#setMessageWakeUntil}). The page fetches the
  * message, alerts as usual and reports back, which ends the wake early
- * (src/hooks/useMessageWake.ts).
+ * (src/hooks/useMessageWake.ts). When it does not in time, a plain alert is
+ * posted here: the page could not reach the sender, or did not wake up.
  *
  * The rules are in {@link MessageWakePolicy}. The log lines never name a
  * person or an address.
@@ -39,6 +41,9 @@ public final class MessageWake {
     public interface Listener {
         /** Fetch the event {@code cursor} (may be empty) of the chat with {@code from}. Main thread. */
         void onMessageWake(String from, String cursor);
+
+        /** A plain alert for that event is in the tray. Main thread. */
+        void onPlainAlertPosted(String from, String cursor);
     }
 
     private static volatile MessageWake instance;
@@ -90,6 +95,7 @@ public final class MessageWake {
     private final Handler main = new Handler(Looper.getMainLooper());
     /** Reader thread, main thread and the plugin thread; guarded by itself. */
     private final MessageWakePolicy policy = new MessageWakePolicy();
+    private final Runnable plainAlertRunnable = this::postPlainAlerts;
     private volatile Listener listener;
 
     private MessageWake(Context app) {
@@ -126,6 +132,22 @@ public final class MessageWake {
         if (sinceMs < 0) return;
         Log.i(TAG, "Wake result: " + result + " after " + sinceMs + " ms");
         applyWake();
+        main.post(plainAlertRunnable);
+    }
+
+    /**
+     * The page posts an alert of its own; {@code alertTag} says for which chat
+     * (may be null). Whether it only takes the place of a plain alert that
+     * just sounded.
+     */
+    static boolean onPageAlert(String alertTag) {
+        MessageWake wake = instance;
+        if (wake == null || alertTag == null) return false;
+        if (!alertTag.startsWith(MessageWakePolicy.ALERT_TAG_PREFIX)) return false;
+        String address = alertTag.substring(MessageWakePolicy.ALERT_TAG_PREFIX.length());
+        synchronized (wake.policy) {
+            return wake.policy.onPageAlert(address, SystemClock.elapsedRealtime());
+        }
     }
 
     private void onAnnouncementFrame(String frame) throws JSONException {
@@ -161,6 +183,7 @@ public final class MessageWake {
         Log.i(TAG, "Announcement seen: " + (genuine ? "signature ok" : "signature refused"));
         if (!genuine) return;
         boolean wake;
+        boolean alertPlanned;
         synchronized (policy) {
             // GO may have come on screen meanwhile. It says so before it
             // clears the policy, so under this lock nothing slips in after.
@@ -169,18 +192,42 @@ public final class MessageWake {
                 return;
             }
             wake = policy.admit(friend, announcement.cursor, SystemClock.elapsedRealtime());
+            alertPlanned = policy.nextPlainAlertAtMs() >= 0;
         }
+        if (wake || alertPlanned) holdCpuForHandover();
+        main.post(plainAlertRunnable);
         if (!wake) {
             Log.i(TAG, "No wake: tried or awake too often in the past hour");
             return;
         }
-        holdCpuForHandover();
         main.post(() -> {
             Log.i(TAG, "Wake started");
             applyWake();
             Listener current = listener;
             if (current != null) current.onMessageWake(friend.address, announcement.cursor);
         });
+    }
+
+    /** Posts what is due and waits for the next one. Main thread. */
+    private void postPlainAlerts() {
+        long now = SystemClock.elapsedRealtime();
+        List<MessageWakePolicy.PlainAlert> due;
+        long nextAtMs;
+        // First: a run posted from here on may be for an alert not seen below.
+        main.removeCallbacks(plainAlertRunnable);
+        synchronized (policy) {
+            due = policy.takePlainAlerts(now);
+            nextAtMs = policy.nextPlainAlertAtMs();
+        }
+        if (nextAtMs >= 0) main.postDelayed(plainAlertRunnable, nextAtMs - now);
+        for (MessageWakePolicy.PlainAlert alert : due) {
+            String from = alert.friend.address;
+            QortalForegroundService.showPlainMessageAlert(
+                app, from, alert.friend.name, alert.cursor, alert.quiet);
+            Log.i(TAG, "Plain alert posted" + (alert.quiet ? " (quiet)" : ""));
+            Listener current = listener;
+            if (current != null) current.onPlainAlertPosted(from, alert.cursor);
+        }
     }
 
     private void applyWake() {

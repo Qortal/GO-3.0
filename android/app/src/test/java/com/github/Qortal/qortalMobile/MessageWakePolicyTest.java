@@ -341,4 +341,171 @@ public class MessageWakePolicyTest {
         assertEquals(0L, awakeFor());
         assertNull(candidate(KEY_A, "cursor03"));
     }
+
+    // ── Plain alerts ────────────────────────────────────────────────────────
+
+    /** What is posted now, as "Name cursor", with " quiet" for one without a sound. */
+    private List<String> alerts() {
+        List<String> out = new ArrayList<>();
+        for (MessageWakePolicy.PlainAlert alert : policy.takePlainAlerts(now)) {
+            out.add(alert.friend.name + " " + alert.cursor + (alert.quiet ? " quiet" : ""));
+        }
+        return out;
+    }
+
+    private List<String> alertsAfter(long ms) {
+        now += ms;
+        return alerts();
+    }
+
+    @Test
+    public void aPageThatDoesNotAnswerIsReplacedByAPlainAlertBeforeTheWakeEnds() {
+        assertEquals(-1L, policy.nextPlainAlertAtMs());
+        announce(ANNA, "cursor01");
+        assertEquals(now + 40 * SECOND, policy.nextPlainAlertAtMs());
+        assertTrue(alertsAfter(39 * SECOND).isEmpty());
+        assertEquals(Arrays.asList("Anna cursor01"), alertsAfter(SECOND));
+        assertTrue(awakeFor() > 0);
+        assertEquals(-1L, policy.nextPlainAlertAtMs());
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    @Test
+    public void missingAlertsAtOnceAndHeldNotAtAll() {
+        announce(ANNA, "cursor01");
+        announce(BEN, "cursor02");
+        now += 5 * SECOND;
+        result(BEN, "cursor02", RESULT_HELD);
+        assertTrue(alerts().isEmpty());
+        result(ANNA, "cursor01", RESULT_MISSING);
+        assertEquals(now, policy.nextPlainAlertAtMs());
+        assertEquals(Arrays.asList("Anna cursor01"), alerts());
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    @Test
+    public void aWaitingAlertOfThePagePutsThePlainOneOff() {
+        announce(ANNA, "cursor01");
+        now += 30 * SECOND;
+        result(ANNA, "cursor01", RESULT_WAITING);
+        assertTrue(alertsAfter(39 * SECOND).isEmpty());
+        // The page went quiet: still before the longer wake ends.
+        assertEquals(Arrays.asList("Anna cursor01"), alertsAfter(SECOND));
+        assertTrue(awakeFor() > 0);
+    }
+
+    @Test
+    public void eachEventGetsOnePlainAlertAtMost() {
+        announce(ANNA, "cursor01");
+        assertEquals(1, alertsAfter(40 * SECOND).size());
+        // Announced again and tried again, but not alerted again.
+        now += 2 * MIN;
+        assertTrue(announce(ANNA, "cursor01"));
+        assertEquals(-1L, policy.nextPlainAlertAtMs());
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    @Test
+    public void anUnnamedEventGetsNoPlainAlert() {
+        assertTrue(announce(ANNA, ""));
+        assertEquals(-1L, policy.nextPlainAlertAtMs());
+        result(ANNA, "", RESULT_MISSING);
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    /** One entry in the tray per friend: more news neither repeats it nor puts it off. */
+    @Test
+    public void severalEventsOfAFriendShareOnePlainAlert() {
+        announce(ANNA, "cursor01");
+        now += 30 * SECOND;
+        announce(ANNA, "cursor02");
+        assertEquals(Arrays.asList("Anna cursor02"), alertsAfter(10 * SECOND));
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    @Test
+    public void aSpentBudgetAlertsWithoutAWake() {
+        // 16 wakes of 45 seconds are the 12 minutes.
+        for (int i = 0; i < 16; i++) {
+            assertTrue(announce(ANNA, "cursor" + (100 + i)));
+            now += 45 * SECOND;
+            alerts();
+        }
+        assertFalse(announce(BEN, "cursor01"));
+        assertEquals(0L, awakeFor());
+        assertEquals(now, policy.nextPlainAlertAtMs());
+        assertEquals(Arrays.asList("Ben cursor01"), alerts());
+        // Announced again while the budget is still spent.
+        now += 2 * MIN;
+        assertFalse(announce(BEN, "cursor01"));
+        assertTrue(alerts().isEmpty());
+    }
+
+    @Test
+    public void aSecondPlainAlertWithinFiveMinutesIsQuiet() {
+        announce(ANNA, "cursor01");
+        assertEquals(Arrays.asList("Anna cursor01"), alertsAfter(40 * SECOND));
+        announce(ANNA, "cursor02");
+        announce(BEN, "cursor03");
+        List<String> both = alertsAfter(40 * SECOND);
+        Collections.sort(both);
+        assertEquals(Arrays.asList("Anna cursor02 quiet", "Ben cursor03"), both);
+        // Counted from the one that sounded: a long talk sounds now and then.
+        now += 5 * MIN;
+        announce(ANNA, "cursor04");
+        assertEquals(Arrays.asList("Anna cursor04"), alertsAfter(40 * SECOND));
+    }
+
+    @Test
+    public void thePagesAlertReplacesAFreshPlainOneQuietlyOnce() {
+        announce(ANNA, "cursor01");
+        assertEquals(1, alertsAfter(40 * SECOND).size());
+        now += 10 * SECOND;
+        assertFalse(policy.onPageAlert(BEN.address, now));
+        assertTrue(policy.onPageAlert(ANNA.address, now));
+        // The next message is news again.
+        assertFalse(policy.onPageAlert(ANNA.address, now));
+
+        now += MIN;
+        announce(ANNA, "cursor02");
+        assertEquals(1, alertsAfter(40 * SECOND).size());
+        assertFalse(policy.onPageAlert(ANNA.address, now + 5 * MIN));
+    }
+
+    @Test
+    public void thePagesAlertMakesAPlainOneNeedless() {
+        announce(ANNA, "cursor01");
+        now += 20 * SECOND;
+        assertFalse(policy.onPageAlert(ANNA.address, now));
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    @Test
+    public void noPlainAlertOnScreenSignedOutSilencedOrTurnedOff() {
+        announce(ANNA, "cursor01");
+        policy.onScreen();
+        assertTrue(alertsAfter(MIN).isEmpty());
+
+        announce(ANNA, "cursor02");
+        policy.clear();
+        assertTrue(alertsAfter(MIN).isEmpty());
+
+        context(Collections.emptyMap());
+        announce(ANNA, "cursor03");
+        policy.setContext(ME, true, Arrays.asList(BEN), Collections.emptyMap());
+        assertTrue(alertsAfter(MIN).isEmpty());
+
+        context(Collections.emptyMap());
+        announce(ANNA, "cursor04");
+        policy.setContext(ME, false, Arrays.asList(ANNA, BEN), Collections.emptyMap());
+        assertTrue(alertsAfter(MIN).isEmpty());
+    }
+
+    /** The same numbers as in reticulumChatAlerts.test.ts: one tray entry for both alerts. */
+    @Test
+    public void thePlainAlertHasTheIdOfThePagesAlert() {
+        assertEquals(30809, MessageWakePolicy.alertId("reticulum-dm:QabcPeer"));
+        assertEquals(23938, MessageWakePolicy.alertId("reticulum-dm:QMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeM"));
+        assertEquals(72768, MessageWakePolicy.alertId("reticulum-dm:QAnnaAnnaAnnaAnnaBen"));
+    }
 }

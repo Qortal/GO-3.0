@@ -23,6 +23,16 @@ desktop Hub. The format is based on
   valid signature, and all wakes together take at most 12 minutes of an hour.
   Waking up no longer shows You as online when You have been away for longer
   than the usual 30 minutes (or Your auto-lock time).
+- **GO says so when it can't fetch a friend's message in time** _(mobile)_ —
+  the sender may be offline again before GO, asleep on battery, has the
+  message. GO now shows "Something new from …" instead of nothing. The usual
+  alert takes its place when the message arrives after all, without a second
+  sound if that is within five minutes. If You read the chat on another
+  device, it goes away the next time GO runs.
+- **Chat alerts aren't lost while GO is in the background** _(mobile)_ — they
+  were shown through GO's background service, which Android doesn't always
+  let GO start while it is off screen. They are now shown directly, and
+  clearing them works from the background as well.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

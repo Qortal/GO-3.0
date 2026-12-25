@@ -15,6 +15,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -106,10 +107,12 @@ public class QortalBackgroundPlugin extends Plugin {
         messageWakeListener = new MessageWake.Listener() {
             @Override
             public void onMessageWake(String from, String cursor) {
-                JSObject payload = new JSObject();
-                payload.put("from", from);
-                payload.put("cursor", cursor);
-                notifyListeners("messageWake", payload);
+                notifyListeners("messageWake", messageAlertToJs(from, cursor));
+            }
+
+            @Override
+            public void onPlainAlertPosted(String from, String cursor) {
+                notifyListeners("plainMessageAlert", messageAlertToJs(from, cursor));
             }
         };
         MessageWake.get(getContext()).setListener(messageWakeListener);
@@ -711,6 +714,49 @@ public class QortalBackgroundPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
+    }
+
+    /**
+     * { alerts: [{from, cursor}] }: the direct-message alerts in the tray, also
+     * those a page before this one posted. The cursor is empty unless native
+     * code posted the alert for an event the page did not have.
+     */
+    @PluginMethod
+    public void getMessageAlerts(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        JSArray alerts = new JSArray();
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            try {
+                for (StatusBarNotification shown : manager.getActiveNotifications()) {
+                    String tag = shown.getTag();
+                    if (tag == null || !tag.startsWith(MessageWakePolicy.ALERT_TAG_PREFIX)) {
+                        continue;
+                    }
+                    alerts.put(messageAlertToJs(
+                        tag.substring(MessageWakePolicy.ALERT_TAG_PREFIX.length()),
+                        shown.getNotification().extras
+                            .getString(QortalForegroundService.EXTRA_ALERT_CURSOR, "")
+                    ));
+                }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Active alerts not readable", error);
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("alerts", alerts);
+        call.resolve(ret);
+    }
+
+    private static JSObject messageAlertToJs(String from, String cursor) {
+        JSObject alert = new JSObject();
+        alert.put("from", from);
+        alert.put("cursor", cursor);
+        return alert;
     }
 
     /** True while own messages still wait to leave the phone (engine's ownOutboxState). */

@@ -116,6 +116,16 @@ export type MessageWakeEvent = {
   cursor: string;
 };
 
+/** A direct-message alert in the tray. */
+export type MessageAlertShown = {
+  from: string;
+  /**
+   * The event a plain alert is about: native code posted it because the page
+   * did not have that event yet. Empty for an alert of the page.
+   */
+  cursor: string;
+};
+
 /**
  * 'held': found and dealt with; 'waiting': found, its alert still waits its
  * turn; 'missing': could not be fetched.
@@ -138,11 +148,12 @@ export interface QortalBackgroundPlugin {
 
   /**
    * Translated texts for notifications the native side draws itself, kept
-   * across restarts. Values may hold a literal `{{count}}` for native to
-   * fill; a missing key falls back to the English resources. Keys:
+   * across restarts. Values may hold a literal `{{count}}` or `{{name}}` for
+   * native to fill; a missing key falls back to the app's resources. Keys:
    * status_paused_title, status_paused_text, status_waiting_text,
    * status_waiting_short, fgs_timeout_title, fgs_timeout_text,
-   * battery_pause_text, status_syncing_background.
+   * battery_pause_text, status_syncing_background, message_alert_title,
+   * message_alert_title_unknown, message_alert_text.
    */
   setLocalizedStrings(options: {
     strings: Record<string, string>;
@@ -163,6 +174,9 @@ export interface QortalBackgroundPlugin {
   reportMessageWake(
     options: MessageWakeEvent & { result: MessageWakeResult }
   ): Promise<{ ok: boolean }>;
+
+  /** The direct-message alerts in the tray, whichever page posted them. */
+  getMessageAlerts(): Promise<{ alerts: MessageAlertShown[] }>;
 
   acknowledgeVendorFreezeHint(): Promise<{ ok: boolean }>;
 
@@ -292,6 +306,12 @@ export interface QortalBackgroundPlugin {
   addListener(
     eventName: 'messageWake',
     listenerFunc: (event: MessageWakeEvent) => void
+  ): Promise<PluginListenerHandle>;
+
+  /** Native code alerted for a friend's event the page did not fetch in time. */
+  addListener(
+    eventName: 'plainMessageAlert',
+    listenerFunc: (event: MessageAlertShown) => void
   ): Promise<PluginListenerHandle>;
 
   /**

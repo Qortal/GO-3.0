@@ -1,16 +1,27 @@
 import { useEffect, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 import { blockedAddressesAtom, type DmFriendStored } from '../atoms/global';
-import { getUserSettings } from '../background/background';
+import {
+  dismissOsNotificationByKey,
+  getUserSettings,
+} from '../background/background';
 import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
 import {
   QortalBackground,
   type MessageAlertFriend,
+  type MessageAlertShown,
   type MessageWakeEvent,
   type MessageWakeResult,
 } from '../plugins/QortalBackground';
 import { isAndroidApp } from '../utils/androidApp';
 import { dmNotifyCursor } from '../utils/dmNotifyCursor';
+import {
+  forgetShownAlert,
+  rememberShownAlert,
+  reticulumDmAlertKey,
+  unreadDirectMessageCount,
+  wasAlertShown,
+} from '../utils/reticulumChatAlerts';
 
 /** Give up on a message that did not arrive; native ends the wake at 45 s. */
 export const MESSAGE_WAKE_GIVE_UP_MS = 35_000;
@@ -73,7 +84,9 @@ const friendPublicKey = (
  * it. Native code then wakes the page for a friend's new message
  * (MessageWake.java): this tells it whose messages count and what this phone
  * already has, and after a wake it reports when the message is there and its
- * alert is out, so the page can sleep again.
+ * alert is out, so the page can sleep again. For a message that did not come
+ * in time native code posts a plain alert; it is taken back here once the
+ * chat turns out to be read.
  *
  * `isAlertPending`: the friend's tray alert still waits its turn.
  */
@@ -100,6 +113,9 @@ export function useMessageWake({
     // Friends whose messages came in during the running wakes: their alerts
     // need the page awake as well.
     const heardFrom = new Set<string>();
+    // Alerts in the tray this page did not post, by friend, with the event
+    // they are about ('' when unknown): from native code, or a page before.
+    const otherAlerts = new Map<string, string>();
 
     const report = (
       { from, cursor }: MessageWakeEvent,
@@ -155,23 +171,57 @@ export function useMessageWake({
       if (wakes.size === 0) heardFrom.clear();
     };
 
-    /** The chat holds the announced event, whoever wrote it. */
-    const isHere = async (wake: Wake): Promise<boolean> => {
-      if (!wake.cursor) return wake.heard;
-      const chat = window.reticulumChat;
-      const summaries = (await chat?.getDirectSummaries?.(
+    const readChat = async (address: string): Promise<DirectSummary[]> =>
+      ((await window.reticulumChat?.getDirectSummaries?.(myAddress, address)) ??
+        []) as DirectSummary[];
+
+    /** The chat holds the event, whoever wrote it. */
+    const isHere = async (
+      address: string,
+      cursor: string,
+      summaries: DirectSummary[]
+    ): Promise<boolean> => {
+      if (summaries.some((row) => isNamed(row?.lastEvent, cursor))) return true;
+      const events = (await window.reticulumChat?.getDirectHistory?.(
         myAddress,
-        wake.from
-      )) as DirectSummary[] | undefined;
-      if (summaries?.some((row) => isNamed(row?.lastEvent, wake.cursor))) {
-        return true;
-      }
-      const events = (await chat?.getDirectHistory?.(
-        myAddress,
-        wake.from,
+        address,
         HISTORY_ROWS
       )) as DirectEvent[] | undefined;
-      return Boolean(events?.some((event) => isNamed(event, wake.cursor)));
+      return Boolean(events?.some((event) => isNamed(event, cursor)));
+    };
+
+    /**
+     * From here on an alert of somebody else is treated like our own: gone
+     * once nothing in the chat is unread. Not before its event is here, or
+     * "nothing unread" would take back the alert for a message still to come.
+     */
+    const adoptAlert = async (address: string) => {
+      const cursor = otherAlerts.get(address);
+      if (cursor === undefined) return;
+      const summaries = await readChat(address);
+      if (!summaries.some((row) => row?.peerAddress === address)) return;
+      if (cursor && !(await isHere(address, cursor, summaries))) return;
+      if (stopped || otherAlerts.get(address) !== cursor) return;
+      otherAlerts.delete(address);
+      const alertKey = reticulumDmAlertKey(address);
+      rememberShownAlert(alertKey);
+      if (unreadDirectMessageCount(summaries, address) <= 0) {
+        dismissOsNotificationByKey(alertKey);
+      }
+    };
+    const onOtherAlert = ({ from, cursor }: MessageAlertShown) => {
+      otherAlerts.set(from, cursor);
+      forgetShownAlert(reticulumDmAlertKey(from));
+      void adoptAlert(from).catch(() => {});
+    };
+    const findOtherAlerts = async () => {
+      const { alerts } = await QortalBackground.getMessageAlerts();
+      if (stopped) return;
+      for (const alert of alerts) {
+        if (!wasAlertShown(reticulumDmAlertKey(alert.from))) {
+          onOtherAlert(alert);
+        }
+      }
     };
 
     const check = async (wake: Wake) => {
@@ -181,7 +231,13 @@ export function useMessageWake({
         return;
       }
       wake.checking = true;
-      const held = wake.held || (await isHere(wake).catch(() => false));
+      const held =
+        wake.held ||
+        (wake.cursor
+          ? await readChat(wake.from)
+              .then((summaries) => isHere(wake.from, wake.cursor, summaries))
+              .catch(() => false)
+          : wake.heard);
       wake.checking = false;
       if (stopped || wakes.get(wake.from) !== wake) return;
       wake.held = held;
@@ -234,7 +290,11 @@ export function useMessageWake({
     const offEvent = window.reticulumChat?.onDirectEvent?.(({ event }) => {
       const row = (event ?? {}) as DirectEvent;
       const { senderAddress, recipientAddress } = row;
-      if (!document.hidden || !senderAddress || !recipientAddress) return;
+      if (!senderAddress || !recipientAddress) return;
+      if (otherAlerts.has(senderAddress)) {
+        void adoptAlert(senderAddress).catch(() => {});
+      }
+      if (!document.hidden) return;
       const incoming = recipientAddress === myAddress;
       const wake = wakes.get(incoming ? senderAddress : recipientAddress);
       if (incoming && wakes.size > 0) heardFrom.add(senderAddress);
@@ -255,12 +315,18 @@ export function useMessageWake({
     // Events a page of history brought in without an event of their own.
     const offSummary = window.reticulumChat?.onDirectSummaryChanged?.(
       ({ peerAddress }) => {
-        const wake = wakes.get(String(peerAddress || ''));
+        const address = String(peerAddress || '');
+        const wake = wakes.get(address);
         if (wake) checkIn(wake, CHECK_SETTLE_MS);
+        if (otherAlerts.has(address)) void adoptAlert(address).catch(() => {});
       }
     );
-    const listener = QortalBackground.addListener('messageWake', onWake);
-    listener.catch(() => {});
+    const listeners = [
+      QortalBackground.addListener('messageWake', onWake),
+      QortalBackground.addListener('plainMessageAlert', onOtherAlert),
+    ];
+    for (const listener of listeners) listener.catch(() => {});
+    void findOtherAlerts().catch(() => {});
 
     const onVisibilityChange = () => {
       if (document.hidden) {
@@ -269,6 +335,7 @@ export function useMessageWake({
       }
       // On screen: native let go of the wake already.
       for (const wake of [...wakes.values()]) forget(wake);
+      void findOtherAlerts().catch(() => {});
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     reportFriendsRef.current = () => {
@@ -282,7 +349,9 @@ export function useMessageWake({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       offEvent?.();
       offSummary?.();
-      void listener.then((handle) => handle.remove()).catch(() => {});
+      for (const listener of listeners) {
+        void listener.then((handle) => handle.remove()).catch(() => {});
+      }
       void QortalBackground.setMessageAlertContext({
         address: '',
         alertsOn: false,

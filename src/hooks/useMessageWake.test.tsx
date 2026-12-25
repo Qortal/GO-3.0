@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockedAddressesAtom, type DmFriendStored } from '../atoms/global';
 import { dmNotifyCursor } from '../utils/dmNotifyCursor';
+import {
+  forgetShownAlert,
+  reticulumDmAlertKey,
+  wasAlertShown,
+} from '../utils/reticulumChatAlerts';
 import { MESSAGE_WAKE_GIVE_UP_MS, useMessageWake } from './useMessageWake';
 
 const mocks = vi.hoisted(() => ({
@@ -12,12 +17,18 @@ const mocks = vi.hoisted(() => ({
   setContext: vi.fn(async (_options: any) => ({ ok: true })),
   report: vi.fn(async (_options: any) => ({ ok: true })),
   wake: null as ((event: { from: string; cursor: string }) => void) | null,
+  plainAlert: null as
+    | ((event: { from: string; cursor: string }) => void)
+    | null,
+  inTray: [] as { from: string; cursor: string }[],
+  dismiss: vi.fn(),
   removed: vi.fn(),
 }));
 
 vi.mock('../utils/androidApp', () => ({ isAndroidApp: () => mocks.android }));
 vi.mock('../background/background', () => ({
   getUserSettings: vi.fn(async () => mocks.alertsOff),
+  dismissOsNotificationByKey: mocks.dismiss,
 }));
 vi.mock('../encryption/addressKeyCheck', () => ({
   publicKeyBelongsToAddress: (key: unknown, address: unknown) =>
@@ -27,8 +38,10 @@ vi.mock('../plugins/QortalBackground', () => ({
   QortalBackground: {
     setMessageAlertContext: mocks.setContext,
     reportMessageWake: mocks.report,
+    getMessageAlerts: vi.fn(async () => ({ alerts: mocks.inTray })),
     addListener: vi.fn(async (name: string, listener: never) => {
       if (name === 'messageWake') mocks.wake = listener;
+      if (name === 'plainMessageAlert') mocks.plainAlert = listener;
       return { remove: mocks.removed };
     }),
   },
@@ -49,7 +62,9 @@ type Row = {
 
 const rows: Record<string, Row[]> = {};
 let silenced: string[] = [];
+let unread: Record<string, number> = {};
 let directListener: ((payload: { event: unknown }) => void) | null = null;
+let summaryListener: ((payload: { peerAddress: string }) => void) | null = null;
 let hidden = true;
 let alertsPending: string[] = [];
 
@@ -125,7 +140,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_800_000_000_000);
   vi.clearAllMocks();
-  Object.assign(mocks, { android: true, alertsOff: null, wake: null });
+  Object.assign(mocks, {
+    android: true,
+    alertsOff: null,
+    wake: null,
+    plainAlert: null,
+    inTray: [],
+  });
+  forgetShownAlert(reticulumDmAlertKey(ANNA));
+  unread = {};
   for (const key of Object.keys(rows)) delete rows[key];
   silenced = [];
   alertsPending = [];
@@ -138,7 +161,12 @@ beforeEach(() => {
         directListener = null;
       };
     }),
-    onDirectSummaryChanged: vi.fn(() => () => undefined),
+    onDirectSummaryChanged: vi.fn((listener) => {
+      summaryListener = listener;
+      return () => {
+        summaryListener = null;
+      };
+    }),
     getDirectSummaries: vi.fn(async (_me: string, peer?: string) =>
       Object.keys(rows)
         .filter((address) => !peer || address === peer)
@@ -146,6 +174,7 @@ beforeEach(() => {
           peerAddress: address,
           lastEvent: rows[address][rows[address].length - 1] ?? null,
           silenced: silenced.includes(address),
+          unreadCount: unread[address] ?? 0,
         }))
     ),
     getDirectHistory: vi.fn(async (_me: string, peer: string, limit: number) =>
@@ -396,5 +425,67 @@ describe('off screen without a wake', () => {
     setHidden(false);
     arrive(ANNA, message(ANNA, 'on screen'));
     expect(mocks.report).not.toHaveBeenCalled();
+  });
+});
+
+describe('an alert native code posted', () => {
+  const alertKey = reticulumDmAlertKey(ANNA);
+
+  it('stays until its message is here and read', async () => {
+    store(ANNA, message(ANNA, 'read before'));
+    mount();
+    const row = message(ANNA, 'new');
+    mocks.plainAlert?.({ from: ANNA, cursor: dmNotifyCursor(row) });
+    await settle();
+    // The chat changes while the message is still missing: nothing is unread.
+    summaryListener?.({ peerAddress: ANNA });
+    await settle();
+    expect(mocks.dismiss).not.toHaveBeenCalled();
+    expect(wasAlertShown(alertKey)).toBe(false);
+
+    unread = { [ANNA]: 1 };
+    arrive(ANNA, row);
+    await settle();
+    expect(mocks.dismiss).not.toHaveBeenCalled();
+    // From now on the usual check takes it back once the chat is read.
+    expect(wasAlertShown(alertKey)).toBe(true);
+  });
+
+  it('goes when the event was no message, or was read on another device', async () => {
+    mount();
+    const row = message(ANNA, 'smile', { eventType: 'reaction_add' });
+    mocks.plainAlert?.({ from: ANNA, cursor: dmNotifyCursor(row) });
+    await settle();
+    arrive(ANNA, row);
+    await settle();
+    expect(mocks.dismiss).toHaveBeenCalledWith(alertKey);
+  });
+
+  it('is found by a page that starts later, and when GO comes on screen', async () => {
+    store(ANNA, message(ANNA, 'read on the Hub'));
+    mocks.inTray = [{ from: ANNA, cursor: '' }];
+    mount();
+    await settle();
+    expect(mocks.dismiss).toHaveBeenCalledWith(alertKey);
+
+    mocks.dismiss.mockClear();
+    forgetShownAlert(alertKey);
+    mocks.inTray = [{ from: ANNA, cursor: dmNotifyCursor(rows[ANNA][0]) }];
+    setHidden(false);
+    await settle();
+    expect(mocks.dismiss).toHaveBeenCalledWith(alertKey);
+  });
+
+  it('is left alone before the chat engine knows the chat', async () => {
+    mocks.inTray = [{ from: ANNA, cursor: '' }];
+    mount();
+    await settle();
+    expect(mocks.dismiss).not.toHaveBeenCalled();
+    unread = { [ANNA]: 1 };
+    store(ANNA, message(ANNA, 'unread'));
+    summaryListener?.({ peerAddress: ANNA });
+    await settle();
+    expect(mocks.dismiss).not.toHaveBeenCalled();
+    expect(wasAlertShown(alertKey)).toBe(true);
   });
 });

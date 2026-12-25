@@ -1,14 +1,18 @@
 package com.github.Qortal.qortalMobile;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Which announcements of friends ({@link DmAnnouncement}) wake the frozen
- * page, for how long and how often. No Android types, so the rules run in
+ * page, for how long and how often, and when native code alerts itself
+ * because the page could not. No Android types, so the rules run in
  * plain JVM tests; {@link MessageWake} feeds it and carries out what it says.
  *
  * Anyone on the network can send announcements, so nothing is remembered (no
@@ -30,6 +34,16 @@ public final class MessageWakePolicy {
     static final long MAX_WAKE_MS = 75_000L;
     /** After the page's last answer: its alert may still wait for an avatar. */
     static final long RESULT_GRACE_MS = 8_000L;
+    /**
+     * Without word from the page by then, native code posts a plain alert:
+     * before the wake (and the CPU with it) ends.
+     */
+    static final long PLAIN_ALERT_AFTER_MS = 40_000L;
+    /**
+     * A plain alert has sounded for this friend: another one within this
+     * time, or the page's own alert taking its place, stays quiet.
+     */
+    static final long PLAIN_ALERT_QUIET_MS = 5 * MINUTE_MS;
     /** The chat engine refuses announcements outside this window (wall clock). */
     static final long MAX_AGE_MS = 120_000L;
     static final long MAX_AHEAD_MS = 30_000L;
@@ -67,6 +81,31 @@ public final class MessageWakePolicy {
             this.name = name;
             this.publicKey = publicKey;
         }
+    }
+
+    /**
+     * "Something new from {friend}": an announcement does not say what kind of
+     * event it is about, and the page could not find out in time.
+     */
+    public static final class PlainAlert {
+        public final Friend friend;
+        /** Names the event; never empty. */
+        public final String cursor;
+        /** Replace one that is still in the tray without a sound. */
+        public final boolean quiet;
+
+        PlainAlert(Friend friend, String cursor, boolean quiet) {
+            this.friend = friend;
+            this.cursor = cursor;
+            this.quiet = quiet;
+        }
+    }
+
+    /** A plain alert that is posted unless the page is quicker. */
+    private static final class Planned {
+        Friend friend;
+        String cursor;
+        long dueAtMs;
     }
 
     /** An announcement the page is fetching right now. */
@@ -122,6 +161,12 @@ public final class MessageWakePolicy {
     private final Lru<Boolean> settled = new Lru<>(2048);
     private final Lru<Attempts> attempts = new Lru<>(1024);
     private final Map<String, Pending> pending = new HashMap<>();
+    /** By address: one alert speaks for all that is new from a friend. */
+    private final Map<String, Planned> planned = new HashMap<>();
+    /** Events a plain alert was posted for ({@link #eventKey}): never twice. */
+    private final Lru<Boolean> plainlyAlerted = new Lru<>(1024);
+    /** When a plain alert last sounded, by address. */
+    private final Map<String, Long> plainAlertAt = new HashMap<>();
     private final Lru<Checks> checksByPeer = new Lru<>(256);
     private final Checks checksInAll = new Checks();
     /** Wakes of the last hour as {from, until}, oldest first. */
@@ -160,6 +205,7 @@ public final class MessageWakePolicy {
         friendsByKey.clear();
         newestKnown.clear();
         settled.clear();
+        plainlyAlerted.clear();
         onScreen();
     }
 
@@ -167,6 +213,8 @@ public final class MessageWakePolicy {
     public void onScreen() {
         attempts.clear();
         pending.clear();
+        planned.clear();
+        plainAlertAt.clear();
         wakes.clear();
     }
 
@@ -179,15 +227,34 @@ public final class MessageWakePolicy {
      */
     public long onPageResult(String address, String cursor, String result, long nowMs) {
         if (RESULT_HELD.equals(result)) settle(address, cursor);
+        Planned alert = planned.get(address);
+        if (alert != null && alert.cursor.equals(cursor)) {
+            if (RESULT_HELD.equals(result)) planned.remove(address);
+            else if (RESULT_MISSING.equals(result)) alert.dueAtMs = nowMs;
+        }
         Pending current = pending.get(address);
         if (current == null || !current.cursor.equals(cursor)) return -1L;
         if (RESULT_WAITING.equals(result)) {
-            extendWake(nowMs, current.startedAtMs + MAX_WAKE_MS);
+            long lastMs = current.startedAtMs + MAX_WAKE_MS;
+            extendWake(nowMs, lastMs);
+            if (alert != null) alert.dueAtMs = lastMs - (WAKE_MS - PLAIN_ALERT_AFTER_MS);
         } else {
             pending.remove(address);
             if (pending.isEmpty()) endWake(nowMs + RESULT_GRACE_MS);
         }
         return nowMs - current.startedAtMs;
+    }
+
+    /**
+     * The page posts its own alert for a friend's message, which says at least
+     * as much as a plain one.
+     *
+     * @return whether it takes the place of a plain alert that just sounded
+     */
+    public boolean onPageAlert(String address, long nowMs) {
+        planned.remove(address);
+        Long soundedAtMs = plainAlertAt.remove(address);
+        return soundedAtMs != null && nowMs - soundedAtMs < PLAIN_ALERT_QUIET_MS;
     }
 
     // ── Announcements ───────────────────────────────────────────────────────
@@ -227,7 +294,8 @@ public final class MessageWakePolicy {
 
     /**
      * The signature of {@code friend} is good: whether the page has to run
-     * now (until {@link #wakeUntilMs}).
+     * now (until {@link #wakeUntilMs}). Either way a plain alert may follow
+     * ({@link #nextPlainAlertAtMs}).
      */
     public boolean admit(Friend friend, String cursor, long nowMs) {
         if (!isDue(friend.address, cursor, nowMs)) return false;
@@ -243,7 +311,11 @@ public final class MessageWakePolicy {
         tried.lastAtMs = nowMs;
         long untilMs = nowMs + WAKE_MS;
         long addedMs = untilMs - Math.max(nowMs, wakeUntilMs());
-        if (spentMs(nowMs) + Math.max(0L, addedMs) > BUDGET_MS) return false;
+        if (spentMs(nowMs) + Math.max(0L, addedMs) > BUDGET_MS) {
+            planAlert(friend, cursor, nowMs);
+            return false;
+        }
+        planAlert(friend, cursor, nowMs + PLAIN_ALERT_AFTER_MS);
         extendWake(nowMs, untilMs);
         Pending current = pending.get(friend.address);
         if (current == null) {
@@ -254,6 +326,49 @@ public final class MessageWakePolicy {
         current.cursor = cursor;
         current.startedAtMs = nowMs;
         return true;
+    }
+
+    /** An earlier one of the same friend keeps its time: more news must not put it off. */
+    private void planAlert(Friend friend, String cursor, long dueAtMs) {
+        if (cursor.isEmpty()) return;
+        if (plainlyAlerted.get(eventKey(friend.address, cursor)) != null) return;
+        Planned alert = planned.get(friend.address);
+        if (alert == null) {
+            alert = new Planned();
+            alert.dueAtMs = dueAtMs;
+            planned.put(friend.address, alert);
+        }
+        alert.friend = friend;
+        alert.cursor = cursor;
+        alert.dueAtMs = Math.min(alert.dueAtMs, dueAtMs);
+    }
+
+    /** When {@link #takePlainAlerts} has something to post, or -1. */
+    public long nextPlainAlertAtMs() {
+        long next = -1L;
+        for (Planned alert : planned.values()) {
+            if (next < 0 || alert.dueAtMs < next) next = alert.dueAtMs;
+        }
+        return next;
+    }
+
+    /** The plain alerts to post now. */
+    public List<PlainAlert> takePlainAlerts(long nowMs) {
+        List<PlainAlert> out = new ArrayList<>();
+        for (Iterator<Planned> all = planned.values().iterator(); all.hasNext(); ) {
+            Planned alert = all.next();
+            if (alert.dueAtMs > nowMs) continue;
+            all.remove();
+            // Silenced, blocked or removed since, or alerts were turned off.
+            if (!alertsOn || !friendsByKey.containsKey(alert.friend.publicKey)) continue;
+            String address = alert.friend.address;
+            Long soundedAtMs = plainAlertAt.get(address);
+            boolean quiet = soundedAtMs != null && nowMs - soundedAtMs < PLAIN_ALERT_QUIET_MS;
+            if (!quiet) plainAlertAt.put(address, nowMs);
+            plainlyAlerted.put(eventKey(address, alert.cursor), Boolean.TRUE);
+            out.add(new PlainAlert(alert.friend, alert.cursor, quiet));
+        }
+        return out;
     }
 
     /** elapsedRealtime until which the page has to run, or 0. */
@@ -285,6 +400,16 @@ public final class MessageWakePolicy {
 
     private static String eventKey(String address, String cursor) {
         return address + ' ' + cursor;
+    }
+
+    // ── Identity in the tray ────────────────────────────────────────────────
+
+    /** As reticulumDmAlertKey (src/utils/reticulumChatAlerts.ts), so both alerts share one entry. */
+    public static final String ALERT_TAG_PREFIX = "reticulum-dm:";
+
+    /** As hashNotificationId in the same file: String.hashCode, read as unsigned. */
+    public static int alertId(String tag) {
+        return (int) (Integer.toUnsignedLong(tag.hashCode()) % 90_000L) + 1_000;
     }
 
     // ── Time spent awake ────────────────────────────────────────────────────
