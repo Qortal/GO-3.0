@@ -142,6 +142,23 @@ class ReticulumPlugin : Plugin() {
         }
 
         /**
+         * Whether [publicKey] (Base58) signed [message]. Runs in Python on
+         * the caller's thread (the reader's), not on presenceWorker, which a
+         * network pause or refresh can hold up. False when the bridge is not
+         * running.
+         */
+        @JvmStatic
+        fun verifySignature(publicKey: String, signature: String, message: String): Boolean {
+            val host = presenceHost ?: return false
+            return try {
+                host.callAttr("verify_signature", publicKey, signature, message).toBoolean()
+            } catch (t: Throwable) {
+                Log.e(TAG, "Signature check failed", t)
+                false
+            }
+        }
+
+        /**
          * Hand one Python event [frame] the reader already relayed to the
          * page's "presence" listeners once more, to the page that runs now
          * (CallSession: the CALL_REQUEST of a call that still rings, for a
@@ -1098,6 +1115,8 @@ class ReticulumPlugin : Plugin() {
                             // rings and wakes the page (cheap substring check;
                             // only call_message frames go further).
                             CallSession.sniffPresenceFrame(frame)
+                            // Likewise a friend's new message (MessageWake).
+                            MessageWake.sniffPresenceFrame(frame)
                         }
                     }
                 } catch (t: Throwable) {

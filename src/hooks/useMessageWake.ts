@@ -1,0 +1,297 @@
+import { useEffect, useRef } from 'react';
+import { useAtomValue } from 'jotai';
+import { blockedAddressesAtom, type DmFriendStored } from '../atoms/global';
+import { getUserSettings } from '../background/background';
+import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
+import {
+  QortalBackground,
+  type MessageAlertFriend,
+  type MessageWakeEvent,
+  type MessageWakeResult,
+} from '../plugins/QortalBackground';
+import { isAndroidApp } from '../utils/androidApp';
+import { dmNotifyCursor } from '../utils/dmNotifyCursor';
+
+/** Give up on a message that did not arrive; native ends the wake at 45 s. */
+export const MESSAGE_WAKE_GIVE_UP_MS = 35_000;
+/** Native lets a wake go on for an alert that waits its turn until 75 s. */
+const MESSAGE_WAKE_LONGEST_MS = 75_000;
+/** A burst of chat events is one look at the chat. */
+const CHECK_SETTLE_MS = 250;
+const ALERT_CHECK_MS = 1_000;
+/** Messages looked through for the announced one. */
+const HISTORY_ROWS = 30;
+const MAX_FRIENDS = 500;
+const MAX_NAME_CHARS = 80;
+
+type DirectEvent = {
+  eventId?: string;
+  timestamp?: number;
+  senderAddress?: string;
+  recipientAddress?: string;
+  senderPublicKey?: string;
+};
+
+type DirectSummary = {
+  peerAddress?: string;
+  silenced?: boolean;
+  lastEvent?: DirectEvent | null;
+};
+
+type Wake = MessageWakeEvent & {
+  startedAt: number;
+  /** Something from this friend arrived since. */
+  heard: boolean;
+  held: boolean;
+  waiting: boolean;
+  checking: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  giveUpTimer: ReturnType<typeof setTimeout> | null;
+};
+
+const isNamed = (event: DirectEvent | null | undefined, cursor: string) =>
+  Boolean(event && cursor) && dmNotifyCursor(event as DirectEvent) === cursor;
+
+/** The friend's key, from the friend list or else from their own last message. */
+const friendPublicKey = (
+  address: string,
+  friend: DmFriendStored,
+  lastEvent: DirectEvent | null | undefined
+): string => {
+  const candidates = [
+    friend.publicKey,
+    lastEvent?.senderAddress === address ? lastEvent.senderPublicKey : '',
+  ];
+  return (
+    candidates.find((key) => publicKeyBelongsToAddress(key, address))?.trim() ??
+    ''
+  );
+};
+
+/**
+ * Off screen on battery Android freezes the page, and the chat engine with
+ * it. Native code then wakes the page for a friend's new message
+ * (MessageWake.java): this tells it whose messages count and what this phone
+ * already has, and after a wake it reports when the message is there and its
+ * alert is out, so the page can sleep again.
+ *
+ * `isAlertPending`: the friend's tray alert still waits its turn.
+ */
+export function useMessageWake({
+  myAddress,
+  enabled,
+  friendsByAddress,
+  isAlertPending,
+}: {
+  myAddress: string | undefined;
+  enabled: boolean;
+  friendsByAddress: Record<string, DmFriendStored>;
+  isAlertPending: (address: string) => boolean;
+}): void {
+  const blockedAddresses = useAtomValue(blockedAddressesAtom);
+  const latest = useRef({ friendsByAddress, blockedAddresses, isAlertPending });
+  latest.current = { friendsByAddress, blockedAddresses, isAlertPending };
+  const reportFriendsRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !myAddress || !isAndroidApp()) return undefined;
+    let stopped = false;
+    const wakes = new Map<string, Wake>();
+    // Friends whose messages came in during the running wakes: their alerts
+    // need the page awake as well.
+    const heardFrom = new Set<string>();
+
+    const report = (
+      { from, cursor }: MessageWakeEvent,
+      result: MessageWakeResult
+    ) => {
+      void QortalBackground.reportMessageWake({ from, cursor, result }).catch(
+        () => {}
+      );
+    };
+
+    const reportFriends = async () => {
+      const [alertsOff, summaries] = await Promise.all([
+        Promise.resolve()
+          .then(() => getUserSettings({ key: 'disable-push-notifications' }))
+          .catch(() => null),
+        Promise.resolve(window.reticulumChat?.getDirectSummaries?.(myAddress))
+          .then((rows) => (rows ?? []) as DirectSummary[])
+          .catch((): DirectSummary[] => []),
+      ]);
+      if (stopped || !document.hidden) return;
+      const chats = new Map(summaries.map((row) => [row.peerAddress, row]));
+      const friends: MessageAlertFriend[] = [];
+      for (const [address, friend] of Object.entries(
+        latest.current.friendsByAddress
+      )) {
+        const chat = chats.get(address);
+        if (chat?.silenced || latest.current.blockedAddresses[address]) {
+          continue;
+        }
+        const publicKey = friendPublicKey(address, friend, chat?.lastEvent);
+        if (!publicKey) continue;
+        friends.push({
+          address,
+          name: (friend.name ?? '').trim().slice(0, MAX_NAME_CHARS),
+          publicKey,
+          cursor: chat?.lastEvent ? dmNotifyCursor(chat.lastEvent) : '',
+        });
+        if (friends.length >= MAX_FRIENDS) break;
+      }
+      await QortalBackground.setMessageAlertContext({
+        address: myAddress,
+        alertsOn: !alertsOff,
+        friends,
+      }).catch(() => {});
+    };
+
+    const forget = (wake: Wake) => {
+      if (wake.timer) clearTimeout(wake.timer);
+      if (wake.giveUpTimer) clearTimeout(wake.giveUpTimer);
+      wake.timer = null;
+      wake.giveUpTimer = null;
+      if (wakes.get(wake.from) === wake) wakes.delete(wake.from);
+      if (wakes.size === 0) heardFrom.clear();
+    };
+
+    /** The chat holds the announced event, whoever wrote it. */
+    const isHere = async (wake: Wake): Promise<boolean> => {
+      if (!wake.cursor) return wake.heard;
+      const chat = window.reticulumChat;
+      const summaries = (await chat?.getDirectSummaries?.(
+        myAddress,
+        wake.from
+      )) as DirectSummary[] | undefined;
+      if (summaries?.some((row) => isNamed(row?.lastEvent, wake.cursor))) {
+        return true;
+      }
+      const events = (await chat?.getDirectHistory?.(
+        myAddress,
+        wake.from,
+        HISTORY_ROWS
+      )) as DirectEvent[] | undefined;
+      return Boolean(events?.some((event) => isNamed(event, wake.cursor)));
+    };
+
+    const check = async (wake: Wake) => {
+      if (wake.checking) {
+        // Something changed during a slow look: look again after it.
+        checkIn(wake, CHECK_SETTLE_MS);
+        return;
+      }
+      wake.checking = true;
+      const held = wake.held || (await isHere(wake).catch(() => false));
+      wake.checking = false;
+      if (stopped || wakes.get(wake.from) !== wake) return;
+      wake.held = held;
+      const awakeFor = Date.now() - wake.startedAt;
+      if (!held && awakeFor < MESSAGE_WAKE_GIVE_UP_MS) return;
+      const alertsWaiting = [wake.from, ...heardFrom].some((address) =>
+        latest.current.isAlertPending(address)
+      );
+      if (alertsWaiting && awakeFor < MESSAGE_WAKE_LONGEST_MS) {
+        if (!wake.waiting) report(wake, 'waiting');
+        wake.waiting = true;
+        checkIn(wake, ALERT_CHECK_MS);
+        return;
+      }
+      forget(wake);
+      report(wake, held ? 'held' : 'missing');
+    };
+
+    const checkIn = (wake: Wake, ms: number) => {
+      if (wake.timer) return;
+      wake.timer = setTimeout(() => {
+        wake.timer = null;
+        void check(wake);
+      }, ms);
+    };
+
+    const onWake = ({ from, cursor }: MessageWakeEvent) => {
+      if (!document.hidden) return;
+      const before = wakes.get(from);
+      if (before) forget(before);
+      const wake: Wake = {
+        from,
+        cursor,
+        startedAt: Date.now(),
+        heard: false,
+        held: false,
+        waiting: false,
+        checking: false,
+        timer: null,
+        giveUpTimer: null,
+      };
+      wakes.set(from, wake);
+      wake.giveUpTimer = setTimeout(
+        () => void check(wake),
+        MESSAGE_WAKE_GIVE_UP_MS
+      );
+      void check(wake);
+    };
+
+    const offEvent = window.reticulumChat?.onDirectEvent?.(({ event }) => {
+      const row = (event ?? {}) as DirectEvent;
+      const { senderAddress, recipientAddress } = row;
+      if (!document.hidden || !senderAddress || !recipientAddress) return;
+      const incoming = recipientAddress === myAddress;
+      const wake = wakes.get(incoming ? senderAddress : recipientAddress);
+      if (incoming && wakes.size > 0) heardFrom.add(senderAddress);
+      if (wake) {
+        wake.heard ||= incoming;
+        checkIn(wake, CHECK_SETTLE_MS);
+      }
+      // The friend's Hub announces it again every 15 minutes: no wake for that.
+      const cursor = dmNotifyCursor(row);
+      if (
+        incoming &&
+        cursor !== wake?.cursor &&
+        latest.current.friendsByAddress[senderAddress]
+      ) {
+        report({ from: senderAddress, cursor }, 'held');
+      }
+    });
+    // Events a page of history brought in without an event of their own.
+    const offSummary = window.reticulumChat?.onDirectSummaryChanged?.(
+      ({ peerAddress }) => {
+        const wake = wakes.get(String(peerAddress || ''));
+        if (wake) checkIn(wake, CHECK_SETTLE_MS);
+      }
+    );
+    const listener = QortalBackground.addListener('messageWake', onWake);
+    listener.catch(() => {});
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        void reportFriends();
+        return;
+      }
+      // On screen: native let go of the wake already.
+      for (const wake of [...wakes.values()]) forget(wake);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    reportFriendsRef.current = () => {
+      if (document.hidden) void reportFriends();
+    };
+
+    return () => {
+      stopped = true;
+      reportFriendsRef.current = null;
+      for (const wake of [...wakes.values()]) forget(wake);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      offEvent?.();
+      offSummary?.();
+      void listener.then((handle) => handle.remove()).catch(() => {});
+      void QortalBackground.setMessageAlertContext({
+        address: '',
+        alertsOn: false,
+        friends: [],
+      }).catch(() => {});
+    };
+  }, [enabled, myAddress]);
+
+  useEffect(() => {
+    reportFriendsRef.current?.();
+  }, [blockedAddresses, enabled, friendsByAddress, myAddress]);
+}

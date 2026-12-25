@@ -493,6 +493,7 @@
     "help": {
       "always": "Garde le chat synchronisé chaque fois que GO tourne en arrière-plan. Consomme nettement plus de batterie.",
       "charging": "Garde le chat synchronisé pendant que le téléphone charge.",
+      "message_wake": "Sur batterie, GO se réveille un instant quand un ami vous écrit.",
       "off": "Le chat cesse de se synchroniser environ une minute après avoir quitté GO et se met à jour dès que vous le rouvrez.",
       "outbox": "Sur batterie, GO termine quand même l'envoi de vos messages en attente pendant 3 minutes au maximum après l'avoir quitté.",
       "relay": "Lorsque le téléphone charge en Wi-Fi, GO aide aussi à relayer les messages des autres."

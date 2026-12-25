@@ -493,6 +493,7 @@
     "help": {
       "always": "Keeps chat syncing whenever GO runs in the background. Uses noticeably more battery.",
       "charging": "Keeps chat syncing while the phone charges.",
+      "message_wake": "On battery, GO wakes for a moment when a friend writes to you.",
       "off": "Chat stops syncing about a minute after you leave GO and catches up when you open it again.",
       "outbox": "On battery, GO still finishes sending your waiting messages for up to 3 minutes after you leave it.",
       "relay": "While the phone charges on Wi-Fi, GO also helps relay messages for others."

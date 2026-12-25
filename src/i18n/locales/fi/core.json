@@ -493,6 +493,7 @@
     "help": {
       "always": "Pitää keskustelun synkronoituna aina, kun GO toimii taustalla. Kuluttaa huomattavasti enemmän akkua.",
       "charging": "Pitää keskustelun synkronoituna puhelimen latautuessa.",
+      "message_wake": "Akkuvirralla GO herää hetkeksi, kun ystävä kirjoittaa sinulle.",
       "off": "Keskustelu lakkaa synkronoimasta noin minuutin kuluttua GO:sta poistumisesta ja päivittyy, kun avaat sen uudelleen.",
       "outbox": "Akkuvirralla GO lähettää odottavat viestisi loppuun vielä enintään 3 minuutin ajan poistumisesi jälkeen.",
       "relay": "Kun puhelin latautuu Wi-Fi-yhteydellä, GO auttaa myös välittämään muiden viestejä."

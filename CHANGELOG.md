@@ -11,6 +11,19 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **A friend's message reaches You while GO is asleep** _(mobile)_ — on
+  battery Android puts GO to sleep about a minute after You leave it, and a
+  direct message that came in after that was only shown once You opened GO.
+  Now a friend's message wakes GO for a moment: it fetches the message, shows
+  the usual alert and goes back to sleep. This works with background sync on
+  **While charging** (the default) and **Always**, not on **Off**. Only
+  people in Your friend list can wake GO, their announcement has to carry a
+  valid signature, and all wakes together take at most 12 minutes of an hour.
+  Waking up no longer shows You as online when You have been away for longer
+  than the usual 30 minutes (or Your auto-lock time).
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

@@ -493,6 +493,7 @@
     "help": {
       "always": "Mantém o chat sincronizado sempre que o GO está em segundo plano. Gasta visivelmente mais bateria.",
       "charging": "Mantém o chat sincronizado enquanto o celular carrega.",
+      "message_wake": "Na bateria, o GO acorda por um momento quando um amigo escreve para você.",
       "off": "O chat para de sincronizar cerca de um minuto depois que você sai do GO e se atualiza quando você o abre novamente.",
       "outbox": "Na bateria, o GO continua terminando o envio das suas mensagens pendentes por até 3 minutos depois que você sai dele.",
       "relay": "Enquanto o celular carrega no Wi-Fi, o GO também ajuda a retransmitir mensagens de outros."

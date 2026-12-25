@@ -493,6 +493,7 @@
     "help": {
       "always": "Hält den Chat synchronisiert, wann immer GO im Hintergrund läuft. Verbraucht spürbar mehr Akku.",
       "charging": "Hält den Chat synchronisiert, während das Telefon lädt.",
+      "message_wake": "Im Akkubetrieb wacht GO kurz auf, wenn dir ein Freund schreibt.",
       "off": "Der Chat hört etwa eine Minute nach dem Verlassen von GO auf zu synchronisieren und holt alles nach, sobald du GO wieder öffnest.",
       "outbox": "Im Akkubetrieb sendet GO deine wartenden Nachrichten noch bis zu 3 Minuten nach dem Verlassen fertig.",
       "relay": "Während das Telefon im WLAN lädt, hilft GO außerdem, Nachrichten für andere weiterzuleiten."
