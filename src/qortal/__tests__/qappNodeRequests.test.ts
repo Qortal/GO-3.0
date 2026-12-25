@@ -609,3 +609,68 @@ describe('ARRR seed egress', () => {
     expect(payloads[0].confirmCheckbox).toBe(true);
   });
 });
+
+describe('CREATE_TRADE_SELL_ORDER and the node it goes to', () => {
+  const sell = (foreignBlockchain: string) =>
+    createSellOrder(
+      { qortAmount: 1, foreignBlockchain, foreignAmount: 2 },
+      false,
+      APP
+    );
+
+  it.each([
+    ['https://ext-node.qortal.link', 'LITECOIN'],
+    ['https://ext-node.qortal.link', 'PIRATECHAIN'],
+    ['https://api.qortal.org', 'LITECOIN'],
+    ['https://api.qortal.org', 'PIRATECHAIN'],
+  ])('is refused on %s for %s, before anything else', async (node, coin) => {
+    useNode(node);
+    const fetchMock = stubNode();
+    const payloads = answerPrompts(true);
+
+    await expect(sell(coin)).rejects.toThrow(
+      'question:message.error.sell_order_public_node'
+    );
+
+    expect(payloads).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getKeyPair).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['http://127.0.0.1:12391'],
+    ['http://192.168.1.5:12391'],
+    ['https://mynode.example.com'],
+  ])('still asks the user on %s', async (node) => {
+    useNode(node);
+    stubNode();
+    const payloads = answerPrompts(false);
+
+    await expect(sell('LITECOIN')).rejects.toThrow(
+      'question:message.generic.user_declined_request'
+    );
+    expect(payloads).toHaveLength(1);
+  });
+
+  it('sends the ARRR seed only to the node the approval named', async () => {
+    useNode('https://mynode.example.com');
+    const fetchMock = stubNode();
+    const switchNode = (event: MessageEvent) => {
+      if (event.data?.action === 'QORTAL_REQUEST_PERMISSION') {
+        nodeBase = 'https://other.example.com';
+      }
+    };
+    window.addEventListener('message', switchNode);
+    onTestFinished(() => window.removeEventListener('message', switchNode));
+    const payloads = answerPrompts(true);
+
+    // The stub's answer is not a sale GO would sign, so the order ends there.
+    await expect(sell('PIRATECHAIN')).rejects.toThrow();
+
+    expect(payloads).toHaveLength(1);
+    expect(seedRequests(fetchMock).map(([url]) => url)).toEqual([
+      'https://mynode.example.com/crosschain/arrr/syncstatus',
+      'https://mynode.example.com/crosschain/arrr/walletaddress',
+    ]);
+  });
+});
