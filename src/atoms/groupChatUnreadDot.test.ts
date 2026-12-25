@@ -1,8 +1,10 @@
 import { createStore } from 'jotai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  groupChatHasUnreadAtom,
   groupChatHasUnreadExcludingMutedAtom,
   groupChatTimestampsAtom,
+  isUnreadChatAtomFamily,
   memberGroupsAtom,
   muteExpiryTickAtom,
   mutedGroupsAtom,
@@ -183,5 +185,54 @@ describe("the groups' dot on the Chat button, with legacy group chat", () => {
     const store = legacyStore();
     store.set(mutedGroupsAtom, ['7'] as never);
     expect(dot(store)).toBe(false);
+  });
+});
+
+describe("the lists' unread dot, with Reticulum chat", () => {
+  const news = { general: { unread: 3 }, news: { unread: 1, mentions: 1 } };
+  const muted = (...channels: string[]) => ({
+    '7': {
+      channels: Object.fromEntries(
+        channels.map((id) => [id, { mutedUntil: null }])
+      ),
+    },
+  });
+  const unread = (store: ReturnType<typeof createStore>) => ({
+    list: store.get(groupChatHasUnreadAtom),
+    chat: store.get(isUnreadChatAtomFamily('7')),
+  });
+
+  it('shows for any unread message in a channel that is not muted', () => {
+    const summaries = { '7': summary(news) };
+    expect(unread(reticulumStore(summaries))).toEqual({
+      list: true,
+      chat: true,
+    });
+    expect(unread(reticulumStore(summaries, muted('news')))).toEqual({
+      list: true,
+      chat: true,
+    });
+  });
+
+  it('stays off while only muted channels are unread', () => {
+    expect(
+      unread(reticulumStore({ '7': summary(news) }, muted('general', 'news')))
+    ).toEqual({ list: false, chat: false });
+  });
+
+  it('comes back when a timed mute has ended', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const mutedUntil = Date.now() + 60_000;
+    const store = reticulumStore(
+      { '7': summary({ general: { unread: 1 } }) },
+      { '7': { channels: { general: { mutedUntil } } } }
+    );
+    store.sub(groupChatHasUnreadAtom, () => undefined);
+    store.sub(isUnreadChatAtomFamily('7'), () => undefined);
+    expect(unread(store)).toEqual({ list: false, chat: false });
+
+    vi.setSystemTime(mutedUntil + 1);
+    store.set(muteExpiryTickAtom, (tick) => tick + 1);
+    expect(unread(store)).toEqual({ list: true, chat: true });
   });
 });

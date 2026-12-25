@@ -18,7 +18,11 @@ import {
   normalizeReticulumChatTextScale,
   type ReticulumChatTextScale,
 } from '../components/Chat/reticulumChatTextScale';
-import { getGroupBadgeCountConsideringMute } from '../utils/qChatNotificationSettings';
+import {
+  getGroupBadgeCountConsideringMute,
+  groupHasUnreadConsideringMute,
+  isMutedUntilActive,
+} from '../utils/qChatNotificationSettings';
 import type { QuitterDashboardFeedCache } from '../components/Widgets/quitter/quitterFeedTypes';
 import type { P2pHealthLevel } from '../lib/p2pHealth';
 
@@ -1248,21 +1252,22 @@ export const blockedNamesAtom = atomWithReset<Record<string, boolean>>({});
 /** Time window (ms) for unread chat notifications – keep in sync with groupConstants */
 const TIME_DIFF_UNREAD_CHATS_MS = 900000;
 
-/** Derived: any group chat has unread. Subscribe here instead of memberGroupsAtom to avoid re-renders on list change. */
+/** Derived: any group chat has unread, muted channels left out. Subscribe here instead of memberGroupsAtom to avoid re-renders on list change. */
 export const groupChatHasUnreadAtom = atom((get) => {
+  get(muteExpiryTickAtom);
   const groups = get(memberGroupsWithReticulumChatAtom);
   const myAddress = get(userInfoAtom)?.address;
   const groupChatTimestamps = get(groupChatTimestampsAtom);
   const timestampEnterData = get(timestampEnterDataAtom) || {};
   const reticulumChatEnabled = get(reticulumChatEnabledAtom);
+  const muteCache = get(notificationSettingsCacheAtom);
   if (!groups?.length || !myAddress) return false;
   return groups.some((group: any) => {
     if (group?.groupId === '0') return false;
     if (reticulumChatEnabled) {
-      return (
-        group?.reticulumChatSummary?.hasUnreadMention === true ||
-        (group?.reticulumChatSummary?.mentionCount ?? 0) > 0 ||
-        (group?.reticulumChatSummary?.unreadCount ?? 0) > 0
+      return groupHasUnreadConsideringMute(
+        muteCache[String(group?.groupId)],
+        group?.reticulumChatSummary
       );
     }
     return (
@@ -1375,17 +1380,18 @@ export const groupChatHasUnreadExcludingMutedAtom = atom((get) => {
 export const isUnreadChatAtomFamily = atomFamily((selectedGroupId: string) =>
   atom((get) => {
     if (!selectedGroupId) return false;
+    get(muteExpiryTickAtom);
     const groups = get(memberGroupsWithReticulumChatAtom);
     const myAddress = get(userInfoAtom)?.address;
     const groupChatTimestamps = get(groupChatTimestampsAtom);
     const timestampEnterData = get(timestampEnterDataAtom) || {};
     const reticulumChatEnabled = get(reticulumChatEnabledAtom);
+    const muteCache = get(notificationSettingsCacheAtom);
     const findGroup = groups?.find((g: any) => g?.groupId === selectedGroupId);
     if (reticulumChatEnabled) {
-      return (
-        findGroup?.reticulumChatSummary?.hasUnreadMention === true ||
-        (findGroup?.reticulumChatSummary?.mentionCount ?? 0) > 0 ||
-        (findGroup?.reticulumChatSummary?.unreadCount ?? 0) > 0
+      return groupHasUnreadConsideringMute(
+        muteCache[String(selectedGroupId)],
+        findGroup?.reticulumChatSummary
       );
     }
     if (!findGroup?.data || !findGroup?.timestamp) return false;
@@ -1422,6 +1428,22 @@ export const groupAnnouncementSelector = atomFamily((key) =>
 
 export const groupPropertySelector = atomFamily((key) =>
   atom((get) => get(groupsPropertiesAtom)[key] || null)
+);
+
+/**
+ * A group's notification settings while one of its channels is muted, else
+ * undefined, which counts the same: loading everyone's settings then renders
+ * only the rows of groups with a mute. For a row that shows one group.
+ */
+export const groupMuteSettingsSelector = atomFamily((key: string) =>
+  atom((get) => {
+    const settings = get(notificationSettingsCacheAtom)[key];
+    return Object.values(settings?.channels ?? {}).some((channel) =>
+      isMutedUntilActive(channel?.mutedUntil)
+    )
+      ? settings
+      : undefined;
+  })
 );
 
 export const groupChatTimestampSelector = atomFamily((key) =>

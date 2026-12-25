@@ -21,6 +21,14 @@ desktop Hub. The format is based on
   muted channels don't light it; when a timed mute ends, the dot shows by
   itself. The landscape bar now tells screen readers about the dots too, and
   Home, Apps and Chat are named in the language You chose.
+- **Muted groups no longer look unread** _(shared)_ — muting a group or a
+  channel quietened its notifications and the channel list, but the group
+  kept its unread mark and @ in Chat, and was still listed in Chat's overview
+  and in Home's Group Activity. Muted channels are now left out of all of
+  them, and of the numbers there; when a timed mute ends, what is still
+  unread shows again by itself. The number on a group's icon now counts
+  mentions of You and replies to You, each message once, as in the desktop
+  Hub; it counted only replies.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

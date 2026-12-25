@@ -56,6 +56,7 @@ vi.mock('../../utils/pinnedGroups', async (importOriginal) => ({
 import {
   groupsPropertiesAtom,
   memberGroupsAtom,
+  notificationSettingsCacheAtom,
   reticulumChatSummariesAtom,
 } from '../../atoms/global';
 import { GroupList } from './GroupList';
@@ -195,6 +196,23 @@ describe('GroupList parked in the Chat section', () => {
     const rowsBefore = rowRenders.length;
 
     newUnreadIn12(store);
+
+    const rendered = rowRenders.slice(rowsBefore);
+    expect(rendered.length).toBeGreaterThan(0);
+    expect(new Set(rendered)).toEqual(new Set(['12']));
+  });
+
+  it("renders only the muted group's rows when the notification settings load", () => {
+    const { store } = renderParked();
+    const rowsBefore = rowRenders.length;
+
+    act(() =>
+      store.set(notificationSettingsCacheAtom, {
+        '11': { channels: {} },
+        '12': { channels: { general: { mutedUntil: null } } },
+        '13': { channels: { general: { pushLevel: 'all', mutedUntil: 0 } } },
+      })
+    );
 
     const rendered = rowRenders.slice(rowsBefore);
     expect(rendered.length).toBeGreaterThan(0);
