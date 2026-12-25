@@ -12,6 +12,7 @@ import {
   notificationPanelDismissalsAtom,
   reticulumChatEnabledAtom,
   globalNotificationFormAtom,
+  selectedNodeInfoAtom,
 } from '../../atoms/global';
 import {
   dismissOsNotificationByKey,
@@ -210,6 +211,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
   const extState = useAtomValue(extStateAtom);
   const extStateRef = useRef(extState);
   extStateRef.current = extState;
+  const selectedNode = useAtomValue(selectedNodeInfoAtom);
   const dmFriendsByAddress = useAtomValue(dmFriendsByAddressAtom);
   const dmFriendsByAddressRef = useRef(dmFriendsByAddress);
   dmFriendsByAddressRef.current = dmFriendsByAddress;
@@ -1315,6 +1317,15 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       if (extStateRef.current === 'not-authenticated') return;
       if (currentAddress !== myAddressRef.current) return;
 
+      const retryLater = () => {
+        reconnectTimeoutRef.current = setTimeout(() => {
+          reconnectTimeoutRef.current = null;
+          if (isCurrentConnection()) {
+            void initWebsocketNotifications();
+          }
+        }, 10000);
+      };
+
       const namesAbortController = new AbortController();
       namesAbortControllerRef.current = namesAbortController;
       try {
@@ -1560,12 +1571,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
           );
           if (extStateRef.current === 'not-authenticated') return;
           if (event.reason !== 'forced' && event.code !== 1000) {
-            reconnectTimeoutRef.current = setTimeout(() => {
-              reconnectTimeoutRef.current = null;
-              if (isCurrentConnection()) {
-                void initWebsocketNotifications();
-              }
-            }, 10000);
+            retryLater();
           }
         };
 
@@ -1579,6 +1585,8 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       } catch (error) {
         if (namesAbortController.signal.aborted) return;
         console.error('Error initializing notifications WebSocket:', error);
+        // No socket yet, so no close event will bring the next try.
+        if (isCurrentConnection()) retryLater();
       } finally {
         if (namesAbortControllerRef.current === namesAbortController) {
           namesAbortControllerRef.current = null;
@@ -1602,7 +1610,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       initWebsocketRef.current = null;
       forceCloseWebSocket();
     };
-  }, [myAddress, extState, userName]);
+  }, [myAddress, extState, userName, selectedNode?.apikey, selectedNode?.url]);
 
   return null;
 };
