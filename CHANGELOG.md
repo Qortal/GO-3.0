@@ -11,6 +11,13 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Files can be sent in groups and threads** _(GO)_ — a PDF, video, song or zip
+  picked in a group or a thread was refused with "This file source cannot be
+  streamed from disk". It is attached now, as in direct messages, and "send as
+  file" works for a photo in a thread.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

@@ -9857,10 +9857,10 @@ export const ChatGroup = ({
           ? String((file as File & { path?: unknown }).path)
           : '') ||
         (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
-      if (options.asAttachment && !filePath) {
+      if (!isImage && !filePath) {
         setInfoSnack({
           type: 'error',
-          message: 'This file source cannot be streamed from disk',
+          message: t('group:dm.file_source_not_streamable'),
         });
         setOpenSnack(true);
         return false;
@@ -9898,7 +9898,7 @@ export const ChatGroup = ({
       ]);
       return true;
     },
-    [getImageFileDimensions]
+    [getImageFileDimensions, t]
   );
 
   const insertFiles = useCallback(
@@ -10006,14 +10006,6 @@ export const ChatGroup = ({
         ) {
           return;
         }
-      }
-      if (!isImage && !filePath) {
-        setInfoSnack({
-          type: 'error',
-          message: 'This file source cannot be streamed from disk',
-        });
-        setOpenSnack(true);
-        return;
       }
       if (isImage && isReticulumCompressibleImage(file)) {
         setReticulumLargeImageChoice({
@@ -10186,17 +10178,19 @@ export const ChatGroup = ({
         temporaryFilePath?: string;
       } = {}
     ) => {
+      const isImage =
+        file.type?.startsWith('image/') === true &&
+        options.asAttachment !== true;
+      // A file picked on Android has no path until it is copied to one.
       const filePath =
         options.filePathOverride ||
         window.reticulumResources?.getPathForFile?.(file) ||
         (typeof (file as File & { path?: unknown }).path === 'string'
           ? String((file as File & { path?: unknown }).path)
-          : '');
-      const isImage =
-        file.type?.startsWith('image/') === true &&
-        options.asAttachment !== true;
+          : '') ||
+        (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
       if (!isImage && !filePath) {
-        throw new Error('This file source cannot be streamed from disk');
+        throw new Error(t('group:dm.file_source_not_streamable'));
       }
       const dimensions = isImage ? await getImageFileDimensions(file) : null;
       const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
@@ -10228,7 +10222,7 @@ export const ChatGroup = ({
       ]);
       return true;
     },
-    [getImageFileDimensions]
+    [getImageFileDimensions, t]
   );
 
   const insertReticulumDiscussionFiles = useCallback(
@@ -10375,21 +10369,29 @@ export const ChatGroup = ({
   const useReticulumImageAsAttachment = useCallback(async () => {
     const choice = reticulumLargeImageChoice;
     if (!choice || isCompressingReticulumImage) return;
-    const added =
-      choice.target === 'discussion'
-        ? await addReticulumDiscussionFile(choice.file, {
-            asAttachment: true,
-            expectedSequence: reticulumDiscussionFileSequenceRef.current,
-            filePathOverride: choice.filePath,
-          })
-        : await addPendingReticulumFile(choice.file, {
-            asAttachment: true,
-            filePathOverride: choice.filePath,
-            expectedSequence: reticulumGifConversionSequenceRef.current,
-            expectedContext: reticulumGifConversionContextRef.current,
-          });
-    if (added) {
-      setReticulumLargeImageChoice(null);
+    try {
+      const added =
+        choice.target === 'discussion'
+          ? await addReticulumDiscussionFile(choice.file, {
+              asAttachment: true,
+              expectedSequence: reticulumDiscussionFileSequenceRef.current,
+              filePathOverride: choice.filePath,
+            })
+          : await addPendingReticulumFile(choice.file, {
+              asAttachment: true,
+              filePathOverride: choice.filePath,
+              expectedSequence: reticulumGifConversionSequenceRef.current,
+              expectedContext: reticulumGifConversionContextRef.current,
+            });
+      if (added) {
+        setReticulumLargeImageChoice(null);
+      }
+    } catch (error) {
+      setInfoSnack({
+        type: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      setOpenSnack(true);
     }
   }, [
     addReticulumDiscussionFile,

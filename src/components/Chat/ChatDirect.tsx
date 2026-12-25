@@ -3110,7 +3110,7 @@ export const ChatDirect = ({
       if (!sourceIsImage && !filePath) {
         setInfoSnack({
           type: 'error',
-          message: 'This file source cannot be streamed from disk',
+          message: t('group:dm.file_source_not_streamable'),
         });
         setOpenSnack(true);
         return false;
@@ -3154,6 +3154,7 @@ export const ChatDirect = ({
       isNewChat,
       reticulumDirectEnabled,
       selectedDirect?.address,
+      t,
     ]
   );
 
