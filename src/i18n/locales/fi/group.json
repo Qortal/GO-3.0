@@ -509,6 +509,8 @@
     "security_settings_description": "Näytä ja kopioi yksityinen avain vain, kun se on ehdottoman tarpeen.",
     "send": "Lähetä",
     "send_qort": "Lähetä QORT",
+    "send_qort_above_balance": "Saldosi ei riitä tähän summaan ja maksuun.",
+    "send_qort_balance_not_loaded": "Saldoasi ei ole vielä ladattu. Voit silti lähettää: solmu tarkistaa sen.",
     "send_qort_subtitle": "Lähetä QORT mille tahansa rekisteröidylle nimelle tai osoitteelle.",
     "sent_to": "lähetetty: ",
     "show_receive_qr": "Näytä vastaanotto-QR",

@@ -23,6 +23,11 @@ desktop Hub. The format is based on
   its comma and became 15, and 0,5 became 5. The comma now counts as the
   decimal point, and the phone opens its number keyboard for the amount. A
   pasted "1,000" is not taken, as it can mean 1000 as well as 1.
+- **Send QORT keeps the amount You type** _(shared)_ — an amount above the
+  balance was swapped for the whole balance, and any amount for 0 while the
+  balance had not loaded yet. It now stays as typed, and a line under it
+  says when the balance does not cover the amount and the fee, or has not
+  loaded yet. You can still send in that case: the node checks the balance.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

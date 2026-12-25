@@ -509,6 +509,8 @@
     "security_settings_description": "Näita ja kopeeri privaatvõtit ainult siis, kui see on tõesti vajalik.",
     "send": "Saada",
     "send_qort": "Saada QORT",
+    "send_qort_above_balance": "Sinu saldost ei piisa selle summa ja tasu jaoks.",
+    "send_qort_balance_not_loaded": "Sinu saldo pole veel laaditud. Võid siiski saata: sõlm kontrollib seda.",
     "send_qort_subtitle": "Saada QORT mis tahes registreeritud nimele või aadressile.",
     "sent_to": "saadetud: ",
     "show_receive_qr": "Näita vastuvõtu QR-koodi",

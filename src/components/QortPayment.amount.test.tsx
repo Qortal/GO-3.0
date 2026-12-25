@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // and what is sent are one number, however the amount got there.
 
 const ALICE = 'QP9Jj4S3jpCgvPnaABMx8VWzND3qpji6rP';
+const ABOVE_BALANCE = 'group:dashboard.send_qort_above_balance';
+const BALANCE_NOT_LOADED = 'group:dashboard.send_qort_balance_not_loaded';
 
 const scanner = vi.hoisted(() => ({
   onResult: (_text: string): void => {},
@@ -280,6 +282,46 @@ describe('the amount in Send QORT', () => {
     // Pasted, it would be shown and confirmed with different last digits.
     fireEvent.change(amountField(), { target: { value: '2.12345678999' } });
     expect(amountField()).toHaveValue('1.12345678');
+  });
+
+  it('stays as typed while the balance has not loaded, and can be sent', async () => {
+    render(paymentForm({ balance: null }));
+    expect(screen.getByRole('status')).toHaveTextContent(BALANCE_NOT_LOADED);
+    await typeAmount('5');
+    fireEvent.blur(amountField());
+    expect(amountField()).toHaveValue('5');
+    expect(await pressSend()).toEqual({ confirmed: '5', sent: 5 });
+  });
+
+  it('stays as typed above the balance, with a line that says so', async () => {
+    render(paymentForm({ balance: 12.34 }));
+    expect(screen.queryByRole('status')).toBeNull();
+    await typeAmount('50');
+    fireEvent.blur(amountField());
+    expect(amountField()).toHaveValue('50');
+    expect(screen.getByRole('status')).toHaveTextContent(ABOVE_BALANCE);
+
+    await typeAmount('5');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(getFee).not.toHaveBeenCalled();
+  });
+
+  it('counts the fee when the whole balance would go', async () => {
+    render(paymentForm({ balance: 12.34 }));
+    await typeAmount('12.34');
+    expect(await screen.findByRole('status')).toHaveTextContent(ABOVE_BALANCE);
+
+    // With the 0.01 fee exactly the balance.
+    await typeAmount('12.33');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says nothing about the fee when the node does not tell it', async () => {
+    vi.mocked(getFee).mockRejectedValue(new TypeError('Failed to fetch'));
+    render(paymentForm({ balance: 12.34 }));
+    await typeAmount('12.34');
+    await waitFor(() => expect(getFee).toHaveBeenCalled());
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('asks for an amount while there is none', async () => {

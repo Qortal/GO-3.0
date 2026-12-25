@@ -31,6 +31,7 @@ import { getPrimaryNameForAvatar } from './Group/groupApi';
 import {
   checkValueTransferFee,
   FeeNotApprovedError,
+  MAX_VALUE_TRANSFER_FEE_QORT,
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
@@ -46,6 +47,9 @@ const amountFieldText = (amount: unknown): string => {
     return '0';
   }
 };
+
+/** QORT in its smallest unit, to compare amounts without rounding errors. */
+const toUnits = (qort: unknown): number => Math.round(Number(qort) * 1e8);
 
 export const QortPayment = ({
   balance,
@@ -168,6 +172,32 @@ export const QortPayment = ({
       );
     }
   };
+
+  // The amount stays as typed; a line under it says when the balance doesn't
+  // cover it. The fee can only matter this close to the balance, so the node
+  // is asked for it only then.
+  const isBalanceLoaded =
+    balance !== null && balance !== undefined && Number.isFinite(+balance);
+  const unitsLeft = toUnits(balance) - toUnits(paymentAmount);
+  const isPaying = isBalanceLoaded && Number(paymentAmount) > 0;
+  const isFeeNeeded =
+    isPaying &&
+    unitsLeft >= 0 &&
+    unitsLeft < toUnits(MAX_VALUE_TRANSFER_FEE_QORT);
+  const [paymentFee, setPaymentFee] = useState('0');
+  useEffect(() => {
+    if (!isFeeNeeded) return;
+    let isCurrent = true;
+    getFee('PAYMENT')
+      .then(({ fee }) => {
+        if (isCurrent) setPaymentFee(fee);
+      })
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [isFeeNeeded]);
+  const isAboveBalance = isPaying && unitsLeft < toUnits(paymentFee);
 
   const fieldLabelSx = {
     color: secondaryTextColor,
@@ -523,7 +553,7 @@ export const QortPayment = ({
             id="payment-amount"
             value={paymentAmount}
             minValue={0}
-            maxValue={+balance}
+            maxValue={Infinity}
             allowDecimals={true}
             allowNegatives={false}
             addIconButtons={false}
@@ -552,6 +582,22 @@ export const QortPayment = ({
               },
             }}
           />
+          {(isAboveBalance || !isBalanceLoaded) && (
+            <Typography
+              role="status"
+              sx={{
+                color: isAboveBalance
+                  ? theme.palette.error.main
+                  : secondaryTextColor,
+                fontSize: '0.74rem',
+                px: 0.5,
+              }}
+            >
+              {isAboveBalance
+                ? t('group:dashboard.send_qort_above_balance')
+                : t('group:dashboard.send_qort_balance_not_loaded')}
+            </Typography>
+          )}
         </Box>
 
         <Box sx={fieldGroupSx}>
