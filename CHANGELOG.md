@@ -32,6 +32,9 @@ desktop Hub. The format is based on
   account details, right next to **Save**, deleted the account from the device.
   GO now asks, names the account, and says that only its backup file or its
   seed phrase can bring it back.
+- **A wrong backup file says so** _(shared)_ — importing a file that holds no
+  account, or a damaged one, did nothing at all. GO now says that the file
+  does not contain a valid account.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

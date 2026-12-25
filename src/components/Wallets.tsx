@@ -300,6 +300,8 @@ export const Wallets = ({
   const changeImportView = useCallback(
     (view: ImportView) => {
       setImportView(view);
+      // Shared by the pages: a message belongs to the page it appeared on.
+      setBackupImportHint('');
       onImportViewChange?.(view);
     },
     [onImportViewChange]
@@ -955,7 +957,10 @@ export const Wallets = ({
     },
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);
-      if (!uniqueWallets.length) return;
+      if (!uniqueWallets.length) {
+        setBackupImportHint(t('auth:entry.import_backup_invalid'));
+        return;
+      }
 
       const latestWallets = await getLatestWallets();
       const uniqueNewWallets = uniqueWallets.filter(
@@ -970,6 +975,7 @@ export const Wallets = ({
         await persistWallets(nextWallets);
       }
 
+      changeImportView('choice');
       setBackupImportHint(
         uniqueNewWallets.length > 0
           ? t('auth:entry.import_backup_success', {
@@ -977,7 +983,6 @@ export const Wallets = ({
             })
           : t('auth:entry.import_backup_duplicate')
       );
-      changeImportView('choice');
       if (uniqueNewWallets.length > 0) {
         setExtState('not-authenticated');
       }
