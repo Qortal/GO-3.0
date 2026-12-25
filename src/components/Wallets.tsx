@@ -105,6 +105,18 @@ const shortenAddress = (address?: string) => {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 };
 
+const BACKUP_FILE_ACCEPT = { 'application/json': ['.json'] };
+/**
+ * Android 9 and older don't know the .json type: they list a backup as plain
+ * data, and a picker asked for JSON alone greys it out. What isn't a backup
+ * is turned down once it is read.
+ */
+const BACKUP_FILE_ACCEPT_ANDROID = {
+  ...BACKUP_FILE_ACCEPT,
+  'application/octet-stream': ['.json'],
+  'text/plain': ['.json', '.txt'],
+};
+
 /** Keeps Enter Qortal list height stable while filtering/scrolling */
 const ENTRY_WALLET_SCROLL_HEIGHT_PX = 292;
 
@@ -146,6 +158,9 @@ export const Wallets = ({
   // CSS-masked textarea, as before: Chrome's password manager would offer to
   // save a second password field in a browser build.
   const seedInputIsPassword = isAndroidApp();
+  const backupFileAccept = isAndroidApp()
+    ? BACKUP_FILE_ACCEPT_ANDROID
+    : BACKUP_FILE_ACCEPT;
   const isLoginSettingsOpen = useAtomValue(mobileLoginSettingsOpenAtom);
   // A Core on this device (desktop Hub) may be asked about every wallet.
   const nodeIsOnThisDevice = isLoopbackNodeUrl(
@@ -952,9 +967,7 @@ export const Wallets = ({
   );
 
   const { getRootProps, getInputProps } = useDropzone({
-    accept: {
-      'application/json': ['.json'],
-    },
+    accept: backupFileAccept,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);
       if (!uniqueWallets.length) {
@@ -993,9 +1006,7 @@ export const Wallets = ({
     getRootProps: getAuthenticateRootProps,
     getInputProps: getAuthenticateInputProps,
   } = useDropzone({
-    accept: {
-      'application/json': ['.json'],
-    },
+    accept: backupFileAccept,
     multiple: false,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);

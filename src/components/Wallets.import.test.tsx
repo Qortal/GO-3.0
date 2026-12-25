@@ -111,7 +111,7 @@ const setExtState = vi.fn();
 const setRawWallet = vi.fn();
 const onBack = vi.fn();
 
-const renderPage = async (page: 'backup') => {
+const renderPage = async (page: 'backup' | 'authenticate') => {
   const view = render(
     <Provider store={createStore()}>
       <ThemeProvider theme={lightTheme}>
@@ -175,5 +175,36 @@ describe('importing an account from a backup file', () => {
     );
     expect(screen.getByText(text('import_choice_seed_title'))).toBeTruthy();
     expect(screen.queryByText(text('import_backup_invalid'))).toBeNull();
+  });
+
+  it.each(['backup', 'authenticate'] as const)(
+    'lets Android 8 and 9 offer GO backups on the %s page',
+    async (page) => {
+      const view = await renderPage(page);
+      // There a .json file has the type of plain data.
+      expect(fileInput(view).accept.split(',')).toEqual(
+        expect.arrayContaining([
+          'application/json',
+          'application/octet-stream',
+          'text/plain',
+        ])
+      );
+      const contents = JSON.stringify(NEW_KEY);
+      await pick(view, contents, undefined, 'application/octet-stream');
+      await waitFor(() => expect(setExtState).toHaveBeenCalledTimes(1));
+      if (page === 'backup') {
+        expect(device.wallets).toEqual([expect.objectContaining(NEW_KEY)]);
+      } else {
+        expect(setRawWallet).toHaveBeenCalledWith(
+          expect.objectContaining(NEW_KEY)
+        );
+      }
+    }
+  );
+
+  it('asks for JSON files only on the desktop, as before', async () => {
+    device.android = false;
+    const view = await renderPage('backup');
+    expect(fileInput(view).accept).toBe('application/json,.json');
   });
 });

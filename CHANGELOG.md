@@ -35,6 +35,9 @@ desktop Hub. The format is based on
 - **A wrong backup file says so** _(shared)_ — importing a file that holds no
   account, or a damaged one, did nothing at all. GO now says that the file
   does not contain a valid account.
+- **Picking a backup file on Android 8 and 9** _(mobile)_ — GO's own backup
+  files could show greyed out in Android's file list, so an account could not
+  be brought back. They can be picked again.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
