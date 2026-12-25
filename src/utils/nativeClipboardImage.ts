@@ -40,7 +40,7 @@ const toFile = (image: ClipboardImage): File | null => {
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
   }
-  // Not `new File`: on Android cordova-plugin-file replaces it (namedFile.ts).
+  // Not `new File`: on Android a plugin can replace it (namedFile.ts).
   return createNamedFile([bytes], image.fileName || 'pasted-image.png', {
     type: image.mimeType,
   });

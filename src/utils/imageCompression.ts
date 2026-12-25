@@ -6,11 +6,11 @@
  * every path that hands back the original image strips it losslessly first
  * (see stripImageMetadata.ts).
  *
- * On Android `cordova-plugin-file` replaces the global `File` constructor with
- * one that returns a plain object, so `new File([blob], name)` silently yields
- * something that is not a Blob — `URL.createObjectURL` and any size check on it
- * then fail. Everything here goes through `createNamedFile`/`nameBlob`, which
- * is why this path works on device while raw `new File(...)` does not.
+ * `cordova-plugin-file`, which GO shipped up to 0.0.21, replaced the global
+ * `File` constructor with one that returns a plain object, so
+ * `new File([blob], name)` silently yielded something that is not a Blob —
+ * `URL.createObjectURL` and any size check on it then failed. Everything here
+ * goes through `createNamedFile`/`nameBlob`, which work either way.
  */
 
 import Compressor from 'compressorjs';

@@ -352,7 +352,6 @@
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Never hold ACCESS_MEDIA_LOCATION: without it Android 10+ removes the
          GPS position from photos GO reads through MediaStore and the system
          pickers. tools:node="remove" also drops it if a library declares it

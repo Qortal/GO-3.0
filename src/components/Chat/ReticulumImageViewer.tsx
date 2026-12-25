@@ -774,7 +774,7 @@ export const ReticulumImageViewer = ({
         // What goes on the clipboard carries no location or device data,
         // whoever's picture it is.
         const clean = await cleanPastedImage(
-          // Not `new File`: cordova-plugin-file replaces it (namedFile.ts).
+          // Not `new File`: a plugin can replace it (namedFile.ts).
           createNamedFile(
             [picture],
             getDownloadFileName(currentFileName, type),

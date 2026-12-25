@@ -119,6 +119,10 @@ dependencies {
     // bridge without crossing the WebView main thread (see BridgeSocketServer).
     implementation 'org.nanohttpd:nanohttpd-websocket:2.3.1'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    // GO's own Java uses these two. Plugins that are gone now brought them in:
+    // the versions are the ones GO shipped with so far.
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation 'androidx.lifecycle:lifecycle-runtime:2.8.5'
     // Open-source MediaCodec transcoder for Quitter (DeepMedia / formerly otaliastudios).
     // No Google Media3 / Play Services — local hardware encode only.
     implementation 'io.deepmedia.community:transcoder-android:0.11.2'

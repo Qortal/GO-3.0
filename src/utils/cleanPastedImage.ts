@@ -26,7 +26,7 @@ const pastedName = (type: string) =>
 
 const asCleanFile = (blob: Blob, fallbackType: string): File => {
   const type = blob.type || fallbackType;
-  // Not `new File`: on Android cordova-plugin-file replaces it (namedFile.ts).
+  // Not `new File`: on Android a plugin can replace it (namedFile.ts).
   return createNamedFile([blob], pastedName(type), { type });
 };
 
