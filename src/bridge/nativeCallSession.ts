@@ -327,16 +327,29 @@ async function safe<T>(run: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
+let ringAddresses: string[] = [];
+let blockedCallers: string[] = [];
+
 /**
  * Addresses the signed-in page answers calls for, so native can ring a
- * CALL_REQUEST while the page is frozen. Call with [] on logout.
+ * CALL_REQUEST while the page is frozen. Call with [] on logout. The blocked
+ * people always go along, so ringing is never on without them.
  */
 export function setNativeRingAddresses(addresses: string[]): Promise<void> {
+  ringAddresses = addresses.filter((a) => typeof a === 'string' && !!a);
   return safe(async () => {
     await QortalCall.setRingAddresses({
-      addresses: addresses.filter((a) => typeof a === 'string' && !!a),
+      addresses: ringAddresses,
+      ...(blockedCallers.length > 0 ? { blocked: blockedCallers } : {}),
     });
   }, undefined);
+}
+
+/** The people the signed-in account blocked: native doesn't ring for them. */
+export function setNativeBlockedCallers(addresses: string[]): void {
+  if (addresses.join() === blockedCallers.join()) return;
+  blockedCallers = [...addresses];
+  if (ringAddresses.length > 0) void setNativeRingAddresses(ringAddresses);
 }
 
 /** GO's language for the call notifications (keys: NATIVE_CALL_STRING_KEYS). */

@@ -160,6 +160,7 @@ public final class CallSession {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CallSessionPolicy.RingRateLimiter limiter = new CallSessionPolicy.RingRateLimiter();
     private final Set<String> ringAddresses = new HashSet<>();
+    private final Set<String> blockedCallers = new HashSet<>();
     /**
      * Rings that ended for good (answered, declined, timed out, cancelled by
      * the caller): a late showIncomingCall for one of them (the page has not
@@ -375,20 +376,33 @@ public final class CallSession {
 
     // ── Ring addresses (native ring) ────────────────────────────────────────
 
-    /** The addresses the signed-in page answers calls for (window.call.setLocalAddresses). */
-    public void setRingAddresses(Collection<String> addresses) {
-        Set<String> next = new HashSet<>();
-        if (addresses != null) {
-            for (String address : addresses) {
-                if (!isBlank(address)) next.add(address.trim());
-            }
-        }
+    /**
+     * The addresses the signed-in page answers calls for
+     * (window.call.setLocalAddresses), and who its account blocked: those
+     * never ring. Together, so nothing rings before the block list is here.
+     */
+    public void setRingAddresses(Collection<String> addresses, Collection<String> blocked) {
+        Set<String> next = trimmedSet(addresses);
+        Set<String> nextBlocked = trimmedSet(blocked);
         onMain(() -> {
             ringAddresses.clear();
             ringAddresses.addAll(next);
+            blockedCallers.clear();
+            blockedCallers.addAll(nextBlocked);
+            Ring r = ring;
+            if (r != null && !r.group && blockedCallers.contains(r.fromAddress)) endRing("blocked");
             // A page signed in: a kept request of a ringing call may go to it.
             if (replay.isKept()) replayTick();
         });
+    }
+
+    private static Set<String> trimmedSet(Collection<String> addresses) {
+        Set<String> set = new HashSet<>();
+        if (addresses == null) return set;
+        for (String address : addresses) {
+            if (!isBlank(address)) set.add(address.trim());
+        }
+        return set;
     }
 
     // ── A ringing call's request for the next page ──────────────────────────
@@ -530,7 +544,8 @@ public final class CallSession {
             hasTimestamp,
             ringAddresses,
             now,
-            ring != null ? ring.callId : null
+            ring != null ? ring.callId : null,
+            blockedCallers
         );
         if (CallSessionPolicy.SNIFF_CANCEL.equals(verdict)) {
             Log.i(TAG, "Caller side ended the ringing call (" + type + ")");

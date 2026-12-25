@@ -31,6 +31,8 @@ desktop Hub. The format is based on
   After an unblock their messages show again, without old ones counting as
   unread, and a friend is still a friend. Other members get their messages as
   before.
+- **Someone You blocked no longer makes the phone ring** _(mobile)_ — with GO
+  off screen the phone rang for them before GO could turn the call down.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

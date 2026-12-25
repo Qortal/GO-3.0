@@ -123,9 +123,13 @@ export interface QortalCallPlugin {
     reason?: string;
   }): Promise<{ ok: boolean }>;
 
-  /** Addresses this signed-in page answers calls for ([] on logout). */
+  /**
+   * Addresses this signed-in page answers calls for ([] on logout), and the
+   * people its account blocked: a call from them doesn't ring.
+   */
   setRingAddresses(options: {
     addresses: string[];
+    blocked?: string[];
   }): Promise<{ ok: boolean; count: number }>;
 
   /** Last accept / decline / open / hangup (<= 60 s old), or {}. */

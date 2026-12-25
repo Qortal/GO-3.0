@@ -3,6 +3,11 @@ import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const native = vi.hoisted(() => ({ blocked: vi.fn() }));
+vi.mock('../bridge/nativeCallSession', () => ({
+  setNativeBlockedCallers: native.blocked,
+}));
+
 import {
   blockedAddressesAtom,
   blockedUsersAtom,
@@ -50,6 +55,7 @@ const block = (address: string) =>
 beforeEach(() => {
   localStorage.clear();
   engine.mockClear();
+  native.blocked.mockClear();
   store = createStore();
   store.set(blockedUsersAtom, EMPTY_BLOCKED_USERS);
   store.set(rawWalletAtom, { address0: ME } as never);
@@ -78,6 +84,7 @@ describe('useBlockedUsersSync', () => {
     );
     const lists = [[CAROL], [BOB, CAROL], [BOB]];
     expect(engine.mock.calls).toEqual(lists.map((list) => [ME, list]));
+    expect(native.blocked.mock.calls).toEqual(lists.map((list) => [list]));
   });
 
   it('knows the list before a child runs its effects', () => {
@@ -85,7 +92,7 @@ describe('useBlockedUsersSync', () => {
     const known: number[] = [];
     const Chat = () => {
       useEffect(() => {
-        known.push(engine.mock.calls.length);
+        known.push(engine.mock.calls.length, native.blocked.mock.calls.length);
       }, []);
       return null;
     };
@@ -97,7 +104,7 @@ describe('useBlockedUsersSync', () => {
         </Provider>
       ),
     });
-    expect(known).toEqual([1]);
+    expect(known).toEqual([1, 1]);
   });
 
   it('never tells an empty list on a sign-out', () => {
@@ -105,12 +112,14 @@ describe('useBlockedUsersSync', () => {
     act(() => store.set(blockedAddressesAtom, { [BOB]: true }));
     const { rerender } = start();
     engine.mockClear();
+    native.blocked.mockClear();
     act(() => {
       store.set(blockedAddressesAtom, {});
       store.set(rawWalletAtom, null);
     });
     rerender({ on: false });
     expect(engine).not.toHaveBeenCalled();
+    expect(native.blocked).not.toHaveBeenCalled();
   });
 
   it('adds the list of an own node while it is the one in use', () => {
