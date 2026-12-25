@@ -10,7 +10,11 @@ export interface FileWriterPlugin {
     categorize?: boolean;
     mimeType?: string;
   }): Promise<{ path: string; uri: string }>;
-  /** Fetches the URL natively, so the bytes never cross the bridge. */
+  /**
+   * Fetches the URL natively, so the bytes never cross the bridge. After a
+   * broken connection it waits and goes on from the byte it reached. Rejects
+   * with a {@link NativeDownloadErrorCode} as `code`.
+   */
   downloadToDocuments(options: {
     url: string;
     filename: string;
@@ -20,7 +24,20 @@ export interface FileWriterPlugin {
     downloadId?: string;
     /** Sent as X-API-KEY when the node requires a key. */
     apiKey?: string;
+    /** See {@link NativeDownloadOptions}. */
+    nodeHasFile?: boolean;
+    atLeastBytes?: number;
+    tray?: DownloadTrayEntry;
   }): Promise<{ path: string; uri: string; bytesWritten: number }>;
+  /**
+   * Ends the downloads with this tray entry and removes what they wrote.
+   * `cancelled` is false when it came too late: the file is saved.
+   */
+  cancelDownload(options: {
+    transferId: string;
+  }): Promise<{ cancelled: boolean }>;
+  /** Keeps the phone and the page awake, also off screen, for up to 60 s. */
+  holdForDownload(options: { ms: number }): Promise<void>;
   /**
    * Android 8/9 only ask; later versions always answer granted. `canAsk`
    * false: refused for good, only Android's Settings can allow it now.
@@ -44,6 +61,11 @@ export interface FileWriterPlugin {
     eventName: 'downloadProgress',
     listener: (event: DownloadProgressEvent) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  /** Cancel was tapped on a transfer's entry in the notification tray. */
+  addListener(
+    eventName: 'downloadCancelled',
+    listener: (event: { transferId: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export type DownloadProgressEvent = {
@@ -51,7 +73,30 @@ export type DownloadProgressEvent = {
   bytesWritten: number;
   /** 0 when the server did not say how big the file is. */
   totalBytes: number;
-  done: boolean;
+  /** The connection broke; it goes on by itself once there is one again. */
+  waiting: boolean;
+};
+
+export type NativeDownloadErrorCode =
+  | 'CANCELLED'
+  /** No connection to the node for a day, or no answer from it at all. */
+  | 'NO_CONNECTION'
+  /** The node answered with an error. */
+  | 'HTTP'
+  /** The file on the node was another one each time it was asked for. */
+  | 'FILE_CHANGED'
+  | 'STORAGE';
+
+/**
+ * A download's entry in the notification tray. Native code draws it when the
+ * page that started the download is gone, and finds the download by its id.
+ */
+export type DownloadTrayEntry = {
+  transferId: string;
+  savingTitle: string;
+  savedTitle: string;
+  failedTitle: string;
+  cancelLabel: string;
 };
 
 const FileWriter = registerPlugin<FileWriterPlugin>('FileWriter');
@@ -80,6 +125,19 @@ export type NativeWriteOptions = {
   categorize?: boolean;
   mimeType?: string;
   apiKey?: string;
+};
+
+export type NativeDownloadOptions = Omit<NativeWriteOptions, 'append'> & {
+  /**
+   * The node said that it has the whole file. Otherwise an error it answers
+   * with ends a download that has not begun.
+   */
+  nodeHasFile?: boolean;
+  /** The file is this big or bigger: anything less is a part of it so far. */
+  atLeastBytes?: number;
+  tray?: DownloadTrayEntry;
+  /** Ends the download, which needs a {@link tray} entry for it. */
+  signal?: AbortSignal;
 };
 
 function toWriteOptions(
@@ -144,7 +202,7 @@ export async function probeNativeUrl(
 export async function downloadNativeDocument(
   filename: string,
   url: string,
-  options: NativeWriteOptions = {},
+  options: NativeDownloadOptions = {},
   onProgress?: (event: DownloadProgressEvent) => void
 ): Promise<{ path: string; uri: string; bytesWritten: number }> {
   if (!Capacitor.isNativePlatform()) {
@@ -160,18 +218,78 @@ export async function downloadNativeDocument(
       })
     : null;
 
+  const { signal, tray } = options;
+  let onAbort: (() => void) | undefined;
   try {
-    return await FileWriter.downloadToDocuments({
+    if (signal?.aborted) throw downloadCancelled();
+    const download = FileWriter.downloadToDocuments({
       url,
       filename,
       categorize: options.categorize,
       mimeType: options.mimeType,
       ...(downloadId ? { downloadId } : {}),
       ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+      nodeHasFile: options.nodeHasFile === true,
+      ...(options.atLeastBytes !== undefined
+        ? { atLeastBytes: options.atLeastBytes }
+        : {}),
+      ...(tray ? { tray } : {}),
+    });
+    if (!signal || !tray) return await download;
+    // Whoever cancels does not wait for a request that hangs to end.
+    return await new Promise((resolve, reject) => {
+      onAbort = () =>
+        void cancelNativeDownload(tray.transferId).then((cancelled) => {
+          if (cancelled) reject(downloadCancelled());
+        });
+      signal.addEventListener('abort', onAbort);
+      download.then(resolve, reject);
     });
   } finally {
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
     await subscription?.remove();
   }
+}
+
+function downloadCancelled(): Error {
+  const code: NativeDownloadErrorCode = 'CANCELLED';
+  return Object.assign(new Error('The download was cancelled'), { code });
+}
+
+async function cancelNativeDownload(transferId: string): Promise<boolean> {
+  try {
+    return (await FileWriter.cancelDownload({ transferId })).cancelled;
+  } catch (error) {
+    console.warn('[FileWriter] could not cancel a download:', error);
+    return true;
+  }
+}
+
+/** See {@link FileWriterPlugin.holdForDownload}. */
+export async function holdNativeForDownload(ms: number): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await FileWriter.holdForDownload({ ms });
+  } catch {
+    /* without it the wait only stops while the phone sleeps */
+  }
+}
+
+/**
+ * Calls back when Cancel is tapped on this transfer in the notification tray.
+ * Returns how to stop listening.
+ */
+export function onNativeDownloadCancelled(
+  transferId: string,
+  listener: () => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined;
+  const subscription = FileWriter.addListener('downloadCancelled', (event) => {
+    if (event?.transferId === transferId) listener();
+  });
+  return () => {
+    void subscription.then((handle) => handle.remove()).catch(() => undefined);
+  };
 }
 
 export async function writeNativeDocumentBytes(

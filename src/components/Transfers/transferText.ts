@@ -50,7 +50,11 @@ export function transferStatusText(
     case 'awaiting_save':
       return t('core:file_transfer.stage_awaiting_save');
     case 'saving':
-      return withProgress(t('core:file_transfer.stage_saving'));
+      return withProgress(
+        transfer.waiting
+          ? t('core:file_transfer.stage_waiting')
+          : t('core:file_transfer.stage_saving')
+      );
     case 'declined':
       return t('core:file_transfer.stage_declined');
     case 'saved':

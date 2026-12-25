@@ -8,6 +8,7 @@ import {
   nativeStoragePermissionState,
   requestNativeStoragePermission,
   type DownloadProgressEvent,
+  type NativeDownloadOptions,
 } from '../plugins/FileWriter';
 import { executeEvent } from './events';
 import {
@@ -69,6 +70,12 @@ const EXTENSION_CATEGORY: Record<string, string> = {
   mpg: SAVE_CATEGORY_FOLDERS.videos,
   mpeg: SAVE_CATEGORY_FOLDERS.videos,
   ts: SAVE_CATEGORY_FOLDERS.videos,
+  // Subtitles: players look for them next to the video.
+  srt: SAVE_CATEGORY_FOLDERS.videos,
+  vtt: SAVE_CATEGORY_FOLDERS.videos,
+  ass: SAVE_CATEGORY_FOLDERS.videos,
+  ssa: SAVE_CATEGORY_FOLDERS.videos,
+  sub: SAVE_CATEGORY_FOLDERS.videos,
   mp3: SAVE_CATEGORY_FOLDERS.audio,
   m4a: SAVE_CATEGORY_FOLDERS.audio,
   wav: SAVE_CATEGORY_FOLDERS.audio,
@@ -394,7 +401,11 @@ export async function downloadUrlToMobileDocuments(
   url: string,
   mimeType?: string,
   onProgress?: (event: DownloadProgressEvent) => void,
-  apiKey?: string
+  apiKey?: string,
+  options: Pick<
+    NativeDownloadOptions,
+    'nodeHasFile' | 'atLeastBytes' | 'signal' | 'tray'
+  > = {}
 ): Promise<{ path: string; uri: string; bytesWritten: number }> {
   assertNative();
   await ensureStorageAccess();
@@ -402,7 +413,7 @@ export async function downloadUrlToMobileDocuments(
   return downloadNativeDocument(
     `${QORTAL_DOCUMENTS_FOLDER}/${safeName}`,
     url,
-    { categorize: true, mimeType, apiKey },
+    { ...options, categorize: true, mimeType, apiKey },
     onProgress
   );
 }

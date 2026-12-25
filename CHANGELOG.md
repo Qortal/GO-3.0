@@ -11,6 +11,37 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Cancel a download** _(mobile)_ — a file being saved from QDN has a Cancel
+  button: on its card, in the notification panel and in the phone's
+  notification tray, also while the node is still gathering it. What was
+  saved of it so far is removed.
+
+### Changed
+
+- **Subtitles next to the video** _(mobile)_ — subtitle files (.srt, .vtt,
+  .ass, .ssa and .sub) are now saved into Documents/Qortal Go/Videos, where
+  video players find them, instead of Documents/Qortal Go/Documents.
+
+### Fixed
+
+- **Downloads go on after the connection breaks** _(mobile)_ — a file saved
+  from QDN failed when the phone changed from Wi-Fi to mobile data or lost
+  the network for a moment, and had to be saved again from the start. It now
+  waits for the network, says so on its card and in the notification tray,
+  and goes on where it stopped. It gives up after a day without any
+  progress, or after 15 minutes when the node gives only errors or nothing at
+  all. This also works with the screen off and when Android has closed
+  GO's page in the meantime, and a long wait does not keep the phone awake.
+  A download that fails or is cancelled leaves no half file behind, and an
+  older file of the same name stays until the new one is complete.
+- **Large files that take the node long to gather** _(mobile)_ — saving
+  stopped watching the node after 15 minutes, even while more of the file
+  was coming in, and then failed. The 15 minutes now start again with every
+  new piece. The tray also follows a save from 0 % once the node has the
+  file; it stood still there before.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

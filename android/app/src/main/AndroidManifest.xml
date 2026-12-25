@@ -276,6 +276,12 @@
             android:name=".VideoCompressCancelReceiver"
             android:exported="false" />
 
+        <!-- Cancel on the notification of a file being saved. Not exported:
+             only GO's own PendingIntent (explicit component) reaches it. -->
+        <receiver
+            android:name=".TransferCancelReceiver"
+            android:exported="false" />
+
         <!-- Decline / Hang up / Mute on the call notifications. Not exported:
              only GO's own PendingIntents (explicit component) reach it. -->
         <receiver

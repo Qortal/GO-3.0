@@ -51,6 +51,10 @@ export type QdnTransfer = {
   uri?: string;
   mimeType?: string;
   error?: string;
+  /** The connection broke; the save goes on by itself once it is back. */
+  waiting?: boolean;
+  /** {@link cancelQdnSave} ends it. */
+  cancellable?: boolean;
   /** Hidden from the app; the tray notification carries on. */
   minimized: boolean;
   /**
@@ -103,6 +107,8 @@ const saves = new Map<string, TrackedSave>();
 const claimed = new Set<string>();
 /** How to save a declined file after all, held until it is saved or dropped. */
 const retries = new Map<string, () => Promise<unknown>>();
+/** How to end a running save, for those that can be. */
+const cancels = new Map<string, () => void>();
 
 const SAVED_FILES_STORAGE_KEY = 'qortal-go:saved-files:v1';
 const SAVED_FILES_MAX = 20;
@@ -381,6 +387,9 @@ type NotifyExtra = {
   actionLabel?: string;
 };
 
+const cancelLabel = (): string =>
+  i18n.t('core:action.cancel', { postProcess: 'capitalizeFirstChar' });
+
 const notify = (
   id: string,
   title: string,
@@ -395,6 +404,7 @@ const notify = (
     text,
     progress,
     ongoing,
+    ...(ongoing && cancels.has(id) ? { cancelLabel: cancelLabel() } : {}),
     ...extra,
   }).catch(() => {
     /* the download matters, the notification does not */
@@ -417,6 +427,7 @@ function track(
     bytes: 0,
     totalBytes: 0,
     minimized: existing?.minimized ?? false,
+    ...(cancels.has(id) ? { cancellable: true } : {}),
     ...(quiet ? { quiet } : {}),
   });
   if (!quiet) emit(true);
@@ -425,15 +436,18 @@ function track(
 /**
  * Announce that a file is being fetched. Returns false when there is nowhere
  * to show it, so callers can skip the rest of the reporting. A blob that is
- * already in hand starts at the saving stage.
+ * already in hand starts at the saving stage. With `cancel` it can be ended
+ * wherever it shows.
  */
 export function beginQdnSaveNotification(
   id: string,
   filename: string,
-  options: { stage?: 'gathering' | 'saving' } = {}
+  options: { stage?: 'gathering' | 'saving'; cancel?: () => void } = {}
 ): boolean {
   if (!isCapacitor()) return false;
   const stage = options.stage ?? 'gathering';
+  if (options.cancel) cancels.set(id, options.cancel);
+  else cancels.delete(id);
   track(id, filename, stage);
   notify(
     id,
@@ -484,8 +498,9 @@ export function reportQdnGatherProgress(
   const save = saves.get(id);
   if (!save) return;
   const rounded = percent >= 0 ? Math.round(percent) : -1;
-  update(id, { stage: 'gathering', percent: rounded });
-  if (!shouldNotify(save, rounded)) return;
+  const waited = transfers.get(id)?.waiting;
+  update(id, { stage: 'gathering', percent: rounded, waiting: false });
+  if (!shouldNotify(save, rounded, waited)) return;
 
   const text =
     rounded < 0
@@ -520,13 +535,15 @@ export function reportQdnTransferProgress(
   const save = saves.get(id);
   if (!save) return;
   const percent = shownPercent ?? percentOf(bytesWritten, totalBytes);
+  const waited = transfers.get(id)?.waiting;
   update(id, {
     stage: 'saving',
     percent,
     bytes: bytesWritten,
     totalBytes,
+    waiting: false,
   });
-  if (!shouldNotify(save, percent)) return;
+  if (!shouldNotify(save, percent, waited)) return;
 
   const size = sizeText(bytesWritten, totalBytes);
   notify(
@@ -538,6 +555,58 @@ export function reportQdnTransferProgress(
   );
 }
 
+/**
+ * The connection to the node broke. The save has not failed: it goes on from
+ * here once there is one again, and the next report of progress says so.
+ */
+export function reportQdnTransferWaiting(
+  id: string,
+  bytesWritten: number,
+  totalBytes: number
+): void {
+  const save = saves.get(id);
+  if (!save) return;
+  const percent = percentOf(bytesWritten, totalBytes);
+  update(
+    id,
+    {
+      stage: 'saving',
+      percent,
+      bytes: bytesWritten,
+      totalBytes,
+      waiting: true,
+    },
+    true
+  );
+  notify(
+    id,
+    t('saving_title', { filename: save.filename }),
+    t('waiting_tray'),
+    // No bar at all rather than one that moves while nothing does.
+    percent >= 0 ? percent : -2,
+    true
+  );
+}
+
+/** The person ends a running save, wherever it is on its way. */
+export function cancelQdnSave(id: string): void {
+  cancels.get(id)?.();
+}
+
+/**
+ * What native code writes in the tray for a save whose page is gone. Its
+ * words are GO's language at the time the save begins.
+ */
+export function qdnSaveTrayEntry(id: string, filename: string) {
+  return {
+    transferId: id,
+    savingTitle: t('saving_title', { filename }),
+    savedTitle: t('saved_title', { filename }),
+    failedTitle: `${t('failed_title')} · ${filename}`,
+    cancelLabel: cancelLabel(),
+  };
+}
+
 export function finishQdnSaveNotification(
   id: string,
   location: string,
@@ -546,6 +615,7 @@ export function finishQdnSaveNotification(
   const save = saves.get(id);
   if (!save) return;
   saves.delete(id);
+  cancels.delete(id);
   dropQappFetchesOfSavedFile(
     id,
     file.sizeBytes || transfers.get(id)?.totalBytes || 0
@@ -618,6 +688,7 @@ export function failQdnSaveNotification(id: string, reason?: string): void {
   const save = saves.get(id);
   if (!save) return;
   saves.delete(id);
+  cancels.delete(id);
   // Only a save fails out loud, so a quiet download that got this far was
   // being saved.
   update(id, { stage: 'failed', error: reason, quiet: false }, true);
@@ -633,6 +704,7 @@ export function failQdnSaveNotification(id: string, reason?: string): void {
 
 export function cancelQdnSaveNotification(id: string): void {
   retries.delete(id);
+  cancels.delete(id);
   const known = saves.delete(id);
   const shown = transfers.has(id);
   // A quiet download never reached the tray.
@@ -803,14 +875,23 @@ export function failQappFetch(id: string): void {
  * straight off the write loop would be a waste of the battery it is meant to
  * be saving.
  */
-function shouldNotify(save: TrackedSave, percent: number): boolean {
+function shouldNotify(
+  save: TrackedSave,
+  percent: number,
+  /** The tray says something else than progress, which is over now. */
+  atOnce = false
+): boolean {
   const now = Date.now();
+  // Also back: a new stage counts from 0 again, and so does a save that has
+  // to start over.
   const movedEnough =
     percent < 0 ||
-    percent >= save.lastPercent + PROGRESS_NOTIFY_MIN_DELTA_PCT ||
+    Math.abs(percent - save.lastPercent) >= PROGRESS_NOTIFY_MIN_DELTA_PCT ||
     percent >= 100;
-  if (now - save.lastNotifyAt < PROGRESS_NOTIFY_MIN_INTERVAL_MS) return false;
-  if (!movedEnough) return false;
+  if (!atOnce) {
+    if (now - save.lastNotifyAt < PROGRESS_NOTIFY_MIN_INTERVAL_MS) return false;
+    if (!movedEnough) return false;
+  }
   save.lastNotifyAt = now;
   save.lastPercent = percent;
   return true;
@@ -821,6 +902,7 @@ export function resetQdnTransfersForTests(): void {
   saves.clear();
   claimed.clear();
   retries.clear();
+  cancels.clear();
   transfers.clear();
   expiryTimers.forEach((timer) => clearTimeout(timer));
   expiryTimers.clear();
