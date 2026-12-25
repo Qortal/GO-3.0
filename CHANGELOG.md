@@ -26,6 +26,12 @@ desktop Hub. The format is based on
   You picked another account than the one used last, GO could show the last
   one's name, details and QORT balance until the node answered again. It now
   only takes what is about the account You picked.
+- **Public apps opened with an identifier stay open** _(shared)_ — a public
+  Q-App or website opened with an identifier
+  (`qortal://APP/<name>?identifier=<id>`, from a link, a bookmark or another
+  Q-App) was taken for a private app: going back to its tab closed it, with
+  an error that the private app is not available. It now stays open, also
+  when it was saved as private before.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

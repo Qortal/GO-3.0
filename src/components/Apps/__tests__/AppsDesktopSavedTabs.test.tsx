@@ -64,8 +64,9 @@ vi.mock('../../../hooks/useAppRatings', () => ({
   RatingsCacheInitializer: () => null,
   useAppRatings: () => ({ refreshRatings: vi.fn() }),
 }));
+const openPrivateApp = vi.hoisted(() => vi.fn());
 vi.mock('../../../hooks/useHandlePrivateApps', () => ({
-  useHandlePrivateApps: () => ({ openApp: vi.fn() }),
+  useHandlePrivateApps: () => ({ openApp: openPrivateApp }),
 }));
 vi.mock('../../../qortal/qortal-requests', () => ({
   clearSessionPermissionsByTabId: vi.fn(),
@@ -81,7 +82,7 @@ import { rawWalletAtom, userInfoAtom } from '../../../atoms/global';
 import { clearSessionPermissionsByTabId } from '../../../qortal/qortal-requests';
 import { lightTheme } from '../../../styles/theme-light';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
-import type { OpenTab } from '../../Mobile/useOpenTabs';
+import { openOrSelectTab, type OpenTab } from '../../Mobile/useOpenTabs';
 import { AppsDesktop } from '../AppsDesktop';
 
 const ALICE = 'QAlice';
@@ -203,6 +204,7 @@ beforeEach(() => {
   storage.data.clear();
   storage.held = null;
   nav = null;
+  openPrivateApp.mockClear();
   vi.mocked(clearSessionPermissionsByTabId).mockClear();
   vi.stubGlobal(
     'fetch',
@@ -392,5 +394,77 @@ describe('the open tabs saved per account', () => {
       )
     ).toEqual([1]);
     expect(storage.data.has(`hub_mobile_app_open_counts_${ALICE}`)).toBe(false);
+  });
+});
+
+describe('a public tab opened with an identifier', () => {
+  const LINKED = { service: 'APP', name: 'Q-Blog', identifier: 'post-1' };
+
+  it('stays open when it is picked again', async () => {
+    await unlock(ALICE, ALICE);
+    await fire('addTab', LINKED);
+    await fire('addTab', { service: 'APP', name: 'Q-Tube' });
+    const [linked] = nav!.tabs;
+
+    // The Apps button, then the tab's card in the Apps window.
+    await fire('setSelectedTab', linked);
+    expect(shownApps()).toEqual(['Q-Blog']);
+    await fire('setSelectedTab', nav!.tabs[1]);
+    act(() => openOrSelectTab(linked));
+    await settle();
+
+    expect(shownApps()).toEqual(['Q-Blog']);
+    expect(nav!.tabs[0].tabId).toBe(linked.tabId);
+    expect(openPrivateApp).not.toHaveBeenCalled();
+  });
+
+  it('comes back as a public tab, also from a list saved as private', async () => {
+    saveTabs(
+      ALICE,
+      savedTab('Q-Blog', {
+        identifier: 'post-1',
+        isPrivate: true,
+        privateAppProperties: {
+          service: 'APP',
+          name: 'Q-Blog',
+          identifier: 'post-1',
+          appName: 'Q-Blog',
+        },
+      })
+    );
+    await unlock(ALICE, null);
+
+    await fire('setSelectedTab', nav!.tabs[0]);
+
+    expect(shownApps()).toEqual(['Q-Blog']);
+    expect(openPrivateApp).not.toHaveBeenCalled();
+    const [saved] = (storage.data.get(tabsKey(ALICE)) as Nav).tabs;
+    expect(saved).toMatchObject({ name: 'Q-Blog', identifier: 'post-1' });
+    expect(saved.isPrivate).toBeUndefined();
+    expect(saved.privateAppProperties).toBeUndefined();
+  });
+
+  it('a private app brought back is still opened through its group', async () => {
+    const properties = {
+      service: 'APP',
+      name: 'Alice',
+      identifier: 'private-1',
+      groupId: 7,
+      appName: 'Secret',
+    };
+    saveTabs(
+      ALICE,
+      savedTab('Alice', {
+        identifier: 'private-1',
+        isPrivate: true,
+        privateAppProperties: properties,
+      })
+    );
+    await unlock(ALICE, ALICE);
+
+    await fire('setSelectedTab', nav!.tabs[0]);
+
+    expect(openPrivateApp).toHaveBeenCalledWith(properties);
+    expect(openNames()).toEqual([]);
   });
 });
