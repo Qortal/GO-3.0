@@ -52,8 +52,10 @@ export const WalletAccountEditDialog = ({
   const { t } = useTranslation(['auth', 'core']);
   const [accountName, setAccountName] = useState('');
   const [note, setNote] = useState('');
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   useEffect(() => {
+    setConfirmingRemove(false);
     if (!open) return;
     setAccountName(wallet?.name || '');
     setNote(wallet?.note || '');
@@ -223,7 +225,10 @@ export const WalletAccountEditDialog = ({
         </Box>
 
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <ButtonBase onClick={handleRemove} sx={actionSx(true)}>
+          <ButtonBase
+            onClick={() => setConfirmingRemove(true)}
+            sx={actionSx(true)}
+          >
             {t('auth:entry.wallet_edit_remove')}
           </ButtonBase>
           <ButtonBase onClick={handleSave} sx={actionSx(false)}>
@@ -231,6 +236,60 @@ export const WalletAccountEditDialog = ({
           </ButtonBase>
         </Box>
       </DialogContent>
+
+      {/* Removing deletes the only copy GO has: it is asked first. */}
+      <Dialog
+        open={open && confirmingRemove}
+        onClose={() => setConfirmingRemove(false)}
+        aria-labelledby="wallet-remove-title"
+        aria-describedby="wallet-remove-description"
+        fullWidth
+        maxWidth="xs"
+        PaperProps={{
+          sx: getDialogPaperSx(theme, { maxWidth: 380, radius: 20 }),
+        }}
+      >
+        <DialogContent sx={dialogContentSx}>
+          <Typography
+            id="wallet-remove-title"
+            sx={{ fontSize: '1.05rem', fontWeight: 700 }}
+          >
+            {t('auth:entry.wallet_remove_title')}
+          </Typography>
+          <Box id="wallet-remove-description">
+            <Typography
+              sx={{ fontWeight: 700, mt: 1.2, overflowWrap: 'anywhere' }}
+            >
+              {displayName}
+            </Typography>
+            {displayName !== addressLabel && (
+              <Typography
+                sx={{
+                  color: theme.palette.text.secondary,
+                  fontSize: '0.82rem',
+                }}
+              >
+                {addressLabel}
+              </Typography>
+            )}
+            <Typography sx={{ fontSize: '0.92rem', lineHeight: 1.55, my: 1.4 }}>
+              {t('auth:entry.wallet_remove_warning')}
+            </Typography>
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <ButtonBase
+              autoFocus
+              onClick={() => setConfirmingRemove(false)}
+              sx={actionSx(false)}
+            >
+              {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
+            </ButtonBase>
+            <ButtonBase onClick={handleRemove} sx={actionSx(true)}>
+              {t('auth:entry.wallet_edit_remove')}
+            </ButtonBase>
+          </Box>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 };

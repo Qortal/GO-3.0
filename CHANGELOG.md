@@ -28,6 +28,10 @@ desktop Hub. The format is based on
   not answer at that moment, or refused its key, GO switched to the public
   node for every account without saying so. It now stays with the node You
   chose.
+- **Removing an account asks first** _(shared)_ — one tap on **Remove** in the
+  account details, right next to **Save**, deleted the account from the device.
+  GO now asks, names the account, and says that only its backup file or its
+  seed phrase can bring it back.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
