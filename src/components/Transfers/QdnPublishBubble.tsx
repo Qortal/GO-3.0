@@ -157,7 +157,7 @@ export function QdnPublishBubble({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaving, waiting]);
 
-  // The ring fills smoothly between the node's 5 MB steps.
+  // The ring fills smoothly between one part and the next.
   useEffect(() => {
     const target = outcome === 'running' ? fraction : 1;
     const control = animate(ring, target, {

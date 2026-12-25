@@ -15,13 +15,10 @@
  * show their own progress.
  */
 import { executeEvent } from '../../utils/events';
-import {
-  QDN_PUBLISH_CHUNK_BYTES,
-  type PublishProgress,
-} from './publishProgress';
+import type { PublishProgress } from './publishProgress';
 
-/** From this size on GO takes a publish over at once (one part or more). */
-const PUBLISH_WINDOW_MIN_BYTES = QDN_PUBLISH_CHUNK_BYTES;
+/** From this size on GO takes a publish over at once. */
+const PUBLISH_WINDOW_MIN_BYTES = 5 * 1024 * 1024;
 /** A smaller publish is taken over once it has been going this long. */
 export const PUBLISH_WINDOW_SLOW_MS = 8_000;
 /** How long GO waits to hear whether the app's own window was hidden. */
@@ -194,7 +191,10 @@ function rowSentBytes(row: PublishRow): number {
     return row.bytes;
   }
   if (row.state !== 'uploading' || row.totalChunks <= 0) return 0;
-  return Math.min(row.bytes, row.sentChunks * QDN_PUBLISH_CHUNK_BYTES);
+  return Math.min(
+    row.bytes,
+    Math.round((row.bytes * row.sentChunks) / row.totalChunks)
+  );
 }
 
 /** How much of a publish is on the node: bytes when known, else rows. */

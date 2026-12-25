@@ -76,6 +76,41 @@ describe('publishData progress', () => {
     ]);
   });
 
+  it('keeps every request under the 1 MiB a proxied node takes', async () => {
+    const parts: { size: number; name: string; index: string }[] = [];
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/chunk')) {
+        const form = init?.body as FormData;
+        const part = form.get('chunk') as File;
+        parts.push({
+          size: part.size,
+          name: part.name,
+          index: String(form.get('index')),
+        });
+      }
+      return init?.method === 'POST'
+        ? new Response('txbytes')
+        : new Response(JSON.stringify({ name: 'Alice' }));
+    });
+    const size = 3 * 1024 * 1024 + 5;
+    await publishData({
+      data: new File([new Uint8Array(size)], 'my private holiday.mp4'),
+      identifier: 'video-1',
+      registeredName: 'Alice',
+      service: 'VIDEO',
+      uploadType: 'file',
+      withFee: false,
+    });
+    expect(parts.map((part) => part.index)).toEqual(['0', '1', '2', '3']);
+    // Room is left for the form around the part.
+    expect(Math.max(...parts.map((part) => part.size)) + 4096).toBeLessThan(
+      1024 * 1024
+    );
+    expect(parts.reduce((sum, part) => sum + part.size, 0)).toBe(size);
+    // The file's own name stays out of the request.
+    expect(new Set(parts.map((part) => part.name))).toEqual(new Set(['chunk']));
+  });
+
   it('never lets a broken listener break the publish', async () => {
     await expect(
       publishData({

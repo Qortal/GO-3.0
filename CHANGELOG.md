@@ -11,6 +11,16 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Videos and big files publish through the public node** _(shared)_ — GO
+  sent files in parts of 5 MB, but the public node (and other nodes behind a
+  web server) takes at most 1 MB at a time, so every video, Q-Share file and
+  app of more than 1 MB ended in "Your node did not answer". The parts are now
+  small enough, for videos sent while they are still being compressed too. A
+  lost connection also costs less: only the part on its way is sent again. The
+  file's own name is no longer sent along with each part.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

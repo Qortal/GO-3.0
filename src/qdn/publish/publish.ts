@@ -26,6 +26,7 @@ import {
   refusalBody,
 } from './nodeAnswer';
 import {
+  CHUNK_PART_NAME,
   QDN_PUBLISH_CHUNK_BYTES,
   type PublishProgress,
 } from './publishProgress';
@@ -656,7 +657,7 @@ export const publishData = async ({
         chunkPath: chunkUrl,
         uploadChunk: async (chunk, index) => {
           const formData = new FormData();
-          formData.append('chunk', chunk, file.name);
+          formData.append('chunk', chunk, CHUNK_PART_NAME);
           formData.append('index', index);
           await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
         },
@@ -739,7 +740,7 @@ export const publishData = async ({
 
       // Upload the (encrypted or raw) chunk
       const formData = new FormData();
-      formData.append('chunk', chunkToUpload, file.name);
+      formData.append('chunk', chunkToUpload, CHUNK_PART_NAME);
       formData.append('index', index);
 
       await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);

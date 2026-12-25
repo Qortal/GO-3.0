@@ -22,7 +22,6 @@ import {
   resetPublishWindowForTests,
   type AppWindowCommandDetail,
 } from './publishJobs';
-import { QDN_PUBLISH_CHUNK_BYTES } from './publishProgress';
 
 const MB = 1024 * 1024;
 
@@ -129,6 +128,12 @@ describe('publish window store', () => {
     expect(commands.map((c) => c.command)).toEqual(['hide']);
   });
 
+  it('leaves a file of a few parts off the screen at first', () => {
+    const id = begin([2 * MB]);
+    expect(job(id).shown).toBe(false);
+    expect(commands).toHaveLength(0);
+  });
+
   it('takes a publish over once a late-known file turns out big', () => {
     const id = begin([0]);
     notePublishRowBytes(id, 0, 30 * MB);
@@ -149,7 +154,7 @@ describe('publish window store', () => {
       sentChunks: 1,
       totalChunks: 3,
     });
-    expect(publishJobProgress(job(id)).sentBytes).toBe(QDN_PUBLISH_CHUNK_BYTES);
+    expect(publishJobProgress(job(id)).sentBytes).toBe(4 * MB);
     notePublishProgress(id, 0, { stage: 'retrying' });
     expect(job(id).rows[0].retrying).toBe(true);
     notePublishProgress(id, 0, {
