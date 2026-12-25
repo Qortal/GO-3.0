@@ -962,8 +962,13 @@ export const ChatDirect = ({
     directPeerFriendEventId,
     setDmFriendsByAddress,
   ]);
+  // Friends are saved under the account info's address: until that is in, a
+  // friend can't be saved (the write would be lost).
+  const friendsCanBeSaved = Boolean(
+    myAddress && userInfo?.address === myAddress
+  );
   useEffect(() => {
-    if (!myAddress || !directPeerAddress) return;
+    if (!friendsCanBeSaved || !directPeerAddress) return;
     if (directPeerAddress === myAddress || directPeerIsLocalFriend) return;
     // GO's engine finds an own add however old (one small local query); with
     // no such query only an add in the loaded messages can be restored.
@@ -996,6 +1001,7 @@ export const ChatDirect = ({
     };
   }, [
     myAddress,
+    friendsCanBeSaved,
     directPeerAddress,
     directPeerIsLocalFriend,
     ownDmFriendEventCount,
@@ -2085,6 +2091,8 @@ export const ChatDirect = ({
       }
       setFriendActionBusy(true);
       try {
+        // Never tell the other side about a friend that isn't saved here.
+        if (!friendsCanBeSaved) throw new Error('account info not loaded');
         const pk = await getPublicKey(address);
         if (!pk) {
           throw new Error('no public key');
@@ -2164,6 +2172,7 @@ export const ChatDirect = ({
     [
       myAddress,
       myName,
+      friendsCanBeSaved,
       dmFriendsByAddress,
       publishReticulumDirectEvent,
       reticulumDirectMessages,

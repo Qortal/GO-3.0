@@ -160,6 +160,7 @@ import {
   setupGroupWebsocketCase,
   updateThreadActivityCase,
   updateNameCase,
+  localUserInfoCase,
   userInfoCase,
   validApiCase,
   validateGroupAdminsCase,
@@ -1162,6 +1163,19 @@ export async function storeWallets(wallets) {
       console.error(error);
     });
   }
+}
+
+/**
+ * What the wallet itself knows of the account, without asking the node: its
+ * name isn't known yet.
+ */
+export async function getLocalUserInfo() {
+  const wallet = await getSaveWallet();
+  return {
+    address: wallet.address0,
+    publicKey: wallet.publicKey,
+    nameKnown: false,
+  };
 }
 
 export async function getUserInfo() {
@@ -3679,6 +3693,9 @@ function setupMessageListener() {
         break;
       case 'userInfo':
         userInfoCase(request, event);
+        break;
+      case 'localUserInfo':
+        localUserInfoCase(request, event);
         break;
       case 'decryptWallet':
         decryptWalletCase(request, event);

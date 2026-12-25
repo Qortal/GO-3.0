@@ -11,6 +11,16 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Friends and calls after a failed account lookup** _(shared)_ — when the
+  node didn't answer right after unlocking, a friend added in a direct message
+  was announced to the other person but never saved, so the call button stayed
+  off, and calls and online status didn't work until the next unlock. The
+  account's address and public key now come from the wallet itself, the node is
+  asked again until it answers, and friends added meanwhile come back when the
+  chat is opened.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
