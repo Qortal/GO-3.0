@@ -1685,6 +1685,11 @@ declare global {
         } | null;
         error?: string;
       }>;
+      /**
+       * Keeps a stored file that no message refers to yet, until the returned
+       * function is called. On phones only.
+       */
+      hold?: (fileHash: string) => () => void;
       getStorageStatus: () => Promise<{
         success: boolean;
         status?: {

@@ -17,6 +17,11 @@ desktop Hub. The format is based on
   picked in a group or a thread was refused with "This file source cannot be
   streamed from disk". It is attached now, as in direct messages, and "send as
   file" works for a photo in a thread.
+- **A group message that could not be sent can be sent again** _(GO)_ — it said
+  "Failed to send" with no way to retry, and vanished with Your next message.
+  It now stays, with the reason, until You choose: tap it for **Send again**,
+  **Copy** or **Remove message**. A photo or file goes along without picking it
+  again.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

@@ -14,8 +14,8 @@ const source = ts.createSourceFile(
   ts.ScriptKind.TSX
 );
 
-/** The function inside `const name = useCallback(fn, deps)`. */
-const lift = (name: string, scope: Record<string, unknown>) => {
+/** The value of `const name = ...`. */
+const initializerOf = (name: string) => {
   const found: ts.VariableDeclaration[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) {
@@ -25,14 +25,19 @@ const lift = (name: string, scope: Record<string, unknown>) => {
   };
   visit(source);
   expect(found).toHaveLength(1);
-  const call = found[0].initializer as ts.CallExpression;
-  return runInNewContext(
-    ts.transpileModule(`(${call.arguments[0].getText(source)})`, {
+  return found[0].initializer as ts.Expression;
+};
+const evaluate = (node: ts.Node, scope: Record<string, unknown>) =>
+  runInNewContext(
+    ts.transpileModule(`(${node.getText(source)})`, {
       compilerOptions: { target: ts.ScriptTarget.ES2020 },
     }).outputText,
     scope
   );
-};
+
+/** The function inside `const name = useCallback(fn, deps)`. */
+const lift = (name: string, scope: Record<string, unknown>) =>
+  evaluate((initializerOf(name) as ts.CallExpression).arguments[0], scope);
 
 const NOT_READABLE = 'group:dm.file_source_not_streamable';
 const pdf = new File(['%PDF'], 'paper.pdf', { type: 'application/pdf' });
@@ -183,4 +188,19 @@ describe('files picked on a phone in a group', () => {
     expect(chat.setPendingReticulumFiles).not.toHaveBeenCalled();
     expect(chat.setReticulumDiscussionFiles).not.toHaveBeenCalled();
   });
+});
+
+it('names the stored photos and files a message waits with', () => {
+  const stored = (scope: Record<string, unknown>) => [
+    ...evaluate(initializerOf('storedFiles'), { String, ...scope }),
+  ];
+  expect(
+    stored({
+      reticulumAttachments: [{ fileHash: 'pdf' }],
+      reticulumImages: [{ fileHash: 'photo' }],
+    })
+  ).toEqual(['photo', 'pdf']);
+  expect(stored({ reticulumAttachments: [], reticulumImages: null })).toEqual(
+    []
+  );
 });
