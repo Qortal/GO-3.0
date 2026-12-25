@@ -23,6 +23,10 @@ desktop Hub. The format is based on
   example because the phone had no network, these notifications could stay off
   until You signed in again. GO now tries every 10 seconds until the node
   answers, also after a change of node.
+- **"Public node is back" when it was not** _(mobile)_ — a web page in the
+  public node's place, such as an error page, counted as an answer from the
+  node, so GO could say the public node was back and open the waiting app on
+  that page. GO now waits for the node's own answer.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

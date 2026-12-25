@@ -156,6 +156,21 @@ const sleep = (ms: number) =>
 const isNoAnswerStatus = (status: number) =>
   status >= 500 || status === 408 || status === 429;
 
+/**
+ * A 2xx only counts with JSON in it: an error or parking page also comes with
+ * status 200. Other answers (a 403, say) still mean the node is there.
+ */
+async function isNodeAnswer(response: Response): Promise<boolean> {
+  if (isNoAnswerStatus(response.status)) return false;
+  if (!response.ok) return true;
+  try {
+    await response.json();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function askNode(): Promise<'up' | 'down'> {
   const controller =
     typeof AbortController === 'function' ? new AbortController() : null;
@@ -171,8 +186,8 @@ async function askNode(): Promise<'up' | 'down'> {
     credentials: 'omit',
     signal: controller?.signal,
   }).then(
-    (response): 'up' | 'down' =>
-      isNoAnswerStatus(response.status) ? 'down' : 'up',
+    async (response): Promise<'up' | 'down'> =>
+      (await isNodeAnswer(response)) ? 'up' : 'down',
     (): 'down' => 'down'
   );
   try {
