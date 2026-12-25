@@ -10,8 +10,10 @@ import { createStore, Provider } from 'jotai';
 import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const PHRASE =
+  'ably abase abacus abject abbey airily abate access abrupt actor absent abducted absurd advice';
 const ADDRESS = 'QVosNNasvHkNBAQ6rCYVepY3ax8XQsyv1H';
-/** What a backup file holds. */
+/** What a wallet made from the phrase and the new password looks like. */
 const NEW_KEY = {
   address0: ADDRESS,
   encryptedSeed: 'new-seed',
@@ -89,6 +91,7 @@ vi.mock('../utils/walletBiometricAuth', () => ({
   disableBiometricUnlock: vi.fn(async () => undefined),
   getBiometricEnabledAddresses: vi.fn(async () => []),
   getBiometricEnabledAddressesSync: vi.fn(() => []),
+  isBiometricUnlockConfigured: vi.fn(async () => false),
   prefetchWalletSessionProbe: vi.fn(),
   prewarmBiometricUnlockKdf: vi.fn(async () => undefined),
   syncBiometricAutoPromptFlag: vi.fn(),
@@ -103,6 +106,15 @@ vi.mock('../hooks/useSecureScreen', () => ({ useSecureScreen: vi.fn() }));
 
 import i18n from '../i18n/i18n';
 import { lightTheme } from '../styles/theme-light';
+import {
+  disableBiometricUnlock,
+  isBiometricUnlockConfigured,
+} from '../utils/walletBiometricAuth';
+import {
+  clearWalletKdfSessionCache,
+  getCachedWalletKdfKey,
+  setCachedWalletKdfKey,
+} from '../utils/walletKdfSessionCache';
 import { WalletsView } from './App/WalletsView';
 
 const text = (key: string, options = {}) =>
@@ -111,7 +123,7 @@ const setExtState = vi.fn();
 const setRawWallet = vi.fn();
 const onBack = vi.fn();
 
-const renderPage = async (page: 'backup' | 'authenticate') => {
+const renderPage = async (page: 'backup' | 'authenticate' | 'seed') => {
   const view = render(
     <Provider store={createStore()}>
       <ThemeProvider theme={lightTheme}>
@@ -142,9 +154,23 @@ const pick = (
     });
   });
 
+const typePhrase = (phrase: string) =>
+  fireEvent.change(screen.getByLabelText(text('import_seed_label')), {
+    target: { value: phrase },
+  });
+const typePassword = () =>
+  fireEvent.change(screen.getByLabelText('wallet password'), {
+    target: { value: 'new password' },
+  });
+const tapButton = (key: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: text(key) }));
+  });
+
 beforeEach(() => {
   device.android = true;
   device.wallets = [];
+  clearWalletKdfSessionCache();
   vi.clearAllMocks();
 });
 
@@ -206,5 +232,95 @@ describe('importing an account from a backup file', () => {
     device.android = false;
     const view = await renderPage('backup');
     expect(fileInput(view).accept).toBe('application/json,.json');
+  });
+
+  it('keeps an account that is already there and says how to use the file', async () => {
+    const stored = { ...NEW_KEY, encryptedSeed: 'old-seed', name: 'Savings' };
+    device.wallets = [stored];
+    const view = await renderPage('backup');
+    await pick(view, JSON.stringify(NEW_KEY));
+
+    const hint = await screen.findByText(text('import_backup_duplicate'));
+    expect(hint).toHaveTextContent(/keep their current password/);
+    expect(device.wallets).toEqual([stored]);
+  });
+});
+
+describe('importing an account from its seed phrase', () => {
+  it('sets the new password on an account that is already there', async () => {
+    const other = { address0: 'QOther', encryptedSeed: 'other-seed' };
+    device.wallets = [
+      {
+        address0: ADDRESS,
+        encryptedSeed: 'old-seed',
+        salt: 'old-salt',
+        iv: 'old-iv',
+        version: 2,
+        mac: 'old-mac',
+        kdfThreads: 16,
+        filename: 'savings.json',
+        name: 'Savings',
+        note: 'for the house',
+      },
+      other,
+    ];
+    setCachedWalletKdfKey(ADDRESS, 'new password', new Uint8Array([1]));
+    await renderPage('seed');
+    typePhrase(PHRASE);
+    typePassword();
+    await tapButton('import_account');
+
+    expect(
+      await screen.findByText(text('seed_import_password_set'))
+    ).toBeTruthy();
+    expect(device.wallets).toEqual([
+      {
+        ...NEW_KEY,
+        filename: 'savings.json',
+        name: 'Savings',
+        note: 'for the house',
+      },
+      other,
+    ]);
+    // Neither the key of the old lock nor the old fingerprint password stays.
+    expect(getCachedWalletKdfKey(ADDRESS, 'new password')).toBeUndefined();
+    expect(disableBiometricUnlock).toHaveBeenCalledWith(ADDRESS);
+  });
+
+  it('says so when that turned the fingerprint unlock off', async () => {
+    device.wallets = [{ ...NEW_KEY, encryptedSeed: 'old-seed' }];
+    let isOn = true;
+    vi.mocked(isBiometricUnlockConfigured).mockImplementationOnce(
+      async () => isOn
+    );
+    vi.mocked(disableBiometricUnlock).mockImplementationOnce(async () => {
+      isOn = false;
+    });
+    await renderPage('seed');
+    typePhrase(PHRASE);
+    typePassword();
+    await tapButton('import_account');
+
+    expect(
+      await screen.findByText(text('seed_import_password_set_fingerprint'))
+    ).toBeTruthy();
+    expect(isOn).toBe(false);
+  });
+
+  it('adds a new account at the end of the list, as before', async () => {
+    device.wallets = [{ address0: 'QOther' }];
+    await renderPage('seed');
+    typePhrase(PHRASE);
+    typePassword();
+    await tapButton('import_account');
+
+    await waitFor(() =>
+      expect(setExtState).toHaveBeenCalledWith('not-authenticated')
+    );
+    expect(device.wallets).toEqual([
+      { address0: 'QOther' },
+      { ...NEW_KEY, name: '' },
+    ]);
+    expect(disableBiometricUnlock).not.toHaveBeenCalled();
   });
 });

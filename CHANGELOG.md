@@ -38,6 +38,13 @@ desktop Hub. The format is based on
 - **Picking a backup file on Android 8 and 9** _(mobile)_ — GO's own backup
   files could show greyed out in Android's file list, so an account could not
   be brought back. They can be picked again.
+- **Forgot the password, but have the seed phrase** _(shared)_ — importing the
+  seed phrase of an account that is already in GO threw the new password away,
+  and only the old one kept working. The account now gets the new password and
+  keeps its name and note. If it opened with Your fingerprint, GO says that
+  this is off now and can be turned on again in the login settings. For a
+  backup file of an account that is already there, GO says that the current
+  password stays and how to use the file instead.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

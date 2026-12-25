@@ -66,6 +66,7 @@ import { getBaseApiReactForPrimaryName } from '../utils/globalApi';
 import { QortalUserAvatar } from './QortalUserAvatar';
 import PhraseWallet from '../utils/generateWallet/phrase-wallet.ts';
 import { decryptStoredWalletFromSeedPhrase } from '../utils/decryptWallet.ts';
+import { clearWalletKdfSessionCache } from '../utils/walletKdfSessionCache';
 import { crypto } from '../constants/decryptWallet.ts';
 import { prewarmKdfWorkers } from '../encryption/kdf';
 import { PasswordField } from './index.ts';
@@ -84,8 +85,10 @@ import {
 import { isCapacitor } from '../utils/platform';
 import { isAndroidApp } from '../utils/androidApp';
 import {
+  disableBiometricUnlock,
   getBiometricEnabledAddresses,
   getBiometricEnabledAddressesSync,
+  isBiometricUnlockConfigured,
   prefetchWalletSessionProbe,
   prewarmBiometricUnlockKdf,
   syncBiometricAutoPromptFlag,
@@ -896,8 +899,14 @@ export const Wallets = ({
         const existsAlready = latestWallets.some(
           (existingWallet) => existingWallet?.address0 === wallet.address0
         );
+        // The phrase proves whose account it is: the stored entry keeps its
+        // name, note and place, and gets the key locked with the new password.
         const nextWallets = existsAlready
-          ? latestWallets
+          ? latestWallets.map((existingWallet) =>
+              existingWallet?.address0 === wallet.address0
+                ? { ...existingWallet, ...wallet }
+                : existingWallet
+            )
           : [
               ...latestWallets,
               {
@@ -906,16 +915,25 @@ export const Wallets = ({
               },
             ];
 
-        if (!existsAlready) {
-          await persistWallets(nextWallets);
+        await persistWallets(nextWallets);
+        let fingerprintWasOn = false;
+        if (existsAlready) {
+          fingerprintWasOn = await isBiometricUnlockConfigured(
+            wallet.address0
+          ).catch(() => false);
+          // Both still hold what belongs to the old password.
+          clearWalletKdfSessionCache(wallet.address0);
+          await disableBiometricUnlock(wallet.address0).catch(console.error);
         }
         setSeedValue('');
         setPassword('');
         changeImportView('choice');
         setBackupImportHint(
-          existsAlready
-            ? t('auth:entry.seed_import_duplicate')
-            : t('auth:entry.seed_import_success')
+          !existsAlready
+            ? t('auth:entry.seed_import_success')
+            : fingerprintWasOn
+              ? t('auth:entry.seed_import_password_set_fingerprint')
+              : t('auth:entry.seed_import_password_set')
         );
         if (!existsAlready) {
           setExtState('not-authenticated');
