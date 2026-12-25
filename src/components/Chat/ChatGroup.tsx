@@ -72,6 +72,7 @@ import {
   TIME_DAYS_1_IN_MILLISECONDS,
   TIME_MONTHS_1_IN_MILLISECONDS,
   TIME_MINUTES_2_IN_MILLISECONDS,
+  TIME_MINUTES_30_IN_MILLISECONDS,
 } from '../../constants/constants';
 import type { Schema } from '@tiptap/pm/model';
 import {
@@ -8547,7 +8548,7 @@ export const ChatGroup = ({
             {
               resources: imagesToPublish,
             },
-            240000,
+            TIME_MINUTES_30_IN_MILLISECONDS,
             true,
             GO_INTERNAL_APP_INFO
           );

@@ -1,6 +1,7 @@
 // @ts-nocheck
 
 import { Buffer } from 'buffer';
+import i18n from 'i18next';
 import Base58 from '../../encryption/Base58';
 import nacl from '../../encryption/nacl-fast';
 import utils from '../../utils/utils';
@@ -25,6 +26,7 @@ import {
   noAnswerError,
   refusalBody,
 } from './nodeAnswer';
+import { base64PartSource, isBase64Zip } from './base64Upload';
 import {
   CHUNK_PART_NAME,
   QDN_PUBLISH_CHUNK_BYTES,
@@ -503,6 +505,28 @@ export const publishData = async ({
       throw new Error('No data provided');
     }
 
+    // Base64 text goes in one request while it is small enough for every
+    // node. A longer one, and any zip, goes in parts like a file.
+    const inParts =
+      typeof data === 'string' &&
+      (uploadType === 'zip' ||
+        (uploadType === 'base64' && data.length > QDN_PUBLISH_CHUNK_BYTES))
+        ? base64PartSource(data)
+        : null;
+    // The node unpacks a zip, and makes an empty resource of anything else
+    // (a zip that was encrypted first, for one) without a word.
+    if (
+      uploadType === 'zip' &&
+      typeof data === 'string' &&
+      !(inParts && isBase64Zip(data))
+    ) {
+      throw new Error(
+        i18n.t('question:message.error.upload', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
+
     // Each part is one path segment: a Q-App's identifier must not add
     // segments ("x/../..") to a keyed POST (E2a / GO-21).
     let uploadDataUrl = `/arbitrary/${qdnResourcePath({
@@ -573,7 +597,8 @@ export const publishData = async ({
       paramQueries = paramQueries + '&isZip=' + true;
     }
 
-    if (uploadType === 'base64') {
+    // A file given along with the base64 data is sent as the file it is.
+    if (uploadType === 'base64' && !inParts && !(data instanceof Blob)) {
       if (urlSuffix) {
         uploadDataUrl = uploadDataUrl + urlSuffix;
       }
@@ -604,7 +629,7 @@ export const publishData = async ({
       );
     }
 
-    const file = data;
+    const file = inParts ?? data;
     // Chunks already sent while the file was still compressing.
     const streamed = takeStreamedChunkUpload(file);
 

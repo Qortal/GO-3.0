@@ -33,6 +33,7 @@ import { useDropzone } from 'react-dropzone';
 import { LoadingSnackbar } from '../Snackbar/LoadingSnackbar';
 import { CustomizedSnackbars } from '../Snackbar/Snackbar';
 import { getFee } from '../../background/background.ts';
+import { publishTimeLimitMs } from '../../qdn/publish/publishProgress';
 import {
   QDN_DESCRIPTION_MAX_BYTES,
   QDN_TITLE_MAX_BYTES,
@@ -388,20 +389,24 @@ export const AppPublish = ({
       );
       await new Promise((res, rej) => {
         window
-          .sendMessage('publishOnQDN', {
-            data: file,
-            service: appType,
-            title,
-            name,
-            description,
-            category,
-            tag1,
-            tag2,
-            tag3,
-            tag4,
-            tag5,
-            uploadType: 'zip',
-          })
+          .sendMessage(
+            'publishOnQDN',
+            {
+              data: file,
+              service: appType,
+              title,
+              name,
+              description,
+              category,
+              tag1,
+              tag2,
+              tag3,
+              tag4,
+              tag5,
+              uploadType: 'zip',
+            },
+            publishTimeLimitMs(file.size)
+          )
           .then((response) => {
             if (!response?.error) {
               res(response);

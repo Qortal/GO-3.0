@@ -36,6 +36,7 @@ import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../../App';
 import { fileToBase64 } from '../../utils/fileReading';
 import { objectToBase64 } from '../../qdn/encryption/group-encryption';
 import { getFee } from '../../background/background.ts';
+import { publishTimeLimitMs } from '../../qdn/publish/publishProgress';
 import { useAtom, useSetAtom } from 'jotai';
 import {
   groupsPropertiesAtom,
@@ -247,13 +248,17 @@ export const AppsPrivate = ({ myName, myAddress }) => {
 
       await new Promise((res, rej) => {
         window
-          .sendMessage('publishOnQDN', {
-            data: decryptedData,
-            identifier: newPrivateAppValues?.identifier,
-            service: newPrivateAppValues?.service,
-            uploadType: 'base64',
-            name,
-          })
+          .sendMessage(
+            'publishOnQDN',
+            {
+              data: decryptedData,
+              identifier: newPrivateAppValues?.identifier,
+              service: newPrivateAppValues?.service,
+              uploadType: 'base64',
+              name,
+            },
+            publishTimeLimitMs((String(decryptedData).length * 3) / 4)
+          )
           .then((response) => {
             if (!response?.error) {
               res(response);

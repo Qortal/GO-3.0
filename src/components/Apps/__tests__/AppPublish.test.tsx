@@ -31,11 +31,17 @@ vi.mock('../../../utils/events', () => ({
   executeEvent: vi.fn(),
 }));
 
+const dropzone = vi.hoisted(() => ({
+  drop: (_files: File[]): void => undefined,
+}));
 vi.mock('react-dropzone', () => ({
-  useDropzone: () => ({
-    getRootProps: () => ({}),
-    getInputProps: () => ({}),
-  }),
+  useDropzone: ({ onDrop }: { onDrop: (files: File[]) => void }) => {
+    dropzone.drop = onDrop;
+    return {
+      getRootProps: () => ({}),
+      getInputProps: () => ({}),
+    };
+  },
 }));
 
 vi.mock('../../../background/background.ts', () => ({
@@ -663,6 +669,36 @@ describe('AppPublish – prefill', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// ── Publishing ────────────────────────────────────────────────────────────
+
+describe('AppPublish – publishing', () => {
+  it('waits as long as a big website may take to upload', async () => {
+    vi.clearAllMocks();
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const sendMessage = vi.fn().mockResolvedValue({ signature: 'sig' });
+    window.sendMessage = sendMessage;
+    renderForm();
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'My App'
+      )
+    );
+
+    const zip = new File(['zip'], 'site.zip');
+    Object.defineProperty(zip, 'size', { value: 400 * 1024 * 1024 });
+    await act(async () => dropzone.drop([zip]));
+    fireEvent.click(screen.getByRole('button', { name: /action\.publish/i }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    // 400 MB at 32 KB a second, not the usual 10 minutes.
+    expect(sendMessage).toHaveBeenCalledWith(
+      'publishOnQDN',
+      expect.objectContaining({ data: zip, uploadType: 'zip' }),
+      12_800_000
+    );
   });
 });
 

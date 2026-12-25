@@ -20,6 +20,26 @@ desktop Hub. The format is based on
   small enough, for videos sent while they are still being compressed too. A
   lost connection also costs less: only the part on its way is sent again. The
   file's own name is no longer sent along with each part.
+- **Large private files, mail attachments and photo posts publish too**
+  _(shared)_ — everything GO encrypts (private files, Q-Mail attachments,
+  private apps) and a Torq post with several photos went to the node in one
+  request of any size, which failed on the public node from about 780 KB on.
+  Longer ones now go in the same small parts as a file; votes, avatars,
+  settings and short mails still go in one. A zip that a Q-App hands over as
+  text failed on every node and is published now.
+- **GO waits long enough for a long publish** _(shared)_ — an app or website
+  of many MB, a private app, a Torq post with many photos and a picture for a
+  group chat could be reported as failed after 4 to 10 minutes while the
+  upload went on and was paid for. GO now waits half an hour for a post or
+  picture and at least an hour for an app.
+
+### Security
+
+- **A zip given with its encrypted text is not published readable any more**
+  _(shared)_ — when a Q-App published several things at once and gave a zip
+  together with its encrypted text for a private service, GO checked the text
+  but published the zip, which anyone could open. GO now refuses such a zip,
+  and when a file comes with its encrypted text, only the text goes out.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

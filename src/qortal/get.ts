@@ -2753,7 +2753,13 @@ export const publishMultipleQDNResources = async (
         });
         continue;
       }
-      if (resource.file) {
+      // A private resource that passed because its text is encrypted publishes
+      // that text, never the readable file next to it. A file that is
+      // encrypted on its way to the node (streamed-v1) is still what goes.
+      if (
+        resource.file &&
+        (!skipEncryptIfAlreadyEncrypted || resource.encryption)
+      ) {
         rawData = resource.file;
       }
 

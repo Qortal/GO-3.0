@@ -9,9 +9,12 @@ vi.mock('../../../background/background', () => ({
 
 import { publishData } from '../publish';
 import {
+  publishTimeLimitMs,
   QDN_PUBLISH_CHUNK_BYTES,
   type PublishProgress,
 } from '../publishProgress';
+
+const HOUR = 60 * 60 * 1000;
 
 // GO's publish window follows each resource through publishData's
 // onProgress, whatever the Q-App is told (receiveChunks) and with or without
@@ -109,6 +112,13 @@ describe('publishData progress', () => {
     expect(parts.reduce((sum, part) => sum + part.size, 0)).toBe(size);
     // The file's own name stays out of the request.
     expect(new Set(parts.map((part) => part.name))).toEqual(new Set(['chunk']));
+  });
+
+  it('gives a publish an hour, and a big one time for a slow uplink', () => {
+    expect(publishTimeLimitMs(0)).toBe(HOUR);
+    expect(publishTimeLimitMs(50 * 1024 * 1024)).toBe(HOUR);
+    // 400 MB at 32 KB a second.
+    expect(publishTimeLimitMs(400 * 1024 * 1024)).toBe(12_800_000);
   });
 
   it('never lets a broken listener break the publish', async () => {
