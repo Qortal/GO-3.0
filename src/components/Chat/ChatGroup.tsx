@@ -8058,6 +8058,23 @@ export const ChatGroup = ({
         editorRef.current.commands.clearContent();
       }
       if (myAddress && composerDraftKey) {
+        if (onEditMessageRef.current) {
+          // Only the edit ends here, sent or not. It never was the draft:
+          // what was being written before it comes back.
+          if (editLoadTimerRef.current) {
+            clearTimeout(editLoadTimerRef.current);
+            editLoadTimerRef.current = null;
+          }
+          saveDraftRef.current?.flush();
+          const draft = getChatDraft(myAddress, composerDraftKey);
+          if (!draft) return;
+          editorRef.current.commands.setContent(draft);
+          setComposerHasText(
+            composerHasSendableText(editorRef.current.getText())
+          );
+          void measureComposerRef.current();
+          return;
+        }
         // A save still waiting would put the text just sent (or thrown
         // away) back as the draft.
         saveDraftRef.current?.cancel();

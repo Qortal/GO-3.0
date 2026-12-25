@@ -22,6 +22,14 @@ desktop Hub. The format is based on
   It now stays, with the reason, until You choose: tap it for **Send again**,
   **Copy** or **Remove message**. A photo or file goes along without picking it
   again.
+- **A direct message You are writing survives Home and Apps** _(GO)_ — coming
+  back to Chat showed an empty box, and the next key overwrote the saved draft.
+  The text and a picked photo are there again, as in groups.
+- **An unfinished edit is no longer sent as a new message** _(GO)_ — leaving a
+  direct message in the middle of an edit turned the old message's text into a
+  draft, and Send posted it a second time. An edit is never kept as a draft now,
+  and what You were writing before it comes back when the edit ends, in groups
+  too.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

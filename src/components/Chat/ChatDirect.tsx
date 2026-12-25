@@ -131,6 +131,7 @@ import {
   legacyComposerCompactFor,
 } from './landscapeComposer';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
+import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
 import { useReticulumDirectChat } from '../../hooks/useReticulumDirectChat';
 import { fileToBase64 } from '../../utils/fileReading';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -229,6 +230,19 @@ type PendingReticulumDirectFile = {
   width?: number;
   height?: number;
   temporaryFilePath?: string;
+};
+
+const releasePendingReticulumFiles = (
+  files: readonly PendingReticulumDirectFile[]
+) => {
+  files.forEach((file) => {
+    if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
+    if (file.temporaryFilePath) {
+      void window.reticulumResources?.releaseConvertedMedia?.(
+        file.temporaryFilePath
+      );
+    }
+  });
 };
 
 const sha256Hex = async (value: string): Promise<string> => {
@@ -783,6 +797,8 @@ export const ChatDirect = ({
     keyboardOpen,
   });
   const [onEditMessage, setOnEditMessage] = useState(null);
+  const onEditMessageRef = useRef(onEditMessage);
+  onEditMessageRef.current = onEditMessage;
   const [messages, setMessages] = useState([]);
   const [isSending, setIsSending] = useState(false);
   // Only while sendMessage still holds the composer's content. isSending stays
@@ -808,6 +824,7 @@ export const ChatDirect = ({
   const [publicKeyOfRecipient, setPublicKeyOfRecipient] = useState('');
   const hasInitializedWebsocket = useRef(false);
   const [chatReferences, setChatReferences] = useState({});
+  const chatRootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef(null);
   // Mirrors editorRef as state so listener effects (draft saving, message-size
   // calc) re-run as soon as the editor instance is created.
@@ -834,10 +851,10 @@ export const ChatDirect = ({
   // Collapse the landscape composer back to the pen FAB only when switching
   // to a different conversation — NOT on focus/keyboard changes, so closing
   // the keyboard keeps the composer (and any typed text) open.
-  useEffect(() => {
+  useEffectOnKeyChange(String(selectedDirect?.address || ''), () => {
     setComposerOpenLandscape(false);
     setPendingLibraryGif(null);
-  }, [selectedDirect?.address]);
+  });
 
   const [formattingTrayResetKey, setFormattingTrayResetKey] = useState(0);
   // Drives the send button, which stays hidden until there is something to send.
@@ -856,6 +873,8 @@ export const ChatDirect = ({
   const [pendingReticulumFiles, setPendingReticulumFiles] = useState<
     PendingReticulumDirectFile[]
   >([]);
+  const pendingReticulumFilesRef = useRef(pendingReticulumFiles);
+  pendingReticulumFilesRef.current = pendingReticulumFiles;
   const [pendingLibraryGif, setPendingLibraryGif] = useState<LibraryGif | null>(
     null
   );
@@ -2490,6 +2509,38 @@ export const ChatDirect = ({
     });
   }
 
+  // Puts a stored draft into the composer, or empties it when there is none.
+  const showDraftInComposer = (draft: string) => {
+    const editor = editorRef.current;
+    if (!draft) {
+      editor.commands.clearContent(true);
+      setMessageSize(0);
+      setMessageSplit(NO_MESSAGE_SPLIT);
+      setComposerHasText(false);
+      return;
+    }
+    editor.commands.setContent(draft);
+    // setContent does not emit an update, so the send button would stay
+    // hidden over a restored draft unless we mirror the state here.
+    setComposerHasText(composerHasSendableText(editor.getText()));
+    try {
+      const draftSize = new Blob([JSON.stringify(draft)]).size + 200;
+      setMessageSize(draftSize);
+      setMessageSplit(
+        nextMessageSplit(
+          measureDirectComposerSplit(
+            editor,
+            editor.getHTML(),
+            draftSize,
+            directMessageBudgetRef.current
+          )
+        )
+      );
+    } catch {
+      /* ignore */
+    }
+  };
+
   const clearEditorContent = ({ focus = true }: { focus?: boolean } = {}) => {
     if (editorRef.current) {
       setMessageSize(0);
@@ -2503,7 +2554,23 @@ export const ChatDirect = ({
         editorRef.current.commands.clearContent();
       }
       if (myAddress && !isNewChat && selectedDirect?.address) {
-        clearChatDraft(myAddress, directDraftKey(selectedDirect.address));
+        const key = directDraftKey(selectedDirect.address);
+        if (onEditMessageRef.current) {
+          // Only the edit ends here, sent or not. It never was the draft:
+          // what was being written before it comes back.
+          if (editLoadTimerRef.current) {
+            clearTimeout(editLoadTimerRef.current);
+            editLoadTimerRef.current = null;
+          }
+          saveDraftRef.current?.flush();
+          const draft = getChatDraft(myAddress, key);
+          if (draft) showDraftInComposer(draft);
+          return;
+        }
+        // A save still waiting would put the text just sent (or thrown
+        // away) back as the draft.
+        saveDraftRef.current?.cancel();
+        clearChatDraft(myAddress, key);
       }
     }
   };
@@ -2987,14 +3054,7 @@ export const ChatDirect = ({
 
   const clearPendingReticulumFiles = useCallback(() => {
     setPendingReticulumFiles((files) => {
-      files.forEach((file) => {
-        if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-        if (file.temporaryFilePath) {
-          void window.reticulumResources?.releaseConvertedMedia?.(
-            file.temporaryFilePath
-          );
-        }
-      });
+      releasePendingReticulumFiles(files);
       return [];
     });
   }, []);
@@ -3025,17 +3085,15 @@ export const ChatDirect = ({
   };
 
   useEffect(() => {
+    const root = chatRootRef.current;
     return () => {
-      pendingReticulumFiles.forEach((file) => {
-        if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-        if (file.temporaryFilePath) {
-          void window.reticulumResources?.releaseConvertedMedia?.(
-            file.temporaryFilePath
-          );
-        }
-      });
+      // Hiding the phone's Chat section (an <Activity>) runs this too, with
+      // the chat still on the page: its attachment waits for it then. Only a
+      // chat that is gone lets go of it.
+      if (root?.isConnected) return;
+      releasePendingReticulumFiles(pendingReticulumFilesRef.current);
     };
-  }, [pendingReticulumFiles]);
+  }, []);
 
   const getReticulumImageFileDimensions = useCallback(
     (file: File): Promise<{ width: number; height: number } | null> =>
@@ -3434,47 +3492,71 @@ export const ChatDirect = ({
 
   // Active DM draft target. Null while switching conversations so an editor
   // update cannot persist chat A's text under chat B's draft key.
-  const draftRestoredRef = useRef<string | null>(null);
+  const draftRestoredRef = useRef<{ token: string; editor: unknown } | null>(
+    null
+  );
   const draftContextRef = useRef<{ account: string; key: string } | null>(null);
+  // The throttled draft save: dropped when its text is sent or thrown away.
+  const saveDraftRef = useRef<ReturnType<typeof throttle> | null>(null);
 
   useEffect(() => {
     if (!editorInstance) return;
-    const persistDraftAndSize = throttle(() => {
-      const htmlContent = editorRef?.current.getHTML();
+    const currentEditor = editorRef.current;
+    const measureSize = throttle(() => {
+      const htmlContent = currentEditor.getHTML();
       const stringified = JSON.stringify(htmlContent);
       const size = new Blob([stringified]).size;
       setMessageSize(size + 200);
       setMessageSplit(
         nextMessageSplit(
           measureDirectComposerSplit(
-            editorRef.current,
+            currentEditor,
             htmlContent,
             size + 200,
             directMessageBudgetRef.current
           )
         )
       );
-      const ctx = draftContextRef.current;
-      if (!ctx) return;
-      try {
-        setChatDraft(ctx.account, ctx.key, htmlContent);
-      } catch {
-        /* ignore */
-      }
     }, 400);
-    const handleUpdate = () => {
+    // Each save carries the conversation and text of the keystroke, so one
+    // that runs late cannot store what the composer shows by then.
+    const saveDraft = throttle(
+      (ctx: { account: string; key: string }, html: string) => {
+        try {
+          setChatDraft(ctx.account, ctx.key, html);
+        } catch {
+          /* ignore */
+        }
+      },
+      400
+    );
+    const handleUpdate = ({
+      transaction,
+    }: {
+      transaction?: { docChanged?: boolean };
+    }) => {
       setComposerHasText((prev) => {
-        const hasText = composerHasSendableText(editorRef.current?.getText());
+        const hasText = composerHasSendableText(currentEditor.getText());
         return prev === hasText ? prev : hasText;
       });
-      persistDraftAndSize();
+      measureSize();
+      // Typed changes only: setEditable() reports an update without one, and
+      // a new editor's would store its emptiness over the draft.
+      if (!transaction?.docChanged) return;
+      const ctx = draftContextRef.current;
+      // A message being edited is not a draft: its text is never stored.
+      if (!ctx || onEditMessageRef.current) return;
+      saveDraft(ctx, currentEditor.getHTML());
     };
-
-    editorRef?.current.on('update', handleUpdate);
+    saveDraftRef.current = saveDraft;
+    currentEditor.on('update', handleUpdate);
 
     return () => {
-      editorRef?.current.off('update', handleUpdate);
-      persistDraftAndSize.cancel();
+      currentEditor.off('update', handleUpdate);
+      measureSize.cancel();
+      // The last keystrokes still go to the draft they were typed for.
+      saveDraft.flush();
+      if (saveDraftRef.current === saveDraft) saveDraftRef.current = null;
     };
   }, [editorInstance, myAddress, isNewChat, selectedDirect?.address]);
 
@@ -3488,8 +3570,22 @@ export const ChatDirect = ({
     }
     const key = directDraftKey(selectedDirect.address);
     const token = `${myAddress}:${key}`;
-    if (draftRestoredRef.current === token) return;
+    const restored = draftRestoredRef.current;
+    // TipTap builds a new, empty editor when the parked Chat section is shown
+    // again: the same conversation's draft goes back into it.
+    const editorReplaced =
+      restored?.token === token &&
+      Boolean(editorInstance) &&
+      restored.editor !== editorInstance;
+    if (restored?.token === token && !editorReplaced) return;
 
+    // An edit belongs to its message's conversation and to the editor holding
+    // its text: either going ends it, and the draft takes the composer.
+    if (editLoadTimerRef.current) {
+      clearTimeout(editLoadTimerRef.current);
+      editLoadTimerRef.current = null;
+    }
+    setOnEditMessage(null);
     draftContextRef.current = null;
     const draft = getChatDraft(myAddress, key);
 
@@ -3501,37 +3597,12 @@ export const ChatDirect = ({
         if (tries++ < 30) setTimeout(applyConversationDraft, 100);
         return;
       }
-      draftRestoredRef.current = token;
-      if (draft) {
-        editorRef.current.commands.setContent(draft);
-        // setContent does not emit an update, so the send button would stay
-        // hidden over a restored draft unless we mirror the state here.
-        setComposerHasText(
-          composerHasSendableText(editorRef.current.getText())
-        );
-        try {
-          const draftSize = new Blob([JSON.stringify(draft)]).size + 200;
-          setMessageSize(draftSize);
-          setMessageSplit(
-            nextMessageSplit(
-              measureDirectComposerSplit(
-                editorRef.current,
-                editorRef.current.getHTML(),
-                draftSize,
-                directMessageBudgetRef.current
-              )
-            )
-          );
-        } catch {
-          /* ignore */
-        }
+      draftRestoredRef.current = { token, editor: editorRef.current };
+      showDraftInComposer(draft);
+      // Not when the same chat only comes back on screen.
+      if (draft && !editorReplaced) {
         setIsFocusedParent(true);
         setComposerOpenLandscape(true);
-      } else {
-        editorRef.current.commands.clearContent(true);
-        setMessageSize(0);
-        setMessageSplit(NO_MESSAGE_SPLIT);
-        setComposerHasText(false);
       }
       draftContextRef.current = { account: myAddress, key };
       // The draft is in: a share from another app can go in after it.
@@ -3541,7 +3612,7 @@ export const ChatDirect = ({
     return () => {
       cancelled = true;
     };
-  }, [isNewChat, selectedDirect?.address, myAddress]);
+  }, [editorInstance, isNewChat, selectedDirect?.address, myAddress]);
 
   // Picking or dropping a reply or GIF can change the room left for the text,
   // and with it how many messages the text needs.
@@ -4071,6 +4142,7 @@ export const ChatDirect = ({
 
   return (
     <Box
+      ref={chatRootRef}
       className={
         reticulumDirectUiEnabled
           ? reticulumChatTextScaleClassName(reticulumChatTextScale)
@@ -5069,6 +5141,7 @@ export const ChatDirect = ({
                     onClick={() => {
                       // Discard whatever was typed when dismissing the composer.
                       clearEditorContent();
+                      setOnEditMessage(null);
                       if (composerFabMode) {
                         closeLandscapeComposer();
                         return;
