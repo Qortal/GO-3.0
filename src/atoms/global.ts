@@ -20,6 +20,11 @@ import {
 } from '../components/Chat/reticulumChatTextScale';
 import type { QuitterDashboardFeedCache } from '../components/Widgets/quitter/quitterFeedTypes';
 import type { P2pHealthLevel } from '../lib/p2pHealth';
+import {
+  EMPTY_BLOCKED_USERS,
+  parseBlockedUsers,
+  type BlockedUsers,
+} from '../lib/blocking/blockedUsers';
 
 export const sortablePinnedAppsAtom = atomWithReset(defaultPinnedApps);
 
@@ -1234,7 +1239,29 @@ export const hasSeenGettingStartedAtom = atom((get) => {
   return shown === null ? null : !!(shown || {})['getting-started'];
 });
 
-// Block list (reduces context re-renders; useBlockedAddresses reads/writes these)
+export const BLOCKED_USERS_STORAGE_KEY = 'qortal_blocked_users';
+
+/**
+ * Persisted: who each account on this phone blocked, and the last known list
+ * of an own node. Read at start (getOnInit), so nobody slips through before
+ * the first sign-in effect ran.
+ */
+export const blockedUsersAtom = atomWithStorage<BlockedUsers>(
+  BLOCKED_USERS_STORAGE_KEY,
+  EMPTY_BLOCKED_USERS,
+  {
+    getItem: (key) =>
+      parseBlockedUsers(
+        typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+      ),
+    setItem: (key, value) => localStorage.setItem(key, JSON.stringify(value)),
+    removeItem: (key) => localStorage.removeItem(key),
+  },
+  { getOnInit: true }
+);
+
+// Everyone blocked for the signed-in account right now (reduces context
+// re-renders; filled from blockedUsersAtom by hooks/useBlockUsers.tsx).
 export const blockedAddressesAtom = atomWithReset<Record<string, boolean>>({});
 export const blockedNamesAtom = atomWithReset<Record<string, boolean>>({});
 

@@ -153,7 +153,6 @@ import {
   groupsPropertiesAtom,
   isDisabledEditorEnterAtom,
   isOpenBlockedModalAtom,
-  isRunningPublicNodeAtom,
   legacyTimestampEnterDataAtom,
   memberGroupsAtom,
   memberDirectsAtom,
@@ -1458,7 +1457,6 @@ const GroupInner = ({
       console.log(error);
     }
   }, []);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
 
   useEffect(() => {
     if (desktopViewMode === 'apps' || desktopViewMode === 'dev') {
@@ -6401,7 +6399,6 @@ const GroupInner = ({
         timestampEnterData={timestampEnterData}
         timeDifferenceForNotificationChats={timeDifferenceForNotificationChats}
         myAddress={myAddress}
-        isRunningPublicNode={isRunningPublicNode}
         setIsOpenBlockedUserModal={setIsOpenBlockedUserModal}
         reticulumChatEnabled={reticulumChatEnabled}
         hideMobileHeader={isMobile && reticulumChatEnabled}
@@ -7450,10 +7447,6 @@ const GroupInner = ({
             )}
           </SelectedGroupWrapper>
 
-          <Suspense fallback={null}>
-            <LazyBlockedUsersModal />
-          </Suspense>
-
           {isReticulumDirectOverlayOpen && (
             <Box
               sx={{
@@ -7486,7 +7479,6 @@ const GroupInner = ({
                   timeDifferenceForNotificationChats
                 }
                 myAddress={myAddress}
-                isRunningPublicNode={isRunningPublicNode}
                 setIsOpenBlockedUserModal={setIsOpenBlockedUserModal}
                 reticulumChatEnabled={reticulumChatEnabled}
               />
@@ -7771,6 +7763,12 @@ const GroupInner = ({
             </PerfProfiler>
           </Activity>
         </MainContentBox>
+
+        {/* Not in the Chat section: that is parked while Home, whose settings
+            open it, is on screen. */}
+        <Suspense fallback={null}>
+          <LazyBlockedUsersModal />
+        </Suspense>
 
         <LoadingSnackbar
           open={isLoadingGroup}

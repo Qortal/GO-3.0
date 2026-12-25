@@ -1,6 +1,8 @@
 import i18n from 'i18next';
-import { API_ENDPOINTS, EXT_NODE_QORTAL_LINK } from '../constants/constants';
 import { isCapacitor } from './platform';
+import { isPublicQortalNodeHost, normalizeHost } from './publicQortalNodeHost';
+
+export { isPublicQortalNodeHost };
 
 /**
  * Foreign-chain private keys (BTC/LTC/DOGE/DGB/RVN xprv, ARRR seed) are sent to
@@ -38,39 +40,12 @@ type ForeignKeyEgress =
       reason: 'public-node' | 'cleartext' | 'invalid-url';
     };
 
-const PUBLIC_NODE_SUFFIXES = ['qortal.org', 'qortal.link', 'qortalnodes.live'];
-
-const hostOf = (url: string): string => {
-  try {
-    return normalizeHost(new URL(url).hostname);
-  } catch {
-    return '';
-  }
-};
-
-const normalizeHost = (host: string): string =>
-  host
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\.$/, '');
-
-const PUBLIC_NODE_HOSTS = new Set(
-  [EXT_NODE_QORTAL_LINK, ...API_ENDPOINTS.map(hostOf)].filter(Boolean)
-);
-
 const parseIpv4 = (host: string): number[] | null => {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (!m) return null;
   const octets = m.slice(1).map(Number);
   return octets.every((o) => o <= 255) ? octets : null;
 };
-
-export function isPublicQortalNodeHost(host: string): boolean {
-  const h = normalizeHost(host);
-  if (PUBLIC_NODE_HOSTS.has(h)) return true;
-  return PUBLIC_NODE_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
-}
 
 function isLoopbackHost(host: string): boolean {
   if (host === 'localhost' || host.endsWith('.localhost')) return true;

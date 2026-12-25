@@ -11,6 +11,20 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Block someone on any node** _(mobile)_ — on a public node (what GO uses
+  out of the box) there was no way to block anyone: the Block buttons were
+  hidden or switched off, and a list made earlier was not read. The people You
+  block are now kept on the phone, for each account separately, so blocking
+  works on every node and also while the node is slow or down. **Block** is in
+  a person's menu and card in Q-Chat too, asks once, and becomes **Unblock**
+  for someone You blocked. Settings → Blocked shows everyone, with their name
+  where it is known, and has a **Block someone** button. The list is never
+  sent to a public node; on Your own node GO still uses and updates the
+  node's list as well, which everyone on that node shares. Uninstalling GO
+  removes the list on the phone.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
