@@ -1,5 +1,6 @@
 import { atom } from 'jotai';
 import { atomWithReset, atomWithStorage } from 'jotai/utils';
+import { localJsonStorage } from '../utils/localJsonStorage';
 import type { AppRelease } from './qdnAppUpdate';
 
 /**
@@ -43,15 +44,33 @@ type AppUpdateCheckStatus =
   | 'checking'
   | 'up-to-date'
   | 'available'
-  | 'unreachable';
+  /** The node did not say what is published. */
+  | 'unreachable'
+  /** It did, but could not deliver the newest share: that may be an update. */
+  | 'unreadable';
 
-/** The last look at QDN for a newer build, for the Updates screen. */
-export const appUpdateCheckAtom = atom<{
+/** A look at QDN for a newer build, for the Updates screen. */
+export type AppUpdateCheck = {
   checkedAt: number;
   status: AppUpdateCheckStatus;
-}>({ checkedAt: 0, status: 'idle' });
+  /** Something newer than what was found could not be read yet. */
+  incomplete?: boolean;
+};
 
-/** Every build published under the name, for the version history. */
+/** Whether there is a newer version is not known after this look. */
+export const isUndecided = ({ incomplete, status }: AppUpdateCheck): boolean =>
+  status === 'unreachable' || status === 'unreadable' || Boolean(incomplete);
+
+/** The last one. */
+export const appUpdateCheckAtom = atom<AppUpdateCheck>({
+  checkedAt: 0,
+  status: 'idle',
+});
+
+/**
+ * Every build known to be published under the name, for the version history: a
+ * full load reads them all, a look for a newer build adds what it finds.
+ */
 export const appUpdateReleaseListAtom = atom<{
   loadedAt: number;
   /** Shares the node could not deliver on the last load. */
@@ -73,17 +92,31 @@ export const appUpdateWindowOpenAtom = atom(false);
 
 export const appUpdateInstalledVersionAtom = atom<string>('');
 
+// These three are read before anything on screen asks for them: without
+// getOnInit they would still have their initial value then.
 /**
  * Version the user said "later" to. A newer one asks again — being reminded
  * about the update you already refused is the fastest way to be ignored.
  */
 export const appUpdateDismissedVersionAtom = atomWithStorage<string | null>(
   'qortal-go-update-dismissed',
-  null
+  null,
+  localJsonStorage<string | null>(),
+  { getOnInit: true }
 );
 
 /** Version the Updates screen has been opened for, for the menu's bell. */
 export const appUpdateSeenVersionAtom = atomWithStorage<string | null>(
   'qortal-go-update-seen',
-  null
+  null,
+  localJsonStorage<string | null>(),
+  { getOnInit: true }
+);
+
+/** Version an Android notification has been shown for. */
+export const appUpdateNotifiedVersionAtom = atomWithStorage<string | null>(
+  'qortal-go-update-notified',
+  null,
+  localJsonStorage<string | null>(),
+  { getOnInit: true }
 );

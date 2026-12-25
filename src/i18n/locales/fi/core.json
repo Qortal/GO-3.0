@@ -1045,7 +1045,12 @@
     "loading_versions": "Ladataan versioita QDN:stä…",
     "no_notes": "Tälle versiolle ei lisätty julkaisutietoja.",
     "no_versions": "GO 3.0 -versioita ei ole vielä julkaistu.",
+    "notice": {
+      "body": "Napauta nähdäksesi uudet asiat ja päivittääksesi",
+      "title": "GO 3.0 v{{version}} on saatavilla"
+    },
     "open_in_qshare": "Avaa Q-Sharessa",
+    "pending_hint": "Solmusi hakee vielä tämän version tietoja. Voit asentaa sen heti, kun ne ovat saapuneet.",
     "progress": {
       "assembling": "Kootaan versiota",
       "bytes_of_total": "{{done}} / {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "Uudempi versio on saatavilla.",
       "never": "Ei vielä tarkistettu.",
       "unreachable": "QDN:ään ei saatu yhteyttä. Tarkista solmuyhteys ja yritä uudelleen.",
+      "unreadable": "Ei voitu vielä tarkistaa: solmusi hakee yhä uusinta versiota. GO yrittää itse uudelleen.",
       "up_to_date": "Sinulla on uusin versio."
     },
     "title": "GO 3.0 -päivitykset",

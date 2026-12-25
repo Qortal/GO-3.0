@@ -191,4 +191,44 @@ describe('GO 3.0 Updates screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(controller.startAppUpdateDownload).toHaveBeenCalledWith(v13);
   });
+
+  it('does not call a look that failed "up to date"', () => {
+    store.set(appUpdateReleaseAtom, null);
+    store.set(appUpdateReleaseListAtom, (list) => ({
+      ...list,
+      releases: [v12, v9],
+    }));
+    store.set(appUpdateCheckAtom, {
+      checkedAt: Date.now(),
+      incomplete: true,
+      status: 'unreadable',
+    });
+    render(<AppUpdateWindow />);
+    expect(screen.getByText(/^Could not check yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/You have the latest version/)).toBeNull();
+  });
+
+  it('tells of a version that cannot be installed yet', () => {
+    const pending: AppRelease = {
+      ...v13,
+      filename: '',
+      identifier: v13.shareIdentifier,
+      notesHtml: '',
+      pending: true,
+      size: 0,
+    };
+    store.set(appUpdateReleaseAtom, pending);
+    store.set(appUpdateReleaseListAtom, (list) => ({
+      ...list,
+      releases: [pending, v12],
+    }));
+    render(<AppUpdateWindow />);
+    expect(screen.getByText('New GO 3.0 update available')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Your node is still fetching the details/)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Install/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(controller.dismissAppUpdate).toHaveBeenCalledTimes(1);
+  });
 });

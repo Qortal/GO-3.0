@@ -11,7 +11,7 @@ type OsNotificationOptions = {
   id?: string;
   iconUrl?: string;
   fromAddress?: string;
-  notificationType?: 'direct' | 'group' | 'general' | 'payment';
+  notificationType?: 'direct' | 'group' | 'general' | 'payment' | 'update';
   onClick?: () => void;
 };
 
@@ -105,6 +105,7 @@ const ensureNotificationChannels = async (): Promise<void> => {
   channelsReady = true;
 };
 
+/** Resolves to whether it was shown. */
 export const showOsNotification = async ({
   title,
   body,
@@ -112,7 +113,7 @@ export const showOsNotification = async ({
   iconUrl,
   fromAddress,
   notificationType,
-}: OsNotificationOptions): Promise<void> => {
+}: OsNotificationOptions): Promise<boolean> => {
   if (!isCapacitor()) {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       const notification = new window.Notification(title, {
@@ -121,8 +122,9 @@ export const showOsNotification = async ({
         data: { id },
       });
       window.setTimeout(() => notification.close(), 10000);
+      return true;
     }
-    return;
+    return false;
   }
 
   try {
@@ -131,7 +133,7 @@ export const showOsNotification = async ({
     if (permission.display !== 'granted') {
       const requested = await LocalNotifications.requestPermissions();
       if (requested.display !== 'granted') {
-        return;
+        return false;
       }
     }
 
@@ -151,11 +153,13 @@ export const showOsNotification = async ({
       fromAddress,
       notificationType,
     });
+    return true;
   } catch (error) {
     console.error(
       '[mobileOsNotifications] Failed to show alert notification',
       error
     );
+    return false;
   }
 };
 

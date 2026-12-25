@@ -33,6 +33,10 @@ const tray = vi.hoisted(() => ({
   })),
 }));
 const fetching = vi.hoisted(() => ({ waitForQdnResource: vi.fn() }));
+const notice = vi.hoisted(() => ({
+  announceAppUpdate: vi.fn(async () => undefined),
+  removeAppUpdateNotice: vi.fn(),
+}));
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => native.value },
@@ -40,6 +44,7 @@ vi.mock('@capacitor/core', () => ({
     ({ FileWriter: fileWriter, QortalBackground: tray })[name] ?? {},
 }));
 vi.mock('../utils/qdnResourceFetch', () => fetching);
+vi.mock('./appUpdateNotice', () => notice);
 vi.mock('@capacitor/app', () => ({
   App: { getInfo: async () => ({ version: '0.0.12' }) },
 }));
@@ -59,6 +64,7 @@ import {
   appUpdateDismissedVersionAtom,
   appUpdateFileAtom,
   appUpdateInstalledVersionAtom,
+  appUpdateNotifiedVersionAtom,
   appUpdateProgressAtom,
   appUpdateReleaseAtom,
   appUpdateReleaseListAtom,
@@ -68,6 +74,7 @@ import {
 } from './appUpdateAtoms';
 import {
   cancelAppUpdateDownload,
+  checkForAppUpdate,
   checkForUpdatesNow,
   continueInstall,
   dismissAppUpdate,
@@ -104,7 +111,13 @@ const v9 = build('0.0.9', 1000);
 const publish = (...releases: AppRelease[]) =>
   qdn.listPublishedBuilds.mockImplementation(async (onRelease) => {
     onRelease?.(releases);
-    return { missing: 0, reachable: true, releases };
+    return {
+      missing: 0,
+      pending: null,
+      reachable: true,
+      releases,
+      unnamed: false,
+    };
   });
 
 const PATH = '/cache/updates/go.apk';
@@ -114,6 +127,15 @@ const TRAY = {
   savedTitle: 'GO 3.0 v0.0.13 is ready to install',
   failedTitle: 'GO 3.0 v0.0.13 was not downloaded',
   cancelLabel: 'Cancel',
+};
+
+/** The share of v0.0.13 is known, its document is not on the node yet. */
+const v13pending: AppRelease = {
+  ...v13,
+  filename: '',
+  identifier: v13.shareIdentifier,
+  pending: true,
+  size: 0,
 };
 
 const setHidden = (hidden: boolean) =>
@@ -170,6 +192,7 @@ describe('GO 3.0 Updates controller', () => {
     store.set(appUpdateTargetAtom, null);
     store.set(appUpdateDismissedVersionAtom, null);
     store.set(appUpdateSeenVersionAtom, null);
+    store.set(appUpdateNotifiedVersionAtom, null);
     store.set(appUpdateFileAtom, null);
     store.set(appUpdateWindowOpenAtom, false);
     store.set(appUpdateProgressAtom, { percent: 0, phase: 'idle' });
@@ -180,7 +203,7 @@ describe('GO 3.0 Updates controller', () => {
       releases: [],
       status: 'idle',
     });
-    [plugin, fileWriter, tray].forEach((mocked) =>
+    [plugin, fileWriter, tray, notice].forEach((mocked) =>
       Object.values(mocked).forEach((fn) => fn.mockClear())
     );
     plugin.addListener.mockImplementation(async (_event, listener) => {
@@ -203,6 +226,7 @@ describe('GO 3.0 Updates controller', () => {
     }));
     qdn.requestResourceBuild.mockClear();
     qdn.listPublishedBuilds.mockReset();
+    qdn.lookUpLatestPublishedBuild.mockReset();
   });
 
   afterEach(() => {
@@ -753,11 +777,14 @@ describe('GO 3.0 Updates controller', () => {
 
     it('tidies up once the version runs', async () => {
       await startAppUpdateDownload(v13);
+      store.set(appUpdateNotifiedVersionAtom, '0.0.13');
       restart();
       store.set(appUpdateInstalledVersionAtom, '0.0.13');
       tray.dismissTransferNotification.mockClear();
+      notice.removeAppUpdateNotice.mockClear();
       await restoreAppUpdate();
       expect(plugin.downloaded).toHaveBeenCalledWith({ build: '' });
+      expect(notice.removeAppUpdateNotice).toHaveBeenCalled();
       expect(tray.dismissTransferNotification).toHaveBeenCalled();
       expect(progress().phase).toBe('idle');
 
@@ -765,5 +792,133 @@ describe('GO 3.0 Updates controller', () => {
       await restoreAppUpdate();
       expect(tray.dismissTransferNotification).not.toHaveBeenCalled();
     });
+  });
+
+  describe('a look that could not tell', () => {
+    const look = (found: Record<string, unknown>) =>
+      qdn.lookUpLatestPublishedBuild.mockResolvedValue({
+        pending: null,
+        reachable: true,
+        release: null,
+        unnamed: false,
+        ...found,
+      });
+
+    it('is not "up to date"', async () => {
+      look({ release: v12, unnamed: true });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateCheckAtom)).toMatchObject({
+        incomplete: true,
+        status: 'unreadable',
+      });
+
+      look({ reachable: false });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateCheckAtom).status).toBe('unreachable');
+
+      qdn.lookUpLatestPublishedBuild.mockRejectedValue(new Error('no node'));
+      store.set(appUpdateCheckAtom, { checkedAt: 0, status: 'idle' });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateCheckAtom).status).toBe('unreachable');
+      expect(store.get(appUpdateCheckAtom).checkedAt).toBeGreaterThan(0);
+    });
+
+    it('is one of the whole list too', async () => {
+      qdn.listPublishedBuilds.mockResolvedValue({
+        missing: 1,
+        pending: null,
+        reachable: true,
+        releases: [v12],
+        unnamed: true,
+      });
+      await checkForUpdatesNow();
+      expect(store.get(appUpdateCheckAtom).status).toBe('unreadable');
+    });
+
+    it('tells of a version that is only known by name, without installing it', async () => {
+      look({ pending: v13pending, release: v12 });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateCheckAtom)).toMatchObject({
+        incomplete: true,
+        status: 'available',
+      });
+      expect(store.get(appUpdateReleaseAtom)).toEqual(v13pending);
+      await startAppUpdateDownload();
+      expect(store.get(appUpdateTargetAtom)).toBeNull();
+
+      // Its document came: now it can be.
+      look({ release: v13 });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateReleaseAtom)).toEqual(v13);
+      expect(store.get(appUpdateCheckAtom).incomplete).toBeUndefined();
+      await startAppUpdateDownload();
+      expect(plugin.install).toHaveBeenCalled();
+    });
+
+    it('adds what it finds to the list the screen installs from', async () => {
+      publish(v12, v9);
+      await loadPublishedReleases();
+      look({ release: v13 });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateReleaseListAtom).releases).toEqual([
+        v13,
+        v12,
+        v9,
+      ]);
+    });
+
+    it('does not give up a build that was read for its name alone', async () => {
+      look({ release: v13 });
+      await checkForAppUpdate();
+      // Published once more, and not readable yet.
+      look({ pending: { ...v13pending, publishedAt: 5000 }, release: v12 });
+      await checkForAppUpdate();
+      expect(store.get(appUpdateReleaseAtom)).toEqual(v13);
+      expect(store.get(appUpdateReleaseListAtom).releases).toEqual([v13, v12]);
+    });
+
+    it('is not reused as a fresh list', async () => {
+      qdn.listPublishedBuilds.mockResolvedValue({
+        missing: 1,
+        pending: null,
+        reachable: true,
+        releases: [v12],
+        unnamed: true,
+      });
+      await loadPublishedReleases();
+      publish(v13, v12);
+      await loadPublishedReleases();
+      expect(store.get(appUpdateReleaseAtom)).toEqual(v13);
+      // A share missing further down the list does not matter for the update.
+      store.set(appUpdateReleaseListAtom, (list) => ({ ...list, missing: 1 }));
+      await loadPublishedReleases();
+      expect(qdn.listPublishedBuilds).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not take back what is known of a version', async () => {
+      publish(v13, v12);
+      await loadPublishedReleases();
+      qdn.listPublishedBuilds.mockResolvedValue({
+        missing: 1,
+        pending: v13pending,
+        reachable: true,
+        releases: [v12],
+        unnamed: false,
+      });
+      await checkForUpdatesNow();
+      expect(store.get(appUpdateReleaseListAtom).releases).toEqual([v13, v12]);
+      expect(store.get(appUpdateReleaseAtom)).toEqual(v13);
+    });
+  });
+
+  it('announces what is on offer, not what was put off with Later', async () => {
+    publish(v13, v12);
+    await loadPublishedReleases();
+    expect(notice.announceAppUpdate).toHaveBeenCalledExactlyOnceWith(v13);
+    dismissAppUpdate();
+    expect(notice.removeAppUpdateNotice).toHaveBeenCalled();
+    store.set(appUpdateReleaseListAtom, (list) => ({ ...list, loadedAt: 0 }));
+    await loadPublishedReleases();
+    expect(notice.announceAppUpdate).toHaveBeenCalledTimes(1);
   });
 });

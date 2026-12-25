@@ -27,12 +27,14 @@ import {
   appUpdateDismissedVersionAtom,
   appUpdateFileAtom,
   appUpdateInstalledVersionAtom,
+  appUpdateNotifiedVersionAtom,
   appUpdateProgressAtom,
   appUpdateReleaseAtom,
   appUpdateReleaseListAtom,
   appUpdateSeenVersionAtom,
   appUpdateTargetAtom,
   appUpdateWindowOpenAtom,
+  isUndecided,
   type AppUpdatePhase,
 } from './appUpdateAtoms';
 import {
@@ -40,6 +42,7 @@ import {
   saveAppUpdateJob,
   type AppUpdateJob,
 } from './appUpdateJob';
+import { announceAppUpdate, removeAppUpdateNotice } from './appUpdateNotice';
 import {
   describeAppUpdateError,
   insecureNodeError,
@@ -60,6 +63,7 @@ import {
   compareVersions,
   listPublishedBuilds,
   lookUpLatestPublishedBuild,
+  pickUpdate,
   requestResourceBuild,
   type AppRelease,
 } from './qdnAppUpdate';
@@ -70,7 +74,10 @@ const store = getDefaultStore();
 const GATHER_NUDGE_MS = 45_000;
 /** And after this long the person is told that it is still looking. */
 const GATHER_QUIET_MS = 60_000;
-/** Reopening the Updates screen within this long reuses the version list. */
+/**
+ * Reopening the Updates screen within this long reuses the version list, unless
+ * a newer version may be missing from it.
+ */
 const RELEASE_LIST_FRESH_MS = 5 * 60 * 1000;
 
 let checkInFlight: Promise<AppRelease | null> | null = null;
@@ -160,9 +167,48 @@ function offerRelease(
   if (current?.identifier === release.identifier && downloadInFlight) {
     return current;
   }
-  store.set(appUpdateReleaseAtom, release);
-  return release;
+  // One that can be installed is not given up for one known only by name.
+  const offer =
+    release.pending && current && !current.pending ? current : release;
+  store.set(appUpdateReleaseAtom, offer);
+  if (!downloadInFlight) void announceAppUpdate(offer);
+  return offer;
 }
+
+/** Someone signed in: only now is it known whether GO may notify them. */
+export function announceOfferedUpdate(): void {
+  const release = store.get(appUpdateReleaseAtom);
+  if (release && !downloadInFlight) void announceAppUpdate(release);
+}
+
+/**
+ * Notes what a look at QDN found. A share the node could not read may be an
+ * update: that is not "up to date".
+ */
+function noteCheck(
+  newest: AppRelease | null,
+  installed: string,
+  { pending, unnamed }: { pending: AppRelease | null; unnamed: boolean }
+): void {
+  const newerPending = isNewer(pending, installed);
+  store.set(appUpdateCheckAtom, {
+    checkedAt: Date.now(),
+    ...(newerPending || unnamed ? { incomplete: true } : {}),
+    status:
+      newerPending || isNewer(newest, installed)
+        ? 'available'
+        : unnamed
+          ? 'unreadable'
+          : 'up-to-date',
+  });
+}
+
+const noteFailedCheck = (): void => {
+  store.set(appUpdateCheckAtom, {
+    checkedAt: Date.now(),
+    status: 'unreachable',
+  });
+};
 
 /**
  * Look for a newer build (the background check). A node that cannot answer is
@@ -179,21 +225,30 @@ export async function checkForAppUpdate(): Promise<AppRelease | null> {
       // and offering someone the build they are already running is worse than
       // saying nothing.
       if (!installed) return null;
-      const { reachable, release } = await lookUpLatestPublishedBuild();
-      if (!reachable) {
-        store.set(appUpdateCheckAtom, {
-          checkedAt: Date.now(),
-          status: 'unreachable',
-        });
+      const found = await lookUpLatestPublishedBuild(
+        store.get(appUpdateReleaseListAtom).releases
+      );
+      if (!found.reachable) {
+        noteFailedCheck();
         return null;
       }
-      const offered = offerRelease(release, installed, false);
-      store.set(appUpdateCheckAtom, {
-        checkedAt: Date.now(),
-        status: isNewer(release, installed) ? 'available' : 'up-to-date',
-      });
+      // The Updates screen installs from the list.
+      store.set(appUpdateReleaseListAtom, (list) => ({
+        ...list,
+        releases: mergeReleases(
+          list.releases,
+          [found.release, found.pending].filter(Boolean)
+        ),
+      }));
+      const offered = offerRelease(
+        pickUpdate([found.pending, found.release], installed) ?? found.release,
+        installed,
+        false
+      );
+      noteCheck(found.release, installed, found);
       return offered;
     } catch {
+      noteFailedCheck();
       return null;
     } finally {
       checkInFlight = null;
@@ -203,7 +258,10 @@ export async function checkForAppUpdate(): Promise<AppRelease | null> {
   return checkInFlight;
 }
 
-/** One entry per version, `next` winning, newest first. */
+/**
+ * One entry per version, `next` winning, newest first. What was read of a
+ * version is not given up for a share that names it and cannot be read.
+ */
 const mergeReleases = (
   previous: AppRelease[],
   next: AppRelease[]
@@ -211,7 +269,11 @@ const mergeReleases = (
   const byVersion = new Map(
     previous.map((release) => [release.version, release])
   );
-  next.forEach((release) => byVersion.set(release.version, release));
+  next.forEach((release) => {
+    const known = byVersion.get(release.version);
+    if (release.pending && known && !known.pending) return;
+    byVersion.set(release.version, release);
+  });
   return Array.from(byVersion.values()).sort(compareReleasesNewestFirst);
 };
 
@@ -228,6 +290,7 @@ export function loadPublishedReleases(options?: {
   if (
     !options?.force &&
     current.status === 'ready' &&
+    !isUndecided(store.get(appUpdateCheckAtom)) &&
     Date.now() - current.loadedAt < RELEASE_LIST_FRESH_MS
   ) {
     return Promise.resolve();
@@ -249,45 +312,44 @@ export function loadPublishedReleases(options?: {
           ...list,
           releases: mergeReleases(list.releases, releases),
         }));
-      });
-      const now = Date.now();
+      }, current.releases);
       if (!result.reachable) {
         store.set(appUpdateReleaseListAtom, (list) => ({
           ...list,
           status: 'unreachable',
         }));
-        store.set(appUpdateCheckAtom, {
-          checkedAt: now,
-          status: 'unreachable',
-        });
+        noteFailedCheck();
         return;
       }
+      const { pending } = result;
       store.set(appUpdateReleaseListAtom, (list) => ({
-        loadedAt: now,
+        loadedAt: Date.now(),
         missing: result.missing,
         // A share the node could not deliver this time is still published.
         releases: result.missing
-          ? mergeReleases(list.releases, result.releases)
+          ? mergeReleases(list.releases, [
+              ...result.releases,
+              ...(pending ? [pending] : []),
+            ])
           : result.releases,
         status: 'ready',
       }));
-      const newest = store.get(appUpdateReleaseListAtom).releases[0] ?? null;
+      const { releases } = store.get(appUpdateReleaseListAtom);
+      const newest = releases[0] ?? null;
       if (installed) {
-        offerRelease(newest, installed, Boolean(options?.force));
+        offerRelease(
+          pickUpdate(releases, installed) ?? newest,
+          installed,
+          Boolean(options?.force)
+        );
       }
-      store.set(appUpdateCheckAtom, {
-        checkedAt: now,
-        status: isNewer(newest, installed) ? 'available' : 'up-to-date',
-      });
+      noteCheck(newest, installed, result);
     } catch {
       store.set(appUpdateReleaseListAtom, (list) => ({
         ...list,
         status: 'unreachable',
       }));
-      store.set(appUpdateCheckAtom, {
-        checkedAt: Date.now(),
-        status: 'unreachable',
-      });
+      noteFailedCheck();
     } finally {
       listInFlight = null;
     }
@@ -451,7 +513,8 @@ export async function startAppUpdateDownload(
   requested?: AppRelease
 ): Promise<void> {
   const release = requested ?? store.get(appUpdateReleaseAtom);
-  if (!release || downloadInFlight || !canInstallBuilds()) return;
+  if (!release || release.pending) return;
+  if (downloadInFlight || !canInstallBuilds()) return;
   if (!isNewer(release, await readInstalledVersion())) return;
   if (downloadInFlight) return;
   downloadInFlight = true;
@@ -461,6 +524,7 @@ export async function startAppUpdateDownload(
   store.set(appUpdateTargetAtom, release);
   store.set(appUpdateFileAtom, null);
   setProgress({ detail: undefined, error: undefined });
+  removeAppUpdateNotice();
   const stopListening = onNativeDownloadCancelled(UPDATE_TRAY_ID, () =>
     cancel.abort()
   );
@@ -645,6 +709,10 @@ export async function restoreAppUpdate(): Promise<void> {
   const installed = await readInstalledVersion();
   const job = readAppUpdateJob();
   const release = isNewer(job?.release ?? null, installed) ? job.release : null;
+  const notified = store.get(appUpdateNotifiedVersionAtom);
+  if (notified && compareVersions(notified, installed) <= 0) {
+    removeAppUpdateNotice();
+  }
   if (job && !release) {
     saveAppUpdateJob(null);
     removeUpdateFromTray();
@@ -674,7 +742,9 @@ export async function restoreAppUpdate(): Promise<void> {
 /** The update on offer counts as seen once the Updates screen has shown it. */
 export function markAppUpdateSeen(): void {
   const release = store.get(appUpdateReleaseAtom);
-  if (release) store.set(appUpdateSeenVersionAtom, release.version);
+  if (!release) return;
+  store.set(appUpdateSeenVersionAtom, release.version);
+  removeAppUpdateNotice();
 }
 
 export function openAppUpdateWindow(): void {
@@ -692,6 +762,7 @@ export function dismissAppUpdate(): void {
   const release = store.get(appUpdateReleaseAtom);
   if (!release) return;
   store.set(appUpdateDismissedVersionAtom, release.version);
+  removeAppUpdateNotice();
   store.set(appUpdateReleaseAtom, null);
   const target = store.get(appUpdateTargetAtom);
   if (target?.identifier === release.identifier && !downloadInFlight) {

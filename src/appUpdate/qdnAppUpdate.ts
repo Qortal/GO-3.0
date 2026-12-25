@@ -44,6 +44,11 @@ export type AppRelease = {
   notes: string;
   /** Q-Share's rich description, sanitised before it is rendered. */
   notesHtml: string;
+  /**
+   * The node could not deliver the share's document yet: its title names the
+   * version, but not the file, so there is nothing to install so far.
+   */
+  pending?: boolean;
   publishedAt: number;
   service: string;
   /** The Q-Share share (`…_metadata`) this build belongs to. */
@@ -130,6 +135,21 @@ export function versionFromFilename(filename: string): string | null {
   const base = String(filename || '').replace(/\.apk$/i, '');
   const matches = base.match(/\d+(?:\.\d+){1,3}/g);
   return matches?.length ? matches[matches.length - 1] : null;
+}
+
+/**
+ * The version a share is about, from what its transaction says of it: the node
+ * knows that without the document. "GO 3.0" itself is not one, and notes name
+ * the version before as well.
+ */
+function versionNamedBy(share: QdnResourceRow): string | null {
+  const title = String(share.metadata?.title || '');
+  const named =
+    /(?:^|[^\d.])(\d+(?:\.\d+){2,3})(?![\d.]*\d)/.exec(title) ??
+    /GO 3\.0 v(\d+(?:\.\d+){1,3})/i.exec(
+      String(share.metadata?.description || '')
+    );
+  return named?.[1] ?? null;
 }
 
 /** Positive when `a` is newer, 0 when the two name the same build. */
@@ -240,23 +260,93 @@ async function readShareRelease(
   };
 }
 
-type LatestBuildLookup = {
+/** As {@link readShareRelease}, or what an earlier look read in the same share. */
+async function releaseOfShare(
+  share: QdnResourceRow,
+  known: AppRelease[]
+): Promise<AppRelease | null | 'unavailable'> {
+  const release = await readShareRelease(share);
+  if (release !== 'unavailable') return release;
+  return (
+    known.find(
+      (earlier) =>
+        !earlier.pending &&
+        earlier.shareIdentifier === share.identifier &&
+        earlier.publishedAt === share.created
+    ) ?? release
+  );
+}
+
+/** What the shares after the newest build that was read leave open. */
+type UnreadNews = {
+  /** The newest version they name, if it is newer than that build. */
+  pending: AppRelease | null;
+  /** One of them names no version: it may hold anything. */
+  unnamed: boolean;
+};
+
+function newsOfUnread(
+  shares: QdnResourceRow[],
+  newest: AppRelease | null
+): UnreadNews {
+  const news: UnreadNews = { pending: null, unnamed: false };
+  for (const share of shares) {
+    if (newest && share.created <= newest.publishedAt) continue;
+    const version = versionNamedBy(share);
+    if (!version) {
+      news.unnamed = true;
+      continue;
+    }
+    const newestSoFar = news.pending ?? newest;
+    if (newestSoFar && compareVersions(version, newestSoFar.version) <= 0) {
+      continue;
+    }
+    news.pending = {
+      filename: '',
+      identifier: share.identifier,
+      notes: stripCategoryMarker(share.metadata?.description || ''),
+      notesHtml: '',
+      pending: true,
+      publishedAt: share.created,
+      service: share.service,
+      shareIdentifier: share.identifier,
+      size: 0,
+      title: String(share.metadata?.title || '').trim(),
+      version,
+    };
+  }
+  return news;
+}
+
+type LatestBuildLookup = UnreadNews & {
   /** False when the node could not list the name's shares at all. */
   reachable: boolean;
   release: AppRelease | null;
 };
 
-/** Newest published .apk, and whether the node could be asked at all. */
-export async function lookUpLatestPublishedBuild(): Promise<LatestBuildLookup> {
+/**
+ * Newest published .apk, whether the node could be asked at all, and what it
+ * could not say.
+ *
+ * @param known builds read before, for shares it cannot deliver this time
+ */
+export async function lookUpLatestPublishedBuild(
+  known: AppRelease[] = []
+): Promise<LatestBuildLookup> {
   const shares = await listShares();
-  if (!shares) return { reachable: false, release: null };
+  if (!shares) {
+    return { pending: null, reachable: false, release: null, unnamed: false };
+  }
+  const unread: QdnResourceRow[] = [];
   for (const share of shares.slice(0, MAX_SHARES_SCANNED)) {
-    const release = await readShareRelease(share);
-    if (release && release !== 'unavailable') {
-      return { reachable: true, release };
+    const release = await releaseOfShare(share, known);
+    if (release === 'unavailable') {
+      unread.push(share);
+    } else if (release) {
+      return { reachable: true, release, ...newsOfUnread(unread, release) };
     }
   }
-  return { reachable: true, release: null };
+  return { reachable: true, release: null, ...newsOfUnread(unread, null) };
 }
 
 /** Newest version first; the later publish wins between equal versions. */
@@ -266,7 +356,23 @@ export const compareReleasesNewestFirst = (
 ): number =>
   compareVersions(b.version, a.version) || b.publishedAt - a.publishedAt;
 
-type PublishedBuildList = {
+/**
+ * The update among these: the newest that can be installed over `installed`,
+ * else the newest that is only known by name so far.
+ */
+export function pickUpdate(
+  releases: Array<AppRelease | null>,
+  installed: string
+): AppRelease | null {
+  const newer = releases
+    .filter(
+      (release) => release && compareVersions(release.version, installed) > 0
+    )
+    .sort(compareReleasesNewestFirst);
+  return newer.find((release) => !release.pending) ?? newer[0] ?? null;
+}
+
+type PublishedBuildList = UnreadNews & {
   reachable: boolean;
   /** One per version, newest first. */
   releases: AppRelease[];
@@ -278,15 +384,26 @@ type PublishedBuildList = {
  * Every build the name has published, for the version history. Documents are
  * fetched a few at a time and each one is reported as it lands, so the list
  * fills in on a cold node instead of waiting for the slowest share.
+ *
+ * @param known builds read before, for shares it cannot deliver this time
  */
 export async function listPublishedBuilds(
-  onRelease?: (releases: AppRelease[]) => void
+  onRelease?: (releases: AppRelease[]) => void,
+  known: AppRelease[] = []
 ): Promise<PublishedBuildList> {
   const shares = await listShares();
-  if (!shares) return { missing: 0, reachable: false, releases: [] };
+  if (!shares) {
+    return {
+      missing: 0,
+      pending: null,
+      reachable: false,
+      releases: [],
+      unnamed: false,
+    };
+  }
 
   const byVersion = new Map<string, AppRelease>();
-  let missing = 0;
+  const unread: QdnResourceRow[] = [];
   let next = 0;
   const snapshot = () =>
     Array.from(byVersion.values()).sort(compareReleasesNewestFirst);
@@ -295,14 +412,14 @@ export async function listPublishedBuilds(
     while (next < shares.length) {
       const share = shares[next];
       next += 1;
-      const release = await readShareRelease(share);
+      const release = await releaseOfShare(share, known);
       if (release === 'unavailable') {
-        missing += 1;
+        unread.push(share);
         continue;
       }
       if (!release) continue;
-      const known = byVersion.get(release.version);
-      if (known && known.publishedAt >= release.publishedAt) continue;
+      const listed = byVersion.get(release.version);
+      if (listed && listed.publishedAt >= release.publishedAt) continue;
       byVersion.set(release.version, release);
       onRelease?.(snapshot());
     }
@@ -311,7 +428,13 @@ export async function listPublishedBuilds(
     Array.from({ length: Math.min(LIST_CONCURRENCY, shares.length) }, worker)
   );
 
-  return { missing, reachable: true, releases: snapshot() };
+  const releases = snapshot();
+  return {
+    missing: unread.length,
+    reachable: true,
+    releases,
+    ...newsOfUnread(unread, releases[0] ?? null),
+  };
 }
 
 /**

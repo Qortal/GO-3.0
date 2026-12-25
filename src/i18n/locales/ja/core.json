@@ -1045,7 +1045,12 @@
     "loading_versions": "QDNからバージョンを読み込み中…",
     "no_notes": "このバージョンにはリリースノートがありません。",
     "no_versions": "GO 3.0のビルドはまだ公開されていません。",
+    "notice": {
+      "body": "タップして新機能を確認し、アップデート",
+      "title": "GO 3.0 v{{version}}が利用できます"
+    },
     "open_in_qshare": "Q-Shareで開く",
+    "pending_hint": "ノードがこのバージョンの詳細をまだ取得中です。届き次第インストールできます。",
     "progress": {
       "assembling": "ビルドを組み立て中",
       "bytes_of_total": "{{done}} / {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "新しいバージョンがあります。",
       "never": "まだ確認していません。",
       "unreachable": "QDNに接続できませんでした。ノードへの接続を確認して、もう一度お試しください。",
+      "unreadable": "まだ確認できません。ノードが最新バージョンを取得中です。GOが自動的に再試行します。",
       "up_to_date": "最新バージョンです。"
     },
     "title": "GO 3.0 アップデート",

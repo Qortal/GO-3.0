@@ -31,11 +31,11 @@ public final class AppUpdatePolicy {
     private AppUpdatePolicy() {}
 
     /**
-     * In the notification tray: the id of the update's transfer. The page uses
-     * the same.
+     * In the notification tray: the id of the update's transfer, and the tag of
+     * the alert that a newer version is out. The page uses the same.
      */
     static final String TRAY_ID = "go-update";
-    /** Alert type of its entry; a tap opens the GO 3.0 Updates screen. */
+    /** Alert type of both; a tap opens the GO 3.0 Updates screen. */
     static final String ALERT_TYPE = "update";
 
     /** What the check found; {@link #code} is what the JS side translates. */

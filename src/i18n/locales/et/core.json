@@ -1045,7 +1045,12 @@
     "loading_versions": "Versioonide laadimine QDN-ist…",
     "no_notes": "Selle versiooni kohta ei lisatud väljalaskemärkmeid.",
     "no_versions": "GO 3.0 versioone pole veel avaldatud.",
+    "notice": {
+      "body": "Puuduta, et näha, mis on uut, ja uuendada",
+      "title": "GO 3.0 v{{version}} on saadaval"
+    },
     "open_in_qshare": "Ava Q-Share'is",
+    "pending_hint": "Sinu sõlm toob veel selle versiooni andmeid. Saad selle paigaldada kohe, kui need on käes.",
     "progress": {
       "assembling": "Versiooni kokkupanek",
       "bytes_of_total": "{{done}} / {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "Saadaval on uuem versioon.",
       "never": "Pole veel kontrollitud.",
       "unreachable": "QDN-iga ei saadud ühendust. Kontrolli sõlme ühendust ja proovi uuesti.",
+      "unreadable": "Veel ei saanud kontrollida: sinu sõlm toob alles uusimat versiooni. GO proovib ise uuesti.",
       "up_to_date": "Sul on uusim versioon."
     },
     "title": "GO 3.0 uuendused",

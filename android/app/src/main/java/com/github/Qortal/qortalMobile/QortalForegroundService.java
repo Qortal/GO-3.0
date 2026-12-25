@@ -1486,6 +1486,8 @@ public class QortalForegroundService extends Service {
         try {
             for (android.service.notification.StatusBarNotification sbn :
                     manager.getActiveNotifications()) {
+                // News of an update stays until that version runs.
+                if (AppUpdatePolicy.TRAY_ID.equals(sbn.getTag())) continue;
                 String channelId = sbn.getNotification().getChannelId();
                 if (CHANNEL_ALERTS_PM_ID.equals(channelId)
                         || CHANNEL_ALERTS_GROUP_ID.equals(channelId)

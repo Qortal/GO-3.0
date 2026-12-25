@@ -17,6 +17,11 @@ desktop Hub. The format is based on
   button: on its card, in the notification panel and in the phone's
   notification tray, also while the node is still gathering it. What was
   saved of it so far is removed.
+- **A notification when a new version is out** _(mobile)_ — GO now tells once
+  about each new version in the phone's notification tray; a tap opens GO 3.0
+  Updates, after unlocking GO if it is locked. It stays away after "Later",
+  once GO 3.0 Updates has shown that version, with "Disable all push
+  notifications" on, and when GO may not send notifications.
 
 ### Changed
 
@@ -55,6 +60,12 @@ desktop Hub. The format is based on
   installer was closed without installing, GO 3.0 Updates offers Install
   again. A full phone is now named as the reason when an update cannot be
   saved.
+- **Check for updates** _(mobile)_ — GO could say "You have the latest
+  version" while the node had not got hold of the newest one yet. It now says
+  that it could not check, looks again after a minute, then less and less
+  often, and as soon as the network or GO itself is back; before, the next
+  look came six hours later. A version whose details are still on their way
+  is already listed. "Later" is now remembered after a restart of GO.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

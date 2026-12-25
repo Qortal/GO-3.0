@@ -1045,7 +1045,12 @@
     "loading_versions": "正在从 QDN 加载版本…",
     "no_notes": "此版本没有添加更新说明。",
     "no_versions": "尚未发布任何 GO 3.0 版本。",
+    "notice": {
+      "body": "点按查看新内容并更新",
+      "title": "GO 3.0 v{{version}} 已发布"
+    },
     "open_in_qshare": "在 Q-Share 中打开",
+    "pending_hint": "你的节点仍在获取此版本的详细信息。获取完成后即可安装。",
     "progress": {
       "assembling": "正在组装版本",
       "bytes_of_total": "{{done}} / {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "有更新的版本可用。",
       "never": "尚未检查。",
       "unreachable": "无法连接 QDN。请检查节点连接后重试。",
+      "unreadable": "暂时无法检查：你的节点仍在获取最新版本。GO 会自动重试。",
       "up_to_date": "你使用的是最新版本。"
     },
     "title": "GO 3.0 更新",

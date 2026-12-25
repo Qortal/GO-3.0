@@ -1045,7 +1045,12 @@
     "loading_versions": "Versionen werden aus QDN geladen…",
     "no_notes": "Für diese Version wurden keine Versionshinweise hinzugefügt.",
     "no_versions": "Es wurden noch keine GO 3.0-Versionen veröffentlicht.",
+    "notice": {
+      "body": "Tippe, um die Neuerungen zu sehen und zu aktualisieren",
+      "title": "GO 3.0 v{{version}} ist verfügbar"
+    },
     "open_in_qshare": "In Q-Share öffnen",
+    "pending_hint": "Deine Node holt noch die Angaben zu dieser Version. Du kannst sie installieren, sobald sie da sind.",
     "progress": {
       "assembling": "Version wird zusammengesetzt",
       "bytes_of_total": "{{done}} von {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "Eine neuere Version ist verfügbar.",
       "never": "Noch nicht geprüft.",
       "unreachable": "QDN ist nicht erreichbar. Prüfe die Node-Verbindung und versuche es erneut.",
+      "unreadable": "Noch nicht geprüft: Deine Node holt noch die neueste Version. GO versucht es von selbst erneut.",
       "up_to_date": "Du hast die neueste Version."
     },
     "title": "GO 3.0 Updates",

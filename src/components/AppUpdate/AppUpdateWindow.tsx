@@ -47,6 +47,7 @@ import {
   APP_UPDATE_QDN_NAME,
   APP_UPDATE_SHARE_APP,
   compareVersions,
+  pickUpdate,
   qShareSharePath,
   type AppRelease,
 } from '../../appUpdate/qdnAppUpdate';
@@ -325,7 +326,7 @@ function ReleaseCard({
             </Button>
           )}
           {/* Only newer builds install; Android refuses an older one. */}
-          {canInstallBuilds() && order > 0 && (
+          {canInstallBuilds() && order > 0 && !release.pending && (
             <Button
               disabled={busy}
               onClick={() => onInstall(release)}
@@ -601,12 +602,10 @@ export const AppUpdateWindow = () => {
   const jobBusy =
     progress.phase === 'preparing' || progress.phase === 'downloading';
   const checking = check.status === 'checking' || list.status === 'loading';
-  // The newest newer build, from the list or (before it loads) the check.
-  const newest = list.releases[0] ?? offered;
-  const update =
-    newest && installed && compareVersions(newest.version, installed) > 0
-      ? newest
-      : null;
+  // The node asked last may not list an update that was found before.
+  const update = installed
+    ? pickUpdate([...list.releases, offered], installed)
+    : null;
   const updateInstalling =
     update &&
     target?.identifier === update.identifier &&
@@ -624,7 +623,9 @@ export const AppUpdateWindow = () => {
         ? t('core:go_updates.status.available')
         : check.status === 'up-to-date'
           ? t('core:go_updates.status.up_to_date')
-          : t('core:go_updates.status.never');
+          : check.status === 'unreadable'
+            ? t('core:go_updates.status.unreadable')
+            : t('core:go_updates.status.never');
 
   return (
     <Dialog
@@ -784,6 +785,17 @@ export const AppUpdateWindow = () => {
                 </Typography>
               </Box>
             </Box>
+            {update.pending && (
+              <Typography
+                sx={{
+                  color: alpha(theme.palette.text.secondary, 0.9),
+                  fontSize: '0.8rem',
+                  lineHeight: 1.5,
+                }}
+              >
+                {t('core:go_updates.pending_hint')}
+              </Typography>
+            )}
             <Box
               sx={{ display: 'flex', gap: 0.75, justifyContent: 'flex-end' }}
             >
@@ -801,7 +813,7 @@ export const AppUpdateWindow = () => {
                   {t('core:go_updates.later')}
                 </Button>
               )}
-              {canInstallBuilds() ? (
+              {update.pending ? null : canInstallBuilds() ? (
                 <Button
                   disabled={jobBusy}
                   onClick={() => install(update)}

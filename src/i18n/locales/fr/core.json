@@ -1045,7 +1045,12 @@
     "loading_versions": "Chargement des versions depuis QDN…",
     "no_notes": "Aucune note de version n'a été ajoutée pour cette version.",
     "no_versions": "Aucune version de GO 3.0 n'a encore été publiée.",
+    "notice": {
+      "body": "Touchez pour voir les nouveautés et mettre à jour",
+      "title": "GO 3.0 v{{version}} est disponible"
+    },
     "open_in_qshare": "Ouvrir dans Q-Share",
+    "pending_hint": "Votre nœud récupère encore les détails de cette version. Vous pourrez l'installer dès leur arrivée.",
     "progress": {
       "assembling": "Assemblage de la version",
       "bytes_of_total": "{{done}} sur {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "Une version plus récente est disponible.",
       "never": "Pas encore vérifié.",
       "unreachable": "Impossible de joindre QDN. Vérifiez la connexion au nœud et réessayez.",
+      "unreadable": "Vérification pas encore possible : votre nœud récupère encore la dernière version. GO réessaie tout seul.",
       "up_to_date": "Vous avez la dernière version."
     },
     "title": "Mises à jour GO 3.0",

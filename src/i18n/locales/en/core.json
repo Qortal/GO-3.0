@@ -1045,7 +1045,12 @@
     "loading_versions": "Loading versions from QDN…",
     "no_notes": "No release notes were added for this version.",
     "no_versions": "No GO 3.0 builds have been published yet.",
+    "notice": {
+      "body": "Tap to see what is new and to update",
+      "title": "GO 3.0 v{{version}} is available"
+    },
     "open_in_qshare": "Open in Q-Share",
+    "pending_hint": "Your node is still fetching the details of this version. You can install it as soon as they are here.",
     "progress": {
       "assembling": "Assembling the build",
       "bytes_of_total": "{{done}} of {{total}}",
@@ -1062,6 +1067,7 @@
       "available": "A newer version is available.",
       "never": "Not checked yet.",
       "unreachable": "Could not reach QDN. Check the node connection and try again.",
+      "unreadable": "Could not check yet: your node is still fetching the newest version. GO tries again by itself.",
       "up_to_date": "You have the latest version."
     },
     "title": "GO 3.0 Updates",
