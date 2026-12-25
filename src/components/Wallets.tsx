@@ -84,6 +84,7 @@ import {
 import { isCapacitor } from '../utils/platform';
 import { isAndroidApp } from '../utils/androidApp';
 import {
+  forgetStaleBiometricAddresses,
   getBiometricEnabledAddresses,
   getBiometricEnabledAddressesSync,
   prefetchWalletSessionProbe,
@@ -515,9 +516,30 @@ export const Wallets = ({
             const addresses = res
               .map((wallet) => wallet?.address0)
               .filter(Boolean) as string[];
+            // Asked with an empty list, it answers for every account that ever
+            // had fingerprint unlock.
             setBiometricEnabledAddresses(
-              new Set(getBiometricEnabledAddressesSync(addresses))
+              new Set(
+                addresses.length > 0
+                  ? getBiometricEnabledAddressesSync(addresses)
+                  : []
+              )
             );
+            // An account removed earlier may have left its fingerprint
+            // password. Not in an effect: the top wallet may open its unlock
+            // screen before one runs.
+            forgetStaleBiometricAddresses(res.map((wallet) => wallet?.address0))
+              .then(async (forgotAny) => {
+                if (!forgotAny) return;
+                const latest = await getWallets();
+                updateEarlyBiometricPromptForTopWallet(latest?.[0]?.address0);
+              })
+              .catch((error) => {
+                console.error(
+                  'Unable to clear old fingerprint unlock settings:',
+                  error
+                );
+              });
           }
           if (mode === 'entry' && !attemptedLastWalletAutoSelectRef.current) {
             // On reopen, auto-open the account at the TOP of the (user-ordered)

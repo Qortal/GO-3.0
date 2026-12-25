@@ -65,6 +65,7 @@ import { getWalletErrorMessage } from '../utils/walletErrorMessages';
 import { deriveAltcoinFieldsInWorker } from '../utils/generateWallet/deriveAltcoinFields';
 import {
   deriveVerifiedWalletKey,
+  storedKeyPairMatchesAccount,
   withCorrectedWalletVersion,
 } from '../utils/generateWallet/verifiedWalletKey';
 import { recordUnlockTiming } from '../utils/unlockTimings';
@@ -169,6 +170,7 @@ import {
 } from '../background/background-cases';
 import {
   getData,
+  removeData,
   removeKeysAndLogout,
   storeData,
 } from '../utils/chromeStorage';
@@ -1074,6 +1076,34 @@ function runAccountWrite<T>(write: () => Promise<T>): Promise<T> {
   const run = accountWrites.then(write, write);
   accountWrites = run.catch(() => {});
   return run;
+}
+
+/** Everything a sign-in leaves in storage; a logout removes it. */
+const storedSessionKeys = (address: string): string[] => [
+  'keyPair',
+  'walletInfo',
+  'active-groups-directs',
+  `tempPublish-${address}`,
+  `group-data-${address}`,
+  `${address}-publishData`,
+];
+
+/**
+ * An account removed from this device: its last sign-in goes too, private key
+ * included. Closing the app without a logout leaves it in storage. The
+ * sign-in of another account stays.
+ */
+export async function removeStoredSession(address: string): Promise<void> {
+  await runAccountWrite(async () => {
+    const keyPair = await getData<any>('keyPair').catch(() => null);
+    const walletInfo = await getData<any>('walletInfo').catch(() => null);
+    if (walletInfo?.address0?.trim?.() === address) {
+      for (const key of storedSessionKeys(address)) await removeData(key);
+    } else if (storedKeyPairMatchesAccount(keyPair, address)) {
+      // The app was closed between the two writes of an unlock.
+      await removeData('keyPair');
+    }
+  });
 }
 
 /**
@@ -3913,24 +3943,15 @@ function setupMessageListener() {
               }
               groupSecretkeys = {};
               const wallet = await getSaveWallet();
-              const address = wallet.address0;
-              const key1 = `tempPublish-${address}`;
-              const key2 = `group-data-${address}`;
-              const key3 = `${address}-publishData`;
-              const keysToRemove = [
-                'keyPair',
-                'walletInfo',
-                'active-groups-directs',
-                key1,
-                key2,
-                key3,
-              ];
+              const keysToRemove = storedSessionKeys(wallet.address0);
 
               void runAccountWrite(() =>
                 removeKeysAndLogout(keysToRemove, event, request)
               );
             };
-            logoutFunc();
+            // Rejects when no sign-in is stored (its account was removed):
+            // nothing to delete, and no answer.
+            await logoutFunc();
           } catch (error) {
             console.log(error);
           }
