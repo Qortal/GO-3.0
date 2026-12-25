@@ -42,6 +42,7 @@ export const updateHeadline = (phase: AppUpdatePhase, t: TFunction): string => {
     case 'downloading':
       return t('core:go_updates.job.downloading');
     case 'installing':
+    case 'ready':
       return t('core:go_updates.job.ready');
     case 'needs-permission':
       return t('core:go_updates.job.permission');

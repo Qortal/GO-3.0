@@ -18,6 +18,7 @@ final class NodeFileSource implements ResumableDownload.Source {
     private final String url;
     private final String apiKey;
     private final boolean webPage;
+    private final RedirectPolicy.AddressCheck addressCheck;
     /** Connections that are open or being opened. Guarded by this. */
     private final List<HttpURLConnection> connections = new ArrayList<>();
     private boolean shutDown;
@@ -27,9 +28,23 @@ final class NodeFileSource implements ResumableDownload.Source {
      *     answer that is one (the login page of a Wi-Fi) is not the node's
      */
     NodeFileSource(String url, String apiKey, boolean webPage) {
+        this(url, apiKey, webPage, null);
+    }
+
+    /**
+     * @param addressCheck throws {@link ResumableDownload.Refused} for an
+     *     address the file may not come from, redirects included; may be null
+     */
+    NodeFileSource(
+        String url,
+        String apiKey,
+        boolean webPage,
+        RedirectPolicy.AddressCheck addressCheck
+    ) {
         this.url = url;
         this.apiKey = apiKey;
         this.webPage = webPage;
+        this.addressCheck = addressCheck;
     }
 
     @Override
@@ -42,6 +57,7 @@ final class NodeFileSource implements ResumableDownload.Source {
                 apiKey,
                 CONNECT_TIMEOUT_MS,
                 readTimeoutMs,
+                addressCheck,
                 (hop, hopUrl) -> {
                     hop.setRequestProperty("Range", range);
                     // Packed bytes could not be counted against the range.

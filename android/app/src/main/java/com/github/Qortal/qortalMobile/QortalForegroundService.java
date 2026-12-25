@@ -1542,6 +1542,10 @@ public class QortalForegroundService extends Service {
                 Intent.FLAG_ACTIVITY_CLEAR_TOP |
                 Intent.FLAG_ACTIVITY_NEW_TASK
             );
+            if (AppUpdatePolicy.TRAY_ID.equals(transferId)) {
+                openIntent.putExtra(EXTRA_ALERT_FROM_ADDRESS, transferId);
+                openIntent.putExtra(EXTRA_ALERT_TYPE, AppUpdatePolicy.ALERT_TYPE);
+            }
             pendingIntent = PendingIntent.getActivity(
                 this,
                 notificationId,

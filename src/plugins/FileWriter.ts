@@ -219,7 +219,6 @@ export async function downloadNativeDocument(
     : null;
 
   const { signal, tray } = options;
-  let onAbort: (() => void) | undefined;
   try {
     if (signal?.aborted) throw downloadCancelled();
     const download = FileWriter.downloadToDocuments({
@@ -236,18 +235,33 @@ export async function downloadNativeDocument(
       ...(tray ? { tray } : {}),
     });
     if (!signal || !tray) return await download;
-    // Whoever cancels does not wait for a request that hangs to end.
-    return await new Promise((resolve, reject) => {
+    return await untilCancelled(download, tray.transferId, signal);
+  } finally {
+    await subscription?.remove();
+  }
+}
+
+/**
+ * A native download that `signal` ends by its entry in the tray. Whoever
+ * cancels does not wait for a request that hangs to end.
+ */
+export async function untilCancelled<T>(
+  download: Promise<T>,
+  transferId: string,
+  signal: AbortSignal
+): Promise<T> {
+  let onAbort: () => void = () => undefined;
+  try {
+    return await new Promise<T>((resolve, reject) => {
       onAbort = () =>
-        void cancelNativeDownload(tray.transferId).then((cancelled) => {
+        void cancelNativeDownload(transferId).then((cancelled) => {
           if (cancelled) reject(downloadCancelled());
         });
       signal.addEventListener('abort', onAbort);
       download.then(resolve, reject);
     });
   } finally {
-    if (onAbort) signal?.removeEventListener('abort', onAbort);
-    await subscription?.remove();
+    signal.removeEventListener('abort', onAbort);
   }
 }
 

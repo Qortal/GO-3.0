@@ -1011,10 +1011,14 @@
     "checking": "QDN-i kontrollimine…",
     "error": {
       "fetch_failed": "Versiooni ei õnnestunud tuua",
+      "gone": "Allalaaditud versiooni ei ole enam selles telefonis. Allalaadimiseks proovi uuesti.",
       "insecure_node": "See sõlm kasutab krüptimata HTTP-d, seega GO ei laadi sealt uuendust alla. Uuendused tulevad ainult HTTPS-i kaudu või selles telefonis olevast sõlmest. Uuendamiseks vaheta HTTPS-sõlmele.",
+      "no_connection": "Sõlmega pole ühendust. Proovi uuesti, kui oled võrgus: GO jätkab sealt, kus pooleli jäi.",
+      "no_space": "Selles telefonis ei ole piisavalt vaba ruumi. Vabasta ruumi ja proovi uuesti: GO jätkab sealt, kus pooleli jäi.",
+      "not_gathered": "Sinu sõlm ei saanud veel kogu versiooni võrgust kätte. Proovi hiljem uuesti: see jätkab sealt, kus pooleli jäi.",
       "not_go_build": "See fail ei ole Qortal GO versioon, seega seda ei paigaldatud.",
       "not_newer": "See versioon ei ole uuem kui selles telefonis olev GO, seega seda ei paigaldatud.",
-      "timeout": "Võrk ei toimetanud versiooni õigeks ajaks kohale",
+      "not_saved": "Versiooni ei õnnestunud sellesse telefoni salvestada.",
       "unreadable": "Android ei suutnud seda faili rakendusena lugeda, seega seda ei paigaldatud.",
       "wrong_signer": "See versioon ei ole allkirjastatud sama võtmega kui selles telefonis olev GO, seega seda ei paigaldatud."
     },
@@ -1024,7 +1028,7 @@
     "installed_label": "Paigaldatud selles telefonis",
     "job": {
       "allow_installs": "Luba paigaldamine",
-      "confirm_hint": "Alla laaditud. Android palub sul paigaldamise kinnitada.",
+      "confirm_hint": "Alla laaditud. Android palub sul paigaldamise kinnitada. Kui selle aken on kadunud, puuduta „Paigalda”.",
       "continue_background": "Võid selle ekraani sulgeda. Allalaadimine jätkub.",
       "dismiss": "Loobu",
       "downloading": "Allalaadimine",
@@ -1033,6 +1037,7 @@
       "permission": "Vaja on luba",
       "permission_hint": "Android paigaldab rakendusi ainult lubatud allikatest. Lülita Qortal GO jaoks sisse „Tundmatute rakenduste installimine”. Paigaldamine jätkub ise, kui tagasi tuled.",
       "ready": "Valmis paigaldamiseks",
+      "ready_hint": "Alla laaditud. Puuduta „Paigalda” ja kinnita see siis Androidis.",
       "updating_to": "Uuendamine versioonile v{{version}}"
     },
     "last_checked": "viimati kontrollitud {{time}}",
@@ -1047,7 +1052,8 @@
       "confirm_in_android": "Android palub kinnitust",
       "downloading": "Allalaadimine",
       "fetching": "Toomine Qortali võrgust",
-      "needs_permission": "Android vajab sinu luba, et Qortal GO-st rakendusi paigaldada"
+      "needs_permission": "Android vajab sinu luba, et Qortal GO-st rakendusi paigaldada",
+      "still_looking": "Sõlm otsib veel puuduvaid osi"
     },
     "published_when": "avaldatud {{when}}",
     "retry": "Proovi uuesti",
@@ -1059,6 +1065,12 @@
       "up_to_date": "Sul on uusim versioon."
     },
     "title": "GO 3.0 uuendused",
+    "tray": {
+      "downloading": "GO 3.0 v{{version}} allalaadimine",
+      "failed": "GO 3.0 v{{version}} jäi alla laadimata",
+      "ready": "GO 3.0 v{{version}} on paigaldamiseks valmis",
+      "tap_to_install": "Puuduta paigaldamiseks"
+    },
     "update_marker": "GO 3.0 uuendus saadaval",
     "versions_missing": "Mõnda versiooni ei õnnestunud veel laadida ({{count}}). Kontrolli hiljem uuesti.",
     "versions_title": "Versioonid QDN-is",

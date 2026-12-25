@@ -4,8 +4,9 @@ import type { AppRelease } from './qdnAppUpdate';
 
 /**
  * Where an install is in its life: being fetched off QDN, streaming to the
- * device, waiting for Android's install permission, or handed over to the
- * installer. `idle` means nothing is being installed.
+ * device, waiting for Android's install permission, handed over to the
+ * installer, or downloaded and waiting for a tap on Install (`ready`). `idle`
+ * means nothing is being installed.
  */
 export type AppUpdatePhase =
   | 'idle'
@@ -13,6 +14,7 @@ export type AppUpdatePhase =
   | 'downloading'
   | 'needs-permission'
   | 'installing'
+  | 'ready'
   | 'error';
 
 type AppUpdateProgress = {

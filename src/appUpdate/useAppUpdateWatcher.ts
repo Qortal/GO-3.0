@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   checkForAppUpdate,
-  refreshInstallPermission,
+  restoreAppUpdate,
+  resumeInstall,
 } from './appUpdateController';
 
 /** Startup is busy enough without a QDN search competing with it. */
@@ -25,6 +26,7 @@ export const useAppUpdateWatcher = () => {
       void checkForAppUpdate();
     };
 
+    void restoreAppUpdate();
     const first = window.setTimeout(check, FIRST_CHECK_DELAY_MS);
     const interval = window.setInterval(check, CHECK_INTERVAL_MS);
     const onVisible = () => {
@@ -32,7 +34,7 @@ export const useAppUpdateWatcher = () => {
       // Whatever else happens on the way back, an update waiting on Android's
       // install permission asks again first: the trip to settings is the
       // reason the app was in the background.
-      void refreshInstallPermission();
+      void resumeInstall();
       if (Date.now() - lastCheckRef.current < CHECK_INTERVAL_MS) return;
       check();
     };

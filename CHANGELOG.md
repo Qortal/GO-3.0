@@ -41,6 +41,20 @@ desktop Hub. The format is based on
   was coming in, and then failed. The 15 minutes now start again with every
   new piece. The tray also follows a save from 0 % once the node has the
   file; it stood still there before.
+- **Updating GO from within GO** _(mobile)_ — an update could stand still at,
+  say, 80 % and then fail, and the next try began again from the start. GO
+  now keeps asking the node for the missing pieces, says that it is still
+  looking for them, and no longer gives up while more comes in. The download
+  waits for the network and goes on where it stopped, with the screen off
+  too, and shows in the notification tray, with a Cancel button there and in
+  GO 3.0 Updates. What was fetched stays for the next try, also after a
+  restart of GO.
+- **Allowing GO to install an update** _(mobile)_ — GO asks for Android's
+  permission before the download instead of after it: Android 11 closes GO
+  when it is given, and the finished download was lost. When Android's
+  installer was closed without installing, GO 3.0 Updates offers Install
+  again. A full phone is now named as the reason when an update cannot be
+  saved.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

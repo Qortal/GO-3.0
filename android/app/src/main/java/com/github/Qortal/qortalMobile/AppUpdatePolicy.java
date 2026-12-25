@@ -30,6 +30,14 @@ import java.util.Set;
 public final class AppUpdatePolicy {
     private AppUpdatePolicy() {}
 
+    /**
+     * In the notification tray: the id of the update's transfer. The page uses
+     * the same.
+     */
+    static final String TRAY_ID = "go-update";
+    /** Alert type of its entry; a tap opens the GO 3.0 Updates screen. */
+    static final String ALERT_TYPE = "update";
+
     /** What the check found; {@link #code} is what the JS side translates. */
     public enum Verdict {
         OK("OK"),
@@ -205,6 +213,46 @@ public final class AppUpdatePolicy {
             ? canonicalDirectory
             : canonicalDirectory + File.separator;
         return canonicalFile.length() > dir.length() && canonicalFile.startsWith(dir);
+    }
+
+    /**
+     * Why a download ended without the update; the JS side translates it.
+     *
+     * @param nodeHasFile the node said that it has the whole file: an error it
+     *     answers with then is not about pieces it still lacks
+     */
+    static String failureCode(ResumableDownload.Failure failure, boolean nodeHasFile) {
+        switch (failure.reason) {
+            case CANCELLED:
+                return "CANCELLED";
+            case NO_CONNECTION:
+                return "NO_CONNECTION";
+            case FILE_CHANGED:
+                return "FILE_CHANGED";
+            case REFUSED:
+                return failure.getCause() instanceof ResumableDownload.Refused
+                    ? ((ResumableDownload.Refused) failure.getCause()).code
+                    : Verdict.UNREADABLE.code;
+            case STORAGE:
+                return isPhoneFull(failure) ? "UPDATE_NO_SPACE" : "STORAGE";
+            case NODE_ERROR:
+            default:
+                // Without a status the file turned out to be only a part.
+                return nodeHasFile && failure.status != 0 ? "UPDATE_NODE_ERROR" : "HTTP";
+        }
+    }
+
+    /** Android's words for a write that found no room (ENOSPC, or a quota). */
+    private static boolean isPhoneFull(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            String text = String.valueOf(cause.getMessage());
+            if (text.contains("ENOSPC")
+                || text.contains("EDQUOT")
+                || text.contains("No space left")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A file name safe to create in the update folder. */

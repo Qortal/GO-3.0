@@ -326,11 +326,7 @@ export function qShareSharePath(release: {
   return `share/${encodeURIComponent(APP_UPDATE_QDN_NAME)}/${encodeURIComponent(id)}`;
 }
 
-/**
- * Ask the node to assemble the resource and report how far along it is.
- * `percentLoaded` covers fetching the chunks from peers; the bytes only reach
- * the device afterwards, over plain HTTP from the node.
- */
+/** Ask the node to look for what it still lacks of a file, and to assemble it. */
 export async function requestResourceBuild(
   service: string,
   identifier: string
@@ -339,33 +335,6 @@ export async function requestResourceBuild(
     `/arbitrary/${service}/${encodedName()}/${encodeURIComponent(identifier)}?async=true`,
     LIST_TIMEOUT_MS
   );
-}
-
-type ResourceProgress = {
-  percentLoaded: number;
-  status: string;
-};
-
-export async function readResourceStatus(
-  service: string,
-  identifier: string,
-  options?: { build?: boolean }
-): Promise<ResourceProgress | null> {
-  const status = await fetchJson<{
-    percentLoaded?: number;
-    status?: string;
-  }>(
-    `/arbitrary/resource/status/${service}/${encodedName()}/${encodeURIComponent(
-      identifier
-    )}${options?.build ? '?build=true' : ''}`,
-    LIST_TIMEOUT_MS
-  );
-  if (!status?.status) return null;
-  return {
-    percentLoaded:
-      typeof status.percentLoaded === 'number' ? status.percentLoaded : 0,
-    status: status.status,
-  };
 }
 
 /**

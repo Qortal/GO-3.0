@@ -11,7 +11,17 @@ import { Capacitor } from '@capacitor/core';
 import { getDefaultStore } from 'jotai';
 import { GO_VERSION } from '../appVersion';
 import i18n from '../i18n/i18n';
+import {
+  onNativeDownloadCancelled,
+  untilCancelled,
+} from '../plugins/FileWriter';
 import { QortalAppUpdate } from '../plugins/QortalAppUpdate';
+import type { QdnGatherProgress } from '../utils/qdnResourceFetch';
+import {
+  fetchQdnThroughNode,
+  nativeDownloadErrorCode,
+  type KnownOfFile,
+} from '../utils/qdnThroughNode';
 import {
   appUpdateCheckAtom,
   appUpdateDismissedVersionAtom,
@@ -26,35 +36,50 @@ import {
   type AppUpdatePhase,
 } from './appUpdateAtoms';
 import {
+  readAppUpdateJob,
+  saveAppUpdateJob,
+  type AppUpdateJob,
+} from './appUpdateJob';
+import {
   describeAppUpdateError,
   insecureNodeError,
   isSecureUpdateUrl,
 } from './appUpdateSafety';
 import {
+  removeUpdateFromTray,
+  showUpdateFailedInTray,
+  showUpdateProgressInTray,
+  showUpdateReadyInTray,
+  UPDATE_TRAY_ID,
+  updateTrayEntry,
+} from './appUpdateTray';
+import {
+  APP_UPDATE_QDN_NAME,
   buildDownloadRequest,
   compareReleasesNewestFirst,
   compareVersions,
   listPublishedBuilds,
   lookUpLatestPublishedBuild,
-  readResourceStatus,
   requestResourceBuild,
   type AppRelease,
 } from './qdnAppUpdate';
 
 const store = getDefaultStore();
 
-/** How often the node is asked how far along the QDN fetch is. */
-const PREPARE_POLL_MS = 3_000;
-/** A build that cannot be gathered in this long is not going to be today. */
-const PREPARE_TIMEOUT_MS = 15 * 60 * 1000;
-/** Chunks stuck at the same percentage this long get another async nudge. */
-const PREPARE_NUDGE_MS = 45_000;
+/** Without another piece for this long the node is asked for the build again. */
+const GATHER_NUDGE_MS = 45_000;
+/** And after this long the person is told that it is still looking. */
+const GATHER_QUIET_MS = 60_000;
 /** Reopening the Updates screen within this long reuses the version list. */
 const RELEASE_LIST_FRESH_MS = 5 * 60 * 1000;
 
 let checkInFlight: Promise<AppRelease | null> | null = null;
 let listInFlight: Promise<void> | null = null;
 let downloadInFlight = false;
+/** Ends the download in flight. */
+let downloadCancel: AbortController | null = null;
+/** Downloaded while GO was off screen: Android opens no installer then. */
+let installWhenBack = false;
 
 const tr = (key: string, options?: Record<string, unknown>): string =>
   i18n.t(`core:go_updates.${key}`, options) as string;
@@ -276,68 +301,151 @@ export function checkForUpdatesNow(): Promise<void> {
   return loadPublishedReleases({ force: true });
 }
 
+const noteJob = (
+  release: AppRelease,
+  waitsFor: AppUpdateJob['waitsFor']
+): void => saveAppUpdateJob({ release, waitsFor });
+
+/** For the window and, while GO downloads, for the tray. */
+const showDownload = (
+  release: AppRelease,
+  phase: 'preparing' | 'downloading',
+  percent: number,
+  detail: string,
+  /** As `detail`, without what changes all the time. */
+  trayDetail = detail
+): void => {
+  setProgress({ detail, percent, phase });
+  showUpdateProgressInTray(release.version, trayDetail, percent);
+};
+
 /**
- * Gather the file on the node. Until every chunk has been found among peers
- * there is nothing to stream, and on a cold node that is the slow part, so it
- * gets its own phase and its own percentage.
+ * Shows how the node gathers the file. Until every chunk has been found among
+ * peers there is nothing to download, and on a cold node that is the slow
+ * part, so it gets its own phase and its own percentage.
  */
-async function prepareOnNode(release: AppRelease): Promise<void> {
-  setProgress({
-    detail: tr('progress.fetching'),
-    percent: 0,
-    phase: 'preparing',
-  });
-  await requestResourceBuild(release.service, release.identifier);
-
-  const startedAt = Date.now();
-  let lastPercent = -1;
+function gatherReporter(
+  release: AppRelease
+): (gather: QdnGatherProgress) => void {
+  let mostChunks = 0;
   let lastMovedAt = Date.now();
-
-  for (;;) {
-    if (Date.now() - startedAt > PREPARE_TIMEOUT_MS) {
-      throw new Error(tr('error.timeout'));
+  let lastAskedAt = lastMovedAt;
+  return ({ localChunkCount, percent, status }) => {
+    const now = Date.now();
+    if (localChunkCount > mostChunks) {
+      mostChunks = localChunkCount;
+      lastMovedAt = now;
     }
-    await new Promise((resolve) => setTimeout(resolve, PREPARE_POLL_MS));
-
-    const status = await readResourceStatus(
-      release.service,
-      release.identifier
-    );
-    if (!status) continue;
-
-    if (status.status === 'READY') {
-      setProgress({ percent: 100 });
+    if (status === 'DOWNLOADED' || status === 'BUILDING') {
+      // Chunks are all here; the node still has to put them back together.
+      showDownload(release, 'preparing', 100, tr('progress.assembling'));
       return;
     }
-    if (status.status === 'DOWNLOADED') {
-      // Chunks are all here; the node still has to put them back together.
-      setProgress({ detail: tr('progress.assembling'), percent: 100 });
-      const built = await readResourceStatus(
-        release.service,
-        release.identifier,
-        { build: true }
-      );
-      if (built?.status === 'READY') return;
-      continue;
-    }
-
-    const percent = Math.max(0, Math.round(status.percentLoaded));
-    if (percent !== lastPercent) {
-      lastPercent = percent;
-      lastMovedAt = Date.now();
-      setProgress({ detail: tr('progress.fetching'), percent });
-    } else if (Date.now() - lastMovedAt > PREPARE_NUDGE_MS) {
+    if (now - Math.max(lastMovedAt, lastAskedAt) > GATHER_NUDGE_MS) {
       // Peers come and go; re-asking restarts the search for what is missing.
-      lastMovedAt = Date.now();
-      await requestResourceBuild(release.service, release.identifier);
+      lastAskedAt = now;
+      void requestResourceBuild(release.service, release.identifier);
     }
+    let detail = tr('progress.fetching');
+    if (now - lastMovedAt > GATHER_QUIET_MS) {
+      detail =
+        mostChunks > 0
+          ? tr('progress.still_looking')
+          : i18n.t('core:file_transfer.looking_for_file');
+    }
+    showDownload(
+      release,
+      'preparing',
+      Math.max(0, Math.round(percent)),
+      detail
+    );
+  };
+}
+
+/** The native half: from the node to the phone, going on where it stopped. */
+async function downloadFromNode(
+  release: AppRelease,
+  known: KnownOfFile,
+  signal: AbortSignal
+): Promise<string> {
+  const request = await buildDownloadRequest(
+    release.service,
+    release.identifier,
+    release.filename
+  );
+  if (signal.aborted) throw new Error('Cancelled');
+  showDownload(release, 'downloading', -1, tr('progress.downloading'));
+  // The key travels beside the URL and goes out as an X-API-KEY header.
+  const { path } = await untilCancelled(
+    QortalAppUpdate.download({
+      ...request,
+      ...known,
+      build: release.identifier,
+      tray: updateTrayEntry(release.version),
+    }),
+    UPDATE_TRAY_ID,
+    signal
+  );
+  return path;
+}
+
+async function downloadBuild(
+  release: AppRelease,
+  signal: AbortSignal
+): Promise<string> {
+  let over = false;
+  const listener = await QortalAppUpdate.addListener(
+    'downloadProgress',
+    ({ bytes, percent, total, waiting }) => {
+      // The last ones can arrive after Cancel or the end of the download.
+      if (over || signal.aborted) return;
+      if (waiting) {
+        showDownload(
+          release,
+          'downloading',
+          percent,
+          i18n.t('core:file_transfer.waiting_tray')
+        );
+        return;
+      }
+      showDownload(
+        release,
+        'downloading',
+        percent,
+        total
+          ? tr('progress.bytes_of_total', {
+              done: formatBytes(bytes),
+              total: formatBytes(total),
+            })
+          : formatBytes(bytes),
+        tr('progress.downloading')
+      );
+    }
+  );
+  try {
+    return await fetchQdnThroughNode(
+      {
+        identifier: release.identifier,
+        name: APP_UPDATE_QDN_NAME,
+        service: release.service,
+      },
+      {
+        download: (known) => downloadFromNode(release, known, signal),
+        onGather: gatherReporter(release),
+        signal,
+      }
+    );
+  } finally {
+    over = true;
+    listener.remove();
   }
 }
 
 /**
- * Stream a build to the device, then hand it to the installer. Without an
+ * Download a build to the device, then hand it to the installer. Without an
  * argument it is the update on offer. Only a build newer than this one is
- * installed: Android refuses to put an older version over a newer one.
+ * installed: Android refuses to put an older version over a newer one. What an
+ * earlier attempt left, on the node and on this phone, is not fetched again.
  */
 export async function startAppUpdateDownload(
   requested?: AppRelease
@@ -347,63 +455,92 @@ export async function startAppUpdateDownload(
   if (!isNewer(release, await readInstalledVersion())) return;
   if (downloadInFlight) return;
   downloadInFlight = true;
+  installWhenBack = false;
+  const cancel = new AbortController();
+  downloadCancel = cancel;
   store.set(appUpdateTargetAtom, release);
   store.set(appUpdateFileAtom, null);
   setProgress({ detail: undefined, error: undefined });
+  const stopListening = onNativeDownloadCancelled(UPDATE_TRAY_ID, () =>
+    cancel.abort()
+  );
 
-  let listener: { remove: () => void } | null = null;
   try {
-    const request = await buildDownloadRequest(
+    const { url } = await buildDownloadRequest(
       release.service,
       release.identifier,
       release.filename
     );
     // The plugin refuses plain HTTP to a node that is not on this phone; say
     // so now rather than after QDN has spent minutes gathering the build.
-    if (!isSecureUpdateUrl(request.url)) throw insecureNodeError();
+    if (!isSecureUpdateUrl(url)) throw insecureNodeError();
+    // Switching this on ends GO on Android 11: better before the download.
+    if (!(await QortalAppUpdate.canInstall()).allowed) {
+      askForPermission(release);
+      return;
+    }
 
-    await prepareOnNode(release);
-
+    noteJob(release, 'download');
     setProgress({
-      detail: tr('progress.downloading'),
+      detail: tr('progress.fetching'),
       percent: 0,
-      phase: 'downloading',
+      phase: 'preparing',
     });
-    listener = await QortalAppUpdate.addListener(
-      'downloadProgress',
-      ({ bytes, percent, total }) => {
-        setProgress({
-          detail: total
-            ? tr('progress.bytes_of_total', {
-                done: formatBytes(bytes),
-                total: formatBytes(total),
-              })
-            : formatBytes(bytes),
-          percent,
-        });
-      }
-    );
-
-    // The key travels beside the URL and goes out as an X-API-KEY header.
-    const downloadOptions = {
-      ...(request.apiKey ? { apiKey: request.apiKey } : {}),
-      filename: release.filename,
-      url: request.url,
-    };
-    const { path } = await QortalAppUpdate.download(downloadOptions);
+    const earlier = await QortalAppUpdate.downloaded({
+      build: release.identifier,
+    });
+    const path = earlier.path ?? (await downloadBuild(release, cancel.signal));
     store.set(appUpdateFileAtom, path);
+    // Too late for the download, but not to install it.
+    if (cancel.signal.aborted) throw new Error('Cancelled');
 
+    if (document.hidden) {
+      installWhenBack = true;
+      offerInstall(release);
+      showUpdateReadyInTray(release.version);
+      return;
+    }
     await installDownloadedUpdate();
   } catch (error) {
-    setProgress({
-      error: describeAppUpdateError(error, tr),
-      phase: 'error',
-    });
+    if (
+      cancel.signal.aborted ||
+      nativeDownloadErrorCode(error) === 'CANCELLED'
+    ) {
+      downloadInFlight = false;
+      resetAppUpdateProgress();
+      return;
+    }
+    const reason = describeAppUpdateError(error, tr);
+    noteJob(release, null);
+    setProgress({ detail: undefined, error: reason, phase: 'error' });
+    showUpdateFailedInTray(release.version, reason);
   } finally {
-    listener?.remove();
-    downloadInFlight = false;
+    stopListening();
+    if (downloadCancel === cancel) {
+      downloadCancel = null;
+      downloadInFlight = false;
+    }
   }
 }
+
+/** Cancel, on the Updates screen. What is there already stays for next time. */
+export function cancelAppUpdateDownload(): void {
+  downloadCancel?.abort();
+}
+
+const askForPermission = (release: AppRelease): void => {
+  noteJob(release, 'permission');
+  setProgress({
+    detail: tr('progress.needs_permission'),
+    percent: 0,
+    phase: 'needs-permission',
+  });
+};
+
+const offerInstall = (release: AppRelease): void => {
+  noteJob(release, 'install');
+  setProgress({ detail: undefined, percent: 100, phase: 'ready' });
+};
 
 /**
  * Hand the downloaded file to Android. The system asks the user to confirm, so
@@ -416,16 +553,17 @@ export async function startAppUpdateDownload(
  */
 export async function installDownloadedUpdate(): Promise<void> {
   const path = store.get(appUpdateFileAtom);
-  if (!path) return;
+  const release = store.get(appUpdateTargetAtom);
+  if (!path || !release) return;
+  installWhenBack = false;
+  removeUpdateFromTray();
   const { allowed } = await QortalAppUpdate.canInstall();
   if (!allowed) {
-    setProgress({
-      detail: tr('progress.needs_permission'),
-      percent: 100,
-      phase: 'needs-permission',
-    });
+    askForPermission(release);
     return;
   }
+  // Should Android end GO before its installer is done: it is offered again.
+  noteJob(release, 'install');
   setProgress({
     detail: tr('progress.confirm_in_android'),
     percent: 100,
@@ -434,6 +572,7 @@ export async function installDownloadedUpdate(): Promise<void> {
   try {
     await QortalAppUpdate.install({ path });
   } catch (error) {
+    noteJob(release, null);
     store.set(appUpdateFileAtom, null);
     setProgress({
       detail: undefined,
@@ -443,8 +582,14 @@ export async function installDownloadedUpdate(): Promise<void> {
   }
 }
 
+/** What the permission was needed for: the install, or first the download. */
+async function goOnWithPermission(): Promise<void> {
+  if (store.get(appUpdateFileAtom)) await installDownloadedUpdate();
+  else await startAppUpdateDownload(store.get(appUpdateTargetAtom));
+}
+
 /**
- * Install if Android now allows it, ask for the permission if it does not.
+ * Go on if Android now allows it, ask for the permission if it does not.
  * The button says "Open settings", but by the time it is pressed a second time
  * the permission has usually just been granted, and sending someone back to a
  * screen where the switch is already on is how you make them think it did not
@@ -454,7 +599,7 @@ export async function continueInstall(): Promise<void> {
   try {
     const { allowed } = await QortalAppUpdate.canInstall();
     if (allowed) {
-      await installDownloadedUpdate();
+      await goOnWithPermission();
       return;
     }
   } catch {
@@ -468,14 +613,61 @@ export async function continueInstall(): Promise<void> {
  * the permission changed, so the app looks again the moment it is back in
  * front, and carries on where it left off if the answer is now yes.
  */
-export async function refreshInstallPermission(): Promise<void> {
-  if (store.get(appUpdateProgressAtom).phase !== 'needs-permission') return;
-  if (!store.get(appUpdateFileAtom)) return;
+async function refreshInstallPermission(): Promise<void> {
   try {
     const { allowed } = await QortalAppUpdate.canInstall();
-    if (allowed) await installDownloadedUpdate();
+    if (allowed) await goOnWithPermission();
   } catch {
     /* still not allowed, or no native side to ask */
+  }
+}
+
+/** GO is on screen again, and may have been waiting for that. */
+export async function resumeInstall(): Promise<void> {
+  const { phase } = store.get(appUpdateProgressAtom);
+  const release = store.get(appUpdateTargetAtom);
+  if (phase === 'needs-permission') {
+    await refreshInstallPermission();
+  } else if (phase === 'ready' && installWhenBack) {
+    await installDownloadedUpdate();
+  } else if (phase === 'installing' && release) {
+    // Android's installer replaces GO. Back here, it was closed instead.
+    offerInstall(release);
+  }
+}
+
+/**
+ * GO has started: go on with an update that was on its way when it ended, and
+ * tidy up after one that is installed.
+ */
+export async function restoreAppUpdate(): Promise<void> {
+  if (!canInstallBuilds()) return;
+  const installed = await readInstalledVersion();
+  const job = readAppUpdateJob();
+  const release = isNewer(job?.release ?? null, installed) ? job.release : null;
+  if (job && !release) {
+    saveAppUpdateJob(null);
+    removeUpdateFromTray();
+  }
+  try {
+    const { path, running } = await QortalAppUpdate.downloaded({
+      build: release?.identifier ?? '',
+    });
+    if (!release || downloadInFlight || store.get(appUpdateTargetAtom)) return;
+    if (running) {
+      await startAppUpdateDownload(release);
+    } else if (job.waitsFor === 'permission') {
+      store.set(appUpdateTargetAtom, release);
+      store.set(appUpdateFileAtom, path ?? null);
+      askForPermission(release);
+      await refreshInstallPermission();
+    } else if (job.waitsFor && path) {
+      store.set(appUpdateTargetAtom, release);
+      store.set(appUpdateFileAtom, path);
+      offerInstall(release);
+    }
+  } catch {
+    /* the update is on offer again after the next look */
   }
 }
 
@@ -510,6 +702,11 @@ export function dismissAppUpdate(): void {
 /** Give up on a finished or failed attempt; the builds stay listed. */
 export function resetAppUpdateProgress(): void {
   if (downloadInFlight) return;
+  const target = store.get(appUpdateTargetAtom);
+  if (target) {
+    noteJob(target, null);
+    removeUpdateFromTray();
+  }
   store.set(appUpdateProgressAtom, { percent: 0, phase: 'idle' });
   store.set(appUpdateFileAtom, null);
   store.set(appUpdateTargetAtom, null);
@@ -520,4 +717,6 @@ export function resetAppUpdateControllerForTests(): void {
   checkInFlight = null;
   listInFlight = null;
   downloadInFlight = false;
+  downloadCancel = null;
+  installWhenBack = false;
 }

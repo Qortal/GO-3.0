@@ -81,6 +81,19 @@ describe('describeAppUpdateError', () => {
     );
   });
 
+  it.each([
+    ['NO_CONNECTION', 'no_connection'],
+    ['HTTP', 'not_gathered'],
+    ['UPDATE_NODE_ERROR', 'fetch_failed'],
+    ['STORAGE', 'not_saved'],
+    ['UPDATE_NO_SPACE', 'no_space'],
+    ['UPDATE_GONE', 'gone'],
+    ['FILE_CHANGED', 'fetch_failed'],
+  ])('says why a download ended with %s', (code, key) => {
+    const ended = Object.assign(new Error('english'), { code });
+    expect(describeAppUpdateError(ended, tr)).toBe(`t(error.${key})`);
+  });
+
   it('keeps other messages, minus any URL query', () => {
     expect(
       describeAppUpdateError(

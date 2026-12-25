@@ -1011,10 +1011,14 @@
     "checking": "QDNを確認中…",
     "error": {
       "fetch_failed": "ビルドを取得できませんでした",
+      "gone": "ダウンロードしたビルドはこの電話にもうありません。再試行してダウンロードしてください。",
       "insecure_node": "このノードは暗号化されていないHTTPを使用しているため、GOはここからアップデートをダウンロードしません。アップデートはHTTPS経由、またはこの電話上のノードからのみ取得します。アップデートするにはHTTPSのノードに切り替えてください。",
+      "no_connection": "ノードに接続できません。オンラインになったら再試行してください。GOは中断したところから続けます。",
+      "no_space": "この電話の空き容量が足りません。空き容量を増やして再試行してください。GOは中断したところから続けます。",
+      "not_gathered": "ノードはまだネットワークからビルド全体を取得できていません。後で再試行してください。中断したところから続けます。",
       "not_go_build": "このファイルはQortal GOのビルドではないため、インストールされませんでした。",
       "not_newer": "このビルドはこの電話のGOより新しくないため、インストールされませんでした。",
-      "timeout": "ネットワークが時間内にビルドを届けられませんでした",
+      "not_saved": "ビルドをこの電話に保存できませんでした。",
       "unreadable": "Androidがこのファイルをアプリとして読み取れなかったため、インストールされませんでした。",
       "wrong_signer": "このビルドはこの電話のGOと同じ鍵で署名されていないため、インストールされませんでした。"
     },
@@ -1024,7 +1028,7 @@
     "installed_label": "このスマートフォンにインストール済み",
     "job": {
       "allow_installs": "インストールを許可",
-      "confirm_hint": "ダウンロードしました。Androidがインストールの確認を求めます。",
+      "confirm_hint": "ダウンロードしました。Androidがインストールの確認を求めます。画面が消えた場合は「インストール」をタップしてください。",
       "continue_background": "この画面を閉じてもダウンロードは続きます。",
       "dismiss": "閉じる",
       "downloading": "ダウンロード中",
@@ -1033,6 +1037,7 @@
       "permission": "許可が必要です",
       "permission_hint": "Androidは許可したソースからのみアプリをインストールします。Qortal GOの「不明なアプリのインストール」をオンにしてください。戻るとインストールが自動的に続きます。",
       "ready": "インストール準備完了",
+      "ready_hint": "ダウンロードしました。「インストール」をタップし、Androidで確認してください。",
       "updating_to": "v{{version}}にアップデート中"
     },
     "last_checked": "最終確認 {{time}}",
@@ -1047,7 +1052,8 @@
       "confirm_in_android": "Androidが確認を求めます",
       "downloading": "ダウンロード中",
       "fetching": "Qortalネットワークから取得中",
-      "needs_permission": "Qortal GOからアプリをインストールするにはAndroidの許可が必要です"
+      "needs_permission": "Qortal GOからアプリをインストールするにはAndroidの許可が必要です",
+      "still_looking": "ノードが残りの部分をまだ探しています"
     },
     "published_when": "公開：{{when}}",
     "retry": "再試行",
@@ -1059,6 +1065,12 @@
       "up_to_date": "最新バージョンです。"
     },
     "title": "GO 3.0 アップデート",
+    "tray": {
+      "downloading": "GO 3.0 v{{version}}をダウンロード中",
+      "failed": "GO 3.0 v{{version}}はダウンロードされませんでした",
+      "ready": "GO 3.0 v{{version}}をインストールできます",
+      "tap_to_install": "タップしてインストール"
+    },
     "update_marker": "GO 3.0のアップデートがあります",
     "versions_missing": "一部のバージョンをまだ読み込めませんでした（{{count}}件）。後でもう一度確認してください。",
     "versions_title": "QDN上のバージョン",

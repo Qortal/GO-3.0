@@ -1011,10 +1011,14 @@
     "checking": "Verificando o QDN…",
     "error": {
       "fetch_failed": "Não foi possível obter a versão",
+      "gone": "A versão baixada não está mais neste telefone. Tente novamente para baixá-la.",
       "insecure_node": "Este nó usa HTTP sem criptografia, então o GO não vai baixar uma atualização dele. As atualizações só chegam por HTTPS ou de um nó neste telefone. Mude para um nó HTTPS para atualizar.",
+      "no_connection": "Sem conexão com o nó. Tente novamente quando estiver online: o GO continua de onde parou.",
+      "no_space": "Não há espaço livre suficiente neste telefone. Libere espaço e tente novamente: o GO continua de onde parou.",
+      "not_gathered": "Seu nó ainda não conseguiu obter a versão inteira da rede. Tente novamente mais tarde: ele continua de onde parou.",
       "not_go_build": "Este arquivo não é uma versão do Qortal GO, então não foi instalado.",
       "not_newer": "Esta versão não é mais nova que o GO deste telefone, então não foi instalada.",
-      "timeout": "A rede não entregou a versão a tempo",
+      "not_saved": "Não foi possível salvar a versão neste telefone.",
       "unreadable": "O Android não conseguiu ler este arquivo como um app, então ele não foi instalado.",
       "wrong_signer": "Esta versão não está assinada com a mesma chave do GO deste telefone, então não foi instalada."
     },
@@ -1024,7 +1028,7 @@
     "installed_label": "Instalada neste telefone",
     "job": {
       "allow_installs": "Permitir instalações",
-      "confirm_hint": "Baixada. O Android vai pedir que você confirme a instalação.",
+      "confirm_hint": "Baixada. O Android pede que você confirme a instalação. Se a janela dele sumiu, toque em Instalar.",
       "continue_background": "Você pode fechar esta tela. O download continua.",
       "dismiss": "Dispensar",
       "downloading": "Baixando",
@@ -1033,6 +1037,7 @@
       "permission": "Permissão necessária",
       "permission_hint": "O Android só instala apps de fontes que você permitiu. Ative «Instalar apps desconhecidos» para o Qortal GO. A instalação continua sozinha quando você voltar.",
       "ready": "Pronta para instalar",
+      "ready_hint": "Baixada. Toque em Instalar e depois confirme no Android.",
       "updating_to": "Atualizando para v{{version}}"
     },
     "last_checked": "última verificação {{time}}",
@@ -1047,7 +1052,8 @@
       "confirm_in_android": "O Android vai pedir que você confirme",
       "downloading": "Baixando",
       "fetching": "Obtendo da rede Qortal",
-      "needs_permission": "O Android precisa da sua permissão para instalar apps a partir do Qortal GO"
+      "needs_permission": "O Android precisa da sua permissão para instalar apps a partir do Qortal GO",
+      "still_looking": "O nó ainda está procurando as partes que faltam"
     },
     "published_when": "publicada {{when}}",
     "retry": "Tentar novamente",
@@ -1059,6 +1065,12 @@
       "up_to_date": "Você tem a versão mais recente."
     },
     "title": "Atualizações do GO 3.0",
+    "tray": {
+      "downloading": "Baixando GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} não foi baixado",
+      "ready": "GO 3.0 v{{version}} está pronto para instalar",
+      "tap_to_install": "Toque para instalar"
+    },
     "update_marker": "Atualização do GO 3.0 disponível",
     "versions_missing": "Algumas versões ainda não puderam ser carregadas ({{count}}). Verifique novamente mais tarde.",
     "versions_title": "Versões no QDN",

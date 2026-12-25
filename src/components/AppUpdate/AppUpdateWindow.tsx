@@ -31,6 +31,7 @@ import {
 } from '../../appUpdate/appUpdateAtoms';
 import {
   canInstallBuilds,
+  cancelAppUpdateDownload,
   checkForUpdatesNow,
   closeAppUpdateWindow,
   continueInstall,
@@ -470,7 +471,7 @@ function InstallJobCard() {
         </Typography>
       )}
 
-      {progress.phase === 'installing' && (
+      {(progress.phase === 'installing' || progress.phase === 'ready') && (
         <Box
           sx={{
             alignItems: 'flex-start',
@@ -481,7 +482,11 @@ function InstallJobCard() {
         >
           <CheckCircleRoundedIcon sx={{ fontSize: 18, mt: '1px' }} />
           <Typography sx={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
-            {t('core:go_updates.job.confirm_hint')}
+            {t(
+              progress.phase === 'ready'
+                ? 'core:go_updates.job.ready_hint'
+                : 'core:go_updates.job.confirm_hint'
+            )}
           </Typography>
         </Box>
       )}
@@ -492,6 +497,22 @@ function InstallJobCard() {
         >
           {progress.error}
         </Typography>
+      )}
+
+      {busy && (
+        <Button
+          onClick={cancelAppUpdateDownload}
+          size="small"
+          sx={{
+            color: theme.palette.text.secondary,
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            justifySelf: 'end',
+            textTransform: 'none',
+          }}
+        >
+          {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
+        </Button>
       )}
 
       {!busy && (
@@ -512,7 +533,7 @@ function InstallJobCard() {
             onClick={() => {
               if (progress.phase === 'needs-permission') {
                 void continueInstall();
-              } else if (progress.phase === 'installing') {
+              } else if (progress.phase !== 'error') {
                 void installDownloadedUpdate();
               } else {
                 void startAppUpdateDownload(target);
@@ -530,7 +551,7 @@ function InstallJobCard() {
           >
             {progress.phase === 'needs-permission'
               ? t('core:go_updates.job.allow_installs')
-              : progress.phase === 'installing'
+              : progress.phase !== 'error'
                 ? t('core:go_updates.install')
                 : t('core:go_updates.retry')}
           </Button>

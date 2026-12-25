@@ -25,8 +25,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Files GO itself downloads from the node into Documents
- * ({@link FileWriter#downloadToDocuments}).
+ * Files GO itself downloads from the node: into Documents
+ * ({@link FileWriter#downloadToDocuments}), and its own update
+ * ({@link AppUpdatePlugin}).
  *
  * <p>A download belongs to the app, not to the page that asked for it. It goes
  * on after a broken connection ({@link ResumableDownload}), with the screen
@@ -35,8 +36,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * it keeps the phone and the page awake, in a long wait it does not; a new
  * network or the person opening GO wakes it.
  *
- * <p>Nothing half done stays: a download that ends without its file removes
- * what it wrote, and what a killed process left is removed at the next start.
+ * <p>Nothing half done stays in Documents: a download that ends without its
+ * file removes what it wrote, and what a killed process left is removed at the
+ * next start. The half of an update stays in GO's cache ({@link UpdateFile}).
  * Nor does an entry in the tray that says "going on" when nothing is.
  */
 final class DocumentDownloads {
@@ -71,6 +73,8 @@ final class DocumentDownloads {
         /** Folder in Documents, or "". */
         String folder;
         String mimeType;
+        /** Null for Documents. */
+        Place place;
         /** The file is an HTML page itself (see {@link NodeFileSource}). */
         boolean webPage;
         /** See {@link ResumableDownload.Terms}. */
@@ -78,6 +82,12 @@ final class DocumentDownloads {
         long atLeastBytes;
         /** Null for a file saved without a word. */
         Tray tray;
+    }
+
+    /** A place other than Documents, with rules of its own; for an order with a {@link Tray}. */
+    interface Place extends RedirectPolicy.AddressCheck {
+        /** The file, which may hold a part from an earlier download. */
+        DownloadTarget open() throws IOException;
     }
 
     /** A download's entry in the notification tray, with its words in GO's language. */
@@ -138,6 +148,8 @@ final class DocumentDownloads {
         for (Job running : jobs) {
             if (running.takeUp(order, page)) return;
         }
+        // It goes on from what an earlier one saved: only one may write there.
+        if (order.place != null) cancel(order.tray.transferId);
         Job job = new Job(order, page);
         if (order.tray != null) ended.remove(order.tray.transferId);
         jobs.add(job);
@@ -269,6 +281,14 @@ final class DocumentDownloads {
         });
     }
 
+    /** Whether a download is on its way under this entry of the tray. */
+    boolean isGoingOn(String transferId) {
+        for (Job job : jobs) {
+            if (job.isShownAs(transferId)) return true;
+        }
+        return false;
+    }
+
     private boolean isRunning(String key) {
         for (Job job : jobs) {
             if (job.key.equals(key)) return true;
@@ -290,6 +310,7 @@ final class DocumentDownloads {
     }
 
     private DownloadTarget createFile(Order order) throws IOException {
+        if (order.place != null) return order.place.open();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentResolver resolver = appContext.getContentResolver();
             String path = Environment.DIRECTORY_DOCUMENTS
@@ -328,7 +349,7 @@ final class DocumentDownloads {
             this.order = order;
             this.owner = new DownloadOwner<>(page);
             this.download = new ResumableDownload(
-                new NodeFileSource(order.url, order.apiKey, order.webPage),
+                new NodeFileSource(order.url, order.apiKey, order.webPage, order.place),
                 this,
                 link,
                 this,
@@ -411,6 +432,9 @@ final class DocumentDownloads {
             ResumableDownload.Failure failure = null;
             try {
                 link.takeTurn();
+                if (order.place != null && !download.isCancelled()) {
+                    file().handOver(download);
+                }
                 bytes = download.run();
                 if (!owner.complete()) {
                     throw new ResumableDownload.Failure(
@@ -422,6 +446,8 @@ final class DocumentDownloads {
                 failure = e;
             } catch (InterruptedException e) {
                 failure = new ResumableDownload.Failure(ResumableDownload.Reason.CANCELLED, 0, e);
+            } catch (ResumableDownload.Refused e) {
+                failure = new ResumableDownload.Failure(ResumableDownload.Reason.REFUSED, 0, e);
             } catch (IOException | RuntimeException e) {
                 failure = new ResumableDownload.Failure(ResumableDownload.Reason.STORAGE, 0, e);
             }
@@ -507,7 +533,8 @@ final class DocumentDownloads {
                     throw new IOException(refused.getMessage(), refused);
                 }
                 // For removeLeftovers, should GO's process end before this does.
-                unfinished.edit().putString(key, file.unfinished()).apply();
+                String leftover = file.unfinished();
+                if (leftover != null) unfinished.edit().putString(key, leftover).apply();
             }
             return file;
         }

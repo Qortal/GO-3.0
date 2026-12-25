@@ -1011,10 +1011,14 @@
     "checking": "正在检查 QDN…",
     "error": {
       "fetch_failed": "无法获取该版本",
+      "gone": "已下载的版本已不在本机上。请重试以重新下载。",
       "insecure_node": "此节点使用未加密的 HTTP，因此 GO 不会从它下载更新。更新只通过 HTTPS 或来自本机上的节点。请切换到 HTTPS 节点后再更新。",
+      "no_connection": "无法连接到节点。请在联网后重试：GO 会从中断处继续。",
+      "no_space": "本机可用空间不足。请腾出一些空间后重试：GO 会从中断处继续。",
+      "not_gathered": "你的节点还未能从网络获取完整版本。请稍后重试：它会从中断处继续。",
       "not_go_build": "此文件不是 Qortal GO 的版本，因此未安装。",
       "not_newer": "此版本并不比本机上的 GO 更新，因此未安装。",
-      "timeout": "网络未能及时传送该版本",
+      "not_saved": "无法将该版本保存到本机。",
       "unreadable": "Android 无法将此文件识别为应用，因此未安装。",
       "wrong_signer": "此版本与本机上的 GO 使用的签名密钥不同，因此未安装。"
     },
@@ -1024,7 +1028,7 @@
     "installed_label": "已安装在此手机上",
     "job": {
       "allow_installs": "允许安装",
-      "confirm_hint": "已下载。Android 将请你确认安装。",
+      "confirm_hint": "已下载。Android 会请你确认安装。如果确认窗口已消失，请点按“安装”。",
       "continue_background": "可以关闭此界面，下载会继续进行。",
       "dismiss": "关闭",
       "downloading": "正在下载",
@@ -1033,6 +1037,7 @@
       "permission": "需要权限",
       "permission_hint": "Android 只安装来自你允许的来源的应用。请为 Qortal GO 开启“安装未知应用”。返回后安装会自动继续。",
       "ready": "可以安装",
+      "ready_hint": "已下载。请点按“安装”，然后在 Android 中确认。",
       "updating_to": "正在更新到 v{{version}}"
     },
     "last_checked": "上次检查 {{time}}",
@@ -1047,7 +1052,8 @@
       "confirm_in_android": "Android 将请你确认",
       "downloading": "正在下载",
       "fetching": "正在从 Qortal 网络获取",
-      "needs_permission": "Android 需要你的许可才能从 Qortal GO 安装应用"
+      "needs_permission": "Android 需要你的许可才能从 Qortal GO 安装应用",
+      "still_looking": "节点仍在查找缺少的部分"
     },
     "published_when": "发布于 {{when}}",
     "retry": "重试",
@@ -1059,6 +1065,12 @@
       "up_to_date": "你使用的是最新版本。"
     },
     "title": "GO 3.0 更新",
+    "tray": {
+      "downloading": "正在下载 GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} 未下载",
+      "ready": "GO 3.0 v{{version}} 可以安装",
+      "tap_to_install": "点按即可安装"
+    },
     "update_marker": "GO 3.0 有更新可用",
     "versions_missing": "部分版本暂时无法加载（{{count}} 个）。请稍后再检查。",
     "versions_title": "QDN 上的版本",
