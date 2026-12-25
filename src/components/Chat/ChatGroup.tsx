@@ -4501,6 +4501,8 @@ export const ChatGroup = ({
     if (!reticulumChatEnabled || !Number.isInteger(groupId) || groupId <= 0)
       return;
     return window.reticulumChat?.onSilenceChanged?.((payload) => {
+      // Someone blocked is on the block list, not among the hidden members.
+      if (payload.blocked) return;
       if (
         payload.scopeType === 'group' &&
         Number(payload.scopeId) === groupId

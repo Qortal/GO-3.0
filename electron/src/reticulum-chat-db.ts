@@ -4321,7 +4321,78 @@ export class ReticulumChatDatabase {
       durationMs == null
         ? null
         : createdAt + Math.max(1, Math.floor(durationMs));
-    const ignoredThrough = expiresAt ?? createdAt;
+    this.writeSilence(
+      owner,
+      target,
+      scopeType,
+      normalizedScopeId,
+      createdAt,
+      expiresAt,
+      expiresAt ?? createdAt
+    );
+    return this.getSilence(owner, target, scopeType, normalizedScopeId);
+  }
+
+  /**
+   * The end of a time in which `targetAddress` was hidden without a silence
+   * (blocked): what came in until now stays out of the unread counts, as
+   * after a silence. A silence still in force, or one that ended later, is
+   * left as it is.
+   */
+  endHiddenPeriod(
+    ownerAddress: string,
+    targetAddress: string,
+    scopes: Array<{ scopeType: ReticulumChatSilenceScope; scopeId: string }>,
+    now = Date.now()
+  ): ReticulumChatSilenceRecord[] {
+    const endedAt = Math.max(1, Math.floor(now));
+    const ended: ReticulumChatSilenceRecord[] = [];
+    this.db.transaction(() => {
+      for (const { scopeType, scopeId } of scopes) {
+        const existing = this.getSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId
+        );
+        if (
+          existing &&
+          (existing.expiresAt == null ||
+            existing.expiresAt > endedAt ||
+            existing.ignoredThrough >= endedAt)
+        ) {
+          continue;
+        }
+        this.writeSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId,
+          endedAt,
+          0,
+          endedAt
+        );
+        const record = this.getSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId
+        );
+        if (record) ended.push(record);
+      }
+    })();
+    return ended;
+  }
+
+  private writeSilence(
+    owner: string,
+    target: string,
+    scopeType: ReticulumChatSilenceScope,
+    scopeId: string,
+    createdAt: number,
+    expiresAt: number | null,
+    ignoredThrough: number
+  ): void {
     this.db
       .prepare(
         `
@@ -4341,19 +4412,18 @@ export class ReticulumChatDatabase {
         owner,
         target,
         scopeType,
-        normalizedScopeId,
+        scopeId,
         createdAt,
         expiresAt,
         ignoredThrough,
         createdAt
       );
     if (scopeType === 'group') {
-      const groupId = Number(normalizedScopeId);
+      const groupId = Number(scopeId);
       if (Number.isInteger(groupId) && groupId > 0) {
         this.invalidateChatSummaryCache(groupId, undefined, owner);
       }
     }
-    return this.getSilence(owner, target, scopeType, normalizedScopeId);
   }
 
   clearSilence(
@@ -16219,6 +16289,8 @@ export class ReticulumChatDatabase {
     options: {
       /** Groups whose admins-only events (scope `a`) this reader can't see. */
       hideAdminScope?: (groupId: number) => boolean;
+      /** People this reader blocked: hidden in every group. */
+      blockedAuthors?: ReadonlySet<string>;
     } = {}
   ): ReticulumGroupChatSummary[] {
     const groupIds = new Set(this.getKnownGroupIds());
@@ -16229,13 +16301,14 @@ export class ReticulumChatDatabase {
         ? this.listSilences(myAddress, 'group', String(groupId))
         : [];
       const now = Date.now();
-      const activeSilencedAuthors = new Set(
-        silenceRecords
+      const activeSilencedAuthors = new Set([
+        ...silenceRecords
           .filter(
             (record) => record.expiresAt == null || record.expiresAt > now
           )
-          .map((record) => record.targetAddress)
-      );
+          .map((record) => record.targetAddress),
+        ...(options.blockedAuthors ?? []),
+      ]);
       const nextSilenceExpiry = silenceRecords.reduce(
         (nextExpiry, record) =>
           record.expiresAt != null && record.expiresAt > now

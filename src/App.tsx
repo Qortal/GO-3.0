@@ -178,6 +178,7 @@ import { useHandleTutorials } from './hooks/useHandleTutorials.tsx';
 import { Minting } from './components/Minting/Minting';
 import { isRunningGateway } from './qortal/qortal-requests.ts';
 import { useBlockedAddressesLoader } from './hooks/useBlockUsers.tsx';
+import { useBlockedUsersSync } from './hooks/useBlockedUsersSync';
 import { ExplorerWindow } from './components/Explorer/ExplorerWindow';
 import { RegisterName } from './components/RegisterName';
 import { BuyQortInformation } from './components/BuyQortInformation';
@@ -692,6 +693,7 @@ function App() {
     validateApiKeyFromRegistration,
   } = useAuth();
   useBlockedAddressesLoader(extState === 'authenticated');
+  useBlockedUsersSync(extState === 'authenticated');
   const { sendOfflineBeforeLogout } = usePresence();
 
   // App lock (N-09, GO-04, GO-39): the idle timer below, "Lock now", and a

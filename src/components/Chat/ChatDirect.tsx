@@ -96,6 +96,7 @@ import {
 import { ComposerDismissButton } from './ComposerDismissButton';
 import { ComposerNotices } from './ComposerNotices';
 import { Trans, useTranslation } from 'react-i18next';
+import { useBlockUserToggle } from '../../hooks/useBlockUserToggle';
 import { useNameSearch } from '../../hooks/useNameSearch';
 import { validateAddress } from '../../utils/validateAddress';
 import { getQchatFileApi } from '../../utils/qchatFileApi';
@@ -1073,6 +1074,15 @@ export const ChatDirect = ({
       // The notice can still be dismissed for this session when storage is unavailable.
     }
   }, [myAddress]);
+  const {
+    isBlocked: peerBlocked,
+    label: unblockLabel,
+    toggleBlock: unblockPeer,
+  } = useBlockUserToggle(
+    selectedDirect?.address,
+    selectedDirect?.name,
+    () => undefined
+  );
   // A copy from earlier (or the warm-up) shows at once; the read below
   // refreshes it.
   const [warmDirectCalls] = useState(() =>
@@ -1136,7 +1146,13 @@ export const ChatDirect = ({
       cancelled = true;
       off?.();
     };
-  }, [myAddress, reticulumDirectUiEnabled, selectedDirect?.address]);
+    // A blocked person's calls are not listed: read again on a block.
+  }, [
+    myAddress,
+    peerBlocked,
+    reticulumDirectUiEnabled,
+    selectedDirect?.address,
+  ]);
 
   const reticulumDirectMessagesWithCalls = useMemo(() => {
     if (!reticulumDirectUiEnabled || reticulumDirectCallHistory.length === 0) {
@@ -4098,9 +4114,12 @@ export const ChatDirect = ({
           partner={selectedDirect}
           onClose={close}
           peerOnline={peerOnline}
-          peerHidden={Boolean(reticulumPeerSilence?.active)}
+          peerHidden={peerBlocked || Boolean(reticulumPeerSilence?.active)}
           unhideBusy={reticulumSilenceBusy}
-          onUnhide={() => void unsilenceReticulumDirectPeer()}
+          onUnhide={() =>
+            void (peerBlocked ? unblockPeer() : unsilenceReticulumDirectPeer())
+          }
+          unblockLabel={peerBlocked ? unblockLabel : undefined}
           isFriend={Boolean(
             selectedDirect?.address &&
             dmFriendsByAddress[selectedDirect.address]

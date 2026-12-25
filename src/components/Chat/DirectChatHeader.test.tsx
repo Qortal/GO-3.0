@@ -144,6 +144,27 @@ describe('DirectChatHeader', () => {
       }
     });
 
+    it('offers to unblock a blocked partner, and nothing for the rest', async () => {
+      setQdnAvatarCacheForTests(
+        createAvatarTestHarness({ handler: never }).cache
+      );
+      const { props } = renderHeader({
+        peerHidden: true,
+        unblockLabel: 'Unblock',
+      });
+      await settle();
+      expect(screen.queryByRole('button', { name: 'Unhide user' })).toBeNull();
+      fireEvent.click(button('Unblock'));
+      expect(props.onUnhide).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      renderHeader();
+      await settle();
+      expect(
+        screen.queryByRole('button', { name: /unblock|unhide/i })
+      ).toBeNull();
+    });
+
     it('uses the group header back: round, with the rounded arrow', async () => {
       setQdnAvatarCacheForTests(
         createAvatarTestHarness({ handler: never }).cache

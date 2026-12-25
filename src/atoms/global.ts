@@ -1329,9 +1329,11 @@ export const directChatHasUnreadAtom = atom((get) => {
   }
   const directs = get(memberDirectsAtom);
   const timestampEnterData = get(timestampEnterDataAtom) || {};
+  const blocked = get(blockedAddressesAtom);
   if (!directs?.length || !myAddress) return false;
   return directs.some(
     (direct: any) =>
+      !blocked[direct?.address] &&
       direct?.sender !== myAddress &&
       direct?.timestamp &&
       ((!timestampEnterData[direct?.address] &&

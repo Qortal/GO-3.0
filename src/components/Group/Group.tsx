@@ -174,6 +174,7 @@ import {
   qortalGroupCallPrimaryNamesAtom,
   qortalGroupMeshCallActiveAtom,
   qortalGroupMeshCallParticipantCountAtom,
+  blockedAddressesAtom,
   dmFriendsByAddressAtom,
   qortinoAgentOpenAtom,
 } from '../../atoms/global';
@@ -189,7 +190,10 @@ const LazyQortinoAgentSheet = lazy(() =>
     default: m.QortinoAgentSheet,
   }))
 );
-import { mergeDirectsWithFriends } from '../../lib/dm/mergeDirectsWithFriends';
+import {
+  mergeDirectsWithFriends,
+  withoutBlockedDirects,
+} from '../../lib/dm/mergeDirectsWithFriends';
 import { validateAddress } from '../../utils/validateAddress';
 import { createResumeRefresh } from '../../utils/resumeRefresh';
 import { sortArrayByTimestampAndGroupName } from '../../utils/time';
@@ -1477,6 +1481,7 @@ const GroupInner = ({
   const setGroupsOwnerNames = useSetAtom(groupsOwnerNamesAtom);
   const userInfo = useAtomValue(userInfoAtom);
   const dmFriendsByAddress = useAtomValue(dmFriendsByAddressAtom);
+  const blockedAddresses = useAtomValue(blockedAddressesAtom);
   const qortinoAgentOpen = useAtomValue(qortinoAgentOpenAtom);
   // Keep the sheet mounted once summoned so park/restore still holds the
   // session, but never pay for it before the first open.
@@ -2891,10 +2896,14 @@ const GroupInner = ({
     userInfo?.name,
   ]);
 
-  const mergedDirectRows = useMemo(() => {
-    if (reticulumChatEnabled) return reticulumDirectRows;
-    return directs;
-  }, [directs, reticulumChatEnabled, reticulumDirectRows]);
+  const mergedDirectRows = useMemo(
+    () =>
+      withoutBlockedDirects(
+        reticulumChatEnabled ? reticulumDirectRows : directs,
+        blockedAddresses
+      ),
+    [blockedAddresses, directs, reticulumChatEnabled, reticulumDirectRows]
+  );
 
   const directChatHasUnread = useMemo(() => {
     let hasUnread = false;
@@ -2924,13 +2933,16 @@ const GroupInner = ({
   }, [mergedDirectRows, reticulumChatEnabled]);
 
   const displayDirects = useMemo(() => {
-    if (reticulumChatEnabled) {
-      const merged = mergeDirectsWithFriends(
+    const merged = withoutBlockedDirects(
+      mergeDirectsWithFriends(
         mergedDirectRows,
         dmFriendsByAddress,
         myAddress,
         userInfo?.name
-      );
+      ),
+      blockedAddresses
+    );
+    if (reticulumChatEnabled) {
       return merged.sort((a: any, b: any) => {
         if (a?.savedMessages !== b?.savedMessages) {
           return a?.savedMessages ? -1 : 1;
@@ -2943,14 +2955,9 @@ const GroupInner = ({
         );
       });
     }
-    const merged = mergeDirectsWithFriends(
-      mergedDirectRows,
-      dmFriendsByAddress,
-      myAddress,
-      userInfo?.name
-    );
     return merged;
   }, [
+    blockedAddresses,
     mergedDirectRows,
     dmFriendsByAddress,
     myAddress,

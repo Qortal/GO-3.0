@@ -1032,6 +1032,14 @@ declare global {
         scopeType: 'group' | 'dm',
         groupId?: number
       ) => Promise<{ success: boolean; silence?: unknown; error?: string }>;
+      /**
+       * GO: everyone `ownerAddress` blocked (the whole list). They are left
+       * out of history, counts, live events and calls until unblocked.
+       */
+      setBlockedAddresses?: (
+        ownerAddress: string,
+        addresses: string[]
+      ) => Promise<{ success: boolean; error?: string }>;
       setActiveDirectChat: (
         localAddress: string,
         peerAddress: string,
@@ -1494,6 +1502,8 @@ declare global {
           scopeId: string;
           expiresAt: number | null;
           active: boolean;
+          /** GO: from a block or unblock, not from "Hide user". */
+          blocked?: true;
         }) => void
       ) => () => void;
       onTyping: (

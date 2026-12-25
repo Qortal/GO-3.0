@@ -9424,6 +9424,17 @@ export class ReticulumChatManager extends EventEmitter {
   private silenceCache = new Map<string, ReticulumChatSilenceRecord | null>();
   private silenceExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   private silenceExpiryAt = 0;
+  /**
+   * The people each account blocked, as its page sent them (setBlockedAddresses).
+   * Kept over a sign-out: it is per account, and the next sign-in sends it anew.
+   */
+  private blockedByOwner = new Map<string, Set<string>>();
+  /**
+   * Who each account unblocked, and when. The page may tell before it has
+   * registered the account's groups, so a group that comes later still gets
+   * the end of the block (endBlocksInGroups).
+   */
+  private unblockedAtByOwner = new Map<string, Map<string, number>>();
   private activeDmLinkPreferences = new Map<
     string,
     ReticulumDmActiveLinkPreference
@@ -12121,6 +12132,14 @@ export class ReticulumChatManager extends EventEmitter {
     );
     this.localGroupIds = new Set(nextGroupIds);
     this.localGroupMembershipsInitialized = true;
+    this.endBlocksInGroups(
+      nextGroupIds.filter(
+        (groupId) =>
+          !previousGroupIds.has(groupId) ||
+          previousGroupAddresses.get(groupId) !==
+            this.localGroupAddresses.get(groupId)
+      )
+    );
     // ownMembershipLocalFirst: a Core denial only holds while the pushed list
     // still names that (group, address) for this account.
     for (const key of [...this.ownMembershipCoreDenied.keys()]) {
@@ -13305,6 +13324,140 @@ export class ReticulumChatManager extends EventEmitter {
     return record ? { ...record, active: false } : null;
   }
 
+  /**
+   * Everyone `ownerAddress` blocked. A blocked person is hidden like by a
+   * silence, but in every group and in DMs, and their calls leave no trace.
+   * Only what the page gets changes: their events are still stored, synced
+   * and served to others.
+   */
+  setBlockedAddresses(ownerAddress: string, addresses: string[]): void {
+    const owner = String(ownerAddress || '').trim();
+    if (!isValidQortalAddress(owner)) return;
+    const next = new Set(
+      (Array.isArray(addresses) ? addresses : [])
+        .map((address) => String(address || '').trim())
+        .filter((address) => address !== owner && isValidQortalAddress(address))
+    );
+    const previous = this.blockedByOwner.get(owner);
+    const added = [...next].filter((address) => !previous?.has(address));
+    const removed = [...(previous ?? [])].filter(
+      (address) => !next.has(address)
+    );
+    this.blockedByOwner.set(owner, next);
+    if (added.length === 0 && removed.length === 0) return;
+    this.db.invalidateChatSummaryCache(undefined, undefined, owner);
+    // Nothing of this account is on screen yet: no open chat to update.
+    if (previous) {
+      const now = this.now();
+      const unblockedAt = this.unblockedAtByOwner.get(owner) ?? new Map();
+      this.unblockedAtByOwner.set(owner, unblockedAt);
+      for (const address of added) this.emitBlockChanged(owner, address, true);
+      for (const address of removed) {
+        unblockedAt.set(address, now);
+        // What came in meanwhile shows again, but not as unread.
+        for (const record of this.db.endHiddenPeriod(
+          owner,
+          address,
+          this.localScopesWith(owner, address),
+          now
+        )) {
+          this.trackSilenceRecord(record);
+        }
+        this.emitBlockChanged(owner, address, false);
+      }
+    }
+    this.emit('summaryChanged', { silenceChanged: true });
+    // At sign-in only for those with a row to take away: each of these reads
+    // the summary and the missed calls once more.
+    const withRow = previous
+      ? null
+      : new Set(
+          [
+            ...this.db.getDirectSummaries(owner),
+            ...this.db.getDirectCallSummaries(owner),
+          ].map((summary) => summary.peerAddress)
+        );
+    for (const peerAddress of [...added, ...removed]) {
+      if (withRow && !withRow.has(peerAddress)) continue;
+      this.emit('directSummaryChanged', {
+        conversationId: reticulumDmConversationId(owner, peerAddress),
+        peerAddress,
+        silenceChanged: true,
+      });
+    }
+  }
+
+  /** Ends earlier blocks in groups that were registered only now. */
+  private endBlocksInGroups(groupIds: number[]): void {
+    for (const [owner, unblockedAt] of this.unblockedAtByOwner) {
+      const scopes = groupIds
+        .filter(
+          (groupId) => this.localSilenceOwnerForGroup(groupId, owner) === owner
+        )
+        .map((groupId) => ({
+          scopeType: 'group' as const,
+          scopeId: String(groupId),
+        }));
+      if (scopes.length === 0) continue;
+      for (const [address, at] of unblockedAt) {
+        for (const record of this.db.endHiddenPeriod(
+          owner,
+          address,
+          scopes,
+          at
+        )) {
+          this.trackSilenceRecord(record);
+        }
+      }
+    }
+  }
+
+  private isAddressBlocked(ownerAddress: string, address: string): boolean {
+    return this.blockedByOwner.get(ownerAddress)?.has(address) === true;
+  }
+
+  /** The DM with `address` and the owner's groups. */
+  private localScopesWith(
+    ownerAddress: string,
+    address: string
+  ): Array<{ scopeType: ReticulumChatSilenceScope; scopeId: string }> {
+    return [
+      {
+        scopeType: 'dm' as const,
+        scopeId: reticulumDmConversationId(ownerAddress, address),
+      },
+      ...[...this.localGroupIds]
+        .filter(
+          (groupId) =>
+            this.localSilenceOwnerForGroup(groupId, ownerAddress) ===
+            ownerAddress
+        )
+        .map((groupId) => ({
+          scopeType: 'group' as const,
+          scopeId: String(groupId),
+        })),
+    ];
+  }
+
+  /** Open chats take or drop the person's messages as for a silence. */
+  private emitBlockChanged(
+    ownerAddress: string,
+    targetAddress: string,
+    active: boolean
+  ): void {
+    for (const scope of this.localScopesWith(ownerAddress, targetAddress)) {
+      if (active) this.clearTypingForSilence({ ...scope, targetAddress });
+      this.emit('silenceChanged', {
+        ownerAddress,
+        targetAddress,
+        ...scope,
+        expiresAt: active ? null : 0,
+        active,
+        blocked: true,
+      });
+    }
+  }
+
   private normalizeSilenceContext(
     ownerAddress: string,
     targetAddress: string,
@@ -13457,6 +13610,7 @@ export class ReticulumChatManager extends EventEmitter {
   ): boolean {
     if (!ownerAddress || !targetAddress || ownerAddress === targetAddress)
       return false;
+    if (this.isAddressBlocked(ownerAddress, targetAddress)) return true;
     const record = this.getCachedSilence(
       ownerAddress,
       targetAddress,
@@ -13483,9 +13637,14 @@ export class ReticulumChatManager extends EventEmitter {
       this.silenceCache.set(this.silenceCacheKey(record), cachedRecord);
     }
     this.scheduleNextSilenceExpiry();
-    return records
-      .filter((record) => this.silenceRecordIsActive(record, now))
-      .map((record) => record.targetAddress);
+    return [
+      ...new Set([
+        ...records
+          .filter((record) => this.silenceRecordIsActive(record, now))
+          .map((record) => record.targetAddress),
+        ...(this.blockedByOwner.get(ownerAddress) ?? []),
+      ]),
+    ];
   }
 
   private emitSilenceChanged(
@@ -13515,7 +13674,12 @@ export class ReticulumChatManager extends EventEmitter {
     }
   }
 
-  private clearTypingForSilence(record: ReticulumChatSilenceRecord): void {
+  private clearTypingForSilence(
+    record: Pick<
+      ReticulumChatSilenceRecord,
+      'targetAddress' | 'scopeType' | 'scopeId'
+    >
+  ): void {
     if (record.scopeType === 'group') {
       const prefix = `${record.scopeId}\u001f`;
       const authorSegment = `\u001f${record.targetAddress}\u001f`;
@@ -17190,12 +17354,11 @@ export class ReticulumChatManager extends EventEmitter {
     limit = 100,
     unreadOnly = false
   ): ReticulumDirectCallHistoryRecord[] {
-    return this.db.getDirectCallHistory(
-      ownerAddress,
-      peerAddress,
-      limit,
-      unreadOnly
-    );
+    return this.db
+      .getDirectCallHistory(ownerAddress, peerAddress, limit, unreadOnly)
+      .filter(
+        (record) => !this.isAddressBlocked(ownerAddress, record.peerAddress)
+      );
   }
 
   async recordDirectCallHistory(update: {
@@ -17254,8 +17417,11 @@ export class ReticulumChatManager extends EventEmitter {
       conversationId,
       authorPublicKey: signed.authorPublicKey,
       signature: signed.signature,
+      // A blocked person's call isn't news after an unblock either.
       readAt:
-        unsigned.direction === 'incoming' && unsigned.outcome === 'missed'
+        unsigned.direction === 'incoming' &&
+        unsigned.outcome === 'missed' &&
+        !this.isAddressBlocked(ownerAddress, peerAddress)
           ? 0
           : now,
     };
@@ -17268,12 +17434,7 @@ export class ReticulumChatManager extends EventEmitter {
       return;
     const stored = this.db.upsertDirectCallHistory(record);
     if (!stored?.changed) return;
-    this.emit('directCallHistory', { record: stored.record });
-    this.emit('directSummaryChanged', {
-      conversationId,
-      peerAddress,
-      reason: 'call',
-    });
+    this.emitDirectCallHistory(stored.record);
     const wire: Extract<ReticulumChatWire, { k: 'call_history' }> = {
       t: 'RCHAT',
       k: 'call_history',
@@ -17300,10 +17461,21 @@ export class ReticulumChatManager extends EventEmitter {
       record.conversationId,
       record.ownerAddress
     );
-    if (watermark >= record.endedAt) record.readAt = Math.max(1, this.now());
+    if (
+      watermark >= record.endedAt ||
+      this.isAddressBlocked(record.ownerAddress, record.peerAddress)
+    )
+      record.readAt = Math.max(1, this.now());
     const stored = this.db.upsertDirectCallHistory(record);
     if (!stored?.changed) return;
-    this.emit('directCallHistory', { record: stored.record });
+    this.emitDirectCallHistory(stored.record);
+  }
+
+  private emitDirectCallHistory(
+    record: ReticulumDirectCallHistoryRecord
+  ): void {
+    if (this.isAddressBlocked(record.ownerAddress, record.peerAddress)) return;
+    this.emit('directCallHistory', { record });
     this.emit('directSummaryChanged', {
       conversationId: record.conversationId,
       peerAddress: record.peerAddress,
@@ -17393,7 +17565,11 @@ export class ReticulumChatManager extends EventEmitter {
     const summaries = this.db.getDirectSummaries(myAddress, peerAddress);
     const callSummaries = this.db
       .getDirectCallSummaries(myAddress)
-      .filter((summary) => !peerAddress || summary.peerAddress === peerAddress);
+      .filter(
+        (summary) =>
+          (!peerAddress || summary.peerAddress === peerAddress) &&
+          !this.isAddressBlocked(myAddress, summary.peerAddress)
+      );
     const summariesByPeer = new Map(
       summaries.map((summary) => [summary.peerAddress, summary] as const)
     );
@@ -20907,6 +21083,7 @@ export class ReticulumChatManager extends EventEmitter {
       .getChatSummaries(myAddress, onlineSince, {
         // Admins-only events count only for admins (shared database).
         hideAdminScope: (groupId) => !this.localGroupAdminIds.has(groupId),
+        blockedAuthors: this.blockedByOwner.get(myAddress),
       })
       .filter((summary) => this.localGroupIds.has(summary.groupId))
       .map((summary) => {
