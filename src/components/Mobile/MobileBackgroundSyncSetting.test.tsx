@@ -240,7 +240,9 @@ describe('MobileBackgroundSyncSetting', () => {
     native.plugin.getBackgroundSyncState.mockResolvedValue({ ...baseState });
     render(<MobileBackgroundSyncSetting />);
     expect(
-      await screen.findByText('Keeps chat syncing while the phone charges.')
+      await screen.findByText(
+        'Keeps chat syncing while the phone charges. On battery, chat stops about a minute after you leave GO and catches up when you open it again.'
+      )
     ).toBeInTheDocument();
   });
 

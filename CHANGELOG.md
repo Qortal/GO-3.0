@@ -11,6 +11,23 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Texts that say what GO really does** _(mobile)_ — several texts promised
+  more than GO does, or still spoke of the desktop Hub. The fingerprint
+  window now says that any fingerprint (on some phones any face) saved on the
+  phone opens the account, that this is a shortcut and not extra protection,
+  and which payments ask for the password and which only for Your approval.
+  Background sync and the battery window say what stops on battery (on
+  Android 15 and newer, after 6 hours, calls too) and that swiping GO away
+  stops calls and messages. The Calls setting says who can still see Your IP
+  address. The hint under an anonymous Torq poll says it is not a secret
+  ballot, the group key says that it encrypts only in private groups, the
+  first encryption key of a group comes with the note that photos and files
+  are not encrypted yet, the lock screen says Qortal GO, and the notification
+  texts speak of phone notifications instead of desktop alerts. In all 12
+  languages.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

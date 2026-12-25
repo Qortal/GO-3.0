@@ -39,7 +39,7 @@ const TOOLS = [
   ['Q-Chat', 'Q-Chat', 'Messages and groups'],
   ['Backup Wallet', 'Backup Wallet', 'Save your account file'],
   ['Minting', 'Minting', 'Minting status and keys'],
-  ['Mute Notifications', 'Notifications', 'Desktop alerts on'],
+  ['Mute Notifications', 'Notifications', 'Phone notifications on'],
   ['QortalLand', 'QortalLand', 'Meet and play in groups'],
 ] as const;
 
@@ -195,7 +195,9 @@ describe('HomeQuickToolsPad', () => {
       name: 'Mute Notifications',
     });
     expect(within(button).getByText('Notifications')).toBeInTheDocument();
-    expect(within(button).getByText('Desktop alerts on')).toBeInTheDocument();
+    expect(
+      within(button).getByText('Phone notifications on')
+    ).toBeInTheDocument();
 
     fireEvent.click(button);
 
@@ -206,9 +208,11 @@ describe('HomeQuickToolsPad', () => {
       keyValue: { key: 'disable-push-notifications', value: true },
     });
     expect(within(muted).getByText('Notifications')).toBeInTheDocument();
-    expect(within(muted).getByText('Desktop alerts muted')).toBeInTheDocument();
     expect(
-      within(muted).queryByText('Desktop alerts on')
+      within(muted).getByText('Phone notifications muted')
+    ).toBeInTheDocument();
+    expect(
+      within(muted).queryByText('Phone notifications on')
     ).not.toBeInTheDocument();
   });
 
@@ -220,7 +224,7 @@ describe('HomeQuickToolsPad', () => {
       name: 'Enable Notifications',
     });
     expect(
-      within(button).getByText('Desktop alerts muted')
+      within(button).getByText('Phone notifications muted')
     ).toBeInTheDocument();
   });
 });
