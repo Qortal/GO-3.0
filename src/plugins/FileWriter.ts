@@ -60,6 +60,8 @@ export interface FileWriterPlugin {
     needed: boolean;
     state: 'granted' | 'prompt' | 'prompt-with-rationale' | 'denied';
   }>;
+  /** Starts a download that `downloadHeld` told of, or drops it. */
+  answerHeldDownload(options: { id: string; allowed: boolean }): Promise<void>;
   /** Document-start script for every frame loaded from now on. */
   installFrameScript(options: {
     script: string;
@@ -77,6 +79,11 @@ export interface FileWriterPlugin {
   addListener(
     eventName: 'downloadCancelled',
     listener: (event: { transferId: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  /** Android 8/9: a page's own download waits for the storage permission. */
+  addListener(
+    eventName: 'downloadHeld',
+    listener: (event: { id: string }) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
@@ -360,6 +367,28 @@ export async function nativeStoragePermissionState(): Promise<{
     // An older native side: ensureStoragePermission still asks.
     return { needed: true, state: 'prompt' };
   }
+}
+
+/**
+ * Android 8/9: a download link in a Q-App or website is saved by native code
+ * alone, which waits here for `mayStart` when GO may not write to Documents
+ * yet. Returns how to stop listening.
+ */
+export function onNativeDownloadHeld(
+  mayStart: () => Promise<boolean>
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined;
+  const subscription = FileWriter.addListener('downloadHeld', ({ id }) => {
+    void mayStart()
+      .catch(() => false)
+      .then((allowed) => FileWriter.answerHeldDownload({ id, allowed }))
+      .catch((error) => {
+        console.warn('[FileWriter] could not answer a download:', error);
+      });
+  });
+  return () => {
+    void subscription.then((handle) => handle.remove()).catch(() => undefined);
+  };
 }
 
 export async function installNativeFrameScript(

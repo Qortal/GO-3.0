@@ -198,6 +198,8 @@ public class MainActivity extends BridgeActivity {
                     GoMediaHub.get(MainActivity.this).onPageGone();
                     // Files it asked for go on without it.
                     DocumentDownloads.get(MainActivity.this).onPageGone();
+                    // One that still waits for storage access was never started.
+                    FileWriter.onPageGone();
                     // The new document has no metrics or variables yet; the
                     // next push must not be skipped as a repeat
                     // (SafeArea.getInsets also hands them over at boot).

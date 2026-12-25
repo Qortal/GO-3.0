@@ -62,6 +62,7 @@ public class FileWriter extends Plugin {
     private ScriptHandler frameScriptHandler;
     private WebView frameScriptWebView;
     private String frameScript;
+    private final HeldDownloads heldDownloads = new HeldDownloads();
     /** What {@link #writeChunk} answered with, for the chunks that follow. */
     private final Set<String> chunkedFiles = new HashSet<>();
     /** The plugin of the page that is open now. */
@@ -194,6 +195,41 @@ public class FileWriter extends Plugin {
         // false: refused for good; Android won't show its dialog again.
         ret.put("canAsk", granted || getPermissionState("storage") != PermissionState.DENIED);
         call.resolve(ret);
+    }
+
+    /**
+     * Android 8/9: keeps a download that a page started until GO may write to
+     * Documents. GO's page is told, and asks for the permission in the
+     * person's language as it does for its own saves; {@link
+     * #answerHeldDownload} brings the answer.
+     *
+     * @return false when nothing has to be asked and the download can start
+     */
+    static boolean holdForStorage(Runnable download) {
+        FileWriter plugin = current.get();
+        if (plugin == null
+            || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            || plugin.getPermissionState("storage") == PermissionState.GRANTED) {
+            return false;
+        }
+        JSObject event = new JSObject();
+        event.put("id", plugin.heldDownloads.hold(download));
+        plugin.notifyListeners("downloadHeld", event, true);
+        return true;
+    }
+
+    @PluginMethod
+    public void answerHeldDownload(PluginCall call) {
+        heldDownloads.answer(
+            call.getString("id"), Boolean.TRUE.equals(call.getBoolean("allowed", false))
+        );
+        call.resolve();
+    }
+
+    /** The page was closed or reloaded: nobody is left to answer. */
+    static void onPageGone() {
+        FileWriter plugin = current.get();
+        if (plugin != null) plugin.heldDownloads.drop();
     }
 
     /**

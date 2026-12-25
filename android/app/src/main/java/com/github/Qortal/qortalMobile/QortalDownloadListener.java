@@ -28,7 +28,9 @@ import java.util.concurrent.Executors;
  * `<a download>` / blob / data URLs or `Content-Disposition: attachment`. On
  * desktop the browser shows a save dialog; inside the Android WebView nothing
  * happens unless a DownloadListener is registered. This one streams the bytes
- * into Documents/Qortal Go (same place as `qortalRequest SAVE_FILE`).
+ * into Documents/Qortal Go (same place as `qortalRequest SAVE_FILE`). On
+ * Android 8/9 GO's page asks for the storage permission first, as for GO's
+ * other saves ({@link FileWriter#holdForStorage}).
  *
  * The page picks the name and type and there is no prompt, so names lose
  * bidi/control characters and web pages, SVG and XML are saved as ".txt"
@@ -70,11 +72,9 @@ public class QortalDownloadListener implements DownloadListener {
         final String mime = mimetype;
 
         if (url.startsWith("data:")) {
-            toast("Saving " + filename + "…");
-            io.execute(() -> saveDataUri(url, filename, mime));
+            start(filename, () -> saveDataUri(url, filename, mime));
         } else if (url.startsWith("http://") || url.startsWith("https://")) {
-            toast("Saving " + filename + "…");
-            io.execute(() -> saveHttp(url, userAgent, filename, mime));
+            start(filename, () -> saveHttp(url, userAgent, filename, mime));
         } else if (url.startsWith("blob:")) {
             // Blob URLs live inside the (often cross-origin) frame's JS heap and
             // can't be read from native. Apps should route saves through
@@ -86,6 +86,14 @@ public class QortalDownloadListener implements DownloadListener {
             Log.w(TAG, "Unsupported download scheme: " + SecretRedaction.stripQuery(url));
             toast("Couldn't save this file");
         }
+    }
+
+    private void start(String filename, Runnable save) {
+        Runnable start = () -> {
+            toast("Saving " + filename + "…");
+            io.execute(save);
+        };
+        if (!FileWriter.holdForStorage(start)) start.run();
     }
 
     private void saveHttp(String url, String userAgent, String filename, String mimeHint) {

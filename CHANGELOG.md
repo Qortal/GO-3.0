@@ -50,6 +50,10 @@ desktop Hub. The format is based on
   letter outside a-z from its name: "Фильм.mp4" was saved as "mp4". Files keep
   their names now, with spaces and brackets, also the videos, songs and PDFs
   saved from GO's own viewers.
+- **Download links on Android 8 and 9** _(mobile)_ — a download link in a
+  Q-App or website failed with a technical message when GO had not saved
+  anything before. GO now asks for storage access first, says what it is for,
+  and then saves the file.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
