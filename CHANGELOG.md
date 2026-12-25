@@ -11,6 +11,17 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Covers on Torq file and audio posts** _(mobile)_ — choosing a cover
+  picture for a file or an audio track in the Torq composer on Home put GO's
+  error screen over the whole app, and the draft was lost. The cover now
+  shows on its card and is published with the post. If a picture can't be
+  read, the composer says so and keeps the draft.
+- **GIFs in discussion replies** _(mobile)_ — a GIF picked from the GIF
+  library for a reply in a Q-Chat discussion was never attached on a phone.
+  It now is.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

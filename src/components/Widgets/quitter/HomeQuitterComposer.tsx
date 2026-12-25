@@ -536,17 +536,27 @@ export const HomeQuitterComposer = ({
 
   const setFileThumbnail = (id: string, thumbnail: File) => {
     setError('');
-    setFiles((prev) =>
-      prev.map((item) => {
+    // Outside the state update: React runs that while drawing, where a picture
+    // that can't be read would take down the whole app.
+    let thumbnailPreview: string;
+    try {
+      thumbnailPreview = URL.createObjectURL(thumbnail);
+    } catch {
+      setError(videoText.tv('cover.image_failed'));
+      return;
+    }
+    setFiles((prev) => {
+      // The file can be removed while its cover is being prepared.
+      if (!prev.some((item) => item.id === id)) {
+        revokeBlobUrl(thumbnailPreview);
+        return prev;
+      }
+      return prev.map((item) => {
         if (item.id !== id) return item;
         revokeBlobUrl(item.thumbnailPreview);
-        return {
-          ...item,
-          thumbnail,
-          thumbnailPreview: URL.createObjectURL(thumbnail),
-        };
-      })
-    );
+        return { ...item, thumbnail, thumbnailPreview };
+      });
+    });
   };
 
   const saveFileDetails = (id: string, title: string, filename: string) => {
