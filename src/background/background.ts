@@ -1198,9 +1198,9 @@ async function getTradesInfo(qortalAtAddresses) {
   return trades; // Return the array of trade info objects
 }
 
-export async function getBalanceInfo() {
-  const wallet = await getSaveWallet();
-  const address = wallet.address0;
+/** The QORT balance of the stored wallet, or of the account given. */
+export async function getBalanceInfo(ofAddress?: string) {
+  const address = ofAddress || (await getSaveWallet()).address0;
   const validApi = await getBaseApi();
 
   const response = await fetch(validApi + '/addresses/balance/' + address);

@@ -46,6 +46,7 @@ import { markWalletUnlockedInSession } from '../utils/walletUnlockSession';
 import { saveLastAuthenticatedWalletAddress } from '../utils/lastAuthenticatedWallet';
 import { recordUnlockTiming } from '../utils/unlockTimings';
 import { isGoApp } from '../utils/platform';
+import { isAccountInfoOf } from '../utils/currentAccountAddress';
 
 let balanceSetIntervalRef: null | NodeJS.Timeout = null;
 const LOCAL_CORE_READY_SYNC_PERCENT = 99.95;
@@ -492,14 +493,14 @@ export const useAuth = () => {
       if (options?.refreshUserInfo === false) return;
       try {
         const userResponse = await window.sendMessage('userInfo');
-        if (userResponse && !userResponse.error) {
+        if (isAccountInfoOf(userResponse, store.get(rawWalletAtom)?.address0)) {
           setUserInfo(userResponse);
         }
       } catch (error) {
         console.error('Failed to refresh user info after node switch:', error);
       }
     },
-    [setIsRunningPublicNode, setSelectedNode, setUserInfo]
+    [setIsRunningPublicNode, setSelectedNode, setUserInfo, store]
   );
 
   /**
@@ -585,6 +586,21 @@ export const useAuth = () => {
     [checkNode, store]
   );
 
+  /**
+   * Asks for the QORT balance of the picked wallet by its address: until it
+   * is unlocked, the stored wallet is the one of the account signed in last.
+   */
+  const refreshBalance = useCallback(async () => {
+    const address = store.get(rawWalletAtom)?.address0;
+    if (!address) return;
+    const response = await window.sendMessage('balance', { address });
+    // A slow node can answer after another account was picked.
+    if (store.get(rawWalletAtom)?.address0 !== address) return;
+    if (!response?.error && !isNaN(+response)) {
+      setBalance(response);
+    }
+  }, [store, setBalance]);
+
   const balanceSetInterval = useCallback(() => {
     try {
       if (balanceSetIntervalRef) {
@@ -596,12 +612,8 @@ export const useAuth = () => {
         if (isCalling) return;
         if (document.hidden) return; // skip while backgrounded (battery)
         isCalling = true;
-        window
-          .sendMessage('balance')
-          .then((response) => {
-            if (!response?.error && !isNaN(+response)) {
-              setBalance(response);
-            }
+        refreshBalance()
+          .then(() => {
             isCalling = false;
           })
           .catch((error) => {
@@ -612,17 +624,12 @@ export const useAuth = () => {
     } catch (error) {
       console.error(error);
     }
-  }, [setBalance]);
+  }, [refreshBalance]);
 
   const getBalanceFunc = useCallback(() => {
     setQortBalanceLoading(true);
-    window
-      .sendMessage('balance')
-      .then((response) => {
-        if (!response?.error && !isNaN(+response)) {
-          setBalance(response);
-        }
-
+    refreshBalance()
+      .then(() => {
         setQortBalanceLoading(false);
       })
       .catch((error) => {
@@ -632,7 +639,7 @@ export const useAuth = () => {
       .finally(() => {
         balanceSetInterval();
       });
-  }, [balanceSetInterval, setBalance, setQortBalanceLoading]);
+  }, [balanceSetInterval, refreshBalance, setQortBalanceLoading]);
 
   const resetApikey = useCallback(async () => {
     try {
@@ -721,7 +728,12 @@ export const useAuth = () => {
             window
               .sendMessage('userInfo')
               .then((userResponse) => {
-                if (userResponse && !userResponse.error) {
+                if (
+                  isAccountInfoOf(
+                    userResponse,
+                    store.get(rawWalletAtom)?.address0
+                  )
+                ) {
                   setUserInfo(userResponse);
                 }
               })
@@ -782,7 +794,12 @@ export const useAuth = () => {
           window
             .sendMessage('userInfo')
             .then((userResponse) => {
-              if (userResponse && !userResponse.error) {
+              if (
+                isAccountInfoOf(
+                  userResponse,
+                  store.get(rawWalletAtom)?.address0
+                )
+              ) {
                 setUserInfo(userResponse);
               }
             })

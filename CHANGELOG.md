@@ -22,6 +22,10 @@ desktop Hub. The format is based on
   open and on screen. An app brought back after a logout asks again for what
   it was allowed for that session. Opening GO with the phone held sideways no
   longer loses the tabs either.
+- **No name or balance of another account after switching** _(shared)_ — when
+  You picked another account than the one used last, GO could show the last
+  one's name, details and QORT balance until the node answered again. It now
+  only takes what is about the account You picked.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

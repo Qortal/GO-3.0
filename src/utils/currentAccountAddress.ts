@@ -17,3 +17,16 @@ export function currentAccountAddress(
   if (walletOpen && walletAddress) return walletAddress;
   return userInfoAddress || null;
 }
+
+/**
+ * Whether the node's account info is about the picked wallet. Until a wallet
+ * is unlocked it is about the account signed in last, and a slow node can
+ * still answer for one that was logged out meanwhile.
+ */
+export function isAccountInfoOf(
+  accountInfo: unknown,
+  walletAddress: string | null | undefined
+): boolean {
+  const info = accountInfo as { address?: string; error?: unknown } | null;
+  return Boolean(info) && !info.error && info.address === walletAddress;
+}
