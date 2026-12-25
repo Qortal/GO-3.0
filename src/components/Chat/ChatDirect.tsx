@@ -64,6 +64,20 @@ import {
 } from '../../App';
 import { getPublicKey } from '../../background/background.ts';
 import { useMessageQueue } from '../../messaging/MessageQueueContext.tsx';
+import { holdStoredFiles, isFileStored } from '../../messaging/storedFiles';
+import {
+  addDirectComposer,
+  type DirectConversation,
+  directComposerOn,
+  keepUnsentDirectMessage,
+  type PendingReticulumDirectFile,
+  releasePendingReticulumFiles,
+  type ReturnedDirectMessage,
+  returnUnsentDirectMessage,
+  takeUnansweredDirectMessage,
+  takeUnsentDirectMessage,
+  type UnsentDirectMessage,
+} from '../../messaging/unsentDirectMessages';
 import {
   executeEvent,
   subscribeToEvent,
@@ -132,6 +146,7 @@ import {
 } from './landscapeComposer';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
 import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
+import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { useReticulumDirectChat } from '../../hooks/useReticulumDirectChat';
 import { fileToBase64 } from '../../utils/fileReading';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -217,32 +232,6 @@ const isReticulumChatInternalTransferEvent = (payload: any): boolean => {
     return true;
   }
   return String(payload?.reason || '') === 'channel_read_forbidden';
-};
-
-type PendingReticulumDirectFile = {
-  filePath?: string;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  isImage: boolean;
-  base64?: string;
-  previewUrl?: string;
-  width?: number;
-  height?: number;
-  temporaryFilePath?: string;
-};
-
-const releasePendingReticulumFiles = (
-  files: readonly PendingReticulumDirectFile[]
-) => {
-  files.forEach((file) => {
-    if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-    if (file.temporaryFilePath) {
-      void window.reticulumResources?.releaseConvertedMedia?.(
-        file.temporaryFilePath
-      );
-    }
-  });
 };
 
 const sha256Hex = async (value: string): Promise<string> => {
@@ -878,6 +867,8 @@ export const ChatDirect = ({
   const [pendingLibraryGif, setPendingLibraryGif] = useState<LibraryGif | null>(
     null
   );
+  const pendingLibraryGifRef = useRef(pendingLibraryGif);
+  pendingLibraryGifRef.current = pendingLibraryGif;
   // Android drops the keyboard the moment the editor loses focus, so nothing in
   // the composer card may take it on the way to being tapped.
   const preventComposerBlur = useCallback(
@@ -2310,6 +2301,7 @@ export const ChatDirect = ({
       messageText,
       otherData,
       expiryDurationMs,
+      contentKey,
     }: any,
     address,
     publicKeyOfRecipient,
@@ -2330,6 +2322,7 @@ export const ChatDirect = ({
           peerAddressOverride: directTo,
           expiryDurationMs,
           resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(directTo),
+          contentKey,
         });
         if (!result?.success) {
           throw new Error(
@@ -2541,6 +2534,61 @@ export const ChatDirect = ({
     }
   };
 
+  // What a message that did not go out held besides its text. The composer
+  // keeps an attachment or a reply picked since.
+  const putBackUnsentMessage = (unsent: UnsentDirectMessage) => {
+    if (unsent.edit) {
+      setOnEditMessage(unsent.edit.message);
+      setReplyMessage(null);
+      showDraftInComposer(unsent.edit.html);
+    } else {
+      setReplyMessage((current) => current ?? unsent.reply);
+    }
+    if (
+      pendingReticulumFilesRef.current.length > 0 ||
+      pendingLibraryGifRef.current
+    ) {
+      releasePendingReticulumFiles(unsent.files);
+      return;
+    }
+    setPendingReticulumFiles(unsent.files);
+    setPendingLibraryGif(unsent.gif);
+  };
+
+  // What the composer holds besides its text waits with the conversation it
+  // was picked in, like the text: the next one opened must not get it.
+  const leaveConversation = () => {
+    const left = draftContextRef.current;
+    if (!left) return;
+    const files = pendingReticulumFilesRef.current;
+    const gif = pendingLibraryGifRef.current;
+    if (left.account !== myAddress) {
+      // Logged out: nothing waits for that account.
+      releasePendingReticulumFiles(files);
+    } else if (files.length > 0 || gif || replyMessage) {
+      keepUnsentDirectMessage(left.account, left.key, {
+        files,
+        gif,
+        reply: replyMessage,
+      });
+    }
+    pendingReticulumFilesRef.current = [];
+    setPendingReticulumFiles([]);
+    pendingLibraryGifRef.current = null;
+    setPendingLibraryGif(null);
+    setReplyMessage(null);
+  };
+
+  // The draft that waits for this conversation, with what an unsent message
+  // held beside it. Returns whether there was anything.
+  const showWaitingMessage = (key: string): boolean => {
+    const draft = getChatDraft(myAddress, key);
+    showDraftInComposer(draft);
+    const unsent = takeUnsentDirectMessage(myAddress, key);
+    if (unsent) putBackUnsentMessage(unsent);
+    return Boolean(draft || unsent);
+  };
+
   const clearEditorContent = ({ focus = true }: { focus?: boolean } = {}) => {
     if (editorRef.current) {
       setMessageSize(0);
@@ -2563,8 +2611,7 @@ export const ChatDirect = ({
             editLoadTimerRef.current = null;
           }
           saveDraftRef.current?.flush();
-          const draft = getChatDraft(myAddress, key);
-          if (draft) showDraftInComposer(draft);
+          showWaitingMessage(key);
           return;
         }
         // A save still waiting would put the text just sent (or thrown
@@ -3080,6 +3127,9 @@ export const ChatDirect = ({
     setOnEditMessage(null);
     setPendingLibraryGif(null);
     clearPendingReticulumFiles();
+    if (selectedDirect?.address) {
+      takeUnansweredDirectMessage(myAddress, selectedDirect.address);
+    }
     clearEditorContent({ focus: false });
     restoreComposerTyping(editorRef.current);
   };
@@ -3419,7 +3469,7 @@ export const ChatDirect = ({
 
   const buildReticulumDirectResourcePayload = useCallback(async () => {
     if (!reticulumDirectEnabled || pendingReticulumFiles.length === 0) {
-      return { images: [], attachments: [] };
+      return { images: [], attachments: [], files: [] };
     }
     if (!myAddress || !selectedDirect?.address) {
       throw new Error('Missing direct chat participants');
@@ -3431,6 +3481,7 @@ export const ChatDirect = ({
     if (!conversationId) throw new Error('Invalid direct chat conversation');
     const images: Record<string, unknown>[] = [];
     const attachments: Record<string, unknown>[] = [];
+    const files: PendingReticulumDirectFile[] = [];
     for (const [index, file] of pendingReticulumFiles.entries()) {
       const metadata = {
         feature: 'reticulum-direct-chat',
@@ -3453,22 +3504,40 @@ export const ChatDirect = ({
         encrypted: false,
         metadata,
       };
-      const imported = file.filePath
-        ? await window.reticulumResources?.importFilePath?.({
-            ...commonPayload,
-            filePath: file.filePath,
-          })
-        : await window.reticulumResources?.importBase64?.({
-            ...commonPayload,
-            base64: file.base64,
-          });
+      // The copy a failed send left, as long as it is there and this is still
+      // the conversation it was made for.
+      const kept =
+        file.imported?.conversationId === conversationId &&
+        (await isFileStored(String(file.imported.manifest.fileHash)))
+          ? file.imported.manifest
+          : null;
+      const imported = kept
+        ? { success: true, manifest: kept }
+        : file.filePath
+          ? await window.reticulumResources?.importFilePath?.({
+              ...commonPayload,
+              filePath: file.filePath,
+            })
+          : await window.reticulumResources?.importBase64?.({
+              ...commonPayload,
+              base64: file.base64,
+            });
       if (!imported?.success || !imported.manifest) {
         throw new Error(
-          imported?.error || 'Reticulum direct resource import failed'
+          file.imported && file.filePath
+            ? t('group:dm.file_gone')
+            : imported?.error || 'Reticulum direct resource import failed'
         );
       }
+      const manifest = imported.manifest as Record<string, unknown>;
+      files.push({
+        ...file,
+        imported: { conversationId, manifest },
+        releaseStored:
+          file.releaseStored ?? holdStoredFiles([String(manifest.fileHash)]),
+      });
       const resource = {
-        ...(imported.manifest as Record<string, unknown>),
+        ...manifest,
         ...(file.width && file.height
           ? { width: file.width, height: file.height }
           : {}),
@@ -3482,12 +3551,13 @@ export const ChatDirect = ({
       if (file.isImage) images.push(resource);
       else attachments.push(resource);
     }
-    return { images, attachments };
+    return { images, attachments, files };
   }, [
     myAddress,
     pendingReticulumFiles,
     reticulumDirectEnabled,
     selectedDirect?.address,
+    t,
   ]);
 
   // Active DM draft target. Null while switching conversations so an editor
@@ -3495,7 +3565,7 @@ export const ChatDirect = ({
   const draftRestoredRef = useRef<{ token: string; editor: unknown } | null>(
     null
   );
-  const draftContextRef = useRef<{ account: string; key: string } | null>(null);
+  const draftContextRef = useRef<DirectConversation | null>(null);
   // The throttled draft save: dropped when its text is sent or thrown away.
   const saveDraftRef = useRef<ReturnType<typeof throttle> | null>(null);
 
@@ -3520,16 +3590,13 @@ export const ChatDirect = ({
     }, 400);
     // Each save carries the conversation and text of the keystroke, so one
     // that runs late cannot store what the composer shows by then.
-    const saveDraft = throttle(
-      (ctx: { account: string; key: string }, html: string) => {
-        try {
-          setChatDraft(ctx.account, ctx.key, html);
-        } catch {
-          /* ignore */
-        }
-      },
-      400
-    );
+    const saveDraft = throttle((ctx: DirectConversation, html: string) => {
+      try {
+        setChatDraft(ctx.account, ctx.key, html);
+      } catch {
+        /* ignore */
+      }
+    }, 400);
     const handleUpdate = ({
       transaction,
     }: {
@@ -3565,7 +3632,9 @@ export const ChatDirect = ({
   // when there is no draft — so one DM's typed text cannot leak into another.
   useEffect(() => {
     if (isNewChat || !selectedDirect?.address || !myAddress) {
+      leaveConversation();
       draftContextRef.current = null;
+      draftRestoredRef.current = null;
       return;
     }
     const key = directDraftKey(selectedDirect.address);
@@ -3586,8 +3655,8 @@ export const ChatDirect = ({
       editLoadTimerRef.current = null;
     }
     setOnEditMessage(null);
+    if (!editorReplaced) leaveConversation();
     draftContextRef.current = null;
-    const draft = getChatDraft(myAddress, key);
 
     let tries = 0;
     let cancelled = false;
@@ -3598,9 +3667,9 @@ export const ChatDirect = ({
         return;
       }
       draftRestoredRef.current = { token, editor: editorRef.current };
-      showDraftInComposer(draft);
+      const waiting = showWaitingMessage(key);
       // Not when the same chat only comes back on screen.
-      if (draft && !editorReplaced) {
+      if (waiting && !editorReplaced) {
         setIsFocusedParent(true);
         setComposerOpenLandscape(true);
       }
@@ -3687,38 +3756,58 @@ export const ChatDirect = ({
     editorRef?.current,
   ]);
 
-  // After a split send stopped part-way, keeps the parts that did not go out
-  // so they can be sent again: in the composer, ahead of anything typed since,
-  // while it is on that conversation, otherwise in that conversation's draft.
-  const keepUnsentMessageParts = (
-    target: { account: string; key: string } | null,
-    parts: DirectMessagePart[]
-  ) => {
-    const content = parts.flatMap((part) => part.doc?.content || []);
-    if (!target?.account || !content.length) return;
+  const showSendError = (error: any) => {
+    setInfoSnack({
+      type: 'error',
+      message:
+        error?.message ||
+        String(error) ||
+        t('core:message.error.generic', {
+          postProcess: 'capitalizeFirstChar',
+        }),
+    });
+    setOpenSnack(true);
+  };
+
+  // A send that failed or stopped part-way gives back what did not go out:
+  // here its text goes ahead of anything typed since.
+  const takeBackUnsentMessage = ({ html, unsent }: ReturnedDirectMessage) => {
+    // It holds an older message's text: the draft returns after the edit.
+    if (onEditMessageRef.current) return false;
+    if (unsent) putBackUnsentMessage(unsent);
+    if (unsent?.edit || isEmptyChatHtml(html)) return true;
+    const editor = editorRef.current;
+    const parseOptions = { preserveWhitespace: 'full' } as const;
+    if (composerHasSendableText(editor.getText())) {
+      editor.commands.insertContentAt(0, html, {
+        parseOptions,
+        // Whoever is typing goes on where they were.
+        updateSelection: false,
+      });
+    } else {
+      editor.commands.setContent(html, true, parseOptions);
+    }
+    return true;
+  };
+
+  const isOpenOnConversation = ({ account, key }: DirectConversation) => {
     const editor = editorRef.current;
     const current = draftContextRef.current;
-    if (
-      editor &&
+    return (
+      Boolean(editor) &&
       !editor.isDestroyed &&
-      current?.account === target.account &&
-      current?.key === target.key
-    ) {
-      if (composerHasSendableText(editor.getText())) {
-        editor.commands.insertContentAt(0, content);
-      } else {
-        editor.commands.setContent({ type: 'doc', content }, true);
-      }
-      return;
-    }
-    const savedDraft = getChatDraft(target.account, target.key);
-    setChatDraft(
-      target.account,
-      target.key,
-      parts.map((part) => part.html).join('') +
-        (isEmptyChatHtml(savedDraft) ? '' : savedDraft)
+      current?.account === account &&
+      current?.key === key
     );
   };
+
+  const isOpenOn = useLatestCallback(isOpenOnConversation);
+  const showError = useLatestCallback(showSendError);
+  const takeBack = useLatestCallback(takeBackUnsentMessage);
+  useEffect(
+    () => addDirectComposer({ isOpenOn, showError, takeBack }),
+    [isOpenOn, showError, takeBack]
+  );
 
   const sendMessage = async () => {
     let ownsSendingState = false;
@@ -3779,6 +3868,11 @@ export const ChatDirect = ({
           return;
         }
         const messageParts = messagePlan.parts;
+        const htmlFrom = (index: number) =>
+          messageParts
+            .slice(index)
+            .map((part) => part.html)
+            .join('');
 
         let repliedTo = replyMessage?.signature;
         if (replyMessage?.chatReference) {
@@ -3794,6 +3888,26 @@ export const ChatDirect = ({
             ? `${pendingLibraryGif.name}:${pendingLibraryGif.identifier}`
             : '',
         ].join('\u0001');
+        // The same for a message sent again as for the first time, wherever it
+        // waited: a stored draft loses its extra spaces, and what is left of a
+        // split text starts without the reply and attachment.
+        const contentKeyOf = (index: number) =>
+          JSON.stringify([
+            messageParts[index].html
+              .replace(/\s+/g, ' ')
+              .replace(/ ?(<\/?p>) ?/g, '$1'),
+            reticulumDirectExpiryDurationMs ?? null,
+            ...(index === 0
+              ? [
+                  repliedTo,
+                  chatReference,
+                  pendingLibraryGif?.identifier,
+                  ...pendingReticulumFiles.map(
+                    (file) => `${file.fileName}:${file.sizeBytes}`
+                  ),
+                ].filter(Boolean)
+              : []),
+          ]);
         const lastSent = lastSentFingerprintRef.current;
         if (
           lastSent &&
@@ -3826,6 +3940,7 @@ export const ChatDirect = ({
                   ...(reticulumDirectUiEnabled
                     ? { expiryDurationMs: reticulumDirectExpiryDurationMs }
                     : {}),
+                  contentKey: contentKeyOf(index),
                 },
                 newChatRecipient,
                 null,
@@ -3855,9 +3970,9 @@ export const ChatDirect = ({
             // composer.
             keepUnsent: (fromIndex) => {
               if (fromIndex === 0 || !myAddress || !newChatRecipient) return;
-              keepUnsentMessageParts(
+              returnUnsentDirectMessage(
                 { account: myAddress, key: directDraftKey(newChatRecipient) },
-                messageParts.slice(fromIndex)
+                { html: htmlFrom(fromIndex) }
               );
             },
           });
@@ -3866,7 +3981,7 @@ export const ChatDirect = ({
 
         const reticulumResources = hasPendingReticulumResources
           ? await buildReticulumDirectResourcePayload()
-          : { images: [], attachments: [] };
+          : { images: [], attachments: [], files: [] };
         const images = pendingLibraryGif
           ? [toChatImagePointer(pendingLibraryGif)]
           : reticulumResources.images;
@@ -3887,13 +4002,29 @@ export const ChatDirect = ({
           setIsSending(false);
         };
         const sendPeer = String(selectedDirect?.address || '').trim();
-        const keepUnsentFrom = (fromIndex: number) =>
-          keepUnsentMessageParts(
-            myAddress && sendPeer
-              ? { account: myAddress, key: directDraftKey(sendPeer) }
-              : null,
-            messageParts.slice(fromIndex)
-          );
+        const conversation: DirectConversation = {
+          account: myAddress,
+          key: directDraftKey(sendPeer),
+        };
+        // What only the first message carries.
+        const heldByFirst: UnsentDirectMessage = {
+          ...(onEditMessage
+            ? { edit: { html: htmlContent, message: onEditMessage } }
+            : {}),
+          files: reticulumResources.files,
+          gif: pendingLibraryGif,
+          reply: replyMessage,
+        };
+        const keepUnsentFrom = (fromIndex: number) => {
+          // Sending it again at once is no double tap.
+          lastSentFingerprintRef.current = null;
+          if (fromIndex > 0) releasePendingReticulumFiles(heldByFirst.files);
+          if (!myAddress || !sendPeer) return;
+          returnUnsentDirectMessage(conversation, {
+            html: htmlFrom(fromIndex),
+            unsent: fromIndex === 0 ? heldByFirst : undefined,
+          });
+        };
         const partSends = partPayloads.map(
           ({ messageText, otherData }, index) => {
             // Reticulum mints a new eventId per publish — guard queue retries.
@@ -3911,6 +4042,7 @@ export const ChatDirect = ({
                     ...(reticulumDirectEnabled && !onEditMessage
                       ? { expiryDurationMs: reticulumDirectExpiryDurationMs }
                       : {}),
+                    contentKey: contentKeyOf(index),
                   },
                   selectedDirect?.address,
                   publicKeyOfRecipient,
@@ -3953,9 +4085,8 @@ export const ChatDirect = ({
           // The DM hook renders each event optimistically, so the composer can
           // be handed back now instead of after the publish round-trip. The
           // parts of a split text publish one after another to keep their
-          // order, and a failure stops the rest, which goes back into the
-          // composer. Errors are surfaced here because nothing is awaiting
-          // this call any more.
+          // order. What did not go out goes back into the composer. Errors
+          // are surfaced here because nothing is awaiting this call any more.
           void sendDirectMessagePartsInOrder({
             sends: partSends.map(({ sendMessageFunc }) => sendMessageFunc),
             // The DM hook shows each event in whichever conversation this view
@@ -3964,17 +4095,13 @@ export const ChatDirect = ({
             canContinue: () => reticulumDirectPeerRef.current === sendPeer,
             keepUnsent: keepUnsentFrom,
           })
+            .then((allSent) => {
+              if (allSent) releasePendingReticulumFiles(heldByFirst.files);
+            })
             .catch((error) => {
-              setInfoSnack({
-                type: 'error',
-                message:
-                  error?.message ||
-                  String(error) ||
-                  t('core:message.error.generic', {
-                    postProcess: 'capitalizeFirstChar',
-                  }),
-              });
-              setOpenSnack(true);
+              // This chat can be closed by now, and open anew.
+              const composer = directComposerOn(conversation);
+              (composer?.showError ?? showSendError)(error);
             })
             .finally(releaseSendingState);
           ownsSendingState = false;
@@ -4006,12 +4133,22 @@ export const ChatDirect = ({
         if (reticulumDirectTypingActiveRef.current) {
           void sendReticulumDirectTypingState(false, true);
         }
-        clearEditorContent();
-        clearPendingReticulumFiles();
-        setPendingLibraryGif(null);
-        setReplyMessage(null);
-        setOnEditMessage(null);
-        closeMobileCompose();
+        if (reticulumDirectPeerRef.current === sendPeer) {
+          // Not released yet: a failed send puts them back.
+          pendingReticulumFilesRef.current = [];
+          setPendingReticulumFiles([]);
+          pendingLibraryGifRef.current = null;
+          setPendingLibraryGif(null);
+          setReplyMessage(null);
+          setOnEditMessage(null);
+          clearEditorContent();
+          closeMobileCompose();
+        } else if (myAddress) {
+          // Another conversation opened while this was prepared: the composer
+          // holds that one's message now, so only what was sent is let go.
+          clearChatDraft(myAddress, conversation.key);
+          takeUnsentDirectMessage(myAddress, conversation.key);
+        }
       }
       // send chat message
     } catch (error) {
@@ -4040,11 +4177,11 @@ export const ChatDirect = ({
 
   const onReply = useCallback(
     (message) => {
+      setOnEditMessage(null);
       if (onEditMessage) {
         clearEditorContent();
       }
       setReplyMessage(message);
-      setOnEditMessage(null);
       setIsFocusedParent(true);
       setTimeout(() => {
         editorRef?.current?.chain().focus();
@@ -5140,8 +5277,8 @@ export const ChatDirect = ({
                     disabled={isSending}
                     onClick={() => {
                       // Discard whatever was typed when dismissing the composer.
-                      clearEditorContent();
                       setOnEditMessage(null);
+                      clearEditorContent();
                       if (composerFabMode) {
                         closeLandscapeComposer();
                         return;

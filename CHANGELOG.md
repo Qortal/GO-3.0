@@ -13,6 +13,14 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **A direct message that could not be sent is not lost** _(GO)_ — it vanished
+  with its photo, file and reply, leaving an empty box. Everything goes back
+  into the box now, or into that person's draft when You have left the chat. An
+  edit comes back as an edit. Sent again unchanged within 10 minutes, it does
+  not arrive twice when the first did go out after all.
+- **A photo or reply stays with the person it was for** _(GO)_ — with the list
+  of direct messages beside the chat, opening someone else took it along, ready
+  to be sent to the wrong person. It waits in its own chat now, like the text.
 - **Files can be sent in groups and threads** _(GO)_ — a PDF, video, song or zip
   picked in a group or a thread was refused with "This file source cannot be
   streamed from disk". It is attached now, as in direct messages, and "send as
