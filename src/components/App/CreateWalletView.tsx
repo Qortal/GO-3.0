@@ -205,6 +205,10 @@ export function CreateWalletView({
             </Typography>
           </Box>
 
+          {walletToBeDownloadedError && (
+            <ErrorText role="alert">{walletToBeDownloadedError}</ErrorText>
+          )}
+
           <Box
             sx={{
               display: 'flex',
@@ -359,6 +363,10 @@ export function CreateWalletView({
             {t('auth:create_wallet.seed_warning')}
           </Typography>
         </Box>
+
+        {walletToBeDownloadedError && (
+          <ErrorText role="alert">{walletToBeDownloadedError}</ErrorText>
+        )}
 
         <AuthButton onClick={onCreateAccount}>
           {t('auth:create_wallet.create_account')}

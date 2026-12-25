@@ -11,6 +11,15 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **GO says why a new account's backup was not saved** _(mobile)_ — when
+  Android's question about storage was answered with Deny, or the backup could
+  not be written for another reason, nothing happened and **Enter GO** simply
+  stayed grey. The page now shows the reason, and the backup can be tried
+  again. The page with the seed phrase also says when the account could not be
+  created.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

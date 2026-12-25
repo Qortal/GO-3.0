@@ -1378,9 +1378,14 @@ function App() {
   }, [address]);
 
   const saveFileToDiskFunc = useCallback(async () => {
+    setWalletToBeDownloadedError('');
     try {
       if (!walletToBeDownloaded?.wallet || !walletToBeDownloaded?.qortAddress) {
-        setWalletToBeDownloadedError('No wallet backup is ready yet.');
+        setWalletToBeDownloadedError(
+          t('auth:wallet_errors.unable_to_prepare_backup', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
         return false;
       }
 
@@ -1433,6 +1438,9 @@ function App() {
   };
 
   const createAccountFunc = async () => {
+    const accountCreationError = t('auth:message.error.account_creation', {
+      postProcess: 'capitalizeFirstChar',
+    });
     try {
       setWalletToBeDownloadedError('');
       if (!walletToBeDownloadedPassword) {
@@ -1463,9 +1471,7 @@ function App() {
       }
       const generatedSeedphrase = ensureGeneratedSeedphrase();
       if (!generatedSeedphrase) {
-        setWalletToBeDownloadedError(
-          'We could not prepare the seedphrase. Please go back and try again.'
-        );
+        setWalletToBeDownloadedError(accountCreationError);
         return;
       }
       setIsLoading(true);
@@ -1517,19 +1523,18 @@ function App() {
             getBalanceFunc();
           } else if (response?.error) {
             setIsLoading(false);
-            setWalletToBeDecryptedError(getWalletErrorMessage(response.error));
+            setWalletToBeDownloadedError(accountCreationError);
+            console.error('Failed to decrypt wallet:', response.error);
           }
         })
         .catch((error) => {
           setIsLoading(false);
-          setWalletToBeDecryptedError(getWalletErrorMessage(error));
+          setWalletToBeDownloadedError(accountCreationError);
           console.error('Failed to decrypt wallet:', error);
         });
     } catch (error: any) {
       console.error('Failed to create account:', error);
-      setWalletToBeDownloadedError(
-        'We could not create this account. Please try again.'
-      );
+      setWalletToBeDownloadedError(accountCreationError);
       setIsLoading(false);
     }
   };
@@ -1999,6 +2004,7 @@ function App() {
       setCreationStep(1);
       setWalletToBeDownloadedPasswordConfirm('');
       setWalletToBeDownloadedPassword('');
+      setWalletToBeDownloadedError('');
       return;
     }
     suppressWalletInfoRestoreRef.current = true;
