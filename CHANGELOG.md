@@ -28,6 +28,11 @@ desktop Hub. The format is based on
   balance had not loaded yet. It now stays as typed, and a line under it
   says when the balance does not cover the amount and the fee, or has not
   loaded yet. You can still send in that case: the node checks the balance.
+- **Download QR in Receive QORT** _(mobile)_ — the button saved nothing on
+  the phone. It now saves the code as a picture in Documents/Qortal
+  Go/Images and says so.
+- **Copy address in Receive QORT** _(shared)_ — the button now says that the
+  address was copied, or that it could not be.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
