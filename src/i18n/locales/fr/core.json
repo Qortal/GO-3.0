@@ -777,7 +777,7 @@
     "you_added_pending": "Vous avez ajouté {{name}} comme ami. Les appels seront disponibles lorsque cette personne vous ajoutera aussi."
   },
   "dm_friends": {
-    "add_failed": "Impossible d'ajouter l'ami — clé publique indisponible",
+    "add_failed": "Impossible d'ajouter l'ami",
     "add_friend": "Ajouter un ami",
     "added": "Ajouté aux amis",
     "friend_badge_aria": "Ami",

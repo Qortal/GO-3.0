@@ -302,6 +302,7 @@ import { QORTAL_PROJECT_GROUP_ID } from './findGroupsPinned';
 import { getLastOpenChat, setLastOpenChat } from '../../utils/chatPersistence';
 import { mobileAppsShellSx } from '../Mobile/mobileLayout';
 import { rememberQdnAvatarPrewarmPeerNames } from '../../lib/qdnAvatars/prewarmSources';
+import { useSavedFriendNames } from '../../hooks/useSavedFriendNames';
 import {
   MOBILE_PANEL_HEADER_OFFSET,
   MobilePanelHeader,
@@ -2829,6 +2830,7 @@ const GroupInner = ({
     reticulumDirectNameRetry,
     reticulumDirectSummaries,
   ]);
+  useSavedFriendNames(reticulumDirectNamesByAddress);
 
   const reticulumDirectRows = useMemo(() => {
     if (!reticulumChatEnabled) return [];

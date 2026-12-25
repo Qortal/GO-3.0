@@ -1001,6 +1001,19 @@ function isLegacyFlatDmFriendsRoot(obj: Record<string, unknown>): boolean {
   return keys.every((k) => isDmFriendStoredEntry(obj[k]));
 }
 
+/**
+ * Earlier builds saved the address as the name of a friend without one, which
+ * then hid the name the friend registered later.
+ */
+function withoutAddressAsName(
+  address: string,
+  friend: DmFriendStored
+): DmFriendStored {
+  if (friend.name !== address) return friend;
+  const { name: _, ...rest } = friend;
+  return rest;
+}
+
 /** Stored: authenticated address → friend address → metadata. */
 export type DmFriendsByAccount = Record<string, Record<string, DmFriendStored>>;
 
@@ -1022,7 +1035,7 @@ export function parseDmFriendsPersisted(
   if (isLegacyFlatDmFriendsRoot(obj)) {
     const bucket: Record<string, DmFriendStored> = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (isDmFriendStoredEntry(v)) bucket[k] = v;
+      if (isDmFriendStoredEntry(v)) bucket[k] = withoutAddressAsName(k, v);
     }
     return { [DM_FRIENDS_LEGACY_BUCKET_KEY]: bucket };
   }
@@ -1033,7 +1046,9 @@ export function parseDmFriendsPersisted(
     const innerObj = inner as Record<string, unknown>;
     const friendMap: Record<string, DmFriendStored> = {};
     for (const [fk, fv] of Object.entries(innerObj)) {
-      if (isDmFriendStoredEntry(fv)) friendMap[fk] = fv;
+      if (isDmFriendStoredEntry(fv)) {
+        friendMap[fk] = withoutAddressAsName(fk, fv);
+      }
     }
     result[accountKey] = friendMap;
   }

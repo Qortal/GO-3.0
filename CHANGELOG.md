@@ -20,6 +20,21 @@ desktop Hub. The format is based on
   account's address and public key now come from the wallet itself, the node is
   asked again until it answers, and friends added meanwhile come back when the
   chat is opened.
+- **New accounts as friends** _(shared)_ — an account that has never made a
+  transaction couldn't be added as a friend ("public key unavailable"),
+  because no node knows its key yet. It can be added now, and calls with it
+  work: the key is taken from its online status, its messages or the call
+  itself. A call to a friend saved with a wrong key gets sound again too, and
+  the friend is repaired. The other person's app needs this fix too: a desktop
+  Hub without it still can't add such an account and declines its calls. A
+  friend without a name now gets the name they register later, also in
+  notifications and calls, and is shown by address until then.
+- **Add friend that failed** _(shared)_ — when the other person couldn't be
+  told, GO said so but kept the friend. It now keeps no friend then, and says
+  the reason when it knows it instead of always blaming the key. A mistyped
+  address is refused.
+- **Hint to add a friend before calling** _(shared)_ — it was in English in
+  every language.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

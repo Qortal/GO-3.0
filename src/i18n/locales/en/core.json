@@ -777,7 +777,7 @@
     "you_added_pending": "You added {{name}} as a friend. Calls unlock when they add you back."
   },
   "dm_friends": {
-    "add_failed": "Could not add friend — public key unavailable",
+    "add_failed": "Could not add friend",
     "add_friend": "Add friend",
     "added": "Added to friends",
     "friend_badge_aria": "Friend",

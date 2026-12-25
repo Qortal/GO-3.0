@@ -199,7 +199,8 @@ const defaultOwnFriendEventsReader = (): OwnFriendEventsReader | null => {
     : null;
 };
 
-const withTimeout = async <T>(
+/** `value`, or null when it takes longer than `timeoutMs`. */
+export const withTimeout = async <T>(
   value: Promise<T> | T,
   timeoutMs: number
 ): Promise<T | null> => {
