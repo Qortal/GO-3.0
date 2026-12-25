@@ -11,6 +11,17 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Chat button shows a dot for mentions and replies in groups**
+  _(mobile)_ — a still blue dot now sits on Chat while a group holds an
+  unread mention of You or a reply to You, in the bottom bar, in the
+  landscape bar and on immersive mode's floating button. It never came up
+  for groups before, only for direct messages. Other new group messages and
+  muted channels don't light it; when a timed mute ends, the dot shows by
+  itself. The landscape bar now tells screen readers about the dots too, and
+  Home, Apps and Chat are named in the language You chose.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

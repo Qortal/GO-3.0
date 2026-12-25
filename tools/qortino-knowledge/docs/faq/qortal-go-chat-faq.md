@@ -631,7 +631,7 @@ Also asked as: encrypted relayed meaning · encrypted direct call go · encrypte
 
 ## Q: What do the dots on GO's Chat button mean?
 
-A: They show unread messages while you are elsewhere in GO. A dot on the left of the round Chat button means unread group messages, and a green dot on the right means unread DMs. They go away once you have read those chats.
+A: They show what waits for you in Chat while you are elsewhere in GO. A still blue dot on the left means someone mentioned you or replied to you in a group; other new group messages and muted channels don't light it. A pulsing green dot on the right means unread DMs. They go away once you have read those chats.
 
 Also asked as: dot on chat button go · chat button unread dot · blue dot green dot chat go · unread indicator chat tab
 

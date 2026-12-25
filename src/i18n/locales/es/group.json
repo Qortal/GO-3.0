@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Inicio",
     "bottom_buttons_item_label": "{{name}}, {{place}} de {{total}}. Usa las flechas izquierda y derecha para moverlo.",
     "bottom_buttons_reset": "Restablecer",
+    "bottom_buttons_unread_direct": "{{name}}, mensajes directos sin leer",
+    "bottom_buttons_unread_groups": "{{name}}, menciones o respuestas sin leer en grupos",
     "buy": "Comprar",
     "change_node": "Cambiar nodo",
     "close_action_update_error": "No se pudo actualizar el comportamiento al cerrar la ventana en este momento.",

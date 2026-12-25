@@ -318,6 +318,8 @@
     "bottom_buttons_home": "الرئيسية",
     "bottom_buttons_item_label": "{{name}}، {{place}} من {{total}}. استخدم مفتاحي السهم الأيسر والأيمن لتحريكه.",
     "bottom_buttons_reset": "إعادة تعيين",
+    "bottom_buttons_unread_direct": "{{name}}، رسائل مباشرة غير مقروءة",
+    "bottom_buttons_unread_groups": "{{name}}، إشارات أو ردود غير مقروءة في المجموعات",
     "buy": "شراء",
     "change_node": "تغيير العقدة",
     "close_action_update_error": "تعذّر تحديث سلوك إغلاق النافذة الآن.",

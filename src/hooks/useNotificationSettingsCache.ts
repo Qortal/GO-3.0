@@ -6,10 +6,12 @@ import {
   globalNotificationSettingsAtom,
   globalNotificationFormAtom,
   memberGroupsAtom,
+  muteExpiryTickAtom,
 } from '../atoms/global';
 import {
   getGroupNotificationStore,
   getGlobalNotificationSettings,
+  getNextMuteExpiry,
   migrateNotificationSettings,
   NOTIFICATION_SETTINGS_UPDATED_EVENT,
   type GroupNotificationStore,
@@ -193,8 +195,42 @@ export function useNotificationSettingsCache(
     };
   }, [account, jotaiStore]);
 
-  // GO: no 30 s tick and no visibility listener here. Hub's unread atoms
-  // read such a tick to end timed mutes; GO's do not, and ChatGroup draws a
-  // mute's end with its own timer (getNextMuteExpiry), so a tick would only
-  // wake the phone twice a minute for nothing.
+  // GO: a timed mute ends by itself, with one timer for the next mute to run
+  // out. The timer stands still while the phone sleeps, so the clock is also
+  // read on each return to GO. Hub counts the tick up every 30 s and on each
+  // return to the page, which would wake the phone twice a minute for nothing.
+  // Read through the store: Group, which calls this hook, would render again
+  // for each settings pass otherwise.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let nextExpiry = Number.POSITIVE_INFINITY;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') arm();
+    };
+    const disarm = () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+    const arm = () => {
+      disarm();
+      const now = Date.now();
+      // Also when new settings arrive just before the timer fires.
+      if (nextExpiry <= now) jotaiStore.set(muteExpiryTickAtom, (n) => n + 1);
+      nextExpiry = Math.min(
+        ...Object.values(jotaiStore.get(notificationSettingsCacheAtom)).map(
+          (settings) => getNextMuteExpiry(settings, now)
+        )
+      );
+      if (!Number.isFinite(nextExpiry)) return;
+      // Up to setTimeout's limit; a longer mute is armed again when it fires.
+      timer = setTimeout(arm, Math.min(nextExpiry - now + 250, 2_147_000_000));
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    };
+    arm();
+    const unsubscribe = jotaiStore.sub(notificationSettingsCacheAtom, arm);
+    return () => {
+      unsubscribe();
+      disarm();
+    };
+  }, [jotaiStore]);
 }

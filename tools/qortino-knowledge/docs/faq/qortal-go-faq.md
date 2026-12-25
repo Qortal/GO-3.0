@@ -1076,7 +1076,7 @@ Also asked as: widgets unload after 3 minutes · widgets restart go · widget un
 
 ## Q: How does the floating button in Manual immersive mode work?
 
-A: Tap it to bring the bars back for about 4 seconds; using the bars keeps them out longer, and a tap on the content puts them away. Drag the button along either edge to move it out of the way. It fades when left alone and shows a dot for new chats or bell items.
+A: Tap it to bring the bars back for about 4 seconds; using the bars keeps them out longer, and a tap on the content puts them away. Drag the button along either edge to move it out of the way. It fades when left alone and shows a dot for unread DMs, for mentions of you or replies to you in groups, and for bell items.
 
 Also asked as: immersive floating button · show bars button go · immersive pill go · move floating button go · dot on floating button go
 

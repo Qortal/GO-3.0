@@ -5,8 +5,12 @@ import type { ReactNode } from 'react';
 import {
   DEFAULT_GLOBAL_NOTIF_FORM,
   globalNotificationFormAtom,
+  groupChatHasUnreadExcludingMutedAtom,
   memberGroupsAtom,
+  muteExpiryTickAtom,
   notificationSettingsCacheAtom,
+  reticulumChatSummariesAtom,
+  userInfoAtom,
 } from '../atoms/global';
 import { useNotificationSettingsCache } from './useNotificationSettingsCache';
 
@@ -83,8 +87,8 @@ describe('useNotificationSettingsCache', () => {
     const { unmount } = renderCache();
     await flush();
 
-    // A timed mute redraws from ChatGroup's own timer; nothing else needs
-    // to wake the phone while GO is open or in the background.
+    // Without a timed mute nothing needs to wake the phone while GO is open
+    // or in the background.
     expect(vi.getTimerCount()).toBe(0);
     expect(
       addListener.mock.calls.some(([type]) => type === 'visibilitychange')
@@ -145,6 +149,197 @@ describe('useNotificationSettingsCache', () => {
     finishFirst(unresolved(['1']));
     await flush();
     expect(settings.migrateNotificationSettings).toHaveBeenCalledTimes(2);
+  });
+
+  describe('the end of a timed mute', () => {
+    const MINUTE = 60_000;
+    const DAY = 24 * 60 * MINUTE;
+    const muted = (until: number | null, channel = 'general') => ({
+      channels: { [channel]: { mutedUntil: until } },
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    /** The hook with these groups' settings loaded. */
+    const renderMuted = async (stores: Record<string, unknown>) => {
+      settings.getGroupNotificationStore.mockImplementation(
+        (async (id: string | number) =>
+          stores[String(id)] ?? { channels: {} }) as never
+      );
+      const view = renderCache(
+        Object.keys(stores).map((id) => ({ groupId: Number(id) }))
+      );
+      await flush();
+      return view;
+    };
+
+    afterEach(() => {
+      settings.getGroupNotificationStore.mockImplementation(async () => ({
+        channels: {},
+      }));
+    });
+
+    it('is counted once, with one timer for the next mute to end', async () => {
+      const now = Date.now();
+      const { store } = await renderMuted({
+        '1': muted(now + 15 * MINUTE),
+        '2': muted(now + 60 * MINUTE),
+        '3': muted(null),
+      });
+      expect(vi.getTimerCount()).toBe(1);
+
+      vi.advanceTimersByTime(15 * MINUTE - 1);
+      expect(store.get(muteExpiryTickAtom)).toBe(0);
+      vi.advanceTimersByTime(1_000);
+      expect(store.get(muteExpiryTickAtom)).toBe(1);
+
+      // Then it waits for the one after it.
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(45 * MINUTE);
+      expect(store.get(muteExpiryTickAtom)).toBe(2);
+      // The last one lasts until the user ends it.
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('brings back the dot on the Chat button', async () => {
+      const { store } = await renderMuted({
+        '1': muted(Date.now() + 15 * MINUTE),
+      });
+      store.set(userInfoAtom, { address: 'Qme' } as never);
+      store.set(reticulumChatSummariesAtom, {
+        '1': {
+          groupId: 1,
+          unreadCount: 1,
+          mentionCount: 1,
+          channels: [{ channelId: 'general', unreadCount: 1, mentionCount: 1 }],
+        },
+      } as never);
+      const seen: boolean[] = [];
+      store.sub(groupChatHasUnreadExcludingMutedAtom, () => {
+        seen.push(store.get(groupChatHasUnreadExcludingMutedAtom));
+      });
+      expect(store.get(groupChatHasUnreadExcludingMutedAtom)).toBe(false);
+
+      vi.advanceTimersByTime(15 * MINUTE + 1_000);
+      expect(seen).toEqual([true]);
+    });
+
+    it('waits through a mute longer than one timer can last', async () => {
+      const { store } = await renderMuted({
+        '1': muted(Date.now() + 40 * DAY),
+      });
+      vi.advanceTimersByTime(39 * DAY);
+      expect(store.get(muteExpiryTickAtom)).toBe(0);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(DAY + 1_000);
+      expect(store.get(muteExpiryTickAtom)).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('follows a mute set or lifted meanwhile', async () => {
+      const { store } = await renderMuted({ '1': { channels: {} } });
+      expect(vi.getTimerCount()).toBe(0);
+
+      store.set(notificationSettingsCacheAtom, {
+        '1': muted(Date.now() + 15 * MINUTE),
+      } as never);
+      expect(vi.getTimerCount()).toBe(1);
+
+      store.set(notificationSettingsCacheAtom, {
+        '1': muted(0),
+      } as never);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60 * MINUTE);
+      expect(store.get(muteExpiryTickAtom)).toBe(0);
+    });
+
+    it('is not lost when other settings arrive at that moment', async () => {
+      const ends = Date.now() + 15 * MINUTE;
+      const { store } = await renderMuted({ '1': muted(ends), '2': muted(0) });
+      vi.setSystemTime(ends + 100);
+      store.set(notificationSettingsCacheAtom, (previous) => ({
+        ...previous,
+        '2': muted(ends + DAY) as never,
+      }));
+      expect(store.get(muteExpiryTickAtom)).toBe(1);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('is noticed on the return to GO after the phone slept', async () => {
+      // Timers stand still while the phone sleeps: only the clock moves on.
+      const ends = Date.now() + 8 * 60 * MINUTE;
+      const { store } = await renderMuted({
+        '1': muted(ends),
+        '2': muted(ends + DAY),
+      });
+      const visibility = vi.spyOn(document, 'visibilityState', 'get');
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.setSystemTime(ends + 60 * MINUTE);
+      expect(store.get(muteExpiryTickAtom)).toBe(0);
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(store.get(muteExpiryTickAtom)).toBe(1);
+      // The next one is awaited from the right time.
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(DAY - 60 * MINUTE + 1_000);
+      expect(store.get(muteExpiryTickAtom)).toBe(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('changes nothing on a return to GO before it', async () => {
+      const { store } = await renderMuted({
+        '1': muted(Date.now() + 15 * MINUTE),
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(store.get(muteExpiryTickAtom)).toBe(0);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('listens for the return only while a timed mute is on', async () => {
+      const listeners = new Set<unknown>();
+      const { addEventListener, removeEventListener } = document;
+      vi.spyOn(document, 'addEventListener').mockImplementation(
+        (type: string, listener: never) => {
+          if (type === 'visibilitychange') listeners.add(listener);
+          addEventListener.call(document, type, listener);
+        }
+      );
+      vi.spyOn(document, 'removeEventListener').mockImplementation(
+        (type: string, listener: never) => {
+          if (type === 'visibilitychange') listeners.delete(listener);
+          removeEventListener.call(document, type, listener);
+        }
+      );
+      const { store, unmount } = await renderMuted({ '1': muted(null) });
+      expect(listeners.size).toBe(0);
+
+      const timed = { '1': muted(Date.now() + 15 * MINUTE) } as never;
+      store.set(notificationSettingsCacheAtom, timed);
+      expect(listeners.size).toBe(1);
+      store.set(notificationSettingsCacheAtom, { '1': muted(0) } as never);
+      expect(listeners.size).toBe(0);
+
+      store.set(notificationSettingsCacheAtom, timed);
+      expect(listeners.size).toBe(1);
+      unmount();
+      expect(listeners.size).toBe(0);
+    });
+
+    it('leaves no timer behind', async () => {
+      const { store, unmount } = await renderMuted({
+        '1': muted(Date.now() + 15 * MINUTE),
+      });
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      store.set(notificationSettingsCacheAtom, {
+        '1': muted(Date.now() + 15 * MINUTE),
+      } as never);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   describe('the Q-Chat settings notification form', () => {

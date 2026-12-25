@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Home",
     "bottom_buttons_item_label": "{{name}}, {{place}} of {{total}}. Use the left and right arrow keys to move it.",
     "bottom_buttons_reset": "Reset",
+    "bottom_buttons_unread_direct": "{{name}}, unread direct messages",
+    "bottom_buttons_unread_groups": "{{name}}, unread mentions or replies in groups",
     "buy": "Buy",
     "change_node": "Change node",
     "close_action_update_error": "We could not update close window behavior right now.",

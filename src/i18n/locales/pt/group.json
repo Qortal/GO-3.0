@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Início",
     "bottom_buttons_item_label": "{{name}}, {{place}} de {{total}}. Use as setas esquerda e direita para o mover.",
     "bottom_buttons_reset": "Repor",
+    "bottom_buttons_unread_direct": "{{name}}, mensagens diretas não lidas",
+    "bottom_buttons_unread_groups": "{{name}}, menções ou respostas não lidas em grupos",
     "buy": "Comprar",
     "change_node": "Alterar nó",
     "close_action_update_error": "Não foi possível atualizar o comportamento ao fechar a janela neste momento.",
