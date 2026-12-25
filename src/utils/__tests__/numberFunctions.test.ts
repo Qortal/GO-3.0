@@ -57,6 +57,17 @@ describe('formatQortAmount', () => {
     );
   });
 
+  it('keeps every decimal of an exact amount', () => {
+    const exact = (value: number, language: string) =>
+      formatQortAmount(value, language, { exact: true });
+    expect(exact(0.001, 'en')).toBe('0.001');
+    expect(exact(0.006, 'en')).toBe('0.006');
+    expect(exact(1.239, 'de')).toBe('1,239');
+    expect(exact(1234.12345678, 'en')).toBe('1,234.12345678');
+    expect(exact(1.5, 'en')).toBe('1.50');
+    expect(exact(0, 'en')).toBe('0.00');
+  });
+
   it('falls back to the default locale for an invalid language tag', () => {
     expect(formatQortAmount(1234.5, 'not a locale')).toBe(
       (1234.5).toLocaleString(undefined, {

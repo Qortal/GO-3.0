@@ -55,7 +55,7 @@ export const HomeDesktopWalletActivity = () => {
   const userInfo = useParkedAtomValue(userInfoAtom);
   const balance = useParkedAtomValue(balanceAtom);
   const userAddress = userInfo?.address;
-  const { t } = useTranslation(['core', 'group', 'auth']);
+  const { i18n, t } = useTranslation(['core', 'group', 'auth']);
   const td = useCallback(
     (key: string, defaultValue: string) =>
       t(`group:dashboard.${key}`, { defaultValue }),
@@ -585,7 +585,8 @@ export const HomeDesktopWalletActivity = () => {
                 >
                   {formatWalletActivityAmount(
                     activityEntry.amount,
-                    activityEntry.direction
+                    activityEntry.direction,
+                    i18n.language
                   )}
                 </Typography>
                 <Typography

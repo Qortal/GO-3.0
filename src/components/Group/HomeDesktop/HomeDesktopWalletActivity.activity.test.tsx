@@ -90,6 +90,27 @@ describe("HomeDesktopWalletActivity in Home's parked <Activity>", () => {
     ).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('shows the amount of a small payment', async () => {
+    fetchMock.mockImplementation(async (url: unknown) => ({
+      ok: true,
+      json: async () =>
+        isRecentRead(url)
+          ? [
+              {
+                type: 'PAYMENT',
+                timestamp: Date.now(),
+                signature: 'sig',
+                creatorAddress: 'QaliceAddress00000000000000000000',
+                recipient: ME,
+                amount: '0.00100000',
+              },
+            ]
+          : [],
+    }));
+    await mount();
+    expect(await screen.findByText('+0.001 QORT')).toBeInTheDocument();
+  });
+
   it('reloads after a show when the balance changed while hidden', async () => {
     const { store, view } = await mount();
 

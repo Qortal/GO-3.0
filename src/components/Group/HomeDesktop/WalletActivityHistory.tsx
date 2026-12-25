@@ -301,7 +301,11 @@ export const WalletActivityHistory = ({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {formatWalletActivityAmount(entry.amount, entry.direction)}
+                  {formatWalletActivityAmount(
+                    entry.amount,
+                    entry.direction,
+                    i18n.language
+                  )}
                 </Typography>
               </Box>
             );

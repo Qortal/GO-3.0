@@ -29,6 +29,11 @@ export type QortAmountFormatOptions = {
    * rather than showing as `0.00`.
    */
   expandSmallAmounts?: boolean;
+  /**
+   * Render every decimal the amount has, up to {@link QORT_MAX_DECIMALS}: for
+   * a single payment, where a rounded amount is a wrong one.
+   */
+  exact?: boolean;
 };
 
 const toLocalizedNumber = (
@@ -52,7 +57,7 @@ const toLocalizedNumber = (
 export const formatQortAmount = (
   value: number | string | null | undefined,
   locale?: string,
-  { expandSmallAmounts, fractionDigits }: QortAmountFormatOptions = {}
+  { exact, expandSmallAmounts, fractionDigits }: QortAmountFormatOptions = {}
 ): string | null => {
   if (value === null || value === undefined || value === '') return null;
 
@@ -69,7 +74,9 @@ export const formatQortAmount = (
 
   return toLocalizedNumber(numericValue, locale, {
     maximumFractionDigits:
-      expandSmallAmounts && roundsAwayToZero ? QORT_MAX_DECIMALS : decimals,
+      exact || (expandSmallAmounts && roundsAwayToZero)
+        ? QORT_MAX_DECIMALS
+        : decimals,
     minimumFractionDigits: decimals,
   });
 };

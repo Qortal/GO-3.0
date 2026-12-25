@@ -33,6 +33,9 @@ desktop Hub. The format is based on
   Go/Images and says so.
 - **Copy address in Receive QORT** _(shared)_ — the button now says that the
   address was copied, or that it could not be.
+- **Small payments in Wallet Activity** _(shared)_ — 0.001 QORT showed as
+  +0.00 QORT and 1.239 as +1.24. Home and the transaction history now show
+  the full amount of each payment, written the way of Your language.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
