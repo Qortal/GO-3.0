@@ -1392,6 +1392,11 @@
       "state_syncing_body": "Der Knoten synchronisiert noch; Minting kann noch nicht beginnen.",
       "state_syncing_title": "Synchronisierung"
     },
+    "public_node_dialog": {
+      "body": "Minting ist nur möglich, wenn du mit deinem eigenen privaten Node verbunden bist. Du bist gerade mit einem öffentlichen Node verbunden. Öffne Q-Minter, um die ausführliche Anleitung zu lesen, wie du Minter wirst.",
+      "open_q_minter": "Q-Minter-Anleitung öffnen",
+      "title": "Minting braucht einen privaten Node"
+    },
     "reward_per_block": "geschätzte Belohnung pro Block",
     "reward_per_day": "geschätzte Belohnung pro Tag",
     "rewards_info": "Informationen zu Minting-Belohnungen",

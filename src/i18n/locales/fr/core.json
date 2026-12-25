@@ -1392,6 +1392,11 @@
       "state_syncing_body": "Le nœud se synchronise encore ; le minage ne peut pas encore commencer.",
       "state_syncing_title": "Synchronisation"
     },
+    "public_node_dialog": {
+      "body": "Le minting n'est possible que si vous êtes connecté à votre propre nœud privé. Vous êtes actuellement sur un nœud public. Ouvrez Q-Minter pour lire le guide détaillé qui explique comment devenir minter.",
+      "open_q_minter": "Ouvrir le guide Q-Minter",
+      "title": "Le minting nécessite un nœud privé"
+    },
     "reward_per_block": "récompense estimée par bloc",
     "reward_per_day": "récompense estimée par jour",
     "rewards_info": "informations sur les récompenses de minting",

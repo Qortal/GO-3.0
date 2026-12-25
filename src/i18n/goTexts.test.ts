@@ -153,3 +153,41 @@ describe('what GO says about itself', () => {
     );
   });
 });
+
+describe('the locale files', () => {
+  const missing = (language: string, keys: string[]) =>
+    keys
+      .filter((key) => !TEXTS[language][key])
+      .map((key) => `${language} ${key}`);
+
+  it('have every English text in every language', () => {
+    const keys = Object.keys(TEXTS.en).filter((key) => TEXTS.en[key]);
+    expect(TRANSLATED.flatMap((language) => missing(language, keys))).toEqual(
+      []
+    );
+  });
+
+  // A missing form shows the English text in the middle of the other language,
+  // e.g. "3 hours" in Russian.
+  it('have every plural form their language counts with', () => {
+    const counted = Object.keys(TEXTS.en)
+      .filter((key) => key.endsWith('_one'))
+      .map((key) => key.slice(0, -'_one'.length))
+      .filter((base) => `${base}_other` in TEXTS.en);
+    expect(counted.length).toBeGreaterThan(20);
+    for (const language of TRANSLATED) {
+      const rules = new Intl.PluralRules(language);
+      const forms = new Set<string>();
+      for (let count = 0; count <= 1000; count += 1)
+        forms.add(rules.select(count));
+      const keys = counted
+        // Still in English as a whole: one more English form changes nothing.
+        .filter(
+          (base) =>
+            TEXTS[language][`${base}_other`] !== TEXTS.en[`${base}_other`]
+        )
+        .flatMap((base) => [...forms].map((form) => `${base}_${form}`));
+      expect(missing(language, keys)).toEqual([]);
+    }
+  });
+});

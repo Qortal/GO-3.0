@@ -27,6 +27,12 @@ desktop Hub. The format is based on
   are not encrypted yet, the lock screen says Qortal GO, and the notification
   texts speak of phone notifications instead of desktop alerts. In all 12
   languages.
+- **Login settings, node settings and more in Your language** _(mobile)_ —
+  75 texts were missing from the other 11 languages and showed in English:
+  the fingerprint and login settings, the node settings, the battery window,
+  the window that says minting needs a private node, and a few others. They
+  are now translated. In Russian and Arabic, counts such as "3 hours" or
+  "5 new messages" no longer switch to English.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

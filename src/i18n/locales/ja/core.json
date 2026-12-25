@@ -1392,6 +1392,11 @@
       "state_syncing_body": "ノードはまだ同期中のため、ミンティングはまだ開始できません。",
       "state_syncing_title": "同期中"
     },
+    "public_node_dialog": {
+      "body": "ミントは、自分のプライベートノードに接続しているときだけ利用できます。現在は公開ノードに接続しています。Q-Minterを開いて、ミンターになるための詳しいガイドをお読みください。",
+      "open_q_minter": "Q-Minterのガイドを開く",
+      "title": "ミントにはプライベートノードが必要です"
+    },
     "reward_per_block": "ブロックごとの推定報酬",
     "reward_per_day": "1日あたりの推定報酬",
     "rewards_info": "ミンティング報酬情報",

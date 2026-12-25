@@ -1392,6 +1392,11 @@
       "state_syncing_body": "节点仍在同步，铸造尚未开始。",
       "state_syncing_title": "同步中"
     },
+    "public_node_dialog": {
+      "body": "只有连接到你自己的私有节点时才能铸造。你当前使用的是公共节点。打开 Q-Minter，阅读如何成为铸造者的详细指南。",
+      "open_q_minter": "打开 Q-Minter 指南",
+      "title": "铸造需要私有节点"
+    },
     "reward_per_block": "每个区块的预计奖励",
     "reward_per_day": "每日预计奖励",
     "rewards_info": "铸造奖励信息",

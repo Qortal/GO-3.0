@@ -1392,6 +1392,11 @@
       "state_syncing_body": "Noodi synkronoituu edelleen, joten minttaus ei voi alkaa vielä.",
       "state_syncing_title": "Synkronointi"
     },
+    "public_node_dialog": {
+      "body": "Minttaus on käytettävissä vain, kun olet yhteydessä omaan yksityiseen solmuusi. Käytät nyt julkista solmua. Avaa Q-Minter ja lue tarkka opas siitä, miten minteriksi tullaan.",
+      "open_q_minter": "Avaa Q-Minter-opas",
+      "title": "Minttaus vaatii yksityisen solmun"
+    },
     "reward_per_block": "arvioitu palkkio per lohko",
     "reward_per_day": "arvioitu palkkio päivässä",
     "rewards_info": "minttauspalkkioiden tiedot",

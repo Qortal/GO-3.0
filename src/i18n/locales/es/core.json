@@ -1392,6 +1392,11 @@
       "state_syncing_body": "El nodo aún se está sincronizando; el minting aún no puede comenzar.",
       "state_syncing_title": "Sincronizando"
     },
+    "public_node_dialog": {
+      "body": "El minting solo está disponible cuando estás conectado a tu propio nodo privado. Ahora mismo estás en un nodo público. Abre Q-Minter para leer la guía detallada sobre cómo convertirte en minter.",
+      "open_q_minter": "Abrir la guía de Q-Minter",
+      "title": "El minting requiere un nodo privado"
+    },
     "reward_per_block": "recompensa estimada por bloque",
     "reward_per_day": "recompensa estimada por día",
     "rewards_info": "información sobre recompensas de minting",

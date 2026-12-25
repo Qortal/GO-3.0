@@ -1392,6 +1392,11 @@
       "state_syncing_body": "Sõlm sünkroonib endiselt; mint ei saa veel alata.",
       "state_syncing_title": "Sünkroniseerimine"
     },
+    "public_node_dialog": {
+      "body": "Mintimine on võimalik ainult siis, kui oled ühendatud oma privaatse sõlmega. Praegu kasutad avalikku sõlme. Ava Q-Minter, et lugeda põhjalikku juhendit minteriks saamise kohta.",
+      "open_q_minter": "Ava Q-Minteri juhend",
+      "title": "Mintimiseks on vaja privaatset sõlme"
+    },
     "reward_per_block": "hinnanguline tasu ploki kohta",
     "reward_per_day": "hinnanguline tasu päevas",
     "rewards_info": "mintimise preemiate info",
