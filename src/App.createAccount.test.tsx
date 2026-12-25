@@ -16,6 +16,7 @@ import { createStore, Provider } from 'jotai';
 const auth = vi.hoisted(() => ({ handleSaveNodeInfo: vi.fn() }));
 const files = vi.hoisted(() => ({
   saveBackup: vi.fn(),
+  savePhrase: vi.fn(),
 }));
 
 vi.mock('./components/App/LazyAuthenticatedShell', () => ({
@@ -84,6 +85,7 @@ vi.mock('./utils/generateWallet/generateWallet', async (importOriginal) => ({
     generateSaveWalletData: async () => ({ address0: ADDRESS }),
   })),
   saveFileToDisk: files.saveBackup,
+  saveSeedPhraseToDisk: files.savePhrase,
 }));
 
 import App from './App';
@@ -94,6 +96,7 @@ import {
 import i18n from './i18n/i18n';
 import { clearAppSessionUnlocked } from './lib/appLock';
 import { lightTheme } from './styles/theme-light';
+import { subscribeToEvent, unsubscribeFromEvent } from './utils/events';
 
 const ADDRESS = `Q${'A'.repeat(33)}`;
 const REFUSED = 'GO needs storage permission to save files to Documents.';
@@ -142,12 +145,16 @@ const openBackupPage = async () => {
 };
 
 describe('creating an account in GO', { timeout: 20_000 }, () => {
+  let messages: { type: string; message: string }[] = [];
+  const onMessage = (event: CustomEvent) => messages.push(event.detail);
   let decryptAnswer: unknown = true;
 
   beforeEach(() => {
+    messages = [];
     decryptAnswer = true;
     auth.handleSaveNodeInfo.mockReset();
     files.saveBackup.mockReset().mockResolvedValue(true);
+    files.savePhrase.mockReset();
     (window as any).Capacitor = {
       isNativePlatform: () => true,
       getPlatform: () => 'android',
@@ -179,15 +186,43 @@ describe('creating an account in GO', { timeout: 20_000 }, () => {
     );
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    subscribeToEvent('openGlobalSnackBar', onMessage);
   });
 
   afterEach(() => {
+    unsubscribeFromEvent('openGlobalSnackBar', onMessage);
     cleanup();
     clearAppSessionUnlocked();
     delete window.sendMessage;
     delete (window as any).Capacitor;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('says where the exported seed phrase was saved', async () => {
+    files.savePhrase.mockResolvedValue({
+      folder: 'Documents/Qortal Go/Documents',
+      name: 'qortal_seedphrase_2026-12-05_09-03-07.txt',
+    });
+    await openSeedPhrasePage();
+    await tap('export');
+
+    expect(messages).toEqual([
+      expect.objectContaining({
+        type: 'success',
+        message:
+          'Saved to Documents/Qortal Go/Documents/qortal_seedphrase_2026-12-05_09-03-07.txt',
+      }),
+    ]);
+  });
+
+  it('says when the seed phrase could not be exported', async () => {
+    files.savePhrase.mockRejectedValue(new Error(REFUSED));
+    await openSeedPhrasePage();
+    await tap('export');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(REFUSED);
+    expect(messages).toEqual([]);
   });
 
   it('says when the account could not be created', async () => {

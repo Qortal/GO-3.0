@@ -7,7 +7,12 @@ import * as WORDLISTS from './wordlists';
 import FileSaver from 'file-saver';
 import { mimeToExtensionMap } from '../memeTypes';
 import { isCapacitor } from '../platform';
-import { saveTextToMobileDocuments, saveBlobToMobileDocuments, buildQortalBackupFileName } from '../mobileFileSave';
+import {
+  saveTextToMobileDocuments,
+  saveBlobToMobileDocuments,
+  buildQortalBackupFileName,
+  describeMobileSave,
+} from '../mobileFileSave';
 
 export function generateRandomSentence(
   template = 'adverb verb noun adjective noun adverb verb noun adjective noun adjective verbed adjective noun',
@@ -171,14 +176,25 @@ export const saveFileToDiskGeneric = async (blob, filename) => {
   return undefined;
 };
 
-export const saveSeedPhraseToDisk = async (data) => {
-  const fileName = 'qortal_seedphrase.txt';
+const fileStamp = (now) => {
+  const pad = (value) => String(value).padStart(2, '0');
+  return (
+    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_` +
+    `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`
+  );
+};
 
+/** On the phone, returns the folder and name the phrase was saved under. */
+export const saveSeedPhraseToDisk = async (data) => {
   if (isCapacitor()) {
-    await saveTextToMobileDocuments(fileName, data);
-    return;
+    // A save on the phone replaces a file of the same name, which may hold
+    // another account's phrase: every export gets a name of its own.
+    const fileName = `qortal_seedphrase_${fileStamp(new Date())}.txt`;
+    const saved = await saveTextToMobileDocuments(fileName, data);
+    return describeMobileSave(saved, fileName);
   }
 
   const blob = new Blob([data], { type: 'text/plain;charset=utf-8' });
-  await FileSaver.saveAs(blob, fileName);
+  await FileSaver.saveAs(blob, 'qortal_seedphrase.txt');
+  return undefined;
 };

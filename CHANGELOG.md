@@ -19,6 +19,11 @@ desktop Hub. The format is based on
   stayed grey. The page now shows the reason, and the backup can be tried
   again. The page with the seed phrase also says when the account could not be
   created.
+- **An exported seed phrase no longer replaces the one before** _(mobile)_ —
+  every export went into the same file, so the phrase of a second account
+  wiped out the first one's without a word. Each export now gets a file of its
+  own with the date and time in its name, and GO says where it was saved, or
+  why it was not.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

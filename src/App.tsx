@@ -940,9 +940,23 @@ function App() {
     return generatedPhrase;
   }, []);
 
-  const exportSeedphrase = () => {
-    const seedPhrase = ensureGeneratedSeedphrase();
-    saveSeedPhraseToDisk(seedPhrase);
+  const exportSeedphrase = async () => {
+    setWalletToBeDownloadedError('');
+    try {
+      const saved = await saveSeedPhraseToDisk(ensureGeneratedSeedphrase());
+      if (!saved) return;
+      executeEvent('openGlobalSnackBar', {
+        message: t('core:file_transfer.saved_to', {
+          location: `${saved.folder}/${saved.name}`,
+        }),
+        type: 'success',
+        duration: 5600,
+      });
+    } catch (error) {
+      setWalletToBeDownloadedError(
+        getWalletErrorMessage(error, t('core:file_transfer.save_error_generic'))
+      );
+    }
   };
 
   useEffect(() => {
