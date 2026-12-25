@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "imagem na mensagem citada",
     "video": "vídeo"
   },
+  "retired_node": {
+    "moved": "{{host}} não é mais um nó Qortal. O GO agora usa o nó público.",
+    "refused": "Este endereço não pertence mais a um nó Qortal. Use outro."
+  },
   "retry": "tentar novamente",
   "search": {
     "apps_and_websites": "apps e sites",

@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "image du message cité",
     "video": "vidéo"
   },
+  "retired_node": {
+    "moved": "{{host}} n’est plus un nœud Qortal. GO utilise maintenant le nœud public.",
+    "refused": "Cette adresse n’appartient plus à un nœud Qortal. Utilisez-en une autre."
+  },
   "retry": "réessayer",
   "search": {
     "apps_and_websites": "applis et sites web",

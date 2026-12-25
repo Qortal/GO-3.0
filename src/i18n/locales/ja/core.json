@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "引用されたメッセージの画像",
     "video": "動画"
   },
+  "retired_node": {
+    "moved": "{{host}}はQortalノードではなくなりました。GOは現在、公開ノードを使っています。",
+    "refused": "このアドレスはQortalノードのものではなくなりました。別のアドレスを使ってください。"
+  },
   "retry": "再試行",
   "search": {
     "apps_and_websites": "アプリとウェブサイト",

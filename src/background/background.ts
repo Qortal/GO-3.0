@@ -36,6 +36,7 @@ import { decryptStoredWallet } from '../utils/decryptWallet';
 import { assertForeignKeyEgress } from '../utils/foreignKeyEgress';
 import { joinNodeEndpoint, nodePathSegment } from '../utils/nodeEndpointPath';
 import { nodeOriginForQApp } from '../qortal/qappNodePaths';
+import { isRetiredNodeUrl, retiredNodeHost } from '../utils/retiredNodes';
 import {
   assertPublicKeyForAddress,
   isAddressShaped,
@@ -452,17 +453,31 @@ export const checkDifference = (
   return Date.now() - createdTimestamp < diff;
 };
 
+/**
+ * The node in use, as saved. One saved on a retired domain reads as the public
+ * node, without its API key, so nothing reaches the old address; `movedFrom`
+ * names its host.
+ */
 export const getApiKeyFromStorage = async (): Promise<string | null> => {
-  return getData<string>('apiKey').catch(() => null);
+  const saved = await getData<any>('apiKey').catch(() => null);
+  const movedFrom = retiredNodeHost(saved?.url);
+  return movedFrom ? { url: groupApi, apikey: '', movedFrom } : saved;
 };
+
+const withoutRetiredNodes = (nodes) =>
+  Array.isArray(nodes)
+    ? nodes.filter((node) => !isRetiredNodeUrl(node?.url))
+    : nodes;
 
 export const getCustomNodesFromStorage = async (): Promise<any | null> => {
   if (window?.walletStorage) {
     const res = await window.walletStorage.get('customNodes');
 
-    return res || null;
+    return withoutRetiredNodes(res) || null;
   } else {
-    return getData<any>('customNodes').catch(() => null);
+    return withoutRetiredNodes(
+      await getData<any>('customNodes').catch(() => null)
+    );
   }
 };
 

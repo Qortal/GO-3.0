@@ -1,4 +1,5 @@
 import { getData, storeData } from './chromeStorage';
+import { isRetiredNodeUrl } from './retiredNodes';
 
 const STORAGE_KEY = 'qortalGoLastPrivateNode';
 
@@ -11,7 +12,7 @@ export async function loadPrivateNodeDraft(): Promise<PrivateNodeDraft | null> {
   const stored = await getData<PrivateNodeDraft>(STORAGE_KEY);
   if (!stored || typeof stored !== 'object') return null;
   const url = typeof stored.url === 'string' ? stored.url.trim() : '';
-  if (!url) return null;
+  if (!url || isRetiredNodeUrl(url)) return null;
   return {
     url,
     apikey: typeof stored.apikey === 'string' ? stored.apikey : '',

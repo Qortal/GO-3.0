@@ -11,6 +11,19 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Node addresses that are no longer Qortal's** _(shared)_ — GO still
+  trusted five built-in node addresses on `qortalnodes.live`, a domain that
+  has another owner now. A picture in a message that pointed there was loaded
+  without asking, which told that server Your IP address and when You read
+  the message. Such a picture now shows as a link instead, like one from any
+  outside site. If You had one of these addresses saved as Your node, GO moves
+  You to the public node and tells You once, and Your node's API key is no
+  longer sent there. They are gone from the saved nodes, and adding one again
+  is refused. `api2.qortal.org`, which leads nowhere any more, is no longer
+  built in either.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

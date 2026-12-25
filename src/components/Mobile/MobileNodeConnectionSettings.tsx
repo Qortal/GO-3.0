@@ -29,6 +29,7 @@ import {
   savePrivateNodeDraft,
 } from '../../utils/privateNodeDraft';
 import { preferHttpForLocalPrivateUrl } from '../../utils/helpers';
+import { isRetiredNodeUrl } from '../../utils/retiredNodes';
 import { AuthButton } from '../Auth/AuthShell';
 
 type NodeMode = 'public' | 'private';
@@ -79,7 +80,7 @@ export function MobileNodeConnectionSettings({
 }: MobileNodeConnectionSettingsProps) {
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
-  const { t } = useTranslation(['auth']);
+  const { t } = useTranslation(['auth', 'core']);
   const selectedNode = useAtomValue(selectedNodeInfoAtom);
   const { handleSaveNodeInfo } = useAuth();
 
@@ -172,6 +173,7 @@ export function MobileNodeConnectionSettings({
   );
 
   const closeEditor = () => {
+    setError('');
     setEditor({ mode: 'hidden' });
     setDraftName('');
     setDraftUrl('');
@@ -261,6 +263,10 @@ export function MobileNodeConnectionSettings({
     }
     if (isPublicGatewayNodeUrl(url)) {
       setError(t('auth:mobile_node_settings.private_url_required'));
+      return;
+    }
+    if (isRetiredNodeUrl(url)) {
+      setError(t('core:retired_node.refused'));
       return;
     }
 

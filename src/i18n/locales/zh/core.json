@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "引用消息中的图片",
     "video": "视频"
   },
+  "retired_node": {
+    "moved": "{{host}} 已不再是 Qortal 节点。GO 现在使用公共节点。",
+    "refused": "此地址已不再属于 Qortal 节点。请使用其他地址。"
+  },
   "retry": "重试",
   "search": {
     "apps_and_websites": "应用和网站",

@@ -45,14 +45,23 @@ for (const path of Object.keys(eagerEnModules)) {
   resources.en[match[1]] = eagerEnModules[path].default;
 }
 
-const loadedLanguages = new Set<string>(['en']);
+const languageLoads = new Map<string, Promise<void>>([
+  ['en', Promise.resolve()],
+]);
 
-export async function ensureLanguageLoaded(lng: string): Promise<void> {
+/** Resolves when the language's texts are in, also if they already load. */
+export function ensureLanguageLoaded(lng: string): Promise<void> {
   const base = (lng || '').split('-')[0];
-  if (!base || loadedLanguages.has(base) || !supportedLngs.includes(base)) {
-    return;
+  if (!base || !supportedLngs.includes(base)) return Promise.resolve();
+  let load = languageLoads.get(base);
+  if (!load) {
+    load = loadLanguage(base);
+    languageLoads.set(base, load);
   }
-  loadedLanguages.add(base);
+  return load;
+}
+
+async function loadLanguage(base: string): Promise<void> {
   const loads = Object.keys(lazyLocaleModules)
     .map((path) => {
       const match = path.match(/\.\/locales\/([^/]+)\/([^/]+)\.json$/);
@@ -65,7 +74,7 @@ export async function ensureLanguageLoaded(lng: string): Promise<void> {
   try {
     await Promise.all(loads);
   } catch (error) {
-    loadedLanguages.delete(base);
+    languageLoads.delete(base);
     console.error(`[i18n] failed to load locale ${base}:`, error);
   }
 }
