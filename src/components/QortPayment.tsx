@@ -528,6 +528,7 @@ export const QortPayment = ({
             allowNegatives={false}
             addIconButtons={false}
             maxSigDigits={QORT_MAX_DECIMALS}
+            inputProps={{ inputMode: 'decimal' }}
             afterChange={setPaymentAmount}
             sx={{
               width: '100%',

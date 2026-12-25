@@ -126,6 +126,106 @@ describe('the amount in Send QORT', () => {
     }
   );
 
+  it.each([
+    ['1,5', '1.5', 1.5],
+    ['0,5', '0.5', 0.5],
+    ['12,75', '12.75', 12.75],
+    [',25', '0.25', 0.25],
+    ['1,000', '1', 1],
+    ['1,5,5', '1.55', 1.55],
+  ])(
+    'takes the comma of %s for the decimal point: %s',
+    async (keys, confirmed, sent) => {
+      render(paymentForm());
+      await typeAmount(keys);
+      expect(Number((amountField() as HTMLInputElement).value)).toBe(sent);
+      expect(await pressSend()).toEqual({ confirmed, sent });
+    }
+  );
+
+  it('takes a comma typed after the 0 it starts with', async () => {
+    render(paymentForm());
+    expect(amountField()).toHaveValue('0');
+    await userEvent.setup().type(amountField(), ',5');
+    expect(amountField()).toHaveValue('0.5');
+  });
+
+  it.each(['1,5', '1.5'])(
+    'keeps the digits of %s in their order when typed before the 0',
+    async (keys) => {
+      render(paymentForm());
+      await userEvent.setup().type(amountField(), keys, {
+        initialSelectionStart: 0,
+        initialSelectionEnd: 0,
+      });
+      expect(amountField()).toHaveValue('1.50');
+      expect(await pressSend()).toEqual({ confirmed: '1.5', sent: 1.5 });
+    }
+  );
+
+  it('goes on where it was after a key it does not take', async () => {
+    render(paymentForm({ defaultPaymentAmount: 1.5 }));
+    await userEvent.setup().type(amountField(), 'a,3', {
+      initialSelectionStart: 1,
+      initialSelectionEnd: 1,
+    });
+    expect(amountField()).toHaveValue('13.5');
+  });
+
+  it('opens the number keyboard, with its decimal key', () => {
+    render(paymentForm());
+    expect(amountField()).toHaveAttribute('inputmode', 'decimal');
+  });
+
+  it('takes a pasted decimal comma', async () => {
+    render(paymentForm());
+    const user = userEvent.setup();
+    await user.clear(amountField());
+    await user.paste('1,25');
+    expect(amountField()).toHaveValue('1.25');
+  });
+
+  it.each(['1,000', '12,500', '1,234.50', '1.234,50', '1,234,567'])(
+    'refuses %s pasted, instead of paying a thousandth of it',
+    async (text) => {
+      render(paymentForm());
+      const user = userEvent.setup();
+      await user.click(amountField());
+      // Behind the 0 the field starts with, and into an empty field.
+      await user.paste(text);
+      expect(amountField()).toHaveValue('0');
+      await user.clear(amountField());
+      await user.paste(text);
+      expect(amountField()).toHaveValue('');
+    }
+  );
+
+  it.each([
+    ['before the 0', '0', 0],
+    ['before a digit', '5', 0],
+    ['between digits', '234', 1],
+    ['behind digits', '1234', 4],
+  ])('refuses 1,000 pasted %s', async (_where, amount, caret) => {
+    render(paymentForm({ defaultPaymentAmount: Number(amount) }));
+    const field = amountField() as HTMLInputElement;
+    const user = userEvent.setup();
+    await user.click(field);
+    field.setSelectionRange(caret, caret);
+    await user.paste('1,000');
+    expect(field).toHaveValue(amount);
+  });
+
+  it('takes a pasted decimal comma with three digits that is no group', async () => {
+    render(paymentForm({ balance: 10000 }));
+    const user = userEvent.setup();
+    await user.click(amountField());
+    await user.paste('1234,567');
+    expect(amountField()).toHaveValue('01234.567');
+    await user.clear(amountField());
+    await user.paste('0,125');
+    expect(amountField()).toHaveValue('0.125');
+  });
+
   it('is the one of the last scan, also when it was edited in between', async () => {
     render(paymentForm());
     scan('5');

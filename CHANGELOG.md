@@ -19,6 +19,10 @@ desktop Hub. The format is based on
   sent. The three are now always the same, and an amount can have all 8
   decimals of QORT. A payment link opened again while Send QORT is open sets
   its recipient and amount again.
+- **A decimal comma in Send QORT** _(shared)_ — an amount typed as 1,5 lost
+  its comma and became 15, and 0,5 became 5. The comma now counts as the
+  decimal point, and the phone opens its number keyboard for the amount. A
+  pasted "1,000" is not taken, as it can mean 1000 as well as 1.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
