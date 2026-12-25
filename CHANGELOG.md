@@ -57,6 +57,10 @@ desktop Hub. The format is based on
   renamed. It now shows as an unnamed account with its short address, and the
   account details let You give it a name. An account that is also in GO's list
   keeps its name and note there when it is opened from its backup file.
+- **Back on the sign-in, create and import pages** _(mobile)_ — Back sent GO to
+  the background there. It now does what the arrow at the top does, one page at
+  a time, and waits while an account is being opened, made or imported. On the
+  page that asks for the backup of a new account it works as before.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

@@ -89,6 +89,7 @@ import {
 } from '../atoms/global';
 import { isCapacitor } from '../utils/platform';
 import { isAndroidApp } from '../utils/androidApp';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import {
   disableBiometricUnlock,
   getBiometricEnabledAddresses,
@@ -598,6 +599,17 @@ export const Wallets = ({
       setWalletEntryFilterQuery('');
     }
   }, [wallets.length]);
+
+  useAndroidBack(
+    () => {
+      if (!isLoadingEncryptSeed) changeImportView('choice');
+      return true;
+    },
+    {
+      enabled: mode === 'import' && importView !== 'choice',
+      priority: BACK_PRIORITY.detail,
+    }
+  );
 
   const selectedWalletFunc = (
     wallet,

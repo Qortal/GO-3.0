@@ -42,7 +42,9 @@ vi.mock('./Auth/MobileLoginSettingsModal', () => ({
 vi.mock('./QortalUserAvatar', () => ({ QortalUserAvatar: () => null }));
 vi.mock('../hooks/useSecureScreen', () => ({ useSecureScreen: vi.fn() }));
 
+import { isLoadingAuthenticateAtom } from '../atoms/global';
 import { storeWallets } from '../background/background.ts';
+import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
 import i18n from '../i18n/i18n';
 import { lightTheme } from '../styles/theme-light';
 import { AuthenticationForm } from './AuthenticationForm';
@@ -96,6 +98,14 @@ const saveDetails = () =>
       })
     );
   });
+
+const pressBack = () => {
+  const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+  act(() => {
+    window.dispatchEvent(back);
+  });
+  return back.defaultPrevented;
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -165,4 +175,26 @@ describe('an account restored from a backup file', () => {
       });
     }
   );
+});
+
+describe('Android Back on the sign-in page', () => {
+  it('goes to the account list', async () => {
+    await renderForm(RESTORED);
+    expect(pressBack()).toBe(true);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing while the account is being unlocked', async () => {
+    const store = await renderForm(RESTORED);
+    act(() => store.set(isLoadingAuthenticateAtom, true));
+    expect(pressBack()).toBe(true);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('does not leave the page from under its open window', async () => {
+    await renderForm(RESTORED);
+    openDetails();
+    pressBack();
+    expect(onBack).not.toHaveBeenCalled();
+  });
 });

@@ -25,9 +25,10 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import { useAtom, useStore } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import {
   authenticatePasswordAtom,
+  isLoadingAuthenticateAtom,
   mobileLoginSettingsOpenAtom,
 } from '../atoms/global';
 import { PasswordField, ErrorText } from './index';
@@ -51,6 +52,7 @@ import {
 import { ConnectionModeModal } from './Auth/ConnectionModeModal';
 import { MobileLoginSettingsModal } from './Auth/MobileLoginSettingsModal';
 import { WalletAccountEditDialog } from './Auth/WalletAccountEditDialog';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { isCapacitor } from '../utils/platform';
 import { getWallets, storeWallets } from '../background/background.ts';
 import {
@@ -161,6 +163,7 @@ export const AuthenticationForm = ({
   );
   const [biometricUnlockReady, setBiometricUnlockReady] = useState(false);
   const [biometricUnlockBusy, setBiometricUnlockBusy] = useState(false);
+  const isUnlocking = useAtomValue(isLoadingAuthenticateAtom);
   const [biometricStateResolved, setBiometricStateResolved] = useState(false);
   const [showPasswordFallback, setShowPasswordFallback] = useState(
     initialPasswordFallback
@@ -432,6 +435,19 @@ export const AuthenticationForm = ({
     handleBiometricUnlock,
     showBiometricPrimary,
   ]);
+
+  // Android Back goes to the account list, like the arrow, but not while the
+  // account is being unlocked, nor from under an open window.
+  useAndroidBack(
+    () => {
+      if (!isUnlocking && !biometricUnlockBusy) onBack();
+      return true;
+    },
+    {
+      enabled: !editOpen && !isLoginSettingsOpen,
+      priority: BACK_PRIORITY.detail,
+    }
+  );
 
   const avatarSrc = resolveWalletAvatarSrc({
     primaryName: effectivePrimaryName,

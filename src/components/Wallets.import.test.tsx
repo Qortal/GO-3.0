@@ -104,6 +104,7 @@ vi.mock('../plugins/QortalBiometric', () => ({
 }));
 vi.mock('../hooks/useSecureScreen', () => ({ useSecureScreen: vi.fn() }));
 
+import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
 import i18n from '../i18n/i18n';
 import { lightTheme } from '../styles/theme-light';
 import {
@@ -167,6 +168,14 @@ const tapButton = (key: string) =>
   act(async () => {
     fireEvent.click(screen.getByRole('button', { name: text(key) }));
   });
+
+const pressBack = () => {
+  const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+  act(() => {
+    window.dispatchEvent(back);
+  });
+  return back.defaultPrevented;
+};
 
 beforeEach(() => {
   device.android = true;
@@ -399,6 +408,38 @@ describe('importing an account from its seed phrase', () => {
     expect(seedKdf).not.toHaveBeenCalled();
     await tapButton('seed_import_anyway');
     await waitFor(() => expect(seedKdf).toHaveBeenCalledWith('My own  phrase'));
+  });
+});
+
+describe('Android Back on the import pages', () => {
+  it('goes back one page at a time, then to the account list', async () => {
+    await renderPage('seed');
+    expect(pressBack()).toBe(true);
+    expect(screen.getByText(text('import_choice_seed_title'))).toBeTruthy();
+    expect(onBack).not.toHaveBeenCalled();
+
+    expect(pressBack()).toBe(true);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for an import that is running', async () => {
+    let finish = () => {};
+    seedKdf.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(new Uint8Array(1));
+        })
+    );
+    await renderPage('seed');
+    typePhrase(PHRASE);
+    typePassword();
+    await tapButton('import_account');
+
+    expect(pressBack()).toBe(true);
+    expect(screen.getByLabelText(text('import_seed_label'))).toBeTruthy();
+    expect(onBack).not.toHaveBeenCalled();
+    await act(async () => finish());
+    await waitFor(() => expect(setExtState).toHaveBeenCalled());
   });
 });
 
