@@ -3,11 +3,12 @@
  */
 import { Capacitor } from '@capacitor/core';
 import i18n from 'i18next';
-import { downloadFromLocation, normalizeFilename } from '../utils/downloadFromLocation';
+import { downloadFromLocation } from '../utils/downloadFromLocation';
 import {
   describeMobileSave,
   saveBlobToMobileDocuments,
 } from '../utils/mobileFileSave';
+import { fileNameFromTitle } from '../utils/receivedFileName';
 import { saveFileToDiskGeneric } from '../utils/generateWallet/generateWallet';
 import {
   isNativeVideoCompressAvailable,
@@ -50,9 +51,11 @@ function mimeForKind(kind: QdnMediaItem['kind']): string {
 }
 
 function mediaSaveFilename(item: QdnMediaItem, overrideExt?: string): string {
-  const ext = overrideExt || extForKind(item.kind);
-  const base = normalizeFilename(item.title || item.identifier || 'qdn_media');
-  return base.toLowerCase().endsWith(`.${ext}`) ? base : `${base}.${ext}`;
+  return fileNameFromTitle(
+    item.title || item.identifier,
+    overrideExt || extForKind(item.kind),
+    'qdn_media'
+  );
 }
 
 /** "Saved to …" with the name the file really got. */

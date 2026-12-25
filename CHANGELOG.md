@@ -46,6 +46,10 @@ desktop Hub. The format is based on
   number, such as "image (1).png", and the "Saved to" message, its card and
   the notification panel show that name. A save that breaks off leaves no
   half file behind.
+- **File names in every script** _(mobile)_ — a file saved from QDN lost every
+  letter outside a-z from its name: "Фильм.mp4" was saved as "mp4". Files keep
+  their names now, with spaces and brackets, also the videos, songs and PDFs
+  saved from GO's own viewers.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

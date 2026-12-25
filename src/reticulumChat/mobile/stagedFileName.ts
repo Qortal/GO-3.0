@@ -14,13 +14,10 @@
  * vitest suites check it against one shared fixture:
  * android/app/src/test/resources/chat-resource-staged-names.tsv.
  */
+import { limitLength } from '../../utils/receivedFileName';
 
 /** SavedFilePolicy.FALLBACK_NAME */
 const FALLBACK_NAME = 'download';
-/** SavedFilePolicy.MAX_NAME_LENGTH, in UTF-16 units like Java's String. */
-const MAX_NAME_LENGTH = 200;
-/** SavedFilePolicy.MAX_KEPT_EXTENSION */
-const MAX_KEPT_EXTENSION = 16;
 /**
  * SavedFilePolicy.isInvisible: Java's CONTROL, FORMAT, LINE_SEPARATOR,
  * PARAGRAPH_SEPARATOR and SURROGATE types. With the `u` flag a lone
@@ -54,21 +51,6 @@ function trimEnds(s: string): string {
   let start = 0;
   while (start < t.length && isTrimmable(t.charAt(start))) start += 1;
   return t.slice(start);
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-/** SavedFilePolicy.limitLength */
-function limitLength(n: string): string {
-  if (n.length <= MAX_NAME_LENGTH) return n;
-  const dot = n.lastIndexOf('.');
-  const ext =
-    dot > 0 && n.length - dot <= MAX_KEPT_EXTENSION ? n.slice(dot) : '';
-  let cut = MAX_NAME_LENGTH - ext.length;
-  if (cut > 0 && isHighSurrogate(n.charCodeAt(cut - 1))) cut -= 1;
-  return n.slice(0, cut) + ext;
 }
 
 /** Kotlin's String.isBlank() */

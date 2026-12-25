@@ -38,7 +38,7 @@ import {
   saveBlobToMobileDocuments,
 } from '../utils/mobileFileSave';
 import { saveFileToDiskGeneric } from '../utils/generateWallet/generateWallet';
-import { normalizeFilename } from '../utils/downloadFromLocation';
+import { fileNameFromTitle } from '../utils/receivedFileName';
 import {
   QortinoZoomableBox,
   ZOOMABLE_BOX_LIMITS,
@@ -546,10 +546,7 @@ export const PdfViewer = () => {
     savePageLook(look);
   };
 
-  const pdfFileName = () =>
-    normalizeFilename(
-      title.toLowerCase().endsWith('.pdf') ? title : `${title}.pdf`
-    );
+  const pdfFileName = () => fileNameFromTitle(title, 'pdf', 'document');
 
   const handleSave = async () => {
     if (saving) return;

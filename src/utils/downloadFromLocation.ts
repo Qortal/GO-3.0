@@ -2,6 +2,7 @@ import { decryptAesCtrChunk } from '../qdn/encryption/aes-ctr-stream';
 import { createEndpoint } from '../background/background.ts';
 import { isCapacitor } from './platform';
 import { qdnResourcePath } from './qdnPath';
+import { cleanFileName } from './receivedFileName';
 import {
   isSilentSaveFile,
   mobileSaveLocationLabelFor,
@@ -17,6 +18,10 @@ import {
 import { saveQdnFileToPhone } from './qdnPhoneSave';
 import { waitForQdnResource } from './qdnResourceFetch';
 
+/**
+ * A plain ASCII name for the node's `attachmentFilename`. Not a name to save
+ * under: every other letter is lost.
+ */
 export function normalizeFilename(
   input: string,
   maxLength: number = 120
@@ -56,7 +61,7 @@ export function normalizeFilename(
     normalized = normalized.slice(0, allowedNameLength);
   }
 
-  return normalized + extension;
+  return (normalized || 'file') + extension;
 }
 
 interface DownloadFromLocationParams {
@@ -160,7 +165,7 @@ export async function downloadFromLocation(
     // silently do nothing. Stream into Documents/Qortal Go via the native
     // FileWriter plugin instead (decrypting on the fly when needed).
     if (isCapacitor()) {
-      const safeFilename = normalizeFilename(filename || 'download');
+      const safeFilename = cleanFileName(filename) || 'download';
       // Unencrypted content needs nothing from the WebView, so let the native
       // side fetch and write it in one pass rather than shuttling every chunk
       // across the bridge as base64.
@@ -169,7 +174,7 @@ export async function downloadFromLocation(
           location: { service, name, identifier },
           endpoint:
             locationUrl +
-            `?attachment=true&attachmentFilename=${encodeURIComponent(safeFilename)}`,
+            `?attachment=true&attachmentFilename=${encodeURIComponent(normalizeFilename(safeFilename))}`,
           filename: safeFilename,
           mimeType,
         });
