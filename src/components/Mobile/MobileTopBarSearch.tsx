@@ -40,6 +40,7 @@ import { getBaseApiReact } from '../../utils/globalApi';
 import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
 import { isGoLayout, useGoLayout } from '../../layout/goLayout';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { computeSearchResultsMaxHeight } from './goShellLayout';
 import type { TopBarPin } from './useTopBarPin';
 import {
@@ -232,6 +233,15 @@ export const MobileTopBarSearch = ({
     setDropdownOpen(false);
     onExpandedChange(false);
   }, [activeTabUrl, onExpandedChange, showActiveTabUrl]);
+
+  // The first press only hides the keyboard; Android keeps that one.
+  useAndroidBack(
+    () => {
+      collapse();
+      return true;
+    },
+    { enabled: expanded, priority: BACK_PRIORITY.overlay, underWindows: true }
+  );
 
   const currentUrl = (query.trim() || activeTabUrl).trim();
   // Only while the address field is open for editing — never while browsing.

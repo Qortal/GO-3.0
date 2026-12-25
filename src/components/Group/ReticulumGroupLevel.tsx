@@ -6,6 +6,7 @@ import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import {
   getReticulumGroupScoreColor,
   type ReticulumGroupScoreBreakdown,
@@ -82,6 +83,14 @@ export const GroupScoreBadge = ({
     clearCloseTimer();
     closeTimerRef.current = setTimeout(closePopover, 170);
   };
+
+  useAndroidBack(
+    () => {
+      closePopover();
+      return true;
+    },
+    { enabled: open, priority: BACK_PRIORITY.overlay }
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

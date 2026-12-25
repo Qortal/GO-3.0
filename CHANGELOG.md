@@ -11,6 +11,17 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Back closes the window or menu that is open** _(mobile)_ — with
+  **Core & settings**, the account details, **Connection mode** or many other
+  windows and menus open, Back acted on what was behind them: it left the
+  chat or sent GO to the background, and the window was still open on
+  return. Back now closes the open window or menu first, one per press, and
+  the search in the top bar as well.
+  Windows that go one step back inside keep doing that, and a call or a
+  full-screen photo on top still goes first.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

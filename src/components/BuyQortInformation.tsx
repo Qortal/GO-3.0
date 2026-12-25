@@ -48,6 +48,9 @@ export const BuyQortInformation = ({ balance }) => {
   return (
     <Dialog
       open={isOpen}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') setIsOpen(false);
+      }}
       aria-labelledby="alert-dialog-title"
       aria-describedby="alert-dialog-description"
       PaperProps={{
