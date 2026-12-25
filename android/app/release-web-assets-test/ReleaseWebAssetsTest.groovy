@@ -903,6 +903,27 @@ class ReleaseWebAssetsTest {
     }
 
     @Test
+    void checkApkFailsOnTracesOfTheBuildAndUnusedPlugins() {
+        [['lib/arm64-v8a/libllama.so', "x\n/home/me/GO/android/app/src/main/cpp/llama.cpp/a.c\n" * 3, 'build folder names:     3'],
+         ['classes2.dex', 'Lcom/transistorsoft/x;', 'unused plugins:         1'],
+         ['assets/public/plugins/some-plugin/x.js', 'x', 'unused plugins:         1'],
+         ['META-INF/version-control-info.textproto', 'x', 'note about the source:  1']].each { name, text, line ->
+            Map<String, String> entries = checkApkEntries()
+            entries[(String) name] = (String) text
+            def (int code, String out) = runCheckApk(entries)
+            assertEquals(out, 1, code)
+            assertTrue(out, out.contains(line))
+        }
+        // The same files without a trace are fine.
+        Map<String, String> entries = checkApkEntries()
+        entries['lib/arm64-v8a/libllama.so'] = './llama.cpp/src/a.c'
+        entries['classes.dex'] = 'Lcom/github/Qortal/x;'
+        def (int code, String out) = runCheckApk(entries)
+        assertEquals(out, 0, code)
+        assertTrue(out, out.contains('block for Google:       0'))
+    }
+
+    @Test
     void checkApkWarnsAboutAShippedDebugEntryChunk() {
         Map<String, String> entries = checkApkEntries()
         entries['assets/public/assets/qortinoDebug-DDD.js'] = 'x'

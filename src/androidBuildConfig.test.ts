@@ -56,6 +56,29 @@ describe('what goes into the Android app', () => {
     expect(manifest).not.toContain('USE_EXACT_ALARM');
   });
 
+  it('packs fixed versions of the Python packages and of Gradle', () => {
+    const installs = read('android/app/build.gradle').match(
+      /^\s*install ".*"$/gm
+    );
+    expect(installs?.length).toBeGreaterThan(0);
+    expect(installs?.filter((line) => !/==[\d.]+"$/.test(line))).toEqual([]);
+    expect(read('android/gradle/wrapper/gradle-wrapper.properties')).toMatch(
+      /^distributionSha256Sum=[0-9a-f]{64}$/m
+    );
+  });
+
+  it('leaves no traces of the build computer in a release', () => {
+    const gradle = read('android/app/build.gradle');
+    expect(gradle).toContain('includeInApk = false');
+    expect(gradle).toContain('vcsInfo.include = false');
+    const cmake = read('android/app/src/main/cpp/CMakeLists.txt');
+    // It only counts for what is added after it.
+    expect(cmake.indexOf('-ffile-prefix-map=')).toBeGreaterThan(0);
+    expect(cmake.indexOf('-ffile-prefix-map=')).toBeLessThan(
+      cmake.indexOf('add_subdirectory(llama.cpp)')
+    );
+  });
+
   it('carries no font that GO may not pass on', () => {
     expect(
       existsSync(resolve(process.cwd(), 'src/styles/fonts/Cambon-Light.ttf'))

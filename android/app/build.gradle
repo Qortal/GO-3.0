@@ -58,7 +58,10 @@ android {
                 // live Qortal mesh exactly. Only cryptography comes from pip
                 // (a Chaquopy prebuilt wheel); GO never configures serial
                 // interfaces, so pyserial is not installed.
-                install "cryptography"
+                // Fixed versions, so a build does not pick up new ones by itself.
+                install "cryptography==42.0.8"
+                install "cffi==1.17.1"
+                install "pycparser==3.12"
             }
         }
         sourceSets {
@@ -73,6 +76,11 @@ android {
         // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
         // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    // AGP would add a list of the app's libraries that only Google can read.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     buildFeatures {
         buildConfig true
@@ -92,6 +100,8 @@ android {
             // Same certificate as every earlier GO 3.0 release; a different
             // key would force users to uninstall and lose their data.
             signingConfig signingConfigs.debug
+            // No note about the build machine's Git checkout in the APK.
+            vcsInfo.include = false
             // The web bundle's source maps and debug pages stay out of this
             // variant's assets (GO-40): see release-web-assets.gradle.
             minifyEnabled false
