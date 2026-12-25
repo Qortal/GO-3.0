@@ -104,7 +104,7 @@ import {
 import { isQortalBiometricHardwareAvailable } from '../plugins/QortalBiometric';
 
 const parsefilenameQortal = (filename) => {
-  return filename.startsWith('qortal_backup_') ? filename.slice(14) : filename;
+  return filename.replace(/^qortal_backup_/, '').replace(/\.json$/i, '');
 };
 
 const shortenAddress = (address?: string) => {
@@ -1843,10 +1843,13 @@ const WalletRow = ({
   )
     ? cachedAvatarEntry?.dataUrl
     : undefined;
+  const fileLabel = wallet?.filename
+    ? parsefilenameQortal(wallet.filename).trim()
+    : '';
+  // GO names a backup after its address, which the row shows below anyway.
   const displayName =
     effectivePrimaryName ||
-    wallet?.name ||
-    (wallet?.filename ? parsefilenameQortal(wallet.filename) : null) ||
+    (fileLabel !== wallet?.address0 && fileLabel) ||
     t('auth:authentication_form.unnamed_account');
   const addressLabel = shortenAddress(wallet?.address0);
 

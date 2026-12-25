@@ -116,6 +116,7 @@ import {
   setCachedWalletKdfKey,
 } from '../utils/walletKdfSessionCache';
 import { WalletsView } from './App/WalletsView';
+import { Wallets } from './Wallets';
 
 const text = (key: string, options = {}) =>
   i18n.t(`auth:entry.${key}`, options) as string;
@@ -398,5 +399,43 @@ describe('importing an account from its seed phrase', () => {
     expect(seedKdf).not.toHaveBeenCalled();
     await tapButton('seed_import_anyway');
     await waitFor(() => expect(seedKdf).toHaveBeenCalledWith('My own  phrase'));
+  });
+});
+
+describe('the name of an account restored from a file', () => {
+  const renderList = () =>
+    render(
+      <Provider store={createStore()}>
+        <ThemeProvider theme={lightTheme}>
+          <Wallets
+            mode="entry"
+            setExtState={setExtState}
+            setRawWallet={setRawWallet}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+
+  it('is not the file name GO gave the backup', async () => {
+    device.wallets = [
+      { address0: ADDRESS, filename: `qortal_backup_${ADDRESS}.json` },
+    ];
+    renderList();
+    expect(
+      await screen.findByText(
+        i18n.t('auth:authentication_form.unnamed_account')
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(new RegExp(ADDRESS))).toBeNull();
+  });
+
+  it('is the name of a renamed file, without its ending', async () => {
+    device.wallets = [
+      { address0: ADDRESS, filename: 'Savings.JSON' },
+      { address0: 'QOther', filename: 'old.json', name: 'Holiday' },
+    ];
+    renderList();
+    expect(await screen.findByText('Savings')).toBeTruthy();
+    expect(screen.getByText('Holiday')).toBeTruthy();
   });
 });

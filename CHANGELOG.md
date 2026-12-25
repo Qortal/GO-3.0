@@ -52,6 +52,11 @@ desktop Hub. The format is based on
   only says which words they are by number. Capitals and extra spaces are put
   right, and GO says so. A phrase can still be imported exactly as typed, for
   example one You made up Yourself.
+- **Restored accounts have a proper name** _(shared)_ — an account restored
+  from a backup file was called after the file ("Q….json") and could not be
+  renamed. It now shows as an unnamed account with its short address, and the
+  account details let You give it a name. An account that is also in GO's list
+  keeps its name and note there when it is opened from its backup file.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
