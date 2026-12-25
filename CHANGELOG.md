@@ -11,6 +11,18 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Each account keeps its own open tabs** _(mobile)_ — with two or more
+  accounts in GO, the first one in the list could open with the tabs of the
+  account used last, and its own open tabs were lost for good. Logging out
+  and in again, going back from the unlock screen to the list of accounts,
+  or an unlock faster than the node lost all open tabs. Now each account
+  gets its own tabs back, and a tab opened by a link in the meantime stays
+  open and on screen. An app brought back after a logout asks again for what
+  it was allowed for that session. Opening GO with the phone held sideways no
+  longer loses the tabs either.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
