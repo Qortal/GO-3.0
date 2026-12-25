@@ -250,6 +250,7 @@ final class ResumableDownload {
                 link.await(delay, nudges);
                 if (link.nudges() != nudges) {
                     failures = 0;
+                    quietSince = link.now();
                     stir();
                 }
             }
@@ -320,7 +321,11 @@ final class ResumableDownload {
         long settle = DownloadResumePolicy.settleMs(total, sizeInDoubt(), troubled)
             - (link.now() - totalSince);
         // Complete once an answer had nothing to add to a size that stands.
-        if (reached == total && settle <= 0) return true;
+        if (reached == total && settle <= 0) {
+            if (!isCut()) return true;
+            waitForTheRest();
+            return false;
+        }
         // A file that still grows is fetched as it comes.
         if (settle > 0) pause(Math.min(settle, DownloadResumePolicy.SETTLE_MS));
         return false;
@@ -331,6 +336,24 @@ final class ResumableDownload {
         // After a new start it is another version: the pieces were not counted for that one.
         if (grew || startOvers > 0) return true;
         return terms.atLeastBytes >= 0 ? total < terms.atLeastBytes : !terms.nodeHasFile;
+    }
+
+    /**
+     * Whether the file is certainly longer than the node says: its pieces come
+     * to more. It is still being unpacked, however long that stands still, or
+     * the unpacking was broken off.
+     */
+    private boolean isCut() {
+        return startOvers == 0 && total < terms.atLeastBytes;
+    }
+
+    private void waitForTheRest() throws InterruptedException, Failure {
+        if (link.now() - lastByteAt >= DownloadResumePolicy.GIVE_UP_ON_NODE_MS) {
+            throw new Failure(
+                Reason.NODE_ERROR, 0, new IOException("The node has only a part of the file")
+            );
+        }
+        pause(DownloadResumePolicy.DOUBTED_SETTLE_MS);
     }
 
     /**
@@ -446,6 +469,7 @@ final class ResumableDownload {
         }
         written += length;
         lastByteAt = link.now();
+        quietSince = lastByteAt;
         listener.onProgress(written, Math.max(0, total));
     }
 
@@ -504,9 +528,8 @@ final class ResumableDownload {
         ) ? new Failure(Reason.NO_CONNECTION, 0, error) : null;
     }
 
-    /** Something happened: worth keeping the phone awake for. */
+    /** Bytes come in, if only to compare them: the phone stays awake for them. */
     private void stir() {
-        quietSince = link.now();
         resting = false;
         listener.onBusy(BUSY_AFTER_BYTES_MS);
     }

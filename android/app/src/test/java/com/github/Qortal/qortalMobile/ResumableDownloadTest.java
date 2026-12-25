@@ -770,6 +770,36 @@ public class ResumableDownloadTest {
         assertSavedInFull(gone);
     }
 
+    /** However long the unpacking stands still, the pieces tell that more is to come. */
+    @Test
+    public void aFileThatIsKnownToBeCutIsNeverTakenForWhole() throws Exception {
+        World slow = unpacking(3 * MB, MB, 37);
+        slow.atLeastBytes = 3 * MB - 100_000;
+        unpackTheRest(slow, 5 * MINUTE);
+        assertSavedInFull(slow);
+
+        World brokenOff = unpacking(3 * MB, MB, 38);
+        brokenOff.atLeastBytes = 3 * MB - 100_000;
+        long from = brokenOff.now;
+        assertEquals(Reason.NODE_ERROR, failureOf(brokenOff).reason);
+        assertTrue(brokenOff.now - from >= DownloadResumePolicy.GIVE_UP_ON_NODE_MS);
+        assertTrue(brokenOff.now - from < HOUR);
+    }
+
+    /** Bytes that are only compared again are no progress. */
+    @Test
+    public void aFileThatAlwaysBreaksAtTheSameByteLetsThePhoneSleep() {
+        World world = new World(bytes(MB, 39));
+        world.breakAfter = 400_000;
+        // Every new try is given the start and the end of what is saved, and no more.
+        world.onBreak = () -> world.breakAfter = world.served + 2 * 64 * 1024;
+        long from = world.now;
+        assertEquals(Reason.NO_CONNECTION, failureOf(world).reason);
+        assertTrue(world.now - from >= DownloadResumePolicy.GIVE_UP_AFTER_MS);
+        assertEquals(400_000, world.saved.size());
+        assertTrue(world.asleepMs > 12 * HOUR);
+    }
+
     /** A slow disk lets the unpacking stand still for seconds. */
     @Test
     public void aNodeMayPauseWhileItUnpacksAFile() throws Exception {

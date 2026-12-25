@@ -258,9 +258,10 @@ final class DocumentDownloads {
                 String key = entry.getKey();
                 if (isRunning(key)) continue;
                 try {
-                    deleteUnfinished(String.valueOf(entry.getValue()));
+                    if (!deleteUnfinished(String.valueOf(entry.getValue()))) continue;
                 } catch (RuntimeException e) {
                     Log.w(TAG, "could not remove an unfinished download", e);
+                    continue;
                 }
                 unfinished.edit().remove(key).apply();
             }
@@ -275,15 +276,17 @@ final class DocumentDownloads {
         return false;
     }
 
-    private void deleteUnfinished(String file) {
+    /** False when it is still there, as without the storage permission. */
+    private boolean deleteUnfinished(String file) {
         if (file.startsWith("content://")) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MediaStoreFile.deleteUnfinished(appContext.getContentResolver(), Uri.parse(file));
             }
         } else if (PartFile.isPartFile(file)) {
-            //noinspection ResultOfMethodCallIgnored
-            new File(file).delete();
+            File part = new File(file);
+            return part.delete() || !part.exists();
         }
+        return true;
     }
 
     private DownloadTarget createFile(Order order) throws IOException {

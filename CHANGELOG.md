@@ -30,8 +30,9 @@ desktop Hub. The format is based on
   from QDN failed when the phone changed from Wi-Fi to mobile data or lost
   the network for a moment, and had to be saved again from the start. It now
   waits for the network, says so on its card and in the notification tray,
-  and goes on where it stopped; it gives up only after a day without any
-  progress. This also works with the screen off and when Android has closed
+  and goes on where it stopped. It gives up after a day without any
+  progress, or after 15 minutes when the node gives only errors or nothing at
+  all. This also works with the screen off and when Android has closed
   GO's page in the meantime, and a long wait does not keep the phone awake.
   A download that fails or is cancelled leaves no half file behind, and an
   older file of the same name stays until the new one is complete.
@@ -39,8 +40,7 @@ desktop Hub. The format is based on
   stopped watching the node after 15 minutes, even while more of the file
   was coming in, and then failed. The 15 minutes now start again with every
   new piece. The tray also follows a save from 0 % once the node has the
-  file; it stood still there before. A Q-App that asked for the file is no
-  longer told after an hour that the save failed while it still goes on.
+  file; it stood still there before.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

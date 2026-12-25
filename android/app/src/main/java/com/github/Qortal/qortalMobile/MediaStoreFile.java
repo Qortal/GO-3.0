@@ -91,9 +91,11 @@ final class MediaStoreFile implements DownloadTarget {
     /**
      * Beside an older file of its name MediaStore called this one "name (1)".
      * That one goes only now, when nothing can be lost any more. A phone that
-     * does not let either happen keeps the file under the name it has.
+     * does not let either happen keeps the file under the name it has. Android
+     * 10 never lets a file in Documents be renamed, so there both stay.
      */
     private void replaceOlder() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
         try {
             Uri older = FileWriter.findExistingFile(resolver, collection(), name, relativePath);
             if (older == null || older.equals(uri)) return;
