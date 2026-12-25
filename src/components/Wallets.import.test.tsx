@@ -323,4 +323,80 @@ describe('importing an account from its seed phrase', () => {
     ]);
     expect(disableBiometricUnlock).not.toHaveBeenCalled();
   });
+
+  it('points out a misspelled word instead of opening another account', async () => {
+    await renderPage('seed');
+    typePhrase(
+      PHRASE.replace('abacus', 'abaccus').replace('advice', 'advicce')
+    );
+    typePassword();
+    await tapButton('import_account');
+
+    // The phrase is hidden, and so are its words.
+    expect(
+      screen.getByText(
+        text('seed_check_unknown_words', { words: 'word 3, word 14' })
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/abaccus/)).toBeNull();
+    await tapButton('show_seed_phrase');
+    expect(
+      screen.getByText(
+        text('seed_check_unknown_words', { words: 'abaccus, advicce' })
+      )
+    ).toBeTruthy();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      text('seed_check_warning')
+    );
+    expect(seedKdf).not.toHaveBeenCalled();
+    expect(device.wallets).toEqual([]);
+
+    // Put right, it is imported without another question.
+    typePhrase(PHRASE);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await tapButton('import_account');
+    await waitFor(() => expect(seedKdf).toHaveBeenCalledWith(PHRASE));
+  });
+
+  it('notices a missing word', async () => {
+    await renderPage('seed');
+    typePhrase(PHRASE.replace('advice', ''));
+    typePassword();
+    await tapButton('import_account');
+
+    expect(
+      screen.getByText(text('seed_check_word_count', { typed: 13 }))
+    ).toBeTruthy();
+    expect(seedKdf).not.toHaveBeenCalled();
+  });
+
+  it('puts capitals and extra spaces right, and says so', async () => {
+    await renderPage('seed');
+    typePhrase(` ${PHRASE} `);
+    expect(screen.queryByText(text('seed_check_corrected'))).toBeNull();
+    typePhrase(` ${PHRASE.replace('ably abase', 'Ably  abase')} `);
+    expect(screen.getByText(text('seed_check_corrected'))).toBeTruthy();
+    typePassword();
+    await tapButton('import_account');
+    await waitFor(() => expect(seedKdf).toHaveBeenCalledWith(PHRASE));
+  });
+
+  it('still opens an account that was made with those capitals', async () => {
+    const typed = PHRASE.replace('ably abase', 'Ably  abase');
+    await renderPage('seed');
+    typePhrase(` ${typed} `);
+    typePassword();
+    await tapButton('seed_import_anyway');
+    await waitFor(() => expect(seedKdf).toHaveBeenCalledWith(typed));
+  });
+
+  it('imports a phrase of your own exactly as typed', async () => {
+    await renderPage('seed');
+    typePhrase(' My own  phrase ');
+    typePassword();
+    await tapButton('import_account');
+    expect(seedKdf).not.toHaveBeenCalled();
+    await tapButton('seed_import_anyway');
+    await waitFor(() => expect(seedKdf).toHaveBeenCalledWith('My own  phrase'));
+  });
 });

@@ -45,6 +45,13 @@ desktop Hub. The format is based on
   this is off now and can be turned on again in the login settings. For a
   backup file of an account that is already there, GO says that the current
   password stays and how to use the file instead.
+- **A typing mistake in a seed phrase is noticed** _(shared)_ — a phrase with a
+  misspelled or missing word opened a different, empty account, as if the money
+  were gone. GO now names the words it does not know and says when the number
+  of words is wrong, before it imports anything. While the phrase is hidden, it
+  only says which words they are by number. Capitals and extra spaces are put
+  right, and GO says so. A phrase can still be imported exactly as typed, for
+  example one You made up Yourself.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

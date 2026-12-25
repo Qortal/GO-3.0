@@ -65,6 +65,11 @@ import {
 import { getBaseApiReactForPrimaryName } from '../utils/globalApi';
 import { QortalUserAvatar } from './QortalUserAvatar';
 import PhraseWallet from '../utils/generateWallet/phrase-wallet.ts';
+import {
+  checkSeedPhrase,
+  SEED_PHRASE_WORD_COUNT,
+  type SeedPhraseCheck,
+} from '../utils/generateWallet/checkSeedPhrase';
 import { decryptStoredWalletFromSeedPhrase } from '../utils/decryptWallet.ts';
 import { clearWalletKdfSessionCache } from '../utils/walletKdfSessionCache';
 import { crypto } from '../constants/decryptWallet.ts';
@@ -176,6 +181,19 @@ export const Wallets = ({
   const [isLoading, setIsLoading] = useState(true);
   const [seedValue, setSeedValue] = useState('');
   const [seedError, setSeedError] = useState('');
+  /** What doesn't look right in the typed phrase, until it is changed. */
+  const [seedCheck, setSeedCheck] = useState<SeedPhraseCheck | null>(null);
+  /**
+   * The phrase is imported with other capitals or spaces than typed. The key
+   * comes from the exact text, so an account once opened with this very text
+   * is a different one: it is said, and the typed text can be imported too.
+   */
+  const seedIsCorrected = useMemo(() => {
+    const typed = seedValue.trim();
+    if (!typed) return false;
+    const { phrase } = checkSeedPhrase(typed);
+    return phrase !== null && phrase !== typed;
+  }, [seedValue]);
   const [password, setPassword] = useState('');
   const [isLoadingEncryptSeed, setIsLoadingEncryptSeed] = useState(false);
   const [isSeedVisible, setIsSeedVisible] = useState(false);
@@ -882,11 +900,17 @@ export const Wallets = ({
     }
   }, []);
 
-  const importSeedphrase = async () => {
+  const importSeedphrase = async (asTyped = false) => {
     try {
-      setIsLoadingEncryptSeed(true);
       setSeedError('');
-      const res = await decryptStoredWalletFromSeedPhrase(seedValue.trim());
+      const check = checkSeedPhrase(seedValue);
+      const phrase = asTyped ? seedValue.trim() : check.phrase;
+      if (!phrase) {
+        setSeedCheck(check);
+        return;
+      }
+      setIsLoadingEncryptSeed(true);
+      const res = await decryptStoredWalletFromSeedPhrase(phrase);
       const wallet2 = new PhraseWallet(res, walletVersion);
       const wallet = await wallet2.generateSaveWalletData(
         password,
@@ -926,6 +950,7 @@ export const Wallets = ({
           await disableBiometricUnlock(wallet.address0).catch(console.error);
         }
         setSeedValue('');
+        setSeedCheck(null);
         setPassword('');
         changeImportView('choice');
         setBackupImportHint(
@@ -1516,7 +1541,10 @@ export const Wallets = ({
                 ? { type: isSeedVisible ? 'text' : 'password' }
                 : { multiline: true, minRows: 4 })}
               value={seedValue}
-              onChange={(event) => setSeedValue(event.target.value)}
+              onChange={(event) => {
+                setSeedValue(event.target.value);
+                setSeedCheck(null);
+              }}
               placeholder={t('auth:entry.import_seed_placeholder')}
               autoComplete="off"
               sx={seedTextFieldSx(theme, isSeedVisible, !seedInputIsPassword)}
@@ -1591,16 +1619,87 @@ export const Wallets = ({
             </Typography>
           )}
 
+          {seedCheck && (
+            <Box role="alert">
+              {seedCheck.unknownWords.length > 0 && (
+                <Typography
+                  sx={{
+                    color: theme.palette.other.danger,
+                    fontSize: '0.84rem',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {t('auth:entry.seed_check_unknown_words', {
+                    // A hidden phrase stays hidden: only the places are named.
+                    words: seedCheck.unknownWords
+                      .map(({ word, position }) =>
+                        isSeedVisible
+                          ? word
+                          : t('auth:entry.seed_check_word_number', {
+                              number: position,
+                            })
+                      )
+                      .join(', '),
+                  })}
+                </Typography>
+              )}
+              {seedCheck.wordCount !== SEED_PHRASE_WORD_COUNT && (
+                <Typography
+                  sx={{
+                    color: theme.palette.other.danger,
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  {t('auth:entry.seed_check_word_count', {
+                    typed: seedCheck.wordCount,
+                  })}
+                </Typography>
+              )}
+              <Typography
+                sx={{
+                  color: theme.palette.text.secondary,
+                  fontSize: '0.84rem',
+                  lineHeight: 1.55,
+                  mt: 0.6,
+                }}
+              >
+                {t('auth:entry.seed_check_warning')}
+              </Typography>
+            </Box>
+          )}
+
+          {seedIsCorrected && (
+            <Typography
+              role="status"
+              sx={{
+                color: theme.palette.text.secondary,
+                fontSize: '0.84rem',
+                lineHeight: 1.55,
+              }}
+            >
+              {t('auth:entry.seed_check_corrected')}
+            </Typography>
+          )}
+
           <AuthButton
             disabled={
               !seedValue.trim() || !password.trim() || isLoadingEncryptSeed
             }
-            onClick={importSeedphrase}
+            onClick={() => importSeedphrase()}
           >
             {isLoadingEncryptSeed
               ? t('auth:entry.importing_account')
               : t('auth:entry.import_account')}
           </AuthButton>
+          {(seedCheck || seedIsCorrected) && (
+            <AuthButton
+              disabled={!password.trim() || isLoadingEncryptSeed}
+              onClick={() => importSeedphrase(true)}
+              primary={false}
+            >
+              {t('auth:entry.seed_import_anyway')}
+            </AuthButton>
+          )}
         </Box>
       )}
     </Box>
