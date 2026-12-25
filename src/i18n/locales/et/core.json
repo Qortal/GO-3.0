@@ -768,6 +768,13 @@
   },
   "devmode_apps": "arendusrežiimi rakendused",
   "directory": "kataloog",
+  "dm_alerts": {
+    "first_contact": "{{name}} kirjutas sulle",
+    "first_contact_body": "Ava Q-Chat, et sõnumit lugeda. Seal saad selle inimese ka peita.",
+    "new_message": "Uus sõnum: {{name}}",
+    "new_message_from_friend": "Uus sõnum sõbralt",
+    "open_chat": "Ava Q-Chat, et seda vaadata."
+  },
   "dm_friend_events": {
     "they_added": "{{name}} lisas sind sõbraks.",
     "they_added_available": "{{name}} lisas sind sõbraks. Helistamine on nüüd saadaval.",

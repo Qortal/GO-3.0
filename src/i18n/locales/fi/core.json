@@ -768,6 +768,13 @@
   },
   "devmode_apps": "kehittäjätilan sovellukset",
   "directory": "hakemisto",
+  "dm_alerts": {
+    "first_contact": "{{name}} kirjoitti sinulle",
+    "first_contact_body": "Avaa Q-Chat, niin voit lukea viestin. Voit myös piilottaa tämän henkilön siellä.",
+    "new_message": "Uusi viesti: {{name}}",
+    "new_message_from_friend": "Uusi viesti kaverilta",
+    "open_chat": "Avaa Q-Chat, niin näet sen."
+  },
   "dm_friend_events": {
     "they_added": "{{name}} lisäsi sinut ystäväksi.",
     "they_added_available": "{{name}} lisäsi sinut ystäväksi. Puhelut ovat nyt käytettävissä.",

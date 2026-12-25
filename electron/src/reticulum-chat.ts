@@ -425,6 +425,8 @@ export type ReticulumDmSummary = {
   lastEvent: ReticulumDmEvent | null;
   unreadCount: number;
   updatedAt: number;
+  /** The chat was read up to this message time, on any of the devices. */
+  readThroughTimestamp?: number;
   silenced?: boolean;
   lastCall?: ReticulumDirectCallHistoryRecord | null;
   unreadMissedCallCount?: number;

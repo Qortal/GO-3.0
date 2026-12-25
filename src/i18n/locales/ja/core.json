@@ -768,6 +768,13 @@
   },
   "devmode_apps": "開発モードアプリ",
   "directory": "ディレクトリ",
+  "dm_alerts": {
+    "first_contact": "{{name}}からメッセージが届きました",
+    "first_contact_body": "Q-Chatを開いて読めます。この人を非表示にすることもできます。",
+    "new_message": "{{name}}からの新しいメッセージ",
+    "new_message_from_friend": "友だちからの新しいメッセージ",
+    "open_chat": "Q-Chatを開いて確認してください。"
+  },
   "dm_friend_events": {
     "they_added": "{{name}}があなたを友達に追加しました。",
     "they_added_available": "{{name}}があなたを友達に追加しました。通話が利用可能になりました。",

@@ -28,24 +28,25 @@ export function isHubBeingViewed(): boolean {
   );
 }
 
-export function shouldNotifyForReticulumDm({
-  event,
-  friendsByAddress,
-  listeningSince,
-  lastRunMark = null,
-  now = Date.now(),
-  myAddress,
-  hubIsBeingViewed,
-}: {
+type ReticulumDmAlertArgs = {
   event: ReticulumDmNotificationEvent;
-  friendsByAddress: Record<string, DmFriendStored>;
   listeningSince: number;
   /** When GO last ran for this account (see chatAlertFloor); null if unknown. */
   lastRunMark?: number | null;
   now?: number;
   myAddress: string;
   hubIsBeingViewed: boolean;
-}): boolean {
+};
+
+/** Whether an event is a new, unread message to the user, whoever sent it. */
+export function isAlertableReticulumDm({
+  event,
+  listeningSince,
+  lastRunMark = null,
+  now = Date.now(),
+  myAddress,
+  hubIsBeingViewed,
+}: ReticulumDmAlertArgs): boolean {
   const eventId = typeof event?.eventId === 'string' ? event.eventId : '';
   const senderAddress =
     typeof event?.senderAddress === 'string' ? event.senderAddress : '';
@@ -59,10 +60,21 @@ export function shouldNotifyForReticulumDm({
       senderAddress &&
       senderAddress !== myAddress &&
       recipientAddress === myAddress &&
-      friendsByAddress?.[senderAddress] &&
       event.readByOwner !== true &&
       !hubIsBeingViewed &&
       Number.isFinite(timestamp) &&
       timestamp >= chatAlertFloor({ listeningSince, lastRunMark, now })
+  );
+}
+
+export function shouldNotifyForReticulumDm({
+  friendsByAddress,
+  ...args
+}: ReticulumDmAlertArgs & {
+  friendsByAddress: Record<string, DmFriendStored>;
+}): boolean {
+  return (
+    isAlertableReticulumDm(args) &&
+    Boolean(friendsByAddress?.[String(args.event.senderAddress)])
   );
 }

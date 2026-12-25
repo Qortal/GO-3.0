@@ -7,6 +7,7 @@ vi.mock('../../encryption/addressKeyCheck', () => ({
 
 import {
   dmFriendFromHistory,
+  isDmFriendAddedNotice,
   isOwnFriendAddDeleted,
   ownFriendRemovalPeer,
   restoreDmFriendFromHistory,
@@ -44,6 +45,9 @@ const friendAdd = (
   }),
   ...overrides,
 });
+
+const SEALED =
+  '{"e2e":1,"s":"d","n":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","c":"AAAAAAAAAAAAAAAAAAAAAA==","expiryDurationMs":0}';
 
 const deleteOf = (target: string, timestamp: number, sender = ME) => ({
   eventId: `del-${++seq}`,
@@ -158,8 +162,6 @@ describe('dmFriendFromHistory', () => {
   });
 
   it('restores from a sealed add notice once the engine opened it', () => {
-    const SEALED =
-      '{"e2e":1,"s":"d","n":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","c":"AAAAAAAAAAAAAAAAAAAAAA==","expiryDurationMs":0}';
     const plain = friendAdd(ME, PEER, 1000);
     const waiting = {
       ...plain,
@@ -271,6 +273,30 @@ describe('restoreDmFriendFromHistory', () => {
         timeoutMs: 10,
       })
     ).toBeNull();
+  });
+});
+
+describe('isDmFriendAddedNotice', () => {
+  it('recognizes the notice, plain or opened, and nothing else', () => {
+    const plain = friendAdd(PEER, ME, 1000);
+    expect(isDmFriendAddedNotice(plain)).toBe(true);
+    const sealed = {
+      ...plain,
+      payload: SEALED,
+      payloadState: 'waiting_key',
+    };
+    expect(isDmFriendAddedNotice(sealed)).toBe(false);
+    expect(
+      isDmFriendAddedNotice({
+        ...sealed,
+        payloadState: 'opened',
+        openedPayload: plain.payload,
+      })
+    ).toBe(true);
+    expect(isDmFriendAddedNotice(peerText(1000))).toBe(false);
+    for (const broken of [null, undefined, {}, { payload: '{' }]) {
+      expect(isDmFriendAddedNotice(broken)).toBe(false);
+    }
   });
 });
 
