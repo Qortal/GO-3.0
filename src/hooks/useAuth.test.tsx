@@ -896,4 +896,45 @@ describe('useAuth', () => {
       expect(store.get(isOpenCoreSetup)).toBe(false);
     });
   });
+
+  describe('creating an account', () => {
+    it.each([
+      ['does not answer', () => stubNodeDown()],
+      [
+        'refuses the key',
+        () =>
+          stubFetch({
+            '/admin/status': '{}',
+            '/admin/settings/localAuthBypassEnabled': 'false',
+            '/admin/apikey/test': KEY_REFUSED,
+          }),
+      ],
+    ])(
+      'on GO keeps the chosen node when it %s, without asking it',
+      async (_label, stubNode) => {
+        runAsGo();
+        const fetchMock = stubNode();
+        const sendMessage = stubSendMessage();
+        const { result, store } = renderUseAuth();
+
+        await act(() => result.current.validateApiKeyFromRegistration());
+
+        expect(store.get(selectedNodeInfoAtom)).toEqual(REMOTE_NODE);
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it('on the desktop goes on with the public node, as before', async () => {
+      runAsDesktop();
+      stubNodeDown();
+      const sendMessage = stubSendMessage();
+      const { result, store } = renderUseAuth();
+
+      await act(() => result.current.validateApiKeyFromRegistration());
+
+      expect(store.get(selectedNodeInfoAtom)).toEqual(PUBLIC_NODE);
+      expect(sendMessage).toHaveBeenCalledWith('setApiKey', PUBLIC_NODE);
+    });
+  });
 });

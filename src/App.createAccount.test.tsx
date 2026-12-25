@@ -31,6 +31,16 @@ vi.mock('./components/Desktop/CustomTitleBar', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   CustomTitleBar: () => null,
 }));
+// Android's side of GO, which isn't there: nothing is reported.
+vi.mock('./plugins/QortalBackground', () => ({
+  QortalBackground: {
+    addListener: async () => ({ remove: () => undefined }),
+    getDeviceNetwork: async () => ({ online: true }),
+  },
+}));
+vi.mock('./components/Mobile/MobileBackgroundSetup', () => ({
+  MobileBackgroundSetup: () => null,
+}));
 vi.mock('./contexts/GroupCallContext', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   GroupCallProvider: ({ children }) => children,
@@ -92,6 +102,7 @@ import App from './App';
 import {
   extStateAtom,
   reticulumEnabledAtom,
+  selectedNodeInfoAtom,
 } from './atoms/global';
 import i18n from './i18n/i18n';
 import { clearAppSessionUnlocked } from './lib/appLock';
@@ -248,5 +259,27 @@ describe('creating an account in GO', { timeout: 20_000 }, () => {
     await tap('backup_wallet');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(button('enter_hub')).toBeEnabled();
+  });
+
+  it('enters GO on the chosen node even when it does not answer', async () => {
+    // The public node answers, the tunnel to the user's own node does not.
+    global.fetch = vi.fn(async (url: string) => {
+      if (String(url).startsWith('http://127.0.0.1')) {
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    const store = await openBackupPage();
+    await act(async () => {
+      store.set(selectedNodeInfoAtom, {
+        url: 'http://127.0.0.1:12391',
+        apikey: 'key',
+      });
+    });
+    await tap('backup_wallet');
+    await tap('enter_hub');
+
+    await waitFor(() => expect(store.get(extStateAtom)).toBe('authenticated'));
+    expect(auth.handleSaveNodeInfo).not.toHaveBeenCalled();
   });
 });

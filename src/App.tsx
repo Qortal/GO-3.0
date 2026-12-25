@@ -2101,6 +2101,9 @@ function App() {
       };
     }
 
+    // The node the user chose on GO stays, also when it is out of reach.
+    if (goApp && isLocalNodeUrl(selectedUrl)) return enterWithoutNode;
+
     if (isLocalNodeUrl(selectedUrl) && !(await isLocalCoreReadyForHub())) {
       if (await isPublicNodeReachable()) {
         setPublicNodeUnavailable(false);
@@ -2114,7 +2117,6 @@ function App() {
         };
       }
 
-      if (goApp) return enterWithoutNode;
       setPublicNodeUnavailable(true);
       setOpenCoreSetup(true);
       return blockedEntry;

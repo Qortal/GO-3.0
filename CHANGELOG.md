@@ -24,6 +24,10 @@ desktop Hub. The format is based on
   wiped out the first one's without a word. Each export now gets a file of its
   own with the date and time in its name, and GO says where it was saved, or
   why it was not.
+- **Creating an account keeps Your node** _(mobile)_ — when Your own node did
+  not answer at that moment, or refused its key, GO switched to the public
+  node for every account without saying so. It now stays with the node You
+  chose.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
