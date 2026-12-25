@@ -11,6 +11,15 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Send QORT shows the amount it pays** _(shared)_ — after a second scan of
+  the same payment QR code, or once You left the amount field, the field
+  could show another amount than the one the confirmation asked for and GO
+  sent. The three are now always the same, and an amount can have all 8
+  decimals of QORT. A payment link opened again while Send QORT is open sets
+  its recipient and amount again.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

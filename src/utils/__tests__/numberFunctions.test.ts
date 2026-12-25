@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQortAmount } from '../numberFunctions';
+import { formatQortAmount, removeTrailingZeros } from '../numberFunctions';
 
 describe('formatQortAmount', () => {
   it('always renders two decimals', () => {
@@ -64,5 +64,21 @@ describe('formatQortAmount', () => {
         minimumFractionDigits: 2,
       })
     );
+  });
+});
+
+describe('removeTrailingZeros', () => {
+  it.each([
+    ['05.50', '5.5'],
+    ['100', '100'],
+    ['5.', '5'],
+    ['.5', '0.5'],
+    ['0.00', '0'],
+    ['-0.0', '0'],
+    ['-01.20', '-1.2'],
+    ['0.00000001', '0.00000001'],
+    ['12345678.12345678', '12345678.12345678'],
+  ])('writes %s as %s', (typed, tidied) => {
+    expect(removeTrailingZeros(typed)).toBe(tidied);
   });
 });

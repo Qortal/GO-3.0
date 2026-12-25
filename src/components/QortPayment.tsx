@@ -19,7 +19,7 @@ import BoundedNumericTextField from '../common/BoundedNumericTextField.tsx';
 import { ErrorText } from './ErrorText/ErrorText.tsx';
 import { getBlueTier1ButtonSx } from '../styles/blueMaterial';
 import { executeEvent } from '../utils/events';
-import { formatQortAmount } from '../utils/numberFunctions';
+import { formatQortAmount, QORT_MAX_DECIMALS } from '../utils/numberFunctions';
 import { QORTINO_DONATION_COMPLETED_EVENT } from './Group/qortinoDonationEasterEgg';
 import { isQrScannerAvailable } from '../utils/qrScanner';
 import { parsePaymentTarget } from '../utils/paymentLink';
@@ -38,24 +38,31 @@ import { PAYMENT_OUTCOME_UNKNOWN_CODE } from '../transactions/paymentAnswer';
 
 const RECIPIENT_NAME_LOOKUP_DELAY_MS = 400;
 
+/** An amount from a link or a QR code as the field shows it, or "0". */
+const amountFieldText = (amount: unknown): string => {
+  try {
+    return parseDecimalAmount(amount).text;
+  } catch {
+    return '0';
+  }
+};
+
 export const QortPayment = ({
   balance,
   show,
   onSuccess,
   defaultPaymentTo,
   defaultPaymentAmount,
+  paymentRequestCount = 0,
   compact = false,
 }) => {
   const theme = useTheme();
   const { i18n, t } = useTranslation(['auth', 'core', 'group', 'question']);
   const [paymentTo, setPaymentTo] = useState<string>(defaultPaymentTo);
-  const [paymentAmount, setPaymentAmount] = useState<number>(
-    defaultPaymentAmount || 0
-  );
-  // Seed used to (re)mount the uncontrolled amount field when a prefilled /
-  // scanned amount arrives, so its displayed value updates.
-  const [amountSeed, setAmountSeed] = useState<number>(
-    defaultPaymentAmount || 0
+  // The amount field's own text, also read for the confirmation and the
+  // payment, so the three can't differ.
+  const [paymentAmount, setPaymentAmount] = useState<string>(() =>
+    amountFieldText(defaultPaymentAmount)
   );
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   // Primary registered name of the recipient address, whether scanned, typed
@@ -86,9 +93,11 @@ export const QortPayment = ({
   const sectionDivider = alpha(theme.palette.divider, isDarkMode ? 0.18 : 0.22);
   const inputBorder = alpha(theme.palette.divider, isDarkMode ? 0.16 : 0.2);
 
+  // The count goes up with every payment link: the same link opened again
+  // brings its recipient and amount back.
   useEffect(() => {
     setPaymentTo(defaultPaymentTo || '');
-  }, [defaultPaymentTo]);
+  }, [defaultPaymentTo, paymentRequestCount]);
 
   // The overlay can close while a payment is in flight; how it ended is then
   // told in GO's notification.
@@ -102,10 +111,9 @@ export const QortPayment = ({
 
   useEffect(() => {
     if (defaultPaymentAmount && defaultPaymentAmount > 0) {
-      setPaymentAmount(defaultPaymentAmount);
-      setAmountSeed(defaultPaymentAmount);
+      setPaymentAmount(amountFieldText(defaultPaymentAmount));
     }
-  }, [defaultPaymentAmount]);
+  }, [defaultPaymentTo, defaultPaymentAmount, paymentRequestCount]);
 
   // Resolve and show the primary registered name for a scanned recipient
   // address (only when it's a valid Qortal address).
@@ -142,8 +150,7 @@ export const QortPayment = ({
     if (parsed.kind === 'payment') {
       setPaymentTo(parsed.recipient);
       if (parsed.amount && parsed.amount > 0) {
-        setPaymentAmount(parsed.amount);
-        setAmountSeed(parsed.amount);
+        setPaymentAmount(amountFieldText(parsed.amount));
       }
     } else if (
       !scanned.includes('?') &&
@@ -259,7 +266,7 @@ export const QortPayment = ({
         );
         return;
       }
-      if (!paymentAmount) {
+      if (!Number(paymentAmount)) {
         setSendPaymentError(
           t('auth:action.enter_amount', {
             postProcess: 'capitalizeFirstChar',
@@ -513,15 +520,15 @@ export const QortPayment = ({
             {t('core:amount', { postProcess: 'capitalizeFirstChar' })}
           </Typography>
           <BoundedNumericTextField
-            key={`payment-amount-${amountSeed}`}
+            id="payment-amount"
             value={paymentAmount}
             minValue={0}
             maxValue={+balance}
             allowDecimals={true}
-            initialValue={amountSeed ? String(amountSeed) : '0'}
             allowNegatives={false}
             addIconButtons={false}
-            afterChange={(e: string) => setPaymentAmount(+e)}
+            maxSigDigits={QORT_MAX_DECIMALS}
+            afterChange={setPaymentAmount}
             sx={{
               width: '100%',
               '& .MuiOutlinedInput-root': {

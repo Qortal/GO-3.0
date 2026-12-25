@@ -2,8 +2,16 @@ export const truncateNumber = (value: string | number, sigDigits: number) => {
   return Number(value).toFixed(sigDigits);
 };
 
+/**
+ * "05.50" to "5.5" and ".5" to "0.5". Done on the text: through a number,
+ * "0.0000001" would come back as "1e-7".
+ */
 export const removeTrailingZeros = (s: string) => {
-  return Number(s).toString();
+  const [, sign, whole, fraction = ''] =
+    /^(-?)0*(\d*)(?:\.(\d*?)0*)?$/.exec(s) ?? [];
+  if (whole === undefined) return s;
+  if (!whole && !fraction) return '0';
+  return `${sign}${whole || '0'}${fraction ? `.${fraction}` : ''}`;
 };
 
 /** Decimals every QORT balance is displayed with, everywhere in the UI. */

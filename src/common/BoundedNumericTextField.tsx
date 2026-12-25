@@ -11,34 +11,35 @@ import {
   setNumberWithinBounds,
 } from '../utils/numberFunctions.ts';
 import { CustomInput } from '../styles/App-styles.ts';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 
 type eventType = React.ChangeEvent<HTMLInputElement>;
 type BoundedNumericTextFieldProps = {
+  /**
+   * The text shown. The field keeps no copy of it: every change, also the
+   * tidying when it loses focus, goes to `afterChange`.
+   */
+  value: string;
   minValue: number;
   maxValue: number;
   addIconButtons?: boolean;
   allowDecimals?: boolean;
   allowNegatives?: boolean;
-  afterChange?: (s: string) => void;
-  initialValue?: string;
+  afterChange: (s: string) => void;
   maxSigDigits?: number;
 } & TextFieldProps;
 
 export const BoundedNumericTextField = ({
+  value: textFieldValue,
   minValue,
   maxValue,
   addIconButtons = true,
   allowDecimals = true,
   allowNegatives = false,
   afterChange,
-  initialValue,
   maxSigDigits = 6,
   ...props
 }: BoundedNumericTextFieldProps) => {
-  const [textFieldValue, setTextFieldValue] = useState<string>(
-    initialValue || ''
-  );
   const ref = useRef<HTMLInputElement | null>(null);
 
   const stringIsEmpty = (value: string) => {
@@ -81,38 +82,31 @@ export const BoundedNumericTextField = ({
   const filterTypes = (value: string) => {
     if (allowDecimals === false) value = value.replace('.', '');
     if (allowNegatives === false) value = value.replace('-', '');
-    if (sigDigitsExceeded(value, maxSigDigits)) {
-      value = value.substring(0, value.length - 1);
-    }
     return value;
   };
 
   const filterValue = (value: string) => {
     if (stringIsEmpty(value)) return '';
     value = filterTypes(value);
-    if (isFloatNum.test(value)) {
+    if (isFloatNum.test(value) && !sigDigitsExceeded(value, maxSigDigits)) {
       return setMinMaxValue(value);
     }
     return textFieldValue;
   };
 
   const listeners = (e: eventType) => {
-    const newValue = filterValue(e.target.value);
-    setTextFieldValue(newValue);
-    if (afterChange) afterChange(newValue);
+    afterChange(filterValue(e.target.value));
   };
 
   const changeValueWithIncDecButton = (changeAmount: number) => {
     const changedValue = (+textFieldValue + changeAmount).toString();
-    const inBoundsValue = setMinMaxValue(changedValue);
-    setTextFieldValue(inBoundsValue);
-    if (afterChange) afterChange(inBoundsValue);
+    afterChange(setMinMaxValue(changedValue));
   };
 
   const formatValueOnBlur = (e: eventType) => {
     let value = e.target.value;
     if (stringIsEmpty(value) || value === '.') {
-      setTextFieldValue('');
+      afterChange('');
       return;
     }
 
@@ -120,7 +114,7 @@ export const BoundedNumericTextField = ({
     value = removeTrailingZeros(value);
     if (isAllZerosNum.test(value)) value = minValue.toString();
 
-    setTextFieldValue(value);
+    afterChange(value);
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
