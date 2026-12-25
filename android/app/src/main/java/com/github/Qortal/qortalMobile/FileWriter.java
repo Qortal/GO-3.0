@@ -1,18 +1,13 @@
 package com.github.Qortal.qortalMobile;
 
 import android.Manifest;
-import android.content.ContentResolver;
-import android.content.ContentUris;
-import android.content.ContentValues;
 import android.content.Context;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
@@ -36,13 +31,14 @@ import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -66,8 +62,8 @@ public class FileWriter extends Plugin {
     private ScriptHandler frameScriptHandler;
     private WebView frameScriptWebView;
     private String frameScript;
-    private String appendTargetKey;
-    private Uri appendTargetUri;
+    /** What {@link #writeChunk} answered with, for the chunks that follow. */
+    private final Set<String> chunkedFiles = new HashSet<>();
     /** The plugin of the page that is open now. */
     private static WeakReference<FileWriter> current = new WeakReference<>(null);
 
@@ -348,9 +344,7 @@ public class FileWriter extends Plugin {
 
         @Override
         public void onSaved(String target, long bytes) {
-            JSObject ret = new JSObject();
-            ret.put("path", target);
-            ret.put("uri", target.startsWith("content://") ? target : "file://" + target);
+            JSObject ret = savedFile(target);
             ret.put("bytesWritten", bytes);
             call.resolve(ret);
         }
@@ -430,11 +424,11 @@ public class FileWriter extends Plugin {
         });
     }
 
+    /** Saves bytes as a new file, which {@link #appendChunk} can go on with. */
     @PluginMethod
     public void writeChunk(PluginCall call) {
         String filename = call.getString("filename");
         String dataBase64 = call.getString("dataBase64");
-        Boolean append = call.getBoolean("append", false);
         // When set, the file is filed under a per-type folder
         // (Images / Videos / Audio / Documents / Apps / Qortino AI).
         Boolean categorize = call.getBoolean("categorize", false);
@@ -460,20 +454,20 @@ public class FileWriter extends Plugin {
                 subFolder = filename.substring(0, slash);
                 displayName = filename.substring(slash + 1);
             }
-            // Same name for every chunk of one file, so appends still meet.
             SavedFilePolicy.Target saveAs = saveTarget(displayName, mimeHint);
-            displayName = saveAs.name;
 
             if (Boolean.TRUE.equals(categorize)) {
-                subFolder = SaveCategory.folderFor(subFolder, displayName, saveAs.mime);
+                subFolder = SaveCategory.folderFor(subFolder, saveAs.name, saveAs.mime);
             }
-            filename = subFolder.isEmpty() ? displayName : subFolder + "/" + displayName;
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                writeWithMediaStore(call, displayName, subFolder, bytes, append);
-            } else {
-                writeLegacy(call, filename, bytes, append);
+            String file = createFile(saveAs, subFolder, false);
+            try {
+                writeBytes(file, bytes, false);
+            } catch (IOException | RuntimeException e) {
+                DocumentSaver.deleteFile(getContext(), file);
+                throw e;
             }
+            chunkedFiles.add(file);
+            call.resolve(savedFile(file));
         } catch (IllegalArgumentException e) {
             call.reject("Invalid Base64 data: " + e.getMessage());
         } catch (IOException e) {
@@ -483,144 +477,95 @@ public class FileWriter extends Plugin {
         }
     }
 
-    private void writeLegacy(PluginCall call, String filename, byte[] bytes, boolean append)
+    /**
+     * More of a file begun with {@link #writeChunk}, found by the path that was
+     * answered with. Its name would not do: it may have got a number, and may
+     * be another save's by now.
+     */
+    @PluginMethod
+    public void appendChunk(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null || !chunkedFiles.contains(path)) {
+            call.reject("No such save is open");
+            return;
+        }
+        try {
+            writeBytes(path, Base64.decode(call.getString("dataBase64", ""), Base64.NO_WRAP), true);
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            call.reject("Failed to write file: " + e.getMessage());
+        }
+    }
+
+    /** Removes a file begun with {@link #writeChunk} whose other chunks do not come. */
+    @PluginMethod
+    public void discardChunks(PluginCall call) {
+        String path = call.getString("path");
+        if (path != null && chunkedFiles.remove(path)) DocumentSaver.deleteFile(getContext(), path);
+        call.resolve();
+    }
+
+    /**
+     * An empty new file in Documents, never one that is there already.
+     *
+     * @param pending hidden from other apps until it is published (Android 10+)
+     * @return its content:// address, or its path on Android 8/9
+     */
+    private String createFile(SavedFilePolicy.Target saveAs, String subFolder, boolean pending)
         throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return MediaStoreFile.insert(
+                getContext().getContentResolver(),
+                saveAs.name,
+                Environment.DIRECTORY_DOCUMENTS + (subFolder.isEmpty() ? "" : "/" + subFolder) + "/",
+                mediaStoreMimeType(saveAs.name, saveAs.mime),
+                pending
+            ).toString();
+        }
         File documentsDir = Environment.getExternalStoragePublicDirectory(
             Environment.DIRECTORY_DOCUMENTS
         );
-
-        if (!documentsDir.exists() && !documentsDir.mkdirs()) {
-            call.reject("Failed to create Documents directory");
-            return;
+        File dir = subFolder.isEmpty() ? documentsDir : new File(documentsDir, subFolder);
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new IOException("Failed to create " + dir.getName() + " directory");
         }
+        return NumberedName.create(dir, saveAs.name).getAbsolutePath();
+    }
 
-        File file = new File(documentsDir, filename);
-        File parent = file.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            call.reject("Failed to create parent directory");
-            return;
-        }
-
+    private void writeBytes(String file, byte[] bytes, boolean append) throws IOException {
         synchronized (fileLock) {
-            try (FileOutputStream fos = new FileOutputStream(file, append)) {
-                fos.write(bytes);
-                fos.flush();
+            try (OutputStream out = DocumentSaver.openFile(getContext(), file, append)) {
+                out.write(bytes);
+                out.flush();
             }
         }
-
-        resolveWrite(call, file.getAbsolutePath());
     }
 
-    private void writeWithMediaStore(
-        PluginCall call,
-        String displayName,
-        String subFolder,
-        byte[] bytes,
-        boolean append
-    ) throws IOException {
-        ContentResolver resolver = getContext().getContentResolver();
-        String relativePath = Environment.DIRECTORY_DOCUMENTS;
-        if (subFolder != null && !subFolder.isEmpty()) {
-            relativePath = relativePath + "/" + subFolder;
-        }
-        if (!relativePath.endsWith("/")) {
-            relativePath = relativePath + "/";
-        }
-
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        // A streamed save appends hundreds of times to the same file; without
-        // this the MediaStore lookup below runs once per chunk.
-        String targetKey = relativePath + displayName;
-        Uri targetUri = append && targetKey.equals(appendTargetKey) ? appendTargetUri : null;
-
-        if (targetUri == null) {
-            targetUri = findExistingFile(resolver, collection, displayName, relativePath);
-        }
-
-        if (targetUri == null) {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, guessMimeType(displayName));
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-            targetUri = resolver.insert(collection, values);
-        }
-
-        if (targetUri == null) {
-            call.reject("Failed to create file in Documents");
-            return;
-        }
-
-        appendTargetKey = targetKey;
-        appendTargetUri = targetUri;
-
-        synchronized (fileLock) {
-            try (OutputStream os = resolver.openOutputStream(targetUri, append ? "wa" : "wt")) {
-                if (os == null) {
-                    call.reject("Failed to open output stream");
-                    return;
-                }
-                os.write(bytes);
-                os.flush();
-            }
-        }
-
-        resolveWrite(call, targetUri.toString());
-    }
-
-    static Uri findExistingFile(
-        ContentResolver resolver,
-        Uri collection,
-        String displayName,
-        String relativePath
-    ) {
-        String selection =
-            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " +
-            MediaStore.MediaColumns.RELATIVE_PATH + "=?";
-        String[] args = { displayName, relativePath };
-
-        try (Cursor cursor = resolver.query(
-            collection,
-            new String[] { MediaStore.MediaColumns._ID },
-            selection,
-            args,
-            null
-        )) {
-            if (cursor != null && cursor.moveToFirst()) {
-                long id = cursor.getLong(0);
-                return ContentUris.withAppendedId(collection, id);
-            }
-        }
-
-        return null;
-    }
-
-    private String guessMimeType(String displayName) {
-        String extension = MimeTypeMap.getFileExtensionFromUrl(displayName);
-        if (extension != null) {
-            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-            if (mime != null) {
-                return mime;
-            }
-        }
-        return "application/octet-stream";
+    /** What a save answers with: where the file is, and the name it got. */
+    private JSObject savedFile(String file) {
+        JSObject ret = new JSObject();
+        ret.put("path", file);
+        ret.put("uri", file.startsWith("content://") ? file : "file://" + file);
+        String name = DocumentSaver.savedName(getContext(), file);
+        if (name != null) ret.put("name", name);
+        return ret;
     }
 
     /** One save in progress over the binary channel. Touched only on sinkWorker. */
     private static final class SinkSession {
         final String sid;
         final OutputStream out;
+        /** The name it was asked to save under; the file's may have a number. */
+        final String name;
+        /** The file this save created, removed again if the save does not finish. */
         final String path;
-        /** Entry this save created, removed again if the save does not finish. */
-        final Uri createdUri;
-        final File createdFile;
         long written;
 
-        SinkSession(String sid, OutputStream out, String path, Uri createdUri, File createdFile) {
+        SinkSession(String sid, OutputStream out, String name, String path) {
             this.sid = sid;
             this.out = out;
+            this.name = name;
             this.path = path;
-            this.createdUri = createdUri;
-            this.createdFile = createdFile;
         }
     }
 
@@ -628,7 +573,7 @@ public class FileWriter extends Plugin {
      * Protocol, all replies JSON strings carrying {@code sid}:
      * {@code {op:"open",sid,filename,categorize?}} → {@code opened};
      * then ArrayBuffers → one {@code ack} each; {@code {op:"close",sid}} →
-     * {@code closed} with path/uri/bytesWritten; {@code {op:"abort",sid}} →
+     * {@code closed} with path/uri/name/bytesWritten; {@code {op:"abort",sid}} →
      * {@code aborted}. Any failure → {@code error} and the partial file is gone.
      */
     private void onSinkMessage(WebMessageCompat message, JavaScriptReplyProxy replyProxy) {
@@ -689,58 +634,22 @@ public class FileWriter extends Plugin {
         }
         SavedFilePolicy.Target saveAs =
             saveTarget(displayName, command.optString("mimeType", null));
-        displayName = saveAs.name;
-        String saveMime = saveAs.mime;
         if (command.optBoolean("categorize", false)) {
-            subFolder = SaveCategory.folderFor(subFolder, displayName, saveMime);
+            subFolder = SaveCategory.folderFor(subFolder, saveAs.name, saveAs.mime);
         }
         if (subFolder.contains("..")) {
             replySinkError(replyProxy, sid, "Invalid folder");
             return;
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentResolver resolver = getContext().getContentResolver();
-            String relativePath = Environment.DIRECTORY_DOCUMENTS
-                + (subFolder.isEmpty() ? "" : "/" + subFolder) + "/";
-            Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            // Same file name as before overwrites it, as writeChunk does.
-            Uri target = findExistingFile(resolver, collection, displayName, relativePath);
-            Uri created = null;
-            if (target == null) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-                values.put(
-                    MediaStore.MediaColumns.MIME_TYPE,
-                    mediaStoreMimeType(displayName, saveMime)
-                );
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-                // Hidden from other apps until the last byte is in.
-                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                target = resolver.insert(collection, values);
-                if (target == null) {
-                    throw new IOException("Failed to create file in Documents");
-                }
-                created = target;
-            }
-            OutputStream out = resolver.openOutputStream(target, "wt");
-            if (out == null) {
-                if (created != null) resolver.delete(created, null, null);
-                throw new IOException("Failed to open output stream");
-            }
-            sinkSession = new SinkSession(sid, out, target.toString(), created, null);
-        } else {
-            File documentsDir = Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_DOCUMENTS
+        String file = createFile(saveAs, subFolder, true);
+        try {
+            sinkSession = new SinkSession(
+                sid, DocumentSaver.openFile(getContext(), file, false), saveAs.name, file
             );
-            File dir = subFolder.isEmpty() ? documentsDir : new File(documentsDir, subFolder);
-            if (!dir.exists() && !dir.mkdirs()) {
-                throw new IOException("Failed to create " + dir.getName() + " directory");
-            }
-            File file = new File(dir, displayName);
-            boolean existed = file.exists();
-            OutputStream out = new FileOutputStream(file, false);
-            sinkSession = new SinkSession(sid, out, file.getAbsolutePath(), null, existed ? null : file);
+        } catch (IOException | RuntimeException e) {
+            DocumentSaver.deleteFile(getContext(), file);
+            throw e;
         }
         replySink(replyProxy, sinkReply("opened", sid));
     }
@@ -772,19 +681,19 @@ public class FileWriter extends Plugin {
         try {
             session.out.flush();
             session.out.close();
-            if (session.createdUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContext().getContentResolver().update(session.createdUri, done, null, null);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStoreFile.publish(
+                    getContext().getContentResolver(), Uri.parse(session.path), session.name
+                );
             }
         } catch (Exception e) {
             discardSinkSession();
             throw e;
         }
         sinkSession = null;
-        JSONObject closed = sinkReply("closed", sid);
-        closed.put("path", session.path);
-        closed.put("uri", session.path.startsWith("content://") ? session.path : "file://" + session.path);
+        JSONObject closed = savedFile(session.path);
+        closed.put("op", "closed");
+        closed.put("sid", sid);
         closed.put("bytesWritten", session.written);
         replySink(replyProxy, closed);
     }
@@ -799,16 +708,7 @@ public class FileWriter extends Plugin {
         } catch (IOException ignored) {
             /* already broken */
         }
-        try {
-            if (session.createdUri != null) {
-                getContext().getContentResolver().delete(session.createdUri, null, null);
-            } else if (session.createdFile != null) {
-                //noinspection ResultOfMethodCallIgnored
-                session.createdFile.delete();
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "could not remove unfinished save", e);
-        }
+        DocumentSaver.deleteFile(getContext(), session.path);
     }
 
     private static JSONObject sinkReply(String op, String sid) {
@@ -875,12 +775,5 @@ public class FileWriter extends Plugin {
             return mimeHint.trim();
         }
         return "application/octet-stream";
-    }
-
-    private void resolveWrite(PluginCall call, String path) {
-        JSObject ret = new JSObject();
-        ret.put("path", path);
-        ret.put("uri", path.startsWith("content://") ? path : "file://" + path);
-        call.resolve(ret);
     }
 }

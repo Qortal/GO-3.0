@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   decline: vi.fn(),
   fail: vi.fn(),
+  finish: vi.fn(),
 }));
 
 vi.mock('../utils/platform', async (importOriginal) => ({
@@ -23,7 +24,10 @@ vi.mock('../qortal/get', () => ({ saveFile: mocks.saveFile }));
 vi.mock('../utils/mobileFileSave', () => ({
   isSilentSaveFile: mocks.isSilent,
   mobileSaveLocationLabelFor: vi.fn(() => ''),
-  describeMobileSave: vi.fn(() => ({ name: 'a', folder: 'b' })),
+  describeMobileSave: vi.fn((saved) => ({
+    name: saved?.name ?? 'a',
+    folder: 'b',
+  })),
   saveBlobToMobileDocuments: mocks.saveBlob,
   ensureStorageAccess: mocks.ensureAccess,
 }));
@@ -34,7 +38,7 @@ vi.mock('../utils/qdnDownloadNotifications', () => ({
   continueQdnSaveNotification: vi.fn(() => true),
   declineQdnSave: mocks.decline,
   failQdnSaveNotification: mocks.fail,
-  finishQdnSaveNotification: vi.fn(),
+  finishQdnSaveNotification: mocks.finish,
   reportQdnTransferProgress: vi.fn(),
 }));
 vi.mock('../atoms/global', async () => {
@@ -46,7 +50,10 @@ vi.mock('../atoms/global', async () => {
   };
 });
 vi.mock('i18next', () => ({
-  default: { t: (key: string) => key },
+  default: {
+    t: (key: string, options?: { location?: string }) =>
+      options?.location ? `${key} ${options.location}` : key,
+  },
 }));
 
 import {
@@ -78,6 +85,7 @@ beforeEach(() => {
   mocks.cancel.mockReset();
   mocks.decline.mockReset();
   mocks.fail.mockReset();
+  mocks.finish.mockReset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -129,6 +137,43 @@ describe('saving on the phone (showSaveFilePicker)', () => {
     ).catch(() => {});
 
     expect(mocks.fail).toHaveBeenCalledWith('qdn-1', 'disk full');
+  });
+
+  it('gives the card the name the file got', async () => {
+    mocks.saveBlob.mockResolvedValue({
+      path: 'content://media/1',
+      uri: 'content://media/1',
+      name: 'a (1).txt',
+    });
+
+    await showSaveFilePicker(
+      { filename: 'a.txt', blob, transferId: 'qdn-3' },
+      snack()
+    );
+
+    expect(mocks.finish).toHaveBeenCalledWith(
+      'qdn-3',
+      '',
+      expect.objectContaining({ filename: 'a (1).txt' })
+    );
+  });
+
+  it('says the name the file got', async () => {
+    mocks.saveBlob.mockResolvedValue({
+      path: 'content://media/1',
+      uri: 'content://media/1',
+      name: 'a (1).txt',
+    });
+    const methods = snack();
+
+    await showSaveFilePicker({ filename: 'a.txt', blob }, methods);
+
+    expect(methods.setInfoSnackCustom).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'success',
+        message: 'core:file_transfer.saved_to b/a (1).txt',
+      })
+    );
   });
 
   it('asks for storage before saying it is saving', async () => {

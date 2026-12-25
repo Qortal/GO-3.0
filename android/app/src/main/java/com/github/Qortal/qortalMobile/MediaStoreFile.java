@@ -6,12 +6,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
-import android.util.Log;
 
 import androidx.annotation.RequiresApi;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.function.Supplier;
 
 /**
  * A download through MediaStore (Android 10 and newer): a pending entry, which
@@ -19,11 +19,12 @@ import java.io.IOException;
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 final class MediaStoreFile implements DownloadTarget {
-    private static final String TAG = "MediaStoreFile";
+    /** MediaStore numbers a taken name up to 31 and then refuses it. */
+    private static final int FIRST_OWN_NUMBER = 32;
+    private static final int LAST_OWN_NUMBER = 99;
 
     private final ContentResolver resolver;
     private final String name;
-    private final String relativePath;
     private final Uri uri;
     private final FileOutputStream out;
     private boolean published;
@@ -33,14 +34,7 @@ final class MediaStoreFile implements DownloadTarget {
         throws IOException {
         this.resolver = resolver;
         this.name = name;
-        this.relativePath = relativePath;
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        this.uri = resolver.insert(collection(), values);
-        if (uri == null) throw new IOException("Failed to create file in Documents");
+        this.uri = insert(resolver, name, relativePath, mimeType, true);
         ParcelFileDescriptor opened = null;
         try {
             opened = resolver.openFileDescriptor(uri, "rw");
@@ -51,8 +45,51 @@ final class MediaStoreFile implements DownloadTarget {
         this.out = new ParcelFileDescriptor.AutoCloseOutputStream(opened);
     }
 
-    static Uri collection() {
-        return MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+    /**
+     * A new entry. Beside a file of its name MediaStore calls it "name (1)": a
+     * pending one on Android 11 and newer only once it is {@link #publish}ed.
+     *
+     * @param relativePath folder under shared storage, ending with a slash
+     */
+    static Uri insert(
+        ContentResolver resolver,
+        String name,
+        String relativePath,
+        String mimeType,
+        boolean pending
+    ) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+        if (pending) values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        Uri uri = underFreeName(name, values, () -> resolver.insert(collection, values));
+        if (uri == null) throw new IOException("Failed to create file in Documents");
+        return uri;
+    }
+
+    /** Shows a finished pending entry to other apps. {@code name} is the one it was made for. */
+    static void publish(ContentResolver resolver, Uri uri, String name) throws IOException {
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        if (underFreeName(name, done, () -> resolver.update(uri, done, null, null)) < 1) {
+            throw new IOException("The file is no longer in Documents");
+        }
+    }
+
+    private static <T> T underFreeName(String name, ContentValues values, Supplier<T> attempt)
+        throws IOException {
+        for (int number = FIRST_OWN_NUMBER; ; number++) {
+            try {
+                return attempt.get();
+            } catch (IllegalStateException noFreeName) {
+                if (number > LAST_OWN_NUMBER) {
+                    throw new IOException(noFreeName.getMessage(), noFreeName);
+                }
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, NumberedName.of(name, number));
+            }
+        }
     }
 
     /** Removes an entry that was never finished; a finished one stays. */
@@ -78,34 +115,9 @@ final class MediaStoreFile implements DownloadTarget {
     @Override
     public String publish() throws IOException {
         out.close();
-        ContentValues done = new ContentValues();
-        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        if (resolver.update(uri, done, null, null) < 1) {
-            throw new IOException("The file is no longer in Documents");
-        }
+        publish(resolver, uri, name);
         published = true;
-        replaceOlder();
         return uri.toString();
-    }
-
-    /**
-     * Beside an older file of its name MediaStore called this one "name (1)".
-     * That one goes only now, when nothing can be lost any more. A phone that
-     * does not let either happen keeps the file under the name it has. Android
-     * 10 never lets a file in Documents be renamed, so there both stay.
-     */
-    private void replaceOlder() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
-        try {
-            Uri older = FileWriter.findExistingFile(resolver, collection(), name, relativePath);
-            if (older == null || older.equals(uri)) return;
-            resolver.delete(older, null, null);
-            ContentValues renamed = new ContentValues();
-            renamed.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            resolver.update(uri, renamed, null, null);
-        } catch (RuntimeException refused) {
-            Log.w(TAG, "an older file was not replaced: " + refused.getMessage());
-        }
     }
 
     @Override

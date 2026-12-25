@@ -258,6 +258,25 @@ describe('QDN transfer progress', () => {
     expect(localStorage.getItem('qortal-go:saved-files:v1')).toBe('[]');
   });
 
+  it('lists a file saved beside an earlier one of its name', () => {
+    const save = (id: string, file: { uri: string; filename: string }) => {
+      beginQdnSaveNotification(id, 'image.png', { stage: 'saving' });
+      finishQdnSaveNotification(id, 'Documents/Qortal Go/Images', file);
+    };
+    save('save:7', { uri: 'content://media/7', filename: 'image.png' });
+    save('save:8', { uri: 'content://media/8', filename: 'image (1).png' });
+
+    expect(getSavedQdnFiles()).toMatchObject([
+      { filename: 'image (1).png', uri: 'content://media/8' },
+      { filename: 'image.png', uri: 'content://media/7' },
+    ]);
+    expect(getQdnTransfers()[1]).toMatchObject({
+      id: 'save:8',
+      filename: 'image (1).png',
+    });
+    expect(lastNotification().title).toBe('image (1).png saved');
+  });
+
   it('clears saved files from the panel into the history', () => {
     for (const [id, name] of [
       ['save:5', 'a.pdf'],

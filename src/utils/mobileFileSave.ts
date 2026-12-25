@@ -4,11 +4,14 @@ import {
   writeNativeDocumentFile,
   writeNativeDocumentBlob,
   writeNativeDocumentBytes,
+  appendNativeDocumentBytes,
+  discardNativeDocument,
   downloadNativeDocument,
   nativeStoragePermissionState,
   requestNativeStoragePermission,
   type DownloadProgressEvent,
   type NativeDownloadOptions,
+  type SavedDocument,
 } from '../plugins/FileWriter';
 import { executeEvent } from './events';
 import {
@@ -162,12 +165,13 @@ export function mobileSaveLocationLabelFor(
 
 /**
  * Where a finished save went, for the "Saved to" message: `folder` as
- * "Documents/Qortal Go/Images" and the file's `name`. Android 8/9 return
- * the real path, which is read as is; Android 10+ return a content:// uri,
- * so the folder and name come from the same rules native applied.
+ * "Documents/Qortal Go/Images" and the file's `name`, which has a number
+ * beside an earlier file. Android 8/9 return the real path, which is read as
+ * is; Android 10+ return a content:// uri and the name, so the folder comes
+ * from the same rules native applied.
  */
 export function describeMobileSave(
-  saved: { path?: string | null } | null | undefined,
+  saved: { path?: string | null; name?: string } | null | undefined,
   filename: string,
   mimeType?: string
 ): { folder: string; name: string } {
@@ -182,7 +186,7 @@ export function describeMobileSave(
   const target = mobileSaveTarget(filename, mimeType);
   return {
     folder: mobileSaveLocationLabelFor(target.name, target.mimeType),
-    name: target.name,
+    name: saved?.name || target.name,
   };
 }
 
@@ -300,7 +304,7 @@ const sanitizeName = (filename: string | null | undefined) =>
 export async function saveTextToMobileDocuments(
   filename: string,
   contents: string
-): Promise<{ path: string; uri: string }> {
+): Promise<SavedDocument> {
   assertNative();
   await ensureStorageAccess();
   const safeName = sanitizeName(filename);
@@ -323,7 +327,7 @@ export async function saveBlobToMobileDocuments(
   filename: string,
   blob: Blob,
   onProgress?: (bytesWritten: number, totalBytes: number) => void
-): Promise<{ path: string; uri: string }> {
+): Promise<SavedDocument> {
   assertNative();
   await ensureStorageAccess();
   const safeName = sanitizeName(filename);
@@ -406,7 +410,7 @@ export async function downloadUrlToMobileDocuments(
     NativeDownloadOptions,
     'nodeHasFile' | 'atLeastBytes' | 'signal' | 'tray'
   > = {}
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   assertNative();
   await ensureStorageAccess();
   const safeName = sanitizeName(filename);
@@ -429,7 +433,7 @@ export async function saveStreamToMobileDocuments(
   chunks: AsyncIterable<Uint8Array>,
   mimeType?: string,
   onProgress?: (bytesWritten: number) => void
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   assertNative();
   await ensureStorageAccess();
 
@@ -469,12 +473,11 @@ async function writeStreamThroughPlugin(
   chunks: AsyncIterable<Uint8Array>,
   mimeType?: string,
   onProgress?: (bytesWritten: number) => void
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   let buffer: Uint8Array[] = [];
   let buffered = 0;
   let bytesWritten = 0;
-  let firstWriteDone = false;
-  let lastResult: { path: string; uri: string } | null = null;
+  let saved: SavedDocument | undefined;
 
   const flush = async (): Promise<void> => {
     if (buffered === 0) return;
@@ -486,29 +489,36 @@ async function writeStreamThroughPlugin(
     }
     buffer = [];
     buffered = 0;
-    lastResult = await writeNativeDocumentBytes(target, merged, {
-      append: firstWriteDone,
-      categorize: true,
-      mimeType,
-    });
-    firstWriteDone = true;
+    if (saved) {
+      await appendNativeDocumentBytes(saved.path, merged);
+    } else {
+      saved = await writeNativeDocumentBytes(target, merged, {
+        categorize: true,
+        mimeType,
+      });
+    }
     bytesWritten += merged.length;
     onProgress?.(bytesWritten);
   };
 
-  for await (const chunk of chunks) {
-    if (!chunk || chunk.length === 0) continue;
-    buffer.push(chunk);
-    buffered += chunk.length;
-    if (buffered >= STREAM_WRITE_BUFFER_BYTES) {
-      await flush();
+  try {
+    for await (const chunk of chunks) {
+      if (!chunk || chunk.length === 0) continue;
+      buffer.push(chunk);
+      buffered += chunk.length;
+      if (buffered >= STREAM_WRITE_BUFFER_BYTES) {
+        await flush();
+      }
     }
+    await flush();
+  } catch (error) {
+    if (saved) await discardNativeDocument(saved.path);
+    throw error;
   }
-  await flush();
 
-  if (!lastResult) {
+  if (!saved) {
     throw new Error('Download produced no data');
   }
 
-  return { ...(lastResult as { path: string; uri: string }), bytesWritten };
+  return { ...saved, bytesWritten };
 }

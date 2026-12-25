@@ -6,8 +6,8 @@ import java.io.IOException;
 
 /**
  * A download as a plain file (Android 8 and 9): written to a hidden part file
- * in the same folder, which takes the file's name once it is complete. No
- * Android types.
+ * in the same folder, which takes the file's name once it is complete, with a
+ * number beside an earlier file ({@link NumberedName}). No Android types.
  */
 final class PartFile implements DownloadTarget {
     private static final String PREFIX = ".go-";
@@ -18,7 +18,7 @@ final class PartFile implements DownloadTarget {
     private final FileOutputStream out;
     private boolean published;
 
-    /** @param file in a folder that exists; it may exist itself and is replaced at the end */
+    /** @param file in a folder that exists; it may exist itself and stays as it is */
     PartFile(File file) throws IOException {
         this.file = file;
         this.part = File.createTempFile(PREFIX, SUFFIX, file.getParentFile());
@@ -49,11 +49,15 @@ final class PartFile implements DownloadTarget {
     @Override
     public String publish() throws IOException {
         out.close();
-        if (!part.renameTo(file)) {
-            throw new IOException("Could not name the file " + file.getName());
+        File named = NumberedName.create(file.getParentFile(), file.getName());
+        // In place of the empty file that keeps the name for it.
+        if (!part.renameTo(named)) {
+            //noinspection ResultOfMethodCallIgnored
+            named.delete();
+            throw new IOException("Could not name the file " + named.getName());
         }
         published = true;
-        return file.getAbsolutePath();
+        return named.getAbsolutePath();
     }
 
     @Override

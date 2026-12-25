@@ -80,6 +80,16 @@ describe('where a phone save lands', () => {
     ).toEqual({ folder: 'Documents/Qortal Go/Documents', name: 'a (1).pdf' });
   });
 
+  it('says the number Android 10+ gave a file beside an earlier one', () => {
+    expect(
+      describeMobileSave(
+        { path: 'content://media/external/file/13', name: 'image (1).png' },
+        'image.png',
+        'image/png'
+      )
+    ).toEqual({ folder: 'Documents/Qortal Go/Images', name: 'image (1).png' });
+  });
+
   it('works out the folder and name for an Android 10+ uri', () => {
     expect(
       describeMobileSave(

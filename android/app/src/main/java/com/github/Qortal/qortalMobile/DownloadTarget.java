@@ -4,8 +4,8 @@ import java.io.IOException;
 
 /**
  * Where a download is written. It is not under its own name before every byte
- * is in: an older file of that name stays until then, and nothing half done
- * is left when the download ends without its file.
+ * is in, and nothing half done is left when the download ends without its
+ * file. An earlier file of that name stays: the new one gets a number.
  */
 interface DownloadTarget extends ResumableDownload.Target {
     /** What to delete if GO's process ends first: a path, or a content:// address. */

@@ -119,10 +119,11 @@ public class QortalDownloadListener implements DownloadListener {
             SavedFilePolicy.Target target =
                 SavedFilePolicy.forSave(filename, mime, DocumentSaver.EXTENSION_TYPES);
             String folder = SaveCategory.folderFor(FOLDER, target.name, target.mime);
+            String saved;
             try (InputStream in = conn.getInputStream()) {
-                DocumentSaver.saveStream(getContext(), folder, target.name, target.mime, in);
+                saved = DocumentSaver.saveStream(getContext(), folder, target.name, target.mime, in);
             }
-            toast("Saved to Documents/" + folder);
+            toastSaved(folder, target.name, saved);
         } catch (Exception e) {
             // The URL's query (and an exception that repeats it) can carry
             // the node API key: logcat and the toast get neither.
@@ -161,14 +162,21 @@ public class QortalDownloadListener implements DownloadListener {
             SavedFilePolicy.Target target =
                 SavedFilePolicy.forSave(filename, mime, DocumentSaver.EXTENSION_TYPES);
             String folder = SaveCategory.folderFor(FOLDER, target.name, target.mime);
+            String saved;
             try (InputStream in = new ByteArrayInputStream(bytes)) {
-                DocumentSaver.saveStream(getContext(), folder, target.name, target.mime, in);
+                saved = DocumentSaver.saveStream(getContext(), folder, target.name, target.mime, in);
             }
-            toast("Saved to Documents/" + folder);
+            toastSaved(folder, target.name, saved);
         } catch (Exception e) {
             Log.e(TAG, "Failed data: download", e);
             toast("Couldn't save file: " + e.getMessage());
         }
+    }
+
+    /** Says the name the file got, which has a number beside an earlier one. */
+    private void toastSaved(String folder, String name, String saved) {
+        String savedName = DocumentSaver.savedName(getContext(), saved);
+        toast("Saved to Documents/" + folder + "/" + (savedName != null ? savedName : name));
     }
 
     /** Prefer an explicit attachmentFilename query param, then Content-Disposition, then the URL. */

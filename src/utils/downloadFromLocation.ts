@@ -82,6 +82,8 @@ export interface DownloadResult {
   filePath?: string;
   /** Openable location of the saved file, when the platform provides one. */
   fileUri?: string;
+  /** On the phone: the name it got, "film (1).mp4" beside an earlier file. */
+  fileName?: string;
   bytesWritten?: number;
   error?: string;
 }
@@ -239,13 +241,14 @@ export async function downloadFromLocation(
           finishQdnSaveNotification(
             notificationId,
             mobileSaveLocationLabelFor(safeFilename, mimeType),
-            { uri: saved.uri, mimeType }
+            { uri: saved.uri, filename: saved.name, mimeType }
           );
         }
         return {
           success: true,
           filePath: saved.path,
           fileUri: saved.uri,
+          fileName: saved.name,
           bytesWritten: saved.bytesWritten,
         };
       } catch (error: any) {

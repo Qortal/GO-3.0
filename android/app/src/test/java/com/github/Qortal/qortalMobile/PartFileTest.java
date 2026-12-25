@@ -36,15 +36,17 @@ public class PartFileTest {
     }
 
     @Test
-    public void anOlderFileStaysUntilTheNewOneIsComplete() throws Exception {
+    public void anEarlierFileStaysBesideTheNewOne() throws Exception {
         File file = folder.newFile("film.mp4");
         Files.write(file.toPath(), new byte[] {7});
         PartFile target = new PartFile(file);
         target.write(new byte[] {1, 2}, 0, 2);
+        File second = new File(folder.getRoot(), "film (1).mp4");
+        assertFalse(second.exists());
+        assertEquals(second.getAbsolutePath(), target.publish());
         assertArrayEquals(new byte[] {7}, read(file));
-        target.publish();
-        assertArrayEquals(new byte[] {1, 2}, read(file));
-        assertEquals(1, folder.getRoot().list().length);
+        assertArrayEquals(new byte[] {1, 2}, read(second));
+        assertEquals(2, folder.getRoot().list().length);
     }
 
     @Test

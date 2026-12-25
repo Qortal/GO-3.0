@@ -1,11 +1,18 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
 import i18n from '../../i18n/i18n';
 import { __setGoLayoutForTests } from '../../layout/goLayout';
 import {
   fullScreenChromeReservePx,
   ReticulumImageViewer,
 } from './ReticulumImageViewer';
+
+const saveBlob = vi.hoisted(() => vi.fn());
+vi.mock('../../utils/mobileFileSave', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/mobileFileSave')>()),
+  saveBlobToMobileDocuments: saveBlob,
+}));
 
 const setPhone = (phone: boolean) => {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -93,6 +100,34 @@ describe('ReticulumImageViewer', () => {
     expect(
       screen.getByRole('button', { name: 'Close image viewer' })
     ).toBeInTheDocument();
+  });
+
+  it('says the name a saved picture got', async () => {
+    setPhone(true);
+    renderViewer();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Blob(['x'], { type: 'image/png' })))
+    );
+    const onPhone = vi
+      .spyOn(Capacitor, 'isNativePlatform')
+      .mockReturnValue(true);
+    saveBlob.mockResolvedValue({
+      path: 'content://media/9',
+      uri: 'content://media/9',
+      name: 'image (1).png',
+    });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Download image' }));
+      expect(
+        await screen.findByText(
+          'Saved to Documents/Qortal Go/Images/image (1).png'
+        )
+      ).toBeInTheDocument();
+      expect(saveBlob).toHaveBeenCalledWith('image.png', expect.anything());
+    } finally {
+      onPhone.mockRestore();
+    }
   });
 
   it('fades out before it closes', () => {

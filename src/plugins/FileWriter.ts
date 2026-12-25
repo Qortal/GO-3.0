@@ -1,15 +1,27 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { bytesToBase64 } from '../utils/bytesBase64';
 
+/** Where a save went. */
+export type SavedDocument = {
+  path: string;
+  uri: string;
+  /** The name it got: "photo (1).jpg" beside an earlier photo.jpg. */
+  name?: string;
+};
+
 export interface FileWriterPlugin {
+  /** Saves bytes as a new file; never into one that is there already. */
   writeChunk(options: {
     filename: string;
     dataBase64: string;
-    append?: boolean;
     /** File under a per-type folder (Images / Videos / Audio / …). */
     categorize?: boolean;
     mimeType?: string;
-  }): Promise<{ path: string; uri: string }>;
+  }): Promise<SavedDocument>;
+  /** Goes on with a file `writeChunk` began, by the path that answered. */
+  appendChunk(options: { path: string; dataBase64: string }): Promise<void>;
+  /** Removes a file `writeChunk` began and that will not be finished. */
+  discardChunks(options: { path: string }): Promise<void>;
   /**
    * Fetches the URL natively, so the bytes never cross the bridge. After a
    * broken connection it waits and goes on from the byte it reached. Rejects
@@ -28,7 +40,7 @@ export interface FileWriterPlugin {
     nodeHasFile?: boolean;
     atLeastBytes?: number;
     tray?: DownloadTrayEntry;
-  }): Promise<{ path: string; uri: string; bytesWritten: number }>;
+  }): Promise<SavedDocument & { bytesWritten: number }>;
   /**
    * Ends the downloads with this tray entry and removes what they wrote.
    * `cancelled` is false when it came too late: the file is saved.
@@ -120,14 +132,13 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export type NativeWriteOptions = {
-  append?: boolean;
   /** Sort into Images / Videos / Audio / Documents / Apps / Qortino AI. */
   categorize?: boolean;
   mimeType?: string;
   apiKey?: string;
 };
 
-export type NativeDownloadOptions = Omit<NativeWriteOptions, 'append'> & {
+export type NativeDownloadOptions = NativeWriteOptions & {
   /**
    * The node said that it has the whole file. Otherwise an error it answers
    * with ends a download that has not begun.
@@ -140,18 +151,11 @@ export type NativeDownloadOptions = Omit<NativeWriteOptions, 'append'> & {
   signal?: AbortSignal;
 };
 
-function toWriteOptions(
-  options: boolean | NativeWriteOptions | undefined
-): NativeWriteOptions {
-  if (typeof options === 'boolean') return { append: options };
-  return options || {};
-}
-
 export async function writeNativeDocumentFile(
   filename: string,
   contents: string,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -159,25 +163,24 @@ export async function writeNativeDocumentFile(
   return FileWriter.writeChunk({
     filename,
     dataBase64: utf8ToBase64(contents),
-    ...toWriteOptions(options),
+    ...options,
   });
 }
 
 export async function writeNativeDocumentBlob(
   filename: string,
   blob: Blob,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
 
-  const opts = toWriteOptions(options);
   return FileWriter.writeChunk({
     filename,
     dataBase64: await blobToBase64(blob),
-    mimeType: opts.mimeType || blob.type || undefined,
-    ...opts,
+    mimeType: options.mimeType || blob.type || undefined,
+    ...options,
   });
 }
 
@@ -204,7 +207,7 @@ export async function downloadNativeDocument(
   url: string,
   options: NativeDownloadOptions = {},
   onProgress?: (event: DownloadProgressEvent) => void
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -295,8 +298,8 @@ export function onNativeDownloadCancelled(
 export async function writeNativeDocumentBytes(
   filename: string,
   bytes: Uint8Array,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -306,8 +309,28 @@ export async function writeNativeDocumentBytes(
     // FileReader encodes natively, about six times faster than building the
     // string here (18 ms vs 3 ms per 384 KB on a current phone).
     dataBase64: await blobToBase64(new Blob([bytes as BlobPart])),
-    ...toWriteOptions(options),
+    ...options,
   });
+}
+
+/** More of a file that {@link writeNativeDocumentBytes} began. */
+export async function appendNativeDocumentBytes(
+  path: string,
+  bytes: Uint8Array
+): Promise<void> {
+  await FileWriter.appendChunk({
+    path,
+    dataBase64: await blobToBase64(new Blob([bytes as BlobPart])),
+  });
+}
+
+/** Removes a file that {@link writeNativeDocumentBytes} began. */
+export async function discardNativeDocument(path: string): Promise<void> {
+  try {
+    await FileWriter.discardChunks({ path });
+  } catch (error) {
+    console.warn('[FileWriter] could not remove an unfinished save:', error);
+  }
 }
 
 export async function ensureNativeStoragePermission(): Promise<boolean> {

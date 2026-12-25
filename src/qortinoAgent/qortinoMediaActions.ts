@@ -2,10 +2,11 @@
  * Save / extract helpers for Qortino themed media viewers.
  */
 import { Capacitor } from '@capacitor/core';
+import i18n from 'i18next';
 import { downloadFromLocation, normalizeFilename } from '../utils/downloadFromLocation';
 import {
+  describeMobileSave,
   saveBlobToMobileDocuments,
-  mobileSaveLocationLabelFor,
 } from '../utils/mobileFileSave';
 import { saveFileToDiskGeneric } from '../utils/generateWallet/generateWallet';
 import {
@@ -54,6 +55,18 @@ function mediaSaveFilename(item: QdnMediaItem, overrideExt?: string): string {
   return base.toLowerCase().endsWith(`.${ext}`) ? base : `${base}.${ext}`;
 }
 
+/** "Saved to …" with the name the file really got. */
+function savedMessage(
+  saved: { path?: string; name?: string },
+  filename: string,
+  mimeType: string
+): string {
+  const { folder, name } = describeMobileSave(saved, filename, mimeType);
+  return i18n.t('core:file_transfer.saved_to', {
+    location: `${folder}/${name}`,
+  });
+}
+
 export async function saveQdnMediaToDevice(
   item: QdnMediaItem,
   options?: {
@@ -81,6 +94,7 @@ export async function saveQdnMediaToDevice(
   options?.onProgress?.('Saving to device…');
 
   if (Capacitor.isNativePlatform()) {
+    const mimeType = mimeForKind(item.kind);
     const result = await downloadFromLocation({
       filename,
       location: {
@@ -88,7 +102,7 @@ export async function saveQdnMediaToDevice(
         name: item.name,
         identifier: item.identifier,
       },
-      mimeType: mimeForKind(item.kind),
+      mimeType,
     });
     // Nothing to tell someone who ended the save themselves.
     if (result.cancelled) return { message: '' };
@@ -96,7 +110,11 @@ export async function saveQdnMediaToDevice(
       throw new Error(result.error || 'Save failed');
     }
     return {
-      message: `Saved to ${mobileSaveLocationLabelFor(filename)}/${filename}`,
+      message: savedMessage(
+        { path: result.filePath, name: result.fileName },
+        filename,
+        mimeType
+      ),
     };
   }
 
@@ -159,15 +177,18 @@ export async function extractAudioFromQdnVideo(
         blob.type && blob.type.startsWith('audio')
           ? blob
           : new Blob([blob], { type: 'audio/mp4' });
-      await saveBlobToMobileDocuments(audioName, audioBlob);
+      return {
+        message: savedMessage(
+          await saveBlobToMobileDocuments(audioName, audioBlob),
+          audioName,
+          audioBlob.type
+        ),
+      };
     } finally {
       await VideoCompress.stopServe({ url: served.url }).catch(
         () => undefined
       );
     }
-    return {
-      message: `Audio saved to ${mobileSaveLocationLabelFor(audioName)}/${audioName}`,
-    };
   }
 
   // Browser / PC debug: download the video file (extract needs Android).
