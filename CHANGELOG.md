@@ -11,6 +11,13 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Logging out ends the call** _(shared)_ — logging out during a one-to-one
+  call never told the other side. Their call went on, with the timer running
+  and nobody there, or their phone kept ringing for up to a minute. The call
+  is now hung up before You are logged out.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
