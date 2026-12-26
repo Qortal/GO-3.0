@@ -17,6 +17,14 @@ desktop Hub. The format is based on
   call never told the other side. Their call went on, with the timer running
   and nobody there, or their phone kept ringing for up to a minute. The call
   is now hung up before You are logged out.
+- **A call that comes in while GO is open rings like any other call**
+  _(mobile)_ — GO played its own chime at media volume: loud on a phone set
+  to silent or vibrate, not heard at all with the media volume at 0, and
+  never with vibration. It now plays Your ringtone and vibrates as the
+  phone's ringer switch says, and during another call it gives only a soft
+  tone. With Do Not Disturb on, GO only shows the call. A ring silenced with
+  the power key also stays silent when You unlock the phone; it used to start
+  again.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

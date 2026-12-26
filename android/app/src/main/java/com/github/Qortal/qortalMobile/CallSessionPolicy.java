@@ -155,7 +155,8 @@ public final class CallSessionPolicy {
     /**
      * Post the ringing notification (ringtone, full-screen on the lock
      * screen) only when GO is not on screen in front of the user: off screen,
-     * screen off, or behind the lock screen. On screen the page rings itself.
+     * screen off, or behind the lock screen. On screen the page shows the
+     * ring and {@link #ringsOnScreen} makes the phone ring.
      */
     public static boolean shouldPostRingNotification(
         boolean activityStopped,
@@ -163,6 +164,54 @@ public final class CallSessionPolicy {
         boolean keyguardLocked
     ) {
         return activityStopped || !screenInteractive || keyguardLocked;
+    }
+
+    /**
+     * GO rings by itself (CallRinger) while the page shows the ring and no
+     * notification does it. Never again once it was silenced: the power key
+     * silences on the lock screen too, and unlocking goes back to the page.
+     */
+    public static boolean ringsOnScreen(boolean shownByPage, boolean posted, boolean silenced) {
+        return shownByPage && !posted && !silenced;
+    }
+
+    /** AudioManager.RINGER_MODE_*, the phone's ringer switch. */
+    public static final int RINGER_MODE_SILENT = 0;
+    public static final int RINGER_MODE_VIBRATE = 1;
+    public static final int RINGER_MODE_NORMAL = 2;
+
+    /** NotificationManager.INTERRUPTION_FILTER_*: with any other value Do Not Disturb is on. */
+    public static final int INTERRUPTION_FILTER_UNKNOWN = 0;
+    public static final int INTERRUPTION_FILTER_ALL = 1;
+
+    /** Ringtone and vibration. */
+    public static final String SCREEN_RING_SOUND = "sound";
+    public static final String SCREEN_RING_VIBRATE = "vibrate";
+    /** A soft tone in the call that runs; nothing that drowns it out. */
+    public static final String SCREEN_RING_CALL_WAITING = "call-waiting";
+    public static final String SCREEN_RING_QUIET = "quiet";
+
+    /**
+     * How GO rings on screen: the ringer switch decides, and Do Not Disturb
+     * keeps it quiet. Android checks callers against the ones Do Not Disturb
+     * lets through only for notifications; a ringtone an app plays itself
+     * would sound for everybody as soon as one caller may ring.
+     */
+    public static String screenRingStyle(boolean inCall, int ringerMode, int interruptionFilter) {
+        if (ringerMode == RINGER_MODE_SILENT) return SCREEN_RING_QUIET;
+        if (
+            interruptionFilter != INTERRUPTION_FILTER_ALL &&
+            interruptionFilter != INTERRUPTION_FILTER_UNKNOWN
+        ) {
+            return SCREEN_RING_QUIET;
+        }
+        if (inCall) return SCREEN_RING_CALL_WAITING;
+        return ringerMode == RINGER_MODE_VIBRATE ? SCREEN_RING_VIBRATE : SCREEN_RING_SOUND;
+    }
+
+    /** AudioManager.MODE_IN_CALL / MODE_IN_COMMUNICATION: a phone call or another app's call runs. */
+    public static boolean audioModeInCall(int mode) {
+        return mode == CallRoutePolicy.MODE_IN_CALL || mode == CallRoutePolicy.MODE_IN_COMMUNICATION;
     }
 
     /** What to do with a sniffed call frame. */
@@ -356,7 +405,7 @@ public final class CallSessionPolicy {
      * After {@link #classifyWire} said ring: null to ring natively, else why
      * not (a call runs: the page decides about call waiting; a ring is up;
      * the page is signed out; GO is on screen and unlocked, so the page
-     * rings itself). The rate limiter comes last.
+     * takes it up). The rate limiter comes last.
      */
     public static String nativeRingBlocker(
         boolean callActive,

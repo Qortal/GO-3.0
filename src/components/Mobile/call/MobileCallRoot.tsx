@@ -713,7 +713,11 @@ export function MobileCallRoot({
   }, [language, t]);
 
   // ---- Ring -------------------------------------------------------------------
-  const webRing = ringing && !silenced && !nativeInfo.nativeRinging;
+  const webRing =
+    ringing &&
+    !silenced &&
+    !nativeInfo.nativeRinging &&
+    !nativeInfo.playsEveryRing;
   useEffect(() => {
     if (!webRing) return undefined;
     return startDirectIncomingRingtone();

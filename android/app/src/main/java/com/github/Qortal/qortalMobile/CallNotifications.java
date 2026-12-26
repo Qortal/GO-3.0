@@ -123,7 +123,7 @@ public final class CallNotifications {
                 // The user's own ringtone, whatever it is when the call comes.
                 ring.setSound(Settings.System.DEFAULT_RINGTONE_URI, attributes);
                 ring.enableVibration(true);
-                ring.setVibrationPattern(new long[] {0L, 1000L, 1000L});
+                ring.setVibrationPattern(CallRinger.VIBRATION_PATTERN);
                 ring.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 ring.setShowBadge(false);
                 manager.createNotificationChannel(ring);

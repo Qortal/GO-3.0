@@ -3,9 +3,10 @@
  * plumbing (src/plugins/QortalCall.ts, src/plugins/AudioRouting.ts).
  *
  * Mount `useNativeCallSession` once per call surface (1:1 and group). It:
- * - rings natively while GO is off screen / the screen is off / the phone is
- *   locked (the page rings itself on screen; `nativeRinging` tells it when
- *   to stay quiet), with the caller's name and avatar;
+ * - rings natively, with the caller's name and avatar: as a notification
+ *   while GO is off screen / the screen is off / the phone is locked
+ *   (`nativeRinging`), without one while the page shows the ring screen
+ *   (`playsEveryRing`: the page itself never plays a sound);
  * - while a call dials or runs, keeps the page alive off screen, makes the
  *   status service a microphone foreground service with the call
  *   notification (Mute / Hang up), and holds the call audio (earpiece +
@@ -475,8 +476,10 @@ export type NativeCallSessionState = {
   /** Lock screen is up (GO may be shown over it): show only the call screen. */
   deviceLocked: boolean;
   screenOn: boolean;
-  /** The tray ringtone plays: the page must not play its own ring. */
+  /** The ringing notification is up (with the ringtone, unless silenced). */
   nativeRinging: boolean;
+  /** Android makes every sound of a ring, on GO's ring screen too. */
+  playsEveryRing: boolean;
   /** Mic works off screen (null = unknown / no call). */
   micForeground: boolean | null;
   audioRoute: AudioRoute | null;
@@ -844,6 +847,7 @@ export function useNativeCallSession(
     deviceLocked: supported && deviceLocked,
     screenOn,
     nativeRinging,
+    playsEveryRing: supported,
     micForeground: supported ? micForeground : null,
     audioRoute: (audio?.route as AudioRoute | undefined) ?? null,
     audioRoutes: (audio?.routes as AudioRoute[] | undefined) ?? [],

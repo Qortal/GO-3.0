@@ -55,8 +55,13 @@ export interface NativeCallSessionOptions {
 
 /** What the call UI reads back from the native session, all optional. */
 export interface NativeCallSessionInfo {
-  /** Android rings natively: skip the in-page chime. */
+  /** Android's ringing notification is up: skip the in-page chime. */
   nativeRinging?: boolean;
+  /**
+   * Android also rings while the page shows the ring screen (as the phone's
+   * ringer switch says, vibration included): no in-page chime at all.
+   */
+  playsEveryRing?: boolean;
   /** The phone's own lock screen is up: show only the call UI. */
   keyguardLocked?: boolean;
   /** Stop the ringtone without declining (Android back on the ring screen). */
@@ -180,6 +185,7 @@ function readSessionInfo(value: unknown): NativeCallSessionInfo {
   const v = value as Record<string, unknown>;
   return {
     nativeRinging: v.nativeRinging === true,
+    playsEveryRing: v.playsEveryRing === true,
     keyguardLocked: v.keyguardLocked === true,
     silenceRinger:
       typeof v.silenceRinger === 'function'

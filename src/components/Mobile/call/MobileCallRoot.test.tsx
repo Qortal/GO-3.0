@@ -317,6 +317,35 @@ describe('MobileCallRoot', () => {
     expect(engines.ringStart).not.toHaveBeenCalled();
   });
 
+  it('never chimes when Android plays every ring, unlocked after a silence too', async () => {
+    // The power key silenced it on the lock screen: a silent notification.
+    engines.native = {
+      nativeRinging: true,
+      playsEveryRing: true,
+      keyguardLocked: true,
+    };
+    engines.dm = {
+      ...engines.dm,
+      callState: 'ringing',
+      incomingCall: {
+        callId: 'c1',
+        fromAddress: 'QBob',
+        chatId: 'direct:QBob:QMe',
+      },
+    };
+    const view = render(<Harness />);
+    await screen.findByTestId('mobile-incoming-call-screen');
+    // Unlocked: the notification goes, the page shows the ring.
+    engines.native = {
+      nativeRinging: false,
+      playsEveryRing: true,
+      keyguardLocked: false,
+    };
+    view.rerender(<Harness />);
+    await screen.findByTestId('mobile-incoming-call-screen');
+    expect(engines.ringStart).not.toHaveBeenCalled();
+  });
+
   it('answering during a group call leaves the group first', async () => {
     engines.gc = {
       ...engines.gc,
