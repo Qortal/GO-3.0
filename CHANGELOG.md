@@ -17,6 +17,10 @@ desktop Hub. The format is based on
   call never told the other side. Their call went on, with the timer running
   and nobody there, or their phone kept ringing for up to a minute. The call
   is now hung up before You are logged out.
+- **Declining a call stops the ringing for the caller** _(shared)_ — when the
+  call had come through a relay and no direct link to the caller opened, the
+  decline never arrived, and the caller heard it ring for a whole minute. It
+  now goes through the relays too, like answering and hanging up.
 - **A call that comes in while GO is open rings like any other call**
   _(mobile)_ — GO played its own chime at media volume: loud on a phone set
   to silent or vibrate, not heard at all with the media volume at 0, and
