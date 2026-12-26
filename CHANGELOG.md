@@ -13,6 +13,12 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Direct messages load older messages as You scroll up** _(mobile)_ — a
+  direct chat or Saved Messages showed only its newest 200 entries, with
+  reactions, edits and deleted messages counted among them, and then simply
+  began partway through; what was older could only be reached through the
+  search. Scrolling up now goes on to the first message kept on the phone,
+  and older calls show between the messages they belong to.
 - **Scrolling up in a group keeps Your place** _(shared)_ — when older
   messages came in on top while the phone was busy, the chat could jump up
   past all of them, and the button for new messages showed although there

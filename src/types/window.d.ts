@@ -1142,6 +1142,14 @@ declare global {
         peerAddress: string,
         limit?: number
       ) => Promise<unknown[]>;
+      /** GO: the events of a DM older than the given one (the next page up). */
+      getDirectHistoryBefore?: (
+        myAddress: string,
+        peerAddress: string,
+        beforeTimestamp: number,
+        beforeEventId: string,
+        limit?: number
+      ) => Promise<unknown[]>;
       /** GO: the account's own friend events in one DM (friend restore). */
       getOwnDirectFriendEvents?: (
         myAddress: string,
