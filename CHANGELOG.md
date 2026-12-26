@@ -31,6 +31,11 @@ desktop Hub. The format is based on
   Register stays off until the name is known to be free. A name that is too
   short or too long is pointed out as well, and the message shows the name
   exactly as it will be registered.
+- **Names sell and sign at the exact price** _(shared)_ — a Q-App that put a
+  name up for sale at 2.3 QORT had it listed at 2.29999999, and a name
+  listed at such a price with another tool could not be bought: the node
+  refused the payment. Every price is now signed exactly, and a price that
+  is not a valid amount is refused before You are asked.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

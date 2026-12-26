@@ -9133,7 +9133,10 @@ export const sellNameRequest = async (data, isFromExtension, appInfo?) => {
     throw new Error(errorMsg);
   }
   const name = data.nameForSale;
-  const sellPrice = +data.salePrice;
+  // Checked before the dialog, which shows the price that will be signed.
+  const { text: priceText, value: sellPrice } = parseDecimalAmount(
+    data.salePrice
+  );
 
   const validApi = await getBaseApi();
 
@@ -9162,7 +9165,7 @@ export const sellNameRequest = async (data, isFromExtension, appInfo?) => {
         'question:permission.sell_name_transaction_detail',
         {
           name: name,
-          price: sellPrice,
+          price: priceText,
           postProcess: 'capitalizeFirstChar',
         }
       ),

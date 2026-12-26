@@ -368,3 +368,39 @@ describe('Q-App group and name requests sign the fee the dialog showed', () => {
     }
   );
 });
+
+describe('SELL_NAME price', () => {
+  it.each([
+    ['2.3', '2.3', 2.3],
+    [0.29, '0.29', 0.29],
+    ['0.00000001', '0.00000001', 0.00000001],
+    // The chain has room for 8 decimals.
+    [1.123456789, '1.12345679', 1.12345679],
+  ])('%s: the dialog shows what is signed', async (salePrice, shown, value) => {
+    stubNode(NAME_NOT_FOR_SALE);
+    const payloads = acceptPrompts();
+    vi.mocked(sellName).mockResolvedValue({ signature: 'SIG' });
+
+    await sellNameRequest({ nameForSale: 'myname', salePrice }, false);
+
+    expect(payloads[0].highlightedText).toContain(`"price":"${shown}"`);
+    expect(sellName).toHaveBeenCalledWith(
+      expect.objectContaining({ sellPrice: value })
+    );
+  });
+
+  it.each(['abc', -1, '-1', 0, '1.123456789', '2,3', NaN])(
+    'refuses %s before asking the user',
+    async (salePrice) => {
+      stubNode(NAME_NOT_FOR_SALE);
+      const payloads = acceptPrompts();
+
+      await expect(
+        sellNameRequest({ nameForSale: 'myname', salePrice }, false)
+      ).rejects.toThrow('core:message.error.invalid_amount');
+
+      expect(payloads).toEqual([]);
+      expect(sellName).not.toHaveBeenCalled();
+    }
+  );
+});
