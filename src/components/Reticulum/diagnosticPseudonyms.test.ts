@@ -195,9 +195,7 @@ describe('createDiagnosticPseudonymizer', () => {
     expect(p.host('127.0.0.1:12391')).toBe('127.0.0.1:12391');
     expect(p.host('[::1]:12391')).toBe('[::1]:12391');
     expect(p.host('ext-node.qortal.link')).toBe('ext-node.qortal.link');
-    expect(p.host('apinode2.qortalnodes.live')).toBe(
-      'apinode2.qortalnodes.live'
-    );
+    expect(p.host('api.qortal.org')).toBe('api.qortal.org');
 
     const custom = p.host('my-node.example.org:12391');
     expect(custom).toMatch(/^<node-[0-9a-f]{6}>:12391$/);

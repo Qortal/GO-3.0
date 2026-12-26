@@ -187,6 +187,7 @@ import { QdnTransfersOverlay } from './components/Transfers/QdnTransfersOverlay'
 import { QdnPublishWindow } from './components/Transfers/QdnPublishWindow';
 import { PublicNodeDownWindow } from './components/Mobile/PublicNodeDownWindow';
 import { useTranslation } from 'react-i18next';
+import { ensureLanguageLoaded } from './i18n/i18n';
 import { DownloadWallet } from './components/Auth/DownloadWallet.tsx';
 import { BackupWalletModal } from './components/Auth/BackupWalletModal.tsx';
 import { useAtom, useSetAtom, useAtomValue } from 'jotai';
@@ -203,6 +204,7 @@ import { useReticulumDmKeys } from './hooks/useReticulumDmKeys';
 import { useReticulumChatLock } from './hooks/useReticulumChatLock';
 import { useAuth } from './hooks/useAuth.tsx';
 import type { extStates } from './types/app';
+import type { ApiKey } from './types/auth';
 import { AppContextInterface, QORTAL_APP_CONTEXT } from './context/AppContext';
 import { handleSetGlobalApikey } from './utils/globalApi';
 import { isMainWindow } from './constants/app';
@@ -518,7 +520,7 @@ function App() {
   const [sendqortState, setSendqortState] = useState<any>(null);
   const [isLoading, setIsLoading] = useAtom(isLoadingAuthenticateAtom);
   const isAuthenticated = extState === 'authenticated';
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
+  const { t, i18n } = useTranslation(['auth', 'core', 'group', 'question']);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // In landscape we move the Home/Apps/Chat nav into the top bar and drop the
@@ -1041,8 +1043,28 @@ function App() {
       setIsLoading(true);
       window
         .sendMessage('getApiKey')
-        .then((response) => {
-          if (response?.url) {
+        .then((response: (ApiKey & { movedFrom?: string }) | null) => {
+          if (response?.movedFrom) {
+            // The saved node's address is no longer Qortal's: keep the public
+            // node GO uses instead, and say so.
+            const payload = { url: response.url, apikey: '' };
+            handleSetGlobalApikey(payload);
+            setSelectedNode(payload);
+            window.sendMessage('setApiKey', payload).catch((error) => {
+              console.error('Failed to save the node:', error);
+            });
+            // At start the app's language may still be loading. GO says this
+            // only once, so in a dialog: signing in would replace a banner.
+            void ensureLanguageLoaded(i18n.language)
+              .then(() =>
+                showInfo({
+                  message: t('core:retired_node.moved', {
+                    host: response.movedFrom,
+                  }),
+                })
+              )
+              .catch(() => undefined);
+          } else if (response?.url) {
             handleSetGlobalApikey(response);
             setSelectedNode(response);
           } else {

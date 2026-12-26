@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "pilt tsiteeritud sõnumis",
     "video": "video"
   },
+  "retired_node": {
+    "moved": "{{host}} ei ole enam Qortali sõlm. GO kasutab nüüd avalikku sõlme.",
+    "refused": "See aadress ei kuulu enam Qortali sõlmele. Kasuta teist aadressi."
+  },
   "retry": "proovi uuesti",
   "search": {
     "apps_and_websites": "rakendused ja veebisaidid",

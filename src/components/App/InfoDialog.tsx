@@ -8,6 +8,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import {
   dialogActionsSx,
   dialogContentSx,
@@ -16,6 +17,9 @@ import {
   getDialogPaperSx,
   getDialogPrimaryButtonSx,
 } from './dialogSurface';
+
+/** Above every screen and sheet, below the Q-App approval dialog. */
+const INFO_BACK_PRIORITY = BACK_PRIORITY.call + 5;
 
 type InfoDialogProps = {
   open: boolean;
@@ -26,6 +30,13 @@ type InfoDialogProps = {
 export function InfoDialog({ open, message, onClose }: InfoDialogProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core', 'group']);
+  useAndroidBack(
+    () => {
+      onClose();
+      return true;
+    },
+    { priority: INFO_BACK_PRIORITY, enabled: open }
+  );
 
   return (
     <Dialog

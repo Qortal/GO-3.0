@@ -19,6 +19,13 @@ describe('remote content hook', () => {
     expect(out).toMatch(/^<p>hi https:\/\/tracker\.example\/\S+ there<\/p>$/);
   });
 
+  it('treats a domain that is no longer Qortal’s as an outside one', () => {
+    const src = 'https://apinode3.qortalnodes.live/x.png';
+    const out = sanitize(`<p>hi<img src="${src}">there</p>`);
+
+    expect(out).toBe(`<p>hi ${src} there</p>`);
+  });
+
   it('keeps images from the node and data: images', () => {
     const dataImage = 'data:image/png;base64,iVBORw0KGgo=';
     const out = sanitize(`<img src="${NODE_IMAGE}"><img src="${dataImage}">`);

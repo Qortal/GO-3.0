@@ -2183,6 +2183,10 @@
     "thumbnail_alt": "picture in the quoted message",
     "video": "video"
   },
+  "retired_node": {
+    "moved": "{{host}} is no longer a Qortal node. GO now uses the public node.",
+    "refused": "This address no longer belongs to a Qortal node. Use another one."
+  },
   "retry": "retry",
   "search": {
     "apps_and_websites": "apps & websites",

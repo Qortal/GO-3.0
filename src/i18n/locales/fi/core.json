@@ -2178,6 +2178,10 @@
     "thumbnail_alt": "kuva lainatussa viestissä",
     "video": "video"
   },
+  "retired_node": {
+    "moved": "{{host}} ei ole enää Qortal-solmu. GO käyttää nyt julkista solmua.",
+    "refused": "Tämä osoite ei enää kuulu Qortal-solmulle. Käytä toista osoitetta."
+  },
   "retry": "yritä uudelleen",
   "search": {
     "apps_and_websites": "sovellukset ja verkkosivustot",

@@ -20,7 +20,7 @@ describe('isAllowedMediaUrl', () => {
     'https://localhost:12391/arbitrary/IMAGE/alice/pic',
     'https://ext-node.qortal.link/arbitrary/IMAGE/alice/pic',
     'https://api.qortal.org/arbitrary/IMAGE/alice/pic',
-    'https://apinode3.qortalnodes.live/arbitrary/IMAGE/alice/pic',
+    'https://appnode.qortal.org/arbitrary/IMAGE/alice/pic',
   ])('allows %s', (url) => {
     expect(isAllowedMediaUrl(url)).toBe(true);
   });
@@ -32,6 +32,10 @@ describe('isAllowedMediaUrl', () => {
     'http://192.168.1.1/cgi-bin/reboot',
     'http://127.0.0.1:8080/local-service',
     'https://ext-node.qortal.link.tracker.example/x.png',
+    // Once Qortal nodes: the first domain has another owner now, the second
+    // address leads nowhere.
+    'https://apinode3.qortalnodes.live/arbitrary/IMAGE/alice/pic',
+    'https://api2.qortal.org/arbitrary/IMAGE/alice/pic',
     'ftp://tracker.example/x.png',
     'https://fonts.gstatic.com/s/i/x.svg',
     // Capacitor's proxy and file paths, which it serves on any host.
