@@ -11,6 +11,15 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **The status bar no longer covers the address you type** _(mobile)_ — on
+  Android 8 to 10, with a Q-App or website open, the keyboard brought the
+  phone's status bar back over GO's top bar: half of the address field was
+  behind it, and it stayed there after the keyboard was closed. The top bar
+  now makes room while you type, and the status bar goes again with the
+  keyboard.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

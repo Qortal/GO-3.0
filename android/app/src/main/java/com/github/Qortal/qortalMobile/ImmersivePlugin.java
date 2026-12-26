@@ -44,6 +44,8 @@ public class ImmersivePlugin extends Plugin {
 
   static volatile ImmersivePlugin instance;
   private static volatile boolean statusBarHidden = false;
+  /** Only touched on the UI thread. */
+  private static boolean keyboardUp = false;
   private static volatile boolean touchReports = false;
 
   /** A drag has to travel this far (dp), mostly vertically, to count. */
@@ -493,6 +495,20 @@ public class ImmersivePlugin extends Plugin {
       edgeHandler.removeCallbacks(edgeTick);
       edgeHandler.post(edgeTick);
     }
+  }
+
+  /**
+   * Below Android 11 the keyboard brings the status bar back and leaves it
+   * there (see SafeAreaInsetsPolicy.keyboardShowsStatusBar), so it is hidden
+   * again when the keyboard goes. UI thread only, called for every inset.
+   */
+  static void onKeyboard(Activity activity, boolean up) {
+    boolean went = keyboardUp && !up;
+    keyboardUp = up;
+    if (!went || !statusBarHidden) return;
+    if (!SafeAreaInsetsPolicy.keyboardShowsStatusBar(Build.VERSION.SDK_INT)) return;
+    // Not while the insets are being handed out.
+    activity.getWindow().getDecorView().post(() -> applyStatusBar(activity));
   }
 
   /** Puts the status bar where the page last asked for it. */
