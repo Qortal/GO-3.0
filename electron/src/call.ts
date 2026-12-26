@@ -1619,6 +1619,10 @@ export class CallManager extends EventEmitter {
       });
     }
     this.sendToCall(call, legacyEnv);
+    // The request may have come through a relay while no direct Link to the
+    // caller opens: without this copy the caller hears it ring for the whole
+    // minute. Only the reason-less envelope, so relays never learn the reason.
+    this.sendEnvelope(call.remoteAddress, legacyEnv);
     loggerLog(`[Call] Rejected call ${callId.slice(0, 8)}…`);
   }
 
