@@ -167,9 +167,11 @@ export const Wallets = ({
   // CSS-masked textarea, as before: Chrome's password manager would offer to
   // save a second password field in a browser build.
   const seedInputIsPassword = isAndroidApp();
-  const backupFileAccept = isAndroidApp()
-    ? BACKUP_FILE_ACCEPT_ANDROID
-    : BACKUP_FILE_ACCEPT;
+  const backupFilePicker = isAndroidApp()
+    ? // The file input asks Android for all of these types. The browser's own
+      // picker function, which the drop area would use, asks only for the first.
+      { accept: BACKUP_FILE_ACCEPT_ANDROID, useFsAccessApi: false }
+    : { accept: BACKUP_FILE_ACCEPT };
   const isLoginSettingsOpen = useAtomValue(mobileLoginSettingsOpenAtom);
   // A Core on this device (desktop Hub) may be asked about every wallet.
   const nodeIsOnThisDevice = isLoopbackNodeUrl(
@@ -339,6 +341,12 @@ export const Wallets = ({
       setImportView(view);
       // Shared by the pages: a message belongs to the page it appeared on.
       setBackupImportHint('');
+      // The phrase and the password don't stay behind on a page that is left.
+      setSeedValue('');
+      setSeedCheck(null);
+      setSeedError('');
+      setIsSeedVisible(false);
+      setPassword('');
       onImportViewChange?.(view);
     },
     [onImportViewChange]
@@ -961,9 +969,6 @@ export const Wallets = ({
           clearWalletKdfSessionCache(wallet.address0);
           await disableBiometricUnlock(wallet.address0).catch(console.error);
         }
-        setSeedValue('');
-        setSeedCheck(null);
-        setPassword('');
         changeImportView('choice');
         setBackupImportHint(
           !existsAlready
@@ -1022,7 +1027,7 @@ export const Wallets = ({
   );
 
   const { getRootProps, getInputProps } = useDropzone({
-    accept: backupFileAccept,
+    ...backupFilePicker,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);
       if (!uniqueWallets.length) {
@@ -1061,7 +1066,7 @@ export const Wallets = ({
     getRootProps: getAuthenticateRootProps,
     getInputProps: getAuthenticateInputProps,
   } = useDropzone({
-    accept: backupFileAccept,
+    ...backupFilePicker,
     multiple: false,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);

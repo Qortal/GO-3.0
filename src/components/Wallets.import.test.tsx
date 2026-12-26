@@ -238,6 +238,26 @@ describe('importing an account from a backup file', () => {
     }
   );
 
+  it.each(['backup', 'authenticate'] as const)(
+    "opens the %s page's file input on a tap, also where the browser has a picker of its own",
+    async (page) => {
+      // Android gets only the first file type from that one.
+      const showOpenFilePicker = vi.fn(async () => []);
+      vi.stubGlobal('showOpenFilePicker', showOpenFilePicker);
+      vi.stubGlobal('isSecureContext', true);
+      try {
+        const view = await renderPage(page);
+        const input = fileInput(view);
+        const opened = vi.spyOn(input, 'click');
+        fireEvent.click(input.parentElement as HTMLElement);
+        await waitFor(() => expect(opened).toHaveBeenCalled());
+        expect(showOpenFilePicker).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
   it('asks for JSON files only on the desktop, as before', async () => {
     device.android = false;
     const view = await renderPage('backup');
@@ -420,6 +440,20 @@ describe('Android Back on the import pages', () => {
 
     expect(pressBack()).toBe(true);
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no phrase or password behind', async () => {
+    await renderPage('seed');
+    typePhrase('ably abaccus');
+    typePassword();
+    await tapButton('import_account');
+    expect(screen.getByRole('alert')).toBeTruthy();
+
+    pressBack();
+    fireEvent.click(screen.getByText(text('import_choice_seed_title')));
+    expect(screen.getByLabelText(text('import_seed_label'))).toHaveValue('');
+    expect(screen.getByLabelText('wallet password')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('waits for an import that is running', async () => {
