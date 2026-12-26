@@ -2960,6 +2960,15 @@ const GroupInner = ({
     userInfo?.name,
   ]);
 
+  // A chat opened before the list was in (openDirectChatFromNotification) has
+  // its address over it until the list knows the name.
+  useEffect(() => {
+    const address = selectedDirect?.address;
+    if (!address || selectedDirect.name !== address) return;
+    const row = displayDirects.find((direct) => direct?.address === address);
+    if (row?.name && row.name !== address) setSelectedDirect(row);
+  }, [displayDirects, selectedDirect]);
+
   useEffect(() => {
     if (!reticulumChatEnabled || desktopSideView !== 'directs') return;
     // Desktop keeps a conversation open next to the DM list. On phones the
@@ -4391,10 +4400,14 @@ const GroupInner = ({
       isLoadingOpenSectionFromNotification.current = true;
       const directAddress = e.detail?.from;
 
-      const findDirect = displayDirects?.find(
-        (direct) => direct?.address === directAddress
-      );
-      if (findDirect?.address === selectedDirect?.address) {
+      // At a cold start the list isn't in yet, and a stranger's first message
+      // may not be in it: the address is enough to open the chat.
+      const findDirect =
+        displayDirects?.find((direct) => direct?.address === directAddress) ??
+        (validateAddress(directAddress)
+          ? { address: directAddress, name: directAddress }
+          : undefined);
+      if (!directAddress || selectedDirect?.address === directAddress) {
         openQChatTab();
         isLoadingOpenSectionFromNotification.current = false;
         return;

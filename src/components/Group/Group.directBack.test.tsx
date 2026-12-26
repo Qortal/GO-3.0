@@ -49,6 +49,7 @@ vi.mock('../Chat/ChatDirect', () => ({
     <div
       data-testid="dm"
       data-id={props.isNewChat ? 'new' : props.selectedDirect?.address}
+      data-name={props.selectedDirect?.name}
     >
       <button onClick={props.close}>dm back</button>
     </div>
@@ -194,7 +195,11 @@ vi.mock('./ManageMembers', () => ({ ManageMembers: none }));
 vi.mock('./BlockedUsersModal', () => ({ BlockedUsersModal: none }));
 vi.mock('../QortalLand/QortalLand', () => ({ QortalLand: none }));
 
-import { selectedGroupIdAtom } from '../../atoms/global';
+import {
+  dmFriendsByAccountAtom,
+  selectedGroupIdAtom,
+  userInfoAtom,
+} from '../../atoms/global';
 import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
 import { __setGoLayoutForTests } from '../../layout/goLayout';
 import { lightTheme } from '../../styles/theme-light';
@@ -481,5 +486,48 @@ describe('with the list and the chat side by side', () => {
     await emit('openDirectMessageInternal', { address: ME });
     await waitFor(() => expect(onScreen()).toBe(DM));
     expect(store.get(selectedGroupIdAtom)).toBe(5);
+  });
+});
+
+describe('a tapped DM alert', () => {
+  const FRIEND = 'QMF9FvAuZHvq9URopaBNakHGU5NgotERLV';
+  const alertFrom = (from: string | undefined) =>
+    emit('openDirectMessage', { from });
+  const friendOpens = () =>
+    waitFor(() => expect(onScreen()).toBe(`dm ${FRIEND}`), { timeout: 3_000 });
+
+  it('opens the chat while the DM list is still empty', async () => {
+    await renderChat();
+    expect(onScreen()).toBe('groups');
+    await alertFrom(FRIEND);
+    await friendOpens();
+    expect(screen.getByTestId('dm').dataset.name).toBe(FRIEND);
+
+    // The account's info and friends come in: the chat gets its name.
+    await act(async () => {
+      store.set(userInfoAtom, { address: ME, name: 'me' } as never);
+      store.set(dmFriendsByAccountAtom, {
+        [ME]: { [FRIEND]: { address: FRIEND, name: 'Friend' } },
+      } as never);
+    });
+    expect(onScreen()).toBe(`dm ${FRIEND}`);
+    expect(screen.getByTestId('dm').dataset.name).toBe('Friend');
+  });
+
+  it('leaves the chat alone that is already open', async () => {
+    await renderChat();
+    await alertFrom(FRIEND);
+    await friendOpens();
+    await alertFrom(FRIEND);
+    expect(onScreen()).toBe(`dm ${FRIEND}`);
+  });
+
+  it('opens no chat without an address', async () => {
+    await renderChat();
+    await alertFrom(undefined);
+    expect(onScreen()).toBe('groups');
+    // The next alert still opens.
+    await alertFrom(FRIEND);
+    await friendOpens();
   });
 });

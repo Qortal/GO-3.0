@@ -52,6 +52,9 @@ desktop Hub. The format is based on
   to start GO and You sign in first, within ten minutes and in the account
   the alert was for: an alert left in the tray opens nothing in another
   account.
+- **A direct message's alert opens the chat when GO has to start** _(mobile)_
+  — tapping it showed only the Q-Chat page with the group list, because the
+  list of Your chats wasn't loaded yet.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
