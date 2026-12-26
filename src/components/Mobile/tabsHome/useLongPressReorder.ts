@@ -67,14 +67,19 @@ const EDGE_SCROLL_PX = 64;
 const EDGE_SCROLL_MAX = 14;
 /**
  * How far to scroll this frame for a finger at `y` in a scroller spanning
- * `bounds`: up to EDGE_SCROLL_MAX px near either edge, 0 elsewhere.
+ * `bounds`: up to EDGE_SCROLL_MAX px near either edge, 0 elsewhere. Not up
+ * past `gridTop`, where the items begin: with the first of them clear of the
+ * edge, there is only something else above (the open tabs over the pinned
+ * apps), and scrolling on would move them away from under the finger.
  */
 export function edgeScrollStep(
   bounds: Pick<DOMRect, 'top' | 'bottom'>,
-  y: number
+  y: number,
+  gridTop = -Infinity
 ): number {
   let step = 0;
   if (y < bounds.top + EDGE_SCROLL_PX) {
+    if (gridTop >= bounds.top + EDGE_SCROLL_PX) return 0;
     step = -((bounds.top + EDGE_SCROLL_PX - y) / EDGE_SCROLL_PX);
   } else if (y > bounds.bottom - EDGE_SCROLL_PX) {
     step = (y - (bounds.bottom - EDGE_SCROLL_PX)) / EDGE_SCROLL_PX;
@@ -339,7 +344,8 @@ export function useLongPressReorder(options: LongPressReorderOptions): void {
         if (scroller && !away) {
           const step = edgeScrollStep(
             scroller.getBoundingClientRect(),
-            current.y
+            current.y,
+            container.getBoundingClientRect().top
           );
           if (step !== 0) scroller.scrollTop += step;
         }

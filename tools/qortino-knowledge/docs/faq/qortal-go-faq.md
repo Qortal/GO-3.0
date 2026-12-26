@@ -153,27 +153,27 @@ Also asked as: post to torq from go · go home composer torq · write torq post 
 
 ## Q: How do I open the Q-Apps library in GO?
 
-A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its sections are Open tabs, Pinned, Official apps, Community apps, Categories, My apps and + private app, and each remembers where you scrolled. It opens on Open tabs while any tab is open, otherwise on Pinned.
+A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its sections are Tabs & pinned, Official apps, Community apps, Categories, My apps and + private app, and each remembers where you scrolled. It opens on Tabs & pinned: your open tabs, if there are any, with your pinned apps under them.
 
-Also asked as: q-apps library go · open apps library qortal go · go 3.0 app store · where is the q-apps library go · go library tabs
+Also asked as: q-apps library go · open apps library qortal go · go 3.0 app store · where is the q-apps library go · go library tabs · apps window sections go · what is tabs & pinned
 
 ## Q: How do I search for a Q-App in GO?
 
-A: Tap the search field in the top bar ("Search Q-Apps or enter qortal://") and type a name. Suggestions show apps and websites, each with an App or Website tag; tap one, or press the keyboard's Go key for the first.
+A: On the first page of the Apps window the search bar is at the bottom of the screen ("Search apps & open tabs"); on every other page, and in landscape, it is in the top bar. Type a name: it finds your open tabs, pinned apps and bookmarks, and every published app and website. Tap a result, or press the keyboard's Go key for the best match. An app that is already open says Switch to tab, and the + beside it opens it in a new tab. The × beside the bottom bar, or Android's back button, closes the search.
 
-Also asked as: search q-apps go · find an app qortal go · go top bar search · search websites qortal go · go 3.0 app search
+Also asked as: search q-apps go · find an app qortal go · go top bar search · search websites qortal go · go 3.0 app search · search at the bottom go · search open tabs go · search bar gone from top bar go
 
 ## Q: How do I pin a Q-App in GO?
 
-A: Tap the pin icon on the app in the library, or Pin on its page. The app joins your pinned apps in Pinned, the second section of the Apps window. To take it out, tap the pin again (Unpin on its page), or long-press its tile in Pinned and tap Unpin app.
+A: Tap the pin icon on the app in the library, or Pin on its page. The app joins your pinned apps, on the first page of the Apps window. To take it out, tap the pin again (Unpin on its page), or long-press its tile under Pinned and tap Unpin app.
 
 Also asked as: pin app qortal go · pin to tabs go · save favourite app go · unpin app go · go library pin icon
 
 ## Q: What is Open tabs in GO's Apps window?
 
-A: It is the first section of the Apps window. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window, and the number on the Apps button shows how many tabs are open.
+A: It is the top of the Apps window's first page, with your pinned apps under it; it shows while any tab is open. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window, and the Apps button shows the number of open tabs instead of its dots.
 
-Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO?
+Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO? · what does the number on the apps button mean
 
 ## Q: How do I close a Q-App in GO?
 
@@ -228,7 +228,7 @@ Also asked as: qortino privacy · is qortino private · qortino cloud · does qo
 
 ## Q: How do I open a Q-App in GO?
 
-A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it in the top bar, or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Open tabs in the Apps window shows everything you have open.
+A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it (at the bottom of the Apps window's first page, in the top bar elsewhere), or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Open tabs in the Apps window shows everything you have open.
 
 Also asked as: open q-app qortal go · start an app in go · launch q-app phone · go 3.0 open app · run a q-app go
 
@@ -384,7 +384,7 @@ Also asked as: use home node from phone · qortal go tailscale node · ssh tunne
 
 ## Q: Can I browse normal websites in GO?
 
-A: GO shows Qortal websites, the ones published on QDN, in tabs just like Q-Apps; find them with the top bar search. Ordinary web links open in your phone's own browser instead, outside GO.
+A: GO shows Qortal websites, the ones published on QDN, in tabs just like Q-Apps; find them with GO's search. Ordinary web links open in your phone's own browser instead, outside GO.
 
 Also asked as: normal websites in qortal go · go web browser · open web link go · http link opens browser go · go 3.0 browse internet
 
@@ -612,7 +612,7 @@ Also asked as: quick tools go home · go home tool buttons · backup wallet butt
 
 ## Q: What are the buttons in GO's top bar?
 
-A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for Q-Apps, websites and qortal:// links, and your avatar for the account menu. In landscape the Home, Apps and Chat buttons sit there too, before your avatar. While a Q-App is open, tap the search field for its address with Share link, Copy link and Refresh. Your open tabs are in the Apps window.
+A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for open tabs, Q-Apps, websites and qortal:// links, and your avatar for the account menu. On the first page of the Apps window the search field is at the bottom of the screen instead. In landscape the search always stays in the top bar, and the Home, Apps and Chat buttons sit there too, before your avatar. While a Q-App is open, tap the search field for its address with Share link, Copy link and Refresh. Your open tabs are in the Apps window.
 
 Also asked as: go top bar buttons · qortal logo top left go · avatar account menu top bar go · search field top go · core and settings go
 
@@ -652,17 +652,17 @@ A: Tap an app or website in the library (not its pin or Open button). The top sh
 
 Also asked as: q-app info page go · app details go · tap app in library go · app publisher and size go · go app page rating · q-app page screenshots go · app page reviews go
 
-## Q: What is the Pinned tab in GO's library?
+## Q: What is Pinned in GO's Apps window?
 
-A: It is your home screen for apps, in the Apps window: your pinned apps, bookmarks and folders laid out as a grid, the same ones the desktop Hub keeps. A folder can be small or large; a large one shows its apps so you can tap them directly. An app that is open has a dot, and while tabs are open a line at the top counts them and leads to Open tabs. Tap the pin on any app in the library to add it here.
+A: It is your home screen for apps, on the first page of the Apps window under your open tabs: your pinned apps, bookmarks and folders laid out as a grid, the same ones the desktop Hub keeps. A folder can be small or large; a large one shows its apps so you can tap them directly. An app that is open has a dot. When your open tabs fill the screen, the round pin button beside the search bar jumps down to it. Tap the pin on any app in the library to add it here.
 
-Also asked as: pinned tab go · go pinned apps · go home screen of apps · pinned folders go library · open tabs in pinned go
+Also asked as: pinned tab go · go pinned apps · go home screen of apps · pinned folders go library · open tabs in pinned go · What is the Pinned tab in GO's library?
 
-## Q: How do I make and manage folders in GO's Pinned tab?
+## Q: How do I make and manage folders for my pinned apps in GO?
 
-A: Tap New folder to add one. Long-press a folder for Open, Rename folder, Small or Large folder and Delete folder (GO asks first; open tabs stay open), or hold and drag it to a new place. Inside an open folder, hold an app to move it; drag it off the folder to close the folder, then drop the app on another one.
+A: Tap New folder under your pinned apps in the Apps window to add one. Long-press a folder for Open, Rename folder, Small or Large folder and Delete folder (GO asks first; open tabs stay open), or hold and drag it to a new place. Inside an open folder, hold an app to move it; drag it off the folder to close the folder, then drop the app on another one.
 
-Also asked as: new folder pinned go · rename folder go · delete folder go · large folder small folder go · move app to folder go
+Also asked as: new folder pinned go · rename folder go · delete folder go · large folder small folder go · move app to folder go · How do I make and manage folders in GO's Pinned tab?
 
 ## Q: How many Q-Apps can I keep open in GO?
 
@@ -684,13 +684,13 @@ Also asked as: accept greyed out go · approval delay go · cant tap accept q-ap
 
 ## Q: How do I see my open tabs in GO?
 
-A: Open the Apps window: tap the Apps button, and if it brings back a Q-App, tap Apps again. The window opens on Open tabs whenever a tab is open. From another section of the window, tap Open tabs, the first of its section buttons, or the line at the top of Pinned that counts your open tabs. The old Tabs button and the pull-down from the top of the screen are gone.
+A: Open the Apps window: tap the Apps button, and if it brings back a Q-App, tap Apps again. The window opens on your open tabs, with your pinned apps under them. From another section of the window, tap Tabs & pinned, the first of its section buttons; if you have scrolled down, the round button beside the search bar takes you back up to them. The old Tabs button and the pull-down from the top of the screen are gone.
 
 Also asked as: open tabs go · pull down for tabs go · show my open apps go · tabs gesture qortal go · how do I open tabs · where is the tabs button go · tabs button top bar go · How do I open Tabs in GO?
 
 ## Q: How do I close the Tabs window in GO?
 
-A: GO no longer has a Tabs window: your open tabs are the Open tabs section of the Apps window. To leave it, tap Home or Chat, or press Back to go to Home. Tapping Apps again brings back the app you used last.
+A: GO no longer has a Tabs window: your open tabs are at the top of the Apps window, over your pinned apps. To leave it, tap Home or Chat, or press Back to go to Home. Tapping Apps again brings back the app you used last.
 
 Also asked as: close tabs window go · leave open tabs go · tabs wont close go · dismiss tabs qortal go · close apps window go
 
@@ -714,7 +714,7 @@ Also asked as: widget safety go · can widgets pay · widget permissions go · g
 
 ## Q: What are the round buttons at the bottom of GO?
 
-A: They are GO's three sections, Home, Apps and Chat, shown as round glass buttons with icons. With immersive mode on, Home, Chat and the library scroll on behind them; with it off, and always in a Q-App or website, the page ends above them so they never cover an app's own menu.
+A: They are GO's three sections, Home, Apps and Chat, shown as round glass buttons with icons; while apps are open, the Apps button shows how many instead. With immersive mode on, Home, Chat and the library scroll on behind them; with it off, and always in a Q-App or website, the page ends above them so they never cover an app's own menu.
 
 Also asked as: round buttons bottom go · go floating tab buttons · go bottom bar · round glass buttons go · go 3.0 navigation buttons
 
@@ -1028,9 +1028,9 @@ Also asked as: same app windows one card go · small avatars under tab card · g
 
 ## Q: Can I open the same Q-App twice in GO?
 
-A: Yes. Tapping an app's icon in Pinned or in one of its folders opens it again in a new window, even when it is already open. Its card in Open tabs still switches to the window that is open.
+A: Yes. Tapping an app's icon in Pinned or in one of its folders opens it again in a new window, even when it is already open, and so does the + beside an open app in the search. Its card in Open tabs still switches to the window that is open.
 
-Also asked as: open app twice go · two windows same app go · new window q-app go · duplicate tab go · open again in new window
+Also asked as: open app twice go · two windows same app go · new window q-app go · duplicate tab go · open again in new window · open app in a new tab go
 
 ## Q: Are the page pictures on GO's open tab cards saved anywhere?
 

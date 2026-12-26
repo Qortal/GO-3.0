@@ -19,6 +19,16 @@ export const launcherEditsAtom = atom<{
   count: number;
 }>({ address: null, count: 0 });
 
+/**
+ * The changes counted when the offer to save them was put off. Kept here, not
+ * in the offer: GO takes that off the screen with its page, and it would ask
+ * again each time the page comes back.
+ */
+export const launcherPutOffAtom = atom<{
+  address: string | null;
+  count: number;
+}>({ address: null, count: 0 });
+
 /** Counts a change made on the launcher, for the offer to save it. */
 export const useCountLauncherEdit = (address: string | null | undefined) => {
   const setEdits = useSetAtom(launcherEditsAtom);

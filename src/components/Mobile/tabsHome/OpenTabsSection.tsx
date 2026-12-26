@@ -23,8 +23,6 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import ClearAllRoundedIcon from '@mui/icons-material/ClearAllRounded';
-import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
-import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import { extractComponents } from '../../../utils/qortalLink/parseQortalLink';
 import {
   filterAppTabsForMobile,
@@ -59,12 +57,8 @@ const CARD_ATTR = 'data-open-tab';
 const FLIP_STALE_MS = 1400;
 
 type OpenTabsSectionProps = {
-  /** The Apps window and this section are on screen. */
+  /** The Apps window and its page with this section are on screen. */
   isVisible: boolean;
-  /** The last open tab closed while this section was on screen. */
-  onEmpty: () => void;
-  /** The empty state's button: to the Pinned section. */
-  onShowPinned: () => void;
 };
 
 type Renaming =
@@ -72,18 +66,15 @@ type Renaming =
   | { kind: 'folder'; id: string; value: string };
 
 /**
- * GO: the Apps window's Open tabs section. Every open Q-App or website is a
+ * GO: the open tabs, over the pinned apps in the Apps window; nothing while
+ * no tab is open. Every open Q-App or website is a
  * card with a picture of its page (several windows of one app share a
  * card); tap one to go back to it, × closes it, Close all closes every tab
  * but the locked ones. Long-press a card for its options: rename it,
  * change its qortal:// address, put it in a folder of the pinned apps, or
  * see the app's details.
  */
-function OpenTabsSectionInner({
-  isVisible,
-  onEmpty,
-  onShowPinned,
-}: OpenTabsSectionProps) {
+function OpenTabsSectionInner({ isVisible }: OpenTabsSectionProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const org = useMobileTabOrganization();
@@ -147,16 +138,6 @@ function OpenTabsSectionInner({
     // Only a change in which tabs are open plays it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabsKey]);
-
-  // The last tab closed while the section shows: the window moves on.
-  const hadTabsRef = useRef(tabs.length > 0);
-  const onEmptyRef = useRef(onEmpty);
-  onEmptyRef.current = onEmpty;
-  useEffect(() => {
-    const hadTabs = hadTabsRef.current;
-    hadTabsRef.current = tabs.length > 0;
-    if (hadTabs && tabs.length === 0 && isVisible) onEmptyRef.current();
-  }, [isVisible, tabs.length]);
 
   // Leaving the window drops what was open over the cards.
   useEffect(() => {
@@ -281,7 +262,7 @@ function OpenTabsSectionInner({
   const activeWindowId = selectedTab?.tabId ? String(selectedTab.tabId) : null;
 
   return (
-    <Box sx={{ pt: 0.5 }}>
+    <Box sx={tabs.length > 0 ? { pb: 3, pt: 0.5 } : undefined}>
       {tabs.length > 0 ? (
         <>
           <Box
@@ -401,57 +382,7 @@ function OpenTabsSectionInner({
             })}
           </Box>
         </>
-      ) : (
-        <Box
-          sx={{
-            alignItems: 'center',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.25,
-            px: 2,
-            py: 5,
-            textAlign: 'center',
-          }}
-        >
-          <Box
-            sx={{
-              alignItems: 'center',
-              backgroundColor: alpha(theme.palette.primary.main, 0.12),
-              borderRadius: '18px',
-              color: 'primary.main',
-              display: 'flex',
-              height: 58,
-              justifyContent: 'center',
-              mb: 0.5,
-              width: 58,
-            }}
-          >
-            <LayersRoundedIcon sx={{ fontSize: 30 }} />
-          </Box>
-          <Typography sx={{ fontSize: 17, fontWeight: 700 }}>
-            {t('core:tabs_home.no_open_tabs', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-          <Typography
-            sx={{ color: 'text.secondary', fontSize: 13.5, maxWidth: 300 }}
-          >
-            {t('core:tabs_home.no_open_tabs_hint', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-          <Button
-            onClick={onShowPinned}
-            startIcon={<PushPinRoundedIcon />}
-            sx={{ borderRadius: 999, mt: 1, px: 2.5 }}
-            variant="contained"
-          >
-            {t('core:tabs_home.go_to_pinned', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Button>
-        </Box>
-      )}
+      ) : null}
 
       <MobileTabOptionsDialog
         currentFolderId={

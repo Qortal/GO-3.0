@@ -6,7 +6,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
@@ -27,12 +29,10 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useAtomValue } from 'jotai';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileRenameOutlineRoundedIcon from '@mui/icons-material/DriveFileRenameOutlineRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
-import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
 import { sortablePinnedAppsAtom, userInfoAtom } from '../../../atoms/global';
@@ -62,7 +62,7 @@ import {
 import { useMobileTabOrganization } from '../useMobileTabOrganization';
 import { launchAppWindow, useOpenTabs, type OpenTab } from '../useOpenTabs';
 import { MOBILE_TABS_DIALOG_Z } from '../mobileLayout';
-import { GO_TAB_BAR_SPACE } from '../mobileBarHeights';
+import { APPS_COVERED_BOTTOM_PX, GO_TAB_BAR_SPACE } from '../mobileBarHeights';
 import { shellOfBookmark, shellOfPin } from '../goLauncher/goLauncherOps';
 import {
   FOLDER_TILE_ATTR,
@@ -94,6 +94,8 @@ const CARRY_HIT_SLOP_PX = 10;
 const DROP_INTO_INSET = 0.2;
 /** How long a dragged app rests over a tile before the others make room. */
 const SETTLE_MS = 170;
+/** How much of the pinned apps shows before they count as looked at. */
+const SEEN_PX = 120;
 
 type PinnedHomeProps = {
   /** The library and this tab are on screen. */
@@ -102,8 +104,8 @@ type PinnedHomeProps = {
   scrollParent: HTMLElement | null;
   /** Leaves for the Official apps tab (empty state). */
   onBrowseApps: () => void;
-  /** GO: the "N open tabs" line, to the Open tabs section. */
-  onShowOpenTabs: () => void;
+  /** Room kept free at the bottom of the screen, for the search bar there. */
+  bottomSpacePx?: number;
 };
 
 /** `carried`: closed by dragging an app out; its tile shows at once. */
@@ -121,12 +123,12 @@ const isPrivateLeaf = (item: LauncherItem | undefined) =>
   item?.type === 'app' && !!item.pin.app.isPrivate;
 
 /**
- * The Q-Apps library's first tab on phones: the desktop Hub's launcher, laid
- * out like a phone's home screen. The pinned apps and the bookmarks are app
+ * The pinned apps, on the Q-Apps library's first page on phones, under the
+ * open tabs: the desktop Hub's launcher, laid out like a phone's home screen. The pinned apps and the bookmarks are app
  * tiles, the bookmark folders are folder tiles (small ones take a cell,
  * large ones two by two), all in the order the launcher keeps. A tile of
- * an app that is open has a dot; the open tabs themselves are cards in the
- * Open tabs section, which a line at the top leads to.
+ * an app that is open has a dot; the open tabs themselves are the cards over
+ * it (OpenTabsSection).
  *
  * Long-press a tile to move it, or let go for its options. Dropping an app
  * on another one makes a folder of the two, onto a folder puts it there.
@@ -136,7 +138,7 @@ function PinnedHomeInner({
   isVisible,
   scrollParent,
   onBrowseApps,
-  onShowOpenTabs,
+  bottomSpacePx = 0,
 }: PinnedHomeProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -160,7 +162,7 @@ function PinnedHomeInner({
     bookmarks: launcher.bookmarks?.bookmarks.length ?? 0,
   };
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
-  // The open tabs: the running dots, the folders' live apps, the count.
+  // The open tabs: the running dots, the folders' live apps.
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
   const selectedTab =
     rawSelectedTab && !isQChatOpenTab(rawSelectedTab) ? rawSelectedTab : null;
@@ -306,6 +308,34 @@ function PinnedHomeInner({
   useEffect(() => {
     if (!isVisible) setRestoreOpen(false);
   }, [isVisible]);
+  // The offer to save the layout waits for the pinned apps to come into
+  // view: with tabs open the page starts at those, and it would cover them.
+  // From then on it stays until the page is left.
+  const [wasSeen, setWasSeen] = useState(false);
+  useEffect(() => {
+    if (!isVisible) {
+      setWasSeen(false);
+      return;
+    }
+    const node = rootRef.current;
+    if (!node || !scrollParent || typeof IntersectionObserver === 'undefined') {
+      setWasSeen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setWasSeen(true);
+        observer.disconnect();
+      },
+      {
+        root: scrollParent,
+        rootMargin: `0px 0px -${APPS_COVERED_BOTTOM_PX + SEEN_PX}px 0px`,
+      }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isVisible, scrollParent]);
   useEffect(() => {
     // Deleted (here or by a save from Hub) while open.
     if (openFolder && !foldersById.has(openFolder.id)) setOpenFolder(null);
@@ -445,7 +475,11 @@ function PinnedHomeInner({
     const current = carryRef.current;
     if (!current) return;
     if (scrollParent) {
-      const step = edgeScrollStep(scrollParent.getBoundingClientRect(), y);
+      const step = edgeScrollStep(
+        scrollParent.getBoundingClientRect(),
+        y,
+        gridRef.current?.getBoundingClientRect().top
+      );
       if (step !== 0) scrollParent.scrollTop += step;
     }
     const tiles = Array.from(
@@ -603,6 +637,12 @@ function PinnedHomeInner({
     },
   } as const;
 
+  /** Over the library's scroller, not inside it. */
+  const inLibrary = (node: ReactNode) =>
+    scrollParent?.parentElement
+      ? createPortal(node, scrollParent.parentElement)
+      : node;
+
   return (
     <Box
       ref={rootRef}
@@ -624,45 +664,14 @@ function PinnedHomeInner({
           },
       }}
     >
-      {tabs.length > 0 ? (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
-          <ButtonBase
-            onClick={onShowOpenTabs}
-            sx={{
-              alignItems: 'center',
-              borderRadius: 999,
-              color: 'primary.main',
-              display: 'inline-flex',
-              fontSize: 13,
-              fontWeight: 600,
-              gap: 0.5,
-              maxWidth: '100%',
-              pl: 1,
-              pr: 0.5,
-              py: 0.5,
-              '&:active': {
-                backgroundColor: alpha(theme.palette.primary.main, 0.12),
-              },
-            }}
-          >
-            <LayersRoundedIcon sx={{ fontSize: 17 }} />
-            <Box
-              component="span"
-              sx={{
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {t('core:tabs_home.open_tabs_count', {
-                count: tabs.length,
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </Box>
-            <ChevronRightRoundedIcon sx={{ fontSize: 18 }} />
-          </ButtonBase>
-        </Box>
+      {/* The empty page has a title of its own. */}
+      {hasTiles || tabs.length > 0 ? (
+        <Typography
+          noWrap
+          sx={{ fontSize: 15, fontWeight: 700, mb: 1, px: 0.5 }}
+        >
+          {t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' })}
+        </Typography>
       ) : null}
 
       {hasTiles ? (
@@ -1039,26 +1048,29 @@ function PinnedHomeInner({
         open={restoreOpen}
       />
 
-      {/* After a change: offer to save the arrangement to QDN, for Hub. */}
-      {isVisible ? (
-        <Box
-          sx={{
-            bottom: `calc(${GO_TAB_BAR_SPACE} + 8px)`,
-            height: 0,
-            left: 0,
-            position: 'fixed',
-            right: 0,
-            zIndex: 1100,
-          }}
-        >
-          <LauncherSaveWindow
-            bookmarks={launcher.bookmarks}
-            myAddress={launcher.address}
-            myName={myName}
-            onRestore={restoreFromQdn}
-          />
-        </Box>
-      ) : null}
+      {/* After a change: offer to save the arrangement to QDN, for Hub. In
+          the library's box, which the search bar is placed from too. */}
+      {isVisible && wasSeen
+        ? inLibrary(
+            <Box
+              sx={{
+                bottom: `calc(${GO_TAB_BAR_SPACE} + ${8 + bottomSpacePx}px)`,
+                height: 0,
+                left: 0,
+                position: 'absolute',
+                right: 0,
+                zIndex: 1100,
+              }}
+            >
+              <LauncherSaveWindow
+                bookmarks={launcher.bookmarks}
+                myAddress={launcher.address}
+                myName={myName}
+                onRestore={restoreFromQdn}
+              />
+            </Box>
+          )
+        : null}
     </Box>
   );
 }

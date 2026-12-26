@@ -5,7 +5,7 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
-import { useAtomValue } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
   isUsingImportExportSettingsAtom,
@@ -15,7 +15,7 @@ import type { RestoreSettingsOutcome } from '../../Save/useRestoreSettingsFromQd
 import { useSaveSettingsToQdn } from '../../Save/useSaveSettingsToQdn';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
-import { launcherEditsAtom } from './launcherQdnSync';
+import { launcherEditsAtom, launcherPutOffAtom } from './launcherQdnSync';
 import { savedAppsStateAtom, useHasUnsavedSavedApps } from './savedAppsSync';
 
 /** How long "saved" stays before the window goes. */
@@ -74,11 +74,11 @@ export const LauncherSaveWindow = ({
    * Save and the restore again, which asks first again.
    */
   const [failedAction, setFailedAction] = useState<'save' | 'restore'>('save');
-  /** The changes counted when the window was put off. */
-  const [putOffAt, setPutOffAt] = useState(0);
+  const [putOffEdits, setPutOffEdits] = useAtom(launcherPutOffAtom);
 
   const account = myAddress || null;
   const editCount = edits.address === account ? edits.count : 0;
+  const putOffAt = putOffEdits.address === account ? putOffEdits.count : 0;
   // What is on QDN is known, and this account can publish there.
   const canSave =
     !!myName &&
@@ -154,7 +154,7 @@ export const LauncherSaveWindow = ({
   };
 
   const putOff = () => {
-    setPutOffAt(editCount);
+    setPutOffEdits({ address: account, count: editCount });
     setPhase('idle');
     setError('');
   };

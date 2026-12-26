@@ -17,8 +17,7 @@ i18n.init({
         'tabs.categories': 'categories',
         'tabs.my_apps': 'my apps',
         'tabs.add_private': '+ private app',
-        'tabs.pinned': 'pinned',
-        'tabs_home.open_tabs': 'open tabs',
+        'tabs_home.tabs_and_pinned': 'tabs & pinned',
       },
     },
   },
@@ -147,24 +146,23 @@ describe('AppsTabs', () => {
   });
 
   describe('on phones', () => {
-    it('shows seven buttons with Open tabs, then Pinned, first', () => {
+    it('shows six buttons, the open tabs and pinned apps first', () => {
       render(
         <TestWrapper>
-          <AppsTabs currentTab="pinned" isMobile onTabChange={vi.fn()} />
+          <AppsTabs currentTab="home" isMobile onTabChange={vi.fn()} />
         </TestWrapper>
       );
       const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(7);
-      expect(tabs[0]).toHaveTextContent(/open tabs/i);
-      expect(tabs[1]).toHaveTextContent(/pinned/i);
-      expect(tabs[0]).toHaveAttribute('aria-selected', 'false');
-      expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+      expect(tabs).toHaveLength(6);
+      expect(tabs[0]).toHaveTextContent(/tabs & pinned/i);
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+      expect(tabs[1]).toHaveTextContent(/official apps/i);
     });
 
-    it('shows the number of open app tabs on the Open tabs button', () => {
+    it('shows the number of open app tabs on the first button', () => {
       render(
         <TestWrapper>
-          <AppsTabs currentTab="tabs" isMobile onTabChange={vi.fn()} />
+          <AppsTabs currentTab="home" isMobile onTabChange={vi.fn()} />
         </TestWrapper>
       );
       const openTabs = screen.getAllByRole('tab')[0];
@@ -191,7 +189,7 @@ describe('AppsTabs', () => {
       render(
         <TestWrapper>
           <AppsTabs
-            currentTab="pinned"
+            currentTab="home"
             isMobile
             onTabChange={onTabChange}
             onTabReselect={onTabReselect}
@@ -201,7 +199,7 @@ describe('AppsTabs', () => {
       await user.click(screen.getByText(/community apps/i));
       expect(onTabChange).toHaveBeenCalledWith('community');
       await user.click(screen.getByText(/pinned/i));
-      expect(onTabReselect).toHaveBeenCalledWith('pinned');
+      expect(onTabReselect).toHaveBeenCalledWith('home');
     });
 
     it('marks nothing while search results show', () => {

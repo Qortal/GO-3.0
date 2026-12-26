@@ -31,3 +31,9 @@ export const withTabBarSpace = (extraPx: number, fallback: string): string =>
  */
 export const COMPOSER_SAFE_BOTTOM =
   'var(--go-composer-safe-bottom, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))';
+
+/** The search bar at the bottom of the Apps window, and the gap around it. */
+export const APPS_SEARCH_BAR_HEIGHT_PX = 48;
+export const APPS_SEARCH_BAR_GAP_PX = 8;
+/** What that bar and the round tab buttons cover of the page, about. */
+export const APPS_COVERED_BOTTOM_PX = 130;

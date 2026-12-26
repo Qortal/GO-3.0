@@ -1,0 +1,380 @@
+import { createRef } from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
+import { Provider, createStore } from 'jotai';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock('../../../utils/globalApi', () => ({
+  getBaseApiReact: () => 'http://node.test',
+}));
+vi.mock('../goLauncher/useGoLauncher', () => ({
+  useGoLauncher: () => ({
+    items: [
+      {
+        type: 'app',
+        key: 'APP-Q-Mail',
+        pin: {
+          key: 'APP-Q-Mail',
+          app: { name: 'Q-Mail', service: 'APP' },
+          isMine: false,
+        },
+      },
+      {
+        type: 'folder',
+        key: 'folder:f1',
+        folder: { id: 'f1', name: 'Media' },
+        children: [
+          {
+            type: 'bookmark',
+            key: 'bookmark:b1',
+            bookmark: {
+              id: 'b1',
+              name: 'Playlists',
+              service: 'APP',
+              appName: 'Q-Tube',
+              path: 'playlists',
+            },
+          },
+        ],
+      },
+    ],
+  }),
+}));
+
+import { availableQappsAtom } from '../../../atoms/appsAtoms';
+import { navigationControllerAtom } from '../../../atoms/global';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
+import {
+  executeEvent,
+  subscribeToEvent,
+  unsubscribeFromEvent,
+} from '../../../utils/events';
+import { AppsBottomSearch } from './AppsBottomSearch';
+import { appsBottomSearchShownAtom } from './bottomSearchState';
+
+const Q_TUBE = { tabId: 'a', service: 'APP', name: 'Q-Tube' };
+const Q_SHOP = { tabId: 'b', service: 'APP', name: 'Q-Shop' };
+const PRIVATE = {
+  tabId: 'p',
+  isPrivate: true,
+  privateAppProperties: {
+    service: 'DOCUMENT_PRIVATE',
+    name: 'alice',
+    identifier: 'secret-1',
+    appName: 'Secret notes',
+  },
+};
+
+const showTabs = (tabs: unknown[]) =>
+  act(() => {
+    executeEvent('setTabsToNav', { data: { tabs, selectedTab: null } });
+  });
+
+const WATCHED = ['addTab', 'setSelectedTab', 'open-apps-mode'];
+let events: { name: string; data: any }[] = [];
+const listeners = WATCHED.map((name) => ({
+  name,
+  listener: (event: CustomEvent) =>
+    events.push({ name, data: event.detail?.data }),
+}));
+
+/** Reports, for the page's two parts, whether they are on screen. */
+let reportShown: (shown: { tabs: boolean; pinned: boolean }) => void;
+
+const renderBar = () => {
+  const store = createStore();
+  store.set(availableQappsAtom, [
+    { name: 'Q-Tube', service: 'APP' },
+    { name: 'Q-Shop', service: 'APP' },
+    { name: 'Q-Mail', service: 'APP' },
+    { name: 'Torq', service: 'WEBSITE' },
+  ] as never);
+  const scroller = document.createElement('div');
+  scroller.scrollTo = vi.fn() as never;
+  const openTabsRef = createRef<HTMLDivElement>();
+  const pinnedRef = createRef<HTMLDivElement>();
+  const ui = (isVisible: boolean, isInTopBar = false) => (
+    <Provider store={store}>
+      <ThemeProvider theme={createTheme()}>
+        <div ref={openTabsRef} />
+        <div ref={pinnedRef} />
+        <AppsBottomSearch
+          isInTopBar={isInTopBar}
+          isPageCovered={false}
+          isVisible={isVisible}
+          openTabsRef={openTabsRef}
+          pinnedRef={pinnedRef}
+          scrollParent={scroller}
+        />
+      </ThemeProvider>
+    </Provider>
+  );
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: unknown[]) => void) {
+        reportShown = ({ tabs, pinned }) =>
+          act(() =>
+            callback([
+              { target: openTabsRef.current, isIntersecting: tabs },
+              { target: pinnedRef.current, isIntersecting: pinned },
+            ])
+          );
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const view = render(ui(true));
+  return {
+    scroller,
+    store,
+    setVisible: (visible: boolean) => view.rerender(ui(visible)),
+    turn: (toLandscape: boolean) => view.rerender(ui(true, toLandscape)),
+  };
+};
+
+const field = () => screen.getByLabelText('core:search.apps_and_tabs');
+const type = (value: string) => {
+  fireEvent.focus(field());
+  fireEvent.change(field(), { target: { value } });
+};
+const rows = () =>
+  Array.from(document.querySelectorAll('[data-search-row]')).map((row) =>
+    row.getAttribute('data-search-row')
+  );
+const pressBack = () => {
+  const event = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+  return event;
+};
+
+beforeEach(() => {
+  events = [];
+  listeners.forEach(({ name, listener }) => subscribeToEvent(name, listener));
+});
+afterEach(() => {
+  showTabs([]);
+  cleanup();
+  listeners.forEach(({ name, listener }) =>
+    unsubscribeFromEvent(name, listener)
+  );
+  vi.unstubAllGlobals();
+});
+
+describe('AppsBottomSearch', () => {
+  it('has results only once the field is tapped', () => {
+    renderBar();
+    expect(rows()).toEqual([]);
+    fireEvent.focus(field());
+    expect(rows()).toContain('app');
+  });
+
+  it('goes to an open tab, even one opened before the search was', () => {
+    renderBar();
+    showTabs([Q_TUBE, Q_SHOP]);
+    type('shop');
+    expect(rows()).toEqual(['link', 'tab']);
+
+    fireEvent.click(document.querySelector('[data-search-row="tab"]')!);
+
+    expect(events).toEqual([
+      { name: 'setSelectedTab', data: Q_SHOP },
+      { name: 'open-apps-mode', data: undefined },
+    ]);
+    // Done: the search closes, empty.
+    expect(rows()).toEqual([]);
+    expect(field()).toHaveValue('');
+  });
+
+  it('opens an open app once more with its +', () => {
+    renderBar();
+    showTabs([Q_SHOP]);
+    type('shop');
+    fireEvent.click(screen.getByLabelText('core:search.new_tab'));
+
+    expect(events[0].name).toBe('addTab');
+    expect(events[0].data).toMatchObject({ name: 'Q-Shop', service: 'APP' });
+    expect(events[0].data).not.toHaveProperty('navigateIfAlreadyOpen');
+  });
+
+  it('has no + for an app opened in Dev Mode', () => {
+    renderBar();
+    showTabs([
+      {
+        tabId: 'd',
+        service: 'APP',
+        name: 'Dev: myapp',
+        label: 'myapp',
+        isDevZip: true,
+        isPreview: true,
+        url: 'https://dev.test/',
+      },
+    ]);
+    type('myapp');
+    expect(rows().pop()).toBe('tab');
+    expect(screen.queryByLabelText('core:search.new_tab')).toBeNull();
+  });
+
+  it('tells two windows of one app apart by the page each shows', () => {
+    const { store } = renderBar();
+    store.set(navigationControllerAtom, {
+      a: { currentLink: 'qortal://APP/Q-Tube/video/cats' },
+      a2: { currentLink: 'qortal://APP/Q-Tube/channel/dogs' },
+    } as never);
+    showTabs([Q_TUBE, { ...Q_TUBE, tabId: 'a2' }]);
+    type('q-tube');
+    expect(screen.getByText('video/cats')).toBeInTheDocument();
+    expect(screen.getByText('channel/dogs')).toBeInTheDocument();
+  });
+
+  it('reads from the least match down to the best, next to the field', () => {
+    renderBar();
+    showTabs([Q_SHOP]);
+    type('shop');
+    const order = Array.from(
+      document.querySelectorAll('[data-search-row], input')
+    ).map((element) => element.getAttribute('data-search-row') ?? 'field');
+    expect(order).toEqual(['link', 'tab', 'field']);
+  });
+
+  it('finds a private app by its own name, without a +', () => {
+    renderBar();
+    showTabs([PRIVATE]);
+    type('secret');
+    expect(rows().pop()).toBe('tab');
+    expect(screen.queryByLabelText('core:search.new_tab')).toBeNull();
+  });
+
+  it('opens pinned apps and the bookmarks in folders', () => {
+    renderBar();
+    type('playlists');
+    fireEvent.click(document.querySelector('[data-search-row="saved"]')!);
+    expect(events[0]).toEqual({
+      name: 'addTab',
+      data: expect.objectContaining({ name: 'Q-Tube', path: 'playlists' }),
+    });
+  });
+
+  it('opens the best match with Go, and the one above it after ↑', () => {
+    renderBar();
+    showTabs([Q_TUBE, { ...Q_TUBE, tabId: 'a2' }]);
+    type('q-tube');
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(events[0].data.tabId).toBe('a');
+
+    events = [];
+    type('q-tube');
+    fireEvent.keyDown(field(), { key: 'ArrowUp' });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(events[0].data.tabId).toBe('a2');
+  });
+
+  it('closes with Back, which then goes on to the window', () => {
+    renderBar();
+    type('q');
+    expect(pressBack().defaultPrevented).toBe(true);
+    expect(rows()).toEqual([]);
+    expect(pressBack().defaultPrevented).toBe(false);
+  });
+
+  it('closes when the page leaves the screen, and tells the top bar', () => {
+    const { store, setVisible } = renderBar();
+    expect(store.get(appsBottomSearchShownAtom)).toBe(true);
+    type('q');
+
+    setVisible(false);
+    expect(store.get(appsBottomSearchShownAtom)).toBe(false);
+    setVisible(true);
+    expect(rows()).toEqual([]);
+    expect(field()).toHaveValue('');
+  });
+
+  it('closes with its own Open button, without the field coming back', () => {
+    renderBar();
+    showTabs([Q_SHOP]);
+    type('shop');
+    fireEvent.click(screen.getByLabelText('core:action.open'));
+    expect(events[0].name).toBe('setSelectedTab');
+    expect(rows()).toEqual([]);
+    expect(field()).not.toHaveFocus();
+  });
+
+  it('closes on the click beside it, not on the touch before', async () => {
+    renderBar();
+    type('q');
+    // The listener for clicks beside it starts a tick after it is drawn.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.touchEnd(document.body);
+    expect(rows().length).toBeGreaterThan(0);
+    fireEvent.click(document.body);
+    expect(rows()).toEqual([]);
+  });
+
+  it('keeps the page behind out of reach while it is open', () => {
+    const { scroller } = renderBar();
+    type('q');
+    expect(scroller.inert).toBe(true);
+    pressBack();
+    expect(scroller.inert).toBe(false);
+  });
+
+  it('keeps an open search and its text when the phone is turned', () => {
+    const { store, turn } = renderBar();
+    type('shop');
+    turn(true);
+    expect(field()).toHaveValue('shop');
+    expect(store.get(appsBottomSearchShownAtom)).toBe(true);
+
+    // Closed there, the top bar has the search.
+    pressBack();
+    expect(screen.queryByLabelText('core:search.apps_and_tabs')).toBeNull();
+    expect(store.get(appsBottomSearchShownAtom)).toBe(false);
+    turn(false);
+    expect(field()).toHaveValue('');
+  });
+
+  it('has a button to the part of the page that is out of view', async () => {
+    const { scroller } = renderBar();
+    // No tabs open: the pinned apps are all there is.
+    expect(screen.queryByLabelText('core:tabs_home.go_to_pinned')).toBeNull();
+
+    showTabs([Q_TUBE]);
+    reportShown({ tabs: true, pinned: false });
+    fireEvent.click(
+      await screen.findByLabelText('core:tabs_home.go_to_pinned')
+    );
+    expect(scroller.scrollTo).toHaveBeenCalledTimes(1);
+
+    reportShown({ tabs: false, pinned: true });
+    fireEvent.click(screen.getByLabelText('core:tabs_home.go_to_open_tabs'));
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ top: 0 })
+    );
+
+    reportShown({ tabs: true, pinned: true });
+    await waitFor(() =>
+      expect(
+        screen.queryByLabelText('core:tabs_home.go_to_open_tabs')
+      ).toBeNull()
+    );
+
+    // While the search is open it closes the search.
+    fireEvent.focus(field());
+    fireEvent.click(screen.getByLabelText('core:search.close'));
+    expect(rows()).toEqual([]);
+  });
+});

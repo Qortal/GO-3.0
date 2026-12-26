@@ -96,11 +96,7 @@ const longPress = async (element: Element) => {
   fireEvent.mouseUp(window, { clientX: 10, clientY: 10 });
 };
 
-const renderSection = async ({
-  isVisible = true,
-  onEmpty = vi.fn(),
-  onShowPinned = vi.fn(),
-} = {}) => {
+const renderSection = async ({ isVisible = true } = {}) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
     [ADDRESS]: {
       folders: [{ id: 'f1', name: 'Media', createdAt: 1, updatedAt: 1 }],
@@ -122,11 +118,7 @@ const renderSection = async ({
   const ui = (visible: boolean) => (
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
-        <OpenTabsSection
-          isVisible={visible}
-          onEmpty={onEmpty}
-          onShowPinned={onShowPinned}
-        />
+        <OpenTabsSection isVisible={visible} />
       </ThemeProvider>
     </Provider>
   );
@@ -139,8 +131,7 @@ const renderSection = async ({
   );
   await wait(20);
   return {
-    onEmpty,
-    onShowPinned,
+    container: view.container,
     setVisible: (visible: boolean) => view.rerender(ui(visible)),
   };
 };
@@ -396,28 +387,17 @@ describe('OpenTabsSection', () => {
     );
   });
 
-  it('tells the window when the last tab closed while it shows', async () => {
-    const { onEmpty } = await renderSection();
+  it('shows nothing while no app tab is open', async () => {
+    const { container } = await renderSection();
+    expect(container).toHaveTextContent('');
+
+    // Q-Chat's tab is not an app tab.
+    showTabs([{ tabId: 'q', service: 'INTERNAL', internal: 'q-chat' }]);
+    expect(container).toHaveTextContent('');
+
     showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
+    expect(container).toHaveTextContent('core:tabs_home.open_tabs');
     showTabs([]);
-
-    expect(onEmpty).toHaveBeenCalledTimes(1);
-  });
-
-  it('says nothing when the tabs close while another section shows', async () => {
-    const { onEmpty } = await renderSection({ isVisible: false });
-    showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
-    showTabs([]);
-
-    expect(onEmpty).not.toHaveBeenCalled();
-  });
-
-  it('with no tabs open, offers the pinned apps', async () => {
-    const { onShowPinned } = await renderSection();
-
-    expect(screen.getByText('core:tabs_home.no_open_tabs')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('core:tabs_home.go_to_pinned'));
-
-    expect(onShowPinned).toHaveBeenCalledTimes(1);
+    expect(container).toHaveTextContent('');
   });
 });

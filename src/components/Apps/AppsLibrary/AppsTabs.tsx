@@ -1,7 +1,6 @@
 import { Box, ButtonBase, Tab, Tabs, styled, useTheme } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
-import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
 import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
@@ -10,17 +9,10 @@ import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useOpenAppTabCount } from '../../Mobile/openAppTabCount';
-import { useGoLayout } from '../../../layout/goLayout';
 
 export type AppsLibraryTabValue =
-  // GO: the phone's open tabs, first in the Apps window.
-  | 'tabs'
-  | 'pinned'
-  | 'official'
-  | 'community'
-  | 'categories'
-  | 'my-apps'
-  | 'private';
+  // GO: the phone's open tabs and pinned apps, first in the Apps window.
+  'home' | 'official' | 'community' | 'categories' | 'my-apps' | 'private';
 
 interface AppsTabsProps {
   currentTab: AppsLibraryTabValue;
@@ -104,15 +96,9 @@ type MobileTabItem = {
 
 const MOBILE_TABS: MobileTabItem[] = [
   {
-    value: 'tabs',
-    labelKey: 'core:tabs_home.open_tabs',
+    value: 'home',
+    labelKey: 'core:tabs_home.tabs_and_pinned',
     icon: LayersRoundedIcon,
-    tone: (theme) => theme.palette.primary.main,
-  },
-  {
-    value: 'pinned',
-    labelKey: 'core:tabs.pinned',
-    icon: PushPinRoundedIcon,
     tone: (theme) => theme.palette.warning.main,
   },
   {
@@ -148,15 +134,13 @@ const MOBILE_TABS: MobileTabItem[] = [
 ];
 
 const MOBILE_TAB_GAP = 8;
-/** Seven sections: a row of four over a row of three. */
-const MOBILE_TAB_COLUMNS = 4;
+const MOBILE_TAB_COLUMNS = 3;
 const MOBILE_TAB_ROWS = Math.ceil(MOBILE_TABS.length / MOBILE_TAB_COLUMNS);
 
 /**
  * Phones: the library's sections as two rows of buttons, each with its own
- * coloured icon. A soft highlight glides to the chosen one. GO: Open tabs
- * comes first, with the number of open tabs on its icon; on a narrow phone
- * the label goes under the icon, so four buttons fit across.
+ * coloured icon. A soft highlight glides to the chosen one. The open tabs
+ * and pinned apps come first, with the number of open tabs on the corner.
  */
 const MobileLibraryTabs = ({
   currentTab,
@@ -167,8 +151,6 @@ const MobileLibraryTabs = ({
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const openTabCount = useOpenAppTabCount();
-  // Tablets and landscape have room for the label beside the icon.
-  const stacked = useGoLayout((l) => !l.go || l.widthClass === 'compact');
   const selectedIndex = isSearchActive
     ? -1
     : MOBILE_TABS.findIndex((item) => item.value === currentTab);
@@ -227,7 +209,7 @@ const MobileLibraryTabs = ({
         const selected = index === selectedIndex;
         const Icon = item.icon;
         const tone = item.tone(theme);
-        const badge = item.value === 'tabs' ? openTabCount : 0;
+        const badge = item.value === 'home' ? openTabCount : 0;
         return (
           <ButtonBase
             key={item.value}
@@ -251,14 +233,14 @@ const MobileLibraryTabs = ({
               borderRadius: '16px',
               color: selected ? 'text.primary' : 'text.secondary',
               display: 'flex',
-              flexDirection: stacked ? 'column' : 'row',
-              gap: stacked ? 0.4 : 0.75,
-              justifyContent: stacked ? 'center' : 'flex-start',
+              gap: 0.75,
+              justifyContent: 'flex-start',
               minHeight: 50,
               minWidth: 0,
-              px: stacked ? 0.5 : 0.75,
+              position: 'relative',
+              px: 0.75,
               py: 0.75,
-              textAlign: stacked ? 'center' : 'left',
+              textAlign: 'left',
               transition:
                 'background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 140ms ease',
               zIndex: 1,
@@ -282,53 +264,55 @@ const MobileLibraryTabs = ({
               }}
             >
               <Icon sx={{ fontSize: 17 }} />
-              {badge > 0 ? (
-                <Box
-                  component="span"
-                  aria-hidden
-                  data-testid="open-tabs-count"
-                  sx={{
-                    alignItems: 'center',
-                    backgroundColor: 'primary.main',
-                    border: `2px solid ${theme.palette.background.default}`,
-                    borderRadius: 999,
-                    boxSizing: 'content-box',
-                    color: 'primary.contrastText',
-                    display: 'flex',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    height: 16,
-                    justifyContent: 'center',
-                    lineHeight: 1,
-                    minWidth: 16,
-                    position: 'absolute',
-                    px: 0.4,
-                    right: -9,
-                    top: -7,
-                  }}
-                >
-                  {badge > 99 ? '99+' : badge}
-                </Box>
-              ) : null}
             </Box>
             <Box
               component="span"
               sx={{
                 display: '-webkit-box',
-                fontSize: stacked ? 11 : 12,
+                fontSize: 12,
                 fontWeight: selected ? 700 : 600,
                 hyphens: 'auto',
-                lineHeight: stacked ? 1.15 : 1.2,
+                lineHeight: 1.2,
                 maxWidth: '100%',
                 minWidth: 0,
                 overflow: 'hidden',
                 overflowWrap: 'break-word',
                 WebkitBoxOrient: 'vertical',
-                WebkitLineClamp: 2,
+                // Three for the longer languages; the buttons grow alike.
+                WebkitLineClamp: 3,
               }}
             >
               {t(item.labelKey, { postProcess: 'capitalizeFirstChar' })}
             </Box>
+            {/* On the button's corner, clear of the icon and the name. */}
+            {badge > 0 ? (
+              <Box
+                component="span"
+                aria-hidden
+                data-testid="open-tabs-count"
+                sx={{
+                  alignItems: 'center',
+                  backgroundColor: 'primary.main',
+                  border: `2px solid ${theme.palette.background.default}`,
+                  borderRadius: 999,
+                  boxSizing: 'content-box',
+                  color: 'primary.contrastText',
+                  display: 'flex',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  height: 16,
+                  justifyContent: 'center',
+                  lineHeight: 1,
+                  minWidth: 16,
+                  position: 'absolute',
+                  px: 0.4,
+                  right: 6,
+                  top: -9,
+                }}
+              >
+                {badge > 99 ? '99+' : badge}
+              </Box>
+            ) : null}
           </ButtonBase>
         );
       })}

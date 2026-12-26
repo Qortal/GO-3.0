@@ -12,32 +12,18 @@ vi.mock('../../../App', () => ({
 }));
 // The sections themselves are tested on their own; here only which shows.
 vi.mock('../../Mobile/tabsHome/PinnedHome', () => ({
-  PinnedHome: ({
-    isVisible,
-    onShowOpenTabs,
-  }: {
-    isVisible: boolean;
-    onShowOpenTabs: () => void;
-  }) => (
-    <div data-testid="pinned" data-visible={String(isVisible)}>
-      <button onClick={onShowOpenTabs}>to open tabs</button>
-    </div>
+  PinnedHome: ({ isVisible }: { isVisible: boolean }) => (
+    <div data-testid="pinned" data-visible={String(isVisible)} />
   ),
 }));
 vi.mock('../../Mobile/tabsHome/OpenTabsSection', () => ({
-  OpenTabsSection: ({
-    isVisible,
-    onEmpty,
-    onShowPinned,
-  }: {
-    isVisible: boolean;
-    onEmpty: () => void;
-    onShowPinned: () => void;
-  }) => (
-    <div data-testid="open-tabs" data-visible={String(isVisible)}>
-      <button onClick={onEmpty}>last tab closed</button>
-      <button onClick={onShowPinned}>to pinned</button>
-    </div>
+  OpenTabsSection: ({ isVisible }: { isVisible: boolean }) => (
+    <div data-testid="open-tabs" data-visible={String(isVisible)} />
+  ),
+}));
+vi.mock('../../Mobile/appsSearch/AppsBottomSearch', () => ({
+  AppsBottomSearch: ({ isVisible }: { isVisible: boolean }) => (
+    <div data-testid="bottom-search" data-visible={String(isVisible)} />
   ),
 }));
 vi.mock('../AppsLibrary', async (importOriginal) => {
@@ -111,20 +97,30 @@ const renderLibrary = (initial: Props) => {
 
 /** The section on screen: its panel is the one not hidden. */
 const shown = () => {
-  for (const id of [
-    'open-tabs',
-    'pinned',
-    'official',
-    'community',
-    'categories',
-    'my-apps',
-    'private',
+  for (const [id, name] of [
+    ['open-tabs', 'home'],
+    ['official', 'official'],
+    ['community', 'community'],
+    ['categories', 'categories'],
+    ['my-apps', 'my-apps'],
+    ['private', 'private'],
   ]) {
     const element = screen.queryByTestId(id);
-    if (element && element.closest('[aria-hidden="false"]')) return id;
+    if (element && element.closest('[aria-hidden="false"]')) return name;
   }
   return screen.queryAllByTestId('result').length > 0 ? 'search' : null;
 };
+
+/** The library's scroller. */
+const scroller = () => {
+  const bar = screen.getByRole('tablist').parentElement;
+  return bar?.parentElement as HTMLElement;
+};
+const scrollTo = (top: number) =>
+  act(() => {
+    scroller().scrollTop = top;
+    scroller().dispatchEvent(new Event('scroll'));
+  });
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -143,26 +139,49 @@ afterEach(() => {
 });
 
 describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
-  it('opens on the open tabs when an app tab is open', () => {
+  it('opens on the open tabs with the pinned apps under them', () => {
     showTabs([APP_TAB]);
     renderLibrary({ isShow: true });
 
-    expect(shown()).toBe('open-tabs');
-    expect(screen.getByTestId('open-tabs').dataset.visible).toBe('true');
-    expect(screen.getByTestId('pinned').dataset.visible).toBe('false');
+    expect(shown()).toBe('home');
+    const openTabs = screen.getByTestId('open-tabs');
+    const pinned = screen.getByTestId('pinned');
+    expect(openTabs.dataset.visible).toBe('true');
+    expect(pinned.dataset.visible).toBe('true');
+    expect(
+      openTabs.compareDocumentPosition(pinned) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
-  it('opens on the pinned apps when none is (Q-Chat does not count)', () => {
-    showTabs([{ tabId: 'q', service: 'INTERNAL', internal: 'q-chat' }]);
-    renderLibrary({ isShow: true });
+  it('comes back at the top, on the open tabs, when tabs are open', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
 
-    expect(shown()).toBe('pinned');
+    view.rerender({ isShow: false });
+    showTabs([APP_TAB]);
+    view.rerender({ isShow: true });
+
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('comes back where the pinned apps were left when none is open', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
+
+    view.rerender({ isShow: false });
+    // Q-Chat's tab does not count.
+    showTabs([{ tabId: 'q', service: 'INTERNAL', internal: 'q-chat' }]);
+    view.rerender({ isShow: true });
+
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(700);
   });
 
   it('lands again each time it opens, after browsing another section', () => {
     const view = renderLibrary({ isShow: true });
-    expect(shown()).toBe('pinned');
-
+    scrollTo(300);
     fireEvent.click(screen.getByText('core:tabs.official_apps'));
     expect(shown()).toBe('official');
 
@@ -170,13 +189,9 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     view.rerender({ isShow: false });
     showTabs([APP_TAB]);
     view.rerender({ isShow: true });
-    expect(shown()).toBe('open-tabs');
 
-    // Back to the app, its tab closed, the window again: the pinned apps.
-    view.rerender({ isShow: false });
-    showTabs([]);
-    view.rerender({ isShow: true });
-    expect(shown()).toBe('pinned');
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
   });
 
   it('lands when Apps comes back on screen from another section too', () => {
@@ -187,7 +202,7 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     showTabs([APP_TAB]);
     view.rerender({ isShow: true, isSectionActive: true });
 
-    expect(shown()).toBe('open-tabs');
+    expect(shown()).toBe('home');
   });
 
   it("keeps the section when an app's info opens and closes", () => {
@@ -215,6 +230,7 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
 
   it("lands when the window opens on an app's info (from a link)", () => {
     const view = renderLibrary({ isShow: true });
+    scrollTo(500);
     fireEvent.click(screen.getByText('core:tabs.community_apps'));
 
     // An app opens, then a link brings up another app's info page.
@@ -224,7 +240,8 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     // Return goes to the library.
     view.rerender({ isShow: true, isWindowOpen: true });
 
-    expect(shown()).toBe('open-tabs');
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
   });
 
   it('keeps the results of a search that opened it', () => {
@@ -244,33 +261,14 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(screen.getByText('Q-Tube')).toBeInTheDocument();
   });
 
-  it('moves on to the pinned apps when the last tab closes', () => {
-    showTabs([APP_TAB]);
+  it('has the search at the bottom on that page only', () => {
     renderLibrary({ isShow: true });
-    expect(shown()).toBe('open-tabs');
+    expect(screen.getByTestId('bottom-search').dataset.visible).toBe('true');
 
-    fireEvent.click(screen.getByText('last tab closed'));
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    expect(screen.queryByTestId('bottom-search')).toBeNull();
 
-    expect(shown()).toBe('pinned');
-  });
-
-  it('leaves another section alone when the last tab closes', () => {
-    showTabs([APP_TAB]);
-    renderLibrary({ isShow: true });
-    fireEvent.click(screen.getByText('core:tabs.categories'));
-
-    fireEvent.click(screen.getByText('last tab closed'));
-
-    expect(shown()).toBe('categories');
-  });
-
-  it('goes between the two from their links', () => {
-    showTabs([APP_TAB]);
-    renderLibrary({ isShow: true });
-
-    fireEvent.click(screen.getByText('to pinned'));
-    expect(shown()).toBe('pinned');
-    fireEvent.click(screen.getByText('to open tabs'));
-    expect(shown()).toBe('open-tabs');
+    fireEvent.click(screen.getByText('core:tabs_home.tabs_and_pinned'));
+    expect(screen.getByTestId('bottom-search').dataset.visible).toBe('true');
   });
 });

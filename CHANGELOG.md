@@ -11,6 +11,34 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **Open tabs and pinned apps on one page, with the search at the bottom**
+  _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
+  right under them, instead of on one of two sections; with no tab open it is
+  the pinned apps alone. The search bar of that page is at the bottom of the
+  screen, over the round buttons, in reach of the thumb: it finds the open
+  tabs (by the name you gave them too), the pinned apps and bookmarks, those
+  in folders included, and every published app and website, with the best
+  match next to the field. A tab in the results is switched to, and its +
+  opens the app once more. The round button beside the search goes to the
+  pinned apps, or back to the open tabs. The search in the top bar, on every
+  other page, finds the same. In landscape the search stays in the top bar.
+- **The Apps button shows the number of open tabs alone** _(mobile)_ — it has
+  its dots only when no app is open.
+
+### Fixed
+
+- **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
+  back each time the Apps window opened. It now stays away until the next
+  change or start of GO, and with tabs open it waits until the pinned apps
+  are in view.
+- **Open tabs after a restart** _(mobile)_ — closing one of them opened
+  another app, closing the last one or all of them left the Apps window for
+  Home, and the Apps button did nothing on its first tap.
+- **Closing the search by tapping beside it** _(mobile)_ — the tap also
+  pressed what was under it.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

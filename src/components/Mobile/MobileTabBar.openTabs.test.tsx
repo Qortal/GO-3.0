@@ -72,7 +72,7 @@ describe('MobileTabBar open tab count', () => {
     ['bottom', true],
     ['inline', false],
   ] as const)(
-    'shows the number in the middle of the Apps icon, between its dots (%s, floating %s)',
+    'shows the number alone, and the dots only with no tab open (%s, floating %s)',
     (variant, floating) => {
       render(
         <Provider store={createStore()}>
@@ -85,48 +85,42 @@ describe('MobileTabBar open tab count', () => {
         </Provider>
       );
       const apps = screen.getByRole('button', { name: 'Apps' });
-      const dots = () => Array.from(apps.querySelectorAll('circle'));
-      const rows = () =>
-        new Set(dots().map((dot) => dot.getAttribute('cy'))).size;
-      // No apps open: the 3 × 3 dots alone.
+      const dots = () => apps.querySelectorAll('circle');
+      const size = () => Number(badge()?.getAttribute('font-size'));
+      const openApps = (count: number) =>
+        showTabs(
+          Array.from({ length: count }, (_, index) => ({
+            tabId: `t${index}`,
+            service: 'APP',
+            name: `App ${index}`,
+          }))
+        );
       expect(dots()).toHaveLength(9);
-      expect(rows()).toBe(3);
 
-      showTabs([Q_TUBE], Q_TUBE);
+      openApps(1);
       const number = badge();
-      // Inside the icon, centred on it, in its colour (no badge of its own).
+      // It takes the icon's place, centred, in the button's colour.
       expect(number?.tagName.toLowerCase()).toBe('text');
-      const icon = number?.closest('svg');
-      expect(icon).not.toBeNull();
       expect(apps.querySelectorAll('svg')).toHaveLength(1);
       expect(number).toHaveAttribute('x', '12');
       expect(number).toHaveAttribute('text-anchor', 'middle');
       expect(number?.getAttribute('fill')).toBeNull();
-      // The middle row makes way; the top and bottom rows frame it.
-      expect(dots()).toHaveLength(6);
-      expect(rows()).toBe(2);
-      const one = Number(number?.getAttribute('font-size'));
+      expect(dots()).toHaveLength(0);
+      const one = size();
 
-      // Two figures fit between the dots, a little smaller.
-      showTabs(
-        Array.from({ length: 12 }, (_, index) => ({
-          tabId: `t${index}`,
-          service: 'APP',
-          name: `App ${index}`,
-        }))
-      );
+      openApps(12);
       expect(badge()).toHaveTextContent('12');
-      expect(Number(badge()?.getAttribute('font-size'))).toBeLessThan(one);
-      expect(dots()).toHaveLength(6);
+      expect(size()).toBeLessThan(one);
+      const two = size();
 
-      showTabs(
-        Array.from({ length: 120 }, (_, index) => ({
-          tabId: `t${index}`,
-          service: 'APP',
-          name: `App ${index}`,
-        }))
-      );
+      openApps(120);
       expect(badge()).toHaveTextContent('99+');
+      expect(size()).toBeLessThan(two);
+      expect(dots()).toHaveLength(0);
+
+      openApps(0);
+      expect(badge()).toBeNull();
+      expect(dots()).toHaveLength(9);
     }
   );
 

@@ -273,8 +273,8 @@ const AppsDesktopInner = ({
   show,
 }: AppsDesktopProps) => {
   const theme = useTheme();
-  // On mobile the open-tabs strip is redundant: the Apps window's Open tabs
-  // section shows them instead, so we hide the horizontal strip entirely.
+  // On mobile the open-tabs strip is redundant: the Apps window shows the
+  // open tabs instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // The event handlers below are subscribed again only when `tabs` changes,
   // so they read these from refs, never from their own (stale) render.
@@ -1526,9 +1526,9 @@ const AppsDesktopInner = ({
       });
       executeEvent('forceNavClear', { data: { tabsToken } });
       executeEvent('clearNavInput', {});
-      // GO: the last tab closed from the phone's Apps window (its Open tabs
-      // section): the window stays, and moves on to the pinned apps.
-      if (isMobile && show && isNewTabWindow) return;
+      // GO: the last tab closed from the phone's Apps window: the window
+      // stays, with the pinned apps.
+      if (isMobile && show && (isNewTabWindow || !selectedTab)) return;
       returnFromAppsMode();
       window.setTimeout(() => {
         setMode('home');
@@ -1548,9 +1548,10 @@ const AppsDesktopInner = ({
       nextTab =
         pickNextTabFromMru(copyTabs, recentTabIdsRef.current) ||
         positionalTabAfterClose(copyTabs, tabId, tabs);
-    } else if (isNewTabWindow) {
+    } else if (isNewTabWindow || (isMobile && !selectedTab)) {
       // Closed from the library / new-tab window: stay there, with no tab
-      // picked behind it (the phone library hides while one is).
+      // picked behind it (the phone library hides while one is). After a
+      // restart it shows without having been opened: no tab is picked yet.
       nextTab = null;
     } else {
       nextTab = copyTabs[0] ?? null;
@@ -1872,9 +1873,9 @@ const AppsDesktopInner = ({
       setOpenSnack(true);
       return;
     }
-    // GO: tapped in the phone's Apps window, which stays open (its Open
-    // tabs section moves on to the pinned apps) instead of going Home.
-    const staysInWindow = isMobile && show && isNewTabWindow;
+    // GO: tapped in the phone's Apps window, which stays open (with the
+    // pinned apps) instead of going Home.
+    const staysInWindow = isMobile && show && (isNewTabWindow || !selectedTab);
     recentTabIdsRef.current = [];
     setActivatedTabIds(new Set());
     setTabs([]);

@@ -430,7 +430,7 @@ Also asked as: open a qortal link in hub · paste a qortal link in hub · hub se
 
 ## Q: How do I open a qortal:// link in Qortal GO?
 
-A: Tap it in a chat message or an app, or paste it into GO's top search bar, which says "Search apps or enter qortal:// link", and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
+A: Tap it in a chat message or an app, or paste it into GO's search bar, in the top bar or at the bottom of the Apps window, and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
 
 Also asked as: open a qortal link in go · qortal link on android · paste a qortal link in go · go top bar qortal link · open qortal link go · how to open a qortal link on phone · tap a qortal link to open go
 

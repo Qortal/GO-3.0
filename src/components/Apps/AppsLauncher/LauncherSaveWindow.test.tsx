@@ -252,6 +252,32 @@ describe('LauncherSaveWindow', () => {
     expect(screen.getByText(TITLE)).toBeVisible();
   });
 
+  it('stays put off when its page comes back on screen', async () => {
+    const user = userEvent.setup();
+    const { store, unmount } = setUp();
+    await user.click(screen.getByRole('button', { name: LATER }));
+    unmount();
+
+    const again = () => (
+      <Provider store={store}>
+        <ThemeProvider theme={createTheme()}>
+          <LauncherSaveWindow
+            bookmarks={bookmarks(['Q-Tube', 'Q-Mail'])}
+            myAddress={ADDRESS}
+            myName={NAME}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+    render(again());
+    expect(screen.queryByText(TITLE)).toBeNull();
+
+    act(() => {
+      store.set(launcherEditsAtom, { address: ADDRESS, count: 2 });
+    });
+    expect(screen.getByText(TITLE)).toBeVisible();
+  });
+
   it('counts the order of the tiles as something to save', () => {
     // The same two bookmarks, the other way round.
     localStorage.setItem(

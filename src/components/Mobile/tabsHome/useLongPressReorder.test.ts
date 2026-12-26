@@ -23,4 +23,13 @@ describe('edgeScrollStep', () => {
     expect(edgeScrollStep(bounds, 0)).toBe(-14);
     expect(edgeScrollStep(bounds, 900)).toBe(14);
   });
+
+  it('does not scroll up past the first items', () => {
+    // Clear of the edge already: only the open tabs are above.
+    expect(edgeScrollStep(bounds, 110, 170)).toBe(0);
+    // Still in the edge, or above it: there is more to bring down.
+    expect(edgeScrollStep(bounds, 110, 150)).toBeLessThan(0);
+    expect(edgeScrollStep(bounds, 110, -400)).toBeLessThan(0);
+    expect(edgeScrollStep(bounds, 700, 170)).toBe(14);
+  });
 });

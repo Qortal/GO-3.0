@@ -63,7 +63,7 @@ const tileKeys = () =>
     tile.getAttribute('data-home-tile')
   );
 
-const renderPinned = async (onShowOpenTabs = vi.fn()) => {
+const renderPinned = async (scrollParent: HTMLElement | null = null) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
     [ADDRESS]: {
       folders: [{ id: 'f1', name: 'Media', createdAt: 1, updatedAt: 1 }],
@@ -121,8 +121,7 @@ const renderPinned = async (onShowOpenTabs = vi.fn()) => {
         <PinnedHome
           isVisible
           onBrowseApps={vi.fn()}
-          onShowOpenTabs={onShowOpenTabs}
-          scrollParent={null}
+          scrollParent={scrollParent}
         />
       </ThemeProvider>
     </Provider>
@@ -227,6 +226,42 @@ describe('PinnedHome', () => {
     expect(await screen.findByText('core:launcher.save_title')).toBeVisible();
   });
 
+  it('offers to save only once the pinned apps came into view', async () => {
+    let report: (shown: boolean) => void = () => undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          report = (isIntersecting) =>
+            act(() => callback([{ isIntersecting }]));
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      // The library's scroller, in the library's own box.
+      const library = document.createElement('div');
+      const scroller = library.appendChild(document.createElement('div'));
+      document.body.appendChild(library);
+      const store = await renderPinned(scroller);
+      act(() => {
+        store.set(sortablePinnedAppsAtom, [{ name: 'Q-Mail', service: 'APP' }]);
+      });
+      // The open tabs fill the screen.
+      report(false);
+      expect(screen.queryByText('core:launcher.save_title')).toBeNull();
+
+      report(true);
+      const card = await screen.findByText('core:launcher.save_title');
+      expect(library).toContainElement(card);
+      expect(scroller).not.toContainElement(card);
+      library.remove();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('moves a bookmark into a folder from its menu', async () => {
     await renderPinned();
 
@@ -290,7 +325,7 @@ describe('PinnedHome', () => {
       });
     };
 
-    it('has no cards of them: those are in the Open tabs section', async () => {
+    it('has no cards of them: those are over it', async () => {
       await renderPinned();
       showTabs([
         { tabId: 'a', service: 'APP', name: 'Q-Tube' },
@@ -300,26 +335,7 @@ describe('PinnedHome', () => {
       expect(document.querySelector('[data-open-tab]')).toBeNull();
       expect(screen.queryByText('core:tabs_home.close_all')).toBeNull();
       expect(screen.queryByLabelText('core:tabs_home.close_tab')).toBeNull();
-    });
-
-    it('has a line to the Open tabs section while any are open', async () => {
-      const onShowOpenTabs = vi.fn();
-      await renderPinned(onShowOpenTabs);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
-
-      // Q-Chat's tab is not an app tab: still none.
-      showTabs([{ tabId: 'c', service: 'INTERNAL', internal: 'q-chat' }]);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
-
-      showTabs([
-        { tabId: 'c', service: 'INTERNAL', internal: 'q-chat' },
-        { tabId: 'a', service: 'APP', name: 'Q-Tube' },
-      ]);
-      fireEvent.click(screen.getByText('core:tabs_home.open_tabs_count'));
-      expect(onShowOpenTabs).toHaveBeenCalledTimes(1);
-
-      showTabs([]);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
+      expect(screen.getByText('core:tabs.pinned')).toBeInTheDocument();
     });
   });
 });

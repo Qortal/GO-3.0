@@ -97,6 +97,7 @@ import {
 } from './MobileAccountPanel';
 import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
+import { appsBottomSearchShownAtom } from './appsSearch/bottomSearchState';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
 import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
@@ -305,6 +306,11 @@ export const MobileTopBar = ({
     activeTabUrl
   );
   const hideBrandCluster = searchExpanded || showActiveTabUrl;
+  // The Apps window has its search bar at the bottom of the screen, on the
+  // page with the open tabs and pinned apps. A search already open here
+  // stays.
+  const searchAtBottom =
+    useAtomValue(appsBottomSearchShownAtom) && !hideBrandCluster;
   const selectedNode = useAtomValue(selectedNodeInfoAtom);
   const setP2pHealth = useSetAtom(p2pHealthAtom);
   const {
@@ -770,41 +776,48 @@ export const MobileTopBar = ({
             <ReticulumTopBadge />
           </Box>
 
-          <MobileTopBarSearch
-            activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
-            activeTabTitle={
-              activeAppTab
-                ? String(
-                    activeAppTab.label ||
-                      (activeAppTab as { metadata?: { title?: string } })
-                        .metadata?.title ||
-                      activeAppTab.name ||
-                      ''
-                  )
-                : ''
-            }
-            activeTabId={activeAppTab?.tabId ? String(activeAppTab.tabId) : ''}
-            onRefreshActiveTab={
-              activeAppTab?.tabId
-                ? () => {
-                    const tab = activeAppTab as {
-                      tabId?: string;
-                      refreshFunc?: (tabId?: string) => void;
-                    };
-                    if (tab.refreshFunc) {
-                      tab.refreshFunc(tab.tabId);
-                      return;
+          {searchAtBottom ? (
+            // Its place, so the avatar stays at the right.
+            <Box aria-hidden sx={{ flex: 1 }} />
+          ) : (
+            <MobileTopBarSearch
+              activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
+              activeTabTitle={
+                activeAppTab
+                  ? String(
+                      activeAppTab.label ||
+                        (activeAppTab as { metadata?: { title?: string } })
+                          .metadata?.title ||
+                        activeAppTab.name ||
+                        ''
+                    )
+                  : ''
+              }
+              activeTabId={
+                activeAppTab?.tabId ? String(activeAppTab.tabId) : ''
+              }
+              onRefreshActiveTab={
+                activeAppTab?.tabId
+                  ? () => {
+                      const tab = activeAppTab as {
+                        tabId?: string;
+                        refreshFunc?: (tabId?: string) => void;
+                      };
+                      if (tab.refreshFunc) {
+                        tab.refreshFunc(tab.tabId);
+                        return;
+                      }
+                      executeEvent('refreshApp', { tabId: tab.tabId });
                     }
-                    executeEvent('refreshApp', { tabId: tab.tabId });
-                  }
-                : undefined
-            }
-            expanded={searchExpanded}
-            onExpandedChange={setSearchExpanded}
-            showActiveTabUrl={showActiveTabUrl}
-            pin={topBarPin}
-            floating={floating}
-          />
+                  : undefined
+              }
+              expanded={searchExpanded}
+              onExpandedChange={setSearchExpanded}
+              showActiveTabUrl={showActiveTabUrl}
+              pin={topBarPin}
+              floating={floating}
+            />
+          )}
 
           <Box
             sx={{

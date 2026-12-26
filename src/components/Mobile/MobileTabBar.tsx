@@ -5,6 +5,7 @@ import {
   Typography,
   useTheme,
   alpha,
+  darken,
   type SxProps,
   type Theme,
 } from '@mui/material';
@@ -120,21 +121,14 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
 
 /** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
 const APPS_DOTS_AT = [6, 12, 18];
-/**
- * With apps open: the number takes the middle row, and the top and bottom
- * rows, a little smaller and nearer the edges, frame it.
- */
-const APPS_FRAME_DOTS_X = [5, 12, 19];
-const APPS_FRAME_DOTS_Y = [4, 20];
 
 /** The number's size in the icon's 24 units, by its length. */
 const appsCountFontSize = (text: string) =>
-  text.length === 1 ? 12 : text.length === 2 ? 11.5 : 9;
+  text.length === 1 ? 21 : text.length === 2 ? 19 : 14;
 
 /**
- * GO: the Apps icon, with the number of open app tabs (they are in the Apps
- * window) in its middle, between two rows of its dots, in the button's own
- * colour.
+ * GO: the Apps icon. With app tabs open (they are in the Apps window) it is
+ * their number alone, in the button's own colour; with none, the dots.
  */
 const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
   if (count <= 0) {
@@ -152,16 +146,11 @@ const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
   const fontSize = appsCountFontSize(text);
   return (
     <SvgIcon sx={sx}>
-      {APPS_FRAME_DOTS_Y.flatMap((cy) =>
-        APPS_FRAME_DOTS_X.map((cx) => (
-          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
-        ))
-      )}
       <text
         aria-hidden
         data-testid="apps-open-tab-count"
         fontSize={fontSize}
-        fontWeight={500}
+        fontWeight={600}
         letterSpacing={text.length > 1 ? '-0.03em' : undefined}
         style={{ fontVariantNumeric: 'tabular-nums' }}
         textAnchor="middle"
@@ -251,6 +240,12 @@ export const MobileTabBar = ({
     });
   };
 
+  // Light theme: its blue is too pale for a figure on the light button.
+  const activeColor =
+    theme.palette.mode === 'dark'
+      ? theme.palette.primary.main
+      : darken(theme.palette.primary.dark, 0.3);
+
   // As the user arranged them (Settings → System → Bottom buttons).
   const order = useAtomValue(mobileTabOrderAtom);
   const items = useMemo(() => order.map((key) => TAB_ITEMS[key]), [order]);
@@ -272,9 +267,7 @@ export const MobileTabBar = ({
       >
         {items.map(({ key, label, Icon }) => {
           const isActive = shownActive === key;
-          const color = isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.secondary;
+          const color = isActive ? activeColor : theme.palette.text.secondary;
           const showGroupDot = key === 'chat' && hasGroupUnread;
           const showPmDot = key === 'chat' && hasPmUnread;
           return (
@@ -424,9 +417,7 @@ export const MobileTabBar = ({
     >
       {items.map(({ key, label, Icon }) => {
         const isActive = shownActive === key;
-        const color = isActive
-          ? theme.palette.primary.main
-          : theme.palette.text.secondary;
+        const color = isActive ? activeColor : theme.palette.text.secondary;
         const showGroupDot = key === 'chat' && hasGroupUnread;
         const showPmDot = key === 'chat' && hasPmUnread;
         return (

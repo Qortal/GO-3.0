@@ -1,14 +1,15 @@
 /**
- * Dev-only preview of the Q-Apps library's Pinned home (the desktop Hub's
- * launcher laid out like a phone: pinned apps, bookmarks, folders, the open
- * folder animation, tab cards) and the Tabs overlay, with made-up folders,
- * bookmarks and open tabs. Opening an app only logs. Run `npm run dev` and open
+ * Dev-only preview of the first page of the phone's Apps window (the open
+ * tabs, and under them the desktop Hub's launcher laid out like a phone:
+ * pinned apps, bookmarks, folders, the open folder animation; the search bar
+ * at the bottom) and the Tabs overlay, with made-up folders, bookmarks and
+ * open tabs. Opening an app only logs. Run `npm run dev` and open
  * /tools/preview/pinned-home.html (add ?overlay=1 for the Tabs overlay,
  * ?devmode=1 for the Dev Mode button: the page then passes for the Android
  * app, without its native side, so a picked zip ends in the build error).
  * Not a build input, so it never ships.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, CssBaseline, Stack } from '@mui/material';
 import { getDefaultStore } from 'jotai';
@@ -29,7 +30,9 @@ import {
   emptyOrganization,
   type MobileTabOrganization,
 } from '../../src/components/Mobile/mobileTabOrganization';
+import { OpenTabsSection } from '../../src/components/Mobile/tabsHome/OpenTabsSection';
 import { PinnedHome } from '../../src/components/Mobile/tabsHome/PinnedHome';
+import { AppsBottomSearch } from '../../src/components/Mobile/appsSearch/AppsBottomSearch';
 import {
   AppsTabs,
   type AppsLibraryTabValue,
@@ -274,7 +277,9 @@ function Preview() {
   const overlay = new URLSearchParams(location.search).has('overlay');
   const [overlayOpen, setOverlayOpen] = useState(overlay);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [libraryTab, setLibraryTab] = useState<AppsLibraryTabValue>('pinned');
+  const [libraryTab, setLibraryTab] = useState<AppsLibraryTabValue>('home');
+  const openTabsRef = useRef<HTMLDivElement | null>(null);
+  const pinnedRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const timer = setTimeout(broadcast, 50);
     return () => clearTimeout(timer);
@@ -286,6 +291,7 @@ function Preview() {
         display: 'flex',
         flexDirection: 'column',
         height: '100dvh',
+        position: 'relative',
       }}
     >
       <Stack
@@ -309,7 +315,7 @@ function Preview() {
       </Stack>
       <Box
         ref={setScroller}
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pb: 4 }}
+        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pb: 11 }}
       >
         <Box sx={{ mb: 2, mt: 1 }}>
           <AppsTabs
@@ -318,12 +324,25 @@ function Preview() {
             onTabChange={setLibraryTab}
           />
         </Box>
-        <PinnedHome
-          isVisible
-          onBrowseApps={() => console.log('[preview] browse apps')}
-          scrollParent={scroller}
-        />
+        <Box ref={openTabsRef}>
+          <OpenTabsSection isVisible />
+        </Box>
+        <Box ref={pinnedRef}>
+          <PinnedHome
+            bottomSpacePx={56}
+            isVisible
+            onBrowseApps={() => console.log('[preview] browse apps')}
+            scrollParent={scroller}
+          />
+        </Box>
       </Box>
+      <AppsBottomSearch
+        isPageCovered={false}
+        isVisible
+        openTabsRef={openTabsRef}
+        pinnedRef={pinnedRef}
+        scrollParent={scroller}
+      />
       <MobileTabsOverlay
         open={overlayOpen}
         onClose={() => setOverlayOpen(false)}
