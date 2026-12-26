@@ -65,7 +65,7 @@
     "description_create": "Scegli un nome, descrivi il tuo gruppo e inizia.",
     "description_invites": "Controlla gli inviti che hai ricevuto.",
     "description_placeholder": "Di cosa si occupa questo gruppo?",
-    "description_too_long": "La descrizione non può superare i {{max}} caratteri",
+    "description_too_long": "La descrizione è troppo lunga. Accorciala un po'.",
     "max_delay_label": "Ritardo massimo di approvazione",
     "min_delay_label": "Ritardo minimo di approvazione",
     "modes_aria": "Modalità di gestione del gruppo",

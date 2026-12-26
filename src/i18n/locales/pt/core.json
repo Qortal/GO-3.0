@@ -1178,6 +1178,7 @@
       "minting_account_add": "não foi possível adicionar a conta de cunhagem",
       "minting_account_remove": "não foi possível remover a conta de cunhagem",
       "missing_fields": "faltando: {{ fields }}",
+      "name_length": "o nome deve ter de {{min}} a {{max}} caracteres. Uma letra com acento ou de outro alfabeto conta como 2 ou 3, e um emoji como 4 ou mais.",
       "navigation_timeout": "tempo limite de navegação",
       "network_generic": "erro de rede",
       "password_not_matching": "os campos de senha não coincidem!",

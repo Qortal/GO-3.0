@@ -65,7 +65,7 @@
     "description_create": "Wähle einen Namen, beschreibe deine Gruppe und leg los.",
     "description_invites": "Sieh dir die Einladungen an, die du erhalten hast.",
     "description_placeholder": "Worum geht es in dieser Gruppe?",
-    "description_too_long": "Die Beschreibung darf höchstens {{max}} Zeichen lang sein",
+    "description_too_long": "Die Beschreibung ist zu lang. Bitte kürze sie.",
     "max_delay_label": "Maximale Genehmigungsverzögerung",
     "min_delay_label": "Minimale Genehmigungsverzögerung",
     "modes_aria": "Gruppenverwaltungsmodi",

@@ -32,9 +32,15 @@ import { useSheetFullScreen } from '../../layout/goLayout';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
 import { txListAtom } from '../../atoms/global';
+import { utf8ByteLength } from '../../utils/qdnMetadataLimits';
+import {
+  CHAIN_NAME_MIN_BYTES,
+  cleanChainName,
+  GROUP_DESCRIPTION_MAX_BYTES,
+  GROUP_NAME_MAX_BYTES,
+} from '../../utils/chainNames';
 
 const RETICULUM_ACTIVE_BLUE = '#2563eb';
-const GROUP_DESCRIPTION_MAX_LENGTH = 300;
 
 /** Block-delay choices; `unit`/`count` feed the pluralised core:time.* keys. */
 type BlockDelayOption = {
@@ -106,6 +112,11 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
   const [openSnack, setOpenSnack] = useState(false);
   const [infoSnack, setInfoSnack] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
+  // What is sent, and what the counters count.
+  const groupName = cleanChainName(name);
+  const groupNameBytes = utf8ByteLength(groupName);
+  const groupDescription = description.trim();
+  const groupDescriptionBytes = utf8ByteLength(groupDescription);
 
   const handleClose = () => {
     if (isCreating) return;
@@ -128,22 +139,32 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
   const handleCreateGroup = async () => {
     if (isCreating) return;
     try {
-      if (!name)
+      if (!groupName)
         throw new Error(
           t('group:message.error.name_required', {
             postProcess: 'capitalizeFirstChar',
           })
         );
-      if (!description)
+      if (
+        groupNameBytes < CHAIN_NAME_MIN_BYTES ||
+        groupNameBytes > GROUP_NAME_MAX_BYTES
+      )
+        throw new Error(
+          t('core:message.error.name_length', {
+            min: CHAIN_NAME_MIN_BYTES,
+            max: GROUP_NAME_MAX_BYTES,
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
+      if (!groupDescription)
         throw new Error(
           t('group:message.error.description_required', {
             postProcess: 'capitalizeFirstChar',
           })
         );
-      if (description.length > GROUP_DESCRIPTION_MAX_LENGTH) {
+      if (groupDescriptionBytes > GROUP_DESCRIPTION_MAX_BYTES) {
         throw new Error(
           t('group:add_group.description_too_long', {
-            max: GROUP_DESCRIPTION_MAX_LENGTH,
             postProcess: 'capitalizeFirstChar',
           })
         );
@@ -168,8 +189,8 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
       await new Promise((res, rej) => {
         window
           .sendMessage('createGroup', {
-            groupName: name,
-            groupDescription: description,
+            groupName,
+            groupDescription,
             groupType: +groupType,
             groupApprovalThreshold: +approvalThreshold,
             minBlock: +minBlock,
@@ -190,11 +211,11 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                   ...response,
                   type: 'created-group',
                   label: t('group:message.success.group_creation_name', {
-                    group_name: name,
+                    group_name: groupName,
                     postProcess: 'capitalizeFirstChar',
                   }),
                   labelDone: t('group:message.success.group_creation_label', {
-                    group_name: name,
+                    group_name: groupName,
                     postProcess: 'capitalizeFirstChar',
                   }),
                   done: false,
@@ -278,8 +299,7 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
     value === 0
       ? t('group:add_group.description_create')
       : t('group:add_group.description_invites');
-  const canCreateGroup =
-    Boolean(name.trim() && description.trim()) && !isCreating;
+  const canCreateGroup = Boolean(groupName && groupDescription) && !isCreating;
 
   const handleDialogClose = (_event, reason) => {
     if (isCreating) return;
@@ -456,9 +476,10 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                   autoFocus
                   fullWidth
                   id="reticulum-group-name"
-                  inputProps={{ maxLength: 32 }}
+                  inputProps={{ maxLength: GROUP_NAME_MAX_BYTES }}
                   placeholder={t('group:add_group.name_placeholder')}
                   value={name}
+                  onBlur={() => setName(cleanChainName)}
                   onChange={(event) => setName(event.target.value)}
                   sx={{
                     ...GROUP_MODAL_CONTROL_SX,
@@ -479,7 +500,17 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                   }}
                 >
                   <span>{t('group:add_group.name_hint')}</span>
-                  <span>{name.length} / 32</span>
+                  <Box
+                    component="span"
+                    sx={{
+                      color:
+                        groupNameBytes > GROUP_NAME_MAX_BYTES
+                          ? 'error.main'
+                          : undefined,
+                    }}
+                  >
+                    {groupNameBytes} / {GROUP_NAME_MAX_BYTES}
+                  </Box>
                 </Box>
               </Box>
 
@@ -502,7 +533,7 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                 <TextField
                   fullWidth
                   id="reticulum-group-description"
-                  inputProps={{ maxLength: GROUP_DESCRIPTION_MAX_LENGTH }}
+                  inputProps={{ maxLength: GROUP_DESCRIPTION_MAX_BYTES }}
                   maxRows={4}
                   minRows={2}
                   multiline
@@ -524,7 +555,10 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                 />
                 <Box
                   sx={{
-                    color: 'text.secondary',
+                    color:
+                      groupDescriptionBytes > GROUP_DESCRIPTION_MAX_BYTES
+                        ? 'error.main'
+                        : 'text.secondary',
                     display: 'flex',
                     fontSize: 12.5,
                     justifyContent: 'flex-end',
@@ -532,7 +566,7 @@ export const AddGroup = ({ address, open, setOpen, initialTab = 0 }) => {
                     mt: 0.75,
                   }}
                 >
-                  {description.length} / {GROUP_DESCRIPTION_MAX_LENGTH}
+                  {groupDescriptionBytes} / {GROUP_DESCRIPTION_MAX_BYTES}
                 </Box>
               </Box>
 

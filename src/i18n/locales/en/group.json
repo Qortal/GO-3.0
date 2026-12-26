@@ -65,7 +65,7 @@
     "description_create": "Choose a name, describe your group, and get started.",
     "description_invites": "Review the invitations you have received.",
     "description_placeholder": "What is this group about?",
-    "description_too_long": "Description must be {{max}} characters or fewer",
+    "description_too_long": "Description is too long. Please shorten it.",
     "max_delay_label": "Maximum approval delay",
     "min_delay_label": "Minimum approval delay",
     "modes_aria": "Group management modes",

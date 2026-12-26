@@ -1178,6 +1178,7 @@
       "minting_account_add": "Impossible d'ajouter un compte de pénitence",
       "minting_account_remove": "Impossible de supprimer le compte de pénitence",
       "missing_fields": "manquant : {{ fields }}",
+      "name_length": "le nom doit comporter entre {{min}} et {{max}} caractères. Une lettre accentuée ou d’un autre alphabet compte pour 2 ou 3, un emoji pour 4 ou plus.",
       "navigation_timeout": "Délai de navigation",
       "network_generic": "erreur de réseau",
       "password_not_matching": "Les champs de mot de passe ne correspondent pas!",

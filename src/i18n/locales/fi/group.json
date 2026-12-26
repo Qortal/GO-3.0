@@ -65,7 +65,7 @@
     "description_create": "Valitse nimi, kuvaile ryhmäsi ja aloita.",
     "description_invites": "Tarkastele saamiasi kutsuja.",
     "description_placeholder": "Mistä tämä ryhmä kertoo?",
-    "description_too_long": "Kuvaus saa olla enintään {{max}} merkkiä",
+    "description_too_long": "Kuvaus on liian pitkä. Lyhennä sitä.",
     "max_delay_label": "Suurin hyväksynnän viive",
     "min_delay_label": "Pienin hyväksynnän viive",
     "modes_aria": "Ryhmän hallintatilat",

@@ -1178,6 +1178,7 @@
       "minting_account_add": "minttaustilin lisääminen epäonnistui",
       "minting_account_remove": "minttaustilin poistaminen epäonnistui",
       "missing_fields": "puuttuu: {{ fields }}",
+      "name_length": "nimen pituuden on oltava {{min}}–{{max}} merkkiä. Ä, ö ja muiden aakkosten kirjaimet lasketaan 2 tai 3 merkiksi, emoji vähintään 4 merkiksi.",
       "navigation_timeout": "navigoinnin aikakatkaisu",
       "network_generic": "verkkovirhe",
       "password_not_matching": "salasanat eivät täsmää",

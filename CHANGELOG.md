@@ -11,6 +11,19 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Create group says when a text is too long** _(shared)_ — the form let You
+  write a description of 300 characters, but a group's description has room
+  for 128, and a letter with an accent or from another alphabet takes the
+  room of 2 or 3. The node then refused the group, after the fee was
+  approved. It also refused a name with a space at the end, which phone
+  keyboards add after a suggested word. The counters now count as the chain
+  does, a text that is too long (or a name that is too short) is pointed out
+  before the fee is asked for, and extra spaces are taken out of the name.
+  Special characters are written as the chain wants them ("Team™" becomes
+  "TeamTM"), and the form shows that before You pay.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

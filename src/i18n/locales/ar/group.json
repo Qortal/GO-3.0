@@ -65,7 +65,7 @@
     "description_create": "اختر اسمًا، وصف مجموعتك، وابدأ.",
     "description_invites": "راجع الدعوات التي تلقيتها.",
     "description_placeholder": "عن ماذا تدور هذه المجموعة؟",
-    "description_too_long": "يجب ألا يتجاوز الوصف {{max}} حرفًا",
+    "description_too_long": "الوصف طويل جدًا. يرجى اختصاره.",
     "max_delay_label": "الحد الأقصى لتأخير الموافقة",
     "min_delay_label": "الحد الأدنى لتأخير الموافقة",
     "modes_aria": "أوضاع إدارة المجموعة",

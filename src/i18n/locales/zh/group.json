@@ -65,7 +65,7 @@
     "description_create": "取个名字，描述你的群组，然后开始吧。",
     "description_invites": "查看你收到的邀请。",
     "description_placeholder": "这个群组是关于什么的？",
-    "description_too_long": "描述不能超过 {{max}} 个字符",
+    "description_too_long": "描述太长，请缩短一些。",
     "max_delay_label": "最长批准延迟",
     "min_delay_label": "最短批准延迟",
     "modes_aria": "群组管理模式",

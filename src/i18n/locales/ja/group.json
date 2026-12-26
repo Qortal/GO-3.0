@@ -65,7 +65,7 @@
     "description_create": "名前を選び、グループを説明して始めましょう。",
     "description_invites": "受け取った招待を確認しましょう。",
     "description_placeholder": "このグループはどのようなグループですか？",
-    "description_too_long": "説明は{{max}}文字以内にしてください",
+    "description_too_long": "説明が長すぎます。短くしてください。",
     "max_delay_label": "承認の最大待ち時間",
     "min_delay_label": "承認の最小待ち時間",
     "modes_aria": "グループ管理モード",
