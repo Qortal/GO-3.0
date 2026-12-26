@@ -67,6 +67,8 @@ export function getTabAppIdentity(
 export function getPrivateAppIdentity(
   tab: OpenTab | Record<string, unknown> | null | undefined
 ): PrivateAppIdentity | null {
+  // A public app or website can be opened with an identifier too.
+  if (!isPrivateAppTab(tab)) return null;
   const priv = getPrivateAppProperties(tab);
   const identity = getTabAppIdentity(tab);
   const name = String(priv?.name || identity.name || '');

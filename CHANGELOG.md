@@ -11,6 +11,28 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Each account keeps its own open tabs** _(mobile)_ — with two or more
+  accounts in GO, the first one in the list could open with the tabs of the
+  account used last, and its own open tabs were lost for good. Logging out
+  and in again, going back from the unlock screen to the list of accounts,
+  or an unlock faster than the node lost all open tabs. Now each account
+  gets its own tabs back, and a tab opened by a link in the meantime stays
+  open and on screen. An app brought back after a logout asks again for what
+  it was allowed for that session. Opening GO with the phone held sideways no
+  longer loses the tabs either.
+- **No name or balance of another account after switching** _(shared)_ — when
+  You picked another account than the one used last, GO could show the last
+  one's name, details and QORT balance until the node answered again. It now
+  only takes what is about the account You picked.
+- **Public apps opened with an identifier stay open** _(shared)_ — a public
+  Q-App or website opened with an identifier
+  (`qortal://APP/<name>?identifier=<id>`, from a link, a bookmark or another
+  Q-App) was taken for a private app: going back to its tab closed it, with
+  an error that the private app is not available. It now stays open, also
+  when it was saved as private before.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

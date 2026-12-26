@@ -79,6 +79,7 @@ import { alpha } from '@mui/material/styles';
 import {
   navigationControllerAtom,
   isNewTabWindowAtom,
+  rawWalletAtom,
   userInfoAtom,
 } from '../../atoms/global';
 import {
@@ -122,6 +123,7 @@ import {
 import { appChromeOffsetPx } from '../Desktop/CustomTitleBar';
 import { extractComponents } from '../Chat/MessageDisplay';
 import { isQappTabTargetSafe } from '../../utils/qappPath';
+import { currentAccountAddress } from '../../utils/currentAccountAddress';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { QCHAT_INTERNAL_TAB_ID } from '../../utils/openQChatTab';
@@ -293,10 +295,19 @@ const AppsDesktopInner = ({
   const setAvailableQappsAtom = useSetAtom(availableQappsAtom);
   const setAppOpenCounts = useSetAtom(appOpenCountsAtom);
   const isRestoringSessionRef = useRef(false);
-  const tabsSessionReadyRef = useRef(!isMobile);
   const saveSessionTimeoutRef = useRef<number | null>(null);
   const myName = userInfo?.name;
-  const myAddress = userInfo?.address;
+  // The open wallet names the account from the first render on. The node's
+  // account info can come much later, or be the last signed-in account's.
+  const rawWallet = useAtomValue(rawWalletAtom);
+  const myAddress = currentAccountAddress(
+    userInfo?.address,
+    rawWallet?.address0,
+    true
+  );
+  // The account the open tabs belong to, once its saved list is on screen:
+  // only that account's list is written.
+  const [tabsAddress, setTabsAddress] = useState<string | null>(null);
   const [availableQapps, setAvailableQapps] = useState([]);
   const availableQappsCountRef = useRef(0);
   const availableQappsRef = useRef([]);
@@ -395,7 +406,20 @@ const AppsDesktopInner = ({
   }, [isMobile, myAddress, setAppOpenCounts]);
 
   useEffect(() => {
-    if (!isMobile || !myAddress || tabsSessionReadyRef.current) return;
+    if (!myAddress || tabsAddress === myAddress) return;
+    if (tabsAddress) {
+      // The tabs on screen are another account's; that one keeps its list.
+      setTabs([]);
+      setViewerTabOrder([]);
+      setSelectedTab(null);
+      setActivatedTabIds(new Set());
+      setMode('home');
+      setTabsAddress(null);
+      return;
+    }
+    // A wide window neither restores nor saves; the saved tabs join those
+    // open there once it turns narrow.
+    if (!isMobile) return;
 
     let cancelled = false;
     isRestoringSessionRef.current = true;
@@ -413,22 +437,27 @@ const AppsDesktopInner = ({
           restoredOrder.length > 0
             ? restoredOrder
             : restoredTabs.map((tab) => tab.tabId);
-        setTabs(restoredTabs);
-        setViewerTabOrder(order);
-        setSelectedTab(null);
-        setActivatedTabIds(new Set());
+        // A restored tab has its old id, but not what its app was allowed for
+        // that session: signing out ended it.
+        tabIds.forEach((tabId) => clearSessionPermissionsByTabId(tabId));
+        // A tab opened before this (by a link) stays, and stays on screen.
+        setTabs((open) => [
+          ...restoredTabs.slice(0, MAX_OPEN_APP_TABS - open.length),
+          ...open,
+        ]);
+        setViewerTabOrder((open) => [...order, ...open]);
         setIsNewTabWindow(false);
       }
 
       isRestoringSessionRef.current = false;
-      tabsSessionReadyRef.current = true;
+      setTabsAddress(myAddress);
     });
 
     return () => {
       cancelled = true;
       isRestoringSessionRef.current = false;
     };
-  }, [isMobile, myAddress, setIsNewTabWindow]);
+  }, [isMobile, myAddress, setIsNewTabWindow, setMode, tabsAddress]);
 
   // Catch-all for the paths that pick a tab without marking it opened (a
   // closed tab's neighbour, restore). Checked against what was rendered
@@ -440,11 +469,7 @@ const AppsDesktopInner = ({
   }, [activatedTabIds, selectedTab?.tabId]);
 
   useEffect(() => {
-    if (!isMobile || !myAddress) {
-      tabsSessionReadyRef.current = true;
-      return;
-    }
-    if (!tabsSessionReadyRef.current) return;
+    if (!isMobile || !myAddress || tabsAddress !== myAddress) return;
 
     if (saveSessionTimeoutRef.current !== null) {
       window.clearTimeout(saveSessionTimeoutRef.current);
@@ -477,6 +502,7 @@ const AppsDesktopInner = ({
     myAddress,
     selectedTab,
     tabs,
+    tabsAddress,
     viewerTabOrder,
   ]);
 

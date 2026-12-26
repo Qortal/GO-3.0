@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authenticatePasswordAtom,
+  balanceAtom,
   extStateAtom,
   isLoadingAuthenticateAtom,
   isOpenCoreSetup,
@@ -262,6 +263,22 @@ describe('useAuth', () => {
       expect(timingSteps()).toEqual([['node-check', 'ok, remote node']]);
     });
 
+    it("takes the picked account's info, not the last signed-in one's", async () => {
+      const responses = { userInfo: { address: 'QAlice', name: 'alice' } };
+      stubSendMessage(responses);
+      const { result, store } = renderUseAuth({ address0: 'QBob' });
+      await act(async () => {
+        await result.current.isNodeValid();
+      });
+      expect(store.get(userInfoAtom)).toBeNull();
+
+      responses.userInfo = { address: 'QBob', name: 'bob' };
+      await act(async () => {
+        await result.current.isNodeValid();
+      });
+      expect(store.get(userInfoAtom)).toEqual({ address: 'QBob', name: 'bob' });
+    });
+
     it('skips the user info refresh when asked to', async () => {
       const sendMessage = stubSendMessage({ userInfo: { name: 'alice' } });
       const { result, store } = renderUseAuth();
@@ -363,6 +380,94 @@ describe('useAuth', () => {
         unlocked = await result.current.authenticate();
       });
       expect(unlocked).toBe(true);
+    });
+  });
+
+  describe('the account info after the unlock', () => {
+    it.each([
+      ['a password', undefined, { decryptWallet: true }],
+      ['the open session', true, { tryResumeWalletSession: { ok: true } }],
+    ])(
+      'with %s is not taken for an account picked meanwhile',
+      async (_how, skipLocalCheck, responses) => {
+        const answers: Array<(info: unknown) => void> = [];
+        stubSendMessage({
+          ...responses,
+          // A slow node: each answer comes when the test sends it.
+          get userInfo() {
+            return new Promise((resolve) => answers.push(resolve));
+          },
+        });
+        const { result, store } = renderUseAuth({ address0: 'QAlice' });
+        store.set(authenticatePasswordAtom, 'pw');
+        const unlock = () =>
+          act(async () => {
+            await result.current.authenticate(undefined, skipLocalCheck);
+          });
+        const bob = { address: 'QBob', name: 'bob' };
+
+        await unlock();
+        act(() => store.set(rawWalletAtom, { address0: 'QBob' }));
+        await unlock();
+        await act(async () => answers[1](bob));
+        expect(store.get(userInfoAtom)).toEqual(bob);
+        await act(async () => answers[0]({ address: 'QAlice', name: 'alice' }));
+
+        expect(store.get(userInfoAtom)).toEqual(bob);
+      }
+    );
+  });
+
+  describe('the QORT balance', () => {
+    /** Each request with the account it asks about, answered by the test. */
+    function stubBalanceRequests() {
+      const requests: Array<{
+        address?: string;
+        answer: (balance: unknown) => void;
+      }> = [];
+      (window as any).sendMessage = vi.fn(
+        (_action: string, data?: { address?: string }) =>
+          new Promise((resolve) =>
+            requests.push({ address: data?.address, answer: resolve })
+          )
+      );
+      return requests;
+    }
+
+    it('is asked for the picked account, also before the unlock', async () => {
+      const requests = stubBalanceRequests();
+      const { result, store } = renderUseAuth({ address0: 'QBob' });
+      act(() => result.current.getBalanceFunc());
+      expect(requests.map(({ address }) => address)).toEqual(['QBob']);
+      await act(async () => requests[0].answer(3));
+      expect(store.get(balanceAtom)).toBe(3);
+    });
+
+    it('is asked for the picked account when it is refreshed', async () => {
+      vi.useFakeTimers();
+      const requests = stubBalanceRequests();
+      const { result, store } = renderUseAuth({ address0: 'QBob' });
+      act(() => result.current.getBalanceFunc());
+      await act(async () => requests[0].answer(3));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(40_000);
+      });
+      expect(requests.map(({ address }) => address)).toEqual(['QBob', 'QBob']);
+      await act(async () => requests[1].answer(4));
+      expect(store.get(balanceAtom)).toBe(4);
+      vi.clearAllTimers();
+    });
+
+    it('is not taken for an account picked meanwhile', async () => {
+      const requests = stubBalanceRequests();
+      const { result, store } = renderUseAuth({ address0: 'QAlice' });
+      act(() => result.current.getBalanceFunc());
+      act(() => store.set(rawWalletAtom, { address0: 'QBob' }));
+      act(() => result.current.getBalanceFunc());
+      await act(async () => requests[0].answer(12.5));
+      // The node no longer answers for the one picked now.
+      await act(async () => requests[1].answer({ error: 'Failed to fetch' }));
+      expect(store.get(balanceAtom)).toBeNull();
     });
   });
 

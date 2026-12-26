@@ -230,7 +230,10 @@ import {
   requestQappApproval,
 } from './utils/qappApprovalQueue';
 import { clearLastAuthenticatedWalletAddress } from './utils/lastAuthenticatedWallet';
-import { currentAccountAddress } from './utils/currentAccountAddress';
+import {
+  currentAccountAddress,
+  isAccountInfoOf,
+} from './utils/currentAccountAddress';
 import { clearWalletKdfSessionCache } from './utils/walletKdfSessionCache';
 import { clearWalletUnlockSession } from './utils/walletUnlockSession';
 import {
@@ -1263,7 +1266,7 @@ function App() {
     window
       .sendMessage('userInfo')
       .then((response) => {
-        if (response && !response.error) {
+        if (isAccountInfoOf(response, rawWalletRef.current?.address0)) {
           setUserInfo(response);
         }
       })
@@ -1358,7 +1361,7 @@ function App() {
       window
         .sendMessage('userInfo')
         .then((response) => {
-          if (response && !response.error) {
+          if (isAccountInfoOf(response, rawWalletRef.current?.address0)) {
             setUserInfo(response);
           }
         })
@@ -1505,7 +1508,9 @@ function App() {
               .sendMessage('userInfo')
               .then((response2) => {
                 setIsLoading(false);
-                if (response2 && !response2.error) {
+                if (
+                  isAccountInfoOf(response2, rawWalletRef.current?.address0)
+                ) {
                   setUserInfo(response2);
                 }
               })
