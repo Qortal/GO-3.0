@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Home",
     "bottom_buttons_item_label": "{{name}}, {{place}} di {{total}}. Usa le frecce sinistra e destra per spostarlo.",
     "bottom_buttons_reset": "Ripristina",
+    "bottom_buttons_unread_direct": "{{name}}, messaggi diretti non letti",
+    "bottom_buttons_unread_groups": "{{name}}, menzioni o risposte non lette nei gruppi",
     "buy": "Compra",
     "change_node": "Cambia nodo",
     "close_action_update_error": "Non è stato possibile aggiornare il comportamento alla chiusura della finestra in questo momento.",

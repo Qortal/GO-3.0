@@ -19,7 +19,14 @@ import { useQdnGroupAvatar } from '../../lib/qdnAvatars';
 import {
   groupPropertySelector,
   groupsOwnerNamesAtom,
+  muteExpiryTickAtom,
+  notificationSettingsCacheAtom,
 } from '../../atoms/global';
+import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
+import {
+  getGroupMentionCountConsideringMute,
+  getGroupUnreadCountConsideringMute,
+} from '../../utils/qChatNotificationSettings';
 import { useGroupAvatarName } from './useGroupAvatarNames';
 import {
   orderReticulumGroups,
@@ -255,6 +262,10 @@ export function ReturningUserActivityDashboard({
     string,
     string | undefined
   >;
+  const muteCache = useParkedAtomValue(notificationSettingsCacheAtom);
+  // A timed mute runs out by the clock: the counts below are worked out again
+  // then, as the rail's are.
+  const muteExpiryTick = useParkedAtomValue(muteExpiryTickAtom);
   const [manualGroupOrder, setManualGroupOrder] = useState(
     readReticulumGroupOrder
   );
@@ -270,8 +281,16 @@ export function ReturningUserActivityDashboard({
         const groupId = String(group?.groupId ?? '');
         if (!groupId || groupId === '0') return null;
         const summary = group?.reticulumChatSummary;
-        const newMessageCount = Math.max(0, Number(summary?.unreadCount) || 0);
-        const mentionCount = Math.max(0, Number(summary?.mentionCount) || 0);
+        const groupSettings = muteCache[groupId];
+        const newMessageCount = getGroupUnreadCountConsideringMute(
+          groupSettings,
+          summary
+        );
+        // Muted channels' mentions are left out, as the rail's @ leaves them.
+        const mentionCount = getGroupMentionCountConsideringMute(
+          groupSettings,
+          summary
+        );
         if (newMessageCount === 0 && mentionCount === 0) return null;
         const name =
           group?.groupName ||
@@ -288,7 +307,7 @@ export function ReturningUserActivityDashboard({
         };
       })
       .filter((group): group is NormalizedActivityGroup => Boolean(group));
-  }, [groups, manualGroupOrder, ownerNames, t]);
+  }, [groups, manualGroupOrder, muteCache, muteExpiryTick, ownerNames, t]);
 
   const hasMore = activityGroups.length > initialVisibleCount;
   const visibleGroups = expanded
@@ -469,64 +488,64 @@ export function ReturningUserActivityDashboard({
                   : t('group:activity_dashboard.view_all_servers')}
               </Button>
             )}
-
-            {!hasMore && (
-              <Box
-                sx={{
-                  alignItems: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  mt: 4.5,
-                }}
-              >
-                <Button
-                  aria-label={t('group:activity_dashboard.browse_communities')}
-                  onClick={onBrowseCommunities}
-                  startIcon={<GroupsRoundedIcon sx={{ fontSize: 19 }} />}
-                  variant="outlined"
-                  sx={{
-                    backgroundColor: 'transparent',
-                    borderColor: 'rgba(125, 158, 202, 0.42)',
-                    borderRadius: '8px',
-                    color: 'text.primary',
-                    fontSize: 13,
-                    fontWeight: 600,
-                    height: 40,
-                    textTransform: 'none',
-                    transition:
-                      'background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease',
-                    width: 210,
-                    '&:hover': {
-                      backgroundColor: 'rgba(38, 48, 64, 0.62)',
-                      borderColor: 'rgba(87, 157, 255, 0.72)',
-                      boxShadow: '0 7px 18px rgba(0, 0, 0, 0.2)',
-                    },
-                    '&:active': {
-                      backgroundColor: 'rgba(13, 18, 26, 0.62)',
-                      boxShadow: 'none',
-                    },
-                    '&:focus-visible': {
-                      outline: '2px solid',
-                      outlineColor: 'primary.main',
-                      outlineOffset: 2,
-                    },
-                  }}
-                >
-                  {t('group:activity_dashboard.browse_communities')}
-                </Button>
-                <Typography
-                  sx={{
-                    color: 'text.secondary',
-                    fontSize: 13.5,
-                    lineHeight: 1.45,
-                    mt: 1.75,
-                  }}
-                >
-                  {t('group:activity_dashboard.browse_communities_hint')}
-                </Typography>
-              </Box>
-            )}
           </>
+        )}
+
+        {!hasMore && (
+          <Box
+            sx={{
+              alignItems: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              mt: 4.5,
+            }}
+          >
+            <Button
+              aria-label={t('group:activity_dashboard.browse_communities')}
+              onClick={onBrowseCommunities}
+              startIcon={<GroupsRoundedIcon sx={{ fontSize: 19 }} />}
+              variant="outlined"
+              sx={{
+                backgroundColor: 'transparent',
+                borderColor: 'rgba(125, 158, 202, 0.42)',
+                borderRadius: '8px',
+                color: 'text.primary',
+                fontSize: 13,
+                fontWeight: 600,
+                height: 40,
+                textTransform: 'none',
+                transition:
+                  'background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease',
+                width: 210,
+                '&:hover': {
+                  backgroundColor: 'rgba(38, 48, 64, 0.62)',
+                  borderColor: 'rgba(87, 157, 255, 0.72)',
+                  boxShadow: '0 7px 18px rgba(0, 0, 0, 0.2)',
+                },
+                '&:active': {
+                  backgroundColor: 'rgba(13, 18, 26, 0.62)',
+                  boxShadow: 'none',
+                },
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: 2,
+                },
+              }}
+            >
+              {t('group:activity_dashboard.browse_communities')}
+            </Button>
+            <Typography
+              sx={{
+                color: 'text.secondary',
+                fontSize: 13.5,
+                lineHeight: 1.45,
+                mt: 1.75,
+              }}
+            >
+              {t('group:activity_dashboard.browse_communities_hint')}
+            </Typography>
+          </Box>
         )}
       </Box>
 

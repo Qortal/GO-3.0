@@ -314,6 +314,8 @@
     "bottom_buttons_home": "Главная",
     "bottom_buttons_item_label": "{{name}}, {{place}} из {{total}}. Перемещайте стрелками влево и вправо.",
     "bottom_buttons_reset": "Сбросить",
+    "bottom_buttons_unread_direct": "{{name}}, непрочитанные личные сообщения",
+    "bottom_buttons_unread_groups": "{{name}}, непрочитанные упоминания или ответы в группах",
     "buy": "Купить",
     "change_node": "Сменить узел",
     "close_action_update_error": "Сейчас не удалось изменить поведение при закрытии окна.",

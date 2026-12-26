@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Avaleht",
     "bottom_buttons_item_label": "{{name}}, {{place}}/{{total}}. Liiguta vasaku ja parema nooleklahviga.",
     "bottom_buttons_reset": "Lähtesta",
+    "bottom_buttons_unread_direct": "{{name}}, lugemata otsesõnumid",
+    "bottom_buttons_unread_groups": "{{name}}, lugemata mainimised või vastused gruppides",
     "buy": "Osta",
     "change_node": "Muuda sõlme",
     "close_action_update_error": "Akna sulgemise käitumist ei õnnestunud praegu uuendada.",
