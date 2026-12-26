@@ -68,4 +68,8 @@
     <!-- Notification channel of the video compression for Torq posts (VideoCompressPlugin). -->
     <string name="video_compress_channel_name">Video compression</string>
     <string name="video_compress_channel_description">Shows the progress while GO makes a video smaller for Torq, with a Cancel button.</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">Something new from {{name}}</string>
+    <string name="message_alert_title_unknown">Something new in Q-Chat</string>
+    <string name="message_alert_text">Open Q-Chat to view it.</string>
 </resources>

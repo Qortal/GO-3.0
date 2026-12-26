@@ -493,6 +493,7 @@
     "help": {
       "always": "Hoiab vestluse sünkroonituna alati, kui GO töötab taustal. Kulutab märgatavalt rohkem akut.",
       "charging": "Hoiab vestluse sünkroonituna, kui telefon laeb.",
+      "message_wake": "Akutoitel ärkab GO hetkeks, kui sõber sulle kirjutab.",
       "off": "Vestlus lõpetab sünkroonimise umbes minut pärast GO-st lahkumist ja jõuab järele, kui selle uuesti avad.",
       "outbox": "Akutoitel saadab GO sinu ootel sõnumid siiski lõpuni kuni 3 minuti jooksul pärast lahkumist.",
       "relay": "Kui telefon laeb Wi-Fi võrgus, aitab GO ka teiste sõnumeid edasi saata."
@@ -506,6 +507,9 @@
       "battery_pause_text": "GO peatas energia säästmiseks oma taustaühenduse pärast 6 tundi akutoitel. Ava GO, et uuesti ühenduda.",
       "fgs_timeout_text": "Android peatas GO taustaühenduse. Ava GO, et uuesti ühenduda.",
       "fgs_timeout_title": "GO on peatatud",
+      "message_alert_text": "Vaatamiseks ava Q-Chat.",
+      "message_alert_title": "Midagi uut kasutajalt {{name}}",
+      "message_alert_title_unknown": "Midagi uut Q-Chatis",
       "status_paused_text": "Ava GO, et vestlusi sünkroonida.",
       "status_paused_title": "Vestlus on peatatud",
       "status_syncing_background": "Vestlust sünkroonitakse taustal",

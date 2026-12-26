@@ -101,6 +101,11 @@ public final class KeepAlivePolicy {
          * maybe frozen while paused, must run to get it (GoMediaHub).
          */
         public boolean mediaWake;
+        /**
+         * A friend's device just announced something new: the page, maybe
+         * frozen, must run for a moment to fetch it (MessageWake).
+         */
+        public boolean messageWake;
         /** GO's WebView is attached (a page exists, signed in or not). */
         public boolean pageAttached;
     }
@@ -124,6 +129,20 @@ public final class KeepAlivePolicy {
         return in != null && in.pageAttached && (in.mediaPlaying || in.mediaWake);
     }
 
+    /**
+     * Whether something new from a friend has to wake the page
+     * ({@link Inputs#messageWake}): GO is off screen on battery, where
+     * Chromium freezes the page, or the CPU may sleep in mode always. On the
+     * charger and during a call both run anyway. Not in mode off, where the
+     * user wants nothing to run, and not while signed out or paused.
+     */
+    public static boolean messageNeedsWake(Inputs in) {
+        if (in == null || !in.activityStopped || !in.pageAttached) return false;
+        if (!in.sessionActive || in.suspended || in.charging) return false;
+        if (callNeedsPage(in)) return false;
+        return !MODE_OFF.equals(modeOrDefault(in.mode));
+    }
+
     /** Within the 3-minute window for own messages that still wait to leave. */
     public static boolean outboxWindowActive(Inputs in) {
         if (in == null || !in.activityStopped || !in.outboxPending) return false;
@@ -137,7 +156,8 @@ public final class KeepAlivePolicy {
      * mode always, or mode charging while charging, or own messages pending
      * within {@link #OUTBOX_WINDOW_MS} of leaving the screen (any mode but off),
      * or a call rings or runs (any mode, see {@link #callNeedsPage}), or
-     * media plays off screen (any mode, see {@link #mediaNeedsPage}).
+     * media plays off screen (any mode, see {@link #mediaNeedsPage}), or a
+     * friend's message is being fetched (any mode but off).
      */
     public static boolean shouldKeepVisible(Inputs in) {
         if (in == null || !in.activityStopped) return false;
@@ -147,12 +167,14 @@ public final class KeepAlivePolicy {
         String mode = modeOrDefault(in.mode);
         if (MODE_ALWAYS.equals(mode)) return true;
         if (MODE_CHARGING.equals(mode) && in.charging) return true;
+        if (in.messageWake && !MODE_OFF.equals(mode)) return true;
         return outboxWindowActive(in);
     }
 
     /**
-     * Partial wake lock only while kept alive on the charger or during the
-     * outbox window. "always" on battery holds none (the CPU may sleep).
+     * Partial wake lock only while kept alive on the charger, during the
+     * outbox window or while a friend's message is being fetched. Otherwise
+     * "always" on battery holds none (the CPU may sleep).
      * A call holds it on screen too: the proximity sensor turns the screen off
      * at the ear without GO leaving the screen, and the CPU must not sleep
      * under the call's audio.
@@ -160,6 +182,7 @@ public final class KeepAlivePolicy {
     public static boolean shouldHoldWakeLock(Inputs in) {
         if (in != null && callNeedsPage(in) && in.sessionActive && !in.suspended) return true;
         if (!shouldKeepVisible(in)) return false;
+        if (in.messageWake && !MODE_OFF.equals(modeOrDefault(in.mode))) return true;
         return in.charging || outboxWindowActive(in);
     }
 

@@ -40,4 +40,8 @@
     <string name="media_loading">Cargando…</string>
     <string name="video_compress_channel_name">Compresión de video</string>
     <string name="video_compress_channel_description">Muestra el progreso mientras GO reduce un video para Torq, con un botón Cancelar.</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">Algo nuevo de {{name}}</string>
+    <string name="message_alert_title_unknown">Algo nuevo en Q-Chat</string>
+    <string name="message_alert_text">Abre Q-Chat para verlo.</string>
 </resources>

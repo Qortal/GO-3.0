@@ -15,6 +15,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -38,6 +39,7 @@ public class QortalBackgroundPlugin extends Plugin {
     private String pendingAlertFromAddress;
     private String pendingAlertType;
     private BackgroundKeepAlive.Listener keepAliveListener;
+    private MessageWake.Listener messageWakeListener;
 
     @Override
     public void load() {
@@ -101,6 +103,19 @@ public class QortalBackgroundPlugin extends Plugin {
             }
         };
         BackgroundKeepAlive.get(getContext()).setListener(keepAliveListener);
+
+        messageWakeListener = new MessageWake.Listener() {
+            @Override
+            public void onMessageWake(String from, String cursor) {
+                notifyListeners("messageWake", messageAlertToJs(from, cursor));
+            }
+
+            @Override
+            public void onPlainAlertPosted(String from, String cursor) {
+                notifyListeners("plainMessageAlert", messageAlertToJs(from, cursor));
+            }
+        };
+        MessageWake.get(getContext()).setListener(messageWakeListener);
 
         // A page runs again: the status notification may use its text.
         QortalForegroundService.onPageLoaded();
@@ -169,6 +184,10 @@ public class QortalBackgroundPlugin extends Plugin {
         if (keepAliveListener != null && getContext() != null) {
             BackgroundKeepAlive.get(getContext()).clearListener(keepAliveListener);
             keepAliveListener = null;
+        }
+        if (messageWakeListener != null) {
+            MessageWake.get(getContext()).clearListener(messageWakeListener);
+            messageWakeListener = null;
         }
         // The WebView and its chat engine go with this bridge: the status
         // notification must stop saying "online".
@@ -640,6 +659,104 @@ public class QortalBackgroundPlugin extends Plugin {
         } catch (RuntimeException ignored) {
             // Diagnostics only.
         }
+    }
+
+    /**
+     * Whose messages may wake the frozen page ({@link MessageWake}): the
+     * signed-in {@code address}, whether its message alerts are on, and per
+     * friend {@code {address, name, publicKey, cursor}}, the cursor naming the
+     * newest event of that chat the page has.
+     */
+    @PluginMethod
+    public void setMessageAlertContext(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        java.util.List<MessageWakePolicy.Friend> friends = new java.util.ArrayList<>();
+        java.util.Map<String, String> newest = new java.util.HashMap<>();
+        JSArray list = call.getArray("friends", new JSArray());
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject friend = list.optJSONObject(i);
+            if (friend == null) continue;
+            String address = friend.optString("address");
+            String publicKey = friend.optString("publicKey");
+            if (address.isEmpty() || publicKey.isEmpty()) continue;
+            friends.add(
+                new MessageWakePolicy.Friend(address, friend.optString("name"), publicKey));
+            newest.put(address, friend.optString("cursor"));
+        }
+        MessageWake.get(context).setContext(
+            call.getString("address", ""),
+            Boolean.TRUE.equals(call.getBoolean("alertsOn", false)),
+            friends,
+            newest
+        );
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    /** What came of a "messageWake" event; result is one of MessageWakePolicy.RESULT_*. */
+    @PluginMethod
+    public void reportMessageWake(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        MessageWake.get(context).onPageResult(
+            call.getString("from", ""),
+            call.getString("cursor", ""),
+            call.getString("result", "")
+        );
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    /**
+     * { alerts: [{from, cursor}] }: the direct-message alerts in the tray, also
+     * those a page before this one posted. The cursor is empty unless native
+     * code posted the alert for an event the page did not have.
+     */
+    @PluginMethod
+    public void getMessageAlerts(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        JSArray alerts = new JSArray();
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            try {
+                for (StatusBarNotification shown : manager.getActiveNotifications()) {
+                    String tag = shown.getTag();
+                    if (tag == null || !tag.startsWith(MessageWakePolicy.ALERT_TAG_PREFIX)) {
+                        continue;
+                    }
+                    alerts.put(messageAlertToJs(
+                        tag.substring(MessageWakePolicy.ALERT_TAG_PREFIX.length()),
+                        shown.getNotification().extras
+                            .getString(QortalForegroundService.EXTRA_ALERT_CURSOR, "")
+                    ));
+                }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Active alerts not readable", error);
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("alerts", alerts);
+        call.resolve(ret);
+    }
+
+    private static JSObject messageAlertToJs(String from, String cursor) {
+        JSObject alert = new JSObject();
+        alert.put("from", from);
+        alert.put("cursor", cursor);
+        return alert;
     }
 
     /** True while own messages still wait to leave the phone (engine's ownOutboxState). */

@@ -493,6 +493,7 @@
     "help": {
       "always": "Pitää keskustelun synkronoituna aina, kun GO toimii taustalla. Kuluttaa huomattavasti enemmän akkua.",
       "charging": "Pitää keskustelun synkronoituna puhelimen latautuessa.",
+      "message_wake": "Akkuvirralla GO herää hetkeksi, kun ystävä kirjoittaa sinulle.",
       "off": "Keskustelu lakkaa synkronoimasta noin minuutin kuluttua GO:sta poistumisesta ja päivittyy, kun avaat sen uudelleen.",
       "outbox": "Akkuvirralla GO lähettää odottavat viestisi loppuun vielä enintään 3 minuutin ajan poistumisesi jälkeen.",
       "relay": "Kun puhelin latautuu Wi-Fi-yhteydellä, GO auttaa myös välittämään muiden viestejä."
@@ -506,6 +507,9 @@
       "battery_pause_text": "GO keskeytti taustayhteytensä 6 tunnin akkuvirralla olon jälkeen säästääkseen virtaa. Avaa GO yhdistääksesi uudelleen.",
       "fgs_timeout_text": "Android keskeytti GO:n taustayhteyden. Avaa GO yhdistääksesi uudelleen.",
       "fgs_timeout_title": "GO keskeytetty",
+      "message_alert_text": "Avaa Q-Chat nähdäksesi sen.",
+      "message_alert_title": "Uutta käyttäjältä {{name}}",
+      "message_alert_title_unknown": "Uutta Q-Chatissa",
       "status_paused_text": "Avaa GO synkronoidaksesi keskustelusi.",
       "status_paused_title": "Keskustelu keskeytetty",
       "status_syncing_background": "Keskustelua synkronoidaan taustalla",
