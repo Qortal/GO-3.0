@@ -38,6 +38,12 @@ desktop Hub. The format is based on
   nothing when it started GO or came in on the login screen: You landed on
   Home and had to tap it again. It now opens right after You sign in, if that
   is within ten minutes. Payment and group links already did.
+- **A payment link isn't filled in a second time** _(mobile)_ — when Android
+  had closed GO in the background and You opened it again from its icon or the
+  recent apps, the link, share or alert that had started it was used once
+  more: the Send window came back filled in, as if the payment was still due.
+  Each is now used once. Reloading GO after an error doesn't bring the link
+  back either.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
