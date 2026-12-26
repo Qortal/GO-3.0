@@ -2862,7 +2862,13 @@ export const ChatGroup = ({
   const [formattingTrayResetKey, setFormattingTrayResetKey] = useState(0);
   // Drives the send button, which stays hidden until there is something to send.
   const [composerHasText, setComposerHasText] = useState(false);
-  const { queueChats, addToQueue, processWithNewMessages } = useMessageQueue();
+  const {
+    queueChats,
+    addToQueue,
+    processWithNewMessages,
+    removeMessage: removeFailedMessage,
+    retryMessage: resendFailedMessage,
+  } = useMessageQueue();
   const queueChatsRef = useRef(queueChats);
   queueChatsRef.current = queueChats;
   const {
@@ -5957,6 +5963,7 @@ export const ChatGroup = ({
           retriedOpened === null ? undefined : { openedPayload: retriedOpened }
         );
         if (!retryResult?.success) {
+          sendRef.event = undefined;
           throw new Error(groupPublishErrorMessage(retryResult, t));
         }
         return {
@@ -6156,6 +6163,9 @@ export const ChatGroup = ({
               : { openedPayload: built.openedPayload }
           );
           if (!result?.success) {
+            // Refused, so nothing was stored or sent. The next try signs a new
+            // event: this one's number goes to the next message.
+            if (sendRef) sendRef.event = undefined;
             throw new Error(groupPublishErrorMessage(result, t));
           }
           sequenceCommitted = true;
@@ -8048,6 +8058,23 @@ export const ChatGroup = ({
         editorRef.current.commands.clearContent();
       }
       if (myAddress && composerDraftKey) {
+        if (onEditMessageRef.current) {
+          // Only the edit ends here, sent or not. It never was the draft:
+          // what was being written before it comes back.
+          if (editLoadTimerRef.current) {
+            clearTimeout(editLoadTimerRef.current);
+            editLoadTimerRef.current = null;
+          }
+          saveDraftRef.current?.flush();
+          const draft = getChatDraft(myAddress, composerDraftKey);
+          if (!draft) return;
+          editorRef.current.commands.setContent(draft);
+          setComposerHasText(
+            composerHasSendableText(editorRef.current.getText())
+          );
+          void measureComposerRef.current();
+          return;
+        }
         // A save still waiting would put the text just sent (or thrown
         // away) back as the draft.
         saveDraftRef.current?.cancel();
@@ -8752,6 +8779,11 @@ export const ChatGroup = ({
           messageObj: Record<string, unknown>;
           sendMessageFunc: () => Promise<any>;
         }> = [];
+        const splitId = builtParts.length > 1 ? uid.rnd() : undefined;
+        const storedFiles = [
+          ...(reticulumImages ?? []),
+          ...reticulumAttachments,
+        ].map((file: Record<string, unknown>) => String(file.fileHash));
         let lastPartTimestamp = 0;
         builtParts.forEach((builtPart, partIndex) => {
           const {
@@ -8832,6 +8864,12 @@ export const ChatGroup = ({
               ...(otherData || {}),
             },
             chatReference,
+            // A new message that fails for good stays, to be sent again or
+            // removed from its row's menu, which only Reticulum chats have.
+            canResend: reticulumChatEnabled && !chatReference,
+            splitId,
+            // The first message carries the photos and files.
+            storedFiles: partIndex === 0 ? storedFiles : [],
           };
           queuedParts.push({ messageObj, sendMessageFunc });
         });
@@ -9857,10 +9895,10 @@ export const ChatGroup = ({
           ? String((file as File & { path?: unknown }).path)
           : '') ||
         (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
-      if (options.asAttachment && !filePath) {
+      if (!isImage && !filePath) {
         setInfoSnack({
           type: 'error',
-          message: 'This file source cannot be streamed from disk',
+          message: t('group:dm.file_source_not_streamable'),
         });
         setOpenSnack(true);
         return false;
@@ -9898,7 +9936,7 @@ export const ChatGroup = ({
       ]);
       return true;
     },
-    [getImageFileDimensions]
+    [getImageFileDimensions, t]
   );
 
   const insertFiles = useCallback(
@@ -10006,14 +10044,6 @@ export const ChatGroup = ({
         ) {
           return;
         }
-      }
-      if (!isImage && !filePath) {
-        setInfoSnack({
-          type: 'error',
-          message: 'This file source cannot be streamed from disk',
-        });
-        setOpenSnack(true);
-        return;
       }
       if (isImage && isReticulumCompressibleImage(file)) {
         setReticulumLargeImageChoice({
@@ -10186,17 +10216,19 @@ export const ChatGroup = ({
         temporaryFilePath?: string;
       } = {}
     ) => {
+      const isImage =
+        file.type?.startsWith('image/') === true &&
+        options.asAttachment !== true;
+      // A file picked on Android has no path until it is copied to one.
       const filePath =
         options.filePathOverride ||
         window.reticulumResources?.getPathForFile?.(file) ||
         (typeof (file as File & { path?: unknown }).path === 'string'
           ? String((file as File & { path?: unknown }).path)
-          : '');
-      const isImage =
-        file.type?.startsWith('image/') === true &&
-        options.asAttachment !== true;
+          : '') ||
+        (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
       if (!isImage && !filePath) {
-        throw new Error('This file source cannot be streamed from disk');
+        throw new Error(t('group:dm.file_source_not_streamable'));
       }
       const dimensions = isImage ? await getImageFileDimensions(file) : null;
       const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
@@ -10228,7 +10260,7 @@ export const ChatGroup = ({
       ]);
       return true;
     },
-    [getImageFileDimensions]
+    [getImageFileDimensions, t]
   );
 
   const insertReticulumDiscussionFiles = useCallback(
@@ -10375,21 +10407,29 @@ export const ChatGroup = ({
   const useReticulumImageAsAttachment = useCallback(async () => {
     const choice = reticulumLargeImageChoice;
     if (!choice || isCompressingReticulumImage) return;
-    const added =
-      choice.target === 'discussion'
-        ? await addReticulumDiscussionFile(choice.file, {
-            asAttachment: true,
-            expectedSequence: reticulumDiscussionFileSequenceRef.current,
-            filePathOverride: choice.filePath,
-          })
-        : await addPendingReticulumFile(choice.file, {
-            asAttachment: true,
-            filePathOverride: choice.filePath,
-            expectedSequence: reticulumGifConversionSequenceRef.current,
-            expectedContext: reticulumGifConversionContextRef.current,
-          });
-    if (added) {
-      setReticulumLargeImageChoice(null);
+    try {
+      const added =
+        choice.target === 'discussion'
+          ? await addReticulumDiscussionFile(choice.file, {
+              asAttachment: true,
+              expectedSequence: reticulumDiscussionFileSequenceRef.current,
+              filePathOverride: choice.filePath,
+            })
+          : await addPendingReticulumFile(choice.file, {
+              asAttachment: true,
+              filePathOverride: choice.filePath,
+              expectedSequence: reticulumGifConversionSequenceRef.current,
+              expectedContext: reticulumGifConversionContextRef.current,
+            });
+      if (added) {
+        setReticulumLargeImageChoice(null);
+      }
+    } catch (error) {
+      setInfoSnack({
+        type: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      setOpenSnack(true);
     }
   }, [
     addReticulumDiscussionFile,
@@ -13676,6 +13716,8 @@ export const ChatGroup = ({
                     onDelete={onDelete}
                     onEdit={onEdit}
                     onReply={onReply}
+                    onRemoveFailedMessage={removeFailedMessage}
+                    onResendFailedMessage={resendFailedMessage}
                     openQManager={openQManager}
                     reticulumChatEnabled={reticulumChatEnabled}
                     reticulumInitialHistoryReady={reticulumHistoryDisplayReady}

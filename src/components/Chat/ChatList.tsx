@@ -181,6 +181,9 @@ type ChatListProps = {
   onReply: any;
   onEdit: any;
   onDelete?: any;
+  /** Both get a given-up message's queue identifier (MessageQueueContext). */
+  onRemoveFailedMessage?: (identifier: string) => void;
+  onResendFailedMessage?: (identifier: string) => void;
   handleReaction: any;
   chatReferences: any;
   tempChatReferences: any;
@@ -246,6 +249,8 @@ export const ChatList = ({
   onReply,
   onEdit,
   onDelete,
+  onRemoveFailedMessage,
+  onResendFailedMessage,
   handleReaction,
   chatReferences,
   tempChatReferences,
@@ -2004,6 +2009,8 @@ export const ChatList = ({
               isTemp: true,
               unread: false,
               status: message?.status,
+              sendError: message?.sendError,
+              canResend: message?.canResend,
               signature:
                 message?.message?.signature || outerTempSignature || undefined,
               tempSignature: outerTempSignature || undefined,
@@ -2471,6 +2478,8 @@ export const ChatList = ({
                             onEdit={onEdit}
                             onDelete={onDelete}
                             onReply={onReply}
+                            onRemoveFailedMessage={onRemoveFailedMessage}
+                            onResendFailedMessage={onResendFailedMessage}
                             onAcceptQchatFileTransfer={
                               onAcceptQchatFileTransfer
                             }

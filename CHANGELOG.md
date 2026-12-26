@@ -11,6 +11,34 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **A direct message that could not be sent is not lost** _(GO)_ — it vanished
+  with its photo, file and reply, leaving an empty box. Everything goes back
+  into the box now, or into that person's draft when You have left the chat. An
+  edit comes back as an edit. Sent again unchanged within 10 minutes, it does
+  not arrive twice when the first did go out after all.
+- **A photo or reply stays with the person it was for** _(GO)_ — with the list
+  of direct messages beside the chat, opening someone else took it along, ready
+  to be sent to the wrong person. It waits in its own chat now, like the text.
+- **Files can be sent in groups and threads** _(GO)_ — a PDF, video, song or zip
+  picked in a group or a thread was refused with "This file source cannot be
+  streamed from disk". It is attached now, as in direct messages, and "send as
+  file" works for a photo in a thread.
+- **A group message that could not be sent can be sent again** _(GO)_ — it said
+  "Failed to send" with no way to retry, and vanished with Your next message.
+  It now stays, with the reason, until You choose: tap it for **Send again**,
+  **Copy** or **Remove message**. A photo or file goes along without picking it
+  again.
+- **A direct message You are writing survives Home and Apps** _(GO)_ — coming
+  back to Chat showed an empty box, and the next key overwrote the saved draft.
+  The text and a picked photo are there again, as in groups.
+- **An unfinished edit is no longer sent as a new message** _(GO)_ — leaving a
+  direct message in the middle of an edit turned the old message's text into a
+  draft, and Send posted it a second time. An edit is never kept as a draft now,
+  and what You were writing before it comes back when the edit ends, in groups
+  too.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

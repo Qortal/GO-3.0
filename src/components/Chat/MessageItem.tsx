@@ -54,6 +54,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
+import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import { ReactionPicker } from '../ReactionPicker';
 import KeyOffIcon from '@mui/icons-material/KeyOff';
 import { GroupKeyUpdateNotice } from '../Group/GroupKeyUpdateNotice';
@@ -470,6 +471,9 @@ type MessageItemProps = {
   onEdit: (messageId: string) => void;
   onDelete?: (message: any) => void;
   onReply: (messageId: string) => void;
+  /** Both get a given-up message's queue identifier. */
+  onRemoveFailedMessage?: (identifier: string) => void;
+  onResendFailedMessage?: (identifier: string) => void;
   onAcceptQchatFileTransfer?: (message: any) => void;
   qchatFileTransferStates?: Record<string, any>;
   qchatCompletedTransfers?: Record<string, any>;
@@ -526,6 +530,8 @@ export const MessageItemComponent = ({
   onEdit,
   onDelete,
   onReply,
+  onRemoveFailedMessage,
+  onResendFailedMessage,
   onAcceptQchatFileTransfer,
   qchatFileTransferStates,
   qchatCompletedTransfers,
@@ -561,7 +567,12 @@ export const MessageItemComponent = ({
   // Queue-side fields on an optimistic row (see MessageQueueContext); the
   // row is typed loosely upstream, so read them through a narrow view.
   const queuedRow = message as unknown as
-    | { status?: unknown; sendError?: unknown }
+    | {
+        canResend?: unknown;
+        identifier?: unknown;
+        sendError?: unknown;
+        status?: unknown;
+      }
     | null
     | undefined;
   const queuedSendError =
@@ -569,6 +580,17 @@ export const MessageItemComponent = ({
     queuedRow?.status === 'failed-permanent' &&
     typeof queuedRow?.sendError === 'string'
       ? queuedRow.sendError
+      : '';
+  // Set on a given-up message that can still be sent again. It was never
+  // posted, so there is nothing yet to answer or react to.
+  const failedSendId =
+    isTemp &&
+    queuedRow?.status === 'failed-permanent' &&
+    queuedRow?.canResend === true &&
+    typeof queuedRow?.identifier === 'string' &&
+    onResendFailedMessage &&
+    onRemoveFailedMessage
+      ? queuedRow.identifier
       : '';
   const highlightOwnReticulumMessages = useParkedAtomValue(
     reticulumHighlightOwnMessagesAtom
@@ -2977,13 +2999,21 @@ export const MessageItemComponent = ({
     MessageActionsPopupAction | false | undefined
   > = phoneActions
     ? [
-        phoneActionsInteractive && {
-          icon: <ReplyRoundedIcon />,
-          key: 'reply',
-          label: t('core:action.reply', capitalized),
-          onSelect: () => onReply(message),
+        Boolean(failedSendId) && {
+          icon: <SendRoundedIcon />,
+          key: 'send-again',
+          label: t('group:message_item.send_again', capitalized),
+          onSelect: () => onResendFailedMessage(failedSendId),
         },
         phoneActionsInteractive &&
+          !failedSendId && {
+            icon: <ReplyRoundedIcon />,
+            key: 'reply',
+            label: t('core:action.reply', capitalized),
+            onSelect: () => onReply(message),
+          },
+        phoneActionsInteractive &&
+          !failedSendId &&
           onOpenReticulumDiscussion && {
             icon: <ForumOutlinedIcon />,
             key: 'discussion',
@@ -3024,6 +3054,13 @@ export const MessageItemComponent = ({
             label: t('core:action.delete', capitalized),
             onSelect: () => onDelete(message),
           },
+        Boolean(failedSendId) && {
+          destructive: true,
+          icon: <DeleteOutlineRoundedIcon />,
+          key: 'remove-failed',
+          label: t('group:message_item.remove_message', capitalized),
+          onSelect: () => onRemoveFailedMessage(failedSendId),
+        },
       ]
     : [];
   const phoneMessageActions = phoneActionCandidates.filter(
@@ -5777,7 +5814,7 @@ export const MessageItemComponent = ({
           },
         }}
       >
-        {handleReaction && (
+        {handleReaction && !failedSendId && (
           <Box
             aria-label={t('group:message_item.quick_reactions')}
             role="group"
@@ -5895,22 +5932,55 @@ export const MessageItemComponent = ({
               })}
             </Typography>
           </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setReticulumMessageMenuPosition(null);
-              onReply(message);
-            }}
-          >
-            <ListItemIcon>
-              <ReplyIcon fontSize="small" />
-            </ListItemIcon>
-            <Typography className="message-menu-label" variant="inherit">
-              {t('group:message_item.reply_message', {
-                defaultValue: 'reply message',
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </Typography>
-          </MenuItem>
+          {!failedSendId && (
+            <MenuItem
+              onClick={() => {
+                setReticulumMessageMenuPosition(null);
+                onReply(message);
+              }}
+            >
+              <ListItemIcon>
+                <ReplyIcon fontSize="small" />
+              </ListItemIcon>
+              <Typography className="message-menu-label" variant="inherit">
+                {t('group:message_item.reply_message', {
+                  defaultValue: 'reply message',
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Typography>
+            </MenuItem>
+          )}
+          {failedSendId && (
+            <MenuItem
+              onClick={() => {
+                setReticulumMessageMenuPosition(null);
+                onResendFailedMessage(failedSendId);
+              }}
+            >
+              <ListItemIcon>
+                <SendRoundedIcon fontSize="small" />
+              </ListItemIcon>
+              <Typography className="message-menu-label" variant="inherit">
+                {t('group:message_item.send_again', capitalized)}
+              </Typography>
+            </MenuItem>
+          )}
+          {failedSendId && (
+            <MenuItem
+              onClick={() => {
+                setReticulumMessageMenuPosition(null);
+                onRemoveFailedMessage(failedSendId);
+              }}
+              sx={{ color: 'error.main' }}
+            >
+              <ListItemIcon sx={{ color: 'inherit' }}>
+                <DeleteOutlineIcon fontSize="small" />
+              </ListItemIcon>
+              <Typography className="message-menu-label" variant="inherit">
+                {t('group:message_item.remove_message', capitalized)}
+              </Typography>
+            </MenuItem>
+          )}
           {isOwnReticulumEditable && (
             <MenuItem
               onClick={() => {
@@ -6075,7 +6145,7 @@ export const MessageItemComponent = ({
           onClose={closePhoneActions}
           onExited={() => setPhoneActions(null)}
           onReact={
-            phoneActionsInteractive && handleReaction
+            phoneActionsInteractive && handleReaction && !failedSendId
               ? (emoji, source) => {
                   const adding = !myReactionEmojis.includes(emoji);
                   if (adding && source && messageSignature) {

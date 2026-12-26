@@ -785,6 +785,9 @@ export const MessageActionsDetailRow = ({
         minHeight: 52,
         px: '18px',
         py: '7px',
+        // The card can land under the finger that is still held down, and
+        // Android would then select its text.
+        userSelect: 'none',
       }}
     >
       <Box

@@ -32,9 +32,14 @@ import {
 } from '../lib/reticulum/dmE2eSend';
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
+import {
+  keepUnansweredDirectMessage,
+  takeUnansweredDirectMessage,
+} from '../messaging/unsentDirectMessages';
 import { TIME_MONTHS_1_IN_MILLISECONDS } from '../constants/constants';
 import { afterNextPaint } from '../utils/afterNextPaint';
 import {
+  dropWarmDirectEvent,
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
   readWarmDirectHistory,
@@ -244,6 +249,13 @@ export type ReticulumDirectPublishFailureCode =
   | 'e2e_key_failed'
   /** The engine refused a plain event in a conversation that encrypts. */
   | 'e2e_required';
+
+/** A signed message as the engine gets it, and this device's own copy. */
+export type SignedDirectMessage = {
+  event: ReticulumDmEvent;
+  optimisticEvent: ReticulumDmEvent;
+  sealed: boolean;
+};
 
 export type ReticulumDirectPublishResult = {
   success: boolean;
@@ -710,6 +722,12 @@ export const mergeEvents = (
   );
 };
 
+/**
+ * The chats on screen, each told when a message did not go out after all: a
+ * DM left and opened again while it was being sent shows it from the copy.
+ */
+const unsentListeners = new Set<(eventId: string) => void>();
+
 export function useReticulumDirectChat(
   myAddress?: string,
   peerAddress?: string
@@ -746,6 +764,20 @@ export function useReticulumDirectChat(
   const primaryNameCacheRef = useRef<Map<string, string>>(new Map());
   const activeConversationGenerationRef = useRef(0);
   const visibilityRevisionRef = useRef(0);
+
+  const dropUnsentEvent = useCallback((eventId: string) => {
+    setEvents((prev) =>
+      prev.some((existing) => existing.eventId === eventId)
+        ? prev.filter((existing) => existing.eventId !== eventId)
+        : prev
+    );
+  }, []);
+  useEffect(() => {
+    unsentListeners.add(dropUnsentEvent);
+    return () => {
+      unsentListeners.delete(dropUnsentEvent);
+    };
+  }, [dropUnsentEvent]);
 
   const valid = Boolean(myAddress && peerAddress);
   const activeHistoryKey = valid ? `${myAddress}:${peerAddress}` : '';
@@ -1251,6 +1283,96 @@ export function useReticulumDirectChat(
     };
   }, [enabled, enqueue, myAddress, peerAddress, valid]);
 
+  const publishSigned = useCallback(
+    async (
+      signed: SignedDirectMessage,
+      contentKey?: string
+    ): Promise<ReticulumDirectPublishResult> => {
+      const { event, optimisticEvent, sealed } = signed;
+      const { eventId, recipientAddress: peer } = event;
+      // Show the message before the publish round-trip: fanning it out over
+      // Reticulum can take a while, and the sender should not be left watching
+      // their own text disappear into nothing. Merging is keyed on eventId, so
+      // the confirmed copy replaces this one rather than duplicating it.
+      let optimisticApplied = true;
+      setEvents((prev) => {
+        const next = mergeEvents(prev, [optimisticEvent]);
+        // Kept as this DM's copy only when its history is the one on screen:
+        // a copy holding just the sent message would read as current (its
+        // newest event is the DM's latest), and opening the DM again would
+        // then mark older unread messages read before they show.
+        if (
+          myAddress &&
+          peer &&
+          loadedInitialHistoryKeyRef.current === `${myAddress}:${peer}`
+        ) {
+          writeWarmDirectHistory(
+            myAddress,
+            peer,
+            next.filter((existing) =>
+              isReticulumDmEventBetween(existing, myAddress, peer)
+            )
+          );
+        }
+        return next;
+      });
+      const rollbackOptimistic = () => {
+        optimisticApplied = false;
+        dropWarmDirectEvent(peer, eventId);
+        dropUnsentEvent(eventId);
+        unsentListeners.forEach((drop) => drop(eventId));
+      };
+      void addPrimaryNamesToDirectEvents(
+        [optimisticEvent],
+        primaryNameCacheRef.current
+      )
+        .then((enriched) => {
+          if (!optimisticApplied) return;
+          setEvents((prev) => mergeEvents(prev, enriched));
+        })
+        .catch(() => {});
+
+      // The engine stores a message, and shows it, before it sends it out.
+      let stored = false;
+      const offStored = window.reticulumChat?.onDirectEvent?.((shown) => {
+        const shownEvent = shown?.event as ReticulumDmEvent | undefined;
+        if (shownEvent?.eventId === eventId) stored = true;
+      });
+      let result;
+      try {
+        result = await window.reticulumChat?.publishDirectEvent?.(event);
+      } catch (error) {
+        if (!stored) {
+          if (contentKey) keepUnansweredDirectMessage(peer, contentKey, signed);
+          rollbackOptimistic();
+          throw error;
+        }
+        // Only the answer was late: the message is on its way.
+        result = { success: true };
+      } finally {
+        offStored?.();
+      }
+      if (!result?.success) rollbackOptimistic();
+      if (result?.success) {
+        if (sealed) {
+          setE2eState((current) =>
+            current && current.conversationId === event.conversationId
+              ? { ...current, encrypted: true }
+              : current
+          );
+        }
+        return { ...result, eventId };
+      }
+      // The engine refused a plain event: the conversation turned encrypted
+      // after the state was read. Nothing went out.
+      if (!sealed && result?.error === RETICULUM_DM_E2E_REQUIRED_ERROR) {
+        return publishFailure('e2e_required');
+      }
+      return { success: false, error: result?.error };
+    },
+    [dropUnsentEvent, myAddress]
+  );
+
   const publishOnce = useCallback(
     async ({
       chatReference,
@@ -1260,6 +1382,7 @@ export function useReticulumDirectChat(
       expiryDurationMs,
       peerPublicKey,
       resolvePeerPublicKey,
+      contentKey,
     }: {
       chatReference?: string;
       messageText: string;
@@ -1270,6 +1393,11 @@ export function useReticulumDirectChat(
       peerPublicKey?: string;
       /** Asked for the peer's key only when sealing and no known key fits. */
       resolvePeerPublicKey?: () => Promise<string | null | undefined>;
+      /**
+       * Everything the message says. Sent again after an answer that never
+       * came, the same content is the same event, so nobody gets it twice.
+       */
+      contentKey?: string;
     }): Promise<ReticulumDirectPublishResult> => {
       const actualPeerAddress = String(
         peerAddressOverride || peerAddress || ''
@@ -1277,6 +1405,10 @@ export function useReticulumDirectChat(
       if (!enabled || !myAddress || !actualPeerAddress) {
         return { success: false, error: 'Reticulum chat is disabled' };
       }
+      const unanswered = contentKey
+        ? takeUnansweredDirectMessage(myAddress, actualPeerAddress, contentKey)
+        : null;
+      if (unanswered) return publishSigned(unanswered, contentKey);
       const conversationId = await conversationIdFor(
         myAddress,
         actualPeerAddress
@@ -1464,75 +1596,12 @@ export function useReticulumDirectChat(
           ? { openedPayload: plainPayload, payloadState: 'opened' as const }
           : { payloadState: 'plain' as const }),
       };
-      // Show the message before the publish round-trip: fanning it out over
-      // Reticulum can take a while, and the sender should not be left watching
-      // their own text disappear into nothing. Merging is keyed on eventId, so
-      // the confirmed copy replaces this one rather than duplicating it.
-      let optimisticApplied = true;
-      setEvents((prev) => {
-        const next = mergeEvents(prev, [optimisticEvent]);
-        // Kept as this DM's copy only when its history is the one on screen:
-        // a copy holding just the sent message would read as current (its
-        // newest event is the DM's latest), and opening the DM again would
-        // then mark older unread messages read before they show.
-        if (
-          myAddress &&
-          actualPeerAddress &&
-          loadedInitialHistoryKeyRef.current ===
-            `${myAddress}:${actualPeerAddress}`
-        ) {
-          writeWarmDirectHistory(
-            myAddress,
-            actualPeerAddress,
-            next.filter((existing) =>
-              isReticulumDmEventBetween(existing, myAddress, actualPeerAddress)
-            )
-          );
-        }
-        return next;
-      });
-      const rollbackOptimistic = () => {
-        optimisticApplied = false;
-        setEvents((prev) =>
-          prev.filter((existing) => existing.eventId !== eventId)
-        );
-      };
-      void addPrimaryNamesToDirectEvents(
-        [optimisticEvent],
-        primaryNameCacheRef.current
-      )
-        .then((enriched) => {
-          if (!optimisticApplied) return;
-          setEvents((prev) => mergeEvents(prev, enriched));
-        })
-        .catch(() => {});
-
-      let result;
-      try {
-        result = await window.reticulumChat?.publishDirectEvent?.(event);
-      } catch (error) {
-        rollbackOptimistic();
-        throw error;
-      }
-      if (!result?.success) rollbackOptimistic();
-      if (result?.success) {
-        if (seal) {
-          setE2eState((current) =>
-            current && current.conversationId === conversationId
-              ? { ...current, encrypted: true }
-              : current
-          );
-        }
-        return { ...result, eventId };
-      }
-      // The engine refused a plain event: the conversation turned encrypted
-      // after the state was read. Nothing went out.
-      if (!seal && result?.error === RETICULUM_DM_E2E_REQUIRED_ERROR) {
-        return publishFailure('e2e_required');
-      }
-      return { success: false, error: result?.error };
+      return publishSigned(
+        { event, optimisticEvent, sealed: seal },
+        contentKey
+      );
     },
-    [enabled, events, myAddress, peerAddress]
+    [enabled, events, myAddress, peerAddress, publishSigned]
   );
 
   const publish = useCallback(

@@ -335,6 +335,21 @@ export function writeWarmDirectHistory(
   directs.set(peerAddress, events.slice());
 }
 
+/** Takes a message whose send failed out of a DM's copy. */
+export function dropWarmDirectEvent(
+  peerAddress: string,
+  eventId: string
+): void {
+  const cached = directs.peek(peerAddress);
+  if (!cached) return;
+  const kept = cached.filter(
+    (event) => (event as { eventId?: unknown })?.eventId !== eventId
+  );
+  if (kept.length === cached.length) return;
+  if (kept.length > 0) directs.set(peerAddress, kept);
+  else directs.delete(peerAddress);
+}
+
 /** The newest event time in a DM's copy (-1: none). */
 export function warmDirectNewestTimestamp(peerAddress: string): number {
   const cached = directs.peek(peerAddress);
