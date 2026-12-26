@@ -16,6 +16,7 @@ import {
 } from './chromeStorage';
 import { isCapacitor } from './platform';
 import { decryptStoredWallet, precomputeWalletKdfKey } from './decryptWallet';
+import { staleWalletAddresses } from './walletPrimaryNameCache';
 import {
   isWalletUnlockedInSession,
   markWalletUnlockedInSession,
@@ -150,7 +151,11 @@ function isBiometricUnlockConfiguredSync(address: string): boolean {
   return Boolean(readStoredPasswordSync(trimmed));
 }
 
-/** Fast synchronous read for UI; async getBiometricEnabledAddresses confirms Preferences/SecureStorage. */
+/**
+ * Which of these accounts have fingerprint unlock (of all, when none are
+ * given). Fast synchronous read for UI; async getBiometricEnabledAddresses
+ * confirms Preferences/SecureStorage.
+ */
 export function getBiometricEnabledAddressesSync(
   walletAddresses: string[] = []
 ): string[] {
@@ -161,8 +166,8 @@ export function getBiometricEnabledAddressesSync(
     if (trimmed) candidates.add(trimmed);
   }
 
-  for (const address of loadEnabledSetSync()) {
-    candidates.add(address);
+  if (candidates.size === 0) {
+    for (const address of loadEnabledSetSync()) candidates.add(address);
   }
 
   const configured: string[] = [];
@@ -429,6 +434,9 @@ async function deleteStoredPassword(address: string): Promise<void> {
   } catch {
     /* ignore */
   }
+
+  // A read that was under way may have put it back in memory.
+  passwordMemoryCache.delete(trimmed);
 }
 
 async function markAddressEnabled(address: string): Promise<void> {
@@ -484,8 +492,11 @@ export async function getBiometricEnabledAddresses(
     if (trimmed) candidates.add(trimmed);
   }
 
-  for (const address of await loadEnabledSet()) {
-    candidates.add(address);
+  // Not the password of an account missing from the list: it was removed, and
+  // its password is about to be deleted.
+  const enabled = await loadEnabledSet();
+  if (candidates.size === 0) {
+    for (const address of enabled) candidates.add(address);
   }
 
   const configured: string[] = [];
@@ -542,6 +553,34 @@ export async function disableBiometricUnlock(address: string): Promise<void> {
     // device reverts to ephemeral, session-only storage encryption.
     await discardPersistedStorageKey().catch(() => {});
   }
+}
+
+/**
+ * Turns fingerprint unlock off for accounts that are no longer saved on this
+ * phone (nor signed in last): older builds kept the password of a removed
+ * account. Pass the saved accounts as read from storage: an empty list means
+ * that none is saved, so don't call this when the read failed. Resolves to
+ * true when something was removed, which also disarmed the launch prompt: the
+ * caller arms it again.
+ */
+export async function forgetStaleBiometricAddresses(
+  walletAddresses: string[]
+): Promise<boolean> {
+  if (!isCapacitor()) return false;
+  // Accounts without an address: this list can't tell which one was removed.
+  if (walletAddresses.length > 0 && !walletAddresses.some(normalizeAddress)) {
+    return false;
+  }
+
+  const stale = staleWalletAddresses(
+    [...(await loadEnabledSet())],
+    walletAddresses
+  );
+  for (const address of stale) {
+    // One at a time: each rewrites the whole enabled set.
+    await disableBiometricUnlock(address);
+  }
+  return stale.length > 0;
 }
 
 export async function prewarmBiometricUnlockKdf(

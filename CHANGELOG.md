@@ -11,6 +11,20 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- **Removing an account removes its fingerprint password** _(mobile)_ — after
+  You removed an account with fingerprint unlock, its password stayed saved on
+  the phone. It is now deleted together with the account. Passwords left by
+  accounts You removed before are deleted when GO starts; fingerprint unlock
+  of Your other saved accounts stays on. An account opened from a backup file
+  without saving it counts as removed once You are back at the account list:
+  it asks for the password again.
+- **Removing an account removes its last sign-in** _(shared)_ — the private key
+  and wallet saved at the last sign-in are now deleted before the account list
+  opens again. Before, they were deleted a few seconds later, and stayed if GO
+  was closed in between.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
