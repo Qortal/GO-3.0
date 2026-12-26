@@ -797,12 +797,14 @@
     "downloading_title": "Download di {{filename}}",
     "failed_title": "Download non riuscito",
     "fetching_title": "Recupero di {{filename}}",
+    "file_kept_changing": "Il file sul nodo continuava a cambiare",
     "file_transfer_fallback": "Trasferimento file",
     "gathering": "Raccolta da QDN · {{percent}}%",
     "gathering_chunks": "Raccolta da QDN · {{percent}}% · {{local}}/{{total}} blocchi",
     "gathering_unknown": "Raccolta da QDN…",
     "hide": "Nascondi (continua nelle notifiche)",
     "looking_for_file": "Ricerca del file su QDN…",
+    "no_connection": "Nessuna connessione al nodo",
     "not_saved_title": "{{filename}} non salvato",
     "not_saved_tray": "Ancora scaricato. Apri le notifiche di GO per salvarlo.",
     "offer_expired": "Scaduto",
@@ -834,12 +836,14 @@
     "stage_downloading": "Download in corso",
     "stage_gathering": "Raccolta da QDN",
     "stage_saving": "Salvataggio sul telefono",
+    "stage_waiting": "In attesa della connessione",
     "storage_permission": "GO ha bisogno dell'autorizzazione di archiviazione per salvare i file in Documents.",
     "storage_permission_ask": "Per salvare i file in Documents, GO ha bisogno dell'accesso all'archiviazione: tocca Consenti quando Android lo chiede.",
     "storage_permission_open": "Tocca per aprire le impostazioni dell'app GO",
     "storage_permission_settings": "L'accesso all'archiviazione è disattivato per GO, quindi non può salvare file in Documents. Attivalo nelle Impostazioni di Android: App → GO → Autorizzazioni → Archiviazione.",
     "tap_to_open": "Tocca per aprire · {{location}}",
-    "tap_to_open_or_share": "Tocca per aprire o condividere"
+    "tap_to_open_or_share": "Tocca per aprire o condividere",
+    "waiting_tray": "In attesa della connessione. Riprende da solo."
   },
   "filter": {
     "all": "tutti",
@@ -1007,10 +1011,14 @@
     "checking": "Controllo di QDN…",
     "error": {
       "fetch_failed": "Impossibile recuperare la versione",
+      "gone": "La versione scaricata non è più su questo telefono. Riprova per scaricarla.",
       "insecure_node": "Questo nodo usa HTTP non cifrato, quindi GO non scaricherà un aggiornamento da esso. Gli aggiornamenti arrivano solo tramite HTTPS o da un nodo su questo telefono. Passa a un nodo HTTPS per aggiornare.",
+      "no_connection": "Nessuna connessione al nodo. Riprova quando sei online: GO riprende da dove si è fermato.",
+      "no_space": "Non c'è abbastanza spazio libero su questo telefono. Libera un po' di spazio e riprova: GO riprende da dove si è fermato.",
+      "not_gathered": "Il tuo nodo non è ancora riuscito a ottenere tutta la versione dalla rete. Riprova più tardi: riprende da dove si è fermato.",
       "not_go_build": "Questo file non è una versione di Qortal GO, quindi non è stato installato.",
       "not_newer": "Questa versione non è più recente del GO su questo telefono, quindi non è stata installata.",
-      "timeout": "La rete non ha consegnato la versione in tempo",
+      "not_saved": "Non è stato possibile salvare la versione su questo telefono.",
       "unreadable": "Android non è riuscito a leggere questo file come app, quindi non è stato installato.",
       "wrong_signer": "Questa versione non è firmata con la stessa chiave del GO su questo telefono, quindi non è stata installata."
     },
@@ -1020,7 +1028,7 @@
     "installed_label": "Installata su questo telefono",
     "job": {
       "allow_installs": "Consenti installazioni",
-      "confirm_hint": "Scaricata. Android ti chiederà di confermare l'installazione.",
+      "confirm_hint": "Scaricata. Android ti chiede di confermare l'installazione. Se la sua finestra è sparita, tocca Installa.",
       "continue_background": "Puoi chiudere questa schermata. Il download continua.",
       "dismiss": "Ignora",
       "downloading": "Download in corso",
@@ -1029,6 +1037,7 @@
       "permission": "Autorizzazione necessaria",
       "permission_hint": "Android installa solo app da fonti che hai consentito. Attiva «Installa app sconosciute» per Qortal GO. L'installazione riprende da sola quando torni.",
       "ready": "Pronta per l'installazione",
+      "ready_hint": "Scaricata. Tocca Installa, poi conferma in Android.",
       "updating_to": "Aggiornamento a v{{version}}"
     },
     "last_checked": "ultimo controllo {{time}}",
@@ -1036,14 +1045,20 @@
     "loading_versions": "Caricamento delle versioni da QDN…",
     "no_notes": "Per questa versione non sono state aggiunte note di rilascio.",
     "no_versions": "Non è ancora stata pubblicata nessuna versione di GO 3.0.",
+    "notice": {
+      "body": "Tocca per vedere le novità e aggiornare",
+      "title": "GO 3.0 v{{version}} è disponibile"
+    },
     "open_in_qshare": "Apri in Q-Share",
+    "pending_hint": "Il tuo nodo sta ancora recuperando i dettagli di questa versione. Potrai installarla appena arrivano.",
     "progress": {
       "assembling": "Assemblaggio della versione",
       "bytes_of_total": "{{done}} di {{total}}",
       "confirm_in_android": "Android ti chiederà di confermare",
       "downloading": "Download in corso",
       "fetching": "Recupero dalla rete Qortal",
-      "needs_permission": "Android ha bisogno del tuo permesso per installare app da Qortal GO"
+      "needs_permission": "Android ha bisogno del tuo permesso per installare app da Qortal GO",
+      "still_looking": "Il nodo sta ancora cercando le parti mancanti"
     },
     "published_when": "pubblicata {{when}}",
     "retry": "Riprova",
@@ -1052,9 +1067,16 @@
       "available": "È disponibile una versione più recente.",
       "never": "Non ancora controllato.",
       "unreachable": "Impossibile raggiungere QDN. Controlla la connessione al nodo e riprova.",
+      "unreadable": "Non è stato ancora possibile controllare: il tuo nodo sta ancora recuperando la versione più recente. GO riprova da solo.",
       "up_to_date": "Hai l'ultima versione."
     },
     "title": "Aggiornamenti GO 3.0",
+    "tray": {
+      "downloading": "Download di GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} non è stato scaricato",
+      "ready": "GO 3.0 v{{version}} è pronto per l'installazione",
+      "tap_to_install": "Tocca per installarlo"
+    },
     "update_marker": "Aggiornamento di GO 3.0 disponibile",
     "versions_missing": "Alcune versioni non sono ancora state caricate ({{count}}). Riprova più tardi.",
     "versions_title": "Versioni su QDN",

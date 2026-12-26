@@ -797,12 +797,14 @@
     "downloading_title": "正在下载{{filename}}",
     "failed_title": "下载失败",
     "fetching_title": "正在获取{{filename}}",
+    "file_kept_changing": "节点上的文件不断变化",
     "file_transfer_fallback": "文件传输",
     "gathering": "正在从QDN收集 · {{percent}}%",
     "gathering_chunks": "正在从QDN收集 · {{percent}}% · {{local}}/{{total}}个分块",
     "gathering_unknown": "正在从QDN收集…",
     "hide": "隐藏（在通知中继续）",
     "looking_for_file": "正在QDN上查找文件…",
+    "no_connection": "无法连接到节点",
     "not_saved_title": "{{filename}}未保存",
     "not_saved_tray": "文件仍已下载。打开GO的通知即可保存。",
     "offer_expired": "已过期",
@@ -834,12 +836,14 @@
     "stage_downloading": "正在下载",
     "stage_gathering": "正在从QDN收集",
     "stage_saving": "正在保存到手机",
+    "stage_waiting": "正在等待连接",
     "storage_permission": "GO需要存储权限才能将文件保存到Documents。",
     "storage_permission_ask": "要将文件保存到Documents，GO需要存储权限：Android询问时请点按“允许”。",
     "storage_permission_open": "点按以打开GO的应用设置",
     "storage_permission_settings": "GO的存储权限已关闭，因此无法将文件保存到Documents。请在Android设置中开启：应用 → GO → 权限 → 存储。",
     "tap_to_open": "点按打开 · {{location}}",
-    "tap_to_open_or_share": "点按以打开或分享"
+    "tap_to_open_or_share": "点按以打开或分享",
+    "waiting_tray": "正在等待连接，之后会自动继续。"
   },
   "filter": {
     "all": "全部",
@@ -1007,10 +1011,14 @@
     "checking": "正在检查 QDN…",
     "error": {
       "fetch_failed": "无法获取该版本",
+      "gone": "已下载的版本已不在本机上。请重试以重新下载。",
       "insecure_node": "此节点使用未加密的 HTTP，因此 GO 不会从它下载更新。更新只通过 HTTPS 或来自本机上的节点。请切换到 HTTPS 节点后再更新。",
+      "no_connection": "无法连接到节点。请在联网后重试：GO 会从中断处继续。",
+      "no_space": "本机可用空间不足。请腾出一些空间后重试：GO 会从中断处继续。",
+      "not_gathered": "你的节点还未能从网络获取完整版本。请稍后重试：它会从中断处继续。",
       "not_go_build": "此文件不是 Qortal GO 的版本，因此未安装。",
       "not_newer": "此版本并不比本机上的 GO 更新，因此未安装。",
-      "timeout": "网络未能及时传送该版本",
+      "not_saved": "无法将该版本保存到本机。",
       "unreadable": "Android 无法将此文件识别为应用，因此未安装。",
       "wrong_signer": "此版本与本机上的 GO 使用的签名密钥不同，因此未安装。"
     },
@@ -1020,7 +1028,7 @@
     "installed_label": "已安装在此手机上",
     "job": {
       "allow_installs": "允许安装",
-      "confirm_hint": "已下载。Android 将请你确认安装。",
+      "confirm_hint": "已下载。Android 会请你确认安装。如果确认窗口已消失，请点按“安装”。",
       "continue_background": "可以关闭此界面，下载会继续进行。",
       "dismiss": "关闭",
       "downloading": "正在下载",
@@ -1029,6 +1037,7 @@
       "permission": "需要权限",
       "permission_hint": "Android 只安装来自你允许的来源的应用。请为 Qortal GO 开启“安装未知应用”。返回后安装会自动继续。",
       "ready": "可以安装",
+      "ready_hint": "已下载。请点按“安装”，然后在 Android 中确认。",
       "updating_to": "正在更新到 v{{version}}"
     },
     "last_checked": "上次检查 {{time}}",
@@ -1036,14 +1045,20 @@
     "loading_versions": "正在从 QDN 加载版本…",
     "no_notes": "此版本没有添加更新说明。",
     "no_versions": "尚未发布任何 GO 3.0 版本。",
+    "notice": {
+      "body": "点按查看新内容并更新",
+      "title": "GO 3.0 v{{version}} 已发布"
+    },
     "open_in_qshare": "在 Q-Share 中打开",
+    "pending_hint": "你的节点仍在获取此版本的详细信息。获取完成后即可安装。",
     "progress": {
       "assembling": "正在组装版本",
       "bytes_of_total": "{{done}} / {{total}}",
       "confirm_in_android": "Android 将请你确认",
       "downloading": "正在下载",
       "fetching": "正在从 Qortal 网络获取",
-      "needs_permission": "Android 需要你的许可才能从 Qortal GO 安装应用"
+      "needs_permission": "Android 需要你的许可才能从 Qortal GO 安装应用",
+      "still_looking": "节点仍在查找缺少的部分"
     },
     "published_when": "发布于 {{when}}",
     "retry": "重试",
@@ -1052,9 +1067,16 @@
       "available": "有更新的版本可用。",
       "never": "尚未检查。",
       "unreachable": "无法连接 QDN。请检查节点连接后重试。",
+      "unreadable": "暂时无法检查：你的节点仍在获取最新版本。GO 会自动重试。",
       "up_to_date": "你使用的是最新版本。"
     },
     "title": "GO 3.0 更新",
+    "tray": {
+      "downloading": "正在下载 GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} 未下载",
+      "ready": "GO 3.0 v{{version}} 可以安装",
+      "tap_to_install": "点按即可安装"
+    },
     "update_marker": "GO 3.0 有更新可用",
     "versions_missing": "部分版本暂时无法加载（{{count}} 个）。请稍后再检查。",
     "versions_title": "QDN 上的版本",

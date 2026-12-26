@@ -797,12 +797,14 @@
     "downloading_title": "Ladataan {{filename}}",
     "failed_title": "Lataus epäonnistui",
     "fetching_title": "Haetaan {{filename}}",
+    "file_kept_changing": "Tiedosto solmussa muuttui jatkuvasti",
     "file_transfer_fallback": "Tiedostonsiirto",
     "gathering": "Kerätään QDN:stä · {{percent}} %",
     "gathering_chunks": "Kerätään QDN:stä · {{percent}} % · {{local}}/{{total}} osaa",
     "gathering_unknown": "Kerätään QDN:stä…",
     "hide": "Piilota (jatkuu ilmoituksissa)",
     "looking_for_file": "Etsitään tiedostoa QDN:stä…",
+    "no_connection": "Ei yhteyttä solmuun",
     "not_saved_title": "{{filename}} ei tallennettu",
     "not_saved_tray": "Tiedosto on yhä ladattuna. Tallenna se GO:n ilmoituksista.",
     "offer_expired": "Vanhentunut",
@@ -834,12 +836,14 @@
     "stage_downloading": "Ladataan",
     "stage_gathering": "Kerätään QDN:stä",
     "stage_saving": "Tallennetaan puhelimeen",
+    "stage_waiting": "Odottaa yhteyttä",
     "storage_permission": "GO tarvitsee tallennustilan käyttöoikeuden tallentaakseen tiedostoja kansioon Documents.",
     "storage_permission_ask": "Jotta GO voi tallentaa tiedostoja kansioon Documents, se tarvitsee tallennustilan käyttöoikeuden: napauta Salli, kun Android kysyy.",
     "storage_permission_open": "Avaa GO:n sovellusasetukset napauttamalla",
     "storage_permission_settings": "Tallennustilan käyttöoikeus on GO:lta pois päältä, joten se ei voi tallentaa tiedostoja kansioon Documents. Ota se käyttöön Androidin asetuksista: Sovellukset → GO → Käyttöoikeudet → Tallennustila.",
     "tap_to_open": "Avaa napauttamalla · {{location}}",
-    "tap_to_open_or_share": "Napauta avataksesi tai jakaaksesi"
+    "tap_to_open_or_share": "Napauta avataksesi tai jakaaksesi",
+    "waiting_tray": "Odottaa yhteyttä. Jatkuu itsestään."
   },
   "filter": {
     "all": "kaikki",
@@ -1007,10 +1011,14 @@
     "checking": "Tarkistetaan QDN:ää…",
     "error": {
       "fetch_failed": "Versiota ei voitu hakea",
+      "gone": "Ladattu versio ei ole enää tässä puhelimessa. Lataa se yrittämällä uudelleen.",
       "insecure_node": "Tämä solmu käyttää salaamatonta HTTP:tä, joten GO ei lataa päivitystä siitä. Päivitykset tulevat vain HTTPS:n kautta tai tässä puhelimessa olevasta solmusta. Vaihda HTTPS-solmuun päivittääksesi.",
+      "no_connection": "Ei yhteyttä solmuun. Yritä uudelleen, kun olet verkossa: GO jatkaa siitä, mihin se jäi.",
+      "no_space": "Tässä puhelimessa ei ole tarpeeksi vapaata tilaa. Vapauta tilaa ja yritä uudelleen: GO jatkaa siitä, mihin se jäi.",
+      "not_gathered": "Solmusi ei vielä saanut koko versiota verkosta. Yritä myöhemmin uudelleen: se jatkaa siitä, mihin se jäi.",
       "not_go_build": "Tämä tiedosto ei ole Qortal GO -versio, joten sitä ei asennettu.",
       "not_newer": "Tämä versio ei ole uudempi kuin tämän puhelimen GO, joten sitä ei asennettu.",
-      "timeout": "Verkko ei toimittanut versiota ajoissa",
+      "not_saved": "Versiota ei voitu tallentaa tähän puhelimeen.",
       "unreadable": "Android ei pystynyt lukemaan tätä tiedostoa sovelluksena, joten sitä ei asennettu.",
       "wrong_signer": "Tätä versiota ei ole allekirjoitettu samalla avaimella kuin tämän puhelimen GO:ta, joten sitä ei asennettu."
     },
@@ -1020,7 +1028,7 @@
     "installed_label": "Asennettu tähän puhelimeen",
     "job": {
       "allow_installs": "Salli asennukset",
-      "confirm_hint": "Ladattu. Android pyytää sinua vahvistamaan asennuksen.",
+      "confirm_hint": "Ladattu. Android pyytää sinua vahvistamaan asennuksen. Jos sen ikkuna on poissa, napauta Asenna.",
       "continue_background": "Voit sulkea tämän näkymän. Lataus jatkuu.",
       "dismiss": "Hylkää",
       "downloading": "Ladataan",
@@ -1029,6 +1037,7 @@
       "permission": "Lupa tarvitaan",
       "permission_hint": "Android asentaa sovelluksia vain sallituista lähteistä. Ota ”Tuntemattomien sovellusten asentaminen” käyttöön Qortal GO:lle. Asennus jatkuu itsestään, kun palaat.",
       "ready": "Valmis asennettavaksi",
+      "ready_hint": "Ladattu. Napauta Asenna ja vahvista se sitten Androidissa.",
       "updating_to": "Päivitetään versioon v{{version}}"
     },
     "last_checked": "tarkistettu viimeksi {{time}}",
@@ -1036,14 +1045,20 @@
     "loading_versions": "Ladataan versioita QDN:stä…",
     "no_notes": "Tälle versiolle ei lisätty julkaisutietoja.",
     "no_versions": "GO 3.0 -versioita ei ole vielä julkaistu.",
+    "notice": {
+      "body": "Napauta nähdäksesi uudet asiat ja päivittääksesi",
+      "title": "GO 3.0 v{{version}} on saatavilla"
+    },
     "open_in_qshare": "Avaa Q-Sharessa",
+    "pending_hint": "Solmusi hakee vielä tämän version tietoja. Voit asentaa sen heti, kun ne ovat saapuneet.",
     "progress": {
       "assembling": "Kootaan versiota",
       "bytes_of_total": "{{done}} / {{total}}",
       "confirm_in_android": "Android pyytää vahvistusta",
       "downloading": "Ladataan",
       "fetching": "Haetaan Qortal-verkosta",
-      "needs_permission": "Android tarvitsee luvan asentaa sovelluksia Qortal GO:sta"
+      "needs_permission": "Android tarvitsee luvan asentaa sovelluksia Qortal GO:sta",
+      "still_looking": "Solmu etsii vielä puuttuvia osia"
     },
     "published_when": "julkaistu {{when}}",
     "retry": "Yritä uudelleen",
@@ -1052,9 +1067,16 @@
       "available": "Uudempi versio on saatavilla.",
       "never": "Ei vielä tarkistettu.",
       "unreachable": "QDN:ään ei saatu yhteyttä. Tarkista solmuyhteys ja yritä uudelleen.",
+      "unreadable": "Ei voitu vielä tarkistaa: solmusi hakee yhä uusinta versiota. GO yrittää itse uudelleen.",
       "up_to_date": "Sinulla on uusin versio."
     },
     "title": "GO 3.0 -päivitykset",
+    "tray": {
+      "downloading": "Ladataan GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} jäi lataamatta",
+      "ready": "GO 3.0 v{{version}} on valmis asennettavaksi",
+      "tap_to_install": "Asenna napauttamalla"
+    },
     "update_marker": "GO 3.0 -päivitys saatavilla",
     "versions_missing": "Joitakin versioita ei vielä voitu ladata ({{count}}). Tarkista myöhemmin uudelleen.",
     "versions_title": "Versiot QDN:ssä",

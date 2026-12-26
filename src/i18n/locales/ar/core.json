@@ -849,12 +849,14 @@
     "downloading_title": "جارٍ تنزيل {{filename}}",
     "failed_title": "فشل التنزيل",
     "fetching_title": "جارٍ جلب {{filename}}",
+    "file_kept_changing": "ظل الملف يتغير على العقدة",
     "file_transfer_fallback": "نقل ملف",
     "gathering": "جارٍ التجميع من QDN · {{percent}}%",
     "gathering_chunks": "جارٍ التجميع من QDN · {{percent}}% · {{local}}/{{total}} أجزاء",
     "gathering_unknown": "جارٍ التجميع من QDN…",
     "hide": "إخفاء (يستمر في الإشعارات)",
     "looking_for_file": "جارٍ البحث عن الملف على QDN…",
+    "no_connection": "لا يوجد اتصال بالعقدة",
     "not_saved_title": "لم يتم حفظ {{filename}}",
     "not_saved_tray": "لا يزال الملف منزّلًا. افتح إشعارات GO لحفظه.",
     "offer_expired": "منتهي الصلاحية",
@@ -886,12 +888,14 @@
     "stage_downloading": "جارٍ التنزيل",
     "stage_gathering": "جارٍ التجميع من QDN",
     "stage_saving": "جارٍ الحفظ على الهاتف",
+    "stage_waiting": "في انتظار الاتصال",
     "storage_permission": "يحتاج GO إلى إذن التخزين لحفظ الملفات في Documents.",
     "storage_permission_ask": "لحفظ الملفات في Documents، يحتاج GO إلى الوصول إلى التخزين: اضغط على «سماح» عندما يسألك Android.",
     "storage_permission_open": "اضغط لفتح إعدادات تطبيق GO",
     "storage_permission_settings": "الوصول إلى التخزين متوقف لـ GO، لذا لا يمكنه حفظ الملفات في Documents. فعّله من إعدادات Android: التطبيقات ← GO ← الأذونات ← التخزين.",
     "tap_to_open": "انقر للفتح · {{location}}",
-    "tap_to_open_or_share": "انقر للفتح أو المشاركة"
+    "tap_to_open_or_share": "انقر للفتح أو المشاركة",
+    "waiting_tray": "في انتظار الاتصال. يستمر الحفظ تلقائيًا."
   },
   "filter": {
     "all": "الكل",
@@ -1059,10 +1063,14 @@
     "checking": "جارٍ فحص QDN…",
     "error": {
       "fetch_failed": "تعذّر جلب الإصدار",
+      "gone": "لم يعد الإصدار الذي تم تنزيله موجودًا على هذا الهاتف. أعد المحاولة لتنزيله.",
       "insecure_node": "تستخدم هذه العقدة HTTP عاديًا، لذا لن ينزّل GO تحديثًا منها. تصل التحديثات فقط عبر HTTPS أو من عقدة على هذا الهاتف. انتقل إلى عقدة HTTPS للتحديث.",
+      "no_connection": "لا يوجد اتصال بالعقدة. أعد المحاولة عندما تكون متصلًا: سيكمل GO من حيث توقف.",
+      "no_space": "لا توجد مساحة خالية كافية على هذا الهاتف. أفرغ بعض المساحة وأعد المحاولة: سيكمل GO من حيث توقف.",
+      "not_gathered": "لم تتمكن عقدتك بعد من جلب الإصدار كاملًا من الشبكة. أعد المحاولة لاحقًا: ستكمل من حيث توقفت.",
       "not_go_build": "هذا الملف ليس إصدارًا من Qortal GO، لذا لم يُثبَّت.",
       "not_newer": "هذا الإصدار ليس أحدث من GO المثبّت على هذا الهاتف، لذا لم يُثبَّت.",
-      "timeout": "لم تُسلّم الشبكة الإصدار في الوقت المحدد",
+      "not_saved": "تعذّر حفظ الإصدار على هذا الهاتف.",
       "unreadable": "تعذّر على Android قراءة هذا الملف كتطبيق، لذا لم يُثبَّت.",
       "wrong_signer": "هذا الإصدار غير موقّع بالمفتاح نفسه الذي وُقّع به GO على هذا الهاتف، لذا لم يُثبَّت."
     },
@@ -1072,7 +1080,7 @@
     "installed_label": "مثبّت على هذا الهاتف",
     "job": {
       "allow_installs": "السماح بالتثبيت",
-      "confirm_hint": "تم التنزيل. سيطلب منك Android تأكيد التثبيت.",
+      "confirm_hint": "تم التنزيل. يطلب منك Android تأكيد التثبيت. إذا اختفت نافذته، فاضغط على «تثبيت».",
       "continue_background": "يمكنك إغلاق هذه الشاشة. سيستمر التنزيل.",
       "dismiss": "تجاهل",
       "downloading": "جارٍ التنزيل",
@@ -1081,6 +1089,7 @@
       "permission": "مطلوب إذن",
       "permission_hint": "لا يثبّت Android التطبيقات إلا من المصادر التي سمحت بها. فعّل «تثبيت التطبيقات غير المعروفة» لـ Qortal GO. سيستمر التثبيت تلقائيًا عند عودتك.",
       "ready": "جاهز للتثبيت",
+      "ready_hint": "تم التنزيل. اضغط على «تثبيت»، ثم أكّد في Android.",
       "updating_to": "التحديث إلى v{{version}}"
     },
     "last_checked": "آخر فحص {{time}}",
@@ -1088,14 +1097,20 @@
     "loading_versions": "جارٍ تحميل الإصدارات من QDN…",
     "no_notes": "لم تُضف ملاحظات لهذا الإصدار.",
     "no_versions": "لم يُنشر أي إصدار من GO 3.0 بعد.",
+    "notice": {
+      "body": "اضغط لمعرفة الجديد وللتحديث",
+      "title": "يتوفر GO 3.0 v{{version}}"
+    },
     "open_in_qshare": "فتح في Q-Share",
+    "pending_hint": "لا تزال عقدتك تجلب تفاصيل هذا الإصدار. يمكنك تثبيته فور وصولها.",
     "progress": {
       "assembling": "جارٍ تجميع الإصدار",
       "bytes_of_total": "{{done}} من {{total}}",
       "confirm_in_android": "سيطلب منك Android التأكيد",
       "downloading": "جارٍ التنزيل",
       "fetching": "جارٍ الجلب من شبكة Qortal",
-      "needs_permission": "يحتاج Android إلى إذنك لتثبيت التطبيقات من Qortal GO"
+      "needs_permission": "يحتاج Android إلى إذنك لتثبيت التطبيقات من Qortal GO",
+      "still_looking": "لا تزال العقدة تبحث عن الأجزاء الناقصة"
     },
     "published_when": "نُشر {{when}}",
     "retry": "إعادة المحاولة",
@@ -1104,9 +1119,16 @@
       "available": "يتوفر إصدار أحدث.",
       "never": "لم يتم الفحص بعد.",
       "unreachable": "تعذّر الوصول إلى QDN. تحقق من الاتصال بالعقدة وحاول مجددًا.",
+      "unreadable": "تعذّر التحقق بعد: لا تزال عقدتك تجلب أحدث إصدار. سيحاول GO مجددًا تلقائيًا.",
       "up_to_date": "لديك أحدث إصدار."
     },
     "title": "تحديثات GO 3.0",
+    "tray": {
+      "downloading": "جارٍ تنزيل GO 3.0 v{{version}}",
+      "failed": "لم يتم تنزيل GO 3.0 v{{version}}",
+      "ready": "GO 3.0 v{{version}} جاهز للتثبيت",
+      "tap_to_install": "اضغط لتثبيته"
+    },
     "update_marker": "يتوفر تحديث لـ GO 3.0",
     "versions_missing": "تعذّر تحميل بعض الإصدارات بعد ({{count}}). تحقق مجددًا لاحقًا.",
     "versions_title": "الإصدارات على QDN",

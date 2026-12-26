@@ -797,12 +797,14 @@
     "downloading_title": "Downloading {{filename}}",
     "failed_title": "Download failed",
     "fetching_title": "Fetching {{filename}}",
+    "file_kept_changing": "The file on the node kept changing",
     "file_transfer_fallback": "File transfer",
     "gathering": "Gathering from QDN · {{percent}}%",
     "gathering_chunks": "Gathering from QDN · {{percent}}% · {{local}}/{{total}} chunks",
     "gathering_unknown": "Gathering from QDN…",
     "hide": "Hide (keeps going in notifications)",
     "looking_for_file": "Looking for the file on QDN…",
+    "no_connection": "No connection to the node",
     "not_saved_title": "{{filename}} not saved",
     "not_saved_tray": "Still downloaded. Open GO's notifications to save it.",
     "offer_expired": "Expired",
@@ -834,12 +836,14 @@
     "stage_downloading": "Downloading",
     "stage_gathering": "Gathering from QDN",
     "stage_saving": "Saving to the phone",
+    "stage_waiting": "Waiting for the connection",
     "storage_permission": "GO needs storage permission to save files to Documents.",
     "storage_permission_ask": "To save files to Documents, GO needs storage access: tap Allow when Android asks.",
     "storage_permission_open": "Tap to open GO's app settings",
     "storage_permission_settings": "Storage access is off for GO, so it can't save files to Documents. Turn it on in Android's Settings: Apps → GO → Permissions → Storage.",
     "tap_to_open": "Tap to open · {{location}}",
-    "tap_to_open_or_share": "Tap to open or share"
+    "tap_to_open_or_share": "Tap to open or share",
+    "waiting_tray": "Waiting for the connection. Goes on by itself."
   },
   "filter": {
     "all": "all",
@@ -1007,10 +1011,14 @@
     "checking": "Checking QDN…",
     "error": {
       "fetch_failed": "The build could not be fetched",
+      "gone": "The downloaded build is no longer on this phone. Try again to download it.",
       "insecure_node": "This node uses plain HTTP, so GO will not download an update from it. Updates come only over HTTPS or from a node on this phone. Switch to an HTTPS node to update.",
+      "no_connection": "No connection to the node. Try again when you are online: GO goes on where it stopped.",
+      "no_space": "There is not enough free space on this phone. Free up some space and try again: GO goes on where it stopped.",
+      "not_gathered": "Your node could not get the whole build from the network yet. Try again later: it goes on where it stopped.",
       "not_go_build": "This file is not a Qortal GO build, so it was not installed.",
       "not_newer": "This build is not newer than the GO on this phone, so it was not installed.",
-      "timeout": "The network did not deliver the build in time",
+      "not_saved": "The build could not be saved on this phone.",
       "unreadable": "Android could not read this file as an app, so it was not installed.",
       "wrong_signer": "This build is not signed with the same key as the GO on this phone, so it was not installed."
     },
@@ -1020,7 +1028,7 @@
     "installed_label": "Installed on this phone",
     "job": {
       "allow_installs": "Allow installs",
-      "confirm_hint": "Downloaded. Android will ask you to confirm the install.",
+      "confirm_hint": "Downloaded. Android asks you to confirm the install. If its window is gone, tap Install.",
       "continue_background": "You can close this screen. The download carries on.",
       "dismiss": "Dismiss",
       "downloading": "Downloading",
@@ -1029,6 +1037,7 @@
       "permission": "Permission needed",
       "permission_hint": "Android only installs apps from sources you have allowed. Turn on “Install unknown apps” for Qortal GO. The install carries on by itself when you come back.",
       "ready": "Ready to install",
+      "ready_hint": "Downloaded. Tap Install, then confirm it in Android.",
       "updating_to": "Updating to v{{version}}"
     },
     "last_checked": "last checked {{time}}",
@@ -1036,14 +1045,20 @@
     "loading_versions": "Loading versions from QDN…",
     "no_notes": "No release notes were added for this version.",
     "no_versions": "No GO 3.0 builds have been published yet.",
+    "notice": {
+      "body": "Tap to see what is new and to update",
+      "title": "GO 3.0 v{{version}} is available"
+    },
     "open_in_qshare": "Open in Q-Share",
+    "pending_hint": "Your node is still fetching the details of this version. You can install it as soon as they are here.",
     "progress": {
       "assembling": "Assembling the build",
       "bytes_of_total": "{{done}} of {{total}}",
       "confirm_in_android": "Android will ask you to confirm",
       "downloading": "Downloading",
       "fetching": "Fetching from the Qortal network",
-      "needs_permission": "Android needs your permission to install apps from Qortal GO"
+      "needs_permission": "Android needs your permission to install apps from Qortal GO",
+      "still_looking": "The node is still looking for the missing pieces"
     },
     "published_when": "published {{when}}",
     "retry": "Try again",
@@ -1052,9 +1067,16 @@
       "available": "A newer version is available.",
       "never": "Not checked yet.",
       "unreachable": "Could not reach QDN. Check the node connection and try again.",
+      "unreadable": "Could not check yet: your node is still fetching the newest version. GO tries again by itself.",
       "up_to_date": "You have the latest version."
     },
     "title": "GO 3.0 Updates",
+    "tray": {
+      "downloading": "Downloading GO 3.0 v{{version}}",
+      "failed": "GO 3.0 v{{version}} was not downloaded",
+      "ready": "GO 3.0 v{{version}} is ready to install",
+      "tap_to_install": "Tap to install it"
+    },
     "update_marker": "GO 3.0 update available",
     "versions_missing": "Some versions could not be loaded yet ({{count}}). Check again later.",
     "versions_title": "Versions on QDN",

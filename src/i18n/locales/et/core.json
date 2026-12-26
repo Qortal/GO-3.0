@@ -797,12 +797,14 @@
     "downloading_title": "{{filename}} allalaadimine",
     "failed_title": "Allalaadimine ebaõnnestus",
     "fetching_title": "{{filename}} toomine",
+    "file_kept_changing": "Fail sõlmes muutus pidevalt",
     "file_transfer_fallback": "Failiedastus",
     "gathering": "Kogumine QDN-ist · {{percent}}%",
     "gathering_chunks": "Kogumine QDN-ist · {{percent}}% · {{local}}/{{total}} osa",
     "gathering_unknown": "Kogumine QDN-ist…",
     "hide": "Peida (jätkub teavitustes)",
     "looking_for_file": "Faili otsimine QDN-ist…",
+    "no_connection": "Sõlmega pole ühendust",
     "not_saved_title": "{{filename}} jäi salvestamata",
     "not_saved_tray": "Fail on endiselt alla laaditud. Salvestamiseks ava GO teavitused.",
     "offer_expired": "Aegunud",
@@ -834,12 +836,14 @@
     "stage_downloading": "Allalaadimine",
     "stage_gathering": "Kogumine QDN-ist",
     "stage_saving": "Telefoni salvestamine",
+    "stage_waiting": "Ootab ühendust",
     "storage_permission": "GO vajab salvestusruumi luba, et salvestada faile kausta Documents.",
     "storage_permission_ask": "Failide salvestamiseks kausta Documents vajab GO salvestusruumi luba: puuduta „Luba“, kui Android küsib.",
     "storage_permission_open": "Puuduta, et avada GO rakenduse seaded",
     "storage_permission_settings": "GO salvestusruumi luba on välja lülitatud, seega ei saa see faile kausta Documents salvestada. Lülita see sisse Androidi seadetes: Rakendused → GO → Load → Salvestusruum.",
     "tap_to_open": "Puuduta avamiseks · {{location}}",
-    "tap_to_open_or_share": "Puuduta avamiseks või jagamiseks"
+    "tap_to_open_or_share": "Puuduta avamiseks või jagamiseks",
+    "waiting_tray": "Ootab ühendust. Jätkub iseenesest."
   },
   "filter": {
     "all": "kõik",
@@ -1007,10 +1011,14 @@
     "checking": "QDN-i kontrollimine…",
     "error": {
       "fetch_failed": "Versiooni ei õnnestunud tuua",
+      "gone": "Allalaaditud versiooni ei ole enam selles telefonis. Allalaadimiseks proovi uuesti.",
       "insecure_node": "See sõlm kasutab krüptimata HTTP-d, seega GO ei laadi sealt uuendust alla. Uuendused tulevad ainult HTTPS-i kaudu või selles telefonis olevast sõlmest. Uuendamiseks vaheta HTTPS-sõlmele.",
+      "no_connection": "Sõlmega pole ühendust. Proovi uuesti, kui oled võrgus: GO jätkab sealt, kus pooleli jäi.",
+      "no_space": "Selles telefonis ei ole piisavalt vaba ruumi. Vabasta ruumi ja proovi uuesti: GO jätkab sealt, kus pooleli jäi.",
+      "not_gathered": "Sinu sõlm ei saanud veel kogu versiooni võrgust kätte. Proovi hiljem uuesti: see jätkab sealt, kus pooleli jäi.",
       "not_go_build": "See fail ei ole Qortal GO versioon, seega seda ei paigaldatud.",
       "not_newer": "See versioon ei ole uuem kui selles telefonis olev GO, seega seda ei paigaldatud.",
-      "timeout": "Võrk ei toimetanud versiooni õigeks ajaks kohale",
+      "not_saved": "Versiooni ei õnnestunud sellesse telefoni salvestada.",
       "unreadable": "Android ei suutnud seda faili rakendusena lugeda, seega seda ei paigaldatud.",
       "wrong_signer": "See versioon ei ole allkirjastatud sama võtmega kui selles telefonis olev GO, seega seda ei paigaldatud."
     },
@@ -1020,7 +1028,7 @@
     "installed_label": "Paigaldatud selles telefonis",
     "job": {
       "allow_installs": "Luba paigaldamine",
-      "confirm_hint": "Alla laaditud. Android palub sul paigaldamise kinnitada.",
+      "confirm_hint": "Alla laaditud. Android palub sul paigaldamise kinnitada. Kui selle aken on kadunud, puuduta „Paigalda”.",
       "continue_background": "Võid selle ekraani sulgeda. Allalaadimine jätkub.",
       "dismiss": "Loobu",
       "downloading": "Allalaadimine",
@@ -1029,6 +1037,7 @@
       "permission": "Vaja on luba",
       "permission_hint": "Android paigaldab rakendusi ainult lubatud allikatest. Lülita Qortal GO jaoks sisse „Tundmatute rakenduste installimine”. Paigaldamine jätkub ise, kui tagasi tuled.",
       "ready": "Valmis paigaldamiseks",
+      "ready_hint": "Alla laaditud. Puuduta „Paigalda” ja kinnita see siis Androidis.",
       "updating_to": "Uuendamine versioonile v{{version}}"
     },
     "last_checked": "viimati kontrollitud {{time}}",
@@ -1036,14 +1045,20 @@
     "loading_versions": "Versioonide laadimine QDN-ist…",
     "no_notes": "Selle versiooni kohta ei lisatud väljalaskemärkmeid.",
     "no_versions": "GO 3.0 versioone pole veel avaldatud.",
+    "notice": {
+      "body": "Puuduta, et näha, mis on uut, ja uuendada",
+      "title": "GO 3.0 v{{version}} on saadaval"
+    },
     "open_in_qshare": "Ava Q-Share'is",
+    "pending_hint": "Sinu sõlm toob veel selle versiooni andmeid. Saad selle paigaldada kohe, kui need on käes.",
     "progress": {
       "assembling": "Versiooni kokkupanek",
       "bytes_of_total": "{{done}} / {{total}}",
       "confirm_in_android": "Android palub kinnitust",
       "downloading": "Allalaadimine",
       "fetching": "Toomine Qortali võrgust",
-      "needs_permission": "Android vajab sinu luba, et Qortal GO-st rakendusi paigaldada"
+      "needs_permission": "Android vajab sinu luba, et Qortal GO-st rakendusi paigaldada",
+      "still_looking": "Sõlm otsib veel puuduvaid osi"
     },
     "published_when": "avaldatud {{when}}",
     "retry": "Proovi uuesti",
@@ -1052,9 +1067,16 @@
       "available": "Saadaval on uuem versioon.",
       "never": "Pole veel kontrollitud.",
       "unreachable": "QDN-iga ei saadud ühendust. Kontrolli sõlme ühendust ja proovi uuesti.",
+      "unreadable": "Veel ei saanud kontrollida: sinu sõlm toob alles uusimat versiooni. GO proovib ise uuesti.",
       "up_to_date": "Sul on uusim versioon."
     },
     "title": "GO 3.0 uuendused",
+    "tray": {
+      "downloading": "GO 3.0 v{{version}} allalaadimine",
+      "failed": "GO 3.0 v{{version}} jäi alla laadimata",
+      "ready": "GO 3.0 v{{version}} on paigaldamiseks valmis",
+      "tap_to_install": "Puuduta paigaldamiseks"
+    },
     "update_marker": "GO 3.0 uuendus saadaval",
     "versions_missing": "Mõnda versiooni ei õnnestunud veel laadida ({{count}}). Kontrolli hiljem uuesti.",
     "versions_title": "Versioonid QDN-is",

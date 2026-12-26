@@ -11,6 +11,62 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Cancel a download** _(mobile)_ — a file being saved from QDN has a Cancel
+  button: on its card, in the notification panel and in the phone's
+  notification tray, also while the node is still gathering it. What was
+  saved of it so far is removed.
+- **A notification when a new version is out** _(mobile)_ — GO now tells once
+  about each new version in the phone's notification tray; a tap opens GO 3.0
+  Updates, after unlocking GO if it is locked. It stays away after "Later",
+  once GO 3.0 Updates has shown that version, with "Disable all push
+  notifications" on, and when GO may not send notifications.
+
+### Changed
+
+- **Subtitles next to the video** _(mobile)_ — subtitle files (.srt, .vtt,
+  .ass, .ssa and .sub) are now saved into Documents/Qortal Go/Videos, where
+  video players find them, instead of Documents/Qortal Go/Documents.
+
+### Fixed
+
+- **Downloads go on after the connection breaks** _(mobile)_ — a file saved
+  from QDN failed when the phone changed from Wi-Fi to mobile data or lost
+  the network for a moment, and had to be saved again from the start. It now
+  waits for the network, says so on its card and in the notification tray,
+  and goes on where it stopped. It gives up after a day without any
+  progress, or after 15 minutes when the node gives only errors or nothing at
+  all. This also works with the screen off and when Android has closed
+  GO's page in the meantime, and a long wait does not keep the phone awake.
+  A download that fails or is cancelled leaves no half file behind, and an
+  older file of the same name stays until the new one is complete.
+- **Large files that take the node long to gather** _(mobile)_ — saving
+  stopped watching the node after 15 minutes, even while more of the file
+  was coming in, and then failed. The 15 minutes now start again with every
+  new piece. The tray also follows a save from 0 % once the node has the
+  file; it stood still there before.
+- **Updating GO from within GO** _(mobile)_ — an update could stand still at,
+  say, 80 % and then fail, and the next try began again from the start. GO
+  now keeps asking the node for the missing pieces, says that it is still
+  looking for them, and no longer gives up while more comes in. The download
+  waits for the network and goes on where it stopped, with the screen off
+  too, and shows in the notification tray, with a Cancel button there and in
+  GO 3.0 Updates. What was fetched stays for the next try, also after a
+  restart of GO.
+- **Allowing GO to install an update** _(mobile)_ — GO asks for Android's
+  permission before the download instead of after it: Android 11 closes GO
+  when it is given, and the finished download was lost. When Android's
+  installer was closed without installing, GO 3.0 Updates offers Install
+  again. A full phone is now named as the reason when an update cannot be
+  saved.
+- **Check for updates** _(mobile)_ — GO could say "You have the latest
+  version" while the node had not got hold of the newest one yet. It now says
+  that it could not check, looks again after a minute, then less and less
+  often, and as soon as the network or GO itself is back; before, the next
+  look came six hours later. A version whose details are still on their way
+  is already listed. "Later" is now remembered after a restart of GO.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

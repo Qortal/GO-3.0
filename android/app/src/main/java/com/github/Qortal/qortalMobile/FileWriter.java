@@ -4,12 +4,14 @@ import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
@@ -33,16 +35,14 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONObject;
 
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,11 +56,9 @@ public class FileWriter extends Plugin {
 
     private static final String TAG = "FileWriter";
     private static final Object fileLock = new Object();
-    private static final int STREAM_BUFFER_BYTES = 64 * 1024;
-    private static final int MAX_NODE_REDIRECTS = 5;
     /** JS object the binary save channel appears as in GO's own page. */
     private static final String FILE_SINK_OBJECT = "goFileSink";
-    private final ExecutorService downloadWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService probeWorker = Executors.newSingleThreadExecutor();
     /** Owns {@link #sinkSession}; everything the sink does happens here, in order. */
     private final ExecutorService sinkWorker = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -70,10 +68,14 @@ public class FileWriter extends Plugin {
     private String frameScript;
     private String appendTargetKey;
     private Uri appendTargetUri;
+    /** The plugin of the page that is open now. */
+    private static WeakReference<FileWriter> current = new WeakReference<>(null);
 
     @Override
     public void load() {
+        current = new WeakReference<>(this);
         installFileSink();
+        DocumentDownloads.get(getContext()).removeLeftovers();
     }
 
     /**
@@ -199,83 +201,24 @@ public class FileWriter extends Plugin {
     }
 
     /**
-     * Streams a URL straight into Documents/&lt;category&gt;/&lt;name&gt;.
+     * Streams a URL straight into Documents/&lt;category&gt;/&lt;name&gt;
+     * ({@link DocumentDownloads}), and goes on by itself after the connection
+     * broke.
      *
      * The chunked {@link #writeChunk} path costs a base64 round trip plus a
      * MediaStore lookup and a fresh output stream for every chunk, which for a
      * large attachment means hundreds of bridge crossings and re-encodes. Since
      * the QDN endpoint is just an HTTP URL, fetching it here keeps the bytes
      * binary and touches MediaStore once.
+     *
+     * Rejects with a code: CANCELLED, NO_CONNECTION (after a day), HTTP (the
+     * node's answer was an error), FILE_CHANGED or STORAGE.
      */
-    /**
-     * Opens a node URL. Redirects are followed by hand ({@link RedirectPolicy}):
-     * HttpURLConnection's own following would carry the X-API-KEY header to
-     * wherever a reply points. The key only goes to the origin the request
-     * started on, and an https request is never redirected to plain http.
-     */
-    private static HttpURLConnection openNodeUrl(
-        String url,
-        String apiKey,
-        int connectTimeoutMs,
-        int readTimeoutMs
-    ) throws Exception {
-        final boolean startedSecure = url.trim().toLowerCase(Locale.ROOT).startsWith("https:");
-        try {
-            return RedirectPolicy.open(
-                url,
-                apiKey,
-                MAX_NODE_REDIRECTS,
-                hopUrl -> {
-                    if (startedSecure && !hopUrl.toLowerCase(Locale.ROOT).startsWith("https:")) {
-                        throw new IOException("Refused a redirect from https to http");
-                    }
-                },
-                new RedirectPolicy.Transport<HttpURLConnection>() {
-                    @Override
-                    public HttpURLConnection open(String hopUrl, boolean withKey) throws Exception {
-                        HttpURLConnection connection =
-                            (HttpURLConnection) LocalHttp.openConnection(new URL(hopUrl));
-                        connection.setInstanceFollowRedirects(false);
-                        connection.setConnectTimeout(connectTimeoutMs);
-                        connection.setReadTimeout(readTimeoutMs);
-                        if (withKey) connection.setRequestProperty("X-API-KEY", apiKey);
-                        try {
-                            connection.connect();
-                        } catch (Exception e) {
-                            connection.disconnect();
-                            throw e;
-                        }
-                        return connection;
-                    }
-
-                    @Override
-                    public int status(HttpURLConnection connection) throws Exception {
-                        return connection.getResponseCode();
-                    }
-
-                    @Override
-                    public String location(HttpURLConnection connection) {
-                        return connection.getHeaderField("Location");
-                    }
-
-                    @Override
-                    public void close(HttpURLConnection connection) {
-                        connection.disconnect();
-                    }
-                }
-            );
-        } catch (RedirectPolicy.RedirectRefused refused) {
-            throw new IOException("HTTP " + refused.status + " from node");
-        }
-    }
-
     @PluginMethod
     public void downloadToDocuments(PluginCall call) {
         String url = call.getString("url");
         String filename = call.getString("filename");
-        Boolean categorize = call.getBoolean("categorize", false);
         String mimeHint = call.getString("mimeType");
-        String downloadId = call.getString("downloadId");
 
         if (url == null || url.isEmpty()) {
             call.reject("url is required");
@@ -286,74 +229,163 @@ public class FileWriter extends Plugin {
             return;
         }
 
-        String apiKey = call.getString("apiKey");
+        String displayName = filename;
+        String subFolder = "";
+        int slash = filename.lastIndexOf('/');
+        if (slash >= 0) {
+            subFolder = filename.substring(0, slash);
+            displayName = filename.substring(slash + 1);
+        }
+        SavedFilePolicy.Target saveAs = saveTarget(displayName, mimeHint);
+        if (Boolean.TRUE.equals(call.getBoolean("categorize", false))) {
+            subFolder = SaveCategory.folderFor(subFolder, saveAs.name, saveAs.mime);
+        }
+        if (subFolder.contains("..")) {
+            call.reject("Invalid folder");
+            return;
+        }
 
-        downloadWorker.execute(() -> {
-            HttpURLConnection connection = null;
-            try {
-                // QDN can stall mid-stream while the node serves a large file;
-                // a short read timeout would abort an otherwise healthy save.
-                connection = openNodeUrl(url, apiKey, 30_000, 120_000);
+        DocumentDownloads.Order order = new DocumentDownloads.Order();
+        order.url = url;
+        order.apiKey = call.getString("apiKey");
+        order.name = saveAs.name;
+        order.folder = subFolder;
+        order.mimeType = saveAs.mime;
+        order.webPage = SavedFilePolicy.hasPageExtension(displayName)
+            || SavedFilePolicy.isPageMime(mimeHint);
+        order.nodeHasFile = Boolean.TRUE.equals(call.getBoolean("nodeHasFile", false));
+        // Not call.getLong, which takes a number that fits an int for missing.
+        order.atLeastBytes = call.getData().optLong("atLeastBytes", -1);
+        order.tray = trayOf(call.getObject("tray"));
+        DocumentDownloads.get(getContext()).start(
+            order, new DownloadPage(call, call.getString("downloadId"))
+        );
+    }
 
-                int status = connection.getResponseCode();
-                if (status < 200 || status >= 300) {
-                    call.reject("HTTP " + status + " from node");
-                    return;
-                }
+    /** Null without an entry in the tray. */
+    static DocumentDownloads.Tray trayOf(JSObject given) {
+        String transferId = given == null ? null : given.getString("transferId");
+        if (transferId == null || transferId.isEmpty()) return null;
+        DocumentDownloads.Tray tray = new DocumentDownloads.Tray();
+        tray.transferId = transferId;
+        tray.savingTitle = given.getString("savingTitle");
+        tray.savedTitle = given.getString("savedTitle");
+        tray.failedTitle = given.getString("failedTitle");
+        tray.cancelLabel = given.getString("cancelLabel");
+        return tray;
+    }
 
-                String displayName = filename;
-                String subFolder = "";
-                int slash = filename.lastIndexOf('/');
-                if (slash >= 0) {
-                    subFolder = filename.substring(0, slash);
-                    displayName = filename.substring(slash + 1);
-                }
-                SavedFilePolicy.Target saveAs = saveTarget(displayName, mimeHint);
-                displayName = saveAs.name;
-                String saveMime = saveAs.mime;
-                if (Boolean.TRUE.equals(categorize)) {
-                    subFolder = SaveCategory.folderFor(subFolder, displayName, saveMime);
-                }
+    /** Ends the download shown under {@code transferId}; what it wrote is removed. */
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        String transferId = call.getString("transferId");
+        if (transferId == null || transferId.isEmpty()) {
+            call.reject("transferId is required");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("cancelled", DocumentDownloads.get(getContext()).cancel(transferId));
+        call.resolve(ret);
+    }
 
-                long totalBytes = connection.getContentLengthLong();
-                ProgressReporter progress = new ProgressReporter(downloadId, totalBytes);
+    /**
+     * The page waits for the node to gather a file: keeps the phone and the
+     * page awake for {@code ms} (at most a minute), also off screen. Called
+     * again while it goes on.
+     */
+    @PluginMethod
+    public void holdForDownload(PluginCall call) {
+        long ms = Math.min(60_000L, call.getInt("ms", 30_000));
+        BackgroundKeepAlive.get(getContext()).holdForDownload(DocumentDownloads.FOR_PAGE, ms);
+        call.resolve();
+    }
 
-                long[] written = new long[1];
-                String target;
-                try (InputStream in = new BufferedInputStream(
-                    connection.getInputStream(),
-                    STREAM_BUFFER_BYTES
-                )) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        target = streamToMediaStore(
-                            displayName, subFolder, saveMime, in, written, progress
-                        );
-                    } else {
-                        target = streamToLegacyFile(
-                            subFolder.isEmpty() ? displayName : subFolder + "/" + displayName,
-                            in,
-                            written,
-                            progress
-                        );
-                    }
-                }
-                progress.finish(written[0]);
+    /** Cancel in the notification tray; tells the page that shows the save, if there is one. */
+    static void onTransferCancelled(Context context, String transferId) {
+        FileWriter plugin = current.get();
+        if (plugin == null) return;
+        // Off screen the page may be frozen.
+        BackgroundKeepAlive.get(context).holdForDownload(
+            DocumentDownloads.FOR_PAGE, DocumentDownloads.PAGE_ANSWER_MS
+        );
+        JSObject event = new JSObject();
+        event.put("transferId", transferId);
+        plugin.notifyListeners("downloadCancelled", event);
+    }
 
-                JSObject ret = new JSObject();
-                ret.put("path", target);
-                ret.put("uri", target.startsWith("content://") ? target : "file://" + target);
-                ret.put("bytesWritten", written[0]);
-                call.resolve(ret);
-            } catch (IOException e) {
-                call.reject("Failed to save file: " + SecretRedaction.redactText(e.getMessage()));
-            } catch (Exception e) {
-                call.reject("Unexpected error: " + SecretRedaction.redactText(e.getMessage()));
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
+    /**
+     * Tells the web layer how far a download has got, so it can drive the
+     * progress bar in the notification tray.
+     *
+     * A large file is thousands of buffer writes; sending one event each would
+     * cost more than the copy itself, so updates are rate limited. A change
+     * between waiting and going on is always sent.
+     */
+    private final class DownloadPage implements DocumentDownloads.Page {
+        private static final long MIN_INTERVAL_MS = 250;
+
+        private final PluginCall call;
+        private final String downloadId;
+        private long lastEmitAt;
+
+        DownloadPage(PluginCall call, String downloadId) {
+            this.call = call;
+            this.downloadId = downloadId;
+        }
+
+        @Override
+        public void onProgress(long written, long total) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastEmitAt < MIN_INTERVAL_MS) return;
+            lastEmitAt = now;
+            emit(written, total, false);
+        }
+
+        @Override
+        public void onWaiting(boolean waiting, long written, long total) {
+            emit(written, total, waiting);
+        }
+
+        @Override
+        public void onSaved(String target, long bytes) {
+            JSObject ret = new JSObject();
+            ret.put("path", target);
+            ret.put("uri", target.startsWith("content://") ? target : "file://" + target);
+            ret.put("bytesWritten", bytes);
+            call.resolve(ret);
+        }
+
+        @Override
+        public void onFailed(ResumableDownload.Failure failure) {
+            String message = SecretRedaction.redactText(failure.getMessage());
+            switch (failure.reason) {
+                case CANCELLED:
+                    call.reject("The download was cancelled", "CANCELLED");
+                    break;
+                case NO_CONNECTION:
+                    call.reject("No connection to the node: " + message, "NO_CONNECTION");
+                    break;
+                case NODE_ERROR:
+                    call.reject(message, "HTTP");
+                    break;
+                case FILE_CHANGED:
+                    call.reject("The file on the node kept changing", "FILE_CHANGED");
+                    break;
+                case STORAGE:
+                default:
+                    call.reject("Failed to save file: " + message, "STORAGE");
             }
-        });
+        }
+
+        private void emit(long written, long total, boolean waiting) {
+            if (downloadId == null || downloadId.isEmpty()) return;
+            JSObject event = new JSObject();
+            event.put("downloadId", downloadId);
+            event.put("bytesWritten", written);
+            event.put("totalBytes", total);
+            event.put("waiting", waiting);
+            notifyListeners("downloadProgress", event);
+        }
     }
 
     /**
@@ -369,10 +401,10 @@ public class FileWriter extends Plugin {
             return;
         }
 
-        downloadWorker.execute(() -> {
+        probeWorker.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = openNodeUrl(url, apiKey, 15_000, 15_000);
+                connection = NodeHttp.open(url, apiKey, 15_000, 15_000, null, null);
                 int status = connection.getResponseCode();
                 InputStream stream =
                     status >= 400 ? connection.getErrorStream() : connection.getInputStream();
@@ -396,138 +428,6 @@ public class FileWriter extends Plugin {
                 }
             }
         });
-    }
-
-    /**
-     * Tells the web layer how far a download has got, so it can drive the
-     * progress bar in the notification tray.
-     *
-     * A large file is thousands of buffer writes; sending one event each would
-     * cost more than the copy itself, so updates are rate limited and the last
-     * one is always sent.
-     */
-    private final class ProgressReporter {
-
-        private static final long MIN_INTERVAL_MS = 250;
-
-        private final String downloadId;
-        private final long totalBytes;
-        private long lastEmitAt;
-
-        ProgressReporter(String downloadId, long totalBytes) {
-            this.downloadId = downloadId;
-            this.totalBytes = totalBytes;
-        }
-
-        void report(long bytesWritten) {
-            if (downloadId == null || downloadId.isEmpty()) return;
-            long now = System.currentTimeMillis();
-            if (now - lastEmitAt < MIN_INTERVAL_MS) return;
-            lastEmitAt = now;
-            emit(bytesWritten, false);
-        }
-
-        void finish(long bytesWritten) {
-            if (downloadId == null || downloadId.isEmpty()) return;
-            emit(bytesWritten, true);
-        }
-
-        private void emit(long bytesWritten, boolean done) {
-            JSObject event = new JSObject();
-            event.put("downloadId", downloadId);
-            event.put("bytesWritten", bytesWritten);
-            event.put("totalBytes", totalBytes > 0 ? totalBytes : 0);
-            event.put("done", done);
-            notifyListeners("downloadProgress", event);
-        }
-    }
-
-    private String streamToMediaStore(
-        String displayName,
-        String subFolder,
-        String mimeHint,
-        InputStream in,
-        long[] written,
-        ProgressReporter progress
-    ) throws IOException {
-        ContentResolver resolver = getContext().getContentResolver();
-        Uri targetUri = resolveTargetUri(resolver, displayName, subFolder, mimeHint);
-        byte[] buffer = new byte[STREAM_BUFFER_BYTES];
-        synchronized (fileLock) {
-            try (OutputStream os = resolver.openOutputStream(targetUri, "wt")) {
-                if (os == null) {
-                    throw new IOException("Failed to open output stream");
-                }
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    os.write(buffer, 0, read);
-                    written[0] += read;
-                    progress.report(written[0]);
-                }
-                os.flush();
-            }
-        }
-        return targetUri.toString();
-    }
-
-    private String streamToLegacyFile(
-        String filename,
-        InputStream in,
-        long[] written,
-        ProgressReporter progress
-    ) throws IOException {
-        File documentsDir = Environment.getExternalStoragePublicDirectory(
-            Environment.DIRECTORY_DOCUMENTS
-        );
-        File file = new File(documentsDir, filename);
-        File parent = file.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IOException("Failed to create parent directory");
-        }
-        byte[] buffer = new byte[STREAM_BUFFER_BYTES];
-        synchronized (fileLock) {
-            try (FileOutputStream fos = new FileOutputStream(file, false)) {
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    fos.write(buffer, 0, read);
-                    written[0] += read;
-                    progress.report(written[0]);
-                }
-                fos.flush();
-            }
-        }
-        return file.getAbsolutePath();
-    }
-
-    private Uri resolveTargetUri(
-        ContentResolver resolver,
-        String displayName,
-        String subFolder,
-        String mimeHint
-    ) throws IOException {
-        String relativePath = Environment.DIRECTORY_DOCUMENTS;
-        if (subFolder != null && !subFolder.isEmpty()) {
-            relativePath = relativePath + "/" + subFolder;
-        }
-        if (!relativePath.endsWith("/")) {
-            relativePath = relativePath + "/";
-        }
-
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        Uri targetUri = findExistingFile(resolver, collection, displayName, relativePath);
-        if (targetUri != null) {
-            return targetUri;
-        }
-
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mediaStoreMimeType(displayName, mimeHint));
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-        targetUri = resolver.insert(collection, values);
-        if (targetUri == null) {
-            throw new IOException("Failed to create file in Documents");
-        }
-        return targetUri;
     }
 
     @PluginMethod
@@ -667,7 +567,7 @@ public class FileWriter extends Plugin {
         resolveWrite(call, targetUri.toString());
     }
 
-    private Uri findExistingFile(
+    static Uri findExistingFile(
         ContentResolver resolver,
         Uri collection,
         String displayName,
@@ -964,7 +864,7 @@ public class FileWriter extends Plugin {
         return SavedFilePolicy.forSave(displayName, mimeHint, DocumentSaver.EXTENSION_TYPES);
     }
 
-    private static String mediaStoreMimeType(String displayName, String mimeHint) {
+    static String mediaStoreMimeType(String displayName, String mimeHint) {
         String ext = SaveCategory.extensionOf(displayName);
         if (!ext.isEmpty()) {
             String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);

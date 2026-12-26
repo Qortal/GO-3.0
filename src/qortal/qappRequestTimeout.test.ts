@@ -39,6 +39,13 @@ describe('qappRequestTimeoutMs', () => {
     );
   });
 
+  // A download waits for its connection for a day after the last byte.
+  it('does not tell the app that a save failed which still goes on', () => {
+    expect(qappRequestTimeoutMs('SAVE_FILE', {}, false)).toBeGreaterThan(
+      36 * 60 * MINUTE
+    );
+  });
+
   it('gives a batch of publishes 30 min for each resource', () => {
     const resources = (count: number) => ({
       resources: Array.from({ length: count }, () => ({})),

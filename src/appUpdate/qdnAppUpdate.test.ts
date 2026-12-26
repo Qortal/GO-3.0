@@ -13,6 +13,7 @@ import {
   buildDownloadRequest,
   listPublishedBuilds,
   lookUpLatestPublishedBuild,
+  pickUpdate,
   qShareSharePath,
   versionFromFilename,
 } from './qdnAppUpdate';
@@ -141,12 +142,116 @@ describe('GO 3.0 builds on QDN', () => {
     serve({});
     expect(await listPublishedBuilds()).toEqual({
       missing: 0,
+      pending: null,
       reachable: false,
       releases: [],
+      unnamed: false,
     });
     expect(await lookUpLatestPublishedBuild()).toEqual({
+      pending: null,
       reachable: false,
       release: null,
+      unnamed: false,
+    });
+  });
+
+  describe('a share whose document is not on the node yet', () => {
+    const v22 = share('v0022_Abcdef', 4000);
+    const v21 = share('v0021_Ghijkl', 3000);
+    const v20 = share('v0020_Mnopqr', 2000);
+    const named = (row: typeof v22, title: string, description = '') => ({
+      ...row,
+      metadata: { description, title },
+    });
+    const readable = {
+      [docPath(v21.identifier)]: shareDoc('0.0.21'),
+      [docPath(v20.identifier)]: shareDoc('0.0.20'),
+    };
+
+    it('leaves open what it holds', async () => {
+      serve({ [listPath]: [v20, v21, v22], ...readable });
+      const open = { pending: null, reachable: true, unnamed: true };
+      expect(await lookUpLatestPublishedBuild()).toMatchObject({
+        ...open,
+        release: { version: '0.0.21' },
+      });
+      expect(await listPublishedBuilds()).toMatchObject({
+        ...open,
+        missing: 1,
+      });
+    });
+
+    it.each([
+      ['its title', 'GO 3.0 v0.0.22', ''],
+      [
+        'its description',
+        'GO 3.0',
+        '**cat:1;sub:102**GO 3.0 v0.0.22 — changes since v0.0.21',
+      ],
+    ])('is known by the version in %s', async (_where, title, description) => {
+      serve({
+        [listPath]: [v20, v21, named(v22, title, description)],
+        ...readable,
+      });
+      const expected = {
+        pending: {
+          pending: true,
+          publishedAt: 4000,
+          shareIdentifier: v22.identifier,
+          version: '0.0.22',
+        },
+        reachable: true,
+        unnamed: false,
+      };
+      const latest = await lookUpLatestPublishedBuild();
+      expect(latest).toMatchObject({
+        ...expected,
+        release: { version: '0.0.21' },
+      });
+      // The marker is for Q-Share, not for reading.
+      expect(latest.pending?.notes).not.toContain('cat:');
+      expect(await listPublishedBuilds()).toMatchObject(expected);
+    });
+
+    it('does not matter when it is not newer than what was read', async () => {
+      serve({
+        [listPath]: [named(v22, 'GO 3.0 v0.0.21'), v21, v20],
+        [docPath(v21.identifier)]: shareDoc('0.0.21'),
+      });
+      const nothing = { pending: null, unnamed: false };
+      expect(await lookUpLatestPublishedBuild()).toMatchObject(nothing);
+      expect(await listPublishedBuilds()).toMatchObject({
+        ...nothing,
+        missing: 2,
+      });
+    });
+
+    it('is taken from an earlier look', async () => {
+      const routes = { [listPath]: [v22, v21, v20], ...readable };
+      serve({ ...routes, [docPath(v22.identifier)]: shareDoc('0.0.22') });
+      const known = (await listPublishedBuilds()).releases;
+      serve(routes);
+      expect(await lookUpLatestPublishedBuild(known)).toMatchObject({
+        pending: null,
+        release: { filename: 'GO 3.0 v0.0.22.apk', version: '0.0.22' },
+        unnamed: false,
+      });
+      expect(await listPublishedBuilds(undefined, known)).toMatchObject({
+        missing: 0,
+        pending: null,
+        unnamed: false,
+      });
+    });
+
+    it('is not the update while there is one to install', async () => {
+      serve({
+        [listPath]: [v20, v21, named(v22, 'GO 3.0 v0.0.22')],
+        ...readable,
+      });
+      const { pending, release } = await lookUpLatestPublishedBuild();
+      expect(pickUpdate([pending, release], '0.0.20')).toBe(release);
+      expect(pickUpdate([pending, release], '0.0.21')).toBe(pending);
+      expect(pickUpdate([pending, release], '0.0.22')).toBeNull();
     });
   });
 

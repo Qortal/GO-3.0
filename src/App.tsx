@@ -445,7 +445,6 @@ function App() {
   const [requestConnection, setRequestConnection] = useState<any>(null);
   const [requestBuyOrder, setRequestBuyOrder] = useState<any>(null);
   const [userInfo, setUserInfo] = useAtom(userInfoAtom);
-  useAppUpdateWatcher();
   useEffect(() => {
     let cancelled = false;
     let settingsChangeReceived = false;
@@ -726,6 +725,7 @@ function App() {
     // A backup shows the seed or the decrypted wallet: close it, not hide it.
     onLock: () => setIsBackupWalletModalOpen(false),
   });
+  useAppUpdateWatcher(walletUnlocked);
 
   // Fetches the avatars GO is about to show (featured Q-Apps, tabs, recent
   // DMs and groups) in the background, so lists keep their icons when the

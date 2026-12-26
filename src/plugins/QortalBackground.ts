@@ -155,7 +155,7 @@ export interface QortalBackgroundPlugin {
     body?: string;
     iconUrl?: string;
     fromAddress?: string;
-    notificationType?: 'direct' | 'group' | 'general' | 'payment';
+    notificationType?: 'direct' | 'group' | 'general' | 'payment' | 'update';
   }): Promise<{ success: boolean }>;
 
   showTransferNotification(options: {
@@ -172,6 +172,8 @@ export interface QortalBackgroundPlugin {
     alert?: boolean;
     /** Button that opens the saved file, e.g. "Install". */
     actionLabel?: string;
+    /** Button that ends the transfer (FileWriter's `downloadCancelled`). */
+    cancelLabel?: string;
   }): Promise<{ success: boolean }>;
 
   dismissTransferNotification(options: {

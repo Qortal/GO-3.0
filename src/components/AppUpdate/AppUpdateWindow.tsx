@@ -31,6 +31,7 @@ import {
 } from '../../appUpdate/appUpdateAtoms';
 import {
   canInstallBuilds,
+  cancelAppUpdateDownload,
   checkForUpdatesNow,
   closeAppUpdateWindow,
   continueInstall,
@@ -46,6 +47,7 @@ import {
   APP_UPDATE_QDN_NAME,
   APP_UPDATE_SHARE_APP,
   compareVersions,
+  pickUpdate,
   qShareSharePath,
   type AppRelease,
 } from '../../appUpdate/qdnAppUpdate';
@@ -324,7 +326,7 @@ function ReleaseCard({
             </Button>
           )}
           {/* Only newer builds install; Android refuses an older one. */}
-          {canInstallBuilds() && order > 0 && (
+          {canInstallBuilds() && order > 0 && !release.pending && (
             <Button
               disabled={busy}
               onClick={() => onInstall(release)}
@@ -470,7 +472,7 @@ function InstallJobCard() {
         </Typography>
       )}
 
-      {progress.phase === 'installing' && (
+      {(progress.phase === 'installing' || progress.phase === 'ready') && (
         <Box
           sx={{
             alignItems: 'flex-start',
@@ -481,7 +483,11 @@ function InstallJobCard() {
         >
           <CheckCircleRoundedIcon sx={{ fontSize: 18, mt: '1px' }} />
           <Typography sx={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
-            {t('core:go_updates.job.confirm_hint')}
+            {t(
+              progress.phase === 'ready'
+                ? 'core:go_updates.job.ready_hint'
+                : 'core:go_updates.job.confirm_hint'
+            )}
           </Typography>
         </Box>
       )}
@@ -492,6 +498,22 @@ function InstallJobCard() {
         >
           {progress.error}
         </Typography>
+      )}
+
+      {busy && (
+        <Button
+          onClick={cancelAppUpdateDownload}
+          size="small"
+          sx={{
+            color: theme.palette.text.secondary,
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            justifySelf: 'end',
+            textTransform: 'none',
+          }}
+        >
+          {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
+        </Button>
       )}
 
       {!busy && (
@@ -512,7 +534,7 @@ function InstallJobCard() {
             onClick={() => {
               if (progress.phase === 'needs-permission') {
                 void continueInstall();
-              } else if (progress.phase === 'installing') {
+              } else if (progress.phase !== 'error') {
                 void installDownloadedUpdate();
               } else {
                 void startAppUpdateDownload(target);
@@ -530,7 +552,7 @@ function InstallJobCard() {
           >
             {progress.phase === 'needs-permission'
               ? t('core:go_updates.job.allow_installs')
-              : progress.phase === 'installing'
+              : progress.phase !== 'error'
                 ? t('core:go_updates.install')
                 : t('core:go_updates.retry')}
           </Button>
@@ -580,12 +602,10 @@ export const AppUpdateWindow = () => {
   const jobBusy =
     progress.phase === 'preparing' || progress.phase === 'downloading';
   const checking = check.status === 'checking' || list.status === 'loading';
-  // The newest newer build, from the list or (before it loads) the check.
-  const newest = list.releases[0] ?? offered;
-  const update =
-    newest && installed && compareVersions(newest.version, installed) > 0
-      ? newest
-      : null;
+  // The node asked last may not list an update that was found before.
+  const update = installed
+    ? pickUpdate([...list.releases, offered], installed)
+    : null;
   const updateInstalling =
     update &&
     target?.identifier === update.identifier &&
@@ -603,7 +623,9 @@ export const AppUpdateWindow = () => {
         ? t('core:go_updates.status.available')
         : check.status === 'up-to-date'
           ? t('core:go_updates.status.up_to_date')
-          : t('core:go_updates.status.never');
+          : check.status === 'unreadable'
+            ? t('core:go_updates.status.unreadable')
+            : t('core:go_updates.status.never');
 
   return (
     <Dialog
@@ -763,6 +785,17 @@ export const AppUpdateWindow = () => {
                 </Typography>
               </Box>
             </Box>
+            {update.pending && (
+              <Typography
+                sx={{
+                  color: alpha(theme.palette.text.secondary, 0.9),
+                  fontSize: '0.8rem',
+                  lineHeight: 1.5,
+                }}
+              >
+                {t('core:go_updates.pending_hint')}
+              </Typography>
+            )}
             <Box
               sx={{ display: 'flex', gap: 0.75, justifyContent: 'flex-end' }}
             >
@@ -780,7 +813,7 @@ export const AppUpdateWindow = () => {
                   {t('core:go_updates.later')}
                 </Button>
               )}
-              {canInstallBuilds() ? (
+              {update.pending ? null : canInstallBuilds() ? (
                 <Button
                   disabled={jobBusy}
                   onClick={() => install(update)}
