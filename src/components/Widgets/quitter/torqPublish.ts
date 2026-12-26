@@ -8,6 +8,7 @@
  */
 import ShortUniqueId from 'short-unique-id';
 import { objectToBase64 } from '../../../qdn/encryption/group-encryption';
+import { QDN_PUBLISH_CHUNK_BYTES } from '../../../qdn/publish/publishProgress';
 import { compressImageFile } from '../../../utils/imageCompression';
 import { stripAttachmentMetadata } from '../../../utils/stripFileMetadata';
 import {
@@ -676,7 +677,11 @@ export async function publishTorqPost(
       t(video ? 'progress.publishing_video' : 'progress.publishing_post'),
       video ? 35 : 70
     );
-    const heavy = Boolean(video) || files.length > 0;
+    // Files, and a post with many photos, go to the node in parts.
+    const heavy =
+      Boolean(video) ||
+      files.length > 0 ||
+      postBase64.length > QDN_PUBLISH_CHUNK_BYTES;
     const result = await publishMultipleResources(
       resources,
       signal,

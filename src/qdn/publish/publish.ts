@@ -1,6 +1,7 @@
 // @ts-nocheck
 
 import { Buffer } from 'buffer';
+import i18n from 'i18next';
 import Base58 from '../../encryption/Base58';
 import nacl from '../../encryption/nacl-fast';
 import utils from '../../utils/utils';
@@ -25,7 +26,9 @@ import {
   noAnswerError,
   refusalBody,
 } from './nodeAnswer';
+import { base64PartSource, isBase64Zip } from './base64Upload';
 import {
+  CHUNK_PART_NAME,
   QDN_PUBLISH_CHUNK_BYTES,
   type PublishProgress,
 } from './publishProgress';
@@ -159,6 +162,16 @@ async function reusablePostStream(endpoint, _body) {
   return response; // return the actual response so calling code can use response.ok
 }
 
+/**
+ * How many parts of an upload a node may still hold, by node and address. The
+ * node joins every part it finds there, so what a stopped upload left behind
+ * would end up after the data of a shorter one.
+ */
+const partsOnNode = new Map<string, number>();
+
+const partsOnNodeKey = async (chunkUrl: string) =>
+  `${await getBaseApi()}${chunkUrl}`;
+
 async function uploadChunkWithRetry(
   endpoint,
   formData,
@@ -166,6 +179,9 @@ async function uploadChunkWithRetry(
   maxRetries = 3,
   onRetry?: () => void
 ) {
+  // Noted before it goes: the node may keep a part whose answer gets lost.
+  const key = await partsOnNodeKey(endpoint);
+  partsOnNode.set(key, Math.max(partsOnNode.get(key) ?? 0, index + 1));
   let attempt = 0;
   while (attempt < maxRetries) {
     try {
@@ -502,6 +518,28 @@ export const publishData = async ({
       throw new Error('No data provided');
     }
 
+    // Base64 text goes in one request while it is small enough for every
+    // node. A longer one, and any zip, goes in parts like a file.
+    const inParts =
+      typeof data === 'string' &&
+      (uploadType === 'zip' ||
+        (uploadType === 'base64' && data.length > QDN_PUBLISH_CHUNK_BYTES))
+        ? base64PartSource(data)
+        : null;
+    // The node unpacks a zip, and makes an empty resource of anything else
+    // (a zip that was encrypted first, for one) without a word.
+    if (
+      uploadType === 'zip' &&
+      typeof data === 'string' &&
+      !(inParts && isBase64Zip(data))
+    ) {
+      throw new Error(
+        i18n.t('question:message.error.upload', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
+
     // Each part is one path segment: a Q-App's identifier must not add
     // segments ("x/../..") to a keyed POST (E2a / GO-21).
     let uploadDataUrl = `/arbitrary/${qdnResourcePath({
@@ -572,7 +610,8 @@ export const publishData = async ({
       paramQueries = paramQueries + '&isZip=' + true;
     }
 
-    if (uploadType === 'base64') {
+    // A file given along with the base64 data is sent as the file it is.
+    if (uploadType === 'base64' && !inParts && !(data instanceof Blob)) {
       if (urlSuffix) {
         uploadDataUrl = uploadDataUrl + urlSuffix;
       }
@@ -603,7 +642,7 @@ export const publishData = async ({
       );
     }
 
-    const file = data;
+    const file = inParts ?? data;
     // Chunks already sent while the file was still compressing.
     const streamed = takeStreamedChunkUpload(file);
 
@@ -656,7 +695,7 @@ export const publishData = async ({
         chunkPath: chunkUrl,
         uploadChunk: async (chunk, index) => {
           const formData = new FormData();
-          formData.append('chunk', chunk, file.name);
+          formData.append('chunk', chunk, CHUNK_PART_NAME);
           formData.append('index', index);
           await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
         },
@@ -680,7 +719,11 @@ export const publishData = async ({
       });
       throwIfPublishAborted();
       report({ stage: 'processing' });
-      return await finalizeChunkedUpload(uploadDataUrl, paramQueries);
+      return await finalizeChunkedUpload(
+        uploadDataUrl,
+        paramQueries,
+        file.size
+      );
     }
     streamed?.cancel();
 
@@ -739,7 +782,7 @@ export const publishData = async ({
 
       // Upload the (encrypted or raw) chunk
       const formData = new FormData();
-      formData.append('chunk', chunkToUpload, file.name);
+      formData.append('chunk', chunkToUpload, CHUNK_PART_NAME);
       formData.append('index', index);
 
       await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
@@ -757,10 +800,26 @@ export const publishData = async ({
     }
     throwIfPublishAborted();
     report({ stage: 'processing' });
-    return await finalizeChunkedUpload(uploadDataUrl, paramQueries);
+    return await finalizeChunkedUpload(uploadDataUrl, paramQueries, file.size);
   };
 
-  const finalizeChunkedUpload = async (uploadDataUrl, paramQueries) => {
+  const finalizeChunkedUpload = async (uploadDataUrl, paramQueries, size) => {
+    const chunkUrl = uploadDataUrl + `/chunk`;
+    const partsKey = await partsOnNodeKey(chunkUrl);
+    // What a longer upload that stopped left there is emptied, or the node
+    // would join it on.
+    for (
+      let index = Math.ceil(size / QDN_PUBLISH_CHUNK_BYTES);
+      index < (partsOnNode.get(partsKey) ?? 0);
+      index++
+    ) {
+      const formData = new FormData();
+      formData.append('chunk', new Blob([]), CHUNK_PART_NAME);
+      formData.append('index', index);
+      await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
+      throwIfPublishAborted();
+    }
+
     const finalizeUrl = uploadDataUrl + `/finalize` + paramQueries;
 
     const finalizeEndpoint = await createEndpoint(finalizeUrl);
@@ -777,6 +836,10 @@ export const publishData = async ({
       }
       throw new Error(`Finalize failed: ${errorText}`);
     }
+
+    // Core has joined the parts and removed them. After an error it may not
+    // have, so they stay noted: emptying a part too many does no harm.
+    partsOnNode.delete(partsKey);
 
     const result = await response.text(); // Base58-encoded unsigned transaction
     return result;

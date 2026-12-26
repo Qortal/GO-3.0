@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { QDN_PUBLISH_CHUNK_BYTES } from '../qdn/publish/publishProgress';
 import {
   createStreamedChunkUpload as createUpload,
   type GrowingFileSource,
   type StreamedChunkUploadOptions,
 } from './streamedChunkUpload';
 
-// Same logic as production (1 MiB head, 5 MiB body), scaled down so jsdom's
-// slow Blob/FileReader can keep up.
+// Same logic as production, scaled down so jsdom's slow Blob/FileReader can
+// keep up; the head differs from the body to tell the two apart.
 const STREAM_HEAD_BYTES = 64;
 const STREAM_BODY_BYTES = 256;
 const STREAM_LIVE_MARGIN_BYTES = 32;
@@ -123,6 +124,37 @@ describe('createStreamedChunkUpload', () => {
     // Chunk 3 (full) and 4 (tail) are new; header last; 1–2 are not re-sent.
     expect(node.posts).toEqual([1, 2, 3, 4, 0]);
     expect(node.merged()).toEqual(final);
+  });
+
+  it('cuts a video into the same parts as any other publish', async () => {
+    const part = QDN_PUBLISH_CHUNK_BYTES;
+    const final = pattern(part * 2 + 100_000, 5);
+    const { files, source } = growingDisk();
+    files.set('/out/a0.mp4', { bytes: final, visible: final.length });
+    const node = fakeNode();
+    const upload = createUpload({
+      chunkPath: CHUNK_PATH,
+      source,
+      pollMs: 1,
+      postChunk: async (_path, chunk, index) => node.store(chunk, index),
+    });
+    upload.follow('/out/a0.mp4');
+    // The rest is too close to the encoder's write position (512 KiB).
+    files.get('/out/a0.mp4')!.visible = part * 2 + 512 * 1024;
+    await waitFor(() => upload.liveSentBytes() === part);
+
+    await upload.complete({
+      file: new Blob([final]),
+      chunkPath: CHUNK_PATH,
+      uploadChunk: node.store,
+    });
+    expect(node.posts).toEqual([1, 2, 0]);
+    expect([0, 1, 2].map((index) => node.chunks.get(index)!.length)).toEqual([
+      part,
+      part,
+      100_000,
+    ]);
+    expect(Buffer.from(node.merged()).equals(Buffer.from(final))).toBe(true);
   });
 
   it('re-sends a live chunk whose bytes changed before the end', async () => {

@@ -871,8 +871,8 @@ function PublishCard({
                       'transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1)',
                   },
                   // A soft sheen runs along the filled part while the parts
-                  // go up, so the bar looks alive between the node's 5 MB
-                  // steps. Inside .MuiLinearProgress-root, GO's idle pause
+                  // go up, so the bar looks alive between one part and
+                  // the next. Inside .MuiLinearProgress-root, GO's idle pause
                   // lets it run.
                   '& .MuiLinearProgress-bar1Determinate::after':
                     running && !processing && !reducedMotion
