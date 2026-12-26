@@ -28,6 +28,9 @@ export function CoreUrlInvalid() {
   return (
     <Dialog
       open={open}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') setOpen(false);
+      }}
       fullWidth
       maxWidth="sm"
       aria-labelledby="core-setup-title"

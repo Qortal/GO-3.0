@@ -299,7 +299,11 @@ export function QdnPublishWindow({ enabled }: { enabled: boolean }) {
       minimizePublishWindow();
       return true;
     },
-    { priority: BACK_PRIORITY.dialog, enabled: enabled && view === 'expanded' }
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: enabled && view === 'expanded',
+      underWindows: true,
+    }
   );
   // Shrinks to its bubble (the publish goes on) when a share opens a chat.
   useCloseWithGoWindows(enabled && view === 'expanded', minimizePublishWindow);

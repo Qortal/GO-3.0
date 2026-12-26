@@ -15,6 +15,9 @@ import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
  * returns `true` consumes the press (preventing the default minimize). Handlers
  * registered later at the same priority run before earlier ones, so the most
  * recently mounted overlay wins ties — which matches user expectation.
+ *
+ * A window or menu without a handler of its own closes too: see
+ * {@link closeWindowWithoutHandler}.
  */
 
 /** Return `true` to consume the back press and stop propagation. */
@@ -24,6 +27,75 @@ interface BackEntry {
   handler: AndroidBackHandler;
   priority: number;
   seq: number;
+  /**
+   * The window on top when the handler was added: usually the handler's own.
+   * Undefined until it was looked up, see {@link windowOf}. Null when it has
+   * none.
+   */
+  window?: Element | null;
+}
+
+/** The MUI windows, drawers and menus on the page, the last one on top. */
+const shownWindows = (): HTMLElement[] =>
+  typeof document === 'undefined'
+    ? []
+    : [
+        ...document.querySelectorAll<HTMLElement>(
+          '.MuiModal-root:not(.MuiModal-hidden)'
+        ),
+      ];
+
+/** One that is closing stays on the page while its backdrop fades out. */
+const isClosing = (shown: HTMLElement): boolean =>
+  shown.querySelector<HTMLElement>(':scope > .MuiBackdrop-root')?.style
+    .opacity === '0';
+
+const topWindow = (): HTMLElement | null =>
+  shownWindows()
+    .filter((shown) => !isClosing(shown))
+    .pop() ?? null;
+
+/** Presses Escape in a window. Returns whether something in it took the key. */
+function pressEscapeIn(open: HTMLElement): boolean {
+  // From the field in use when there is one, as on a keyboard: a list of
+  // suggestions under it closes before the window does.
+  const active = document.activeElement;
+  const target = active && open.contains(active) ? active : open;
+  let taken = true;
+  const onUntaken = () => {
+    taken = false;
+  };
+  window.addEventListener('keydown', onUntaken);
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })
+  );
+  window.removeEventListener('keydown', onUntaken);
+  return taken;
+}
+
+/**
+ * Closes the window on top as Escape would. Returns false when there is none,
+ * or when it is one with Escape turned off (a game under way).
+ */
+function closeTopWindow(): boolean {
+  const shown = shownWindows();
+  const open = shown.filter((one) => !isClosing(one));
+  if (open.length === 0) return false;
+  // MUI stops the key when it passes it on to the window's onClose. Only the
+  // window opened last does that, wherever it is on the page.
+  if (open.reverse().some(pressEscapeIn)) return true;
+  // While a window over this one fades out, MUI doesn't let this one take the
+  // key yet. The press must not go on to what is behind both.
+  return shown.length > open.length;
+}
+
+/**
+ * A window that opens together with its handler is only in the page once the
+ * effects have run, so it is looked up right after, or by the first press.
+ */
+function windowOf(entry: BackEntry): Element | null {
+  if (entry.window === undefined) entry.window = topWindow();
+  return entry.window;
 }
 
 const entries: BackEntry[] = [];
@@ -96,10 +168,17 @@ function dispatch(ev: Event): void {
  */
 export function registerAndroidBackHandler(
   handler: AndroidBackHandler,
-  priority: number = BACK_PRIORITY.root
+  priority: number = BACK_PRIORITY.root,
+  underWindows = false
 ): () => void {
-  const entry: BackEntry = { handler, priority, seq: seqCounter++ };
+  const entry: BackEntry = {
+    handler,
+    priority,
+    seq: seqCounter++,
+    window: underWindows ? null : undefined,
+  };
   entries.push(entry);
+  queueMicrotask(() => windowOf(entry));
   listen();
   return () => {
     const idx = entries.indexOf(entry);
@@ -129,18 +208,43 @@ export function registerBeforeAndroidBack(before: () => void): () => void {
  * @param handler returns `true` to consume the press.
  * @param options.priority one of {@link BACK_PRIORITY} (default: root).
  * @param options.enabled when false the handler is not registered.
+ * @param options.underWindows for a card drawn below the windows, which can
+ * open by itself while one is open: that window then closes first.
  */
 export function useAndroidBack(
   handler: AndroidBackHandler,
-  options?: { priority?: number; enabled?: boolean }
+  options?: { priority?: number; enabled?: boolean; underWindows?: boolean }
 ): void {
   const priority = options?.priority ?? BACK_PRIORITY.root;
   const enabled = options?.enabled ?? true;
+  const underWindows = options?.underWindows ?? false;
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
 
   useEffect(() => {
     if (!enabled) return;
-    return registerAndroidBackHandler(() => handlerRef.current(), priority);
-  }, [enabled, priority]);
+    return registerAndroidBackHandler(
+      () => handlerRef.current(),
+      priority,
+      underWindows
+    );
+  }, [enabled, priority, underWindows]);
 }
+
+/**
+ * Most windows and menus have no handler of their own. Without this, Back
+ * acted on what is behind them: it left the chat or the app, with the window
+ * still open.
+ */
+function closeWindowWithoutHandler(): boolean {
+  const top = topWindow();
+  if (!top || entries.some((entry) => windowOf(entry) === top)) return false;
+  return closeTopWindow();
+}
+
+// Ahead of the windows that have a handler, since it is on top of them, but
+// after calls and full-screen viewers.
+registerAndroidBackHandler(closeWindowWithoutHandler, BACK_PRIORITY.call - 1);
+// A window whose handler let the press through still closes before anything
+// behind it moves.
+registerAndroidBackHandler(closeTopWindow, BACK_PRIORITY.overlay - 1);

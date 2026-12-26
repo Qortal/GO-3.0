@@ -107,9 +107,18 @@ export function CoreSettingUp() {
     ? 'node:NotFullyStarted.descNotReady'
     : 'node:NotFullyStarted.descReady';
 
+  const handleClose = () => {
+    open?.onCancel(false);
+    setOpen(false);
+    cleanUp();
+  };
+
   return (
     <Dialog
       open={open?.isShow}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') handleClose();
+      }}
       fullWidth
       maxWidth="sm"
       aria-labelledby="core-setting-up-title"
@@ -159,11 +168,7 @@ export function CoreSettingUp() {
 
       <DialogActions sx={dialogActionsSx}>
         <Button
-          onClick={() => {
-            open?.onCancel(false);
-            setOpen(false);
-            cleanUp();
-          }}
+          onClick={handleClose}
           variant="contained"
           sx={getDialogSecondaryButtonSx(theme)}
         >

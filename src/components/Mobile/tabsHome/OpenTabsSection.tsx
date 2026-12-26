@@ -220,7 +220,7 @@ function OpenTabsSectionInner({
   useCloseWithGoWindows(Boolean(renaming || address), closeDialogs);
 
   // Back closes the dialog on top first: a name or address being edited,
-  // then the details, then the options. MUI's own dialogs have no back.
+  // then the details, then the options.
   useAndroidBack(
     () => {
       if (renaming || address) {
