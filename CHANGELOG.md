@@ -11,6 +11,45 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Logging out ends the call** _(shared)_ — logging out during a one-to-one
+  call never told the other side. Their call went on, with the timer running
+  and nobody there, or their phone kept ringing for up to a minute. The call
+  is now hung up before You are logged out.
+- **Declining a call stops the ringing for the caller** _(shared)_ — when the
+  call had come through a relay and no direct link to the caller opened, the
+  decline never arrived, and the caller heard it ring for a whole minute. It
+  now goes through the relays too, like answering and hanging up.
+- **A call that comes in while GO is open rings like any other call**
+  _(mobile)_ — GO played its own chime at media volume: loud on a phone set
+  to silent or vibrate, not heard at all with the media volume at 0, and
+  never with vibration. It now plays Your ringtone and vibrates as the
+  phone's ringer switch says, and during another call it gives only a soft
+  tone. With Do Not Disturb on, GO only shows the call. A ring silenced with
+  the power key also stays silent when You unlock the phone; it used to start
+  again.
+- **A call no longer leaves the sound on** _(mobile)_ — when the media or
+  call volume is at 0, GO raises it for a call so that You hear the other
+  side, but it stayed raised, and the next video or game played out loud. It
+  now goes back to 0 after the call, unless You changed it meanwhile or
+  connected or removed a headset. With a Bluetooth headset it stays raised.
+- **A group call says when nobody can hear You** _(mobile)_ — without
+  permission to use the microphone, or with a microphone that did not open,
+  a group call looked normal and showed the microphone as on. The call
+  screen now shows **No microphone** and says what to do. Android's question
+  no longer comes back with every change in the call: only when You tap the
+  button, join again, or come back to GO, for example from the settings.
+- **A call that ends for want of a microphone says so** _(mobile)_ — when GO
+  may not use the microphone, or the phone has none, a one-to-one call ended
+  right after the answer with only "Voice call failed". The message now
+  names the microphone and where to turn it on in Android's Settings, and
+  Android's question no longer comes a second time for the same call.
+- **Why You can't join a group call stays on screen** _(mobile)_ — the reason
+  (You are set to offline, the call is full, and so on) was replaced at once
+  by "Could not join the group call. Please try again.", in English in every
+  language. The reason now stays, and the general messages are translated.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

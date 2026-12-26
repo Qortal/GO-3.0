@@ -6,7 +6,9 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.NotificationManager;
 import android.content.pm.ServiceInfo;
+import android.media.AudioManager;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -68,12 +70,114 @@ public class CallSessionPolicyTest {
 
     @Test
     public void ringNotificationOnlyWhenGoIsNotInFrontOfTheUser() {
-        // On screen, screen on, unlocked: the page rings itself.
+        // On screen, screen on, unlocked: the page shows the ring (ringsOnScreen).
         assertFalse(CallSessionPolicy.shouldPostRingNotification(false, true, false));
         assertTrue(CallSessionPolicy.shouldPostRingNotification(true, true, false));
         assertTrue(CallSessionPolicy.shouldPostRingNotification(false, false, false));
         // Over the lock screen the tray ring (with its sound) stays.
         assertTrue(CallSessionPolicy.shouldPostRingNotification(false, true, true));
+    }
+
+    @Test
+    public void ringsOnScreenWhileThePageShowsTheRing() {
+        assertTrue(CallSessionPolicy.ringsOnScreen(true, false, false));
+        // The notification rings: not twice.
+        assertFalse(CallSessionPolicy.ringsOnScreen(true, true, false));
+        // No ring screen to answer it on (page gone or not there yet).
+        assertFalse(CallSessionPolicy.ringsOnScreen(false, false, false));
+    }
+
+    /** Silenced with the power key (a silent notification), then unlocked: back on the page. */
+    @Test
+    public void aSilencedRingStaysSilentAfterUnlocking() {
+        assertFalse(CallSessionPolicy.ringsOnScreen(true, true, true));
+        assertFalse(CallSessionPolicy.ringsOnScreen(true, false, true));
+    }
+
+    /** With Do Not Disturb off. */
+    private static String screenRingStyle(boolean inCall, int ringerMode) {
+        return CallSessionPolicy.screenRingStyle(
+            inCall,
+            ringerMode,
+            NotificationManager.INTERRUPTION_FILTER_ALL
+        );
+    }
+
+    @Test
+    public void onScreenTheRingerSwitchDecides() {
+        assertEquals(AudioManager.RINGER_MODE_SILENT, CallSessionPolicy.RINGER_MODE_SILENT);
+        assertEquals(AudioManager.RINGER_MODE_VIBRATE, CallSessionPolicy.RINGER_MODE_VIBRATE);
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, CallSessionPolicy.RINGER_MODE_NORMAL);
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_SOUND,
+            screenRingStyle(false, AudioManager.RINGER_MODE_NORMAL)
+        );
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_VIBRATE,
+            screenRingStyle(false, AudioManager.RINGER_MODE_VIBRATE)
+        );
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_QUIET,
+            screenRingStyle(false, AudioManager.RINGER_MODE_SILENT)
+        );
+    }
+
+    /** The ringer switch stays on normal with it, also when some callers may ring. */
+    @Test
+    public void doNotDisturbKeepsTheScreenRingQuiet() {
+        for (int filter : new int[] {
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+        }) {
+            for (boolean inCall : new boolean[] {false, true}) {
+                assertEquals(
+                    CallSessionPolicy.SCREEN_RING_QUIET,
+                    CallSessionPolicy.screenRingStyle(
+                        inCall,
+                        AudioManager.RINGER_MODE_NORMAL,
+                        filter
+                    )
+                );
+            }
+        }
+        // Off, or Android could not say.
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_ALL,
+            CallSessionPolicy.INTERRUPTION_FILTER_ALL
+        );
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+            CallSessionPolicy.INTERRUPTION_FILTER_UNKNOWN
+        );
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_SOUND,
+            CallSessionPolicy.screenRingStyle(
+                false,
+                AudioManager.RINGER_MODE_NORMAL,
+                NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            )
+        );
+    }
+
+    @Test
+    public void onlyASoftToneWhileAnotherCallRuns() {
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_CALL_WAITING,
+            screenRingStyle(true, AudioManager.RINGER_MODE_NORMAL)
+        );
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_CALL_WAITING,
+            screenRingStyle(true, AudioManager.RINGER_MODE_VIBRATE)
+        );
+        assertEquals(
+            CallSessionPolicy.SCREEN_RING_QUIET,
+            screenRingStyle(true, AudioManager.RINGER_MODE_SILENT)
+        );
+        assertTrue(CallSessionPolicy.audioModeInCall(AudioManager.MODE_IN_CALL));
+        assertTrue(CallSessionPolicy.audioModeInCall(AudioManager.MODE_IN_COMMUNICATION));
+        assertFalse(CallSessionPolicy.audioModeInCall(AudioManager.MODE_NORMAL));
+        assertFalse(CallSessionPolicy.audioModeInCall(AudioManager.MODE_RINGTONE));
     }
 
     @Test

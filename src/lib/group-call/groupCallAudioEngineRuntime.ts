@@ -1318,6 +1318,7 @@ export class GroupCallAudioEngineRuntime {
   private outboundLastMainDiagnostics: GcallSendAudioDiagnostics | null = null;
   private outboundLastTargets: string[] = [];
   private mediaRecoveryApiUnavailableLastAtMs = 0;
+  private pageLeftWithoutMicrophone = false;
   private readonly zeroInboundMediaRecoveryLastAtByAddress = new Map<
     string,
     number
@@ -1348,6 +1349,7 @@ export class GroupCallAudioEngineRuntime {
 
   start(): void {
     this.startRendererThreadMonitor();
+    document.addEventListener('visibilitychange', this.onPageVisibilityChange);
     this.emit({
       type: 'engine-ready',
       bootstrapRevisionApplied: this.bootstrapRevisionApplied,
@@ -1356,6 +1358,10 @@ export class GroupCallAudioEngineRuntime {
   }
 
   dispose(): void {
+    document.removeEventListener(
+      'visibilitychange',
+      this.onPageVisibilityChange
+    );
     this.stopGroupRtcMaintenance();
     this.closeAllGroupRtcTransports('runtime-dispose');
     this.unsubscribeGroupCallEvents?.();
@@ -1492,6 +1498,8 @@ export class GroupCallAudioEngineRuntime {
         case 'set-muted':
           this.snapshot = { ...this.snapshot, muted: command.muted === true };
           this.senderEngine.setMuted(command.muted === true);
+          if (command.muted !== true)
+            this.senderEngine.allowMicrophoneRequest();
           void this.syncSenderState();
           this.emitSnapshot();
           return { ok: true };
@@ -2158,6 +2166,7 @@ export class GroupCallAudioEngineRuntime {
       peerAddress: truncateGcallDiagAddress(this.directVoicePeerAddress),
     });
     await this.directVoiceSenderEngine.stop();
+    this.directVoiceSenderEngine.allowMicrophoneRequest();
     this.directVoiceRoomId = '';
     this.directVoicePeerAddress = '';
     this.directVoiceLocalAddress = '';
@@ -5341,6 +5350,7 @@ export class GroupCallAudioEngineRuntime {
       {}
     );
     await this.senderEngine.stop();
+    this.senderEngine.allowMicrophoneRequest();
     traceGcallAudioSurface(
       'engine.joinGroupCall: step after senderEngine.stop',
       {}
@@ -7800,6 +7810,33 @@ export class GroupCallAudioEngineRuntime {
         delayMs: Math.max(0, this.topologyElectionDelayUntilMs - nowMs),
       }
     );
+  }
+
+  /**
+   * Back on screen without a microphone, maybe from allowing it in the
+   * phone's settings: try again. Not when only the phone's own question
+   * covered the page, which was just answered (nothing was refused yet then).
+   */
+  private readonly onPageVisibilityChange = (): void => {
+    const problem = this.senderEngine.getMicrophoneProblem();
+    if (document.visibilityState !== 'visible') {
+      this.pageLeftWithoutMicrophone = problem !== null;
+      return;
+    }
+    if (!this.pageLeftWithoutMicrophone || problem === null) return;
+    this.pageLeftWithoutMicrophone = false;
+    if (!this.shouldMaintainActiveSender()) return;
+    this.senderEngine.allowMicrophoneRequest();
+    void this.syncSenderState();
+  };
+
+  private noteMicrophoneProblem(): void {
+    const microphoneProblem = this.shouldMaintainActiveSender()
+      ? this.senderEngine.getMicrophoneProblem()
+      : null;
+    if (microphoneProblem === this.snapshot.microphoneProblem) return;
+    this.snapshot = { ...this.snapshot, microphoneProblem };
+    this.emitSnapshot();
   }
 
   private shouldMaintainActiveSender(): boolean {
@@ -10950,6 +10987,7 @@ export class GroupCallAudioEngineRuntime {
           }
         },
       });
+      this.noteMicrophoneProblem();
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'audio-sender-sync-failed';

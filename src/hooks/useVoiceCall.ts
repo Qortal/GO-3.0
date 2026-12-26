@@ -182,6 +182,20 @@ const DM_MEDIA_READINESS_POLL_MS = 500;
 const DM_MEDIA_READINESS_WARMUP_MS = 1_000;
 const CALL_LOCAL_ADDRESS_REASSERT_MS = 2_500;
 
+/** Why a call ended before its sound started, from the media start's error. */
+function mediaStartFailedText(error: string | undefined): string {
+  if (error === 'microphone-denied') {
+    return i18n.t('core:voice_call.microphone_denied');
+  }
+  if (error === 'microphone-missing') {
+    return i18n.t('core:voice_call.microphone_missing');
+  }
+  return (
+    i18n.t('core:voice_call.failed') ??
+    'Voice call failed (audio surface unavailable)'
+  );
+}
+
 function shortenCallPeerAddress(address: string | null): string {
   const normalized = address?.trim() ?? '';
   if (normalized.length <= 16) return normalized || 'The other person';
@@ -1720,13 +1734,16 @@ export function useVoiceCall(
     [resetScreenShare]
   );
 
-  const startDirectVoiceMediaOnAudioSurface = useCallback(async () => {
+  const startDirectVoiceMediaOnAudioSurface = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
     // GO: never open the mic for a call that has started ending (a hang-up
     // during GC_JOIN, the key decrypt or readiness). Teardown may already
     // have skipped its stop (nothing was running) and would not clear an
     // owner created here, so the start would outlive the call.
     const mediaSession = dmMediaSessionTokenRef.current;
-    if (isGoDmMediaSessionEnding(mediaSession)) return false;
+    if (isGoDmMediaSessionEnding(mediaSession)) return { ok: false };
     const ownerId = ensureDirectVoiceOwnerId();
     const roomId = dmRoomIdRef.current;
     const peer = peerAddressRef.current;
@@ -1741,7 +1758,7 @@ export function useVoiceCall(
       !localAddress
     ) {
       dmMediaOnAudioSurfaceRef.current = false;
-      return false;
+      return { ok: false };
     }
     const keyBuffer = roomKey.slice().buffer as ArrayBuffer;
     // Teardown bumps the RTC lifecycle before it stops media (see
@@ -1780,7 +1797,7 @@ export function useVoiceCall(
       await window.audioSurface
         .sendCommand({ type: 'stop-direct-voice-media', ownerId })
         .catch(() => {});
-      return false;
+      return { ok: false };
     }
     dmMediaOnAudioSurfaceRef.current = response.ok === true;
     dmReceiveOnAudioSurfaceRef.current = response.ok === true;
@@ -1795,7 +1812,7 @@ export function useVoiceCall(
         err: response.error ?? 'unknown',
       });
     }
-    return response.ok === true;
+    return response.ok ? { ok: true } : { ok: false, error: response.error };
   }, [ensureDirectVoiceOwnerId, isGoDmMediaSessionEnding, userInfo?.address]);
 
   const updateDirectVoiceMediaOnAudioSurface = useCallback(async () => {
@@ -2815,14 +2832,10 @@ export function useVoiceCall(
         endCall(true);
         return;
       }
-      const mediaStarted = await startDirectVoiceMediaOnAudioSurface();
-      if (!mediaStarted) {
+      const media = await startDirectVoiceMediaOnAudioSurface();
+      if (!media.ok) {
         if (callEndedDuringKey()) return;
-        showGlobalCallSnack(
-          'info',
-          i18n.t('core:voice_call.failed') ??
-            'Voice call failed (audio surface unavailable)'
-        );
+        showGlobalCallSnack('info', mediaStartFailedText(media.error));
         endCall(true);
         return;
       }
@@ -3233,14 +3246,10 @@ export function useVoiceCall(
         endCall(true);
         return;
       }
-      const mediaStarted = await startDirectVoiceMediaOnAudioSurface();
-      if (!mediaStarted) {
+      const media = await startDirectVoiceMediaOnAudioSurface();
+      if (!media.ok) {
         if (callerCallEnding()) return;
-        showGlobalCallSnack(
-          'info',
-          i18n.t('core:voice_call.failed') ??
-            'Voice call failed (audio surface unavailable)'
-        );
+        showGlobalCallSnack('info', mediaStartFailedText(media.error));
         endCall(true);
         return;
       }

@@ -64,6 +64,7 @@ import {
   groupTransport,
   incomingSwitchPlan,
   isQortalGroupRoom,
+  isSilent,
   MAX_GROUP_CALL_PARTICIPANTS,
   nativeCallStrings,
   nativeStateForView,
@@ -378,7 +379,7 @@ export function MobileCallRoot({
         activeSpeakers: gc.activeSpeakers ?? [],
         myAddress,
         myName: userInfo?.name,
-        muted: gc.muted,
+        muted: gc.muted || Boolean(gc.microphoneProblem),
         names: { ...lookedUpNames, ...memberNames },
         youLabel,
       });
@@ -393,6 +394,7 @@ export function MobileCallRoot({
         title: gc.memberGateGroupName?.trim() || '',
         durationSec: groupSeconds,
         muted: gc.muted,
+        microphoneProblem: gc.microphoneProblem,
         transport: groupTransport(gc.topologyLabel),
         delayed: Boolean(gc.startupStatus?.delayed),
         participants,
@@ -428,6 +430,7 @@ export function MobileCallRoot({
     gc.memberGateGroupName,
     groupSeconds,
     gc.muted,
+    gc.microphoneProblem,
     gc.topologyLabel,
     gc.participants,
     gc.activeSpeakers,
@@ -556,7 +559,7 @@ export function MobileCallRoot({
   const shownKindRef = useRef<MobileCallView['kind'] | null>(null);
   shownKindRef.current = shownView?.kind ?? null;
   const shownMutedRef = useRef(false);
-  shownMutedRef.current = Boolean(shownView?.muted);
+  shownMutedRef.current = shownView ? isSilent(shownView) : false;
 
   const hangUpActive = useCallback(() => {
     if (shownKindRef.current === 'group') {
@@ -568,7 +571,10 @@ export function MobileCallRoot({
 
   const toggleMuteActive = useCallback(() => {
     if (shownKindRef.current === 'group') {
-      gcRef.current.setMuted(!gcRef.current.muted);
+      // Without a microphone the button asks for it again.
+      gcRef.current.setMuted(
+        gcRef.current.microphoneProblem ? false : !gcRef.current.muted
+      );
     } else if (shownKindRef.current === 'direct') {
       dmRef.current.toggleMute();
     }
@@ -632,7 +638,7 @@ export function MobileCallRoot({
     peerAvatarUrl: nativeAvatar.src || avatarUrlForName(nativeAvatarName),
     peerAddress: ringInSession ? incomingAddress : (shownView?.address ?? null),
     isGroup: !ringInSession && shownView?.kind === 'group',
-    muted: Boolean(shownView?.muted),
+    muted: shownView ? isSilent(shownView) : false,
     onAccept: () => void acceptIncoming(),
     onDecline: declineIncoming,
     onHangup: hangUpActive,
@@ -713,7 +719,11 @@ export function MobileCallRoot({
   }, [language, t]);
 
   // ---- Ring -------------------------------------------------------------------
-  const webRing = ringing && !silenced && !nativeInfo.nativeRinging;
+  const webRing =
+    ringing &&
+    !silenced &&
+    !nativeInfo.nativeRinging &&
+    !nativeInfo.playsEveryRing;
   useEffect(() => {
     if (!webRing) return undefined;
     return startDirectIncomingRingtone();

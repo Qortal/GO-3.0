@@ -453,6 +453,8 @@ describe('useNativeCallSession', () => {
     await flush();
     expect(result.current.deviceLocked).toBe(true);
     expect(result.current.nativeRinging).toBe(false);
+    // On screen Android rings too, without a notification.
+    expect(result.current.playsEveryRing).toBe(true);
     await emit('QortalCall:ringStateChanged', {
       ringing: true,
       posted: true,

@@ -244,6 +244,7 @@ export function buildDefaultGroupCallControllerSnapshot(): GroupCallControllerSn
     topologyLabel: 'Reticulum',
     gcallJoinError: null,
     muted: false,
+    microphoneProblem: null,
     hearCall: true,
     roomId: '',
     memberPrimaryNames: {},

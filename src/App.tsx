@@ -110,6 +110,7 @@ import { MobileAlertNotificationBridge } from './components/Mobile/MobileAlertNo
 import { MintingPublicNodeDialog } from './components/Mobile/MintingPublicNodeDialog';
 import { SupportChat, SUPPORT_ADDRESSES } from './components/Chat/SupportChat';
 import { VoiceCallProvider } from './context/VoiceCallContext';
+import { endCallForLogout } from './lib/call/endCallForLogout';
 import { DirectVoiceCallGlobalOverlay } from './components/Chat/DirectVoiceCallGlobalOverlay';
 import { DirectVoiceScreenShareOverlay } from './components/Chat/DirectVoiceScreenShareOverlay';
 import { DirectVoiceCallNavWidget } from './components/Group/DirectVoiceCallNavWidget';
@@ -1578,6 +1579,9 @@ function App() {
           }),
         });
       }
+      // First of all: the hang-up needs the media link, the call record and
+      // the signing key, which the steps below take away one by one.
+      await endCallForLogout();
       // Send the offline presence notice while the key is still in secure
       // storage. The background clears keyPair as part of logout, so signing
       // must happen here — before sendMessage('logout') is called.

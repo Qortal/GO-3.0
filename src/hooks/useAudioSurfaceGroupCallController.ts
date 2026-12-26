@@ -1,5 +1,6 @@
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   callAudioDevicesAtom,
   infoSnackGlobalAtom,
@@ -26,6 +27,7 @@ export function useAudioSurfaceGroupCallController(
   const callAudioDevices = useAtomValue(callAudioDevicesAtom);
   const setInfoSnackGlobal = useSetAtom(infoSnackGlobalAtom);
   const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
+  const { t } = useTranslation(['core']);
   const [bridgeState, setBridgeState] = useState(
     buildDefaultAudioSurfaceBridgeState()
   );
@@ -40,6 +42,8 @@ export function useAudioSurfaceGroupCallController(
   const latestStatusRef = useRef(myStatus);
   const latestDevicesRef = useRef(callAudioDevices);
   const latestUiActiveRef = useRef(uiActive);
+  /** The engine gave the reason of the last join itself (gcallJoinError). */
+  const joinReasonShownRef = useRef(false);
 
   useEffect(() => {
     latestUserRef.current = userInfo;
@@ -84,6 +88,7 @@ export function useAudioSurfaceGroupCallController(
       }
       if (isAudioSurfaceSnapshotEvent(event)) {
         const s = event.snapshot;
+        if (s.gcallJoinError) joinReasonShownRef.current = true;
         const prev = lastSnapshotLogRef.current;
         if (
           !prev ||
@@ -317,6 +322,7 @@ export function useAudioSurfaceGroupCallController(
         setOpenSnackGlobal(true);
         return;
       }
+      joinReasonShownRef.current = false;
       const response = await sendCommand({
         type: 'join-group-call',
         roomId,
@@ -327,19 +333,22 @@ export function useAudioSurfaceGroupCallController(
         traceGcallAudioSurface('controller.joinGroupCall: sendCommand failed', {
           error: response.error,
         });
+        // GroupCallJoinErrorNotifier names the reason; don't write over it.
+        if (joinReasonShownRef.current) return;
         // Without this the join silently dies and the user is left staring at
         // a call that never connects.
         setInfoSnackGlobal({
           type: 'error',
-          message:
+          message: t(
             response.error === 'group-calls-unavailable'
-              ? 'The call engine could not start on this device.'
-              : 'Could not join the group call. Please try again.',
+              ? 'core:group_call_engine_unavailable'
+              : 'core:group_call_join_failed'
+          ),
         });
         setOpenSnackGlobal(true);
       }
     },
-    [sendCommand, setInfoSnackGlobal, setOpenSnackGlobal]
+    [sendCommand, setInfoSnackGlobal, setOpenSnackGlobal, t]
   );
 
   const leaveGroupCall = useCallback(async () => {
@@ -395,6 +404,7 @@ export function useAudioSurfaceGroupCallController(
       clearGcallJoinError,
       exportGroupCallDiagnostics,
       muted: snapshot.muted,
+      microphoneProblem: snapshot.microphoneProblem,
       setMuted,
       hearCall: snapshot.hearCall,
       setHearCall,
@@ -421,6 +431,7 @@ export function useAudioSurfaceGroupCallController(
       snapshot.memberGateGroupName,
       snapshot.memberPrimaryNames,
       snapshot.metrics,
+      snapshot.microphoneProblem,
       snapshot.muted,
       snapshot.myRole,
       snapshot.participants,

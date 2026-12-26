@@ -34,6 +34,8 @@ import {
   callStatusText,
   callTone,
   controlsLive,
+  isSilent,
+  micButtonLabel,
   type MobileCallView,
 } from './callUiModel';
 import { CallAvatar } from './CallAvatar';
@@ -217,10 +219,8 @@ export function MobileCallStrip({
         </Typography>
       </ButtonBase>
       <IconButton
-        aria-label={
-          view.muted ? t('core:go_call.unmute') : t('core:go_call.mute')
-        }
-        aria-pressed={view.muted}
+        aria-label={micButtonLabel(t, view)}
+        aria-pressed={isSilent(view)}
         data-testid="call-strip-mute"
         disabled={!live}
         onClick={onToggleMute}
@@ -232,7 +232,7 @@ export function MobileCallStrip({
           '&.Mui-disabled': { color: alpha(color, 0.45) },
         }}
       >
-        {view.muted ? (
+        {isSilent(view) ? (
           <MicOffRoundedIcon sx={{ fontSize: 22 }} />
         ) : (
           <MicRoundedIcon sx={{ fontSize: 22 }} />
