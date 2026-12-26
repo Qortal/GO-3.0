@@ -5186,7 +5186,7 @@ export const HomeQortinoWorkspaceCard = ({
       {
         description: t(
           'group:home.get_six_qorts_way3',
-          'Buy QORT using Q-Trade'
+          'Buy QORT using Q-Trade (needs your own node)'
         ),
         icon: ShoppingBagRoundedIcon,
         key: 'q-trade',
@@ -7495,7 +7495,10 @@ export const HomeQortinoWorkspaceCard = ({
           />
           <QortOptionRow
             icon={ShoppingBagRoundedIcon}
-            label={t('group:home.get_six_qorts_way3', 'Buy QORT using Q-Trade')}
+            label={t(
+              'group:home.get_six_qorts_way3',
+              'Buy QORT using Q-Trade (needs your own node)'
+            )}
             onClick={() => {
               openApp('Q-Trade');
               setOpenQortsDialog(false);

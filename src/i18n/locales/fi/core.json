@@ -1278,7 +1278,7 @@
       "notifications": "Ilmoitukset",
       "one_app_per_name": "huomaa: tällä hetkellä vain yksi sovellus ja verkkosivusto on sallittu nimeä kohden.",
       "ongoing_transactions": "käynnissä olevat tapahtumat",
-      "open_q_trade_subtitle": "Avaa Q-Trade ja osta QORT kauppaportaalista.",
+      "open_q_trade_subtitle": "Avaa Q-Trade ja osta QORT kauppaportaalista. Tarvitset siihen oman solmun.",
       "opened": "avattu",
       "overwrite_qdn": "korvaa QDN:ään",
       "password_confirm": "vahvista salasana",

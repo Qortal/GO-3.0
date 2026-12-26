@@ -7,11 +7,12 @@ vi.mock('i18next', () => ({
 const platform = vi.hoisted(() => ({ native: true }));
 vi.mock('./platform', () => ({ isCapacitor: () => platform.native }));
 
+import i18n from 'i18next';
 import {
   assertForeignKeyEgress,
+  assertSellOrderNode,
   checkForeignKeyEgress,
   foreignKeyConsentFields,
-  foreignKeyProxyConsentFields,
   isPublicQortalNodeHost,
 } from './foreignKeyEgress';
 
@@ -227,12 +228,31 @@ describe('consent fields', () => {
       });
     }
   });
+});
 
-  it('requires a tick-box confirmation for the gateway trade proxy', () => {
-    expect(foreignKeyProxyConsentFields('LTC')).toEqual({
-      text4: 'question:permission.foreign_key_proxy_warning',
-      confirmCheckbox: true,
-      confirmCheckboxLabel: 'question:permission.foreign_key_proxy_confirm',
-    });
+describe('assertSellOrderNode', () => {
+  it.each([
+    ['https://ext-node.qortal.link/crosschain/tradebot/create'],
+    ['https://api.qortal.org/crosschain/tradebot/create'],
+    ['https://x.qortalnodes.live/crosschain/tradebot/create'],
+  ])('refuses the public node %s', (url) => {
+    expect(() => assertSellOrderNode(url)).toThrow(
+      'question:message.error.sell_order_public_node'
+    );
+    expect(i18n.t).toHaveBeenLastCalledWith(
+      'question:message.error.sell_order_public_node',
+      expect.objectContaining({ host: new URL(url).hostname })
+    );
+  });
+
+  it.each([
+    ['http://127.0.0.1:12391/crosschain/tradebot/create'],
+    ['http://192.168.1.5:12391/crosschain/tradebot/create'],
+    ['http://100.69.252.77:12391/crosschain/tradebot/create'],
+    ['https://mynode.example.com/crosschain/tradebot/create'],
+    ['not a url'],
+    [''],
+  ])('lets %j through', (url) => {
+    expect(() => assertSellOrderNode(url)).not.toThrow();
   });
 });

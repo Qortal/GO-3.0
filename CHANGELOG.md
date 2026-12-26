@@ -11,6 +11,40 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- **Buying QORT with another coin is refused on a public node** _(mobile)_ —
+  on the public node GO used to give the private key of the wallet You paid
+  from (LTC, BTC, DOGE, DGB, RVN or ARRR) to a trade proxy account, which
+  finished the trade. That key opens the whole wallet, not just the one
+  trade, and it cannot be changed. GO now stops with a message before
+  anything is sent; buying needs a node You run Yourself. **If You ever
+  approved buying QORT on the public node, even if the buy failed**, move
+  what is left of the coin You wanted to pay with to a wallet that does not
+  belong to that Qortal account, and don't use its old address again. Sending
+  it from GO needs Your own node too.
+- **Selling QORT is refused on a public node** _(mobile)_ — the node that
+  sets up a sale also makes the key that controls the QORT in it, so a
+  dishonest node could take them. GO now says so before anything is sent.
+  Selling through Your own node works as before.
+- **A trade gives the coin's key only to the node You approved** _(mobile)_ —
+  if the node was changed while the approval of a buy was still open, the
+  coin's private key could go to the new node, which the approval had not
+  named. The same could happen to the key of the ARRR wallet when selling
+  QORT for ARRR.
+
+### Changed
+
+- **The guides say that trading coins needs Your own node** _(mobile)_ —
+  Getting Started on Home, the Get QORT window and Qortino's answers no
+  longer send people to buy QORT on the public node, where GO refuses it.
+
+### Removed
+
+- **The trade proxy** _(mobile)_ — together with www.qort.trade, which it
+  needed for accounts with less than 4 QORT. That address no longer exists,
+  so those buys always failed.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

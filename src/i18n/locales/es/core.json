@@ -1278,7 +1278,7 @@
       "notifications": "Notificaciones",
       "one_app_per_name": "Nota: Actualmente, solo se permite una aplicación y un sitio web por nombre.",
       "ongoing_transactions": "transacciones en curso",
-      "open_q_trade_subtitle": "Abre Q-Trade y compra QORT en el portal de intercambio.",
+      "open_q_trade_subtitle": "Abre Q-Trade y compra QORT en el portal de intercambio. Necesitas tu propio nodo.",
       "opened": "abierto",
       "overwrite_qdn": "sobrescribir a QDN",
       "password_confirm": "Confirme una contraseña",

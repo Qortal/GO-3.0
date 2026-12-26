@@ -1278,7 +1278,7 @@
       "notifications": "通知",
       "one_app_per_name": "注：現在、名前ごとに1つのアプリとWebサイトのみが許可されています。",
       "ongoing_transactions": "継続中の取引",
-      "open_q_trade_subtitle": "Q-Trade を開き、取引ポータルで QORT を購入します。",
+      "open_q_trade_subtitle": "Q-Trade を開き、取引ポータルで QORT を購入します。自分のノードが必要です。",
       "opened": "オープン",
       "overwrite_qdn": "QDNに上書きします",
       "password_confirm": "パスワードを確認してください",

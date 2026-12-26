@@ -1278,7 +1278,7 @@
       "notifications": "通知",
       "one_app_per_name": "注意：目前，每个名称只允许一个应用程序和网站。",
       "ongoing_transactions": "正在进行的交易",
-      "open_q_trade_subtitle": "打开 Q-Trade，在交易门户购买 QORT。",
+      "open_q_trade_subtitle": "打开 Q-Trade，在交易门户购买 QORT。需要你自己的节点。",
       "opened": "打开",
       "overwrite_qdn": "覆盖为QDN",
       "password_confirm": "请确认密码",

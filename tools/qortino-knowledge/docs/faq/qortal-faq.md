@@ -770,7 +770,7 @@ Also asked as: qortal deep links · qortal url format · how do qortal:// links 
 
 ## Q: Is Trade Portal custodial?
 
-A: Not when you trade through your own node: Q-Trade (the Trade Portal) uses AT contracts peer-to-peer, and no exchange company holds your coins. On a public node it is different: to finish a trade, your other coin's private key is encrypted and sent to the Qortal trade proxy account, so whoever controls that account could spend that coin, and you are asked to confirm this first. Non-custodial does not mean risk-free: check offers and protect your backups.
+A: No: Q-Trade (the Trade Portal) uses AT contracts peer-to-peer, and no exchange company holds your coins. The node that runs a trade does matter, because it can get your other coin's private key and it controls the QORT of a sale, so trade through your own node. GO refuses to buy or sell through a public node; Hub 3.1 can't sell there either, and signs most buys on your computer. Non-custodial does not mean risk-free: check offers and protect your backups.
 
 Also asked as: is q-trade custodial · who holds q-trade funds · qortal non-custodial trading · is the trade portal safe
 
@@ -782,7 +782,7 @@ Also asked as: kyc free qort trade · p2p qort trade without exchange account ·
 
 ## Q: What foreign wallets are involved in trading?
 
-A: Cross-chain trades need the other chain's coin. Hub and GO give your Qortal account its own wallets for LTC, BTC, DOGE, DGB, RVN and ARRR, made from the same keys, so your Qortal backup restores them too. Litecoin is the usual way in: fund the LTC wallet, then swap in Q-Trade. To trade or send these coins, their private key must go to the node doing the work, so use your own node when you can.
+A: Cross-chain trades need the other chain's coin. Hub and GO give your Qortal account its own wallets for LTC, BTC, DOGE, DGB, RVN and ARRR, made from the same keys, so your Qortal backup restores them too. Litecoin is the usual way in: fund the LTC wallet, then swap in Q-Trade. In GO, buying with or sending these coins hands their private key to the node doing the work, so it needs a node you run yourself.
 
 Also asked as: Litecoin wallet Qortal · qortal btc wallet · qortal foreign coin wallets · which wallets does my qortal account have
 
@@ -854,7 +854,7 @@ Also asked as: import seedphrase into go · restore qortal account on android ·
 
 ## Q: What is gateway mode?
 
-A: A public node (also called a gateway) is a Qortal node someone else runs and opens to everyone. Hub and GO can use one instead of your own node: quick to start, but with limits. You cannot mint through it, its operator controls follow lists and blocking, some actions are refused, and trades that need another coin's private key send it to a trade proxy. For full independence, run your own node and connect to it.
+A: A public node (also called a gateway) is a Qortal node someone else runs and opens to everyone. Hub and GO can use one instead of your own node: quick to start, but with limits. You cannot mint through it, its operator controls follow lists and blocking, and some actions are refused: GO, for example, does not buy or sell QORT with other coins there. For full independence, run your own node and connect to it.
 
 Also asked as: qortal public gateway · qortal not using local node · what is a public qortal node · qortal public node limits
 

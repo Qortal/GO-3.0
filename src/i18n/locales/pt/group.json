@@ -776,7 +776,7 @@
     "get_six_qorts_way1_action": "Ir à integração",
     "get_six_qorts_way2": "Peça 2 QORT no chat de suporte Nextcloud.",
     "get_six_qorts_way2_action": "Abrir chat de suporte",
-    "get_six_qorts_way3": "Compre QORT no Q-Trade.",
+    "get_six_qorts_way3": "Compre QORT no Q-Trade (é preciso ter seu próprio nó).",
     "get_six_qorts_way3_action": "Abrir Q-Trade",
     "getting_started": "Começando",
     "group_activity": "Atividade de Grupo",

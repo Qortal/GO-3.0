@@ -1278,7 +1278,7 @@
       "notifications": "Notifications",
       "one_app_per_name": "note: Currently, only one App and Website is allowed per Name.",
       "ongoing_transactions": "ongoing transactions",
-      "open_q_trade_subtitle": "Open Q-Trade and buy QORT from the trade portal.",
+      "open_q_trade_subtitle": "Open Q-Trade and buy QORT from the trade portal. This needs your own node.",
       "opened": "opened",
       "overwrite_qdn": "overwrite to QDN",
       "password_confirm": "please confirm a password",

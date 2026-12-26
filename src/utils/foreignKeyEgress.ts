@@ -132,6 +132,22 @@ export function assertForeignKeyEgress(
   );
 }
 
+/**
+ * A sale is set up by the node: it creates the trade key that controls the
+ * QORT put up for sale. Nothing the app checks can make that safe on a node
+ * that belongs to someone else, so public nodes are refused.
+ */
+export function assertSellOrderNode(url: string): void {
+  const host = hostOf(url);
+  if (!isPublicQortalNodeHost(host)) return;
+  throw new Error(
+    i18n.t('question:message.error.sell_order_public_node', {
+      host,
+      postProcess: 'capitalizeFirstChar',
+    })
+  );
+}
+
 const CONSENT_WARNING_KEYS: Record<ForeignKeyEgressRoute, string> = {
   loopback: 'question:permission.foreign_key_local_warning',
   tailscale: 'question:permission.foreign_key_tailscale_warning',
@@ -163,21 +179,6 @@ export function foreignKeyConsentFields(
         coin,
         postProcess: 'capitalizeFirstChar',
       }
-    ),
-  };
-}
-
-/** Extra approval-dialog fields for a gateway buy, where the trade proxy receives the key. */
-export function foreignKeyProxyConsentFields(coin: string) {
-  return {
-    text4: i18n.t('question:permission.foreign_key_proxy_warning', {
-      coin,
-      postProcess: 'capitalizeFirstChar',
-    }),
-    confirmCheckbox: true,
-    confirmCheckboxLabel: i18n.t(
-      'question:permission.foreign_key_proxy_confirm',
-      { coin, postProcess: 'capitalizeFirstChar' }
     ),
   };
 }

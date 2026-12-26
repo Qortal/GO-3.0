@@ -776,7 +776,7 @@
     "get_six_qorts_way1_action": "前往入门",
     "get_six_qorts_way2": "在Nextcloud支持聊天中申请2个QORT。",
     "get_six_qorts_way2_action": "打开支持聊天",
-    "get_six_qorts_way3": "使用 Q-Trade 购买 QORT。",
+    "get_six_qorts_way3": "使用 Q-Trade 购买 QORT（需要你自己的节点）。",
     "get_six_qorts_way3_action": "打开 Q-Trade",
     "getting_started": "入门指南",
     "group_activity": "群组动态",
