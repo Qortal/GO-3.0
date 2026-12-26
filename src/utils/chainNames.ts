@@ -5,6 +5,7 @@
  */
 export const CHAIN_NAME_MIN_BYTES = 3;
 export const GROUP_NAME_MAX_BYTES = 32;
+export const ACCOUNT_NAME_MAX_BYTES = 40;
 export const GROUP_DESCRIPTION_MAX_BYTES = 128;
 
 /**

@@ -1178,6 +1178,7 @@
       "minting_account_add": "Es kann kein Münzkonto hinzufügen",
       "minting_account_remove": "Münzkonto kann nicht entfernen",
       "missing_fields": "Fehlt: {{ fields }}",
+      "name_check_failed": "Es konnte nicht geprüft werden, ob dieser Name frei ist. Prüfe deine Verbindung und versuche es erneut.",
       "name_length": "Der Name muss {{min}} bis {{max}} Zeichen lang sein. Umlaute, Buchstaben mit Akzent und andere Alphabete zählen als 2 oder 3 Zeichen, ein Emoji als 4 oder mehr.",
       "navigation_timeout": "Navigationszeitüberschreitung",
       "network_generic": "Netzwerkfehler",

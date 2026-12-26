@@ -1178,6 +1178,7 @@
       "minting_account_add": "无法添加薄荷帐户",
       "minting_account_remove": "无法删除铸造帐户",
       "missing_fields": "缺少：{{ fields }}",
+      "name_check_failed": "无法确认该名称是否可用。请检查网络连接后重试。",
       "name_length": "名称长度须为 {{min}} 到 {{max}} 个字符。英文字母和数字算 1 个字符，汉字算 3 个，表情符号算 4 个或更多。",
       "navigation_timeout": "导航超时",
       "network_generic": "网络错误",

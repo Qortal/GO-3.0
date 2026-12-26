@@ -1178,6 +1178,7 @@
       "minting_account_add": "impossibile aggiungere l'account di minting.",
       "minting_account_remove": "impossibile rimuovere l'account di minting.",
       "missing_fields": "mancano i campi: {{ fields }}",
+      "name_check_failed": "impossibile verificare se questo nome è libero. Controlla la connessione e riprova.",
       "name_length": "il nome deve avere da {{min}} a {{max}} caratteri. Una lettera accentata o di un altro alfabeto conta come 2 o 3, un'emoji come 4 o più.",
       "navigation_timeout": "timeout di navigazione",
       "network_generic": "errore di rete",

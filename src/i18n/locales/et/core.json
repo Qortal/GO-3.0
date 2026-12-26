@@ -1178,6 +1178,7 @@
       "minting_account_add": "müntimiskontot ei saa lisada",
       "minting_account_remove": "müntimiskontot ei saa eemaldada",
       "missing_fields": "puuduvad väljad: {{ fields }}",
+      "name_check_failed": "ei saanud kontrollida, kas see nimi on vaba. Kontrolli ühendust ja proovi uuesti.",
       "name_length": "nimi peab olema {{min}} kuni {{max}} tähemärki pikk. Täpitäht või teise tähestiku täht loetakse 2 või 3 tähemärgiks ja emoji vähemalt 4 tähemärgiks.",
       "navigation_timeout": "navigeerimise ajalõpp",
       "network_generic": "võrguviga",

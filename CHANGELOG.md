@@ -23,6 +23,14 @@ desktop Hub. The format is based on
   before the fee is asked for, and extra spaces are taken out of the name.
   Special characters are written as the chain wants them ("Team™" becomes
   "TeamTM"), and the form shows that before You pay.
+- **A name is only called available when nobody has it** _(shared)_ —
+  Register name also showed the green "available" for a name that was taken
+  when there was no connection or the node answered with an error, and a
+  late answer for an earlier spelling could replace the right one. It now
+  says that it could not check the name and offers to try again, and
+  Register stays off until the name is known to be free. A name that is too
+  short or too long is pointed out as well, and the message shows the name
+  exactly as it will be registered.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

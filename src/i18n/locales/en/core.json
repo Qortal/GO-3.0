@@ -1178,6 +1178,7 @@
       "minting_account_add": "unable to add minting account",
       "minting_account_remove": "unable to remove minting account",
       "missing_fields": "missing: {{ fields }}",
+      "name_check_failed": "could not check whether this name is free. Check your connection and try again.",
       "name_length": "the name must be {{min}} to {{max}} characters long. A letter with an accent or from another alphabet counts as 2 or 3, an emoji as 4 or more.",
       "navigation_timeout": "navigation timeout",
       "network_generic": "network error",
