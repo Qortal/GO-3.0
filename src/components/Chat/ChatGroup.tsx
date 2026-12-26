@@ -361,6 +361,7 @@ import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStates } from '../Group/groupE2eKeyLoader';
 import { reticulumPostDeliveryItemFields } from './reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
+import { TOUCH_QUERY } from '../../utils/pointerMedia';
 import { GO_INTERNAL_APP_INFO } from '../../utils/qappApproval';
 import {
   buildReticulumMessageExpiryPayload,
@@ -1730,7 +1731,7 @@ const reticulumCreateChannelButtonSx = (phone: boolean) => {
     transition: 'opacity 120ms ease, color 120ms ease',
     ...(size ? { height: size, width: size } : {}),
     '&:hover': { color: 'text.primary' },
-    '@media (hover: none)': { opacity: 1, pointerEvents: 'auto' },
+    [`@media ${TOUCH_QUERY}`]: { opacity: 1, pointerEvents: 'auto' },
   } as const;
 };
 

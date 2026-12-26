@@ -14,6 +14,7 @@ import {
   COMPOSER_DISMISS_BUTTON_PX,
   COMPOSER_DISMISS_ICON_PX,
 } from './composerCornerLayout';
+import { TOUCH_QUERY } from '../../utils/pointerMedia';
 
 type KeepFocus = (event: SyntheticEvent) => void;
 
@@ -26,7 +27,7 @@ type KeepFocus = (event: SyntheticEvent) => void;
 export const useComposerTouchChrome = (): boolean => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const hoverless = useMediaQuery('(hover: none)');
+  const hoverless = useMediaQuery(TOUCH_QUERY);
   return isMobile || hoverless;
 };
 

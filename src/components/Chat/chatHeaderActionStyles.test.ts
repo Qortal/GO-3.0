@@ -8,6 +8,7 @@ import {
   getChatHeaderBackSx,
   HOVER_CAPABLE_MEDIA,
 } from './chatHeaderActionStyles';
+import { MOUSE_QUERY } from '../../utils/pointerMedia';
 
 const theme = createTheme();
 
@@ -67,8 +68,8 @@ describe('chat header actions', () => {
     expect(idle.color).toBe(theme.palette.text.secondary);
   });
 
-  it('puts the hover fill under (hover: hover), so a tap leaves no grey fill', () => {
-    expect(HOVER_CAPABLE_MEDIA).toBe('@media (hover: hover)');
+  it('gives the hover fill to a mouse only, so a tap leaves no grey fill', () => {
+    expect(HOVER_CAPABLE_MEDIA).toBe(`@media ${MOUSE_QUERY}`);
     const idle = getChatHeaderActionSx(theme, { isMobile: true });
     expect('&:hover' in idle).toBe(false);
     expect(idle[HOVER_CAPABLE_MEDIA]['&:hover']).toEqual({
