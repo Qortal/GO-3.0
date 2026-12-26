@@ -329,7 +329,8 @@ function showBackgroundOsNotification(
   icon?,
   fromAddress?: string,
   notificationType?: 'direct' | 'group' | 'general' | 'payment',
-  alertKey?: string
+  alertKey?: string,
+  target?: Record<string, unknown>
 ) {
   if (alertKey) {
     rememberShownAlert(alertKey);
@@ -343,6 +344,7 @@ function showBackgroundOsNotification(
       // conversation; the legacy per-event id is kept for everything else.
       id: alertKey || notificationId,
       iconUrl: icon,
+      target,
       fromAddress,
       // Explicit type routes to the per-kind Android channel (PM vs group);
       // fall back to inferring direct from a sender address.
@@ -4132,10 +4134,13 @@ export const fireOsNotificationPayment = async (
       'general_notification_' + Date.now() + '_type=general-notification'
     );
 
+    // What a click or tap opens: desktop looks it up by the id, Android keeps
+    // it in the alert itself.
+    const target =
+      internalPayload || (qortalLink ? { link: qortalLink } : undefined);
     generalNotificationPayloadById.set(
       notificationId,
-      internalPayload ||
-        (qortalLink ? { link: qortalLink } : { openWallets: true })
+      target || { openWallets: true }
     );
 
     showBackgroundOsNotification(
@@ -4145,7 +4150,8 @@ export const fireOsNotificationPayment = async (
       icon,
       osOptions?.fromAddress,
       osOptions?.notificationType,
-      osOptions?.alertKey
+      osOptions?.alertKey,
+      target
     );
 
     setTimeout(() => {

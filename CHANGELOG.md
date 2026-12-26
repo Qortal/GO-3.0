@@ -44,6 +44,14 @@ desktop Hub. The format is based on
   more: the Send window came back filled in, as if the payment was still due.
   Each is now used once. Reloading GO after an error doesn't bring the link
   back either.
+- **A tapped alert opens what it is about** _(mobile)_ — a mention, reply,
+  reaction or post now opens its channel at the message, not the group's
+  General channel. An alert from a Q-App (a new Q-Tube video, new Q-Mail)
+  opens that Q-App at its link, and a calendar reminder opens the event;
+  both only brought GO to the front before. This also works when the tap has
+  to start GO and You sign in first, within ten minutes and in the account
+  the alert was for: an alert left in the tray opens nothing in another
+  account.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

@@ -42,7 +42,10 @@ import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Collections;
 import java.util.Map;
+
+import org.json.JSONObject;
 
 public class QortalForegroundService extends Service {
     private static final String TAG = "QortalForegroundService";
@@ -150,6 +153,11 @@ public class QortalForegroundService extends Service {
     public static final String EXTRA_STATUS_KIND = "status_kind";
     public static final String EXTRA_ALERT_FROM_ADDRESS = "alert_from_address";
     public static final String EXTRA_ALERT_TYPE = "alert_type";
+    /**
+     * What a tap opens, and in which account: JSON for the page
+     * (openNotificationPayload.ts, MobileAlertNotificationBridge.tsx).
+     */
+    public static final String EXTRA_ALERT_TARGET = "alert_target";
     /** Notification extra of a plain alert: the event it is about (DmAnnouncement.cursor). */
     public static final String EXTRA_ALERT_CURSOR = "go.alert_cursor";
     public static final String EXTRA_CALL_ID = "call_id";
@@ -1313,6 +1321,7 @@ public class QortalForegroundService extends Service {
         String iconUrl,
         String fromAddress,
         String alertType,
+        String target,
         String alertTag,
         boolean quiet
     ) {
@@ -1326,6 +1335,7 @@ public class QortalForegroundService extends Service {
                     null,
                     fromAddress,
                     alertType,
+                    target,
                     alertTag,
                     null,
                     quiet
@@ -1343,6 +1353,7 @@ public class QortalForegroundService extends Service {
                 avatar,
                 fromAddress,
                 alertType,
+                target,
                 alertTag,
                 null,
                 quiet
@@ -1360,6 +1371,7 @@ public class QortalForegroundService extends Service {
                             avatar,
                             fromAddress,
                             alertType,
+                            target,
                             alertTag,
                             null,
                             quiet
@@ -1386,6 +1398,7 @@ public class QortalForegroundService extends Service {
         Bitmap avatarBitmap,
         String fromAddress,
         String alertType,
+        String target,
         String alertTag,
         String cursor,
         boolean quiet
@@ -1406,6 +1419,9 @@ public class QortalForegroundService extends Service {
         }
         if (alertType != null && !alertType.isEmpty()) {
             openIntent.putExtra(EXTRA_ALERT_TYPE, alertType);
+        }
+        if (target != null && !target.isEmpty()) {
+            openIntent.putExtra(EXTRA_ALERT_TARGET, target);
         }
         PendingIntent pendingIntent = PendingIntent.getActivity(
             context,
@@ -1931,7 +1947,7 @@ public class QortalForegroundService extends Service {
         String fromAddress,
         String alertType
     ) {
-        showAlert(context, alertId, title, body, iconUrl, fromAddress, alertType, "");
+        showAlert(context, alertId, title, body, iconUrl, fromAddress, alertType, "", "");
     }
 
     public static void showAlert(
@@ -1942,6 +1958,7 @@ public class QortalForegroundService extends Service {
         String iconUrl,
         String fromAddress,
         String alertType,
+        String target,
         String alertTag
     ) {
         showAlertNotification(
@@ -1952,6 +1969,7 @@ public class QortalForegroundService extends Service {
             iconUrl,
             fromAddress,
             alertType,
+            target,
             alertTag,
             MessageWake.onPageAlert(alertTag)
         );
@@ -1965,6 +1983,7 @@ public class QortalForegroundService extends Service {
      */
     public static void showPlainMessageAlert(
         Context context,
+        String account,
         String address,
         String name,
         String cursor,
@@ -1997,6 +2016,7 @@ public class QortalForegroundService extends Service {
             null,
             address,
             "direct",
+            new JSONObject(Collections.singletonMap("account", account)).toString(),
             tag,
             cursor,
             quiet

@@ -2,8 +2,12 @@ import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
 export type AlertNotificationActionEvent = {
+  /** What the tapped alert is about, as given to showAlertNotification. */
+  target?: string;
   fromAddress?: string;
   type?: 'direct' | 'group' | 'general';
+  /** When it was tapped. */
+  at?: number;
 };
 
 export type IncomingCallActionEvent = {
@@ -207,6 +211,8 @@ export interface QortalBackgroundPlugin {
     title?: string;
     body?: string;
     iconUrl?: string;
+    /** JSON of what a tap opens; comes back with alertNotificationAction. */
+    target?: string;
     fromAddress?: string;
     notificationType?: 'direct' | 'group' | 'general' | 'payment';
   }): Promise<{ success: boolean }>;
@@ -231,9 +237,12 @@ export interface QortalBackgroundPlugin {
     transferId: string;
   }): Promise<{ success: boolean }>;
 
+  /** The tapped alert the page hasn't opened yet; it clears it then. */
   getPendingAlertNotification(): Promise<{
+    target?: string;
     fromAddress?: string;
     type?: string;
+    at?: number;
   }>;
 
   clearPendingAlertNotification(): Promise<{ success: boolean }>;

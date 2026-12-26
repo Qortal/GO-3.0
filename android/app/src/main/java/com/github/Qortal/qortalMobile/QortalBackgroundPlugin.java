@@ -36,8 +36,11 @@ public class QortalBackgroundPlugin extends Plugin {
     private ConnectivityManager.NetworkCallback networkCallback;
     private boolean deviceNetworkWatchersRegistered = false;
     private Boolean lastEmittedDeviceOnline = null;
-    private String pendingAlertFromAddress;
-    private String pendingAlertType;
+    /**
+     * The tapped alert until the page has opened it
+     * (clearPendingAlertNotification): before the login nothing there can.
+     */
+    private volatile JSObject pendingAlert;
     private BackgroundKeepAlive.Listener keepAliveListener;
     private MessageWake.Listener messageWakeListener;
 
@@ -120,7 +123,7 @@ public class QortalBackgroundPlugin extends Plugin {
         // A page runs again: the status notification may use its text.
         QortalForegroundService.onPageLoaded();
 
-        consumeLaunchIntent(getActivity() != null ? getActivity().getIntent() : null);
+        pendingAlert = takeTappedAlert(getActivity() != null ? getActivity().getIntent() : null);
     }
 
     /**
@@ -140,36 +143,42 @@ public class QortalBackgroundPlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        consumeLaunchIntent(intent);
-        emitPendingAlertNotification();
+        // The intent GO starts with comes here too, already read by load().
+        JSObject alert = takeTappedAlert(intent);
+        if (alert == null) {
+            return;
+        }
+        pendingAlert = alert;
+        notifyListeners("alertNotificationAction", alert);
     }
 
-    private void consumeLaunchIntent(Intent intent) {
+    /** What the tapped alert behind this intent says, once; null for any other intent. */
+    private static JSObject takeTappedAlert(Intent intent) {
         if (intent == null) {
-            return;
+            return null;
         }
 
-        String fromAddress = intent.getStringExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
-        String alertType = intent.getStringExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
-        if (fromAddress != null && !fromAddress.trim().isEmpty()) {
-            pendingAlertFromAddress = fromAddress.trim();
-            pendingAlertType = alertType != null ? alertType.trim() : "";
-            intent.removeExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
-            intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
+        String fromAddress = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
+        String alertType = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_TYPE);
+        String target = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_TARGET);
+        if (fromAddress.isEmpty() && target.isEmpty()) {
+            return null;
         }
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TARGET);
+        JSObject alert = new JSObject();
+        alert.put("fromAddress", fromAddress);
+        alert.put("type", alertType);
+        alert.put("target", target);
+        // It may wait for a login.
+        alert.put("at", System.currentTimeMillis());
+        return alert;
     }
 
-    private void emitPendingAlertNotification() {
-        if (pendingAlertFromAddress == null || pendingAlertFromAddress.isEmpty()) {
-            return;
-        }
-
-        JSObject payload = new JSObject();
-        payload.put("fromAddress", pendingAlertFromAddress);
-        payload.put("type", pendingAlertType != null ? pendingAlertType : "");
-        notifyListeners("alertNotificationAction", payload);
-        pendingAlertFromAddress = null;
-        pendingAlertType = null;
+    private static String trimmedExtra(Intent intent, String name) {
+        String value = intent.getStringExtra(name);
+        return value != null ? value.trim() : "";
     }
 
     @Override
@@ -376,6 +385,7 @@ public class QortalBackgroundPlugin extends Plugin {
         String fromAddress = call.getString("fromAddress", "");
         String notificationType = call.getString("notificationType", "");
         String alertTag = call.getString("alertTag", "");
+        String target = call.getString("target", "");
         QortalForegroundService.showAlert(
             context,
             alertId,
@@ -384,6 +394,7 @@ public class QortalBackgroundPlugin extends Plugin {
             iconUrl,
             fromAddress,
             notificationType,
+            target,
             alertTag
         );
 
@@ -451,18 +462,13 @@ public class QortalBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void getPendingAlertNotification(PluginCall call) {
-        JSObject ret = new JSObject();
-        if (pendingAlertFromAddress != null && !pendingAlertFromAddress.isEmpty()) {
-            ret.put("fromAddress", pendingAlertFromAddress);
-            ret.put("type", pendingAlertType != null ? pendingAlertType : "");
-        }
-        call.resolve(ret);
+        JSObject alert = pendingAlert;
+        call.resolve(alert != null ? alert : new JSObject());
     }
 
     @PluginMethod
     public void clearPendingAlertNotification(PluginCall call) {
-        pendingAlertFromAddress = null;
-        pendingAlertType = null;
+        pendingAlert = null;
         JSObject ret = new JSObject();
         ret.put("success", true);
         call.resolve(ret);

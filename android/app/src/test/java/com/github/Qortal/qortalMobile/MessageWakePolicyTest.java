@@ -405,6 +405,14 @@ public class MessageWakePolicyTest {
         assertTrue(alertsAfter(MIN).isEmpty());
     }
 
+    /** It stays in the tray after a logout; a tap may then come in another account. */
+    @Test
+    public void aPlainAlertNamesTheAccountItIsFor() {
+        announce(ANNA, "cursor01");
+        now += 40 * SECOND;
+        assertEquals(ME, policy.takePlainAlerts(now).get(0).account);
+    }
+
     @Test
     public void anUnnamedEventGetsNoPlainAlert() {
         assertTrue(announce(ANNA, ""));
