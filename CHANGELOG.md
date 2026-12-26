@@ -25,6 +25,11 @@ desktop Hub. The format is based on
   tone. With Do Not Disturb on, GO only shows the call. A ring silenced with
   the power key also stays silent when You unlock the phone; it used to start
   again.
+- **A call no longer leaves the sound on** _(mobile)_ — when the media or
+  call volume is at 0, GO raises it for a call so that You hear the other
+  side, but it stayed raised, and the next video or game played out loud. It
+  now goes back to 0 after the call, unless You changed it meanwhile or
+  connected or removed a headset. With a Bluetooth headset it stays raised.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
