@@ -11,6 +11,23 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Payment and Q-Mail notifications follow Your node** _(shared)_ — after a
+  change of node while signed in, GO kept listening for payments, Q-Mail and
+  the notifications Q-Apps asked for on the node You had left. That node still
+  heard Your address, and sent the notifications, until its connection
+  dropped. GO now leaves the old node at once and listens on the new one.
+- **Payment and Q-Mail notifications come back after a lost connection**
+  _(shared)_ — if the node did not answer when GO tried to connect again, for
+  example because the phone had no network, these notifications could stay off
+  until You signed in again. GO now tries every 10 seconds until the node
+  answers, also after a change of node.
+- **"Public node is back" when it was not** _(mobile)_ — a web page in the
+  public node's place, such as an error page, counted as an answer from the
+  node, so GO could say the public node was back and open the waiting app on
+  that page. GO now waits for the node's own answer.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

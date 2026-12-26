@@ -22,7 +22,8 @@ import {
 const PUBLIC = 'https://ext-node.qortal.link';
 const PRIVATE = 'http://192.168.1.20:12391';
 
-type Answer = number | 'fail';
+/** 'html': a web page with status 200, as an error or parking page sends. */
+type Answer = number | 'fail' | 'html';
 
 let nodeUrl = PUBLIC;
 let online = true;
@@ -34,7 +35,12 @@ let fallback: Answer = 200;
 const statusFetch = vi.fn(async (_input: unknown, _init?: unknown) => {
   const answer = answers.length ? answers.shift()! : fallback;
   if (answer === 'fail') throw new TypeError('Failed to fetch');
-  return { ok: answer >= 200 && answer < 300, status: answer } as Response;
+  if (answer === 'html') {
+    return new Response('<!DOCTYPE html><html></html>', { status: 200 });
+  }
+  return new Response(answer === 200 ? '{"syncPercent":100}' : 'no', {
+    status: answer,
+  });
 });
 
 /** Long enough for a failed ask, the pause and the second ask. */
@@ -107,6 +113,71 @@ describe('public node watch', () => {
     expect(String(statusFetch.mock.calls[0][0])).toBe(`${PUBLIC}/admin/status`);
     expect(getPublicNodeSnapshot().health).toBe('up');
   });
+
+  it('does not take a web page with status 200 for a working node', async () => {
+    fallback = 'html';
+
+    void checkPublicNodeNow();
+    await settleProbe();
+
+    expect(statusFetch).toHaveBeenCalledTimes(2);
+    expect(getPublicNodeSnapshot().health).toBe('down');
+
+    // The page alone does not bring the waiting app back either.
+    const { opened, retry } = holdTorq();
+    expect(opened).toBe(false);
+    await settleProbe();
+    await untilNextCheck();
+    await settleProbe();
+    expect(retry).not.toHaveBeenCalled();
+
+    fallback = 200;
+    await untilNextCheck();
+    expect(getPublicNodeSnapshot().health).toBe('up');
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a node that stops halfway through its answer as down', async () => {
+    statusFetch.mockImplementationOnce(
+      async () => new Response(new ReadableStream(), { status: 200 })
+    );
+    fallback = 'fail';
+
+    void checkPublicNodeNow();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(getPublicNodeSnapshot().checking).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_010);
+
+    expect(getPublicNodeSnapshot()).toMatchObject({
+      health: 'down',
+      checking: false,
+    });
+  });
+
+  it.each([401, 403, 404])(
+    'still takes a %i for an answer from the node',
+    async (status) => {
+      fallback = status;
+
+      void checkPublicNodeNow();
+      await settleProbe();
+
+      expect(statusFetch).toHaveBeenCalledTimes(1);
+      expect(getPublicNodeSnapshot().health).toBe('up');
+    }
+  );
+
+  it.each([408, 429, 502])(
+    'takes a %i for no answer from the node',
+    async (status) => {
+      fallback = status;
+
+      void checkPublicNodeNow();
+      await settleProbe();
+
+      expect(getPublicNodeSnapshot().health).toBe('down');
+    }
+  );
 
   it('holds an app while the node is down and opens it when the node is back', async () => {
     await goDown();

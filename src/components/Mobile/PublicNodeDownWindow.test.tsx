@@ -34,7 +34,7 @@ import { PublicNodeDownWindow } from './PublicNodeDownWindow';
 let nodeAnswers = false;
 const statusFetch = vi.fn(async () => {
   if (!nodeAnswers) throw new TypeError('Failed to fetch');
-  return { ok: true, status: 200 } as Response;
+  return { ok: true, status: 200, json: async () => ({}) } as Response;
 });
 
 const settle = () =>
