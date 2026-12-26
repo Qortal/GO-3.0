@@ -377,8 +377,9 @@ export const ListOfJoinRequests = ({
                     opacity: 1,
                     pointerEvents: 'auto',
                   },
-                  // Touch screens have no hover to reveal it.
-                  '@media (hover: none)': {
+                  // Touch screens have no hover to reveal it. Some Samsung phones
+                  // say they do, but their main pointer is still a finger.
+                  '@media (hover: none), (pointer: coarse)': {
                     '& .compact-row-action': {
                       height: 40,
                       opacity: 1,

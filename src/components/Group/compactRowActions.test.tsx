@@ -23,12 +23,18 @@ vi.mock('react-virtualized', async (importOriginal) => {
   };
 });
 
-/** What the styles for screens without hover set on `element`. */
+/**
+ * The Galaxy S8+ reports `hover: hover` although it is worked with a finger,
+ * so the styles have to ask for a coarse pointer as well.
+ */
+const TOUCH = '(hover: none), (pointer: coarse)';
+
+/** What the styles for touch screens set on `element`. */
 const touchStyles = (element: Element) => {
   const styles: Record<string, string> = {};
   for (const sheet of Array.from(document.styleSheets)) {
     for (const rule of Array.from(sheet.cssRules)) {
-      if ((rule as CSSMediaRule).media?.mediaText !== '(hover: none)') continue;
+      if ((rule as CSSMediaRule).media?.mediaText !== TOUCH) continue;
       for (const inner of Array.from((rule as CSSMediaRule).cssRules)) {
         const { selectorText, style } = inner as CSSStyleRule;
         if (!element.matches(selectorText)) continue;

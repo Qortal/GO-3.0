@@ -51,7 +51,7 @@ desktop Hub. The format is based on
   cancels an invite stayed hidden until the row was tapped, so requests
   looked as if they could not be accepted on a phone. Both are now always
   there on touch screens and easier to hit, as is the X that lifts a ban,
-  and their labels are translated.
+  which some Samsung phones never showed. Their labels are translated.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
