@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({ handleSaveNodeInfo: vi.fn() }));
@@ -59,6 +59,19 @@ describe('adding a node', () => {
       expect(screen.queryByText(REFUSED)).not.toBeInTheDocument();
     }
   );
+
+  it('marks the node in use again after Cancel', async () => {
+    render(<MobileNodeConnectionSettings />);
+    await act(async () => {});
+    const publicNode = () => screen.getByText('Public node').closest('button');
+    const marked = () =>
+      within(publicNode()).queryByTestId('RadioButtonCheckedRoundedIcon');
+    expect(marked()).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Add private node'));
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(marked()).toBeInTheDocument();
+  });
 
   it('saves any other address and uses it', async () => {
     await typeAddress('http://192.168.1.5:12391/');

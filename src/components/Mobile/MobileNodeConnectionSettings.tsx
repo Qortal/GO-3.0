@@ -627,7 +627,15 @@ export function MobileNodeConnectionSettings({
               ? t('auth:mobile_node_settings.saving')
               : t('auth:mobile_node_settings.save_and_use')}
           </AuthButton>
-          <AuthButton onClick={closeEditor} disabled={busy} fullWidth>
+          <AuthButton
+            onClick={() => {
+              closeEditor();
+              // The node in use is marked again; the editor took its mark.
+              setMode(resolveNodeMode(selectedNode?.url));
+            }}
+            disabled={busy}
+            fullWidth
+          >
             {t('auth:mobile_node_settings.cancel')}
           </AuthButton>
         </Box>
