@@ -1,5 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { QortalBackground } from '../plugins/QortalBackground';
+import { getData } from './chromeStorage';
 import { isCapacitor } from './platform';
 import { fetchChatAvatarDataUrl } from './chatAvatarUrl';
 import { parseQdnThumbnailRef } from './qdnThumbnailRef';
@@ -10,6 +11,8 @@ type OsNotificationOptions = {
   body: string;
   id?: string;
   iconUrl?: string;
+  /** What a tap on the alert opens (openNotificationPayload). */
+  target?: Record<string, unknown>;
   fromAddress?: string;
   notificationType?: 'direct' | 'group' | 'general' | 'payment';
   onClick?: () => void;
@@ -110,6 +113,7 @@ export const showOsNotification = async ({
   body,
   id,
   iconUrl,
+  target,
   fromAddress,
   notificationType,
 }: OsNotificationOptions): Promise<void> => {
@@ -126,6 +130,11 @@ export const showOsNotification = async ({
   }
 
   try {
+    // Whose alert this is. It stays in the tray after a logout, and a tap must
+    // not open it in another account.
+    const wallet = await getData<{ address0?: string }>('walletInfo').catch(
+      () => null
+    );
     await ensureNotificationChannels();
     const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== 'granted') {
@@ -148,6 +157,10 @@ export const showOsNotification = async ({
       title,
       body,
       iconUrl: resolvedIconUrl,
+      target:
+        target || fromAddress
+          ? JSON.stringify({ ...target, account: wallet?.address0 })
+          : undefined,
       fromAddress,
       notificationType,
     });

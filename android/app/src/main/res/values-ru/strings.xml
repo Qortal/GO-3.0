@@ -40,4 +40,8 @@
     <string name="media_loading">Загрузка…</string>
     <string name="video_compress_channel_name">Сжатие видео</string>
     <string name="video_compress_channel_description">Показывает ход работы, пока GO уменьшает видео для Torq, с кнопкой «Отмена».</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">Новое от {{name}}</string>
+    <string name="message_alert_title_unknown">Новое в Q-Chat</string>
+    <string name="message_alert_text">Откройте Q-Chat, чтобы посмотреть.</string>
 </resources>

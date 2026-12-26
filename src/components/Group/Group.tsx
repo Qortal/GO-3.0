@@ -2960,6 +2960,15 @@ const GroupInner = ({
     userInfo?.name,
   ]);
 
+  // A chat opened before the list was in (openDirectChatFromNotification) has
+  // its address over it until the list knows the name.
+  useEffect(() => {
+    const address = selectedDirect?.address;
+    if (!address || selectedDirect.name !== address) return;
+    const row = displayDirects.find((direct) => direct?.address === address);
+    if (row?.name && row.name !== address) setSelectedDirect(row);
+  }, [displayDirects, selectedDirect]);
+
   useEffect(() => {
     if (!reticulumChatEnabled || desktopSideView !== 'directs') return;
     // Desktop keeps a conversation open next to the DM list. On phones the
@@ -4391,10 +4400,14 @@ const GroupInner = ({
       isLoadingOpenSectionFromNotification.current = true;
       const directAddress = e.detail?.from;
 
-      const findDirect = displayDirects?.find(
-        (direct) => direct?.address === directAddress
-      );
-      if (findDirect?.address === selectedDirect?.address) {
+      // At a cold start the list isn't in yet, and a stranger's first message
+      // may not be in it: the address is enough to open the chat.
+      const findDirect =
+        displayDirects?.find((direct) => direct?.address === directAddress) ??
+        (validateAddress(directAddress)
+          ? { address: directAddress, name: directAddress }
+          : undefined);
+      if (!directAddress || selectedDirect?.address === directAddress) {
         openQChatTab();
         isLoadingOpenSectionFromNotification.current = false;
         return;
@@ -5015,13 +5028,22 @@ const GroupInner = ({
     if (chatTwoPane && mobileListPanelOpen) setMobileListPanelOpen(false);
   }, [chatTwoPane, mobileListPanelOpen]);
 
-  // About Group is opened from the long-press menu on this panel — tuck the
-  // panel away so the dialog is not obscured by the slide-over surface.
+  // What opens over or under this panel tucks it away: About Group, opened
+  // from its long-press menu, and a chat an alert, GO's bell or a link opens,
+  // which would otherwise stay hidden behind the list.
   useEffect(() => {
-    const hideListForAbout = () => setMobileListPanelOpen(false);
-    subscribeToEvent('openReticulumGroupAbout', hideListForAbout);
+    const hideList = () => setMobileListPanelOpen(false);
+    const events = [
+      'openReticulumGroupAbout',
+      'openGroupMessage',
+      'openGroupAnnouncement',
+      'openThreadNewPost',
+      'openDirectMessage',
+      'openDirectMessageInternal',
+    ];
+    events.forEach((name) => subscribeToEvent(name, hideList));
     return () =>
-      unsubscribeFromEvent('openReticulumGroupAbout', hideListForAbout);
+      events.forEach((name) => unsubscribeFromEvent(name, hideList));
   }, []);
 
   // Android back inside Q-Chat: if a thread (group / DM / new chat) is open in
@@ -5616,6 +5638,11 @@ const GroupInner = ({
     setNotificationReticulumChannelId('');
     setNotificationReticulumMessageId('');
   }, []);
+
+  const clearReticulumCalendarTarget = useCallback(
+    () => setReticulumCalendarTarget(null),
+    []
+  );
 
   const closeReticulumMembersPanel = useCallback(() => {
     setReticulumChatMembersPanelOpen(false);
@@ -7026,6 +7053,9 @@ const GroupInner = ({
                     reticulumCalendarOpenRequest={reticulumCalendarOpenRequest}
                     reticulumCalendarTarget={reticulumCalendarTarget}
                     onReticulumCalendarOpenChange={setReticulumCalendarOpen}
+                    onReticulumCalendarTargetOpened={
+                      clearReticulumCalendarTarget
+                    }
                     isGroupOwner={groupOwner?.owner === myAddress}
                   />
                 </PersistentSectionLayer>

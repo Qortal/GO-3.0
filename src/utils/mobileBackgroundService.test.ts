@@ -33,6 +33,9 @@ const NATIVE_KEYS = [
   'battery_pause_text',
   'fgs_timeout_text',
   'fgs_timeout_title',
+  'message_alert_text',
+  'message_alert_title',
+  'message_alert_title_unknown',
   'status_paused_text',
   'status_paused_title',
   'status_syncing_background',
@@ -82,6 +85,7 @@ describe('native localized strings', () => {
     const strings = lastStrings();
     expect(Object.keys(strings).sort()).toEqual(NATIVE_KEYS);
     expect(strings.status_waiting_text).toContain('{{count}}');
+    expect(strings.message_alert_title).toContain('{{name}}');
     expect(strings.fgs_timeout_title).toBe('GO paused');
     expect(strings.battery_pause_text).toContain('6 hours on battery');
   });

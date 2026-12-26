@@ -590,8 +590,7 @@ describe('the real group chat on a phone', () => {
     return event.defaultPrevented;
   };
 
-  /** The group chat on a phone; resolves to the header's channel opener. */
-  const renderPhoneChat = () => {
+  const drawPhoneChat = (props: Record<string, unknown> = {}) => {
     const Chat = ChatGroup as any;
     root = createRoot(document.body.appendChild(document.createElement('div')));
     root.render(
@@ -610,9 +609,15 @@ describe('the real group chat on a phone', () => {
           selectedGroup={7}
           selectedGroupName="Painters"
           triedToFetchSecretKey
+          {...props}
         />
       </ThemeProvider>
     );
+  };
+
+  /** The group chat on a phone; resolves to the header's channel opener. */
+  const renderPhoneChat = () => {
+    drawPhoneChat();
     return waitFor(
       () =>
         screen
@@ -712,5 +717,24 @@ describe('the real group chat on a phone', () => {
     await waitFor(() => expect(searchOpen()).toBe(false), patiently);
     // Closed: Back goes on to leave the group, as before.
     await backIsLeftToOthers();
+  }, 60_000);
+
+  it("says when it has opened the calendar at a reminder's event", async () => {
+    const onReticulumCalendarTargetOpened = vi.fn();
+    drawPhoneChat({
+      onReticulumCalendarTargetOpened,
+      reticulumCalendarOpenRequest: 1,
+      reticulumCalendarTarget: {
+        eventId: 'event-1',
+        groupId: 7,
+        occurrenceStart: Date.UTC(2026, 0, 15),
+        timezone: 'UTC',
+      },
+    });
+    await waitFor(
+      () => expect(screen.getByLabelText('Previous month')).toBeTruthy(),
+      patiently
+    );
+    expect(onReticulumCalendarTargetOpened).toHaveBeenCalledTimes(1);
   }, 60_000);
 });

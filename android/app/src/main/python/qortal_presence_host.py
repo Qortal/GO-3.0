@@ -3317,6 +3317,29 @@ def poll_batch(timeout_ms=250, max_frames=32, linger_ms=12):
     return "\n".join(frames)
 
 
+def verify_signature(public_key_b58, signature_b58, message):
+    """True when the Qortal account key ``public_key_b58`` signed ``message``.
+
+    For native code that acts on a signed frame while the page is frozen
+    (MessageWake); the page's chat engine checks what it reads itself. Never
+    raises: a key or signature of the wrong size or alphabet is just refused.
+    """
+    try:
+        import RNS
+        import presence_bridge as pb
+
+        public_key = pb.qortal_base58_decode(public_key_b58)
+        signature = pb.qortal_base58_decode(signature_b58)
+        if len(public_key) != 32 or len(signature) != 64:
+            return False
+        RNS.Cryptography.Ed25519PublicKey.from_public_bytes(public_key).verify(
+            signature, message.encode("utf-8")
+        )
+        return True
+    except Exception:  # noqa: BLE001 - every failure means "not signed"
+        return False
+
+
 def transport_status(detail=False):
     """Snapshot of the bridge's own RNS hub interfaces, as a JSON string.
 

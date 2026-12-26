@@ -493,6 +493,7 @@
     "help": {
       "always": "GOがバックグラウンドで動作している間は常にチャットを同期します。バッテリーの消費が目に見えて増えます。",
       "charging": "スマートフォンの充電中はチャットの同期を続けます。",
+      "message_wake": "バッテリー駆動中は、友だちからメッセージが届くとGOが少しの間だけ動作します。",
       "off": "GOを離れて約1分後にチャットの同期が止まり、再び開いたときに追いつきます。",
       "outbox": "バッテリー駆動中でも、GOを離れてから最大3分間は送信待ちのメッセージを送り切ります。",
       "relay": "Wi-Fi接続で充電中は、ほかの人のメッセージの中継にも協力します。"
@@ -506,6 +507,9 @@
       "battery_pause_text": "バッテリー駆動が6時間続いたので、GOは節電のためバックグラウンド接続を一時停止しました。再接続するにはGOを開いてください。",
       "fgs_timeout_text": "AndroidがGOのバックグラウンド接続を一時停止しました。再接続するにはGOを開いてください。",
       "fgs_timeout_title": "GOは一時停止中です",
+      "message_alert_text": "Q-Chatを開いて確認してください。",
+      "message_alert_title": "{{name}}から新着があります",
+      "message_alert_title_unknown": "Q-Chatに新着があります",
       "status_paused_text": "チャットを同期するにはGOを開いてください。",
       "status_paused_title": "チャットは一時停止中です",
       "status_syncing_background": "バックグラウンドでチャットを同期中",

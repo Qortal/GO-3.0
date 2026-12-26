@@ -493,6 +493,7 @@
     "help": {
       "always": "只要GO在后台运行就保持聊天同步。耗电量明显增加。",
       "charging": "手机充电时保持聊天同步。",
+      "message_wake": "使用电池时，好友给您发消息会短暂唤醒GO。",
       "off": "离开GO大约一分钟后聊天会停止同步，再次打开时会自动补上。",
       "outbox": "使用电池时，GO仍会在您离开后最多3分钟内发送完等待中的消息。",
       "relay": "手机连接Wi-Fi充电时，GO还会帮助为他人中继消息。"
@@ -506,6 +507,9 @@
       "battery_pause_text": "GO 在使用电池 6 小时后已暂停后台连接以节省电量。打开 GO 以重新连接。",
       "fgs_timeout_text": "Android 已暂停 GO 的后台连接。打开 GO 以重新连接。",
       "fgs_timeout_title": "GO 已暂停",
+      "message_alert_text": "打开Q-Chat查看。",
+      "message_alert_title": "{{name}}有新动态",
+      "message_alert_title_unknown": "Q-Chat有新动态",
       "status_paused_text": "打开 GO 以同步你的聊天。",
       "status_paused_title": "聊天已暂停",
       "status_syncing_background": "正在后台同步聊天",

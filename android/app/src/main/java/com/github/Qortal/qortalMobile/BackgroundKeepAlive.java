@@ -33,11 +33,12 @@ import java.util.List;
  * document.visibilityState.
  *
  * With the screen off the CPU sleeps unless a partial wake lock is held, so
- * one is taken on the charger and during the short outbox window. Some
- * vendors (vivo, measured) freeze the whole process anyway; a late service
- * tick while the wake lock is held records that as a vendor freeze in a
- * short log ({@link VendorFreezeLog}). The page decides from that log whether
- * and when to point the user at the phone's battery settings.
+ * one is taken on the charger, during the short outbox window and while a
+ * friend's message is being fetched. Some vendors (vivo, measured) freeze the
+ * whole process anyway; a late service tick while the wake lock is held
+ * records that as a vendor freeze in a short log ({@link VendorFreezeLog}).
+ * The page decides from that log whether and when to point the user at the
+ * phone's battery settings.
  *
  * On Android 15+, after 6 h off screen on battery (mode charging or off), GO
  * pauses the status service and the hubs until it is opened
@@ -189,6 +190,8 @@ public final class BackgroundKeepAlive {
     private boolean mediaPlaying;
     /** elapsedRealtime until which a player button keeps the page running, or 0. */
     private long mediaWakeUntilMs;
+    /** elapsedRealtime until which a friend's message is being fetched, or 0 (MessageWake). */
+    private long messageWakeUntilMs;
     private boolean sessionActive;
     private boolean suspended;
     private boolean serviceRunning;
@@ -273,6 +276,7 @@ public final class BackgroundKeepAlive {
         mainHandler.removeCallbacks(stopReapplyRunnable);
         // On screen: no battery pause (checkBatteryPause would skip it anyway).
         mainHandler.removeCallbacks(batteryPauseCheckRunnable);
+        MessageWake.onScreen();
         requestEvaluate();
     }
 
@@ -294,6 +298,7 @@ public final class BackgroundKeepAlive {
             // Logged out: nothing of ours waits to leave any more.
             if (!active) outboxPending = false;
         }
+        if (!active) MessageWake.onSessionEnded();
         requestEvaluate();
     }
 
@@ -383,6 +388,24 @@ public final class BackgroundKeepAlive {
             mediaWakeUntilMs = until;
         }
         requestEvaluate();
+    }
+
+    /**
+     * A friend's message is being fetched: the page may be frozen and the CPU
+     * asleep, so keep both running until {@code untilMs} (elapsedRealtime). A
+     * later call moves the end either way; 0 ends it.
+     */
+    public void setMessageWakeUntil(long untilMs) {
+        synchronized (this) {
+            if (messageWakeUntilMs == untilMs) return;
+            messageWakeUntilMs = untilMs;
+        }
+        requestEvaluate();
+    }
+
+    /** Whether something new from a friend has to wake the page now. */
+    public synchronized boolean messageNeedsWake() {
+        return KeepAlivePolicy.messageNeedsWake(inputsLocked(SystemClock.elapsedRealtime()));
     }
 
     /**
@@ -558,6 +581,27 @@ public final class BackgroundKeepAlive {
         mainHandler.post(evaluateRunnable);
     }
 
+    /** Inputs for whether the page has to run. Caller holds {@code this}. */
+    private KeepAlivePolicy.Inputs inputsLocked(long now) {
+        boolean pageAttached = webViewRef.get() != null;
+        KeepAlivePolicy.Inputs in = new KeepAlivePolicy.Inputs();
+        in.mode = mode;
+        in.activityStopped = activityStopped;
+        in.stoppedAtMs = stoppedAtMs;
+        in.nowMs = now;
+        in.charging = battery.charging();
+        in.outboxPending = outboxPending;
+        in.sessionActive = sessionActive && pageAttached;
+        in.suspended = suspended;
+        in.callActive = callActive;
+        in.callRinging = callRinging;
+        in.mediaPlaying = mediaPlaying;
+        in.mediaWake = mediaWakeUntilMs > now;
+        in.messageWake = messageWakeUntilMs > now;
+        in.pageAttached = pageAttached;
+        return in;
+    }
+
     /** Apply the rule. Main thread only. */
     private void evaluate() {
         long now = SystemClock.elapsedRealtime();
@@ -572,20 +616,7 @@ public final class BackgroundKeepAlive {
         synchronized (this) {
             evaluatePosted = false;
             webView = webViewRef.get();
-            KeepAlivePolicy.Inputs in = new KeepAlivePolicy.Inputs();
-            in.mode = mode;
-            in.activityStopped = activityStopped;
-            in.stoppedAtMs = stoppedAtMs;
-            in.nowMs = now;
-            in.charging = battery.charging();
-            in.outboxPending = outboxPending;
-            in.sessionActive = sessionActive && webView != null;
-            in.suspended = suspended;
-            in.callActive = callActive;
-            in.callRinging = callRinging;
-            in.mediaPlaying = mediaPlaying;
-            in.mediaWake = mediaWakeUntilMs > now;
-            in.pageAttached = webView != null;
+            KeepAlivePolicy.Inputs in = inputsLocked(now);
             keep = KeepAlivePolicy.shouldKeepVisible(in);
             holdLock = serviceRunning && KeepAlivePolicy.shouldHoldWakeLock(in);
             stopped = activityStopped;
@@ -600,6 +631,9 @@ public final class BackgroundKeepAlive {
             nextDeadline = minPositive(outboxEnd, relayDue);
             if (mediaWakeUntilMs > now) {
                 nextDeadline = minPositive(nextDeadline, mediaWakeUntilMs - now);
+            }
+            if (messageWakeUntilMs > now) {
+                nextDeadline = minPositive(nextDeadline, messageWakeUntilMs - now);
             }
             currentListener = listener;
         }

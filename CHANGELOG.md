@@ -11,6 +11,58 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **A friend's message reaches You while GO is asleep** _(mobile)_ — on
+  battery Android puts GO to sleep about a minute after You leave it, and a
+  direct message that came in after that was only shown once You opened GO.
+  Now a friend's message wakes GO for a moment: it fetches the message, shows
+  the usual alert and goes back to sleep. This works with background sync on
+  **While charging** (the default) and **Always**, not on **Off**. Only
+  people in Your friend list can wake GO, their announcement has to carry a
+  valid signature, and all wakes together take at most 12 minutes of an hour.
+  Waking up no longer shows You as online when You have been away for longer
+  than the usual 30 minutes (or Your auto-lock time).
+- **GO says so when it can't fetch a friend's message in time** _(mobile)_ —
+  the sender may be offline again before GO, asleep on battery, has the
+  message. GO now shows "Something new from …" instead of nothing. The usual
+  alert takes its place when the message arrives after all, without a second
+  sound if that is within five minutes. If You read the chat on another
+  device, it goes away the next time GO runs.
+- **Chat alerts aren't lost while GO is in the background** _(mobile)_ — they
+  were shown through GO's background service, which Android doesn't always
+  let GO start while it is off screen. They are now shown directly, and
+  clearing them works from the background as well.
+- **A link opened from another app waits for the login** _(mobile)_ — a
+  qortal:// or qortal.link link to a Q-App, a website or an app's page did
+  nothing when it started GO or came in on the login screen: You landed on
+  Home and had to tap it again. It now opens right after You sign in, if that
+  is within ten minutes. Payment and group links already did.
+- **A payment link isn't filled in a second time** _(mobile)_ — when Android
+  had closed GO in the background and You opened it again from its icon or the
+  recent apps, the link, share or alert that had started it was used once
+  more: the Send window came back filled in, as if the payment was still due.
+  Each is now used once. Reloading GO after an error doesn't bring the link
+  back either.
+- **A tapped alert opens what it is about** _(mobile)_ — a mention, reply,
+  reaction or post now opens its channel at the message, not the group's
+  General channel. An alert from a Q-App (a new Q-Tube video, new Q-Mail)
+  opens that Q-App at its link, and a calendar reminder opens the event;
+  both only brought GO to the front before. This also works when the tap has
+  to start GO and You sign in first, within ten minutes and in the account
+  the alert was for: an alert left in the tray opens nothing in another
+  account.
+- **A chat opened by an alert no longer hides behind the list** _(mobile)_ — if
+  the group list lay over a chat when You last left Q-Chat, a tapped alert, an
+  entry under GO's bell or a link opened its chat behind that list. The list
+  now closes.
+- **A direct message's alert opens the chat when GO has to start** _(mobile)_
+  — tapping it showed only the Q-Chat page with the group list, because the
+  list of Your chats wasn't loaded yet.
+- **A reminder opens the group calendar once** _(shared)_ — after a calendar
+  reminder had opened a group's calendar, the calendar came up again over the
+  chat, at the same event, each time You opened that group.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

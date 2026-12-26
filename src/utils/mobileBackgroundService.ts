@@ -344,7 +344,8 @@ export const subscribeMobilePersistentStatusUpdates = (
 
 // Texts the native side draws on its own (the status notification while the
 // page is frozen, the 'GO paused' notice after Android's time limit or GO's
-// own 6 h battery limit): native key -> i18n key.
+// own 6 h battery limit, the alert for a friend's message the page could not
+// fetch in time): native key -> i18n key.
 const NATIVE_TEXT_KEYS = {
   status_paused_title: 'core:background_sync.native.status_paused_title',
   status_paused_text: 'core:background_sync.native.status_paused_text',
@@ -355,9 +356,13 @@ const NATIVE_TEXT_KEYS = {
   battery_pause_text: 'core:background_sync.native.battery_pause_text',
   status_syncing_background:
     'core:background_sync.native.status_syncing_background',
+  message_alert_title: 'core:background_sync.native.message_alert_title',
+  message_alert_title_unknown:
+    'core:background_sync.native.message_alert_title_unknown',
+  message_alert_text: 'core:background_sync.native.message_alert_text',
 } as const;
 
-/** Current-language texts; `{{count}}` stays literal for native to fill. */
+/** Current-language texts; `{{count}}` and `{{name}}` stay literal for native to fill. */
 export const buildNativeLocalizedStrings = (): Record<string, string> => {
   const strings: Record<string, string> = {};
   for (const [nativeKey, key] of Object.entries(NATIVE_TEXT_KEYS)) {

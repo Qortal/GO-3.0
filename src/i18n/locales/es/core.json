@@ -493,6 +493,7 @@
     "help": {
       "always": "Mantiene el chat sincronizado siempre que GO funciona en segundo plano. Consume notablemente más batería.",
       "charging": "Mantiene el chat sincronizado mientras el teléfono se carga.",
+      "message_wake": "Con batería, GO se activa un momento cuando un amigo te escribe.",
       "off": "El chat deja de sincronizarse aproximadamente un minuto después de salir de GO y se pone al día cuando vuelves a abrirlo.",
       "outbox": "Con batería, GO sigue terminando de enviar tus mensajes pendientes durante hasta 3 minutos después de salir.",
       "relay": "Mientras el teléfono se carga con Wi-Fi, GO también ayuda a retransmitir mensajes de otros."
@@ -506,6 +507,9 @@
       "battery_pause_text": "GO pausó su conexión en segundo plano tras 6 horas con batería para ahorrar energía. Abre GO para volver a conectar.",
       "fgs_timeout_text": "Android pausó la conexión en segundo plano de GO. Abre GO para volver a conectar.",
       "fgs_timeout_title": "GO en pausa",
+      "message_alert_text": "Abre Q-Chat para verlo.",
+      "message_alert_title": "Algo nuevo de {{name}}",
+      "message_alert_title_unknown": "Algo nuevo en Q-Chat",
       "status_paused_text": "Abre GO para sincronizar tus chats.",
       "status_paused_title": "Chat en pausa",
       "status_syncing_background": "Sincronizando el chat en segundo plano",

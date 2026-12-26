@@ -2,8 +2,12 @@ import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
 export type AlertNotificationActionEvent = {
+  /** What the tapped alert is about, as given to showAlertNotification. */
+  target?: string;
   fromAddress?: string;
   type?: 'direct' | 'group' | 'general';
+  /** When it was tapped. */
+  at?: number;
 };
 
 export type IncomingCallActionEvent = {
@@ -99,6 +103,39 @@ export type VendorFreezeDetectedEvent = {
   charging?: boolean;
 };
 
+/** A friend whose direct messages may wake the frozen page and alert. */
+export type MessageAlertFriend = {
+  address: string;
+  name: string;
+  /** Base58; must belong to `address`, native takes that as given. */
+  publicKey: string;
+  /** Newest event of the chat this phone has (dmNotifyCursor), or ''. */
+  cursor: string;
+};
+
+/** A friend's device announced something new while the page was frozen. */
+export type MessageWakeEvent = {
+  from: string;
+  /** Names the event (dmNotifyCursor); '' when the sender left it out. */
+  cursor: string;
+};
+
+/** A direct-message alert in the tray. */
+export type MessageAlertShown = {
+  from: string;
+  /**
+   * The event a plain alert is about: native code posted it because the page
+   * did not have that event yet. Empty for an alert of the page.
+   */
+  cursor: string;
+};
+
+/**
+ * 'held': found and dealt with; 'waiting': found, its alert still waits its
+ * turn; 'missing': could not be fetched.
+ */
+export type MessageWakeResult = 'held' | 'waiting' | 'missing';
+
 export interface QortalBackgroundPlugin {
   /** Persisted natively; default 'charging'. Older native builds reject. */
   setBackgroundSyncMode(options: {
@@ -115,15 +152,35 @@ export interface QortalBackgroundPlugin {
 
   /**
    * Translated texts for notifications the native side draws itself, kept
-   * across restarts. Values may hold a literal `{{count}}` for native to
-   * fill; a missing key falls back to the English resources. Keys:
+   * across restarts. Values may hold a literal `{{count}}` or `{{name}}` for
+   * native to fill; a missing key falls back to the app's resources. Keys:
    * status_paused_title, status_paused_text, status_waiting_text,
    * status_waiting_short, fgs_timeout_title, fgs_timeout_text,
-   * battery_pause_text, status_syncing_background.
+   * battery_pause_text, status_syncing_background, message_alert_title,
+   * message_alert_title_unknown, message_alert_text.
    */
   setLocalizedStrings(options: {
     strings: Record<string, string>;
   }): Promise<{ ok: boolean }>;
+
+  /**
+   * Whose direct messages native code wakes the frozen page for (off screen
+   * on battery; MessageWake.java). `friends` replaces the list before; the
+   * cursors add to what native knows.
+   */
+  setMessageAlertContext(options: {
+    address: string;
+    alertsOn: boolean;
+    friends: MessageAlertFriend[];
+  }): Promise<{ ok: boolean }>;
+
+  /** What came of a 'messageWake' event; the last answer ends the wake. */
+  reportMessageWake(
+    options: MessageWakeEvent & { result: MessageWakeResult }
+  ): Promise<{ ok: boolean }>;
+
+  /** The direct-message alerts in the tray, whichever page posted them. */
+  getMessageAlerts(): Promise<{ alerts: MessageAlertShown[] }>;
 
   acknowledgeVendorFreezeHint(): Promise<{ ok: boolean }>;
 
@@ -154,6 +211,8 @@ export interface QortalBackgroundPlugin {
     title?: string;
     body?: string;
     iconUrl?: string;
+    /** JSON of what a tap opens; comes back with alertNotificationAction. */
+    target?: string;
     fromAddress?: string;
     notificationType?: 'direct' | 'group' | 'general' | 'payment';
   }): Promise<{ success: boolean }>;
@@ -178,9 +237,12 @@ export interface QortalBackgroundPlugin {
     transferId: string;
   }): Promise<{ success: boolean }>;
 
+  /** The tapped alert the page hasn't opened yet; it clears it then. */
   getPendingAlertNotification(): Promise<{
+    target?: string;
     fromAddress?: string;
     type?: string;
+    at?: number;
   }>;
 
   clearPendingAlertNotification(): Promise<{ success: boolean }>;
@@ -248,6 +310,17 @@ export interface QortalBackgroundPlugin {
   addListener(
     eventName: 'alertNotificationAction',
     listenerFunc: (event: AlertNotificationActionEvent) => void
+  ): Promise<PluginListenerHandle>;
+
+  addListener(
+    eventName: 'messageWake',
+    listenerFunc: (event: MessageWakeEvent) => void
+  ): Promise<PluginListenerHandle>;
+
+  /** Native code alerted for a friend's event the page did not fetch in time. */
+  addListener(
+    eventName: 'plainMessageAlert',
+    listenerFunc: (event: MessageAlertShown) => void
   ): Promise<PluginListenerHandle>;
 
   /**
