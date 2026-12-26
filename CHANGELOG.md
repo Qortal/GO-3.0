@@ -33,6 +33,11 @@ desktop Hub. The format is based on
   were shown through GO's background service, which Android doesn't always
   let GO start while it is off screen. They are now shown directly, and
   clearing them works from the background as well.
+- **A link opened from another app waits for the login** _(mobile)_ — a
+  qortal:// or qortal.link link to a Q-App, a website or an app's page did
+  nothing when it started GO or came in on the login screen: You landed on
+  Home and had to tap it again. It now opens right after You sign in, if that
+  is within ten minutes. Payment and group links already did.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

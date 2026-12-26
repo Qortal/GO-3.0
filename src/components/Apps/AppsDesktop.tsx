@@ -174,6 +174,26 @@ function viewerOrderFor(tabs: { tabId?: string }[], prev: string[]): string[] {
     : next;
 }
 
+/**
+ * The saved tabs, and after them the ones opened before they were read (by a
+ * link or a tapped alert). An app that was to open on its open tab takes the
+ * place of its saved tab, or each such start would add one more.
+ */
+function joinSavedTabs(savedTabs: PersistedOpenTab[], openTabs: any[]) {
+  const saved = [...savedTabs];
+  openTabs.forEach((open) => {
+    if (!open?.navigateIfAlreadyOpen) return;
+    const index = saved.findIndex(
+      (tab) =>
+        tab.service === open.service &&
+        tab.name?.toLowerCase() === open.name?.toLowerCase() &&
+        tab.identifier === open.identifier
+    );
+    if (index !== -1) saved.splice(index, 1);
+  });
+  return [...saved.slice(0, MAX_OPEN_APP_TABS - openTabs.length), ...openTabs];
+}
+
 /** Prefer the tab that was to the right of the closed tab; if closed tab was last, use the new last tab */
 function positionalTabAfterClose(
   remainingTabs: { tabId: string }[],
@@ -413,10 +433,9 @@ const AppsDesktopInner = ({
           restoredOrder.length > 0
             ? restoredOrder
             : restoredTabs.map((tab) => tab.tabId);
-        setTabs(restoredTabs);
-        setViewerTabOrder(order);
-        setSelectedTab(null);
-        setActivatedTabIds(new Set());
+        // A tab opened before this (by a link) stays, and stays on screen.
+        setTabs((open) => joinSavedTabs(restoredTabs, open));
+        setViewerTabOrder((open) => [...order, ...open]);
         setIsNewTabWindow(false);
       }
 
