@@ -93,6 +93,32 @@ export function getPrivateAppIdentity(
   };
 }
 
+/**
+ * The tab a private app opens into when it was restored with the session: it
+ * kept the app's name and identifier, not the decrypted app.
+ */
+export function restoredPrivateTabToReplace<T>(
+  tabs: readonly T[],
+  opened: unknown
+): T | null {
+  const app = opened as OpenTab | null | undefined;
+  if (!isPrivateAppTab(app) || !app?.url) return null;
+  const wanted = getPrivateAppIdentity(app);
+  if (!wanted) return null;
+  return (
+    tabs.find((item) => {
+      const tab = item as OpenTab;
+      if (!isPrivateAppTab(tab) || tab.url) return false;
+      const identity = getPrivateAppIdentity(tab);
+      return (
+        identity?.service === wanted.service &&
+        identity.name === wanted.name &&
+        identity.identifier === wanted.identifier
+      );
+    }) ?? null
+  );
+}
+
 /** Persistable privateAppProperties without huge binary logo payloads. */
 export function serializePrivateAppProperties(
   tab: OpenTab | Record<string, unknown>

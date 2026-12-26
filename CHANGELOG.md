@@ -32,6 +32,9 @@ desktop Hub. The format is based on
   Q-App) was taken for a private app: going back to its tab closed it, with
   an error that the private app is not available. It now stays open, also
   when it was saved as private before.
+- **Private apps after a restart** _(mobile)_ — an open private app lost its
+  tab when it could not be fetched. The tab now stays, and the app opens in
+  it.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

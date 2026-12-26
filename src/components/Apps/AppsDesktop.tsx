@@ -98,7 +98,10 @@ import {
   serializeTabForSession,
   type PersistedOpenTab,
 } from '../Mobile/mobileOpenTabsSession';
-import { getPrivateAppIdentity } from '../Mobile/privateAppTabIdentity';
+import {
+  getPrivateAppIdentity,
+  restoredPrivateTabToReplace,
+} from '../Mobile/privateAppTabIdentity';
 import { devZipTabToReplace, isDevZipTab } from '../Mobile/devMode/devModeApp';
 import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
 import {
@@ -1090,21 +1093,25 @@ const AppsDesktopInner = ({
     }
     // Dev Mode: a zip picked again under the same name opens its new build
     // in the tab already showing that app. Duplicate (afterTabId) still
-    // opens a copy next to it.
-    const devTab = data?.afterTabId ? null : devZipTabToReplace(tabs, data);
-    if (devTab) {
-      const rebuilt = { ...devTab, ...data, tabId: devTab.tabId };
+    // opens a copy next to it. A private app restored with the session opens
+    // in the tab that waited for it.
+    const tabToFill = data?.afterTabId
+      ? null
+      : (devZipTabToReplace(tabs, data) ??
+        restoredPrivateTabToReplace(tabs, data));
+    if (tabToFill) {
+      const rebuilt = { ...tabToFill, ...data, tabId: tabToFill.tabId };
       setTabs((prev) =>
-        prev.map((tab) => (tab?.tabId === devTab.tabId ? rebuilt : tab))
+        prev.map((tab) => (tab?.tabId === tabToFill.tabId ? rebuilt : tab))
       );
       setPendingVisualTabActivationId(null);
       setDelayedVisualActiveTabId(null);
-      setEnteringTabIds((prev) => prev.filter((id) => id !== devTab.tabId));
+      setEnteringTabIds((prev) => prev.filter((id) => id !== tabToFill.tabId));
       setIsAddTabFocused(false);
       setIsAddTabWaitingForPointerMove(false);
       addTabPointerOriginRef.current = null;
       setSelectedTab(rebuilt);
-      setActivatedTabIds((prev) => withActivatedTab(prev, devTab.tabId));
+      setActivatedTabIds((prev) => withActivatedTab(prev, tabToFill.tabId));
       setMode('viewer');
       setDesktopViewMode('apps');
       setIsNewTabWindow(false);
@@ -1372,15 +1379,14 @@ const AppsDesktopInner = ({
 
     // Restored private tabs keep Name/Identifier but lose the preview URL.
     // Re-open through decrypt/preview instead of selecting a dead public shell.
+    // The tab stays until the app is there, so it is not lost when the node
+    // has not got it.
     const privateIdentity = getPrivateAppIdentity(data);
     const hasLivePreview =
       data?.isPreview === true &&
       typeof data?.url === 'string' &&
       Boolean(data.url);
     if (privateIdentity && !hasLivePreview) {
-      if (data?.tabId) {
-        executeEvent('removeTab', { data: { tabId: data.tabId } });
-      }
       void openPrivateAppRef.current?.(privateIdentity);
       return;
     }

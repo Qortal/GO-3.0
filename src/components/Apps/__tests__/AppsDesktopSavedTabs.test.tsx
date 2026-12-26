@@ -465,6 +465,19 @@ describe('a public tab opened with an identifier', () => {
     await fire('setSelectedTab', nav!.tabs[0]);
 
     expect(openPrivateApp).toHaveBeenCalledWith(properties);
-    expect(openNames()).toEqual([]);
+    // Its tab stays, also when the app cannot be fetched, and is the one the
+    // app opens in.
+    expect(openNames()).toEqual(['Alice']);
+    const { tabId } = nav!.tabs[0];
+    await fire('addTab', {
+      service: 'APP',
+      name: 'Alice',
+      identifier: 'private-1',
+      isPrivate: true,
+      isPreview: true,
+      url: 'https://localhost/private-app/',
+      privateAppProperties: properties,
+    });
+    expect(nav!.tabs.map((tab) => tab.tabId)).toEqual([tabId]);
   });
 });

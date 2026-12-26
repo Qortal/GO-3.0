@@ -80,10 +80,8 @@ export function openOrSelectTab(tab: OpenTab) {
   if (privateIdentity) {
     // Restored session tabs keep identity but lose the preview URL / decrypt
     // binding — re-open through useHandlePrivateApps instead of selecting a dead shell.
+    // Its tab stays until the app is there (restoredPrivateTabToReplace).
     if (!hasLivePreview || isSavedShell) {
-      if (tab.tabId && !isSavedShell) {
-        closeOpenTab(tab.tabId);
-      }
       executeEvent('openPrivateApp', {
         data: privateIdentity,
       });

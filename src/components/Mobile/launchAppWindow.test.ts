@@ -113,7 +113,7 @@ describe('openOrSelectTab', () => {
       })
     ).toEqual({
       selected: [],
-      removed: [{ tabId: 'abc' }],
+      removed: [],
       openedPrivately: [privateAppProperties],
     });
   });
