@@ -8,12 +8,15 @@ import {
 import { alpha, useTheme } from '@mui/material/styles';
 import { RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAtomValue } from 'jotai';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { PasswordField, ErrorText } from '../index';
 import { AuthButton, AuthScreen, AuthSectionLabel, authPasswordFieldSx } from '../Auth/AuthShell';
 import { useSecureScreen } from '../../hooks/useSecureScreen';
+import { isLoadingAuthenticateAtom } from '../../atoms/global';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 
 type CreateWalletViewProps = {
   creationStep: number;
@@ -65,11 +68,21 @@ export function CreateWalletView({
   const [seedphraseRevealed, setSeedphraseRevealed] = useState(false);
   const [passwordStepError, setPasswordStepError] = useState('');
   const generatedSeedphrase = generatorRef.current?.parsedString || '';
+  const isCreating = useAtomValue(isLoadingAuthenticateAtom);
   // The seed phrase step and the backup step: no screenshots, recordings or
   // recents thumbnail (GO-37). The password step stays capturable.
   useSecureScreen({
     secure: Boolean(walletToBeDownloaded) || creationStep === 2,
   });
+  // Android Back does what the arrow does, but not while the account is being
+  // made. The backup page has no arrow: there Back still minimises GO.
+  useAndroidBack(
+    () => {
+      if (!isCreating) onReturnBack();
+      return true;
+    },
+    { enabled: !walletToBeDownloaded, priority: BACK_PRIORITY.detail }
+  );
   const successAccent = backupDownloaded
     ? {
         border: 'rgba(126,171,255,0.36)',
@@ -204,6 +217,10 @@ export function CreateWalletView({
                   })}
             </Typography>
           </Box>
+
+          {walletToBeDownloadedError && (
+            <ErrorText role="alert">{walletToBeDownloadedError}</ErrorText>
+          )}
 
           <Box
             sx={{
@@ -359,6 +376,10 @@ export function CreateWalletView({
             {t('auth:create_wallet.seed_warning')}
           </Typography>
         </Box>
+
+        {walletToBeDownloadedError && (
+          <ErrorText role="alert">{walletToBeDownloadedError}</ErrorText>
+        )}
 
         <AuthButton onClick={onCreateAccount}>
           {t('auth:create_wallet.create_account')}

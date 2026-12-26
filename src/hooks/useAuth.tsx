@@ -856,6 +856,9 @@ export const useAuth = () => {
   }, []);
 
   const validateApiKeyFromRegistration = useCallback(async () => {
+    // GO keeps the node the user chose: a new key pair needs no node, and one
+    // that doesn't answer right now must not change the choice.
+    if (isGoApp()) return;
     try {
       const { isValid } = await validateApiKey(selectedNode, true);
       if (!isValid) {

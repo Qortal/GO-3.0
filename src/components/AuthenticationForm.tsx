@@ -25,9 +25,10 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import { useAtom, useStore } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import {
   authenticatePasswordAtom,
+  isLoadingAuthenticateAtom,
   mobileLoginSettingsOpenAtom,
 } from '../atoms/global';
 import { PasswordField, ErrorText } from './index';
@@ -51,6 +52,7 @@ import {
 import { ConnectionModeModal } from './Auth/ConnectionModeModal';
 import { MobileLoginSettingsModal } from './Auth/MobileLoginSettingsModal';
 import { WalletAccountEditDialog } from './Auth/WalletAccountEditDialog';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { isCapacitor } from '../utils/platform';
 import { getWallets, storeWallets } from '../background/background.ts';
 import {
@@ -116,7 +118,7 @@ const isAddressLikeLabel = (value?: string, walletAddress?: string) => {
 
 const parsefilenameQortal = (filename?: string) => {
   if (!filename) return '';
-  return filename.startsWith('qortal_backup_') ? filename.slice(14) : filename;
+  return filename.replace(/^qortal_backup_/, '').replace(/\.json$/i, '');
 };
 
 export const AuthenticationForm = ({
@@ -161,11 +163,15 @@ export const AuthenticationForm = ({
   );
   const [biometricUnlockReady, setBiometricUnlockReady] = useState(false);
   const [biometricUnlockBusy, setBiometricUnlockBusy] = useState(false);
+  const isUnlocking = useAtomValue(isLoadingAuthenticateAtom);
   const [biometricStateResolved, setBiometricStateResolved] = useState(false);
   const [showPasswordFallback, setShowPasswordFallback] = useState(
     initialPasswordFallback
   );
   const [editOpen, setEditOpen] = useState(false);
+  // This account in GO's list: what the details show and save. Null for one
+  // that is only opened from a file: there is nowhere to save a name.
+  const [storedWallet, setStoredWallet] = useState<RawWallet | null>(null);
   const didAutoAuthenticateRef = useRef(false);
   const didAutoBiometricRef = useRef(false);
   // The scan is torn down whenever the app leaves the screen — the phone
@@ -236,6 +242,23 @@ export const AuthenticationForm = ({
   }, [rawWallet?.address0, primaryName]);
 
   const walletAddress = rawWallet?.address0?.trim() || '';
+
+  useEffect(() => {
+    let isMounted = true;
+    getWallets()
+      .then((wallets) => {
+        if (!isMounted) return;
+        setStoredWallet(
+          wallets?.find((wallet) => wallet?.address0 === walletAddress) ?? null
+        );
+      })
+      .catch(console.error);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [walletAddress]);
+
   // Only a registered name has an avatar. The wallet's own label is text the
   // user typed: asking QDN for an avatar under it could show a stranger's.
   const effectivePrimaryName = primaryName?.trim() || '';
@@ -413,6 +436,19 @@ export const AuthenticationForm = ({
     showBiometricPrimary,
   ]);
 
+  // Android Back goes to the account list, like the arrow, but not while the
+  // account is being unlocked, nor from under an open window.
+  useAndroidBack(
+    () => {
+      if (!isUnlocking && !biometricUnlockBusy) onBack();
+      return true;
+    },
+    {
+      enabled: !editOpen && !isLoginSettingsOpen,
+      priority: BACK_PRIORITY.detail,
+    }
+  );
+
   const avatarSrc = resolveWalletAvatarSrc({
     primaryName: effectivePrimaryName,
     walletAddress,
@@ -430,7 +466,7 @@ export const AuthenticationForm = ({
   const titleLabel = isAddressLikeLabel(displayLabel, walletAddress)
     ? addressLabel || unnamedAccountLabel
     : displayLabel;
-  const canEditAccountName = !primaryName && !rawWallet?.filename;
+  const canEditAccountName = !primaryName && Boolean(storedWallet);
 
   const handleSaveWalletEdit = useCallback(
     async ({ name, note }: { name?: string; note: string }) => {
@@ -440,16 +476,19 @@ export const AuthenticationForm = ({
       );
       if (idx < 0) return;
 
-      const updated = {
-        ...wallets[idx],
+      const edits = {
         ...(canEditAccountName && name != null ? { name } : {}),
         note,
       };
+      const updated = { ...wallets[idx], ...edits };
       wallets[idx] = updated;
       await storeWallets(wallets);
-      onWalletUpdated?.(updated);
+      setStoredWallet(updated);
+      // A backup file can have a password of its own: what was opened stays
+      // open, only its name and note change.
+      onWalletUpdated?.({ ...rawWallet, ...edits });
     },
-    [canEditAccountName, onWalletUpdated, walletAddress]
+    [canEditAccountName, onWalletUpdated, rawWallet, walletAddress]
   );
 
   const handleRemoveWallet = useCallback(async () => {
@@ -1094,8 +1133,8 @@ export const AuthenticationForm = ({
       <WalletAccountEditDialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        wallet={rawWallet}
-        displayName={displayLabel}
+        wallet={storedWallet ?? rawWallet}
+        displayName={titleLabel}
         addressLabel={addressLabel}
         avatarSrc={avatarSrc}
         canEditAccountName={canEditAccountName}

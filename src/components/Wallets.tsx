@@ -65,7 +65,13 @@ import {
 import { getBaseApiReactForPrimaryName } from '../utils/globalApi';
 import { QortalUserAvatar } from './QortalUserAvatar';
 import PhraseWallet from '../utils/generateWallet/phrase-wallet.ts';
+import {
+  checkSeedPhrase,
+  SEED_PHRASE_WORD_COUNT,
+  type SeedPhraseCheck,
+} from '../utils/generateWallet/checkSeedPhrase';
 import { decryptStoredWalletFromSeedPhrase } from '../utils/decryptWallet.ts';
+import { clearWalletKdfSessionCache } from '../utils/walletKdfSessionCache';
 import { crypto } from '../constants/decryptWallet.ts';
 import { prewarmKdfWorkers } from '../encryption/kdf';
 import { PasswordField } from './index.ts';
@@ -83,9 +89,12 @@ import {
 } from '../atoms/global';
 import { isCapacitor } from '../utils/platform';
 import { isAndroidApp } from '../utils/androidApp';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import {
+  disableBiometricUnlock,
   getBiometricEnabledAddresses,
   getBiometricEnabledAddressesSync,
+  isBiometricUnlockConfigured,
   prefetchWalletSessionProbe,
   prewarmBiometricUnlockKdf,
   syncBiometricAutoPromptFlag,
@@ -96,13 +105,25 @@ import {
 import { isQortalBiometricHardwareAvailable } from '../plugins/QortalBiometric';
 
 const parsefilenameQortal = (filename) => {
-  return filename.startsWith('qortal_backup_') ? filename.slice(14) : filename;
+  return filename.replace(/^qortal_backup_/, '').replace(/\.json$/i, '');
 };
 
 const shortenAddress = (address?: string) => {
   if (!address) return '';
   if (address.length <= 8) return address;
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
+};
+
+const BACKUP_FILE_ACCEPT = { 'application/json': ['.json'] };
+/**
+ * Android 9 and older don't know the .json type: they list a backup as plain
+ * data, and a picker asked for JSON alone greys it out. What isn't a backup
+ * is turned down once it is read.
+ */
+const BACKUP_FILE_ACCEPT_ANDROID = {
+  ...BACKUP_FILE_ACCEPT,
+  'application/octet-stream': ['.json'],
+  'text/plain': ['.json', '.txt'],
 };
 
 /** Keeps Enter Qortal list height stable while filtering/scrolling */
@@ -146,6 +167,11 @@ export const Wallets = ({
   // CSS-masked textarea, as before: Chrome's password manager would offer to
   // save a second password field in a browser build.
   const seedInputIsPassword = isAndroidApp();
+  const backupFilePicker = isAndroidApp()
+    ? // The file input asks Android for all of these types. The browser's own
+      // picker function, which the drop area would use, asks only for the first.
+      { accept: BACKUP_FILE_ACCEPT_ANDROID, useFsAccessApi: false }
+    : { accept: BACKUP_FILE_ACCEPT };
   const isLoginSettingsOpen = useAtomValue(mobileLoginSettingsOpenAtom);
   // A Core on this device (desktop Hub) may be asked about every wallet.
   const nodeIsOnThisDevice = isLoopbackNodeUrl(
@@ -158,6 +184,19 @@ export const Wallets = ({
   const [isLoading, setIsLoading] = useState(true);
   const [seedValue, setSeedValue] = useState('');
   const [seedError, setSeedError] = useState('');
+  /** What doesn't look right in the typed phrase, until it is changed. */
+  const [seedCheck, setSeedCheck] = useState<SeedPhraseCheck | null>(null);
+  /**
+   * The phrase is imported with other capitals or spaces than typed. The key
+   * comes from the exact text, so an account once opened with this very text
+   * is a different one: it is said, and the typed text can be imported too.
+   */
+  const seedIsCorrected = useMemo(() => {
+    const typed = seedValue.trim();
+    if (!typed) return false;
+    const { phrase } = checkSeedPhrase(typed);
+    return phrase !== null && phrase !== typed;
+  }, [seedValue]);
   const [password, setPassword] = useState('');
   const [isLoadingEncryptSeed, setIsLoadingEncryptSeed] = useState(false);
   const [isSeedVisible, setIsSeedVisible] = useState(false);
@@ -300,6 +339,14 @@ export const Wallets = ({
   const changeImportView = useCallback(
     (view: ImportView) => {
       setImportView(view);
+      // Shared by the pages: a message belongs to the page it appeared on.
+      setBackupImportHint('');
+      // The phrase and the password don't stay behind on a page that is left.
+      setSeedValue('');
+      setSeedCheck(null);
+      setSeedError('');
+      setIsSeedVisible(false);
+      setPassword('');
       onImportViewChange?.(view);
     },
     [onImportViewChange]
@@ -560,6 +607,17 @@ export const Wallets = ({
       setWalletEntryFilterQuery('');
     }
   }, [wallets.length]);
+
+  useAndroidBack(
+    () => {
+      if (!isLoadingEncryptSeed) changeImportView('choice');
+      return true;
+    },
+    {
+      enabled: mode === 'import' && importView !== 'choice',
+      priority: BACK_PRIORITY.detail,
+    }
+  );
 
   const selectedWalletFunc = (
     wallet,
@@ -862,11 +920,17 @@ export const Wallets = ({
     }
   }, []);
 
-  const importSeedphrase = async () => {
+  const importSeedphrase = async (asTyped = false) => {
     try {
-      setIsLoadingEncryptSeed(true);
       setSeedError('');
-      const res = await decryptStoredWalletFromSeedPhrase(seedValue.trim());
+      const check = checkSeedPhrase(seedValue);
+      const phrase = asTyped ? seedValue.trim() : check.phrase;
+      if (!phrase) {
+        setSeedCheck(check);
+        return;
+      }
+      setIsLoadingEncryptSeed(true);
+      const res = await decryptStoredWalletFromSeedPhrase(phrase);
       const wallet2 = new PhraseWallet(res, walletVersion);
       const wallet = await wallet2.generateSaveWalletData(
         password,
@@ -879,8 +943,14 @@ export const Wallets = ({
         const existsAlready = latestWallets.some(
           (existingWallet) => existingWallet?.address0 === wallet.address0
         );
+        // The phrase proves whose account it is: the stored entry keeps its
+        // name, note and place, and gets the key locked with the new password.
         const nextWallets = existsAlready
-          ? latestWallets
+          ? latestWallets.map((existingWallet) =>
+              existingWallet?.address0 === wallet.address0
+                ? { ...existingWallet, ...wallet }
+                : existingWallet
+            )
           : [
               ...latestWallets,
               {
@@ -889,16 +959,23 @@ export const Wallets = ({
               },
             ];
 
-        if (!existsAlready) {
-          await persistWallets(nextWallets);
+        await persistWallets(nextWallets);
+        let fingerprintWasOn = false;
+        if (existsAlready) {
+          fingerprintWasOn = await isBiometricUnlockConfigured(
+            wallet.address0
+          ).catch(() => false);
+          // Both still hold what belongs to the old password.
+          clearWalletKdfSessionCache(wallet.address0);
+          await disableBiometricUnlock(wallet.address0).catch(console.error);
         }
-        setSeedValue('');
-        setPassword('');
         changeImportView('choice');
         setBackupImportHint(
-          existsAlready
-            ? t('auth:entry.seed_import_duplicate')
-            : t('auth:entry.seed_import_success')
+          !existsAlready
+            ? t('auth:entry.seed_import_success')
+            : fingerprintWasOn
+              ? t('auth:entry.seed_import_password_set_fingerprint')
+              : t('auth:entry.seed_import_password_set')
         );
         if (!existsAlready) {
           setExtState('not-authenticated');
@@ -950,12 +1027,13 @@ export const Wallets = ({
   );
 
   const { getRootProps, getInputProps } = useDropzone({
-    accept: {
-      'application/json': ['.json'],
-    },
+    ...backupFilePicker,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);
-      if (!uniqueWallets.length) return;
+      if (!uniqueWallets.length) {
+        setBackupImportHint(t('auth:entry.import_backup_invalid'));
+        return;
+      }
 
       const latestWallets = await getLatestWallets();
       const uniqueNewWallets = uniqueWallets.filter(
@@ -970,6 +1048,7 @@ export const Wallets = ({
         await persistWallets(nextWallets);
       }
 
+      changeImportView('choice');
       setBackupImportHint(
         uniqueNewWallets.length > 0
           ? t('auth:entry.import_backup_success', {
@@ -977,7 +1056,6 @@ export const Wallets = ({
             })
           : t('auth:entry.import_backup_duplicate')
       );
-      changeImportView('choice');
       if (uniqueNewWallets.length > 0) {
         setExtState('not-authenticated');
       }
@@ -988,9 +1066,7 @@ export const Wallets = ({
     getRootProps: getAuthenticateRootProps,
     getInputProps: getAuthenticateInputProps,
   } = useDropzone({
-    accept: {
-      'application/json': ['.json'],
-    },
+    ...backupFilePicker,
     multiple: false,
     onDrop: async (acceptedFiles) => {
       const uniqueWallets = await readWalletFiles(acceptedFiles as File[]);
@@ -1482,7 +1558,10 @@ export const Wallets = ({
                 ? { type: isSeedVisible ? 'text' : 'password' }
                 : { multiline: true, minRows: 4 })}
               value={seedValue}
-              onChange={(event) => setSeedValue(event.target.value)}
+              onChange={(event) => {
+                setSeedValue(event.target.value);
+                setSeedCheck(null);
+              }}
               placeholder={t('auth:entry.import_seed_placeholder')}
               autoComplete="off"
               sx={seedTextFieldSx(theme, isSeedVisible, !seedInputIsPassword)}
@@ -1557,16 +1636,87 @@ export const Wallets = ({
             </Typography>
           )}
 
+          {seedCheck && (
+            <Box role="alert">
+              {seedCheck.unknownWords.length > 0 && (
+                <Typography
+                  sx={{
+                    color: theme.palette.other.danger,
+                    fontSize: '0.84rem',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {t('auth:entry.seed_check_unknown_words', {
+                    // A hidden phrase stays hidden: only the places are named.
+                    words: seedCheck.unknownWords
+                      .map(({ word, position }) =>
+                        isSeedVisible
+                          ? word
+                          : t('auth:entry.seed_check_word_number', {
+                              number: position,
+                            })
+                      )
+                      .join(', '),
+                  })}
+                </Typography>
+              )}
+              {seedCheck.wordCount !== SEED_PHRASE_WORD_COUNT && (
+                <Typography
+                  sx={{
+                    color: theme.palette.other.danger,
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  {t('auth:entry.seed_check_word_count', {
+                    typed: seedCheck.wordCount,
+                  })}
+                </Typography>
+              )}
+              <Typography
+                sx={{
+                  color: theme.palette.text.secondary,
+                  fontSize: '0.84rem',
+                  lineHeight: 1.55,
+                  mt: 0.6,
+                }}
+              >
+                {t('auth:entry.seed_check_warning')}
+              </Typography>
+            </Box>
+          )}
+
+          {seedIsCorrected && (
+            <Typography
+              role="status"
+              sx={{
+                color: theme.palette.text.secondary,
+                fontSize: '0.84rem',
+                lineHeight: 1.55,
+              }}
+            >
+              {t('auth:entry.seed_check_corrected')}
+            </Typography>
+          )}
+
           <AuthButton
             disabled={
               !seedValue.trim() || !password.trim() || isLoadingEncryptSeed
             }
-            onClick={importSeedphrase}
+            onClick={() => importSeedphrase()}
           >
             {isLoadingEncryptSeed
               ? t('auth:entry.importing_account')
               : t('auth:entry.import_account')}
           </AuthButton>
+          {(seedCheck || seedIsCorrected) && (
+            <AuthButton
+              disabled={!password.trim() || isLoadingEncryptSeed}
+              onClick={() => importSeedphrase(true)}
+              primary={false}
+            >
+              {t('auth:entry.seed_import_anyway')}
+            </AuthButton>
+          )}
         </Box>
       )}
     </Box>
@@ -1710,10 +1860,13 @@ const WalletRow = ({
   )
     ? cachedAvatarEntry?.dataUrl
     : undefined;
+  const fileLabel = wallet?.filename
+    ? parsefilenameQortal(wallet.filename).trim()
+    : '';
+  // GO names a backup after its address, which the row shows below anyway.
   const displayName =
     effectivePrimaryName ||
-    wallet?.name ||
-    (wallet?.filename ? parsefilenameQortal(wallet.filename) : null) ||
+    (fileLabel !== wallet?.address0 && fileLabel) ||
     t('auth:authentication_form.unnamed_account');
   const addressLabel = shortenAddress(wallet?.address0);
 

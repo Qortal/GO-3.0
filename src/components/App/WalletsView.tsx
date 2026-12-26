@@ -3,6 +3,7 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { useTranslation } from 'react-i18next';
 import { Wallets } from '../Wallets';
 import { AuthScreen } from '../Auth/AuthShell';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useEffect, useState } from 'react';
 
 type ImportView = 'choice' | 'backup' | 'seedphrase' | 'authenticate';
@@ -37,6 +38,15 @@ export function WalletsView({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [onBack]);
+
+  // The pages after the first one step back by themselves (Wallets).
+  useAndroidBack(
+    () => {
+      onBack();
+      return true;
+    },
+    { enabled: importView === 'choice', priority: BACK_PRIORITY.detail }
+  );
 
   return (
     <AuthScreen

@@ -11,6 +11,60 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **GO says why a new account's backup was not saved** _(mobile)_ — when
+  Android's question about storage was answered with Deny, or the backup could
+  not be written for another reason, nothing happened and **Enter GO** simply
+  stayed grey. The page now shows the reason, and the backup can be tried
+  again. The page with the seed phrase also says when the account could not be
+  created.
+- **An exported seed phrase no longer replaces the one before** _(mobile)_ —
+  every export went into the same file, so the phrase of a second account
+  wiped out the first one's without a word. Each export now gets a file of its
+  own with the date and time in its name, and GO says where it was saved, or
+  why it was not.
+- **Creating an account keeps Your node** _(mobile)_ — when Your own node did
+  not answer at that moment, or refused its key, GO switched to the public
+  node for every account without saying so. It now stays with the node You
+  chose.
+- **Removing an account asks first** _(shared)_ — one tap on **Remove** in the
+  account details, right next to **Save**, deleted the account from the device.
+  GO now asks, names the account, and says that only its backup file or its
+  seed phrase can bring it back.
+- **A wrong backup file says so** _(shared)_ — importing a file that holds no
+  account, or a damaged one, did nothing at all. GO now says that the file
+  does not contain a valid account.
+- **Picking a backup file on Android 8 and 9** _(mobile)_ — GO's own backup
+  files could show greyed out in Android's file list, so an account could not
+  be brought back. They can be picked again.
+- **Forgot the password, but have the seed phrase** _(shared)_ — importing the
+  seed phrase of an account that is already in GO threw the new password away,
+  and only the old one kept working. The account now gets the new password and
+  keeps its name and note. If it opened with Your fingerprint, GO says that
+  this is off now and can be turned on again in the login settings. For a
+  backup file of an account that is already there, GO says that the current
+  password stays and how to use the file instead.
+- **A typing mistake in a seed phrase is noticed** _(shared)_ — a phrase with a
+  misspelled or missing word opened a different, empty account, as if the money
+  were gone. GO now names the words it does not know and says when the number
+  of words is wrong, before it imports anything. While the phrase is hidden, it
+  only says which words they are by number. Capitals and extra spaces are put
+  right, and GO says so. A phrase can still be imported exactly as typed, for
+  example one You made up Yourself.
+- **A seed phrase does not stay behind on the page** _(shared)_ — the phrase
+  and the password were still in their fields when the import page was opened
+  again. Leaving the page empties them now.
+- **Restored accounts have a proper name** _(shared)_ — an account restored
+  from a backup file was called after the file ("Q….json") and could not be
+  renamed. It now shows as an unnamed account with its short address, and the
+  account details let You give it a name. An account that is also in GO's list
+  keeps its name and note there when it is opened from its backup file.
+- **Back on the sign-in, create and import pages** _(mobile)_ — Back sent GO to
+  the background there. It now does what the arrow at the top does, one page at
+  a time, and waits while an account is being opened, made or imported. On the
+  page that asks for the backup of a new account it works as before.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
