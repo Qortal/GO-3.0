@@ -63,6 +63,10 @@ const parseOtherData = (payload: unknown): Record<string, unknown> | null => {
   }
 };
 
+/** Whether a DM event is the notice that its sender added the reader. */
+export const isDmFriendAddedNotice = (event: unknown): boolean =>
+  parseOtherData(reticulumDirectPayloadText(event))?.type === 'dm_friend_added';
+
 const str = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
 

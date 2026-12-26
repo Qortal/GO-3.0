@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { shouldNotifyForReticulumDm } from './reticulumDmNotifications';
+import {
+  isAlertableReticulumDm,
+  shouldNotifyForReticulumDm,
+} from './reticulumDmNotifications';
 
 const MY_ADDRESS = 'Qmy-address';
 const FRIEND_ADDRESS = 'Qfriend-address';
@@ -106,5 +109,39 @@ describe('Reticulum DM OS notifications', () => {
     expect(
       shouldNotify({ event: { ...event, readByOwner: true } })
     ).toBe(false);
+  });
+});
+
+describe('isAlertableReticulumDm', () => {
+  const isAlertable = (overrides: Record<string, unknown> = {}) =>
+    isAlertableReticulumDm({
+      event: { ...event, senderAddress: 'Qnot-a-friend' },
+      listeningSince: NOW,
+      now: NOW,
+      myAddress: MY_ADDRESS,
+      hubIsBeingViewed: false,
+      ...overrides,
+    });
+
+  it('accepts a new message whoever sent it', () => {
+    expect(isAlertable()).toBe(true);
+  });
+
+  it('keeps every other condition of a friend alert', () => {
+    const stranger = { ...event, senderAddress: 'Qnot-a-friend' };
+    expect(isAlertable({ hubIsBeingViewed: true })).toBe(false);
+    for (const changed of [
+      { eventId: '' },
+      { eventType: 'delete' },
+      { senderAddress: MY_ADDRESS },
+      { recipientAddress: 'Qsomebody-else' },
+      { readByOwner: true },
+      { timestamp: NOW - 60_001 },
+    ]) {
+      expect(
+        isAlertable({ event: { ...stranger, ...changed } }),
+        JSON.stringify(changed)
+      ).toBe(false);
+    }
   });
 });

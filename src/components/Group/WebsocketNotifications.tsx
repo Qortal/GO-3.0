@@ -5,6 +5,7 @@ import { coreWebsocketPingMs } from '../../utils/coreWebsocketPing';
 import i18n, { supportedLanguages } from '../../i18n/i18n';
 import { useAtomValue, useSetAtom } from 'jotai';
 import {
+  blockedAddressesAtom,
   extStateAtom,
   paymentNotificationsAtom,
   customWebsocketSubscriptionsAtom,
@@ -16,11 +17,13 @@ import {
 import {
   dismissOsNotificationByKey,
   fireOsNotificationPayment,
+  getUserSettings,
 } from '../../background/background';
 import {
   CHAT_ALERT_CATCH_UP_SETTLE_MS,
   chatAlertFloor,
   createChatAlertCoalescer,
+  directChatSummary,
   isChatAlertCatchUp,
   readChatAlertLastRunMark,
   rememberShownAlert,
@@ -35,8 +38,15 @@ import {
   writeChatAlertLastRunMark,
   type ChatAlertCoalescer,
 } from '../../utils/reticulumChatAlerts';
+import {
+  claimNonFriendAlert,
+  isNonFriendAlertWaiting,
+  listWaitingNonFriends,
+  releaseNonFriendAlert,
+} from '../../utils/nonFriendAlerts';
 import { isCapacitor } from '../../utils/platform';
 import { isGlareCallId } from '../../lib/call/glareCallIds';
+import { isDmFriendAddedNotice } from '../../lib/dm/dmFriendRestore';
 import {
   getNotificationPermissionKey,
   getPermission,
@@ -65,6 +75,7 @@ import {
   normalizeMentionBroadcastScope,
 } from './reticulumMentionNotificationTitle';
 import {
+  isAlertableReticulumDm,
   isHubBeingViewed,
   shouldNotifyForReticulumDm,
 } from '../../utils/reticulumDmNotifications';
@@ -148,6 +159,25 @@ const RETICULUM_DM_ALERT_DISMISS_DEBOUNCE_MS = 250;
 const MISSED_CALL_OS_ALERT_MAX_AGE_MS = 2 * 60 * 1000;
 /** Wait this long before a missed-call tray alert (answered elsewhere, seen). */
 const MISSED_CALL_OS_ALERT_SETTLE_MS = 4_000;
+/** How long an alert waits for the sender's name before it shows the address. */
+const DM_SENDER_NAME_WAIT_MS = 2_000;
+
+/**
+ * Who a message from somebody outside the friends list is from: the registered
+ * name of the address, else the shortened address. Never a name the message
+ * itself carries, which its sender can choose freely.
+ */
+const nonFriendLabel = async (address: string): Promise<string> => {
+  let timer: number | undefined;
+  const senderName = await Promise.race([
+    lookupPaymentSenderName(address),
+    new Promise<string>((resolve) => {
+      timer = window.setTimeout(() => resolve(''), DM_SENDER_NAME_WAIT_MS);
+    }),
+  ]);
+  window.clearTimeout(timer);
+  return paymentSenderLabel({ data: { sender: address, senderName } });
+};
 
 const getNotificationCreatorTimestamp = (notification: {
   data?: { created?: number; timestamp?: number };
@@ -213,6 +243,9 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
   const dmFriendsByAddress = useAtomValue(dmFriendsByAddressAtom);
   const dmFriendsByAddressRef = useRef(dmFriendsByAddress);
   dmFriendsByAddressRef.current = dmFriendsByAddress;
+  const blockedAddresses = useAtomValue(blockedAddressesAtom);
+  const blockedAddressesRef = useRef(blockedAddresses);
+  blockedAddressesRef.current = blockedAddresses;
   const reticulumChatEnabled = useAtomValue(reticulumChatEnabledAtom);
   const myAddressRef = useRef(myAddress);
   myAddressRef.current = myAddress;
@@ -251,6 +284,13 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
     chatAlertCoalescerRef.current = createChatAlertCoalescer();
   }
   const chatAlertCoalescer = chatAlertCoalescerRef.current;
+  // Messages from people who aren't friends have their own: the newest alert
+  // takes the others' place, and a stranger must not push out a friend's.
+  const nonFriendAlertCoalescerRef = useRef<ChatAlertCoalescer | null>(null);
+  if (!nonFriendAlertCoalescerRef.current) {
+    nonFriendAlertCoalescerRef.current = createChatAlertCoalescer();
+  }
+  const nonFriendAlertCoalescer = nonFriendAlertCoalescerRef.current;
   // Catch-up gate for this account: when this session started listening and
   // when GO last ran before it (read once; see chatAlertFloor). Catch-up
   // alerts are for the phone, whose page is frozen or killed in the
@@ -283,8 +323,9 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       window.removeEventListener('pagehide', markLastRun);
       // Alerts still waiting belong to this account.
       chatAlertCoalescer.clear();
+      nonFriendAlertCoalescer.clear();
     };
-  }, [chatAlertCoalescer, myAddress]);
+  }, [chatAlertCoalescer, myAddress, nonFriendAlertCoalescer]);
 
   useEffect(() => {
     if (!reticulumChatEnabled || !myAddress) return;
@@ -299,6 +340,111 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
         ? alertWindow.lastRunMark
         : readChatAlertLastRunMark(myAddress);
     reticulumDmOsNotifiedEventIdsRef.current.clear();
+    // The one place that decides whose direct messages never alert.
+    const isDmSenderBlocked = (address: string) =>
+      Boolean(blockedAddressesRef.current[address]);
+    // Desktop alerts for friends only. The phone also announces a message
+    // from anybody else, once until that chat is read (nonFriendAlerts).
+    const alertNonFriends = isCapacitor();
+    let stopped = false;
+    const readDirectSummaries = (peer: string) =>
+      Promise.resolve(
+        window.reticulumChat?.getDirectSummaries?.(myAddress, peer)
+      ).catch(() => null);
+    const postDmAlert = (
+      peer: string,
+      title: string,
+      body: string,
+      name?: string
+    ) => {
+      void fireOsNotificationPayment(
+        {
+          appName: 'Q-Chat',
+          appService: 'INTERNAL',
+          event: 'RETICULUM_DM_MESSAGE',
+        },
+        title,
+        body,
+        LogoSelected,
+        undefined,
+        {
+          from: peer,
+          name,
+          reticulumDirectMessage: true,
+        },
+        {
+          alertKey: reticulumDmAlertKey(peer),
+          fromAddress: peer,
+          notificationType: 'direct',
+        }
+      );
+    };
+    const postFriendAlert = (peer: string) => {
+      const friend = dmFriendsByAddressRef.current[peer];
+      const friendName = friend?.name?.trim();
+      postDmAlert(
+        peer,
+        friendName
+          ? i18n.t('core:dm_alerts.new_message', { name: friendName })
+          : i18n.t('core:dm_alerts.new_message_from_friend'),
+        i18n.t('core:dm_alerts.open_chat'),
+        friend?.name
+      );
+    };
+    /** Announces `peer`, whose message of `messageAt` is unread. */
+    const offerNonFriendAlert = (
+      peer: string,
+      messageAt: number,
+      settleMs: number
+    ) => {
+      nonFriendAlertCoalescer.offer(
+        reticulumDmAlertKey(peer),
+        async (isCancelled) => {
+          const isUnwanted = () =>
+            isCancelled() || isHubBeingViewed() || isDmSenderBlocked(peer);
+          // An earlier message of a burst has alerted by now.
+          if (isUnwanted() || isNonFriendAlertWaiting(myAddress, peer)) {
+            return false;
+          }
+          const summaries = await readDirectSummaries(peer);
+          const unreadCount = unreadDirectMessageCount(summaries, peer);
+          if (unreadCount <= 0 || isUnwanted()) return false;
+          // Nothing would be shown, so nobody must count as announced.
+          if (await getUserSettings({ key: 'disable-push-notifications' })) {
+            return false;
+          }
+          const name = await nonFriendLabel(peer);
+          if (isUnwanted()) return false;
+          if (dmFriendsByAddressRef.current[peer]) {
+            // Added as a friend meanwhile.
+            postFriendAlert(peer);
+            return true;
+          }
+          if (!claimNonFriendAlert(myAddress, peer, messageAt)) return false;
+          const lastEvent = directChatSummary(summaries, peer)?.lastEvent;
+          if (
+            unreadCount === 1 &&
+            lastEvent?.senderAddress === peer &&
+            isDmFriendAddedNotice(lastEvent)
+          ) {
+            // They added the user as a friend and wrote nothing.
+            postDmAlert(
+              peer,
+              i18n.t('core:dm_friend_events.they_added', { name }),
+              i18n.t('core:dm_alerts.open_chat')
+            );
+            return true;
+          }
+          postDmAlert(
+            peer,
+            i18n.t('core:dm_alerts.first_contact', { name }),
+            i18n.t('core:dm_alerts.first_contact_body')
+          );
+          return true;
+        },
+        { settleMs }
+      );
+    };
     const off = window.reticulumChat?.onDirectEvent?.(({ event }) => {
       if (!event || typeof event !== 'object') return;
       const directEvent = event as {
@@ -310,20 +456,31 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
         readByOwner?: boolean;
       };
       const eventId = String(directEvent.eventId || '');
+      const sender = String(directEvent.senderAddress || '');
       if (
         !eventId ||
         reticulumDmOsNotifiedEventIdsRef.current.has(eventId) ||
-        !shouldNotifyForReticulumDm({
-          event: directEvent,
-          friendsByAddress: dmFriendsByAddressRef.current,
-          listeningSince,
-          lastRunMark,
-          myAddress,
-          hubIsBeingViewed: isHubBeingViewed(),
-        })
+        isDmSenderBlocked(sender)
       ) {
         return;
       }
+      const alertArgs = {
+        event: directEvent,
+        listeningSince,
+        lastRunMark,
+        myAddress,
+        hubIsBeingViewed: isHubBeingViewed(),
+      };
+      const fromFriend = shouldNotifyForReticulumDm({
+        ...alertArgs,
+        friendsByAddress: dmFriendsByAddressRef.current,
+      });
+      const fromNonFriend =
+        !fromFriend &&
+        alertNonFriends &&
+        isAlertableReticulumDm(alertArgs) &&
+        !isNonFriendAlertWaiting(myAddress, sender);
+      if (!fromFriend && !fromNonFriend) return;
 
       reticulumDmOsNotifiedEventIdsRef.current.add(eventId);
       if (
@@ -338,38 +495,20 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
         }
       }
 
-      const sender = String(directEvent.senderAddress || '');
-      const alertKey = reticulumDmAlertKey(sender);
-      const postDmAlert = () => {
-        const friend = dmFriendsByAddressRef.current[sender];
-        const senderName = friend?.name?.trim() || 'a friend';
-        void fireOsNotificationPayment(
-          {
-            appName: 'Q-Chat',
-            appService: 'INTERNAL',
-            event: 'RETICULUM_DM_MESSAGE',
-          },
-          `New message from ${senderName}`,
-          'Open Q-Chat to view it.',
-          LogoSelected,
-          undefined,
-          {
-            from: sender,
-            name: friend?.name,
-            reticulumDirectMessage: true,
-          },
-          {
-            alertKey,
-            fromAddress: sender,
-            notificationType: 'direct',
-          }
+      const messageAt = Number(directEvent.timestamp);
+      const isCatchUp =
+        catchUpAlerts && isChatAlertCatchUp({ timestamp: messageAt });
+      if (fromNonFriend) {
+        offerNonFriendAlert(
+          sender,
+          messageAt,
+          isCatchUp ? CHAT_ALERT_CATCH_UP_SETTLE_MS : 0
         );
-      };
-      if (
-        !catchUpAlerts ||
-        !isChatAlertCatchUp({ timestamp: Number(directEvent.timestamp) })
-      ) {
-        postDmAlert();
+        return;
+      }
+
+      if (!isCatchUp) {
+        postFriendAlert(sender);
         return;
       }
       // Catch-up: the message may have been read on another device, and
@@ -378,15 +517,13 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       // scheduleDmAlertDismiss), then post only if the chat is still unread
       // and GO is not on screen.
       chatAlertCoalescer.offer(
-        alertKey,
+        reticulumDmAlertKey(sender),
         async (isCancelled) => {
-          if (isHubBeingViewed()) return false;
-          const summaries = await Promise.resolve(
-            window.reticulumChat?.getDirectSummaries?.(myAddress, sender)
-          ).catch(() => null);
+          if (isHubBeingViewed() || isDmSenderBlocked(sender)) return false;
+          const summaries = await readDirectSummaries(sender);
           if (isCancelled() || isHubBeingViewed()) return false;
           if (unreadDirectMessageCount(summaries, sender) <= 0) return false;
-          postDmAlert();
+          postFriendAlert(sender);
           return true;
         },
         { settleMs: CHAT_ALERT_CATCH_UP_SETTLE_MS }
@@ -401,7 +538,10 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
     const scheduleDmAlertDismiss = (peer: string) => {
       const alertKey = reticulumDmAlertKey(peer);
       const alertWanted = () =>
-        wasAlertShown(alertKey) || chatAlertCoalescer.isPending(alertKey);
+        wasAlertShown(alertKey) ||
+        chatAlertCoalescer.isPending(alertKey) ||
+        nonFriendAlertCoalescer.isPending(alertKey) ||
+        isNonFriendAlertWaiting(myAddress, peer);
       if (!alertWanted()) return;
       const pending = dmAlertDismissTimers.get(peer);
       if (pending) window.clearTimeout(pending);
@@ -416,13 +556,36 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
               // Messages only: the missed-call alert is a separate one.
               if (unreadDirectMessageCount(summaries, peer) <= 0) {
                 chatAlertCoalescer.cancel(alertKey);
+                nonFriendAlertCoalescer.cancel(alertKey);
+                releaseNonFriendAlert(myAddress, peer);
                 dismissOsNotificationByKey(alertKey);
+                return;
+              }
+              if (stopped) return;
+              // Read as far as the announced message, but a newer one is
+              // here already. It stayed silent because the chat was unread.
+              const summary = directChatSummary(summaries, peer);
+              if (
+                releaseNonFriendAlert(
+                  myAddress,
+                  peer,
+                  Number(summary?.readThroughTimestamp)
+                ) &&
+                !dmFriendsByAddressRef.current[peer]
+              ) {
+                offerNonFriendAlert(
+                  peer,
+                  Number(summary?.lastEvent?.timestamp),
+                  CHAT_ALERT_CATCH_UP_SETTLE_MS
+                );
               }
             })
             .catch(() => undefined);
         }, RETICULUM_DM_ALERT_DISMISS_DEBOUNCE_MS)
       );
     };
+    // A chat may have been read just before GO last closed.
+    listWaitingNonFriends(myAddress).forEach(scheduleDmAlertDismiss);
 
     const missedCallAlertTimers = new Set<number>();
     const postMissedCallAlert = async (callId: string, peerAddress: string) => {
@@ -568,6 +731,7 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
     );
 
     return () => {
+      stopped = true;
       off?.();
       offCalls?.();
       offCallSummary?.();
@@ -577,10 +741,12 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       dmAlertDismissTimers.clear();
       // Chat turned off or account changed: waiting alerts are stale.
       chatAlertCoalescer.clear();
+      nonFriendAlertCoalescer.clear();
     };
   }, [
     chatAlertCoalescer,
     myAddress,
+    nonFriendAlertCoalescer,
     reticulumChatEnabled,
     setPaymentNotifications,
   ]);

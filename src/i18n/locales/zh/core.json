@@ -768,6 +768,13 @@
   },
   "devmode_apps": "开发模式应用程序",
   "directory": "目录",
+  "dm_alerts": {
+    "first_contact": "{{name}} 给你发来了消息",
+    "first_contact_body": "打开 Q-Chat 阅读消息。你也可以在那里隐藏此人。",
+    "new_message": "来自 {{name}} 的新消息",
+    "new_message_from_friend": "来自好友的新消息",
+    "open_chat": "打开 Q-Chat 查看。"
+  },
   "dm_friend_events": {
     "they_added": "{{name}} 已将你添加为好友。",
     "they_added_available": "{{name}} 已将你添加为好友。现在可以通话了。",

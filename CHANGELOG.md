@@ -11,6 +11,29 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Notification when somebody new writes to You** _(mobile)_ — a direct
+  message from a person who isn't Your friend raised no notification at all;
+  only the unread count inside GO showed it. GO now tells You once that this
+  person wrote, then stays quiet about them until You have read that chat.
+  To keep strangers from filling Your phone with notifications, all of them
+  together get at most three an hour and one a minute, where the newest waits
+  for its turn; the others only show as unread. The notification names the
+  person by their registered name or address and never shows the message
+  itself; if they only added You as a friend, it says so. Messages from
+  friends notify You as before. The desktop Hub notifies for friends only, on
+  purpose, and that has not changed.
+
+### Fixed
+
+- **Direct message notifications in Your language** _(shared)_ — "New message
+  from …" and the line under it were always in English. They now follow the
+  language GO is set to.
+- **No direct message notifications from people You blocked** _(shared)_ —
+  somebody on Your block list who was still in Your friends list kept raising
+  a notification with every message.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

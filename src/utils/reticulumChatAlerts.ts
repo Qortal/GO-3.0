@@ -168,6 +168,22 @@ export const isChatAlertCatchUp = ({
 }): boolean =>
   Number.isFinite(timestamp) && now - timestamp > CHAT_ALERT_CLOCK_SKEW_MS;
 
+type DirectChatSummary = {
+  lastEvent?: Record<string, unknown> | null;
+  readThroughTimestamp?: number;
+  unreadCount?: number;
+  unreadMissedCallCount?: number;
+};
+
+/** The chat with `peer` in a `getDirectSummaries` result. */
+export const directChatSummary = (
+  summaries: unknown,
+  peer: string
+): DirectChatSummary | undefined =>
+  Array.isArray(summaries)
+    ? summaries.find((item: any) => String(item?.peerAddress || '') === peer)
+    : undefined;
+
 /**
  * Unread DM messages with `peer` in a `getDirectSummaries` result. The
  * enriched summary folds unread missed calls into `unreadCount`; the missed
@@ -177,10 +193,7 @@ export const unreadDirectMessageCount = (
   summaries: unknown,
   peer: string
 ): number => {
-  if (!Array.isArray(summaries)) return 0;
-  const summary = summaries.find(
-    (item: any) => String(item?.peerAddress || '') === peer
-  ) as { unreadCount?: number; unreadMissedCallCount?: number } | undefined;
+  const summary = directChatSummary(summaries, peer);
   return (
     Number(summary?.unreadCount || 0) -
     Number(summary?.unreadMissedCallCount || 0)
@@ -188,8 +201,9 @@ export const unreadDirectMessageCount = (
 };
 
 // ── Coalescing ─────────────────────────────────────────────────────────────
-// Only catch-up alerts on the phone go through here; live alerts post at once
-// as before. Catch-up can deliver many messages within a second, and some of
+// Only catch-up alerts on the phone go through here, and (in a coalescer of
+// their own) alerts about people who aren't friends; other live alerts post at
+// once as before. Catch-up can deliver many messages within a second, and some of
 // them may have been read on another device already. Catch-up alerts are
 // offered with a short settle (so a read sync that lands meanwhile cancels
 // them) and never post on the leading edge. When an alert is due, the newest
