@@ -329,7 +329,7 @@ Also asked as: qortal hub is locked · hub locked screen · unlock hub password 
 
 ## Q: Qortal Hub says blocking users is unavailable on a public node. Why?
 
-A: Blocking is done by the node you use, so on a public node its operator decides who is blocked, not you. Switch Hub to your own node (local Core or a custom node) and you can block names and addresses in the settings' Blocked tab. In Torq you can also hide people, but that only hides them inside Torq.
+A: Blocking is done by the node you use, so on a public node its operator decides who is blocked, not you. Switch Hub to your own node (local Core or a custom node) and you can block names and addresses in the settings' Blocked tab. Qortal GO keeps your block list on the phone, so there you can block people on any node. In Torq you can also hide people, but that only hides them inside Torq.
 
 Also asked as: hub blocking unavailable public node · cant block user in hub · hub block button greyed out · block list hub public node
 
