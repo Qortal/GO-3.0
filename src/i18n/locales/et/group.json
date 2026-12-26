@@ -1040,6 +1040,7 @@
       "group_join": "liitumine rühmaga ebaõnnestus",
       "group_promotion": "reklaami avaldamine ebaõnnestus. Palun proovi uuesti",
       "group_secret_key": "rühma salavõtit ei saa kätte",
+      "invite_invisible_characters": "nähtamatute märkidega nimesid ei saa kutsuda.",
       "key_not_covered": "sa ei ole veel uusimas võtmes. Palu teisel administraatoril luua uus.",
       "key_number_limit": "uut võtit ei saa lisada: selle grupi võtmed on jõudnud suurima võtmenumbrini.",
       "key_publish_busy": "seda võtit juba uuendatakse. Oota, kuni see lõpeb.",

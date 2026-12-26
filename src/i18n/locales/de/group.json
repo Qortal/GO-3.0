@@ -1040,6 +1040,7 @@
       "group_join": "Beitritt zur Gruppe fehlgeschlagen",
       "group_promotion": "Fehler beim Veröffentlichen der Promotion. Bitte erneut versuchen",
       "group_secret_key": "Gruppenschlüssel kann nicht abgerufen werden",
+      "invite_invisible_characters": "Namen mit unsichtbaren Zeichen können nicht eingeladen werden.",
       "key_not_covered": "du bist noch nicht im neuesten Schlüssel. Bitte einen anderen Admin, einen neuen zu erstellen.",
       "key_number_limit": "es kann kein neuer Schlüssel hinzugefügt werden: die Schlüssel dieser Gruppe haben die höchste Schlüsselnummer erreicht.",
       "key_publish_busy": "dieser Schlüssel wird bereits aktualisiert. Warte, bis das fertig ist.",

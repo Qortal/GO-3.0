@@ -42,6 +42,10 @@ desktop Hub. The format is based on
   read, closed the poll again; it now says so instead. A single vote shows
   as "1 vote" (the number was missing), and in Russian and Arabic every
   count has its number and the right word.
+- **Declining the fee for a group invite is not an error** _(shared)_ — an
+  admin who invited someone and then declined the fee got a red "An error
+  occurred", though nothing had gone wrong and nothing was sent. GO now
+  stays quiet.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

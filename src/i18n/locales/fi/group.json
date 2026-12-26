@@ -1040,6 +1040,7 @@
       "group_join": "ryhmään liittyminen epäonnistui",
       "group_promotion": "virhe julkaistaessa mainosta. Yritä uudelleen",
       "group_secret_key": "ryhmän salaista avainta ei voitu hakea",
+      "invite_invisible_characters": "näkymättömiä merkkejä sisältäviä nimiä ei voi kutsua.",
       "key_not_covered": "et ole vielä uusimmassa avaimessa. Pyydä toista ylläpitäjää luomaan uusi.",
       "key_number_limit": "uutta avainta ei voi lisätä: tämän ryhmän avaimet ovat saavuttaneet suurimman avainnumeron.",
       "key_publish_busy": "tätä avainta päivitetään jo. Odota, että se valmistuu.",

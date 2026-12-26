@@ -1040,6 +1040,7 @@
       "group_join": "加入群组失败",
       "group_promotion": "发布推广失败，请重试",
       "group_secret_key": "无法获取群组密钥",
+      "invite_invisible_characters": "无法邀请包含不可见字符的名称。",
       "key_not_covered": "你还不在最新的密钥中。请让其他管理员创建一个新的。",
       "key_number_limit": "无法添加新密钥：此群组的密钥已达到最大密钥编号。",
       "key_publish_busy": "此密钥正在更新中。请等待其完成。",

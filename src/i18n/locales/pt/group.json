@@ -1040,6 +1040,7 @@
       "group_join": "falha ao entrar no grupo",
       "group_promotion": "erro ao publicar a promoção. Por favor, tente novamente",
       "group_secret_key": "não é possível obter a chave secreta do grupo",
+      "invite_invisible_characters": "não é possível convidar nomes com caracteres invisíveis.",
       "key_not_covered": "você ainda não está na chave mais recente. Peça a outro administrador para criar uma nova.",
       "key_number_limit": "não é possível adicionar uma nova chave: as chaves deste grupo chegaram ao número de chave mais alto.",
       "key_publish_busy": "esta chave já está sendo atualizada. Espere terminar.",

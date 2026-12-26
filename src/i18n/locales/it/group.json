@@ -1040,6 +1040,7 @@
       "group_join": "impossibile aderire al gruppo",
       "group_promotion": "errore di pubblicazione della promozione. Per favore riprovare",
       "group_secret_key": "impossibile ottenere la chiave segreta del gruppo",
+      "invite_invisible_characters": "non è possibile invitare nomi con caratteri invisibili.",
       "key_not_covered": "non sei ancora nella chiave più recente. Chiedi a un altro amministratore di crearne una nuova.",
       "key_number_limit": "non è possibile aggiungere una nuova chiave: le chiavi di questo gruppo hanno raggiunto il numero di chiave più alto.",
       "key_publish_busy": "questa chiave è già in aggiornamento. Attendi che finisca.",

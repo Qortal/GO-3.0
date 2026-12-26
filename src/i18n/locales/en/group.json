@@ -1045,6 +1045,7 @@
       "group_join": "failed to join the group",
       "group_promotion": "error publishing the promotion. Please try again",
       "group_secret_key": "cannot get group secret key",
+      "invite_invisible_characters": "names with invisible characters cannot be invited.",
       "key_not_covered": "you aren't in the newest key yet. Ask another admin to make a new one.",
       "key_number_limit": "no new key can be added: this group's keys have reached the highest key number.",
       "key_publish_busy": "this key is already being updated. Wait for it to finish.",
