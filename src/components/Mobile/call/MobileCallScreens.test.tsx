@@ -421,6 +421,25 @@ describe('MobileCallScreen (group stage)', () => {
     expect(screen.getByRole('button', { name: 'Leave' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '4 in call' })).toBeTruthy();
   });
+
+  it('has room for "No microphone" under its button', () => {
+    render(
+      <MobileCallScreen
+        view={group({ microphoneProblem: 'microphone-denied' })}
+        locked={false}
+        zIndex={2050}
+        audio={audio}
+        onMinimize={vi.fn()}
+        onToggleMute={vi.fn()}
+        onHangUp={vi.fn()}
+      />
+    );
+    // On one line it read "No microph…" on a phone.
+    const label = screen.getByRole('button', { name: 'No microphone' })
+      .nextElementSibling as HTMLElement;
+    expect(label).toHaveTextContent('No microphone');
+    expect(getComputedStyle(label).whiteSpace).not.toBe('nowrap');
+  });
 });
 
 describe('MobileIncomingCallScreen', () => {
