@@ -27,6 +27,11 @@ desktop Hub. The format is based on
   Longer ones now go in the same small parts as a file; votes, avatars,
   settings and short mails still go in one. A zip that a Q-App hands over as
   text failed on every node and is published now.
+- **A stopped upload no longer spoils the next one** _(shared)_ — when an
+  upload stopped half-way and something shorter was then published in its
+  place, the node put the end of the old one behind it, so the file was
+  damaged and a private one could not be opened. GO now empties what was left
+  behind first, unless GO was closed in between.
 - **GO waits long enough for a long publish** _(shared)_ — an app or website
   of many MB, a private app, a Torq post with many photos and a picture for a
   group chat could be reported as failed after 4 to 10 minutes while the
