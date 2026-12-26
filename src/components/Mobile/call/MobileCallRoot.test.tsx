@@ -534,6 +534,32 @@ describe('MobileCallRoot', () => {
     expect(screen.queryByTestId('call-strip-floating')).toBeNull();
   });
 
+  it('a group call without a microphone shows it, and the button asks again', async () => {
+    engines.gc = {
+      ...engines.gc,
+      roomState: 'connected',
+      roomId: 'gcall-qortal-9',
+      memberGateGroupName: 'Qortal devs',
+      microphoneProblem: 'microphone-denied',
+      startupStatus: { stage: 'connected', delayed: false },
+      participants: [
+        {
+          address: 'QMe',
+          publicKey: 'a',
+          speaking: false,
+          role: 'participant',
+        },
+      ],
+    };
+    render(<Harness />);
+    await screen.findByTestId('mobile-call-screen');
+    expect(screen.getByText(/^Nobody can hear You: GO is not/)).toBeTruthy();
+    // Android's call notification does not show an open microphone either.
+    expect(engines.nativeOptions.muted).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'No microphone' }));
+    expect(engines.gc.setMuted).toHaveBeenCalledWith(false);
+  });
+
   it('opens the phone stage when a Qortal group call starts, with relaying note', async () => {
     const view = render(<Harness />);
     engines.gc = {

@@ -7,6 +7,7 @@
  * already expose (callState / audioMode / callMediaReady for DMs, roomState /
  * startupStatus / topologyLabel / myRole for groups).
  */
+import type { MicrophoneProblem } from '../../../lib/call/audioDevices';
 import type {
   AudioEngineParticipant,
   AudioEngineRole,
@@ -72,6 +73,8 @@ export interface MobileCallView {
   /** Seconds since the call connected (0 before). */
   durationSec: number;
   muted: boolean;
+  /** Group: this phone's microphone did not open, so nobody hears it. */
+  microphoneProblem?: MicrophoneProblem | null;
   transport: MobileCallTransport;
   /** Startup is taking longer than usual: show the detail line. */
   delayed: boolean;
@@ -215,6 +218,17 @@ export function callTone(phase: MobileCallPhase): MobileCallTone {
   }
 }
 
+/** Nobody hears this phone now: muted, or without a microphone. */
+export function isSilent(view: MobileCallView): boolean {
+  return view.muted || Boolean(view.microphoneProblem);
+}
+
+/** The microphone button's label. */
+export function micButtonLabel(t: Translate, view: MobileCallView): string {
+  if (view.microphoneProblem) return t('core:go_call.no_microphone');
+  return view.muted ? t('core:go_call.unmute') : t('core:go_call.mute');
+}
+
 /** Phases where the mic and audio route can be changed. */
 export function controlsLive(phase: MobileCallPhase): boolean {
   return phase !== 'ended' && phase !== 'incoming';
@@ -289,12 +303,17 @@ export function callStatusText(
 
 /**
  * The smaller line shown when startup takes longer than usual, or why no
- * sound comes from the other side.
+ * sound comes from the other side or from this phone.
  */
 export function callDetailText(
   t: Translate,
   view: MobileCallView
 ): string | null {
+  if (view.microphoneProblem && controlsLive(view.phase)) {
+    return view.microphoneProblem === 'microphone-denied'
+      ? t('core:go_call.microphone_denied_help')
+      : t('core:go_call.microphone_failed_help');
+  }
   if (view.phase === 'no-sound') return t('core:go_call.no_sound_help');
   if (!view.delayed) return null;
   switch (view.phase) {

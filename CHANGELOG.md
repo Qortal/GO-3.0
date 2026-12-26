@@ -30,6 +30,12 @@ desktop Hub. The format is based on
   side, but it stayed raised, and the next video or game played out loud. It
   now goes back to 0 after the call, unless You changed it meanwhile or
   connected or removed a headset. With a Bluetooth headset it stays raised.
+- **A group call says when nobody can hear You** _(mobile)_ — without
+  permission to use the microphone, or with a microphone that did not open,
+  a group call looked normal and showed the microphone as on. The call
+  screen now shows **No microphone** and says what to do. Android's question
+  no longer comes back with every change in the call: only when You tap the
+  button, join again, or come back to GO, for example from the settings.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

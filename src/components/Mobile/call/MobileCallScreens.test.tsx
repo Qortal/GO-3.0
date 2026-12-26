@@ -472,6 +472,22 @@ describe('MobileIncomingCallScreen', () => {
 });
 
 describe('MobileCallStrip', () => {
+  it('shows a call without a microphone as such', () => {
+    render(
+      <MobileCallStrip
+        view={group({ microphoneProblem: 'microphone-denied' })}
+        variant="bar"
+        onOpen={vi.fn()}
+        onToggleMute={vi.fn()}
+        onHangUp={vi.fn()}
+      />
+    );
+    const button = screen.getByRole('button', { name: 'No microphone' });
+    expect(
+      button.querySelector('[data-testid="MicOffRoundedIcon"]')
+    ).toBeTruthy();
+  });
+
   it('opens, mutes and hangs up', () => {
     const onOpen = vi.fn();
     const onToggleMute = vi.fn();

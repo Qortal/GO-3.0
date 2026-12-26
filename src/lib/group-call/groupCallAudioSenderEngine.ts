@@ -1,6 +1,7 @@
 import {
   applyCallAudioOutput,
   getUserAudioStreamForCall,
+  type MicrophoneProblem,
 } from '../call/audioDevices';
 import {
   getGroupCallAudioTuning,
@@ -216,6 +217,9 @@ export class GroupCallAudioSenderEngine {
   private lastStartAtMs = 0;
   private lastStopAtMs = 0;
   private unsupportedReason: string | null = null;
+  private microphoneProblem: MicrophoneProblem | null = null;
+  /** A refused microphone is asked for once, see allowMicrophoneRequest. */
+  private mayRequestMicrophone = true;
   private audioContextSampleRate: number | null = null;
   private captureInputSampleRate: number | null = null;
   private captureOutputSampleRate: number | null = null;
@@ -283,6 +287,20 @@ export class GroupCallAudioSenderEngine {
     if (now - last < GCALL_SENDER_TIMING_LOG_THROTTLE_MS) return;
     this.timingAnomalyLastByStage.set(stage, now);
     this.onTimingAnomaly?.(stage, detail);
+  }
+
+  /** Why the last start got no microphone; null = it has one, or is opening it. */
+  getMicrophoneProblem(): MicrophoneProblem | null {
+    return this.microphoneProblem;
+  }
+
+  /**
+   * The next start may ask for a refused microphone again. Without this it
+   * does not: starts come with every change in the call (keys, topology,
+   * settings), and each one would bring Android's question up again.
+   */
+  allowMicrophoneRequest(): void {
+    this.mayRequestMicrophone = true;
   }
 
   async startOrUpdate(config: GroupCallAudioSenderEngineConfig): Promise<void> {
@@ -375,8 +393,19 @@ export class GroupCallAudioSenderEngine {
         ownedTrack.enabled = true;
         stream = new MediaStream([ownedTrack]);
       } else {
+        if (
+          this.microphoneProblem === 'microphone-denied' &&
+          !this.mayRequestMicrophone
+        ) {
+          return;
+        }
+        this.mayRequestMicrophone = false;
+        this.microphoneProblem = null;
         const gum = await getUserAudioStreamForCall(nextShape.inputDeviceId);
         stream = gum.stream;
+        if (!stream) {
+          this.microphoneProblem = gum.problem ?? 'microphone-failed';
+        }
       }
       if (!stream || token !== this.startToken) return;
 
@@ -1205,6 +1234,7 @@ export class GroupCallAudioSenderEngine {
     return {
       audioContextState: this.audioContext?.state ?? null,
       hasMicStream: this.micStream !== null,
+      microphoneProblem: this.microphoneProblem,
       micTrackCount: tracks.length,
       micTracks: tracks.map((track) => ({
         enabled: track.enabled,

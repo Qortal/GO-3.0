@@ -34,6 +34,8 @@ import {
   callStatusText,
   callTone,
   controlsLive,
+  isSilent,
+  micButtonLabel,
   transportText,
   type MobileCallView,
 } from './callUiModel';
@@ -203,10 +205,10 @@ export function MobileCallScreen({
 
   const muteButton = (
     <CallControlButton
-      icon={view.muted ? <MicOffRoundedIcon /> : <MicRoundedIcon />}
-      label={view.muted ? t('core:go_call.unmute') : t('core:go_call.mute')}
-      active={view.muted}
-      ariaPressed={view.muted}
+      icon={isSilent(view) ? <MicOffRoundedIcon /> : <MicRoundedIcon />}
+      label={micButtonLabel(t, view)}
+      active={isSilent(view)}
+      ariaPressed={isSilent(view)}
       onClick={onToggleMute}
       disabled={!live}
       testId="call-mute-button"
