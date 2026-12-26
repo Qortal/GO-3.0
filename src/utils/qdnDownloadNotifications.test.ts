@@ -22,6 +22,7 @@ import {
   beginQappFetch,
   beginQdnSaveNotification,
   cancelQappFetch,
+  cancelQdnSave,
   cancelQdnSaveNotification,
   claimQappFetchForSave,
   completeQappFetch,
@@ -40,6 +41,7 @@ import {
   minimizeQdnTransfer,
   removeSavedQdnFile,
   reportQappFetchProgress,
+  reportQdnGatherProgress,
   reportQdnTransferProgress,
   resetQdnTransfersForTests,
   retryQdnSave,
@@ -92,6 +94,48 @@ describe('QDN transfer progress', () => {
       totalBytes: 50,
     });
     expect(lastNotification()).toMatchObject({ progress: 85 });
+  });
+
+  it('counts from 0 again in the tray once the node has the file', () => {
+    beginQdnSaveNotification('save:g', 'clip.mp4');
+    vi.advanceTimersByTime(2000);
+    reportQdnGatherProgress('save:g', 98);
+    expect(lastNotification()).toMatchObject({ progress: 98 });
+    vi.advanceTimersByTime(2000);
+    reportQdnTransferProgress('save:g', 5, 100);
+    expect(lastNotification()).toMatchObject({
+      title: 'Saving clip.mp4',
+      progress: 5,
+    });
+    // The same goes for a save that has to start over.
+    vi.advanceTimersByTime(2000);
+    reportQdnTransferProgress('save:g', 60, 100);
+    vi.advanceTimersByTime(2000);
+    reportQdnTransferProgress('save:g', 1, 100);
+    expect(lastNotification()).toMatchObject({ progress: 1 });
+  });
+
+  it('offers Cancel in the tray only while the save runs', () => {
+    const cancel = vi.fn();
+    beginQdnSaveNotification('save:c', 'clip.mp4', { cancel });
+    expect(lastNotification()).toMatchObject({
+      ongoing: true,
+      cancelLabel: 'Cancel',
+    });
+    cancelQdnSave('save:c');
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    failQdnSaveNotification('save:c', 'no room');
+    expect(lastNotification().ongoing).toBe(false);
+    expect(lastNotification().cancelLabel).toBeUndefined();
+    cancelQdnSave('save:c');
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    // Saved again in a way that cannot be cancelled.
+    beginQdnSaveNotification('save:c', 'clip.mp4', { stage: 'saving' });
+    expect(lastNotification().ongoing).toBe(true);
+    expect(lastNotification().cancelLabel).toBeUndefined();
+    expect(only().cancellable).toBeFalsy();
   });
 
   it('follows a Q-App download into its save, on one card', () => {
@@ -212,6 +256,25 @@ describe('QDN transfer progress', () => {
     removeSavedQdnFile(getSavedQdnFiles()[0].id);
     expect(getSavedQdnFiles()).toHaveLength(0);
     expect(localStorage.getItem('qortal-go:saved-files:v1')).toBe('[]');
+  });
+
+  it('lists a file saved beside an earlier one of its name', () => {
+    const save = (id: string, file: { uri: string; filename: string }) => {
+      beginQdnSaveNotification(id, 'image.png', { stage: 'saving' });
+      finishQdnSaveNotification(id, 'Documents/Qortal Go/Images', file);
+    };
+    save('save:7', { uri: 'content://media/7', filename: 'image.png' });
+    save('save:8', { uri: 'content://media/8', filename: 'image (1).png' });
+
+    expect(getSavedQdnFiles()).toMatchObject([
+      { filename: 'image (1).png', uri: 'content://media/8' },
+      { filename: 'image.png', uri: 'content://media/7' },
+    ]);
+    expect(getQdnTransfers()[1]).toMatchObject({
+      id: 'save:8',
+      filename: 'image (1).png',
+    });
+    expect(lastNotification().title).toBe('image (1).png saved');
   });
 
   it('clears saved files from the panel into the history', () => {

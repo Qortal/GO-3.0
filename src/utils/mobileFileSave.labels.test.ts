@@ -39,6 +39,18 @@ describe('where a phone save lands', () => {
     expect(categorizeSaveFile('a.pdf', 'application/pdf')).toBe('Documents');
   });
 
+  // Players offer subtitles they find next to the video.
+  it.each([
+    ['Movie.en.srt', 'application/x-subrip'],
+    ['Movie.en.vtt', 'text/vtt'],
+    ['Movie.en.ass', 'text/plain'],
+    ['Movie.en.SSA', undefined],
+    ['Movie.en.sub', 'application/octet-stream'],
+  ])('puts %s next to the video, under its own name', (name, type) => {
+    expect(categorizeSaveFile(name, type)).toBe('Videos');
+    expect(mobileSaveTarget(name, type).name).toBe(name);
+  });
+
   it('keeps apps and Qortino packs in their own folders', () => {
     expect(categorizeSaveFile('GO.apk', 'image/png')).toBe('Apps');
     expect(
@@ -66,6 +78,16 @@ describe('where a phone save lands', () => {
         'application/pdf'
       )
     ).toEqual({ folder: 'Documents/Qortal Go/Documents', name: 'a (1).pdf' });
+  });
+
+  it('says the number Android 10+ gave a file beside an earlier one', () => {
+    expect(
+      describeMobileSave(
+        { path: 'content://media/external/file/13', name: 'image (1).png' },
+        'image.png',
+        'image/png'
+      )
+    ).toEqual({ folder: 'Documents/Qortal Go/Images', name: 'image (1).png' });
   });
 
   it('works out the folder and name for an Android 10+ uri', () => {

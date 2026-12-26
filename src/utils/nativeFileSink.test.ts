@@ -47,6 +47,7 @@ function installFakeSink(
             sid,
             path: 'content://media/external_primary/file/7',
             uri: 'content://media/external_primary/file/7',
+            name: 'GO 3.0 v0.0.11 (1).apk',
             bytesWritten: written,
           });
         } else if (command.op === 'abort') {
@@ -104,6 +105,7 @@ describe('writeToNativeFileSink', () => {
     expect(result).toEqual({
       path: 'content://media/external_primary/file/7',
       uri: 'content://media/external_primary/file/7',
+      name: 'GO 3.0 v0.0.11 (1).apk',
       bytesWritten: 1_400_010,
     });
   });

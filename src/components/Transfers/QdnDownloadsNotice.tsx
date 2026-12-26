@@ -16,6 +16,7 @@ import { alpha } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import { openSavedMobileFile } from '../../utils/mobileFileSave';
 import {
+  cancelQdnSave,
   countUnseenQdnDownloads,
   dismissQdnTransfer,
   getPanelSavedQdnFiles,
@@ -200,6 +201,19 @@ function DownloadRow({
             {transferStatusText(transfer, t)}
           </Typography>
         </Box>
+        {!finished && transfer.cancellable && (
+          <Button
+            color="inherit"
+            onClick={(event) => {
+              event.stopPropagation();
+              cancelQdnSave(transfer.id);
+            }}
+            size="small"
+            sx={{ flexShrink: 0, textTransform: 'none' }}
+          >
+            {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
+          </Button>
+        )}
         {finished && (
           <IconButton
             aria-label={t('core:file_transfer.dismiss')}
@@ -240,7 +254,11 @@ function DownloadRow({
         <LinearProgress
           aria-label={transfer.filename}
           value={Math.max(0, transfer.percent)}
-          variant={transfer.percent >= 0 ? 'determinate' : 'indeterminate'}
+          variant={
+            transfer.percent >= 0 || transfer.waiting
+              ? 'determinate'
+              : 'indeterminate'
+          }
           sx={{
             backgroundColor: alpha(accent, 0.18),
             borderRadius: 999,

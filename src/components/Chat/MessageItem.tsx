@@ -2295,17 +2295,15 @@ export const MessageItemComponent = ({
     if (saved?.success) {
       setFileResourceStatus('ready');
       // The phone has no save dialog: say where the file went. The save
-      // reports the folder its type put it in.
+      // reports the folder its type put it in, and the name it got.
       if (Capacitor.isNativePlatform()) {
-        const { mobileSaveLocationLabelFor } =
+        const { describeMobileSave } =
           await import('../../utils/mobileFileSave');
-        const savedLocation = (saved as { location?: unknown }).location;
+        const { folder, name } = describeMobileSave(saved, reticulumFileName);
+        const savedLocation = (saved as { location?: string }).location;
         executeEvent('openGlobalSnackBar', {
           message: t('core:file_transfer.saved_to', {
-            location:
-              typeof savedLocation === 'string' && savedLocation
-                ? savedLocation
-                : mobileSaveLocationLabelFor(reticulumFileName),
+            location: `${savedLocation || folder}/${name}`,
           }),
           type: 'success',
         });

@@ -1,12 +1,13 @@
 package com.github.Qortal.qortalMobile;
 
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.webkit.MimeTypeMap;
 
 import java.io.File;
@@ -29,6 +30,7 @@ import java.io.OutputStream;
  */
 public final class DocumentSaver {
 
+    private static final String TAG = "DocumentSaver";
     private static final Object FILE_LOCK = new Object();
 
     /** Android's MIME type for an extension, for {@link SavedFilePolicy#forSave}. */
@@ -48,35 +50,51 @@ public final class DocumentSaver {
         SavedFilePolicy.Target target = SavedFilePolicy.forSave(displayName, mimeType, EXTENSION_TYPES);
         displayName = target.name;
         mimeType = target.mime;
+        String saved = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            ? createMediaStoreUri(context, subFolder, displayName, mimeType).toString()
+            : legacyTargetFile(subFolder, displayName).getAbsolutePath();
+        fill(context, saved, in);
+        return saved;
+    }
+
+    /** Writes a new file. Nothing of it is left when that fails. */
+    static void fill(Context context, String saved, InputStream in) throws IOException {
         byte[] buffer = new byte[64 * 1024];
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            Uri uri = createMediaStoreUri(context, subFolder, displayName, mimeType);
-            ContentResolver resolver = context.getContentResolver();
-            synchronized (FILE_LOCK) {
-                try (OutputStream os = resolver.openOutputStream(uri, "wt")) {
-                    if (os == null) {
-                        throw new IOException("Failed to open output stream");
-                    }
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        os.write(buffer, 0, read);
-                    }
-                    os.flush();
-                }
-            }
-            return uri.toString();
-        }
-        File file = legacyTargetFile(subFolder, displayName);
         synchronized (FILE_LOCK) {
-            try (FileOutputStream fos = new FileOutputStream(file, false)) {
+            try (OutputStream os = openFile(context, saved, false)) {
                 int read;
                 while ((read = in.read(buffer)) != -1) {
-                    fos.write(buffer, 0, read);
+                    os.write(buffer, 0, read);
                 }
-                fos.flush();
+                os.flush();
+            } catch (IOException | RuntimeException e) {
+                deleteFile(context, saved);
+                throw e;
             }
         }
-        return file.getAbsolutePath();
+    }
+
+    /** @param saved content:// address, or path on Android 8/9 */
+    static OutputStream openFile(Context context, String saved, boolean append) throws IOException {
+        if (!saved.startsWith("content://")) return new FileOutputStream(saved, append);
+        OutputStream out = context.getContentResolver()
+            .openOutputStream(Uri.parse(saved), append ? "wa" : "wt");
+        if (out == null) throw new IOException("Failed to open output stream");
+        return out;
+    }
+
+    /** Removes a file whose save did not finish. */
+    static void deleteFile(Context context, String saved) {
+        try {
+            if (saved.startsWith("content://")) {
+                context.getContentResolver().delete(Uri.parse(saved), null, null);
+            } else {
+                //noinspection ResultOfMethodCallIgnored
+                new File(saved).delete();
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not remove unfinished save", e);
+        }
     }
 
     private static Uri createMediaStoreUri(
@@ -94,18 +112,9 @@ public final class DocumentSaver {
             relativePath = relativePath + "/";
         }
 
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, resolveMimeType(mimeType, displayName));
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
-
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        // MediaStore auto-dedupes the display name (e.g. "file (1).pdf") when one exists.
-        Uri uri = resolver.insert(collection, values);
-        if (uri == null) {
-            throw new IOException("Failed to create file in Documents");
-        }
-        return uri;
+        return MediaStoreFile.insert(
+            resolver, displayName, relativePath, resolveMimeType(mimeType, displayName), false
+        );
     }
 
     private static File legacyTargetFile(String subFolder, String displayName) throws IOException {
@@ -116,19 +125,23 @@ public final class DocumentSaver {
         if (!dir.exists() && !dir.mkdirs()) {
             throw new IOException("Failed to create Documents directory");
         }
-        File file = new File(dir, displayName);
-        // Avoid clobbering an existing download: append a counter.
-        if (file.exists()) {
-            int dot = displayName.lastIndexOf('.');
-            String stem = dot > 0 ? displayName.substring(0, dot) : displayName;
-            String ext = dot > 0 ? displayName.substring(dot) : "";
-            int n = 1;
-            do {
-                file = new File(dir, stem + " (" + n + ")" + ext);
-                n++;
-            } while (file.exists() && n < 1000);
+        return NumberedName.create(dir, displayName);
+    }
+
+    /**
+     * The name a save got, which may have a number, else null.
+     *
+     * @param saved its content:// address or path
+     */
+    static String savedName(Context context, String saved) {
+        if (!saved.startsWith("content://")) return new File(saved).getName();
+        try (Cursor cursor = context.getContentResolver().query(Uri.parse(saved),
+            new String[] { MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+        } catch (Exception ignored) {
+            // The name it was saved for is shown instead.
         }
-        return file;
+        return null;
     }
 
     private static String resolveMimeType(String mimeType, String displayName) {

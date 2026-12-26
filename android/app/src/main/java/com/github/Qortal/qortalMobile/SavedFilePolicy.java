@@ -1,5 +1,6 @@
 package com.github.Qortal.qortalMobile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
@@ -32,6 +33,11 @@ public final class SavedFilePolicy {
     private SavedFilePolicy() {}
 
     static final String FALLBACK_NAME = "download";
+    /**
+     * In bytes: a letter takes two to four in most scripts, and a file name
+     * holds 255. The rest is for a number and what Android puts before the
+     * name of an unfinished file.
+     */
     static final int MAX_NAME_LENGTH = 200;
     /** Longest extension kept whole when a long name is shortened. */
     private static final int MAX_KEPT_EXTENSION = 16;
@@ -247,15 +253,23 @@ public final class SavedFilePolicy {
 
     /** Shortens a long name, keeping a short extension and whole characters. */
     static String limitLength(String n) {
-        if (n.length() <= MAX_NAME_LENGTH) {
+        if (bytes(n) <= MAX_NAME_LENGTH) {
             return n;
         }
         int dot = n.lastIndexOf('.');
         String ext = dot > 0 && n.length() - dot <= MAX_KEPT_EXTENSION ? n.substring(dot) : "";
-        int cut = MAX_NAME_LENGTH - ext.length();
+        int room = MAX_NAME_LENGTH - bytes(ext);
+        int cut = Math.min(room, n.length() - ext.length());
+        while (cut > 0 && bytes(n.substring(0, cut)) > room) {
+            cut--;
+        }
         if (cut > 0 && Character.isHighSurrogate(n.charAt(cut - 1))) {
             cut--;
         }
         return n.substring(0, cut) + ext;
+    }
+
+    private static int bytes(String s) {
+        return s.getBytes(StandardCharsets.UTF_8).length;
     }
 }

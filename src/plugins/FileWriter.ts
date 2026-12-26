@@ -1,16 +1,32 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { bytesToBase64 } from '../utils/bytesBase64';
 
+/** Where a save went. */
+export type SavedDocument = {
+  path: string;
+  uri: string;
+  /** The name it got: "photo (1).jpg" beside an earlier photo.jpg. */
+  name?: string;
+};
+
 export interface FileWriterPlugin {
+  /** Saves bytes as a new file; never into one that is there already. */
   writeChunk(options: {
     filename: string;
     dataBase64: string;
-    append?: boolean;
     /** File under a per-type folder (Images / Videos / Audio / …). */
     categorize?: boolean;
     mimeType?: string;
-  }): Promise<{ path: string; uri: string }>;
-  /** Fetches the URL natively, so the bytes never cross the bridge. */
+  }): Promise<SavedDocument>;
+  /** Goes on with a file `writeChunk` began, by the path that answered. */
+  appendChunk(options: { path: string; dataBase64: string }): Promise<void>;
+  /** Removes a file `writeChunk` began and that will not be finished. */
+  discardChunks(options: { path: string }): Promise<void>;
+  /**
+   * Fetches the URL natively, so the bytes never cross the bridge. After a
+   * broken connection it waits and goes on from the byte it reached. Rejects
+   * with a {@link NativeDownloadErrorCode} as `code`.
+   */
   downloadToDocuments(options: {
     url: string;
     filename: string;
@@ -20,7 +36,20 @@ export interface FileWriterPlugin {
     downloadId?: string;
     /** Sent as X-API-KEY when the node requires a key. */
     apiKey?: string;
-  }): Promise<{ path: string; uri: string; bytesWritten: number }>;
+    /** See {@link NativeDownloadOptions}. */
+    nodeHasFile?: boolean;
+    atLeastBytes?: number;
+    tray?: DownloadTrayEntry;
+  }): Promise<SavedDocument & { bytesWritten: number }>;
+  /**
+   * Ends the downloads with this tray entry and removes what they wrote.
+   * `cancelled` is false when it came too late: the file is saved.
+   */
+  cancelDownload(options: {
+    transferId: string;
+  }): Promise<{ cancelled: boolean }>;
+  /** Keeps the phone and the page awake, also off screen, for up to 60 s. */
+  holdForDownload(options: { ms: number }): Promise<void>;
   /**
    * Android 8/9 only ask; later versions always answer granted. `canAsk`
    * false: refused for good, only Android's Settings can allow it now.
@@ -31,6 +60,8 @@ export interface FileWriterPlugin {
     needed: boolean;
     state: 'granted' | 'prompt' | 'prompt-with-rationale' | 'denied';
   }>;
+  /** Starts a download that `downloadHeld` told of, or drops it. */
+  answerHeldDownload(options: { id: string; allowed: boolean }): Promise<void>;
   /** Document-start script for every frame loaded from now on. */
   installFrameScript(options: {
     script: string;
@@ -44,6 +75,16 @@ export interface FileWriterPlugin {
     eventName: 'downloadProgress',
     listener: (event: DownloadProgressEvent) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  /** Cancel was tapped on a transfer's entry in the notification tray. */
+  addListener(
+    eventName: 'downloadCancelled',
+    listener: (event: { transferId: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  /** Android 8/9: a page's own download waits for the storage permission. */
+  addListener(
+    eventName: 'downloadHeld',
+    listener: (event: { id: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export type DownloadProgressEvent = {
@@ -51,7 +92,30 @@ export type DownloadProgressEvent = {
   bytesWritten: number;
   /** 0 when the server did not say how big the file is. */
   totalBytes: number;
-  done: boolean;
+  /** The connection broke; it goes on by itself once there is one again. */
+  waiting: boolean;
+};
+
+export type NativeDownloadErrorCode =
+  | 'CANCELLED'
+  /** No connection to the node for a day, or no answer from it at all. */
+  | 'NO_CONNECTION'
+  /** The node answered with an error. */
+  | 'HTTP'
+  /** The file on the node was another one each time it was asked for. */
+  | 'FILE_CHANGED'
+  | 'STORAGE';
+
+/**
+ * A download's entry in the notification tray. Native code draws it when the
+ * page that started the download is gone, and finds the download by its id.
+ */
+export type DownloadTrayEntry = {
+  transferId: string;
+  savingTitle: string;
+  savedTitle: string;
+  failedTitle: string;
+  cancelLabel: string;
 };
 
 const FileWriter = registerPlugin<FileWriterPlugin>('FileWriter');
@@ -75,25 +139,30 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export type NativeWriteOptions = {
-  append?: boolean;
   /** Sort into Images / Videos / Audio / Documents / Apps / Qortino AI. */
   categorize?: boolean;
   mimeType?: string;
   apiKey?: string;
 };
 
-function toWriteOptions(
-  options: boolean | NativeWriteOptions | undefined
-): NativeWriteOptions {
-  if (typeof options === 'boolean') return { append: options };
-  return options || {};
-}
+export type NativeDownloadOptions = NativeWriteOptions & {
+  /**
+   * The node said that it has the whole file. Otherwise an error it answers
+   * with ends a download that has not begun.
+   */
+  nodeHasFile?: boolean;
+  /** The file is this big or bigger: anything less is a part of it so far. */
+  atLeastBytes?: number;
+  tray?: DownloadTrayEntry;
+  /** Ends the download, which needs a {@link tray} entry for it. */
+  signal?: AbortSignal;
+};
 
 export async function writeNativeDocumentFile(
   filename: string,
   contents: string,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -101,25 +170,24 @@ export async function writeNativeDocumentFile(
   return FileWriter.writeChunk({
     filename,
     dataBase64: utf8ToBase64(contents),
-    ...toWriteOptions(options),
+    ...options,
   });
 }
 
 export async function writeNativeDocumentBlob(
   filename: string,
   blob: Blob,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
 
-  const opts = toWriteOptions(options);
   return FileWriter.writeChunk({
     filename,
     dataBase64: await blobToBase64(blob),
-    mimeType: opts.mimeType || blob.type || undefined,
-    ...opts,
+    mimeType: options.mimeType || blob.type || undefined,
+    ...options,
   });
 }
 
@@ -144,9 +212,9 @@ export async function probeNativeUrl(
 export async function downloadNativeDocument(
   filename: string,
   url: string,
-  options: NativeWriteOptions = {},
+  options: NativeDownloadOptions = {},
   onProgress?: (event: DownloadProgressEvent) => void
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -160,25 +228,85 @@ export async function downloadNativeDocument(
       })
     : null;
 
+  const { signal, tray } = options;
+  let onAbort: (() => void) | undefined;
   try {
-    return await FileWriter.downloadToDocuments({
+    if (signal?.aborted) throw downloadCancelled();
+    const download = FileWriter.downloadToDocuments({
       url,
       filename,
       categorize: options.categorize,
       mimeType: options.mimeType,
       ...(downloadId ? { downloadId } : {}),
       ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+      nodeHasFile: options.nodeHasFile === true,
+      ...(options.atLeastBytes !== undefined
+        ? { atLeastBytes: options.atLeastBytes }
+        : {}),
+      ...(tray ? { tray } : {}),
+    });
+    if (!signal || !tray) return await download;
+    // Whoever cancels does not wait for a request that hangs to end.
+    return await new Promise((resolve, reject) => {
+      onAbort = () =>
+        void cancelNativeDownload(tray.transferId).then((cancelled) => {
+          if (cancelled) reject(downloadCancelled());
+        });
+      signal.addEventListener('abort', onAbort);
+      download.then(resolve, reject);
     });
   } finally {
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
     await subscription?.remove();
   }
+}
+
+function downloadCancelled(): Error {
+  const code: NativeDownloadErrorCode = 'CANCELLED';
+  return Object.assign(new Error('The download was cancelled'), { code });
+}
+
+async function cancelNativeDownload(transferId: string): Promise<boolean> {
+  try {
+    return (await FileWriter.cancelDownload({ transferId })).cancelled;
+  } catch (error) {
+    console.warn('[FileWriter] could not cancel a download:', error);
+    return true;
+  }
+}
+
+/** See {@link FileWriterPlugin.holdForDownload}. */
+export async function holdNativeForDownload(ms: number): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await FileWriter.holdForDownload({ ms });
+  } catch {
+    /* without it the wait only stops while the phone sleeps */
+  }
+}
+
+/**
+ * Calls back when Cancel is tapped on this transfer in the notification tray.
+ * Returns how to stop listening.
+ */
+export function onNativeDownloadCancelled(
+  transferId: string,
+  listener: () => void
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined;
+  const subscription = FileWriter.addListener('downloadCancelled', (event) => {
+    if (event?.transferId === transferId) listener();
+  });
+  return () => {
+    void subscription.then((handle) => handle.remove()).catch(() => undefined);
+  };
 }
 
 export async function writeNativeDocumentBytes(
   filename: string,
   bytes: Uint8Array,
-  options: boolean | NativeWriteOptions = false
-): Promise<{ path: string; uri: string }> {
+  options: NativeWriteOptions = {}
+): Promise<SavedDocument> {
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Native file writer is only available on the mobile app.');
   }
@@ -188,8 +316,28 @@ export async function writeNativeDocumentBytes(
     // FileReader encodes natively, about six times faster than building the
     // string here (18 ms vs 3 ms per 384 KB on a current phone).
     dataBase64: await blobToBase64(new Blob([bytes as BlobPart])),
-    ...toWriteOptions(options),
+    ...options,
   });
+}
+
+/** More of a file that {@link writeNativeDocumentBytes} began. */
+export async function appendNativeDocumentBytes(
+  path: string,
+  bytes: Uint8Array
+): Promise<void> {
+  await FileWriter.appendChunk({
+    path,
+    dataBase64: await blobToBase64(new Blob([bytes as BlobPart])),
+  });
+}
+
+/** Removes a file that {@link writeNativeDocumentBytes} began. */
+export async function discardNativeDocument(path: string): Promise<void> {
+  try {
+    await FileWriter.discardChunks({ path });
+  } catch (error) {
+    console.warn('[FileWriter] could not remove an unfinished save:', error);
+  }
 }
 
 export async function ensureNativeStoragePermission(): Promise<boolean> {
@@ -219,6 +367,28 @@ export async function nativeStoragePermissionState(): Promise<{
     // An older native side: ensureStoragePermission still asks.
     return { needed: true, state: 'prompt' };
   }
+}
+
+/**
+ * Android 8/9: a download link in a Q-App or website is saved by native code
+ * alone, which waits here for `mayStart` when GO may not write to Documents
+ * yet. Returns how to stop listening.
+ */
+export function onNativeDownloadHeld(
+  mayStart: () => Promise<boolean>
+): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined;
+  const subscription = FileWriter.addListener('downloadHeld', ({ id }) => {
+    void mayStart()
+      .catch(() => false)
+      .then((allowed) => FileWriter.answerHeldDownload({ id, allowed }))
+      .catch((error) => {
+        console.warn('[FileWriter] could not answer a download:', error);
+      });
+  });
+  return () => {
+    void subscription.then((handle) => handle.remove()).catch(() => undefined);
+  };
 }
 
 export async function installNativeFrameScript(

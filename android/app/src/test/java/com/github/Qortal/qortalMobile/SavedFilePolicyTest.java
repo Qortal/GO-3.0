@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -249,6 +250,25 @@ public class SavedFilePolicyTest {
         assertTrue(t.name.length() <= SavedFilePolicy.MAX_NAME_LENGTH);
         assertFalse(SavedFilePolicy.hasPageExtension(t.name));
         assertEquals("text/plain", t.mime);
+    }
+
+    /** Android refuses a file name of more than 255 bytes. */
+    @Test
+    public void longNamesInAnyScriptFit() {
+        for (String letter : new String[] {"\u0424", "\u5B57", "\uD83D\uDCF7"}) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 150; i++) {
+                sb.append(letter);
+            }
+            String name = SavedFilePolicy.cleanName(sb + ".mp4");
+            int bytes = name.getBytes(StandardCharsets.UTF_8).length;
+            assertTrue(bytes <= SavedFilePolicy.MAX_NAME_LENGTH);
+            assertTrue(bytes > SavedFilePolicy.MAX_NAME_LENGTH - 5);
+            assertEquals(".mp4", name.replace(letter, ""));
+        }
+        // One that is short enough stays as it is.
+        assertEquals("\u0424\u0438\u043B\u044C\u043C.mp4",
+            SavedFilePolicy.cleanName("\u0424\u0438\u043B\u044C\u043C.mp4"));
     }
 
     @Test

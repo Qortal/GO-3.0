@@ -1,10 +1,9 @@
 import { decryptAesCtrChunk } from '../qdn/encryption/aes-ctr-stream';
 import { createEndpoint } from '../background/background.ts';
-import { createNativeNodeRequest } from './nativeNodeRequest';
 import { isCapacitor } from './platform';
 import { qdnResourcePath } from './qdnPath';
+import { cleanFileName } from './receivedFileName';
 import {
-  downloadUrlToMobileDocuments,
   isSilentSaveFile,
   mobileSaveLocationLabelFor,
   saveStreamToMobileDocuments,
@@ -16,8 +15,13 @@ import {
   reportQdnGatherProgress,
   reportQdnTransferProgress,
 } from './qdnDownloadNotifications';
+import { saveQdnFileToPhone } from './qdnPhoneSave';
 import { waitForQdnResource } from './qdnResourceFetch';
 
+/**
+ * A plain ASCII name for the node's `attachmentFilename`. Not a name to save
+ * under: every other letter is lost.
+ */
 export function normalizeFilename(
   input: string,
   maxLength: number = 120
@@ -57,7 +61,7 @@ export function normalizeFilename(
     normalized = normalized.slice(0, allowedNameLength);
   }
 
-  return normalized + extension;
+  return (normalized || 'file') + extension;
 }
 
 interface DownloadFromLocationParams {
@@ -76,11 +80,15 @@ interface DownloadFromLocationParams {
   filePath?: string; // Optional: for Electron only, if not provided will prompt user
 }
 
-interface DownloadResult {
+export interface DownloadResult {
   success: boolean;
+  /** The person ended the save; {@link error} says that they declined it. */
+  cancelled?: boolean;
   filePath?: string;
   /** Openable location of the saved file, when the platform provides one. */
   fileUri?: string;
+  /** On the phone: the name it got, "film (1).mp4" beside an earlier file. */
+  fileName?: string;
   bytesWritten?: number;
   error?: string;
 }
@@ -157,7 +165,20 @@ export async function downloadFromLocation(
     // silently do nothing. Stream into Documents/Qortal Go via the native
     // FileWriter plugin instead (decrypting on the fly when needed).
     if (isCapacitor()) {
-      const safeFilename = normalizeFilename(filename || 'download');
+      const safeFilename = cleanFileName(filename) || 'download';
+      // Unencrypted content needs nothing from the WebView, so let the native
+      // side fetch and write it in one pass rather than shuttling every chunk
+      // across the bridge as base64.
+      if (!isEncrypted) {
+        return await saveQdnFileToPhone({
+          location: { service, name, identifier },
+          endpoint:
+            locationUrl +
+            `?attachment=true&attachmentFilename=${encodeURIComponent(normalizeFilename(safeFilename))}`,
+          filename: safeFilename,
+          mimeType,
+        });
+      }
       const notificationId = `qdn-save:${service}/${name}/${identifier ?? ''}`;
       const announce =
         !isSilentSaveFile(safeFilename) &&
@@ -174,44 +195,6 @@ export async function downloadFromLocation(
                 reportQdnGatherProgress(notificationId, gather.percent, gather)
             : undefined
         );
-
-        // Unencrypted content needs nothing from the WebView, so let the native
-        // side fetch and write it in one pass rather than shuttling every chunk
-        // across the bridge as base64. Native HTTP sends the node API key as a
-        // header, so the URL it gets (and may log or show) has none.
-        if (!isEncrypted) {
-          const nativeRequest = await createNativeNodeRequest(
-            locationUrl +
-              `?attachment=true&attachmentFilename=${encodeURIComponent(safeFilename)}`
-          );
-          const saved = await downloadUrlToMobileDocuments(
-            safeFilename,
-            nativeRequest.url,
-            mimeType,
-            announce
-              ? (event) =>
-                  reportQdnTransferProgress(
-                    notificationId,
-                    event.bytesWritten,
-                    event.totalBytes
-                  )
-              : undefined,
-            nativeRequest.apiKey
-          );
-          if (announce) {
-            finishQdnSaveNotification(
-              notificationId,
-              mobileSaveLocationLabelFor(safeFilename, mimeType),
-              { uri: saved.uri, mimeType }
-            );
-          }
-          return {
-            success: true,
-            filePath: saved.path,
-            fileUri: saved.uri,
-            bytesWritten: saved.bytesWritten,
-          };
-        }
 
         const endpoint = await createEndpoint(locationUrl);
         const response = await fetch(endpoint);
@@ -263,13 +246,14 @@ export async function downloadFromLocation(
           finishQdnSaveNotification(
             notificationId,
             mobileSaveLocationLabelFor(safeFilename, mimeType),
-            { uri: saved.uri, mimeType }
+            { uri: saved.uri, filename: saved.name, mimeType }
           );
         }
         return {
           success: true,
           filePath: saved.path,
           fileUri: saved.uri,
+          fileName: saved.name,
           bytesWritten: saved.bytesWritten,
         };
       } catch (error: any) {

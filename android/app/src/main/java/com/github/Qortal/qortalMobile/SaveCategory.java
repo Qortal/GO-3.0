@@ -1,7 +1,5 @@
 package com.github.Qortal.qortalMobile;
 
-import android.text.TextUtils;
-
 import java.util.Locale;
 
 /**
@@ -10,6 +8,7 @@ import java.util.Locale;
  *
  * Single source of truth for both the WebView download listener and the
  * FileWriter plugin, so a file lands in the same place however it was saved.
+ * No Android types, so the JVM unit tests can check it.
  */
 public final class SaveCategory {
 
@@ -27,7 +26,7 @@ public final class SaveCategory {
 
     /** Lowercase extension without the dot ("" when there is none). */
     public static String extensionOf(String displayName) {
-        if (TextUtils.isEmpty(displayName)) return "";
+        if (displayName == null) return "";
         String name = displayName;
         int slash = name.lastIndexOf('/');
         if (slash >= 0) name = name.substring(slash + 1);
@@ -77,6 +76,12 @@ public final class SaveCategory {
             case "mpg":
             case "mpeg":
             case "ts":
+            // Subtitles: players look for them next to the video.
+            case "srt":
+            case "vtt":
+            case "ass":
+            case "ssa":
+            case "sub":
                 return VIDEOS;
             case "mp3":
             case "m4a":
@@ -100,7 +105,7 @@ public final class SaveCategory {
      * category the caller already appended (e.g. "Qortal Go/Qortino AI").
      */
     public static String folderFor(String baseFolder, String displayName, String mimeType) {
-        String base = TextUtils.isEmpty(baseFolder) ? BASE_FOLDER : baseFolder;
+        String base = baseFolder == null || baseFolder.isEmpty() ? BASE_FOLDER : baseFolder;
         return base + "/" + categorize(displayName, mimeType);
     }
 }
