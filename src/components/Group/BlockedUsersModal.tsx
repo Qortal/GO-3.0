@@ -757,6 +757,7 @@ export const BlockedUsersModal = () => {
         </DialogContent>
 
         <DialogActions
+          disableSpacing
           sx={{
             ...dialogActionsSx,
             flexWrap: 'wrap',
