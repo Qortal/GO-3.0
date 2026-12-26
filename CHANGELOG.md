@@ -19,6 +19,9 @@ desktop Hub. The format is based on
   began partway through; what was older could only be reached through the
   search. Scrolling up now goes on to the first message kept on the phone,
   and older calls show between the messages they belong to.
+- **A direct chat opened from the search no longer goes blank** _(mobile)_ —
+  after opening an older message from the search, going to Home and back left
+  the chat empty. It now opens at its newest messages again.
 - **Scrolling up in a group keeps Your place** _(shared)_ — when older
   messages came in on top while the phone was busy, the chat could jump up
   past all of them, and the button for new messages showed although there

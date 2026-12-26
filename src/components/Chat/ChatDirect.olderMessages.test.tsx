@@ -1,9 +1,12 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { darkTheme } from '../../styles/theme-dark';
 import { resetChatWarmCacheForTests } from '../../reticulumChat/chatWarmCache';
 import { ChatDirect } from './ChatDirect';
+import { directMessageJumpAtom } from './directMessageJump';
 
 // A direct chat longer than the 200 events it opens with: the list can ask
 // for the older ones, and calls stand between the messages they belong to.
@@ -153,24 +156,29 @@ afterEach(() => {
 const shown = (): string[] =>
   captured.list.initialMessages.map((item: any) => item.signature);
 
+const selectedDirect = { address: PEER, name: '' };
+const chat = (mode: 'visible' | 'hidden' = 'visible') => (
+  <Activity mode={mode}>
+    <ThemeProvider theme={darkTheme}>
+      <ChatDirect
+        myAddress={ME}
+        isNewChat={false}
+        selectedDirect={selectedDirect}
+        setSelectedDirect={vi.fn()}
+        setNewChat={vi.fn()}
+        getTimestampEnterChat={vi.fn()}
+        close={vi.fn()}
+        setMobileViewModeKeepOpen={vi.fn()}
+        isActive
+        reticulumChatEnabled
+      />
+    </ThemeProvider>
+  </Activity>
+);
+
 describe('ChatDirect: a chat longer than what it opens with', () => {
   it('lets the list load the older messages, with their calls in place', async () => {
-    render(
-      <ThemeProvider theme={darkTheme}>
-        <ChatDirect
-          myAddress={ME}
-          isNewChat={false}
-          selectedDirect={{ address: PEER, name: '' }}
-          setSelectedDirect={vi.fn()}
-          setNewChat={vi.fn()}
-          getTimestampEnterChat={vi.fn()}
-          close={vi.fn()}
-          setMobileViewModeKeepOpen={vi.fn()}
-          isActive
-          reticulumChatEnabled
-        />
-      </ThemeProvider>
-    );
+    render(chat());
     await waitFor(() => {
       expect(captured.list.reticulumInitialHistoryReady).toBe(true);
       expect(captured.list.hasOlderMessages).toBe(true);
@@ -193,5 +201,27 @@ describe('ChatDirect: a chat longer than what it opens with', () => {
       'direct-call:old-call',
       'm011',
     ]);
+  });
+
+  it('opens at its newest messages after a search result, once it was left', async () => {
+    (window as any).reticulumChat.getDirectHistoryFrom = vi.fn(async () =>
+      stored.slice(5)
+    );
+    getDefaultStore().set(directMessageJumpAtom, {
+      address: PEER,
+      eventId: 'm010',
+      nonce: 1,
+    });
+    const { rerender } = render(chat());
+    await waitFor(() => expect(shown()).toContain('m010'));
+    expect(captured.list.scrollToMessageId).toBe('m010');
+
+    rerender(chat('hidden'));
+    await act(async () => {});
+    rerender(chat());
+    await waitFor(() => expect(shown()).not.toContain('m010'));
+    // The list would wait for the message, and show nothing.
+    expect(captured.list.scrollToMessageId).toBeUndefined();
+    expect(captured.list.hasOlderMessages).toBe(true);
   });
 });

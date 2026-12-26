@@ -1017,6 +1017,12 @@ export const ChatDirect = ({
     setMessageScrollTarget(directMessageJump);
     setDirectMessageJump(null);
   }, [directMessageJump, selectedDirect?.address, setDirectMessageJump]);
+  // A chat that was left opens at its newest messages. They need not hold the
+  // search result, and the list stays hidden while it looks for one.
+  useEffect(
+    () => () => setMessageScrollTarget(null),
+    [selectedDirect?.address]
+  );
   const activeMessageScrollTarget =
     messageScrollTarget?.address === selectedDirect?.address
       ? messageScrollTarget
