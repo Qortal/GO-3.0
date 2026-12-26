@@ -9,7 +9,15 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Activity } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import '../../i18n/i18n';
 import { forgetUnsentDirectMessages } from '../../messaging/unsentDirectMessages';
 import { resetChatWarmCacheForTests } from '../../reticulumChat/chatWarmCache';
@@ -240,6 +248,10 @@ beforeEach(() => {
       : {}
   );
 });
+
+// ChatDirect scrolls down 150 ms after a send. Without this wait the last test
+// ends first, and the timer finds no page any more.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 200)));
 
 afterEach(() => {
   cleanup();
