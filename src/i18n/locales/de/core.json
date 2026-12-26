@@ -777,7 +777,7 @@
     "you_added_pending": "Du hast {{name}} als Freund hinzugefügt. Anrufe werden verfügbar, sobald diese Person dich ebenfalls hinzufügt."
   },
   "dm_friends": {
-    "add_failed": "Freund konnte nicht hinzugefügt werden — öffentlicher Schlüssel nicht verfügbar",
+    "add_failed": "Freund konnte nicht hinzugefügt werden",
     "add_friend": "Freund hinzufügen",
     "added": "Zu Freunden hinzugefügt",
     "friend_badge_aria": "Freund",

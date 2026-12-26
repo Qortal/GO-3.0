@@ -342,7 +342,9 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
       const alertKey = reticulumDmAlertKey(sender);
       const postDmAlert = () => {
         const friend = dmFriendsByAddressRef.current[sender];
-        const senderName = friend?.name?.trim() || 'a friend';
+        const senderName = paymentSenderLabel({
+          data: { sender, senderName: friend?.name },
+        });
         void fireOsNotificationPayment(
           {
             appName: 'Q-Chat',

@@ -777,7 +777,7 @@
     "you_added_pending": "Lisasid kasutaja {{name}} sõbraks. Kõned avanevad, kui ta lisab ka sinu."
   },
   "dm_friends": {
-    "add_failed": "Sõpra ei õnnestunud lisada — avalik võti pole saadaval",
+    "add_failed": "Sõpra ei õnnestunud lisada",
     "add_friend": "Lisa sõber",
     "added": "Lisatud sõprade hulka",
     "friend_badge_aria": "Sõber",

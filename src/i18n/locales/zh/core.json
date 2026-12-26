@@ -777,7 +777,7 @@
     "you_added_pending": "你已将 {{name}} 添加为好友。对方也添加你后即可通话。"
   },
   "dm_friends": {
-    "add_failed": "无法添加好友 — 公钥不可用",
+    "add_failed": "无法添加好友",
     "add_friend": "添加好友",
     "added": "已添加到好友",
     "friend_badge_aria": "好友",

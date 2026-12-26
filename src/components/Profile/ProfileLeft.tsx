@@ -12,6 +12,7 @@ import { MainAvatar } from '../MainAvatar';
 import { AddressQRCode } from '../AddressQRCode';
 import { CopyIcon } from '../../assets/Icons/CopyIcon.tsx';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import { accountHasName } from '../../utils/accountInfo';
 import { executeEvent } from '../../utils/events';
 import { formatQortAmount } from '../../utils/numberFunctions';
 
@@ -134,7 +135,7 @@ export const ProfileLeft = memo(function ProfileLeft({
 
         <Spacer height="35px" />
 
-        {userInfo && !userInfo?.name && (
+        {accountHasName(userInfo) === false && (
           <Button
             variant={'contained'}
             sx={{

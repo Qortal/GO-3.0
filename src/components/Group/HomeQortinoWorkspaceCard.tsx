@@ -73,6 +73,7 @@ import {
 import LogoSelected from '../../assets/svgs/LogoSelected.svg';
 import { useQdnAvatar } from '../../lib/qdnAvatars';
 import ErrorBoundary from '../../common/ErrorBoundary';
+import { accountHasName } from '../../utils/accountInfo';
 import {
   executeEvent,
   subscribeToEvent,
@@ -2192,7 +2193,13 @@ export const HomeQortinoWorkspaceCard = ({
     [qw]
   );
 
-  const [dismissed, setDismissed] = useState<boolean | null>(null);
+  const [savedDismissed, setDismissed] = useState<boolean | null>(null);
+  // Getting started waits until the node has said whether the account has a
+  // name: nobody who has one is asked to register it.
+  const dismissed =
+    savedDismissed === false && accountHasName(userInfo) === null
+      ? null
+      : savedDismissed;
   const [paymentsFallbackTotal, setPaymentsFallbackTotal] = useState<
     number | null
   >(null);

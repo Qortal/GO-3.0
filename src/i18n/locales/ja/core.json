@@ -777,7 +777,7 @@
     "you_added_pending": "{{name}}を友達に追加しました。相手もあなたを追加すると通話が利用できます。"
   },
   "dm_friends": {
-    "add_failed": "友だちを追加できませんでした — 公開鍵を利用できません",
+    "add_failed": "友だちを追加できませんでした",
     "add_friend": "友だちを追加",
     "added": "友だちに追加しました",
     "friend_badge_aria": "友だち",

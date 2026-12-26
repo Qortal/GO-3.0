@@ -110,14 +110,14 @@ const renderNotifications = () => {
   );
 };
 
-const deliverDm = (timestamp: number) =>
+const deliverDm = (timestamp: number, senderAddress = ALICE) =>
   act(() => {
     eventSeq += 1;
     directListener?.({
       event: {
         eventId: `evt-${eventSeq}`,
         eventType: 'message',
-        senderAddress: ALICE,
+        senderAddress,
         recipientAddress: ME,
         timestamp,
         readByOwner: false,
@@ -200,6 +200,19 @@ describe('WebSocketNotifications catch-up alerts', () => {
     await advance(CHAT_ALERT_CATCH_UP_SETTLE_MS);
     expect(mocks.fire).toHaveBeenCalledTimes(1);
     expect(mocks.fire.mock.calls[0][1]).toBe('New message from Alice');
+  });
+
+  it('tells friends without a name apart by their address', () => {
+    renderNotifications();
+    const NAMELESS = 'QLhKCGi5ZvnS9amYgdA353vzbdbWYBoxD8';
+    act(() =>
+      jotaiStore.set(dmFriendsByAddressAtom, {
+        [NAMELESS]: { publicKey: '', addedAt: 1 },
+      })
+    );
+    deliverDm(NOW, NAMELESS);
+    expect(mocks.fire).toHaveBeenCalledTimes(1);
+    expect(mocks.fire.mock.calls[0][1]).toBe('New message from QLhKCG…oxD8');
   });
 
   it('does not alert for a catch-up DM older than the last-run mark', async () => {

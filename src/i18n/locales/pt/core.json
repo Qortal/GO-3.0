@@ -777,7 +777,7 @@
     "you_added_pending": "Adicionaste {{name}} como amigo. As chamadas ficam disponíveis quando essa pessoa também te adicionar."
   },
   "dm_friends": {
-    "add_failed": "Não foi possível adicionar o amigo — chave pública indisponível",
+    "add_failed": "Não foi possível adicionar o amigo",
     "add_friend": "Adicionar amigo",
     "added": "Adicionado aos amigos",
     "friend_badge_aria": "Amigo",

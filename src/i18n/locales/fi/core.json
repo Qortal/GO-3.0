@@ -777,7 +777,7 @@
     "you_added_pending": "Lisäsit käyttäjän {{name}} ystäväksi. Puhelut avautuvat, kun hän lisää sinut takaisin."
   },
   "dm_friends": {
-    "add_failed": "Kaveria ei voitu lisätä — julkista avainta ei ole saatavilla",
+    "add_failed": "Kaveria ei voitu lisätä",
     "add_friend": "Lisää kaveri",
     "added": "Lisätty kavereihin",
     "friend_badge_aria": "Kaveri",
