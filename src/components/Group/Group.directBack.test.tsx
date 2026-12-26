@@ -38,7 +38,11 @@ vi.mock('../Chat/ChatGroup', () => ({
       data-testid="group"
       data-id={props.selectedGroup}
       data-active={props.isActive}
+      data-calendar={props.reticulumCalendarTarget?.eventId}
     >
+      <button onClick={() => props.onReticulumCalendarTargetOpened()}>
+        calendar opened
+      </button>
       <button onClick={props.onMobileBack}>group back</button>
       <button onClick={props.onThreadsClick}>threads</button>
     </div>
@@ -438,6 +442,25 @@ describe('leaving a group on a phone', () => {
     expect(onScreen()).toBe('group 5');
     await androidBack();
     expect(onScreen()).toBe('groups');
+  });
+});
+
+describe('a tapped calendar reminder', () => {
+  it('opens the calendar once, not each time its group is opened', async () => {
+    await renderChat();
+    await emit('openGroupMessage', {
+      from: 5,
+      eventId: 'event-1',
+      openCalendar: true,
+    });
+    await waitFor(() => expect(onScreen()).toBe('group 5'), { timeout: 3_000 });
+    expect(screen.getByTestId('group').dataset.calendar).toBe('event-1');
+    await tap('calendar opened');
+
+    await androidBack();
+    expect(onScreen()).toBe('groups');
+    await openGroup();
+    expect(screen.getByTestId('group').dataset.calendar).toBeUndefined();
   });
 });
 

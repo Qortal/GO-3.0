@@ -55,6 +55,9 @@ desktop Hub. The format is based on
 - **A direct message's alert opens the chat when GO has to start** _(mobile)_
   — tapping it showed only the Q-Chat page with the group list, because the
   list of Your chats wasn't loaded yet.
+- **A reminder opens the group calendar once** _(shared)_ — after a calendar
+  reminder had opened a group's calendar, the calendar came up again over the
+  chat, at the same event, each time You opened that group.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

@@ -5630,6 +5630,11 @@ const GroupInner = ({
     setNotificationReticulumMessageId('');
   }, []);
 
+  const clearReticulumCalendarTarget = useCallback(
+    () => setReticulumCalendarTarget(null),
+    []
+  );
+
   const closeReticulumMembersPanel = useCallback(() => {
     setReticulumChatMembersPanelOpen(false);
     setReticulumLandMembersPanelOpen(false);
@@ -7039,6 +7044,9 @@ const GroupInner = ({
                     reticulumCalendarOpenRequest={reticulumCalendarOpenRequest}
                     reticulumCalendarTarget={reticulumCalendarTarget}
                     onReticulumCalendarOpenChange={setReticulumCalendarOpen}
+                    onReticulumCalendarTargetOpened={
+                      clearReticulumCalendarTarget
+                    }
                     isGroupOwner={groupOwner?.owner === myAddress}
                   />
                 </PersistentSectionLayer>

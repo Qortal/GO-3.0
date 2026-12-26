@@ -2322,6 +2322,7 @@ export const ChatGroup = ({
   reticulumCalendarOpenRequest = 0,
   reticulumCalendarTarget = null,
   onReticulumCalendarOpenChange,
+  onReticulumCalendarTargetOpened,
   isGroupOwner = false,
 }) => {
   const userInfo = useParkedAtomValue(userInfoAtom);
@@ -2655,8 +2656,15 @@ export const ChatGroup = ({
       executeEvent('closeReticulumMembersPanel');
       setActiveReticulumCalendarTarget(reticulumCalendarTarget);
       setReticulumCalendarOpen(true);
+      // Kept, it would open the calendar each time the group is opened.
+      onReticulumCalendarTargetOpened?.();
     }
-  }, [reticulumCalendarOpenRequest, reticulumCalendarTarget, selectedGroup]);
+  }, [
+    onReticulumCalendarTargetOpened,
+    reticulumCalendarOpenRequest,
+    reticulumCalendarTarget,
+    selectedGroup,
+  ]);
   const [reticulumSearchResults, setReticulumSearchResults] = useState<
     ReticulumSearchResult[]
   >([]);
