@@ -5,6 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const stashed = vi.hoisted(() => [] as Blob[]);
 const published = vi.hoisted(() => [] as Record<string, unknown>[][]);
 
+// Compressor.js needs a real canvas: null is a picture the WebView can't draw.
+const drawn = vi.hoisted(() => ({ result: null as Blob | null }));
+vi.mock('compressorjs', () => ({
+  default: class {
+    constructor(
+      _file: Blob,
+      opts: { success: (result: Blob) => void; error: (err: Error) => void }
+    ) {
+      if (drawn.result) opts.success(drawn.result);
+      else opts.error(new Error('Failed to load the image.'));
+    }
+  },
+}));
+
 vi.mock('../../../utils/publishFileStash', () => ({
   stashPublishFile: vi.fn((file: Blob) => {
     stashed.push(file);
@@ -28,7 +42,7 @@ vi.mock('./quitterPublish', async (importOriginal) => ({
   ),
 }));
 
-import { publishTorqPost } from './torqPublish';
+import { prepareTorqThumbnail, publishTorqPost } from './torqPublish';
 
 const fixture = (name: string) =>
   new Uint8Array(
@@ -98,5 +112,60 @@ describe('publishTorqPost file attachments', () => {
       files: [{ file: pdf }],
     });
     expect(stashed[0]).toBe(pdf);
+  });
+});
+
+// A cover is published as it is once it is on its card.
+describe('prepareTorqThumbnail', () => {
+  const unreadable = "That image couldn't be read.";
+
+  beforeEach(() => {
+    drawn.result = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('takes the shrunk picture', async () => {
+    drawn.result = new Blob([fixture('clean.jpg')], { type: 'image/jpeg' });
+    const cover = await prepareTorqThumbnail(
+      new File([new Uint8Array(600_000)], 'pic.bmp', { type: 'image/bmp' })
+    );
+    expect(cover.name).toBe('cover.jpg');
+    expect(cover.type).toBe('image/jpeg');
+    expect(cover.size).toBe(drawn.result.size);
+  });
+
+  it('keeps no location or camera details when it could not be shrunk', async () => {
+    const cover = await prepareTorqThumbnail(
+      new File([fixture('phone-exif-gps.jpg')], 'IMG_1.jpg', {
+        type: 'image/jpeg',
+      })
+    );
+    const body = await readText(cover);
+    expect(body.startsWith('\xff\xd8')).toBe(true);
+    expect(body).not.toContain('GPSSECRET');
+    expect(body).not.toContain('PrivateModel');
+  });
+
+  it.each([
+    ['small', 28],
+    ['large', 2_000_000],
+  ])('refuses a %s damaged picture as unreadable', async (_size, bytes) => {
+    await expect(
+      prepareTorqThumbnail(
+        new File([new Uint8Array(bytes)], 'pic.jpg', { type: 'image/jpeg' })
+      )
+    ).rejects.toThrow(unreadable);
+  });
+
+  it('refuses a HEIC photo named .jpg, whose location would stay in', async () => {
+    const heic = Buffer.alloc(96);
+    heic.writeUInt32BE(24, 0);
+    heic.write('ftypheic', 4, 'latin1');
+    heic.write('GPSSECRET', 40, 'latin1');
+    await expect(
+      prepareTorqThumbnail(
+        new File([heic], 'IMG_2.jpg', { type: 'image/jpeg' })
+      )
+    ).rejects.toThrow(unreadable);
   });
 });

@@ -97,7 +97,8 @@ vi.mock('./ReticulumMessageExpiryButton', () => ({
     return null;
   },
 }));
-vi.mock('./gifs/libraryGifs', () => ({ fetchLibraryGifFile: vi.fn() }));
+const fetchLibraryGifFile = vi.hoisted(() => vi.fn());
+vi.mock('./gifs/libraryGifs', () => ({ fetchLibraryGifFile }));
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -814,6 +815,70 @@ describe('ReticulumDiscussionDialog Android back', () => {
     );
     pressAndroidBack();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReticulumDiscussionDialog library GIF', () => {
+  const gifFile = new File(['GIF89a'], 'gif-wave.gif', { type: 'image/gif' });
+
+  const thread = (open: boolean, onSelectFiles: (files: File[]) => void) => (
+    <ReticulumDiscussionDialog
+      canWrite
+      channelId="general"
+      compressingGif={false}
+      files={[]}
+      loading={false}
+      membersWithNames={[]}
+      messages={[]}
+      myAddress="Qme"
+      onClose={() => undefined}
+      onRemoveFile={() => undefined}
+      onSelectFiles={onSelectFiles}
+      onSend={async () => true}
+      onTypingChange={() => undefined}
+      open={open}
+      preparingFile={false}
+      replyCount={0}
+      selectedGroup={7}
+    />
+  );
+
+  /** Picks a GIF whose download ends only when `finish` is called. */
+  const pickSlowGif = async (onSelectFiles: (files: File[]) => void) => {
+    let finish: (file: File) => void = () => undefined;
+    fetchLibraryGifFile.mockReturnValueOnce(
+      new Promise<File>((resolve) => {
+        finish = resolve;
+      })
+    );
+    const view = render(thread(true, onSelectFiles));
+    await waitFor(() => expect(composer.editor).not.toBeNull());
+    act(() => {
+      void composer.props.insertGif({ identifier: 'gif-wave' });
+    });
+    return { view, finish: () => act(async () => finish(gifFile)) };
+  };
+
+  afterEach(() => {
+    composer.editor = null;
+    composer.props = null;
+  });
+
+  it('is attached once it has loaded', async () => {
+    const onSelectFiles = vi.fn();
+    const { finish } = await pickSlowGif(onSelectFiles);
+    expect(onSelectFiles).not.toHaveBeenCalled();
+    await finish();
+    expect(onSelectFiles).toHaveBeenCalledWith([gifFile]);
+  });
+
+  it('never lands in a thread opened while it was loading', async () => {
+    const onSelectFiles = vi.fn();
+    const { view, finish } = await pickSlowGif(onSelectFiles);
+    view.rerender(thread(false, onSelectFiles));
+    view.rerender(thread(true, onSelectFiles));
+    await finish();
+    expect(onSelectFiles).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,5 @@
 import { getBaseApiReact } from '../../../utils/globalApi';
+import { createNamedFile } from '../../../utils/namedFile';
 
 const LIBRARY_GIF_PREFIX = 'gif-';
 const LIBRARY_GIF_SERVICE = 'IMAGE';
@@ -297,7 +298,8 @@ export const fetchLibraryGifFile = async (
       blob.type && blob.type !== 'application/octet-stream'
         ? blob.type
         : 'image/gif';
-    return new File([blob], `${gif.identifier}.gif`, { type });
+    // Not `new File`: on Android cordova-plugin-file replaces it (namedFile.ts).
+    return createNamedFile([blob], `${gif.identifier}.gif`, { type });
   } catch {
     return null;
   }
