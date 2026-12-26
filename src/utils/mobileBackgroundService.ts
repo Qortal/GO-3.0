@@ -67,7 +67,9 @@ export const buildSyncLabel = (
 export const buildPeersLabel = (onlineCount: number): string => {
   const overlayPeers = getMobileReticulumStatus()?.p2pActiveOverlayPeers ?? 0;
   const peerWord = overlayPeers === 1 ? 'peer' : 'peers';
-  return `${overlayPeers} connected ${peerWord} · ${onlineCount} online`;
+  const peers = `${overlayPeers} connected ${peerWord}`;
+  // One is this phone's own account: nobody else has been seen.
+  return onlineCount > 1 ? `${peers} · ${onlineCount} online` : peers;
 };
 
 export const buildPersistentStatusPayload = ({

@@ -759,6 +759,12 @@
   "call_audio_system_speaker": "System speaker",
   "category": "فئة",
   "chat": "دردشة",
+  "clock_notice": {
+    "body": "قورنت بوقت العقدة. عندما يكون الوقت خاطئًا قد تُرفض الرسائل والمكالمات والمدفوعات دون أي إشعار. فعّل التاريخ والوقت التلقائيين في إعدادات الهاتف.",
+    "dismiss": "تجاهل",
+    "title_ahead": "ساعة هذا الهاتف متقدمة بمقدار {{difference}}",
+    "title_behind": "ساعة هذا الهاتف متأخرة بمقدار {{difference}}"
+  },
   "close_always_ask": "اسأل دائماً",
   "close_minimize_to_dock": "تصغير إلى الرف",
   "close_minimize_to_tray": "تصغير إلى الشريط",

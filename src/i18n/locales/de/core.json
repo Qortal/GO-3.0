@@ -711,6 +711,12 @@
   "call_audio_system_speaker": "System speaker",
   "category": "Kategorie",
   "chat": "Chat",
+  "clock_notice": {
+    "body": "Verglichen mit der Zeit des Nodes. Mit falscher Uhrzeit können Nachrichten, Anrufe und Zahlungen ohne Hinweis abgelehnt werden. Schalte in den Telefoneinstellungen Datum und Uhrzeit auf automatisch.",
+    "dismiss": "Verwerfen",
+    "title_ahead": "Die Uhr dieses Telefons geht {{difference}} vor",
+    "title_behind": "Die Uhr dieses Telefons geht {{difference}} nach"
+  },
   "close_always_ask": "Immer fragen",
   "close_minimize_to_dock": "In Dock minimieren",
   "close_minimize_to_tray": "In Systemleiste minimieren",

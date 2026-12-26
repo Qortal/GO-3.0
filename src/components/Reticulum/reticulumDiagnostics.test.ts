@@ -50,8 +50,10 @@ import {
   formatEngineCounterLines,
   formatEngineLoopLines,
   formatEngineQueueLines,
+  formatHubLines,
   formatMembershipProbeLine,
   formatNativeRequestLines,
+  formatNodeClockLine,
   formatPythonBridgeLines,
   formatResourceSessionsLine,
   formatSendAttempts,
@@ -2201,5 +2203,105 @@ describe('reticulumDiagnostics report layout', () => {
     }
     // Continuation lines keep their indent inside the text block.
     expect(markdown).toContain('\n  selfDmNotifySent=1\n');
+  });
+});
+
+describe('hub connections in the report', () => {
+  const raw = [
+    {
+      name: 'Backbone Client Qortal Hub',
+      state: 'silent',
+      forMs: 780_000,
+      rx: 0,
+      tx: 75_800,
+      rxRaw: 0,
+      unsent: 0,
+      silentRedials: 2,
+      youngEnds: 0,
+      lastEnd: { how: 'replaced', afterMs: 100_000, agoMs: 780_000 },
+    },
+    {
+      name: 'Crowetic Reticulum Hub',
+      state: 'offline',
+      forMs: 45_000,
+      youngEnds: 4,
+      lastEnd: { how: 'closed by the hub', afterMs: 100, agoMs: 45_000 },
+      lastDialFailed: { why: 'refused', agoMs: 5_000 },
+    },
+    {
+      name: 'Hub 2 <b>198.51.100.7</b>',
+      state: 'online',
+      forMs: 65_000,
+      rx: 8_192,
+      tx: 1_024,
+      rxRaw: 8_400,
+      lastDataMs: 900,
+    },
+    { name: 'x', state: 'something else' },
+  ];
+
+  it('says for each hub what its connection does and how the last one ended', async () => {
+    nativeProbe.platform = 'android';
+    nativeProbe.getStatus.mockResolvedValueOnce({ bridge: { hubs: raw } });
+    const bridge = await probeNativeBridge();
+    nativeProbe.platform = 'web';
+    expect(formatHubLines(bridge?.bridge?.hubs)).toEqual([
+      'Hub Backbone Client Qortal Hub: connected but silent for 13 min; received 0 B, sent 74 KB; no byte came in yet; redialled 2x for silence; last connection replaced after 100.0 s, 13 min ago',
+      'Hub Crowetic Reticulum Hub: offline for 45.0 s; 4 ended young in a row; last connection closed by the hub after 100 ms, 45.0 s ago; last failed try: refused, 5.0 s ago',
+      'Hub Hub 2 b198511007b: online for 65.0 s; received 8 KB, sent 1 KB; last byte 900 ms ago',
+    ]);
+    // Names and words come through the redaction of the whole report.
+    const report = buildReticulumDiagnosticsReport({
+      ...readyReportInput(),
+      nativeBridge: bridge,
+    });
+    const radio = report.slice(
+      report.indexOf('--- Reticulum radio ---'),
+      report.indexOf('--- Chat engine ---')
+    );
+    expect(radio).toContain(
+      'Hub Backbone Client Qortal Hub: connected but silent for 13 min; received 0 B, sent 74 KB'
+    );
+    expect(radio).toContain('last connection closed by the hub after 100 ms');
+  });
+
+  it('tells bytes that are no packets from silence, and is absent on an older app', () => {
+    expect(
+      formatHubLines([
+        {
+          name: 'A',
+          state: 'silent',
+          rx: 0,
+          tx: 10,
+          rxRaw: 300,
+          lastDataMs: 20,
+        },
+      ])
+    ).toEqual([
+      'Hub A: connected but silent; received 0 B, sent 10 B; 300 B in that are no packets; last byte 20 ms ago',
+    ]);
+    expect(formatHubLines(undefined)).toEqual([]);
+  });
+
+  it("compares the phone's clock with the node's", () => {
+    const at = (offsetMs: number, uncertaintyMs = 90) =>
+      formatNodeClockLine(
+        { offsetMs, uncertaintyMs, readAt: 398_000 },
+        401_000
+      );
+    expect(at(59 * 60_000)).toBe(
+      "Phone clock: 59 min ahead of the node's (within 90 ms, read 3 s ago)"
+    );
+    expect(at(-45_000)).toBe(
+      "Phone clock: 45.0 s behind the node's (within 90 ms, read 3 s ago)"
+    );
+    expect(at(300)).toContain("same as the node's");
+    expect(formatNodeClockLine(null, 0)).toContain('not compared');
+    expect(
+      buildReticulumDiagnosticsReport({
+        ...readyReportInput(),
+        nodeClock: { offsetMs: 3_540_000, uncertaintyMs: 90, readAt: 398_000 },
+      })
+    ).toContain("Phone clock: 59 min ahead of the node's");
   });
 });

@@ -199,13 +199,16 @@ async function ensureStarted() {
   // Only after login: subscribing to chat readiness boots the engine worker.
   ensureBridgeStatusSubscribed();
   const startedAt = Date.now();
-  const phaseFor = (online: boolean): ReticulumPhase => {
-    if (online) return 'online';
+  const phaseFor = (status: ReticulumStatus): ReticulumPhase => {
+    // A hub that works sends within a second or two. One that took the
+    // connection and has sent nothing yet may never do (see the silent hubs
+    // in qortal_presence_host.py): not online before the first byte.
+    if (status.online) return status.rxBytes === 0 ? 'connecting' : 'online';
     return Date.now() - startedAt < 30_000 ? 'connecting' : 'offline';
   };
   try {
     await Reticulum.addListener('status', (s) =>
-      set({ status: s, phase: phaseFor(s.online) })
+      set({ status: s, phase: phaseFor(s) })
     );
     await Reticulum.addListener('announce', () =>
       set({
@@ -217,7 +220,7 @@ async function ensureStarted() {
 
     set({ phase: 'starting' });
     const s = await Reticulum.start();
-    set({ status: s, phase: s.online ? 'online' : 'connecting' });
+    set({ status: s, phase: phaseFor(s) });
 
     // The `status` listener above already delivers transport changes
     // event-driven; this poll reconciles counters and flips to offline when
@@ -226,7 +229,7 @@ async function ensureStarted() {
     const pollStatus = async () => {
       try {
         const cur = await Reticulum.getStatus();
-        const nextPhase = phaseFor(cur.online);
+        const nextPhase = phaseFor(cur);
         set({ status: cur, phase: nextPhase });
       } catch {
         /* transient */
@@ -313,7 +316,9 @@ export function reticulumPhaseColor(phase: ReticulumPhase): string {
 
 /**
  * What the badge / tray should show. Transport `online` means an RNS
- * interface is up, not that any Qortal peers have been reached.
+ * interface is up, not that any Qortal peers have been reached. The count
+ * includes this phone's own account, which is there without any hub: alone it
+ * only counts while a hub is up.
  */
 export function reticulumDisplayPhase(
   phase: ReticulumPhase,
@@ -322,7 +327,9 @@ export function reticulumDisplayPhase(
 ): ReticulumPhase {
   if (phase === 'error') return 'error';
   if (!deviceOnline) return 'offline';
-  if (onlineCount > 0) return 'online';
+  if (onlineCount > 1 || (onlineCount === 1 && phase === 'online')) {
+    return 'online';
+  }
   if (phase === 'offline') return 'offline';
   if (phase === 'idle') return 'idle';
   return phase === 'starting' ? 'starting' : 'connecting';

@@ -711,6 +711,12 @@
   "call_audio_system_speaker": "System speaker",
   "category": "kategoria",
   "chat": "keskustelu",
+  "clock_notice": {
+    "body": "Sitä verrattiin solmun aikaan. Väärällä ajalla viestit, puhelut ja maksut voidaan hylätä ilman ilmoitusta. Ota automaattinen päivämäärä ja aika käyttöön puhelimen asetuksissa.",
+    "dismiss": "Hylkää",
+    "title_ahead": "Tämän puhelimen kello on {{difference}} edellä",
+    "title_behind": "Tämän puhelimen kello on {{difference}} jäljessä"
+  },
   "close_always_ask": "Kysy aina",
   "close_minimize_to_dock": "Pienennä telakkaan",
   "close_minimize_to_tray": "Pienennä tehtäväpalkkiin",

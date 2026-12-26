@@ -711,6 +711,12 @@
   "call_audio_system_speaker": "System speaker",
   "category": "类别",
   "chat": "聊天",
+  "clock_notice": {
+    "body": "这是与节点时间比较的结果。时间不正确时，消息、通话和付款可能会被拒绝，而且没有任何提示。请在手机设置中打开自动日期和时间。",
+    "dismiss": "关闭",
+    "title_ahead": "这台手机的时钟快了{{difference}}",
+    "title_behind": "这台手机的时钟慢了{{difference}}"
+  },
   "close_always_ask": "始终询问",
   "close_minimize_to_dock": "最小化到程序坞",
   "close_minimize_to_tray": "最小化到托盘",

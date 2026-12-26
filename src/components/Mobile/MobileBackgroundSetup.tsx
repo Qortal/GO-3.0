@@ -30,6 +30,7 @@ import { initMobileTransferNotifications } from '../../utils/mobileTransferNotif
 import { isCapacitor } from '../../utils/platform';
 import { startVendorFreezeHintStore } from './vendorFreezeHintStore';
 import { startWebViewJitNoticeStore } from './webViewJitNoticeStore';
+import { startClockNoticeStore } from './clockNoticeStore';
 import { dialogContentSx, getDialogPaperSx } from '../App/dialogSurface';
 import { onlineCountAtom } from '../Reticulum/reticulumStatus';
 
@@ -141,6 +142,12 @@ export const MobileBackgroundSetup = ({
   useEffect(() => {
     if (!enabled || !isCapacitor()) return undefined;
     return startWebViewJitNoticeStore();
+  }, [enabled]);
+
+  // "This phone's clock is ahead / behind" for the bell panel.
+  useEffect(() => {
+    if (!enabled || !isCapacitor()) return undefined;
+    return startClockNoticeStore();
   }, [enabled]);
 
   // Also on back / tap outside: the prompt waits 14 days, not one restart.

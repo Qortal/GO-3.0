@@ -711,6 +711,12 @@
   "call_audio_system_speaker": "System speaker",
   "category": "categoria",
   "chat": "chat",
+  "clock_notice": {
+    "body": "È stato confrontato con l’ora del nodo. Con l’ora sbagliata, messaggi, chiamate e pagamenti possono essere rifiutati senza alcun avviso. Attiva data e ora automatiche nelle impostazioni del telefono.",
+    "dismiss": "Ignora",
+    "title_ahead": "L’orologio di questo telefono è avanti di {{difference}}",
+    "title_behind": "L’orologio di questo telefono è indietro di {{difference}}"
+  },
   "close_always_ask": "Chiedi sempre",
   "close_minimize_to_dock": "Riduci a icona nel dock",
   "close_minimize_to_tray": "Riduci a icona nella barra",

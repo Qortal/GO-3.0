@@ -80,6 +80,7 @@ import {
   useVendorFreezeHint,
 } from './vendorFreezeHintStore';
 import { useWebViewJitNoticeBellBadge } from './webViewJitNoticeStore';
+import { useClockNotice } from './clockNoticeStore';
 import {
   getWalletAvatarCache,
   fetchWalletAvatarDataUrl,
@@ -324,6 +325,8 @@ export const MobileTopBar = ({
   // "GO runs slower with WebView JIT off" (GrapheneOS): 1 until seen; it
   // never pops the bell (advice, not news).
   const webViewJitBadge = useWebViewJitNoticeBellBadge();
+  // The phone's clock is wrong: 1 until it is set right or the card closed.
+  const clockBadge = useClockNotice() !== null ? 1 : 0;
   // An app that used its budget for many actions in a day: 1 until answered.
   const budgetNoticeBadge = useAppBudgetNotice().budget ? 1 : 0;
   const unseenCount =
@@ -331,12 +334,14 @@ export const MobileTopBar = ({
     downloadsBadge.unseen +
     vendorFreezeBadge +
     webViewJitBadge +
+    clockBadge +
     budgetNoticeBadge;
   const hasNewNotifications =
     hasNewAppNotifications ||
     downloadsBadge.unseen > 0 ||
     vendorFreezeBadge > 0 ||
     webViewJitBadge > 0 ||
+    clockBadge > 0 ||
     budgetNoticeBadge > 0;
   // A newer GO build rings its own bell on GO 3.0 Updates in the account
   // menu (and marks the avatar until that screen has shown it).

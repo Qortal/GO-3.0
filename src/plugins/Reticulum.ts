@@ -51,12 +51,35 @@ export type PythonBridgeLinkCounts = {
   rnsPending?: number;
 };
 
+/** One hub's connection: qortal_presence_host.py `_hub_detail`. */
+export type PythonHubDetail = {
+  /** GO's own name for the hub, never an address. */
+  name: string;
+  /** `silent`: connected, but nothing comes in; does not count as online. */
+  state: 'online' | 'silent' | 'offline' | 'paused';
+  /** How long this connection has been up, or how long the hub is offline. */
+  forMs?: number;
+  /** Bytes over this connection: whole frames in, everything out. */
+  rx?: number;
+  tx?: number;
+  /** Every byte that came in, frames or not (kernel). */
+  rxRaw?: number;
+  lastDataMs?: number;
+  /** Bytes not acknowledged by the hub yet. */
+  unsent?: number;
+  silentRedials?: number;
+  youngEnds?: number;
+  lastEnd?: { how: string; afterMs: number; agoMs: number };
+  lastDialFailed?: { why: string; agoMs: number };
+};
+
 /**
  * Python bridge counters for Copy diagnostics (getStatus({ detail: true })).
  * Only `error` when reading them failed; only `transportStartedAtMs` before
  * presence_bridge is loaded.
  */
 export type PythonBridgeDetail = {
+  hubs?: PythonHubDetail[];
   error?: string;
   /** RNS.Transport.start_time, epoch ms. */
   transportStartedAtMs?: number;

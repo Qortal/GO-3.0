@@ -11,6 +11,33 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Warning for a wrong phone clock** _(mobile)_ — messages, calls and
+  payments carry the phone's time, and other people's Hubs and the node refuse
+  them without a word when it is too far off. GO now compares the phone's
+  clock with the node's shortly after start and when it comes back to the
+  front. When they are more than half a minute apart, a card in the bell panel
+  says by how much and to turn on automatic date and time; it goes by itself
+  once the clock is right.
+- **Hub connections and clock in Copy diagnostics** _(mobile)_ — one line per
+  Reticulum hub (by its public name): online, silent or offline and for how
+  long, what this connection received and sent, when the last byte came, how
+  the connection before it ended and why the last try failed. The Core API
+  section says how far the phone's clock is from the node's.
+
+### Fixed
+
+- **A hub that is connected but silent counted as online** _(mobile)_ — a hub
+  that hangs, or a Wi-Fi or VPN that accepts every connection and passes
+  nothing on, was shown as an online hub for as long as that lasted, while
+  nothing at all came in. GO now asks a hub that has been quiet for 45 seconds
+  for an answer; one that stays silent no longer counts as online and gets a
+  new connection, each time after a longer wait. The badge at the top no longer
+  says "1 online" (your own account) in green meanwhile: it says "connecting"
+  until the first data has come in, and shows the number of people only next
+  to "online".
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
