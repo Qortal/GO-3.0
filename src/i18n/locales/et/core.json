@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "kõne ebaõnnestus",
+    "microphone_denied": "Kõne lõppes: GO-l ei ole lubatud mikrofoni kasutada. Lülita see sisse Androidi seadetes: Rakendused → GO → Load → Mikrofon.",
+    "microphone_missing": "Kõne lõppes: sellest telefonist ei leitud mikrofoni.",
     "no_answer": "{{name}} ei vasta.",
     "rejected_declined": "Teine osapool keeldus kõnest.",
     "rejected_media": "Kõne lõppes — tema mikrofon ei pruugi olla saadaval.",

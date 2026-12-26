@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "sprachanruf fehlgeschlagen",
+    "microphone_denied": "Der Anruf wurde beendet: GO darf das Mikrofon nicht benutzen. Schalte es in den Android-Einstellungen ein: Apps → GO → Berechtigungen → Mikrofon.",
+    "microphone_missing": "Der Anruf wurde beendet: Auf diesem Handy wurde kein Mikrofon gefunden.",
     "no_answer": "Keine Antwort von {{name}}.",
     "rejected_declined": "Die andere Person hat den Anruf abgelehnt.",
     "rejected_media": "Der Anruf wurde beendet — das Mikrofon ist möglicherweise nicht verfügbar.",

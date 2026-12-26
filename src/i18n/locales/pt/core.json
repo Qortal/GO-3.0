@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "a chamada de voz falhou",
+    "microphone_denied": "A chamada terminou: o GO não tem permissão para usar o microfone. Ative-o nas Configurações do Android: Apps → GO → Permissões → Microfone.",
+    "microphone_missing": "A chamada terminou: nenhum microfone foi encontrado neste telefone.",
     "no_answer": "{{name}} não atendeu.",
     "rejected_declined": "A outra pessoa recusou a chamada.",
     "rejected_media": "A chamada terminou — o microfone dela pode estar indisponível.",

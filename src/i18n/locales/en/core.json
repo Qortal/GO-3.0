@@ -2478,6 +2478,8 @@
   },
   "voice_call": {
     "failed": "voice call failed",
+    "microphone_denied": "The call ended: GO is not allowed to use the microphone. Turn it on in Android's Settings: Apps → GO → Permissions → Microphone.",
+    "microphone_missing": "The call ended: no microphone was found on this phone.",
     "no_answer": "No answer from {{name}}.",
     "rejected_declined": "The other person declined the call.",
     "rejected_media": "The call ended — their microphone may be unavailable.",

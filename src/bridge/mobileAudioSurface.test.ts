@@ -1233,6 +1233,20 @@ describe('owner scoping', () => {
     expect((await send(mediaCommand({ ownerId: 'dvc:retry' }))).ok).toBe(true);
   });
 
+  it.each([
+    ['NotAllowedError', 'microphone-denied'],
+    ['NotFoundError', 'microphone-missing'],
+  ])(
+    'names a microphone that is refused or not there (%s)',
+    async (name, code) => {
+      getUserMedia.mockRejectedValueOnce(new DOMException('no', name));
+      expect(await send(mediaCommand())).toEqual({ ok: false, error: code });
+      expect((await send(mediaCommand({ ownerId: 'dvc:retry' }))).ok).toBe(
+        true
+      );
+    }
+  );
+
   it('rejects a bad room key like desktop', async () => {
     expect(
       await send(mediaCommand({ roomKey: new Uint8Array(16).buffer }))

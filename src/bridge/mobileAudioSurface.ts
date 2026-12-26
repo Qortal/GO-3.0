@@ -47,6 +47,7 @@ import {
   getGroupCallAudioTuning,
   type GroupCallAudioQualityProfile,
 } from '../lib/group-call/groupCallAudioProfile';
+import { microphoneProblem } from '../lib/call/audioDevices';
 import {
   DirectVoiceWebRtcTransport,
   type DirectVoicePathSuspicion,
@@ -3799,7 +3800,12 @@ export function installMobileAudioSurface(): void {
       }
       releaseDirectVoiceOwnerIfIdle();
       await leaveRouteIfIdle();
-      return { ok: false, error: errorMessage(error) };
+      // The hook tells the user when the phone's microphone is the reason.
+      const problem = microphoneProblem(error);
+      return {
+        ok: false,
+        error: problem === 'microphone-failed' ? errorMessage(error) : problem,
+      };
     }
   };
 

@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "音声通話に失敗しました",
+    "microphone_denied": "通話が終了しました：GOにマイクの使用が許可されていません。Androidの設定でオンにしてください：アプリ → GO → 権限 → マイク。",
+    "microphone_missing": "通話が終了しました：このスマートフォンにマイクが見つかりませんでした。",
     "no_answer": "{{name}}は応答しませんでした。",
     "rejected_declined": "相手が通話を拒否しました。",
     "rejected_media": "通話が終了しました — 相手のマイクを利用できない可能性があります。",

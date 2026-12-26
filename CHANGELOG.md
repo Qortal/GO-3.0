@@ -36,6 +36,10 @@ desktop Hub. The format is based on
   screen now shows **No microphone** and says what to do. Android's question
   no longer comes back with every change in the call: only when You tap the
   button, join again, or come back to GO, for example from the settings.
+- **A call that ends for want of a microphone says so** _(mobile)_ — when GO
+  may not use the microphone, or the phone has none, a one-to-one call ended
+  right after the answer with only "Voice call failed". The message now
+  names the microphone and where to turn it on in Android's Settings.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

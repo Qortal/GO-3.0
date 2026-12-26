@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "l'appel vocal a échoué",
+    "microphone_denied": "L'appel s'est terminé : GO n'est pas autorisé à utiliser le microphone. Activez-le dans les Paramètres d'Android : Applications → GO → Autorisations → Microphone.",
+    "microphone_missing": "L'appel s'est terminé : aucun microphone n'a été trouvé sur ce téléphone.",
     "no_answer": "Pas de réponse de {{name}}.",
     "rejected_declined": "L'autre personne a refusé l'appel.",
     "rejected_media": "L'appel s'est terminé — son microphone est peut-être indisponible.",

@@ -4,6 +4,7 @@
  * (or skipped) media, so the start that finishes afterwards must neither
  * leave the mic and call audio running nor report "Voice call failed" and
  * hang up a call that is already over. Desktop keeps its behaviour.
+ * At the end: a media start that fails for want of a microphone says so.
  */
 import React from 'react';
 import { Provider, createStore } from 'jotai';
@@ -22,6 +23,7 @@ import {
 } from '../lib/call/directVoiceReticulumMedia';
 import { buildMediaKeyCommitmentHex } from '../lib/group-call/mediaKeyCommitment';
 import nacl from '../encryption/nacl-fast';
+import i18n from '../i18n/i18n';
 import { useVoiceCall } from './useVoiceCall';
 
 const platform = vi.hoisted(() => ({ go: true }));
@@ -622,5 +624,115 @@ describe('useVoiceCall GO race guard: hang-up before the media start', () => {
       store.get(infoSnackGlobalAtom)?.message ?? ''
     );
     expect(started || failed).toBe(true);
+  });
+});
+
+// ── The media start fails while the call runs: this phone's microphone ─────
+
+const NO_WAIT = Promise.resolve();
+
+/** Caller: the call is answered, then the media start gets `error`. */
+async function callerMediaStartFails(error: string) {
+  const myAddr = 'Qme';
+  const peerAddr = 'Qbuddy';
+  const win = installCallWindow({
+    myAddr,
+    peerAddr,
+    leaveGate: NO_WAIT,
+    startAnswer: { ok: false, error },
+  });
+  const { store, result } = renderVoiceCall(myAddr, peerAddr);
+  const chatId = buildDirectVoiceCallChatId(myAddr, peerAddr);
+  await act(async () => {
+    await result.current.initiateCall(peerAddr, chatId, async () => ({
+      signature: 'sig',
+      publicKey: 'pub',
+    }));
+  });
+  const callId = (
+    win.callApi.initiate.mock.calls[0] as unknown[] | undefined
+  )?.[5] as string;
+  await act(async () => {
+    void win.callEvent('call:accepted', { callId });
+    await tick(20);
+  });
+  await waitFor(() => expect(win.callApi.hangup).toHaveBeenCalled());
+  return store.get(infoSnackGlobalAtom)?.message;
+}
+
+/** Callee: the room key arrives, then the media start gets `error`. */
+async function calleeMediaStartFails(error: string) {
+  const myAddr = 'Qme';
+  const peerAddr = 'Qbuddy';
+  const keyBytes = new Uint8Array(32).fill(7);
+  const win = installCallWindow({
+    myAddr,
+    peerAddr,
+    leaveGate: NO_WAIT,
+    decryptedKey: btoa(String.fromCharCode(...keyBytes)),
+    startAnswer: { ok: false, error },
+  });
+  const { store, result } = renderVoiceCall(myAddr, peerAddr);
+  const chatId = buildDirectVoiceCallChatId(myAddr, peerAddr);
+  const roomId = await buildDmVoiceRoomId(chatId);
+  await act(async () => {
+    await win.callEvent('call:incoming', {
+      callId: 'call-in',
+      fromAddress: peerAddr,
+      chatId,
+    });
+  });
+  await act(async () => {
+    await result.current.acceptCall();
+  });
+  await waitFor(() => expect(win.sendKeyRequest).toHaveBeenCalled());
+  const keyCommitment = await buildMediaKeyCommitmentHex(
+    keyBytes,
+    'call-session',
+    1
+  );
+  await act(async () => {
+    void win.gcallEvent('gcall:key', {
+      roomId,
+      recipientAddress: myAddr,
+      encryptedKey: btoa(String.fromCharCode(...new Uint8Array(80).fill(1))),
+      verified: true,
+      keyMessageVersion: GCALL_KEY_MESSAGE_VERSION,
+      callSessionId: 'call-session',
+      mediaSessionGeneration: 1,
+      keyCommitment,
+      fromAddress: peerAddr,
+    });
+    await tick(20);
+  });
+  await waitFor(() => expect(win.callApi.hangup).toHaveBeenCalled());
+  return store.get(infoSnackGlobalAtom)?.message;
+}
+
+describe('useVoiceCall: a call that ends for want of a microphone', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    platform.go = true;
+  });
+
+  it.each([
+    ['caller', callerMediaStartFails],
+    ['callee', calleeMediaStartFails],
+  ])('%s: says that GO may not use the microphone', async (_side, fails) => {
+    expect(await fails('microphone-denied')).toBe(
+      i18n.t('core:voice_call.microphone_denied')
+    );
+  });
+
+  it('says that the phone has no microphone', async () => {
+    expect(await callerMediaStartFails('microphone-missing')).toBe(
+      i18n.t('core:voice_call.microphone_missing')
+    );
+  });
+
+  it('any other failure reads as before', async () => {
+    expect(await callerMediaStartFails('session disposed')).toBe(
+      i18n.t('core:voice_call.failed')
+    );
   });
 });

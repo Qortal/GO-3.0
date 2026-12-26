@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "äänipuhelu epäonnistui",
+    "microphone_denied": "Puhelu päättyi: GO ei saa käyttää mikrofonia. Ota se käyttöön Androidin asetuksista: Sovellukset → GO → Käyttöoikeudet → Mikrofoni.",
+    "microphone_missing": "Puhelu päättyi: tästä puhelimesta ei löytynyt mikrofonia.",
     "no_answer": "{{name}} ei vastaa.",
     "rejected_declined": "Toinen osapuoli hylkäsi puhelun.",
     "rejected_media": "Puhelu päättyi — hänen mikrofoninsa ei ehkä ole käytettävissä.",

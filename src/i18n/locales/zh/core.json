@@ -2473,6 +2473,8 @@
   },
   "voice_call": {
     "failed": "语音通话失败",
+    "microphone_denied": "通话已结束：GO未获准使用麦克风。请在Android设置中开启：应用 → GO → 权限 → 麦克风。",
+    "microphone_missing": "通话已结束：在这部手机上找不到麦克风。",
     "no_answer": "{{name}} 无人接听。",
     "rejected_declined": "对方拒绝了通话。",
     "rejected_media": "通话已结束 — 对方的麦克风可能不可用。",
