@@ -40,6 +40,10 @@ desktop Hub. The format is based on
   may not use the microphone, or the phone has none, a one-to-one call ended
   right after the answer with only "Voice call failed". The message now
   names the microphone and where to turn it on in Android's Settings.
+- **Why You can't join a group call stays on screen** _(mobile)_ — the reason
+  (You are set to offline, the call is full, and so on) was replaced at once
+  by "Could not join the group call. Please try again.", in English in every
+  language. The reason now stays, and the general messages are translated.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
