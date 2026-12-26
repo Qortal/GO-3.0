@@ -2332,6 +2332,9 @@ export function installMobileAudioSurface(): void {
     micStream = null;
   };
 
+  /** The 1:1 call whose microphone was refused; the next call asks again. */
+  let micDenied: { ownerId: string; error: unknown } | null = null;
+
   /** Returns a clone of the call microphone and whether getUserMedia ran. */
   const acquireMic = async (): Promise<{
     handle: MicHandle;
@@ -2343,6 +2346,12 @@ export function installMobileAudioSurface(): void {
       let base = liveMicTrack();
       let opened = false;
       if (!base) {
+        if (micDenied && micDenied.ownerId === dmOwnerId) {
+          // A call has two microphone users, one after the other. After a
+          // "no" the second must not ask Android again, for a call that is
+          // already ending.
+          throw micDenied.error;
+        }
         // Also joins a restart's getUserMedia that is on its way.
         if (!micPending) {
           micOpeningInputs = currentNativeInputRoutes();
@@ -2353,7 +2362,13 @@ export function installMobileAudioSurface(): void {
             });
           micPending = pending;
         }
-        const stream = await micPending;
+        const askedFor = dmOwnerId;
+        const stream = await micPending.catch((error: unknown) => {
+          if (askedFor && microphoneProblem(error) === 'microphone-denied') {
+            micDenied = { ownerId: askedFor, error };
+          }
+          throw error;
+        });
         if (micStream !== stream) {
           adoptMicStream(stream);
           micCaptureInputs = micOpeningInputs;

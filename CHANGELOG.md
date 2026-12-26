@@ -43,7 +43,8 @@ desktop Hub. The format is based on
 - **A call that ends for want of a microphone says so** _(mobile)_ — when GO
   may not use the microphone, or the phone has none, a one-to-one call ended
   right after the answer with only "Voice call failed". The message now
-  names the microphone and where to turn it on in Android's Settings.
+  names the microphone and where to turn it on in Android's Settings, and
+  Android's question no longer comes a second time for the same call.
 - **Why You can't join a group call stays on screen** _(mobile)_ — the reason
   (You are set to offline, the call is full, and so on) was replaced at once
   by "Could not join the group call. Please try again.", in English in every
