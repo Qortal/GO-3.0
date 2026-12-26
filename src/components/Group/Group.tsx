@@ -5028,13 +5028,22 @@ const GroupInner = ({
     if (chatTwoPane && mobileListPanelOpen) setMobileListPanelOpen(false);
   }, [chatTwoPane, mobileListPanelOpen]);
 
-  // About Group is opened from the long-press menu on this panel — tuck the
-  // panel away so the dialog is not obscured by the slide-over surface.
+  // What opens over or under this panel tucks it away: About Group, opened
+  // from its long-press menu, and a chat an alert, GO's bell or a link opens,
+  // which would otherwise stay hidden behind the list.
   useEffect(() => {
-    const hideListForAbout = () => setMobileListPanelOpen(false);
-    subscribeToEvent('openReticulumGroupAbout', hideListForAbout);
+    const hideList = () => setMobileListPanelOpen(false);
+    const events = [
+      'openReticulumGroupAbout',
+      'openGroupMessage',
+      'openGroupAnnouncement',
+      'openThreadNewPost',
+      'openDirectMessage',
+      'openDirectMessageInternal',
+    ];
+    events.forEach((name) => subscribeToEvent(name, hideList));
     return () =>
-      unsubscribeFromEvent('openReticulumGroupAbout', hideListForAbout);
+      events.forEach((name) => unsubscribeFromEvent(name, hideList));
   }, []);
 
   // Android back inside Q-Chat: if a thread (group / DM / new chat) is open in

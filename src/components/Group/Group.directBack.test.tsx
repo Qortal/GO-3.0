@@ -464,6 +464,36 @@ describe('a tapped calendar reminder', () => {
   });
 });
 
+describe('a chat opened from outside while the list lies over another', () => {
+  const FRIEND = 'QMF9FvAuZHvq9URopaBNakHGU5NgotERLV';
+  /** The list panel slides out of sight and lets taps through. */
+  const listShown = () => {
+    let el: HTMLElement | null = screen.getByTestId('lists');
+    for (; el; el = el.parentElement) {
+      if (getComputedStyle(el).pointerEvents === 'none') return false;
+    }
+    return true;
+  };
+
+  it.each([
+    ['openGroupMessage', { from: '5', channelId: 'news' }],
+    ['openGroupAnnouncement', { from: '5' }],
+    ['openThreadNewPost', { data: { groupId: '5' } }],
+    ['openDirectMessage', { from: FRIEND }],
+    ['openDirectMessageInternal', { address: FRIEND }],
+  ])('%s closes the list', async (event, detail) => {
+    await renderChat();
+    await openGroup();
+    expect(listShown()).toBe(false);
+    await tap('group back');
+    expect(listShown()).toBe(true);
+    await emit(event, detail);
+    // Also once the chat is in.
+    await act(() => new Promise((done) => setTimeout(done, 600)));
+    expect(listShown()).toBe(false);
+  });
+});
+
 describe('with the list and the chat side by side', () => {
   const openDmBesideGroup = async () => {
     await openGroup();
@@ -516,8 +546,13 @@ describe('a tapped DM alert', () => {
   const FRIEND = 'QMF9FvAuZHvq9URopaBNakHGU5NgotERLV';
   const alertFrom = (from: string | undefined) =>
     emit('openDirectMessage', { from });
-  const friendOpens = () =>
-    waitFor(() => expect(onScreen()).toBe(`dm ${FRIEND}`), { timeout: 3_000 });
+  const friendOpens = async () => {
+    await waitFor(() => expect(onScreen()).toBe(`dm ${FRIEND}`), {
+      timeout: 3_000,
+    });
+    // The next alert must meet the listeners of the open chat.
+    await act(async () => {});
+  };
 
   it('opens the chat while the DM list is still empty', async () => {
     await renderChat();

@@ -52,6 +52,10 @@ desktop Hub. The format is based on
   to start GO and You sign in first, within ten minutes and in the account
   the alert was for: an alert left in the tray opens nothing in another
   account.
+- **A chat opened by an alert no longer hides behind the list** _(mobile)_ — if
+  the group list lay over a chat when You last left Q-Chat, a tapped alert, an
+  entry under GO's bell or a link opened its chat behind that list. The list
+  now closes.
 - **A direct message's alert opens the chat when GO has to start** _(mobile)_
   — tapping it showed only the Q-Chat page with the group list, because the
   list of Your chats wasn't loaded yet.
