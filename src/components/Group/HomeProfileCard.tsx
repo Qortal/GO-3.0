@@ -102,6 +102,11 @@ import {
   unsubscribeFromEvent,
 } from '../../utils/events';
 import { getBaseApiReact } from '../../utils/globalApi';
+import { cleanChainName } from '../../utils/chainNames';
+import {
+  checkNameAvailability,
+  type NameCheckResult,
+} from '../../utils/nameAvailability';
 import { useQdnAvatar } from '../../lib/qdnAvatars';
 import { useOwnQdnAvatarRefresh } from '../../hooks/useOwnQdnAvatarRefresh';
 import { useFullSizeQdnAvatarSrc } from '../../hooks/useFullSizeQdnAvatarSrc';
@@ -150,7 +155,7 @@ type HomeProfileCardProps = {
   onOpenReceive?: (anchorEl: HTMLElement) => void;
 };
 
-type NameAvailability = 'available' | 'loading' | 'not-available' | 'null';
+type NameAvailability = NameCheckResult | 'loading' | 'null';
 type CloseAction = 'ask' | 'minimizeToTray' | 'quit';
 /**
  * Tabs GO leaves out: Developer (dev mode only adds a desktop sidebar item),
@@ -1666,53 +1671,39 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
     handleCopyAddress();
   };
 
-  const checkIfNameExists = useCallback(
-    async (candidateName: string) => {
-      const trimmedName = candidateName.trim();
-
-      if (!trimmedName) {
-        setChangeNameAvailability('null');
-        return;
-      }
-
-      if (trimmedName.toLowerCase() === normalizedCurrentName) {
-        setChangeNameAvailability('not-available');
-        return;
-      }
-
-      setChangeNameAvailability('loading');
-
-      try {
-        const response = await fetch(
-          `${getBaseApiReact()}/names/${trimmedName}`
-        );
-        const data = await response.json();
-
-        if (data?.message === 'name unknown' || data?.error) {
-          setChangeNameAvailability('available');
-        } else {
-          setChangeNameAvailability('not-available');
-        }
-      } catch (error) {
-        setChangeNameAvailability('available');
-      }
-    },
-    [normalizedCurrentName]
-  );
-
   useEffect(() => {
     if (!isAccountSettingsOpen || activeSettingsTab !== 'profile') return;
 
-    const handler = window.setTimeout(() => {
-      checkIfNameExists(changeNameValue);
+    const newName = cleanChainName(changeNameValue);
+
+    if (!newName) {
+      setChangeNameAvailability('null');
+      return;
+    }
+
+    if (newName.toLowerCase() === normalizedCurrentName) {
+      setChangeNameAvailability('not-available');
+      return;
+    }
+
+    // The last answer was about the text before this one.
+    setChangeNameAvailability('loading');
+
+    let isCurrent = true;
+    const handler = window.setTimeout(async () => {
+      const result = await checkNameAvailability(newName);
+      if (isCurrent) setChangeNameAvailability(result);
     }, 400);
 
-    return () => window.clearTimeout(handler);
+    return () => {
+      isCurrent = false;
+      window.clearTimeout(handler);
+    };
   }, [
     activeSettingsTab,
     changeNameValue,
-    checkIfNameExists,
     isAccountSettingsOpen,
+    normalizedCurrentName,
   ]);
 
   useEffect(() => {
@@ -1823,7 +1814,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const submitNameChange = useCallback(async () => {
     try {
       const oldName = name?.trim();
-      const newName = changeNameValue.trim();
+      const newName = cleanChainName(changeNameValue);
 
       if (!oldName) {
         throw new Error(

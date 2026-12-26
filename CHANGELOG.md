@@ -11,6 +11,48 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Create group says when a text is too long** _(shared)_ — the form let You
+  write a description of 300 characters, but a group's description has room
+  for 128, and a letter with an accent or from another alphabet takes the
+  room of 2 or 3. The node then refused the group, after the fee was
+  approved. It also refused a name with a space at the end, which phone
+  keyboards add after a suggested word. The counters now count as the chain
+  does, a text that is too long (or a name that is too short) is pointed out
+  before the fee is asked for, and extra spaces are taken out of the name.
+  Special characters are written as the chain wants them ("Team™" becomes
+  "TeamTM"), and the form shows that before You pay.
+- **A name is only called available when nobody has it** _(shared)_ —
+  Register name also showed the green "available" for a name that was taken
+  when there was no connection or the node answered with an error, and a
+  late answer for an earlier spelling could replace the right one. It now
+  says that it could not check the name and offers to try again, and
+  Register stays off until the name is known to be free. A name that is too
+  short or too long is pointed out as well, and the message shows the name
+  exactly as it will be registered.
+- **Names sell and sign at the exact price** _(shared)_ — a Q-App that put a
+  name up for sale at 2.3 QORT had it listed at 2.29999999, and a name
+  listed at such a price with another tool could not be bought: the node
+  refused the payment. Every price is now signed exactly, and a price that
+  is not a valid amount is refused before You are asked.
+- **The results of a poll in a chat have their own button** _(shared)_ — the
+  button that shows them was called "Close". It is now **Show results**.
+  Tapping it while the poll was loading, or when the votes could not be
+  read, closed the poll again; it now says so instead. A single vote shows
+  as "1 vote" (the number was missing), and in Russian and Arabic every
+  count has its number and the right word.
+- **Declining the fee for a group invite is not an error** _(shared)_ — an
+  admin who invited someone and then declined the fee got a red "An error
+  occurred", though nothing had gone wrong and nothing was sent. GO now
+  stays quiet.
+- **Join requests and invites show their button on phones** _(mobile)_ — in a
+  group's Members, the tick that accepts a join request and the X that
+  cancels an invite stayed hidden until the row was tapped, so requests
+  looked as if they could not be accepted on a phone. Both are now always
+  there on touch screens and easier to hit, as is the X that lifts a ban,
+  which some Samsung phones never showed. Their labels are translated.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

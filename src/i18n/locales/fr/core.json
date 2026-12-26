@@ -137,6 +137,7 @@
     "set_avatar": "Définir l'avatar",
     "show": "montrer",
     "show_poll": "montrer le sondage",
+    "show_results": "afficher les résultats",
     "start_minting": "Commencer à frapper",
     "start_typing": "Commencez à taper ici ...",
     "trade_qort": "Trade Qort",
@@ -1178,6 +1179,8 @@
       "minting_account_add": "Impossible d'ajouter un compte de pénitence",
       "minting_account_remove": "Impossible de supprimer le compte de pénitence",
       "missing_fields": "manquant : {{ fields }}",
+      "name_check_failed": "impossible de vérifier si ce nom est libre. Vérifiez votre connexion et réessayez.",
+      "name_length": "le nom doit comporter entre {{min}} et {{max}} caractères. Une lettre accentuée ou d’un autre alphabet compte pour 2 ou 3, un emoji pour 4 ou plus.",
       "navigation_timeout": "Délai de navigation",
       "network_generic": "erreur de réseau",
       "password_not_matching": "Les champs de mot de passe ne correspondent pas!",
@@ -1193,7 +1196,8 @@
       "send_failed": "Échec de l'envoi",
       "unrecognized_qr": "ce code QR n'est pas un code de paiement Qortal.",
       "update_failed": "Échec de la mise à jour",
-      "vote": "Impossible de voter"
+      "vote": "Impossible de voter",
+      "votes_not_loaded": "impossible de charger les votes. Actualisez le sondage pour réessayer."
     },
     "generic": {
       "account_menu": "Menu du compte",
@@ -2476,6 +2480,7 @@
     "rejected_not_friend": "Appel refusé — {{name}} ne vous a pas comme ami."
   },
   "vote": "voter",
+  "vote_one": "{{ count }} vote",
   "vote_other": "{{ count }} votes",
   "wallet": {
     "litecoin": "portefeuille litecoin",

@@ -137,6 +137,7 @@
     "set_avatar": "设置化身",
     "show": "展示",
     "show_poll": "显示民意调查",
+    "show_results": "显示结果",
     "start_minting": "开始铸造",
     "start_typing": "开始在这里输入...",
     "trade_qort": "贸易Qort",
@@ -1178,6 +1179,8 @@
       "minting_account_add": "无法添加薄荷帐户",
       "minting_account_remove": "无法删除铸造帐户",
       "missing_fields": "缺少：{{ fields }}",
+      "name_check_failed": "无法确认该名称是否可用。请检查网络连接后重试。",
+      "name_length": "名称长度须为 {{min}} 到 {{max}} 个字符。英文字母和数字算 1 个字符，汉字算 3 个，表情符号算 4 个或更多。",
       "navigation_timeout": "导航超时",
       "network_generic": "网络错误",
       "password_not_matching": "密码字段不匹配！",
@@ -1193,7 +1196,8 @@
       "send_failed": "未能发送",
       "unrecognized_qr": "此二维码不是Qortal付款码。",
       "update_failed": "无法更新",
-      "vote": "无法投票"
+      "vote": "无法投票",
+      "votes_not_loaded": "无法加载投票数据。请刷新投票后重试。"
     },
     "generic": {
       "account_menu": "账户菜单",
@@ -2476,6 +2480,7 @@
     "rejected_not_friend": "通话被拒绝 — {{name}} 未将你加为好友。"
   },
   "vote": "投票",
+  "vote_one": "{{ count }} 票",
   "vote_other": "{{ count }} 票",
   "wallet": {
     "litecoin": "莱特币钱包",

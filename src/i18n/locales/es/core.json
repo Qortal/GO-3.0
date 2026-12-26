@@ -137,6 +137,7 @@
     "set_avatar": "establecer avatar",
     "show": "mostrar",
     "show_poll": "encuesta",
+    "show_results": "mostrar resultados",
     "start_minting": "Empiece a acuñar",
     "start_typing": "Empiece a escribir aquí ...",
     "trade_qort": "comercio Qort",
@@ -1178,6 +1179,8 @@
       "minting_account_add": "No se puede agregar una cuenta de menta",
       "minting_account_remove": "No se puede eliminar la cuenta de acuñación",
       "missing_fields": "falta: {{ fields }}",
+      "name_check_failed": "no se pudo comprobar si este nombre está libre. Revisa tu conexión e inténtalo de nuevo.",
+      "name_length": "el nombre debe tener entre {{min}} y {{max}} caracteres. Una letra con acento o de otro alfabeto cuenta como 2 o 3, y un emoji como 4 o más.",
       "navigation_timeout": "tiempo de espera de navegación",
       "network_generic": "error de red",
       "password_not_matching": "¡Los campos de contraseña no coinciden!",
@@ -1193,7 +1196,8 @@
       "send_failed": "No se pudo enviar",
       "unrecognized_qr": "este código QR no es un código de pago de Qortal.",
       "update_failed": "No se pudo actualizar",
-      "vote": "Incapaz de votar"
+      "vote": "Incapaz de votar",
+      "votes_not_loaded": "no se pudieron cargar los votos. Actualiza la encuesta para volver a intentarlo."
     },
     "generic": {
       "account_menu": "Menú de cuenta",
@@ -2476,6 +2480,7 @@
     "rejected_not_friend": "Llamada rechazada — {{name}} no te tiene como amigo."
   },
   "vote": "votar",
+  "vote_one": "{{ count }} voto",
   "vote_other": "{{ count }} votos",
   "wallet": {
     "litecoin": "billetera",

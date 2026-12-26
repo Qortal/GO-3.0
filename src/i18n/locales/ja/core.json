@@ -137,6 +137,7 @@
     "set_avatar": "アバターを設定します",
     "show": "見せる",
     "show_poll": "投票を表示します",
+    "show_results": "結果を表示",
     "start_minting": "ミントを開始します",
     "start_typing": "ここで入力を開始します...",
     "trade_qort": "取引Qort",
@@ -1178,6 +1179,8 @@
       "minting_account_add": "ミントアカウントを追加できません",
       "minting_account_remove": "ミントアカウントを削除できません",
       "missing_fields": "不足: {{ fields }}",
+      "name_check_failed": "この名前が使えるかどうかを確認できませんでした。接続を確認して、もう一度お試しください。",
+      "name_length": "名前は{{min}}〜{{max}}文字にしてください。英数字は1文字、かなや漢字は3文字、絵文字は4文字以上として数えます。",
       "navigation_timeout": "ナビゲーションタイムアウト",
       "network_generic": "ネットワークエラー",
       "password_not_matching": "パスワードフィールドは一致しません！",
@@ -1193,7 +1196,8 @@
       "send_failed": "送信に失敗しました",
       "unrecognized_qr": "このQRコードはQortalの支払いコードではありません。",
       "update_failed": "更新に失敗しました",
-      "vote": "投票できません"
+      "vote": "投票できません",
+      "votes_not_loaded": "票を読み込めませんでした。更新して、もう一度お試しください。"
     },
     "generic": {
       "account_menu": "アカウントメニュー",
@@ -2476,6 +2480,7 @@
     "rejected_not_friend": "通話が拒否されました — {{name}} はあなたを友だちに追加していません。"
   },
   "vote": "投票する",
+  "vote_one": "{{ count }} 票",
   "vote_other": "{{ count }} 票",
   "wallet": {
     "litecoin": "ライトコインウォレット",

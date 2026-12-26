@@ -137,6 +137,7 @@
     "set_avatar": "Setzen Sie Avatar",
     "show": "zeigen",
     "show_poll": "Umfrage zeigen",
+    "show_results": "Ergebnisse anzeigen",
     "start_minting": "Fangen Sie an, zu streiten",
     "start_typing": "Fangen Sie hier an, hier zu tippen ...",
     "trade_qort": "Handel Qort",
@@ -1178,6 +1179,8 @@
       "minting_account_add": "Es kann kein Münzkonto hinzufügen",
       "minting_account_remove": "Münzkonto kann nicht entfernen",
       "missing_fields": "Fehlt: {{ fields }}",
+      "name_check_failed": "Es konnte nicht geprüft werden, ob dieser Name frei ist. Prüfe deine Verbindung und versuche es erneut.",
+      "name_length": "Der Name muss {{min}} bis {{max}} Zeichen lang sein. Umlaute, Buchstaben mit Akzent und andere Alphabete zählen als 2 oder 3 Zeichen, ein Emoji als 4 oder mehr.",
       "navigation_timeout": "Navigationszeitüberschreitung",
       "network_generic": "Netzwerkfehler",
       "password_not_matching": "Passwortfelder stimmen nicht überein!",
@@ -1193,7 +1196,8 @@
       "send_failed": "nicht senden",
       "unrecognized_qr": "dieser QR-Code ist kein Qortal-Zahlungscode.",
       "update_failed": "nicht aktualisiert",
-      "vote": "nicht stimmen können"
+      "vote": "nicht stimmen können",
+      "votes_not_loaded": "Die Stimmen konnten nicht geladen werden. Aktualisiere die Umfrage, um es erneut zu versuchen."
     },
     "generic": {
       "account_menu": "Kontomenü",
@@ -2476,6 +2480,7 @@
     "rejected_not_friend": "Anruf abgelehnt — {{name}} hat dich nicht als Freund."
   },
   "vote": "Abstimmung",
+  "vote_one": "{{ count }} Stimme",
   "vote_other": "{{ count }} Stimmen",
   "wallet": {
     "litecoin": "Litecoin -Brieftasche",
