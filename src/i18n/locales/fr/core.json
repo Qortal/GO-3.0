@@ -137,6 +137,7 @@
     "set_avatar": "Définir l'avatar",
     "show": "montrer",
     "show_poll": "montrer le sondage",
+    "show_results": "afficher les résultats",
     "start_minting": "Commencer à frapper",
     "start_typing": "Commencez à taper ici ...",
     "trade_qort": "Trade Qort",
@@ -1195,7 +1196,8 @@
       "send_failed": "Échec de l'envoi",
       "unrecognized_qr": "ce code QR n'est pas un code de paiement Qortal.",
       "update_failed": "Échec de la mise à jour",
-      "vote": "Impossible de voter"
+      "vote": "Impossible de voter",
+      "votes_not_loaded": "impossible de charger les votes. Actualisez le sondage pour réessayer."
     },
     "generic": {
       "account_menu": "Menu du compte",
@@ -2478,6 +2480,7 @@
     "rejected_not_friend": "Appel refusé — {{name}} ne vous a pas comme ami."
   },
   "vote": "voter",
+  "vote_one": "{{ count }} vote",
   "vote_other": "{{ count }} votes",
   "wallet": {
     "litecoin": "portefeuille litecoin",

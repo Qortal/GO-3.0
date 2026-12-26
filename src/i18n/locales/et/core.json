@@ -137,6 +137,7 @@
     "set_avatar": "sea avatar",
     "show": "näita",
     "show_poll": "näita küsitlust",
+    "show_results": "näita tulemusi",
     "start_minting": "alusta mintimist",
     "start_typing": "alusta kirjutamist...",
     "trade_qort": "kauple QORT-iga",
@@ -1195,7 +1196,8 @@
       "send_failed": "saatmine ebaõnnestus",
       "unrecognized_qr": "see QR-kood ei ole Qortali maksekood.",
       "update_failed": "uuendamine ebaõnnestus",
-      "vote": "ei saa hääletada"
+      "vote": "ei saa hääletada",
+      "votes_not_loaded": "hääli ei õnnestunud laadida. Värskenda küsitlust, et uuesti proovida."
     },
     "generic": {
       "account_menu": "Konto menüü",
@@ -2478,6 +2480,7 @@
     "rejected_not_friend": "Kõnest keelduti — {{name}} ei ole sind sõbraks lisanud."
   },
   "vote": "hääleta",
+  "vote_one": "{{ count }} hääl",
   "vote_other": "{{ count }} häält",
   "wallet": {
     "litecoin": "litecoin rahakott",

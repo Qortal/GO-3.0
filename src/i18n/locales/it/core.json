@@ -137,6 +137,7 @@
     "set_avatar": "imposta Avatar",
     "show": "mostra",
     "show_poll": "mostra il sondaggio",
+    "show_results": "mostra i risultati",
     "start_minting": "inizia a coniare",
     "start_typing": "puoi iniziare a digitare qui...",
     "trade_qort": "scambia qort",
@@ -1195,7 +1196,8 @@
       "send_failed": "impossibile inviare",
       "unrecognized_qr": "questo codice QR non è un codice di pagamento Qortal.",
       "update_failed": "impossibile aggiornare",
-      "vote": "impossibile votare"
+      "vote": "impossibile votare",
+      "votes_not_loaded": "impossibile caricare i voti. Aggiorna il sondaggio per riprovare."
     },
     "generic": {
       "account_menu": "Menu account",
@@ -2478,6 +2480,7 @@
     "rejected_not_friend": "Chiamata rifiutata — {{name}} non ti ha tra gli amici."
   },
   "vote": "votare",
+  "vote_one": "{{ count }} voto",
   "vote_other": "{{ count }} voti",
   "wallet": {
     "litecoin": "wallet Litecoin",

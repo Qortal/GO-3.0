@@ -36,6 +36,12 @@ desktop Hub. The format is based on
   listed at such a price with another tool could not be bought: the node
   refused the payment. Every price is now signed exactly, and a price that
   is not a valid amount is refused before You are asked.
+- **The results of a poll in a chat have their own button** _(shared)_ — the
+  button that shows them was called "Close". It is now **Show results**.
+  Tapping it while the poll was loading, or when the votes could not be
+  read, closed the poll again; it now says so instead. A single vote shows
+  as "1 vote" (the number was missing), and in Russian and Arabic every
+  count has its number and the right word.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

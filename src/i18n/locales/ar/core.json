@@ -137,6 +137,7 @@
     "set_avatar": "تعيين صورة",
     "show": "عرض",
     "show_poll": "عرض استطلاع رأي",
+    "show_results": "عرض النتائج",
     "start_minting": "بدء التعدين",
     "start_typing": "ابدأ الكتابة هنا...",
     "trade_qort": "تداول عملة كورتال",
@@ -1247,7 +1248,8 @@
       "send_failed": "فشل الإرسال",
       "unrecognized_qr": "رمز QR هذا ليس رمز دفع Qortal.",
       "update_failed": "فشل التحديث",
-      "vote": "غير قادر على التصويت"
+      "vote": "غير قادر على التصويت",
+      "votes_not_loaded": "تعذّر تحميل الأصوات. حدّث الاستطلاع للمحاولة مرة أخرى."
     },
     "generic": {
       "account_menu": "قائمة الحساب",
@@ -2562,7 +2564,12 @@
     "rejected_not_friend": "تم رفض المكالمة — {{name}} لا يضيفك كصديق."
   },
   "vote": "تصويت",
-  "vote_other": "{{ count }} أصوات",
+  "vote_few": "{{ count }} أصوات",
+  "vote_many": "{{ count }} صوتًا",
+  "vote_one": "صوت واحد ({{ count }})",
+  "vote_other": "{{ count }} صوت",
+  "vote_two": "صوتان ({{ count }})",
+  "vote_zero": "{{ count }} صوت",
   "wallet": {
     "litecoin": "محفظة لايتكوين",
     "qortal": "محفظة كورتال",

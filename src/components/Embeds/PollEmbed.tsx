@@ -323,8 +323,8 @@ export const PollCard = ({
                 fontStyle: 'italic',
               }}
             >
-              {poll?.votes?.totalVotes}{' '}
-              {poll?.votes?.totalVotes === 1 ? ' vote' : ' votes'}
+              {poll?.votes &&
+                t('core:vote', { count: poll.votes.totalVotes ?? 0 })}
             </Typography>
           </Box>
 
@@ -366,26 +366,38 @@ export const PollCard = ({
           >
             {showResults
               ? t('core:action.hide', { postProcess: 'capitalizeFirstChar' })
-              : t('core:action.close', { postProcess: 'capitalizeFirstChar' })}
+              : t('core:action.show_results', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
           </ButtonBase>
         </CardContent>
 
-        {showResults && <PollResults votes={poll?.votes} />}
+        {showResults &&
+          (Array.isArray(poll?.votes?.voteCounts) ? (
+            <PollResults voteCounts={poll.votes.voteCounts} />
+          ) : (
+            <Typography sx={{ fontSize: '14px', p: 2 }}>
+              {isLoadingParent
+                ? t('core:loading.generic', {
+                    postProcess: 'capitalizeFirstChar',
+                  })
+                : t('core:message.error.votes_not_loaded', {
+                    postProcess: 'capitalizeFirstChar',
+                  })}
+            </Typography>
+          ))}
       </Box>
     </Card>
   );
 };
 
-const PollResults = ({ votes }) => {
-  const maxVotes = Math.max(
-    ...votes?.voteCounts?.map((option) => option.voteCount)
-  );
-  const options = votes?.voteCounts;
+const PollResults = ({ voteCounts }) => {
+  const maxVotes = Math.max(...voteCounts.map((option) => option.voteCount));
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
 
   return (
     <Box sx={{ width: '100%', p: 2 }}>
-      {options
+      {[...voteCounts]
         .sort((a, b) => b.voteCount - a.voteCount) // Sort options by votes (highest first)
         .map((option, index) => (
           <Box key={index} sx={{ mb: 2 }}>
@@ -425,7 +437,7 @@ const PollResults = ({ votes }) => {
                   backgroundColor: index === 0 ? '#3f51b5' : '#f50057',
                   height: '100%',
                   transition: 'width 0.3s ease-in-out',
-                  width: `${(option.voteCount / maxVotes) * 100}%`,
+                  width: `${maxVotes > 0 ? (option.voteCount / maxVotes) * 100 : 0}%`,
                 }}
               />
             </Box>

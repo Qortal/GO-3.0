@@ -137,6 +137,7 @@
     "set_avatar": "definir avatar",
     "show": "mostrar",
     "show_poll": "mostrar enquete",
+    "show_results": "mostrar resultados",
     "start_minting": "começar a cunhar",
     "start_typing": "comece a escrever aqui...",
     "trade_qort": "negociar QORTs",
@@ -1195,7 +1196,8 @@
       "send_failed": "falha ao enviar",
       "unrecognized_qr": "este código QR não é um código de pagamento Qortal.",
       "update_failed": "falha ao atualizar",
-      "vote": "não foi possível votar"
+      "vote": "não foi possível votar",
+      "votes_not_loaded": "não foi possível carregar os votos. Atualize a enquete para tentar novamente."
     },
     "generic": {
       "account_menu": "Menu da conta",
@@ -2478,6 +2480,7 @@
     "rejected_not_friend": "Chamada recusada — {{name}} não te tem como amigo."
   },
   "vote": "votar",
+  "vote_one": "{{ count }} voto",
   "vote_other": "{{ count }} votos",
   "wallet": {
     "litecoin": "carteira litecoin",

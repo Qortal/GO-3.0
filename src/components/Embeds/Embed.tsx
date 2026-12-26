@@ -56,7 +56,10 @@ const getPoll = async (name) => {
     const responseDataVotes = await responseVotes.json();
     return {
       info: responseData,
-      votes: responseDataVotes,
+      // An error answer has no counts.
+      votes: Array.isArray(responseDataVotes?.voteCounts)
+        ? responseDataVotes
+        : null,
     };
   }
 };

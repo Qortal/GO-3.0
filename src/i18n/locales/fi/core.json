@@ -137,6 +137,7 @@
     "set_avatar": "aseta profiilikuva",
     "show": "näytä",
     "show_poll": "näytä kysely",
+    "show_results": "näytä tulokset",
     "start_minting": "aloita minttaus",
     "start_typing": "aloita kirjoittaminen...",
     "trade_qort": "vaihda QORT",
@@ -1195,7 +1196,8 @@
       "send_failed": "lähetys epäonnistui",
       "unrecognized_qr": "tämä QR-koodi ei ole Qortal-maksukoodi.",
       "update_failed": "päivitys epäonnistui",
-      "vote": "äänestys epäonnistui"
+      "vote": "äänestys epäonnistui",
+      "votes_not_loaded": "ääniä ei voitu ladata. Päivitä kysely ja yritä uudelleen."
     },
     "generic": {
       "account_menu": "Tilivalikko",
@@ -2478,6 +2480,7 @@
     "rejected_not_friend": "Puhelu hylättiin — {{name}} ei ole lisännyt sinua kaveriksi."
   },
   "vote": "äänestä",
+  "vote_one": "{{ count }} ääni",
   "vote_other": "{{ count }} ääntä",
   "wallet": {
     "litecoin": "litecoin-lompakko",

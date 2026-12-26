@@ -137,6 +137,7 @@
     "set_avatar": "set avatar",
     "show": "show",
     "show_poll": "show poll",
+    "show_results": "show results",
     "start_minting": "start minting",
     "start_typing": "start typing here...",
     "trade_qort": "trade QORT",
@@ -1195,7 +1196,8 @@
       "send_failed": "failed to send",
       "unrecognized_qr": "this QR code is not a Qortal payment code.",
       "update_failed": "failed to update",
-      "vote": "unable to vote"
+      "vote": "unable to vote",
+      "votes_not_loaded": "the votes could not be loaded. Refresh the poll to try again."
     },
     "generic": {
       "account_menu": "Account menu",
@@ -2483,6 +2485,7 @@
     "rejected_not_friend": "Call declined — {{name}} does not have you as a friend."
   },
   "vote": "vote",
+  "vote_one": "{{ count }} vote",
   "vote_other": "{{ count }} votes",
   "wallet": {
     "litecoin": "litecoin wallet",
