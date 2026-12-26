@@ -53,8 +53,8 @@ export function publishResourceBytes(resource: PublishResourceLike): number {
 /** The name a person would recognise: the file name, else title or identifier. */
 export function publishResourceLabel(resource: PublishResourceLike): string {
   const file = resource?.file ?? resource?.blob;
-  // Not `instanceof File`: cordova-plugin-file replaces the global File, so
-  // real files fail that check (see get.ts).
+  // Not `instanceof File`: a plugin can replace the global File, and real
+  // files then fail that check (see namedFile.ts).
   const fileName =
     typeof Blob !== 'undefined' && file instanceof Blob
       ? text((file as { name?: unknown }).name)

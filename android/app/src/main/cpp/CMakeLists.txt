@@ -32,6 +32,10 @@ else()
     set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 endif()
 
+# Source paths inside the libraries are relative, so a release does not carry
+# the folder names of the computer that built it.
+add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+
 add_subdirectory(llama.cpp)
 
 add_library(qortino_llm SHARED qortino_llm_jni.cpp)

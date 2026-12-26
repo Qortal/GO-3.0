@@ -77,7 +77,9 @@ Releases must not be marked pre-release or draft: `latest` skips those. The file
 
 Release APKs leave out the web bundle's source maps and the debug-only pages (GO-40);
 debug APKs keep them. `assembleRelease` checks the packaged APK itself and fails if a map or a
-debug page is still in it; `check-apk.sh` is the same check by hand.
+debug page is still in it. `check-apk.sh` does the same check by hand and also fails on folder names
+of the build computer, the list of libraries only Google can read, and old plugins: run it on every
+APK before publishing it, and build with the NDK, not with libraries built earlier.
 
 Release builds are much faster on GrapheneOS: it has no ART JIT, and a debuggable app gets
 no precompiled code, so a debug build runs all of its Java interpreted there. Use debug builds only
