@@ -21,6 +21,11 @@ desktop Hub. The format is based on
   back. The last button You tapped in a chat's header, or in the Apps window,
   kept its hover colour. GO now also looks at whether the main pointer is a
   finger.
+- **An address was cut off with a larger font size** _(mobile)_ — Android's
+  font size setting enlarges all text in GO, but the size at which an address
+  fits its line was worked out as if it did not. The end of Your address on
+  Home was missing, and of the recipient in Send QORT. Both fit now at every
+  font size setting.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
