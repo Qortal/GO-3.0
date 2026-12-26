@@ -356,6 +356,9 @@ export const ChatList = ({
   const loadingNewerFromScrollRef = useRef(false);
   const lastAutoFillMessageCountRef = useRef(-1);
   const previousMessageCountRef = useRef(0);
+  const previousFirstMessageKeyRef = useRef('');
+  const firstRowKeyRef = useRef('');
+  const rowsAddedOnTopRef = useRef(0);
   const reticulumUnreadPromptShownRef = useRef(false);
   const lastReticulumReadEntryTokenRef = useRef<number | null>(null);
   const reticulumViewWasActiveRef = useRef(false);
@@ -750,11 +753,16 @@ export const ChatList = ({
 
       clearScrollRetries();
       const sequence = scrollRetrySequenceRef.current;
+      const rowsAddedBefore = rowsAddedOnTopRef.current;
       const scroll = () => {
         if (scrollRetrySequenceRef.current !== sequence) return;
         if (reticulumChatEnabled) {
           const scrollElement = parentRef.current as HTMLDivElement | null;
-          const target = rowVirtualizer.getOffsetForIndex(index, align);
+          // Older messages can come in on top between two tries.
+          const target = rowVirtualizer.getOffsetForIndex(
+            index + rowsAddedOnTopRef.current - rowsAddedBefore,
+            align
+          );
           if (!scrollElement || !target) return;
           // Reticulum owns its measurement retries so reader input can cancel
           // them without issuing another programmatic scroll. TanStack's
@@ -875,6 +883,7 @@ export const ChatList = ({
   useEffect(() => {
     hasLoadedInitialRef.current = false;
     lastSeenUnreadMessageTimestamp.current = null;
+    lastAutoFillMessageCountRef.current = -1;
     previousMessageCountRef.current = 0;
     reticulumUnreadPromptShownRef.current = false;
     reticulumPinnedToBottomRef.current = false;
@@ -930,32 +939,70 @@ export const ChatList = ({
     return isPinned;
   }, [reticulumChatEnabled]);
 
+  // A search/reply jump is still looking for its row, by the row's number.
+  const positioningScrollTarget =
+    reticulumChatEnabled &&
+    reticulumScrollTargetKey !== '' &&
+    positionedReticulumScrollTargetKey !== reticulumScrollTargetKey;
+
   const loadOlderFromTop = useCallback(async () => {
     if (!onLoadOlder) return;
     if (hasOlderMessages === false) return;
+    if (positioningScrollTarget) return;
     if (isLoadingOlderMessages || loadingOlderFromScrollRef.current) return;
 
-    const scrollElement = parentRef.current as HTMLDivElement | null;
-    if (!scrollElement) return;
-
-    const previousScrollHeight = scrollElement.scrollHeight;
-    const previousScrollTop = scrollElement.scrollTop;
     loadingOlderFromScrollRef.current = true;
     try {
       await onLoadOlder();
-      window.requestAnimationFrame(() => {
-        const nextScrollElement = parentRef.current as HTMLDivElement | null;
-        if (!nextScrollElement) return;
-        const heightDelta =
-          nextScrollElement.scrollHeight - previousScrollHeight;
-        if (heightDelta > 0) {
-          nextScrollElement.scrollTop = previousScrollTop + heightDelta;
-        }
-      });
     } finally {
       loadingOlderFromScrollRef.current = false;
     }
-  }, [hasOlderMessages, isLoadingOlderMessages, onLoadOlder]);
+  }, [
+    hasOlderMessages,
+    isLoadingOlderMessages,
+    onLoadOlder,
+    positioningScrollTarget,
+  ]);
+
+  // Older messages came in on top. In the same frame as their rows, so
+  // however long those take to draw, the view moves down by as much: the
+  // reader stays at the message they were at. What names a row by its number
+  // follows its message.
+  useLayoutEffect(() => {
+    const previousFirstKey = firstRowKeyRef.current;
+    firstRowKeyRef.current =
+      messages.length > 0 ? String(getMessageKey(messages[0], 0)) : '';
+    if (
+      !reticulumChatEnabled ||
+      !previousFirstKey ||
+      firstRowKeyRef.current === previousFirstKey
+    ) {
+      return;
+    }
+    const added = messages.findIndex(
+      (message, index) =>
+        String(getMessageKey(message, index)) === previousFirstKey
+    );
+    if (added <= 0) return;
+    rowsAddedOnTopRef.current += added;
+    const movedDown = (index: number | null) =>
+      index === null ? null : index + added;
+    setHighlightedMessageIndex(movedDown);
+    setReticulumUnreadBoundaryIndex(movedDown);
+    const scrollElement = parentRef.current as HTMLDivElement | null;
+    if (!scrollElement || reticulumFollowBottomRef.current) return;
+    // Counts the rows this commit has just measured.
+    rowVirtualizer.getTotalSize();
+    const addedHeight = rowVirtualizer.getOffsetForIndex(added, 'start')?.[0];
+    if (!addedHeight) return;
+    scrollElement.scrollTop =
+      lastScrollMetricsRef.current.scrollTop + addedHeight;
+    lastScrollMetricsRef.current = {
+      clientHeight: scrollElement.clientHeight,
+      scrollHeight: scrollElement.scrollHeight,
+      scrollTop: scrollElement.scrollTop,
+    };
+  }, [getMessageKey, messages, reticulumChatEnabled, rowVirtualizer]);
 
   const loadNewerFromBottom = useCallback(async () => {
     if (!onLoadNewer || hasNewerMessages === false) return;
@@ -1208,7 +1255,9 @@ export const ChatList = ({
     reticulumPinnedToBottomRef.current = false;
     pendingInitialReticulumBottomRef.current = false;
     cancelReticulumScrollRetries();
-  }, [cancelReticulumScrollRetries]);
+    // At the very top the gesture moves nothing, so no scroll event asks.
+    if (parentRef.current?.scrollTop === 0) void loadOlderFromTop();
+  }, [cancelReticulumScrollRetries, loadOlderFromTop]);
 
   const handleReticulumWheel = useCallback(
     (event: ReactWheelEvent<HTMLDivElement>) => {
@@ -1254,12 +1303,21 @@ export const ChatList = ({
   useEffect(() => {
     if (!onLoadOlder || hasOlderMessages === false) return;
     const scrollElement = parentRef.current as HTMLDivElement | null;
-    if (!scrollElement) return;
+    // Off screen, or the rows are still on their way into the list: nothing
+    // tells yet whether they fill it.
+    if (!scrollElement || scrollElement.clientHeight === 0) return;
+    if (messages.length === 0 && initialMessages?.length > 0) return;
     if (lastAutoFillMessageCountRef.current === messages.length) return;
     if (scrollElement.scrollHeight > scrollElement.clientHeight + 32) return;
     lastAutoFillMessageCountRef.current = messages.length;
     void loadOlderFromTop();
-  }, [hasOlderMessages, loadOlderFromTop, messages.length, onLoadOlder]);
+  }, [
+    hasOlderMessages,
+    initialMessages?.length,
+    loadOlderFromTop,
+    messages.length,
+    onLoadOlder,
+  ]);
 
   useEffect(() => {
     if (scrollingIntervalRef.current) {
@@ -1370,9 +1428,19 @@ export const ChatList = ({
       return;
     }
 
+    // Older messages, on top of the first one so far, are not new ones.
+    const olderMessageCount = Math.max(
+      0,
+      totalMessages.findIndex(
+        (message, index) =>
+          String(getMessageKey(message, index)) ===
+          previousFirstMessageKeyRef.current
+      )
+    );
     const hasNewMessages =
       hasLoadedInitialRef.current &&
-      totalMessages.length > previousMessageCountRef.current;
+      totalMessages.length - olderMessageCount >
+        previousMessageCountRef.current;
     const scrollTargetRequestKey = scrollToMessageId
       ? `${scrollToMessageId}:${scrollToMessageNonce ?? 0}`
       : '';
@@ -1416,6 +1484,9 @@ export const ChatList = ({
       !hasPendingScrollTarget &&
       isPinnedToBottom();
     previousMessageCountRef.current = totalMessages.length;
+    previousFirstMessageKeyRef.current = String(
+      getMessageKey(totalMessages[0], 0)
+    );
 
     appliedInitialMessagesRef.current = initialMessages;
     appliedTempMessagesRef.current = tempMessages;
@@ -1610,6 +1681,7 @@ export const ChatList = ({
     };
   }, [
     chatIdentity,
+    getMessageKey,
     initialMessages,
     isPinnedToBottom,
     myAddress,
@@ -2221,9 +2293,7 @@ export const ChatList = ({
                 reticulumChatEnabled &&
                 (positionedReticulumChatIdentity !== chatIdentity ||
                   reticulumNavigationPending ||
-                  (reticulumScrollTargetKey &&
-                    positionedReticulumScrollTargetKey !==
-                      reticulumScrollTargetKey))
+                  positioningScrollTarget)
                   ? 'hidden'
                   : 'visible',
             }}

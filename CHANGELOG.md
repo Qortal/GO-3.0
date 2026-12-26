@@ -11,6 +11,15 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scrolling up in a group keeps Your place** _(shared)_ — when older
+  messages came in on top while the phone was busy, the chat could jump up
+  past all of them, and the button for new messages showed although there
+  were none. The line above the first unread message now stays with its
+  message, and a tap on a quoted reply no longer ends at another message
+  when older ones come in at that moment.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
