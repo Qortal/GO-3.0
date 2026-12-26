@@ -52,6 +52,9 @@ desktop Hub. The format is based on
   only says which words they are by number. Capitals and extra spaces are put
   right, and GO says so. A phrase can still be imported exactly as typed, for
   example one You made up Yourself.
+- **A seed phrase does not stay behind on the page** _(shared)_ — the phrase
+  and the password were still in their fields when the import page was opened
+  again. Leaving the page empties them now.
 - **Restored accounts have a proper name** _(shared)_ — an account restored
   from a backup file was called after the file ("Q….json") and could not be
   renamed. It now shows as an unnamed account with its short address, and the
