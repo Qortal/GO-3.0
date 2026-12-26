@@ -1,8 +1,12 @@
 import i18n from 'i18next';
 import { isCapacitor } from './platform';
-import { isPublicQortalNodeHost, normalizeHost } from './publicQortalNodeHost';
+import {
+  hostOf,
+  isPublicQortalNodeHost,
+  normalizeHost,
+} from './publicQortalNodeHost';
 
-export { isPublicQortalNodeHost };
+export { hostOf, isPublicQortalNodeHost };
 
 /**
  * Foreign-chain private keys (BTC/LTC/DOGE/DGB/RVN xprv, ARRR seed) are sent to

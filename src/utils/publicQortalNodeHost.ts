@@ -2,7 +2,8 @@ import { API_ENDPOINTS, EXT_NODE_QORTAL_LINK } from '../constants/constants';
 
 const PUBLIC_NODE_SUFFIXES = ['qortal.org', 'qortal.link', 'qortalnodes.live'];
 
-const hostOf = (url: string): string => {
+/** The host of a node address, or '' when it can't be read. */
+export const hostOf = (url: string): string => {
   try {
     return normalizeHost(new URL(url).hostname);
   } catch {
