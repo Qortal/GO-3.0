@@ -11,6 +11,17 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Buttons that never showed on some Samsung phones** _(mobile)_ — phones such
+  as the Galaxy S8+ tell GO that they can hover, like a computer with a mouse,
+  so GO kept back what a mouse would reveal. The admin's **Create channel**
+  button could not be seen or tapped at all. A tap on Your name on Home showed
+  an address with its end cut off, and a second tap did not bring the name
+  back. The last button You tapped in a chat's header, or in the Apps window,
+  kept its hover colour. GO now also looks at whether the main pointer is a
+  finger.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

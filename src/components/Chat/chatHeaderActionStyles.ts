@@ -1,4 +1,5 @@
 import type { Theme } from '@mui/material/styles';
+import { MOUSE_QUERY } from '../../utils/pointerMedia';
 
 /**
  * Square icon actions of the chat headers (group chat and DM). Phones (below
@@ -18,7 +19,7 @@ export const CHAT_HEADER_PHONE_GUTTER_PX = 12;
  * tapped element, so an unconditional hover fill would stay on a button after
  * a tap; devices with a real pointer still get it.
  */
-export const HOVER_CAPABLE_MEDIA = '@media (hover: hover)';
+export const HOVER_CAPABLE_MEDIA = `@media ${MOUSE_QUERY}`;
 
 type ChatHeaderActionMetrics = {
   /** Width and height of an icon-only action. */

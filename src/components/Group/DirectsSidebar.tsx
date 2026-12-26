@@ -41,6 +41,7 @@ import { PresenceStatusBadge } from '../common/PresenceStatusBadge';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { directDraftKey } from '../../utils/chatPersistence';
+import { TOUCH_QUERY } from '../../utils/pointerMedia';
 import { DraftBadge } from '../Chat/DraftBadge';
 import {
   CHAT_LIST_AVATAR_SIZE,
@@ -803,7 +804,7 @@ export const DirectsSidebar = (props: DirectsSidebarProps) => {
                             },
                             // A touch screen cannot hover, so the button
                             // would stay invisible yet tappable.
-                            '@media (hover: none)': {
+                            [`@media ${TOUCH_QUERY}`]: {
                               display: 'none',
                             },
                           }}
