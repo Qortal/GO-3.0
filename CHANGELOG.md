@@ -11,6 +11,24 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Direct messages load older messages as You scroll up** _(mobile)_ — a
+  direct chat or Saved Messages showed only its newest 200 entries, with
+  reactions, edits and deleted messages counted among them, and then simply
+  began partway through; what was older could only be reached through the
+  search. Scrolling up now goes on to the first message kept on the phone,
+  and older calls show between the messages they belong to.
+- **A direct chat opened from the search no longer goes blank** _(mobile)_ —
+  after opening an older message from the search, going to Home and back left
+  the chat empty. It now opens at its newest messages again.
+- **Scrolling up in a group keeps Your place** _(shared)_ — when older
+  messages came in on top while the phone was busy, the chat could jump up
+  past all of them, and the button for new messages showed although there
+  were none. The line above the first unread message now stays with its
+  message, and a tap on a quoted reply no longer ends at another message
+  when older ones come in at that moment.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

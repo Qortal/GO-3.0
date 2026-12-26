@@ -2471,6 +2471,20 @@ const handlers: Record<string, Handler> = {
   },
   getDirectHistory: (myAddress, peerAddress, limit) =>
     manager()?.getDirectHistory(myAddress, peerAddress, limit) ?? [],
+  getDirectHistoryBefore: (
+    myAddress,
+    peerAddress,
+    beforeTimestamp,
+    beforeEventId,
+    limit
+  ) =>
+    manager()?.getDirectHistoryBefore(
+      String(myAddress || '').trim(),
+      String(peerAddress || '').trim(),
+      Number(beforeTimestamp),
+      String(beforeEventId || ''),
+      Number(limit) || 200
+    ) ?? [],
   getOwnDirectFriendEvents: (myAddress, peerAddress) =>
     manager()?.getOwnDirectFriendEvents(
       String(myAddress || '').trim(),

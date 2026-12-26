@@ -13964,6 +13964,38 @@ export class ReticulumChatManager extends EventEmitter {
   }
 
   /**
+   * The next page up of a conversation: its newest events older than the
+   * event at `beforeTimestamp`/`beforeEventId`. A page shorter than `limit`
+   * holds the first ones.
+   */
+  getDirectHistoryBefore(
+    myAddress: string,
+    peerAddress: string,
+    beforeTimestamp: number,
+    beforeEventId: string,
+    limit = 200
+  ): Array<ReticulumDmEvent & ReticulumChatRendererPayloadFields> {
+    if (!Number.isFinite(beforeTimestamp)) return [];
+    const conversationId = reticulumDmConversationId(myAddress, peerAddress);
+    const excludedSenders = this.isAuthorSilenced(
+      myAddress,
+      peerAddress,
+      'dm',
+      conversationId
+    )
+      ? [peerAddress]
+      : [];
+    return this.directRowsForRenderer(
+      myAddress,
+      peerAddress,
+      this.db.getDirectHistory(conversationId, limit, excludedSenders, {
+        timestamp: beforeTimestamp,
+        eventId: beforeEventId,
+      })
+    );
+  }
+
+  /**
    * GO friend restore: `myAddress`'s own friend events with `peerAddress`
    * (reticulum-chat-db getOwnDirectFriendEvents). Every stored DM event was
    * signature-checked when it was accepted.
