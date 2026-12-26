@@ -137,6 +137,79 @@ describe('setLocalDmAddresses before the engine runs', () => {
   });
 });
 
+describe('setBlockedAddresses', () => {
+  const rpcs = () =>
+    portPosts.filter((m) => m?.t === 'rpc').map((m) => [m.method, m.args]);
+  const start = () => {
+    void api().getReadinessStatus();
+    return FakeWorker.instances[FakeWorker.instances.length - 1];
+  };
+
+  it('does not boot the engine, which gets the list before anything else', async () => {
+    await expect(
+      api().setBlockedAddresses('Qowner', ['Qbob'])
+    ).resolves.toEqual({ success: true });
+    await expect(
+      api().setBlockedAddresses('Qowner', ['Qbob', 'Qnew'])
+    ).resolves.toEqual({ success: true });
+    expect(FakeWorker.instances).toHaveLength(0);
+
+    const summaries = api().getDirectSummaries('Qowner');
+    await bootAndAnswer(FakeWorker.instances[0]);
+    await summaries;
+    expect(rpcs()).toEqual([
+      ['setBlockedAddresses', ['Qowner', ['Qbob', 'Qnew']]],
+      ['getDirectSummaries', ['Qowner']],
+    ]);
+  });
+
+  it('tells an engine that comes later of the unblocks it missed', async () => {
+    // An own node's list is known a moment after the account's.
+    void api().setBlockedAddresses('Qowner', []);
+    void api().setBlockedAddresses('Qowner', ['Qbob', 'Qcarol']);
+    void api().setBlockedAddresses('Qowner', ['Qcarol']);
+    const summaries = api().getDirectSummaries('Qowner');
+    await bootAndAnswer(FakeWorker.instances[0]);
+    await summaries;
+    expect(rpcs()).toEqual([
+      ['setBlockedAddresses', ['Qowner', ['Qbob', 'Qcarol']]],
+      ['setBlockedAddresses', ['Qowner', ['Qcarol']]],
+      ['getDirectSummaries', ['Qowner']],
+    ]);
+
+    // It has heard of that one: the next engine gets the list alone.
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    await bootAndAnswer(start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qcarol']]]]);
+
+    // Another account's list says nothing about who this one unblocked.
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    void api().setBlockedAddresses('Qother', []);
+    await bootAndAnswer(start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qother', []]]]);
+  });
+
+  it('goes to a running engine at once, and to every later one', async () => {
+    await bootAndAnswer(start());
+    expect(rpcs()).toEqual([]);
+    const pushed = api().setBlockedAddresses('Qowner', ['Qbob']);
+    await answerRpcs(FakeWorker.instances[0]);
+    await expect(pushed).resolves.toEqual({ success: true });
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qbob']]]]);
+
+    // Signing out doesn't unblock anyone.
+    const cleared = api().clearLocalAccountState();
+    await answerRpcs(FakeWorker.instances[0]);
+    await cleared;
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    await bootAndAnswer(start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qbob']]]]);
+  });
+});
+
 // Back from the unlock screen (and a removed wallet) runs the logout cleanup
 // before anyone has logged in.
 describe('clearLocalAccountState before the engine runs', () => {

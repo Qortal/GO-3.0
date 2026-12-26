@@ -13,7 +13,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getBaseApiReact } from '../../App';
 
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -21,11 +21,8 @@ import InfoIcon from '@mui/icons-material/Info';
 import LabelOutlinedIcon from '@mui/icons-material/LabelOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 
-import {
-  executeEvent,
-  subscribeToEvent,
-  unsubscribeFromEvent,
-} from '../../utils/events';
+import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+import { listedBlocks, ownNodeKey } from '../../lib/blocking/blockedUsers';
 import { validateAddress } from '../../utils/validateAddress';
 import { getNameInfo } from './groupApi';
 import { requestQueueMemberNames } from './groupQueues';
@@ -34,11 +31,14 @@ import { useBlockedAddresses } from '../../hooks/useBlockUsers';
 import {
   blockedAddressesAtom,
   blockedNamesAtom,
+  blockedUsersAtom,
   infoSnackGlobalAtom,
   isOpenBlockedModalAtom,
   openSnackGlobalAtom,
+  rawWalletAtom,
+  selectedNodeInfoAtom,
 } from '../../atoms/global';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
   dialogActionsSx,
@@ -73,123 +73,203 @@ const unblockButtonSx = (theme: ReturnType<typeof useTheme>) => ({
   px: 1.4,
 });
 
+/** A name that comes later than this is not worth waiting for. */
+const NAME_LOOKUP_TIMEOUT_MS = 5_000;
+
+const lookUpName = (address: string): Promise<string> =>
+  Promise.race([
+    getNameInfo(address).catch(() => ''),
+    new Promise<string>((resolve) => {
+      setTimeout(() => resolve(''), NAME_LOOKUP_TIMEOUT_MS);
+    }),
+  ]);
+
 export const BlockedUsersModal = () => {
   const theme = useTheme();
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
+  const { t } = useTranslation([
+    'auth',
+    'core',
+    'explorer',
+    'group',
+    'question',
+  ]);
+  const store = useStore();
   const [isOpenBlockedModal, setIsOpenBlockedModal] = useAtom(
     isOpenBlockedModalAtom
   );
-  const [hasChanged, setHasChanged] = useState(false);
   const [value, setValue] = useState('');
   const [addressesWithNames, setAddressesWithNames] = useState<
     Record<string, string>
   >({});
   const { isShow, onCancel, onOk, show, message } = useModal();
-  const { removeBlockFromList, addToBlockList, refreshBlockedUsers } =
-    useBlockedAddresses(true);
+  // Kept while the question fades out, when the modal's data is gone already.
+  const questionRef = useRef(message);
+  if (isShow) questionRef.current = message;
+  const question = questionRef.current;
+  const questionName = question?.userName || question?.userAddress;
+  const {
+    addToBlockList,
+    nameBlockedAddress,
+    refreshBlockedUsers,
+    removeBlockFromList,
+  } = useBlockedAddresses(true);
+  const blockedUsers = useAtomValue(blockedUsersAtom);
   const blockedAddresses = useAtomValue(blockedAddressesAtom);
   const blockedNames = useAtomValue(blockedNamesAtom);
+  const ownAddress = useAtomValue(rawWalletAtom)?.address0 || '';
+  // Only an own node can also block names and transactions.
+  const usesOwnNode = !!ownNodeKey(useAtomValue(selectedNodeInfoAtom)?.url);
   const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
   const setInfoSnackCustom = useSetAtom(infoSnackGlobalAtom);
 
-  const addressKeys = Object.keys(blockedAddresses || {});
-  const nameKeys = Object.keys(blockedNames || {});
+  const { people, names: nameKeys } = useMemo(
+    () =>
+      listedBlocks(blockedUsers, ownAddress, blockedAddresses, blockedNames),
+    [blockedAddresses, blockedNames, blockedUsers, ownAddress]
+  );
+  const nameOf = (person: { address: string; name?: string }) =>
+    person.name || addressesWithNames[person.address];
+  const hasMissingNames = people.some((person) => !nameOf(person));
+
+  const say = (type: 'success' | 'error', message: string) => {
+    setInfoSnackCustom({ type, message });
+    setOpenSnackGlobal(true);
+  };
 
   const handleCloseMain = () => {
-    if (hasChanged) {
-      executeEvent('updateChatMessagesWithBlocks', true);
-    }
     setIsOpenBlockedModal(false);
   };
 
   const getNames = async () => {
-    const addresses = Object.keys(blockedAddresses || {});
-    const addressNames: Record<string, string> = {};
-
-    const getMemNames = addresses.map(async (address) => {
-      const name = await requestQueueMemberNames.enqueue(() => {
-        return getNameInfo(address);
-      });
-      if (name) {
-        addressNames[address] = name;
-      }
-
-      return true;
-    });
-
-    await Promise.all(getMemNames);
-
-    setAddressesWithNames(addressNames);
+    const found: Record<string, string> = {};
+    await Promise.all(
+      people
+        .filter((person) => !nameOf(person))
+        .map(async ({ address }) => {
+          try {
+            const name = await requestQueueMemberNames.enqueue(() =>
+              getNameInfo(address)
+            );
+            if (typeof name !== 'string' || !name) return;
+            found[address] = name;
+            nameBlockedAddress(address, name);
+          } catch (error) {
+            console.warn('The name of a blocked address was not found.', error);
+          }
+        })
+    );
+    setAddressesWithNames((current) => ({ ...current, ...found }));
   };
 
-  const blockUser = async (e, user?: string) => {
+  const unblock = async (address?: string, name?: string) => {
     try {
-      const valUser = user || value;
-      if (!valUser) return;
-      const isAddress = validateAddress(valUser);
-      let userName = null;
-      let userAddress = null;
-      if (isAddress) {
-        userAddress = valUser;
-        const name = await getNameInfo(valUser);
-        if (name) {
-          userName = name;
-        }
-      }
-      if (!isAddress) {
-        const response = await fetch(`${getBaseApiReact()}/names/${valUser}`);
+      await removeBlockFromList(address, name);
+    } catch (error) {
+      console.error(error);
+      say(
+        'error',
+        t('auth:message.error.unblock_user', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
+  };
+
+  /** The address is blocked already; its name follows when the node has it. */
+  const addNameLater = async (address: string, blockName: boolean) => {
+    try {
+      const name = await lookUpName(address);
+      // Unblocked again meanwhile.
+      if (!name || !store.get(blockedAddressesAtom)[address]) return;
+      if (blockName) await addToBlockList(null, name);
+      nameBlockedAddress(address, name);
+    } catch (error) {
+      console.warn('The name of a blocked address was not kept.', error);
+    }
+  };
+
+  /**
+   * `shownName` is the name the person goes by where Block was pressed. It may
+   * be made up, so it is only shown; the name blocked is the node's answer.
+   */
+  const blockUser = async (user?: string, shownName?: string) => {
+    const target = (user || value).trim();
+    if (!target) return;
+    let userAddress = target;
+    let registeredName: string | null = null;
+    try {
+      if (!validateAddress(target)) {
+        const response = await fetch(
+          `${getBaseApiReact()}/names/${encodeURIComponent(target)}`
+        );
         const data = await response.json();
-        if (!data?.owner)
-          throw new Error(
+        if (!data?.owner) {
+          say(
+            'error',
             t('auth:message.error.name_not_existing', {
               postProcess: 'capitalizeFirstChar',
             })
           );
-        if (data?.owner) {
-          userAddress = data.owner;
-          userName = valUser;
+          return;
         }
+        userAddress = data.owner;
+        registeredName = data.name || target;
       }
-      if (!userName) {
-        await addToBlockList(userAddress, null);
-        setHasChanged(true);
-        executeEvent('updateChatMessagesWithBlocks', true);
-        setValue('');
+      if (userAddress === ownAddress) {
+        say(
+          'error',
+          t('core:account_lookup.tooltip_block_self', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
         return;
       }
-      const responseModal = await show({
+      const userName =
+        registeredName ||
+        (shownName && !validateAddress(shownName) ? shownName : null);
+      let blockedName: string | null = null;
+      const choice = await show({
+        askWhat: usesOwnNode && !!userName,
         userName,
         userAddress,
       });
-      if (responseModal === 'both') {
-        await addToBlockList(userAddress, userName);
-      } else if (responseModal === 'address') {
-        await addToBlockList(userAddress, null);
-      } else if (responseModal === 'name') {
-        await addToBlockList(null, userName);
+      if (choice === 'name') {
+        const name = registeredName || (await lookUpName(userAddress));
+        if (!name) throw new Error('The name of the address was not found.');
+        await addToBlockList(null, name);
+        blockedName = name;
+      } else {
+        await addToBlockList(
+          userAddress,
+          choice === 'both' ? registeredName : null
+        );
+        if (userName) nameBlockedAddress(userAddress, userName);
+        if (!registeredName) {
+          void addNameLater(userAddress, choice === 'both');
+        }
       }
-      setHasChanged(true);
       setValue('');
-      if (user) {
-        setIsOpenBlockedModal(false);
-      }
-      if (responseModal === 'both' || responseModal === 'address') {
-        executeEvent('updateChatMessagesWithBlocks', true);
-      }
+      // Chats and calls go by the address: a name alone doesn't stop them.
+      const onlyName =
+        blockedName && !store.get(blockedAddressesAtom)[userAddress];
+      say(
+        'success',
+        onlyName
+          ? t('auth:message.success.blocked_name', { name: blockedName })
+          : t('explorer:header.blocked', { postProcess: 'capitalizeFirstChar' })
+      );
     } catch (error) {
       if (error?.isCanceled) {
         // user pressed Escape or canceled — do nothing
         return;
       }
-      setOpenSnackGlobal(true);
-      setInfoSnackCustom({
-        type: 'error',
-        message:
-          error?.message ||
-          t('auth:message.error.block_user', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-      });
+      console.error(error);
+      say(
+        'error',
+        t('auth:message.error.block_user', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
     }
   };
 
@@ -197,16 +277,17 @@ export const BlockedUsersModal = () => {
   blockUserRef.current = blockUser;
 
   useEffect(() => {
+    // Only the question is shown, not the whole list behind it.
     const handler = (e: Event) => {
-      const user = (e as CustomEvent<{ user?: string }>).detail?.user;
-      setIsOpenBlockedModal(true);
-      void blockUserRef.current(null, user);
+      const { user, name } =
+        (e as CustomEvent<{ user?: string; name?: string }>).detail ?? {};
+      if (user) void blockUserRef.current(user, name);
     };
     subscribeToEvent('blockUserFromOutside', handler);
     return () => {
       unsubscribeFromEvent('blockUserFromOutside', handler);
     };
-  }, [setIsOpenBlockedModal]);
+  }, []);
 
   useEffect(() => {
     if (!isOpenBlockedModal) return;
@@ -358,7 +439,7 @@ export const BlockedUsersModal = () => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  blockUser(e);
+                  void blockUser();
                 }
               }}
               sx={textFieldSx}
@@ -372,13 +453,13 @@ export const BlockedUsersModal = () => {
                 width: { xs: '100%', sm: 'auto' },
               }}
               variant="contained"
-              onClick={blockUser}
+              onClick={() => void blockUser()}
             >
               {t('auth:action.block', { postProcess: 'capitalizeFirstChar' })}
             </Button>
           </Box>
 
-          {(addressKeys.length > 0 || nameKeys.length > 0) && (
+          {(people.length > 0 || nameKeys.length > 0) && (
             <Divider
               sx={{
                 borderColor: 'rgba(169,188,216,0.1)',
@@ -392,14 +473,13 @@ export const BlockedUsersModal = () => {
               display: 'flex',
               flexDirection: 'column',
               gap: 1.25,
-              maxHeight:
-                addressKeys.length + nameKeys.length > 6 ? 280 : 'none',
+              maxHeight: people.length + nameKeys.length > 6 ? 280 : 'none',
               overflowY:
-                addressKeys.length + nameKeys.length > 6 ? 'auto' : 'visible',
-              pr: addressKeys.length + nameKeys.length > 6 ? 0.5 : 0,
+                people.length + nameKeys.length > 6 ? 'auto' : 'visible',
+              pr: people.length + nameKeys.length > 6 ? 0.5 : 0,
             }}
           >
-            {addressKeys.length > 0 && (
+            {people.length > 0 && (
               <Box>
                 <Typography component="div" sx={sectionHeadingSx}>
                   <ShieldOutlinedIcon sx={{ fontSize: 17, opacity: 0.85 }} />
@@ -407,88 +487,86 @@ export const BlockedUsersModal = () => {
                     postProcess: 'capitalizeFirstChar',
                   })}
                 </Typography>
-                <Typography sx={sectionSubtitleSx}>
-                  {t('auth:message.generic.blocked_addresses_hint', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Typography>
+                {usesOwnNode && (
+                  <Typography sx={sectionSubtitleSx}>
+                    {t('auth:message.generic.blocked_addresses_hint', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
+                  </Typography>
+                )}
 
-                <Button
-                  sx={{
-                    ...getDialogSecondaryButtonSx(theme),
-                    fontSize: '0.82rem',
-                    mb: 1,
-                    minHeight: 38,
-                    py: 0.75,
-                  }}
-                  variant="contained"
-                  onClick={getNames}
-                >
-                  {t('auth:action.fetch_names', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
+                {hasMissingNames && (
+                  <Button
+                    sx={{
+                      ...getDialogSecondaryButtonSx(theme),
+                      fontSize: '0.82rem',
+                      mb: 1,
+                      minHeight: 38,
+                      py: 0.75,
+                    }}
+                    variant="contained"
+                    onClick={getNames}
+                  >
+                    {t('auth:action.fetch_names', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
+                  </Button>
+                )}
 
                 <Box
                   sx={{ display: 'flex', flexDirection: 'column', gap: 0.85 }}
                 >
-                  {addressKeys.map((key) => (
-                    <Box key={key} sx={blockedListRowSx(theme)}>
-                      <Box sx={{ flex: '1 1 auto', minWidth: 0, pt: '3px' }}>
-                        <Typography
-                          sx={{
-                            fontFamily: addressesWithNames[key]
-                              ? 'inherit'
-                              : 'ui-monospace, monospace',
-                            fontSize: addressesWithNames[key]
-                              ? '0.93rem'
-                              : '0.78rem',
-                            fontWeight: 600,
-                            lineHeight: 1.45,
-                            wordBreak: 'break-all',
-                          }}
-                        >
-                          {addressesWithNames[key] || key}
-                        </Typography>
-                        {addressesWithNames[key] && (
+                  {people.map((person) => {
+                    const { address } = person;
+                    const name = nameOf(person);
+                    return (
+                      <Box key={address} sx={blockedListRowSx(theme)}>
+                        <Box sx={{ flex: '1 1 auto', minWidth: 0, pt: '3px' }}>
                           <Typography
                             sx={{
-                              color: 'rgba(214,221,233,0.55)',
-                              fontFamily: 'ui-monospace, monospace',
-                              fontSize: '0.72rem',
-                              lineHeight: 1.4,
-                              mt: 0.35,
+                              fontFamily: name
+                                ? 'inherit'
+                                : 'ui-monospace, monospace',
+                              fontSize: name ? '0.93rem' : '0.78rem',
+                              fontWeight: 600,
+                              lineHeight: 1.45,
                               wordBreak: 'break-all',
                             }}
                           >
-                            {key}
+                            {name || address}
                           </Typography>
-                        )}
+                          {name && (
+                            <Typography
+                              sx={{
+                                color: 'rgba(214,221,233,0.55)',
+                                fontFamily: 'ui-monospace, monospace',
+                                fontSize: '0.72rem',
+                                lineHeight: 1.4,
+                                mt: 0.35,
+                                wordBreak: 'break-all',
+                              }}
+                            >
+                              {address}
+                            </Typography>
+                          )}
+                        </Box>
+                        <Button
+                          sx={unblockButtonSx(theme)}
+                          variant="contained"
+                          onClick={() => void unblock(address)}
+                        >
+                          {t('auth:action.unblock', {
+                            postProcess: 'capitalizeFirstChar',
+                          })}
+                        </Button>
                       </Box>
-                      <Button
-                        sx={unblockButtonSx(theme)}
-                        variant="contained"
-                        onClick={async () => {
-                          try {
-                            await removeBlockFromList(key, undefined);
-                            setHasChanged(true);
-                            setValue('');
-                          } catch (error) {
-                            console.error(error);
-                          }
-                        }}
-                      >
-                        {t('auth:action.unblock', {
-                          postProcess: 'capitalizeFirstChar',
-                        })}
-                      </Button>
-                    </Box>
-                  ))}
+                    );
+                  })}
                 </Box>
               </Box>
             )}
 
-            {addressKeys.length > 0 && nameKeys.length > 0 && (
+            {people.length > 0 && nameKeys.length > 0 && (
               <Divider sx={{ borderColor: 'rgba(169,188,216,0.08)' }} />
             )}
 
@@ -527,14 +605,7 @@ export const BlockedUsersModal = () => {
                       <Button
                         sx={unblockButtonSx(theme)}
                         variant="contained"
-                        onClick={async () => {
-                          try {
-                            await removeBlockFromList(undefined, key);
-                            setHasChanged(true);
-                          } catch (error) {
-                            console.error(error);
-                          }
-                        }}
+                        onClick={() => void unblock(undefined, key)}
                       >
                         {t('auth:action.unblock', {
                           postProcess: 'capitalizeFirstChar',
@@ -547,7 +618,7 @@ export const BlockedUsersModal = () => {
             )}
           </Box>
 
-          {addressKeys.length === 0 && nameKeys.length === 0 && (
+          {people.length === 0 && nameKeys.length === 0 && (
             <Box
               sx={{
                 alignItems: 'center',
@@ -609,13 +680,18 @@ export const BlockedUsersModal = () => {
           id="decide-block-title"
           sx={{
             ...dialogTitleSx,
+            overflowWrap: 'anywhere',
             pr: 6,
             textAlign: 'center',
           }}
         >
-          {t('auth:message.generic.decide_block', {
-            postProcess: 'capitalizeAll',
-          })}
+          {question?.askWhat
+            ? t('auth:message.generic.decide_block', {
+                postProcess: 'capitalizeAll',
+              })
+            : t('auth:message.generic.block_person', {
+                name: questionName,
+              })}
         </DialogTitle>
         <IconButton
           aria-label={t('core:action.close', {
@@ -639,70 +715,92 @@ export const BlockedUsersModal = () => {
             id="decide-block-description"
             sx={dialogContentTextSx}
           >
-            {t('auth:message.generic.blocking', {
-              name: message?.userName || message?.userAddress,
-              postProcess: 'capitalizeFirstChar',
-            })}
+            {question?.askWhat
+              ? t('auth:message.generic.blocking', {
+                  name: questionName,
+                  postProcess: 'capitalizeFirstChar',
+                })
+              : t('auth:message.generic.block_list_intro', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
           </DialogContentText>
 
-          <Box
-            sx={{
-              alignItems: 'flex-start',
-              backgroundColor: '#1A212C',
-              border: '1px solid rgba(169,188,216,0.13)',
-              borderRadius: '12px',
-              display: 'flex',
-              gap: 1.2,
-              mt: 2,
-              px: 1.45,
-              py: 1.25,
-            }}
-          >
-            <InfoIcon
+          {question?.askWhat && (
+            <Box
               sx={{
-                color: theme.palette.primary.main,
-                flexShrink: 0,
-                fontSize: 22,
-                mt: '1px',
+                alignItems: 'flex-start',
+                backgroundColor: '#1A212C',
+                border: '1px solid rgba(169,188,216,0.13)',
+                borderRadius: '12px',
+                display: 'flex',
+                gap: 1.2,
+                mt: 2,
+                px: 1.45,
+                py: 1.25,
               }}
-            />
-            <Typography sx={{ ...dialogContentTextSx, fontSize: '0.88rem' }}>
-              {t('auth:message.generic.choose_block', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </Typography>
-          </Box>
+            >
+              <InfoIcon
+                sx={{
+                  color: theme.palette.primary.main,
+                  flexShrink: 0,
+                  fontSize: 22,
+                  mt: '1px',
+                }}
+              />
+              <Typography sx={{ ...dialogContentTextSx, fontSize: '0.88rem' }}>
+                {t('auth:message.generic.choose_block', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Typography>
+            </Box>
+          )}
         </DialogContent>
 
         <DialogActions
+          disableSpacing
           sx={{
             ...dialogActionsSx,
             flexWrap: 'wrap',
             justifyContent: 'stretch',
           }}
         >
-          <Button
-            fullWidth
-            sx={getDialogSecondaryButtonSx(theme)}
-            variant="contained"
-            onClick={() => {
-              onOk('address');
-            }}
-          >
-            {t('auth:action.block_txs', { postProcess: 'capitalizeFirstChar' })}
-          </Button>
-          <Button
-            fullWidth
-            sx={getDialogSecondaryButtonSx(theme)}
-            variant="contained"
-            onClick={() => {
-              onOk('name');
-            }}
-          >
-            {t('auth:action.block_data', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Button>
+          {question?.askWhat ? (
+            <>
+              <Button
+                fullWidth
+                sx={getDialogSecondaryButtonSx(theme)}
+                variant="contained"
+                onClick={() => {
+                  onOk('address');
+                }}
+              >
+                {t('auth:action.block_txs', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Button>
+              <Button
+                fullWidth
+                sx={getDialogSecondaryButtonSx(theme)}
+                variant="contained"
+                onClick={() => {
+                  onOk('name');
+                }}
+              >
+                {t('auth:action.block_data', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Button>
+            </>
+          ) : (
+            <Button
+              fullWidth
+              sx={getDialogSecondaryButtonSx(theme)}
+              variant="contained"
+              onClick={onCancel}
+            >
+              {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
+            </Button>
+          )}
           <Button
             fullWidth
             sx={getDialogPrimaryButtonSx(theme)}
@@ -711,7 +809,11 @@ export const BlockedUsersModal = () => {
               onOk('both');
             }}
           >
-            {t('auth:action.block_all', { postProcess: 'capitalizeFirstChar' })}
+            {question?.askWhat
+              ? t('auth:action.block_all', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              : t('auth:action.block', { postProcess: 'capitalizeFirstChar' })}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,12 +1,25 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
 import { Activity, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 vi.mock('../components/Group/groupApi', () => ({
   getPrimaryNamesForAddresses: vi.fn(async () => ({})),
 }));
 
-import { resetChatWarmCacheForTests } from '../reticulumChat/chatWarmCache';
+import { blockedAddressesAtom } from '../atoms/global';
+import {
+  clearChatWarmCache,
+  resetChatWarmCacheForTests,
+} from '../reticulumChat/chatWarmCache';
 import {
   keepIfSame,
   useReticulumDirectChat,
@@ -129,6 +142,34 @@ describe("useReticulumDirectChat in the phone's parked Chat <Activity>", () => {
     expect(result.current.events).toBe(events);
     expect(result.current.messages).toBe(messages);
     expect(result.current.initialHistoryReady).toBe(true);
+  });
+
+  it('drops the messages of someone blocked while it was parked', async () => {
+    const mine = message('mine', 2_000, {
+      senderAddress: ME,
+      recipientAddress: PEER,
+    });
+    const stored = [message('theirs', 1_000), mine];
+    let blocked = false;
+    const { result, rerender } = await mount(() => (blocked ? [mine] : stored));
+    const shown = () => result.current.events.map((event) => event.eventId);
+    expect(shown()).toEqual(['theirs', 'mine']);
+    onTestFinished(() => getDefaultStore().set(blockedAddressesAtom, {}));
+
+    await setMode(rerender, 'hidden');
+    blocked = true;
+    clearChatWarmCache();
+    getDefaultStore().set(blockedAddressesAtom, { [PEER]: true });
+    await setMode(rerender, 'visible');
+    await settle();
+    expect(shown()).toEqual(['mine']);
+
+    await setMode(rerender, 'hidden');
+    blocked = false;
+    clearChatWarmCache();
+    getDefaultStore().set(blockedAddressesAtom, {});
+    await setMode(rerender, 'visible');
+    await waitFor(() => expect(shown()).toEqual(['theirs', 'mine']));
   });
 
   it('still shows a delivery change read on the show', async () => {

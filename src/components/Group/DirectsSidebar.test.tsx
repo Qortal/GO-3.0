@@ -77,7 +77,6 @@ const renderList = (overrides: Partial<DirectsSidebarProps> = {}) => {
     timestampEnterData: {},
     timeDifferenceForNotificationChats: 0,
     myAddress: 'QMe',
-    isRunningPublicNode: false,
     setIsOpenBlockedUserModal: vi.fn(),
     reticulumChatEnabled: true,
     ...overrides,

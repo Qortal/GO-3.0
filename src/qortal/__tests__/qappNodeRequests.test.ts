@@ -318,6 +318,25 @@ describe('Q-App values in node paths', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('GET_LIST_ITEMS gives an app no list on a public node, whatever was allowed before', async () => {
+    // "Always retrieve lists" ticked on an own node.
+    vi.mocked(getPermission).mockResolvedValue(true);
+    vi.mocked(hasSessionPermission).mockReturnValue(true);
+    vi.mocked(isRunningGateway).mockResolvedValue(true);
+    localStorage.setItem(
+      'qortal_blocked_users',
+      JSON.stringify({ accounts: {}, nodes: {} })
+    );
+    onTestFinished(() => localStorage.removeItem('qortal_blocked_users'));
+    const fetchMock = stubNode(() => ['alice']);
+    for (const list_name of ['blockedNames', 'blockedAddresses']) {
+      await expect(getListItems({ list_name }, APP, false)).rejects.toThrow(
+        'question:message.generic.no_action_public_node'
+      );
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('GET_LIST_ITEMS encodes a normal list name', async () => {
     const fetchMock = stubNode(() => ['alice']);
     answerPrompts(true);

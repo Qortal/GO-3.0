@@ -11,6 +11,29 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Block someone on any node** _(mobile)_ — on a public node (what GO uses
+  out of the box) there was no way to block anyone: the Block buttons were
+  hidden or switched off, and a list made earlier was not read. The people You
+  block are now kept on the phone, for each account separately, so blocking
+  works on every node and also while the node is slow or down. **Block** is in
+  a person's menu and card in Q-Chat too, asks once, and becomes **Unblock**
+  for someone You blocked. Settings → Blocked shows everyone, with their name
+  where it is known, and has a **Block someone** button. The list is never
+  sent to a public node; on Your own node GO still uses and updates the
+  node's list as well, which everyone on that node shares. Uninstalling GO
+  removes the list on the phone.
+- **Blocked people are gone from Q-Chat** _(mobile)_ — someone You blocked
+  still showed in Your direct messages, in search, as unread messages and
+  mentions, "is typing", in notifications and as missed calls. All of that now
+  stops at once, in every group and in direct messages, and for friends too.
+  After an unblock their messages show again, without old ones counting as
+  unread, and a friend is still a friend. Other members get their messages as
+  before.
+- **Someone You blocked no longer makes the phone ring** _(mobile)_ — with GO
+  off screen the phone rang for them before GO could turn the call down.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

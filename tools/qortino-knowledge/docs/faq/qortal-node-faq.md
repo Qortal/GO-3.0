@@ -28,7 +28,7 @@ Also asked as: local node vs public node · hub connection mode options · custo
 
 ## Q: What can I not do while using a public node?
 
-A: Minting needs your own node; Hub says Minting requires a private node. Node admin actions, such as those in the Q-Node app (stop, restart, bootstrap, peers, minting accounts), are refused with this action cannot be done through a public node. Blocking users and editing follow or block lists also need your own node. Big files and some apps can load slowly or stall there, because the public node often drops data again after a while.
+A: Minting needs your own node; Hub says Minting requires a private node. Node admin actions, such as those in the Q-Node app (stop, restart, bootstrap, peers, minting accounts), are refused with this action cannot be done through a public node. Editing the node's follow and block lists needs your own node too, and so does blocking people in Hub. In GO you can block people on any node. Big files and some apps can load slowly or stall there, because the public node often drops data again after a while.
 
 Also asked as: public node limitations · what needs my own node · features that need a private node · public node restrictions qortal · limits of the public node · cant do on public node
 

@@ -91,6 +91,7 @@ import {
   pendingMatches,
   routeNativeAction,
   runningCallFor,
+  setNativeBlockedCallers,
   setNativeRingAddresses,
   useNativeCallSession,
   avatarDataUrlFor,
@@ -672,6 +673,31 @@ describe('useNativeCallSession', () => {
     expect(lastCall('QortalCall.setRingAddresses')?.[1]).toEqual({
       addresses: [],
     });
+  });
+
+  it('hands over who is blocked with the address, and again when it changes', async () => {
+    const pushed = () =>
+      called('QortalCall.setRingAddresses').map(([, options]) => options);
+    // Known before the page answers calls: nothing to tell native yet.
+    setNativeBlockedCallers(['Qbob']);
+    await flush();
+    expect(pushed()).toEqual([]);
+    await setNativeRingAddresses(['Qme']);
+    setNativeBlockedCallers(['Qbob', 'Qcarol']);
+    setNativeBlockedCallers(['Qbob', 'Qcarol']);
+    setNativeBlockedCallers([]);
+    await flush();
+    expect(pushed()).toEqual([
+      { addresses: ['Qme'], blocked: ['Qbob'] },
+      { addresses: ['Qme'], blocked: ['Qbob', 'Qcarol'] },
+      { addresses: ['Qme'] },
+    ]);
+    // Signed out: a change of the list doesn't turn ringing on again.
+    await setNativeRingAddresses([]);
+    setNativeBlockedCallers(['Qbob']);
+    await flush();
+    expect(pushed().pop()).toEqual({ addresses: [] });
+    setNativeBlockedCallers([]);
   });
 
   it('leaves the ring addresses alone without localAddress', async () => {

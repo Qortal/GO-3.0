@@ -8,7 +8,6 @@
     "dialog_title": "区块浏览器",
     "label_address": "地址",
     "label_public_key": "公钥",
-    "tooltip_block_public_node": "在公共节点上无法屏蔽用户。",
     "tooltip_block_self": "您不能屏蔽自己。",
     "tooltip_send_disabled": "这是您自己的资料。"
   },

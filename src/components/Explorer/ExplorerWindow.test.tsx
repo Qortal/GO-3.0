@@ -19,6 +19,7 @@ import '../../i18n/i18n';
 import {
   blockedAddressesAtom,
   isRunningPublicNodeAtom,
+  rawWalletAtom,
   userInfoAtom,
 } from '../../atoms/global';
 import { darkTheme } from '../../styles/theme-dark';
@@ -156,6 +157,7 @@ function renderWindow(store = createStore()) {
 function signedIn(address = READER) {
   const store = createStore();
   store.set(userInfoAtom, { address, name: 'Reader' } as never);
+  store.set(rawWalletAtom, { address0: address } as never);
   return store;
 }
 
@@ -719,21 +721,23 @@ describe('ExplorerWindow', () => {
     ).toBeDisabled();
   });
 
-  it("doesn't offer Block on a public node, and marks an account you blocked", async () => {
+  it('offers Block on a public node, and marks an account you blocked', async () => {
     routes.push(quietAccount(PUBLISHER, 'Publisher'));
     const store = signedIn();
     store.set(isRunningPublicNodeAtom, true);
-    store.set(blockedAddressesAtom, { [PUBLISHER]: true } as never);
     renderWindow(store);
     await lookUp(PUBLISHER);
     await within(dialog()).findByRole('heading', {
       level: 2,
       name: 'Publisher',
     });
-    expect(
-      within(dialog()).getByRole('button', { name: /unblock/i })
-    ).toBeDisabled();
-    expect(within(dialog()).getByText(/^blocked$/i)).toBeInTheDocument();
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^block$/i }));
+    expect(await within(dialog()).findByText(/^blocked$/i)).toBeInTheDocument();
+    expect(store.get(blockedAddressesAtom)).toEqual({ [PUBLISHER]: true });
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: /unblock/i }));
+    await within(dialog()).findByRole('button', { name: /^block$/i });
+    expect(store.get(blockedAddressesAtom)).toEqual({});
   });
 
   it('says what its received and sent figures cover', async () => {

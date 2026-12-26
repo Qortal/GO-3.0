@@ -142,6 +142,29 @@ public class CallSessionPolicyTest {
         }
     }
 
+    private static String classifyWithBlocked(String type, String callId, String from, String ringing, Set<String> blocked) {
+        return CallSessionPolicy.classifyWire(type, callId, from, ME, NOW, true, mine(), NOW, ringing, blocked);
+    }
+
+    @Test
+    public void aBlockedCallerDoesNotRing() {
+        Set<String> blocked = Collections.singleton(CALLER);
+        assertEquals(CallSessionPolicy.SNIFF_IGNORE_BLOCKED, classifyWithBlocked("CR", "c", CALLER, null, blocked));
+        // Also not as a second call while someone else's rings.
+        assertEquals(CallSessionPolicy.SNIFF_IGNORE_BLOCKED, classifyWithBlocked("CR", "c", CALLER, "call-1", blocked));
+        assertEquals(CallSessionPolicy.SNIFF_RING, classifyWithBlocked("CR", "c", "Qother", null, blocked));
+        assertEquals(CallSessionPolicy.SNIFF_RING, classifyWithBlocked("CR", "c", CALLER, null, Collections.emptySet()));
+        assertEquals(CallSessionPolicy.SNIFF_RING, classifyWithBlocked("CR", "c", CALLER, null, null));
+    }
+
+    @Test
+    public void aRingingCallStillEndsWhenItsCallerIsBlocked() {
+        Set<String> blocked = Collections.singleton(CALLER);
+        for (String type : new String[] {"CH", "CX", "CA"}) {
+            assertEquals(CallSessionPolicy.SNIFF_CANCEL, classifyWithBlocked(type, "call-1", CALLER, "call-1", blocked));
+        }
+    }
+
     @Test
     public void rateLimiterRingsEachCallOnce() {
         CallSessionPolicy.RingRateLimiter limiter = new CallSessionPolicy.RingRateLimiter();

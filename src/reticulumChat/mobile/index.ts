@@ -75,6 +75,7 @@ const INVOKE_METHODS = [
   'listSilences',
   'setSilence',
   'clearSilence',
+  'setBlockedAddresses',
   'setActiveDirectChat',
   'subscribeGroup',
   'subscribeChannel',
@@ -260,6 +261,18 @@ let appLocked = false;
  */
 let registeredDmAddresses: string[] = [];
 let registeredDmAddressesBoot = 0;
+/**
+ * The people the signed-in account blocked, as the page last sent them
+ * (setBlockedAddresses). Every engine boot gets them ahead of the RPCs that
+ * waited for it, so no chat list is read without them. Kept over a sign-out:
+ * the engine still works for that account until the next one signs in.
+ * `known` also holds those unblocked while no engine was there to hear it.
+ */
+let blockedPeople: {
+  owner: string;
+  addresses: string[];
+  known: string[];
+} | null = null;
 /** Counts engine boots (ensureStarted). */
 let engineBootSerial = 0;
 let untapPython: (() => void) | null = null;
@@ -604,6 +617,7 @@ function handleWorkerMessage(event: MessageEvent): void {
       // Before any RPC that waited for the boot (they go out once readiness
       // flips), so a key handed over at `ready` meets a locked engine.
       if (appLocked) postEngineLock();
+      postEngineBlockedPeople();
       if (registeredDmAddressesBoot !== engineBootSerial) postEngineAccount();
       setReadiness('ready');
       pushLocalIdentity();
@@ -753,6 +767,28 @@ function postEngineAccount(): void {
     method: 'setLocalDmAddresses',
     args: [registeredDmAddresses.slice()],
   });
+}
+
+/**
+ * Tell a booted engine who is blocked. Nobody waits for the answer. It only
+ * ends a block when someone leaves the list it has, so for those unblocked
+ * meanwhile it gets the list with them first.
+ */
+function postEngineBlockedPeople(): void {
+  if (!blockedPeople) return;
+  const { owner, addresses, known } = blockedPeople;
+  const target = rpcPort || worker;
+  const lists =
+    known.length > addresses.length ? [known, addresses] : [addresses];
+  for (const list of lists) {
+    target?.postMessage({
+      t: 'rpc',
+      id: nextRpcId++,
+      method: 'setBlockedAddresses',
+      args: [owner, list.slice()],
+    });
+  }
+  blockedPeople.known = addresses;
 }
 
 function rpc(
@@ -1257,6 +1293,27 @@ export function installMobileReticulumChat(): void {
     return startPromise
       ? rpc('clearLocalAccountState', [])
       : Promise.resolve({ success: true });
+  };
+  // Never boots the engine: one that isn't ready gets the list at engine-ready.
+  api.setBlockedAddresses = (owner: unknown, addresses: unknown) => {
+    const account = String(owner ?? '');
+    const list = [
+      ...new Set(
+        (Array.isArray(addresses) ? addresses : []).filter(
+          (address): address is string => typeof address === 'string'
+        )
+      ),
+    ];
+    const ready = !!worker && readiness.state === 'ready';
+    const before =
+      !ready && blockedPeople?.owner === account ? blockedPeople.known : [];
+    blockedPeople = {
+      owner: account,
+      addresses: list,
+      known: [...new Set([...before, ...list])],
+    };
+    if (!ready) return Promise.resolve({ success: true });
+    return rpc('setBlockedAddresses', [account, list.slice()]);
   };
   // The lock state never boots the engine: one that is not running holds no
   // keys, and a later boot starts locked (engine-ready above). The lock

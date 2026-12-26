@@ -76,7 +76,6 @@ import {
   groupsOwnerNamesSelector,
   DEFAULT_GLOBAL_NOTIF_FORM,
   globalNotificationFormAtom,
-  isRunningPublicNodeAtom,
   memberGroupsAtom,
   memberGroupsWithReticulumChatAtom,
   qortalGroupMeshCallActiveAtom,
@@ -1050,10 +1049,9 @@ const GroupListInner = ({
     'reticulum',
     'tutorial',
   ]);
-  // Parked readers: a return to Chat with nothing changed renders nothing.
-  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [reticulumSettingsOpen, setReticulumSettingsOpen] = useState(false);
   const [reticulumWhatsNewOpen, setReticulumWhatsNewOpen] = useState(false);
+  // Parked readers: a return to Chat with nothing changed renders nothing.
   const groups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
   const groupChatHasUnread = useParkedAtomValue(groupChatHasUnreadAtom);
   const groupsAnnHasUnread = useParkedAtomValue(groupsAnnHasUnreadAtom);
@@ -1907,23 +1905,24 @@ const GroupListInner = ({
               {t('group:group.group', { postProcess: 'capitalizeFirstChar' })}
             </CustomButton>
 
-            {!isRunningPublicNode && (
-              <CustomButton
-                onClick={() => {
-                  setIsOpenBlockedUserModal(true);
-                }}
-                sx={{
-                  flex: '0 0 auto',
-                  minWidth: 'unset',
-                  padding: '8px',
-                  width: '100%',
-                }}
-              >
-                <PersonOffIcon
-                  sx={{ color: theme.palette.text.secondary, fontSize: '20px' }}
-                />
-              </CustomButton>
-            )}
+            <CustomButton
+              aria-label={t('auth:blocked_users', {
+                postProcess: 'capitalizeFirstChar',
+              })}
+              onClick={() => {
+                setIsOpenBlockedUserModal(true);
+              }}
+              sx={{
+                flex: '0 0 auto',
+                minWidth: 'unset',
+                padding: '8px',
+                width: '100%',
+              }}
+            >
+              <PersonOffIcon
+                sx={{ color: theme.palette.text.secondary, fontSize: '20px' }}
+              />
+            </CustomButton>
           </>
         )}
       </Box>
@@ -2000,24 +1999,25 @@ const GroupListInner = ({
             {t('group:group.group', { postProcess: 'capitalizeFirstChar' })}
           </CustomButton>
 
-          {!isRunningPublicNode && (
-            <CustomButton
-              onClick={() => {
-                setIsOpenBlockedUserModal(true);
-              }}
+          <CustomButton
+            aria-label={t('auth:blocked_users', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={() => {
+              setIsOpenBlockedUserModal(true);
+            }}
+            sx={{
+              minWidth: 'unset',
+              padding: '10px',
+            }}
+          >
+            <PersonOffIcon
               sx={{
-                minWidth: 'unset',
-                padding: '10px',
+                color: theme.palette.text.secondary,
+                fontSize: '22px',
               }}
-            >
-              <PersonOffIcon
-                sx={{
-                  color: theme.palette.text.secondary,
-                  fontSize: '22px',
-                }}
-              />
-            </CustomButton>
-          )}
+            />
+          </CustomButton>
         </Box>
       )}
     </Box>
