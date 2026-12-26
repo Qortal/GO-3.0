@@ -4,6 +4,7 @@
   "3_groups": "3. Qortal Groups",
   "4_obtain_qort": "4. Obtaining Qort",
   "action": {
+    "accept_join_request": "accept join request",
     "add_promotion": "add promotion",
     "ban": "ban member from group",
     "cancel_ban": "cancel ban",

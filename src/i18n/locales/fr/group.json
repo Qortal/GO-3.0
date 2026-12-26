@@ -4,6 +4,7 @@
   "3_groups": "3. Groupes Qortal",
   "4_obtain_qort": "4. Obtenir du QORT",
   "action": {
+    "accept_join_request": "accepter la demande d’adhésion",
     "add_promotion": "ajouter une promotion",
     "ban": "bannir un membre du groupe",
     "cancel_ban": "annuler le bannissement",

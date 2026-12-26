@@ -265,8 +265,10 @@ export const ListOfBans = ({
                   // Touch screens have no hover to reveal it.
                   '@media (hover: none)': {
                     '& .compact-row-action': {
+                      height: 40,
                       opacity: 1,
                       pointerEvents: 'auto',
+                      width: 44,
                     },
                   },
                 }}

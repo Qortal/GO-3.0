@@ -46,6 +46,12 @@ desktop Hub. The format is based on
   admin who invited someone and then declined the fee got a red "An error
   occurred", though nothing had gone wrong and nothing was sent. GO now
   stays quiet.
+- **Join requests and invites show their button on phones** _(mobile)_ — in a
+  group's Members, the tick that accepts a join request and the X that
+  cancels an invite stayed hidden until the row was tapped, so requests
+  looked as if they could not be accepted on a phone. Both are now always
+  there on touch screens and easier to hit, as is the X that lifts a ban,
+  and their labels are translated.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
