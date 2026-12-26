@@ -11,34 +11,35 @@ import {
   setNumberWithinBounds,
 } from '../utils/numberFunctions.ts';
 import { CustomInput } from '../styles/App-styles.ts';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 
 type eventType = React.ChangeEvent<HTMLInputElement>;
 type BoundedNumericTextFieldProps = {
+  /**
+   * The text shown. The field keeps no copy of it: every change, also the
+   * tidying when it loses focus, goes to `afterChange`.
+   */
+  value: string;
   minValue: number;
   maxValue: number;
   addIconButtons?: boolean;
   allowDecimals?: boolean;
   allowNegatives?: boolean;
-  afterChange?: (s: string) => void;
-  initialValue?: string;
+  afterChange: (s: string) => void;
   maxSigDigits?: number;
 } & TextFieldProps;
 
 export const BoundedNumericTextField = ({
+  value: textFieldValue,
   minValue,
   maxValue,
   addIconButtons = true,
   allowDecimals = true,
   allowNegatives = false,
   afterChange,
-  initialValue,
   maxSigDigits = 6,
   ...props
 }: BoundedNumericTextFieldProps) => {
-  const [textFieldValue, setTextFieldValue] = useState<string>(
-    initialValue || ''
-  );
   const ref = useRef<HTMLInputElement | null>(null);
 
   const stringIsEmpty = (value: string) => {
@@ -48,6 +49,9 @@ export const BoundedNumericTextField = ({
   const isAllZerosNum = /^0*\.?0*$/;
   const isFloatNum = /^-?[0-9]*\.?[0-9]*$/;
   const isIntegerNum = /^-?[0-9]+$/;
+  const hasOnlyOneComma = /^[^.,]*,[^.,]*$/;
+  // "1,000", also pasted behind the 0 the field started with
+  const thousandsGroup = /-?0*[1-9][0-9]{0,2},[0-9]{3}$/;
   const skipMinMaxCheck = (value: string) => {
     const lastIndexIsDecimal = value.charAt(value.length - 1) === '.';
     const isEmpty = stringIsEmpty(value);
@@ -78,41 +82,67 @@ export const BoundedNumericTextField = ({
     return getSigDigits(number) > sigDigits;
   };
 
-  const filterTypes = (value: string) => {
-    if (allowDecimals === false) value = value.replace('.', '');
-    if (allowNegatives === false) value = value.replace('-', '');
-    if (sigDigitsExceeded(value, maxSigDigits)) {
-      value = value.substring(0, value.length - 1);
+  /**
+   * Whether the whole text, or what was just pasted, looks like "1,000". A
+   * paste ends at the caret, and the old text before it is still there.
+   */
+  const hasThousandsGroup = (value: string, caret: number) => {
+    if (value.search(thousandsGroup) === 0) return true;
+    const beforeCaret = value.slice(0, caret);
+    const start = beforeCaret.search(thousandsGroup);
+    return start >= 0 && textFieldValue.startsWith(beforeCaret.slice(0, start));
+  };
+
+  const filterTypes = (value: string, caret: number) => {
+    if (allowDecimals === false) {
+      value = value.replace('.', '');
+    } else if (
+      hasOnlyOneComma.test(value) &&
+      !hasThousandsGroup(value, caret)
+    ) {
+      // A comma is the decimal point of many languages. A comma being typed
+      // has no digits after it yet, so a thousands group is a paste that can
+      // mean 1000 as well as 1: it is refused, as other unreadable text is.
+      value = value.replace(',', '.');
     }
+    if (allowNegatives === false) value = value.replace('-', '');
     return value;
   };
 
-  const filterValue = (value: string) => {
+  const filterValue = (value: string, caret: number) => {
     if (stringIsEmpty(value)) return '';
-    value = filterTypes(value);
-    if (isFloatNum.test(value)) {
+    value = filterTypes(value, caret);
+    if (isFloatNum.test(value) && !sigDigitsExceeded(value, maxSigDigits)) {
       return setMinMaxValue(value);
     }
     return textFieldValue;
   };
 
   const listeners = (e: eventType) => {
-    const newValue = filterValue(e.target.value);
-    setTextFieldValue(newValue);
-    if (afterChange) afterChange(newValue);
+    const input = e.target;
+    const typed = input.value;
+    const caret = input.selectionEnd ?? typed.length;
+    const value = filterValue(typed, caret);
+    if (value !== typed) {
+      // Written back as it is, this text would move the caret to the end, and
+      // the next digit would land there. Keep it before the same digits.
+      const digitsAfterCaret = typed.length - caret;
+      const newCaret = Math.max(0, value.length - digitsAfterCaret);
+      input.value = value;
+      input.setSelectionRange(newCaret, newCaret);
+    }
+    afterChange(value);
   };
 
   const changeValueWithIncDecButton = (changeAmount: number) => {
     const changedValue = (+textFieldValue + changeAmount).toString();
-    const inBoundsValue = setMinMaxValue(changedValue);
-    setTextFieldValue(inBoundsValue);
-    if (afterChange) afterChange(inBoundsValue);
+    afterChange(setMinMaxValue(changedValue));
   };
 
   const formatValueOnBlur = (e: eventType) => {
     let value = e.target.value;
     if (stringIsEmpty(value) || value === '.') {
-      setTextFieldValue('');
+      afterChange('');
       return;
     }
 
@@ -120,7 +150,7 @@ export const BoundedNumericTextField = ({
     value = removeTrailingZeros(value);
     if (isAllZerosNum.test(value)) value = minValue.toString();
 
-    setTextFieldValue(value);
+    afterChange(value);
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

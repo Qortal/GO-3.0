@@ -11,6 +11,32 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Send QORT shows the amount it pays** _(shared)_ — after a second scan of
+  the same payment QR code, or once You left the amount field, the field
+  could show another amount than the one the confirmation asked for and GO
+  sent. The three are now always the same, and an amount can have all 8
+  decimals of QORT. A payment link opened again while Send QORT is open sets
+  its recipient and amount again.
+- **A decimal comma in Send QORT** _(shared)_ — an amount typed as 1,5 lost
+  its comma and became 15, and 0,5 became 5. The comma now counts as the
+  decimal point, and the phone opens its number keyboard for the amount. A
+  pasted "1,000" is not taken, as it can mean 1000 as well as 1.
+- **Send QORT keeps the amount You type** _(shared)_ — an amount above the
+  balance was swapped for the whole balance, and any amount for 0 while the
+  balance had not loaded yet. It now stays as typed, and a line under it
+  says when the balance does not cover the amount and the fee, or has not
+  loaded yet. You can still send in that case: the node checks the balance.
+- **Download QR in Receive QORT** _(mobile)_ — the button saved nothing on
+  the phone. It now saves the code as a picture in Documents/Qortal
+  Go/Images and says so.
+- **Copy address in Receive QORT** _(shared)_ — the button now says that the
+  address was copied, or that it could not be.
+- **Small payments in Wallet Activity** _(shared)_ — 0.001 QORT showed as
+  +0.00 QORT and 1.239 as +1.24. Home and the transaction history now show
+  the full amount of each payment, written the way of Your language.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

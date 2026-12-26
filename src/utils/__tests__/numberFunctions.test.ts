@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQortAmount } from '../numberFunctions';
+import { formatQortAmount, removeTrailingZeros } from '../numberFunctions';
 
 describe('formatQortAmount', () => {
   it('always renders two decimals', () => {
@@ -57,6 +57,17 @@ describe('formatQortAmount', () => {
     );
   });
 
+  it('keeps every decimal of an exact amount', () => {
+    const exact = (value: number, language: string) =>
+      formatQortAmount(value, language, { exact: true });
+    expect(exact(0.001, 'en')).toBe('0.001');
+    expect(exact(0.006, 'en')).toBe('0.006');
+    expect(exact(1.239, 'de')).toBe('1,239');
+    expect(exact(1234.12345678, 'en')).toBe('1,234.12345678');
+    expect(exact(1.5, 'en')).toBe('1.50');
+    expect(exact(0, 'en')).toBe('0.00');
+  });
+
   it('falls back to the default locale for an invalid language tag', () => {
     expect(formatQortAmount(1234.5, 'not a locale')).toBe(
       (1234.5).toLocaleString(undefined, {
@@ -64,5 +75,21 @@ describe('formatQortAmount', () => {
         minimumFractionDigits: 2,
       })
     );
+  });
+});
+
+describe('removeTrailingZeros', () => {
+  it.each([
+    ['05.50', '5.5'],
+    ['100', '100'],
+    ['5.', '5'],
+    ['.5', '0.5'],
+    ['0.00', '0'],
+    ['-0.0', '0'],
+    ['-01.20', '-1.2'],
+    ['0.00000001', '0.00000001'],
+    ['12345678.12345678', '12345678.12345678'],
+  ])('writes %s as %s', (typed, tidied) => {
+    expect(removeTrailingZeros(typed)).toBe(tidied);
   });
 });

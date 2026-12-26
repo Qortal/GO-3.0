@@ -509,6 +509,8 @@
     "security_settings_description": "仅在绝对需要时显示并复制私钥。",
     "send": "发送",
     "send_qort": "发送 QORT",
+    "send_qort_above_balance": "您的余额不足以支付这笔金额和手续费。",
+    "send_qort_balance_not_loaded": "您的余额尚未加载。您仍可发送：节点会检查余额。",
     "send_qort_subtitle": "向任意已注册名称或地址转账 QORT。",
     "sent_to": "发送至 ",
     "show_receive_qr": "显示收款二维码",

@@ -2,8 +2,16 @@ export const truncateNumber = (value: string | number, sigDigits: number) => {
   return Number(value).toFixed(sigDigits);
 };
 
+/**
+ * "05.50" to "5.5" and ".5" to "0.5". Done on the text: through a number,
+ * "0.0000001" would come back as "1e-7".
+ */
 export const removeTrailingZeros = (s: string) => {
-  return Number(s).toString();
+  const [, sign, whole, fraction = ''] =
+    /^(-?)0*(\d*)(?:\.(\d*?)0*)?$/.exec(s) ?? [];
+  if (whole === undefined) return s;
+  if (!whole && !fraction) return '0';
+  return `${sign}${whole || '0'}${fraction ? `.${fraction}` : ''}`;
 };
 
 /** Decimals every QORT balance is displayed with, everywhere in the UI. */
@@ -21,6 +29,11 @@ export type QortAmountFormatOptions = {
    * rather than showing as `0.00`.
    */
   expandSmallAmounts?: boolean;
+  /**
+   * Render every decimal the amount has, up to {@link QORT_MAX_DECIMALS}: for
+   * a single payment, where a rounded amount is a wrong one.
+   */
+  exact?: boolean;
 };
 
 const toLocalizedNumber = (
@@ -44,7 +57,7 @@ const toLocalizedNumber = (
 export const formatQortAmount = (
   value: number | string | null | undefined,
   locale?: string,
-  { expandSmallAmounts, fractionDigits }: QortAmountFormatOptions = {}
+  { exact, expandSmallAmounts, fractionDigits }: QortAmountFormatOptions = {}
 ): string | null => {
   if (value === null || value === undefined || value === '') return null;
 
@@ -61,7 +74,9 @@ export const formatQortAmount = (
 
   return toLocalizedNumber(numericValue, locale, {
     maximumFractionDigits:
-      expandSmallAmounts && roundsAwayToZero ? QORT_MAX_DECIMALS : decimals,
+      exact || (expandSmallAmounts && roundsAwayToZero)
+        ? QORT_MAX_DECIMALS
+        : decimals,
     minimumFractionDigits: decimals,
   });
 };

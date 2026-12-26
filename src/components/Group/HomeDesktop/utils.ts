@@ -1,6 +1,7 @@
 import { alpha, type Theme } from '@mui/material/styles';
 import type { ApiKey } from '../../../types/auth';
 import { nodeDisplay } from '../../../utils/helpers';
+import { formatQortAmount } from '../../../utils/numberFunctions';
 import { GROUP_ACTIVITY_BLUE } from '../groupActivityColorSystem';
 import {
   HOME_CUSTOMIZABLE_CARD_MAX_HEIGHTS,
@@ -80,9 +81,14 @@ export function formatWalletActivityRelativeTime(
 
 export function formatWalletActivityAmount(
   amount: number,
-  direction: WalletActivityDirection
+  direction: WalletActivityDirection,
+  language?: string
 ) {
-  return `${direction === 'outgoing' ? '-' : '+'}${Math.abs(amount).toFixed(2)} QORT`;
+  return `${direction === 'outgoing' ? '-' : '+'}${formatQortAmount(
+    Math.abs(amount),
+    language,
+    { exact: true }
+  )} QORT`;
 }
 
 export function getWalletActivityCreatorAddress(

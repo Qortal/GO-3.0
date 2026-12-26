@@ -509,6 +509,8 @@
     "security_settings_description": "Zeige und kopiere deinen privaten Schluessel nur, wenn es absolut noetig ist.",
     "send": "Senden",
     "send_qort": "QORT senden",
+    "send_qort_above_balance": "Dein Guthaben reicht für diesen Betrag und die Gebühr nicht aus.",
+    "send_qort_balance_not_loaded": "Dein Guthaben ist noch nicht geladen. Du kannst trotzdem senden: Der Node prüft es.",
     "send_qort_subtitle": "Sende QORT an jeden registrierten Namen oder jede Adresse.",
     "sent_to": "gesendet an ",
     "show_receive_qr": "Empfangs-QR anzeigen",

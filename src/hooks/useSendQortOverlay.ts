@@ -80,6 +80,9 @@ export function useSendQortOverlay({
   const [paymentAmount, setPaymentAmount] = useState<number | undefined>(
     undefined
   );
+  // The same link can be opened again while Send is open, after its recipient
+  // or amount was edited: only the count tells that it was.
+  const [paymentRequestCount, setPaymentRequestCount] = useState(0);
   const [originRect, setOriginRect] = useState<SendQortOverlayRect>(null);
   const [targetRect, setTargetRect] = useState<SendQortOverlayRect>(null);
   const nowRef = useRef(now);
@@ -146,6 +149,7 @@ export function useSendQortOverlay({
       setTargetRect(toRect(detail?.targetRect));
       setPaymentTo(detail?.name || detail?.address || '');
       setPaymentAmount(toAmount(detail?.amount));
+      setPaymentRequestCount((count) => count + 1);
       setIsOpen(true);
     },
     [walletUnlockedRef]
@@ -217,6 +221,7 @@ export function useSendQortOverlay({
     isSuccessOpen,
     paymentTo,
     paymentAmount,
+    paymentRequestCount,
     originRect,
     targetRect,
     openManual,

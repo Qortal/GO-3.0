@@ -19,7 +19,7 @@ import BoundedNumericTextField from '../common/BoundedNumericTextField.tsx';
 import { ErrorText } from './ErrorText/ErrorText.tsx';
 import { getBlueTier1ButtonSx } from '../styles/blueMaterial';
 import { executeEvent } from '../utils/events';
-import { formatQortAmount } from '../utils/numberFunctions';
+import { formatQortAmount, QORT_MAX_DECIMALS } from '../utils/numberFunctions';
 import { QORTINO_DONATION_COMPLETED_EVENT } from './Group/qortinoDonationEasterEgg';
 import { isQrScannerAvailable } from '../utils/qrScanner';
 import { parsePaymentTarget } from '../utils/paymentLink';
@@ -31,6 +31,7 @@ import { getPrimaryNameForAvatar } from './Group/groupApi';
 import {
   checkValueTransferFee,
   FeeNotApprovedError,
+  MAX_VALUE_TRANSFER_FEE_QORT,
   parseDecimalAmount,
   recipientDisplayLabel,
 } from '../transactions/paymentSafety';
@@ -38,24 +39,34 @@ import { PAYMENT_OUTCOME_UNKNOWN_CODE } from '../transactions/paymentAnswer';
 
 const RECIPIENT_NAME_LOOKUP_DELAY_MS = 400;
 
+/** An amount from a link or a QR code as the field shows it, or "0". */
+const amountFieldText = (amount: unknown): string => {
+  try {
+    return parseDecimalAmount(amount).text;
+  } catch {
+    return '0';
+  }
+};
+
+/** QORT in its smallest unit, to compare amounts without rounding errors. */
+const toUnits = (qort: unknown): number => Math.round(Number(qort) * 1e8);
+
 export const QortPayment = ({
   balance,
   show,
   onSuccess,
   defaultPaymentTo,
   defaultPaymentAmount,
+  paymentRequestCount = 0,
   compact = false,
 }) => {
   const theme = useTheme();
   const { i18n, t } = useTranslation(['auth', 'core', 'group', 'question']);
   const [paymentTo, setPaymentTo] = useState<string>(defaultPaymentTo);
-  const [paymentAmount, setPaymentAmount] = useState<number>(
-    defaultPaymentAmount || 0
-  );
-  // Seed used to (re)mount the uncontrolled amount field when a prefilled /
-  // scanned amount arrives, so its displayed value updates.
-  const [amountSeed, setAmountSeed] = useState<number>(
-    defaultPaymentAmount || 0
+  // The amount field's own text, also read for the confirmation and the
+  // payment, so the three can't differ.
+  const [paymentAmount, setPaymentAmount] = useState<string>(() =>
+    amountFieldText(defaultPaymentAmount)
   );
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   // Primary registered name of the recipient address, whether scanned, typed
@@ -86,9 +97,11 @@ export const QortPayment = ({
   const sectionDivider = alpha(theme.palette.divider, isDarkMode ? 0.18 : 0.22);
   const inputBorder = alpha(theme.palette.divider, isDarkMode ? 0.16 : 0.2);
 
+  // The count goes up with every payment link: the same link opened again
+  // brings its recipient and amount back.
   useEffect(() => {
     setPaymentTo(defaultPaymentTo || '');
-  }, [defaultPaymentTo]);
+  }, [defaultPaymentTo, paymentRequestCount]);
 
   // The overlay can close while a payment is in flight; how it ended is then
   // told in GO's notification.
@@ -102,10 +115,9 @@ export const QortPayment = ({
 
   useEffect(() => {
     if (defaultPaymentAmount && defaultPaymentAmount > 0) {
-      setPaymentAmount(defaultPaymentAmount);
-      setAmountSeed(defaultPaymentAmount);
+      setPaymentAmount(amountFieldText(defaultPaymentAmount));
     }
-  }, [defaultPaymentAmount]);
+  }, [defaultPaymentTo, defaultPaymentAmount, paymentRequestCount]);
 
   // Resolve and show the primary registered name for a scanned recipient
   // address (only when it's a valid Qortal address).
@@ -142,8 +154,7 @@ export const QortPayment = ({
     if (parsed.kind === 'payment') {
       setPaymentTo(parsed.recipient);
       if (parsed.amount && parsed.amount > 0) {
-        setPaymentAmount(parsed.amount);
-        setAmountSeed(parsed.amount);
+        setPaymentAmount(amountFieldText(parsed.amount));
       }
     } else if (
       !scanned.includes('?') &&
@@ -161,6 +172,32 @@ export const QortPayment = ({
       );
     }
   };
+
+  // The amount stays as typed; a line under it says when the balance doesn't
+  // cover it. The fee can only matter this close to the balance, so the node
+  // is asked for it only then.
+  const isBalanceLoaded =
+    balance !== null && balance !== undefined && Number.isFinite(+balance);
+  const unitsLeft = toUnits(balance) - toUnits(paymentAmount);
+  const isPaying = isBalanceLoaded && Number(paymentAmount) > 0;
+  const isFeeNeeded =
+    isPaying &&
+    unitsLeft >= 0 &&
+    unitsLeft < toUnits(MAX_VALUE_TRANSFER_FEE_QORT);
+  const [paymentFee, setPaymentFee] = useState('0');
+  useEffect(() => {
+    if (!isFeeNeeded) return;
+    let isCurrent = true;
+    getFee('PAYMENT')
+      .then(({ fee }) => {
+        if (isCurrent) setPaymentFee(fee);
+      })
+      .catch(() => {});
+    return () => {
+      isCurrent = false;
+    };
+  }, [isFeeNeeded]);
+  const isAboveBalance = isPaying && unitsLeft < toUnits(paymentFee);
 
   const fieldLabelSx = {
     color: secondaryTextColor,
@@ -259,7 +296,7 @@ export const QortPayment = ({
         );
         return;
       }
-      if (!paymentAmount) {
+      if (!Number(paymentAmount)) {
         setSendPaymentError(
           t('auth:action.enter_amount', {
             postProcess: 'capitalizeFirstChar',
@@ -513,15 +550,16 @@ export const QortPayment = ({
             {t('core:amount', { postProcess: 'capitalizeFirstChar' })}
           </Typography>
           <BoundedNumericTextField
-            key={`payment-amount-${amountSeed}`}
+            id="payment-amount"
             value={paymentAmount}
             minValue={0}
-            maxValue={+balance}
+            maxValue={Infinity}
             allowDecimals={true}
-            initialValue={amountSeed ? String(amountSeed) : '0'}
             allowNegatives={false}
             addIconButtons={false}
-            afterChange={(e: string) => setPaymentAmount(+e)}
+            maxSigDigits={QORT_MAX_DECIMALS}
+            inputProps={{ inputMode: 'decimal' }}
+            afterChange={setPaymentAmount}
             sx={{
               width: '100%',
               '& .MuiOutlinedInput-root': {
@@ -544,6 +582,22 @@ export const QortPayment = ({
               },
             }}
           />
+          {(isAboveBalance || !isBalanceLoaded) && (
+            <Typography
+              role="status"
+              sx={{
+                color: isAboveBalance
+                  ? theme.palette.error.main
+                  : secondaryTextColor,
+                fontSize: '0.74rem',
+                px: 0.5,
+              }}
+            >
+              {isAboveBalance
+                ? t('group:dashboard.send_qort_above_balance')
+                : t('group:dashboard.send_qort_balance_not_loaded')}
+            </Typography>
+          )}
         </Box>
 
         <Box sx={fieldGroupSx}>
