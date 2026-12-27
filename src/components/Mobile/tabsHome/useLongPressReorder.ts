@@ -52,7 +52,7 @@ type LongPressReorderOptions = {
   onMergeOver?: (id: string, targetId: string | null) => void;
   /**
    * How long the finger rests over an item before the others make room, so
-   * a drag on its way into an item does not push it away first.
+   * a drag on its way into an item does not push it away first (restOver).
    */
   settleMs?: number;
 };
@@ -87,6 +87,28 @@ export function edgeScrollStep(
   return Math.max(-1, Math.min(1, step)) * EDGE_SCROLL_MAX;
 }
 
+/** The item the finger rests over, where, and since when. */
+export type FingerRest = { id: string; x: number; y: number; since: number };
+/** A finger that moved this far is on its way, not resting. */
+const REST_MOVE_PX = 8;
+
+/**
+ * Where the finger rests now that it is at `x`,`y` over `id`: still where it
+ * was, or here from now on. A slow drag across the rim of a large folder
+ * starts anew every few pixels, and so gets to the middle of it.
+ */
+export function restOver(
+  rest: FingerRest | null,
+  id: string,
+  x: number,
+  y: number,
+  now: number
+): FingerRest {
+  return rest?.id === id && Math.hypot(x - rest.x, y - rest.y) <= REST_MOVE_PX
+    ? rest
+    : { id, x, y, since: now };
+}
+
 /** Mouse events that Android sends after a touch are not a second press. */
 const TOUCH_MOUSE_GUARD_MS = 900;
 
@@ -107,9 +129,7 @@ type Press = {
   lastMoveX: number;
   lastMoveY: number;
   lastOver: string | null;
-  /** The item the finger rests over, and since when. */
-  settleId: string | null;
-  settleSince: number;
+  rest: FingerRest | null;
   /** The item the dragged one would go into. */
   mergeId: string | null;
   frame: number | null;
@@ -295,24 +315,26 @@ export function useLongPressReorder(options: LongPressReorderOptions): void {
       }
       if (mergeId) {
         current.lastOver = null;
-        current.settleId = null;
+        current.rest = null;
         return;
       }
       if (!overId) {
         current.lastOver = null;
-        current.settleId = null;
+        current.rest = null;
         return;
       }
       if (overId === current.lastOver) return;
       const settleMs = options.settleMs ?? 0;
       if (settleMs > 0) {
         const now = performance.now();
-        if (current.settleId !== overId) {
-          current.settleId = overId;
-          current.settleSince = now;
-          return;
-        }
-        if (now - current.settleSince < settleMs) return;
+        current.rest = restOver(
+          current.rest,
+          overId,
+          current.x,
+          current.y,
+          now
+        );
+        if (now - current.rest.since < settleMs) return;
       }
       const moved = Math.hypot(
         current.x - current.lastMoveX,
@@ -351,7 +373,7 @@ export function useLongPressReorder(options: LongPressReorderOptions): void {
         }
         if (away) {
           current.lastOver = null;
-          current.settleId = null;
+          current.rest = null;
           if (current.mergeId !== null) {
             current.mergeId = null;
             optionsRef.current.onMergeOver?.(current.id, null);
@@ -387,8 +409,7 @@ export function useLongPressReorder(options: LongPressReorderOptions): void {
         lastMoveX: x,
         lastMoveY: y,
         lastOver: null,
-        settleId: null,
-        settleSince: 0,
+        rest: null,
         mergeId: null,
         frame: null,
         scrollerOverflow: null,

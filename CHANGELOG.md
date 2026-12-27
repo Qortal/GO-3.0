@@ -61,6 +61,9 @@ desktop Hub. The format is based on
   until there is something to see.
 - **Closing the search by tapping beside it** _(mobile)_ — the tap also
   pressed what was under it.
+- **Dropping an app into a folder** _(mobile)_ — a folder, or the app to make
+  one with, moved out of the way while the finger was still on its way to the
+  middle of it. The others make room only once the finger rests.
 - **Unpinning an app that is in a folder from the top bar** _(mobile)_ — the
   app stayed in the folder. It leaves the folder with its pin now, as when it
   is unpinned in the Apps window.
