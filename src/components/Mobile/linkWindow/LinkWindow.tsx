@@ -90,8 +90,9 @@ const LinkAction = ({
         sx={{
           color: 'text.primary',
           display: '-webkit-box',
-          fontSize: '0.66rem',
+          fontSize: '0.65rem',
           fontWeight: 600,
+          letterSpacing: '-0.015em',
           hyphens: 'auto',
           lineHeight: 1.2,
           maxWidth: '100%',
