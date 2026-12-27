@@ -282,14 +282,13 @@ export function QdnPublishWindow({ enabled }: { enabled: boolean }) {
     }
   }, [view]);
 
+  // Only one that is still leaving: a tap on the bubble can bring the card
+  // back as it goes, and the end of its way out must not take it away then.
   const onCardLeft = useCallback(() => {
-    const leaving = cardRef.current?.leaving;
-    setCard(null);
-    if (leaving === 'to-bubble') {
-      setBubble((current) =>
-        current ? { ...current, waiting: false } : current
-      );
-    }
+    setCard((current) => (current?.leaving ? null : current));
+    setBubble((current) =>
+      current?.waiting ? { ...current, waiting: false } : current
+    );
   }, []);
   // The bubble pops up as the card reaches it, so the two cross-fade.
   const onCardLanding = useCallback(() => {
@@ -297,7 +296,10 @@ export function QdnPublishWindow({ enabled }: { enabled: boolean }) {
       current?.waiting ? { ...current, waiting: false } : current
     );
   }, []);
-  const onBubbleLeft = useCallback(() => setBubble(null), []);
+  const onBubbleLeft = useCallback(
+    () => setBubble((current) => (current?.leaving ? null : current)),
+    []
+  );
 
   // Back on Android minimizes the window; the publish carries on.
   useAndroidBack(

@@ -112,6 +112,28 @@ describe('QdnPublishWindow', () => {
     expect(await screen.findByTestId('qdn-publish-window')).toBeTruthy();
   });
 
+  it.each([0, 40, 80, 120, 160, 200])(
+    'opens from a tap %i ms after it began to shrink',
+    async (delay) => {
+      render(<QdnPublishWindow enabled />);
+      startPublish('hidden');
+      const wait = (ms: number) =>
+        act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, ms));
+        });
+      await wait(200);
+      fireEvent.click(
+        screen.getByRole('button', { name: /Keep using Q-Share/ })
+      );
+      await wait(delay);
+      fireEvent.click(screen.getByTestId('qdn-publish-bubble'));
+      await wait(300);
+      expect(getPublishWindowSnapshot().view).toBe('expanded');
+      expect(screen.queryByTestId('qdn-publish-window')).toBeTruthy();
+      expect(screen.queryByTestId('qdn-publish-bubble')).toBeNull();
+    }
+  );
+
   it('stays a bubble when it is dragged', async () => {
     render(<QdnPublishWindow enabled />);
     startPublish('none');

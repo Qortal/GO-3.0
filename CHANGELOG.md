@@ -32,7 +32,9 @@ desktop Hub. The format is based on
   the account signs out.
 - **The publish bubble that did not open** _(mobile)_ — a tap on it opened the
   window and, with the same tap, shrank it again or closed it for good,
-  depending on what lay under the finger. It opens now, wherever it floats.
+  depending on what lay under the finger. It opens now, wherever it floats. A
+  tap while the window was still shrinking into it left neither of the two on
+  screen.
 - The publish window shows the node's own sentence when a file fails, without
   the code around it.
 
