@@ -1567,6 +1567,7 @@
     "row_retrying": "Reintentando",
     "row_uploading": "{{percent}} %",
     "row_waiting": "En espera",
+    "row_waiting_block": "Esperando un bloque",
     "sent_of_total": "{{sent}} de {{total}}",
     "speed": "{{speed}}/s",
     "time_left_hours": "Quedan unas {{hours}} h {{minutes}} min",
@@ -1578,11 +1579,14 @@
     "title_partial": "Algunos archivos no se publicaron",
     "title_published": "Publicado en QDN",
     "title_publishing": "Publicando en QDN",
+    "try_again": "Intentar de nuevo",
+    "try_again_hint": "Solo se vuelve a enviar lo que falló. {{app}} lo espera.",
     "tx_fee_above_limit": "Esta transacción lleva una comisión de {{fee}} QORT, por encima del límite de {{limit}} QORT, así que GO no firmó nada.",
     "tx_not_as_shown": "Esta transacción no es del tipo o la comisión mostrados, así que GO no firmó nada.",
     "tx_other_account": "Esta transacción pertenece a otra cuenta, así que GO no firmó nada.",
     "tx_too_large": "Esta transacción es demasiado grande para que GO la firme, así que GO no firmó nada.",
-    "unknown_service": "GO todavía no puede comprobar una publicación en el servicio {{service}}, así que no se publicó nada."
+    "unknown_service": "GO todavía no puede comprobar una publicación en el servicio {{service}}, así que no se publicó nada.",
+    "waiting_block_hint": "Tu nodo solo acepta cierto número de publicaciones a la vez. El resto sigue con el próximo bloque, en un minuto aproximadamente."
   },
   "qortal_card": {
     "avatar": {

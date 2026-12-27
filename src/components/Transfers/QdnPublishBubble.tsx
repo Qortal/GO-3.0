@@ -99,6 +99,8 @@ export function QdnPublishBubble({
     moved: boolean;
     samples: { t: number; x: number; y: number }[];
   } | null>(null);
+  // The last press was a drag: a mouse still clicks at the end of one.
+  const dragged = useRef(false);
 
   const outcome = combinedOutcome(jobs);
   const { fraction } = combinedProgress(jobs);
@@ -177,6 +179,7 @@ export function QdnPublishBubble({
     x.stop();
     y.stop();
     pressTo(0.92);
+    dragged.current = false;
     drag.current = {
       id: event.pointerId,
       startX: event.clientX,
@@ -196,6 +199,7 @@ export function QdnPublishBubble({
     if (!state.moved && Math.hypot(dx, dy) < DRAG_SLOP_PX) return;
     if (!state.moved) pressTo(1.08);
     state.moved = true;
+    dragged.current = true;
     x.set(
       Math.min(
         bounds.maxX + DRAG_GIVE_PX,
@@ -215,15 +219,12 @@ export function QdnPublishBubble({
     }
   };
 
-  const endDrag = (event: PointerEvent<HTMLDivElement>, tap: boolean) => {
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
     const state = drag.current;
     if (!state || state.id !== event.pointerId) return;
     drag.current = null;
     pressTo(1);
-    if (!state.moved) {
-      if (tap) onExpand();
-      return;
-    }
+    if (!state.moved) return;
     onSettle(
       settlePlacement(
         { x: x.get(), y: y.get() },
@@ -249,8 +250,19 @@ export function QdnPublishBubble({
       data-testid="qdn-publish-bubble"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={(event) => endDrag(event, true)}
-      onPointerCancel={(event) => endDrag(event, false)}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      // Opens on the click, not as the finger lifts: the click comes after
+      // that, and would land on the window that has just opened there. On the
+      // dark around it, it shrank the window again at once; on the ×, it
+      // closed it for good.
+      onClick={() => {
+        if (dragged.current) {
+          dragged.current = false;
+          return;
+        }
+        onExpand();
+      }}
       // A press held on the icon would start the browser's own image drag
       // (which cancels the pointer) or its long-press menu.
       onDragStart={(event) => event.preventDefault()}

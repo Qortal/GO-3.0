@@ -130,7 +130,9 @@ import {
   signChatFunc,
 } from '../../background/background';
 import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
+import { NodeNoAnswerError } from '../../qdn/publish/nodeAnswer';
 import { publishData } from '../../qdn/publish/publish';
+import { TRY_AGAIN_DELAYS_MS } from '../../qdn/publish/tryAgain';
 import { storeData } from '../../utils/chromeStorage';
 import { createTransaction } from '../../transactions/transactions';
 import {
@@ -486,6 +488,23 @@ describe('a budget pays for new publishes', () => {
       signature: 'PUBLISH_SIG',
     });
     expect(budget().used).toBe('1000000');
+  });
+
+  it('tries again without the window when the node did not answer, for one fee', async () => {
+    const delays = TRY_AGAIN_DELAYS_MS.splice(0, 2, 0, 0);
+    onTestFinished(() => void TRY_AGAIN_DELAYS_MS.splice(0, 2, ...delays));
+    giveBudget(BigInt(FEE_ATOMIC));
+    stubNode();
+    const { shown } = watchWindows();
+    vi.mocked(publishData).mockRejectedValueOnce(
+      new NodeNoAnswerError('no answer')
+    );
+    await expect(publishPost('post-1')).resolves.toEqual({
+      signature: 'PUBLISH_SIG',
+    });
+    expect(shown).toHaveLength(0);
+    expect(publishData).toHaveBeenCalledTimes(2);
+    expect(budget()).toMatchObject({ used: '1000000', actions: 1 });
   });
 
   it('asks for the second of two publishes of the same new resource at once', async () => {

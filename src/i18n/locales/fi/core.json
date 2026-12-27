@@ -1567,6 +1567,7 @@
     "row_retrying": "Yritetään uudelleen",
     "row_uploading": "{{percent}} %",
     "row_waiting": "Odottaa",
+    "row_waiting_block": "Odottaa lohkoa",
     "sent_of_total": "{{sent}} / {{total}}",
     "speed": "{{speed}}/s",
     "time_left_hours": "Noin {{hours}} h {{minutes}} min jäljellä",
@@ -1578,11 +1579,14 @@
     "title_partial": "Kaikkia tiedostoja ei julkaistu",
     "title_published": "Julkaistu QDN:ään",
     "title_publishing": "Julkaistaan QDN:ään",
+    "try_again": "Yritä uudelleen",
+    "try_again_hint": "Vain epäonnistuneet lähetetään uudelleen. {{app}} odottaa niitä.",
     "tx_fee_above_limit": "Tämän tapahtuman maksu on {{fee}} QORT, mikä ylittää {{limit}} QORT:n rajan, joten GO ei allekirjoittanut mitään.",
     "tx_not_as_shown": "Tämän tapahtuman tyyppi tai maksu ei vastaa näytettyä, joten GO ei allekirjoittanut mitään.",
     "tx_other_account": "Tämä tapahtuma kuuluu toiselle tilille, joten GO ei allekirjoittanut mitään.",
     "tx_too_large": "Tämä tapahtuma on liian suuri GO:n allekirjoitettavaksi, joten GO ei allekirjoittanut mitään.",
-    "unknown_service": "GO ei vielä osaa tarkistaa julkaisua palveluun {{service}}, joten mitään ei julkaistu."
+    "unknown_service": "GO ei vielä osaa tarkistaa julkaisua palveluun {{service}}, joten mitään ei julkaistu.",
+    "waiting_block_hint": "Solmusi ottaa kerralla vastaan vain rajallisen määrän julkaisuja. Loput jatkuvat seuraavan lohkon myötä, noin minuutin päästä."
   },
   "qortal_card": {
     "avatar": {

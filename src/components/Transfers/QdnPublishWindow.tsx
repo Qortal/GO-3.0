@@ -36,6 +36,7 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import KeyRoundedIcon from '@mui/icons-material/KeyRounded';
 import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
 import MovieRoundedIcon from '@mui/icons-material/MovieRounded';
+import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { QappIcon } from '../App/QappIcon';
@@ -53,6 +54,7 @@ import {
   publishJobProgress,
   publishJobSecondsLeft,
   subscribePublishWindow,
+  tryPublishesAgain,
   type PublishJob,
   type PublishRow,
   type PublishWindowView,
@@ -78,14 +80,17 @@ import {
 } from './publishBubblePosition';
 import { QdnPublishBubble, type BubbleArrival } from './QdnPublishBubble';
 import {
+  canTryAgain,
   combinedOutcome,
   combinedProgress,
   isProcessing,
   isRetrying,
+  isWaitingForBlock,
   needsNodeKey,
   percentText,
   filesPublishedText,
   rowPercent,
+  rowsToShow,
   rowStatusText,
   sizeProgressText,
   speedText,
@@ -627,7 +632,9 @@ function PublishCard({
   const progress = combinedProgress(jobs);
   const processing = isProcessing(jobs);
   const retrying = isRetrying(jobs);
+  const waitingForBlock = !retrying && isWaitingForBlock(jobs);
   const nodeKeyNeeded = needsNodeKey(jobs);
+  const tryAgainOffered = canTryAgain(jobs);
   const running = outcome === 'running';
   const failed =
     outcome === 'failed' || outcome === 'partial' || outcome === 'cancelled';
@@ -901,9 +908,11 @@ function PublishCard({
               >
                 {retrying
                   ? t('core:qdn_publish.retrying_hint')
-                  : processing
-                    ? t('core:qdn_publish.processing_hint')
-                    : details}
+                  : waitingForBlock
+                    ? t('core:qdn_publish.waiting_block_hint')
+                    : processing
+                      ? t('core:qdn_publish.processing_hint')
+                      : details}
               </Typography>
             )}
           </Box>
@@ -920,7 +929,7 @@ function PublishCard({
             {jobs.map((job) => (
               <Box key={job.id}>
                 {jobs.length > 1 ? <JobHeader job={job} /> : null}
-                {job.rows.map((row, index) => (
+                {rowsToShow(job).map((row, index) => (
                   <PublishRowItem key={`${job.id}-${index}`} row={row} />
                 ))}
               </Box>
@@ -981,7 +990,9 @@ function PublishCard({
                     startIcon={<KeyRoundedIcon />}
                     onClick={() => {
                       executeEvent('openNodeSettings', null);
-                      dismissPublishWindow();
+                      // With the key in place it can be tried again.
+                      if (tryAgainOffered) minimizePublishWindow();
+                      else dismissPublishWindow();
                     }}
                     sx={{
                       borderRadius: '14px',
@@ -993,11 +1004,47 @@ function PublishCard({
                     {t('core:qdn_publish.open_node_settings')}
                   </Button>
                 ) : null}
+                {tryAgainOffered ? (
+                  <>
+                    <Button
+                      variant={nodeKeyNeeded ? 'outlined' : 'contained'}
+                      disableElevation
+                      startIcon={<ReplayRoundedIcon />}
+                      onClick={() => tryPublishesAgain()}
+                      sx={{
+                        borderRadius: '14px',
+                        fontWeight: 700,
+                        py: 1.1,
+                        textTransform: 'none',
+                      }}
+                    >
+                      {t('core:qdn_publish.try_again')}
+                    </Button>
+                    <Typography
+                      sx={{
+                        color: 'text.secondary',
+                        fontSize: '12px',
+                        lineHeight: 1.4,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {t('core:qdn_publish.try_again_hint', { app: appName })}
+                    </Typography>
+                  </>
+                ) : null}
                 <Button
                   variant={
-                    nodeKeyNeeded ? 'text' : failed ? 'contained' : 'outlined'
+                    nodeKeyNeeded || tryAgainOffered
+                      ? 'text'
+                      : failed
+                        ? 'contained'
+                        : 'outlined'
                   }
-                  color={failed && !nodeKeyNeeded ? 'error' : 'primary'}
+                  color={
+                    failed && !nodeKeyNeeded && !tryAgainOffered
+                      ? 'error'
+                      : 'primary'
+                  }
                   disableElevation
                   onClick={() => {
                     onOpenApp?.();

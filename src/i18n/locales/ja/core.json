@@ -1567,6 +1567,7 @@
     "row_retrying": "再試行中",
     "row_uploading": "{{percent}}%",
     "row_waiting": "待機中",
+    "row_waiting_block": "ブロック待ち",
     "sent_of_total": "{{sent}} / {{total}}",
     "speed": "{{speed}}/秒",
     "time_left_hours": "残り約{{hours}}時間{{minutes}}分",
@@ -1578,11 +1579,14 @@
     "title_partial": "一部のファイルが公開されませんでした",
     "title_published": "QDNに公開しました",
     "title_publishing": "QDNに公開中",
+    "try_again": "再試行",
+    "try_again_hint": "失敗したものだけをもう一度送信します。{{app}}はそれを待っています。",
     "tx_fee_above_limit": "このトランザクションの手数料は {{fee}} QORT で、上限の {{limit}} QORT を超えているため、GOは何も署名していません。",
     "tx_not_as_shown": "このトランザクションは表示された種類または手数料と異なるため、GOは何も署名していません。",
     "tx_other_account": "このトランザクションは別のアカウントのものなので、GOは何も署名していません。",
     "tx_too_large": "このトランザクションはGOが署名するには大きすぎるため、GOは何も署名していません。",
-    "unknown_service": "GOはまだ {{service}} サービスへの公開を確認できないため、何も公開されていません。"
+    "unknown_service": "GOはまだ {{service}} サービスへの公開を確認できないため、何も公開されていません。",
+    "waiting_block_hint": "ノードが一度に受け付ける公開の数には上限があります。残りは約1分後の次のブロックで続きます。"
   },
   "qortal_card": {
     "avatar": {

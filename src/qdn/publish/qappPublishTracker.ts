@@ -11,9 +11,11 @@ import {
   notePublishRowFailed,
   notePublishRowPublished,
   notePublishRowStarted,
+  notePublishRowsTriedAgain,
+  offerToTryAgain,
   type PublishRowInput,
 } from './publishJobs';
-import { isNodeApiKeyRequiredError } from './nodeAnswer';
+import { isNodeApiKeyRequiredError, readableNodeError } from './nodeAnswer';
 import type { PublishProgress } from './publishProgress';
 
 type QappPublishTracker = {
@@ -25,6 +27,10 @@ type QappPublishTracker = {
   rowPublished: (index: number) => void;
   /** `cause`: the error behind a `reason` given as text, when there is one. */
   rowFailed: (index: number, reason: unknown, cause?: unknown) => void;
+  /** These failed before and are tried again now. */
+  tryingAgain: (indexes: number[]) => void;
+  /** Resolves true when the person asks for another try in GO's window. */
+  askToTryAgain: () => Promise<boolean>;
   finish: (options?: { aborted?: boolean }) => void;
 };
 
@@ -128,14 +134,26 @@ export function startQappPublishTracker(
       notePublishRowFailed(
         jobId,
         index,
-        typeof reason === 'string'
-          ? reason
-          : reason instanceof Error
-            ? reason.message
-            : '',
+        readableNodeError(
+          typeof reason === 'string'
+            ? reason
+            : reason instanceof Error
+              ? reason.message
+              : ''
+        ),
         { needsNodeKey: isNodeApiKeyRequiredError(cause ?? reason) }
       )
     ),
+    tryingAgain: safe((indexes: number[]) =>
+      notePublishRowsTriedAgain(jobId, indexes)
+    ),
+    askToTryAgain: async () => {
+      try {
+        return await offerToTryAgain(jobId);
+      } catch {
+        return false;
+      }
+    },
     finish: safe((options?: { aborted?: boolean }) =>
       finishPublishJob(jobId, options)
     ),

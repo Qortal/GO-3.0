@@ -64,6 +64,29 @@ export function isRetrying(jobs: PublishJob[]): boolean {
   );
 }
 
+/** The node takes the next one once a block took some of the others. */
+export function isWaitingForBlock(jobs: PublishJob[]): boolean {
+  return jobs.some(
+    (job) =>
+      job.outcome === 'running' && job.rows.some((row) => row.waitingForBlock)
+  );
+}
+
+/** What failed can be tried again from here; the app waits for it. */
+export function canTryAgain(jobs: PublishJob[]): boolean {
+  return jobs.some((job) => job.canTryAgain);
+}
+
+/** A publish that ended lists what failed first: it is what matters then. */
+export function rowsToShow(job: PublishJob): PublishRow[] {
+  if (job.outcome === 'running') return job.rows;
+  const failed = (row: PublishRow) => row.state === 'failed';
+  return [
+    ...job.rows.filter(failed),
+    ...job.rows.filter((row) => !failed(row)),
+  ];
+}
+
 /** A publish stopped because the node needs its API key. */
 export function needsNodeKey(jobs: PublishJob[]): boolean {
   return jobs.some(
@@ -143,6 +166,9 @@ export function rowPercent(row: PublishRow): number | null {
 export function rowStatusText(row: PublishRow, t: TFunction): string {
   if (row.retrying && !isRowFinal(row)) {
     return t('core:qdn_publish.row_retrying');
+  }
+  if (row.waitingForBlock && !isRowFinal(row)) {
+    return t('core:qdn_publish.row_waiting_block');
   }
   switch (row.state) {
     case 'preparing':

@@ -7,9 +7,10 @@
  * upload is done, which can take many minutes. Once a publish is big or slow,
  * GO takes it over: the frame helper (utils/qappPublishUi.ts) hides the app's
  * own window and GO shows its window in its place. GO's window shrinks into a
- * bubble, so the app can be used while the files go up. The app's window is
- * handed back when the publish ends, if the app still shows it (a failure to
- * retry, say).
+ * bubble, so the app can be used while the files go up. When some of it
+ * failed, the window offers to try that again, and the app waits meanwhile.
+ * The app's window is handed back when the publish ends, if the app still
+ * shows it.
  *
  * Only Q-App publishes are listed (an appInfo with a tab); GO's own screens
  * show their own progress.
@@ -33,6 +34,13 @@ export const PUBLISHED_LINGER_MS = 2_400;
  * window would have closed at once.
  */
 export const PUBLISHED_LINGER_EXPANDED_MS = 1_200;
+/**
+ * How long a publish that failed waits for "Try again". An app gives up on
+ * its request after an hour, so the offer ends well before that: later, the
+ * app may have started the same publish over.
+ */
+export const TRY_AGAIN_OFFER_MS = 30 * 60_000;
+export const TRY_AGAIN_LATEST_MS = 50 * 60_000;
 /** Speed is measured over the last this-many milliseconds. */
 const SPEED_WINDOW_MS = 30_000;
 /** ...and only once the samples span at least this long. */
@@ -70,6 +78,8 @@ export type PublishRow = {
   state: PublishRowState;
   /** A part or a node call got no answer and is about to be tried again. */
   retrying: boolean;
+  /** The node takes no more from this account until the next block. */
+  waitingForBlock: boolean;
   error: string | null;
   /**
    * The node refused it for want of its API key: the window offers node
@@ -103,6 +113,8 @@ export type PublishJob = {
   appWindow: AppWindowState;
   /** Bytes a second over the last half minute, or null until known. */
   speed: number | null;
+  /** Some of it failed, and the app waits: it can be tried again here. */
+  canTryAgain: boolean;
 };
 
 /** closed: nothing on screen; minimized: the bubble. */
@@ -129,6 +141,8 @@ const listeners = new Set<() => void>();
 const timers = new Map<string, ReturnType<typeof setTimeout>[]>();
 const decided = new Set<string>();
 const speedSamples = new Map<string, { at: number; bytes: number }[]>();
+/** The publishes that wait for "Try again", and what tells them the answer. */
+const offers = new Map<string, (again: boolean) => void>();
 
 function emit(): void {
   snapshot = { jobs, view };
@@ -268,7 +282,9 @@ function computeOutcome(
 
 function trimJobs(): void {
   if (jobs.length <= MAX_JOBS) return;
-  const removable = jobs.filter((job) => job.outcome !== 'running');
+  const removable = jobs.filter(
+    (job) => job.outcome !== 'running' && !offers.has(job.id)
+  );
   const drop = new Set(
     removable.slice(0, jobs.length - MAX_JOBS).map((job) => job.id)
   );
@@ -346,6 +362,7 @@ export function beginPublishJob(
       totalChunks: 0,
       state: 'waiting',
       retrying: false,
+      waitingForBlock: false,
       error: null,
       needsNodeKey: false,
     })),
@@ -355,6 +372,7 @@ export function beginPublishJob(
     shown: false,
     appWindow: 'unknown',
     speed: null,
+    canTryAgain: false,
   };
   jobs = [...jobs, job];
   trimJobs();
@@ -394,7 +412,7 @@ function patchRow(
 export function notePublishRowStarted(jobId: string, index: number): void {
   if (
     patchRow(jobId, index, (row) =>
-      row.state === 'waiting' ? { state: 'preparing' } : null
+      row.state === 'waiting' ? { state: 'preparing', retrying: false } : null
     )
   ) {
     emit();
@@ -436,6 +454,7 @@ export function notePublishProgress(
           sentChunks: Math.max(0, progress.sentChunks),
           totalChunks: Math.max(0, progress.totalChunks),
           retrying: false,
+          waitingForBlock: false,
         };
       case 'processing':
         return {
@@ -443,11 +462,21 @@ export function notePublishProgress(
           sentChunks: Math.max(row.totalChunks, 1),
           totalChunks: Math.max(row.totalChunks, 1),
           retrying: false,
+          waitingForBlock: false,
         };
+      case 'waiting-for-block':
+        // All of it is on the node by then.
+        return row.waitingForBlock && !row.retrying
+          ? null
+          : { state: 'processing', retrying: false, waitingForBlock: true };
       case 'retrying':
         return row.retrying ? null : { retrying: true };
       case 'published':
-        return { state: 'published', retrying: false };
+        return {
+          state: 'published',
+          retrying: false,
+          waitingForBlock: false,
+        };
       default:
         return null;
     }
@@ -459,7 +488,13 @@ export function notePublishProgress(
 }
 
 export function notePublishRowPublished(jobId: string, index: number): void {
-  if (patchRow(jobId, index, () => ({ state: 'published', retrying: false }))) {
+  if (
+    patchRow(jobId, index, () => ({
+      state: 'published',
+      retrying: false,
+      waitingForBlock: false,
+    }))
+  ) {
     emit();
   }
 }
@@ -475,6 +510,7 @@ export function notePublishRowFailed(
     patchRow(jobId, index, () => ({
       state: 'failed',
       retrying: false,
+      waitingForBlock: false,
       error: reason ? String(reason).slice(0, 300) : null,
       needsNodeKey,
     }))
@@ -485,6 +521,105 @@ export function notePublishRowFailed(
     if (needsNodeKey) takeOver(jobId);
   }
 }
+
+/** These failed and are tried again: they start over. */
+export function notePublishRowsTriedAgain(
+  jobId: string,
+  indexes: number[]
+): void {
+  const changed = patchJob(jobId, (job) => ({
+    rows: job.rows.map((row, index) =>
+      indexes.includes(index) && row.state === 'failed'
+        ? {
+            ...row,
+            state: 'waiting' as const,
+            sentChunks: 0,
+            totalChunks: 0,
+            retrying: true,
+            error: null,
+            needsNodeKey: false,
+          }
+        : row
+    ),
+  }));
+  if (changed) emit();
+}
+
+/** Where a publish that ended shows, if it did not show anywhere yet. */
+function showEnded(job: PublishJob): void {
+  if (decided.has(job.id)) return;
+  decided.add(job.id);
+  // A publish that needs the node's API key opens, with the way to node
+  // settings in view.
+  if (job.appWindow === 'hidden' || job.rows.some((row) => row.needsNodeKey)) {
+    view = 'expanded';
+  } else if (view === 'closed') view = 'minimized';
+}
+
+/**
+ * Some of the publish failed: GO's window offers to try that again. True once
+ * the person does; false when they leave it at that, after half an hour, or
+ * at once for a publish GO does not show (its app shows the failure itself).
+ * finishPublishJob ends the publish after a false.
+ */
+export function offerToTryAgain(
+  jobId: string,
+  now = Date.now()
+): Promise<boolean> {
+  const job = findJob(jobId);
+  const offerMs = job
+    ? Math.min(TRY_AGAIN_OFFER_MS, job.startedAt + TRY_AGAIN_LATEST_MS - now)
+    : 0;
+  if (!job || !job.shown || job.outcome !== 'running' || offerMs <= 0) {
+    return Promise.resolve(false);
+  }
+  clearTimers(jobId);
+  patchJob(jobId, () => ({
+    outcome: computeOutcome(job.rows, false),
+    finishedAt: now,
+    speed: null,
+    canTryAgain: true,
+  }));
+  showEnded(job);
+  const answer = new Promise<boolean>((resolve) => {
+    offers.set(jobId, resolve);
+  });
+  addTimer(
+    jobId,
+    setTimeout(() => answerOffer(jobId, false), offerMs)
+  );
+  emit();
+  return answer;
+}
+
+function answerOffer(jobId: string, again: boolean): void {
+  const resolve = offers.get(jobId);
+  if (!resolve) return;
+  offers.delete(jobId);
+  clearTimers(jobId);
+  speedSamples.delete(jobId);
+  // Running again either way: with a "no", finishPublishJob ends it.
+  patchJob(jobId, () => ({
+    outcome: 'running',
+    finishedAt: null,
+    canTryAgain: false,
+  }));
+  resolve(again);
+}
+
+/** The window's "Try again": every publish that waits for it goes on. */
+export function tryPublishesAgain(): void {
+  lastUserToggle = Date.now();
+  for (const jobId of [...offers.keys()]) answerOffer(jobId, true);
+  emit();
+}
+
+const handBackAppWindow = (job: PublishJob) =>
+  executeEvent(QDN_PUBLISH_APP_WINDOW_EVENT, {
+    tabId: job.tabId,
+    jobId: job.id,
+    command: 'release',
+  } satisfies AppWindowCommandDetail);
 
 /**
  * The publish is over. A row nobody settled counts as failed (or cancelled
@@ -508,6 +643,7 @@ export function finishPublishJob(
           ...row,
           state: (aborted ? 'cancelled' : 'failed') as PublishRowState,
           retrying: false,
+          waitingForBlock: false,
         }
   );
   const outcome = computeOutcome(rows, aborted);
@@ -518,19 +654,8 @@ export function finishPublishJob(
     return;
   }
   patchJob(jobId, () => ({ rows, outcome, finishedAt: now, speed: null }));
-  executeEvent(QDN_PUBLISH_APP_WINDOW_EVENT, {
-    tabId: job.tabId,
-    jobId,
-    command: 'release',
-  } satisfies AppWindowCommandDetail);
-  if (!decided.has(jobId)) {
-    decided.add(jobId);
-    // A publish that needs the node's API key opens, with the way to node
-    // settings in view.
-    if (job.appWindow === 'hidden' || rows.some((row) => row.needsNodeKey)) {
-      view = 'expanded';
-    } else if (view === 'closed') view = 'minimized';
-  }
+  handBackAppWindow(job);
+  showEnded({ ...job, rows });
   if (outcome === 'published') {
     addTimer(
       jobId,
@@ -602,9 +727,16 @@ export function minimizePublishWindow(): void {
 export function dismissPublishWindow(): void {
   lastUserToggle = Date.now();
   const finished = jobs.filter((job) => job.shown && job.outcome !== 'running');
-  for (const job of finished) forgetJob(job.id);
   const gone = new Set(finished.map((job) => job.id));
   jobs = jobs.filter((job) => !gone.has(job.id));
+  for (const job of finished) {
+    // Its app still waits: it gets the answer, and its own window back.
+    if (offers.has(job.id)) {
+      handBackAppWindow(job);
+      answerOffer(job.id, false);
+    }
+    forgetJob(job.id);
+  }
   view = shownJobs().length ? 'minimized' : 'closed';
   emit();
 }
@@ -614,6 +746,7 @@ export function resetPublishWindowForTests(): void {
   for (const id of [...timers.keys()]) clearTimers(id);
   decided.clear();
   speedSamples.clear();
+  offers.clear();
   lastUserToggle = 0;
   jobs = [];
   view = 'closed';

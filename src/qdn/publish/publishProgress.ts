@@ -16,5 +16,7 @@ export const QDN_PUBLISH_CHUNK_BYTES = 5 * 1024 * 1024;
 export type PublishProgress =
   | { stage: 'uploading'; sentChunks: number; totalChunks: number }
   | { stage: 'processing' }
+  /** The node has no room for it until a block takes some of the others. */
+  | { stage: 'waiting-for-block' }
   | { stage: 'retrying' }
   | { stage: 'published' };

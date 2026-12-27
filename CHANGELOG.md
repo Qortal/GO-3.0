@@ -11,6 +11,29 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Try again for a publish that failed** _(mobile)_ — when some files of a
+  Q-App's publish did not go through, GO's publish window lists them first
+  and offers **Try again**: only those are sent, and the app waits, so it
+  goes on as if all had gone well at once. After a node that did not answer,
+  GO tries by itself, 15 seconds and then a minute later. It is the same
+  publish under the same approval, so it asks for nothing again and an app's
+  budget pays for each file once.
+
+### Fixed
+
+- **Publishing many files at once** _(shared)_ — a node takes 25 unconfirmed
+  transactions of one account, so a post with more files ended in "account has
+  too many unconfirmed transactions" for the rest. GO now waits for the next
+  block and sends the same signed transaction again: nothing is uploaded or
+  paid for twice, and the window says what it is waiting for.
+- **The publish bubble that did not open** _(mobile)_ — a tap on it opened the
+  window and, with the same tap, shrank it again or closed it for good,
+  depending on what lay under the finger. It opens now, wherever it floats.
+- The publish window shows the node's own sentence when a file fails, without
+  the code around it.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

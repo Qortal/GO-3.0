@@ -1572,6 +1572,7 @@
     "row_retrying": "Retrying",
     "row_uploading": "{{percent}}%",
     "row_waiting": "Waiting",
+    "row_waiting_block": "Waiting for a block",
     "sent_of_total": "{{sent}} of {{total}}",
     "speed": "{{speed}}/s",
     "time_left_hours": "About {{hours}} h {{minutes}} min left",
@@ -1583,11 +1584,14 @@
     "title_partial": "Some files did not publish",
     "title_published": "Published to QDN",
     "title_publishing": "Publishing to QDN",
+    "try_again": "Try again",
+    "try_again_hint": "Only what failed is sent again. {{app}} waits for it.",
     "tx_fee_above_limit": "This transaction carries a fee of {{fee}} QORT, above the {{limit}} QORT limit, so GO signed nothing.",
     "tx_not_as_shown": "This transaction is not of the type or fee shown, so GO signed nothing.",
     "tx_other_account": "This transaction belongs to another account, so GO signed nothing.",
     "tx_too_large": "This transaction is too large for GO to sign, so GO signed nothing.",
-    "unknown_service": "GO cannot check a publish to the {{service}} service yet, so nothing was published."
+    "unknown_service": "GO cannot check a publish to the {{service}} service yet, so nothing was published.",
+    "waiting_block_hint": "Your node takes only so many publishes at once. The rest goes on with the next block, in about a minute."
   },
   "qortal_card": {
     "avatar": {

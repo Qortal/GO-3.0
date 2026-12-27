@@ -1567,6 +1567,7 @@
     "row_retrying": "Uus katse",
     "row_uploading": "{{percent}} %",
     "row_waiting": "Ootel",
+    "row_waiting_block": "Ootab plokki",
     "sent_of_total": "{{sent}} / {{total}}",
     "speed": "{{speed}}/s",
     "time_left_hours": "Jäänud umbes {{hours}} h {{minutes}} min",
@@ -1578,11 +1579,14 @@
     "title_partial": "Mõnda faili ei avaldatud",
     "title_published": "Avaldatud QDN-is",
     "title_publishing": "Avaldamine QDN-i",
+    "try_again": "Proovi uuesti",
+    "try_again_hint": "Uuesti saadetakse ainult ebaõnnestunu. {{app}} ootab seda.",
     "tx_fee_above_limit": "Selle tehingu tasu on {{fee}} QORT, mis ületab {{limit}} QORT piiri, seega GO ei allkirjastanud midagi.",
     "tx_not_as_shown": "See tehing ei ole näidatud tüüpi või näidatud tasuga, seega GO ei allkirjastanud midagi.",
     "tx_other_account": "See tehing kuulub teisele kontole, seega GO ei allkirjastanud midagi.",
     "tx_too_large": "See tehing on GO jaoks allkirjastamiseks liiga suur, seega GO ei allkirjastanud midagi.",
-    "unknown_service": "GO ei oska veel kontrollida avaldamist teenusesse {{service}}, seega midagi ei avaldatud."
+    "unknown_service": "GO ei oska veel kontrollida avaldamist teenusesse {{service}}, seega midagi ei avaldatud.",
+    "waiting_block_hint": "Sinu sõlm võtab korraga vastu vaid piiratud arvu avaldamisi. Ülejäänu jätkub järgmise plokiga, umbes minuti pärast."
   },
   "qortal_card": {
     "avatar": {

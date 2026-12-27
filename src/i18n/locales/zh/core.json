@@ -1567,6 +1567,7 @@
     "row_retrying": "正在重试",
     "row_uploading": "{{percent}}%",
     "row_waiting": "等待中",
+    "row_waiting_block": "等待区块",
     "sent_of_total": "{{sent}} / {{total}}",
     "speed": "{{speed}}/秒",
     "time_left_hours": "约剩{{hours}}小时{{minutes}}分钟",
@@ -1578,11 +1579,14 @@
     "title_partial": "部分文件未发布",
     "title_published": "已发布到QDN",
     "title_publishing": "正在发布到QDN",
+    "try_again": "重试",
+    "try_again_hint": "只会重新发送失败的部分。{{app}} 正在等待。",
     "tx_fee_above_limit": "这笔交易的手续费为 {{fee}} QORT，超过了 {{limit}} QORT 的上限，所以 GO 没有签名任何内容。",
     "tx_not_as_shown": "这笔交易的类型或手续费与显示的不同，所以 GO 没有签名任何内容。",
     "tx_other_account": "这笔交易属于另一个账户，所以 GO 没有签名任何内容。",
     "tx_too_large": "这笔交易太大，GO 无法签名，所以 GO 没有签名任何内容。",
-    "unknown_service": "GO 还无法核对发布到 {{service}} 服务的内容，所以没有发布任何内容。"
+    "unknown_service": "GO 还无法核对发布到 {{service}} 服务的内容，所以没有发布任何内容。",
+    "waiting_block_hint": "你的节点一次只接受一定数量的发布。其余的会在约一分钟后随下一个区块继续。"
   },
   "qortal_card": {
     "avatar": {
