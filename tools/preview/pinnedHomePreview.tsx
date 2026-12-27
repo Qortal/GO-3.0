@@ -8,10 +8,11 @@
  * (add ?devmode=1 for the Dev Mode button:
  * the page then passes for the Android app, without its native side, so a
  * picked zip ends in the build error; ?saved=1 for an account whose layout
- * is on QDN, but not as it is here; ?tabs=0 for no open tabs).
+ * is on QDN, but not as it is here; ?tabs=0 for no open tabs; ?app=1 to start
+ * on an app, with its address in the top bar: tap that for its link window).
  * Not a build input, so it never ships.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, CssBaseline, Stack } from '@mui/material';
 import { getDefaultStore, useSetAtom } from 'jotai';
@@ -33,6 +34,7 @@ import {
   type MobileTabOrganization,
 } from '../../src/components/Mobile/mobileTabOrganization';
 import { AppsLibraryDesktop } from '../../src/components/Apps/AppsLibraryDesktop';
+import { MobileTopBarSearch } from '../../src/components/Mobile/MobileTopBarSearch';
 import { appsTopBarSlotAtom } from '../../src/components/Mobile/appsTopBar/appsTopBarState';
 import { executeEvent, subscribeToEvent } from '../../src/utils/events';
 import { goDevModeEnabledAtom } from '../../src/components/Mobile/devMode/devModeApp';
@@ -297,6 +299,14 @@ subscribeToEvent('addTab', (event: CustomEvent) => {
 function Preview() {
   const { toggleTheme } = useThemeContext();
   const setSlot = useSetAtom(appsTopBarSlotAtom);
+  const [onApp, setOnApp] = useState(query.has('app'));
+  const [addressOpen, setAddressOpen] = useState(false);
+  useEffect(() => {
+    subscribeToEvent('newTabWindow', () => setOnApp(false));
+    subscribeToEvent('openGlobalSnackBar', (event: CustomEvent) =>
+      console.log('[preview] says', event.detail?.message)
+    );
+  }, []);
   useEffect(() => {
     const timer = setTimeout(broadcast, 50);
     return () => clearTimeout(timer);
@@ -319,6 +329,17 @@ function Preview() {
         <Button size="small" variant="outlined" onClick={toggleTheme}>
           theme
         </Button>
+        {onApp ? (
+          <MobileTopBarSearch
+            activeTab={openTabs[0]}
+            activeTabId="t1"
+            activeTabTitle="Q-Tube"
+            activeTabUrl="qortal://APP/Q-Tube/channel/crowetic"
+            expanded={addressOpen}
+            onExpandedChange={setAddressOpen}
+            showActiveTabUrl={!addressOpen}
+          />
+        ) : null}
         <Box
           ref={setSlot}
           sx={{
@@ -339,7 +360,10 @@ function Preview() {
           }}
         />
       </Stack>
-      <Box sx={{ flex: 1, minHeight: 0 }}>
+      {onApp ? (
+        <Box sx={{ color: 'text.secondary', p: 3 }}>The app's page</Box>
+      ) : null}
+      <Box sx={{ display: onApp ? 'none' : 'block', flex: 1, minHeight: 0 }}>
         <AppsLibraryDesktop
           availableQapps={publishedApps}
           categories={categories}
@@ -347,7 +371,7 @@ function Preview() {
           externalSearchRequest={null}
           getQapps={() => undefined}
           isMobile
-          isShow
+          isShow={!onApp}
           myAddress={WALLET}
           myName="preview"
           setMode={(mode: string) => console.log('[preview] page', mode)}

@@ -77,6 +77,7 @@ vi.mock('../AppCard', () => ({
 }));
 
 import { executeEvent } from '../../../utils/events';
+import { folderToOpenAtom } from '../../Mobile/tabsHome/folderToOpen';
 import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
 
 type Props = {
@@ -121,7 +122,7 @@ const renderLibrary = (initial: Props) => {
     </Provider>
   );
   const view = render(ui(initial));
-  return { rerender: (props: Props) => view.rerender(ui(props)) };
+  return { rerender: (props: Props) => view.rerender(ui(props)), store };
 };
 
 /** The section on screen: its panel is the one not hidden. */
@@ -181,6 +182,17 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
       openTabs.compareDocumentPosition(pinned) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it('goes to the pinned apps for a folder, without earlier results', () => {
+    const { store } = renderLibrary({
+      isShow: true,
+      externalSearchRequest: { query: 'q-t', nonce: 1 },
+    });
+    expect(shown()).toBe('search');
+    act(() => store.set(folderToOpenAtom, { id: 'f1', at: Date.now() }));
+    expect(shown()).toBe('home');
+    expect(screen.getByTestId('pinned').dataset.visible).toBe('true');
   });
 
   it('comes back at the top, on the open tabs, when tabs are open', () => {

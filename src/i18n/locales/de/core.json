@@ -1128,6 +1128,19 @@
   },
   "level": "Ebene",
   "library": "Bibliothek",
+  "link_window": {
+    "in_folder": "in diesem Ordner",
+    "kind": "Art des Links",
+    "qortal_hint": "öffnet sich in Qortal GO und Qortal Hub",
+    "qortal_link": "Qortal-Link",
+    "qr_code": "QR-Code",
+    "reload": "neu laden",
+    "share": "teilen",
+    "share_link": "Link teilen",
+    "title": "Link dieser Seite",
+    "web_hint": "öffnet sich in jedem Browser, über {{host}}",
+    "web_link": "Weblink"
+  },
   "list": {
     "bans": "Liste der Verbote",
     "groups": "Liste der Gruppen",

@@ -40,6 +40,12 @@ desktop Hub. The format is based on
   is highlighted.
 - **The Apps button shows the number of open tabs alone** _(mobile)_ — it has
   its dots only when no app is open.
+- **A window for the address of the app on screen** _(mobile)_ — tapping the
+  address in the top bar opens big buttons under it: Pin, which was a small
+  icon in the address itself, Share, Copy, QR code and Reload. Web link turns
+  the qortal:// link into one that opens in any browser, through qortal.name,
+  for people without Qortal; pasted into GO's search it opens in GO. For an app that is in a folder of the Apps window
+  the folder's name is there too, and opens it.
 
 ### Fixed
 
@@ -55,6 +61,9 @@ desktop Hub. The format is based on
   until there is something to see.
 - **Closing the search by tapping beside it** _(mobile)_ — the tap also
   pressed what was under it.
+- **Unpinning an app that is in a folder from the top bar** _(mobile)_ — the
+  app stayed in the folder. It leaves the folder with its pin now, as when it
+  is unpinned in the Apps window.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

@@ -3,6 +3,7 @@ import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { officialAppList } from '../Apps/config/officialApps';
 import { executeEvent } from '../../utils/events';
+import { gatewayHttpsToQortalLink } from '../../utils/paymentLink';
 import {
   getAppOpenCountKey,
   sortAppsByOpenCount,
@@ -27,7 +28,8 @@ export function normalizeQortalInput(value: string) {
   const trimmed = (value || '').trim();
   if (!trimmed) return '';
   if (/^qortal:\/\//i.test(trimmed)) return trimmed;
-  return `${QORTAL_PROTOCOL}${trimmed}`;
+  // A web link of a Qortal gateway, as GO's own "Web link" writes them.
+  return gatewayHttpsToQortalLink(trimmed) ?? `${QORTAL_PROTOCOL}${trimmed}`;
 }
 
 /** Any qortal:// link GO opens: an app or website, an app's page, a group. */

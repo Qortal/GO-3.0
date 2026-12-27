@@ -67,6 +67,7 @@ import {
   folderTileSurface,
 } from './FolderTile';
 import { AppTile, TILE_ICON_ATTR } from './AppTile';
+import { FOLDER_TO_OPEN_MS, folderToOpenAtom } from './folderToOpen';
 import { FolderOpenOverlay } from './FolderOpenOverlay';
 import {
   PinnedTileMenu,
@@ -304,6 +305,9 @@ function PinnedHomeInner({
   useEffect(() => {
     if (!isVisible && openFolder) setOpenFolder(null);
   }, [isVisible, openFolder]);
+  // Asked for from an app's link window: this page came up for it.
+  const folderToOpen = useAtomValue(folderToOpenAtom);
+  const setFolderToOpen = useSetAtom(folderToOpenAtom);
   // The offer to save the layout waits for the pinned apps to come into
   // view: with tabs open the page starts at those, and it would cover them.
   // From then on it stays until the page is left.
@@ -367,6 +371,23 @@ function PinnedHomeInner({
   const handleOpenFolder = useCallback((folderId: string) => {
     setOpenFolder({ id: folderId, open: true });
   }, []);
+  useEffect(() => {
+    if (!folderToOpen || !isVisible || !launcher.ready) return;
+    setFolderToOpen(null);
+    const { at, id } = folderToOpen;
+    if (Date.now() - at > FOLDER_TO_OPEN_MS || !foldersById.has(id)) return;
+    // It opens out of its tile, which may be below the open tabs.
+    getFolderTile(id)?.scrollIntoView?.({ block: 'center' });
+    handleOpenFolder(id);
+  }, [
+    folderToOpen,
+    foldersById,
+    getFolderTile,
+    handleOpenFolder,
+    isVisible,
+    launcher.ready,
+    setFolderToOpen,
+  ]);
 
   // An app icon launches the app, again in a new window when it is open
   // already; a page inside an app opens there.

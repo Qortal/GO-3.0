@@ -1128,6 +1128,19 @@
   },
   "level": "等级",
   "library": "图书馆",
+  "link_window": {
+    "in_folder": "在此文件夹中",
+    "kind": "链接类型",
+    "qortal_hint": "在 Qortal GO 和 Qortal Hub 中打开",
+    "qortal_link": "Qortal 链接",
+    "qr_code": "二维码",
+    "reload": "重新加载",
+    "share": "分享",
+    "share_link": "分享链接",
+    "title": "此页面的链接",
+    "web_hint": "通过 {{host}} 在任何浏览器中打开",
+    "web_link": "网页链接"
+  },
   "list": {
     "bans": "禁令名单",
     "groups": "组列表",

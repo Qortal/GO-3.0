@@ -63,6 +63,7 @@ import { AppsBottomSearch } from '../Mobile/appsSearch/AppsBottomSearch';
 import { AppsTopBarActions } from '../Mobile/appsTopBar/AppsTopBarActions';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
 import { PinnedHome } from '../Mobile/tabsHome/PinnedHome';
+import { folderToOpenAtom } from '../Mobile/tabsHome/folderToOpen';
 import { OpenTabsSection } from '../Mobile/tabsHome/OpenTabsSection';
 import { getOpenAppTabCount } from '../Mobile/openAppTabCount';
 import {
@@ -186,6 +187,12 @@ const AppsLibraryDesktopInner = ({
     landOnOpenTabsRef.current = getOpenAppTabCount() > 0;
     showSection('home');
   }, [isMobile, showSection, windowOnScreen]);
+  // A folder of the pinned apps was asked for from an app's link window: to
+  // their page, without the results of an earlier search over it.
+  const folderToOpen = useAtomValue(folderToOpenAtom);
+  useEffect(() => {
+    if (isMobile && folderToOpen) handleTabChange('home');
+  }, [folderToOpen, handleTabChange, isMobile]);
   // The pinned apps' "browse apps" (memoized there too).
   const browseOfficialApps = useCallback(
     () => handleTabChange('official'),

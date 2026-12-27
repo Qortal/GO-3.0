@@ -5,6 +5,7 @@ import {
   buildAppsSearchSuggestions,
   canOpenQueryAsQortalLink,
   isBareQortalNameQuery,
+  normalizeQortalInput,
   openAppsSearchLink,
   scoreAppSearchMatch,
   titleAcronym,
@@ -300,5 +301,25 @@ describe('buildAppsSearchSuggestions with open tabs and pinned apps', () => {
     expect(list[0]).not.toHaveProperty('openTab');
     expect(list[1]).toHaveProperty('openTab.tabId', 't1');
     expect(list[2]).not.toHaveProperty('openTab');
+  });
+});
+
+describe('a web link of a Qortal gateway', () => {
+  it('is read as the qortal:// link it stands for', () => {
+    expect(normalizeQortalInput(' https://qortal.name/APP/Torq/post/1 ')).toBe(
+      'qortal://APP/Torq/post/1'
+    );
+    expect(canOpenQueryAsQortalLink('https://qortal.name/APP/Torq')).toBe(true);
+  });
+
+  it('is not one with an address that leaves the app, or of another site', () => {
+    expect(
+      canOpenQueryAsQortalLink(
+        'https://qortal.name/APP/Torq/..%5C..%5Crender%5CAPP%5CEvil'
+      )
+    ).toBe(false);
+    expect(normalizeQortalInput('https://example.com/APP/Torq')).toBe(
+      'qortal://https://example.com/APP/Torq'
+    );
   });
 });

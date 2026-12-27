@@ -1154,6 +1154,19 @@
   },
   "level": "уровень",
   "library": "библиотека",
+  "link_window": {
+    "in_folder": "в этой папке",
+    "kind": "вид ссылки",
+    "qortal_hint": "открывается в Qortal GO и Qortal Hub",
+    "qortal_link": "ссылка Qortal",
+    "qr_code": "QR-код",
+    "reload": "обновить",
+    "share": "поделиться",
+    "share_link": "поделиться ссылкой",
+    "title": "ссылка на эту страницу",
+    "web_hint": "открывается в любом браузере, через {{host}}",
+    "web_link": "веб-ссылка"
+  },
   "list": {
     "bans": "Список запретов",
     "groups": "Список групп",

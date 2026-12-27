@@ -1128,6 +1128,19 @@
   },
   "level": "レベル",
   "library": "図書館",
+  "link_window": {
+    "in_folder": "このフォルダーにあります",
+    "kind": "リンクの種類",
+    "qortal_hint": "Qortal GOとQortal Hubで開きます",
+    "qortal_link": "Qortalリンク",
+    "qr_code": "QRコード",
+    "reload": "再読み込み",
+    "share": "共有",
+    "share_link": "リンクを共有",
+    "title": "このページのリンク",
+    "web_hint": "{{host}}経由で、どのブラウザでも開きます",
+    "web_link": "Webリンク"
+  },
   "list": {
     "bans": "禁止のリスト",
     "groups": "グループのリスト",

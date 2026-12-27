@@ -1180,6 +1180,19 @@
   },
   "level": "مستوى",
   "library": "مكتبة",
+  "link_window": {
+    "in_folder": "في هذا المجلد",
+    "kind": "نوع الرابط",
+    "qortal_hint": "يفتح في Qortal GO و Qortal Hub",
+    "qortal_link": "رابط Qortal",
+    "qr_code": "رمز QR",
+    "reload": "إعادة التحميل",
+    "share": "مشاركة",
+    "share_link": "مشاركة الرابط",
+    "title": "رابط هذه الصفحة",
+    "web_hint": "يفتح في أي متصفح، عبر {{host}}",
+    "web_link": "رابط ويب"
+  },
   "list": {
     "bans": "قائمة المحظورين",
     "groups": "قائمة الجروبات",

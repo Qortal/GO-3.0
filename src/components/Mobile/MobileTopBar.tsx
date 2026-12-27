@@ -99,7 +99,6 @@ import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { appsBottomSearchShownAtom } from './appsSearch/bottomSearchState';
 import { appsTopBarSlotAtom } from './appsTopBar/appsTopBarState';
-import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
 import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
 import { useAppBudgetNotice } from '../AppBudgets/AppBudgetNotices';
@@ -302,10 +301,6 @@ export const MobileTopBar = ({
   }, [activeAppTab, navigationController]);
   const showActiveTabUrl =
     desktopViewMode === 'apps' && Boolean(activeTabUrl) && !searchExpanded;
-  const topBarPin = useTopBarPin(
-    desktopViewMode === 'apps' ? activeAppTab : null,
-    activeTabUrl
-  );
   const hideBrandCluster = searchExpanded || showActiveTabUrl;
   // The Apps window has its search bar at the bottom of the screen, and its
   // small buttons here in its place. A search already open here stays.
@@ -779,6 +774,7 @@ export const MobileTopBar = ({
 
           {searchAtBottom ? null : (
             <MobileTopBarSearch
+              activeTab={desktopViewMode === 'apps' ? activeAppTab : null}
               activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
               activeTabTitle={
                 activeAppTab
@@ -812,7 +808,6 @@ export const MobileTopBar = ({
               expanded={searchExpanded}
               onExpandedChange={setSearchExpanded}
               showActiveTabUrl={showActiveTabUrl}
-              pin={topBarPin}
               floating={floating}
             />
           )}

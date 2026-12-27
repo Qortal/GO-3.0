@@ -1128,6 +1128,19 @@
   },
   "level": "nivel",
   "library": "biblioteca",
+  "link_window": {
+    "in_folder": "en esta carpeta",
+    "kind": "tipo de enlace",
+    "qortal_hint": "se abre en Qortal GO y Qortal Hub",
+    "qortal_link": "enlace Qortal",
+    "qr_code": "código QR",
+    "reload": "recargar",
+    "share": "compartir",
+    "share_link": "compartir enlace",
+    "title": "enlace de esta página",
+    "web_hint": "se abre en cualquier navegador, a través de {{host}}",
+    "web_link": "enlace web"
+  },
   "list": {
     "bans": "Lista de prohibiciones",
     "groups": "Lista de grupos",

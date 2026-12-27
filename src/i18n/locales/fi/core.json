@@ -1128,6 +1128,19 @@
   },
   "level": "taso",
   "library": "kirjasto",
+  "link_window": {
+    "in_folder": "tässä kansiossa",
+    "kind": "linkin tyyppi",
+    "qortal_hint": "avautuu Qortal GO:ssa ja Qortal Hubissa",
+    "qortal_link": "Qortal-linkki",
+    "qr_code": "QR-koodi",
+    "reload": "lataa uudelleen",
+    "share": "jaa",
+    "share_link": "jaa linkki",
+    "title": "tämän sivun linkki",
+    "web_hint": "avautuu missä tahansa selaimessa, {{host}}-sivuston kautta",
+    "web_link": "verkkolinkki"
+  },
   "list": {
     "bans": "estolistat",
     "groups": "ryhmien lista",

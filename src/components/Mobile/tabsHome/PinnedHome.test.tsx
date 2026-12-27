@@ -56,6 +56,7 @@ import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
 import { layoutSheetOpenAtom } from '../appsTopBar/appsTopBarState';
 import { goDevModeEnabledAtom } from '../devMode/devModeApp';
 import { goBookmarksStateAtom } from '../goLauncher/goLauncherStore';
+import { FOLDER_TO_OPEN_MS, folderToOpenAtom } from './folderToOpen';
 import { PinnedHome } from './PinnedHome';
 
 const ADDRESS = 'QPhone';
@@ -191,7 +192,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const isFolderOpen = () =>
+  !!document.querySelector('[aria-label="core:tabs_home.close_folder"]');
+
 describe('PinnedHome', () => {
+  it('opens the folder it came on screen for, once', async () => {
+    // Without its animation, which jsdom has none of.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const store = await renderPinned();
+    expect(isFolderOpen()).toBe(false);
+
+    act(() => store.set(folderToOpenAtom, { id: 'f1', at: Date.now() }));
+    expect(isFolderOpen()).toBe(true);
+    expect(store.get(folderToOpenAtom)).toBeNull();
+  });
+
+  it('leaves a folder closed that was asked for long ago, or is gone', async () => {
+    const store = await renderPinned();
+    for (const asked of [
+      { id: 'f1', at: Date.now() - FOLDER_TO_OPEN_MS - 1 },
+      { id: 'gone', at: Date.now() },
+    ]) {
+      act(() => store.set(folderToOpenAtom, asked));
+      expect(isFolderOpen()).toBe(false);
+      expect(store.get(folderToOpenAtom)).toBeNull();
+    }
+  });
+
   it("shows the desktop Hub's launcher: apps, bookmarks and folders in its order", async () => {
     await renderPinned();
 

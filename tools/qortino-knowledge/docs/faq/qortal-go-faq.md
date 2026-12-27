@@ -165,7 +165,7 @@ Also asked as: search q-apps go · find an app qortal go · go top bar search ·
 
 ## Q: How do I pin a Q-App in GO?
 
-A: Tap the pin icon on the app in the library, or Pin on its page. The app joins your pinned apps, on the first page of the Apps window. To take it out, tap the pin again (Unpin on its page), or long-press its tile under Pinned and tap Unpin app.
+A: Tap the pin icon on the app in the library, or Pin on its page. With the app open, tap its address in the top bar and then Pin. The app joins your pinned apps, on the first page of the Apps window. To take it out, tap the pin again (Unpin), or long-press its tile under Pinned and tap Unpin app.
 
 Also asked as: pin app qortal go · pin to tabs go · save favourite app go · unpin app go · go library pin icon
 
@@ -672,9 +672,9 @@ Also asked as: max tabs qortal go · go 3.0 open apps limit · too many tabs go 
 
 ## Q: How do I reload or share the page of a Q-App in GO?
 
-A: While a Q-App is open, tap its address in the top bar. You get Share link, Copy link and Refresh; the link points to the exact page you are on, such as a single Torq post. The address window closes by itself after you use one.
+A: While a Q-App is open, tap its address in the top bar. A window under it has Pin, Share, Copy, QR code and Reload; the link points to the exact page you are on, such as a single Torq post. For someone without Qortal choose Web link first: the link then opens in any browser, through qortal.name.
 
-Also asked as: refresh q-app go · reload app qortal go · share link of q-app page · copy link q-app go · address bar go
+Also asked as: refresh q-app go · reload app qortal go · share link of q-app page · copy link q-app go · address bar go · web link of q-app go · share q-app with someone without qortal · qr code of q-app page go
 
 ## Q: Why is the Accept button greyed out for a moment in GO's approval window?
 

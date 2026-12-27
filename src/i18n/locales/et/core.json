@@ -1128,6 +1128,19 @@
   },
   "level": "tase",
   "library": "teek",
+  "link_window": {
+    "in_folder": "selles kaustas",
+    "kind": "lingi liik",
+    "qortal_hint": "avaneb Qortal GO-s ja Qortal Hubis",
+    "qortal_link": "Qortali link",
+    "qr_code": "QR-kood",
+    "reload": "laadi uuesti",
+    "share": "jaga",
+    "share_link": "jaga linki",
+    "title": "selle lehe link",
+    "web_hint": "avaneb igas brauseris, {{host}} kaudu",
+    "web_link": "veebilink"
+  },
   "list": {
     "bans": "keelude nimekiri",
     "groups": "gruppide nimekiri",

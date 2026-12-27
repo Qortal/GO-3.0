@@ -384,7 +384,7 @@ Also asked as: go login slow · unlock takes long go · slow login grapheneos ·
 ## Q: A Q-App opens but stays blank. What can I do?
 
 A: Often the node has not finished getting the app's files, or the app itself is broken.
-1. Wait a moment, then use Refresh in the address bar.
+1. Wait a moment, then tap the app's address in the top bar and then Reload.
 2. Close the tab and open the app again.
 3. Try later, or on your own node: the public node drops apps within hours.
 4. If it is blank everywhere, tell the app's publisher; a faulty build, such as index.html not at the top of the zip, looks exactly like this.

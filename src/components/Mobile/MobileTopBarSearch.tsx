@@ -20,12 +20,6 @@ import SearchIcon from '@mui/icons-material/Search';
 import ArrowOutwardIcon from '@mui/icons-material/ArrowOutward';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LinkIcon from '@mui/icons-material/Link';
-import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
-import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
-import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
-import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
-import { Capacitor } from '@capacitor/core';
-import { Share } from '@capacitor/share';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { availableQappsAtom } from '../../atoms/appsAtoms';
@@ -33,9 +27,14 @@ import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { executeEvent } from '../../utils/events';
 import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
-import { isGoLayout, useGoLayout } from '../../layout/goLayout';
+import {
+  isGoLayout,
+  useGoLayout,
+  useShortLandscape,
+} from '../../layout/goLayout';
 import { computeSearchResultsMaxHeight } from './goShellLayout';
-import type { TopBarPin } from './useTopBarPin';
+import { LinkWindow } from './linkWindow/LinkWindow';
+import type { OpenTab } from './useOpenTabs';
 import {
   SAFE_AREA_LEFT,
   SAFE_AREA_RIGHT,
@@ -65,6 +64,8 @@ const readSafeAreaBottom = () => {
 };
 
 type MobileTopBarSearchProps = {
+  /** The tab whose address the bar shows. */
+  activeTab?: OpenTab | null;
   activeTabUrl?: string;
   activeTabTitle?: string;
   activeTabId?: string;
@@ -72,15 +73,13 @@ type MobileTopBarSearchProps = {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   showActiveTabUrl?: boolean;
-  /** Pins the app on screen to the pinned apps and bookmarks, as the
-   * desktop Hub's search bar does; shown with the address. */
-  pin?: TopBarPin | null;
   /** The bar floats see-through on a page's own colour (immersive mode):
    * the field is a neutral tint of it, not GO's paper. */
   floating?: boolean;
 };
 
 export const MobileTopBarSearch = ({
+  activeTab = null,
   activeTabUrl = '',
   activeTabTitle = '',
   activeTabId = '',
@@ -88,7 +87,6 @@ export const MobileTopBarSearch = ({
   expanded,
   onExpandedChange,
   showActiveTabUrl = false,
-  pin = null,
   floating = false,
 }: MobileTopBarSearchProps) => {
   const theme = useTheme();
@@ -102,6 +100,7 @@ export const MobileTopBarSearch = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<AppsSearchResultsHandle>(null);
   const { t } = useTranslation(['core']);
+  const isShortLandscape = useShortLandscape();
 
   const showDropdown =
     expanded &&
@@ -131,14 +130,19 @@ export const MobileTopBarSearch = ({
       setDropdownOpen(false);
       return;
     }
-    // Active-tab address editing: show the Share/Copy/Edit/Refresh card first;
-    // open suggestions only once the user starts changing the draft.
+    // The address of the app on screen: the link window first, and results
+    // only once the user starts changing the address.
     if (showActiveTabUrl || (activeTabUrl && !draftTouched)) {
       setDropdownOpen(false);
+      // In landscape the keyboard would cover the link window: it comes up
+      // with a tap on the address there.
+      if (isShortLandscape && activeTabUrl) return;
       const timer = window.setTimeout(() => {
         inputRef.current?.focus();
-        if (activeTabUrl && !draftTouched) {
-          inputRef.current?.select();
+        if (activeTabUrl && !draftTouched && inputRef.current) {
+          inputRef.current.select();
+          // From its start: selecting scrolls to the end.
+          inputRef.current.scrollLeft = 0;
         }
       }, 60);
       return () => window.clearTimeout(timer);
@@ -146,7 +150,13 @@ export const MobileTopBarSearch = ({
     setDropdownOpen(true);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
-  }, [activeTabUrl, draftTouched, expanded, showActiveTabUrl]);
+  }, [
+    activeTabUrl,
+    draftTouched,
+    expanded,
+    isShortLandscape,
+    showActiveTabUrl,
+  ]);
 
   const collapse = useCallback(() => {
     setDraftTouched(false);
@@ -155,9 +165,9 @@ export const MobileTopBarSearch = ({
     onExpandedChange(false);
   }, [activeTabUrl, onExpandedChange, showActiveTabUrl]);
 
-  const currentUrl = (query.trim() || activeTabUrl).trim();
-  // Only while the address field is open for editing — never while browsing.
-  const showUrlActions = expanded && Boolean(activeTabUrl);
+  // What can be done with the page on screen, until its address is changed:
+  // then the results take its place.
+  const showLinkWindow = expanded && Boolean(activeTabUrl) && !draftTouched;
 
   // The results reach down to just above the keyboard (the visible part of
   // the screen), or above the round tab buttons while it is closed.
@@ -197,111 +207,18 @@ export const MobileTopBarSearch = ({
       viewport?.removeEventListener('scroll', measure);
       window.removeEventListener('resize', measure);
     };
-  }, [keyboardInset, navInTopBar, showDropdown, showUrlActions]);
+  }, [keyboardInset, navInTopBar, showDropdown]);
   // GO tablets and landscape: a readable column, not a full-width strip.
   const resultsNarrow = useGoLayout((l) => l.go && l.widthClass !== 'compact');
   const displayTitle =
     activeTabTitle.trim() ||
     (activeTabUrl ? activeTabUrl.replace(/^qortal:\/\//i, '') : '');
 
-  // Share / Copy / Refresh each close the address window once tapped.
-  const handleCopyUrl = useCallback(async () => {
-    if (!currentUrl) return;
-    try {
-      await navigator.clipboard.writeText(currentUrl);
-    } catch {
-      // Clipboard can fail in locked WebViews; ignore quietly.
-    }
-    collapse();
-  }, [collapse, currentUrl]);
-
-  const handleShareUrl = useCallback(async () => {
-    if (!currentUrl) return;
-    // Close first so the share sheet opens over the page, not the edit bar.
-    collapse();
-    try {
-      // Native Android/iOS share sheet (chooser). Prefer Capacitor over
-      // navigator.share — WebView often lacks a real OS share target list.
-      if (Capacitor.isNativePlatform()) {
-        await Share.share({
-          title: displayTitle || 'Qortal',
-          text: currentUrl,
-          dialogTitle: 'Share link',
-        });
-        return;
-      }
-      if (typeof navigator.share === 'function') {
-        await navigator.share({
-          title: displayTitle || 'Qortal',
-          text: currentUrl,
-        });
-      }
-    } catch {
-      // User cancelled the share sheet — do nothing.
-    }
-  }, [collapse, currentUrl, displayTitle]);
-
-  const handleRefresh = useCallback(() => {
-    if (onRefreshActiveTab) {
-      onRefreshActiveTab();
-    } else if (activeTabId) {
-      executeEvent('refreshApp', { tabId: activeTabId });
-    } else {
-      return;
-    }
-    collapse();
-  }, [activeTabId, collapse, onRefreshActiveTab]);
-
-  const urlActionButtonSx = {
-    borderRadius: '50%',
-    color: theme.palette.text.secondary,
-    flexShrink: 0,
-    p: 0.85,
-    '&:active': {
-      backgroundColor: alpha(theme.palette.text.primary, 0.08),
-      color: theme.palette.text.primary,
-    },
-  } as const;
-
-  const urlActions = showUrlActions ? (
-    <Box
-      sx={{
-        alignItems: 'center',
-        display: 'inline-flex',
-        flexShrink: 0,
-        gap: 0.25,
-        width: 'auto',
-      }}
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-    >
-      <IconButton
-        aria-label="Share link"
-        size="medium"
-        onClick={() => void handleShareUrl()}
-        sx={urlActionButtonSx}
-      >
-        <ShareRoundedIcon sx={{ fontSize: 24 }} />
-      </IconButton>
-      <IconButton
-        aria-label="Copy link"
-        size="medium"
-        onClick={() => void handleCopyUrl()}
-        sx={urlActionButtonSx}
-      >
-        <ContentCopyRoundedIcon sx={{ fontSize: 24 }} />
-      </IconButton>
-      <IconButton
-        aria-label="Refresh"
-        size="medium"
-        onClick={handleRefresh}
-        disabled={!activeTabId && !onRefreshActiveTab}
-        sx={urlActionButtonSx}
-      >
-        <RefreshRoundedIcon sx={{ fontSize: 24 }} />
-      </IconButton>
-    </Box>
-  ) : null;
+  const canReload = Boolean(activeTabId || onRefreshActiveTab);
+  const reload = useCallback(() => {
+    if (onRefreshActiveTab) onRefreshActiveTab();
+    else executeEvent('refreshApp', { tabId: activeTabId });
+  }, [activeTabId, onRefreshActiveTab]);
 
   // Something was opened from the results.
   const onOpened = useCallback(() => {
@@ -338,52 +255,6 @@ export const MobileTopBarSearch = ({
     },
     [collapse, handleSubmit]
   );
-
-  const pinLabel = pin
-    ? t(pin.pinned ? 'core:action.unpin' : 'core:action.pin', {
-        postProcess: 'capitalizeFirstChar',
-      })
-    : '';
-  const pinButton =
-    pin && showActiveTabUrl && !expanded ? (
-      <ButtonBase
-        aria-label={pinLabel}
-        aria-pressed={pin.pinned}
-        title={pinLabel}
-        // The address opens for editing on a tap; the pin is a tap of its own.
-        onClick={(event) => {
-          event.stopPropagation();
-          pin.toggle();
-        }}
-        onMouseDown={(event) => event.stopPropagation()}
-        sx={{
-          alignItems: 'center',
-          borderRadius: '50%',
-          color: pin.pinned
-            ? theme.palette.primary.main
-            : theme.palette.text.secondary,
-          display: 'flex',
-          flexShrink: 0,
-          height: 28,
-          justifyContent: 'center',
-          // Into the bar's right padding: a 28 px target that doesn't take
-          // room from the address.
-          mr: -0.75,
-          width: 28,
-          '&:active': {
-            backgroundColor: alpha(theme.palette.text.primary, 0.08),
-          },
-        }}
-      >
-        <PushPinRoundedIcon
-          sx={{
-            fontSize: 17,
-            transform: pin.pinned ? 'rotate(-18deg)' : 'rotate(0deg)',
-            transition: 'transform 140ms ease',
-          }}
-        />
-      </ButtonBase>
-    ) : null;
 
   const searchField = (
     <Paper
@@ -453,6 +324,7 @@ export const MobileTopBarSearch = ({
         autoComplete="off"
         autoCorrect="off"
         inputProps={{
+          spellCheck: false,
           'aria-label': t('core:action.search_apps_or_link', {
             postProcess: 'capitalizeFirstChar',
           }),
@@ -478,7 +350,6 @@ export const MobileTopBarSearch = ({
           },
         }}
       />
-      {pinButton}
       {expanded && query ? (
         <ButtonBase
           onClick={() => {
@@ -502,7 +373,9 @@ export const MobileTopBarSearch = ({
             flexShrink: 0,
             p: 0.75,
           }}
-          aria-label="Search"
+          aria-label={t('core:action.search', {
+            postProcess: 'capitalizeFirstChar',
+          })}
         >
           <ArrowOutwardIcon sx={{ fontSize: 20 }} />
         </ButtonBase>
@@ -511,9 +384,7 @@ export const MobileTopBarSearch = ({
   );
 
   const searchChromeZ = 1300 + 4;
-  const resultsTop = showUrlActions
-    ? `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP} + 48px)`
-    : `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP})`;
+  const resultsTop = `calc(${MOBILE_TOP_BAR_HEIGHT_PX}px + ${SAFE_AREA_TOP})`;
 
   const resultsPanel = showDropdown ? (
     <Box
@@ -545,33 +416,15 @@ export const MobileTopBarSearch = ({
     </Box>
   ) : null;
 
-  const actionsBarBackground =
-    theme.palette.mode === 'dark'
-      ? 'rgb(34, 36, 42)'
-      : theme.palette.background.paper;
-
-  const urlActionsCard = showUrlActions ? (
-    <Paper
-      elevation={0}
-      sx={{
-        alignItems: 'center',
-        backgroundColor: actionsBarBackground,
-        backgroundImage: 'none',
-        border: `1px solid ${theme.palette.divider}`,
-        borderRadius: '999px',
-        display: 'inline-flex',
-        mt: 0.75,
-        px: 0.5,
-        py: 0.2,
-        position: 'absolute',
-        right: 0,
-        top: `calc(100% + 2px)`,
-        width: 'fit-content',
-        zIndex: 2,
-      }}
-    >
-      {urlActions}
-    </Paper>
+  const linkWindow = showLinkWindow ? (
+    <LinkWindow
+      onClose={collapse}
+      onNeedsRoom={() => inputRef.current?.blur()}
+      onReload={canReload ? reload : undefined}
+      tab={activeTab}
+      title={displayTitle}
+      url={activeTabUrl}
+    />
   ) : null;
 
   if (expanded) {
@@ -617,8 +470,8 @@ export const MobileTopBarSearch = ({
                 theme.palette.mode === 'dark'
                   ? 'rgb(28, 30, 36)'
                   : theme.palette.background.paper,
-              // Fixed chrome so the action strip stays above the dismiss layer
-              // (absolute-inside-top-bar was stacking under the fixed backdrop).
+              // Fixed, so the link window stays above the layer that takes
+              // the presses outside (inside the top bar it was under it).
               left: 0,
               paddingLeft: `max(10px, ${SAFE_AREA_LEFT})`,
               paddingRight: `max(10px, ${SAFE_AREA_RIGHT})`,
@@ -650,7 +503,7 @@ export const MobileTopBarSearch = ({
                 <CloseRoundedIcon sx={{ fontSize: 20 }} />
               </IconButton>
               <Box sx={{ flex: 1, minWidth: 0 }}>{searchField}</Box>
-              {urlActionsCard}
+              {linkWindow}
             </Box>
             {resultsPanel}
           </Box>
