@@ -36,6 +36,9 @@ desktop Hub. The format is based on
 - **Open tabs after a restart** _(mobile)_ — closing one of them opened
   another app, closing the last one or all of them left the Apps window for
   Home, and the Apps button did nothing on its first tap.
+- **Empty cards of open tabs** _(mobile)_ — an app that was left while it was
+  still loading had an empty card. It shows the app's icon and address now,
+  until there is something to see.
 - **Closing the search by tapping beside it** _(mobile)_ — the tap also
   pressed what was under it.
 

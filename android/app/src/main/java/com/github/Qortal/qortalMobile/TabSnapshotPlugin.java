@@ -23,7 +23,8 @@ import java.io.ByteArrayOutputStream;
  * The page passes the frame's box in CSS pixels; this copies those pixels
  * from GO's own window with {@link PixelCopy}, which scales them straight
  * into a small bitmap, and returns a JPEG. Nothing is written to disk. The
- * page never asks while a protected screen (FLAG_SECURE) is up.
+ * page never asks while a protected screen (FLAG_SECURE) is up. An app that
+ * has drawn nothing yet gives {@code blank} instead ({@link BlankPicture}).
  */
 @CapacitorPlugin(name = "QortalTabSnapshot")
 public class TabSnapshotPlugin extends Plugin {
@@ -111,6 +112,15 @@ public class TabSnapshotPlugin extends Plugin {
                   if (result != PixelCopy.SUCCESS) {
                     bitmap.recycle();
                     call.reject("copy failed: " + result);
+                    return;
+                  }
+                  int[] pixels = new int[outWidth * outHeight];
+                  bitmap.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight);
+                  if (BlankPicture.isBlank(pixels, outWidth, outHeight)) {
+                    bitmap.recycle();
+                    JSObject blank = new JSObject();
+                    blank.put("blank", true);
+                    call.resolve(blank);
                     return;
                   }
                   ByteArrayOutputStream out = new ByteArrayOutputStream();
