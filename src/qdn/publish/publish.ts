@@ -16,13 +16,16 @@ import { takeStreamedChunkUpload } from '../../utils/streamedChunkUpload';
 import { qdnResourcePath } from '../../utils/qdnPath';
 import {
   fetchFromNode,
+  hasNothingToFinalize,
   isAlreadyOnNode,
+  isCoreFailure,
   isNodeApiKeyRequiredError,
   isNodeKeyRefusal,
   isNoRoomForMore,
   NodeApiKeyRequiredError,
   nodeAnswerError,
   NodeNoAnswerError,
+  NodeRefusalError,
   noAnswerError,
   refusalBody,
 } from './nodeAnswer';
@@ -46,12 +49,10 @@ import aesjs from 'aes-js';
 
 /**
  * How often a transaction the node has no room for is sent again, and for how
- * long: a block comes about once a minute. A screen that does not show what
- * it is waiting for gets its answer sooner.
+ * long at most: a block comes about once a minute.
  */
 const NO_ROOM_RETRY_MS = 15_000;
 const NO_ROOM_WAIT_MS = 20 * 60_000;
-const NO_ROOM_WAIT_UNSEEN_MS = 5 * 60_000;
 
 async function encryptAesCtrChunkWithFallback(
   keyBytes,
@@ -229,7 +230,12 @@ async function resuablePostRetry(
       if (!(err instanceof NodeNoAnswerError)) throw err;
       attempt++;
       if (attempt >= maxRetries) {
-        throw new NodeNoAnswerError(err.message || `Failed to make request`);
+        const message = err.message || `Failed to make request`;
+        // Another try of the whole upload would end the same.
+        if (endpoint.startsWith('/arbitrary/') && isCoreFailure(message)) {
+          throw new NodeRefusalError(message, 500);
+        }
+        throw new NodeNoAnswerError(message);
       }
       if (appInfo?.tabId && resourceInfo) {
         executeEvent('receiveChunks', {
@@ -279,6 +285,9 @@ export const publishData = async ({
   appInfo,
   encryption,
   onProgress,
+  // Until when a node without room for the transaction may be waited for.
+  // Only for a publish GO's window shows; without it there is no waiting.
+  waitForRoomUntil,
 }: any) => {
   // GO's publish window must never break a publish.
   const report = (progress: PublishProgress) => {
@@ -371,12 +380,11 @@ export const publishData = async ({
   // The node takes only so many transactions of one account at a time (25 as
   // Core comes). The next one is sent again, as it is signed, until a block
   // took some of them: nothing is uploaded or paid for twice.
-  const processOnceThereIsRoom = async (signedBytes, node) => {
-    const giveUpAt =
-      Date.now() +
-      (typeof onProgress === 'function'
-        ? NO_ROOM_WAIT_MS
-        : NO_ROOM_WAIT_UNSEEN_MS);
+  const processOnceThereIsRoom = async (signedBytes, node, signer) => {
+    const giveUpAt = Math.min(
+      Date.now() + NO_ROOM_WAIT_MS,
+      waitForRoomUntil ?? 0
+    );
     for (;;) {
       try {
         return await resuablePostRetry(
@@ -391,8 +399,13 @@ export const publishData = async ({
         if (!isNoRoomForMore(error) || Date.now() >= giveUpAt) throw error;
         report({ stage: 'waiting-for-block' });
         await waitUnlessCancelled(NO_ROOM_RETRY_MS);
-        // Another node has none of the files.
-        if ((await getBaseApi()) !== node) throw error;
+        // Another node has none of the files, and what an account signed is
+        // not sent once it has signed out.
+        const signedIn = await getKeyPair().then(
+          (keys) => keys.publicKey,
+          () => null
+        );
+        if (signedIn !== signer || (await getBaseApi()) !== node) throw error;
       }
     }
   };
@@ -417,7 +430,11 @@ export const publishData = async ({
     const node = await getBaseApi();
     let answer;
     try {
-      answer = await processOnceThereIsRoom(Base58.encode(bytes), node);
+      answer = await processOnceThereIsRoom(
+        Base58.encode(bytes),
+        node,
+        Base58.encode(publicKey)
+      );
     } catch (error) {
       if (error instanceof NodeNoAnswerError || isNoRoomForMore(error)) {
         throw withSendAgain(error, async () => {
@@ -433,8 +450,13 @@ export const publishData = async ({
           if (known) {
             noteSentTransaction(known);
             reportPublished();
+            return known;
           }
-          return known;
+          // The other node had no room for it, so it is nowhere: start over
+          // here. One that never answered may have taken it and passed it on:
+          // signing another would pay twice.
+          if (isNoRoomForMore(error)) return null;
+          throw error;
         });
       }
       if (!isAlreadyOnNode(error)) throw error;
@@ -523,7 +545,10 @@ export const publishData = async ({
       }
     }
 
-    let transactionBytes = await uploadData(registeredName, data, fee);
+    return await signAndSend(await uploadData(registeredName, data, fee));
+  };
+
+  const signAndSend = async (transactionBytes) => {
     if (!transactionBytes || transactionBytes.error) {
       throw new Error(transactionBytes?.message || 'Error when uploading');
     } else if (transactionBytes.includes('Error 500 Internal Server Error')) {
@@ -697,7 +722,7 @@ export const publishData = async ({
     const urlCheck = `/arbitrary/check/tmp?totalSize=${file.size}`;
 
     const checkEndpoint = await createEndpoint(urlCheck);
-    const checkRes = await fetch(checkEndpoint);
+    const checkRes = await fetchFromNode(checkEndpoint);
     if (!checkRes.ok) {
       if (isNodeKeyRefusal(checkRes.status, await refusalBody(checkRes))) {
         throw new NodeApiKeyRequiredError();
@@ -820,25 +845,54 @@ export const publishData = async ({
 
   const finalizeChunkedUpload = async (uploadDataUrl, paramQueries) => {
     const finalizeUrl = uploadDataUrl + `/finalize` + paramQueries;
+    const node = await getBaseApi();
+    try {
+      return await requestFinalize(finalizeUrl);
+    } catch (error) {
+      if (!(error instanceof NodeNoAnswerError)) throw error;
+      // The node may still be putting the parts together, and deletes them
+      // when it is done. Parts sent again meanwhile would go with them, and
+      // leave a file without its beginning. So it is asked to finish once
+      // more, and only starts over when it has nothing left of the upload.
+      throw withSendAgain(error, async () => {
+        if ((await getBaseApi()) !== node) return null;
+        report({ stage: 'processing' });
+        let transactionBytes;
+        try {
+          transactionBytes = await finalizeChunkedUpload(
+            uploadDataUrl,
+            paramQueries
+          );
+        } catch (again) {
+          if (hasNothingToFinalize(again)) return null;
+          throw again;
+        }
+        return await signAndSend(transactionBytes);
+      });
+    }
+  };
 
-    const finalizeEndpoint = await createEndpoint(finalizeUrl);
-
-    const response = await fetchFromNode(finalizeEndpoint, {
+  /** The unsigned transaction (Base58) of the parts the node has. */
+  const requestFinalize = async (finalizeUrl: string): Promise<string> => {
+    const response = await fetchFromNode(await createEndpoint(finalizeUrl), {
       method: 'POST',
       headers: {},
     });
-
     if (!response?.ok) {
       const errorText = await refusalBody(response);
-      const refusal = nodeAnswerError(response.status, errorText);
+      const refusal = isCoreFailure(errorText)
+        ? new NodeRefusalError(errorText, response.status)
+        : nodeAnswerError(response.status, errorText);
       if (!isNodeApiKeyRequiredError(refusal)) {
         refusal.message = `Finalize failed: ${errorText}`;
       }
       throw refusal;
     }
-
-    const result = await response.text(); // Base58-encoded unsigned transaction
-    return result;
+    try {
+      return await response.text();
+    } catch (error) {
+      throw noAnswerError(error);
+    }
   };
 
   try {

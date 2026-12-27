@@ -19,6 +19,8 @@ function run(
     answers?: boolean[];
     window?: boolean;
     sameAccount?: () => Promise<boolean>;
+    answerBy?: number;
+    askedAgain?: () => void;
   } = {}
 ) {
   const failed = new Map<number, unknown>();
@@ -28,6 +30,7 @@ function run(
     options.window === false
       ? null
       : {
+          answerBy: options.answerBy ?? Date.now() + 3_600_000,
           tryingAgain: vi.fn(),
           askToTryAgain: vi.fn(async () => answers.shift() ?? false),
         };
@@ -37,6 +40,7 @@ function run(
       failed,
       stopped: () => false,
       sameAccount: options.sameAccount ?? (async () => true),
+      askedAgain: options.askedAgain,
       window,
     })) {
       failed.delete(row);
@@ -124,24 +128,50 @@ describe('trying a publish again', () => {
     expect(window?.askToTryAgain).not.toHaveBeenCalled();
   });
 
-  it('asks nobody without a publish window', async () => {
+  it('tries nothing again without a publish window', async () => {
     const { done, sent } = run(
-      1,
-      { 0: [new Error('refused')] },
+      2,
+      { 0: [new Error('refused')], 1: [noAnswer()] },
       { window: false }
     );
     await done;
+    expect(sent).toEqual([0, 1]);
+  });
+
+  it('starts no try by itself that the app would not wait for', async () => {
+    const { done, sent, window } = run(
+      1,
+      { 0: [noAnswer()] },
+      { answerBy: Date.now() + TRY_AGAIN_DELAYS_MS[0] }
+    );
+    await done;
     expect(sent).toEqual([0]);
+    expect(window?.askToTryAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells apart what the person asked for from its own tries', async () => {
+    const askedAgain = vi.fn();
+    const { done } = run(
+      1,
+      { 0: [noAnswer(), new Error('refused')] },
+      { answers: [true], askedAgain }
+    );
+    await vi.advanceTimersByTimeAsync(TRY_AGAIN_DELAYS_MS[0] - 1);
+    expect(askedAgain).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(askedAgain).toHaveBeenCalledTimes(1);
   });
 
   it('stops when another account is in use by then', async () => {
-    const { done, sent } = run(
+    const { done, sent, window } = run(
       1,
       { 0: [new Error('refused')] },
       { answers: [true], sameAccount: async () => false }
     );
     await done;
     expect(sent).toEqual([0]);
+    expect(window?.tryingAgain).not.toHaveBeenCalled();
   });
 
   it('stops waiting when the publish is cancelled', async () => {

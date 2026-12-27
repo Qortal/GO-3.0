@@ -25,6 +25,7 @@ import {
   getPublishWindowSnapshot,
   noteAppWindow,
   notePublishProgress,
+  minimizePublishWindow,
   notePublishRowFailed,
   notePublishRowPublished,
   offerToTryAgain,
@@ -158,6 +159,45 @@ describe('QdnPublishWindow', () => {
     await expect(answer).resolves.toBe(true);
     expect(getPublishWindowSnapshot().view).toBe('expanded');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('tries one of several again while another one runs', async () => {
+    render(<QdnPublishWindow enabled />);
+    const id = startPublish('hidden');
+    let answer: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      notePublishRowFailed(id, 1, 'Not taken');
+      answer = offerToTryAgain(id);
+    });
+    startPublish('hidden');
+    expect(
+      screen.getByRole('button', { name: /Keep using Q-Share/ })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it('shows a failure in the bubble and lets go of it while another one runs', async () => {
+    render(<QdnPublishWindow enabled />);
+    const id = startPublish('hidden');
+    let answer: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      notePublishRowFailed(id, 1, 'Not taken');
+      answer = offerToTryAgain(id);
+    });
+    startPublish('hidden');
+    act(() => minimizePublishWindow());
+    const bubble = await screen.findByTestId('qdn-publish-bubble');
+    expect(bubble.getAttribute('aria-label')).toBe(
+      'Publishing from Q-Share failed. Tap to see why.'
+    );
+    fireEvent.click(bubble);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Back to Q-Share' })
+    );
+    await expect(answer).resolves.toBe(false);
+    expect(getPublishWindowSnapshot().jobs).toHaveLength(1);
+    expect(getPublishWindowSnapshot().view).toBe('expanded');
   });
 
   it('says that the rest goes on with the next block', () => {

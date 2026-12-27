@@ -196,6 +196,7 @@ import {
   askUnlessBudgeted,
   BudgetAccountChangedError,
   checkBudgetSigner,
+  renewBudgetSession,
   resourcesOnNode,
 } from './appBudgetApproval';
 import { notePermissionRequest } from './permissionTurnChecks';
@@ -2157,10 +2158,11 @@ export const publishQDNResource = async (
 
   if (acceptVar) {
     // GO's publish window (qdn/publish/publishJobs.ts) follows it from here.
-    const publishTracker = startQappPublishTracker(appInfo, [data]);
+    const publishTracker = startQappPublishTracker(appInfo, [data], 'one');
     const publish = () =>
       publishData({
         onProgress: publishTracker?.progressFor(0),
+        waitForRoomUntil: publishTracker?.answerBy,
         registeredName: encodeURIComponent(name),
         data: data64 ? data64 : file,
         service: service,
@@ -2207,6 +2209,7 @@ export const publishQDNResource = async (
           isPublishAborted() ||
           failedBecause.get(0) instanceof BudgetAccountChangedError,
         sameAccount: async () => (await signingPublicKey()) === approvedBy,
+        askedAgain: () => renewBudgetSession(budgetTicket),
         window: publishTracker,
       });
       for await (const row of rounds) {
@@ -2224,7 +2227,13 @@ export const publishQDNResource = async (
       budgetTicket?.done({ service, name, identifier });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
       publishTracker?.finish();
-      if (resPublish?.signature && appFeePayment && checkbox1Var) {
+      if (
+        resPublish?.signature &&
+        appFeePayment &&
+        checkbox1Var &&
+        // Never from another account than the one that agreed to it.
+        (await signingPublicKey()) === approvedBy
+      ) {
         void payAppFeeAfterPublish(appFeePayment);
       }
       return resPublish;
@@ -2657,15 +2666,16 @@ export const publishMultipleQDNResources = async (
     failedBecause.set(resourceIndex, cause);
     publishTracker?.rowFailed(resourceIndex, failure.reason, cause);
   };
-  const publishedResponses = [];
+  /** The node's answers, by resource: the app gets them in its own order. */
+  const publishedResponses = new Map<number, unknown>();
   const publishedResources: {
     service: string;
     name: string;
     identifier: string;
   }[] = [];
   let aborted = false;
-  // Set when the account changed before a resource the budget pays for was
-  // signed: the resources after it aren't published either.
+  // Set when the account changed before a resource was signed: the resources
+  // after it aren't published either.
   let accountChanged: BudgetAccountChangedError | null = null;
 
   const cleanupPublishedOnAbort = async () => {
@@ -2689,6 +2699,7 @@ export const publishMultipleQDNResources = async (
     failed: failedBecause,
     stopped: () => aborted || isPublishAborted() || accountChanged !== null,
     sameAccount: async () => (await signingPublicKey()) === approvedBy,
+    askedAgain: () => renewBudgetSession(budgetTicket),
     window: publishTracker,
   });
   for await (const index of rounds) {
@@ -2700,6 +2711,10 @@ export const publishMultipleQDNResources = async (
     if (isPublishAborted() || aborted) {
       aborted = true;
       break;
+    }
+    // The one before may have waited a while for a block.
+    if (!accountChanged && (await signingPublicKey()) !== approvedBy) {
+      accountChanged = new BudgetAccountChangedError();
     }
     if (accountChanged) {
       recordFailed({
@@ -2892,6 +2907,7 @@ export const publishMultipleQDNResources = async (
             appInfo,
             encryption: encryption || null,
             onProgress: publishTracker?.progressFor(index),
+            waitForRoomUntil: publishTracker?.answerBy,
             beforeSigning: (publicKey: string) =>
               checkBudgetSigner(budgetTicket, publicKey),
           })
@@ -2902,7 +2918,7 @@ export const publishMultipleQDNResources = async (
           identifier: resource.identifier,
         });
         if (response?.signature) {
-          publishedResponses.push(response);
+          publishedResponses.set(index, response);
           publishedResources.push({
             service,
             name: resource?.name || name,
@@ -3007,10 +3023,17 @@ export const publishMultipleQDNResources = async (
     };
     return obj;
   }
-  if (appFeePayment && checkbox1Var) {
+  if (
+    appFeePayment &&
+    checkbox1Var &&
+    // Never from another account than the one that agreed to it.
+    (await signingPublicKey()) === approvedBy
+  ) {
     void payAppFeeAfterPublish(appFeePayment);
   }
-  return publishedResponses;
+  return [...publishedResponses.keys()]
+    .sort((a, b) => a - b)
+    .map((index) => publishedResponses.get(index));
 };
 
 export const voteOnPoll = async (data, isFromExtension, appInfo?) => {

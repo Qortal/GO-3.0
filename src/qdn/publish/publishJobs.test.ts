@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APP_WINDOW_ANSWER_MS,
+  appWaitsMs,
   beginPublishJob,
   dismissPublishWindow,
   expandPublishWindow,
@@ -12,6 +13,7 @@ import {
   notePublishRowBytes,
   notePublishRowFailed,
   notePublishRowPublished,
+  noteAppGone,
   notePublishRowStarted,
   notePublishRowsTriedAgain,
   offerToTryAgain,
@@ -22,7 +24,6 @@ import {
   PUBLISHED_LINGER_MS,
   QDN_PUBLISH_APP_WINDOW_EVENT,
   resetPublishWindowForTests,
-  TRY_AGAIN_LATEST_MS,
   TRY_AGAIN_OFFER_MS,
   tryPublishesAgain,
   type AppWindowCommandDetail,
@@ -307,10 +308,11 @@ describe('publish window store', () => {
         'published',
         'waiting',
       ]);
-      expect(job(id).rows[1]).toMatchObject({ error: null, retrying: true });
+      expect(job(id).rows[1]).toMatchObject({ retrying: true });
 
       notePublishRowStarted(id, 1);
       expect(job(id).rows[1]).toMatchObject({
+        error: null,
         retrying: false,
         state: 'preparing',
       });
@@ -356,8 +358,66 @@ describe('publish window store', () => {
 
     it('offers nothing once the app has given up on its request', async () => {
       const id = beginAndFail();
-      vi.advanceTimersByTime(TRY_AGAIN_LATEST_MS);
+      vi.advanceTimersByTime(appWaitsMs('one', 1));
       await expect(offerToTryAgain(id)).resolves.toBe(false);
+    });
+
+    it('waits no longer than an app does: 20 minutes for each of several', () => {
+      const minutes = (ms: number) => ms / 60_000;
+      expect(minutes(appWaitsMs('one', 1))).toBe(50);
+      expect(minutes(appWaitsMs('several', 1))).toBe(15);
+      expect(minutes(appWaitsMs('several', 2))).toBe(35);
+      expect(minutes(appWaitsMs('several', 30))).toBe(50);
+    });
+
+    it('still says why when the next try never starts', async () => {
+      const id = beginAndFail();
+      const answer = offerToTryAgain(id);
+      tryPublishesAgain();
+      await answer;
+      notePublishRowsTriedAgain(id, [1]);
+      // Another account is in use by now, so nothing is sent.
+      finishPublishJob(id);
+      expect(job(id).rows[1]).toMatchObject({
+        error: 'refused',
+        state: 'failed',
+      });
+    });
+
+    it('says "trying again" for no file once the first one is under way', () => {
+      const id = begin([40 * MB, 40 * MB]);
+      notePublishRowFailed(id, 0, 'refused');
+      notePublishRowFailed(id, 1, 'refused');
+      notePublishRowsTriedAgain(id, [0, 1]);
+      notePublishRowStarted(id, 0);
+      expect(job(id).rows.map(({ retrying }) => retrying)).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    it('opens in place of a window the app drew after it failed', () => {
+      const id = begin([40 * MB]);
+      notePublishRowFailed(id, 0, 'refused');
+      void offerToTryAgain(id);
+      expect(getPublishWindowSnapshot().view).toBe('minimized');
+      noteAppWindow(id, 'hidden');
+      expect(getPublishWindowSnapshot().view).toBe('expanded');
+    });
+
+    it('offers nothing for an app whose tab was closed', async () => {
+      const id = beginAndFail();
+      const answer = offerToTryAgain(id);
+      noteAppGone(job(id).tabId);
+      await expect(answer).resolves.toBe(false);
+      finishPublishJob(id);
+      // What happened stays in view.
+      expect(job(id)).toMatchObject({ outcome: 'partial', canTryAgain: false });
+
+      const next = begin([40 * MB]);
+      noteAppGone(job(next).tabId);
+      notePublishRowFailed(next, 0, 'refused');
+      await expect(offerToTryAgain(next)).resolves.toBe(false);
     });
 
     it('leaves a publish it does not show to its app', async () => {

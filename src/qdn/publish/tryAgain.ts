@@ -5,7 +5,8 @@
  * them) and none of what failed was published, so GO tries it again under that
  * same approval: by itself after a node that did not answer, and once more
  * each time the person asks for it in GO's publish window. The Q-App that
- * asked for the publish gets its answer when that is done.
+ * asked for the publish gets its answer when that is done. GO's own screens
+ * show no such window and stop waiting sooner: they hear of a failure at once.
  */
 import {
   isPublishAborted,
@@ -19,35 +20,28 @@ export const TRY_AGAIN_DELAYS_MS = [15_000, 60_000];
 const ABORT_CHECK_MS = 1_000;
 
 /**
- * A signed transaction the node has not said yes to: it had no room for it,
- * or its answer never came, and then it may well hold it.
+ * Goes on with what the node has not said yes to: the same signed transaction
+ * is sent again (it had no room for it, or its answer never came, and then it
+ * may well hold it), or an upload it did not finish is asked for again. So
+ * nothing is published or paid for twice. Null when there is nothing to go on
+ * with, and the publish can safely start over.
  */
-type SignedButNotTaken = {
-  /**
-   * Sends that same signed transaction again, so nothing can be published or
-   * paid for twice. Null when it can't be: another node is in use now, which
-   * neither has the files nor knows the transaction.
-   */
-  sendAgain: () => Promise<unknown | null>;
-};
+type GoOn = () => Promise<unknown | null>;
 
-const signedOf = new WeakMap<object, SignedButNotTaken>();
+const goOnAfter = new WeakMap<object, GoOn>();
 
-/** Notes on `error` how to go on with what was already signed. */
-export function withSendAgain<E extends object>(
-  error: E,
-  sendAgain: SignedButNotTaken['sendAgain']
-): E {
-  signedOf.set(error, { sendAgain });
+/** Notes on `error` how to go on with what the node already has. */
+export function withSendAgain<E extends object>(error: E, goOn: GoOn): E {
+  goOnAfter.set(error, goOn);
   return error;
 }
 
-const signedBehind = (error: unknown): SignedButNotTaken | null =>
-  error && typeof error === 'object' ? (signedOf.get(error) ?? null) : null;
+const wayOnFrom = (error: unknown): GoOn | null =>
+  error && typeof error === 'object' ? (goOnAfter.get(error) ?? null) : null;
 
 /** Worth another try without asking: nothing the node said was a "no". */
 export const canTryAgainByItself = (error: unknown): boolean =>
-  error instanceof NodeNoAnswerError || signedBehind(error) !== null;
+  error instanceof NodeNoAnswerError || wayOnFrom(error) !== null;
 
 /**
  * Publishes, or goes on from where the try that ended in `lastError` stopped:
@@ -57,8 +51,8 @@ export async function publishOrGoOn<T>(
   lastError: unknown,
   publish: () => Promise<T>
 ): Promise<T> {
-  const signed = signedBehind(lastError);
-  const taken = signed ? await signed.sendAgain() : null;
+  const goOn = wayOnFrom(lastError);
+  const taken = goOn ? await goOn() : null;
   return taken === null ? publish() : (taken as T);
 }
 
@@ -87,8 +81,12 @@ type RoundsInput = {
   stopped: () => boolean;
   /** The account that approved the publish is still the one in use. */
   sameAccount: () => Promise<boolean>;
+  /** The person asked for another try, with the same account in use. */
+  askedAgain?: () => void;
   /** GO's publish window, for a Q-App's publish. */
   window: {
+    /** The app has given up on its request soon after this. */
+    answerBy: number;
     tryingAgain: (rows: number[]) => void;
     askToTryAgain: () => Promise<boolean>;
   } | null;
@@ -103,13 +101,14 @@ export async function* publishRounds({
   failed,
   stopped,
   sameAccount,
+  askedAgain,
   window,
 }: RoundsInput): AsyncGenerator<number> {
   let rows = Array.from({ length: count }, (_, index) => index);
   let triesByItself = 0;
   for (;;) {
     for (const row of rows) yield row;
-    if (stopped()) return;
+    if (stopped() || !window) return;
     const again = [...failed]
       .filter(([, cause]) => cause !== undefined)
       .map(([row]) => row)
@@ -119,21 +118,28 @@ export async function* publishRounds({
     const byItself = again.filter((row) =>
       canTryAgainByItself(failed.get(row))
     );
-    if (byItself.length && triesByItself < TRY_AGAIN_DELAYS_MS.length) {
-      window?.tryingAgain(byItself);
+    const delay = TRY_AGAIN_DELAYS_MS[triesByItself];
+    if (
+      byItself.length &&
+      delay !== undefined &&
+      Date.now() + delay < window.answerBy
+    ) {
+      window.tryingAgain(byItself);
       try {
-        await waitUnlessCancelled(TRY_AGAIN_DELAYS_MS[triesByItself]);
+        await waitUnlessCancelled(delay);
       } catch {
         return;
       }
+      if (stopped() || !(await sameAccount())) return;
       triesByItself += 1;
       rows = byItself;
     } else {
-      if (!(await window?.askToTryAgain())) return;
-      window?.tryingAgain(again);
+      if (!(await window.askToTryAgain())) return;
+      if (stopped() || !(await sameAccount())) return;
+      askedAgain?.();
+      window.tryingAgain(again);
       triesByItself = 0;
       rows = again;
     }
-    if (stopped() || !(await sameAccount())) return;
   }
 }

@@ -1,5 +1,6 @@
 import { type RefObject, useEffect } from 'react';
 import {
+  noteAppGone,
   noteAppWindow,
   QDN_PUBLISH_APP_WINDOW_EVENT,
   type AppWindowCommandDetail,
@@ -63,4 +64,10 @@ export function useQappPublishWindowBridge(
       window.removeEventListener('message', onMessage);
     };
   }, [iframeRef, tabId]);
+
+  // The tab was closed: its app waits for nothing any more.
+  useEffect(() => {
+    if (!tabId) return undefined;
+    return () => noteAppGone(tabId);
+  }, [tabId]);
 }

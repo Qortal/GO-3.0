@@ -34,7 +34,7 @@ import {
   clearPublishAbort,
 } from '../../../utils/publishAbort';
 import { publishData } from '../publish';
-import { publishOrGoOn } from '../tryAgain';
+import { canTryAgainByItself, publishOrGoOn } from '../tryAgain';
 
 const Base58 = Base58Untyped as unknown as {
   encode(bytes: Uint8Array): string;
@@ -101,8 +101,11 @@ function stubNode(answers: (() => Response)[]) {
 }
 
 const stages: string[] = [];
-const publish = () =>
+const publish = (
+  waitForRoomUntil: number | undefined = Date.now() + 3_600_000
+) =>
   publishData({
+    waitForRoomUntil,
     data: 'aGVsbG8=',
     identifier: 'vote-1',
     registeredName: 'Alice',
@@ -180,6 +183,44 @@ describe('a publish the node has no room for yet', () => {
     expect(again.steps).toEqual(['look up', 'upload', 'send']);
   });
 
+  it('starts over nowhere while another node may hold it', async () => {
+    const busy = () => new Response('busy', { status: 503 });
+    stubNode([busy, busy, busy]);
+    const result = publish().then(
+      () => null,
+      (error: unknown) => error
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    const error = await result;
+    node.base = 'http://other.test';
+
+    // The other node may have taken it and passed it on: a second one signed
+    // here would be paid for too.
+    const again = stubNode([]);
+    await expect(publishOrGoOn(error, publish)).rejects.toBe(error);
+    await expect(publishOrGoOn(error, publish)).rejects.toBe(error);
+    expect(again.steps).toEqual(['look up', 'look up']);
+  });
+
+  it('sends nothing any more once the account signed out', async () => {
+    const { steps } = stubNode([NO_ROOM]);
+    const result = publish().then(
+      () => null,
+      (error: unknown) => error
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    keys.value = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(String(await result)).toContain('TOO_MANY_UNCONFIRMED');
+    expect(steps).toEqual(['upload', 'send']);
+  });
+
+  it('does not wait for a screen that does not show it', async () => {
+    const { steps } = stubNode([NO_ROOM]);
+    await expect(publish(0)).rejects.toThrow('TOO_MANY_UNCONFIRMED');
+    expect(steps).toEqual(['upload', 'send']);
+  });
+
   it('stops waiting when the publish is cancelled', async () => {
     const abort = new AbortController();
     bindPublishAbort(abort.signal);
@@ -210,5 +251,91 @@ describe('a publish the node has no room for yet', () => {
     await publishOrGoOn(error, publish);
     expect(again.steps).toEqual(['send']);
     expect(again.sent[0]).toBe(first.sent[0]);
+  });
+});
+
+describe('a file the node did not finish putting together', () => {
+  const file = () => new File([new Uint8Array(64)], 'clip.mp4');
+  const publishFile = () =>
+    publishData({
+      data: file(),
+      identifier: 'vote-1',
+      registeredName: 'Alice',
+      service: 'DOCUMENT_PRIVATE',
+      uploadType: 'file',
+      withFee: true,
+      feeAmount: 1000000,
+      onProgress: ({ stage }: { stage: string }) => stages.push(stage),
+    });
+
+  /** What /finalize says, in turn; then it gives the transaction. */
+  function stubFinalize(answers: (() => Response)[]) {
+    const { steps } = stubNode([]);
+    const node = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const { pathname } = new URL(url);
+        if (pathname === '/arbitrary/check/tmp') return new Response('true');
+        if (pathname.endsWith('/chunk')) {
+          steps.push('part');
+          return new Response('ok');
+        }
+        if (pathname.endsWith('/finalize')) {
+          const answer = answers.shift();
+          if (answer) {
+            steps.push('finalize');
+            return answer();
+          }
+        }
+        return node(url, init);
+      })
+    );
+    return steps;
+  }
+  const outcome = (publishing: Promise<unknown>) =>
+    publishing.then(
+      () => null,
+      (error: unknown) => error
+    );
+  const cutOff = () => new Response('Gateway Timeout', { status: 504 });
+  const core = (error: number, message: string, status: number) => () =>
+    new Response(JSON.stringify({ error, message }), { status });
+
+  it('is asked to finish again, not sent the parts while it may be at it', async () => {
+    const steps = stubFinalize([cutOff]);
+    const error = await outcome(publishFile());
+    expect(steps).toEqual(['part', 'finalize']);
+    expect(canTryAgainByItself(error)).toBe(true);
+    await expect(publishOrGoOn(error, publishFile)).resolves.toMatchObject({
+      signature: SIG,
+    });
+    // 'upload' is the stub's answer with the transaction.
+    expect(steps).toEqual(['part', 'finalize', 'upload', 'send']);
+  });
+
+  it('gets the parts again once it has none left', async () => {
+    const steps = stubFinalize([
+      cutOff,
+      core(125, 'No chunks found for upload', 400),
+    ]);
+    const error = await outcome(publishFile());
+    await publishOrGoOn(error, publishFile);
+    expect(steps).toEqual([
+      'part',
+      'finalize',
+      'finalize',
+      'part',
+      'upload',
+      'send',
+    ]);
+  });
+
+  it('is not sent a file it does not take again by itself', async () => {
+    const steps = stubFinalize([core(5, 'Validation failed', 500)]);
+    const error = await outcome(publishFile());
+    expect(String(error)).toContain('Validation failed');
+    expect(canTryAgainByItself(error)).toBe(false);
+    expect(steps).toEqual(['part', 'finalize']);
   });
 });

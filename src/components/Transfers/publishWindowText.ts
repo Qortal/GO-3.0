@@ -77,6 +77,14 @@ export function canTryAgain(jobs: PublishJob[]): boolean {
   return jobs.some((job) => job.canTryAgain);
 }
 
+/** One that failed and waits for an answer comes before those still running. */
+export function jobsToShow(jobs: PublishJob[]): PublishJob[] {
+  return [
+    ...jobs.filter((job) => job.canTryAgain),
+    ...jobs.filter((job) => !job.canTryAgain),
+  ];
+}
+
 /** A publish that ended lists what failed first: it is what matters then. */
 export function rowsToShow(job: PublishJob): PublishRow[] {
   if (job.outcome === 'running') return job.rows;

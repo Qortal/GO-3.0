@@ -46,6 +46,7 @@ import { immersiveMotionReduced } from '../Mobile/immersive/useImmersiveBars';
 import { selectOpenTab, useOpenTabs } from '../Mobile/useOpenTabs';
 import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
 import {
+  dismissPublish,
   dismissPublishWindow,
   expandPublishWindow,
   getPublishWindowSnapshot,
@@ -90,6 +91,7 @@ import {
   percentText,
   filesPublishedText,
   rowPercent,
+  jobsToShow,
   rowsToShow,
   rowStatusText,
   sizeProgressText,
@@ -926,7 +928,7 @@ function PublishCard({
               overscrollBehavior: 'contain',
             }}
           >
-            {jobs.map((job) => (
+            {jobsToShow(jobs).map((job) => (
               <Box key={job.id}>
                 {jobs.length > 1 ? <JobHeader job={job} /> : null}
                 {rowsToShow(job).map((row, index) => (
@@ -1102,17 +1104,46 @@ function JobHeader({ job }: { job: PublishJob }) {
       <Typography sx={{ flex: 1, fontSize: '13px', fontWeight: 700 }} noWrap>
         {job.appName}
       </Typography>
-      <Typography
-        sx={{
-          color: 'text.secondary',
-          fontSize: '12px',
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
-        {job.outcome === 'running'
-          ? percentText(fraction, t)
-          : windowTitle(job.outcome, t)}
-      </Typography>
+      {job.canTryAgain ? (
+        // One of several: the others may still be running.
+        <>
+          <Button
+            size="small"
+            startIcon={<ReplayRoundedIcon />}
+            onClick={() => tryPublishesAgain(job.id)}
+            sx={{
+              borderRadius: '10px',
+              flex: '0 0 auto',
+              fontSize: '12px',
+              fontWeight: 700,
+              textTransform: 'none',
+            }}
+          >
+            {t('core:qdn_publish.try_again')}
+          </Button>
+          <IconButton
+            size="small"
+            aria-label={t('core:qdn_publish.back_to_app', {
+              app: job.appName,
+            })}
+            onClick={() => dismissPublish(job.id)}
+          >
+            <CloseRoundedIcon fontSize="small" />
+          </IconButton>
+        </>
+      ) : (
+        <Typography
+          sx={{
+            color: 'text.secondary',
+            fontSize: '12px',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {job.outcome === 'running'
+            ? percentText(fraction, t)
+            : windowTitle(job.outcome, t)}
+        </Typography>
+      )}
     </Box>
   );
 }

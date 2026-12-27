@@ -4,6 +4,7 @@
  * them may break the publish itself.
  */
 import {
+  appWaitsMs,
   beginPublishJob,
   finishPublishJob,
   notePublishProgress,
@@ -19,6 +20,8 @@ import { isNodeApiKeyRequiredError, readableNodeError } from './nodeAnswer';
 import type { PublishProgress } from './publishProgress';
 
 type QappPublishTracker = {
+  /** By then the app should have its answer: it gives up soon after. */
+  answerBy: number;
   rowStarted: (index: number) => void;
   /** Size of a file GO resolved late (a stashed file). */
   rowBytes: (index: number, bytes: number) => void;
@@ -77,11 +80,13 @@ export function publishResourceLabel(resource: PublishResourceLike): string {
 
 /**
  * A tracker for a publish a Q-App asked for, or null for GO's own publishes
- * (no tab: GO's screens show their own progress).
+ * (no tab: GO's screens show their own progress). `asked`: for one resource
+ * or for several, which an app waits for differently (appWaitsMs).
  */
 export function startQappPublishTracker(
   appInfo: unknown,
-  resources: PublishResourceLike[]
+  resources: PublishResourceLike[],
+  asked: 'one' | 'several' = 'several'
 ): QappPublishTracker | null {
   const info = (appInfo ?? {}) as {
     tabId?: unknown;
@@ -93,6 +98,7 @@ export function startQappPublishTracker(
   if (!tabId || info.internal === true || !Array.isArray(resources)) {
     return null;
   }
+  const answerBy = Date.now() + appWaitsMs(asked, resources.length);
   let jobId: string;
   try {
     const rows: PublishRowInput[] = resources.map((resource) => ({
@@ -105,6 +111,7 @@ export function startQappPublishTracker(
       appName: text(info.name) || 'Q-App',
       appService: text(info.service) || null,
       rows,
+      answerBy,
     });
   } catch {
     return null;
@@ -119,6 +126,7 @@ export function startQappPublishTracker(
       }
     };
   return {
+    answerBy,
     rowStarted: safe((index: number) => notePublishRowStarted(jobId, index)),
     rowBytes: safe((index: number, bytes: number) =>
       notePublishRowBytes(jobId, index, bytes)

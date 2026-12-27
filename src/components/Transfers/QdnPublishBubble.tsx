@@ -102,7 +102,9 @@ export function QdnPublishBubble({
   // The last press was a drag: a mouse still clicks at the end of one.
   const dragged = useRef(false);
 
-  const outcome = combinedOutcome(jobs);
+  // One that failed and waits for an answer shows, whatever else goes on.
+  const waitsForAnswer = jobs.find((job) => job.canTryAgain);
+  const outcome = waitsForAnswer?.outcome ?? combinedOutcome(jobs);
   const { fraction } = combinedProgress(jobs);
   const processing = outcome === 'running' && isProcessing(jobs);
   const retrying = outcome === 'running' && isRetrying(jobs);
@@ -116,7 +118,7 @@ export function QdnPublishBubble({
         : retrying
           ? theme.palette.warning.main
           : theme.palette.primary.main;
-  const appName = jobs[jobs.length - 1]?.appName ?? '';
+  const appName = (waitsForAnswer ?? jobs[jobs.length - 1])?.appName ?? '';
   const percent = percentText(fraction, t);
 
   // In: from the edge it docks against, or popping up where the card landed.

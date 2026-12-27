@@ -19,7 +19,8 @@ desktop Hub. The format is based on
   goes on as if all had gone well at once. After a node that did not answer,
   GO tries by itself, 15 seconds and then a minute later. It is the same
   publish under the same approval, so it asks for nothing again and an app's
-  budget pays for each file once.
+  budget pays for each file once. With several publishes at once each failed
+  one has its own Try again, and the bubble shows the failure meanwhile.
 
 ### Fixed
 
@@ -27,7 +28,8 @@ desktop Hub. The format is based on
   transactions of one account, so a post with more files ended in "account has
   too many unconfirmed transactions" for the rest. GO now waits for the next
   block and sends the same signed transaction again: nothing is uploaded or
-  paid for twice, and the window says what it is waiting for.
+  paid for twice, and the window says what it is waiting for. It stops when
+  the account signs out.
 - **The publish bubble that did not open** _(mobile)_ — a tap on it opened the
   window and, with the same tap, shrank it again or closed it for good,
   depending on what lay under the finger. It opens now, wherever it floats.

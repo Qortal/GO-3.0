@@ -112,6 +112,25 @@ export function isNoRoomForMore(error: unknown): boolean {
 }
 
 /**
+ * Core tried what it was sent and failed: REPOSITORY_ISSUE (5), which it
+ * answers with a 500. For an upload that covers a file it does not take (too
+ * big for its service, say), so sending the whole file again by itself would
+ * be for nothing. A proxy's own 5xx has no such number.
+ */
+export function isCoreFailure(body: string): boolean {
+  return coreErrorCode(body) === 5;
+}
+
+/** Core has no parts left to put together: the upload starts over. */
+export function hasNothingToFinalize(error: unknown): boolean {
+  return (
+    error instanceof NodeRefusalError &&
+    error.coreCode === 125 &&
+    error.message.includes('No chunks found')
+  );
+}
+
+/**
  * What to show of an error from the node: Core's own sentence, without the
  * JSON around it.
  */
