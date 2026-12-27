@@ -153,13 +153,13 @@ Also asked as: post to torq from go · go home composer torq · write torq post 
 
 ## Q: How do I open the Q-Apps library in GO?
 
-A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its sections are Tabs & pinned, Official apps, Community apps, Categories, My apps and + private app, and each remembers where you scrolled. It opens on Tabs & pinned: your open tabs, if there are any, with your pinned apps under them.
+A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its three big buttons are Tabs & pinned, Official apps and Community apps; small buttons in the top bar are Restore from QDN, Dev Mode when it is on, My apps and + private app. It opens on Tabs & pinned: your open tabs, if there are any, with your pinned apps under them.
 
 Also asked as: q-apps library go · open apps library qortal go · go 3.0 app store · where is the q-apps library go · go library tabs · apps window sections go · what is tabs & pinned
 
 ## Q: How do I search for a Q-App in GO?
 
-A: On the first page of the Apps window the search bar is at the bottom of the screen ("Search apps & open tabs"); on every other page, and in landscape, it is in the top bar. Type a name: it finds your open tabs, pinned apps and bookmarks, and every published app and website. Tap a result, or press the keyboard's Go key for the best match. An app that is already open says Switch to tab, and the + beside it opens it in a new tab. The × beside the bottom bar, or Android's back button, closes the search.
+A: In the Apps window the search bar is at the bottom of the screen ("Search apps & open tabs"); everywhere else, and in landscape, it is in the top bar. Type a name: it finds your open tabs, pinned apps and bookmarks, and every published app and website. Tap a result, or press the keyboard's Go key for the best match. An app that is already open says Switch to tab, and the + beside it opens it in a new tab. The × beside the bottom bar, or Android's back button, closes the search.
 
 Also asked as: search q-apps go · find an app qortal go · go top bar search · search websites qortal go · go 3.0 app search · search at the bottom go · search open tabs go · search bar gone from top bar go
 
@@ -228,7 +228,7 @@ Also asked as: qortino privacy · is qortino private · qortino cloud · does qo
 
 ## Q: How do I open a Q-App in GO?
 
-A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it (at the bottom of the Apps window's first page, in the top bar elsewhere), or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Open tabs in the Apps window shows everything you have open.
+A: Tap Apps for the library and tap Open on an app (Download first if your node doesn't have it yet), search for it (at the bottom of the Apps window, in the top bar elsewhere), or tap a hotkey or a Featured Q-Apps tile on Home. It opens in a tab, and Open tabs in the Apps window shows everything you have open.
 
 Also asked as: open q-app qortal go · start an app in go · launch q-app phone · go 3.0 open app · run a q-app go
 
@@ -450,7 +450,7 @@ Also asked as: go stuck on logo · qortal go won't start · go is having trouble
 
 ## Q: Do my GO Home and pinned apps sync with Qortal Hub?
 
-A: Your pinned apps, folders and bookmarks do, through QDN: Pinned in the Apps window is the desktop Hub's launcher, read from your account's encrypted settings on QDN. After a change on the phone GO offers to save the layout to QDN, and Restore from QDN in Pinned puts back the layout last saved there, from Hub or another device. Hotkeys stay in GO for each account, and the Home order stays on the phone.
+A: Your pinned apps, folders and bookmarks do, through QDN: Pinned in the Apps window is the desktop Hub's launcher, read from your account's encrypted settings on QDN. After a change on the phone GO offers to save the layout to QDN, and the cloud button at the top of the Apps window (Restore from QDN) puts back the layout last saved there, from Hub or another device. A green tick on it means both are the same. Hotkeys stay in GO for each account, and the Home order stays on the phone.
 
 Also asked as: go hub pinned apps sync · go hotkeys sync hub · hub pins on my phone · go folders on hub · pinned q-app backup go
 
@@ -660,7 +660,7 @@ Also asked as: pinned tab go · go pinned apps · go home screen of apps · pinn
 
 ## Q: How do I make and manage folders for my pinned apps in GO?
 
-A: Tap New folder under your pinned apps in the Apps window to add one. Long-press a folder for Open, Rename folder, Small or Large folder and Delete folder (GO asks first; open tabs stay open), or hold and drag it to a new place. Inside an open folder, hold an app to move it; drag it off the folder to close the folder, then drop the app on another one.
+A: Hold a pinned app in the Apps window and drop it on another app to put both in a new folder, or long-press it, let go and pick New folder. Long-press a folder for Open, Rename folder, Small or Large folder and Delete folder (GO asks first; open tabs stay open), or hold and drag it to a new place. Inside an open folder, hold an app to move it; drag it off the folder to close the folder, then drop the app on another one.
 
 Also asked as: new folder pinned go · rename folder go · delete folder go · large folder small folder go · move app to folder go · How do I make and manage folders in GO's Pinned tab?
 
@@ -696,7 +696,7 @@ Also asked as: close tabs window go · leave open tabs go · tabs wont close go 
 
 ## Q: What does Restore from QDN in GO's Pinned do?
 
-A: It puts back the pinned apps, folders and bookmarks last saved on QDN for this account, from the desktop Hub or another device. The pill next to New folder in Pinned (a button under Browse apps while nothing is pinned) opens a sheet with when that layout was saved, how many pinned apps, folders and bookmarks QDN holds next to this phone, and Restore. Changes made on the phone that weren't saved are dropped, and nothing is published. It shows only when QDN holds a saved layout. GO no longer has Import Hub dashboard: Pinned shows the Hub's pinned apps itself.
+A: It puts back the pinned apps, folders and bookmarks last saved on QDN for this account, from the desktop Hub or another device. The cloud button at the top of the Apps window opens a sheet with when that layout was saved, how many pinned apps, folders and bookmarks QDN holds next to this phone, and Restore. A green tick on the button means this phone shows what is saved; an amber dot means it has unsaved changes, which Restore drops and Save to QDN keeps. It shows only when QDN holds a saved layout. GO no longer has Import Hub dashboard: Pinned shows the Hub's pinned apps itself.
 
 Also asked as: restore from qdn go · restore layout qdn go · import hub dashboard go · bring hub pinned apps to phone · copy hub apps to go · go hub dashboard import
 
@@ -950,15 +950,15 @@ Also asked as: qortal.link gateway address go · gateway links qortal go · hub.
 
 ## Q: What do the gold stars in GO's Q-Apps library mean?
 
-A: They mark the Featured apps: the 10 best-rated apps of Community apps and of each category, counting only apps with at least 2 votes. The stars show each app's score and how many votes it has. Official apps has its own Featured row too.
+A: They mark the Featured apps: the 10 best-rated apps of Community apps, counting only apps with at least 2 votes. The stars show each app's score and how many votes it has. Official apps has its own Featured row too.
 
 Also asked as: gold stars q-apps go · featured apps library go · top rated apps go · go library featured row · best rated q-apps phone
 
 ## Q: How do I browse Q-Apps by category in GO?
 
-A: Open Categories in the library and tap one. Its page lists the category's apps with their own search, and a Featured row when some of them have at least 2 votes. Back returns you to where you were.
+A: In the Apps window tap Community apps, then the Category dropdown above the list: it shows how many apps each category has. Pick one and the list shows only those; All brings everything back. Sort by and Status beside it work the same way.
 
-Also asked as: q-app categories go · go library categories tab · browse apps by category phone · category page go · go app categories list
+Also asked as: q-app categories go · go library categories tab · where is categories go · browse apps by category phone · category page go · go app categories list
 
 ## Q: How do I rename a tab or change its address in GO?
 
@@ -966,11 +966,11 @@ A: In the Apps window's Open tabs, long-press the tab's card. Tab options has Re
 
 Also asked as: rename tab go · change qortal address tab go · restore original name go · remove from folder go · tab options go
 
-## Q: What is the My apps tab in GO's library?
+## Q: What is My apps in GO's Apps window?
 
-A: It lists the apps and websites you published under your registered name, with buttons to update them or to publish a new app or website. Publishing needs a registered name and your own node, and each name can have one app and one website.
+A: The rocket button at the top of the Apps window. It lists the apps and websites you published under your registered name, with buttons to update them or to publish a new app or website; tap it again to go back. Publishing needs a registered name and your own node, and each name can have one app and one website.
 
-Also asked as: my apps tab qortal go · my published apps go · publish app from go · go library my apps tab · update my q-app go
+Also asked as: What is the My apps tab in GO's library? · my apps tab qortal go · my published apps go · publish app from go · go library my apps tab · update my q-app go
 
 ## Q: Why doesn't a long press let me move a window on GO's Home?
 

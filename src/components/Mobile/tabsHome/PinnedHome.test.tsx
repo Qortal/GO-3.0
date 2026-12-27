@@ -53,6 +53,9 @@ import { setPinnedAppsAccount } from '../../../utils/pinnedAppsStorage';
 import { APP_BOOKMARKS_STORAGE_KEY } from '../../Apps/AppBookmarks/bookmarkStorage';
 import { saveLauncherView } from '../../Apps/AppsLauncher/launcherItems';
 import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
+import { layoutSheetOpenAtom } from '../appsTopBar/appsTopBarState';
+import { goDevModeEnabledAtom } from '../devMode/devModeApp';
+import { goBookmarksStateAtom } from '../goLauncher/goLauncherStore';
 import { PinnedHome } from './PinnedHome';
 
 const ADDRESS = 'QPhone';
@@ -62,6 +65,18 @@ const tileKeys = () =>
   Array.from(document.querySelectorAll('[data-home-tile]')).map((tile) =>
     tile.getAttribute('data-home-tile')
   );
+
+/** QDN holds a layout with one pinned app. */
+const savedLayout = {
+  address: ADDRESS,
+  status: 'read' as const,
+  saved: {
+    pins: [{ name: 'Q-Mail', service: 'APP' }],
+    data: { folders: [], bookmarks: [] },
+    order: [],
+  } as never,
+  hasCopy: true,
+};
 
 const renderPinned = async (scrollParent: HTMLElement | null = null) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
@@ -282,40 +297,44 @@ describe('PinnedHome', () => {
     });
   });
 
-  it('offers Restore from QDN once QDN holds a layout, with what it holds', async () => {
+  it('has no row of buttons under the tiles', async () => {
     const store = await renderPinned();
-    expect(
-      screen.queryByRole('button', { name: 'core:launcher.restore' })
-    ).toBeNull();
-
     act(() => {
-      store.set(savedAppsStateAtom, {
-        address: ADDRESS,
-        status: 'read',
-        saved: {
-          pins: [{ name: 'Q-Mail', service: 'APP' }],
-          data: { folders: [], bookmarks: [] },
-          order: [],
-        } as never,
-        hasCopy: true,
-      });
+      store.set(goDevModeEnabledAtom, true);
+      store.set(savedAppsStateAtom, savedLayout);
     });
-    // The pill (the save offer, which shows now too, has its own).
-    const pill = screen
-      .getAllByRole('button', { name: 'core:launcher.restore' })
-      .find((button) => !button.className.includes('MuiButton-root'))!;
-    fireEvent.click(pill);
-
-    expect(
-      await screen.findByText('core:launcher.restore_title')
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('restore-qdn-pins')).toHaveTextContent('1');
-    // This phone: three pinned apps, the Media folder, two bookmarks.
-    expect(screen.getByTestId('restore-phone-pins')).toHaveTextContent('3');
-    expect(screen.getByTestId('restore-phone-folders')).toHaveTextContent('1');
-    expect(screen.getByTestId('restore-phone-bookmarks')).toHaveTextContent(
-      '2'
+    // The offer to save this phone's layout, which shows now, has its own.
+    fireEvent.click(await screen.findByText('core:launcher.save_later'));
+    await waitFor(() =>
+      expect(screen.queryByText('core:launcher.save_title')).toBeNull()
     );
+    expect(
+      screen
+        .queryAllByRole('button')
+        .filter((button) => !button.closest('[data-home-tile]'))
+    ).toEqual([]);
+  });
+
+  it('opens the sheet from the empty page, once QDN holds a layout', async () => {
+    const store = await renderPinned();
+    // Nothing pinned: no apps, no folders, no bookmarks.
+    act(() => {
+      store.set(sortablePinnedAppsAtom, []);
+      store.set(goBookmarksStateAtom, {
+        address: ADDRESS,
+        data: { folders: [], bookmarks: [] },
+        ready: true,
+      } as never);
+    });
+    await screen.findByText('core:tabs_home.empty_hint');
+    act(() => {
+      store.set(savedAppsStateAtom, savedLayout);
+    });
+    const [button] = await screen.findAllByRole('button', {
+      name: 'core:launcher.restore',
+    });
+    fireEvent.click(button);
+    expect(store.get(layoutSheetOpenAtom)).toBe(true);
   });
 
   describe('open tabs', () => {

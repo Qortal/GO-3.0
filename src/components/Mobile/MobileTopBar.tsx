@@ -98,6 +98,7 @@ import {
 import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
 import { appsBottomSearchShownAtom } from './appsSearch/bottomSearchState';
+import { appsTopBarSlotAtom } from './appsTopBar/appsTopBarState';
 import { useTopBarPin } from './useTopBarPin';
 import { MobileTabBar } from './MobileTabBar';
 import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
@@ -306,11 +307,11 @@ export const MobileTopBar = ({
     activeTabUrl
   );
   const hideBrandCluster = searchExpanded || showActiveTabUrl;
-  // The Apps window has its search bar at the bottom of the screen, on the
-  // page with the open tabs and pinned apps. A search already open here
-  // stays.
+  // The Apps window has its search bar at the bottom of the screen, and its
+  // small buttons here in its place. A search already open here stays.
   const searchAtBottom =
     useAtomValue(appsBottomSearchShownAtom) && !hideBrandCluster;
+  const setAppsTopBarSlot = useSetAtom(appsTopBarSlotAtom);
   const selectedNode = useAtomValue(selectedNodeInfoAtom);
   const setP2pHealth = useSetAtom(p2pHealthAtom);
   const {
@@ -776,10 +777,7 @@ export const MobileTopBar = ({
             <ReticulumTopBadge />
           </Box>
 
-          {searchAtBottom ? (
-            // Its place, so the avatar stays at the right.
-            <Box aria-hidden sx={{ flex: 1 }} />
-          ) : (
+          {searchAtBottom ? null : (
             <MobileTopBarSearch
               activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
               activeTabTitle={
@@ -818,6 +816,18 @@ export const MobileTopBar = ({
               floating={floating}
             />
           )}
+          {/* The Apps window's small buttons (AppsTopBarActions). In the
+              search field's place it keeps the avatar at the right. */}
+          <Box
+            ref={setAppsTopBarSlot}
+            sx={{
+              alignItems: 'center',
+              display: hideBrandCluster ? 'none' : 'flex',
+              flex: searchAtBottom ? '1 1 0' : '0 1 auto',
+              justifyContent: 'flex-end',
+              minWidth: 0,
+            }}
+          />
 
           <Box
             sx={{

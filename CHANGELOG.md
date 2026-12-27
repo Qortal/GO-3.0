@@ -16,14 +16,28 @@ desktop Hub. The format is based on
 - **Open tabs and pinned apps on one page, with the search at the bottom**
   _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
   right under them, instead of on one of two sections; with no tab open it is
-  the pinned apps alone. The search bar of that page is at the bottom of the
+  the pinned apps alone. The window's search bar is at the bottom of the
   screen, over the round buttons, in reach of the thumb: it finds the open
   tabs (by the name you gave them too), the pinned apps and bookmarks, those
   in folders included, and every published app and website, with the best
   match next to the field. A tab in the results is switched to, and its +
-  opens the app once more. The round button beside the search goes to the
-  pinned apps, or back to the open tabs. The search in the top bar, on every
-  other page, finds the same. In landscape the search stays in the top bar.
+  opens the app once more. On the first page the round button beside the
+  search goes to the pinned apps, or back to the open tabs. The search in the
+  top bar, outside the Apps window, finds the same. In landscape the search
+  stays in the top bar.
+- **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
+  one row of three buttons: Tabs & pinned, Official apps and Community apps.
+  Restore from QDN, Dev Mode, My apps and + private app are small buttons in
+  the top bar, where the search was. The one for QDN has a green tick while
+  this phone shows the layout saved there and an amber dot while it does not;
+  its sheet says so too, and can then save this phone's layout instead. The
+  row under the pinned apps is gone: drop an app on another to make a folder,
+  or use New folder in the menu of a long press.
+- **Categories in Community apps** _(mobile)_ — the page of categories is a
+  dropdown over the community apps now, with how many apps each has. Sort by,
+  Category and Status have their name in the field and an icon and a tick in
+  their lists, in GO's light and dark colours, and one that narrows the list
+  is highlighted.
 - **The Apps button shows the number of open tabs alone** _(mobile)_ — it has
   its dots only when no app is open.
 

@@ -926,7 +926,7 @@ Also asked as: link to another qdn website · qortal links in my website · show
 
 ## Q: Can I publish a website from Qortal GO?
 
-A: Yes, if GO is connected to your own node or to a private node you have the API key for: the My apps tab in GO's Q-Apps library has the same publish website form as Hub. On the public node it doesn't work, because the public node doesn't take uploads.
+A: Yes, if GO is connected to your own node or to a private node you have the API key for: My apps, the rocket button at the top of GO's Apps window, has the same publish website form as Hub. On the public node it doesn't work, because the public node doesn't take uploads.
 
 Also asked as: publish website from go · publish site on my phone qortal · go my apps publish website · upload website with qortal go · publish website go · publish a website on my phone · phone website publish qdn
 
@@ -1226,7 +1226,7 @@ Also asked as: public vs private gateway · private gateway for one website · g
 
 ## Q: Where do I see the apps and websites I published?
 
-A: In the Q-Apps library's My apps tab in Hub or GO. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
+A: In Hub, in the My apps tab of the Q-Apps library; in GO, under the rocket button at the top of the Apps window. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
 
 Also asked as: my published apps · my published websites · see what i published in hub · my apps tab published · where are my published apps · apps i published · list of my qdn apps
 

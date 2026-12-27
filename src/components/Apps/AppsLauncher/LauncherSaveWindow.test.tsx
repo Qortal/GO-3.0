@@ -29,6 +29,7 @@ import {
   settingsQDNLastUpdatedAtom,
   sortablePinnedAppsAtom,
 } from '../../../atoms/global';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
 import { launcherViewStorageKey } from './launcherItems';
 import { launcherEditsAtom } from './launcherQdnSync';
@@ -369,6 +370,17 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
       expect(screen.queryByRole('status')).toBeNull();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('waits for a save started from the top bar', async () => {
+    const { store } = setUp({ onRestore: vi.fn() });
+    act(() => store.set(savingSettingsAtom, true));
+    expect(screen.getByRole('button', { name: SAVE })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RESTORE })).toBeDisabled();
+
+    act(() => store.set(savingSettingsAtom, false));
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RESTORE })).toBeEnabled();
   });
 
   it('goes back to the offer when the restore is called off', async () => {

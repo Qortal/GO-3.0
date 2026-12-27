@@ -3,9 +3,6 @@ import { alpha, type Theme } from '@mui/material/styles';
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import VerifiedRoundedIcon from '@mui/icons-material/VerifiedRounded';
 import PublicRoundedIcon from '@mui/icons-material/PublicRounded';
-import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
-import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
-import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useOpenAppTabCount } from '../../Mobile/openAppTabCount';
@@ -113,34 +110,16 @@ const MOBILE_TABS: MobileTabItem[] = [
     icon: PublicRoundedIcon,
     tone: (theme) => theme.palette.success.main,
   },
-  {
-    value: 'categories',
-    labelKey: 'core:tabs.categories',
-    icon: CategoryRoundedIcon,
-    tone: (theme) => theme.palette.info.main,
-  },
-  {
-    value: 'my-apps',
-    labelKey: 'core:tabs.my_apps',
-    icon: RocketLaunchRoundedIcon,
-    tone: (theme) => theme.palette.secondary.main,
-  },
-  {
-    value: 'private',
-    labelKey: 'core:tabs.add_private',
-    icon: LockRoundedIcon,
-    tone: (theme) => theme.palette.error.light,
-  },
 ];
 
 const MOBILE_TAB_GAP = 8;
-const MOBILE_TAB_COLUMNS = 3;
-const MOBILE_TAB_ROWS = Math.ceil(MOBILE_TABS.length / MOBILE_TAB_COLUMNS);
 
 /**
- * Phones: the library's sections as two rows of buttons, each with its own
- * coloured icon. A soft highlight glides to the chosen one. The open tabs
- * and pinned apps come first, with the number of open tabs on the corner.
+ * Phones: the library's main sections as one row of buttons, each with its
+ * own coloured icon. A soft highlight glides to the chosen one. The open tabs
+ * and pinned apps come first, with the number of open tabs on the corner. My
+ * apps and private apps are small buttons in the top bar
+ * (AppsTopBarActions), the categories a filter of the community apps.
  */
 const MobileLibraryTabs = ({
   currentTab,
@@ -154,9 +133,7 @@ const MobileLibraryTabs = ({
   const selectedIndex = isSearchActive
     ? -1
     : MOBILE_TABS.findIndex((item) => item.value === currentTab);
-  const columns = MOBILE_TAB_COLUMNS;
-  const column = Math.max(0, selectedIndex) % columns;
-  const row = Math.floor(Math.max(0, selectedIndex) / columns);
+  const columns = MOBILE_TABS.length;
   const isDark = theme.palette.mode === 'dark';
 
   return (
@@ -168,8 +145,6 @@ const MobileLibraryTabs = ({
       sx={{
         display: 'grid',
         gap: `${MOBILE_TAB_GAP}px`,
-        // Equal rows, so the highlight fits whichever row it is on.
-        gridAutoRows: '1fr',
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
         position: 'relative',
         py: 0.5,
@@ -188,15 +163,13 @@ const MobileLibraryTabs = ({
           borderRadius: '16px',
           boxShadow: `0 6px 18px ${alpha(theme.palette.primary.main, 0.18)}`,
           boxSizing: 'border-box',
-          height: `calc((100% - ${theme.spacing(1)} - ${
-            (MOBILE_TAB_ROWS - 1) * MOBILE_TAB_GAP
-          }px) / ${MOBILE_TAB_ROWS})`,
+          bottom: theme.spacing(0.5),
           left: 0,
           opacity: selectedIndex === -1 ? 0 : 1,
           pointerEvents: 'none',
           position: 'absolute',
           top: theme.spacing(0.5),
-          transform: `translate(calc(${column} * (100% + ${MOBILE_TAB_GAP}px)), calc(${row} * (100% + ${MOBILE_TAB_GAP}px)))`,
+          transform: `translateX(calc(${Math.max(0, selectedIndex)} * (100% + ${MOBILE_TAB_GAP}px)))`,
           transition:
             'transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 160ms ease',
           width: `calc((100% - ${
@@ -233,44 +206,55 @@ const MobileLibraryTabs = ({
               borderRadius: '16px',
               color: selected ? 'text.primary' : 'text.secondary',
               display: 'flex',
-              gap: 0.75,
-              justifyContent: 'flex-start',
-              minHeight: 50,
+              // The name under the icon has the button's whole width, so it
+              // breaks between words, not inside one.
+              flexDirection: 'column',
+              gap: 0.5,
+              justifyContent: 'center',
+              minHeight: 54,
               minWidth: 0,
               position: 'relative',
-              px: 0.75,
+              px: 0.5,
               py: 0.75,
-              textAlign: 'left',
+              textAlign: 'center',
               transition:
                 'background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 140ms ease',
               zIndex: 1,
               '&:active': { transform: 'scale(0.96)' },
+              // Beside it where the buttons are wide (landscape, tablets).
+              '@media (min-width: 600px)': {
+                flexDirection: 'row',
+                gap: 1,
+                minHeight: 44,
+              },
             }}
           >
             <Box
               sx={{
                 alignItems: 'center',
                 backgroundColor: alpha(tone, selected ? 0.24 : 0.14),
-                borderRadius: '10px',
+                borderRadius: '9px',
                 color: tone,
                 display: 'flex',
                 flexShrink: 0,
-                height: 28,
+                height: 25,
                 justifyContent: 'center',
                 position: 'relative',
                 transition: 'background-color 200ms ease, transform 260ms ease',
                 transform: selected ? 'scale(1.06)' : 'none',
-                width: 28,
+                width: 25,
               }}
             >
-              <Icon sx={{ fontSize: 17 }} />
+              <Icon sx={{ fontSize: 16 }} />
             </Box>
             <Box
               component="span"
               sx={{
                 display: '-webkit-box',
-                fontSize: 12,
-                fontWeight: selected ? 700 : 600,
+                // A little smaller on the narrowest phones; one weight, so
+                // choosing a button never makes its name wrap.
+                fontSize: 'clamp(10px, 3.2vw, 11.5px)',
+                fontWeight: 600,
                 hyphens: 'auto',
                 lineHeight: 1.2,
                 maxWidth: '100%',

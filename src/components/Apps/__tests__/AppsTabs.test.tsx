@@ -146,17 +146,18 @@ describe('AppsTabs', () => {
   });
 
   describe('on phones', () => {
-    it('shows six buttons, the open tabs and pinned apps first', () => {
+    it('shows three buttons, the open tabs and pinned apps first', () => {
       render(
         <TestWrapper>
           <AppsTabs currentTab="home" isMobile onTabChange={vi.fn()} />
         </TestWrapper>
       );
       const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(6);
+      expect(tabs).toHaveLength(3);
       expect(tabs[0]).toHaveTextContent(/tabs & pinned/i);
       expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
       expect(tabs[1]).toHaveTextContent(/official apps/i);
+      expect(tabs[2]).toHaveTextContent(/community apps/i);
     });
 
     it('shows the number of open app tabs on the first button', () => {
@@ -200,6 +201,19 @@ describe('AppsTabs', () => {
       expect(onTabChange).toHaveBeenCalledWith('community');
       await user.click(screen.getByText(/pinned/i));
       expect(onTabReselect).toHaveBeenCalledWith('home');
+    });
+
+    it('marks nothing on My apps, which is in the top bar', () => {
+      render(
+        <TestWrapper>
+          <AppsTabs currentTab="my-apps" isMobile onTabChange={vi.fn()} />
+        </TestWrapper>
+      );
+      screen
+        .getAllByRole('tab')
+        .forEach((tab) =>
+          expect(tab).toHaveAttribute('aria-selected', 'false')
+        );
     });
 
     it('marks nothing while search results show', () => {

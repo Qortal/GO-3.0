@@ -675,7 +675,7 @@ Also asked as: dev mode couldn't open zip · is index.html in it · dev mode zip
 
 ## Q: I can't find the Dev Mode button in GO. Where is it?
 
-A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button then shows next to New folder, under your pinned apps in the Apps window.
+A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button (<>) then shows at the top of the Apps window, beside the rocket of My apps.
 
 Also asked as: dev mode button missing · where is dev mode go · enable dev mode go · try q-app zip on phone
 

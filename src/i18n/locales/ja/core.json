@@ -932,7 +932,7 @@
     "error_too_large": "zip が大きすぎます（最大 {{amount}} MB）",
     "error_unreadable": "zip を読み込めませんでした",
     "refresh_unreadable": "zip を再度読み込めなかったため、前回のコピーを再読み込みしました。選び直すには開発モードをタップしてください。",
-    "setting_description": "ピン留めしたアプリの「新しいフォルダ」の横に開発モードボタンを表示します。この端末にある Q-App の .zip を選んで、公開前に試せます。GO は端末のメモリ上でビルドし、ノードには何も送りません。",
+    "setting_description": "アプリ画面の上部に開発モードボタンを表示します。この端末にある Q-App の .zip を選んで、公開前に試せます。GO は端末のメモリ上でビルドし、ノードには何も送りません。",
     "title": "開発モード"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "グリッド",
       "view_list": "リスト"
     },
+    "not_synced": "このスマートフォンでの変更はまだQDNに保存されていません",
     "restore": "QDNから復元",
     "restore_action": "復元",
     "restore_bookmarks": "QDNからブックマークを復元",
@@ -1122,7 +1123,8 @@
     "save_later": "今はしない",
     "save_retry": "再試行",
     "save_text": "ピン留めしたアプリ、ブックマーク、フォルダーが、この並びのまま、サインインするすべての端末に表示されます。",
-    "save_title": "このレイアウトをQDNに保存しますか？"
+    "save_title": "このレイアウトをQDNに保存しますか？",
+    "synced": "QDNと同期済み"
   },
   "level": "レベル",
   "library": "図書館",
@@ -2236,7 +2238,6 @@
     "make_large": "大きいフォルダ",
     "make_small": "小さいフォルダ",
     "more_apps": "ほか{{amount}}個のアプリ",
-    "new_folder": "新しいフォルダ",
     "new_folder_name": "新しいフォルダ",
     "new_folder_with_tab": "このタブで新しいフォルダを作成",
     "no_description": "説明はありません。",

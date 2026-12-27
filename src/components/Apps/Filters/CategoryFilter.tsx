@@ -7,12 +7,15 @@ import {
   styled,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { getCategoryIcon } from '../config/categoryIcons';
 import { MobileLabeledSelect } from './MobileLabeledSelect';
 
 interface CategoryFilterProps {
   value: string;
   onChange: (value: string) => void;
   categories: Array<{ id: string; name: string }>;
+  /** Phones: how many apps each has, `all` for all of them. */
+  counts?: Record<string, number>;
   isMobile?: boolean;
 }
 
@@ -46,6 +49,7 @@ export const CategoryFilter = ({
   value,
   onChange,
   categories,
+  counts,
   isMobile = false,
 }: CategoryFilterProps) => {
   const { t } = useTranslation(['core']);
@@ -64,17 +68,22 @@ export const CategoryFilter = ({
         id="category-filter"
         label={label}
         value={value}
+        isActive={value !== 'all'}
         onChange={handleChange}
-      >
-        <MenuItem value="all">
-          {t('core:filter.all', { postProcess: 'capitalizeFirstChar' })}
-        </MenuItem>
-        {categories.map((category) => (
-          <MenuItem key={category.id} value={category.id}>
-            {category.name}
-          </MenuItem>
-        ))}
-      </MobileLabeledSelect>
+        options={[
+          {
+            value: 'all',
+            label: t('core:filter.all', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+          },
+          ...categories.map(({ id, name }) => ({ value: id, label: name })),
+        ].map((option) => ({
+          ...option,
+          count: counts ? (counts[option.value] ?? 0) : undefined,
+          icon: getCategoryIcon(option.value),
+        }))}
+      />
     );
   }
 

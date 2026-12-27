@@ -22,8 +22,37 @@ vi.mock('../../Mobile/tabsHome/OpenTabsSection', () => ({
   ),
 }));
 vi.mock('../../Mobile/appsSearch/AppsBottomSearch', () => ({
-  AppsBottomSearch: ({ isVisible }: { isVisible: boolean }) => (
-    <div data-testid="bottom-search" data-visible={String(isVisible)} />
+  AppsBottomSearch: ({
+    isVisible,
+    canJump,
+  }: {
+    isVisible: boolean;
+    canJump: boolean;
+  }) => (
+    <div
+      data-can-jump={String(canJump)}
+      data-testid="bottom-search"
+      data-visible={String(isVisible)}
+    />
+  ),
+}));
+vi.mock('../../Mobile/appsTopBar/AppsTopBarActions', () => ({
+  AppsTopBarActions: ({
+    isShown,
+    isMyAppsShown,
+    onToggleMyApps,
+  }: {
+    isShown: boolean;
+    isMyAppsShown: boolean;
+    onToggleMyApps: () => void;
+  }) => (
+    <button
+      aria-pressed={isMyAppsShown}
+      data-shown={String(isShown)}
+      onClick={onToggleMyApps}
+    >
+      top bar my apps
+    </button>
   ),
 }));
 vi.mock('../AppsLibrary', async (importOriginal) => {
@@ -218,14 +247,14 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(shown()).toBe('official');
   });
 
-  it('keeps the section after a category and back', () => {
+  it('keeps My apps after a publish form and back', () => {
     const view = renderLibrary({ isShow: true });
-    fireEvent.click(screen.getByText('core:tabs.categories'));
+    fireEvent.click(screen.getByText('top bar my apps'));
 
     view.rerender({ isShow: false, isWindowOpen: true });
     view.rerender({ isShow: true, isWindowOpen: true });
 
-    expect(shown()).toBe('categories');
+    expect(shown()).toBe('my-apps');
   });
 
   it("lands when the window opens on an app's info (from a link)", () => {
@@ -261,14 +290,36 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(screen.getByText('Q-Tube')).toBeInTheDocument();
   });
 
-  it('has the search at the bottom on that page only', () => {
-    renderLibrary({ isShow: true });
-    expect(screen.getByTestId('bottom-search').dataset.visible).toBe('true');
+  it('has the search at the bottom on every page, with the jump on the first', () => {
+    const view = renderLibrary({ isShow: true });
+    const search = () => screen.getByTestId('bottom-search').dataset;
+    expect(search()).toMatchObject({ visible: 'true', canJump: 'true' });
 
     fireEvent.click(screen.getByText('core:tabs.official_apps'));
-    expect(screen.queryByTestId('bottom-search')).toBeNull();
+    expect(search()).toMatchObject({ visible: 'true', canJump: 'false' });
 
-    fireEvent.click(screen.getByText('core:tabs_home.tabs_and_pinned'));
-    expect(screen.getByTestId('bottom-search').dataset.visible).toBe('true');
+    // An app over the window, or another section, takes it away.
+    view.rerender({ isShow: false });
+    expect(search().visible).toBe('false');
+    view.rerender({ isShow: true, isSectionActive: false });
+    expect(search().visible).toBe('false');
+  });
+
+  it('goes to My apps from the top bar, and back to the first page', () => {
+    const view = renderLibrary({ isShow: true });
+    const button = () => screen.getByText('top bar my apps');
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(button());
+    expect(shown()).toBe('my-apps');
+    expect(button()).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button());
+    expect(shown()).toBe('home');
+
+    // The top bar's small buttons go with the window.
+    expect(button().dataset.shown).toBe('true');
+    view.rerender({ isShow: false });
+    expect(button().dataset.shown).toBe('false');
   });
 });

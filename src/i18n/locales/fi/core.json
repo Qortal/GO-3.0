@@ -932,7 +932,7 @@
     "error_too_large": "zip on liian suuri (enintään {{amount}} Mt)",
     "error_unreadable": "zipiä ei voitu lukea",
     "refresh_unreadable": "zipiä ei voitu lukea uudelleen, joten viimeisin kopio ladattiin uudelleen. Valitse se uudelleen napauttamalla Kehittäjätila.",
-    "setting_description": "näyttää kiinnitetyissä sovelluksissa Uusi kansio -painikkeen vieressä Kehittäjätila-painikkeen. Valitse Q-Appin .zip tästä puhelimesta ja kokeile sitä ennen julkaisua. GO rakentaa sen puhelimen muistiin; mitään ei lähetetä solmulle.",
+    "setting_description": "näyttää Kehittäjätila-painikkeen Sovellukset-ikkunan yläreunassa. Valitse Q-Appin .zip tästä puhelimesta ja kokeile sitä ennen julkaisua. GO rakentaa sen puhelimen muistiin; mitään ei lähetetä solmulle.",
     "title": "Kehittäjätila"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "ruudukko",
       "view_list": "luettelo"
     },
+    "not_synced": "tämän puhelimen muutoksia ei ole vielä tallennettu QDN:ään",
     "restore": "palauta QDN:stä",
     "restore_action": "palauta",
     "restore_bookmarks": "palauta kirjanmerkit QDN:stä",
@@ -1122,7 +1123,8 @@
     "save_later": "ei nyt",
     "save_retry": "yritä uudelleen",
     "save_text": "kiinnitetyt sovelluksesi, kirjanmerkkisi ja kansiosi tässä järjestyksessä jokaisella laitteella, jolla kirjaudut sisään.",
-    "save_title": "tallennetaanko tämä asettelu QDN:ään?"
+    "save_title": "tallennetaanko tämä asettelu QDN:ään?",
+    "synced": "synkronoitu QDN:n kanssa"
   },
   "level": "taso",
   "library": "kirjasto",
@@ -2236,7 +2238,6 @@
     "make_large": "suuri kansio",
     "make_small": "pieni kansio",
     "more_apps": "{{amount}} sovellusta lisää",
-    "new_folder": "uusi kansio",
     "new_folder_name": "uusi kansio",
     "new_folder_with_tab": "uusi kansio tällä välilehdellä",
     "no_description": "ei kuvausta.",

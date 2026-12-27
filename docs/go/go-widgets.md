@@ -993,8 +993,8 @@ Give the agent this file and the widget brief (Part 0), and ask:
    - **Qortal Hub** (on a local node): turn on Dev Mode, open Dev Mode apps
      and pick the widget's folder; the Hub has your node build a preview and
      opens it as a tab.
-   - **GO:** Settings → System → **Dev Mode**, then **Dev Mode** next to
-     **New folder** in your pinned apps, and pick the widget's zip.
+   - **GO:** Settings → System → **Dev Mode**, then the **Dev Mode** button
+     (`<>`) at the top of the Apps window, and pick the widget's zip.
    - In a tab the widget gets no widget messages and `GO_WIDGET_*` gets no
      answer: it must still draw and work.
 3. **As a widget, after publishing** (Part 5): add it in GO (widgets screen

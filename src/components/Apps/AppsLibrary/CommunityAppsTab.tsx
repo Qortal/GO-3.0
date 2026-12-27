@@ -100,6 +100,15 @@ export const CommunityAppsTab = ({
     );
   }, [availableQapps]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: communityApps.length };
+    communityApps.forEach((app) => {
+      const id = app?.metadata?.category;
+      if (id) counts[id] = (counts[id] ?? 0) + 1;
+    });
+    return counts;
+  }, [communityApps]);
+
   // Apply all filters and sorting (ratings-aware)
   const filteredAndSortedApps = useMemo(() => {
     return filterAndSortApps(communityApps, {
@@ -138,9 +147,26 @@ export const CommunityAppsTab = ({
 
   return (
     <AppsWidthLimiter isMobile={isMobile} sx={{ flex: 1, minHeight: 0 }}>
+      {/* First, so the categories are in reach (phones have no page of
+          their own for them). */}
+      {isMobile && onSortChange && onCategoryChange && onStatusChange && (
+        <FilterBar
+          isMobile
+          categories={categories}
+          categoryCounts={categoryCounts}
+          categoryValue={categoryValue}
+          onCategoryChange={onCategoryChange}
+          onSortChange={onSortChange}
+          onStatusChange={onStatusChange}
+          sortValue={sortValue}
+          statusValue={statusValue}
+        />
+      )}
       {hasFeatured ? (
         <>
-          <AppLibrarySubTitle sx={{ fontSize: '20px', marginBottom: '24px' }}>
+          <AppLibrarySubTitle
+            sx={{ fontSize: '20px', marginBottom: isMobile ? '12px' : '24px' }}
+          >
             {t('core:official_apps.featured', {
               postProcess: 'capitalizeFirstChar',
               defaultValue: 'Featured',
@@ -150,20 +176,8 @@ export const CommunityAppsTab = ({
           <Spacer height={isMobile ? '24px' : '40px'} />
         </>
       ) : null}
-      {isMobile && onSortChange && onCategoryChange && onStatusChange && (
-        <FilterBar
-          isMobile
-          categories={categories}
-          categoryValue={categoryValue}
-          onCategoryChange={onCategoryChange}
-          onSortChange={onSortChange}
-          onStatusChange={onStatusChange}
-          sortValue={sortValue}
-          statusValue={statusValue}
-        />
-      )}
       {isMobile || hasFeatured ? (
-        <SectionHeader>
+        <SectionHeader sx={isMobile ? { mb: '8px' } : undefined}>
           <AppLibrarySubTitle sx={{ fontSize: '20px' }}>
             {t('core:tabs.community_apps', {
               postProcess: 'capitalizeFirstChar',

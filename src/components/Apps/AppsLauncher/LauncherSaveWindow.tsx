@@ -11,6 +11,7 @@ import {
   isUsingImportExportSettingsAtom,
   settingsQDNLastUpdatedAtom,
 } from '../../../atoms/global';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import type { RestoreSettingsOutcome } from '../../Save/useRestoreSettingsFromQdn';
 import { useSaveSettingsToQdn } from '../../Save/useSaveSettingsToQdn';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
@@ -90,6 +91,9 @@ export const LauncherSaveWindow = ({
   const isAsked = editCount > putOffAt && hasUnsaved && canSave;
   // Only with a layout on QDN to restore.
   const canRestore = !!onRestore && canSave && saved.hasCopy;
+  // A save that was started elsewhere (GO's sheet in the top bar).
+  const isSavingElsewhere =
+    useAtomValue(savingSettingsAtom) && phase !== 'saving';
   const isDone = phase === 'saved' || phase === 'restored';
   const isBusy = phase === 'saving' || phase === 'restoring';
   const isConfirming = phase === 'confirm-restore' || phase === 'restoring';
@@ -313,6 +317,7 @@ export const LauncherSaveWindow = ({
                     })}
                   </Button>
                   <Button
+                    disabled={isSavingElsewhere}
                     disableElevation
                     loading={phase === 'restoring'}
                     onClick={handleRestore}
@@ -328,7 +333,7 @@ export const LauncherSaveWindow = ({
                 <>
                   {showsRestore ? (
                     <Button
-                      disabled={phase === 'saving'}
+                      disabled={phase === 'saving' || isSavingElsewhere}
                       onClick={() => {
                         setError('');
                         setPhase('confirm-restore');
@@ -364,6 +369,7 @@ export const LauncherSaveWindow = ({
                       })}
                     </Button>
                     <Button
+                      disabled={isSavingElsewhere}
                       disableElevation
                       loading={phase === 'saving'}
                       onClick={handleSave}

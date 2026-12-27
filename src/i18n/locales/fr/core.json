@@ -932,7 +932,7 @@
     "error_too_large": "le zip est trop gros ({{amount}} Mo au maximum)",
     "error_unreadable": "impossible de lire le zip",
     "refresh_unreadable": "impossible de relire le zip, la dernière copie a donc été rechargée. Touchez Mode dev pour le choisir à nouveau.",
-    "setting_description": "affiche un bouton Mode dev à côté de Nouveau dossier dans vos apps épinglées. Choisissez le .zip d'une Q-App sur ce téléphone pour l'essayer avant de la publier. GO la construit dans la mémoire du téléphone ; rien ne part vers le nœud.",
+    "setting_description": "affiche un bouton Mode dev en haut de la fenêtre Apps. Choisissez le .zip d'une Q-App sur ce téléphone pour l'essayer avant de la publier. GO la construit dans la mémoire du téléphone ; rien ne part vers le nœud.",
     "title": "Mode dev"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "grille",
       "view_list": "liste"
     },
+    "not_synced": "les modifications de ce téléphone ne sont pas encore enregistrées sur QDN",
     "restore": "restaurer depuis QDN",
     "restore_action": "restaurer",
     "restore_bookmarks": "restaurer les favoris depuis QDN",
@@ -1122,7 +1123,8 @@
     "save_later": "pas maintenant",
     "save_retry": "réessayer",
     "save_text": "vos applications épinglées, favoris et dossiers, disposés ainsi, sur chaque appareil où vous vous connectez.",
-    "save_title": "enregistrer cette disposition sur QDN ?"
+    "save_title": "enregistrer cette disposition sur QDN ?",
+    "synced": "synchronisé avec QDN"
   },
   "level": "niveau",
   "library": "bibliothèque",
@@ -2236,7 +2238,6 @@
     "make_large": "grand dossier",
     "make_small": "petit dossier",
     "more_apps": "{{amount}} apps de plus",
-    "new_folder": "nouveau dossier",
     "new_folder_name": "nouveau dossier",
     "new_folder_with_tab": "nouveau dossier avec cet onglet",
     "no_description": "aucune description.",

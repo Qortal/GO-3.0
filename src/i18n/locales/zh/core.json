@@ -932,7 +932,7 @@
     "error_too_large": "zip 太大（最多 {{amount}} MB）",
     "error_unreadable": "无法读取该 zip",
     "refresh_unreadable": "无法再次读取该 zip，因此重新加载了上一个副本。点按开发模式可重新选择。",
-    "setting_description": "在已固定的应用中，“新建文件夹”旁会显示开发模式按钮。选择本手机上某个 Q-App 的 .zip，即可在发布前试用。GO 在手机内存中构建它，不会向节点发送任何内容。",
+    "setting_description": "在应用窗口顶部显示开发模式按钮。选择本手机上某个 Q-App 的 .zip，即可在发布前试用。GO 在手机内存中构建它，不会向节点发送任何内容。",
     "title": "开发模式"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "网格",
       "view_list": "列表"
     },
+    "not_synced": "此手机上的更改尚未保存到QDN",
     "restore": "从QDN恢复",
     "restore_action": "恢复",
     "restore_bookmarks": "从QDN恢复书签",
@@ -1122,7 +1123,8 @@
     "save_later": "以后再说",
     "save_retry": "重试",
     "save_text": "你的已固定应用、书签和文件夹将按此排列，出现在你登录的每台设备上。",
-    "save_title": "将此布局保存到QDN？"
+    "save_title": "将此布局保存到QDN？",
+    "synced": "已与QDN同步"
   },
   "level": "等级",
   "library": "图书馆",
@@ -2236,7 +2238,6 @@
     "make_large": "大文件夹",
     "make_small": "小文件夹",
     "more_apps": "另外 {{amount}} 个应用",
-    "new_folder": "新建文件夹",
     "new_folder_name": "新文件夹",
     "new_folder_with_tab": "用此标签页新建文件夹",
     "no_description": "暂无描述。",

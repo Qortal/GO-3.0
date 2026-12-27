@@ -932,7 +932,7 @@
     "error_too_large": "lo zip è troppo grande (al massimo {{amount}} MB)",
     "error_unreadable": "impossibile leggere lo zip",
     "refresh_unreadable": "impossibile rileggere lo zip, quindi è stata ricaricata l'ultima copia. Tocca Modalità dev per sceglierlo di nuovo.",
-    "setting_description": "mostra un pulsante Modalità dev accanto a Nuova cartella nelle app fissate. Scegli lo .zip di una Q-App su questo telefono per provarla prima di pubblicarla. GO la costruisce nella memoria del telefono; niente va al nodo.",
+    "setting_description": "mostra un pulsante Modalità dev in alto nella finestra App. Scegli lo .zip di una Q-App su questo telefono per provarla prima di pubblicarla. GO la costruisce nella memoria del telefono; niente va al nodo.",
     "title": "Modalità dev"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "griglia",
       "view_list": "elenco"
     },
+    "not_synced": "le modifiche su questo telefono non sono ancora salvate su QDN",
     "restore": "ripristina da QDN",
     "restore_action": "ripristina",
     "restore_bookmarks": "ripristina i segnalibri da QDN",
@@ -1122,7 +1123,8 @@
     "save_later": "non ora",
     "save_retry": "riprova",
     "save_text": "le tue app fissate, i segnalibri e le cartelle, disposti così, su ogni dispositivo in cui accedi.",
-    "save_title": "salvare questa disposizione su QDN?"
+    "save_title": "salvare questa disposizione su QDN?",
+    "synced": "sincronizzato con QDN"
   },
   "level": "livello",
   "library": "libreria",
@@ -2236,7 +2238,6 @@
     "make_large": "cartella grande",
     "make_small": "cartella piccola",
     "more_apps": "altre {{amount}} app",
-    "new_folder": "nuova cartella",
     "new_folder_name": "nuova cartella",
     "new_folder_with_tab": "nuova cartella con questa scheda",
     "no_description": "nessuna descrizione.",

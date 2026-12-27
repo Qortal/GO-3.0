@@ -1,0 +1,182 @@
+import { memo, useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Box, CircularProgress, useTheme } from '@mui/material';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
+import { AppsPrivate } from '../../Apps/AppsPrivate';
+import { DevModeButton } from '../devMode/DevModeButton';
+import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
+import { RestoreLayoutSheet } from '../goLauncher/RestoreLayoutFromQdn';
+import {
+  appsTopBarSlotAtom,
+  layoutRestoresStartedAtom,
+  layoutSheetOpenAtom,
+} from './appsTopBarState';
+import { TopBarIconButton } from './TopBarIconButton';
+import { useLayoutSync } from './useLayoutSync';
+
+type AppsTopBarActionsProps = {
+  /** The library is on screen, on any of its pages. */
+  isShown: boolean;
+  isMyAppsShown: boolean;
+  /** To My apps, or back to the first page from there. */
+  onToggleMyApps: () => void;
+  myAddress: string;
+  myName: string;
+};
+
+/**
+ * GO: the Apps window's small buttons, in the top bar where its search field
+ * was: the layout on QDN (with a tick while this phone shows what is saved
+ * there), Dev Mode when it is on, My apps, and private apps. The ones that
+ * can be missing come first, so the others keep their place.
+ */
+function AppsTopBarActionsInner({
+  isShown,
+  isMyAppsShown,
+  onToggleMyApps,
+  myAddress,
+  myName,
+}: AppsTopBarActionsProps) {
+  const theme = useTheme();
+  const { t } = useTranslation(['core']);
+  const slot = useAtomValue(appsTopBarSlotAtom);
+  const showDevMode = useAtomValue(goDevModeEnabledAtom) && canOpenDevZips();
+  const [layoutOpen, setLayoutOpen] = useAtom(layoutSheetOpenAtom);
+  const { address, hasSavedLayout, hasUnsaved, isSaving, onPhone, save } =
+    useLayoutSync({ isSheetOpen: layoutOpen && isShown, isShown });
+  const countRestore = useSetAtom(layoutRestoresStartedAtom);
+  const [privateOpen, setPrivateOpen] = useState(false);
+  // From its first opening the window stays, closed: what was typed in it
+  // (names, the chosen zip) is there again when it is opened next.
+  const [privateFor, setPrivateFor] = useState('');
+
+  // Both are the library's: they go with it (an app opened, from the private
+  // app window too, or another section).
+  useEffect(() => {
+    if (isShown) return;
+    setLayoutOpen(false);
+    setPrivateOpen(false);
+  }, [isShown, setLayoutOpen]);
+  const closeLayout = useCallback(() => setLayoutOpen(false), [setLayoutOpen]);
+  const closePrivate = useCallback(() => setPrivateOpen(false), []);
+
+  const layoutLabel = `${t('core:launcher.restore', {
+    postProcess: 'capitalizeFirstChar',
+  })}: ${t(hasUnsaved ? 'core:launcher.not_synced' : 'core:launcher.synced')}`;
+  const ring = `2px solid ${theme.palette.background.default}`;
+
+  return (
+    <>
+      {isShown && slot
+        ? createPortal(
+            <>
+              {hasSavedLayout ? (
+                <TopBarIconButton
+                  badge={
+                    isSaving ? (
+                      <CircularProgress
+                        size={38}
+                        sx={{ left: -2, position: 'absolute', top: -2 }}
+                        thickness={2.5}
+                      />
+                    ) : (
+                      <Box
+                        component="span"
+                        data-testid={
+                          hasUnsaved ? 'layout-not-synced' : 'layout-synced'
+                        }
+                        sx={{
+                          alignItems: 'center',
+                          backgroundColor: hasUnsaved
+                            ? 'warning.main'
+                            : 'success.main',
+                          border: ring,
+                          borderRadius: '50%',
+                          bottom: -3,
+                          boxSizing: 'content-box',
+                          color: 'success.contrastText',
+                          display: 'flex',
+                          height: hasUnsaved ? 9 : 13,
+                          justifyContent: 'center',
+                          position: 'absolute',
+                          right: -3,
+                          width: hasUnsaved ? 9 : 13,
+                        }}
+                      >
+                        {hasUnsaved ? null : (
+                          <CheckRoundedIcon
+                            sx={{
+                              fontSize: 11,
+                              stroke: 'currentColor',
+                              strokeWidth: 1.5,
+                            }}
+                          />
+                        )}
+                      </Box>
+                    )
+                  }
+                  icon={CloudDownloadOutlinedIcon}
+                  label={layoutLabel}
+                  onClick={() => setLayoutOpen(true)}
+                  tone={theme.palette.primary.main}
+                />
+              ) : null}
+              {/* Settings → System: open a Q-App zip from the phone. */}
+              {showDevMode ? <DevModeButton /> : null}
+              <TopBarIconButton
+                icon={RocketLaunchRoundedIcon}
+                label={t('core:tabs.my_apps', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+                onClick={onToggleMyApps}
+                selected={isMyAppsShown}
+                tone={theme.palette.warning.main}
+              />
+              <TopBarIconButton
+                icon={LockRoundedIcon}
+                label={t('core:tabs.add_private', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+                onClick={() => {
+                  setPrivateFor(myAddress);
+                  setPrivateOpen(true);
+                }}
+                tone={theme.palette.error.light}
+              />
+            </>,
+            slot
+          )
+        : null}
+
+      <RestoreLayoutSheet
+        address={address}
+        hasUnsaved={hasUnsaved}
+        onBeforeRestore={() => countRestore((count) => count + 1)}
+        onClose={closeLayout}
+        onPhone={onPhone}
+        onSave={() => {
+          setLayoutOpen(false);
+          void save();
+        }}
+        open={layoutOpen && isShown}
+      />
+      {privateFor && privateFor === myAddress ? (
+        <AppsPrivate
+          key={myAddress}
+          myAddress={myAddress}
+          myName={myName}
+          onClose={closePrivate}
+          open={privateOpen}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Memoized: the library renders for its own searches and filters. */
+export const AppsTopBarActions = memo(AppsTopBarActionsInner);

@@ -13,7 +13,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Box,
   Button,
-  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -27,15 +26,14 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useAtomValue } from 'jotai';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import { useAtomValue, useSetAtom } from 'jotai';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileRenameOutlineRoundedIcon from '@mui/icons-material/DriveFileRenameOutlineRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
-import { sortablePinnedAppsAtom, userInfoAtom } from '../../../atoms/global';
+import { userInfoAtom } from '../../../atoms/global';
 import {
   filterAppTabsForMobile,
   isQChatOpenTab,
@@ -49,9 +47,7 @@ import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
 import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import {
   RestoreLayoutButton,
-  RestoreLayoutSheet,
   useCanRestoreLayout,
-  type LayoutCounts,
 } from '../goLauncher/RestoreLayoutFromQdn';
 import {
   getFolderSize,
@@ -80,8 +76,10 @@ import {
 import { measureBoxes, playFlip } from './flip';
 import { hitTestSlot, homeGridMetrics, moveId } from './homeGrid';
 import { edgeScrollStep, useLongPressReorder } from './useLongPressReorder';
-import { DevModeButton } from '../devMode/DevModeButton';
-import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
+import {
+  layoutRestoresStartedAtom,
+  layoutSheetOpenAtom,
+} from '../appsTopBar/appsTopBarState';
 
 const TILE_ATTR = 'data-home-tile';
 const FLIP_STALE_MS = 700;
@@ -149,18 +147,11 @@ function PinnedHomeInner({
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
   // The offer can also put back the layout saved on QDN (from Hub, say).
   const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
-  // So can the Restore from QDN pill (or, with nothing pinned yet, the
-  // empty page's button) and its sheet.
+  // So can the top bar's button (or, with nothing pinned yet, the empty
+  // page's) and its sheet (AppsTopBarActions).
   const canRestore = useCanRestoreLayout(launcher.address);
-  const [restoreOpen, setRestoreOpen] = useState(false);
-  const openRestore = useCallback(() => setRestoreOpen(true), []);
-  const closeRestore = useCallback(() => setRestoreOpen(false), []);
-  const pinnedApps = useAtomValue(sortablePinnedAppsAtom) as unknown[];
-  const layoutOnPhone: LayoutCounts = {
-    pins: pinnedApps?.length ?? 0,
-    folders: launcher.bookmarks?.folders.length ?? 0,
-    bookmarks: launcher.bookmarks?.bookmarks.length ?? 0,
-  };
+  const setLayoutSheetOpen = useSetAtom(layoutSheetOpenAtom);
+  const restoresStarted = useAtomValue(layoutRestoresStartedAtom);
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
   // The open tabs: the running dots, the folders' live apps.
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
@@ -299,15 +290,20 @@ function PinnedHomeInner({
     };
   };
 
+  const restoresSeen = useRef(restoresStarted);
+  useLayoutEffect(() => {
+    if (restoresSeen.current === restoresStarted) return;
+    restoresSeen.current = restoresStarted;
+    if (isVisible) captureLayout(RESTORE_FLIP_STALE_MS);
+    // Only as a restore starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoresStarted]);
+
   // A folder can only be open while its tab is on screen; leaving (an app
-  // opened, another library tab, another section) drops it at once. So
-  // does the Restore from QDN sheet.
+  // opened, another library tab, another section) drops it at once.
   useEffect(() => {
     if (!isVisible && openFolder) setOpenFolder(null);
   }, [isVisible, openFolder]);
-  useEffect(() => {
-    if (!isVisible) setRestoreOpen(false);
-  }, [isVisible]);
   // The offer to save the layout waits for the pinned apps to come into
   // view: with tabs open the page starts at those, and it would cover them.
   // From then on it stays until the page is left.
@@ -583,15 +579,6 @@ function PinnedHomeInner({
     setPendingDelete({ id: folderId, name: folder.name, count });
   };
 
-  const createFolder = () => {
-    captureLayout();
-    const name = t('core:tabs_home.new_folder_name', {
-      postProcess: 'capitalizeFirstChar',
-    });
-    const id = launcher.createFolder(name);
-    if (id) setRenaming({ kind: 'folder', id, value: name });
-  };
-
   const commitRename = () => {
     const current = renaming;
     setRenaming(null);
@@ -620,22 +607,6 @@ function PinnedHomeInner({
   const deleteText = pendingDelete ?? lastPendingDelete.current;
   const hasTiles = items.length > 0;
   const hasFolders = org.folders.length > 0;
-  const showDevMode = useAtomValue(goDevModeEnabledAtom) && canOpenDevZips();
-  const pillSx = {
-    alignItems: 'center',
-    border: `1px dashed ${alpha(theme.palette.text.primary, 0.22)}`,
-    borderRadius: 999,
-    color: 'text.secondary',
-    display: 'inline-flex',
-    fontSize: 13,
-    fontWeight: 600,
-    gap: 0.6,
-    px: 1.75,
-    py: 0.75,
-    '&:active': {
-      backgroundColor: alpha(theme.palette.text.primary, 0.06),
-    },
-  } as const;
 
   /** Over the library's scroller, not inside it. */
   const inLibrary = (node: ReactNode) =>
@@ -760,42 +731,13 @@ function PinnedHomeInner({
           {launcher.ready ? (
             <PinnedEmptyState
               onBrowseApps={onBrowseApps}
-              onRestore={canRestore ? openRestore : undefined}
+              onRestore={
+                canRestore ? () => setLayoutSheetOpen(true) : undefined
+              }
             />
           ) : null}
         </Box>
       )}
-
-      {hasTiles || showDevMode ? (
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 1,
-            justifyContent: 'center',
-            mb: 1,
-            mt: 0.5,
-          }}
-        >
-          {hasTiles ? (
-            <ButtonBase onClick={createFolder} sx={pillSx}>
-              <AddRoundedIcon sx={{ fontSize: 18 }} />
-              {t('core:tabs_home.new_folder', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </ButtonBase>
-          ) : null}
-          {hasTiles && canRestore ? (
-            <RestoreLayoutButton
-              onClick={openRestore}
-              sx={pillSx}
-              variant="pill"
-            />
-          ) : null}
-          {/* Settings → System: open a Q-App zip from the phone. */}
-          {showDevMode ? <DevModeButton sx={pillSx} /> : null}
-        </Box>
-      ) : null}
 
       {openFolder && openFolderData ? (
         <FolderOpenOverlay
@@ -1040,14 +982,6 @@ function PinnedHomeInner({
         </DialogActions>
       </Dialog>
 
-      <RestoreLayoutSheet
-        address={launcher.address}
-        onBeforeRestore={() => captureLayout(RESTORE_FLIP_STALE_MS)}
-        onClose={closeRestore}
-        onPhone={layoutOnPhone}
-        open={restoreOpen}
-      />
-
       {/* After a change: offer to save the arrangement to QDN, for Hub. In
           the library's box, which the search bar is placed from too. */}
       {isVisible && wasSeen
@@ -1152,9 +1086,7 @@ function PinnedEmptyState({
           postProcess: 'capitalizeFirstChar',
         })}
       </Button>
-      {onRestore ? (
-        <RestoreLayoutButton onClick={onRestore} variant="button" />
-      ) : null}
+      {onRestore ? <RestoreLayoutButton onClick={onRestore} /> : null}
     </Box>
   );
 }

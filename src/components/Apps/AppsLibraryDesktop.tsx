@@ -60,6 +60,7 @@ import {
   withTabBarSpace,
 } from '../Mobile/mobileBarHeights';
 import { AppsBottomSearch } from '../Mobile/appsSearch/AppsBottomSearch';
+import { AppsTopBarActions } from '../Mobile/appsTopBar/AppsTopBarActions';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
 import { PinnedHome } from '../Mobile/tabsHome/PinnedHome';
 import { OpenTabsSection } from '../Mobile/tabsHome/OpenTabsSection';
@@ -193,15 +194,21 @@ const AppsLibraryDesktopInner = ({
   const openTabsRef = useRef<HTMLDivElement | null>(null);
   const pinnedRef = useRef<HTMLDivElement | null>(null);
   // Phones and tablets with the round buttons at the bottom search from
-  // there on the first page; with the buttons in the top bar (landscape),
-  // the search stays there with them.
+  // there; with the buttons in the top bar (landscape), the search stays
+  // there with them.
   const navInTopBar = useGoLayout((l) => l.navInTopBar);
-  const isHomeShown =
-    isMobile && Boolean(isShow) && isSectionActive && currentTab === 'home';
+  const isLibraryShown = isMobile && Boolean(isShow) && isSectionActive;
+  const isHomeShown = isLibraryShown && currentTab === 'home';
   const bottomSearchSpace =
-    isMobile && !navInTopBar && currentTab === 'home'
+    isMobile && !navInTopBar
       ? APPS_SEARCH_BAR_HEIGHT_PX + APPS_SEARCH_BAR_GAP_PX
       : 0;
+  // My apps, in the top bar: there, and back to the first page.
+  const isMyAppsShown = currentTab === 'my-apps' && !isSearchActive;
+  const toggleMyApps = useCallback(
+    () => handleTabChange(isMyAppsShown ? 'home' : 'my-apps'),
+    [handleTabChange, isMyAppsShown]
+  );
 
   const handleTabReselect = useCallback(() => {
     scrollParent?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -434,6 +441,7 @@ const AppsLibraryDesktopInner = ({
           />
         </LibraryTabPanel>
 
+        {/* On phones a filter of the community apps. */}
         <LibraryTabPanel
           activeTab={currentTab}
           isMounted={mountedTabs.has('categories')}
@@ -464,6 +472,7 @@ const AppsLibraryDesktopInner = ({
           />
         </LibraryTabPanel>
 
+        {/* On phones a button in the top bar. */}
         <LibraryTabPanel
           activeTab={currentTab}
           isMounted={mountedTabs.has('private')}
@@ -732,15 +741,24 @@ const AppsLibraryDesktopInner = ({
           {renderTabContent()}
         </AppsDesktopLibraryBody>
       </AppsDesktopLibraryBody>
-      {isMobile && currentTab === 'home' ? (
-        <AppsBottomSearch
-          isInTopBar={navInTopBar}
-          isPageCovered={isSearchResultsActive}
-          isVisible={isHomeShown}
-          openTabsRef={openTabsRef}
-          pinnedRef={pinnedRef}
-          scrollParent={scrollParent}
-        />
+      {isMobile ? (
+        <>
+          <AppsBottomSearch
+            canJump={currentTab === 'home' && !isSearchResultsActive}
+            isInTopBar={navInTopBar}
+            isVisible={isLibraryShown}
+            openTabsRef={openTabsRef}
+            pinnedRef={pinnedRef}
+            scrollParent={scrollParent}
+          />
+          <AppsTopBarActions
+            isMyAppsShown={isMyAppsShown}
+            isShown={isLibraryShown}
+            myAddress={myAddress}
+            myName={myName}
+            onToggleMyApps={toggleMyApps}
+          />
+        </>
       ) : null}
     </AppsLibraryContainer>
   );

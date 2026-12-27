@@ -44,10 +44,10 @@ import { appsBottomSearchShownAtom } from './bottomSearchState';
 const BAR_Z = 1101;
 
 type AppsBottomSearchProps = {
-  /** The Apps window's page with the open tabs and pinned apps shows. */
+  /** The Apps window is on screen, on any of the library's pages. */
   isVisible: boolean;
-  /** Search results from elsewhere lie over that page. */
-  isPageCovered: boolean;
+  /** Its page with the open tabs and pinned apps shows, to jump between. */
+  canJump: boolean;
   /** The top bar has the search (landscape). */
   isInTopBar?: boolean;
   scrollParent: HTMLElement | null;
@@ -113,7 +113,7 @@ function useJumpTarget(
  */
 function AppsBottomSearchInner({
   isVisible,
-  isPageCovered,
+  canJump,
   isInTopBar = false,
   scrollParent,
   openTabsRef,
@@ -142,7 +142,7 @@ function AppsBottomSearchInner({
     setQuery('');
     inputRef.current?.blur();
   }, []);
-  // Leaving the window, or this page of it, ends the search.
+  // Leaving the window ends the search.
   useEffect(() => {
     if (!isVisible) close();
   }, [close, isVisible]);
@@ -158,7 +158,7 @@ function AppsBottomSearchInner({
     scrollParent,
     openTabsRef,
     pinnedRef,
-    isVisible && !isPageCovered && openTabCount > 0
+    isVisible && canJump && openTabCount > 0
   );
   const jump = () => {
     const pinned = pinnedRef.current;

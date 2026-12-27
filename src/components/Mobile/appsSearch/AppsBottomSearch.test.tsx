@@ -104,14 +104,14 @@ const renderBar = () => {
   scroller.scrollTo = vi.fn() as never;
   const openTabsRef = createRef<HTMLDivElement>();
   const pinnedRef = createRef<HTMLDivElement>();
-  const ui = (isVisible: boolean, isInTopBar = false) => (
+  const ui = (isVisible: boolean, isInTopBar = false, canJump = true) => (
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <div ref={openTabsRef} />
         <div ref={pinnedRef} />
         <AppsBottomSearch
+          canJump={canJump}
           isInTopBar={isInTopBar}
-          isPageCovered={false}
           isVisible={isVisible}
           openTabsRef={openTabsRef}
           pinnedRef={pinnedRef}
@@ -142,6 +142,7 @@ const renderBar = () => {
     store,
     setVisible: (visible: boolean) => view.rerender(ui(visible)),
     turn: (toLandscape: boolean) => view.rerender(ui(true, toLandscape)),
+    toOtherPage: () => view.rerender(ui(true, false, false)),
   };
 };
 
@@ -376,5 +377,19 @@ describe('AppsBottomSearch', () => {
     fireEvent.focus(field());
     fireEvent.click(screen.getByLabelText('core:search.close'));
     expect(rows()).toEqual([]);
+  });
+
+  it('searches on the other pages too, without that button', async () => {
+    const { toOtherPage } = renderBar();
+    showTabs([Q_SHOP]);
+    reportShown({ tabs: true, pinned: false });
+    await screen.findByLabelText('core:tabs_home.go_to_pinned');
+
+    toOtherPage();
+    await waitFor(() =>
+      expect(screen.queryByLabelText('core:tabs_home.go_to_pinned')).toBeNull()
+    );
+    type('shop');
+    expect(rows()).toEqual(['link', 'tab']);
   });
 });

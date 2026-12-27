@@ -932,7 +932,7 @@
     "error_too_large": "zip on liiga suur (kuni {{amount}} MB)",
     "error_unreadable": "zipi ei õnnestunud lugeda",
     "refresh_unreadable": "zipi ei õnnestunud uuesti lugeda, seega laaditi viimane koopia uuesti. Puuduta arendusrežiimi, et see uuesti valida.",
-    "setting_description": "näitab kinnitatud rakendustes nupu „Uus kaust“ kõrval arendusrežiimi nuppu. Vali selles telefonis Q-Appi .zip, et seda enne avaldamist proovida. GO ehitab selle telefoni mällu; sõlme ei lähe midagi.",
+    "setting_description": "näitab rakenduste akna ülaosas arendusrežiimi nuppu. Vali selles telefonis Q-Appi .zip, et seda enne avaldamist proovida. GO ehitab selle telefoni mällu; sõlme ei lähe midagi.",
     "title": "Arendusrežiim"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "ruudustik",
       "view_list": "loend"
     },
+    "not_synced": "selle telefoni muudatused pole veel QDN-is salvestatud",
     "restore": "taasta QDN-ist",
     "restore_action": "taasta",
     "restore_bookmarks": "taasta järjehoidjad QDN-ist",
@@ -1122,7 +1123,8 @@
     "save_later": "mitte praegu",
     "save_retry": "proovi uuesti",
     "save_text": "sinu kinnitatud rakendused, järjehoidjad ja kaustad selles järjekorras igas seadmes, kuhu sisse logid.",
-    "save_title": "kas salvestada see paigutus QDN-i?"
+    "save_title": "kas salvestada see paigutus QDN-i?",
+    "synced": "QDN-iga sünkroonis"
   },
   "level": "tase",
   "library": "teek",
@@ -2236,7 +2238,6 @@
     "make_large": "suur kaust",
     "make_small": "väike kaust",
     "more_apps": "veel {{amount}} rakendust",
-    "new_folder": "uus kaust",
     "new_folder_name": "uus kaust",
     "new_folder_with_tab": "uus kaust selle vahelehega",
     "no_description": "kirjeldus puudub.",

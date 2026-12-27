@@ -932,7 +932,7 @@
     "error_too_large": "el zip es demasiado grande ({{amount}} MB como máximo)",
     "error_unreadable": "no se pudo leer el zip",
     "refresh_unreadable": "no se pudo volver a leer el zip, así que se recargó la última copia. Toca Modo desarrollador para elegirlo de nuevo.",
-    "setting_description": "muestra un botón Modo desarrollador junto a Nueva carpeta en tus apps fijadas. Elige el .zip de una Q-App en este teléfono para probarla antes de publicarla. GO la construye en la memoria del teléfono; nada va al nodo.",
+    "setting_description": "muestra un botón Modo desarrollador en la parte superior de la ventana Apps. Elige el .zip de una Q-App en este teléfono para probarla antes de publicarla. GO la construye en la memoria del teléfono; nada va al nodo.",
     "title": "Modo desarrollador"
   },
   "go_player": {
@@ -1104,6 +1104,7 @@
       "view_grid": "cuadrícula",
       "view_list": "lista"
     },
+    "not_synced": "los cambios de este teléfono aún no están guardados en QDN",
     "restore": "restaurar desde QDN",
     "restore_action": "restaurar",
     "restore_bookmarks": "restaurar marcadores desde QDN",
@@ -1122,7 +1123,8 @@
     "save_later": "ahora no",
     "save_retry": "reintentar",
     "save_text": "tus aplicaciones fijadas, marcadores y carpetas, ordenados así, en cada dispositivo en el que inicies sesión.",
-    "save_title": "¿Guardar esta disposición en QDN?"
+    "save_title": "¿Guardar esta disposición en QDN?",
+    "synced": "sincronizado con QDN"
   },
   "level": "nivel",
   "library": "biblioteca",
@@ -2236,7 +2238,6 @@
     "make_large": "carpeta grande",
     "make_small": "carpeta pequeña",
     "more_apps": "{{amount}} apps más",
-    "new_folder": "nueva carpeta",
     "new_folder_name": "nueva carpeta",
     "new_folder_with_tab": "nueva carpeta con esta pestaña",
     "no_description": "no hay descripción.",
