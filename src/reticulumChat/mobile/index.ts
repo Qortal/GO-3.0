@@ -96,6 +96,7 @@ const INVOKE_METHODS = [
   'setCalendarReminder',
   'sendDirectTyping',
   'getDirectHistory',
+  'getDirectHistoryBefore',
   // GO friend restore (lib/dm/dmFriendRestore).
   'getOwnDirectFriendEvents',
   'searchDirectMessages',

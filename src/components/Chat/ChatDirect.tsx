@@ -924,6 +924,8 @@ export const ChatDirect = ({
     markRead: markReticulumDirectRead,
     sendTyping: sendReticulumDirectTyping,
     loadHistoryFrom: loadReticulumDirectHistoryFrom,
+    loadOlder: loadOlderReticulumDirectMessages,
+    olderMessagesBefore: reticulumDirectOlderBefore,
     e2e: reticulumDirectE2e,
   } = useReticulumDirectChat(myAddress, selectedDirect?.address);
   // Friends are stored per device. When this device has no entry for the
@@ -1044,6 +1046,12 @@ export const ChatDirect = ({
     setMessageScrollTarget(directMessageJump);
     setDirectMessageJump(null);
   }, [directMessageJump, selectedDirect?.address, setDirectMessageJump]);
+  // A chat that was left opens at its newest messages. They need not hold the
+  // search result, and the list stays hidden while it looks for one.
+  useEffect(
+    () => () => setMessageScrollTarget(null),
+    [selectedDirect?.address]
+  );
   const activeMessageScrollTarget =
     messageScrollTarget?.address === selectedDirect?.address
       ? messageScrollTarget
@@ -1168,10 +1176,17 @@ export const ChatDirect = ({
   }, [myAddress, reticulumDirectUiEnabled, selectedDirect?.address]);
 
   const reticulumDirectMessagesWithCalls = useMemo(() => {
-    if (!reticulumDirectUiEnabled || reticulumDirectCallHistory.length === 0) {
+    // Calls from before the loaded messages wait for the messages around them:
+    // on top of the chat they would stand where older messages are missing.
+    const shownCalls = reticulumDirectCallHistory.filter(
+      (record: any) =>
+        reticulumDirectOlderBefore === null ||
+        Number(record.endedAt || 0) >= reticulumDirectOlderBefore
+    );
+    if (!reticulumDirectUiEnabled || shownCalls.length === 0) {
       return reticulumDirectMessages;
     }
-    const calls = reticulumDirectCallHistory.map((record: any) => ({
+    const calls = shownCalls.map((record: any) => ({
       signature: `direct-call:${record.callId}`,
       timestamp: Number(record.endedAt || 0),
       sender:
@@ -1188,6 +1203,7 @@ export const ChatDirect = ({
   }, [
     reticulumDirectCallHistory,
     reticulumDirectMessages,
+    reticulumDirectOlderBefore,
     reticulumDirectUiEnabled,
   ]);
   const reticulumDirectPending =
@@ -4713,6 +4729,16 @@ export const ChatDirect = ({
             reticulumDirectUiEnabled
               ? reticulumDirectMessagesWithCalls
               : messages
+          }
+          hasOlderMessages={
+            reticulumDirectUiEnabled
+              ? reticulumDirectOlderBefore !== null
+              : undefined
+          }
+          onLoadOlder={
+            reticulumDirectUiEnabled
+              ? loadOlderReticulumDirectMessages
+              : undefined
           }
           myAddress={myAddress}
           tempMessages={tempMessages}

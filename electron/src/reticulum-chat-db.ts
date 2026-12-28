@@ -5252,10 +5252,15 @@ export class ReticulumChatDatabase {
       .get(eventId);
   }
 
+  /**
+   * The newest `limit` events of a DM conversation, or with `before` the
+   * newest ones older than that event; oldest first. Events of any type count.
+   */
   getDirectHistory(
     conversationId: string,
     limit = 100,
-    excludedSenderAddresses: readonly string[] = []
+    excludedSenderAddresses: readonly string[] = [],
+    before?: { timestamp: number; eventId: string }
   ): ReticulumDmEvent[] {
     const normalized = normalizeReticulumDmConversationId(conversationId);
     if (!normalized) return [];
@@ -5272,6 +5277,9 @@ export class ReticulumChatDatabase {
     const excludedClause = excludedSenders.length
       ? `AND sender_address NOT IN (${excludedSenders.map(() => '?').join(', ')})`
       : '';
+    const beforeClause = before
+      ? 'AND (timestamp < ? OR (timestamp = ? AND event_id < ?))'
+      : '';
     const rows = this.db
       .prepare(
         `
@@ -5279,6 +5287,7 @@ export class ReticulumChatDatabase {
           SELECT * FROM rchat_dm_events
           WHERE conversation_id = ?
             AND (expires_at IS NULL OR expires_at > ?)
+            ${beforeClause}
             ${excludedClause}
           ORDER BY timestamp DESC, event_id DESC
           LIMIT ?
@@ -5286,7 +5295,13 @@ export class ReticulumChatDatabase {
         ORDER BY timestamp ASC, event_id ASC
       `
       )
-      .all(normalized, now, ...excludedSenders, safeLimit) as DirectEventRow[];
+      .all(
+        normalized,
+        now,
+        ...(before ? [before.timestamp, before.timestamp, before.eventId] : []),
+        ...excludedSenders,
+        safeLimit
+      ) as DirectEventRow[];
     return rows.map(rowToDirectEvent);
   }
 

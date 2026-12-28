@@ -265,6 +265,28 @@ describe('lifecycle and network routing', () => {
   });
 });
 
+describe('direct message history', () => {
+  it('reads the page before a message from the engine', async () => {
+    const page = [{ eventId: 'e1' }];
+    const getDirectHistoryBefore = vi.fn(() => page);
+    engine.manager = { on: vi.fn(), getDirectHistoryBefore };
+    startEngine({
+      apiBase: 'http://node.example.com:12391',
+      apiKeyConfigured: false,
+    });
+    await expect(
+      rpcCall('getDirectHistoryBefore', ['Qa', 'Qb', 1_234, 'e2', 200])
+    ).resolves.toEqual(page);
+    expect(getDirectHistoryBefore).toHaveBeenCalledWith(
+      'Qa',
+      'Qb',
+      1_234,
+      'e2',
+      200
+    );
+  });
+});
+
 describe('relay profile routing', () => {
   it('switches group control relaying for full and leaf only', () => {
     engine.manager = { setRelayGroupControl: vi.fn() };
