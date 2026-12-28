@@ -105,6 +105,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('boots the engine to register an address', async () => {
     const pending = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     expect(FakeWorker.instances).toHaveLength(1);
     await bootAndAnswer(FakeWorker.instances[0]);
     await expect(pending).resolves.toEqual({ success: true });
@@ -113,6 +114,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('still clears a running engine (logout)', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     await bootAndAnswer(worker);
     await registered;
@@ -126,6 +128,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('does not restart a stopped engine to clear it', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await registered;
     mod.stopMobileReticulumChat();
@@ -156,6 +159,7 @@ describe('clearLocalAccountState before the engine runs', () => {
 
   it('still clears a running engine (logout)', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     await bootAndAnswer(worker);
     await registered;
@@ -169,6 +173,7 @@ describe('clearLocalAccountState before the engine runs', () => {
 
   it('does not restart a stopped engine to clear it', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await registered;
     mod.stopMobileReticulumChat();

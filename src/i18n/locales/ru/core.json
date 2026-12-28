@@ -769,6 +769,11 @@
     "p2p_health_good": "Хорошее",
     "p2p_health_low": "Низкое",
     "peers": "Подключенные сверстники",
+    "phone_clock": "Часы телефона",
+    "phone_clock_ahead": "спешат на {{time}}",
+    "phone_clock_behind": "отстают на {{time}}",
+    "phone_clock_corrected": "{{difference}}, исправлено",
+    "phone_clock_turn_on_auto": "{{difference}} — включите автоматическое время",
     "version": "версия Core"
   },
   "count": {

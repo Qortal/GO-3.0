@@ -69,6 +69,7 @@ async function answerRpcs(
 /** Boot the engine (as a readiness listener does) and let it report ready. */
 async function bootEngine(): Promise<FakeWorker> {
   void api().getReadinessStatus();
+  await vi.advanceTimersByTimeAsync(0);
   const worker = FakeWorker.instances[FakeWorker.instances.length - 1];
   worker.send({ t: 'engine-ready' });
   await vi.advanceTimersByTimeAsync(200);
@@ -124,6 +125,7 @@ describe('setLocked', () => {
   it('locks an engine that boots while the app is locked, before anything else', async () => {
     await api().setLocked(true);
     void api().getReadinessStatus();
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     const waiting = api().getSubscriptions();
     worker.send({ t: 'engine-ready' });

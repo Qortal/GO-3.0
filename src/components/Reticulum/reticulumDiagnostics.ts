@@ -88,6 +88,8 @@ import {
   readNodeClock,
   type NodeClockReading,
 } from '../../utils/nodeClock';
+import { getClockState } from '../../utils/goClock';
+import type { GoClockState } from '../../plugins/QortalBackground';
 import { getRelayProfileSince } from '../../bridge/capacitorBridge';
 import {
   collectAppErrorDiagnostics,
@@ -260,6 +262,8 @@ export type ReticulumDiagnosticsInput = {
   coreApi: CoreApiProbe | null;
   /** The phone's clock against the node's; null when it never answered. */
   nodeClock?: NodeClockReading | null;
+  /** The correction GO's own time carries; null off GO. */
+  goClock?: GoClockState | null;
   sendFailures: SendFailureRecord[];
   unlock?: UnlockDiagnostics | null;
   /** Native Android only; null or missing elsewhere. */
@@ -2528,6 +2532,23 @@ export function formatNodeClockLine(
   } the node's (${within})`;
 }
 
+/** `GO's time: phone 59 min ahead, confirmed; corrected by 59 min; ...`. */
+export function formatGoClockLine(clock: GoClockState): string {
+  const { measuredOffsetMs: measured, offsetMs } = clock;
+  const phone =
+    measured === null
+      ? 'phone not measured'
+      : `phone ${fmtAge(Math.abs(measured))} ${
+          measured < 0 ? 'behind' : 'ahead'
+        }, ${clock.confirmed ? '' : 'not '}confirmed`;
+  const correction = offsetMs
+    ? `corrected by ${fmtAge(Math.abs(offsetMs))}`
+    : 'not corrected';
+  return `GO's time: ${phone}; ${correction}; automatic time ${
+    clock.autoTime ? 'on' : 'off'
+  }; rev ${clock.rev}`;
+}
+
 function sanitizeBridgeDetail(raw: unknown): PythonBridgeDetail | null {
   if (!raw || typeof raw !== 'object') return null;
   const detail = raw as Record<string, unknown>;
@@ -3695,8 +3716,11 @@ export function buildReticulumDiagnosticsReport(
     lines.push('Not probed');
   }
   if (input.nodeClock !== undefined) {
-    lines.push(formatNodeClockLine(input.nodeClock, input.now));
+    // Read by the phone's clock, unlike `now`.
+    const phoneNow = input.now + (input.goClock?.offsetMs ?? 0);
+    lines.push(formatNodeClockLine(input.nodeClock, phoneNow));
   }
+  if (input.goClock) lines.push(formatGoClockLine(input.goClock));
   if (engine) {
     lines.push(formatNodeApiKeyLine(engine.apiKeyConfigured ?? null));
     // /admin/status goes to the main thread's Core base; membership checks
@@ -3901,6 +3925,7 @@ export async function collectReticulumDiagnostics(
       return fallback;
     }
   };
+  const goClock = getClockState();
   return buildReticulumDiagnosticsReport({
     now: Date.now(),
     version: GO_VERSION,
@@ -3912,6 +3937,7 @@ export async function collectReticulumDiagnostics(
     coreApi,
     // The one from earlier in this run when the node does not answer now.
     nodeClock: nodeClock ?? getLastNodeClock(),
+    goClock,
     sendFailures: getRecentSendFailures(),
     sendTimings: attempt(() => getRecentSendTimings(), []),
     appErrors: attempt(() => collectAppErrorDiagnostics(), null),
@@ -3924,7 +3950,9 @@ export async function collectReticulumDiagnostics(
     calls,
     relayProfileSince: attempt(() => getRelayProfileSince(), null),
     pageStartedAt: attempt(
-      () => Math.round(performance.timeOrigin || Date.now()),
+      () =>
+        Math.round(performance.timeOrigin || Date.now()) -
+        (goClock?.offsetMs ?? 0),
       undefined
     ),
     adminList: attempt(() => getReticulumAdminListFetchStats(), null),

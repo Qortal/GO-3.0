@@ -9,6 +9,7 @@ import {
   type SleepTimerMinutes,
 } from '../../../plugins/QortalMedia';
 import { isCapacitor } from '../../../utils/platform';
+import { rawNow } from '../../../utils/goClock';
 
 /**
  * GO's background player, page side. Android (GoMediaHub) watches every
@@ -131,7 +132,7 @@ export function setBackgroundPlayerSleepTimer(
   store.set(backgroundPlayerStateAtom, {
     ...state,
     sleepMode: minutes,
-    sleepEndsAt: minutes > 0 ? Date.now() + minutes * 60_000 : 0,
+    sleepEndsAt: minutes > 0 ? rawNow() + minutes * 60_000 : 0,
   });
   if (!backgroundPlayerAvailable()) return;
   void QortalMedia.setSleepTimer({ minutes }).catch((error) =>

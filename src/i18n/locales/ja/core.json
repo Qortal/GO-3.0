@@ -743,6 +743,11 @@
     "p2p_health_good": "良好",
     "p2p_health_low": "低い",
     "peers": "コネクテッドピア",
+    "phone_clock": "スマートフォンの時計",
+    "phone_clock_ahead": "{{time}}進んでいます",
+    "phone_clock_behind": "{{time}}遅れています",
+    "phone_clock_corrected": "{{difference}}（補正済み）",
+    "phone_clock_turn_on_auto": "{{difference}}。自動時刻設定をオンにしてください",
     "version": "Core バージョン"
   },
   "count": {

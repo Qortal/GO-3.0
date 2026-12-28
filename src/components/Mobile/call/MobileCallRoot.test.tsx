@@ -21,6 +21,16 @@ const engines = vi.hoisted(() => ({
   ringStop: vi.fn(),
   ringStart: vi.fn(),
   lockContainer: null as HTMLDivElement | null,
+  clockHolds: 0,
+}));
+vi.mock('../../../utils/goClock', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../utils/goClock')>()),
+  holdGoClock: () => {
+    engines.clockHolds += 1;
+    return () => {
+      engines.clockHolds -= 1;
+    };
+  },
 }));
 
 vi.mock('../../../context/VoiceCallContext', () => ({
@@ -270,6 +280,41 @@ describe('MobileCallRoot', () => {
     await waitFor(() =>
       expect(screen.getByTestId('call-status').textContent).toBe('00:09')
     );
+  });
+
+  it('keeps clock corrections away while it rings and while a call runs', async () => {
+    const { rerender, unmount } = render(<Harness />);
+    expect(engines.clockHolds).toBe(0);
+    engines.dm = {
+      ...idleDm(),
+      callState: 'ringing',
+      incomingCall: {
+        callId: 'c1',
+        fromAddress: 'QBob',
+        chatId: 'direct:QBob:QMe',
+      },
+    };
+    rerender(<Harness />);
+    expect(engines.clockHolds).toBe(1);
+    engines.dm = {
+      ...idleDm(),
+      callState: 'connected',
+      activeCallChatId: 'direct:QBob:QMe',
+    };
+    rerender(<Harness />);
+    expect(engines.clockHolds).toBe(1);
+    engines.dm = idleDm();
+    rerender(<Harness />);
+    expect(engines.clockHolds).toBe(0);
+    engines.gc = {
+      ...idleGc(),
+      roomState: 'connected',
+      roomId: 'gcall-qortal-5',
+    };
+    rerender(<Harness />);
+    expect(engines.clockHolds).toBe(1);
+    unmount();
+    expect(engines.clockHolds).toBe(0);
   });
 
   it('rings, silences on back, accepts', async () => {

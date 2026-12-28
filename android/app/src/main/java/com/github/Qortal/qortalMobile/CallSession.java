@@ -421,7 +421,7 @@ public final class CallSession {
     }
 
     private long replayExpiryDelayMs(CallSessionPolicy.SniffedRequest request) {
-        long left = request.atMs + CallSessionPolicy.REQUEST_MAX_AGE_MS - System.currentTimeMillis();
+        long left = request.atMs + CallSessionPolicy.REQUEST_MAX_AGE_MS - GoClock.get(app).now();
         return Math.max(0L, left) + 100L;
     }
 
@@ -445,7 +445,7 @@ public final class CallSession {
         CallSessionPolicy.SniffedRequest request = replay.kept();
         if (request == null) return;
         Ring r = ring;
-        String decision = replay.decide(r != null ? r.callId : null, ringAddresses, System.currentTimeMillis());
+        String decision = replay.decide(r != null ? r.callId : null, ringAddresses, GoClock.get(app).now());
         if (CallSessionPolicy.REPLAY_NOW.equals(decision)) {
             // Only the first one may wait in Capacitor for a page with no
             // listener yet (no pile of copies for it).
@@ -512,7 +512,6 @@ public final class CallSession {
         } catch (Exception error) {
             return;
         }
-        long now = System.currentTimeMillis();
         // The caller hung up (or another device of this account took or
         // declined it) after Accept ended the ring: the next page must not
         // get the request and answer a call that is over.
@@ -529,7 +528,7 @@ public final class CallSession {
             timestamp,
             hasTimestamp,
             ringAddresses,
-            now,
+            GoClock.get(app).now(),
             ring != null ? ring.callId : null
         );
         if (CallSessionPolicy.SNIFF_CANCEL.equals(verdict)) {
@@ -555,7 +554,7 @@ public final class CallSession {
             shouldPostNow()
         );
         if (blocker != null) return;
-        if (!limiter.allow(from, callId, now)) {
+        if (!limiter.allow(from, callId, SystemClock.elapsedRealtime())) {
             Log.i(TAG, "Native ring rate limited");
             return;
         }
@@ -581,7 +580,7 @@ public final class CallSession {
     ) {
         if (isBlank(callId)) return;
         onMain(() -> {
-            limiter.markSeen(callId, System.currentTimeMillis());
+            limiter.markSeen(callId, SystemClock.elapsedRealtime());
             // The page has the call's request (kept one or not).
             if (replay.dropFor(callId)) onReplayDropped("page-rang");
             Ring r = ring;
@@ -899,7 +898,7 @@ public final class CallSession {
                 if (r != null && CallSessionPolicy.activeAnswersRing(spec.callId, r.callId)) {
                     endRing("answered");
                 }
-                limiter.markSeen(next.callId, System.currentTimeMillis());
+                limiter.markSeen(next.callId, SystemClock.elapsedRealtime());
                 if (started) {
                     acquireWifiLock();
                     Log.i(TAG, "Call active (" + next.kind + ")");
@@ -990,7 +989,7 @@ public final class CallSession {
         String action = CallSessionPolicy.parseAction(rawAction);
         if (action == null) return;
         onMain(() -> {
-            long now = System.currentTimeMillis();
+            long now = GoClock.get(app).now();
             Ring r = ring;
             String callId = !isBlank(rawCallId)
                 ? rawCallId
@@ -1048,7 +1047,7 @@ public final class CallSession {
     public void pendingAction(java.util.function.Consumer<PendingAction> out) {
         onMain(() -> {
             PendingAction p = pendingAction;
-            if (p != null && !CallSessionPolicy.pendingActionFresh(p.atMs, System.currentTimeMillis())) {
+            if (p != null && !CallSessionPolicy.pendingActionFresh(p.atMs, GoClock.get(app).now())) {
                 pendingAction = null;
                 p = null;
             }

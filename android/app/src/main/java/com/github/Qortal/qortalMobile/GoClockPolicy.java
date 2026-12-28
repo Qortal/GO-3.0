@@ -1,0 +1,110 @@
+package com.github.Qortal.qortalMobile;
+
+/**
+ * When GO corrects the phone's clock, and what a change of that clock or a
+ * new reading does to the correction. {@link GoClock} applies it.
+ *
+ * Times are "anchors": a clock minus the time since boot. That stays the same
+ * while the phone runs or sleeps, and moves only when the clock is set. No
+ * Android classes, so the JVM unit tests run this code directly.
+ */
+public final class GoClockPolicy {
+    private GoClockPolicy() {}
+
+    /**
+     * A smaller difference is left alone, so a phone with a right clock works
+     * exactly as without all this. Peers accept a call from up to 10 s ahead.
+     */
+    public static final long MIN_CORRECTION_MS = 3_000L;
+    /**
+     * What one node alone may correct. A node that lies could otherwise date
+     * what GO signs as far ahead as it likes.
+     */
+    public static final long MAX_UNCONFIRMED_MS = 3L * 60L * 60_000L;
+    /** The phone's clock was set once it moved by more than this. */
+    public static final long CLOCK_SET_MS = 250L;
+    /** Two readings this close together tell the same time. */
+    public static final long AGREE_MS = 5_000L;
+
+    /**
+     * With automatic time on, the phone is more likely right than one node:
+     * then, and for a large difference, a second node has to agree.
+     */
+    public static boolean corrects(long offsetMs, boolean confirmed, boolean autoTime) {
+        long distance = Math.abs(offsetMs);
+        if (distance < MIN_CORRECTION_MS) return false;
+        return confirmed || (!autoTime && distance <= MAX_UNCONFIRMED_MS);
+    }
+
+    /** The phone's clock and the true time side by side. Immutable. */
+    public static final class State {
+        public final long phoneAnchorMs;
+        /** Null when no node was asked since the phone started. */
+        public final Long trueAnchorMs;
+        /** A second node gave the same time. */
+        public final boolean confirmed;
+        /** GO's time follows trueAnchorMs, not the phone's clock. */
+        public final boolean corrected;
+        /** Goes up when the phone's clock was set and with each reading. */
+        public final long rev;
+
+        private State(
+            long phoneAnchorMs, Long trueAnchorMs, boolean confirmed, boolean autoTime, long rev
+        ) {
+            this.phoneAnchorMs = phoneAnchorMs;
+            this.trueAnchorMs = trueAnchorMs;
+            this.confirmed = trueAnchorMs != null && confirmed;
+            this.corrected = trueAnchorMs != null
+                && corrects(phoneAnchorMs - trueAnchorMs, confirmed, autoTime);
+            this.rev = rev;
+        }
+
+        /** {@code trueAnchorMs}: from a reading earlier in this boot, or null. */
+        public static State start(
+            long phoneAnchorMs, Long trueAnchorMs, boolean confirmed, boolean autoTime
+        ) {
+            return new State(phoneAnchorMs, trueAnchorMs, confirmed, autoTime, 1L);
+        }
+
+        /** The phone's clock was looked at again; the same object unless it was set. */
+        public State withPhoneAnchor(long nextPhoneAnchorMs, boolean autoTime) {
+            if (Math.abs(nextPhoneAnchorMs - phoneAnchorMs) <= CLOCK_SET_MS) return this;
+            return new State(nextPhoneAnchorMs, trueAnchorMs, confirmed, autoTime, rev + 1);
+        }
+
+        /**
+         * A node was asked: the phone is {@code offsetMs} ahead of it, give or
+         * take {@code uncertaintyMs}. What two nodes confirmed since the phone
+         * started stands until two nodes say otherwise.
+         */
+        public State withReading(
+            long offsetMs, long uncertaintyMs, boolean readingConfirmed, boolean autoTime
+        ) {
+            long anchorMs = phoneAnchorMs - offsetMs;
+            boolean nextConfirmed = readingConfirmed;
+            if (trueAnchorMs != null) {
+                long distance = Math.abs(anchorMs - trueAnchorMs);
+                boolean contradicts = confirmed && !readingConfirmed && distance > AGREE_MS;
+                // No better than the one in use: GO's time need not move for it.
+                if (contradicts || distance <= uncertaintyMs) anchorMs = trueAnchorMs;
+                if (contradicts || distance <= AGREE_MS) nextConfirmed |= confirmed;
+            }
+            return new State(phoneAnchorMs, anchorMs, nextConfirmed, autoTime, rev + 1);
+        }
+
+        /** Phone minus true time, or null when never measured. */
+        public Long measuredOffsetMs() {
+            return trueAnchorMs == null ? null : phoneAnchorMs - trueAnchorMs;
+        }
+
+        /** What to subtract from the phone's clock; 0 = no correction in use. */
+        public long offsetMs() {
+            return corrected ? phoneAnchorMs - trueAnchorMs : 0L;
+        }
+
+        /** What GO's time stands on. */
+        public long goAnchorMs() {
+            return phoneAnchorMs - offsetMs();
+        }
+    }
+}

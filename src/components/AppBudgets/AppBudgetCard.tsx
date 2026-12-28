@@ -26,6 +26,7 @@ import {
   type BudgetApp,
 } from '../../qortal/appBudgets';
 import { SidePanelAppIcon } from '../Desktop/SidePanelAppIcon';
+import { rawNow } from '../../utils/goClock';
 import { BudgetActivity } from './BudgetActivity';
 import { BudgetChoices, isDraftValid } from './BudgetChoices';
 import {
@@ -109,7 +110,7 @@ export function AppBudgetCard({
   };
 
   const submit = () => {
-    const time = Date.now();
+    const time = rawNow();
     if (shownMode === 'add' || shownMode === 'renew') {
       const amount = draftAmount(draft);
       const expiresAt = draftEndTime(draft, time);

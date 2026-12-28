@@ -743,6 +743,11 @@
     "p2p_health_good": "Bon",
     "p2p_health_low": "Faible",
     "peers": "pairs connectés",
+    "phone_clock": "Horloge du téléphone",
+    "phone_clock_ahead": "{{time}} d'avance",
+    "phone_clock_behind": "{{time}} de retard",
+    "phone_clock_corrected": "{{difference}}, corrigé",
+    "phone_clock_turn_on_auto": "{{difference}} — activez l'heure automatique",
     "version": "version Core"
   },
   "count": {

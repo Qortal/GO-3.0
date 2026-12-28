@@ -32,6 +32,12 @@ import { Reticulum } from '../../plugins/Reticulum';
 import { preferHttpForLocalPrivateUrl } from '../../utils/helpers';
 import { getNativeBcryptRuntimeInfo } from '../../utils/nativeBcrypt';
 import { bytesToBase64 } from '../../utils/bytesBase64';
+import {
+  clockReady,
+  getClockState,
+  GO_CLOCK_STEP_MS,
+  subscribeGoClock,
+} from '../../utils/goClock';
 import { startOwnPostDeliveryListener } from '../ownPostDeliveryStore';
 import {
   apiHostOf,
@@ -622,12 +628,7 @@ function handleWorkerMessage(event: MessageEvent): void {
       );
       if (dbRebuildRestarts < MAX_DB_REBUILD_RESTARTS) {
         dbRebuildRestarts += 1;
-        stopMobileReticulumChat();
-        window.setTimeout(() => {
-          void ensureStarted().catch(() => {
-            /* readiness already reports the failure */
-          });
-        }, 600);
+        restartEngine();
       } else {
         setReadiness('failed', 'chat database corrupt; restart the app');
       }
@@ -822,7 +823,21 @@ function ensureStarted(): Promise<void> {
   if (startPromise) return startPromise;
   engineBootSerial += 1;
   setReadiness('starting');
-  startPromise = (async () => {
+  // Opened by a wrong clock, the engine would drop messages as expired and
+  // sign with a time nobody accepts.
+  const start = clockReady().then(() => {
+    // Stopped while it waited.
+    if (startPromise !== start) {
+      throw new Error('Reticulum chat engine stopped');
+    }
+    return startEngine();
+  });
+  startPromise = start;
+  return start;
+}
+
+function startEngine(): Promise<void> {
+  return (async () => {
     if (!webViewJitChecked) {
       webViewJitChecked = true;
       void getNativeBcryptRuntimeInfo()
@@ -864,7 +879,11 @@ function ensureStarted(): Promise<void> {
     // Key state is not known yet, so the first getApiKey answer always pushes.
     lastPushedApiConfig = `${config.apiBase}|unknown`;
     lastPushedApiBase = config.apiBase;
-    worker.postMessage({ t: 'boot', config });
+    worker.postMessage({
+      t: 'boot',
+      config,
+      clockOffsetMs: getClockState()?.offsetMs ?? 0,
+    });
     // The manager boots as a leaf; queued until the engine is up. Sent on
     // the RPC port like later changes, so a newer profile cannot overtake it.
     if (getRelayProfile() === 'full') {
@@ -933,13 +952,13 @@ function ensureStarted(): Promise<void> {
 
     // Readiness flips to `ready` when the worker reports engine-ready.
     await new Promise<void>((resolve, reject) => {
-      const started = Date.now();
+      const started = performance.now();
       const poll = () => {
         if (readiness.state === 'ready') return resolve();
         if (readiness.state === 'failed') {
           return reject(new Error(readiness.error || 'engine failed'));
         }
-        if (Date.now() - started > ENGINE_START_TIMEOUT_MS) {
+        if (performance.now() - started > ENGINE_START_TIMEOUT_MS) {
           setReadiness('failed', 'Chat engine start timed out');
           return reject(new Error('Chat engine start timed out'));
         }
@@ -971,7 +990,6 @@ function ensureStarted(): Promise<void> {
     setReadiness('failed', err instanceof Error ? err.message : String(err));
     throw err;
   });
-  return startPromise;
 }
 
 export function stopMobileReticulumChat(): void {
@@ -1016,6 +1034,27 @@ export function stopMobileReticulumChat(): void {
   lastPushedApiConfig = '';
   lastPushedApiBase = '';
   setReadiness('idle');
+}
+
+/** The pause lets the old worker close the database first. */
+function restartEngine(): void {
+  stopMobileReticulumChat();
+  window.setTimeout(() => {
+    void ensureStarted().catch(() => {
+      /* readiness already reports the failure */
+    });
+  }, 600);
+}
+
+/** Follow GO's time; what the engine has open does not survive a big step. */
+function onGoClockChanged(stepMs: number): void {
+  if (!worker) return;
+  if (Math.abs(stepMs) >= GO_CLOCK_STEP_MS) {
+    restartEngine();
+    return;
+  }
+  const { offsetMs, rev } = getClockState();
+  worker.postMessage({ t: 'clock', offsetMs, rev });
 }
 
 export type MobileReticulumChatDiagnostics = {
@@ -1177,6 +1216,7 @@ export function installMobileReticulumChat(): void {
   if (!isCapacitor()) return;
   // Copy diagnostics: main-thread long tasks from page start on.
   installPageLongTaskProbe();
+  subscribeGoClock(onGoClockChanged);
 
   // Callers that ask together (Group's summary, membership, DM, mention and
   // prefetch effects all mount with the shell) share one settings read

@@ -124,6 +124,25 @@ class ReticulumPlugin : Plugin() {
         }
 
         /**
+         * The true time minus the time since boot, for the bridge's clock, or
+         * null while the phone's clock needs no correction. Only GoClock calls
+         * this (GoClock.tellPython); a no-op when the bridge is not running,
+         * presenceStart hands it over then. Never blocks the caller.
+         */
+        @JvmStatic
+        fun setClock(trueAnchorMs: Long?) {
+            presenceWorker.execute {
+                val host = presenceHost
+                if (host == null || !presenceStarted) return@execute
+                try {
+                    host.callAttr("set_clock", trueAnchorMs)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Presence clock change failed", t)
+                }
+            }
+        }
+
+        /**
          * Feed one command [frame] to the Python bridge from native code, with
          * no page involved; a no-op when the bridge is not running. Never
          * blocks the caller (runs on presenceWorker).
@@ -265,6 +284,7 @@ class ReticulumPlugin : Plugin() {
         context?.let { BackgroundKeepAlive.get(it).setSessionActive(true) }
         if (presenceStarted) {
             if (!presenceReaderRunning) startPresenceReader()
+            context?.let { GoClock.get(it).tellPython() }
             // A new page after a swipe or logout: the hubs were paused.
             resumeNetwork("presence_start")
             reemitPresenceReady()
@@ -282,7 +302,11 @@ class ReticulumPlugin : Plugin() {
 
                 val configDir = File(context.filesDir, "reticulum-presence").apply { mkdirs() }
                 presenceConfigDir = configDir.absolutePath
-                host.callAttr("start", configDir.absolutePath)
+                host.callAttr(
+                    "start",
+                    configDir.absolutePath,
+                    GoClock.get(context).correctionAnchorMs()
+                )
                 presenceStarted = true
 
                 startPresenceReader()
@@ -441,6 +465,7 @@ class ReticulumPlugin : Plugin() {
                     // resource TTL that no terminal status cleaned up.
                     "sweep" -> JSONObject().put(
                         "deleted",
+                        // Files carry the phone's clock, not GO's time.
                         StagedResourceSweep.sweep(
                             chatResourceStageDir(),
                             System.currentTimeMillis(),
@@ -1200,7 +1225,8 @@ class ReticulumPlugin : Plugin() {
 
     /** Copy diagnostics: when this app process started (epoch ms) and the bridge socket counters. */
     private fun nativeDiagnostics(): JSONObject {
-        val startedAt = System.currentTimeMillis() -
+        // The page compares it with its own time.
+        val startedAt = (context?.let { GoClock.get(it).now() } ?: System.currentTimeMillis()) -
             (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
         return JSONObject()
             .put("processStartedAtMs", startedAt)

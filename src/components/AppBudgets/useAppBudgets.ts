@@ -4,6 +4,7 @@ import {
   subscribeAppBudgets,
   type AppBudget,
 } from '../../qortal/appBudgets';
+import { rawNow } from '../../utils/goClock';
 
 /** The account's app budgets, kept up to date as requests use them. */
 export function useAppBudgets(address: string | null | undefined): AppBudget[] {
@@ -19,9 +20,9 @@ export function useAppBudgets(address: string | null | undefined): AppBudget[] {
  * as active turns to ended when its end date passes.
  */
 export function useNow(everyMs = 30 * 1000): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => rawNow());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), everyMs);
+    const id = window.setInterval(() => setNow(rawNow()), everyMs);
     return () => window.clearInterval(id);
   }, [everyMs]);
   return now;

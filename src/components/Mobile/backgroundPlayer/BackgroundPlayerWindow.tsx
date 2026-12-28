@@ -39,6 +39,7 @@ import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../../utils/closeGoWindows';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../../utils/mobileSafeArea';
 import { useSheetFullScreen } from '../../../layout/goLayout';
+import { rawNow } from '../../../utils/goClock';
 import { getDialogPaperSx } from '../../App/dialogSurface';
 import { MobilePanelHeader } from '../MobilePanelHeader';
 import {
@@ -382,15 +383,15 @@ function NowPlaying({
 }) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
-  const [now, setNow] = useState(() => Date.now());
-  const [stateAt, setStateAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => rawNow());
+  const [stateAt, setStateAt] = useState(() => rawNow());
 
   useEffect(() => {
-    setStateAt(Date.now());
+    setStateAt(rawNow());
   }, [state]);
   useEffect(() => {
     if (!state.active || !state.playing) return undefined;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    const id = window.setInterval(() => setNow(rawNow()), 1000);
     return () => window.clearInterval(id);
   }, [state.active, state.playing]);
 

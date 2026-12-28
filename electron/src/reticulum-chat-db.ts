@@ -171,6 +171,8 @@ const RETICULUM_DM_ALLOWED_EXPIRY_MS = new Set([
 const RETICULUM_CHAT_MAX_EFFECTIVE_MENTION_HASHES = 32;
 // How long a read receipt is remembered, counted from the newest of its channel.
 const RETICULUM_CHAT_READ_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60_000;
+/** A read mark further ahead of this device's clock than this is capped. */
+const READ_WATERMARK_MAX_FUTURE_MS = 60_000;
 
 /**
  * `signedAt` of read coverage that goes with no receipt. A Hub sends what it
@@ -3971,6 +3973,7 @@ export class ReticulumChatDatabase {
     this.scrubExistingDeletedMessagePayloads();
     this.pruneExpiredMessages();
     this.pruneExpiredDirectMessages();
+    this.capFutureReadWatermarks();
     // After the search backfills above: they read the raw envelope.
     this.reapplyE2eDerived();
   }
@@ -6987,6 +6990,23 @@ export class ReticulumChatDatabase {
         })
       ),
     };
+  }
+
+  /**
+   * Marks left by a clock that was ahead: until the time they name, every new
+   * message would count as read. A little ahead is another sender's clock (see
+   * ReticulumChatReadBoundary).
+   */
+  private capFutureReadWatermarks(now = Date.now()): void {
+    for (const [table, column] of [
+      ['reticulum_chat_read_watermarks', 'timestamp'],
+      ['reticulum_chat_read_watermarks', 'local_read_at'],
+      ['rchat_dm_read_watermarks', 'timestamp'],
+    ]) {
+      this.db
+        .prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} > ?`)
+        .run(now, now + READ_WATERMARK_MAX_FUTURE_MS);
+    }
   }
 
   private pruneExpiredDirectMessagesThrottled(now = Date.now()): void {

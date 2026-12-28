@@ -795,6 +795,11 @@
     "p2p_health_good": "جيدة",
     "p2p_health_low": "منخفضة",
     "peers": "السيرفرات المتصلة",
+    "phone_clock": "ساعة الهاتف",
+    "phone_clock_ahead": "متقدمة {{time}}",
+    "phone_clock_behind": "متأخرة {{time}}",
+    "phone_clock_corrected": "{{difference}}، تم التصحيح",
+    "phone_clock_turn_on_auto": "{{difference}} — فعّل ضبط الوقت تلقائيًا",
     "version": "نسخة Core"
   },
   "count": {

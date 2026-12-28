@@ -1,3 +1,5 @@
+import { rawNow } from '../utils/goClock';
+
 export const AUTO_LOCK_TIMEOUT_OPTIONS = [0, 10, 30, 60, 180] as const;
 
 export type AutoLockTimeoutMinutes =
@@ -104,7 +106,7 @@ export function isAutoLockDue(
   );
 }
 
-export function readAutoLockLastActivityAt(fallback = Date.now()): number {
+export function readAutoLockLastActivityAt(fallback = rawNow()): number {
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.sessionStorage.getItem(

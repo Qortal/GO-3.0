@@ -29,6 +29,7 @@ import i18n from 'i18next';
 import { isHubLocked } from '../atoms/presence';
 import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
 import { getSigningContextRevision } from '../utils/chromeStorage';
+import { rawNow } from '../utils/goClock';
 import { parseDecimalAmount } from '../transactions/paymentSafety';
 import { nodePathSegment } from '../utils/nodeEndpointPath';
 import {
@@ -455,7 +456,7 @@ export async function askUnlessBudgeted(
     answer?.budgetTopUp &&
     currentAddress() === address
   ) {
-    const choice = budgetChoiceFrom(answer.budgetTopUp, Date.now());
+    const choice = budgetChoiceFrom(answer.budgetTopUp, rawNow());
     if (choice && refillAppBudget(address, app, choice)) {
       const paid = take(true);
       if (paid.kind === 'take') ticket = paid.ticket;

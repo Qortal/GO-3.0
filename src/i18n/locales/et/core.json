@@ -743,6 +743,11 @@
     "p2p_health_good": "Hea",
     "p2p_health_low": "Madal",
     "peers": "ühendatud sõlmed",
+    "phone_clock": "Telefoni kell",
+    "phone_clock_ahead": "{{time}} ees",
+    "phone_clock_behind": "{{time}} maas",
+    "phone_clock_corrected": "{{difference}}, parandatud",
+    "phone_clock_turn_on_auto": "{{difference}} — lülita sisse automaatne kellaaeg",
     "version": "Core versioon"
   },
   "count": {

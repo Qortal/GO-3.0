@@ -22196,11 +22196,16 @@ export class ReticulumChatManager extends EventEmitter {
     pending: ReticulumChatPendingDeviceState
   ): Promise<
     | { record: ReticulumChatDeviceStateRecord }
-    | { error: 'signing' | 'unsendable' }
+    | { error: 'signing' | 'too-early' | 'unsendable' }
   > {
     const signer = this.signLocalFields;
     if (!signer || this.isClosed) return { error: 'signing' };
     const signedAt = this.nextDeviceStateSignedAt(pending.ownerAddress);
+    // A stored record was signed while this device's clock was ahead, and a
+    // newer one has to go past it. Nobody accepts that yet, but later they do.
+    if (signedAt > this.now() + RETICULUM_CHAT_CONTROL_MAX_FUTURE_SKEW_MS) {
+      return { error: 'too-early' };
+    }
     const unsigned = {
       ownerAddress: pending.ownerAddress,
       key: pending.key,
@@ -22376,8 +22381,9 @@ export class ReticulumChatManager extends EventEmitter {
             );
             continue;
           }
-          // Transient signing failure (account unlocking, signer rebinding):
-          // the pending row is durable, so back off instead of spinning.
+          // Transient signing failure (account unlocking, signer rebinding), or
+          // too early to send: the pending row is durable, so back off instead
+          // of spinning.
           this.scheduleDeviceStateRetry();
           continue;
         }

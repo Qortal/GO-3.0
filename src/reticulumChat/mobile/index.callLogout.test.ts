@@ -118,6 +118,7 @@ describe('clearLocalAccountState clears the hosted call managers', () => {
 
   it('while the engine runs, before the engine RPC is posted (desktop order)', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     worker.send({ t: 'engine-ready' });
     await vi.advanceTimersByTimeAsync(200);

@@ -743,6 +743,11 @@
     "p2p_health_good": "良好",
     "p2p_health_low": "低",
     "peers": "连接的同行",
+    "phone_clock": "手机时钟",
+    "phone_clock_ahead": "快{{time}}",
+    "phone_clock_behind": "慢{{time}}",
+    "phone_clock_corrected": "{{difference}}，已校正",
+    "phone_clock_turn_on_auto": "{{difference}}，请开启自动设置时间",
     "version": "Core 版本"
   },
   "count": {

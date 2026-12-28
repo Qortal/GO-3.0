@@ -5,6 +5,7 @@ import {
   groupApiSocket,
 } from '../background/background.ts';
 import { ApiKey } from '../types/auth.ts';
+import { setGoClockNode } from './goClock';
 import { preferHttpForLocalPrivateUrl } from './helpers.ts';
 import { setCurrentNodeBaseResolver } from './remoteContentPolicy.ts';
 import { setQdnAvatarApiBaseResolver } from '../lib/qdnAvatars/defaultCache';
@@ -19,6 +20,7 @@ export const handleSetGlobalApikey = (data: ApiKey | null) => {
   const preferredUrl = preferHttpForLocalPrivateUrl(data.url) || data.url;
   globalApiKey =
     preferredUrl === data.url ? data : { ...data, url: preferredUrl };
+  setGoClockNode(preferredUrl);
 };
 
 export const getBaseApiReact = (customApi?: string): string => {

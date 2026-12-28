@@ -151,7 +151,10 @@ public class QortalCallPlugin extends Plugin implements CallSession.Listener {
         spec.avatarDataUrl = avatar != null && avatar.startsWith("data:image/") ? avatar : null;
         spec.muted = Boolean.TRUE.equals(call.getBoolean("muted", false));
         Long connectedAt = call.getLong("connectedAt");
-        spec.connectedAtMs = connectedAt != null ? connectedAt : 0L;
+        // The page goes by GO's time; Android runs the call timer on the phone's clock.
+        spec.connectedAtMs = connectedAt != null && connectedAt > 0
+            ? connectedAt + GoClock.get(getContext()).state().offsetMs()
+            : 0L;
         session().setCallActive(active, spec, (isActive, micForeground, typeFlags) -> {
             JSObject ret = new JSObject();
             ret.put("ok", true);
