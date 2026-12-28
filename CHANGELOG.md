@@ -3,8 +3,9 @@
 All notable changes to the **Qortal GO** fork of Qortal Hub are documented here.
 
 Qortal GO is the Android (Capacitor) build of Qortal Hub. Entries marked
-_mobile_ apply only to the Android app; entries marked _shared_ also affect the
-desktop Hub. The format is based on
+_mobile_ are for GO on a phone: most of them also show in the browser version on
+a phone-size screen, except where they need the Android app itself. Entries
+marked _shared_ also affect the desktop Hub. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
@@ -74,6 +75,12 @@ desktop Hub. The format is based on
 - **Subtitles next to the video** _(mobile)_ — subtitle files (.srt, .vtt,
   .ass, .ssa and .sub) are now saved into Documents/Qortal Go/Videos, where
   video players find them, instead of Documents/Qortal Go/Documents.
+- **Qortino's built-in answers match this version** _(mobile)_ — asked about GO,
+  Qortino still described the old Back button, address window and Apps button,
+  and said that publishing and blocking people need Your own node. These answers
+  are up to date now, also those about updating GO, publishes that failed,
+  friends' messages on battery, a wrong phone clock, seed phrases and forgotten
+  passwords.
 - **The guides say that trading coins needs Your own node** _(mobile)_ —
   Getting Started on Home, the Get QORT window and Qortino's answers no
   longer send people to buy QORT on the public node, where GO refuses it.
@@ -285,19 +292,19 @@ desktop Hub. The format is based on
   library for a reply in a Q-Chat discussion was never attached on a phone.
   It now is.
 - **Texts that say what GO really does** _(mobile)_ — several texts promised
-  more than GO does, or still spoke of the desktop Hub. The fingerprint
-  window now says that any fingerprint (on some phones any face) saved on the
-  phone opens the account, that this is a shortcut and not extra protection,
-  and which payments ask for the password and which only for Your approval.
-  Background sync and the battery window say what stops on battery (on
-  Android 15 and newer, after 6 hours, calls too) and that swiping GO away
-  stops calls and messages. The Calls setting says who can still see Your IP
-  address. The hint under an anonymous Torq poll says it is not a secret
-  ballot, the group key says that it encrypts only in private groups, the
-  first encryption key of a group comes with the note that photos and files
-  are not encrypted yet, the lock screen says Qortal GO, and the notification
-  texts speak of phone notifications instead of desktop alerts. In all 12
-  languages.
+  more than GO does, or still spoke of the desktop Hub. The fingerprint window
+  now says that any fingerprint (on some phones any face) saved on the phone
+  opens the account, that this is a shortcut and not extra protection, and
+  which payments ask for the password and which only for Your approval.
+  Background sync and the battery window say what stops on battery (on Android
+  15 and newer, after 6 hours, friends' messages and calls too) and that
+  swiping GO away stops calls and messages. The Calls setting says who can
+  still see Your IP address. The hint under an anonymous Torq poll says it is
+  not a secret ballot, the group key says that it encrypts only in private
+  groups, the first encryption key of a group comes with the note that photos
+  and files are not encrypted yet, the lock screen says Qortal GO, and the
+  notification texts speak of phone notifications instead of desktop alerts. In
+  all 12 languages.
 - **Login settings, node settings and more in Your language** _(mobile)_ —
   75 texts were missing from the other 11 languages and showed in English:
   the fingerprint and login settings, the node settings, the battery window,
@@ -389,6 +396,13 @@ desktop Hub. The format is based on
   Longer ones now go in the same small parts as a file; votes, avatars,
   settings and short mails still go in one. A zip that a Q-App hands over as
   text failed on every node and is published now.
+- **Changing the node during a big upload** _(shared)_ — a file goes to the node
+  in parts, and when another node was chosen halfway, the rest went to the new
+  one: the file was published without its beginning, and paid for. The upload
+  now stops before anything is signed or paid. A publish from a Q-App starts
+  over on the new node from its first part, by itself or with **Try again**; in
+  GO's own screens You publish it again. The same goes for a Torq video that is
+  sent while it is still being compressed.
 - **A stopped upload no longer spoils the next one** _(shared)_ — when an
   upload stopped half-way and something shorter was then published in its
   place, the node put the end of the old one behind it, so the file was
@@ -512,7 +526,10 @@ desktop Hub. The format is based on
   people in Your friend list can wake GO, their announcement has to carry a
   valid signature, and all wakes together take at most 12 minutes of an hour.
   Waking up no longer shows You as online when You have been away for longer
-  than the usual 30 minutes (or Your auto-lock time).
+  than the usual 30 minutes (or Your auto-lock time). A friend who was added
+  before anybody knew their public key can wake GO once GO has learned the key:
+  from a message of theirs, when they are online while GO runs, or from the
+  node.
 - **GO says so when it can't fetch a friend's message in time** _(mobile)_ —
   the sender may be offline again before GO, asleep on battery, has the
   message. GO now shows "Something new from …" instead of nothing. The usual
@@ -631,6 +648,10 @@ desktop Hub. The format is based on
   listed at such a price with another tool could not be bought: the node
   refused the payment. Every price is now signed exactly, and a price that
   is not a valid amount is refused before You are asked.
+- **The question before rating an app** _(shared)_ — in German, Spanish, French,
+  Japanese, Russian and Chinese it showed "{{ days }}" in the middle of a
+  sentence about waiting days. It now says, as in the other languages, that a
+  poll transaction will be created.
 - **The results of a poll in a chat have their own button** _(shared)_ — the
   button that shows them was called "Close". It is now **Show results**.
   Tapping it while the poll was loading, or when the votes could not be
