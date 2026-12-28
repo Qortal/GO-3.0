@@ -1,6 +1,7 @@
 import { validateAddress } from './validateAddress';
 import { hasInvisibleCharacters } from './hasInvisibleCharacters';
 import { executeEvent } from './events';
+import { isPendingDeepLinkFresh } from '../lib/appLock';
 import { parseQortalLink } from './qortalLink/parseQortalLink';
 import { openQortalLink } from './qortalLink/openQortalLink';
 import { parseQortalUseGroupLink } from './qortalGroupLinks';
@@ -297,6 +298,29 @@ export const clearPendingJoinGroupRequest = (): void => {
   pendingJoinGroupAt = null;
 };
 
+// A link to a Q-App, a website or an app's page opens inside the signed-in
+// screens. One that comes before they are up (a cold launch, the login
+// screen) waits here for them.
+let opensAppLinks = false;
+let pendingAppLink: { link: string; at: number } | null = null;
+
+/**
+ * The signed-in screens are up: links to Q-Apps, websites and app pages open
+ * from now on, and at once the one that waits, unless it has gone stale.
+ * Returns what to call when those screens are gone.
+ */
+export const startOpeningAppLinks = (): (() => void) => {
+  const waiting = pendingAppLink;
+  pendingAppLink = null;
+  opensAppLinks = true;
+  if (waiting && isPendingDeepLinkFresh(waiting.at, Date.now())) {
+    void openQortalLink(waiting.link);
+  }
+  return () => {
+    opensAppLinks = false;
+  };
+};
+
 /** A group's link opens its join window, and waits for a cold launch. */
 const openGroupJoinLink = (groupId: string) => {
   pendingJoinGroupId = groupId;
@@ -312,6 +336,8 @@ const openGroupJoinLink = (groupId: string) => {
  */
 export function handleQortalDeepLink(rawInput: string): boolean {
   const parsed = parsePaymentTarget(rawInput);
+  // The newest link is the one the user wants.
+  if (parsed.kind !== 'none') pendingAppLink = null;
   if (parsed.kind === 'payment') {
     pendingPayment = { recipient: parsed.recipient, amount: parsed.amount };
     // Fire immediately in case the app is already authenticated + mounted.
@@ -337,8 +363,9 @@ export function handleQortalDeepLink(rawInput: string): boolean {
       return true;
     }
     // Anything else opens now, behind the lock screen's gate
-    // (appLockEventGate) if GO is locked.
-    void openQortalLink(parsed.link);
+    // (appLockEventGate) if GO is locked, or right after the login.
+    if (opensAppLinks) void openQortalLink(parsed.link);
+    else pendingAppLink = { link: parsed.link, at: Date.now() };
     return true;
   }
   return false;

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { handleQortalDeepLink, parsePaymentTarget } from './paymentLink';
+import {
+  handleQortalDeepLink,
+  parsePaymentTarget,
+  startOpeningAppLinks,
+} from './paymentLink';
 
 // Audit GO-21: a deep link (Android intent, QR code or gateway URL) whose path
 // climbs out of /render/APP/<name>/ must not open a tab.
@@ -15,6 +19,7 @@ const ATTACK_LINKS = [
 
 describe('qortal:// deep links and path traversal', () => {
   let opened: unknown[] = [];
+  let stopOpening: () => void;
   const onAddTab = (e: Event) => {
     opened.push((e as CustomEvent).detail?.data);
   };
@@ -22,10 +27,13 @@ describe('qortal:// deep links and path traversal', () => {
   beforeEach(() => {
     opened = [];
     document.addEventListener('addTab', onAddTab);
+    // As while somebody is signed in.
+    stopOpening = startOpeningAppLinks();
   });
 
   afterEach(() => {
     document.removeEventListener('addTab', onAddTab);
+    stopOpening();
   });
 
   it.each(ATTACK_LINKS)('refuses %s', (link) => {

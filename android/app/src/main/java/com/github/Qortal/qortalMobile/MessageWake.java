@@ -223,7 +223,7 @@ public final class MessageWake {
         for (MessageWakePolicy.PlainAlert alert : due) {
             String from = alert.friend.address;
             QortalForegroundService.showPlainMessageAlert(
-                app, from, alert.friend.name, alert.cursor, alert.quiet);
+                app, alert.account, from, alert.friend.name, alert.cursor, alert.quiet);
             Log.i(TAG, "Plain alert posted" + (alert.quiet ? " (quiet)" : ""));
             Listener current = listener;
             if (current != null) current.onPlainAlertPosted(from, alert.cursor);

@@ -101,6 +101,11 @@ public class MainActivity extends BridgeActivity {
         // Long-press menu inside Q-Apps and websites: look up a name, open
         // or copy a link, save a picture, video or sound.
         registerPlugin(QappPressPlugin.class);
+        // Before the Bridge and the plugins read it: the link, share or alert
+        // that opened GO some earlier time is not opened again.
+        if (LaunchIntentPolicy.isReplay(savedInstanceState != null, getIntent().getFlags())) {
+            setIntent(new Intent(Intent.ACTION_MAIN));
+        }
         super.onCreate(savedInstanceState);
         // Voice calls: show over the lock screen while a call rings or runs,
         // and Accept / a call notification tap that started GO (cold start).

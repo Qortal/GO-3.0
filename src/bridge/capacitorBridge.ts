@@ -111,6 +111,23 @@ export const isCapacitor = (): boolean => {
  */
 export const ANDROID_BACK_EVENT = 'qortal-android-back';
 
+const LAUNCH_URL_HANDLED_KEY = 'go_launch_url_handled_v1';
+
+/**
+ * Capacitor names the link GO was started with again after every reload of
+ * the page. Opened once is enough; a new tap comes through appUrlOpen.
+ */
+function takeLaunchUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    if (sessionStorage.getItem(LAUNCH_URL_HANDLED_KEY) === url) return null;
+    sessionStorage.setItem(LAUNCH_URL_HANDLED_KEY, url);
+  } catch {
+    // No session storage: the link opens again after a reload.
+  }
+  return url;
+}
+
 let installed = false;
 
 export function installCapacitorBridge(): void {
@@ -162,7 +179,7 @@ export function installCapacitorBridge(): void {
       };
 
       App.getLaunchUrl()
-        .then((res) => routeDeepLink(res?.url))
+        .then((res) => routeDeepLink(takeLaunchUrl(res?.url)))
         .catch(() => {});
 
       App.addListener('appUrlOpen', (event) => {

@@ -89,13 +89,16 @@ public final class MessageWakePolicy {
      */
     public static final class PlainAlert {
         public final Friend friend;
+        /** The signed-in account it is for. */
+        public final String account;
         /** Names the event; never empty. */
         public final String cursor;
         /** Replace one that is still in the tray without a sound. */
         public final boolean quiet;
 
-        PlainAlert(Friend friend, String cursor, boolean quiet) {
+        PlainAlert(Friend friend, String account, String cursor, boolean quiet) {
             this.friend = friend;
+            this.account = account;
             this.cursor = cursor;
             this.quiet = quiet;
         }
@@ -366,7 +369,7 @@ public final class MessageWakePolicy {
             boolean quiet = soundedAtMs != null && nowMs - soundedAtMs < PLAIN_ALERT_QUIET_MS;
             if (!quiet) plainAlertAt.put(address, nowMs);
             plainlyAlerted.put(eventKey(address, alert.cursor), Boolean.TRUE);
-            out.add(new PlainAlert(alert.friend, alert.cursor, quiet));
+            out.add(new PlainAlert(alert.friend, ownAddress, alert.cursor, quiet));
         }
         return out;
     }

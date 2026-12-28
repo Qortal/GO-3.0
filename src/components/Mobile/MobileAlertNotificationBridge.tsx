@@ -1,53 +1,55 @@
 import { useEffect, useRef } from 'react';
+import { useStore } from 'jotai';
+import { rawWalletAtom } from '../../atoms/global';
+import { isPendingDeepLinkFresh } from '../../lib/appLock';
 import { QortalBackground } from '../../plugins/QortalBackground';
 import { executeEvent } from '../../utils/events';
-import { openQWalletsTab } from '../../utils/openQWalletsTab';
-import { PAYMENT_ALERT_TYPE } from '../../utils/paymentNotifications';
+import { openNotificationPayload } from '../../utils/openNotificationPayload';
 import { isCapacitor } from '../../utils/platform';
 
-const openDirectFromNotification = (fromAddress: string) => {
-  const address = fromAddress?.trim();
-  if (!address) return;
-  executeEvent('openDirectMessage', { from: address });
+type TappedAlert = {
+  target?: string;
+  fromAddress?: string;
+  type?: string;
+  at?: number;
 };
 
-/** `fromAddress` carries the group id for mention alerts. */
-const openGroupFromNotification = (fromAddress: string) => {
-  const groupId = fromAddress?.trim();
-  if (!groupId) return;
-  executeEvent('openGroupMessage', { from: groupId });
+const readTarget = (target: string | undefined): any => {
+  try {
+    return target ? JSON.parse(target) : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
-/** Routes a tapped tray alert; returns false when the type is not handled. */
+/** Opens what a tapped tray alert is about, in the account it was for. */
 const openFromAlert = (
-  fromAddress: string | undefined,
-  type: string | undefined
-): boolean => {
-  const target = fromAddress?.trim();
-  if (!target) return false;
-  if (type === 'direct') {
-    openDirectFromNotification(target);
-    return true;
+  alert: TappedAlert | undefined,
+  myAddress: string | undefined
+) => {
+  const payload = readTarget(alert?.target);
+  // Left in the tray by another account: here its chat would be written to
+  // under the wrong name.
+  if (payload?.account && payload.account !== myAddress) return;
+  if (alert?.type === 'direct' || payload?.reticulumDirectMessage) {
+    // Only the address: native code's own alert has no more, and the name
+    // over a chat comes from GO, not from what another app may send here.
+    const from = alert?.fromAddress?.trim();
+    if (from) executeEvent('openDirectMessage', { from });
+    return;
   }
-  if (type === 'group') {
-    openGroupFromNotification(target);
-    return true;
-  }
-  // `fromAddress` is the payer; the wallet shows the payment.
-  if (type === PAYMENT_ALERT_TYPE) {
-    openQWalletsTab();
-    return true;
-  }
-  return false;
+  openNotificationPayload(payload, { navigateIfAlreadyOpen: true });
 };
 
 export const MobileAlertNotificationBridge = () => {
   const handledPendingRef = useRef(false);
+  const store = useStore();
 
   useEffect(() => {
     if (!isCapacitor()) return undefined;
 
     let listenerHandle: { remove: () => void } | null = null;
+    const myAddress = () => store.get(rawWalletAtom)?.address0;
 
     const clearPending = async () => {
       try {
@@ -61,17 +63,20 @@ export const MobileAlertNotificationBridge = () => {
       if (handledPendingRef.current) return;
       try {
         const pending = await QortalBackground.getPendingAlertNotification();
-        if (openFromAlert(pending?.fromAddress, pending?.type)) {
-          handledPendingRef.current = true;
-          await clearPending();
+        handledPendingRef.current = true;
+        // Tapped on the login screen it waited for the login, but not longer
+        // than a link does.
+        if (isPendingDeepLinkFresh(pending?.at ?? null, Date.now())) {
+          openFromAlert(pending, myAddress());
         }
+        await clearPending();
       } catch {
         // ignore — plugin may be unavailable during web dev
       }
     };
 
     void QortalBackground.addListener('alertNotificationAction', (event) => {
-      if (!openFromAlert(event.fromAddress, event.type)) return;
+      openFromAlert(event, myAddress());
       handledPendingRef.current = true;
       void clearPending();
     }).then((handle) => {
@@ -82,7 +87,7 @@ export const MobileAlertNotificationBridge = () => {
     return () => {
       listenerHandle?.remove();
     };
-  }, []);
+  }, [store]);
 
   return null;
 };
