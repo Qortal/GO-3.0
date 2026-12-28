@@ -667,6 +667,18 @@ desktop Hub. The format is based on
   changes asks first, and what was published shows at once, before the node
   has the new version.
 
+### Added
+
+- **Your private apps, and new versions of them** _(shared)_ — the window for
+  private apps starts with a list of those you published: name, logo, group
+  and identifier, with Open and Update, and what to do while there are none.
+  An app published with an older version of GO is in it while it is pinned.
+  Update publishes a new version for the same group under the same
+  identifier. It checks that you are still an admin of the group and keeps
+  the name and logo of the version published now unless you change them. The
+  whole app is loaded for them only when its pin may be older. A long press on
+  a pinned private app of yours has Update too.
+
 ### Changed
 
 - **Publishing an app or website, made for a phone** _(mobile)_ — the form has
@@ -686,6 +698,14 @@ desktop Hub. The format is based on
   now, and pressing one of your apps opens its page. Without a name it leads to
   registering one, and when the node does not answer it says so, with Retry,
   instead of saying that you have no name.
+- **The window for private apps** _(shared)_ — it fills the phone's screen in
+  the look of GO, with three places: My apps, Open and Publish. Each says in
+  plain words who can open a private app and what its identifier is for. The
+  fee is shown before Publish is tapped, a zip that is too large or no zip at
+  all is refused when it is chosen, and what is missing is said at its field.
+  While an app is published the window says how far it is, and a second tap
+  does nothing. It closes once the app is open, and says why when it did not
+  open. What was typed stays while it is closed.
 - **Open tabs and pinned apps on one page, with the search at the bottom**
   _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
   right under them, instead of on one of two sections; with no tab open it is
@@ -704,7 +724,7 @@ desktop Hub. The format is based on
   match, a button leads there with what was typed.
 - **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
   one row of three buttons: Tabs & pinned, Official apps and Community apps.
-  Restore from QDN, Dev Mode, My apps and + private app are small buttons in
+  Restore from QDN, Dev Mode, My apps and Private apps are small buttons in
   the top bar, where the search was, spread evenly from the online count to
   the account picture. My apps and Private have their names beside the icon;
   with Dev Mode on, all four are icons. The one for QDN has a green tick while
@@ -746,6 +766,15 @@ desktop Hub. The format is based on
   waits in My apps, also while it is publishing.
 - **Publish website after an update** _(mobile)_ — the form opened with the
   app updated before locked in.
+- **Private apps published from GO in the list of your private apps**
+  _(shared)_ — GO published a private app without the note that lists it, so
+  the desktop Hub did not show it among your private apps, and an app updated
+  from GO went missing there. An app published before this is listed again
+  once it is published with the same name and identifier.
+- **Pinned private apps show their new name and logo** _(shared)_ — the pin
+  kept the ones from when it was made. Opening the app, or publishing a new
+  version, now updates them, also for a pin that came from QDN without its
+  logo.
 - **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
   back each time the Apps window opened. It now stays away until the next
   change or start of GO, and with tabs open it waits until the pinned apps

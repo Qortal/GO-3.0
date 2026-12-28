@@ -1111,7 +1111,6 @@
       "node_minting_key": "vous avez déjà une clé de minage attachée à ce nœud",
       "not_part_group": "vous ne faites pas partie du groupe chiffré. Attendez qu’un admin rechiffre les clés.",
       "only_encrypted": "seuls les messages non chiffrés seront affichés.",
-      "only_private_groups": "seuls les groupes privés seront affichés",
       "pending_join_requests": "{{ group }} a {{ count }} demandes en attente",
       "pending_join_requests_count": "{{count}} demande(s) d’adhésion en attente",
       "private_key_copied": "clé privée copiée",

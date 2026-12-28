@@ -1111,7 +1111,6 @@
       "node_minting_key": "sul on hetkel selles sõlmes alloelvad aktiivsed mintimise kontod",
       "not_part_group": "sa ei kuulu krüpteeritud liikmete rühma. Oota, kuni administraator võtmed uuesti krüpteerib.",
       "only_encrypted": "kuvatakse ainult krüpteerimata sõnumid.",
-      "only_private_groups": "kuvatakse ainult privaatrühmad",
       "pending_join_requests": "{{ group }} rühmas on {{ count }} kinnitamata liitumistaotlust",
       "pending_join_requests_count": "{{count}} kinnitamata liitumistaotlust",
       "private_key_copied": "privaatvõti kopeeritud",

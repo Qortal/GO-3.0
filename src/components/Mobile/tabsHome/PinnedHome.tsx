@@ -77,9 +77,12 @@ import {
 import { measureBoxes, playFlip } from './flip';
 import { hitTestSlot, homeGridMetrics, moveId } from './homeGrid';
 import { edgeScrollStep, useLongPressReorder } from './useLongPressReorder';
+import { useAccountNames } from '../../../hooks/useAccountNames';
+import type { PrivateAppTarget } from '../../Apps/privateAppMetadata';
 import {
   layoutRestoresStartedAtom,
   layoutSheetOpenAtom,
+  privateAppToUpdateAtom,
 } from '../appsTopBar/appsTopBarState';
 
 const TILE_ATTR = 'data-home-tile';
@@ -120,6 +123,17 @@ const isLeaf = (item: LauncherItem | undefined): item is PinnedLeaf =>
 
 const isPrivateLeaf = (item: LauncherItem | undefined) =>
   item?.type === 'app' && !!item.pin.app.isPrivate;
+
+/** The private app a pin opens, or null for anything else. */
+const privateAppOf = (
+  item: LauncherItem | undefined
+): PrivateAppTarget | null => {
+  if (item?.type !== 'app' || !item.pin.app.isPrivate) return null;
+  const { groupId, identifier, name, service } =
+    item.pin.app.privateAppProperties ?? {};
+  if (!name || !service || !identifier || !(Number(groupId) > 0)) return null;
+  return { groupId: Number(groupId), identifier, name, service };
+};
 
 /**
  * The pinned apps, on the Q-Apps library's first page on phones, under the
@@ -186,6 +200,17 @@ function PinnedHomeInner({
     anchor: HTMLElement;
   } | null>(null);
   const [tileMenu, setTileMenu] = useState<PinnedTileMenuTarget | null>(null);
+  // A new version is only for the name it was published under. The account's
+  // other names are asked for while such a menu is open.
+  const menuPrivateApp = privateAppOf(tileMenu?.item);
+  const { names: otherNames } = useAccountNames(
+    menuPrivateApp && menuPrivateApp.name !== myName ? launcher.address : null
+  );
+  const canUpdate =
+    !!menuPrivateApp &&
+    (menuPrivateApp.name === myName ||
+      otherNames.includes(menuPrivateApp.name));
+  const setPrivateAppToUpdate = useSetAtom(privateAppToUpdateAtom);
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
@@ -788,6 +813,7 @@ function PinnedHomeInner({
       ) : null}
 
       <PinnedTileMenu
+        canUpdate={canUpdate}
         folders={org.folders}
         onClose={() => setTileMenu(null)}
         onMoveToFolder={(item, folderId) => {
@@ -799,6 +825,7 @@ function PinnedHomeInner({
           askFolderName(launcher.newFolderWith(item.key)?.madeFolderId);
         }}
         onOpen={openLeaf}
+        onUpdate={(item) => setPrivateAppToUpdate(privateAppOf(item))}
         onRemove={(item) => {
           captureLayout();
           launcher.remove(item.key);

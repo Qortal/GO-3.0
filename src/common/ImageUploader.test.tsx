@@ -70,4 +70,45 @@ describe('ImageUploader (avatars)', () => {
     const picked = await pick(vi.fn());
     expect(await readText(picked)).not.toContain('GPSSECRET');
   });
+
+  it('says that it is busy until the smaller picture is handed on', async () => {
+    let finish: () => void = () => undefined;
+    compressor.run = (file, opts) => {
+      finish = () => opts.success(file);
+    };
+    const said: string[] = [];
+    const { container } = render(
+      <ImageUploader
+        onBusy={(isBusy) => said.push(isBusy ? 'busy' : 'done')}
+        onPick={() => said.push('picked')}
+      >
+        <span>logo</span>
+      </ImageUploader>
+    );
+    const file = new File([photoBytes], 'me.webp', { type: 'image/webp' });
+    fireEvent.change(container.querySelector('input'), {
+      target: { files: [file] },
+    });
+    await waitFor(() => expect(said).toEqual(['busy']));
+    finish();
+    await waitFor(() => expect(said).toEqual(['busy', 'picked', 'done']));
+  });
+
+  it('tells of a GIF that is too large, and does not hand it on', async () => {
+    const onGifTooLarge = vi.fn();
+    const onPick = vi.fn();
+    const { container } = render(
+      <ImageUploader onGifTooLarge={onGifTooLarge} onPick={onPick}>
+        <span>logo</span>
+      </ImageUploader>
+    );
+    const file = new File([new Uint8Array(500 * 1024 + 1)], 'me.gif', {
+      type: 'image/gif',
+    });
+    fireEvent.change(container.querySelector('input'), {
+      target: { files: [file] },
+    });
+    await waitFor(() => expect(onGifTooLarge).toHaveBeenCalledTimes(1));
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });

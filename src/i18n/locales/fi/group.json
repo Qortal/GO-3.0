@@ -1111,7 +1111,6 @@
       "node_minting_key": "sinulla on tällä hetkellä minttausavain tälle tilille tässä solmussa",
       "not_part_group": "et ole osa salattua jäsenryhmää. Odota, että ylläpitäjä salaa avaimet uudelleen.",
       "only_encrypted": "vain salaamattomat viestit näytetään.",
-      "only_private_groups": "vain yksityiset ryhmät näytetään",
       "pending_join_requests": "{{ group }}:lla on {{ count }} odottavaa liittymispyyntöä",
       "pending_join_requests_count": "{{count}} odottavaa liittymispyyntöä",
       "private_key_copied": "yksityinen avain kopioitu",

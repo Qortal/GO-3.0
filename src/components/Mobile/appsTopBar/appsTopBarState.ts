@@ -1,4 +1,5 @@
 import { atom } from 'jotai';
+import type { PrivateAppTarget } from '../../Apps/privateAppMetadata';
 
 /**
  * Where the top bar takes the Apps window's small buttons (see
@@ -15,3 +16,9 @@ export const layoutSheetOpenAtom = atom(false);
  * measure their tiles then, so they glide to where the restore puts them.
  */
 export const layoutRestoresStartedAtom = atom(0);
+
+/**
+ * A private app to publish a new version of, asked for outside the private
+ * apps window: that opens with it.
+ */
+export const privateAppToUpdateAtom = atom(null as PrivateAppTarget | null);

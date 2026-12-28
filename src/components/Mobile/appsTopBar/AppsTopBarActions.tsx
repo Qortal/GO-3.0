@@ -16,6 +16,7 @@ import {
   appsTopBarSlotAtom,
   layoutRestoresStartedAtom,
   layoutSheetOpenAtom,
+  privateAppToUpdateAtom,
 } from './appsTopBarState';
 import { TopBarIconButton, topBarTextSx } from './TopBarIconButton';
 import { useLayoutSync } from './useLayoutSync';
@@ -57,6 +58,21 @@ function AppsTopBarActionsInner({
   // From its first opening the window stays, closed: what was typed in it
   // (names, the chosen zip) is there again when it is opened next.
   const [privateFor, setPrivateFor] = useState('');
+  const [privateAppToUpdate, setPrivateAppToUpdate] = useAtom(
+    privateAppToUpdateAtom
+  );
+  const openPrivate = useCallback(() => {
+    setPrivateFor(myAddress);
+    setPrivateOpen(true);
+  }, [myAddress]);
+  const forgetUpdate = useCallback(
+    () => setPrivateAppToUpdate(null),
+    [setPrivateAppToUpdate]
+  );
+  // From the menu of a pinned one.
+  useEffect(() => {
+    if (privateAppToUpdate && isShown) openPrivate();
+  }, [isShown, openPrivate, privateAppToUpdate]);
 
   // Both are the library's: they go with it (an app opened, from the private
   // app window too, or another section).
@@ -159,13 +175,10 @@ function AppsTopBarActionsInner({
               />
               <TopBarIconButton
                 icon={LockRoundedIcon}
-                label={t('core:tabs.add_private', {
+                label={t('core:private_apps.title', {
                   postProcess: 'capitalizeFirstChar',
                 })}
-                onClick={() => {
-                  setPrivateFor(myAddress);
-                  setPrivateOpen(true);
-                }}
+                onClick={openPrivate}
                 text={
                   textRoom === 'none'
                     ? undefined
@@ -217,7 +230,9 @@ function AppsTopBarActionsInner({
           myAddress={myAddress}
           myName={myName}
           onClose={closePrivate}
+          onUpdateRequestTaken={forgetUpdate}
           open={privateOpen}
+          updateRequest={privateAppToUpdate}
         />
       ) : null}
     </>

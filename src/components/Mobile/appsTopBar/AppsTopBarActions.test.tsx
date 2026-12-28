@@ -44,13 +44,22 @@ vi.mock('../../Apps/AppsPrivate', async () => {
     AppsPrivate: ({
       open,
       onClose,
+      onUpdateRequestTaken,
+      updateRequest,
     }: {
       open: boolean;
       onClose: () => void;
+      onUpdateRequestTaken: () => void;
+      updateRequest: { identifier: string } | null;
     }) => {
       const [typed, setTyped] = useState('');
       return open ? (
         <>
+          {updateRequest ? (
+            <button onClick={onUpdateRequestTaken}>
+              update {updateRequest.identifier}
+            </button>
+          ) : null}
           <input
             aria-label="typed"
             onChange={(event) => setTyped(event.target.value)}
@@ -78,6 +87,7 @@ import {
   appsTopBarSlotAtom,
   layoutRestoresStartedAtom,
   layoutSheetOpenAtom,
+  privateAppToUpdateAtom,
 } from './appsTopBarState';
 import { LAYOUT_CHECK_MS, LAYOUT_SHEET_CHECK_MS } from './useLayoutSync';
 import { textRoomFor } from './useTextRoom';
@@ -171,7 +181,7 @@ describe('AppsTopBarActions', () => {
       'core:launcher.restore: core:launcher.synced',
       'core:go_dev_mode.title',
       'core:tabs.my_apps',
-      'core:tabs.add_private',
+      'core:private_apps.title',
     ]);
   });
 
@@ -283,7 +293,7 @@ describe('AppsTopBarActions', () => {
 
   it('has no layout button while QDN holds none', () => {
     setUp({ hasCopy: false });
-    expect(labels()).toEqual(['core:tabs.my_apps', 'core:tabs.add_private']);
+    expect(labels()).toEqual(['core:tabs.my_apps', 'core:private_apps.title']);
   });
 
   it('saves the layout from its sheet, and shows that it is at it', async () => {
@@ -362,7 +372,7 @@ describe('AppsTopBarActions', () => {
     setUp();
     const open = () =>
       fireEvent.click(
-        screen.getByRole('button', { name: 'core:tabs.add_private' })
+        screen.getByRole('button', { name: 'core:private_apps.title' })
       );
     open();
     fireEvent.change(screen.getByLabelText('typed'), {
@@ -376,10 +386,28 @@ describe('AppsTopBarActions', () => {
     expect(screen.getByLabelText('typed')).toHaveValue('my-app');
   });
 
+  it('opens the private app window on an app asked for elsewhere', () => {
+    const { store } = setUp();
+    act(() =>
+      store.set(privateAppToUpdateAtom, {
+        groupId: 42,
+        identifier: 'q-notes',
+        name: 'alice',
+        service: 'DOCUMENT',
+      })
+    );
+    fireEvent.click(screen.getByText('update q-notes'));
+    // Taken: the window stays open, and is not brought to it again.
+    expect(store.get(privateAppToUpdateAtom)).toBeNull();
+    expect(screen.queryByText('update q-notes')).toBeNull();
+    fireEvent.click(screen.getByText('private window'));
+    expect(screen.queryByText('private window')).toBeNull();
+  });
+
   it('takes the buttons, the sheet and the window along when the library leaves', async () => {
     const { store, setShown } = setUp();
     fireEvent.click(
-      screen.getByRole('button', { name: 'core:tabs.add_private' })
+      screen.getByRole('button', { name: 'core:private_apps.title' })
     );
     act(() => store.set(layoutSheetOpenAtom, true));
     await screen.findByTestId('restore-layout-state');

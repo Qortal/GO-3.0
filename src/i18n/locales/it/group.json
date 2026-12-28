@@ -1111,7 +1111,6 @@
       "node_minting_key": "hai una chiave di minting per questo account collegata al nodo",
       "not_part_group": "non fai parte del gruppo crittografato di membri. Attendere che un amministratore recripti le chiavi.",
       "only_encrypted": "verranno visualizzati solo messaggi non crittografati.",
-      "only_private_groups": "verranno mostrati solo gruppi privati",
       "pending_join_requests": "{{ group }} ha {{ count }} richieste pendenti di adesione",
       "pending_join_requests_count": "{{count}} richiesta/e di adesione in sospeso",
       "private_key_copied": "chiave privata copiata",

@@ -1,847 +1,554 @@
-import {
-  SyntheticEvent,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
-  Button,
   ButtonBase,
   Dialog,
-  DialogActions,
-  DialogContent,
-  Input,
-  MenuItem,
-  Select,
-  Tab,
-  Tabs,
+  IconButton,
+  Typography,
   useTheme,
 } from '@mui/material';
-import { useDropzone } from 'react-dropzone';
-import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
-import { Spacer } from '../../common/Spacer';
-import {
-  AppCircle,
-  AppCircleContainer,
-  AppCircleLabel,
-  PublishQAppChoseFile,
-  PublishQAppInfo,
-} from './Apps-styles';
-import AddIcon from '@mui/icons-material/Add';
-import ImageUploader from '../../common/ImageUploader';
-import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../../App';
-import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
-import { fileToBase64 } from '../../utils/fileReading';
-import { objectToBase64 } from '../../qdn/encryption/group-encryption';
-import { getFee } from '../../background/background.ts';
-import { publishTimeLimitMs } from '../../qdn/publish/publishProgress';
-import { useAtom, useSetAtom } from 'jotai';
+import { alpha } from '@mui/material/styles';
+import type { SvgIconComponent } from '@mui/icons-material';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
+import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
 import {
   groupsPropertiesAtom,
   infoSnackGlobalAtom,
   memberGroupsAtom,
+  memberGroupsLoadedAddressAtom,
   myGroupsWhereIAmAdminAtom,
   openSnackGlobalAtom,
 } from '../../atoms/global';
-import { useTranslation } from 'react-i18next';
+import { isSamePrivateApp } from '../../hooks/privatePinnedApps';
+import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
 import { useSortedMyNames } from '../../hooks/useSortedMyNames';
-import { Label } from '../../styles/App-styles.ts';
+import { useSheetFullScreen } from '../../layout/goLayout';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
+import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
+import { executeEvent } from '../../utils/events';
+import {
+  SAFE_AREA_LEFT,
+  SAFE_AREA_RIGHT,
+  SAFE_AREA_TOP,
+} from '../../utils/mobileSafeArea';
 import { filterPrivateGroups } from './privateGroups';
+import type { PrivateAppTarget } from './privateAppMetadata';
+import type { PrivateAppPublish } from './privateAppPublish';
+import {
+  MyPrivateApps,
+  type OpenPrivateApp,
+} from './PrivateApps/MyPrivateApps';
+import { OpenSharedApp, type PrivateGroup } from './PrivateApps/OpenSharedApp';
+import { MISSING_ATTR } from './PrivateApps/PrivateAppFields';
+import {
+  LOW_WINDOW,
+  Notice,
+  PrivateAppsPage,
+  accentText,
+} from './PrivateApps/PrivateAppsParts';
+import { PublishNewApp } from './PrivateApps/PublishNewApp';
+import { UpdatePrivateApp } from './PrivateApps/UpdatePrivateApp';
+import { useMyPrivateApps } from './PrivateApps/useMyPrivateApps';
+import {
+  usePrivateAppPublisher,
+  usePublishFee,
+} from './PrivateApps/usePrivateAppPublisher';
 
-const maxFileSize = 50 * 1024 * 1024; // 50MB
+type Page = 'mine' | 'open' | 'publish';
+
+const PAGES: { page: Page; labelKey: string; icon: SvgIconComponent }[] = [
+  {
+    page: 'mine',
+    labelKey: 'core:tabs.my_apps_short',
+    icon: RocketLaunchRoundedIcon,
+  },
+  { page: 'open', labelKey: 'core:action.open', icon: LockOpenRoundedIcon },
+  { page: 'publish', labelKey: 'core:action.publish', icon: UploadRoundedIcon },
+];
+
+const TITLE_ID = 'private-apps-title';
+const tabId = (page: Page) => `private-apps-tab-${page}`;
+const pageId = (page: Page | 'update') => `private-apps-page-${page}`;
+
+const capital = { postProcess: 'capitalizeFirstChar' };
 
 type AppsPrivateProps = {
   myName: string;
   myAddress: string;
-  /**
-   * GO: only the window, while this is true; the button for it is in the top
-   * bar. What was typed stays while the window is closed.
-   */
-  open?: boolean;
-  onClose?: () => void;
+  /** What was typed and picked stays while the window is closed. */
+  open: boolean;
+  onClose: () => void;
+  /** An app to publish a new version of, from outside the window. */
+  updateRequest?: PrivateAppTarget | null;
+  onUpdateRequestTaken?: () => void;
 };
 
+/**
+ * GO: private apps, which only the members of a group can open. The account's
+ * own, one that somebody shared, and publishing one, new or a new version. It
+ * fills a phone's screen and is a rounded window on a larger one.
+ */
 export const AppsPrivate = ({
   myName,
   myAddress,
   open,
   onClose,
+  updateRequest,
+  onUpdateRequestTaken,
 }: AppsPrivateProps) => {
-  const [names, setNames] = useState([]);
-  const [name, setName] = useState(0);
+  const theme = useTheme();
+  const { t } = useTranslation(['core', 'group']);
+  const fullScreen = useSheetFullScreen();
+  const [page, setPage] = useState<Page>('mine');
+  const [updating, setUpdating] = useState<PrivateAppTarget | null>(null);
+  // A form starts anew after it published.
+  const [draft, setDraft] = useState(0);
+  const [notice, setNotice] = useState('');
+  const paperRef = useRef<HTMLDivElement | null>(null);
 
-  const { openApp } = useHandlePrivateApps();
-  const [file, setFile] = useState(null);
-  const [logo, setLogo] = useState(null);
-  const [qortalUrl, setQortalUrl] = useState('');
-  const [selectedGroup, setSelectedGroup] = useState(0);
-
-  const [valueTabPrivateApp, setValueTabPrivateApp] = useState(0);
-  const [groupsProperties] = useAtom(groupsPropertiesAtom);
-  const [myGroupsWhereIAmAdminFromGlobal] = useAtom(myGroupsWhereIAmAdminAtom);
-
-  const myGroupsWhereIAmAdmin = useMemo(() => {
-    return filterPrivateGroups(
-      myGroupsWhereIAmAdminFromGlobal,
-      groupsProperties
-    );
-  }, [myGroupsWhereIAmAdminFromGlobal, groupsProperties]);
-
-  const [isOpenHere, setIsOpenHere] = useState(false);
-  const isOpenPrivateModal = open ?? isOpenHere;
-  const setIsOpenPrivateModal = (next: boolean) => {
-    setIsOpenHere(next);
-    if (!next) onClose?.();
-  };
-  // Back closes the window, not the page behind it.
-  useAndroidBack(
-    () => {
-      setIsOpenPrivateModal(false);
-      return true;
-    },
-    { priority: BACK_PRIORITY.dialog, enabled: isOpenPrivateModal }
-  );
-  const { show } = useContext(QORTAL_APP_CONTEXT);
   const setInfoSnackCustom = useSetAtom(infoSnackGlobalAtom);
   const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
-  const [memberGroups] = useAtom(memberGroupsAtom);
-
-  const theme = useTheme();
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-
-  const myGroupsPrivate = useMemo(() => {
-    return filterPrivateGroups(memberGroups, groupsProperties);
-  }, [memberGroups, groupsProperties]);
-
-  const [privateAppValues, setPrivateAppValues] = useState({
-    name: '',
-    service: 'DOCUMENT',
-    identifier: '',
-    groupId: 0,
-  });
-
-  const [newPrivateAppValues, setNewPrivateAppValues] = useState({
-    service: 'DOCUMENT',
-    identifier: '',
-    name: '',
-  });
-
-  const mySortedNames = useSortedMyNames(names, myName);
-
-  const { getRootProps, getInputProps } = useDropzone({
-    accept: {
-      'application/zip': ['.zip'], // Only accept zip files
-    },
-    maxSize: maxFileSize,
-    multiple: false, // Disable multiple file uploads
-    onDrop: (acceptedFiles) => {
-      if (acceptedFiles.length > 0) {
-        setFile(acceptedFiles[0]); // Set the file name
-      }
-    },
-    onDropRejected: (fileRejections) => {
-      fileRejections.forEach(({ file, errors }) => {
-        errors.forEach((error) => {
-          if (error.code === 'file-too-large') {
-            console.error(
-              t('core:message.error.file_too_large', {
-                filename: file.name,
-                size: maxFileSize / (1024 * 1024),
-                postProcess: 'capitalizeFirstChar',
-              })
-            );
-          }
-        });
-      });
-    },
-  });
-
-  const addPrivateApp = async () => {
-    try {
-      if (privateAppValues?.groupId === 0) return;
-      await openApp(privateAppValues, true);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const clearFields = () => {
-    setPrivateAppValues({
-      name: '',
-      service: 'DOCUMENT',
-      identifier: '',
-      groupId: 0,
-    });
-    setNewPrivateAppValues({
-      service: 'DOCUMENT',
-      identifier: '',
-      name: '',
-    });
-    setFile(null);
-    setValueTabPrivateApp(0);
-    setSelectedGroup(0);
-    setLogo(null);
-  };
-
-  const publishPrivateApp = async () => {
-    try {
-      if (selectedGroup === 0) {
-        setOpenSnackGlobal(true);
-        setInfoSnackCustom({
-          type: 'error',
-          message: t('group:message.generic.no_selection', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        return;
-      }
-
-      if (!name || name === 0) {
-        setOpenSnackGlobal(true);
-        setInfoSnackCustom({
-          type: 'error',
-          message: t('core:action.select_name_app', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        return;
-      }
-
-      if (!file) {
-        setOpenSnackGlobal(true);
-        setInfoSnackCustom({
-          type: 'error',
-          message: t('core:message.generic.select_zip', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        return;
-      }
-
-      if (!logo)
-        throw new Error(
-          t('core:message.generic.select_image', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-
-      if (!myName)
-        throw new Error(
-          t('core:message.generic.name_publish', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-
-      if (!newPrivateAppValues?.name)
-        throw new Error(
-          t('core:message.error.app_need_name', {
-            postProcess: 'capitalizeFirstChar',
-          })
-        );
-
-      const base64Logo = await fileToBase64(logo);
-      const base64App = await fileToBase64(file);
-      const objectToSave = {
-        app: base64App,
-        logo: base64Logo,
-        name: newPrivateAppValues.name,
-      };
-      const object64 = await objectToBase64(objectToSave);
-      const decryptedData = await window.sendMessage(
-        'ENCRYPT_QORTAL_GROUP_DATA',
-        {
-          base64: object64,
-          groupId: selectedGroup,
-        }
-      );
-
-      if (decryptedData?.error) {
-        throw new Error(
-          decryptedData?.error ||
-            t('core:message.error.encrypt_app', {
-              postProcess: 'capitalizeFirstChar',
-            })
-        );
-      }
-
-      const fee = await getFee('ARBITRARY');
-
-      await show({
-        message: t('core:message.question.publish_app', {
-          postProcess: 'capitalizeFirstChar',
-        }),
-        publishFee: fee.fee + ' QORT',
-      });
-
-      await new Promise((res, rej) => {
-        window
-          .sendMessage(
-            'publishOnQDN',
-            {
-              data: decryptedData,
-              identifier: newPrivateAppValues?.identifier,
-              service: newPrivateAppValues?.service,
-              uploadType: 'base64',
-              name,
-            },
-            publishTimeLimitMs((String(decryptedData).length * 3) / 4)
-          )
-          .then((response) => {
-            if (!response?.error) {
-              res(response);
-              return;
-            }
-            rej(response.error);
-          })
-          .catch((error) => {
-            rej(
-              error.message ||
-                t('core:message.error.generic', {
-                  postProcess: 'capitalizeFirstChar',
-                })
-            );
-          });
-      });
-
-      openApp(
-        {
-          identifier: newPrivateAppValues?.identifier,
-          service: newPrivateAppValues?.service,
-          name,
-          groupId: selectedGroup,
-        },
-        true
-      );
-      clearFields();
-    } catch (error) {
+  const openRef = useRef(open);
+  openRef.current = open;
+  // Closed meanwhile, the window can't show it.
+  const tellIfClosed = useCallback(
+    (message: string) => {
+      if (openRef.current || !message) return;
+      setInfoSnackCustom({ type: 'error', message } as never);
       setOpenSnackGlobal(true);
-      setInfoSnackCustom({
-        type: 'error',
-        message:
-          error?.message ||
-          t('core:message.error.publish_app', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-      });
-    }
-  };
+    },
+    [setInfoSnackCustom, setOpenSnackGlobal]
+  );
 
-  const handleChange = (event: SyntheticEvent, newValue: number) => {
-    setValueTabPrivateApp(newValue);
-  };
+  const { openApp: openInTab, showPublishedOnPin } = useHandlePrivateApps();
+  // One at a time: a second one would open a second tab.
+  const isOpeningRef = useRef(false);
+  const [isOpening, setIsOpening] = useState(false);
+  const openApp = useCallback<OpenPrivateApp>(
+    async (...args) => {
+      if (isOpeningRef.current) return false;
+      isOpeningRef.current = true;
+      setIsOpening(true);
+      try {
+        return await openInTab(...args);
+      } finally {
+        isOpeningRef.current = false;
+        setIsOpening(false);
+      }
+    },
+    [openInTab]
+  );
+  const { progress, publish } = usePrivateAppPublisher(
+    openApp,
+    showPublishedOnPin
+  );
+  const isBusy = isOpening || !!progress;
 
-  function a11yProps(index: number) {
-    return {
-      id: `simple-tab-${index}`,
-      'aria-controls': `simple-tabpanel-${index}`,
-    };
-  }
+  const memberGroups = useAtomValue(memberGroupsAtom) as PrivateGroup[] | null;
+  const adminGroups = useAtomValue(myGroupsWhereIAmAdminAtom) as
+    | PrivateGroup[]
+    | null;
+  const groupsProperties = useAtomValue(groupsPropertiesAtom);
+  const myPrivateGroups = useMemo(
+    () => filterPrivateGroups(memberGroups, groupsProperties),
+    [memberGroups, groupsProperties]
+  );
+  const myPrivateAdminGroups = useMemo(
+    () => filterPrivateGroups(adminGroups, groupsProperties),
+    [adminGroups, groupsProperties]
+  );
+  // Which groups are private comes after the groups themselves.
+  const groupsLoadedFor = useAtomValue(memberGroupsLoadedAddressAtom);
+  const hasLoadedGroups =
+    groupsLoadedFor === myAddress &&
+    (!memberGroups?.length || Object.keys(groupsProperties ?? {}).length > 0);
+  const groupNameOf = useCallback(
+    (groupId: number) =>
+      [...(adminGroups ?? []), ...(memberGroups ?? [])].find(
+        (group) => Number(group?.groupId) === Number(groupId)
+      )?.groupName || t('core:private_apps.group_id', { groupId, ...capital }),
+    [adminGroups, memberGroups, t]
+  );
 
-  const getNames = useCallback(async () => {
-    if (!myAddress) return;
-    try {
-      const res = await fetch(
-        `${getBaseApiReact()}/names/address/${myAddress}?limit=0`
-      );
-      const data = await res.json();
-      setNames(data?.map((item) => item.name));
-    } catch (error) {
-      console.error(error);
-    }
-  }, [myAddress]);
+  const { apps, names, namesStatus, reload, status } = useMyPrivateApps(
+    myAddress,
+    open
+  );
+  const sortedNames = useSortedMyNames(names, myName);
+  // What the list says of the app to update: a pin may still know the group
+  // or the version before.
+  const listed = updating
+    ? apps.find((app) => isSamePrivateApp(app, updating))
+    : undefined;
+  const groupOfNow = listed?.groupId;
+  const appToUpdate = useMemo(
+    () => updating && { ...updating, groupId: groupOfNow ?? updating.groupId },
+    [groupOfNow, updating]
+  );
+  const fee = usePublishFee(open && (page === 'publish' || !!updating));
+
   useEffect(() => {
-    if (isOpenPrivateModal) {
-      getNames();
+    if (!updateRequest) return;
+    onUpdateRequestTaken?.();
+    // A version on its way is shown, not replaced.
+    if (progress) return;
+    setNotice('');
+    setUpdating(updateRequest);
+  }, [onUpdateRequestTaken, progress, updateRequest]);
+
+  const goTo = (next: Page) => {
+    if (progress) return;
+    setNotice('');
+    setPage(next);
+  };
+  // The button that led to an update or back is gone then: focus goes to
+  // the title of the update, or to the tabs that came back.
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const tabRef = useRef<HTMLButtonElement | null>(null);
+  const wasUpdatingRef = useRef(false);
+  useEffect(() => {
+    if (wasUpdatingRef.current === !!updating) return;
+    wasUpdatingRef.current = !!updating;
+    if (!open) return;
+    (updating ? titleRef : tabRef).current?.focus({ preventScroll: true });
+  }, [open, updating]);
+  const leaveUpdate = () => {
+    if (progress) return;
+    setUpdating(null);
+  };
+
+  useAndroidBack(
+    () => {
+      if (updating && !progress) leaveUpdate();
+      else onClose();
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: open }
+  );
+  useCloseWithGoWindows(open, onClose);
+
+  const closeAfterOpening = () => {
+    setNotice('');
+    onClose();
+  };
+
+  const publishAndShow = async (app: PrivateAppPublish, groupName: string) => {
+    const result = await publish(app, groupName);
+    if (result.status === 'failed') tellIfClosed(result.message);
+    if (result.status !== 'opened' && result.status !== 'published') {
+      return result;
     }
-  }, [getNames, isOpenPrivateModal]);
+    if (updating) setUpdating(null);
+    else setDraft((count) => count + 1);
+    setPage('mine');
+    if (result.status === 'opened') {
+      closeAfterOpening();
+      return result;
+    }
+    const text = [
+      t('core:private_publish.published_not_opened', {
+        name: app.appName,
+        ...capital,
+      }),
+      result.message,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    setNotice(text);
+    tellIfClosed(text);
+    void reload();
+    return result;
+  };
+
+  /** Once the fields say what is missing, the first of them is brought up. */
+  const showMissing = useCallback(() => {
+    requestAnimationFrame(() => {
+      const missing = paperRef.current?.querySelector<HTMLElement>(
+        ['tabpanel', 'region']
+          .map((role) => `[role=${role}]:not([hidden]) [${MISSING_ATTR}]`)
+          .join()
+      );
+      missing?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      missing
+        ?.querySelector<HTMLElement>('input:not([hidden]), button, [tabindex]')
+        ?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const title = updating
+    ? t('core:private_publish.update_title', {
+        name: listed?.appName || updating.identifier,
+        ...capital,
+      })
+    : t('core:private_apps.title', capital);
+  const selectedIndex = PAGES.findIndex((item) => item.page === page);
+  const isDark = theme.palette.mode === 'dark';
+
+  const header = (
+    <Box
+      component="header"
+      sx={{
+        alignItems: 'center',
+        display: 'flex',
+        flexShrink: 0,
+        gap: 1.25,
+        pl: 2,
+        pr: 1.25,
+        py: 1,
+      }}
+    >
+      {updating ? (
+        <IconButton
+          aria-label={t('core:action.back', capital)}
+          disabled={!!progress}
+          onClick={leaveUpdate}
+          sx={{ height: 44, width: 44 }}
+        >
+          <ArrowBackRoundedIcon />
+        </IconButton>
+      ) : (
+        <Box
+          aria-hidden
+          sx={{
+            alignItems: 'center',
+            backgroundColor: alpha(theme.palette.primary.main, 0.16),
+            borderRadius: '13px',
+            color: accentText(theme),
+            display: 'flex',
+            flexShrink: 0,
+            height: 44,
+            justifyContent: 'center',
+            width: 44,
+          }}
+        >
+          <LockRoundedIcon sx={{ fontSize: 23 }} />
+        </Box>
+      )}
+      <Typography
+        component="h2"
+        id={TITLE_ID}
+        noWrap
+        ref={titleRef}
+        sx={{
+          flex: 1,
+          fontSize: '1.15rem',
+          fontWeight: 700,
+          minWidth: 0,
+          outline: 'none',
+        }}
+        tabIndex={-1}
+      >
+        {title}
+      </Typography>
+      <IconButton
+        aria-label={t('core:action.close', capital)}
+        onClick={onClose}
+        sx={{ flexShrink: 0, height: 44, width: 44 }}
+      >
+        <CloseRoundedIcon />
+      </IconButton>
+    </Box>
+  );
+
+  const tabs = (
+    <Box
+      aria-labelledby={TITLE_ID}
+      role="tablist"
+      sx={{
+        display: 'grid',
+        flexShrink: 0,
+        gap: 1,
+        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+        mb: 1,
+        mx: 2,
+        position: 'relative',
+      }}
+    >
+      {/* The highlight behind the chosen button, one cell in size. */}
+      <Box
+        aria-hidden
+        sx={{
+          backgroundColor: alpha(
+            theme.palette.primary.main,
+            isDark ? 0.16 : 0.12
+          ),
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.55)}`,
+          borderRadius: '16px',
+          bottom: 0,
+          boxSizing: 'border-box',
+          left: 0,
+          pointerEvents: 'none',
+          position: 'absolute',
+          top: 0,
+          transform: `translateX(calc(${selectedIndex} * (100% + 8px)))`,
+          transition: 'transform 320ms cubic-bezier(0.2, 0.9, 0.25, 1)',
+          width: 'calc((100% - 16px) / 3)',
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+        }}
+      />
+      {PAGES.map(({ page: tab, labelKey, icon: Icon }) => (
+        <ButtonBase
+          aria-controls={pageId(tab)}
+          aria-selected={tab === page}
+          disabled={!!progress}
+          id={tabId(tab)}
+          key={tab}
+          onClick={() => goTo(tab)}
+          ref={tab === page ? tabRef : undefined}
+          role="tab"
+          sx={{
+            backgroundColor: tab === page ? 'transparent' : 'background.paper',
+            borderRadius: '16px',
+            color: tab === page ? 'text.primary' : 'text.secondary',
+            flexDirection: 'column',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            gap: 0.25,
+            lineHeight: 1.2,
+            minHeight: 58,
+            overflow: 'hidden',
+            px: 0.5,
+            textAlign: 'center',
+            '&.Mui-disabled': { opacity: 0.6 },
+          }}
+        >
+          <Icon
+            sx={{
+              color: tab === page ? accentText(theme) : 'inherit',
+              fontSize: 22,
+            }}
+          />
+          {t(labelKey, capital)}
+        </ButtonBase>
+      ))}
+    </Box>
+  );
 
   return (
-    <>
-      {open !== undefined ? null : (
-        <ButtonBase
-          onClick={() => {
-            setIsOpenPrivateModal(true);
-          }}
-          sx={{
-            width: '80px',
-          }}
-        >
-          <AppCircleContainer
-            sx={{
-              gap: '10px',
-            }}
-          >
-            <AppCircle>
-              <AddIcon />
-            </AppCircle>
-
-            <AppCircleLabel>
-              {t('core:app_private', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </AppCircleLabel>
-          </AppCircleContainer>
-        </ButtonBase>
+    <Dialog
+      aria-labelledby={TITLE_ID}
+      fullScreen={fullScreen}
+      fullWidth
+      // What was typed and picked stays while the window is closed.
+      keepMounted
+      maxWidth="sm"
+      onClose={(_event, reason) => {
+        // A tap beside the window must not close a form.
+        if (reason === 'escapeKeyDown') onClose();
+      }}
+      open={open}
+      slotProps={{
+        paper: {
+          ref: paperRef,
+          sx: {
+            backgroundColor: 'background.default',
+            backgroundImage: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            [LOW_WINDOW]: { overflowY: 'auto' },
+            ...(fullScreen
+              ? {
+                  pl: SAFE_AREA_LEFT,
+                  pr: SAFE_AREA_RIGHT,
+                  pt: SAFE_AREA_TOP,
+                }
+              : { borderRadius: '20px', height: 'min(760px, 86vh)' }),
+          },
+        },
+      }}
+    >
+      {header}
+      {appToUpdate ? (
+        <UpdatePrivateApp
+          app={appToUpdate}
+          fee={fee}
+          groupName={groupNameOf(appToUpdate.groupId)}
+          id={pageId('update')}
+          isBusy={isBusy}
+          key={`${appToUpdate.service}/${appToUpdate.name}/${appToUpdate.identifier}`}
+          labelledBy={TITLE_ID}
+          listStatus={status}
+          myAddress={myAddress}
+          onPublish={publishAndShow}
+          onRetryList={() => void reload()}
+          progress={progress}
+          publishedAt={listed?.timestamp ?? null}
+          showMissing={showMissing}
+        />
+      ) : (
+        tabs
       )}
-
-      {isOpenPrivateModal && (
-        <Dialog
-          open={isOpenPrivateModal}
-          onClose={(_event, reason) => {
-            if (reason === 'escapeKeyDown') setIsOpenPrivateModal(false);
+      <PrivateAppsPage
+        hidden={!!updating || page !== 'mine'}
+        id={pageId('mine')}
+        labelledBy={tabId('mine')}
+      >
+        {notice ? (
+          <Notice role="alert" tone="warning">
+            {notice}
+          </Notice>
+        ) : null}
+        <MyPrivateApps
+          apps={apps}
+          groupNameOf={groupNameOf}
+          hasNames={names.length > 0}
+          isBusy={isBusy}
+          onOpened={closeAfterOpening}
+          onOpenShared={() => goTo('open')}
+          onProblem={tellIfClosed}
+          onPublish={() => goTo('publish')}
+          onRetry={reload}
+          onUpdate={(app) => {
+            setNotice('');
+            setUpdating(app);
+            // The list may be from a while ago.
+            void reload();
           }}
-          aria-labelledby="alert-dialog-title"
-          aria-describedby="alert-dialog-description"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              if (valueTabPrivateApp === 0) {
-                if (
-                  !privateAppValues.name ||
-                  !privateAppValues.service ||
-                  !privateAppValues.identifier ||
-                  !privateAppValues?.groupId
-                )
-                  return;
-                addPrivateApp();
-              }
-            }
-          }}
-          maxWidth="md"
-          fullWidth={true}
-          slotProps={{
-            paper: {
-              style: {
-                backgroundColor: theme.palette.background.paper,
-                boxShadow: 'none',
-              },
-            },
-          }}
-        >
-          <Box>
-            <Tabs
-              value={valueTabPrivateApp}
-              onChange={handleChange}
-              variant={'fullWidth'}
-              scrollButtons="auto"
-              sx={{
-                '&.MuiTabs-indicator': {
-                  backgroundColor: theme.palette.background.default,
-                },
-              }}
-            >
-              <Tab
-                label={t('core:action.access_app', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
-                {...a11yProps(0)}
-                sx={{
-                  '&.Mui-selected': {
-                    color: theme.palette.text.primary,
-                  },
-                  fontSize: '1rem',
-                }}
-              />
-              <Tab
-                label={t('core:action.publish_app', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
-                {...a11yProps(1)}
-                sx={{
-                  '&.Mui-selected': {
-                    color: theme.palette.text.primary,
-                  },
-                  fontSize: '1rem',
-                }}
-              />
-            </Tabs>
-          </Box>
-
-          {valueTabPrivateApp === 0 && (
-            <>
-              <DialogContent>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                  }}
-                >
-                  <Label>
-                    {t('group:action.select_group', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Label>
-                    {t('group:message.generic.only_private_groups', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Select
-                    labelId="demo-simple-select-label"
-                    id="demo-simple-select"
-                    value={privateAppValues?.groupId}
-                    label={t('group:group.group_other', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    onChange={(e) => {
-                      setPrivateAppValues((prev) => {
-                        return {
-                          ...prev,
-                          groupId: e.target.value,
-                        };
-                      });
-                    }}
-                  >
-                    <MenuItem value={0}>
-                      {t('group:message.generic.no_selection', {
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                    </MenuItem>
-
-                    {myGroupsPrivate?.map((group) => {
-                      return (
-                        <MenuItem key={group?.groupId} value={group?.groupId}>
-                          {group?.groupName}
-                        </MenuItem>
-                      );
-                    })}
-                  </Select>
-                </Box>
-
-                <Spacer height="10px" />
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                    marginTop: '15px',
-                  }}
-                >
-                  <Label>
-                    {t('core:name', { postProcess: 'capitalizeFirstChar' })}
-                  </Label>
-
-                  <Input
-                    placeholder={t('core:name', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    value={privateAppValues?.name}
-                    onChange={(e) =>
-                      setPrivateAppValues((prev) => {
-                        return {
-                          ...prev,
-                          name: e.target.value,
-                        };
-                      })
-                    }
-                  />
-                </Box>
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                    marginTop: '15px',
-                  }}
-                >
-                  <Label>
-                    {t('core:identifier', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Input
-                    placeholder={t('core:identifier', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    value={privateAppValues?.identifier}
-                    onChange={(e) =>
-                      setPrivateAppValues((prev) => {
-                        return {
-                          ...prev,
-                          identifier: e.target.value,
-                        };
-                      })
-                    }
-                  />
-                </Box>
-              </DialogContent>
-
-              <DialogActions>
-                <Button
-                  variant="contained"
-                  onClick={() => {
-                    setIsOpenPrivateModal(false);
-                  }}
-                >
-                  {t('core:action.close', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
-
-                <Button
-                  disabled={
-                    !privateAppValues.name ||
-                    !privateAppValues.service ||
-                    !privateAppValues.identifier ||
-                    !privateAppValues?.groupId
-                  }
-                  variant="contained"
-                  onClick={() => addPrivateApp()}
-                  autoFocus
-                >
-                  {t('core:action.access', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
-              </DialogActions>
-            </>
-          )}
-
-          {valueTabPrivateApp === 1 && (
-            <>
-              <DialogContent>
-                <PublishQAppInfo
-                  sx={{
-                    backgroundColor: theme.palette.background.paper,
-                    fontSize: '14px',
-                  }}
-                >
-                  {t('core:message.generic.select_zip', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </PublishQAppInfo>
-
-                <Spacer height="10px" />
-
-                <PublishQAppInfo
-                  sx={{
-                    backgroundColor: theme.palette.background.paper,
-                    fontSize: '14px',
-                  }}
-                >{` 50mb MB max`}</PublishQAppInfo>
-                {file && (
-                  <>
-                    <Spacer height="5px" />
-
-                    <PublishQAppInfo>{`Selected: (${file?.name})`}</PublishQAppInfo>
-                  </>
-                )}
-
-                <Spacer height="18px" />
-
-                <PublishQAppChoseFile
-                  sx={{
-                    backgroundColor: theme.palette.background.default,
-                    fontSize: '14px',
-                  }}
-                  {...getRootProps()}
-                >
-                  {' '}
-                  <input {...getInputProps()} />
-                  {file
-                    ? t('core:action.change_file', {
-                        postProcess: 'capitalizeFirstChar',
-                      })
-                    : t('core:action.choose_file', {
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                </PublishQAppChoseFile>
-                <Spacer height="20px" />
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                  }}
-                >
-                  <Label>Select a Qortal name</Label>
-
-                  <Select
-                    labelId="demo-simple-select-label"
-                    id="demo-simple-select"
-                    value={name}
-                    label="Groups where you are an admin"
-                    onChange={(e) => setName(e.target.value)}
-                  >
-                    <MenuItem value={0}>No name selected</MenuItem>
-                    {mySortedNames.map((name) => {
-                      return (
-                        <MenuItem key={name} value={name}>
-                          {name}
-                        </MenuItem>
-                      );
-                    })}
-                  </Select>
-                </Box>
-                <Spacer height="20px" />
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                  }}
-                >
-                  <Label>
-                    {t('group:action.select_group', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Label>
-                    {t('group:message.generic.admin_only', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Select
-                    labelId="demo-simple-select-label"
-                    id="demo-simple-select"
-                    value={selectedGroup}
-                    label={t('group:group.groups_admin', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    onChange={(e) => setSelectedGroup(e.target.value)}
-                  >
-                    <MenuItem value={0}>
-                      {t('group:message.generic.no_selection', {
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                    </MenuItem>
-
-                    {myGroupsWhereIAmAdmin?.map((group) => {
-                      return (
-                        <MenuItem key={group?.groupId} value={group?.groupId}>
-                          {group?.groupName}
-                        </MenuItem>
-                      );
-                    })}
-                  </Select>
-                </Box>
-
-                <Spacer height="20px" />
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                    marginTop: '15px',
-                  }}
-                >
-                  <Label>
-                    {t('core:identifier', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Label>
-
-                  <Input
-                    placeholder={t('core:identifier', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    value={newPrivateAppValues?.identifier}
-                    onChange={(e) =>
-                      setNewPrivateAppValues((prev) => {
-                        return {
-                          ...prev,
-                          identifier: e.target.value,
-                        };
-                      })
-                    }
-                  />
-                </Box>
-
-                <Spacer height="10px" />
-
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '5px',
-                    marginTop: '15px',
-                  }}
-                >
-                  <Label>
-                    {t('core:app_name', { postProcess: 'capitalizeFirstChar' })}
-                  </Label>
-
-                  <Input
-                    placeholder={t('core:app_name', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    value={newPrivateAppValues?.name}
-                    onChange={(e) =>
-                      setNewPrivateAppValues((prev) => {
-                        return {
-                          ...prev,
-                          name: e.target.value,
-                        };
-                      })
-                    }
-                  />
-                </Box>
-
-                <Spacer height="10px" />
-
-                <ImageUploader onPick={(file) => setLogo(file)}>
-                  <Button variant="contained">
-                    {t('core:action.choose_logo', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  </Button>
-                </ImageUploader>
-
-                {logo?.name}
-
-                <Spacer height="25px" />
-              </DialogContent>
-
-              <DialogActions>
-                <Button
-                  variant="contained"
-                  onClick={() => {
-                    setIsOpenPrivateModal(false);
-                    clearFields();
-                  }}
-                >
-                  {t('core:action.close', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
-
-                <Button
-                  disabled={
-                    !name ||
-                    name === 0 ||
-                    !file ||
-                    !logo ||
-                    !newPrivateAppValues.name ||
-                    !newPrivateAppValues.service ||
-                    !newPrivateAppValues.identifier ||
-                    !selectedGroup
-                  }
-                  variant="contained"
-                  onClick={() => publishPrivateApp()}
-                  autoFocus
-                >
-                  {t('core:action.publish', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                </Button>
-              </DialogActions>
-            </>
-          )}
-        </Dialog>
-      )}
-    </>
+          openApp={openApp}
+          status={status}
+        />
+      </PrivateAppsPage>
+      <OpenSharedApp
+        groups={myPrivateGroups}
+        hasLoadedGroups={hasLoadedGroups}
+        hidden={!!updating || page !== 'open'}
+        id={pageId('open')}
+        isBusy={isBusy}
+        labelledBy={tabId('open')}
+        onOpened={closeAfterOpening}
+        onProblem={tellIfClosed}
+        openApp={openApp}
+        showMissing={showMissing}
+      />
+      <PublishNewApp
+        apps={apps}
+        fee={fee}
+        groups={myPrivateAdminGroups}
+        hasLoadedGroups={hasLoadedGroups}
+        hidden={!!updating || page !== 'publish'}
+        id={pageId('publish')}
+        isBusy={isBusy}
+        key={draft}
+        labelledBy={tabId('publish')}
+        myName={myName}
+        names={sortedNames}
+        namesStatus={namesStatus}
+        onPublish={publishAndShow}
+        onRegisterName={() => {
+          onClose();
+          executeEvent('openRegisterName', {});
+        }}
+        onRetryNames={() => void reload()}
+        progress={updating ? null : progress}
+        showMissing={showMissing}
+      />
+    </Dialog>
   );
 };
