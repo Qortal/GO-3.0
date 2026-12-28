@@ -154,6 +154,7 @@ const replyAdminsOnly = ({
       ],
       reticulumDiscussionMessages: [],
       reticulumDiscussionOpenedScope: null,
+      reticulumDiscussionReplyTo: null,
       reticulumDiscussionRootId: rootId,
     }),
     reticulumDiscussionRootId: rootId,

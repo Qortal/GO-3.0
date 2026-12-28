@@ -20316,6 +20316,7 @@ export class ReticulumChatManager extends EventEmitter {
     );
   }
 
+  /** The messages of a discussion, its first one first, then their reactions. */
   getDiscussionMessages(
     groupId: number,
     channelId: string,
@@ -20326,16 +20327,31 @@ export class ReticulumChatManager extends EventEmitter {
     if (!this.localChannelReadPredicate(groupId)(normalizedChannelId))
       return [];
     const localAddress = this.localGroupAddresses.get(groupId) || '';
-    return this.messagesWithEditTimes(
+    const silencedAuthors = this.activeSilencedAuthors(
+      localAddress,
+      'group',
+      String(groupId)
+    );
+    const messages = this.messagesWithEditTimes(
       this.db
         .getDiscussionMessages(
           groupId,
           normalizedChannelId,
           eventId,
-          this.activeSilencedAuthors(localAddress, 'group', String(groupId))
+          silencedAuthors
         )
         .filter((event) => this.localMayReadEventScope(event))
     );
+    const reactions = this.db
+      .getReactionEventsForTargets(
+        groupId,
+        messages.map((event) => event.eventId),
+        normalizedChannelId,
+        silencedAuthors
+      )
+      .filter((event) => this.localMayReadEventScope(event))
+      .map((event) => this.eventForRenderer(event));
+    return [...messages, ...reactions];
   }
 
   /** Messages for the renderer, each with the times it was edited, if any. */

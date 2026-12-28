@@ -1,0 +1,333 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { type ComponentProps, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../i18n/i18n';
+import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
+import { MAX_SIZE_MESSAGE } from '../../constants/constants';
+import { chatDocumentText } from '../../utils/chat/splitLongMessage';
+import { ReticulumDiscussionDialog } from './ReticulumDiscussionDialog';
+
+// Edit, Delete, React and Reply on the messages of an open conversation.
+
+const composer = vi.hoisted(() => ({
+  editor: null as any,
+  props: null as any,
+}));
+const rows = vi.hoisted(() => new Map<string, any>());
+
+vi.mock('./TipTap', async () => {
+  const { useEffect, useRef } = await import('react');
+  const { Editor } = await import('@tiptap/core');
+  const { default: Starter } = await import('@tiptap/starter-kit');
+  const MockTiptap = (props: any) => {
+    composer.props = props;
+    const onUpdate = useRef(props.onContentUpdate);
+    onUpdate.current = props.onContentUpdate;
+    useEffect(() => {
+      const editor = new Editor({ extensions: [Starter] });
+      editor.on('update', () => onUpdate.current?.(editor));
+      composer.editor = editor;
+      props.setEditorRef(editor);
+      return () => editor.destroy();
+    }, []);
+    return null;
+  };
+  return {
+    default: MockTiptap,
+    composerHasSendableText: (text: string | null | undefined) =>
+      /[^\n]/.test(String(text ?? '')),
+  };
+});
+vi.mock('./MessageItem', () => ({
+  MessageItem: (props: any) => {
+    rows.set(props.message.signature, props);
+    return null;
+  },
+  ReplyPreview: () => <span>Editing message</span>,
+}));
+vi.mock('../ReactionPicker', () => ({ ReactionPicker: () => null }));
+vi.mock('./ReticulumMessageExpiryButton', () => ({
+  ReticulumMessageExpiryButton: () => null,
+}));
+
+const ME = 'Qme';
+const FIRST = { signature: 'first', sender: 'Qanna', messageText: '<p>A</p>' };
+const MINE = {
+  signature: 'mine',
+  sender: ME,
+  repliedTo: 'first',
+  messageText: '<p>Hello</p>',
+};
+const OTHER = {
+  signature: 'other',
+  sender: 'Qbob',
+  repliedTo: 'mine',
+  messageText: '<p>Hi</p>',
+};
+
+type Props = ComponentProps<typeof ReticulumDiscussionDialog>;
+
+const openWindow = async (more: Partial<Props> = {}) => {
+  const calls = {
+    onClose: vi.fn(),
+    onDelete: vi.fn(),
+    onEdit: vi.fn<Props['onEdit']>(async () => true),
+    onReaction: vi.fn(),
+    onReplyToChange: vi.fn(),
+    onSend: vi.fn<Props['onSend']>(async () => true),
+  };
+  const Page = () => {
+    const [replyTo, setReplyTo] = useState<any>(null);
+    return (
+      <ReticulumDiscussionDialog
+        canWrite
+        channelId="general"
+        compressingGif={false}
+        files={[]}
+        loading={false}
+        membersWithNames={[]}
+        messages={[FIRST, MINE, OTHER]}
+        myAddress={ME}
+        onRemoveFile={() => undefined}
+        onSelectFiles={() => undefined}
+        onTypingChange={() => undefined}
+        open
+        preparingFile={false}
+        replyCount={2}
+        replyTo={replyTo}
+        rootEventId="first"
+        selectedGroup={7}
+        {...calls}
+        onReplyToChange={(message) => {
+          calls.onReplyToChange(message);
+          setReplyTo(message);
+        }}
+        {...more}
+      />
+    );
+  };
+  render(<Page />);
+  await waitFor(() => expect(rows.size).toBeGreaterThan(0));
+  return calls;
+};
+
+const type = (html: string) =>
+  act(() => {
+    composer.editor.commands.setContent(html, true);
+  });
+const written = () => composer.editor.getText();
+const send = async () => {
+  await act(async () => {
+    await composer.props.onEnter();
+  });
+};
+const press = (row: string, action: string, ...rest: unknown[]) =>
+  act(() => rows.get(row)[action](...rest));
+const textOf = (document: unknown) => chatDocumentText(document as never);
+
+beforeEach(() => {
+  rows.clear();
+  // The list only draws what fits into its height, which jsdom has none of.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 400, 900)
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  composer.editor = null;
+  composer.props = null;
+});
+
+describe('an edit in the window of a conversation', () => {
+  it('replaces the message, and a begun reply comes back after it', async () => {
+    const { onEdit, onSend } = await openWindow();
+    type('<p>half a reply</p>');
+    press('mine', 'onEdit', MINE);
+    expect(written()).toBe('Hello');
+    expect(screen.getByText('Editing message')).toBeInTheDocument();
+    // The message keeps its pictures and files, and takes no new ones.
+    expect(composer.props.insertFiles).toBeUndefined();
+
+    type('<p>Hello again</p>');
+    await send();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const [message, edit] = onEdit.mock.lastCall!;
+    expect(message).toBe(MINE);
+    expect(textOf(edit.messageText)).toBe('Hello again');
+    expect(edit.htmlContent).toBe('<p>Hello again</p>');
+    expect(screen.queryByText('Editing message')).toBeNull();
+    expect(written()).toBe('half a reply');
+  });
+
+  it('stays in the text field when it could not be sent', async () => {
+    const { onEdit } = await openWindow({
+      onEdit: vi.fn(async () => false),
+    });
+    press('mine', 'onEdit', MINE);
+    type('<p>Better</p>');
+    await send();
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(written()).toBe('Better');
+    expect(screen.getByText('Editing message')).toBeInTheDocument();
+  });
+
+  it('is refused when it is too long, and never split', async () => {
+    const { onEdit, onSend } = await openWindow();
+    press('mine', 'onEdit', MINE);
+    type(`<p>${'long '.repeat(MAX_SIZE_MESSAGE / 4)}</p>`);
+    await send();
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByText(/will be sent as/i)).toBeNull();
+  });
+
+  it.each([
+    [
+      'Escape',
+      () =>
+        act(() => {
+          const event = new KeyboardEvent('keydown', { key: 'Escape' });
+          expect(composer.props.onKeyDown(event, composer.editor)).toBe(true);
+        }),
+    ],
+    [
+      "Android's Back",
+      () =>
+        act(() => {
+          window.dispatchEvent(
+            new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true })
+          );
+        }),
+    ],
+  ])('is left with %s, and the window stays', async (_, leave) => {
+    const { onClose } = await openWindow();
+    press('mine', 'onEdit', MINE);
+    leave();
+    expect(screen.queryByText('Editing message')).toBeNull();
+    expect(written()).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('waits for the text of a message that is still sealed', async () => {
+    await openWindow();
+    press('mine', 'onEdit', {
+      ...MINE,
+      reticulumPayloadPending: 'waiting_key',
+    });
+    expect(screen.queryByText('Editing message')).toBeNull();
+  });
+});
+
+describe('a reply in the window of a conversation', () => {
+  it('answers the message it was chosen for, once', async () => {
+    const { onReplyToChange, onSend } = await openWindow();
+    press('other', 'onReply', OTHER);
+    expect(screen.getByLabelText('Cancel reply')).toBeInTheDocument();
+    type('<p>Yes</p>');
+    await send();
+    expect(onSend.mock.lastCall![0].replyTo).toBe(OTHER);
+    expect(onReplyToChange).toHaveBeenLastCalledWith(null);
+
+    type('<p>And you all?</p>');
+    await send();
+    expect(onSend.mock.lastCall![0].replyTo).toBeUndefined();
+  });
+
+  it('keeps the message it answers when it could not be sent', async () => {
+    await openWindow({ onSend: vi.fn(async () => false) });
+    press('other', 'onReply', OTHER);
+    type('<p>Yes</p>');
+    await send();
+    expect(screen.getByLabelText('Cancel reply')).toBeInTheDocument();
+    expect(written()).toBe('Yes');
+  });
+
+  it('to the first message is a plain answer', async () => {
+    const { onReplyToChange } = await openWindow();
+    press('first', 'onReply', FIRST);
+    expect(onReplyToChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('can be taken back', async () => {
+    await openWindow();
+    press('other', 'onReply', OTHER);
+    fireEvent.click(screen.getByLabelText('Cancel reply'));
+    expect(screen.queryByLabelText('Cancel reply')).toBeNull();
+  });
+});
+
+describe('the messages in the window of a conversation', () => {
+  it('can be deleted and reacted to', async () => {
+    const { onDelete, onReaction } = await openWindow();
+    press('mine', 'onDelete', MINE);
+    expect(onDelete).toHaveBeenCalledWith(MINE);
+    press('other', 'handleReaction', '👍', OTHER, true);
+    expect(onReaction).toHaveBeenCalledWith('👍', OTHER, true);
+  });
+
+  it('show their reactions, an own one before it is sent', async () => {
+    await openWindow({
+      queuedReferences: [
+        {
+          type: 'chat-reaction',
+          status: 'pending',
+          chatReference: 'other',
+          message: { content: '👍', contentState: true },
+        },
+      ],
+      reactionReferences: {
+        other: { reactions: { '❤️': [{ sender: 'Qanna' }] } },
+      },
+    });
+    expect(rows.get('mine').reactions).toBeNull();
+    expect(rows.get('other').reactions).toEqual({
+      '❤️': [{ sender: 'Qanna' }],
+      '👍': [expect.objectContaining({ sender: ME })],
+    });
+  });
+
+  it('offer nothing that writes where only admins write', async () => {
+    await openWindow({ canWrite: false });
+    const { handleReaction, onEdit, onReply } = rows.get('mine');
+    expect([handleReaction, onEdit, onReply]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('keep the same handlers while a reply is typed', async () => {
+    await openWindow();
+    const before = rows.get('mine');
+    type('<p>a longer text</p>');
+    const after = rows.get('mine');
+    for (const name of ['handleReaction', 'onDelete', 'onEdit', 'onReply']) {
+      expect(after[name]).toBe(before[name]);
+    }
+  });
+
+  it('say what they answer, also when that is gone', async () => {
+    const lost = { ...OTHER, signature: 'lost', repliedTo: 'gone' };
+    await openWindow({ messages: [FIRST, MINE, OTHER, lost] });
+    expect(rows.get('other').reply).toBe(MINE);
+    expect(rows.get('lost')).toMatchObject({
+      reply: null,
+      replyExpiredMeta: { missing: true },
+    });
+  });
+
+  it('are all replies once the first message is deleted', async () => {
+    await openWindow({ messages: [MINE, OTHER] });
+    expect(screen.queryByText('Initial Post')).toBeNull();
+    expect(screen.getAllByText('Replies:')).toHaveLength(1);
+    expect(rows.get('mine').reticulumDiscussionRootId).toBe('first');
+  });
+});

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import componentSource from './ChatGroup.tsx?raw';
 import { groupEnvelopeScopeOf } from './groupE2eScope';
+import { readDiscussionEvents } from './reticulumDiscussionActions';
 import {
   discussionAnswerScope,
   discussionFirstEventId,
@@ -98,6 +99,7 @@ const openFrom = async (
       const [messages, setMessages] = useState<unknown[]>([]);
       const [loading, setLoading] = useState(false);
       const [openedScope, setOpenedScope] = useState<string | null>(null);
+      const [replyTo, setReplyTo] = useState<unknown>(null);
       const sequence = useRef(0);
       const scope: Record<string, unknown> = {
         canWriteSelectedReticulumChannel: true,
@@ -106,6 +108,9 @@ const openFrom = async (
           item(message),
         discussionAnswerScope,
         discussionFirstEventId,
+        readDiscussionEvents,
+        isChatSenderBlocked: () => false,
+        isReticulumHiddenAuthor: () => false,
         getReticulumDiscussionMessages: read,
         groupEnvelopeScopeOf,
         buildReticulumMessageExpiryPayload: () => ({}),
@@ -128,6 +133,7 @@ const openFrom = async (
         reticulumDiscussionLoadSequenceRef: sequence,
         reticulumDiscussionMessages: messages,
         reticulumDiscussionOpenedScope: openedScope,
+        reticulumDiscussionReplyTo: replyTo,
         reticulumDiscussionRootId: rootId,
         setInfoSnack: vi.fn(),
         setIsReticulumDiscussionLoading: setLoading,
@@ -136,6 +142,8 @@ const openFrom = async (
         setReticulumDiscussionFiles: vi.fn(),
         setReticulumDiscussionMessages: setMessages,
         setReticulumDiscussionOpenedScope: setOpenedScope,
+        setReticulumDiscussionReactions: vi.fn(),
+        setReticulumDiscussionReplyTo: setReplyTo,
         setReticulumDiscussionRootId: setRootId,
         selectedGroup: 7,
         selectedReticulumChannelExpiryDurationMs: null,
@@ -169,6 +177,7 @@ const openFrom = async (
         answer: lift('sendReticulumDiscussionReply', scope) as (
           draft: Record<string, unknown>
         ) => Promise<boolean>,
+        chooseReplyTo: setReplyTo,
         messages: messages as Array<{ signature: string }>,
         open: lift('openReticulumDiscussion', scope) as (
           message: unknown
@@ -182,9 +191,11 @@ const openFrom = async (
   act(() => view.result.current.open(item(opened)));
   await waitFor(() => expect(view.result.current.settled).toBe(true));
   return {
-    answerWith: async (messageText: string) => {
+    answerWith: async (messageText: string, to?: Message) => {
+      const replyTo = to && item(to);
+      if (replyTo) act(() => view.result.current.chooseReplyTo(replyTo));
       await act(async () => {
-        await view.result.current.answer({ messageText });
+        await view.result.current.answer({ messageText, replyTo });
       });
       const [event] = publish.mock.lastCall as [Record<string, unknown>];
       return {
@@ -292,6 +303,26 @@ describe('who an answer in a discussion opened from a reply is for', () => {
     });
     await expect(answerWith('Yes')).resolves.toMatchObject({
       targetScope: 'a',
+    });
+  });
+
+  it('is the admins when it answers an admins-only reply', async () => {
+    const { answerWith } = await openFrom(FIRST, {
+      discussion: [FIRST, sealed(REPLY, 'a')],
+    });
+    await expect(answerWith('Yes', sealed(REPLY, 'a'))).resolves.toEqual({
+      repliedTo: 'reply',
+      replyToEventId: 'reply',
+      targetScope: 'a',
+    });
+  });
+
+  it('is never everyone when it answers a sealed reply', async () => {
+    const { answerWith } = await openFrom(FIRST, {
+      discussion: [FIRST, sealed(REPLY, 'g')],
+    });
+    await expect(answerWith('Yes', sealed(REPLY, 'g'))).resolves.toMatchObject({
+      targetScope: 'g',
     });
   });
 

@@ -22,6 +22,10 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ### Fixed
 
+- **Edit, delete, react and reply in a discussion** _(shared)_ — the
+  discussion's own window showed its messages only for reading. There you can
+  now edit and delete your messages, react, and answer a particular one. It
+  also shows the reactions, and follows edits and deletes while it is open.
 - **An edit that couldn't be sent says so** _(shared)_ — the message only
   stayed pale. It now shows as it was, with a note that the edit wasn't sent.
 

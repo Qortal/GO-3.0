@@ -238,8 +238,10 @@ import { sharePlainList } from '../Group/reticulumSummaryRefresh';
 import {
   ReticulumDiscussionDialog,
   type ReticulumDiscussionDraft,
+  type ReticulumDiscussionEdit,
   type ReticulumDiscussionFile,
 } from './ReticulumDiscussionDialog';
+import { readDiscussionEvents } from './reticulumDiscussionActions';
 import {
   discussionAnswerScope,
   discussionFirstEventId,
@@ -2393,6 +2395,10 @@ export const ChatGroup = ({
     useState<any[]>([]);
   const [reticulumDiscussionOpenedScope, setReticulumDiscussionOpenedScope] =
     useState<GroupSendScope | null>(null);
+  const [reticulumDiscussionReactions, setReticulumDiscussionReactions] =
+    useState<ReturnType<typeof readDiscussionEvents>['reactions']>({});
+  const [reticulumDiscussionReplyTo, setReticulumDiscussionReplyTo] =
+    useState<any>(null);
   const [isReticulumDiscussionLoading, setIsReticulumDiscussionLoading] =
     useState(false);
   const [reticulumDiscussionFiles, setReticulumDiscussionFiles] = useState<
@@ -3992,6 +3998,7 @@ export const ChatGroup = ({
       discussionAnswerScope({
         rootEventId: reticulumDiscussionRootId,
         openedScope: reticulumDiscussionOpenedScope,
+        replyTo: reticulumDiscussionReplyTo,
         channelMessages: messages,
         discussionMessages: reticulumDiscussionMessages,
       }),
@@ -3999,6 +4006,7 @@ export const ChatGroup = ({
       messages,
       reticulumDiscussionMessages,
       reticulumDiscussionOpenedScope,
+      reticulumDiscussionReplyTo,
       reticulumDiscussionRootId,
     ]
   );
@@ -6967,10 +6975,9 @@ export const ChatGroup = ({
   );
 
   const loadReticulumDiscussion = useCallback(
-    async (rootEventId: string, showLoading = true) => {
+    async (rootEventId: string) => {
       if (!rootEventId || !reticulumChatEnabled) return;
       const sequence = ++reticulumDiscussionLoadSequenceRef.current;
-      if (showLoading) setIsReticulumDiscussionLoading(true);
       try {
         const events = await getReticulumDiscussionMessages(rootEventId);
         const firstEventId = discussionFirstEventId(rootEventId, events);
@@ -6984,8 +6991,16 @@ export const ChatGroup = ({
           setReticulumDiscussionRootId(firstEventId);
           return;
         }
+        const discussion = readDiscussionEvents(
+          events,
+          (address) =>
+            isChatSenderBlocked({ sender: String(address) }) ||
+            isReticulumHiddenAuthor(address)
+        );
         const converted = await Promise.all(
-          events.map((event) => convertReticulumEventToChatItem(event))
+          discussion.messages.map((event) =>
+            convertReticulumEventToChatItem(event)
+          )
         );
         if (
           reticulumDiscussionLoadSequenceRef.current !== sequence ||
@@ -6994,6 +7009,7 @@ export const ChatGroup = ({
           return;
         }
         setReticulumDiscussionMessages(converted.filter(Boolean));
+        setReticulumDiscussionReactions(discussion.reactions);
       } catch (error) {
         if (reticulumDiscussionLoadSequenceRef.current === sequence) {
           console.error('[ReticulumChat] Failed to load discussion', error);
@@ -7008,6 +7024,8 @@ export const ChatGroup = ({
     [
       convertReticulumEventToChatItem,
       getReticulumDiscussionMessages,
+      isChatSenderBlocked,
+      isReticulumHiddenAuthor,
       reticulumChatEnabled,
       reticulumDiscussionRootId,
     ]
@@ -7024,6 +7042,8 @@ export const ChatGroup = ({
         groupEnvelopeScopeOf(message?.e2eScope)
       );
       setReticulumDiscussionMessages([]);
+      setReticulumDiscussionReactions({});
+      setReticulumDiscussionReplyTo(null);
       setIsReticulumDiscussionLoading(true);
     },
     [reticulumDiscussionIndex.rootByEventId]
@@ -7034,6 +7054,8 @@ export const ChatGroup = ({
     reticulumDiscussionFileSequenceRef.current += 1;
     setReticulumDiscussionRootId('');
     setReticulumDiscussionMessages([]);
+    setReticulumDiscussionReactions({});
+    setReticulumDiscussionReplyTo(null);
     setIsReticulumDiscussionLoading(false);
     setIsPreparingReticulumDiscussionFile(false);
     setIsCompressingReticulumDiscussionGif(false);
@@ -7074,7 +7096,7 @@ export const ChatGroup = ({
   // A reply shown waiting for its key opens once the key comes: same count.
   const reloadOpenedReticulumDiscussion = useCallback(
     (rootEventId: string) => {
-      void loadReticulumDiscussion(rootEventId, false);
+      void loadReticulumDiscussion(rootEventId);
     },
     [loadReticulumDiscussion]
   );
@@ -7198,9 +7220,11 @@ export const ChatGroup = ({
           draft.expiryDurationMs,
           selectedReticulumChannelExpiryDurationMs
         );
+        const replyToEventId =
+          draft.replyTo?.signature || reticulumDiscussionRootId;
         const payload = JSON.stringify({
           ...(attachments.length > 0 ? { attachments } : {}),
-          repliedTo: reticulumDiscussionRootId,
+          repliedTo: replyToEventId,
           type: '',
           specialId: uid.rnd(),
           images,
@@ -7216,7 +7240,7 @@ export const ChatGroup = ({
           eventType: 'message',
           mentionedAddresses,
           mentionTargets,
-          replyToEventId: reticulumDiscussionRootId,
+          replyToEventId,
           targetScope: reticulumDiscussionAnswerScope,
         });
         if (!result?.success) {
@@ -7233,7 +7257,7 @@ export const ChatGroup = ({
           });
           return [];
         });
-        await loadReticulumDiscussion(reticulumDiscussionRootId, false);
+        await loadReticulumDiscussion(reticulumDiscussionRootId);
         return true;
       } catch (error) {
         setInfoSnack({
@@ -9388,11 +9412,32 @@ export const ChatGroup = ({
     ]
   );
 
+  // An own change shows at once, also when the engine's copy of it is late.
+  const applyOwnReticulumEvent = useCallback(
+    async (
+      result: Awaited<ReturnType<typeof publishReticulumGroupChatEvent>>
+    ) => {
+      const eventId =
+        typeof result?.event?.eventId === 'string' ? result.event.eventId : '';
+      if (eventId && appliedReticulumEventIdsRef.current.has(eventId)) return;
+      // The sender's own copy carries the text it sealed.
+      const item = result?.localEvent
+        ? await convertReticulumEventToChatItem(result.localEvent)
+        : null;
+      if (!item) return;
+      // Mark before applying: processWithNewMessages can synchronously
+      // update the event source used by the Reticulum listener above.
+      if (eventId) appliedReticulumEventIdsRef.current.add(eventId);
+      applyReticulumChatItem(item);
+    },
+    [applyReticulumChatItem, convertReticulumEventToChatItem]
+  );
+
   const onDelete = useCallback(
     async (message) => {
       try {
-        if (!reticulumChatEnabled || !message?.reticulumChat) return;
-        if (isSending) return;
+        if (!reticulumChatEnabled || !message?.reticulumChat) return false;
+        if (isSending) return false;
         if (isPrivate === null)
           throw new Error(
             t('group:message.error.unable_determine_group_private', {
@@ -9402,7 +9447,7 @@ export const ChatGroup = ({
         setIsSending(true);
 
         const targetEventId = message.signature || message.id;
-        if (!targetEventId) return;
+        if (!targetEventId) return false;
         const objectMessage = {
           message: '',
           type: 'delete',
@@ -9420,22 +9465,8 @@ export const ChatGroup = ({
         if (!result?.success) {
           throw new Error(result?.error || 'Reticulum chat delete failed');
         }
-        const eventId =
-          typeof result?.event?.eventId === 'string'
-            ? result.event.eventId
-            : '';
-        if (!eventId || !appliedReticulumEventIdsRef.current.has(eventId)) {
-          // The sender's own copy carries the text it sealed.
-          const item = result?.localEvent
-            ? await convertReticulumEventToChatItem(result.localEvent)
-            : null;
-          if (item) {
-            // Mark before applying: processWithNewMessages can synchronously
-            // update the event source used by the Reticulum listener above.
-            if (eventId) appliedReticulumEventIdsRef.current.add(eventId);
-            applyReticulumChatItem(item);
-          }
-        }
+        await applyOwnReticulumEvent(result);
+        return true;
       } catch (error) {
         const errorMsg = error?.message || error;
         setInfoSnack({
@@ -9444,18 +9475,91 @@ export const ChatGroup = ({
         });
         setOpenSnack(true);
         console.error(error);
+        return false;
       } finally {
         setIsSending(false);
       }
     },
     [
-      applyReticulumChatItem,
-      convertReticulumEventToChatItem,
+      applyOwnReticulumEvent,
       getSecretKey,
       isPrivate,
       isSending,
       publishReticulumGroupChatEvent,
       reticulumChatEnabled,
+      t,
+    ]
+  );
+
+  const deleteReticulumDiscussionMessage = useCallback(
+    async (message: any) => {
+      if (!(await onDelete(message))) return;
+      // Nothing is left to answer without the first message.
+      if (message?.signature === reticulumDiscussionRootId) {
+        closeReticulumDiscussion();
+      } else {
+        await loadReticulumDiscussion(reticulumDiscussionRootId);
+      }
+    },
+    [
+      closeReticulumDiscussion,
+      loadReticulumDiscussion,
+      onDelete,
+      reticulumDiscussionRootId,
+    ]
+  );
+
+  const editReticulumDiscussionMessage = useCallback(
+    async (message: any, edit: ReticulumDiscussionEdit) => {
+      try {
+        const mentionedAddresses = resolveMentionedAddresses(edit.htmlContent);
+        const mentionTargets = resolveMentionTargets(edit.htmlContent);
+        const { objectMessage } = buildChatGroupPartPayload({
+          attachments: [],
+          decryptedData: message.decryptedData,
+          images: message.images || [],
+          isEdit: true,
+          mentionedAddresses,
+          mentionTargets,
+          message: edit.messageText,
+          messageExpiryPayload: {},
+          partIndex: 0,
+          plainPayload: true,
+          publicData: { isEdited: true },
+          specialId: uid.rnd(),
+        });
+        // An edit keeps its message's scope: sealed where the message is.
+        const result = await publishReticulumGroupChatEvent({
+          payload: JSON.stringify(objectMessage),
+          eventType: 'edit',
+          targetEventId: message.signature,
+          mentionedAddresses,
+          mentionTargets,
+          targetScope: groupEnvelopeScopeOf(message.e2eScope),
+        });
+        if (!result?.success) {
+          throw new Error(result?.error || 'Reticulum chat edit failed');
+        }
+        await applyOwnReticulumEvent(result);
+        await loadReticulumDiscussion(reticulumDiscussionRootId);
+        return true;
+      } catch (error) {
+        console.error('[ReticulumChat] Failed to send an edit', error);
+        setInfoSnack({
+          type: 'error',
+          message: t('group:message_item.edit_not_sent'),
+        });
+        setOpenSnack(true);
+        return false;
+      }
+    },
+    [
+      applyOwnReticulumEvent,
+      loadReticulumDiscussion,
+      publishReticulumGroupChatEvent,
+      resolveMentionedAddresses,
+      resolveMentionTargets,
+      reticulumDiscussionRootId,
       t,
     ]
   );
@@ -17337,13 +17441,20 @@ export const ChatGroup = ({
         messages={reticulumDiscussionMessages}
         myAddress={myAddress}
         onClose={closeReticulumDiscussion}
+        onDelete={deleteReticulumDiscussionMessage}
+        onEdit={editReticulumDiscussionMessage}
+        onReaction={handleReaction}
         onRemoveFile={removeReticulumDiscussionFile}
+        onReplyToChange={setReticulumDiscussionReplyTo}
         onSelectFiles={insertReticulumDiscussionFiles}
         onSend={sendReticulumDiscussionReply}
         onTypingChange={noteReticulumComposerActivity}
         open={Boolean(reticulumDiscussionRootId)}
         preparingFile={isPreparingReticulumDiscussionFile}
+        queuedReferences={tempChatReferences}
+        reactionReferences={reticulumDiscussionReactions}
         replyCount={activeReticulumDiscussionReplyCount}
+        replyTo={reticulumDiscussionReplyTo}
         reticulumGroupAvatarOwnerName={selectedGroupAvatarOwnerName}
         reticulumGroupDisplayName={selectedGroupName}
         reticulumMemberJoinedByAddress={reticulumMemberJoinedByAddress}
@@ -17351,6 +17462,7 @@ export const ChatGroup = ({
         reticulumMemberRolesReady={reticulumMemberRolesReadyForSelectedGroup}
         reticulumMentionUsers={reticulumMentionUsers}
         reticulumChannelLinkAccess={reticulumChannelLinkAccess}
+        rootEventId={reticulumDiscussionRootId}
         selectedGroup={selectedGroup}
       />
 

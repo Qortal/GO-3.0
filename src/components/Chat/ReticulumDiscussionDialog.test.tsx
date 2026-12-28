@@ -89,7 +89,10 @@ vi.mock('./TipTap', async () => {
       /[^\n]/.test(String(text ?? '')),
   };
 });
-vi.mock('./MessageItem', () => ({ MessageItem: () => null }));
+vi.mock('./MessageItem', () => ({
+  MessageItem: () => null,
+  ReplyPreview: () => null,
+}));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: () => null }));
 vi.mock('./ReticulumMessageExpiryButton', () => ({
   ReticulumMessageExpiryButton: (props: any) => {
@@ -478,6 +481,10 @@ const ParentHarness = ({
       membersWithNames={[]}
       messages={[]}
       myAddress="Qme"
+      onEdit={async () => true}
+      onReaction={() => undefined}
+      onReplyToChange={() => undefined}
+      rootEventId="root-1"
       onClose={onClose}
       onRemoveFile={removeFile}
       onSelectFiles={() => undefined}
@@ -713,6 +720,10 @@ describe('ReticulumDiscussionDialog long replies', () => {
           membersWithNames={[]}
           messages={[]}
           myAddress="Qme"
+          onEdit={async () => true}
+          onReaction={() => undefined}
+          onReplyToChange={() => undefined}
+          rootEventId="root-1"
           onClose={() => undefined}
           onRemoveFile={() => undefined}
           onSelectFiles={() => undefined}
@@ -831,6 +842,10 @@ describe('ReticulumDiscussionDialog library GIF', () => {
       membersWithNames={[]}
       messages={[]}
       myAddress="Qme"
+      onEdit={async () => true}
+      onReaction={() => undefined}
+      onReplyToChange={() => undefined}
+      rootEventId="root-1"
       onClose={() => undefined}
       onRemoveFile={() => undefined}
       onSelectFiles={onSelectFiles}

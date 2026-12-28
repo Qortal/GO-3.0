@@ -28,25 +28,30 @@ type DiscussionItem = { signature?: string; id?: string; e2eScope?: unknown };
 /**
  * The scope an answer in a discussion takes over from its first message
  * (null: the channel's). When that message is gone, its oldest reply has it.
- * Opened from an admins-only reply, the answers stay admins only too.
+ * Opened from an admins-only reply, or answering one, it stays admins only.
  */
 export const discussionAnswerScope = ({
   rootEventId,
   openedScope,
+  replyTo,
   channelMessages,
   discussionMessages,
 }: {
   rootEventId: string;
   openedScope: GroupSendScope | null;
+  /** The message of the discussion it answers, when not the first one. */
+  replyTo?: DiscussionItem | null;
   channelMessages: readonly DiscussionItem[];
   discussionMessages: readonly DiscussionItem[];
 }): GroupSendScope | null => {
-  if (openedScope === 'a') return 'a';
+  const replyScope = groupEnvelopeScopeOf(replyTo?.e2eScope);
+  if (openedScope === 'a' || replyScope === 'a') return 'a';
   const isFirst = (item: DiscussionItem) =>
     (item?.signature || item?.id) === rootEventId;
   const first =
     channelMessages.find(isFirst) ||
     discussionMessages.find(isFirst) ||
     discussionMessages[0];
-  return groupEnvelopeScopeOf(first?.e2eScope);
+  // An answer to a sealed message is never sent plain.
+  return groupEnvelopeScopeOf(first?.e2eScope) ?? replyScope;
 };

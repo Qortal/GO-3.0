@@ -252,3 +252,27 @@ describe('when a message was edited', () => {
     });
   });
 });
+
+describe('a conversation', () => {
+  it('comes with the reactions to its messages, after them', () => {
+    const anna = author();
+    const bob = author();
+    const react = (targetEventId: string) => ({
+      eventType: 'reaction_add' as const,
+      targetEventId,
+    });
+    const { manager } = open([
+      anna('elsewhere', 1),
+      anna('first', 2),
+      bob('to-first', 3, react('first')),
+      bob('to-elsewhere', 4, react('elsewhere')),
+      anna('reply', 5, { replyToEventId: 'first' }),
+      bob('to-reply', 6, react('reply')),
+    ]);
+    expect(
+      manager
+        .getDiscussionMessages(GROUP_ID, 'general', 'reply')
+        .map((event) => event.eventId)
+    ).toEqual(['first', 'reply', 'to-first', 'to-reply']);
+  });
+});

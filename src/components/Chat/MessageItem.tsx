@@ -456,9 +456,10 @@ type MessageItemProps = {
   lastSignature: string;
   message: string;
   myAddress: string;
-  onEdit: (messageId: string) => void;
+  /** Absent where nothing can be written, as is `onReply`. */
+  onEdit?: (message: any) => void;
   onDelete?: (message: any) => void;
-  onReply: (messageId: string) => void;
+  onReply?: (message: any) => void;
   /** Both get a given-up message's queue identifier. */
   onRemoveFailedMessage?: (identifier: string) => void;
   onResendFailedMessage?: (identifier: string) => void;
@@ -1105,7 +1106,7 @@ export const MessageItemComponent = ({
     ?.signature;
   const messageSignature = typeof rawSignature === 'string' ? rawSignature : '';
   const canDoubleTapReact = Boolean(
-    handleReaction && messageSignature && !reticulumDiscussionView && !isTemp
+    handleReaction && messageSignature && !isTemp
   );
   // A double tap reacts with this chat's double-tap emoji (thumbs up unless
   // changed), or takes it back if it is already there, like Telegram.
@@ -1151,7 +1152,6 @@ export const MessageItemComponent = ({
   );
   const handleMobileActionsTap = useCallback(
     (event: React.MouseEvent) => {
-      if (reticulumDiscussionView) return;
       if (!isEventFromRowItself(event)) return;
       const target = event.target as HTMLElement | null;
       if (
@@ -1186,12 +1186,7 @@ export const MessageItemComponent = ({
         }, DOUBLE_TAP_WINDOW_MS),
       };
     },
-    [
-      canDoubleTapReact,
-      openPhoneActions,
-      reactWithDoubleTap,
-      reticulumDiscussionView,
-    ]
+    [canDoubleTapReact, openPhoneActions, reactWithDoubleTap]
   );
   const reticulumMemberRole = reticulumChatEnabled
     ? reticulumMemberRolesByAddress?.[message?.sender]
@@ -2672,11 +2667,13 @@ export const MessageItemComponent = ({
     !isOfficialGroupSystem &&
     message?.reticulumChat &&
     typeof onDelete === 'function';
-  const isOwnReticulumEditable = canEditOwnReticulumMessage({
-    isOfficialGroupWelcome: isOfficialGroupSystem,
-    message,
-    myAddress,
-  });
+  const isOwnReticulumEditable =
+    typeof onEdit === 'function' &&
+    canEditOwnReticulumMessage({
+      isOfficialGroupWelcome: isOfficialGroupSystem,
+      message,
+      myAddress,
+    });
   const reticulumMessagePlainText = useMemo(
     () =>
       messageHtmlToPlainText(
@@ -2996,11 +2993,9 @@ export const MessageItemComponent = ({
     reticulumDiscussionButton && !discussionChipInReactionsRow
   );
 
-  // What the phone popup offers. Threads show their messages read-only (the
-  // host passes no-op handlers), so there only copying and the details make
-  // sense. The long-press version adds Select text and the details card.
+  // What the phone popup offers. The long-press version adds Select text and
+  // the details card.
   const phoneActionsHold = phoneActions?.mode === 'hold';
-  const phoneActionsInteractive = !reticulumDiscussionView;
   const capitalized = { postProcess: 'capitalizeFirstChar' } as const;
   const phoneActionCandidates: Array<
     MessageActionsPopupAction | false | undefined
@@ -3012,15 +3007,14 @@ export const MessageItemComponent = ({
           label: t('group:message_item.send_again', capitalized),
           onSelect: () => onResendFailedMessage(failedSendId),
         },
-        phoneActionsInteractive &&
+        Boolean(onReply) &&
           !failedSendId && {
             icon: <ReplyRoundedIcon />,
             key: 'reply',
             label: t('core:action.reply', capitalized),
             onSelect: () => onReply(message),
           },
-        phoneActionsInteractive &&
-          !failedSendId &&
+        !failedSendId &&
           onOpenReticulumDiscussion && {
             icon: <ForumOutlinedIcon />,
             key: 'discussion',
@@ -3046,21 +3040,19 @@ export const MessageItemComponent = ({
               setIsSelectTextOpen(true);
             },
           },
-        phoneActionsInteractive &&
-          isOwnReticulumEditable && {
-            icon: <EditOutlinedIcon />,
-            key: 'edit',
-            label: t('core:action.edit', capitalized),
-            onSelect: () => onEdit(message),
-          },
-        phoneActionsInteractive &&
-          isOwnReticulumDeletable && {
-            destructive: true,
-            icon: <DeleteOutlineRoundedIcon />,
-            key: 'delete',
-            label: t('core:action.delete', capitalized),
-            onSelect: () => onDelete(message),
-          },
+        isOwnReticulumEditable && {
+          icon: <EditOutlinedIcon />,
+          key: 'edit',
+          label: t('core:action.edit', capitalized),
+          onSelect: () => onEdit(message),
+        },
+        isOwnReticulumDeletable && {
+          destructive: true,
+          icon: <DeleteOutlineRoundedIcon />,
+          key: 'delete',
+          label: t('core:action.delete', capitalized),
+          onSelect: () => onDelete(message),
+        },
         Boolean(failedSendId) && {
           destructive: true,
           icon: <DeleteOutlineRoundedIcon />,
@@ -3377,28 +3369,32 @@ export const MessageItemComponent = ({
             </Tooltip>
           )}
 
-          <Tooltip
-            title={t('core:action.reply', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-            disableFocusListener
-          >
-            <ButtonBase
-              sx={{
-                ...toolbarButtonSx,
-                color: theme.palette.text.secondary,
-                '&:hover': {
-                  backgroundColor: theme.palette.action.hover,
-                  color: theme.palette.text.primary,
-                },
-              }}
-              onClick={() => {
-                onReply(message);
-              }}
+          {onReply && (
+            <Tooltip
+              title={t('core:action.reply', {
+                postProcess: 'capitalizeFirstChar',
+              })}
+              disableFocusListener
             >
-              <ReplyIcon sx={{ fontSize: `${toolbarSizes.toolbarIconPx}px` }} />
-            </ButtonBase>
-          </Tooltip>
+              <ButtonBase
+                sx={{
+                  ...toolbarButtonSx,
+                  color: theme.palette.text.secondary,
+                  '&:hover': {
+                    backgroundColor: theme.palette.action.hover,
+                    color: theme.palette.text.primary,
+                  },
+                }}
+                onClick={() => {
+                  onReply(message);
+                }}
+              >
+                <ReplyIcon
+                  sx={{ fontSize: `${toolbarSizes.toolbarIconPx}px` }}
+                />
+              </ButtonBase>
+            </Tooltip>
+          )}
 
           {isOwnReticulumDeletable && (
             <Tooltip
@@ -3832,7 +3828,6 @@ export const MessageItemComponent = ({
               {/* Desktop hover toolbar stays in the header row. Phones get
                   MessageActionsPopup from a tap or a long press instead. */}
               {!isShowingAsReply &&
-                !reticulumDiscussionView &&
                 !isMobileLayout &&
                 renderMessageActionToolbar()}
             </Box>
@@ -6133,7 +6128,7 @@ export const MessageItemComponent = ({
           onClose={closePhoneActions}
           onExited={() => setPhoneActions(null)}
           onReact={
-            phoneActionsInteractive && handleReaction && !failedSendId
+            handleReaction && !failedSendId
               ? (emoji, source) => {
                   const adding = !myReactionEmojis.includes(emoji);
                   if (adding && source && messageSignature) {
