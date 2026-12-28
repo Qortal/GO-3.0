@@ -122,6 +122,7 @@ public class PrivateQappPlugin extends Plugin {
                 JSObject result = new JSObject();
                 result.put("id", appId);
                 result.put("files", archive.fileCount());
+                result.put("startPage", PrivateQappRenderer.hasStartPage(archive));
                 call.resolve(result);
             } catch (PrivateQappArchive.InvalidArchiveException e) {
                 Log.w(TAG, "Private Q-App not opened: " + e.getMessage());

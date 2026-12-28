@@ -17,7 +17,9 @@ import { isAndroidApp } from '../utils/androidApp';
 interface PrivateQappHostPlugin {
   begin(options: { nodeUrl: string }): Promise<{ upload: string }>;
   append(options: { upload: string; chunk: string }): Promise<void>;
-  finish(options: { upload: string }): Promise<{ id: string; files: number }>;
+  finish(options: {
+    upload: string;
+  }): Promise<{ id: string; files: number; startPage: boolean }>;
   retain(options: { ids: string[] }): Promise<void>;
   clear(): Promise<void>;
 }
@@ -56,13 +58,13 @@ export function privateAppIdFromUrl(url: unknown): string | null {
 
 /**
  * Hands the decrypted zip (base64) to the native side in pieces and returns
- * the app's id and address. Rejects when the zip is not one the node would
+ * the app's id and address, and whether it has a page to start with. Rejects when the zip is not one the node would
  * take either (no files, an entry outside the zip, too large).
  */
 export async function buildPrivateAppOnDevice(
   nodeUrl: string,
   zipBase64: string
-): Promise<{ id: string; url: string }> {
+): Promise<{ id: string; url: string; startPage: boolean }> {
   const zip = cleanZipBase64(zipBase64);
   if (!zip) throw new Error('empty app');
   const { upload } = await PrivateQappHost.begin({ nodeUrl });
@@ -72,8 +74,8 @@ export async function buildPrivateAppOnDevice(
       chunk: zip.slice(start, start + PRIVATE_APP_CHUNK_CHARS),
     });
   }
-  const { id } = await PrivateQappHost.finish({ upload });
-  return { id, url: privateAppUrl(nodeUrl, id) };
+  const { id, startPage } = await PrivateQappHost.finish({ upload });
+  return { id, url: privateAppUrl(nodeUrl, id), startPage };
 }
 
 const quietly = (call: () => Promise<unknown>): void => {

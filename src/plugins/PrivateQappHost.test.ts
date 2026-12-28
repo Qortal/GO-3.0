@@ -12,7 +12,11 @@ const plugin = vi.hoisted(() => ({
   }),
   finish: vi.fn(async () => {
     calls.push('finish');
-    return { id: '8eTqYyGvDdPyprD1pJ1CbMr3eWwg3vN4VBuuwqsYtZd5', files: 2 };
+    return {
+      id: '8eTqYyGvDdPyprD1pJ1CbMr3eWwg3vN4VBuuwqsYtZd5',
+      files: 2,
+      startPage: true,
+    };
   }),
   retain: vi.fn(async ({ ids }: { ids: string[] }) => {
     calls.push(`retain:${ids.join(',')}`);
@@ -77,6 +81,7 @@ describe('PrivateQappHost', () => {
     expect(built).toEqual({
       id: ID,
       url: `https://ext-node.qortal.link/render/hash/${ID}`,
+      startPage: true,
     });
     expect(calls).toEqual([
       'begin:https://ext-node.qortal.link/',

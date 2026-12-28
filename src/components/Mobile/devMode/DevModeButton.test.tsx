@@ -80,10 +80,12 @@ describe('Dev Mode', () => {
       .mockResolvedValueOnce({
         id: 'a',
         url: 'https://node.example/render/hash/a',
+        startPage: true,
       })
       .mockResolvedValueOnce({
         id: 'b',
         url: 'https://node.example/render/hash/b',
+        startPage: true,
       });
     const store = createStore();
     render(
@@ -148,6 +150,7 @@ describe('Dev Mode', () => {
       .mockResolvedValueOnce({
         id: 'a',
         url: 'https://node.example/render/hash/a',
+        startPage: true,
       })
       .mockRejectedValueOnce(new Error('invalid app'));
     const store = createStore();

@@ -43,7 +43,7 @@ vi.mock('../../../plugins/PrivateQappHost', async (importOriginal) => ({
   buildPrivateAppOnDevice: vi.fn(async (_node: string, zip: string) => {
     if (build.fail) throw new Error('no index.html');
     build.zips.push(zip);
-    return { id: 'x', url: 'http://node/render/hash/x' };
+    return { id: 'x', url: 'http://node/render/hash/x', startPage: true };
   }),
 }));
 

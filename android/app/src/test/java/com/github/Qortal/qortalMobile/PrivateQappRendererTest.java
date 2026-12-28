@@ -115,6 +115,15 @@ public class PrivateQappRendererTest {
     }
 
     @Test
+    public void onlyAZipWithAnIndexHasAStartPage() throws Exception {
+        assertTrue(PrivateQappRenderer.hasStartPage(app("index.html", "<p>a</p>", "a.js", "")));
+        assertTrue(PrivateQappRenderer.hasStartPage(app("game.html", "<p>one file</p>")));
+        assertFalse(PrivateQappRenderer.hasStartPage(app("a.txt", "a", "b.txt", "b")));
+        assertFalse(PrivateQappRenderer.hasStartPage(app("a.txt", "one file")));
+        assertFalse(PrivateQappRenderer.hasStartPage(app("a.txt", "a", "dist/index.html", "<p>b</p>")));
+    }
+
+    @Test
     public void aOneFileAppServesThatFileEverywhere() throws Exception {
         PrivateQappArchive app = app("game.html", "<html><head></head>g</html>");
         PrivateQappRenderer.Reply anywhere = get(app, "/any/where.js");

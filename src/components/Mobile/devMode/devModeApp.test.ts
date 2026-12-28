@@ -133,6 +133,7 @@ describe('buildDevZip', () => {
     host.buildPrivateAppOnDevice.mockResolvedValue({
       id: 'abc',
       url: `${NODE}/render/hash/abc`,
+      startPage: true,
     });
     const file = new File([ZIP_HEAD], 'app.zip', { type: 'application/zip' });
 
@@ -158,11 +159,21 @@ describe('buildDevZip', () => {
       problem: 'too_large',
     });
 
+    host.buildPrivateAppOnDevice.mockResolvedValue({
+      id: 'abc',
+      url: `${NODE}/render/hash/abc`,
+      startPage: false,
+    });
+    const noIndex = new File([ZIP_HEAD], 'no-index.zip');
+    await expect(buildDevZip(NODE, noIndex)).rejects.toMatchObject({
+      problem: 'build',
+    });
+
     host.buildPrivateAppOnDevice.mockRejectedValue(new Error('invalid app'));
     const broken = new File([ZIP_HEAD], 'broken.zip');
     const failure = await buildDevZip(NODE, broken).catch((error) => error);
     expect(failure).toBeInstanceOf(DevZipError);
     expect(failure.problem).toBe('build');
-    expect(host.buildPrivateAppOnDevice).toHaveBeenCalledTimes(1);
+    expect(host.buildPrivateAppOnDevice).toHaveBeenCalledTimes(2);
   });
 });
