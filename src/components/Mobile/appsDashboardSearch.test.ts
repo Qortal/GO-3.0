@@ -5,9 +5,11 @@ import {
   buildAppsSearchSuggestions,
   canOpenQueryAsQortalLink,
   isBareQortalNameQuery,
+  normalizeQortalInput,
   openAppsSearchLink,
   scoreAppSearchMatch,
   titleAcronym,
+  typedNameOf,
 } from './appsDashboardSearch';
 
 const qwb = {
@@ -162,6 +164,27 @@ describe('appsDashboardSearch qortal:// links', () => {
   });
 });
 
+describe('typedNameOf', () => {
+  it('is a name on its own', () => {
+    expect(typedNameOf(' torq ')).toBe('torq');
+    expect(typedNameOf('qortal://torq')).toBe('torq');
+    expect(typedNameOf('Simon James')).toBe('Simon James');
+  });
+
+  it('is null for a link to something in it', () => {
+    for (const query of [
+      '',
+      'qortal://APP/Torq',
+      'APP/Torq',
+      'torq?post=1',
+      'https://qortal.name/APP/Torq',
+      '..',
+    ]) {
+      expect(typedNameOf(query)).toBeNull();
+    }
+  });
+});
+
 describe('splitFirstMatch', () => {
   it('splits around the first match, any case', () => {
     expect(splitFirstMatch('Q-Tube test', 'TEST')).toEqual({
@@ -187,5 +210,190 @@ describe('splitFirstMatch', () => {
       match: '',
       after: '',
     });
+  });
+});
+
+describe('buildAppsSearchSuggestions with open tabs and pinned apps', () => {
+  const app = (name: string, title = name, service = 'APP') => ({
+    name,
+    service,
+    metadata: { title },
+  });
+  const library = [app('Q-Tube'), app('Q-Mail'), app('Q-Share', 'Tube Share')];
+  const tab = (tabId: string, name: string, title = name, extra = {}) => ({
+    tab: { tabId, service: 'APP', name, ...extra },
+    title,
+  });
+  const find = (
+    query: string,
+    sources: Parameters<typeof buildAppsSearchSuggestions>[4]
+  ) => buildAppsSearchSuggestions(query, library, 'Open as link', {}, sources);
+  const names = (list: ReturnType<typeof find>) =>
+    list.map((item) =>
+      item.type === 'link' || item.type === 'name'
+        ? item.type
+        : item.type === 'app'
+          ? `app:${item.app.name}`
+          : `${item.type}:${item.title}`
+    );
+
+  it('puts open tabs first, then pinned apps, then the library, then the name', () => {
+    expect(
+      names(
+        find('tube', {
+          tabs: [tab('t1', 'Q-Tube')],
+          saved: [tab('saved:APP|Tuber', 'Tuber')],
+        })
+      )
+    ).toEqual(['tab:Q-Tube', 'saved:Tuber', 'app:Q-Share', 'name']);
+  });
+
+  it('lists every open window of an app, and the app itself once', () => {
+    const list = find('q-tube', {
+      tabs: [tab('t1', 'Q-Tube'), tab('t2', 'Q-Tube')],
+      saved: [tab('saved:APP|Q-Tube', 'Q-Tube')],
+    });
+    expect(names(list)).toEqual(['tab:Q-Tube', 'tab:Q-Tube']);
+  });
+
+  it('finds a tab by the name it was given, and by its own', () => {
+    const renamed = [tab('t1', 'Q-Tube', 'Films')];
+    expect(names(find('films', { tabs: renamed }))[0]).toBe('tab:Films');
+    expect(names(find('q-tube', { tabs: renamed }))[0]).toBe('tab:Films');
+  });
+
+  it('leaves out the tab on screen, whose app then opens once more', () => {
+    const sources = {
+      tabs: [tab('t1', 'Q-Tube')],
+      saved: [tab('saved:APP|Q-Tube', 'Q-Tube')],
+      onScreenTabId: 't1',
+    };
+    expect(find('q-tube', sources)).toEqual([{ type: 'app', app: library[0] }]);
+    // Another window of it is still one to go to.
+    expect(
+      names(
+        find('q-tube', {
+          ...sources,
+          tabs: [...sources.tabs, tab('t2', 'Q-Tube')],
+        })
+      )
+    ).toEqual(['tab:Q-Tube']);
+  });
+
+  it('puts an app typed in full before tabs and pins that hold the word', () => {
+    const plus = { tabs: [tab('t1', 'Q-Tube Plus')] };
+    expect(names(find('q-tube', plus))).toEqual([
+      'app:Q-Tube',
+      'tab:Q-Tube Plus',
+    ]);
+    expect(
+      names(find('q-tube', { saved: [tab('saved:APP|x', 'Q-Tube Plus')] }))
+    ).toEqual(['app:Q-Tube', 'saved:Q-Tube Plus']);
+    // Not for part of the name.
+    expect(names(find('q-tub', plus))[0]).toBe('tab:Q-Tube Plus');
+    // A tab or pin of that name stays first.
+    expect(
+      names(find('q-tube', { tabs: [...plus.tabs, tab('t2', 'Q-Tube')] }))[0]
+    ).toBe('tab:Q-Tube');
+  });
+
+  describe('a name with an app and a website', () => {
+    const website = app('Torq', 'Torq', 'WEBSITE');
+    const both = [website, app('Torq'), app('Torquay')];
+    const first = (
+      sources: Parameters<typeof buildAppsSearchSuggestions>[4],
+      counts = {}
+    ) =>
+      buildAppsSearchSuggestions('torq', both, 'Open as link', counts, sources);
+
+    it('comes with the app first, however often the website was opened', () => {
+      const list = first({}, { 'WEBSITE|Torq': 50 });
+      expect(list.slice(0, 2)).toEqual([
+        { type: 'app', app: both[1] },
+        { type: 'app', app: website },
+      ]);
+      expect(list.map(({ type }) => type)).not.toContain('name');
+    });
+
+    it('puts the app before an open or pinned website', () => {
+      const site = tab('t1', 'Torq', 'Torq', { service: 'WEBSITE' });
+      expect(first({ tabs: [site] })[0]).toEqual({
+        type: 'app',
+        app: both[1],
+      });
+      expect(first({ saved: [site] })[0]).toEqual({
+        type: 'app',
+        app: both[1],
+      });
+      // The app itself open: its tab, before the website's.
+      expect(first({ tabs: [site, tab('t2', 'Torq')] })[0]).toMatchObject({
+        type: 'tab',
+        tab: { tabId: 't2' },
+      });
+    });
+
+    it('puts the app before a bookmarked page of it', () => {
+      expect(
+        first({ saved: [tab('saved:page', 'Torq', 'Torq', { path: 'x' })] })[0]
+      ).toEqual({ type: 'app', app: both[1] });
+    });
+  });
+
+  it('offers a name only texts mention before those apps', () => {
+    const notes = {
+      name: 'Notes',
+      service: 'APP',
+      metadata: { title: 'Notes', description: 'Made by simon' },
+    };
+    const list = buildAppsSearchSuggestions('simon', [notes], 'Open as link');
+    expect(list.map(({ type }) => type)).toEqual(['name', 'app']);
+  });
+
+  it('keeps a bookmarked page beside the open app it is in', () => {
+    const list = find('q-tube', {
+      tabs: [tab('t1', 'Q-Tube')],
+      saved: [tab('saved:page', 'Q-Tube', 'Playlists', { path: 'playlists' })],
+    });
+    expect(names(list)).toEqual(['tab:Q-Tube', 'saved:Playlists']);
+    expect(list[1]).not.toHaveProperty('openTab');
+  });
+
+  it('shows at most five tabs and three pinned apps', () => {
+    const list = find('app', {
+      tabs: Array.from({ length: 9 }, (_, i) => tab(`t${i}`, `App ${i}`)),
+      saved: Array.from({ length: 9 }, (_, i) =>
+        tab(`saved:APP|App saved ${i}`, `App saved ${i}`)
+      ),
+    });
+    expect(list.filter((item) => item.type === 'tab')).toHaveLength(5);
+    expect(list.filter((item) => item.type === 'saved')).toHaveLength(3);
+  });
+
+  it('with nothing typed, marks the suggested apps that are open', () => {
+    const list = find('', { tabs: [tab('t1', 'Q-Tube')] });
+    expect(names(list)).toEqual(['app:Q-Mail', 'app:Q-Tube', 'app:Q-Share']);
+    expect(list[0]).not.toHaveProperty('openTab');
+    expect(list[1]).toHaveProperty('openTab.tabId', 't1');
+    expect(list[2]).not.toHaveProperty('openTab');
+  });
+});
+
+describe('a web link of a Qortal gateway', () => {
+  it('is read as the qortal:// link it stands for', () => {
+    expect(normalizeQortalInput(' https://qortal.name/APP/Torq/post/1 ')).toBe(
+      'qortal://APP/Torq/post/1'
+    );
+    expect(canOpenQueryAsQortalLink('https://qortal.name/APP/Torq')).toBe(true);
+  });
+
+  it('is not one with an address that leaves the app, or of another site', () => {
+    expect(
+      canOpenQueryAsQortalLink(
+        'https://qortal.name/APP/Torq/..%5C..%5Crender%5CAPP%5CEvil'
+      )
+    ).toBe(false);
+    expect(normalizeQortalInput('https://example.com/APP/Torq')).toBe(
+      'qortal://https://example.com/APP/Torq'
+    );
   });
 });

@@ -16,6 +16,7 @@ import { alpha } from '@mui/material/styles';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
+import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import VisibilityOffRoundedIcon from '@mui/icons-material/VisibilityOffRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { getBaseApiReact } from '../../App';
@@ -36,6 +37,7 @@ import { useAvatarPreviewSrc } from './useAvatarPreviewSrc';
 import { useFullSizeQdnAvatarSrc } from '../../hooks/useFullSizeQdnAvatarSrc';
 import { ReticulumRoleBadge } from './ReticulumRoleBadge';
 import { useTranslation } from 'react-i18next';
+import { ReticulumBlockUserAction } from './ReticulumBlockUserAction';
 import {
   ReticulumHideUserAction,
   type ReticulumSilenceContext,
@@ -216,6 +218,10 @@ export const ReticulumUserCard = ({
   }, [data.address, data.isMinterResolved, data.minterLevel, open]);
 
   const displayName = profile?.name || data.name || data.address;
+  const closeMenuAndCard = () => {
+    setHideMenuAnchor(null);
+    onClose();
+  };
   const avatarName = (profile?.name || data.name || '').trim();
   const cachedAvatar = useQdnAvatar(avatarName, {
     enabled: open,
@@ -632,47 +638,58 @@ export const ReticulumUserCard = ({
                   })}
                 </Button>
                 <Button
-                  aria-label={t('reticulum:user_card.hide_user', {
-                    postProcess: 'capitalizeFirstChar',
-                  })}
-                  disabled={!silenceContext}
+                  aria-label={
+                    silenceContext
+                      ? t('reticulum:user_card.hide_user', {
+                          postProcess: 'capitalizeFirstChar',
+                        })
+                      : t('core:account_lookup.action_block', {
+                          postProcess: 'capitalizeFirstChar',
+                        })
+                  }
                   variant="outlined"
                   onClick={(event) => setHideMenuAnchor(event.currentTarget)}
                   sx={blockActionSx}
                 >
-                  <VisibilityOffRoundedIcon />
+                  {silenceContext ? (
+                    <VisibilityOffRoundedIcon />
+                  ) : (
+                    <BlockRoundedIcon />
+                  )}
                 </Button>
               </Box>
-              {silenceContext && (
-                <Menu
-                  anchorEl={hideMenuAnchor}
-                  open={Boolean(hideMenuAnchor)}
-                  onClose={() => setHideMenuAnchor(null)}
-                  anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-                  transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-                  slotProps={{
-                    paper: {
-                      sx: {
-                        backgroundColor: theme.palette.background.paper,
-                        border: `1px solid ${theme.palette.divider}`,
-                        borderRadius: '8px',
-                        mt: 0.75,
-                        minWidth: 210,
-                      },
+              <Menu
+                anchorEl={hideMenuAnchor}
+                open={Boolean(hideMenuAnchor)}
+                onClose={() => setHideMenuAnchor(null)}
+                anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+                transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+                slotProps={{
+                  paper: {
+                    sx: {
+                      backgroundColor: theme.palette.background.paper,
+                      border: `1px solid ${theme.palette.divider}`,
+                      borderRadius: '8px',
+                      mt: 0.75,
+                      minWidth: 210,
                     },
-                  }}
-                >
+                  },
+                }}
+              >
+                {silenceContext && (
                   <ReticulumHideUserAction
                     address={data.address}
                     context={silenceContext}
-                    handleClose={() => {
-                      setHideMenuAnchor(null);
-                      onClose();
-                    }}
+                    handleClose={closeMenuAndCard}
                     initiallyShowDurations
                   />
-                </Menu>
-              )}
+                )}
+                <ReticulumBlockUserAction
+                  address={data.address}
+                  handleClose={closeMenuAndCard}
+                  name={profile?.name || data.name}
+                />
+              </Menu>
             </>
           )}
         </Box>

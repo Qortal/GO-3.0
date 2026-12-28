@@ -5,6 +5,7 @@ import {
   openPayload,
   parseE2eEnvelope,
 } from '../../electron/src/reticulum-e2e';
+import { forgetUnsentDirectMessages } from '../messaging/unsentDirectMessages';
 import {
   useReticulumDirectChat,
   type ReticulumDmEvent,
@@ -410,5 +411,95 @@ describe('when the engine says the conversation turned encrypted', () => {
     });
     expect(published).toHaveLength(2);
     expect(published.every((event) => !sealed(event))).toBe(true);
+  });
+});
+
+describe('a DM whose send got no answer', () => {
+  const TIMED_OUT = new Error('reticulumChat:publishDirectEvent timed out');
+  /** The engine's answers in turn: it takes the event, then answers or not. */
+  const answer = (...answers: Array<Error | { success: boolean }>) => {
+    (window as any).reticulumChat.publishDirectEvent = vi.fn(
+      async (event: ReticulumDmEvent) => {
+        published.push(event);
+        const next = answers.shift() ?? { success: true };
+        if (next instanceof Error) throw next;
+        return next;
+      }
+    );
+  };
+  const shownIds = (hook: Awaited<ReturnType<typeof mountHook>>) =>
+    hook.result.current.messages.map((message: any) => message.signature);
+  const fails = async (
+    hook: Awaited<ReturnType<typeof mountHook>>,
+    contentKey: string
+  ) => {
+    await expect(send(hook, { contentKey })).rejects.toThrow('timed out');
+  };
+
+  afterEach(() => forgetUnsentDirectMessages());
+
+  it('goes again as the very same event, so nobody gets it twice', async () => {
+    answer(TIMED_OUT);
+    const hook = await mountHook();
+    await fails(hook, 'hello');
+    expect(shownIds(hook)).toEqual([]);
+
+    const again = await send(hook, { contentKey: 'hello' });
+    expect(again.success).toBe(true);
+    expect(published).toHaveLength(2);
+    expect(published[1]).toEqual(published[0]);
+    expect(shownIds(hook)).toHaveLength(1);
+
+    // It went: the same words are a new message from here on.
+    await send(hook, { contentKey: 'hello' });
+    expect(published[2].eventId).not.toBe(published[0].eventId);
+  });
+
+  it('is a new event once something else was sent, or a while later', async () => {
+    answer(TIMED_OUT, { success: true }, { success: true }, TIMED_OUT);
+    const hook = await mountHook();
+    await fails(hook, 'ok');
+    await send(hook, { contentKey: 'something else' });
+    await send(hook, { contentKey: 'ok' });
+    expect(new Set(published.map((event) => event.eventId)).size).toBe(3);
+
+    await fails(hook, 'ok');
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(new Date().getTime() + 11 * 60_000);
+    await send(hook, { contentKey: 'ok' });
+    now.mockRestore();
+    expect(new Set(published.map((event) => event.eventId)).size).toBe(5);
+  });
+
+  it('is a new event when the engine refused it: nothing went out', async () => {
+    answer({ success: false });
+    const hook = await mountHook();
+    expect((await send(hook, { contentKey: 'hello' })).success).toBe(false);
+    await send(hook, { contentKey: 'hello' });
+    expect(published[1].eventId).not.toBe(published[0].eventId);
+  });
+
+  it('counts as sent when the engine had already stored and shown it', async () => {
+    const listeners = new Set<(shown: { event: unknown }) => void>();
+    (window as any).reticulumChat.onDirectEvent = vi.fn((listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    });
+    (window as any).reticulumChat.publishDirectEvent = vi.fn(
+      async (event: ReticulumDmEvent) => {
+        published.push(event);
+        listeners.forEach((listener) => listener({ event }));
+        throw TIMED_OUT;
+      }
+    );
+    const hook = await mountHook();
+    const listening = listeners.size;
+    const result = await send(hook, { contentKey: 'hello' });
+    expect(result).toMatchObject({
+      success: true,
+      eventId: published[0].eventId,
+    });
+    expect(shownIds(hook)).toHaveLength(1);
+    expect(listeners.size).toBe(listening);
   });
 });

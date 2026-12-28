@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const controller = vi.hoisted(() => ({
   canInstallBuilds: vi.fn(() => true),
+  cancelAppUpdateDownload: vi.fn(),
   checkForUpdatesNow: vi.fn(async () => undefined),
   closeAppUpdateWindow: vi.fn(),
   continueInstall: vi.fn(),
@@ -32,8 +33,10 @@ import '../../i18n/i18n';
 import {
   appUpdateCheckAtom,
   appUpdateInstalledVersionAtom,
+  appUpdateProgressAtom,
   appUpdateReleaseAtom,
   appUpdateReleaseListAtom,
+  appUpdateTargetAtom,
   appUpdateWindowOpenAtom,
 } from '../../appUpdate/appUpdateAtoms';
 import type { AppRelease } from '../../appUpdate/qdnAppUpdate';
@@ -64,6 +67,8 @@ describe('GO 3.0 Updates screen', () => {
     events.executeEvent.mockClear();
     store.set(appUpdateInstalledVersionAtom, '0.0.12');
     store.set(appUpdateReleaseAtom, v13);
+    store.set(appUpdateTargetAtom, null);
+    store.set(appUpdateProgressAtom, { percent: 0, phase: 'idle' });
     store.set(appUpdateCheckAtom, {
       checkedAt: Date.now(),
       status: 'available',
@@ -136,5 +141,94 @@ describe('GO 3.0 Updates screen', () => {
         service: 'APP',
       },
     });
+  });
+
+  it('shows a download with its progress and a way to cancel it', () => {
+    store.set(appUpdateTargetAtom, v13);
+    store.set(appUpdateProgressAtom, {
+      detail: 'The node is still looking for the missing pieces',
+      percent: 80,
+      phase: 'preparing',
+    });
+    render(<AppUpdateWindow />);
+    expect(
+      screen.getByText('The node is still looking for the missing pieces')
+    ).toBeInTheDocument();
+    expect(screen.getByText('80%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(controller.cancelAppUpdateDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'installing',
+      'Downloaded. Android asks you to confirm the install. If its window is gone, tap Install.',
+    ],
+    ['ready', 'Downloaded. Tap Install, then confirm it in Android.'],
+  ] as const)('offers Install while the build is %s', (phase, hint) => {
+    store.set(appUpdateReleaseListAtom, (list) => ({
+      ...list,
+      releases: [v12],
+    }));
+    store.set(appUpdateTargetAtom, v13);
+    store.set(appUpdateProgressAtom, { percent: 100, phase });
+    render(<AppUpdateWindow />);
+    expect(screen.getByText('Ready to install')).toBeInTheDocument();
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(controller.installDownloadedUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to try again after a failure', () => {
+    store.set(appUpdateTargetAtom, v13);
+    store.set(appUpdateProgressAtom, {
+      error: 'It did not work',
+      percent: 80,
+      phase: 'error',
+    });
+    render(<AppUpdateWindow />);
+    expect(screen.getByText('It did not work')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(controller.startAppUpdateDownload).toHaveBeenCalledWith(v13);
+  });
+
+  it('does not call a look that failed "up to date"', () => {
+    store.set(appUpdateReleaseAtom, null);
+    store.set(appUpdateReleaseListAtom, (list) => ({
+      ...list,
+      releases: [v12, v9],
+    }));
+    store.set(appUpdateCheckAtom, {
+      checkedAt: Date.now(),
+      incomplete: true,
+      status: 'unreadable',
+    });
+    render(<AppUpdateWindow />);
+    expect(screen.getByText(/^Could not check yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/You have the latest version/)).toBeNull();
+  });
+
+  it('tells of a version that cannot be installed yet', () => {
+    const pending: AppRelease = {
+      ...v13,
+      filename: '',
+      identifier: v13.shareIdentifier,
+      notesHtml: '',
+      pending: true,
+      size: 0,
+    };
+    store.set(appUpdateReleaseAtom, pending);
+    store.set(appUpdateReleaseListAtom, (list) => ({
+      ...list,
+      releases: [pending, v12],
+    }));
+    render(<AppUpdateWindow />);
+    expect(screen.getByText('New GO 3.0 update available')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Your node is still fetching the details/)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Install/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(controller.dismissAppUpdate).toHaveBeenCalledTimes(1);
   });
 });

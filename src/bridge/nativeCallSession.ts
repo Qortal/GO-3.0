@@ -3,9 +3,10 @@
  * plumbing (src/plugins/QortalCall.ts, src/plugins/AudioRouting.ts).
  *
  * Mount `useNativeCallSession` once per call surface (1:1 and group). It:
- * - rings natively while GO is off screen / the screen is off / the phone is
- *   locked (the page rings itself on screen; `nativeRinging` tells it when
- *   to stay quiet), with the caller's name and avatar;
+ * - rings natively, with the caller's name and avatar: as a notification
+ *   while GO is off screen / the screen is off / the phone is locked
+ *   (`nativeRinging`), without one while the page shows the ring screen
+ *   (`playsEveryRing`: the page itself never plays a sound);
  * - while a call dials or runs, keeps the page alive off screen, makes the
  *   status service a microphone foreground service with the call
  *   notification (Mute / Hang up), and holds the call audio (earpiece +
@@ -327,16 +328,29 @@ async function safe<T>(run: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
+let ringAddresses: string[] = [];
+let blockedCallers: string[] = [];
+
 /**
  * Addresses the signed-in page answers calls for, so native can ring a
- * CALL_REQUEST while the page is frozen. Call with [] on logout.
+ * CALL_REQUEST while the page is frozen. Call with [] on logout. The blocked
+ * people always go along, so ringing is never on without them.
  */
 export function setNativeRingAddresses(addresses: string[]): Promise<void> {
+  ringAddresses = addresses.filter((a) => typeof a === 'string' && !!a);
   return safe(async () => {
     await QortalCall.setRingAddresses({
-      addresses: addresses.filter((a) => typeof a === 'string' && !!a),
+      addresses: ringAddresses,
+      ...(blockedCallers.length > 0 ? { blocked: blockedCallers } : {}),
     });
   }, undefined);
+}
+
+/** The people the signed-in account blocked: native doesn't ring for them. */
+export function setNativeBlockedCallers(addresses: string[]): void {
+  if (addresses.join() === blockedCallers.join()) return;
+  blockedCallers = [...addresses];
+  if (ringAddresses.length > 0) void setNativeRingAddresses(ringAddresses);
 }
 
 /** GO's language for the call notifications (keys: NATIVE_CALL_STRING_KEYS). */
@@ -475,8 +489,10 @@ export type NativeCallSessionState = {
   /** Lock screen is up (GO may be shown over it): show only the call screen. */
   deviceLocked: boolean;
   screenOn: boolean;
-  /** The tray ringtone plays: the page must not play its own ring. */
+  /** The ringing notification is up (with the ringtone, unless silenced). */
   nativeRinging: boolean;
+  /** Android makes every sound of a ring, on GO's ring screen too. */
+  playsEveryRing: boolean;
   /** Mic works off screen (null = unknown / no call). */
   micForeground: boolean | null;
   audioRoute: AudioRoute | null;
@@ -844,6 +860,7 @@ export function useNativeCallSession(
     deviceLocked: supported && deviceLocked,
     screenOn,
     nativeRinging,
+    playsEveryRing: supported,
     micForeground: supported ? micForeground : null,
     audioRoute: (audio?.route as AudioRoute | undefined) ?? null,
     audioRoutes: (audio?.routes as AudioRoute[] | undefined) ?? [],

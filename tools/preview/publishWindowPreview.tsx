@@ -1,10 +1,10 @@
 /**
- * Dev-only preview of GO's QDN publish window (QdnPublishWindow): a pretend
- * GO shell around a pretend Q-App frame (fake-qapp-publish.html). The app's
+ * Dev-only preview of a Q-App's publish in GO's ongoing transactions window
+ * (TaskManager/PublishJobs): a pretend GO shell around a pretend Q-App frame (fake-qapp-publish.html). The app's
  * Publish buttons open its own "Publishing Status" window and ask this page
  * to publish; the page runs a made-up upload through GO's real publish store,
- * so GO takes the app's window over, and the window can be minimized into
- * the bubble, dragged and opened again. Run `npm run dev` and open
+ * so GO takes the app's window over; the ring around the picture shows how
+ * far it is, and a tap on the picture opens the window again. Run `npm run dev` and open
  * /tools/preview/publish-window.html (phone size). Not a build input, so it
  * never ships.
  */
@@ -18,7 +18,9 @@ import {
   ThemeProvider,
   useThemeContext,
 } from '../../src/components/Theme/ThemeContext';
-import { QdnPublishWindow } from '../../src/components/Transfers/QdnPublishWindow';
+import { AvatarTxRing } from '../../src/components/TaskManager/AvatarTxRing';
+import { PhoneOngoingTransactions } from '../../src/components/TaskManager/PhoneOngoingTransactions';
+import { openTaskWindow } from '../../src/components/TaskManager/taskWindowState';
 import { useQappPublishWindowBridge } from '../../src/components/Apps/useQappPublishWindowBridge';
 import { mobileQappFrameShowingAtom } from '../../src/components/Mobile/mobileQappFrame';
 import {
@@ -28,6 +30,8 @@ import {
   notePublishRowFailed,
   notePublishRowPublished,
   notePublishRowStarted,
+  notePublishRowsTriedAgain,
+  offerToTryAgain,
 } from '../../src/qdn/publish/publishJobs';
 import { executeEvent } from '../../src/utils/events';
 
@@ -35,7 +39,14 @@ const MB = 1024 * 1024;
 const TAB = { tabId: 'tab-preview', name: 'Q-Share', service: 'APP' };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-type Row = { service: string; label: string; bytes: number; fail?: string };
+type Row = {
+  service: string;
+  label: string;
+  bytes: number;
+  fail?: string;
+  /** Waits this long for a block. */
+  noRoomMs?: number;
+};
 
 const PLANS: Record<string, { rows: Row[]; chunkMs: number; startMs: number }> =
   {
@@ -60,6 +71,17 @@ const PLANS: Record<string, { rows: Row[]; chunkMs: number; startMs: number }> =
           fail: 'Not enough QORT for the publish fee',
         },
       ],
+    },
+    many: {
+      chunkMs: 60,
+      startMs: 40,
+      rows: Array.from({ length: 30 }, (_, index) => ({
+        service: 'IMAGE',
+        label: `photo-${index + 1}.webp`,
+        bytes: 400 * 1024,
+        ...(index === 25 ? { noRoomMs: 6_000 } : {}),
+        ...(index === 27 ? { fail: 'invalid data' } : {}),
+      })),
     },
     small: {
       chunkMs: 0,
@@ -86,7 +108,19 @@ async function runPublish(kind: string, appName = TAB.name, tabId = TAB.tabId) {
   });
   const total = plan.rows.reduce((sum, row) => sum + row.bytes, 0);
   let sent = 0;
-  for (const [index, row] of plan.rows.entries()) {
+  const queue = plan.rows.map((row, index) => ({ row, index, again: false }));
+  const failed: number[] = [];
+  for (;;) {
+    const item = queue.shift();
+    if (!item) {
+      if (!failed.length || !(await offerToTryAgain(jobId))) break;
+      notePublishRowsTriedAgain(jobId, failed);
+      for (const index of failed.splice(0)) {
+        queue.push({ row: plan.rows[index], index, again: true });
+      }
+      continue;
+    }
+    const { row, index, again } = item;
     notePublishRowStarted(jobId, index);
     await wait(plan.startMs || 300);
     const chunks = Math.max(1, Math.ceil(row.bytes / (5 * MB)));
@@ -97,7 +131,7 @@ async function runPublish(kind: string, appName = TAB.name, tabId = TAB.tabId) {
     });
     for (let chunk = 1; chunk <= chunks; chunk += 1) {
       await wait(plan.chunkMs || 400);
-      if (row.fail && chunk === chunks) break;
+      if (row.fail && !again && chunk === chunks) break;
       notePublishProgress(jobId, index, {
         stage: 'uploading',
         sentChunks: chunk,
@@ -114,18 +148,23 @@ async function runPublish(kind: string, appName = TAB.name, tabId = TAB.tabId) {
         await wait(1600);
       }
     }
-    if (row.fail) {
+    if (row.fail && !again) {
       notePublishRowFailed(jobId, index, row.fail);
+      failed.push(index);
       continue;
     }
     sent += row.bytes;
     notePublishProgress(jobId, index, { stage: 'processing' });
+    if (row.noRoomMs) {
+      notePublishProgress(jobId, index, { stage: 'waiting-for-block' });
+      await wait(row.noRoomMs);
+    }
     await wait(row.bytes > 20 * MB ? 3000 : 500);
     notePublishProgress(jobId, index, { stage: 'published' });
     notePublishRowPublished(jobId, index);
   }
   finishPublishJob(jobId);
-  tellApp({ preview: plan.rows.some((row) => row.fail) ? 'failed' : 'done' });
+  tellApp({ preview: failed.length ? 'failed' : 'done' });
 }
 
 const Shell = () => {
@@ -169,7 +208,6 @@ const Shell = () => {
       }}
     >
       <Box
-        data-go-notifications-anchor
         sx={{
           alignItems: 'center',
           bgcolor: 'background.paper',
@@ -190,6 +228,19 @@ const Shell = () => {
         <Button size="small" onClick={() => setOnHome((v) => !v)}>
           {onHome ? 'apps' : 'home'}
         </Button>
+        <Box
+          data-go-notifications-anchor
+          onClick={openTaskWindow}
+          sx={{
+            bgcolor: 'action.selected',
+            borderRadius: '50%',
+            height: 40,
+            position: 'relative',
+            width: 40,
+          }}
+        >
+          <AvatarTxRing />
+        </Box>
       </Box>
       <Box sx={{ flex: 1, position: 'relative' }}>
         <iframe
@@ -246,7 +297,7 @@ const Shell = () => {
           </Box>
         ))}
       </Box>
-      <QdnPublishWindow enabled />
+      <PhoneOngoingTransactions getUserInfo={async () => undefined} />
     </Box>
   );
 };

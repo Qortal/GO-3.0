@@ -9,17 +9,13 @@
  * deposit account is named as the exchange, with a chip saying so, and
  * Compare with… and Add to compare (compare/CompareButtons) follow Block.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Box, Button, Tooltip, Typography } from '@mui/material';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import {
-  infoSnackGlobalAtom,
-  isRunningPublicNodeAtom,
-  openSnackGlobalAtom,
-} from '../../atoms/global';
+import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import { useBlockedAddresses } from '../../hooks/useBlockUsers';
 import { executeEvent } from '../../utils/events';
 import { shortAddress } from '../../lib/explorer/addresses';
@@ -114,11 +110,14 @@ export function AccountHeader({
 }: AccountHeaderProps) {
   const { t } = useTranslation(['auth', 'core', 'explorer', 'group']);
   const { viewer, close } = useExplorer();
-  const isPublicNode = useAtomValue(isRunningPublicNodeAtom);
   const setInfoSnack = useSetAtom(infoSnackGlobalAtom);
   const setOpenSnack = useSetAtom(openSnackGlobalAtom);
-  const { addToBlockList, isUserBlocked, removeBlockFromList } =
-    useBlockedAddresses(true);
+  const {
+    addToBlockList,
+    isUserBlocked,
+    nameBlockedAddress,
+    removeBlockFromList,
+  } = useBlockedAddresses(true);
   const [blockPending, setBlockPending] = useState(false);
 
   const { address } = account;
@@ -132,25 +131,42 @@ export function AccountHeader({
     setOpenSnack(true);
   };
 
-  // Block takes the address and its name together, as User search did: it waits for the name.
-  const nameKnown = primary !== undefined;
+  // Block takes the address and its name together, as User search did. It
+  // doesn't wait for the name: on a slow node the name follows when it is read.
+  const blockedWithoutNameRef = useRef<string | null>(null);
   const toggleBlock = async () => {
-    if (own || isPublicNode || blockPending || !nameKnown) return;
+    if (own || blockPending) return;
     setBlockPending(true);
     try {
       if (blocked) {
         await removeBlockFromList(address, name ?? undefined);
         say('success', t('explorer:header.unblocked', cap));
       } else {
+        blockedWithoutNameRef.current = primary === undefined ? address : null;
         await addToBlockList(address, name ?? undefined);
         say('success', t('explorer:header.blocked', cap));
       }
     } catch {
-      say('error', t('auth:message.error.block_user', cap));
+      say(
+        'error',
+        blocked
+          ? t('auth:message.error.unblock_user', cap)
+          : t('auth:message.error.block_user', cap)
+      );
     } finally {
       setBlockPending(false);
     }
   };
+
+  useEffect(() => {
+    if (!name || !blocked || blockedWithoutNameRef.current !== address) return;
+    blockedWithoutNameRef.current = null;
+    addToBlockList(null, name)
+      .then(() => nameBlockedAddress(address, name))
+      .catch((error) => {
+        console.warn('The name of a blocked account was not kept.', error);
+      });
+  }, [addToBlockList, address, blocked, name, nameBlockedAddress]);
 
   // The address only: a name could change hands before the payment is sent.
   const sendQort = () => {
@@ -354,13 +370,7 @@ export function AccountHeader({
           </span>
         </Tooltip>
         <Tooltip
-          title={
-            own
-              ? t('core:account_lookup.tooltip_block_self', cap)
-              : isPublicNode
-                ? t('core:account_lookup.tooltip_block_public_node', cap)
-                : ''
-          }
+          title={own ? t('core:account_lookup.tooltip_block_self', cap) : ''}
         >
           <span>
             <Button
@@ -368,7 +378,7 @@ export function AccountHeader({
               size="small"
               color={blocked ? 'inherit' : 'error'}
               startIcon={<BlockRoundedIcon />}
-              disabled={own || isPublicNode || blockPending || !nameKnown}
+              disabled={own || blockPending}
               onClick={() => void toggleBlock()}
             >
               {blocked

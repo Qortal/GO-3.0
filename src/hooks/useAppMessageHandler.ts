@@ -1,8 +1,7 @@
 import { useEffect, MutableRefObject } from 'react';
 import { executeEvent } from '../utils/events';
 import { handleGetFileFromIndexedDB } from '../utils/indexedDB';
-import { openQortalLink } from '../utils/qortalLink/openQortalLink';
-import { openQWalletsTab } from '../utils/openQWalletsTab';
+import { openNotificationPayload } from '../utils/openNotificationPayload';
 
 type PermissionHandler = (
   message: any,
@@ -48,40 +47,7 @@ export function useAppMessageHandler(
           data: message.payload?.data,
         });
       } else if (message.action === 'NOTIFICATION_OPEN_APP') {
-        const payload = message.payload;
-        if (payload?.reticulumDirectMessage) {
-          executeEvent('openDirectMessageInternal', {
-            address: payload.from,
-            name: payload.name,
-          });
-        } else if (
-          payload?.qChatMention ||
-          payload?.qChatMessage ||
-          payload?.qChatReply ||
-          payload?.qChatWelcome ||
-          payload?.qChatReaction
-        ) {
-          executeEvent('openGroupMessage', {
-            channelId: payload.channelId,
-            eventId: payload.eventId,
-            from: payload.from,
-          });
-        } else if (payload?.openCalendar) {
-          executeEvent('openGroupMessage', {
-            from: payload.from,
-            eventId: payload.eventId,
-            occurrenceStart: payload.occurrenceStart,
-            timezone: payload.timezone,
-            openCalendar: true,
-          });
-        } else if (payload?.openWallets) {
-          openQWalletsTab();
-        } else if (payload?.link) {
-          // Any kind of qortal:// link: a Q-App or website, an app's page,
-          // or a group's link. A Q-App's own notification already points at
-          // that Q-App (notificationOwnerApp.ts).
-          void openQortalLink(payload.link);
-        }
+        openNotificationPayload(message.payload);
       } else if (message.action === 'NOTIFICATION_PERMISSION_REQUEST') {
         executeEvent('show-notification-permission', {
           requestId: message.requestId,

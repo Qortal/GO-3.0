@@ -32,6 +32,11 @@ import {
 import { cleanFileName } from '../utils/receivedFileName';
 import { setUnlockDeviceProbe } from '../utils/unlockTimings';
 import { afterNextPaint } from '../utils/afterNextPaint';
+import {
+  clockReady,
+  GO_CLOCK_STEP_MS,
+  subscribeGoClock,
+} from '../utils/goClock';
 import { P2P_HEALTH_RECEIVING_STABLE_MS } from '../lib/p2pHealth';
 import {
   encodeLeaveWire,
@@ -111,6 +116,23 @@ export const isCapacitor = (): boolean => {
  */
 export const ANDROID_BACK_EVENT = 'qortal-android-back';
 
+const LAUNCH_URL_HANDLED_KEY = 'go_launch_url_handled_v1';
+
+/**
+ * Capacitor names the link GO was started with again after every reload of
+ * the page. Opened once is enough; a new tap comes through appUrlOpen.
+ */
+function takeLaunchUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    if (sessionStorage.getItem(LAUNCH_URL_HANDLED_KEY) === url) return null;
+    sessionStorage.setItem(LAUNCH_URL_HANDLED_KEY, url);
+  } catch {
+    // No session storage: the link opens again after a reload.
+  }
+  return url;
+}
+
 let installed = false;
 
 export function installCapacitorBridge(): void {
@@ -162,7 +184,7 @@ export function installCapacitorBridge(): void {
       };
 
       App.getLaunchUrl()
-        .then((res) => routeDeepLink(res?.url))
+        .then((res) => routeDeepLink(takeLaunchUrl(res?.url)))
         .catch(() => {});
 
       App.addListener('appUrlOpen', (event) => {
@@ -1968,38 +1990,45 @@ export function installReticulumBridges(): void {
       }, 10_000);
     }
   };
-  try {
-    const raw = localStorage.getItem(ACCOUNT_ENDPOINTS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) {
-      const now = Date.now();
-      for (const row of parsed) {
-        if (!row || typeof row !== 'object') continue;
-        const address = String(row.address || '').trim();
-        const hash = String(row.destinationHash || '').toLowerCase();
-        const lastSeen = Number(row.lastSeen || 0);
-        if (
-          !address ||
-          !DEST_HASH_RE.test(hash) ||
-          !Number.isFinite(lastSeen) ||
-          now - lastSeen > CHAT_ENDPOINT_TTL_MS
-        ) {
-          continue;
+  const loadAccountEndpoints = (): void => {
+    try {
+      const raw = localStorage.getItem(ACCOUNT_ENDPOINTS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        const now = Date.now();
+        for (const row of parsed) {
+          if (!row || typeof row !== 'object') continue;
+          const address = String(row.address || '').trim();
+          const hash = String(row.destinationHash || '').toLowerCase();
+          // Saved by a clock that was ahead: no fresher than now.
+          const lastSeen = Math.min(Number(row.lastSeen || 0), now);
+          if (
+            !address ||
+            !DEST_HASH_RE.test(hash) ||
+            !Number.isFinite(lastSeen) ||
+            now - lastSeen > CHAT_ENDPOINT_TTL_MS
+          ) {
+            continue;
+          }
+          let endpoints = accountEndpoints.get(address);
+          if (!endpoints) {
+            endpoints = new Map();
+            accountEndpoints.set(address, endpoints);
+          }
+          // Heard again while this waited for the clock.
+          if (endpoints.has(hash)) continue;
+          endpoints.set(hash, {
+            sessionId: String(row.sessionId || ''),
+            lastSeen,
+          });
         }
-        let endpoints = accountEndpoints.get(address);
-        if (!endpoints) {
-          endpoints = new Map();
-          accountEndpoints.set(address, endpoints);
-        }
-        endpoints.set(hash, {
-          sessionId: String(row.sessionId || ''),
-          lastSeen,
-        });
       }
+    } catch {
+      /* corrupted store; start empty */
     }
-  } catch {
-    /* corrupted store; start empty */
-  }
+  };
+  // Their age is judged by GO's time; nothing asks for them before that.
+  void clockReady().then(loadAccountEndpoints);
   const overlaySyncAccountLeases = () => {
     const now = Date.now();
     const localHash = (
@@ -2156,6 +2185,27 @@ export function installReticulumBridges(): void {
       void pushOverlaySync();
     }, 400);
   };
+
+  // What was heard before the step keeps its age, and the bridge gets its
+  // leases with the new time.
+  subscribeGoClock((stepMs) => {
+    if (Math.abs(stepMs) < GO_CLOCK_STEP_MS) return;
+    for (const sessions of sessionsByAddress.values()) {
+      for (const session of sessions.values()) {
+        session.lastSeen += stepMs;
+        session.firstSeen += stepMs;
+      }
+    }
+    for (const endpoints of accountEndpoints.values()) {
+      for (const entry of endpoints.values()) entry.lastSeen += stepMs;
+    }
+    for (const [hash, lastSeen] of receivingPeerLastSeen) {
+      receivingPeerLastSeen.set(hash, lastSeen + stepMs);
+    }
+    if (receivingSinceMs !== null) receivingSinceMs += stepMs;
+    lastOverlaySyncAt = 0;
+    void pushOverlaySync();
+  });
 
   const addNeighbor = (raw: unknown): void => {
     const hash = asString(raw)?.trim().toLowerCase();
@@ -2996,6 +3046,8 @@ export function installReticulumBridges(): void {
         }
       }
       try {
+        // What it signs and judges goes by GO's time from the first packet on.
+        await clockReady();
         await Reticulum.presenceStart();
         // presenceStart() resolves as soon as Kotlin queues the start command;
         // the embedded CPython/RNS boot (identity load, hub TCP connects) is

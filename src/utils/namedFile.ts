@@ -1,12 +1,14 @@
 /**
  * Safe replacement for `new File(...)`.
  *
- * cordova-plugin-file overwrites the global `File` constructor on Android with
- * its own non-spec version — `File(name, localURL, type, lastModified, size)`.
- * Calling `new File([blob], 'photo.jpg', { type })` there returns a plain
- * object whose `name` is the parts array and whose `type` is the options
- * object: it is not a Blob, its size is 0, `URL.createObjectURL()` throws
- * "Overload resolution failed", and `file.type.startsWith(...)` throws too.
+ * cordova-plugin-file, which GO shipped up to 0.0.21, overwrote the global
+ * `File` constructor on Android with its own non-spec version —
+ * `File(name, localURL, type, lastModified, size)`. Calling
+ * `new File([blob], 'photo.jpg', { type })` then returned a plain object whose
+ * `name` was the parts array and whose `type` was the options object: not a
+ * Blob, its size 0, `URL.createObjectURL()` threw "Overload resolution failed",
+ * and `file.type.startsWith(...)` threw too. This stays as a guard in case
+ * another plugin does the same.
  *
  * A Blob carrying `name`/`lastModified` behaves like a File everywhere the app
  * uses one (object URLs, FormData, fetch bodies, `.name`, `.type`, `.size`),

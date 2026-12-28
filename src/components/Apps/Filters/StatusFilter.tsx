@@ -6,6 +6,9 @@ import {
   SelectChangeEvent,
   styled,
 } from '@mui/material';
+import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
+import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
+import DownloadDoneRoundedIcon from '@mui/icons-material/DownloadDoneRounded';
 import { useTranslation } from 'react-i18next';
 import { MobileLabeledSelect } from './MobileLabeledSelect';
 
@@ -43,7 +46,11 @@ const StyledFormControl = styled(FormControl, {
   },
 }));
 
-export const StatusFilter = ({ value, onChange, isMobile = false }: StatusFilterProps) => {
+export const StatusFilter = ({
+  value,
+  onChange,
+  isMobile = false,
+}: StatusFilterProps) => {
   const { t } = useTranslation(['core']);
 
   const handleChange = (event: SelectChangeEvent) => {
@@ -60,20 +67,32 @@ export const StatusFilter = ({ value, onChange, isMobile = false }: StatusFilter
         id="status-filter"
         label={label}
         value={value}
+        isActive={value !== 'all'}
         onChange={handleChange}
-      >
-        <MenuItem value="all">
-          {t('core:filter.all', { postProcess: 'capitalizeFirstChar' })}
-        </MenuItem>
-        <MenuItem value="installed">
-          {t('core:filter.installed', { postProcess: 'capitalizeFirstChar' })}
-        </MenuItem>
-        <MenuItem value="not_installed">
-          {t('core:filter.not_installed', {
-            postProcess: 'capitalizeFirstChar',
-          })}
-        </MenuItem>
-      </MobileLabeledSelect>
+        options={[
+          {
+            value: 'all',
+            label: t('core:filter.all', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+            icon: <AppsRoundedIcon />,
+          },
+          {
+            value: 'installed',
+            label: t('core:filter.installed', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+            icon: <DownloadDoneRoundedIcon />,
+          },
+          {
+            value: 'not_installed',
+            label: t('core:filter.not_installed', {
+              postProcess: 'capitalizeFirstChar',
+            }),
+            icon: <CloudDownloadOutlinedIcon />,
+          },
+        ]}
+      />
     );
   }
 

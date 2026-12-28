@@ -44,6 +44,8 @@ export type AccountAction = {
   label: string;
   onClick: () => void;
   accent?: boolean;
+  /** The accent is red: something behind it failed. */
+  failed?: boolean;
   badge?: number;
 };
 
@@ -775,7 +777,10 @@ type AccountPanelButtonProps = {
 
 const AccountPanelButton = ({ action, onSelect }: AccountPanelButtonProps) => {
   const theme = useTheme();
-  const { icon: Icon, label, accent, badge } = action;
+  const { icon: Icon, label, accent, badge, failed } = action;
+  const accentColour = failed
+    ? theme.palette.error.main
+    : theme.palette.success.main;
 
   return (
     <Box
@@ -793,8 +798,8 @@ const AccountPanelButton = ({ action, onSelect }: AccountPanelButtonProps) => {
         transition: 'background-color 120ms ease',
         ...(accent
           ? {
-              bgcolor: alpha(theme.palette.success.main, 0.1),
-              border: `1px solid ${alpha(theme.palette.success.main, 0.2)}`,
+              bgcolor: alpha(accentColour, 0.1),
+              border: `1px solid ${alpha(accentColour, 0.2)}`,
             }
           : {
               '&:active': {
@@ -807,12 +812,10 @@ const AccountPanelButton = ({ action, onSelect }: AccountPanelButtonProps) => {
         sx={{
           alignItems: 'center',
           bgcolor: accent
-            ? alpha(theme.palette.success.main, 0.16)
+            ? alpha(accentColour, 0.16)
             : alpha(theme.palette.primary.main, 0.1),
           borderRadius: '10px',
-          color: accent
-            ? theme.palette.success.main
-            : theme.palette.primary.main,
+          color: accent ? accentColour : theme.palette.primary.main,
           display: 'flex',
           height: 32,
           justifyContent: 'center',
@@ -829,7 +832,7 @@ const AccountPanelButton = ({ action, onSelect }: AccountPanelButtonProps) => {
         <Box
           sx={{
             alignItems: 'center',
-            bgcolor: theme.palette.success.main,
+            bgcolor: accentColour,
             borderRadius: 999,
             color: '#fff',
             display: 'inline-flex',

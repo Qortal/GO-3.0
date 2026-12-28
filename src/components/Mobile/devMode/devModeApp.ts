@@ -145,7 +145,9 @@ export async function buildDevZip(
   }
   if (!base64 || !looksLikeZipBase64(base64)) throw new DevZipError('not_zip');
   try {
-    return (await buildPrivateAppOnDevice(nodeUrl, base64)).url;
+    const { url, startPage } = await buildPrivateAppOnDevice(nodeUrl, base64);
+    if (!startPage) throw new Error('no index.html');
+    return url;
   } catch (error) {
     console.warn('Dev Mode zip not built', error);
     throw new DevZipError('build');

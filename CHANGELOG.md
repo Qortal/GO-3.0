@@ -3,13 +3,793 @@
 All notable changes to the **Qortal GO** fork of Qortal Hub are documented here.
 
 Qortal GO is the Android (Capacitor) build of Qortal Hub. Entries marked
-_mobile_ apply only to the Android app; entries marked _shared_ also affect the
-desktop Hub. The format is based on
+_mobile_ are for GO on a phone: most of them also show in the browser version on
+a phone-size screen, except where they need the Android app itself. Entries
+marked _shared_ also affect the desktop Hub. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
 ## [Unreleased]
+
+## [0.0.22] — 2026-12-28 (GO 3.0)
+
+### Added
+
+- **Cancel a download** _(mobile)_ — a file being saved from QDN has a Cancel
+  button: on its card, in the notification panel and in the phone's
+  notification tray, also while the node is still gathering it. What was
+  saved of it so far is removed.
+- **A notification when a new version is out** _(mobile)_ — GO now tells once
+  about each new version in the phone's notification tray; a tap opens GO 3.0
+  Updates, after unlocking GO if it is locked. It stays away after "Later",
+  once GO 3.0 Updates has shown that version, with "Disable all push
+  notifications" on, and when GO may not send notifications.
+- **Notification when somebody new writes to You** _(mobile)_ — a direct
+  message from a person who isn't Your friend raised no notification at all;
+  only the unread count inside GO showed it. GO now tells You once that this
+  person wrote, then stays quiet about them until You have read that chat.
+  To keep strangers from filling Your phone with notifications, all of them
+  together get at most three an hour and one a minute, where the newest waits
+  for its turn; the others only show as unread. The notification names the
+  person by their registered name or address and never shows the message
+  itself; if they only added You as a friend, it says so. Messages from
+  friends notify You as before. The desktop Hub notifies for friends only, on
+  purpose, and that has not changed.
+- **Edit an app's page from the phone** _(mobile)_ — the page of an app whose
+  name is yours has Edit page and Update. Edit page changes its text, version,
+  What's new and links, its screenshots and its icon; each changed part is
+  published on its own, with the fee shown before you confirm. Leaving with
+  changes asks first, and what was published shows at once, before the node
+  has the new version.
+- **Your private apps, and new versions of them** _(shared)_ — the window for
+  private apps starts with a list of those you published: name, logo, group
+  and identifier, with Open and Update, and what to do while there are none.
+  An app published with an older version of GO is in it while it is pinned.
+  Update publishes a new version for the same group under the same
+  identifier. It checks that you are still an admin of the group and keeps
+  the name and logo of the version published now unless you change them. The
+  whole app is loaded for them only when its pin may be older. A long press on
+  a pinned private app of yours has Update too.
+- **Hub connections and clock in Copy diagnostics** _(mobile)_ — one line per
+  Reticulum hub (by its public name): online, silent or offline and for how
+  long, what this connection received and sent, when the last byte came, how
+  the connection before it ended and why the last try failed. The Core API
+  section says how far the phone's clock is from the node's.
+- **Try again for a publish that failed** _(mobile)_ — when some files of a
+  Q-App's publish did not go through, GO lists them first and offers **Try
+  again**: only those are sent, and the app waits, so it goes on as if all had
+  gone well at once. After a node that did not answer, GO tries by itself, 15
+  seconds and then a minute later. It is the same publish under the same
+  approval, so it asks for nothing again and an app's budget pays for each
+  file once. With several publishes at once each failed one has its own Try
+  again.
+- **Open a .zip with GO** _(mobile)_ — with Dev Mode on, a .zip tapped in
+  another app (a file manager, a download, a chat) offers **GO 3.0** in
+  Android's "Open with" list. GO asks first, then the Q-App in it opens in a
+  tab as if picked with the Dev Mode button. Opening the file again replaces
+  that tab with the new version. With Dev Mode off, GO is not in the list.
+
+### Changed
+
+- **Subtitles next to the video** _(mobile)_ — subtitle files (.srt, .vtt,
+  .ass, .ssa and .sub) are now saved into Documents/Qortal Go/Videos, where
+  video players find them, instead of Documents/Qortal Go/Documents.
+- **Qortino's built-in answers match this version** _(mobile)_ — asked about GO,
+  Qortino still described the old Back button, address window and Apps button,
+  and said that publishing and blocking people need Your own node. These answers
+  are up to date now, also those about updating GO, publishes that failed,
+  friends' messages on battery, a wrong phone clock, seed phrases and forgotten
+  passwords.
+- **The guides say that trading coins needs Your own node** _(mobile)_ —
+  Getting Started on Home, the Get QORT window and Qortino's answers no
+  longer send people to buy QORT on the public node, where GO refuses it.
+- **Publishing an app or website, made for a phone** _(mobile)_ — the form has
+  four numbered parts (name and type, files, listing, page in the library), a
+  live picture of how it will look in the library, and a list of what is still
+  missing, what gets published and what each part costs. The chosen zip shows
+  its name and size, a file that is too large or no zip is refused in words,
+  and a Q-App can be tried out on this phone first. Version, What's new and
+  screenshots go out with the app; screenshots can be cropped, ordered and
+  captioned. An account's only name is chosen from the start.
+- **Updating an app or website** _(mobile)_ — the form says which one it
+  updates and when it was last published, is filled in from what is published,
+  offers the next version number, and keeps, changes or removes the
+  screenshots. When a part of the page fails after the app went out, Retry
+  publishes only that part.
+- **My apps** _(mobile)_ — your apps, your websites and Publish new are cards
+  now, and pressing one of your apps opens its page. Without a name it leads to
+  registering one, and when the node does not answer it says so, with Retry,
+  instead of saying that you have no name.
+- **The window for private apps** _(shared)_ — it fills the phone's screen in
+  the look of GO, with three places: My apps, Open and Publish. Each says in
+  plain words who can open a private app and what its identifier is for. The
+  fee is shown before Publish is tapped, a zip that is too large or no zip at
+  all is refused when it is chosen, and what is missing is said at its field.
+  While an app is published the window says how far it is, and a second tap
+  does nothing. It closes once the app is open, and says why when it did not
+  open. What was typed stays while it is closed.
+- **Open tabs and pinned apps on one page, with the search at the bottom**
+  _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
+  right under them, instead of on one of two sections; with no tab open it is
+  the pinned apps alone. The window's search bar is at the bottom of the
+  screen, over the round buttons, in reach of the thumb: it finds the open
+  tabs (by the name you gave them too), the pinned apps and bookmarks, those
+  in folders included, and every published app and website, with the best
+  match next to the field. A tab in the results is switched to, and its +
+  opens the app once more. On the first page the round button beside the
+  search goes to the pinned apps, or back to the open tabs. The search in the
+  top bar, outside the Apps window, finds the same. In landscape the search
+  stays in the top bar.
+- **Official and Community apps are filtered as you type** _(mobile)_ — on
+  these two pages the search at the bottom narrows the page's own list, with
+  nothing over it. Apps named so come first. When only the other page has a
+  match, a button leads there with what was typed.
+- **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
+  one row of three buttons: Tabs & pinned, Official apps and Community apps.
+  Restore from QDN, Dev Mode, My apps and Private apps are small buttons in
+  the top bar, where the search was, spread evenly from the online count to
+  the account picture. My apps and Private have their names beside the icon;
+  with Dev Mode on, all four are icons. The one for QDN has a green tick while
+  this phone shows the layout saved there and an amber dot while it does not;
+  its sheet says so too, and can then save this phone's layout instead. The
+  row under the pinned apps is gone: drop an app on another to make a folder,
+  or use New folder in the menu of a long press.
+- **Categories in Community apps** _(mobile)_ — the page of categories is a
+  dropdown over the community apps now, with how many apps each has. Sort by,
+  Category and Status have their name in the field and an icon and a tick in
+  their lists, in GO's light and dark colours, and one that narrows the list
+  is highlighted.
+- **The Apps button has a dot for each open app** _(mobile)_ — a new one comes
+  out of the middle and the others make room, and that of a closed app goes
+  back into it. With no app open the button has the icon of Tabs & pinned,
+  the page it opens. The number of open tabs is on that page.
+- **A window for the address of the app on screen** _(mobile)_ — tapping the
+  address in the top bar opens big buttons under it: Pin, which was a small
+  icon in the address itself, Share, Copy, QR code and Reload. Web link turns
+  the qortal:// link into one that opens in any browser, through qortal.name,
+  for people without Qortal; pasted into GO's search it opens in GO. For an
+  app that is in a folder of the Apps window the folder's name is there too,
+  and opens it.
+- **The menu of an open tab** _(mobile)_ — a long press on a tab's card opens
+  it sooner, while the finger is still down, right at the card. Close tab,
+  Close others, Pin, Share and New window are big buttons in it, and Close all
+  windows of an app with several is new. The folders unfold in the menu
+  instead of in a list of their own.
+- **A name typed in the search opens its app** _(mobile)_ — "torq" and Enter
+  opened the website of that name. It opens the app now, the website only
+  without an app, and the name's page in the Explorer when it has published
+  neither. For a name nobody has, the search says that it is not registered
+  yet.
+- **Publishes are in Ongoing transactions** _(mobile)_ — the progress of a
+  Q-App's publish was a window of its own that shrank into a circle floating
+  over GO. It is at the top of the ongoing transactions window now, with every
+  file, the speed and the time left. The window opens when the publish starts
+  and closes when all of it went through; closed before that, the ring around
+  the account picture fills in blue as the files go up, and turns red when one
+  failed, with the row in the account menu. The circle is gone.
+
+### Removed
+
+- **The trade proxy** _(mobile)_ — together with www.qort.trade, which it
+  needed for accounts with less than 4 QORT. That address no longer exists,
+  so those buys always failed.
+- **Native parts that nothing in GO used** _(mobile)_ — a background fetch
+  library that woke GO after every update, two old Cordova plugins that ran
+  in the page at every start, a browser and a screen rotation plugin, and the
+  "alarms" permission, although GO never sets an alarm. A font file GO may not
+  pass on is gone from the source.
+
+### Fixed
+
+- **Back inside Q-Apps** _(mobile)_ — Android Back in an open Q-App left
+  the app for GO's Home, wherever You were in it. It now goes back a page in
+  the app first, as the desktop Hub's back arrow does, and leaves the app
+  only when there is no page to go back to, or when the app jumps straight
+  back to the page You left. An app can also ask to see Back first, to close
+  its own menu, drawer or dialog (`docs/go/qapp-android-back.md`).
+- **Back with a chat left open** _(mobile)_ — with a group, a direct chat,
+  its member list or the slide-in list left open in Chat, the first Back in
+  Apps or Widgets closed that out of sight and seemed to do nothing. Chat now
+  takes Back only while it is on screen.
+- **Downloads go on after the connection breaks** _(mobile)_ — a file saved
+  from QDN failed when the phone changed from Wi-Fi to mobile data or lost
+  the network for a moment, and had to be saved again from the start. It now
+  waits for the network, says so on its card and in the notification tray,
+  and goes on where it stopped. It gives up after a day without any
+  progress, or after 15 minutes when the node gives only errors or nothing at
+  all. This also works with the screen off and when Android has closed
+  GO's page in the meantime, and a long wait does not keep the phone awake.
+  A download that fails or is cancelled leaves no half file behind.
+- **Large files that take the node long to gather** _(mobile)_ — saving
+  stopped watching the node after 15 minutes, even while more of the file
+  was coming in, and then failed. The 15 minutes now start again with every
+  new piece. The tray also follows a save from 0 % once the node has the
+  file; it stood still there before.
+- **Updating GO from within GO** _(mobile)_ — an update could stand still at,
+  say, 80 % and then fail, and the next try began again from the start. GO
+  now keeps asking the node for the missing pieces, says that it is still
+  looking for them, and no longer gives up while more comes in. The download
+  waits for the network and goes on where it stopped, with the screen off
+  too, and shows in the notification tray, with a Cancel button there and in
+  GO 3.0 Updates. What was fetched stays for the next try, also after a
+  restart of GO.
+- **Allowing GO to install an update** _(mobile)_ — GO asks for Android's
+  permission before the download instead of after it: Android 11 closes GO
+  when it is given, and the finished download was lost. When Android's
+  installer was closed without installing, GO 3.0 Updates offers Install
+  again. A full phone is now named as the reason when an update cannot be
+  saved.
+- **Check for updates** _(mobile)_ — GO could say "You have the latest
+  version" while the node had not got hold of the newest one yet. It now says
+  that it could not check, looks again after a minute, then less and less
+  often, and as soon as the network or GO itself is back; before, the next
+  look came six hours later. A version whose details are still on their way
+  is already listed. "Later" is now remembered after a restart of GO.
+- **Send QORT shows the amount it pays** _(shared)_ — after a second scan of
+  the same payment QR code, or once You left the amount field, the field
+  could show another amount than the one the confirmation asked for and GO
+  sent. The three are now always the same, and an amount can have all 8
+  decimals of QORT. A payment link opened again while Send QORT is open sets
+  its recipient and amount again.
+- **A decimal comma in Send QORT** _(shared)_ — an amount typed as 1,5 lost
+  its comma and became 15, and 0,5 became 5. The comma now counts as the
+  decimal point, and the phone opens its number keyboard for the amount. A
+  pasted "1,000" is not taken, as it can mean 1000 as well as 1.
+- **Send QORT keeps the amount You type** _(shared)_ — an amount above the
+  balance was swapped for the whole balance, and any amount for 0 while the
+  balance had not loaded yet. It now stays as typed, and a line under it
+  says when the balance does not cover the amount and the fee, or has not
+  loaded yet. You can still send in that case: the node checks the balance.
+- **Download QR in Receive QORT** _(mobile)_ — the button saved nothing on
+  the phone. It now saves the code as a picture in Documents/Qortal
+  Go/Images and says so.
+- **Copy address in Receive QORT** _(shared)_ — the button now says that the
+  address was copied, or that it could not be.
+- **Small payments in Wallet Activity** _(shared)_ — 0.001 QORT showed as
+  +0.00 QORT and 1.239 as +1.24. Home and the transaction history now show
+  the full amount of each payment, written the way of Your language.
+- **Payment and Q-Mail notifications follow Your node** _(shared)_ — after a
+  change of node while signed in, GO kept listening for payments, Q-Mail and
+  the notifications Q-Apps asked for on the node You had left. That node still
+  heard Your address, and sent the notifications, until its connection
+  dropped. GO now leaves the old node at once and listens on the new one.
+- **Payment and Q-Mail notifications come back after a lost connection**
+  _(shared)_ — if the node did not answer when GO tried to connect again, for
+  example because the phone had no network, these notifications could stay off
+  until You signed in again. GO now tries every 10 seconds until the node
+  answers, also after a change of node.
+- **"Public node is back" when it was not** _(mobile)_ — a web page in the
+  public node's place, such as an error page, counted as an answer from the
+  node, so GO could say the public node was back and open the waiting app on
+  that page. GO now waits for the node's own answer.
+- **Direct message notifications in Your language** _(shared)_ — "New message
+  from …" and the line under it were always in English. They now follow the
+  language GO is set to.
+- **No direct message notifications from people You blocked** _(shared)_ —
+  somebody on Your block list who was still in Your friends list kept raising
+  a notification with every message.
+- **Back closes the window or menu that is open** _(mobile)_ — with
+  **Core & settings**, the account details, **Connection mode** or many other
+  windows and menus open, Back acted on what was behind them: it left the
+  chat or sent GO to the background, and the window was still open on
+  return. Back now closes the open window or menu first, one per press, and
+  the search in the top bar as well.
+  Windows that go one step back inside keep doing that, and a call or a
+  full-screen photo on top still goes first.
+- **The status bar no longer covers the address you type** _(mobile)_ — on
+  Android 8 to 10, with a Q-App or website open, the keyboard brought the
+  phone's status bar back over GO's top bar: half of the address field was
+  behind it, and it stayed there after the keyboard was closed. The top bar
+  now makes room while you type, and the status bar goes again with the
+  keyboard.
+- **Covers on Torq file and audio posts** _(mobile)_ — choosing a cover
+  picture for a file or an audio track in the Torq composer on Home put GO's
+  error screen over the whole app, and the draft was lost. The cover now
+  shows on its card and is published with the post. If a picture can't be
+  read, the composer says so and keeps the draft.
+- **GIFs in discussion replies** _(mobile)_ — a GIF picked from the GIF
+  library for a reply in a Q-Chat discussion was never attached on a phone.
+  It now is.
+- **Texts that say what GO really does** _(mobile)_ — several texts promised
+  more than GO does, or still spoke of the desktop Hub. The fingerprint window
+  now says that any fingerprint (on some phones any face) saved on the phone
+  opens the account, that this is a shortcut and not extra protection, and
+  which payments ask for the password and which only for Your approval.
+  Background sync and the battery window say what stops on battery (on Android
+  15 and newer, after 6 hours, friends' messages and calls too) and that
+  swiping GO away stops calls and messages. The Calls setting says who can
+  still see Your IP address. The hint under an anonymous Torq poll says it is
+  not a secret ballot, the group key says that it encrypts only in private
+  groups, the first encryption key of a group comes with the note that photos
+  and files are not encrypted yet, the lock screen says Qortal GO, and the
+  notification texts speak of phone notifications instead of desktop alerts. In
+  all 12 languages.
+- **Login settings, node settings and more in Your language** _(mobile)_ —
+  75 texts were missing from the other 11 languages and showed in English:
+  the fingerprint and login settings, the node settings, the battery window,
+  the window that says minting needs a private node, and a few others. They
+  are now translated. In Russian and Arabic, counts such as "3 hours" or
+  "5 new messages" no longer switch to English.
+- **Friends and calls after a failed account lookup** _(shared)_ — when the
+  node didn't answer right after unlocking, a friend added in a direct message
+  was announced to the other person but never saved, so the call button stayed
+  off, and calls and online status didn't work until the next unlock. The
+  account's address and public key now come from the wallet itself, the node is
+  asked again until it answers, and friends added meanwhile come back when the
+  chat is opened.
+- **New accounts as friends** _(shared)_ — an account that has never made a
+  transaction couldn't be added as a friend ("public key unavailable"),
+  because no node knows its key yet. It can be added now, and calls with it
+  work: the key is taken from its online status, its messages or the call
+  itself. A call to a friend saved with a wrong key gets sound again too, and
+  the friend is repaired. The other person's app needs this fix too: a desktop
+  Hub without it still can't add such an account and declines its calls. A
+  friend without a name now gets the name they register later, also in
+  notifications and calls, and is shown by address until then.
+- **Add friend that failed** _(shared)_ — when the other person couldn't be
+  told, GO said so but kept the friend. It now keeps no friend then, and says
+  the reason when it knows it instead of always blaming the key. A mistyped
+  address is refused.
+- **Hint to add a friend before calling** _(shared)_ — it was in English in
+  every language.
+- **Saving never replaces an earlier file** _(mobile)_ — a file saved under a
+  name that was already taken replaced the earlier file without a word, also
+  when it came from another app or person. Both stay now: the new one gets a
+  number, such as "image (1).png", and the "Saved to" message, its card and
+  the notification panel show that name. A save that breaks off leaves no
+  half file behind.
+- **File names in every script** _(mobile)_ — a file saved from QDN lost every
+  letter outside a-z from its name: "Фильм.mp4" was saved as "mp4". Files keep
+  their names now, with spaces and brackets, also the videos, songs and PDFs
+  saved from GO's own viewers.
+- **Download links on Android 8 and 9** _(mobile)_ — a download link in a
+  Q-App or website failed with a technical message when GO had not saved
+  anything before. GO now asks for storage access first, says what it is for,
+  and then saves the file.
+- **Node addresses that are no longer Qortal's** _(shared)_ — GO still
+  trusted five built-in node addresses on `qortalnodes.live`, a domain that
+  has another owner now. A picture in a message that pointed there was loaded
+  without asking, which told that server Your IP address and when You read
+  the message. Such a picture now shows as a link instead, like one from any
+  outside site. If You had one of these addresses saved as Your node, GO moves
+  You to the public node and tells You once, and Your node's API key is no
+  longer sent there. They are gone from the saved nodes, and adding one again
+  is refused. `api2.qortal.org`, which leads nowhere any more, is no longer
+  built in either.
+- **A direct message that could not be sent is not lost** _(GO)_ — it vanished
+  with its photo, file and reply, leaving an empty box. Everything goes back
+  into the box now, or into that person's draft when You have left the chat. An
+  edit comes back as an edit. Sent again unchanged within 10 minutes, it does
+  not arrive twice when the first did go out after all.
+- **A photo or reply stays with the person it was for** _(GO)_ — with the list
+  of direct messages beside the chat, opening someone else took it along, ready
+  to be sent to the wrong person. It waits in its own chat now, like the text.
+- **Files can be sent in groups and threads** _(GO)_ — a PDF, video, song or zip
+  picked in a group or a thread was refused with "This file source cannot be
+  streamed from disk". It is attached now, as in direct messages, and "send as
+  file" works for a photo in a thread.
+- **A group message that could not be sent can be sent again** _(GO)_ — it said
+  "Failed to send" with no way to retry, and vanished with Your next message.
+  It now stays, with the reason, until You choose: tap it for **Send again**,
+  **Copy** or **Remove message**. A photo or file goes along without picking it
+  again.
+- **A direct message You are writing survives Home and Apps** _(GO)_ — coming
+  back to Chat showed an empty box, and the next key overwrote the saved draft.
+  The text and a picked photo are there again, as in groups.
+- **An unfinished edit is no longer sent as a new message** _(GO)_ — leaving a
+  direct message in the middle of an edit turned the old message's text into a
+  draft, and Send posted it a second time. An edit is never kept as a draft now,
+  and what You were writing before it comes back when the edit ends, in groups
+  too.
+- **Videos and big files publish through the public node** _(shared)_ — GO
+  sent files in parts of 5 MB, but the public node (and other nodes behind a
+  web server) takes at most 1 MB at a time, so every video, Q-Share file and
+  app of more than 1 MB ended in "Your node did not answer". The parts are now
+  small enough, for videos sent while they are still being compressed too. A
+  lost connection also costs less: only the part on its way is sent again. The
+  file's own name is no longer sent along with each part.
+- **Large private files, mail attachments and photo posts publish too**
+  _(shared)_ — everything GO encrypts (private files, Q-Mail attachments,
+  private apps) and a Torq post with several photos went to the node in one
+  request of any size, which failed on the public node from about 780 KB on.
+  Longer ones now go in the same small parts as a file; votes, avatars,
+  settings and short mails still go in one. A zip that a Q-App hands over as
+  text failed on every node and is published now.
+- **Changing the node during a big upload** _(shared)_ — a file goes to the node
+  in parts, and when another node was chosen halfway, the rest went to the new
+  one: the file was published without its beginning, and paid for. The upload
+  now stops before anything is signed or paid. A publish from a Q-App starts
+  over on the new node from its first part, by itself or with **Try again**; in
+  GO's own screens You publish it again. The same goes for a Torq video that is
+  sent while it is still being compressed.
+- **A stopped upload no longer spoils the next one** _(shared)_ — when an
+  upload stopped half-way and something shorter was then published in its
+  place, the node put the end of the old one behind it, so the file was
+  damaged and a private one could not be opened. GO now empties what was left
+  behind first, unless GO was closed in between.
+- **GO waits long enough for a long publish** _(shared)_ — an app or website
+  of many MB, a private app, a Torq post with many photos and a picture for a
+  group chat could be reported as failed after 4 to 10 minutes while the
+  upload went on and was paid for. GO now waits half an hour for a post or
+  picture and at least an hour for an app.
+- **Each account keeps its own open tabs** _(mobile)_ — with two or more
+  accounts in GO, the first one in the list could open with the tabs of the
+  account used last, and its own open tabs were lost for good. Logging out
+  and in again, going back from the unlock screen to the list of accounts,
+  or an unlock faster than the node lost all open tabs. Now each account
+  gets its own tabs back, and a tab opened by a link in the meantime stays
+  open and on screen. An app brought back after a logout asks again for what
+  it was allowed for that session. Opening GO with the phone held sideways no
+  longer loses the tabs either.
+- **No name or balance of another account after switching** _(shared)_ — when
+  You picked another account than the one used last, GO could show the last
+  one's name, details and QORT balance until the node answered again. It now
+  only takes what is about the account You picked.
+- **Public apps opened with an identifier stay open** _(shared)_ — a public
+  Q-App or website opened with an identifier
+  (`qortal://APP/<name>?identifier=<id>`, from a link, a bookmark or another
+  Q-App) was taken for a private app: going back to its tab closed it, with
+  an error that the private app is not available. It now stays open, also
+  when it was saved as private before.
+- **Private apps after a restart** _(mobile)_ — an open private app lost its
+  tab when it could not be fetched. The tab now stays, and the app opens in
+  it.
+- **Direct messages load older messages as You scroll up** _(mobile)_ — a
+  direct chat or Saved Messages showed only its newest 200 entries, with
+  reactions, edits and deleted messages counted among them, and then simply
+  began partway through; what was older could only be reached through the
+  search. Scrolling up now goes on to the first message kept on the phone,
+  and older calls show between the messages they belong to.
+- **A direct chat opened from the search no longer goes blank** _(mobile)_ —
+  after opening an older message from the search, going to Home and back left
+  the chat empty. It now opens at its newest messages again.
+- **Scrolling up in a group keeps Your place** _(shared)_ — when older
+  messages came in on top while the phone was busy, the chat could jump up
+  past all of them, and the button for new messages showed although there
+  were none. The line above the first unread message now stays with its
+  message, and a tap on a quoted reply no longer ends at another message
+  when older ones come in at that moment.
+- **GO says why a new account's backup was not saved** _(mobile)_ — when
+  Android's question about storage was answered with Deny, or the backup could
+  not be written for another reason, nothing happened and **Enter GO** simply
+  stayed grey. The page now shows the reason, and the backup can be tried
+  again. The page with the seed phrase also says when the account could not be
+  created.
+- **An exported seed phrase no longer replaces the one before** _(mobile)_ —
+  every export went into the same file, so the phrase of a second account
+  wiped out the first one's without a word. Each export now gets a file of its
+  own with the date and time in its name, and GO says where it was saved, or
+  why it was not.
+- **Creating an account keeps Your node** _(mobile)_ — when Your own node did
+  not answer at that moment, or refused its key, GO switched to the public
+  node for every account without saying so. It now stays with the node You
+  chose.
+- **Removing an account asks first** _(shared)_ — one tap on **Remove** in the
+  account details, right next to **Save**, deleted the account from the device.
+  GO now asks, names the account, and says that only its backup file or its
+  seed phrase can bring it back.
+- **A wrong backup file says so** _(shared)_ — importing a file that holds no
+  account, or a damaged one, did nothing at all. GO now says that the file
+  does not contain a valid account.
+- **Picking a backup file on Android 8 and 9** _(mobile)_ — GO's own backup
+  files could show greyed out in Android's file list, so an account could not
+  be brought back. They can be picked again.
+- **Forgot the password, but have the seed phrase** _(shared)_ — importing the
+  seed phrase of an account that is already in GO threw the new password away,
+  and only the old one kept working. The account now gets the new password and
+  keeps its name and note. If it opened with Your fingerprint, GO says that
+  this is off now and can be turned on again in the login settings. For a
+  backup file of an account that is already there, GO says that the current
+  password stays and how to use the file instead.
+- **A typing mistake in a seed phrase is noticed** _(shared)_ — a phrase with a
+  misspelled or missing word opened a different, empty account, as if the money
+  were gone. GO now names the words it does not know and says when the number
+  of words is wrong, before it imports anything. While the phrase is hidden, it
+  only says which words they are by number. Capitals and extra spaces are put
+  right, and GO says so. A phrase can still be imported exactly as typed, for
+  example one You made up Yourself.
+- **A seed phrase does not stay behind on the page** _(shared)_ — the phrase
+  and the password were still in their fields when the import page was opened
+  again. Leaving the page empties them now.
+- **Restored accounts have a proper name** _(shared)_ — an account restored
+  from a backup file was called after the file ("Q….json") and could not be
+  renamed. It now shows as an unnamed account with its short address, and the
+  account details let You give it a name. An account that is also in GO's list
+  keeps its name and note there when it is opened from its backup file.
+- **Back on the sign-in, create and import pages** _(mobile)_ — Back sent GO to
+  the background there. It now does what the arrow at the top does, one page at
+  a time, and waits while an account is being opened, made or imported. On the
+  page that asks for the backup of a new account it works as before.
+- **The Chat button shows a dot for mentions and replies in groups**
+  _(mobile)_ — a still blue dot now sits on Chat while a group holds an
+  unread mention of You or a reply to You, in the bottom bar, in the
+  landscape bar and on immersive mode's floating button. It never came up
+  for groups before, only for direct messages. Other new group messages and
+  muted channels don't light it; when a timed mute ends, the dot shows by
+  itself. The landscape bar now tells screen readers about the dots too, and
+  Home, Apps and Chat are named in the language You chose.
+- **Muted groups no longer look unread** _(shared)_ — muting a group or a
+  channel quietened its notifications and the channel list, but the group
+  kept its unread mark and @ in Chat, and was still listed in Chat's overview
+  and in Home's Group Activity. Muted channels are now left out of all of
+  them, and of the numbers there; when a timed mute ends, what is still
+  unread shows again by itself. The number on a group's icon now counts
+  mentions of You and replies to You, each message once, as in the desktop
+  Hub; it counted only replies.
+- **A friend's message reaches You while GO is asleep** _(mobile)_ — on
+  battery Android puts GO to sleep about a minute after You leave it, and a
+  direct message that came in after that was only shown once You opened GO.
+  Now a friend's message wakes GO for a moment: it fetches the message, shows
+  the usual alert and goes back to sleep. This works with background sync on
+  **While charging** (the default) and **Always**, not on **Off**. Only
+  people in Your friend list can wake GO, their announcement has to carry a
+  valid signature, and all wakes together take at most 12 minutes of an hour.
+  Waking up no longer shows You as online when You have been away for longer
+  than the usual 30 minutes (or Your auto-lock time). A friend who was added
+  before anybody knew their public key can wake GO once GO has learned the key:
+  from a message of theirs, when they are online while GO runs, or from the
+  node.
+- **GO says so when it can't fetch a friend's message in time** _(mobile)_ —
+  the sender may be offline again before GO, asleep on battery, has the
+  message. GO now shows "Something new from …" instead of nothing. The usual
+  alert takes its place when the message arrives after all, without a second
+  sound if that is within five minutes. If You read the chat on another
+  device, it goes away the next time GO runs.
+- **Chat alerts aren't lost while GO is in the background** _(mobile)_ — they
+  were shown through GO's background service, which Android doesn't always
+  let GO start while it is off screen. They are now shown directly, and
+  clearing them works from the background as well.
+- **A link opened from another app waits for the login** _(mobile)_ — a
+  qortal:// or qortal.link link to a Q-App, a website or an app's page did
+  nothing when it started GO or came in on the login screen: You landed on
+  Home and had to tap it again. It now opens right after You sign in, if that
+  is within ten minutes. Payment and group links already did.
+- **A payment link isn't filled in a second time** _(mobile)_ — when Android
+  had closed GO in the background and You opened it again from its icon or the
+  recent apps, the link, share or alert that had started it was used once
+  more: the Send window came back filled in, as if the payment was still due.
+  Each is now used once. Reloading GO after an error doesn't bring the link
+  back either.
+- **A tapped alert opens what it is about** _(mobile)_ — a mention, reply,
+  reaction or post now opens its channel at the message, not the group's
+  General channel. An alert from a Q-App (a new Q-Tube video, new Q-Mail)
+  opens that Q-App at its link, and a calendar reminder opens the event;
+  both only brought GO to the front before. This also works when the tap has
+  to start GO and You sign in first, within ten minutes and in the account
+  the alert was for: an alert left in the tray opens nothing in another
+  account.
+- **A chat opened by an alert no longer hides behind the list** _(mobile)_ — if
+  the group list lay over a chat when You last left Q-Chat, a tapped alert, an
+  entry under GO's bell or a link opened its chat behind that list. The list
+  now closes.
+- **A direct message's alert opens the chat when GO has to start** _(mobile)_
+  — tapping it showed only the Q-Chat page with the group list, because the
+  list of Your chats wasn't loaded yet.
+- **A reminder opens the group calendar once** _(shared)_ — after a calendar
+  reminder had opened a group's calendar, the calendar came up again over the
+  chat, at the same event, each time You opened that group.
+- **Block someone on any node** _(mobile)_ — on a public node (what GO uses
+  out of the box) there was no way to block anyone: the Block buttons were
+  hidden or switched off, and a list made earlier was not read. The people You
+  block are now kept on the phone, for each account separately, so blocking
+  works on every node and also while the node is slow or down. **Block** is in
+  a person's menu and card in Q-Chat too, asks once, and becomes **Unblock**
+  for someone You blocked. Settings → Blocked shows everyone, with their name
+  where it is known, and has a **Block someone** button. The list is never
+  sent to a public node; on Your own node GO still uses and updates the
+  node's list as well, which everyone on that node shares. Uninstalling GO
+  removes the list on the phone.
+- **Blocked people are gone from Q-Chat** _(mobile)_ — someone You blocked
+  still showed in Your direct messages, in search, as unread messages and
+  mentions, "is typing", in notifications and as missed calls. All of that now
+  stops at once, in every group and in direct messages, and for friends too.
+  After an unblock their messages show again, without old ones counting as
+  unread, and a friend is still a friend. Other members get their messages as
+  before.
+- **Someone You blocked no longer makes the phone ring** _(mobile)_ — with GO
+  off screen the phone rang for them before GO could turn the call down.
+- **Logging out ends the call** _(shared)_ — logging out during a one-to-one
+  call never told the other side. Their call went on, with the timer running
+  and nobody there, or their phone kept ringing for up to a minute. The call
+  is now hung up before You are logged out.
+- **Declining a call stops the ringing for the caller** _(shared)_ — when the
+  call had come through a relay and no direct link to the caller opened, the
+  decline never arrived, and the caller heard it ring for a whole minute. It
+  now goes through the relays too, like answering and hanging up.
+- **A call that comes in while GO is open rings like any other call**
+  _(mobile)_ — GO played its own chime at media volume: loud on a phone set
+  to silent or vibrate, not heard at all with the media volume at 0, and
+  never with vibration. It now plays Your ringtone and vibrates as the
+  phone's ringer switch says, and during another call it gives only a soft
+  tone. With Do Not Disturb on, GO only shows the call. A ring silenced with
+  the power key also stays silent when You unlock the phone; it used to start
+  again.
+- **A call no longer leaves the sound on** _(mobile)_ — when the media or
+  call volume is at 0, GO raises it for a call so that You hear the other
+  side, but it stayed raised, and the next video or game played out loud. It
+  now goes back to 0 after the call, unless You changed it meanwhile or
+  connected or removed a headset. With a Bluetooth headset it stays raised.
+- **A group call says when nobody can hear You** _(mobile)_ — without
+  permission to use the microphone, or with a microphone that did not open,
+  a group call looked normal and showed the microphone as on. The call
+  screen now shows **No microphone** and says what to do. Android's question
+  no longer comes back with every change in the call: only when You tap the
+  button, join again, or come back to GO, for example from the settings.
+- **A call that ends for want of a microphone says so** _(mobile)_ — when GO
+  may not use the microphone, or the phone has none, a one-to-one call ended
+  right after the answer with only "Voice call failed". The message now
+  names the microphone and where to turn it on in Android's Settings, and
+  Android's question no longer comes a second time for the same call.
+- **Why You can't join a group call stays on screen** _(mobile)_ — the reason
+  (You are set to offline, the call is full, and so on) was replaced at once
+  by "Could not join the group call. Please try again.", in English in every
+  language. The reason now stays, and the general messages are translated.
+- **Create group says when a text is too long** _(shared)_ — the form let You
+  write a description of 300 characters, but a group's description has room
+  for 128, and a letter with an accent or from another alphabet takes the
+  room of 2 or 3. The node then refused the group, after the fee was
+  approved. It also refused a name with a space at the end, which phone
+  keyboards add after a suggested word. The counters now count as the chain
+  does, a text that is too long (or a name that is too short) is pointed out
+  before the fee is asked for, and extra spaces are taken out of the name.
+  Special characters are written as the chain wants them ("Team™" becomes
+  "TeamTM"), and the form shows that before You pay.
+- **A name is only called available when nobody has it** _(shared)_ —
+  Register name also showed the green "available" for a name that was taken
+  when there was no connection or the node answered with an error, and a
+  late answer for an earlier spelling could replace the right one. It now
+  says that it could not check the name and offers to try again, and
+  Register stays off until the name is known to be free. A name that is too
+  short or too long is pointed out as well, and the message shows the name
+  exactly as it will be registered.
+- **Names sell and sign at the exact price** _(shared)_ — a Q-App that put a
+  name up for sale at 2.3 QORT had it listed at 2.29999999, and a name
+  listed at such a price with another tool could not be bought: the node
+  refused the payment. Every price is now signed exactly, and a price that
+  is not a valid amount is refused before You are asked.
+- **The question before rating an app** _(shared)_ — in German, Spanish, French,
+  Japanese, Russian and Chinese it showed "{{ days }}" in the middle of a
+  sentence about waiting days. It now says, as in the other languages, that a
+  poll transaction will be created.
+- **The results of a poll in a chat have their own button** _(shared)_ — the
+  button that shows them was called "Close". It is now **Show results**.
+  Tapping it while the poll was loading, or when the votes could not be
+  read, closed the poll again; it now says so instead. A single vote shows
+  as "1 vote" (the number was missing), and in Russian and Arabic every
+  count has its number and the right word.
+- **Declining the fee for a group invite is not an error** _(shared)_ — an
+  admin who invited someone and then declined the fee got a red "An error
+  occurred", though nothing had gone wrong and nothing was sent. GO now
+  stays quiet.
+- **Join requests and invites show their button on phones** _(mobile)_ — in a
+  group's Members, the tick that accepts a join request and the X that
+  cancels an invite stayed hidden until the row was tapped, so requests
+  looked as if they could not be accepted on a phone. Both are now always
+  there on touch screens and easier to hit, as is the X that lifts a ban,
+  which some Samsung phones never showed. Their labels are translated.
+- **Buttons that never showed on some Samsung phones** _(mobile)_ — phones such
+  as the Galaxy S8+ tell GO that they can hover, like a computer with a mouse,
+  so GO kept back what a mouse would reveal. The admin's **Create channel**
+  button could not be seen or tapped at all. A tap on Your name on Home showed
+  an address with its end cut off, and a second tap did not bring the name
+  back. The last button You tapped in a chat's header, or in the Apps window,
+  kept its hover colour. GO now also looks at whether the main pointer is a
+  finger.
+- **An address was cut off with a larger font size** _(mobile)_ — Android's
+  font size setting enlarges all text in GO, but the size at which an address
+  fits its line was worked out as if it did not. The end of Your address on
+  Home was missing, and of the recipient in Send QORT. Both fit now at every
+  font size setting.
+- **Filled-in publish forms are not lost** _(mobile)_ — Android's Back threw
+  away what was typed. It asks first now, and a form left for another screen
+  waits in My apps, also while it is publishing.
+- **Publish website after an update** _(mobile)_ — the form opened with the
+  app updated before locked in.
+- **Private apps published from GO in the list of your private apps**
+  _(shared)_ — GO published a private app without the note that lists it, so
+  the desktop Hub did not show it among your private apps, and an app updated
+  from GO went missing there. An app published before this is listed again
+  once it is published with the same name and identifier.
+- **Pinned private apps show their new name and logo** _(shared)_ — the pin
+  kept the ones from when it was made. Opening the app, or publishing a new
+  version, now updates them, also for a pin that came from QDN without its
+  logo.
+- **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
+  back each time the Apps window opened. It now stays away until the next
+  change or start of GO, and with tabs open it waits until the pinned apps
+  are in view.
+- **Open tabs after a restart** _(mobile)_ — closing one of them opened
+  another app, closing the last one or all of them left the Apps window for
+  Home, and the Apps button did nothing on its first tap.
+- **Empty cards of open tabs** _(mobile)_ — an app that was left while it was
+  still loading had an empty card. It shows the app's icon and address now,
+  until there is something to see.
+- **Closing the search by tapping beside it** _(mobile)_ — the tap also
+  pressed what was under it.
+- **Dropping an app into a folder** _(mobile)_ — a folder, or the app to make
+  one with, moved out of the way while the finger was still on its way to the
+  middle of it. The others make room only once the finger rests.
+- **Unpinning an app that is in a folder from the top bar** _(mobile)_ — the
+  app stayed in the folder. It leaves the folder with its pin now, as when it
+  is unpinned in the Apps window.
+- **A hub that is connected but silent counted as online** _(mobile)_ — a hub
+  that hangs, or a Wi-Fi or VPN that accepts every connection and passes
+  nothing on, was shown as an online hub for as long as that lasted, while
+  nothing at all came in. GO now asks a hub that has been quiet for 45 seconds
+  for an answer; one that stays silent no longer counts as online and gets a
+  new connection, each time after a longer wait. The badge at the top no longer
+  says "1 online" (your own account) in green meanwhile: it says "connecting"
+  until the first data has come in, and shows the number of people only next
+  to "online".
+- **No messages, calls or presence on a phone with a wrong clock** _(mobile)_ —
+  setting the time by hand while travelling, instead of the time zone, put the
+  phone an hour or more off. Everything it sent then carried a wrong time, so
+  others dropped it, and it dropped what others sent. GO now compares the
+  phone's clock with the node's and, when the phone is wrong, goes by the right
+  time itself, without a restart and without changing the phone. While the
+  clock is 30 seconds or more off, a **Phone clock** line in the "Core &
+  settings" window (tap the Q logo) says by how much and whether GO corrects
+  it; Copy diagnostics says the same.
+- **Home and Chat out of reach while an app publishes** _(mobile)_ — an app in
+  full screen, such as Torq's editor, kept GO's bars away although GO had
+  hidden the editor until the publish was done, and Back did not bring them.
+  The bars are there now for as long as GO shows the publish, also when the
+  app has no window of its own for it.
+- **Publishing many files at once** _(shared)_ — a node takes 25 unconfirmed
+  transactions of one account, so a post with more files ended in "account has
+  too many unconfirmed transactions" for the rest. GO now waits for the next
+  block and sends the same signed transaction again: nothing is uploaded or
+  paid for twice, and the window says what it is waiting for. It stops when
+  the account signs out.
+- A publish that failed shows the node's own sentence, without the code around
+  it.
+- **Open Q-Apps after another node is chosen** _(mobile)_ — they stayed on
+  the node they were loaded from, also while still loading from one that did
+  not answer, until each was reloaded or GO was restarted. The app on screen
+  is loaded again from the new node now, on the page it showed; the others
+  when they are opened. An app keeps its form while it publishes, and after a
+  publish that did not go through until you refresh it.
+  Private apps, widgets, the list of apps and the marks for what is ready to
+  open follow the node too.
+
+### Security
+
+- **Buying QORT with another coin is refused on a public node** _(mobile)_ —
+  on the public node GO used to give the private key of the wallet You paid
+  from (LTC, BTC, DOGE, DGB, RVN or ARRR) to a trade proxy account, which
+  finished the trade. That key opens the whole wallet, not just the one
+  trade, and it cannot be changed. GO now stops with a message before
+  anything is sent; buying needs a node You run Yourself. **If You ever
+  approved buying QORT on the public node, even if the buy failed**, move
+  what is left of the coin You wanted to pay with to a wallet that does not
+  belong to that Qortal account, and don't use its old address again. Sending
+  it from GO needs Your own node too.
+- **Selling QORT is refused on a public node** _(mobile)_ — the node that
+  sets up a sale also makes the key that controls the QORT in it, so a
+  dishonest node could take them. GO now says so before anything is sent.
+  Selling through Your own node works as before.
+- **A trade gives the coin's key only to the node You approved** _(mobile)_ —
+  if the node was changed while the approval of a buy was still open, the
+  coin's private key could go to the new node, which the approval had not
+  named. The same could happen to the key of the ARRR wallet when selling
+  QORT for ARRR.
+- **A zip given with its encrypted text is not published readable any more**
+  _(shared)_ — when a Q-App published several things at once and gave a zip
+  together with its encrypted text for a private service, GO checked the text
+  but published the zip, which anyone could open. GO now refuses such a zip,
+  and when a file comes with its encrypted text, only the text goes out.
+- **Removing an account removes its fingerprint password** _(mobile)_ — after
+  You removed an account with fingerprint unlock, its password stayed saved on
+  the phone. It is now deleted together with the account. Passwords left by
+  accounts You removed before are deleted when GO starts; fingerprint unlock
+  of Your other saved accounts stays on. An account opened from a backup file
+  without saving it counts as removed once You are back at the account list:
+  it asks for the password again.
+- **Removing an account removes its last sign-in** _(shared)_ — the private key
+  and wallet saved at the last sign-in are now deleted before the account list
+  opens again. Before, they were deleted a few seconds later, and stayed if GO
+  was closed in between.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

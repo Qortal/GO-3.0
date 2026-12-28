@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { I18nextProvider } from 'react-i18next';
 import i18n from 'i18next';
@@ -93,15 +93,28 @@ const apps = [
 const CommunityHarness = ({
   categoryValue = 'all',
   isMobile,
+  withFilters = false,
 }: {
   categoryValue?: string;
   isMobile: boolean;
+  withFilters?: boolean;
 }) => {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   return (
     <div ref={setScroller}>
       <CommunityAppsTab
         availableQapps={apps}
+        {...(withFilters
+          ? {
+              categories: [
+                { id: 'games', name: 'Games' },
+                { id: 'tools', name: 'Tools' },
+              ],
+              onCategoryChange: vi.fn(),
+              onSortChange: vi.fn(),
+              onStatusChange: vi.fn(),
+            }
+          : {})}
         categoryValue={categoryValue}
         isActive
         isMobile={isMobile}
@@ -152,6 +165,25 @@ describe('CommunityAppsTab', () => {
     expect(screen.getAllByTestId('row')).toHaveLength(40);
     expect(screen.queryByTestId('card')).not.toBeInTheDocument();
     expect(screen.queryByText('q-tube')).not.toBeInTheDocument();
+  });
+
+  it('has the filters first on phones, with the apps of each category counted', () => {
+    render(<CommunityHarness isMobile withFilters />, { wrapper: Wrapper });
+
+    const [, category] = screen.getAllByRole('combobox');
+    expect(
+      category.compareDocumentPosition(screen.getByText(/^community apps$/i)) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.mouseDown(category);
+    // Without the official app, which Community never lists.
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent)
+    ).toEqual([
+      expect.stringMatching(/40$/),
+      expect.stringMatching(/Games20$/),
+      expect.stringMatching(/Tools20$/),
+    ]);
   });
 
   it('keeps the desktop card grid without the header', () => {

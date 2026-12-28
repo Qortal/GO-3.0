@@ -37,6 +37,7 @@ import {
   approvalExpiry,
   approvalSecondsLeft,
 } from '../../utils/qappApproval';
+import { rawNow } from '../../utils/goClock';
 import { DECLINE_GUARD_MS } from '../../utils/qappApprovalQueue';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QappIcon, QappIconFrame } from './QappIcon';
@@ -244,7 +245,8 @@ function QortalRequestApprovalContent({
   const [budgetDraft, setBudgetDraft] = useState<BudgetDraft>(() =>
     newBudgetDraft(refill?.limits)
   );
-  const now = Date.now();
+  // A budget's end is judged by the phone's own clock (appBudgets.ts).
+  const now = rawNow();
   const canTopUp =
     !!refill &&
     canAccept &&

@@ -232,7 +232,7 @@ export const AppScreenshots = ({
   loading: boolean;
   appTitle: string;
   isPublisher: boolean;
-  /** The publisher's Add screenshots (GO has no editor for it yet). */
+  /** The publisher's Add screenshots: opens the page editor. */
   onAdd?: () => void;
   /** The page is still loading: Add waits for it, as the header's Edit does. */
   addLoading?: boolean;

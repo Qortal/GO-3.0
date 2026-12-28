@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import Base58Untyped from '../encryption/Base58';
 import { encodeQdnPathSegment } from '../utils/qdnPath';
+import { getClockState, rawNow } from '../utils/goClock';
 import {
   ARBITRARY_TX_TYPE,
   arbitraryBytesForSigning,
@@ -267,9 +268,14 @@ export function checkPublishRequest(input: {
 }
 
 /**
- * Refuses a node's transaction dated more than 24 h before or 3 h after this
- * device's clock.
+ * The time a node's transaction is held against. GO's time comes from that
+ * same node, so it counts only once a second one confirmed it; else a node
+ * could move the clock and date a transaction to match.
  */
+export const txCheckNow = (): number =>
+  getClockState()?.confirmed ? Date.now() : rawNow();
+
+/** Refuses a node's transaction dated more than 24 h before or 3 h after. */
 export function checkTxTimestamp(timestamp: bigint, now: number): void {
   const time = Number(timestamp);
   if (
@@ -290,7 +296,7 @@ export function checkNodePublishTx(
   tx: ArbitraryTx,
   request: PublishRequest,
   ownPublicKey: Uint8Array,
-  now: number = Date.now()
+  now: number = txCheckNow()
 ): void {
   if (!equalBytes(tx.creatorPublicKey, ownPublicKey)) {
     refuse(

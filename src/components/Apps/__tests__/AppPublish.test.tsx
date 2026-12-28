@@ -2,6 +2,7 @@ import React, { createContext } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   act,
+  configure,
   fireEvent,
   render,
   screen,
@@ -31,21 +32,19 @@ vi.mock('../../../utils/events', () => ({
   executeEvent: vi.fn(),
 }));
 
-vi.mock('react-dropzone', () => ({
-  useDropzone: () => ({
-    getRootProps: () => ({}),
-    getInputProps: () => ({}),
-  }),
-}));
-
 vi.mock('../../../background/background.ts', () => ({
   getFee: vi.fn().mockResolvedValue({ fee: '0.01' }),
-  performPowTask: vi.fn().mockResolvedValue({ success: true, nonce: 0, hash: '00' }),
+  performPowTask: vi
+    .fn()
+    .mockResolvedValue({ success: true, nonce: 0, hash: '00' }),
 }));
 
 import { AppPublish } from '../AppPublish';
 import { PREFILL_TIMEOUT_MS } from '../appPublishPrefill';
 import { executeEvent } from '../../../utils/events';
+
+// The first form in the file takes longer than the usual second to render.
+configure({ asyncUtilTimeout: 10_000 });
 
 const mockCategories = [
   { id: 'games', name: 'Games' },
@@ -101,8 +100,12 @@ describe('AppPublish – getQapp metadata loading', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My App');
-      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('A great app');
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'My App'
+      );
+      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+        'A great app'
+      );
     });
   });
 
@@ -120,9 +123,15 @@ describe('AppPublish – getQapp metadata loading', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue('alpha');
-      expect(screen.getByRole('textbox', { name: 'Tag 2' })).toHaveValue('beta');
-      expect(screen.getByRole('textbox', { name: 'Tag 3' })).toHaveValue('gamma');
+      expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue(
+        'alpha'
+      );
+      expect(screen.getByRole('textbox', { name: 'Tag 2' })).toHaveValue(
+        'beta'
+      );
+      expect(screen.getByRole('textbox', { name: 'Tag 3' })).toHaveValue(
+        'gamma'
+      );
       expect(screen.getByRole('textbox', { name: 'Tag 4' })).toHaveValue('');
       expect(screen.getByRole('textbox', { name: 'Tag 5' })).toHaveValue('');
     });
@@ -142,14 +151,24 @@ describe('AppPublish – getQapp metadata loading', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue('alpha');
-      expect(screen.getByRole('textbox', { name: 'Tag 2' })).toHaveValue('beta');
-      expect(screen.getByRole('textbox', { name: 'Tag 3' })).toHaveValue('gamma');
+      expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue(
+        'alpha'
+      );
+      expect(screen.getByRole('textbox', { name: 'Tag 2' })).toHaveValue(
+        'beta'
+      );
+      expect(screen.getByRole('textbox', { name: 'Tag 3' })).toHaveValue(
+        'gamma'
+      );
     });
   });
 
   it('does not crash and still loads title/description when tags is undefined', async () => {
-    mockFetch({ title: 'My App', description: 'A great app', category: 'games' });
+    mockFetch({
+      title: 'My App',
+      description: 'A great app',
+      category: 'games',
+    });
 
     render(
       <TestWrapper>
@@ -158,8 +177,12 @@ describe('AppPublish – getQapp metadata loading', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My App');
-      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('A great app');
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'My App'
+      );
+      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+        'A great app'
+      );
     });
 
     expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue('');
@@ -175,8 +198,12 @@ describe('AppPublish – getQapp metadata loading', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My App');
-      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('No tags here');
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'My App'
+      );
+      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+        'No tags here'
+      );
     });
 
     expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue('');
@@ -193,7 +220,9 @@ describe('AppPublish – getQapp metadata loading', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('');
-      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('');
+      expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+        ''
+      );
       expect(screen.getByRole('textbox', { name: 'Tag 1' })).toHaveValue('');
     });
   });
@@ -217,6 +246,10 @@ function controllableFetch() {
         json: () =>
           Promise.resolve([{ name: 'TestApp' }, { name: 'OtherApp' }]),
       });
+    }
+    // The app's page (screenshots, version): none.
+    if (!url.includes('default=true') && !url.includes('/metadata/')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     }
     return new Promise<Reply>((resolve) => {
       pending.push({
@@ -590,7 +623,7 @@ describe('AppPublish – prefill', () => {
     [1, 2, 3, 4, 5].forEach((number) =>
       typeInto(`Tag ${number}`, `mine${number}`)
     );
-    fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /Category/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Tools' }));
     await waitFor(() =>
       expect(screen.getByDisplayValue('tools')).toBeInTheDocument()
@@ -663,6 +696,93 @@ describe('AppPublish – prefill', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// ── Publishing ────────────────────────────────────────────────────────────
+
+describe('AppPublish – publishing', () => {
+  it('waits as long as a big website may take to upload', async () => {
+    vi.clearAllMocks();
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const sendMessage = vi.fn().mockResolvedValue({ signature: 'sig' });
+    window.sendMessage = sendMessage;
+    renderForm({ initialAppType: 'WEBSITE' });
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(
+        'My App'
+      )
+    );
+
+    const zip = new File(['PK\x03\x04'], 'site.zip');
+    Object.defineProperty(zip, 'size', { value: 400 * 1024 * 1024 });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]')!, {
+        target: { files: [zip] },
+      });
+    });
+    await screen.findByText('site.zip');
+    fireEvent.click(screen.getByRole('button', { name: /action\.publish/i }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    // 400 MB at 32 KB a second, not the usual 10 minutes.
+    expect(sendMessage).toHaveBeenCalledWith(
+      'publishOnQDN',
+      expect.objectContaining({ data: zip, uploadType: 'zip' }),
+      12_800_000
+    );
+  });
+});
+
+// ── The name of a new publish ─────────────────────────────────────────────
+
+describe('AppPublish – the name of a new publish', () => {
+  const title = () => screen.getByRole('textbox', { name: 'Title' });
+
+  it('starts with the only name the account has', async () => {
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const onStatusChange = vi.fn();
+    renderForm({ initialName: '', onStatusChange });
+    await waitFor(() => expect(title()).toHaveValue('My App'));
+    // Nothing of the user's own yet: leaving asks nothing.
+    expect(onStatusChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'TestApp', unsaved: false })
+    );
+  });
+
+  it('is left to choose with several', async () => {
+    const { pending } = controllableFetch();
+    renderForm({ initialName: '' });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /name_app/i }));
+    expect(
+      await screen.findByRole('option', { name: /OtherApp/ })
+    ).toBeInTheDocument();
+    expect(pending).toHaveLength(0);
+  });
+
+  it('is left to choose once a title is typed', async () => {
+    let answer: (value: unknown) => void = () => {};
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const node = global.fetch;
+    global.fetch = vi.fn((url: string) =>
+      url.includes('/names/address/')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : node(url)
+    ) as unknown as typeof fetch;
+    renderForm({ initialName: '' });
+    fireEvent.change(title(), { target: { value: 'Typed first' } });
+    await act(async () =>
+      answer({ ok: true, json: () => Promise.resolve([{ name: 'TestApp' }]) })
+    );
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /name_app/i }));
+    await screen.findByRole('option', { name: /TestApp/ });
+    // The open list hides the rest from the roles.
+    expect(screen.getByDisplayValue('Typed first')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /select_name_app/i })
+    ).toHaveAttribute('aria-selected', 'true');
   });
 });
 

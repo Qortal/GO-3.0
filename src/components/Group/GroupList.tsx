@@ -70,15 +70,16 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import {
   groupAnnouncementSelector,
   groupChatTimestampSelector,
+  groupMuteSettingsSelector,
   groupPropertySelector,
   groupsAnnHasUnreadAtom,
   groupChatHasUnreadAtom,
   groupsOwnerNamesSelector,
   DEFAULT_GLOBAL_NOTIF_FORM,
   globalNotificationFormAtom,
-  isRunningPublicNodeAtom,
   memberGroupsAtom,
   memberGroupsWithReticulumChatAtom,
+  muteExpiryTickAtom,
   qortalGroupMeshCallActiveAtom,
   qortalGroupMeshCallMaxParticipantsAtom,
   qortalGroupMeshCallParticipantCountAtom,
@@ -110,12 +111,15 @@ import {
 } from './reticulumGroupRail';
 import { QChatWhatsNewDialog } from './QChatWhatsNewDialog';
 import {
+  getGroupBadgeCountConsideringMute,
+  groupHasMentionConsideringMute,
+  groupHasUnreadConsideringMute,
   type PushLevel,
   setGlobalNotificationSettings,
   wipeAllChannelOverrides,
 } from '../../utils/qChatNotificationSettings';
 import { saveNotificationGroupDefaults } from '../../utils/qChatNotificationForm';
-import { GO_VERSION } from '../../appVersion';
+import { GO_VERSION_SHOWN } from '../../appVersion';
 import {
   ReticulumUnreadCountBadge,
   RETICULUM_NOTIFICATION_RED,
@@ -1050,10 +1054,9 @@ const GroupListInner = ({
     'reticulum',
     'tutorial',
   ]);
-  // Parked readers: a return to Chat with nothing changed renders nothing.
-  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [reticulumSettingsOpen, setReticulumSettingsOpen] = useState(false);
   const [reticulumWhatsNewOpen, setReticulumWhatsNewOpen] = useState(false);
+  // Parked readers: a return to Chat with nothing changed renders nothing.
   const groups = useParkedAtomValue(memberGroupsWithReticulumChatAtom);
   const groupChatHasUnread = useParkedAtomValue(groupChatHasUnreadAtom);
   const groupsAnnHasUnread = useParkedAtomValue(groupsAnnHasUnreadAtom);
@@ -1480,7 +1483,7 @@ const GroupListInner = ({
               },
             }}
           >
-            {`v${GO_VERSION}`}
+            {`v${GO_VERSION_SHOWN}`}
           </ButtonBase>
         </Box>
         <ReticulumChatSettingsDialog
@@ -1907,23 +1910,24 @@ const GroupListInner = ({
               {t('group:group.group', { postProcess: 'capitalizeFirstChar' })}
             </CustomButton>
 
-            {!isRunningPublicNode && (
-              <CustomButton
-                onClick={() => {
-                  setIsOpenBlockedUserModal(true);
-                }}
-                sx={{
-                  flex: '0 0 auto',
-                  minWidth: 'unset',
-                  padding: '8px',
-                  width: '100%',
-                }}
-              >
-                <PersonOffIcon
-                  sx={{ color: theme.palette.text.secondary, fontSize: '20px' }}
-                />
-              </CustomButton>
-            )}
+            <CustomButton
+              aria-label={t('auth:blocked_users', {
+                postProcess: 'capitalizeFirstChar',
+              })}
+              onClick={() => {
+                setIsOpenBlockedUserModal(true);
+              }}
+              sx={{
+                flex: '0 0 auto',
+                minWidth: 'unset',
+                padding: '8px',
+                width: '100%',
+              }}
+            >
+              <PersonOffIcon
+                sx={{ color: theme.palette.text.secondary, fontSize: '20px' }}
+              />
+            </CustomButton>
           </>
         )}
       </Box>
@@ -2000,24 +2004,25 @@ const GroupListInner = ({
             {t('group:group.group', { postProcess: 'capitalizeFirstChar' })}
           </CustomButton>
 
-          {!isRunningPublicNode && (
-            <CustomButton
-              onClick={() => {
-                setIsOpenBlockedUserModal(true);
-              }}
+          <CustomButton
+            aria-label={t('auth:blocked_users', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={() => {
+              setIsOpenBlockedUserModal(true);
+            }}
+            sx={{
+              minWidth: 'unset',
+              padding: '10px',
+            }}
+          >
+            <PersonOffIcon
               sx={{
-                minWidth: 'unset',
-                padding: '10px',
+                color: theme.palette.text.secondary,
+                fontSize: '22px',
               }}
-            >
-              <PersonOffIcon
-                sx={{
-                  color: theme.palette.text.secondary,
-                  fontSize: '22px',
-                }}
-              />
-            </CustomButton>
-          )}
+            />
+          </CustomButton>
         </Box>
       )}
     </Box>
@@ -2148,6 +2153,11 @@ const GroupItemBody = memo(
       qortalGroupMeshCallMaxParticipantsAtom
     );
     const selfGcallRoomId = useParkedAtomValue(qortalGroupSelfGcallRoomIdAtom);
+    const groupMuteSettings = useParkedAtomValue(
+      groupMuteSettingsSelector(String(group?.groupId))
+    );
+    // Timed mutes run out by the clock: work the marks out again then.
+    useParkedAtomValue(muteExpiryTickAtom);
     const [isGroupTooltipOpen, setIsGroupTooltipOpen] = useState(false);
     const [isGroupContextMenuOpen, setIsGroupContextMenuOpen] = useState(false);
     // Cached on the device, so it shows at once also on a slow node.
@@ -2216,18 +2226,23 @@ const GroupItemBody = memo(
     useEffect(() => cancelPinHold, [cancelPinHold]);
 
     const isSelected = group?.groupId === selectedGroupId;
-    const reticulumUnreadCount = Math.max(
-      0,
-      Number(group?.reticulumChatSummary?.unreadCount || 0)
+    // Muted channels take no part in any of the row's marks.
+    const hasReticulumUnread = groupHasUnreadConsideringMute(
+      groupMuteSettings,
+      group?.reticulumChatSummary
     );
-    const reticulumReplyCount = Math.max(
-      0,
-      Number(group?.reticulumChatSummary?.replyCount || 0)
+    // The number in the badge: mentions of you and replies to you only. Other
+    // unread messages show the badge as a dot, without a number.
+    const reticulumBadgeCount = getGroupBadgeCountConsideringMute(
+      groupMuteSettings,
+      group?.reticulumChatSummary
     );
-    const hasReticulumUnread = reticulumUnreadCount > 0;
-    const hasReticulumMention =
-      group?.reticulumChatSummary?.hasUnreadMention === true ||
-      (group?.reticulumChatSummary?.mentionCount ?? 0) > 0;
+    // The @ marker: an unread mention of you in the channels the number
+    // counts, so the two agree.
+    const hasReticulumMention = groupHasMentionConsideringMute(
+      groupMuteSettings,
+      group?.reticulumChatSummary
+    );
     const hasUnreadIndicator = Boolean(
       hasReticulumUnread ||
       (!reticulumChatEnabled &&
@@ -2464,13 +2479,13 @@ const GroupItemBody = memo(
                         ? RETICULUM_NOTIFICATION_RED
                         : theme.palette.primary.main
                     }
-                    count={reticulumReplyCount > 0 ? reticulumReplyCount : null}
+                    count={reticulumBadgeCount > 0 ? reticulumBadgeCount : null}
                     outlineColor={theme.palette.background.surface}
-                    size={reticulumReplyCount > 0 ? 18 : 8}
+                    size={reticulumBadgeCount > 0 ? 18 : 8}
                     sx={{
-                      bottom: reticulumReplyCount > 0 ? -2 : 1,
+                      bottom: reticulumBadgeCount > 0 ? -2 : 1,
                       position: 'absolute',
-                      right: reticulumReplyCount > 0 ? -2 : 1,
+                      right: reticulumBadgeCount > 0 ? -2 : 1,
                       zIndex: 2,
                     }}
                   />

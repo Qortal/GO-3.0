@@ -18,6 +18,7 @@ vi.mock('../../../atoms/global', async () => {
   return {
     isNewTabWindowAtom: atom(false),
     navigationControllerAtom: atom({}),
+    rawWalletAtom: atom(null),
     userInfoAtom: atom(null),
   };
 });
@@ -57,6 +58,7 @@ vi.mock('../AppViewerContainer', () => ({
 }));
 vi.mock('../appNodeStatus', () => ({
   invalidateAppNodeStatuses: vi.fn(),
+  resetAppNodeStatuses: vi.fn(),
   watchAppNodeStatus: vi.fn(),
 }));
 const refreshRatings = vi.hoisted(() => vi.fn());
@@ -324,6 +326,62 @@ describe('AppsDesktop opening a Q-App', () => {
 
     expect(viewers().map((v) => v.tabId)).toEqual(['r1']);
     expect(appsDesktopRenders() - rendersBefore).toBe(1);
+  });
+
+  it('keeps an app a link opened before the saved tabs were read', async () => {
+    store.set(userInfoAtom, { address: 'QADDRESS', name: 'me' });
+    const restored = { tabId: 'r1', service: 'APP', name: 'Q-Mail' };
+    let answer: (session: unknown) => void = () => {};
+    vi.mocked(loadMobileOpenTabsSession).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never
+    );
+    await renderShell('home');
+    dispatch('addTab', { service: 'APP', name: 'Q-Tube' });
+    answer({ tabs: [restored], selectedTabId: null, viewerTabOrder: ['r1'] });
+    await settle();
+
+    // Still on screen, with the saved tab beside it.
+    expect(viewers().map((v) => v.name)).toEqual(['Q-Tube']);
+    expect(store.get(mobileQappFrameShowingAtom)).toBe(true);
+    dispatch('setSelectedTab', restored);
+    expect(viewers().map((v) => v.name)).toEqual(['Q-Mail', 'Q-Tube']);
+  });
+
+  it('gives an app a tapped alert opened before that no second tab', async () => {
+    store.set(userInfoAtom, { address: 'QADDRESS', name: 'me' });
+    let tabs: { tabId: string; name: string; identifier?: string }[] = [];
+    const onTabs = (event: Event) =>
+      (tabs = (event as CustomEvent).detail.data.tabs);
+    document.addEventListener('setTabsToNav', onTabs);
+    let answer: (session: unknown) => void = () => {};
+    vi.mocked(loadMobileOpenTabsSession).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never
+    );
+    await renderShell('home');
+    dispatch('addTab', {
+      service: 'APP',
+      name: 'Q-Mail',
+      navigateIfAlreadyOpen: true,
+    });
+    const [{ tabId }] = viewers();
+    const saved = [
+      { tabId: 'r1', service: 'APP', name: 'q-mail' },
+      { tabId: 'r2', service: 'APP', name: 'Q-Mail', identifier: 'other' },
+      { tabId: 'r3', service: 'WEBSITE', name: 'Q-Mail' },
+      { tabId: 'r4', service: 'APP', name: 'Q-Tube' },
+    ];
+    answer({
+      tabs: saved,
+      selectedTabId: null,
+      viewerTabOrder: saved.map((tab) => tab.tabId),
+    });
+    await settle();
+    // The tab list goes out a moment after it changed.
+    await settle();
+    document.removeEventListener('setTabsToNav', onTabs);
+
+    expect(tabs.map((tab) => tab.tabId)).toEqual(['r2', 'r3', 'r4', tabId]);
+    expect(viewers().map((v) => v.tabId)).toEqual([tabId]);
   });
 });
 

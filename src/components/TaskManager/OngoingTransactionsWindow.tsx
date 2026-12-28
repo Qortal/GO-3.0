@@ -3,22 +3,35 @@ import { Popover, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { useCloseWithGoWindows } from '../../utils/closeGoWindows';
+import { MOBILE_TOP_BAR_HEIGHT_PX } from '../Mobile/mobileBarHeights';
 import { windowPaperSx } from '../NodeManager/nodeManagerLook';
 
 /** The account avatar's corner of the top bar, where the window drops from. */
 const AVATAR_ANCHOR = '[data-go-notifications-anchor]';
 
-/** Where the window hangs without a top bar on screen: the top right. */
-const FALLBACK_TOP_PX = 64;
 const EDGE_PX = 8;
 
-/** The avatar's corner, when it is drawn (the bar can be hidden). */
+/**
+ * Where the window hangs without a top bar on screen: where it would hang
+ * under one. The bar may be on its way in (immersive mode).
+ */
+function topBarEdge(): number {
+  if (typeof document === 'undefined') return MOBILE_TOP_BAR_HEIGHT_PX;
+  const inset = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      '--safe-area-inset-top'
+    )
+  );
+  return MOBILE_TOP_BAR_HEIGHT_PX + (Number.isFinite(inset) ? inset : 0);
+}
+
+/** The avatar's corner, when it is on screen (the bar can be hidden). */
 function visibleAvatarAnchor(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   const anchor = document.querySelector<HTMLElement>(AVATAR_ANCHOR);
   if (!anchor) return null;
   const box = anchor.getBoundingClientRect();
-  return box.width > 0 && box.height > 0 ? anchor : null;
+  return box.width > 0 && box.height > 0 && box.top >= 0 ? anchor : null;
 }
 
 /**
@@ -56,7 +69,7 @@ export function OngoingTransactionsWindow({
       anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
       anchorPosition={{
         left: typeof window === 'undefined' ? 0 : window.innerWidth - EDGE_PX,
-        top: FALLBACK_TOP_PX,
+        top: open ? topBarEdge() : 0,
       }}
       anchorReference={anchorEl ? 'anchorEl' : 'anchorPosition'}
       marginThreshold={EDGE_PX}

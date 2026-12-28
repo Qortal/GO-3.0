@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const app = vi.hoisted(() => ({ minimizeApp: vi.fn(async () => undefined) }));
+vi.mock('@capacitor/app', () => ({ App: app }));
+
 import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
 import {
   BACK_PRIORITY,
+  continueAndroidBack,
   registerAndroidBackHandler,
   registerBeforeAndroidBack,
 } from './androidBack';
@@ -73,5 +78,46 @@ describe('androidBack before-dispatch hooks', () => {
     undo.push(registerBeforeAndroidBack(() => undefined));
     undo.push(registerAndroidBackHandler(() => false));
     expect(press().defaultPrevented).toBe(false);
+  });
+});
+
+describe('android back registry', () => {
+  let unregister: Array<() => void>;
+  beforeEach(() => {
+    unregister = [];
+    app.minimizeApp.mockClear();
+  });
+  afterEach(() => {
+    unregister.forEach((off) => off());
+  });
+
+  const add = (handler: () => boolean, priority: number) => {
+    unregister.push(registerAndroidBackHandler(handler, priority));
+  };
+
+  it('runs the highest priority first and stops at the first taker', () => {
+    const calls: string[] = [];
+    add(() => (calls.push('root'), true), BACK_PRIORITY.root);
+    add(() => (calls.push('overlay'), false), BACK_PRIORITY.overlay);
+    add(() => (calls.push('detail'), true), BACK_PRIORITY.detail);
+    expect(press().defaultPrevented).toBe(true);
+    expect(calls).toEqual(['overlay', 'detail']);
+  });
+
+  it('continueAndroidBack only asks the handlers below the given priority', async () => {
+    const calls: string[] = [];
+    add(() => (calls.push('high'), true), BACK_PRIORITY.detail + 5);
+    add(() => (calls.push('detail'), false), BACK_PRIORITY.detail);
+    add(() => (calls.push('root'), true), BACK_PRIORITY.root);
+    continueAndroidBack(BACK_PRIORITY.detail + 5);
+    expect(calls).toEqual(['detail', 'root']);
+    await Promise.resolve();
+    expect(app.minimizeApp).not.toHaveBeenCalled();
+  });
+
+  it('continueAndroidBack sends GO to the background when nobody below takes it', async () => {
+    add(() => false, BACK_PRIORITY.root);
+    continueAndroidBack(BACK_PRIORITY.detail);
+    await vi.waitFor(() => expect(app.minimizeApp).toHaveBeenCalledTimes(1));
   });
 });

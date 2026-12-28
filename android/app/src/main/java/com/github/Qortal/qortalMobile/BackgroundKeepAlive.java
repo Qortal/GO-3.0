@@ -33,11 +33,12 @@ import java.util.List;
  * document.visibilityState.
  *
  * With the screen off the CPU sleeps unless a partial wake lock is held, so
- * one is taken on the charger and during the short outbox window. Some
- * vendors (vivo, measured) freeze the whole process anyway; a late service
- * tick while the wake lock is held records that as a vendor freeze in a
- * short log ({@link VendorFreezeLog}). The page decides from that log whether
- * and when to point the user at the phone's battery settings.
+ * one is taken on the charger, during the short outbox window and while a
+ * friend's message is being fetched. Some vendors (vivo, measured) freeze the
+ * whole process anyway; a late service tick while the wake lock is held
+ * records that as a vendor freeze in a short log ({@link VendorFreezeLog}).
+ * The page decides from that log whether and when to point the user at the
+ * phone's battery settings.
  *
  * On Android 15+, after 6 h off screen on battery (mode charging or off), GO
  * pauses the status service and the hubs until it is opened
@@ -47,6 +48,7 @@ import java.util.List;
  *
  * Process-wide singleton. State is guarded by {@code this}; the WebView and
  * the wake lock are only touched on the main thread (see {@link #evaluate}).
+ * A download has a wake lock of its own ({@link #holdForDownload}).
  */
 public final class BackgroundKeepAlive {
     private static final String TAG = "QortalKeepAlive";
@@ -189,6 +191,16 @@ public final class BackgroundKeepAlive {
     private boolean mediaPlaying;
     /** elapsedRealtime until which a player button keeps the page running, or 0. */
     private long mediaWakeUntilMs;
+    private final AwakeHolds downloadHolds = new AwakeHolds();
+    /** elapsedRealtime until which downloads keep phone and page awake, or 0. */
+    private long downloadHoldUntilMs;
+    /** A native download is not complete; it may wait for a network (DocumentDownloads). */
+    private boolean downloadsPending;
+    /** The service runs for a download, not for the page (QortalForegroundService). */
+    private boolean serviceForDownload;
+    private PowerManager.WakeLock downloadWakeLock;
+    /** elapsedRealtime until which a friend's message is being fetched, or 0 (MessageWake). */
+    private long messageWakeUntilMs;
     private boolean sessionActive;
     private boolean suspended;
     private boolean serviceRunning;
@@ -273,14 +285,22 @@ public final class BackgroundKeepAlive {
         mainHandler.removeCallbacks(stopReapplyRunnable);
         // On screen: no battery pause (checkBatteryPause would skip it anyway).
         mainHandler.removeCallbacks(batteryPauseCheckRunnable);
+        MessageWake.onScreen();
         requestEvaluate();
+        DocumentDownloads.get(appContext).onGoOpened();
     }
 
     public void onActivityStop() {
+        boolean serviceMissing;
         synchronized (this) {
             activityStopped = true;
             stoppedAtMs = SystemClock.elapsedRealtime();
+            serviceMissing = downloadRunsLocked(stoppedAtMs) && !serviceRunning && !suspended;
+            if (serviceMissing) serviceForDownload = true;
         }
+        // The page stops the service on logout. Without it Android freezes GO
+        // off screen, and a download with it.
+        if (serviceMissing) QortalForegroundService.startForDownload(appContext);
         requestEvaluate();
         // The framework hides the window a moment after onStop.
         mainHandler.removeCallbacks(stopReapplyRunnable);
@@ -294,6 +314,7 @@ public final class BackgroundKeepAlive {
             // Logged out: nothing of ours waits to leave any more.
             if (!active) outboxPending = false;
         }
+        if (!active) MessageWake.onSessionEnded();
         requestEvaluate();
     }
 
@@ -386,6 +407,71 @@ public final class BackgroundKeepAlive {
     }
 
     /**
+     * GO fetches or saves a file: the phone does not sleep and the page keeps
+     * running for {@code ms} from now, in every mode
+     * (KeepAlivePolicy.downloadNeedsPage). Renewed while it goes on, so that
+     * nothing stays held however it ends. Any thread.
+     *
+     * @param holder whose hold it is; {@link #endDownloadHold} ends only that one
+     */
+    public synchronized void holdForDownload(Object holder, long ms) {
+        long now = SystemClock.elapsedRealtime();
+        downloadHolds.hold(holder, now + Math.max(0L, ms));
+        applyDownloadHoldsLocked(now);
+    }
+
+    /** Ends a hold before its time, when there is nothing to do for a while. */
+    public synchronized void endDownloadHold(Object holder) {
+        downloadHolds.release(holder);
+        applyDownloadHoldsLocked(SystemClock.elapsedRealtime());
+    }
+
+    private void applyDownloadHoldsLocked(long now) {
+        long until = downloadHolds.endMs(now);
+        if (until == downloadHoldUntilMs) return;
+        // One that is on and gets longer is seen again when it would have ended.
+        boolean onlyLonger = downloadHoldUntilMs > now && until > downloadHoldUntilMs;
+        downloadHoldUntilMs = until;
+        if (!onlyLonger) requestEvaluate();
+        if (downloadWakeLock == null) downloadWakeLock = newWakeLock("QortalGo:download");
+        if (downloadWakeLock == null) return;
+        try {
+            // Not reference counted: a repeat acquire renews the timeout.
+            if (until > now) downloadWakeLock.acquire(until - now);
+            else if (downloadWakeLock.isHeld()) downloadWakeLock.release();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Wake lock for a download failed", error);
+        }
+    }
+
+    /** Whether any native download is not complete yet (DocumentDownloads). */
+    public synchronized void setDownloadsPending(boolean pending) {
+        downloadsPending = pending;
+    }
+
+    private boolean downloadRunsLocked(long now) {
+        return downloadsPending || downloadHoldUntilMs > now;
+    }
+
+    /**
+     * A friend's message is being fetched: the page may be frozen and the CPU
+     * asleep, so keep both running until {@code untilMs} (elapsedRealtime). A
+     * later call moves the end either way; 0 ends it.
+     */
+    public void setMessageWakeUntil(long untilMs) {
+        synchronized (this) {
+            if (messageWakeUntilMs == untilMs) return;
+            messageWakeUntilMs = untilMs;
+        }
+        requestEvaluate();
+    }
+
+    /** Whether something new from a friend has to wake the page now. */
+    public synchronized boolean messageNeedsWake() {
+        return KeepAlivePolicy.messageNeedsWake(inputsLocked(SystemClock.elapsedRealtime()));
+    }
+
+    /**
      * Off screen with media playing: GoWebView keeps Chromium from seeing
      * the window hide at all, so pages that pause on visibilitychange (some
      * video players do) keep playing.
@@ -437,11 +523,13 @@ public final class BackgroundKeepAlive {
     /**
      * The status service's 25 s tick (main thread): renews the wake lock,
      * re-reads the charger and battery level, watches for vendor freezes and
-     * schedules GO's own battery limit ({@link #checkBatteryPause}). A tick
-     * that arrives late (CPU asleep, or a vendor freeze) just pauses late;
-     * the stretch is measured in elapsedRealtime.
+     * a phone clock that was set, and schedules GO's own battery limit
+     * ({@link #checkBatteryPause}). A tick that arrives late (CPU asleep, or
+     * a vendor freeze) just pauses late; the stretch is measured in
+     * elapsedRealtime.
      */
     public void onServiceTick() {
+        GoClock.get(appContext).check();
         long now = SystemClock.elapsedRealtime();
         BatteryReading reading = readBattery();
         boolean held = wakeLock != null && wakeLock.isHeld();
@@ -526,6 +614,7 @@ public final class BackgroundKeepAlive {
         in.sdkInt = Build.VERSION.SDK_INT;
         in.callActive = callActive;
         in.callRinging = callRinging;
+        in.downloadsPending = downloadRunsLocked(now);
         return in;
     }
 
@@ -558,6 +647,28 @@ public final class BackgroundKeepAlive {
         mainHandler.post(evaluateRunnable);
     }
 
+    /** Inputs for whether the page has to run. Caller holds {@code this}. */
+    private KeepAlivePolicy.Inputs inputsLocked(long now) {
+        boolean pageAttached = webViewRef.get() != null;
+        KeepAlivePolicy.Inputs in = new KeepAlivePolicy.Inputs();
+        in.mode = mode;
+        in.activityStopped = activityStopped;
+        in.stoppedAtMs = stoppedAtMs;
+        in.nowMs = now;
+        in.charging = battery.charging();
+        in.outboxPending = outboxPending;
+        in.sessionActive = sessionActive && pageAttached;
+        in.suspended = suspended;
+        in.callActive = callActive;
+        in.callRinging = callRinging;
+        in.mediaPlaying = mediaPlaying;
+        in.mediaWake = mediaWakeUntilMs > now;
+        in.downloadHold = downloadHoldUntilMs > now;
+        in.messageWake = messageWakeUntilMs > now;
+        in.pageAttached = pageAttached;
+        return in;
+    }
+
     /** Apply the rule. Main thread only. */
     private void evaluate() {
         long now = SystemClock.elapsedRealtime();
@@ -569,23 +680,11 @@ public final class BackgroundKeepAlive {
         WebView webView;
         Listener currentListener;
         boolean statusEdge;
+        boolean downloadsOver;
         synchronized (this) {
             evaluatePosted = false;
             webView = webViewRef.get();
-            KeepAlivePolicy.Inputs in = new KeepAlivePolicy.Inputs();
-            in.mode = mode;
-            in.activityStopped = activityStopped;
-            in.stoppedAtMs = stoppedAtMs;
-            in.nowMs = now;
-            in.charging = battery.charging();
-            in.outboxPending = outboxPending;
-            in.sessionActive = sessionActive && webView != null;
-            in.suspended = suspended;
-            in.callActive = callActive;
-            in.callRinging = callRinging;
-            in.mediaPlaying = mediaPlaying;
-            in.mediaWake = mediaWakeUntilMs > now;
-            in.pageAttached = webView != null;
+            KeepAlivePolicy.Inputs in = inputsLocked(now);
             keep = KeepAlivePolicy.shouldKeepVisible(in);
             holdLock = serviceRunning && KeepAlivePolicy.shouldHoldWakeLock(in);
             stopped = activityStopped;
@@ -601,6 +700,14 @@ public final class BackgroundKeepAlive {
             if (mediaWakeUntilMs > now) {
                 nextDeadline = minPositive(nextDeadline, mediaWakeUntilMs - now);
             }
+            if (downloadHoldUntilMs > now) {
+                nextDeadline = minPositive(nextDeadline, downloadHoldUntilMs - now);
+            }
+            downloadsOver = serviceForDownload && !downloadRunsLocked(now);
+            if (downloadsOver) serviceForDownload = false;
+            if (messageWakeUntilMs > now) {
+                nextDeadline = minPositive(nextDeadline, messageWakeUntilMs - now);
+            }
             currentListener = listener;
         }
 
@@ -611,6 +718,7 @@ public final class BackgroundKeepAlive {
 
         applyVisibility(webView, stopped, keep);
         applyWakeLock(holdLock, now);
+        if (downloadsOver) QortalForegroundService.stopAfterDownload(appContext);
         if (statusEdge) {
             // On screen / off screen / kept awake changed what the status
             // notification should say; it redraws only if its text changed.
@@ -736,17 +844,22 @@ public final class BackgroundKeepAlive {
     }
 
     private PowerManager.WakeLock ensureWakeLock() {
-        if (wakeLock != null) return wakeLock;
+        if (wakeLock == null) wakeLock = newWakeLock("QortalGo:backgroundSync");
+        return wakeLock;
+    }
+
+    /** A partial wake lock, not held yet; null when there is none to be had. */
+    private PowerManager.WakeLock newWakeLock(String tag) {
         PowerManager pm = (PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
         if (pm == null) return null;
         try {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QortalGo:backgroundSync");
-            wakeLock.setReferenceCounted(false);
+            PowerManager.WakeLock lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag);
+            lock.setReferenceCounted(false);
+            return lock;
         } catch (RuntimeException error) {
             Log.w(TAG, "Wake lock unavailable", error);
-            wakeLock = null;
+            return null;
         }
-        return wakeLock;
     }
 
     /**
@@ -758,7 +871,7 @@ public final class BackgroundKeepAlive {
      */
     private void recordVendorFreeze(long gapMs, boolean ignoring, boolean charging) {
         VendorFreezeLog.Entry entry = new VendorFreezeLog.Entry(
-            System.currentTimeMillis(),
+            GoClock.get(appContext).now(),
             gapMs,
             ignoring,
             charging
@@ -966,6 +1079,7 @@ public final class BackgroundKeepAlive {
         }
         Log.i(TAG, "Default network changed; hubs redialled in " + wait + " ms"
             + (inCall ? " (call)" : ""));
+        DocumentDownloads.get(appContext).onNetworkArrived();
         Listener currentListener;
         synchronized (this) {
             currentListener = listener;
@@ -1028,6 +1142,7 @@ public final class BackgroundKeepAlive {
                 if (defaultNetworkSwitch.onLost(network.getNetworkHandle())) {
                     networkRefreshPacer.onLost(SystemClock.elapsedRealtime());
                     Log.i(TAG, "Default network lost");
+                    DocumentDownloads.get(appContext).onNetworkLost();
                 }
             }
         };

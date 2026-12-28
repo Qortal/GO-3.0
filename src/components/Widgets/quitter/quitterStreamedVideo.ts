@@ -4,12 +4,16 @@
  * output to the node, so only the tail and header are left when it ends.
  */
 import { VideoCompress } from '../../../plugins/VideoCompress';
+import { CHUNK_PART_NAME } from '../../../qdn/publish/publishProgress';
 import {
   createStreamedChunkUpload,
   type GrowingFileSource,
   type StreamedChunkUpload,
 } from '../../../utils/streamedChunkUpload';
-import { isCapacitorAndroid, type VideoPrepareJob } from './quitterVideoCompress';
+import {
+  isCapacitorAndroid,
+  type VideoPrepareJob,
+} from './quitterVideoCompress';
 
 /** Must equal the chunk URL publishData builds for this resource. */
 const qdnChunkPath = (service: string, name: string, identifier: string) =>
@@ -60,18 +64,21 @@ function nativeGrowingFileSource(): GrowingFileSource {
   };
 }
 
+// Lazy: background.ts is heavy and this module sits under the Home UI.
+const uploadNode = () => import('../../../qdn/publish/uploadNode');
+
 async function postChunkOnce(
   chunkPath: string,
   chunk: Blob,
   index: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  node: string
 ) {
   const formData = new FormData();
-  formData.append('chunk', chunk, 'video.mp4');
+  formData.append('chunk', chunk, CHUNK_PART_NAME);
   formData.append('index', String(index));
-  // Lazy: background.ts is heavy and this module sits under the Home UI.
-  const { createEndpoint } = await import('../../../background/background');
-  const res = await fetch(await createEndpoint(chunkPath), {
+  const { endpointOnNode } = await uploadNode();
+  const res = await fetch(await endpointOnNode(node, chunkPath), {
     body: formData,
     method: 'POST',
     signal,
@@ -100,6 +107,7 @@ export function startLiveVideoUpload({
   const upload = createStreamedChunkUpload({
     chunkPath: qdnChunkPath('VIDEO', userName, videoIdentifier),
     source: nativeGrowingFileSource(),
+    nodeInUse: async () => (await uploadNode()).nodeInUse(),
     postChunk: postChunkOnce,
     onLiveProgress,
   });

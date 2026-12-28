@@ -17,13 +17,17 @@ import {
 } from '../atoms/global';
 import { isDirectVoiceCallChatId } from '../lib/call/directVoiceCallChatId';
 import { restoreDmFriendFromHistory } from '../lib/dm/dmFriendRestore';
+import {
+  findPeerPublicKey,
+  ownPublicKeyOrEmpty,
+  withPeerPublicKey,
+} from '../lib/dm/peerPublicKey';
 import { rememberGlareCallId } from '../lib/call/glareCallIds';
 import { nextCalleeWatchdogStep } from '../lib/call/calleeRoomKeyWatchdog';
 import {
   noteIncomingRing,
   noteUserAttention,
 } from '../utils/ringWakeAttention';
-import { getPublicKey } from '../background/background.ts';
 import {
   buildDmVoiceRoomId,
   fetchLocalReticulumDestinationHash,
@@ -42,7 +46,6 @@ import {
 } from '../lib/call/directVoiceUiLog';
 import { startDirectOutboundRingtone } from '../lib/call/directIncomingRingtone';
 import i18n from '../i18n/i18n';
-import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
 import {
   type DecodedAudioPacket,
   decodeAudioPackets,
@@ -181,6 +184,20 @@ const CALL_GLARE_HANDOVER_MAX_AGE_MS = 55_000;
 const DM_MEDIA_READINESS_POLL_MS = 500;
 const DM_MEDIA_READINESS_WARMUP_MS = 1_000;
 const CALL_LOCAL_ADDRESS_REASSERT_MS = 2_500;
+
+/** Why a call ended before its sound started, from the media start's error. */
+function mediaStartFailedText(error: string | undefined): string {
+  if (error === 'microphone-denied') {
+    return i18n.t('core:voice_call.microphone_denied');
+  }
+  if (error === 'microphone-missing') {
+    return i18n.t('core:voice_call.microphone_missing');
+  }
+  return (
+    i18n.t('core:voice_call.failed') ??
+    'Voice call failed (audio surface unavailable)'
+  );
+}
 
 function shortenCallPeerAddress(address: string | null): string {
   const normalized = address?.trim() ?? '';
@@ -628,6 +645,10 @@ export function useVoiceCall(
   const dmFriendsByAddressRef = useRef(dmFriendsByAddress);
   dmFriendsByAddressRef.current = dmFriendsByAddress;
   const setDmFriendsByAddress = useSetAtom(dmFriendsByAddressAtom);
+  /** The public key the peer of this or an earlier call was seen to use. */
+  const peerKeyRef = useRef<{ peer: string; key: string } | null>(null);
+  /** The call session whose peer key is being looked up. */
+  const peerKeyLookupSessionRef = useRef<string | null>(null);
 
   const publicKeyRef = useRef(userInfo?.publicKey ?? '');
   useEffect(() => {
@@ -1720,13 +1741,16 @@ export function useVoiceCall(
     [resetScreenShare]
   );
 
-  const startDirectVoiceMediaOnAudioSurface = useCallback(async () => {
+  const startDirectVoiceMediaOnAudioSurface = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
     // GO: never open the mic for a call that has started ending (a hang-up
     // during GC_JOIN, the key decrypt or readiness). Teardown may already
     // have skipped its stop (nothing was running) and would not clear an
     // owner created here, so the start would outlive the call.
     const mediaSession = dmMediaSessionTokenRef.current;
-    if (isGoDmMediaSessionEnding(mediaSession)) return false;
+    if (isGoDmMediaSessionEnding(mediaSession)) return { ok: false };
     const ownerId = ensureDirectVoiceOwnerId();
     const roomId = dmRoomIdRef.current;
     const peer = peerAddressRef.current;
@@ -1741,7 +1765,7 @@ export function useVoiceCall(
       !localAddress
     ) {
       dmMediaOnAudioSurfaceRef.current = false;
-      return false;
+      return { ok: false };
     }
     const keyBuffer = roomKey.slice().buffer as ArrayBuffer;
     // Teardown bumps the RTC lifecycle before it stops media (see
@@ -1780,7 +1804,7 @@ export function useVoiceCall(
       await window.audioSurface
         .sendCommand({ type: 'stop-direct-voice-media', ownerId })
         .catch(() => {});
-      return false;
+      return { ok: false };
     }
     dmMediaOnAudioSurfaceRef.current = response.ok === true;
     dmReceiveOnAudioSurfaceRef.current = response.ok === true;
@@ -1795,7 +1819,7 @@ export function useVoiceCall(
         err: response.error ?? 'unknown',
       });
     }
-    return response.ok === true;
+    return response.ok ? { ok: true } : { ok: false, error: response.error };
   }, [ensureDirectVoiceOwnerId, isGoDmMediaSessionEnding, userInfo?.address]);
 
   const updateDirectVoiceMediaOnAudioSurface = useCallback(async () => {
@@ -2127,6 +2151,24 @@ export function useVoiceCall(
     dmRoomKeyRequestTimersRef.current.clear();
   }, []);
 
+  /**
+   * Keeps the key a peer sent in a call frame or that a lookup found, and
+   * repairs the friend entry with it. Never adds a friend.
+   */
+  const learnPeerKey = useCallback(
+    (peer: string, publicKey: unknown) => {
+      const key = ownPublicKeyOrEmpty(publicKey, peer);
+      if (!key) return;
+      peerKeyRef.current = { peer, key };
+      const friends = dmFriendsByAddressRef.current;
+      const repaired = withPeerPublicKey(friends, peer, key);
+      if (repaired === friends) return;
+      dmFriendsByAddressRef.current = repaired;
+      setDmFriendsByAddress((prev) => withPeerPublicKey(prev, peer, key));
+    },
+    [setDmFriendsByAddress]
+  );
+
   const sendCurrentDmRoomKey = useCallback(
     async (reason: string): Promise<boolean> => {
       if (!isOutboundCallRef.current || !reticulumSessionActiveRef.current) {
@@ -2143,53 +2185,47 @@ export function useVoiceCall(
       }
       // The room key is encrypted to this key, so it must be the peer's own:
       // a Qortal address is derived from its public key. Friend keys saved
-      // by earlier builds were never checked against the address.
-      const candidates = [
+      // by earlier builds were never checked against the address, and a
+      // friend may have been saved before their key was known.
+      const candidateKeys = () => [
         dmFriendsByAddressRef.current[peer]?.publicKey,
+        peerKeyRef.current?.peer === peer ? peerKeyRef.current.key : '',
         optionsRef.current.getPeerPublicKey?.(peer),
-      ].filter((pk): pk is string => typeof pk === 'string' && !!pk);
-      let friendPk =
-        candidates.find((pk) => publicKeyBelongsToAddress(pk, peer)) ?? '';
-      if (!friendPk && candidates.length === 0) {
-        // A friend restored on this device without a provable key (no own
-        // event of theirs in the history yet): look it up now and keep it.
-        const looked = await getPublicKey(peer).catch(() => '');
-        if (
-          typeof looked === 'string' &&
-          looked &&
-          publicKeyBelongsToAddress(looked, peer)
-        ) {
-          friendPk = looked;
-          const current = dmFriendsByAddressRef.current[peer];
-          if (current && !current.publicKey) {
-            dmFriendsByAddressRef.current = {
-              ...dmFriendsByAddressRef.current,
-              [peer]: { ...current, publicKey: looked },
-            };
-            setDmFriendsByAddress((prev) =>
-              prev[peer] && !prev[peer].publicKey
-                ? { ...prev, [peer]: { ...prev[peer], publicKey: looked } }
-                : prev
-            );
+      ];
+      const ownKey = () =>
+        candidateKeys()
+          .map((key) => ownPublicKeyOrEmpty(key, peer))
+          .find(Boolean) ?? '';
+      let friendPk = ownKey();
+      if (!friendPk) {
+        // A replay while this call's lookup runs has nothing to add to it.
+        if (peerKeyLookupSessionRef.current === callSessionId) return false;
+        peerKeyLookupSessionRef.current = callSessionId;
+        const found = await findPeerPublicKey(myAddr, peer).finally(() => {
+          if (peerKeyLookupSessionRef.current === callSessionId) {
+            peerKeyLookupSessionRef.current = null;
           }
+        });
+        // The call may have ended meanwhile, or another one begun.
+        if (
+          !reticulumSessionActiveRef.current ||
+          dmRoomIdRef.current !== roomId ||
+          peerAddressRef.current !== peer ||
+          callSessionIdRef.current !== callSessionId ||
+          roomKeyRef.current !== roomKey
+        ) {
+          return false;
         }
-      }
-      if (!friendPk && candidates.length > 0) {
-        pushDirectVoiceUiLog(
-          'warn',
-          'friend publicKey does not match the peer address (no GC_KEY)',
-          { peerTrunc: peer.slice(0, 8), reason }
-        );
-        return false;
+        learnPeerKey(peer, found);
+        friendPk = ownKey();
       }
       if (!friendPk) {
         pushDirectVoiceUiLog(
           'warn',
-          'no friend publicKey for peer (cannot send GC_KEY)',
-          {
-            peerTrunc: peer.slice(0, 8),
-            reason,
-          }
+          candidateKeys().some(Boolean)
+            ? 'friend publicKey does not match the peer address (no GC_KEY)'
+            : 'no friend publicKey for peer (cannot send GC_KEY)',
+          { peerTrunc: peer.slice(0, 8), reason }
         );
         return false;
       }
@@ -2213,7 +2249,7 @@ export function useVoiceCall(
       );
       return ok;
     },
-    [setDmFriendsByAddress, userInfo?.address, userInfo?.publicKey]
+    [learnPeerKey, userInfo?.address, userInfo?.publicKey]
   );
 
   const scheduleDmRoomKeyReplays = useCallback(
@@ -2815,14 +2851,10 @@ export function useVoiceCall(
         endCall(true);
         return;
       }
-      const mediaStarted = await startDirectVoiceMediaOnAudioSurface();
-      if (!mediaStarted) {
+      const media = await startDirectVoiceMediaOnAudioSurface();
+      if (!media.ok) {
         if (callEndedDuringKey()) return;
-        showGlobalCallSnack(
-          'info',
-          i18n.t('core:voice_call.failed') ??
-            'Voice call failed (audio surface unavailable)'
-        );
+        showGlobalCallSnack('info', mediaStartFailedText(media.error));
         endCall(true);
         return;
       }
@@ -3233,14 +3265,10 @@ export function useVoiceCall(
         endCall(true);
         return;
       }
-      const mediaStarted = await startDirectVoiceMediaOnAudioSurface();
-      if (!mediaStarted) {
+      const media = await startDirectVoiceMediaOnAudioSurface();
+      if (!media.ok) {
         if (callerCallEnding()) return;
-        showGlobalCallSnack(
-          'info',
-          i18n.t('core:voice_call.failed') ??
-            'Voice call failed (audio surface unavailable)'
-        );
+        showGlobalCallSnack('info', mediaStartFailedText(media.error));
         endCall(true);
         return;
       }
@@ -3387,6 +3415,7 @@ export function useVoiceCall(
       const p = payload as {
         roomId?: string;
         address?: string;
+        publicKey?: string;
       };
       const curRoom = dmRoomIdRef.current;
       const peer = peerAddressRef.current;
@@ -3398,6 +3427,7 @@ export function useVoiceCall(
         peer &&
         p.address === peer
       ) {
+        learnPeerKey(peer, p.publicKey);
         requestDmPeerMediaWarmup(curRoom, 'dm-peer-joined', {
           ignoreCooldown: true,
         });
@@ -3430,6 +3460,7 @@ export function useVoiceCall(
         fromTrunc: String(p.fromAddress ?? '').slice(0, 8),
         sessionTrunc: String(p.callSessionId ?? '').slice(0, 8),
       });
+      learnPeerKey(peer, p.fromPublicKey);
       if (isOutboundCallRef.current) {
         void sendCurrentDmRoomKey('dm-key-request').catch(() => {});
         scheduleDmRoomKeyReplays('dm-key-request');
@@ -3677,9 +3708,9 @@ export function useVoiceCall(
   ): Promise<boolean> => {
     const me = userInfo?.address?.trim() ?? '';
     if (!me || !peer) return false;
-    const restored = await restoreDmFriendFromHistory(me, peer, {
-      lookupPublicKey: (address) => getPublicKey(address),
-    });
+    // The peer's key may stay unknown: the caller sends the room key, so
+    // ringing and answering don't need it.
+    const restored = await restoreDmFriendFromHistory(me, peer);
     if (!restored) return false;
     // Signed out or switched account while reading: not this account's.
     if (currentUserAddressRef.current !== me) return false;

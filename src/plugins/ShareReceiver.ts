@@ -40,17 +40,26 @@ export type PendingRevShare = {
   maxFileBytes?: number;
 };
 
+/** A .zip opened with GO, for Dev Mode. */
+export type PendingDevZip = {
+  /** Missing when it could not be read (or is too large). */
+  item?: SharedMediaItem;
+  tooLarge?: boolean;
+};
+
 export type ShareReceivedEvent = {
   pending: boolean;
   /** Missing from builds before chat shares (composer only). */
-  kind?: 'composer' | 'chat' | 'rev';
+  kind?: 'composer' | 'chat' | 'rev' | 'devZip';
 };
 
 interface ShareReceiverNativePlugin {
   getPendingShare(): Promise<{ items: SharedMediaItem[] }>;
   getPendingChatShare(): Promise<{ share: PendingChatShare | null }>;
   getPendingRevShare(): Promise<{ share: PendingRevShare | null }>;
+  getPendingDevZip(): Promise<{ share: PendingDevZip | null }>;
   consumeSharedFile(options: { path: string }): Promise<void>;
+  setDevZipTarget(options: { enabled: boolean }): Promise<void>;
   setShareTarget(options: { target: 'torq' }): Promise<void>;
   addListener(
     eventName: 'shareReceived',
@@ -99,6 +108,16 @@ export const ShareReceiver = {
       return null;
     }
   },
+  /** The .zip waiting for Dev Mode, or null (also on builds without it). */
+  getPendingDevZip: async (): Promise<PendingDevZip | null> => {
+    if (!isShareReceiverAvailable()) return null;
+    try {
+      const res = await ShareReceiverNative.getPendingDevZip();
+      return res?.share && typeof res.share === 'object' ? res.share : null;
+    } catch {
+      return null;
+    }
+  },
   /** Delete the imported cache file once its bytes are in the WebView. */
   consumeSharedFile: async (path: string): Promise<void> => {
     if (!isShareReceiverAvailable()) return;
@@ -115,6 +134,15 @@ export const ShareReceiver = {
       await ShareReceiverNative.setShareTarget({ target });
     } catch {
       // older native build: the entry stays as it is
+    }
+  },
+  /** GO in Android's "Open with" list for a .zip, or not. */
+  setDevZipTarget: async (enabled: boolean): Promise<void> => {
+    if (!isShareReceiverAvailable()) return;
+    try {
+      await ShareReceiverNative.setDevZipTarget({ enabled });
+    } catch {
+      // older native build: GO is not in the list
     }
   },
   addShareListener: async (

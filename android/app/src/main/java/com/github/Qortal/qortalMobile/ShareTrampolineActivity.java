@@ -10,8 +10,9 @@ import java.util.ArrayList;
 
 /**
  * Target of the share-sheet aliases ("Torq" / "Torq Rev" for the Home
- * composer, "GO Groups" / "GO DMs" / "GO Self-DM" for chats). It hands the
- * share on to MainActivity and closes at once.
+ * composer, "GO Groups" / "GO DMs" / "GO Self-DM" for chats) and of GO's
+ * entry in "Open with" for a .zip (Dev Mode). It hands the share on to
+ * MainActivity and closes at once.
  *
  * Why not point the aliases at MainActivity: a share that cold-starts GO
  * would make the alias the root of GO's task, and once that alias is
@@ -40,22 +41,15 @@ public class ShareTrampolineActivity extends Activity {
         finish();
     }
 
-    /** "composer", "rev" or one of the chat targets, after the alias. */
-    private String entryTarget(Intent share) {
-        ComponentName component = share.getComponent();
-        String alias = component != null ? component.getClassName() : "";
-        if (alias.endsWith(".GroupsShareActivity")) return ShareReceiverPlugin.TARGET_CHATS_GROUPS;
-        if (alias.endsWith(".DirectsShareActivity")) return ShareReceiverPlugin.TARGET_CHATS_DIRECTS;
-        if (alias.endsWith(".SelfShareActivity")) return ShareReceiverPlugin.TARGET_CHATS_SELF;
-        if (alias.endsWith(".TorqRevShareActivity")) return ShareReceiverPlugin.TARGET_REV;
-        return ShareReceiverPlugin.TARGET_COMPOSER;
-    }
-
     private Intent buildForward(Intent share) {
         if (share == null) return null;
         String action = share.getAction();
-        String target = entryTarget(share);
-        boolean chat = ShareReceiverPlugin.isChatTarget(target);
+        ComponentName component = share.getComponent();
+        String target = ShareEntryPolicy.target(
+            component != null ? component.getClassName() : null, action);
+        if (target == null) return null;
+        if (ShareReceiverPlugin.TARGET_DEV_ZIP.equals(target)) return forwardZip(share.getData());
+        boolean chat = ShareEntryPolicy.isChatTarget(target);
         Intent forward = new Intent(action);
         forward.setComponent(new ComponentName(this, MainActivity.class));
         forward.setType(share.getType());
@@ -66,15 +60,13 @@ public class ShareTrampolineActivity extends Activity {
                 forward.putExtra(Intent.EXTRA_STREAM, stream);
                 hasStream = true;
             }
-        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+        } else {
             ArrayList<Uri> streams =
                 share.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (streams != null && !streams.isEmpty()) {
                 forward.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streams);
                 hasStream = true;
             }
-        } else {
-            return null;
         }
         boolean hasText = false;
         if (chat) {
@@ -86,6 +78,23 @@ public class ShareTrampolineActivity extends Activity {
             hasText = text != null || subject != null;
         }
         if (!hasStream && !hasText) return null;
+        return addressed(forward, target);
+    }
+
+    /**
+     * A zip opened with GO goes on as a share: as the intent's own address
+     * GO would take it for a link to open.
+     */
+    private Intent forwardZip(Uri zip) {
+        if (zip == null) return null;
+        Intent forward = new Intent(Intent.ACTION_SEND);
+        forward.setComponent(new ComponentName(this, MainActivity.class));
+        forward.setType("application/zip");
+        forward.putExtra(Intent.EXTRA_STREAM, zip);
+        return addressed(forward, ShareReceiverPlugin.TARGET_DEV_ZIP);
+    }
+
+    private static Intent addressed(Intent forward, String target) {
         forward.putExtra(ShareReceiverPlugin.EXTRA_SHARE_TARGET, target);
         // startActivity copies the streams into ClipData; this flag passes on
         // the read grant this activity received for them.

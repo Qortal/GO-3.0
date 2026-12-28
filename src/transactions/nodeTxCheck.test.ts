@@ -1,4 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GoClockState } from '../plugins/QortalBackground';
+
+const clock = vi.hoisted(() => ({
+  offsetMs: 0,
+  state: null as GoClockState | null,
+}));
+vi.mock('../utils/goClock', () => ({
+  rawNow: () => Date.now() + clock.offsetMs,
+  getClockState: () => clock.state,
+}));
 
 // src/test/setup.ts stubs asmcrypto out; address checks need the real SHA-256.
 vi.mock('asmcrypto.js/asmcrypto.all.js', async (importOriginal) =>
@@ -1075,5 +1085,44 @@ describe('i18n', () => {
       expect(text, key).not.toBe(source);
       expect(placeholders(text), key).toEqual(placeholders(source));
     }
+  });
+});
+
+describe('the time a node’s publish is held against', () => {
+  afterEach(() => {
+    clock.offsetMs = 0;
+    clock.state = null;
+  });
+  const HOUR = 3_600_000;
+  /** The phone is behind, GO’s time is Date.now(). */
+  const corrected = (hoursBehind: number, confirmed: boolean) => {
+    const offsetMs = -hoursBehind * HOUR;
+    clock.offsetMs = offsetMs;
+    clock.state = {
+      offsetMs,
+      measuredOffsetMs: offsetMs,
+      confirmed,
+      autoTime: false,
+      rev: 2,
+    };
+  };
+  const signNow = () =>
+    publishBytesToSign(
+      b58(honestTx({ timestamp: BigInt(Date.now() + HOUR) })),
+      {
+        request: request(),
+        publicKey: KEYS.publicKey,
+        nodeConvert: coreConvert,
+      }
+    );
+
+  it('is GO’s time once a second node confirmed it', async () => {
+    corrected(2.5, true);
+    await expect(signNow()).resolves.toEqual(expect.any(String));
+  });
+
+  it('stays the phone’s while only the node in use says so', async () => {
+    corrected(2.5, false);
+    expect((await refusalOf(signNow)).reason).toBe('timestamp');
   });
 });

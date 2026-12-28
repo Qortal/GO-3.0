@@ -28,8 +28,8 @@ import { useTranslation } from 'react-i18next';
 import { downloadFromLocation } from '../../utils/downloadFromLocation';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import {
+  describeMobileSave,
   isSilentSaveFile,
-  mobileSaveLocationLabelFor,
   openSavedMobileFile,
 } from '../../utils/mobileFileSave';
 import { isRefusedForOpen } from '../../utils/nativeFileOpen';
@@ -102,22 +102,28 @@ export const AttachmentCard = ({
     return 'qortal-file';
   };
 
-  const notifySaveResult = (ok: boolean, filename: string, error?: unknown) => {
+  const notifySaved = (
+    filename: string,
+    saved?: { path?: string; name?: string }
+  ) => {
     if (!setInfoSnack || !setOpenSnack) return;
-    if (ok) {
-      if (isSilentSaveFile(filename)) return;
-      setInfoSnack({
-        type: 'success',
-        message: t('core:file_transfer.saved_to', {
-          location: mobileSaveLocationLabelFor(
-            filename,
-            resourceData?.mimeType
-          ),
-        }),
-      });
-      setOpenSnack(true);
-      return;
-    }
+    if (isSilentSaveFile(filename)) return;
+    const { folder, name } = describeMobileSave(
+      saved,
+      filename,
+      resourceData?.mimeType
+    );
+    setInfoSnack({
+      type: 'success',
+      message: t('core:file_transfer.saved_to', {
+        location: `${folder}/${name}`,
+      }),
+    });
+    setOpenSnack(true);
+  };
+
+  const notifySaveFailed = (error: unknown) => {
+    if (!setInfoSnack || !setOpenSnack) return;
     const detail =
       error instanceof Error
         ? error.message
@@ -143,15 +149,16 @@ export const AttachmentCard = ({
         filename,
         mimeType: resourceData?.mimeType,
       });
+      if (result?.cancelled) return;
       if (!result?.success) {
-        notifySaveResult(false, filename, result?.error || 'Save failed');
+        notifySaveFailed(result?.error || 'Save failed');
         return;
       }
       if (result.fileUri) setSavedFile({ uri: result.fileUri, filename });
-      notifySaveResult(true, filename);
+      notifySaved(filename, { path: result.filePath, name: result.fileName });
     } catch (error) {
       console.error(error);
-      notifySaveResult(false, filename, error);
+      notifySaveFailed(error);
     } finally {
       setIsSaving(false);
     }
@@ -211,10 +218,10 @@ export const AttachmentCard = ({
       const blob = await response.blob();
       const saved = await saveFileToDiskGeneric(blob, filename);
       if (saved?.uri) setSavedFile({ uri: saved.uri, filename });
-      notifySaveResult(true, filename);
+      notifySaved(filename, saved);
     } catch (error) {
       console.error(error);
-      notifySaveResult(false, filename, error);
+      notifySaveFailed(error);
     } finally {
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);

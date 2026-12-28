@@ -1,407 +1,143 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, Button, Rating, Typography, alpha, styled } from '@mui/material';
+import { alpha, Box, Button, ButtonBase, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { getBaseApiReact } from '../../../App';
+import { executeEvent } from '../../../utils/events';
+import { AppRating } from '../AppRating';
 import { AppThumbnailAvatar } from '../AppThumbnailAvatar';
-import { StarFilledIcon } from '../../../assets/Icons/StarFilled';
-import { StarEmptyIcon } from '../../../assets/Icons/StarEmpty';
-import AppsIcon from '@mui/icons-material/Apps';
-import LanguageIcon from '@mui/icons-material/Language';
+
+const capital = { postProcess: 'capitalizeFirstChar' } as const;
 
 interface PublishedAppCardProps {
   app: any;
+  myName?: string;
   onUpdate: () => void;
-  onViewStats?: () => void;
-  variant?: 'card' | 'list';
 }
 
-const CardContainer = styled(Box)(({ theme }) => ({
-  display: 'flex',
-  flexDirection: 'column',
-  padding: '16px',
-  borderRadius: '12px',
-  backgroundColor: theme.palette.background.paper,
-  border: `1px solid ${theme.palette.divider}`,
-  gap: '12px',
-  width: '320px',
-  minHeight: '220px',
-}));
-
-const HeaderRow = styled(Box)({
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: '16px',
-});
-
-const AppIcon = styled(Box)(({ theme }) => ({
-  width: '64px',
-  height: '64px',
-  borderRadius: '12px',
-  backgroundColor: theme.palette.action.hover,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  overflow: 'hidden',
-  flexShrink: 0,
-}));
-
-const AppDetails = styled(Box)({
-  display: 'flex',
-  flexDirection: 'column',
-  flex: 1,
-  gap: '4px',
-});
-
-const AppTitle = styled(Typography)(({ theme }) => ({
-  fontSize: '18px',
-  fontWeight: 600,
-  color: theme.palette.text.primary,
-}));
-
-const ServiceBadge = styled(Box, {
-  shouldForwardProp: (prop) => prop !== 'serviceType',
-})<{ serviceType: 'app' | 'website' }>(({ theme, serviceType }) => ({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '4px',
-  padding: '2px 8px',
-  borderRadius: '4px',
-  fontSize: '12px',
-  fontWeight: 500,
-  backgroundColor:
-    serviceType === 'app'
-      ? theme.palette.primary.main + '20'
-      : theme.palette.secondary.main + '20',
-  color:
-    serviceType === 'app'
-      ? theme.palette.primary.main
-      : theme.palette.secondary.main,
-}));
-
-const MetaRow = styled(Box)({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  flexWrap: 'wrap',
-});
-
-const MetaText = styled(Typography)(({ theme }) => ({
-  fontSize: '13px',
-  color: theme.palette.text.secondary,
-}));
-
-const RatingContainer = styled(Box)({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '8px',
-});
-
-const ActionsRow = styled(Box)({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  flexWrap: 'wrap',
-  paddingTop: '8px',
-  borderTop: '1px solid',
-  borderColor: 'divider',
-});
-
-const ActionButton = styled(Button)({
-  textTransform: 'none',
-  fontSize: '13px',
-  padding: '6px 16px',
-  borderRadius: '8px',
-});
-
-const ListItemContainer = styled(Box)(({ theme }) => ({
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  padding: '10px 2px',
-  width: '100%',
-  borderBottom: `1px solid ${alpha(theme.palette.divider, 0.45)}`,
-  backgroundColor: 'transparent',
-  '&:last-of-type': {
-    borderBottom: 'none',
-  },
-}));
-
-const ListAppIcon = styled(Box)(({ theme }) => ({
-  width: '48px',
-  height: '48px',
-  borderRadius: '12px',
-  backgroundColor: alpha(theme.palette.background.paper, 0.5),
-  border: `1px solid ${alpha(theme.palette.divider, 0.4)}`,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  overflow: 'hidden',
-  flexShrink: 0,
-}));
-
-const ListContent = styled(Box)({
-  display: 'flex',
-  flexDirection: 'column',
-  flex: 1,
-  minWidth: 0,
-  gap: '2px',
-});
-
-const ListTitle = styled(Typography)(({ theme }) => ({
-  fontSize: '15px',
-  fontWeight: 600,
-  color: theme.palette.text.primary,
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-}));
-
-const ListMeta = styled(Typography)(({ theme }) => ({
-  fontSize: '12px',
-  color: theme.palette.text.secondary,
-}));
-
+/**
+ * One of the account's own apps or websites: it opens the app's page, and
+ * Update opens the publish form for it.
+ */
 export const PublishedAppCard = ({
   app,
+  myName,
   onUpdate,
-  onViewStats,
-  variant = 'card',
 }: PublishedAppCardProps) => {
-  const { t } = useTranslation(['core']);
-  const [rating, setRating] = useState(0);
-  const [ratingCount, setRatingCount] = useState(0);
-  const hasCalledRef = useRef(false);
-
-  const isWebsite =
-    app?.service === 'WEBSITE' || app?.service?.includes('WEBSITE');
-  const serviceType = isWebsite ? 'website' : 'app';
-
-  const fetchRating = useCallback(async (name: string, service: string) => {
-    try {
-      hasCalledRef.current = true;
-      const pollName = `app-library-${service}-rating-${name}`;
-      const url = `${getBaseApiReact()}/polls/${pollName}`;
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      const responseData = await response.json();
-
-      if (responseData?.pollName) {
-        const urlVotes = `${getBaseApiReact()}/polls/votes/${pollName}`;
-        const responseVotes = await fetch(urlVotes, {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-        });
-
-        const votesData = await responseVotes.json();
-        const voteCount = votesData.voteCounts || [];
-
-        const ratingVotes = voteCount.filter(
-          (vote: any) => !vote.optionName.startsWith('initialValue-')
-        );
-        const initialValueVote = voteCount.find((vote: any) =>
-          vote.optionName.startsWith('initialValue-')
-        );
-
-        let totalScore = 0;
-        let totalVotes = 0;
-
-        ratingVotes.forEach((vote: any) => {
-          const ratingValue = parseInt(vote.optionName, 10);
-          if (ratingValue >= 1 && ratingValue <= 5) {
-            totalScore += ratingValue * vote.voteCount;
-            totalVotes += vote.voteCount;
-          }
-        });
-
-        if (initialValueVote) {
-          const initialRating = parseInt(
-            initialValueVote.optionName.split('-')[1],
-            10
-          );
-          if (initialRating >= 1 && initialRating <= 5) {
-            totalScore += initialRating;
-            totalVotes += 1;
-          }
-        }
-
-        setRating(totalVotes > 0 ? totalScore / totalVotes : 0);
-        setRatingCount(totalVotes);
-      }
-    } catch (error) {
-      console.error('Error fetching rating:', error);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (hasCalledRef.current) return;
-    if (!app?.name || !app?.service) return;
-    fetchRating(app.name, app.service);
-  }, [fetchRating, app?.name, app?.service]);
-
-  const formatDate = (timestamp: number | undefined) => {
-    if (!timestamp) return '';
-    const date = new Date(timestamp);
-    return date.toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-    });
-  };
-
-  if (variant === 'list') {
-    return (
-      <ListItemContainer>
-        <ListAppIcon>
-          <AppThumbnailAvatar
-            appName={app?.name}
-            alt={app?.name}
-            fallbackSize={24}
-            sx={{ height: '36px', width: '36px' }}
-          />
-        </ListAppIcon>
-
-        <ListContent>
-          <Box sx={{ alignItems: 'center', display: 'flex', gap: '8px' }}>
-            <ListTitle>{app?.metadata?.title || app?.name}</ListTitle>
-            <ServiceBadge serviceType={serviceType}>
-              {isWebsite ? (
-                <LanguageIcon sx={{ fontSize: '14px' }} />
-              ) : (
-                <AppsIcon sx={{ fontSize: '14px' }} />
-              )}
-              {isWebsite
-                ? t('core:website', { postProcess: 'capitalizeFirstChar' })
-                : t('core:app', { postProcess: 'capitalizeFirstChar' })}
-            </ServiceBadge>
-          </Box>
-          <Box sx={{ alignItems: 'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <ListMeta>@{app?.name}</ListMeta>
-            {app?.created && (
-              <ListMeta>{formatDate(app.created)}</ListMeta>
-            )}
-            <Rating
-              value={rating}
-              precision={0.1}
-              readOnly
-              size="small"
-              icon={<StarFilledIcon />}
-              emptyIcon={<StarEmptyIcon />}
-              sx={{ fontSize: '14px' }}
-            />
-          </Box>
-        </ListContent>
-
-        <ActionButton
-          variant="contained"
-          color="primary"
-          onClick={onUpdate}
-          sx={{ flexShrink: 0, fontSize: '12px', minWidth: '72px', padding: '4px 10px' }}
-        >
-          {t('core:developer.update', {
-            postProcess: 'capitalizeFirstChar',
-          })}
-        </ActionButton>
-      </ListItemContainer>
-    );
-  }
+  const { t, i18n } = useTranslation(['core']);
+  const title = app?.metadata?.title || app?.name;
+  const published = app?.updated || app?.created;
 
   return (
-    <CardContainer>
-      <HeaderRow>
-        <AppIcon>
-          <AppThumbnailAvatar
-            appName={app?.name}
-            alt={app?.name}
-            fallbackSize={32}
-            sx={{ height: '48px', width: '48px' }}
-          />
-        </AppIcon>
-
-        <AppDetails>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <AppTitle>{app?.metadata?.title || app?.name}</AppTitle>
-            <ServiceBadge serviceType={serviceType}>
-              {isWebsite ? (
-                <LanguageIcon sx={{ fontSize: '14px' }} />
-              ) : (
-                <AppsIcon sx={{ fontSize: '14px' }} />
-              )}
-              {isWebsite
-                ? t('core:website', { postProcess: 'capitalizeFirstChar' })
-                : t('core:app', { postProcess: 'capitalizeFirstChar' })}
-            </ServiceBadge>
-          </Box>
-
-          <MetaRow>
-            {app?.name && (
-              <MetaText>
-                {t('core:name', { postProcess: 'capitalizeFirstChar' })}:{' '}
-                {app.name}
-              </MetaText>
-            )}
-            {app?.created && (
-              <MetaText>
-                {t('core:app_detail.published', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
-                : {formatDate(app.created)}
-              </MetaText>
-            )}
-            {app?.metadata?.categoryName && (
-              <MetaText>
-                {t('core:category', { postProcess: 'capitalizeFirstChar' })}:{' '}
-                {app.metadata.categoryName}
-              </MetaText>
-            )}
-          </MetaRow>
-
-          <RatingContainer>
-            <Rating
-              value={rating}
-              precision={0.1}
-              readOnly
-              size="small"
-              icon={<StarFilledIcon />}
-              emptyIcon={<StarEmptyIcon />}
-            />
-            <MetaText>
-              {rating.toFixed(1)} ({ratingCount})
-            </MetaText>
-          </RatingContainer>
-        </AppDetails>
-      </HeaderRow>
-
-      {app?.metadata?.description && (
-        <Typography
+    <Box
+      sx={{
+        alignItems: 'center',
+        backgroundColor: 'background.paper',
+        border: (theme) =>
+          `1px solid ${alpha(theme.palette.text.primary, 0.1)}`,
+        borderRadius: '16px',
+        boxSizing: 'border-box',
+        display: 'flex',
+        gap: 1,
+        minWidth: 0,
+        p: 1,
+        width: '100%',
+      }}
+    >
+      <ButtonBase
+        component="div"
+        onClick={() => executeEvent('selectedAppInfo', { data: app })}
+        sx={{
+          borderRadius: '12px',
+          flex: 1,
+          gap: 1.5,
+          justifyContent: 'flex-start',
+          minHeight: 56,
+          minWidth: 0,
+          p: 0.5,
+          textAlign: 'start',
+        }}
+      >
+        <Box
           sx={{
-            fontSize: '14px',
-            color: 'text.secondary',
-            lineHeight: 1.5,
+            alignItems: 'center',
+            backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.05),
+            borderRadius: '12px',
+            display: 'flex',
+            flexShrink: 0,
+            height: 48,
+            justifyContent: 'center',
+            overflow: 'hidden',
+            width: 48,
           }}
         >
-          {app.metadata.description.length > 150
-            ? app.metadata.description.substring(0, 150) + '...'
-            : app.metadata.description}
-        </Typography>
-      )}
-
-      <ActionsRow sx={{ borderColor: 'divider' }}>
-        <ActionButton variant="contained" color="primary" onClick={onUpdate}>
-          {t('core:developer.update', {
-            postProcess: 'capitalizeFirstChar',
-          })}
-        </ActionButton>
-        {onViewStats && (
-          <ActionButton variant="outlined" onClick={onViewStats}>
-            {t('core:developer.view_stats', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </ActionButton>
-        )}
-      </ActionsRow>
-    </CardContainer>
+          <AppThumbnailAvatar
+            alt=""
+            appName={app?.name}
+            fallbackSize={24}
+            sx={{ height: '40px', width: '40px' }}
+          />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography
+            sx={{
+              display: '-webkit-box',
+              fontSize: '15px',
+              fontWeight: 600,
+              lineHeight: 1.3,
+              overflow: 'hidden',
+              overflowWrap: 'anywhere',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: 2,
+            }}
+          >
+            {title}
+          </Typography>
+          <Typography
+            noWrap
+            sx={{
+              color: 'text.secondary',
+              fontSize: '12.5px',
+              mt: 0.25,
+            }}
+          >
+            {[
+              published &&
+                new Date(published).toLocaleDateString(i18n?.language, {
+                  dateStyle: 'medium',
+                }),
+              `@${app?.name}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Typography>
+          <Box
+            sx={{
+              mt: 0.25,
+              // The count brings the page's own background with it.
+              '& .MuiTypography-root': {
+                backgroundColor: 'transparent',
+                ml: 0.5,
+              },
+            }}
+          >
+            <AppRating app={app} myName={myName} />
+          </Box>
+        </Box>
+      </ButtonBase>
+      <Button
+        disableElevation
+        onClick={onUpdate}
+        sx={{
+          borderRadius: '12px',
+          flexShrink: 0,
+          fontWeight: 600,
+          minHeight: 44,
+          mr: 0.5,
+          px: 2,
+          textTransform: 'none',
+        }}
+        variant="contained"
+      >
+        {t('core:developer.update', capital)}
+      </Button>
+    </Box>
   );
 };

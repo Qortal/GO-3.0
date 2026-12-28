@@ -8,7 +8,12 @@ vi.mock('../../../background/background', () => ({
 }));
 
 import '../../../i18n/i18n';
-import { isNodeApiKeyRequiredError } from '../nodeAnswer';
+import {
+  isNodeApiKeyRequiredError,
+  isNoRoomForMore,
+  nodeAnswerError,
+  readableNodeError,
+} from '../nodeAnswer';
 import { publishData } from '../publish';
 import type { PublishProgress } from '../publishProgress';
 
@@ -195,5 +200,35 @@ describe('publishData and the node’s answers', () => {
     expect(error.message).toBe(coreSays);
     expect(postedPaths(fetchMock)).toHaveLength(1);
     expect(retries(seen)).toBe(0);
+  });
+});
+
+describe('what the node says', () => {
+  const noRoom =
+    '{"error":312,"message":"transaction invalid: account has too many unconfirmed transactions pending (TOO_MANY_UNCONFIRMED)"}';
+
+  it('tells "no room yet" from a "no"', () => {
+    expect(isNoRoomForMore(nodeAnswerError(400, noRoom))).toBe(true);
+    expect(
+      isNoRoomForMore(
+        nodeAnswerError(
+          400,
+          '{"error":312,"message":"transaction invalid: no balance (NO_BALANCE)"}'
+        )
+      )
+    ).toBe(false);
+    expect(isNoRoomForMore(new Error(noRoom))).toBe(false);
+  });
+
+  it('shows its sentence without the JSON around it', () => {
+    expect(readableNodeError(noRoom)).toBe(
+      'transaction invalid: account has too many unconfirmed transactions pending (TOO_MANY_UNCONFIRMED)'
+    );
+    expect(readableNodeError('Finalize failed: {"message":"disk full"}')).toBe(
+      'disk full'
+    );
+    expect(readableNodeError('Not enough QORT')).toBe('Not enough QORT');
+    expect(readableNodeError('{broken')).toBe('{broken');
+    expect(readableNodeError('{"error":5}')).toBe('{"error":5}');
   });
 });

@@ -35,7 +35,7 @@ export type NativeRingState = {
   name?: string;
   /** 'native' (seen while the page slept), 'page', 'legacy'. */
   source?: string;
-  /** The tray notification with the ringtone is up: the page should not ring too. */
+  /** The tray notification with the ringtone is up. */
   posted?: boolean;
   /** Silenced by the power key (no ringtone). */
   silent?: boolean;
@@ -101,7 +101,8 @@ export interface QortalCallPlugin {
   /**
    * The page rings (or updates name / avatar). Native posts the ringing
    * notification only while GO is off screen, the screen is off or the
-   * phone is locked; 'ringStateChanged' says when (posted).
+   * phone is locked ('ringStateChanged' says when: posted) and rings
+   * without one while the page shows the ring.
    */
   showIncomingCall(options: {
     callId: string;
@@ -123,9 +124,13 @@ export interface QortalCallPlugin {
     reason?: string;
   }): Promise<{ ok: boolean }>;
 
-  /** Addresses this signed-in page answers calls for ([] on logout). */
+  /**
+   * Addresses this signed-in page answers calls for ([] on logout), and the
+   * people its account blocked: a call from them doesn't ring.
+   */
   setRingAddresses(options: {
     addresses: string[];
+    blocked?: string[];
   }): Promise<{ ok: boolean; count: number }>;
 
   /** Last accept / decline / open / hangup (<= 60 s old), or {}. */

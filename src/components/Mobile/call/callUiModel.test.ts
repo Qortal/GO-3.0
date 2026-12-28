@@ -13,6 +13,8 @@ import {
   groupTransport,
   incomingSwitchPlan,
   isQortalGroupRoom,
+  isSilent,
+  micButtonLabel,
   groupRelaying,
   isRelayingRole,
   nativeCallStrings,
@@ -71,6 +73,33 @@ describe('deriveDirectPhase', () => {
       })
     ).toBe('reconnecting');
     expect(deriveDirectPhase({ ...base, callState: 'ended' })).toBe('ended');
+  });
+});
+
+describe('group call on a phone without a microphone', () => {
+  it('says why nobody hears it, also before it is muted', () => {
+    const denied = view({
+      kind: 'group',
+      microphoneProblem: 'microphone-denied',
+    });
+    expect(isSilent(denied)).toBe(true);
+    expect(micButtonLabel(t, denied)).toBe('core:go_call.no_microphone');
+    expect(callDetailText(t, denied)).toBe(
+      'core:go_call.microphone_denied_help'
+    );
+    expect(
+      callDetailText(t, { ...denied, microphoneProblem: 'microphone-failed' })
+    ).toBe('core:go_call.microphone_failed_help');
+    expect(callDetailText(t, { ...denied, phase: 'ended' })).toBeNull();
+  });
+
+  it('with a microphone only mute counts', () => {
+    expect(isSilent(view())).toBe(false);
+    expect(micButtonLabel(t, view())).toBe('core:go_call.mute');
+    expect(isSilent(view({ muted: true }))).toBe(true);
+    expect(micButtonLabel(t, view({ muted: true }))).toBe(
+      'core:go_call.unmute'
+    );
   });
 });
 

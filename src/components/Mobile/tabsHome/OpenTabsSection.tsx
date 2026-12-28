@@ -23,8 +23,8 @@ import {
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import ClearAllRoundedIcon from '@mui/icons-material/ClearAllRounded';
-import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
-import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
+import { useStore } from 'jotai';
+import { navigationControllerAtom } from '../../../atoms/global';
 import { extractComponents } from '../../../utils/qortalLink/parseQortalLink';
 import {
   filterAppTabsForMobile,
@@ -40,14 +40,16 @@ import { useMobileTabOrganization } from '../useMobileTabOrganization';
 import {
   closeAllOpenTabs,
   closeOpenTab,
+  closeOpenTabs,
+  launchAppWindow,
   openOrSelectTab,
   useOpenTabs,
   type OpenTab,
 } from '../useOpenTabs';
-import { MobileTabOptionsDialog } from '../MobileTabOptionsDialog';
 import { MobileTabAppDetailsDialog } from '../MobileTabAppDetailsDialog';
 import { MOBILE_TABS_DIALOG_Z } from '../mobileLayout';
-import { buildTabQortalUrl } from '../tabQortalLink';
+import { buildTabQortalUrl, liveTabQortalUrl } from '../tabQortalLink';
+import { TabMenu, type TabMenuTarget } from './TabMenu';
 import { TabPreviewCard } from './TabPreviewCard';
 import { useShownWindows } from './useShownWindows';
 import { groupTabsIntoStacks, type TabStack } from './tabStacks';
@@ -59,12 +61,8 @@ const CARD_ATTR = 'data-open-tab';
 const FLIP_STALE_MS = 1400;
 
 type OpenTabsSectionProps = {
-  /** The Apps window and this section are on screen. */
+  /** The Apps window and its page with this section are on screen. */
   isVisible: boolean;
-  /** The last open tab closed while this section was on screen. */
-  onEmpty: () => void;
-  /** The empty state's button: to the Pinned section. */
-  onShowPinned: () => void;
 };
 
 type Renaming =
@@ -72,18 +70,14 @@ type Renaming =
   | { kind: 'folder'; id: string; value: string };
 
 /**
- * GO: the Apps window's Open tabs section. Every open Q-App or website is a
+ * GO: the open tabs, over the pinned apps in the Apps window; nothing while
+ * no tab is open. Every open Q-App or website is a
  * card with a picture of its page (several windows of one app share a
  * card); tap one to go back to it, × closes it, Close all closes every tab
- * but the locked ones. Long-press a card for its options: rename it,
- * change its qortal:// address, put it in a folder of the pinned apps, or
- * see the app's details.
+ * but the locked ones. Hold a card for its menu (TabMenu): close it or the
+ * others, pin the app, share the page, and more.
  */
-function OpenTabsSectionInner({
-  isVisible,
-  onEmpty,
-  onShowPinned,
-}: OpenTabsSectionProps) {
+function OpenTabsSectionInner({ isVisible }: OpenTabsSectionProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const org = useMobileTabOrganization();
@@ -117,8 +111,22 @@ function OpenTabsSectionInner({
     () => new Set()
   );
 
-  const [optionsTab, setOptionsTab] = useState<OpenTab | null>(null);
-  const [detailsTab, setDetailsTab] = useState<OpenTab | null>(null);
+  const store = useStore();
+  const [menu, setMenu] = useState<TabMenuTarget | null>(null);
+  const openMenu = (tab: OpenTab, anchor: HTMLElement | null) => {
+    const live = store.get(navigationControllerAtom) as Record<
+      string,
+      { currentLink?: string } | undefined
+    >;
+    setMenu({
+      tab,
+      anchor,
+      url: liveTabQortalUrl(tab, live?.[String(tab.tabId)]?.currentLink),
+    });
+  };
+  const closeMenu = useCallback(() => setMenu(null), []);
+  // The details, and where to go back to their tab's menu.
+  const [details, setDetails] = useState<TabMenuTarget | null>(null);
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const [address, setAddress] = useState<{
     tab: OpenTab;
@@ -148,21 +156,11 @@ function OpenTabsSectionInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabsKey]);
 
-  // The last tab closed while the section shows: the window moves on.
-  const hadTabsRef = useRef(tabs.length > 0);
-  const onEmptyRef = useRef(onEmpty);
-  onEmptyRef.current = onEmpty;
-  useEffect(() => {
-    const hadTabs = hadTabsRef.current;
-    hadTabsRef.current = tabs.length > 0;
-    if (hadTabs && tabs.length === 0 && isVisible) onEmptyRef.current();
-  }, [isVisible, tabs.length]);
-
   // Leaving the window drops what was open over the cards.
   useEffect(() => {
     if (isVisible) return;
-    setOptionsTab(null);
-    setDetailsTab(null);
+    setMenu(null);
+    setDetails(null);
     setRenaming(null);
     setAddress(null);
   }, [isVisible]);
@@ -172,9 +170,10 @@ function OpenTabsSectionInner({
     itemAttr: CARD_ATTR,
     enabled: isVisible,
     allowDrag: false,
-    onMenu: (stackKey) => {
+    menuOnHold: true,
+    onMenu: (stackKey, anchor) => {
       const stack = stacks.find((item) => item.key === stackKey);
-      if (stack) setOptionsTab(shownFor(stack));
+      if (stack) openMenu(shownFor(stack), anchor);
     },
     onMove: () => undefined,
     onDrop: () => undefined,
@@ -192,6 +191,17 @@ function OpenTabsSectionInner({
     closeOpenTab(String(tab.tabId || ''));
   };
 
+  /** The cards shrink away, then their tabs close and the others move up. */
+  const closeCards = (closing: TabStack[], close: () => void) => {
+    setClosingStackKeys(
+      (prev) => new Set([...prev, ...closing.map((stack) => stack.key)])
+    );
+    window.setTimeout(() => {
+      measureCards();
+      close();
+    }, 170);
+  };
+
   // Closing a card closes its last window with the card; with several
   // windows the card stays and shows the next one.
   const closeStack = (stack: TabStack) => {
@@ -206,12 +216,28 @@ function OpenTabsSectionInner({
       return;
     }
     if (closingStackKeys.has(stack.key)) return;
-    setClosingStackKeys((prev) => new Set(prev).add(stack.key));
-    window.setTimeout(() => {
-      measureCards();
-      stack.tabs.forEach((tab) => closeOpenTab(String(tab.tabId || '')));
-    }, 170);
+    closeCards([stack], () =>
+      stack.tabs.forEach((tab) => closeOpenTab(String(tab.tabId || '')))
+    );
   };
+
+  /** Every window of these apps; a locked one stays, with its card. */
+  const closeStacks = (closing: TabStack[]) => {
+    const tabIds = closing.flatMap((stack) =>
+      stack.tabs.map((tab) => String(tab.tabId || ''))
+    );
+    closeCards(
+      closing.filter((stack) => !stack.tabs.some((tab) => tab.lock)),
+      () => closeOpenTabs(tabIds.filter(Boolean))
+    );
+  };
+
+  const stackOf = (tab: OpenTab | undefined) =>
+    tab
+      ? stacks.find((stack) =>
+          stack.tabs.some((item) => item.tabId === tab.tabId)
+        )
+      : undefined;
 
   const closeDialogs = useCallback(() => {
     setRenaming(null);
@@ -220,26 +246,26 @@ function OpenTabsSectionInner({
   useCloseWithGoWindows(Boolean(renaming || address), closeDialogs);
 
   // Back closes the dialog on top first: a name or address being edited,
-  // then the details, then the options. MUI's own dialogs have no back.
+  // then the details, then the menu.
   useAndroidBack(
     () => {
       if (renaming || address) {
         closeDialogs();
         return true;
       }
-      if (detailsTab) {
-        setDetailsTab(null);
+      if (details) {
+        setDetails(null);
         return true;
       }
-      if (optionsTab) {
-        setOptionsTab(null);
+      if (menu) {
+        setMenu(null);
         return true;
       }
       return false;
     },
     {
       priority: BACK_PRIORITY.dialog,
-      enabled: Boolean(renaming || address || detailsTab || optionsTab),
+      enabled: Boolean(renaming || address || details || menu),
     }
   );
 
@@ -281,7 +307,7 @@ function OpenTabsSectionInner({
   const activeWindowId = selectedTab?.tabId ? String(selectedTab.tabId) : null;
 
   return (
-    <Box sx={{ pt: 0.5 }}>
+    <Box sx={tabs.length > 0 ? { pb: 3, pt: 0.5 } : undefined}>
       {tabs.length > 0 ? (
         <>
           <Box
@@ -401,130 +427,70 @@ function OpenTabsSectionInner({
             })}
           </Box>
         </>
-      ) : (
-        <Box
-          sx={{
-            alignItems: 'center',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.25,
-            px: 2,
-            py: 5,
-            textAlign: 'center',
-          }}
-        >
-          <Box
-            sx={{
-              alignItems: 'center',
-              backgroundColor: alpha(theme.palette.primary.main, 0.12),
-              borderRadius: '18px',
-              color: 'primary.main',
-              display: 'flex',
-              height: 58,
-              justifyContent: 'center',
-              mb: 0.5,
-              width: 58,
-            }}
-          >
-            <LayersRoundedIcon sx={{ fontSize: 30 }} />
-          </Box>
-          <Typography sx={{ fontSize: 17, fontWeight: 700 }}>
-            {t('core:tabs_home.no_open_tabs', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-          <Typography
-            sx={{ color: 'text.secondary', fontSize: 13.5, maxWidth: 300 }}
-          >
-            {t('core:tabs_home.no_open_tabs_hint', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-          <Button
-            onClick={onShowPinned}
-            startIcon={<PushPinRoundedIcon />}
-            sx={{ borderRadius: 999, mt: 1, px: 2.5 }}
-            variant="contained"
-          >
-            {t('core:tabs_home.go_to_pinned', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Button>
-        </Box>
-      )}
+      ) : null}
 
-      <MobileTabOptionsDialog
-        currentFolderId={
-          optionsTab ? (org.getFolderForTab(optionsTab)?.id ?? null) : null
-        }
+      <TabMenu
+        actions={{
+          onAddToFolder: (tab, folderId) => {
+            void org.addTabToFolder(tab, folderId).then((added) => {
+              if (added) tellAddedTo(folderId);
+            });
+          },
+          onChangeAddress: (tab) =>
+            setAddress({ tab, value: buildTabQortalUrl(tab) }),
+          onCloseOthers: (tab) => {
+            const own = stackOf(tab);
+            closeStacks(stacks.filter((stack) => stack !== own));
+          },
+          onCloseTab: (tab) => {
+            const own = stackOf(tab);
+            if (own) closeStack(own);
+          },
+          onCloseWindows: (tab) => {
+            const own = stackOf(tab);
+            if (own) closeStacks([own]);
+          },
+          onNewFolder: (tab) => {
+            const name = t('core:tabs_home.new_folder_name', {
+              postProcess: 'capitalizeFirstChar',
+            });
+            void org.createFolder(name, tab).then((id) => {
+              if (id) setRenaming({ kind: 'folder', id, value: name });
+            });
+          },
+          onNewWindow: launchAppWindow,
+          onRemoveFromFolder: (tab) => void org.removeTabFromFolder(tab),
+          onRename: (tab) =>
+            setRenaming({ kind: 'tab', tab, value: org.getTabTitle(tab) }),
+          onRestoreName: (tab) => void org.restoreTabName(tab),
+          onShowDetails: () => setDetails(menu),
+        }}
+        folderId={menu ? (org.getFolderForTab(menu.tab)?.id ?? null) : null}
         folders={org.folders}
-        hasCustomLabel={
-          optionsTab
+        hasCustomName={
+          menu
             ? Boolean(
-                org.organization.tabOverrides[getOpenTabKey(optionsTab)]
+                org.organization.tabOverrides[getOpenTabKey(menu.tab)]
                   ?.customLabel
               )
             : false
         }
-        onAddToFolder={(folderId) => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (!tab) return;
-          void org.addTabToFolder(tab, folderId).then((added) => {
-            if (added) tellAddedTo(folderId);
-          });
-        }}
-        onChangeAddress={() => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (!tab || tab.internal) return;
-          setAddress({ tab, value: buildTabQortalUrl(tab) });
-        }}
-        onClose={() => setOptionsTab(null)}
-        onCreateFolder={() => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (!tab) return;
-          const name = t('core:tabs_home.new_folder_name', {
-            postProcess: 'capitalizeFirstChar',
-          });
-          void org.createFolder(name, tab).then((id) => {
-            if (id) setRenaming({ kind: 'folder', id, value: name });
-          });
-        }}
-        onRemoveFromFolder={() => {
-          if (optionsTab) void org.removeTabFromFolder(optionsTab);
-          setOptionsTab(null);
-        }}
-        onRename={() => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (!tab) return;
-          setRenaming({ kind: 'tab', tab, value: org.getTabTitle(tab) });
-        }}
-        onRestoreName={() => {
-          if (optionsTab) void org.restoreTabName(optionsTab);
-          setOptionsTab(null);
-        }}
-        onShowDetails={() => {
-          const tab = optionsTab;
-          setOptionsTab(null);
-          if (tab) setDetailsTab(tab);
-        }}
-        open={Boolean(optionsTab)}
-        tab={optionsTab}
-        tabTitle={optionsTab ? org.getTabTitle(optionsTab) : ''}
+        hasOthers={stacks.length > 1}
+        onClose={closeMenu}
+        target={menu}
+        title={menu ? org.getTabTitle(menu.tab) : ''}
+        windows={stackOf(menu?.tab)?.tabs.length ?? 1}
       />
 
       <MobileTabAppDetailsDialog
-        displayTitle={detailsTab ? org.getTabTitle(detailsTab) : ''}
-        onClose={() => setDetailsTab(null)}
+        displayTitle={details ? org.getTabTitle(details.tab) : ''}
+        onClose={() => setDetails(null)}
         onOpenTabOptions={(tab) => {
-          setDetailsTab(null);
-          setOptionsTab(tab);
+          setDetails(null);
+          openMenu(tab, details?.anchor ?? null);
         }}
-        open={Boolean(detailsTab)}
-        tab={detailsTab}
+        open={Boolean(details)}
+        tab={details?.tab ?? null}
       />
 
       <Dialog

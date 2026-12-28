@@ -1,3 +1,4 @@
+import type { MicrophoneProblem } from '../call/audioDevices';
 import type { GroupCallAudioQualityProfile } from './groupCallAudioProfile';
 import type { GroupCallLocalConnectionHint } from './groupCallLocalConnectionHint';
 import type { GroupCallMetricsSnapshot } from './router';
@@ -71,6 +72,8 @@ export interface GroupCallControllerSnapshot {
   topologyLabel: AudioEngineTopologyLabel;
   gcallJoinError: string | null;
   muted: boolean;
+  /** Nobody hears this device: its microphone did not open, and why. */
+  microphoneProblem: MicrophoneProblem | null;
   hearCall: boolean;
   roomId: string;
   memberPrimaryNames: Record<string, string>;

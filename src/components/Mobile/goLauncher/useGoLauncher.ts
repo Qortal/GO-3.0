@@ -8,6 +8,7 @@ import {
   sortablePinnedAppsAtom,
   userInfoAtom,
 } from '../../../atoms/global';
+import { accountHasName } from '../../../utils/accountInfo';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
 import type { PinnedApp } from '../../../utils/pinnedAppsSettings';
 import {
@@ -107,8 +108,11 @@ export function useGoLauncher() {
   const countEdit = useCountLauncherEdit(address || null);
 
   // Accounts without a name have no settings on QDN: nothing to wait for.
+  // That is for the node to say; until it has, the pins wait.
   const pinListSettled =
-    !myName || isUsingImportExport === true || isPinListSettled(address);
+    accountHasName(userInfo) === false ||
+    isUsingImportExport === true ||
+    isPinListSettled(address);
   useEffect(() => {
     if (!address) return;
     void ensureGoLauncherReady(store, address, {

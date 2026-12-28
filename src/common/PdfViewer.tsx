@@ -34,11 +34,11 @@ import {
 } from '../qortinoAgent/pdfJsLoader';
 import { saveQdnMediaToDevice } from '../qortinoAgent/qortinoMediaActions';
 import {
-  mobileSaveLocationLabelFor,
+  describeMobileSave,
   saveBlobToMobileDocuments,
 } from '../utils/mobileFileSave';
 import { saveFileToDiskGeneric } from '../utils/generateWallet/generateWallet';
-import { normalizeFilename } from '../utils/downloadFromLocation';
+import { fileNameFromTitle } from '../utils/receivedFileName';
 import {
   QortinoZoomableBox,
   ZOOMABLE_BOX_LIMITS,
@@ -546,10 +546,7 @@ export const PdfViewer = () => {
     savePageLook(look);
   };
 
-  const pdfFileName = () =>
-    normalizeFilename(
-      title.toLowerCase().endsWith('.pdf') ? title : `${title}.pdf`
-    );
+  const pdfFileName = () => fileNameFromTitle(title, 'pdf', 'document');
 
   const handleSave = async () => {
     if (saving) return;
@@ -572,9 +569,13 @@ export const PdfViewer = () => {
       if (!blob) throw new Error('Nothing to save');
       const filename = pdfFileName();
       if (Capacitor.isNativePlatform()) {
-        await saveBlobToMobileDocuments(filename, blob);
+        const { folder, name } = describeMobileSave(
+          await saveBlobToMobileDocuments(filename, blob),
+          filename,
+          blob.type
+        );
         setToast(
-          `Saved to ${mobileSaveLocationLabelFor(filename, blob.type)}/${filename}`
+          t('core:file_transfer.saved_to', { location: `${folder}/${name}` })
         );
       } else {
         await saveFileToDiskGeneric(blob, filename);

@@ -118,6 +118,47 @@ describe('useSendQortOverlay (GO-10)', () => {
     expect(getPendingPaymentRequest()).toBeNull();
   });
 
+  it("opens a waiting link after GO's time was corrected", () => {
+    // The phone is an hour behind; GO learns it while the link waits.
+    let correction = 0;
+    const phoneNow = () => clock;
+    vi.spyOn(Date, 'now').mockImplementation(() => phoneNow() + correction);
+    window.__goClock = { phoneNow, setOffset: () => {} };
+    const joinGroup = vi.fn((_event: CustomEvent) =>
+      clearPendingJoinGroupRequest()
+    );
+    try {
+      // Without a clock of its own, as App uses it.
+      const walletUnlockedRef = { current: false };
+      const { result, rerender } = renderHook(
+        ({ unlocked }: { unlocked: boolean }) => {
+          walletUnlockedRef.current = unlocked;
+          return useSendQortOverlay({
+            walletUnlocked: unlocked,
+            walletUnlockedRef,
+            address: unlocked ? ADDRESS : '',
+          });
+        },
+        { initialProps: { unlocked: false } }
+      );
+      act(() => {
+        handleQortalDeepLink(PAY_LINK);
+        handleQortalDeepLink('qortal://use-group/action-join/groupid-42');
+      });
+      subscribeToEvent('globalActionJoinGroup', joinGroup);
+      correction = 60 * 60_000;
+
+      rerender({ unlocked: true });
+      expect(result.current.isOpen).toBe(true);
+      expect(result.current.paymentTo).toBe(RECIPIENT);
+      expect(joinGroup).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribeFromEvent('globalActionJoinGroup', joinGroup);
+      delete window.__goClock;
+      vi.restoreAllMocks();
+    }
+  });
+
   it('closing Send only closes it and forgets the recipient', () => {
     const { result } = mount(true);
     act(() => {

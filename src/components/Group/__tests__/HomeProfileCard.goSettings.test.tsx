@@ -44,6 +44,11 @@ i18n.init({
 
 import {
   balanceAtom,
+  blockedAddressesAtom,
+  blockedNamesAtom,
+  blockedUsersAtom,
+  isOpenBlockedModalAtom,
+  rawWalletAtom,
   selectedNodeInfoAtom,
   userInfoAtom,
 } from '../../../atoms/global';
@@ -55,11 +60,10 @@ const theme = createTheme({
   },
 });
 
+const ADDRESS = 'QVosNNasvHkNBAQ6rCYVepY3ax8XQsyv1H';
+
 const openSettings = (store = createStore()) => {
-  store.set(userInfoAtom, {
-    name: 'alice',
-    address: 'QVosNNasvHkNBAQ6rCYVepY3ax8XQsyv1H',
-  });
+  store.set(userInfoAtom, { name: 'alice', address: ADDRESS });
   store.set(balanceAtom, 1);
   render(
     <JotaiProvider store={store}>
@@ -112,13 +116,20 @@ describe('HomeProfileCard settings on GO', () => {
 });
 
 describe('HomeProfileCard blocked accounts', () => {
-  it('explains that a public node decides who is blocked', () => {
-    openSettings();
+  it.each([
+    ['no node of your own', undefined],
+    ['a public node', 'https://ext-node.qortal.link'],
+  ])('says that the list is private and on this phone, on %s', (_node, url) => {
+    const store = createStore();
+    if (url) store.set(selectedNodeInfoAtom, { url, apikey: '' });
+    openSettings(store);
     fireEvent.click(tab(/^blocked$/i)!);
-    expect(screen.getByText("You're on a public node")).toBeTruthy();
+    expect(screen.getByText('Kept on this phone')).toBeTruthy();
+    expect(screen.getByText(/the list is private/i)).toBeTruthy();
+    expect(screen.queryByText("You're on a public node")).toBeNull();
   });
 
-  it('drops the note on your own node', () => {
+  it('says that others share the list of your own node', () => {
     const store = createStore();
     store.set(selectedNodeInfoAtom, {
       url: 'http://127.0.0.1:12391',
@@ -126,7 +137,36 @@ describe('HomeProfileCard blocked accounts', () => {
     });
     openSettings(store);
     fireEvent.click(tab(/^blocked$/i)!);
-    expect(screen.queryByText("You're on a public node")).toBeNull();
+    expect(screen.getByText('Kept on this phone and your node')).toBeTruthy();
+    expect(
+      screen.getByText(/everyone who uses that node shares that list/i)
+    ).toBeTruthy();
+    expect(screen.queryByText(/the list is private/i)).toBeNull();
+  });
+
+  it('shows a person once, by name and address, and opens the block window', () => {
+    const bob = `Q${'B'.repeat(33)}`;
+    const store = createStore();
+    store.set(rawWalletAtom, { address0: ADDRESS } as never);
+    store.set(blockedUsersAtom, {
+      accounts: {
+        [ADDRESS]: {
+          addresses: { [bob]: { at: 1, name: 'Bob' } },
+          names: { Bob: { at: 1 }, Carol: { at: 1 } },
+        },
+      },
+      nodes: {},
+    });
+    store.set(blockedAddressesAtom, { [bob]: true });
+    store.set(blockedNamesAtom, { Bob: true, Carol: true });
+    openSettings(store);
+    fireEvent.click(tab(/^blocked$/i)!);
+    expect(screen.getAllByText(/Bob/).map((row) => row.textContent)).toEqual([
+      `Bob · ${bob.slice(0, 10)}…${bob.slice(-8)}`,
+    ]);
+    expect(screen.getByText('Carol')).toBeTruthy();
+    fireEvent.click(tab(/^block someone$/i)!);
+    expect(store.get(isOpenBlockedModalAtom)).toBe(true);
   });
 });
 

@@ -8,6 +8,7 @@
 import { Buffer } from 'buffer';
 import { createLogThrottle } from './shims/logger';
 import { installLoopLagProbe, runTimedTask } from './loopLag';
+import { installWorkerClock, setWorkerClock } from './workerClock';
 
 (globalThis as any).Buffer = (globalThis as any).Buffer || Buffer;
 (globalThis as any).process = (globalThis as any).process || {
@@ -61,12 +62,16 @@ type BootMessage = {
   t: 'boot';
   // Never the API key: membership checks do not use one (groupValidation.ts).
   config: { apiBase: string; apiKeyConfigured?: boolean | null };
+  /** Phone clock minus GO's time (goClock.ts). */
+  clockOffsetMs: number;
 };
 
 const early: unknown[] = [];
 let handler: (data: any) => void;
 
 async function boot(msg: BootMessage): Promise<void> {
+  // First: the database drops expired messages as it opens.
+  installWorkerClock(msg.clockOffsetMs);
   try {
     const { initMobileFs } = await import('./shims/fs');
     await initMobileFs();
@@ -147,6 +152,11 @@ function attachRpcPort(port: MessagePort): void {
 self.onmessage = (event: MessageEvent) => {
   if (event.data?.t === 'rpc-port' && event.ports[0]) {
     attachRpcPort(event.ports[0]);
+    return;
+  }
+  // At once: whatever is queued is judged by the time that is right now.
+  if (event.data?.t === 'clock') {
+    setWorkerClock(event.data.offsetMs, event.data.rev);
     return;
   }
   runTimedTask('message', () => enqueueWorkerMessage(event.data));

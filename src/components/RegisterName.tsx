@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Box,
+  Button,
   ButtonBase,
   Dialog,
   TextField,
@@ -11,10 +12,15 @@ import { alpha } from '@mui/material/styles';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CloseIcon from '@mui/icons-material/Close';
-import { getBaseApiReact } from '../App';
 import { getFee } from '../background/background.ts';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
+import {
+  ACCOUNT_NAME_MAX_BYTES,
+  CHAIN_NAME_MIN_BYTES,
+  cleanChainName,
+} from '../utils/chainNames';
+import { checkNameAvailability } from '../utils/nameAvailability';
 import { BarSpinner } from '../common/Spinners/BarSpinner/BarSpinner';
 import CheckIcon from '@mui/icons-material/Check';
 import ErrorIcon from '@mui/icons-material/Error';
@@ -28,6 +34,8 @@ enum NameAvailability {
   LOADING = 'loading',
   AVAILABLE = 'available',
   NOT_AVAILABLE = 'not-available',
+  BAD_LENGTH = 'bad-length',
+  CHECK_FAILED = 'check-failed',
 }
 
 export const RegisterName = ({
@@ -45,6 +53,9 @@ export const RegisterName = ({
   const [isNameAvailable, setIsNameAvailable] = useState<NameAvailability>(
     NameAvailability.NULL
   );
+  const [checkAttempt, setCheckAttempt] = useState(0);
+  // What is checked, named in the messages and signed.
+  const nameToRegister = cleanChainName(registerNameValue);
   const [nameFee, setNameFee] = useState(null);
   const theme = useTheme();
   const isDarkMode = theme.palette.mode === 'dark';
@@ -78,36 +89,25 @@ export const RegisterName = ({
     : '0 4px 10px rgba(24,32,44,0.06), inset 0 1px 0 rgba(255,255,255,0.5)';
   const contentColumnMaxWidth = 428;
 
-  const checkIfNameExisits = async (name) => {
-    if (!name?.trim()) {
-      setIsNameAvailable(NameAvailability.NULL);
-
-      return;
-    }
-    setIsNameAvailable(NameAvailability.LOADING);
-    try {
-      const res = await fetch(`${getBaseApiReact()}/names/` + name);
-      const data = await res.json();
-      if (data?.message === 'name unknown' || data?.error) {
-        setIsNameAvailable(NameAvailability.AVAILABLE);
-      } else {
-        setIsNameAvailable(NameAvailability.NOT_AVAILABLE);
-      }
-    } catch (error) {
-      setIsNameAvailable(NameAvailability.AVAILABLE);
-    }
-  };
-  // Debounce logic
   useEffect(() => {
-    const handler = setTimeout(() => {
-      checkIfNameExisits(registerNameValue);
+    // The last answer was about the name before this one.
+    setIsNameAvailable(
+      nameToRegister ? NameAvailability.LOADING : NameAvailability.NULL
+    );
+    if (!nameToRegister) return;
+
+    let isCurrent = true;
+    // Debounce logic
+    const handler = setTimeout(async () => {
+      const result = await checkNameAvailability(nameToRegister);
+      if (isCurrent) setIsNameAvailable(result as NameAvailability);
     }, 500);
 
-    // Cleanup timeout if searchValue changes before the timeout completes
     return () => {
+      isCurrent = false;
       clearTimeout(handler);
     };
-  }, [registerNameValue]);
+  }, [nameToRegister, checkAttempt]);
 
   const openRegisterNameFunc = useCallback(
     (e) => {
@@ -159,7 +159,7 @@ export const RegisterName = ({
             postProcess: 'capitalizeFirstChar',
           })
         );
-      if (!registerNameValue)
+      if (!nameToRegister)
         throw new Error(
           t('core:action.enter_name', {
             postProcess: 'capitalizeFirstChar',
@@ -173,7 +173,6 @@ export const RegisterName = ({
         }),
         publishFee: fee.fee + ' QORT',
       });
-      const nameToRegister = registerNameValue.trim();
       setIsLoadingRegisterName(true);
       setIsOpen(false);
       setRegisterNameValue('');
@@ -230,7 +229,7 @@ export const RegisterName = ({
   const hasInsufficientBalance =
     !balance || (nameFee && balance && +balance < +nameFee);
   const isRegisterDisabled =
-    !registerNameValue.trim() ||
+    !nameToRegister ||
     isLoadingRegisterName ||
     isNameAvailable !== NameAvailability.AVAILABLE ||
     !balance ||
@@ -387,6 +386,7 @@ export const RegisterName = ({
                 fullWidth
                 variant="outlined"
                 size="medium"
+                onBlur={() => setRegisterNameValue(cleanChainName)}
                 onChange={(e) => setRegisterNameValue(e.target.value)}
                 value={registerNameValue}
                 placeholder={t('core:name', {
@@ -500,15 +500,17 @@ export const RegisterName = ({
                     lineHeight: 1.4,
                   }}
                 >
+                  {/* Not capitalized: the sentence starts with the name. */}
                   {t('core:message.generic.name_available', {
-                    name: registerNameValue,
-                    postProcess: 'capitalizeFirstChar',
+                    name: nameToRegister,
                   })}
                 </Typography>
               </Box>
             )}
 
-            {isNameAvailable === NameAvailability.NOT_AVAILABLE && (
+            {(isNameAvailable === NameAvailability.NOT_AVAILABLE ||
+              isNameAvailable === NameAvailability.BAD_LENGTH ||
+              isNameAvailable === NameAvailability.CHECK_FAILED) && (
               <Box
                 sx={{
                   alignItems: 'center',
@@ -537,16 +539,35 @@ export const RegisterName = ({
                 <Typography
                   sx={{
                     color: theme.palette.text.primary,
+                    flexGrow: 1,
                     fontSize: '0.77rem',
                     fontWeight: 500,
                     lineHeight: 1.4,
                   }}
                 >
-                  {t('core:message.generic.name_unavailable', {
-                    name: registerNameValue,
-                    postProcess: 'capitalizeFirstChar',
-                  })}
+                  {isNameAvailable === NameAvailability.BAD_LENGTH
+                    ? t('core:message.error.name_length', {
+                        min: CHAIN_NAME_MIN_BYTES,
+                        max: ACCOUNT_NAME_MAX_BYTES,
+                        postProcess: 'capitalizeFirstChar',
+                      })
+                    : isNameAvailable === NameAvailability.CHECK_FAILED
+                      ? t('core:message.error.name_check_failed', {
+                          postProcess: 'capitalizeFirstChar',
+                        })
+                      : t('core:message.generic.name_unavailable', {
+                          name: nameToRegister,
+                        })}
                 </Typography>
+                {isNameAvailable === NameAvailability.CHECK_FAILED && (
+                  <Button
+                    onClick={() => setCheckAttempt((prev) => prev + 1)}
+                    size="small"
+                    sx={{ flexShrink: 0, textTransform: 'none' }}
+                  >
+                    {t('core:retry', { postProcess: 'capitalizeFirstChar' })}
+                  </Button>
+                )}
               </Box>
             )}
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import {
   Box,
@@ -23,6 +23,8 @@ import type { AppRatingData } from '../../../types/ratings';
 import { Spacer } from '../../../common/Spacer';
 import { pickTopRated } from '../../../utils/appRatingScore';
 import { VirtualAppGrid } from './VirtualAppGrid';
+import { namedFirst } from '../../Mobile/appsSearch/usePageFilter';
+import { PageFilterEmpty } from '../../Mobile/appsSearch/PageFilterEmpty';
 import { isAppProbablyOnNode, useAppNodeStatusVersion } from '../appNodeStatus';
 import { useGoLayout } from '../../../layout/goLayout';
 import {
@@ -53,6 +55,9 @@ interface CommunityAppsTabProps {
   categoryValue: string;
   statusValue: StatusFilterOption;
   scrollParent?: HTMLElement | null;
+  /** GO: matches on the Official page, offered when there are none here. */
+  elsewhere?: number;
+  onShowElsewhere?: () => void;
   /** Mobile filter bar wiring (GO fork) — optional so desktop callers can omit. */
   isActive?: boolean;
   isMobile?: boolean;
@@ -62,7 +67,7 @@ interface CommunityAppsTabProps {
   onStatusChange?: (value: StatusFilterOption) => void;
 }
 
-export const CommunityAppsTab = ({
+const CommunityAppsTabInner = ({
   availableQapps,
   myName,
   searchValue,
@@ -76,6 +81,8 @@ export const CommunityAppsTab = ({
   onCategoryChange,
   onStatusChange,
   scrollParent,
+  elsewhere = 0,
+  onShowElsewhere,
 }: CommunityAppsTabProps) => {
   const theme = useTheme();
   // Tablet tier (600-900px): two columns of list items instead of one.
@@ -100,9 +107,18 @@ export const CommunityAppsTab = ({
     );
   }, [availableQapps]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: communityApps.length };
+    communityApps.forEach((app) => {
+      const id = app?.metadata?.category;
+      if (id) counts[id] = (counts[id] ?? 0) + 1;
+    });
+    return counts;
+  }, [communityApps]);
+
   // Apply all filters and sorting (ratings-aware)
   const filteredAndSortedApps = useMemo(() => {
-    return filterAndSortApps(communityApps, {
+    const apps = filterAndSortApps(communityApps, {
       sort: sortValue,
       category: categoryValue,
       status: statusValue,
@@ -110,6 +126,7 @@ export const CommunityAppsTab = ({
       ratingsMap: ratingsForSort,
       isOnNode: isAppProbablyOnNode,
     });
+    return namedFirst(apps, searchValue);
     // nodeStatusVersion only triggers the re-filter; isOnNode reads the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -124,7 +141,8 @@ export const CommunityAppsTab = ({
 
   // The best rated community apps, weighing how many voted; filters narrow
   // the list below, so Featured is only shown over the unfiltered list.
-  const showFeatured = categoryValue === 'all' && statusValue === 'all';
+  const showFeatured =
+    categoryValue === 'all' && statusValue === 'all' && !searchValue;
   const featuredApps = useMemo(
     () =>
       showFeatured
@@ -138,9 +156,26 @@ export const CommunityAppsTab = ({
 
   return (
     <AppsWidthLimiter isMobile={isMobile} sx={{ flex: 1, minHeight: 0 }}>
+      {/* First, so the categories are in reach (phones have no page of
+          their own for them). */}
+      {isMobile && onSortChange && onCategoryChange && onStatusChange && (
+        <FilterBar
+          isMobile
+          categories={categories}
+          categoryCounts={categoryCounts}
+          categoryValue={categoryValue}
+          onCategoryChange={onCategoryChange}
+          onSortChange={onSortChange}
+          onStatusChange={onStatusChange}
+          sortValue={sortValue}
+          statusValue={statusValue}
+        />
+      )}
       {hasFeatured ? (
         <>
-          <AppLibrarySubTitle sx={{ fontSize: '20px', marginBottom: '24px' }}>
+          <AppLibrarySubTitle
+            sx={{ fontSize: '20px', marginBottom: isMobile ? '12px' : '24px' }}
+          >
             {t('core:official_apps.featured', {
               postProcess: 'capitalizeFirstChar',
               defaultValue: 'Featured',
@@ -150,20 +185,8 @@ export const CommunityAppsTab = ({
           <Spacer height={isMobile ? '24px' : '40px'} />
         </>
       ) : null}
-      {isMobile && onSortChange && onCategoryChange && onStatusChange && (
-        <FilterBar
-          isMobile
-          categories={categories}
-          categoryValue={categoryValue}
-          onCategoryChange={onCategoryChange}
-          onSortChange={onSortChange}
-          onStatusChange={onStatusChange}
-          sortValue={sortValue}
-          statusValue={statusValue}
-        />
-      )}
       {isMobile || hasFeatured ? (
-        <SectionHeader>
+        <SectionHeader sx={isMobile ? { mb: '8px' } : undefined}>
           <AppLibrarySubTitle sx={{ fontSize: '20px' }}>
             {t('core:tabs.community_apps', {
               postProcess: 'capitalizeFirstChar',
@@ -205,20 +228,15 @@ export const CommunityAppsTab = ({
           />
         )
       ) : (
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            padding: '40px',
-          }}
-        >
-          <Typography sx={{ color: theme.palette.text.secondary }}>
-            {t('core:message.generic.no_results', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-        </Box>
+        <PageFilterEmpty
+          elsewhere={elsewhere}
+          other="official"
+          onShowElsewhere={onShowElsewhere}
+        />
       )}
     </AppsWidthLimiter>
   );
 };
+
+/** Not rendered for every letter typed in the library's search. */
+export const CommunityAppsTab = memo(CommunityAppsTabInner);

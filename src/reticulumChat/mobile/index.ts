@@ -32,6 +32,12 @@ import { Reticulum } from '../../plugins/Reticulum';
 import { preferHttpForLocalPrivateUrl } from '../../utils/helpers';
 import { getNativeBcryptRuntimeInfo } from '../../utils/nativeBcrypt';
 import { bytesToBase64 } from '../../utils/bytesBase64';
+import {
+  clockReady,
+  getClockState,
+  GO_CLOCK_STEP_MS,
+  subscribeGoClock,
+} from '../../utils/goClock';
 import { startOwnPostDeliveryListener } from '../ownPostDeliveryStore';
 import {
   apiHostOf,
@@ -75,6 +81,7 @@ const INVOKE_METHODS = [
   'listSilences',
   'setSilence',
   'clearSilence',
+  'setBlockedAddresses',
   'setActiveDirectChat',
   'subscribeGroup',
   'subscribeChannel',
@@ -96,6 +103,7 @@ const INVOKE_METHODS = [
   'setCalendarReminder',
   'sendDirectTyping',
   'getDirectHistory',
+  'getDirectHistoryBefore',
   // GO friend restore (lib/dm/dmFriendRestore).
   'getOwnDirectFriendEvents',
   'searchDirectMessages',
@@ -260,6 +268,18 @@ let appLocked = false;
  */
 let registeredDmAddresses: string[] = [];
 let registeredDmAddressesBoot = 0;
+/**
+ * The people the signed-in account blocked, as the page last sent them
+ * (setBlockedAddresses). Every engine boot gets them ahead of the RPCs that
+ * waited for it, so no chat list is read without them. Kept over a sign-out:
+ * the engine still works for that account until the next one signs in.
+ * `known` also holds those unblocked while no engine was there to hear it.
+ */
+let blockedPeople: {
+  owner: string;
+  addresses: string[];
+  known: string[];
+} | null = null;
 /** Counts engine boots (ensureStarted). */
 let engineBootSerial = 0;
 let untapPython: (() => void) | null = null;
@@ -604,6 +624,7 @@ function handleWorkerMessage(event: MessageEvent): void {
       // Before any RPC that waited for the boot (they go out once readiness
       // flips), so a key handed over at `ready` meets a locked engine.
       if (appLocked) postEngineLock();
+      postEngineBlockedPeople();
       if (registeredDmAddressesBoot !== engineBootSerial) postEngineAccount();
       setReadiness('ready');
       pushLocalIdentity();
@@ -622,12 +643,7 @@ function handleWorkerMessage(event: MessageEvent): void {
       );
       if (dbRebuildRestarts < MAX_DB_REBUILD_RESTARTS) {
         dbRebuildRestarts += 1;
-        stopMobileReticulumChat();
-        window.setTimeout(() => {
-          void ensureStarted().catch(() => {
-            /* readiness already reports the failure */
-          });
-        }, 600);
+        restartEngine();
       } else {
         setReadiness('failed', 'chat database corrupt; restart the app');
       }
@@ -755,6 +771,28 @@ function postEngineAccount(): void {
   });
 }
 
+/**
+ * Tell a booted engine who is blocked. Nobody waits for the answer. It only
+ * ends a block when someone leaves the list it has, so for those unblocked
+ * meanwhile it gets the list with them first.
+ */
+function postEngineBlockedPeople(): void {
+  if (!blockedPeople) return;
+  const { owner, addresses, known } = blockedPeople;
+  const target = rpcPort || worker;
+  const lists =
+    known.length > addresses.length ? [known, addresses] : [addresses];
+  for (const list of lists) {
+    target?.postMessage({
+      t: 'rpc',
+      id: nextRpcId++,
+      method: 'setBlockedAddresses',
+      args: [owner, list.slice()],
+    });
+  }
+  blockedPeople.known = addresses;
+}
+
 function rpc(
   method: string,
   args: unknown[],
@@ -822,7 +860,21 @@ function ensureStarted(): Promise<void> {
   if (startPromise) return startPromise;
   engineBootSerial += 1;
   setReadiness('starting');
-  startPromise = (async () => {
+  // Opened by a wrong clock, the engine would drop messages as expired and
+  // sign with a time nobody accepts.
+  const start = clockReady().then(() => {
+    // Stopped while it waited.
+    if (startPromise !== start) {
+      throw new Error('Reticulum chat engine stopped');
+    }
+    return startEngine();
+  });
+  startPromise = start;
+  return start;
+}
+
+function startEngine(): Promise<void> {
+  return (async () => {
     if (!webViewJitChecked) {
       webViewJitChecked = true;
       void getNativeBcryptRuntimeInfo()
@@ -864,7 +916,11 @@ function ensureStarted(): Promise<void> {
     // Key state is not known yet, so the first getApiKey answer always pushes.
     lastPushedApiConfig = `${config.apiBase}|unknown`;
     lastPushedApiBase = config.apiBase;
-    worker.postMessage({ t: 'boot', config });
+    worker.postMessage({
+      t: 'boot',
+      config,
+      clockOffsetMs: getClockState()?.offsetMs ?? 0,
+    });
     // The manager boots as a leaf; queued until the engine is up. Sent on
     // the RPC port like later changes, so a newer profile cannot overtake it.
     if (getRelayProfile() === 'full') {
@@ -933,13 +989,13 @@ function ensureStarted(): Promise<void> {
 
     // Readiness flips to `ready` when the worker reports engine-ready.
     await new Promise<void>((resolve, reject) => {
-      const started = Date.now();
+      const started = performance.now();
       const poll = () => {
         if (readiness.state === 'ready') return resolve();
         if (readiness.state === 'failed') {
           return reject(new Error(readiness.error || 'engine failed'));
         }
-        if (Date.now() - started > ENGINE_START_TIMEOUT_MS) {
+        if (performance.now() - started > ENGINE_START_TIMEOUT_MS) {
           setReadiness('failed', 'Chat engine start timed out');
           return reject(new Error('Chat engine start timed out'));
         }
@@ -971,7 +1027,6 @@ function ensureStarted(): Promise<void> {
     setReadiness('failed', err instanceof Error ? err.message : String(err));
     throw err;
   });
-  return startPromise;
 }
 
 export function stopMobileReticulumChat(): void {
@@ -1016,6 +1071,27 @@ export function stopMobileReticulumChat(): void {
   lastPushedApiConfig = '';
   lastPushedApiBase = '';
   setReadiness('idle');
+}
+
+/** The pause lets the old worker close the database first. */
+function restartEngine(): void {
+  stopMobileReticulumChat();
+  window.setTimeout(() => {
+    void ensureStarted().catch(() => {
+      /* readiness already reports the failure */
+    });
+  }, 600);
+}
+
+/** Follow GO's time; what the engine has open does not survive a big step. */
+function onGoClockChanged(stepMs: number): void {
+  if (!worker) return;
+  if (Math.abs(stepMs) >= GO_CLOCK_STEP_MS) {
+    restartEngine();
+    return;
+  }
+  const { offsetMs, rev } = getClockState();
+  worker.postMessage({ t: 'clock', offsetMs, rev });
 }
 
 export type MobileReticulumChatDiagnostics = {
@@ -1177,6 +1253,7 @@ export function installMobileReticulumChat(): void {
   if (!isCapacitor()) return;
   // Copy diagnostics: main-thread long tasks from page start on.
   installPageLongTaskProbe();
+  subscribeGoClock(onGoClockChanged);
 
   // Callers that ask together (Group's summary, membership, DM, mention and
   // prefetch effects all mount with the shell) share one settings read
@@ -1257,6 +1334,27 @@ export function installMobileReticulumChat(): void {
     return startPromise
       ? rpc('clearLocalAccountState', [])
       : Promise.resolve({ success: true });
+  };
+  // Never boots the engine: one that isn't ready gets the list at engine-ready.
+  api.setBlockedAddresses = (owner: unknown, addresses: unknown) => {
+    const account = String(owner ?? '');
+    const list = [
+      ...new Set(
+        (Array.isArray(addresses) ? addresses : []).filter(
+          (address): address is string => typeof address === 'string'
+        )
+      ),
+    ];
+    const ready = !!worker && readiness.state === 'ready';
+    const before =
+      !ready && blockedPeople?.owner === account ? blockedPeople.known : [];
+    blockedPeople = {
+      owner: account,
+      addresses: list,
+      known: [...new Set([...before, ...list])],
+    };
+    if (!ready) return Promise.resolve({ success: true });
+    return rpc('setBlockedAddresses', [account, list.slice()]);
   };
   // The lock state never boots the engine: one that is not running holds no
   // keys, and a later boot starts locked (engine-ready above). The lock
@@ -1347,6 +1445,7 @@ function installMobileReticulumResources(): void {
   const stagedPaths = new WeakMap<File, string>();
   const stagedFiles = new Map<string, File>();
   let stagedSequence = 0;
+  let holdSequence = 0;
 
   type BlobUrlResult = {
     success: boolean;
@@ -1510,6 +1609,19 @@ function installMobileReticulumResources(): void {
     },
 
     getStatus: (fileHash: string) => rpc('resource:getStatus', [fileHash]),
+
+    // Named here, so it can be let go of without waiting for the answer.
+    hold: (fileHash: string): (() => void) => {
+      const holdId = `${Date.now()}-${++holdSequence}`;
+      let held = true;
+      void rpc('resource:hold', [holdId, fileHash]).catch(() => undefined);
+      return () => {
+        if (!held) return;
+        held = false;
+        void rpc('resource:release', [holdId]).catch(() => undefined);
+      };
+    },
+
     getStorageStatus: () => rpc('resource:getStorageStatus', []),
     cleanupStorage: () => rpc('resource:cleanupStorage', []),
 

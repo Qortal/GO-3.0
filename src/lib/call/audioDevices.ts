@@ -25,8 +25,27 @@ export async function ensureMicPermissionForLabels(): Promise<void> {
   }
 }
 
+/**
+ * Why a call has no microphone: this app may not use it, there is none, or
+ * it could not be opened (e.g. held by another app).
+ */
+export type MicrophoneProblem =
+  | 'microphone-denied'
+  | 'microphone-missing'
+  | 'microphone-failed';
+
+/** Reads a getUserMedia error. */
+export function microphoneProblem(error: unknown): MicrophoneProblem {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === 'NotAllowedError') return 'microphone-denied';
+  if (name === 'NotFoundError') return 'microphone-missing';
+  return 'microphone-failed';
+}
+
 export type GetUserAudioStreamResult = {
   stream: MediaStream | null;
+  /** Set when there is no stream. */
+  problem?: MicrophoneProblem;
   /** Persisted input id was invalid or overconstrained — caller should clear stored inputDeviceId */
   clearedStaleInputDevice: boolean;
 };
@@ -59,7 +78,11 @@ export async function getUserAudioStreamForCall(
       };
     } catch (e) {
       console.error('[callAudio] getUserMedia (default) failed:', e);
-      return { stream: null, clearedStaleInputDevice: preferredDeviceId != null };
+      return {
+        stream: null,
+        problem: microphoneProblem(e),
+        clearedStaleInputDevice: preferredDeviceId != null,
+      };
     }
   }
 
@@ -77,11 +100,19 @@ export async function getUserAudioStreamForCall(
         return { stream, clearedStaleInputDevice: true };
       } catch (e2) {
         console.error('[callAudio] getUserMedia fallback after constraint error failed:', e2);
-        return { stream: null, clearedStaleInputDevice: true };
+        return {
+          stream: null,
+          problem: microphoneProblem(e2),
+          clearedStaleInputDevice: true,
+        };
       }
     }
     console.error('[callAudio] getUserMedia failed:', e);
-    return { stream: null, clearedStaleInputDevice: false };
+    return {
+      stream: null,
+      problem: microphoneProblem(e),
+      clearedStaleInputDevice: false,
+    };
   }
 }
 

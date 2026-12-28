@@ -171,6 +171,8 @@ const RETICULUM_DM_ALLOWED_EXPIRY_MS = new Set([
 const RETICULUM_CHAT_MAX_EFFECTIVE_MENTION_HASHES = 32;
 // How long a read receipt is remembered, counted from the newest of its channel.
 const RETICULUM_CHAT_READ_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60_000;
+/** A read mark further ahead of this device's clock than this is capped. */
+const READ_WATERMARK_MAX_FUTURE_MS = 60_000;
 
 /**
  * `signedAt` of read coverage that goes with no receipt. A Hub sends what it
@@ -3971,6 +3973,7 @@ export class ReticulumChatDatabase {
     this.scrubExistingDeletedMessagePayloads();
     this.pruneExpiredMessages();
     this.pruneExpiredDirectMessages();
+    this.capFutureReadWatermarks();
     // After the search backfills above: they read the raw envelope.
     this.reapplyE2eDerived();
   }
@@ -4321,7 +4324,78 @@ export class ReticulumChatDatabase {
       durationMs == null
         ? null
         : createdAt + Math.max(1, Math.floor(durationMs));
-    const ignoredThrough = expiresAt ?? createdAt;
+    this.writeSilence(
+      owner,
+      target,
+      scopeType,
+      normalizedScopeId,
+      createdAt,
+      expiresAt,
+      expiresAt ?? createdAt
+    );
+    return this.getSilence(owner, target, scopeType, normalizedScopeId);
+  }
+
+  /**
+   * The end of a time in which `targetAddress` was hidden without a silence
+   * (blocked): what came in until now stays out of the unread counts, as
+   * after a silence. A silence still in force, or one that ended later, is
+   * left as it is.
+   */
+  endHiddenPeriod(
+    ownerAddress: string,
+    targetAddress: string,
+    scopes: Array<{ scopeType: ReticulumChatSilenceScope; scopeId: string }>,
+    now = Date.now()
+  ): ReticulumChatSilenceRecord[] {
+    const endedAt = Math.max(1, Math.floor(now));
+    const ended: ReticulumChatSilenceRecord[] = [];
+    this.db.transaction(() => {
+      for (const { scopeType, scopeId } of scopes) {
+        const existing = this.getSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId
+        );
+        if (
+          existing &&
+          (existing.expiresAt == null ||
+            existing.expiresAt > endedAt ||
+            existing.ignoredThrough >= endedAt)
+        ) {
+          continue;
+        }
+        this.writeSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId,
+          endedAt,
+          0,
+          endedAt
+        );
+        const record = this.getSilence(
+          ownerAddress,
+          targetAddress,
+          scopeType,
+          scopeId
+        );
+        if (record) ended.push(record);
+      }
+    })();
+    return ended;
+  }
+
+  private writeSilence(
+    owner: string,
+    target: string,
+    scopeType: ReticulumChatSilenceScope,
+    scopeId: string,
+    createdAt: number,
+    expiresAt: number | null,
+    ignoredThrough: number
+  ): void {
     this.db
       .prepare(
         `
@@ -4341,19 +4415,18 @@ export class ReticulumChatDatabase {
         owner,
         target,
         scopeType,
-        normalizedScopeId,
+        scopeId,
         createdAt,
         expiresAt,
         ignoredThrough,
         createdAt
       );
     if (scopeType === 'group') {
-      const groupId = Number(normalizedScopeId);
+      const groupId = Number(scopeId);
       if (Number.isInteger(groupId) && groupId > 0) {
         this.invalidateChatSummaryCache(groupId, undefined, owner);
       }
     }
-    return this.getSilence(owner, target, scopeType, normalizedScopeId);
   }
 
   clearSilence(
@@ -5252,10 +5325,15 @@ export class ReticulumChatDatabase {
       .get(eventId);
   }
 
+  /**
+   * The newest `limit` events of a DM conversation, or with `before` the
+   * newest ones older than that event; oldest first. Events of any type count.
+   */
   getDirectHistory(
     conversationId: string,
     limit = 100,
-    excludedSenderAddresses: readonly string[] = []
+    excludedSenderAddresses: readonly string[] = [],
+    before?: { timestamp: number; eventId: string }
   ): ReticulumDmEvent[] {
     const normalized = normalizeReticulumDmConversationId(conversationId);
     if (!normalized) return [];
@@ -5272,6 +5350,9 @@ export class ReticulumChatDatabase {
     const excludedClause = excludedSenders.length
       ? `AND sender_address NOT IN (${excludedSenders.map(() => '?').join(', ')})`
       : '';
+    const beforeClause = before
+      ? 'AND (timestamp < ? OR (timestamp = ? AND event_id < ?))'
+      : '';
     const rows = this.db
       .prepare(
         `
@@ -5279,6 +5360,7 @@ export class ReticulumChatDatabase {
           SELECT * FROM rchat_dm_events
           WHERE conversation_id = ?
             AND (expires_at IS NULL OR expires_at > ?)
+            ${beforeClause}
             ${excludedClause}
           ORDER BY timestamp DESC, event_id DESC
           LIMIT ?
@@ -5286,7 +5368,13 @@ export class ReticulumChatDatabase {
         ORDER BY timestamp ASC, event_id ASC
       `
       )
-      .all(normalized, now, ...excludedSenders, safeLimit) as DirectEventRow[];
+      .all(
+        normalized,
+        now,
+        ...(before ? [before.timestamp, before.timestamp, before.eventId] : []),
+        ...excludedSenders,
+        safeLimit
+      ) as DirectEventRow[];
     return rows.map(rowToDirectEvent);
   }
 
@@ -5883,6 +5971,10 @@ export class ReticulumChatDatabase {
         lastEvent: event,
         unreadCount: Number(unread?.count || 0),
         updatedAt: event.timestamp,
+        readThroughTimestamp: this.getDirectReadWatermark(
+          event.conversationId,
+          address
+        ),
       };
     });
   }
@@ -6987,6 +7079,46 @@ export class ReticulumChatDatabase {
         })
       ),
     };
+  }
+
+  /**
+   * Marks left by a clock that was ahead: until the time they name, every new
+   * message would count as read. A little ahead is another sender's clock (see
+   * ReticulumChatReadBoundary).
+   *
+   * Never below a message of someone else that was read: when this clock is
+   * the wrong one now, behind the true time, the marks are right.
+   */
+  private capFutureReadWatermarks(now = Date.now()): void {
+    const limit = now + READ_WATERMARK_MAX_FUTURE_MS;
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks AS mark
+         SET timestamp = MAX(?, COALESCE((
+           SELECT MAX(event.timestamp)
+           FROM reticulum_chat_events event
+           WHERE event.group_id = mark.group_id
+             AND event.channel_id = mark.channel_id
+             AND event.timestamp <= mark.timestamp
+             AND event.author_address <> mark.address
+         ), 0))
+         WHERE timestamp > ?`
+      )
+      .run(now, limit);
+    // Not below the mark: that would turn on the reading of late messages by
+    // arrival (effectiveReadWatermark).
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks
+         SET local_read_at = MAX(?, timestamp) WHERE local_read_at > ?`
+      )
+      .run(now, limit);
+    // A direct message carries its own read_at.
+    this.db
+      .prepare(
+        'UPDATE rchat_dm_read_watermarks SET timestamp = ? WHERE timestamp > ?'
+      )
+      .run(now, limit);
   }
 
   private pruneExpiredDirectMessagesThrottled(now = Date.now()): void {
@@ -16219,6 +16351,8 @@ export class ReticulumChatDatabase {
     options: {
       /** Groups whose admins-only events (scope `a`) this reader can't see. */
       hideAdminScope?: (groupId: number) => boolean;
+      /** People this reader blocked: hidden in every group. */
+      blockedAuthors?: ReadonlySet<string>;
     } = {}
   ): ReticulumGroupChatSummary[] {
     const groupIds = new Set(this.getKnownGroupIds());
@@ -16229,13 +16363,14 @@ export class ReticulumChatDatabase {
         ? this.listSilences(myAddress, 'group', String(groupId))
         : [];
       const now = Date.now();
-      const activeSilencedAuthors = new Set(
-        silenceRecords
+      const activeSilencedAuthors = new Set([
+        ...silenceRecords
           .filter(
             (record) => record.expiresAt == null || record.expiresAt > now
           )
-          .map((record) => record.targetAddress)
-      );
+          .map((record) => record.targetAddress),
+        ...(options.blockedAuthors ?? []),
+      ]);
       const nextSilenceExpiry = silenceRecords.reduce(
         (nextExpiry, record) =>
           record.expiresAt != null && record.expiresAt > now

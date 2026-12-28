@@ -29,12 +29,18 @@ interface ImageUploaderProps {
    * WebViews, which then crashes URL.createObjectURL.
    */
   skipCompression?: boolean;
+  /** A GIF over 500 KB was picked: it is not taken. */
+  onGifTooLarge?: () => void;
+  /** Whether a picked picture is being made smaller, before `onPick`. */
+  onBusy?: (isBusy: boolean) => void;
 }
 
 const ImageUploader: React.FC<ImageUploaderProps> = ({
   children,
   onPick,
   skipCompression = false,
+  onGifTooLarge,
+  onBusy,
 }) => {
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {
@@ -55,12 +61,14 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
 
       let compressedFile: File | undefined;
 
+      onBusy?.(true);
       try {
         // Check if the file is a GIF
         if (image.type === 'image/gif') {
           // Check if the GIF is larger than 500 KB
           if (image.size > 500 * 1024) {
             console.error('GIF file size exceeds 500KB limit.');
+            onGifTooLarge?.();
             return;
           }
 
@@ -107,9 +115,11 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
       } catch (error) {
         console.error('[ImageUploader] File processing error:', error);
         onPick(await stripImageFileMetadata(image).catch(() => image));
+      } finally {
+        onBusy?.(false);
       }
     },
-    [onPick, skipCompression]
+    [onBusy, onGifTooLarge, onPick, skipCompression]
   );
 
   const onDropRejected = useCallback(() => {}, []);

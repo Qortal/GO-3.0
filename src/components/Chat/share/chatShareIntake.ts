@@ -4,7 +4,6 @@
  * queue, starts reading the shared file, and hands a request to
  * ChatShareHost, which puts the share up in Q-Chat (pendingChatShareAtom).
  */
-import { Capacitor } from '@capacitor/core';
 import {
   isShareReceiverAvailable,
   ShareReceiver,
@@ -12,8 +11,8 @@ import {
   type SharedMediaItem,
 } from '../../../plugins/ShareReceiver';
 import { executeEvent } from '../../../utils/events';
-import { createNamedFile } from '../../../utils/namedFile';
 import { cleanPastedImage } from '../../../utils/cleanPastedImage';
+import { readSharedFile } from '../../../utils/readSharedFile';
 import type { ChatShareContent, ChatShareNotice } from './chatShareInbox';
 import { parseShareTarget, type ChatShareScope } from './chatShareTarget';
 
@@ -43,25 +42,6 @@ export function takeChatShareRequest(): ChatShareRequest | null {
   const request = pendingRequest;
   pendingRequest = null;
   return request;
-}
-
-async function readSharedFile(item: SharedMediaItem): Promise<File | null> {
-  try {
-    const res = await fetch(Capacitor.convertFileSrc(item.path));
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    if (!blob.size) return null;
-    const type =
-      (typeof item.mimeType === 'string' && item.mimeType) ||
-      blob.type ||
-      'application/octet-stream';
-    return createNamedFile([blob], item.name || 'shared-file', { type });
-  } catch {
-    return null;
-  } finally {
-    // The bytes are in the page now (or never will be): free the copy.
-    void ShareReceiver.consumeSharedFile(item.path);
-  }
 }
 
 /** The link or text that came with the share. */

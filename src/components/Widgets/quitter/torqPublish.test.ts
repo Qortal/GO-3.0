@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const published: Record<string, unknown>[][] = [];
+const timeLimits: (number | undefined)[] = [];
 
 vi.mock('./quitterIdentity', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./quitterIdentity')>()),
@@ -13,13 +14,19 @@ vi.mock('./quitterIdentity', async (importOriginal) => ({
 vi.mock('./quitterPublish', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./quitterPublish')>()),
   publishMultipleResources: vi.fn(
-    async (resources: Record<string, unknown>[]) => {
+    async (
+      resources: Record<string, unknown>[],
+      _signal?: AbortSignal,
+      timeoutMs?: number
+    ) => {
       published.push(resources);
+      timeLimits.push(timeoutMs);
       return {};
     }
   ),
 }));
 
+import { QDN_PUBLISH_CHUNK_BYTES } from '../../../qdn/publish/publishProgress';
 import {
   buildQshareDescription,
   buildTorqAttachmentEmbed,
@@ -40,6 +47,7 @@ const decode = (base64: string) =>
 
 beforeEach(() => {
   published.length = 0;
+  timeLimits.length = 0;
 });
 
 describe('Torq helpers', () => {
@@ -340,6 +348,17 @@ describe('publishTorqPost', () => {
     expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(
       240
     );
+  });
+
+  it('waits longer for a post that goes to the node in parts', async () => {
+    await publishTorqPost({ text: 'Hi', userName: 'Alice' });
+    await publishTorqPost({
+      text: 'Hi',
+      // As long as a post with several photos.
+      richText: 'x'.repeat(QDN_PUBLISH_CHUNK_BYTES),
+      userName: 'Alice',
+    });
+    expect(timeLimits).toEqual([300_000, 1_800_000]);
   });
 
   it('refuses an empty post', async () => {

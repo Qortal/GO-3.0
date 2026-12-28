@@ -1,18 +1,17 @@
 import {
   Box,
   ButtonBase,
-  SvgIcon,
   Typography,
   useTheme,
   alpha,
-  type SxProps,
-  type Theme,
+  darken,
 } from '@mui/material';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { mobileTabBarElementAtom } from './mobileTabBarElement';
 import { deferTabSwitch, flushPendingTabSwitch } from './tabTapSwitch';
 import { mobileTabOrderAtom } from './mobileTabOrder';
@@ -28,7 +27,7 @@ import { SAFE_AREA_BOTTOM } from '../../utils/mobileSafeArea';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useGoLayout } from '../../layout/goLayout';
 import { tabBarCoverMotion } from './mobileTabBarCover';
-import { useOpenAppTabCount } from './openAppTabCount';
+import { AppsButtonIcon } from './appsButton/AppsButtonIcon';
 
 // Defined in mobileBarHeights.ts so mobileLayout.ts needn't import this
 // component; re-exported for existing importers.
@@ -38,14 +37,26 @@ type TabKey = MobileTabKey;
 
 type TabItem = {
   key: TabKey;
-  label: string;
+  label: [key: string, fallback: string];
   Icon: typeof HomeRoundedIcon;
 };
 
 const TAB_ITEMS: Record<TabKey, TabItem> = {
-  home: { key: 'home', label: 'Home', Icon: HomeRoundedIcon },
-  apps: { key: 'apps', label: 'Apps', Icon: AppsRoundedIcon },
-  chat: { key: 'chat', label: 'Chat', Icon: ChatRoundedIcon },
+  home: {
+    key: 'home',
+    label: ['bottom_buttons_home', 'Home'],
+    Icon: HomeRoundedIcon,
+  },
+  apps: {
+    key: 'apps',
+    label: ['bottom_buttons_apps', 'Apps'],
+    Icon: AppsRoundedIcon,
+  },
+  chat: {
+    key: 'chat',
+    label: ['bottom_buttons_chat', 'Chat'],
+    Icon: ChatRoundedIcon,
+  },
 };
 
 /** Width of the centred Home/Apps/Chat cluster on wide GO screens. */
@@ -118,64 +129,6 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
   },
 });
 
-/** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
-const APPS_DOTS_AT = [6, 12, 18];
-/**
- * With apps open: the number takes the middle row, and the top and bottom
- * rows, a little smaller and nearer the edges, frame it.
- */
-const APPS_FRAME_DOTS_X = [5, 12, 19];
-const APPS_FRAME_DOTS_Y = [4, 20];
-
-/** The number's size in the icon's 24 units, by its length. */
-const appsCountFontSize = (text: string) =>
-  text.length === 1 ? 12 : text.length === 2 ? 11.5 : 9;
-
-/**
- * GO: the Apps icon, with the number of open app tabs (they are in the Apps
- * window) in its middle, between two rows of its dots, in the button's own
- * colour.
- */
-const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
-  if (count <= 0) {
-    return (
-      <SvgIcon sx={sx}>
-        {APPS_DOTS_AT.flatMap((cy) =>
-          APPS_DOTS_AT.map((cx) => (
-            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
-          ))
-        )}
-      </SvgIcon>
-    );
-  }
-  const text = count > 99 ? '99+' : String(count);
-  const fontSize = appsCountFontSize(text);
-  return (
-    <SvgIcon sx={sx}>
-      {APPS_FRAME_DOTS_Y.flatMap((cy) =>
-        APPS_FRAME_DOTS_X.map((cx) => (
-          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
-        ))
-      )}
-      <text
-        aria-hidden
-        data-testid="apps-open-tab-count"
-        fontSize={fontSize}
-        fontWeight={500}
-        letterSpacing={text.length > 1 ? '-0.03em' : undefined}
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-        textAnchor="middle"
-        x={12}
-        // Figures centred on the middle: their baseline under it by half
-        // their height (about 0.72 of the size).
-        y={12 + fontSize * 0.36}
-      >
-        {text}
-      </text>
-    </SvgIcon>
-  );
-};
-
 /**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
  * Wallet remains available from the account menu in the top bar.
@@ -190,6 +143,7 @@ export const MobileTabBar = ({
   covered = false,
 }: MobileTabBarProps) => {
   const theme = useTheme();
+  const { t } = useTranslation(['group']);
   // GO landscape and tablets: three buttons spread over a wide screen are a
   // reach apart, so they sit in a centred cluster instead.
   const centredCluster = useGoLayout((l) => l.go && l.widthClass !== 'compact');
@@ -206,7 +160,6 @@ export const MobileTabBar = ({
   const hasPmUnread = useAtomValue(directChatHasUnreadAtom);
   const hasGroupUnread = useAtomValue(groupChatHasUnreadExcludingMutedAtom);
   // Renders the bar only when the number changes, not for each broadcast.
-  const openTabCount = useOpenAppTabCount();
   const { active, go } = useMobileTabNavigation(
     desktopViewMode,
     setDesktopViewMode
@@ -251,9 +204,34 @@ export const MobileTabBar = ({
     });
   };
 
+  // Light theme: its blue is too pale for the icon on the light button.
+  const activeColor =
+    theme.palette.mode === 'dark'
+      ? theme.palette.primary.main
+      : darken(theme.palette.primary.dark, 0.3);
+
   // As the user arranged them (Settings → System → Bottom buttons).
   const order = useAtomValue(mobileTabOrderAtom);
   const items = useMemo(() => order.map((key) => TAB_ITEMS[key]), [order]);
+  const nameOf = ([key, defaultValue]: TabItem['label']) =>
+    t(`group:dashboard.${key}`, { defaultValue });
+  // Chat's spoken name says what its dots mean; the dots are only drawn.
+  const spokenNameOf = (key: TabKey, name: string) => {
+    let spoken = name;
+    if (key === 'chat' && hasPmUnread) {
+      spoken = t('group:dashboard.bottom_buttons_unread_direct', {
+        defaultValue: '{{name}}, unread direct messages',
+        name: spoken,
+      });
+    }
+    if (key === 'chat' && hasGroupUnread) {
+      spoken = t('group:dashboard.bottom_buttons_unread_groups', {
+        defaultValue: '{{name}}, unread mentions or replies in groups',
+        name: spoken,
+      });
+    }
+    return spoken;
+  };
 
   const dotRingColor =
     theme.palette.mode === 'dark'
@@ -272,9 +250,7 @@ export const MobileTabBar = ({
       >
         {items.map(({ key, label, Icon }) => {
           const isActive = shownActive === key;
-          const color = isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.secondary;
+          const color = isActive ? activeColor : theme.palette.text.secondary;
           const showGroupDot = key === 'chat' && hasGroupUnread;
           const showPmDot = key === 'chat' && hasPmUnread;
           return (
@@ -282,7 +258,7 @@ export const MobileTabBar = ({
               key={key}
               focusRipple
               onClick={() => tap(key)}
-              aria-label={label}
+              aria-label={spokenNameOf(key, nameOf(label))}
               aria-current={isActive ? 'page' : undefined}
               sx={{
                 borderRadius: 999,
@@ -307,14 +283,7 @@ export const MobileTabBar = ({
                 }}
               >
                 {key === 'apps' ? (
-                  <AppsTabIcon
-                    count={openTabCount}
-                    sx={{
-                      fontSize: 21,
-                      color,
-                      ...(snap ? { transition: 'none' } : {}),
-                    }}
-                  />
+                  <AppsButtonIcon color={color} size={21} snap={snap} />
                 ) : (
                   <Icon
                     sx={{
@@ -331,7 +300,7 @@ export const MobileTabBar = ({
                       position: 'absolute',
                       top: 1,
                       left: 5,
-                      ...chatUnreadDotPulse(
+                      ...chatUnreadDot(
                         theme.palette.primary.main,
                         dotRingColor
                       ),
@@ -424,21 +393,16 @@ export const MobileTabBar = ({
     >
       {items.map(({ key, label, Icon }) => {
         const isActive = shownActive === key;
-        const color = isActive
-          ? theme.palette.primary.main
-          : theme.palette.text.secondary;
+        const color = isActive ? activeColor : theme.palette.text.secondary;
         const showGroupDot = key === 'chat' && hasGroupUnread;
         const showPmDot = key === 'chat' && hasPmUnread;
+        const name = nameOf(label);
         return (
           <ButtonBase
             key={key}
             focusRipple
             onClick={() => tap(key)}
-            aria-label={
-              key === 'chat' && (showPmDot || showGroupDot)
-                ? `${label}${showPmDot ? ', unread direct messages' : ''}${showGroupDot ? ', unread group messages' : ''}`
-                : label
-            }
+            aria-label={spokenNameOf(key, name)}
             aria-current={isActive ? 'page' : undefined}
             sx={{
               display: 'flex',
@@ -510,13 +474,10 @@ export const MobileTabBar = ({
               }}
             >
               {key === 'apps' ? (
-                <AppsTabIcon
-                  count={openTabCount}
-                  sx={{
-                    fontSize: floating ? 26 : 23,
-                    color,
-                    ...(snap ? { transition: 'none' } : {}),
-                  }}
+                <AppsButtonIcon
+                  color={color}
+                  size={floating ? 26 : 23}
+                  snap={snap}
                 />
               ) : (
                 <Icon
@@ -564,7 +525,7 @@ export const MobileTabBar = ({
                   color,
                 }}
               >
-                {label}
+                {name}
               </Typography>
             )}
           </ButtonBase>

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Animations shortened to fades, as with GO's "reduce motion".
@@ -29,12 +30,17 @@ import {
   resetPublicNodeWatchForTests,
 } from '../../publicNode/publicNodeWatch';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
+import {
+  closeTaskWindow,
+  openTaskWindow,
+  taskWindowOpenAtom,
+} from '../TaskManager/taskWindowState';
 import { PublicNodeDownWindow } from './PublicNodeDownWindow';
 
 let nodeAnswers = false;
 const statusFetch = vi.fn(async () => {
   if (!nodeAnswers) throw new TypeError('Failed to fetch');
-  return { ok: true, status: 200 } as Response;
+  return { ok: true, status: 200, json: async () => ({}) } as Response;
 });
 
 const settle = () =>
@@ -68,6 +74,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  closeTaskWindow();
   resetPublicNodeWatchForTests();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -156,6 +163,29 @@ describe('PublicNodeDownWindow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(getPublicNodeSnapshot().window).toBeNull();
+  });
+
+  it('closes the ongoing transactions window, which would cover it', async () => {
+    const tasksOpen = () => getDefaultStore().get(taskWindowOpenAtom);
+    act(() => openTaskWindow());
+    render(<PublicNodeDownWindow enabled />);
+    // Only once it opens itself.
+    expect(tasksOpen()).toBe(true);
+    act(() => {
+      reportPublicNodeTrouble();
+    });
+    await settle();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(tasksOpen()).toBe(false);
+
+    // Opened over it afterwards, it stays.
+    act(() => openTaskWindow());
+    act(() => {
+      void checkPublicNodeNow();
+    });
+    await settle();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(tasksOpen()).toBe(true);
   });
 
   it('shows nothing while turned off', async () => {

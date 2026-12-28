@@ -82,7 +82,7 @@ import {
 import { useGoLayout, useNavInTopBar } from './layout/goLayout';
 import {
   mobileQappFrameShowingAtom,
-  qappFullScreenTabAtom,
+  qappHidesBarsAtom,
 } from './components/Mobile/mobileQappFrame';
 import { ImmersivePill } from './components/Mobile/immersive/ImmersivePill';
 import { ImmersiveEdges } from './components/Mobile/immersive/ImmersiveEdges';
@@ -100,6 +100,8 @@ import {
 } from './components/Mobile/immersive/immersiveStyles';
 import { ChatShareHost } from './components/Chat/share/ChatShareHost';
 import { initChatShareIntake } from './components/Chat/share/chatShareIntake';
+import { DevZipHost } from './components/Mobile/devMode/DevZipHost';
+import { canOpenDevZips } from './components/Mobile/devMode/devModeApp';
 import { isShareReceiverAvailable } from './plugins/ShareReceiver';
 import { TabSnapshotScheduler } from './components/Mobile/tabsHome/TabSnapshotScheduler';
 import { MobileBackgroundSetup } from './components/Mobile/MobileBackgroundSetup';
@@ -110,6 +112,7 @@ import { MobileAlertNotificationBridge } from './components/Mobile/MobileAlertNo
 import { MintingPublicNodeDialog } from './components/Mobile/MintingPublicNodeDialog';
 import { SupportChat, SUPPORT_ADDRESSES } from './components/Chat/SupportChat';
 import { VoiceCallProvider } from './context/VoiceCallContext';
+import { endCallForLogout } from './lib/call/endCallForLogout';
 import { DirectVoiceCallGlobalOverlay } from './components/Chat/DirectVoiceCallGlobalOverlay';
 import { DirectVoiceScreenShareOverlay } from './components/Chat/DirectVoiceScreenShareOverlay';
 import { DirectVoiceCallNavWidget } from './components/Group/DirectVoiceCallNavWidget';
@@ -124,6 +127,7 @@ import { CallSwitchGuardProvider } from './contexts/CallSwitchGuardContext';
 import { GroupCallProvider } from './contexts/GroupCallContext';
 import { QortalGroupVoiceCallNavWidget } from './components/Group/QortalGroupVoiceCallNavWidget';
 import { QortalGroupVoiceCallStage } from './components/Group/QortalGroupVoiceCallStage';
+import { useAccountInfoLoader } from './hooks/useAccountInfoLoader';
 import { useAppModals } from './hooks/useAppModals';
 import { useAppReset } from './hooks/useAppReset';
 import { useAppMessageHandler } from './hooks/useAppMessageHandler';
@@ -178,15 +182,16 @@ import { useHandleTutorials } from './hooks/useHandleTutorials.tsx';
 import { Minting } from './components/Minting/Minting';
 import { isRunningGateway } from './qortal/qortal-requests.ts';
 import { useBlockedAddressesLoader } from './hooks/useBlockUsers.tsx';
+import { useBlockedUsersSync } from './hooks/useBlockedUsersSync';
 import { ExplorerWindow } from './components/Explorer/ExplorerWindow';
 import { RegisterName } from './components/RegisterName';
 import { BuyQortInformation } from './components/BuyQortInformation';
 import { PdfViewer } from './common/PdfViewer';
 import { ReticulumFileViewer } from './components/Chat/ReticulumFileViewer';
 import { QdnTransfersOverlay } from './components/Transfers/QdnTransfersOverlay';
-import { QdnPublishWindow } from './components/Transfers/QdnPublishWindow';
 import { PublicNodeDownWindow } from './components/Mobile/PublicNodeDownWindow';
 import { useTranslation } from 'react-i18next';
+import { ensureLanguageLoaded } from './i18n/i18n';
 import { DownloadWallet } from './components/Auth/DownloadWallet.tsx';
 import { BackupWalletModal } from './components/Auth/BackupWalletModal.tsx';
 import { useAtom, useSetAtom, useAtomValue } from 'jotai';
@@ -203,6 +208,7 @@ import { useReticulumDmKeys } from './hooks/useReticulumDmKeys';
 import { useReticulumChatLock } from './hooks/useReticulumChatLock';
 import { useAuth } from './hooks/useAuth.tsx';
 import type { extStates } from './types/app';
+import type { ApiKey } from './types/auth';
 import { AppContextInterface, QORTAL_APP_CONTEXT } from './context/AppContext';
 import { handleSetGlobalApikey } from './utils/globalApi';
 import { isMainWindow } from './constants/app';
@@ -230,7 +236,10 @@ import {
   requestQappApproval,
 } from './utils/qappApprovalQueue';
 import { clearLastAuthenticatedWalletAddress } from './utils/lastAuthenticatedWallet';
-import { currentAccountAddress } from './utils/currentAccountAddress';
+import {
+  currentAccountAddress,
+  isAccountInfoOf,
+} from './utils/currentAccountAddress';
 import { clearWalletKdfSessionCache } from './utils/walletKdfSessionCache';
 import { clearWalletUnlockSession } from './utils/walletUnlockSession';
 import {
@@ -245,6 +254,7 @@ initMobileSafeAreaInsets();
 import { biometricUnlockWallet } from './utils/walletBiometricAuth';
 import { allowReticulumStart } from './components/Reticulum/reticulumStatus';
 import { isCapacitor, isGoApp } from './utils/platform';
+import { rawNow } from './utils/goClock';
 import { pauseReticulumNetworkForLogout } from './bridge/capacitorBridge';
 import { noteIdlePauseActivity } from './utils/idleAnimationPause';
 import { appLockedAtom, isIdleAtom } from './atoms/presence';
@@ -445,7 +455,6 @@ function App() {
   const [requestConnection, setRequestConnection] = useState<any>(null);
   const [requestBuyOrder, setRequestBuyOrder] = useState<any>(null);
   const [userInfo, setUserInfo] = useAtom(userInfoAtom);
-  useAppUpdateWatcher();
   useEffect(() => {
     let cancelled = false;
     let settingsChangeReceived = false;
@@ -518,7 +527,7 @@ function App() {
   const [sendqortState, setSendqortState] = useState<any>(null);
   const [isLoading, setIsLoading] = useAtom(isLoadingAuthenticateAtom);
   const isAuthenticated = extState === 'authenticated';
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
+  const { t, i18n } = useTranslation(['auth', 'core', 'group', 'question']);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // In landscape we move the Home/Apps/Chat nav into the top bar and drop the
@@ -692,6 +701,7 @@ function App() {
     validateApiKeyFromRegistration,
   } = useAuth();
   useBlockedAddressesLoader(extState === 'authenticated');
+  useBlockedUsersSync(extState === 'authenticated');
   const { sendOfflineBeforeLogout } = usePresence();
 
   // App lock (N-09, GO-04, GO-39): the idle timer below, "Lock now", and a
@@ -726,6 +736,7 @@ function App() {
     // A backup shows the seed or the decrypted wallet: close it, not hide it.
     onLock: () => setIsBackupWalletModalOpen(false),
   });
+  useAppUpdateWatcher(walletUnlocked);
 
   // Fetches the avatars GO is about to show (featured Q-Apps, tabs, recent
   // DMs and groups) in the background, so lists keep their icons when the
@@ -766,9 +777,11 @@ function App() {
 
     // Prefer the persisted stamp so a remount mid-idle does not reset the clock
     // (otherwise a long screen-off can look "fresh" until the next interval).
-    let lastActivityAt = readAutoLockLastActivityAt(Date.now());
+    // By the phone's own clock, also in the other lock times below: how long
+    // GO stays open is not for a node's clock to change.
+    let lastActivityAt = readAutoLockLastActivityAt(rawNow());
     const recordActivity = () => {
-      const now = Date.now();
+      const now = rawNow();
       if (isAutoLockDue(lastActivityAt, now, autoLockTimeoutMinutes)) {
         lockApp();
         return;
@@ -777,7 +790,7 @@ function App() {
       writeAutoLockLastActivityAt(now);
     };
     const checkAutoLock = () => {
-      if (isAutoLockDue(lastActivityAt, Date.now(), autoLockTimeoutMinutes)) {
+      if (isAutoLockDue(lastActivityAt, rawNow(), autoLockTimeoutMinutes)) {
         lockApp();
       }
     };
@@ -940,9 +953,23 @@ function App() {
     return generatedPhrase;
   }, []);
 
-  const exportSeedphrase = () => {
-    const seedPhrase = ensureGeneratedSeedphrase();
-    saveSeedPhraseToDisk(seedPhrase);
+  const exportSeedphrase = async () => {
+    setWalletToBeDownloadedError('');
+    try {
+      const saved = await saveSeedPhraseToDisk(ensureGeneratedSeedphrase());
+      if (!saved) return;
+      executeEvent('openGlobalSnackBar', {
+        message: t('core:file_transfer.saved_to', {
+          location: `${saved.folder}/${saved.name}`,
+        }),
+        type: 'success',
+        duration: 5600,
+      });
+    } catch (error) {
+      setWalletToBeDownloadedError(
+        getWalletErrorMessage(error, t('core:file_transfer.save_error_generic'))
+      );
+    }
   };
 
   useEffect(() => {
@@ -1041,8 +1068,28 @@ function App() {
       setIsLoading(true);
       window
         .sendMessage('getApiKey')
-        .then((response) => {
-          if (response?.url) {
+        .then((response: (ApiKey & { movedFrom?: string }) | null) => {
+          if (response?.movedFrom) {
+            // The saved node's address is no longer Qortal's: keep the public
+            // node GO uses instead, and say so.
+            const payload = { url: response.url, apikey: '' };
+            handleSetGlobalApikey(payload);
+            setSelectedNode(payload);
+            window.sendMessage('setApiKey', payload).catch((error) => {
+              console.error('Failed to save the node:', error);
+            });
+            // At start the app's language may still be loading. GO says this
+            // only once, so in a dialog: signing in would replace a banner.
+            void ensureLanguageLoaded(i18n.language)
+              .then(() =>
+                showInfo({
+                  message: t('core:retired_node.moved', {
+                    host: response.movedFrom,
+                  }),
+                })
+              )
+              .catch(() => undefined);
+          } else if (response?.url) {
             handleSetGlobalApikey(response);
             setSelectedNode(response);
           } else {
@@ -1090,7 +1137,7 @@ function App() {
                       unlockedSessionAddress: readAppSessionUnlockedAddress(),
                       lastActivityAt: bootLastActivityAt,
                       timeoutMinutes: readAutoLockTimeoutFromStorage(),
-                      now: Date.now(),
+                      now: rawNow(),
                     })
                   ) {
                     return;
@@ -1127,6 +1174,8 @@ function App() {
     return rawWallet.address0;
   }, [rawWallet]);
 
+  useAccountInfoLoader(address, isAuthenticated);
+
   useEffect(() => {
     const w = window as Window & { __qortalCurrentAddress?: string | null };
     w.__qortalCurrentAddress = currentAccountAddress(
@@ -1146,6 +1195,7 @@ function App() {
     isSuccessOpen: isOpenSendQortSuccess,
     paymentTo,
     paymentAmount,
+    paymentRequestCount,
     originRect: sendQortOriginRect,
     targetRect: sendQortTargetRect,
     openManual: onOpenSendQort,
@@ -1263,7 +1313,7 @@ function App() {
     window
       .sendMessage('userInfo')
       .then((response) => {
-        if (response && !response.error) {
+        if (isAccountInfoOf(response, rawWalletRef.current?.address0)) {
           setUserInfo(response);
         }
       })
@@ -1358,7 +1408,7 @@ function App() {
       window
         .sendMessage('userInfo')
         .then((response) => {
-          if (response && !response.error) {
+          if (isAccountInfoOf(response, rawWalletRef.current?.address0)) {
             setUserInfo(response);
           }
         })
@@ -1378,9 +1428,14 @@ function App() {
   }, [address]);
 
   const saveFileToDiskFunc = useCallback(async () => {
+    setWalletToBeDownloadedError('');
     try {
       if (!walletToBeDownloaded?.wallet || !walletToBeDownloaded?.qortAddress) {
-        setWalletToBeDownloadedError('No wallet backup is ready yet.');
+        setWalletToBeDownloadedError(
+          t('auth:wallet_errors.unable_to_prepare_backup', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
         return false;
       }
 
@@ -1433,6 +1488,9 @@ function App() {
   };
 
   const createAccountFunc = async () => {
+    const accountCreationError = t('auth:message.error.account_creation', {
+      postProcess: 'capitalizeFirstChar',
+    });
     try {
       setWalletToBeDownloadedError('');
       if (!walletToBeDownloadedPassword) {
@@ -1463,9 +1521,7 @@ function App() {
       }
       const generatedSeedphrase = ensureGeneratedSeedphrase();
       if (!generatedSeedphrase) {
-        setWalletToBeDownloadedError(
-          'We could not prepare the seedphrase. Please go back and try again.'
-        );
+        setWalletToBeDownloadedError(accountCreationError);
         return;
       }
       setIsLoading(true);
@@ -1505,7 +1561,9 @@ function App() {
               .sendMessage('userInfo')
               .then((response2) => {
                 setIsLoading(false);
-                if (response2 && !response2.error) {
+                if (
+                  isAccountInfoOf(response2, rawWalletRef.current?.address0)
+                ) {
                   setUserInfo(response2);
                 }
               })
@@ -1517,19 +1575,18 @@ function App() {
             getBalanceFunc();
           } else if (response?.error) {
             setIsLoading(false);
-            setWalletToBeDecryptedError(getWalletErrorMessage(response.error));
+            setWalletToBeDownloadedError(accountCreationError);
+            console.error('Failed to decrypt wallet:', response.error);
           }
         })
         .catch((error) => {
           setIsLoading(false);
-          setWalletToBeDecryptedError(getWalletErrorMessage(error));
+          setWalletToBeDownloadedError(accountCreationError);
           console.error('Failed to decrypt wallet:', error);
         });
     } catch (error: any) {
       console.error('Failed to create account:', error);
-      setWalletToBeDownloadedError(
-        'We could not create this account. Please try again.'
-      );
+      setWalletToBeDownloadedError(accountCreationError);
       setIsLoading(false);
     }
   };
@@ -1578,6 +1635,9 @@ function App() {
           }),
         });
       }
+      // First of all: the hang-up needs the media link, the call record and
+      // the signing key, which the steps below take away one by one.
+      await endCallForLogout();
       // Send the offline presence notice while the key is still in secure
       // storage. The background clears keyPair as part of logout, so signing
       // must happen here — before sendMessage('logout') is called.
@@ -1999,6 +2059,7 @@ function App() {
       setCreationStep(1);
       setWalletToBeDownloadedPasswordConfirm('');
       setWalletToBeDownloadedPassword('');
+      setWalletToBeDownloadedError('');
       return;
     }
     suppressWalletInfoRestoreRef.current = true;
@@ -2081,6 +2142,9 @@ function App() {
       };
     }
 
+    // The node the user chose on GO stays, also when it is out of reach.
+    if (goApp && isLocalNodeUrl(selectedUrl)) return enterWithoutNode;
+
     if (isLocalNodeUrl(selectedUrl) && !(await isLocalCoreReadyForHub())) {
       if (await isPublicNodeReachable()) {
         setPublicNodeUnavailable(false);
@@ -2094,7 +2158,6 @@ function App() {
         };
       }
 
-      if (goApp) return enterWithoutNode;
       setPublicNodeUnavailable(true);
       setOpenCoreSetup(true);
       return blockedEntry;
@@ -2204,7 +2267,7 @@ function App() {
   // A Q-App or website frame is what is on screen (not the library).
   const qappFrameOnScreen = useAtomValue(mobileQappFrameShowingAtom);
   // A Q-App asked for full screen (SET_FULL_SCREEN) for its viewer.
-  const qappFullScreenTab = useAtomValue(qappFullScreenTabAtom);
+  const qappHidesBars = useAtomValue(qappHidesBarsAtom);
   const immersiveEdgeColor = useAtomValue(immersiveEdgeColorAtom);
   const mobileFullscreenComposerActive = useAtomValue(
     mobileFullscreenComposerActiveAtom
@@ -2235,7 +2298,7 @@ function App() {
       !mobileFullscreenComposerActive,
     surfaceKey: desktopViewMode,
     holdOpen: false,
-    forceHidden: Boolean(qappFullScreenTab),
+    forceHidden: qappHidesBars,
     // With immersive mode on, the whole Apps section (the library too, which
     // keeps its bars) goes without the phone's status bar.
     // Typing on a GO short screen hides it too (collapseTopBarForTyping).
@@ -2303,9 +2366,6 @@ function App() {
       <PdfViewer />
       <ReticulumFileViewer />
       <QdnTransfersOverlay />
-      <QdnPublishWindow
-        enabled={isAuthenticated && isMainWindow && !lockScreenActive}
-      />
       {isGoApp() ? (
         <PublicNodeDownWindow
           enabled={isAuthenticated && isMainWindow && !lockScreenActive}
@@ -2497,6 +2557,7 @@ function App() {
               targetRect={sendQortTargetRect}
               paymentTo={paymentTo}
               paymentAmount={paymentAmount}
+              paymentRequestCount={paymentRequestCount}
               onReturn={closeSendQortOverlay}
               onSuccess={onSendQortSent}
               show={show}
@@ -2894,6 +2955,10 @@ function App() {
         isMainWindow &&
         address &&
         isShareReceiverAvailable() && <ChatShareHost account={address} />}
+      {extState === 'authenticated' &&
+        isMainWindow &&
+        address &&
+        canOpenDevZips() && <DevZipHost />}
       {/* Keeps a picture of the Q-App on screen for the open tabs' cards
           in the Apps window. */}
       {isMobile && extState === 'authenticated' && isMainWindow && (

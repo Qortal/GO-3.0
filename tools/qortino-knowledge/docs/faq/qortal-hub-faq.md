@@ -42,7 +42,7 @@ Also asked as: install hub linux · qortal hub ubuntu · hub appimage install ·
 
 ## Q: Do I need Qortal Core installed to use Hub?
 
-A: No. Hub can connect to a public node, so you can create an account and look around straight away. Running your own Core is optional but recommended: it gives full decentralized access, faster downloads and keeps your data under your control, and you need it to mint and to publish to QDN, because the public node takes no uploads. Hub can download, install and start Core for you from its Set up Qortal Core window.
+A: No. Hub can connect to a public node, so you can create an account and look around straight away. Running your own Core is optional but recommended: it gives full decentralized access, faster downloads and keeps your data under your control, and you need it to mint. What you publish to QDN through a public node may only stay there for a while. Hub can download, install and start Core for you from its Set up Qortal Core window.
 
 Also asked as: hub without core · use hub without a node · does hub need qortal core · hub public node only · is core required for hub
 
@@ -110,7 +110,7 @@ A: The QORTINO card on Home shows Getting Started in three steps:
 1. Get your 2 QORT.
 2. Register your name.
 3. Load your avatar.
-A step ticks off once it is done on the blockchain; when your QORT arrives it says QORT acquired, and you press Next to go on to your name. Publishing the avatar needs your own node, because the public node takes no uploads. When all three are done the card says All set and offers its workspace modules.
+A step ticks off once it is done on the blockchain; when your QORT arrives it says QORT acquired, and you press Next to go on to your name. Publishing the avatar costs a small fee. When all three are done the card says All set and offers its workspace modules.
 
 Also asked as: hub getting started · hub new account steps · hub onboarding steps home · getting started card hub · what to do first in qortal hub
 
@@ -632,7 +632,7 @@ Also asked as: default pinned apps hub · which apps come with hub · hub preins
 
 ## Q: How do I keep my pinned apps the same on another computer?
 
-A: Open Account settings (the gear on Home's Account Overview card), System, Pinned Q-App backup, and click the save button. Save to QDN publishes your pinned apps as encrypted settings for a small fee; it needs a registered name and your own node, because the public node takes no uploads. On another computer, revert to QDN loads them. You can also export the list to a file and import it there.
+A: Open Account settings (the gear on Home's Account Overview card), System, Pinned Q-App backup, and click the save button. Save to QDN publishes your pinned apps as encrypted settings for a small fee; it needs a registered name. On another computer, revert to QDN loads them. You can also export the list to a file and import it there.
 
 Also asked as: pinned app backup settings hub · save pinned apps to qdn hub · sync pinned apps hub · pinned apps other device hub · export pinned apps hub
 

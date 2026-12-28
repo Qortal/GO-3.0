@@ -1285,6 +1285,12 @@ export const ExportPrivateKey = ({ rawWallet }) => {
 
       <Dialog
         open={isOpen}
+        onClose={(_event, reason) => {
+          if (reason !== 'escapeKeyDown') return;
+          setIsOpen(false);
+          setPassword('');
+          setPrivateKey('');
+        }}
         aria-labelledby="alert-dialog-title"
         aria-describedby="alert-dialog-description"
       >

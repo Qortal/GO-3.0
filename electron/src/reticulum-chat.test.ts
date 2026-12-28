@@ -42123,6 +42123,84 @@ describe('reticulum chat device state sync', () => {
     }
   });
 
+  it('signs no read receipt that nobody accepts yet', async () => {
+    const owner = createDmIdentity();
+    let now = Date.now();
+    const device = createDevice({
+      owner,
+      localHash: DEVICE_A_HASH,
+      peerHashes: [],
+      now: () => now,
+    }) as any;
+    const sign = vi.fn(createDmSigner(owner));
+    device.signLocalFields = sign;
+    try {
+      // Its last receipt was signed while the clock was an hour ahead.
+      const ahead = now + 3_600_000;
+      device.readSyncLastSignedAt.set(owner.address, ahead);
+      const pending = {
+        ownerAddress: owner.address,
+        scopeType: 'group',
+        groupId: 901,
+        channelId: 'general',
+        upToTimestamp: now,
+      };
+      expect(await device.buildSignedReadState(pending)).toBeNull();
+      expect(sign).not.toHaveBeenCalled();
+      now = ahead;
+      expect(await device.buildSignedReadState(pending)).not.toBeNull();
+    } finally {
+      device.close();
+    }
+  });
+
+  it('keeps a value that follows one signed by a clock that was ahead until it can be sent', async () => {
+    const owner = createDmIdentity();
+    const sent: SentWire[] = [];
+    let now = Date.now();
+    const device = createDevice({
+      owner,
+      localHash: DEVICE_A_HASH,
+      peerHashes: [DEVICE_B_HASH],
+      sent,
+      now: () => now,
+    });
+    const db = (device as any).db;
+    try {
+      const ahead = now + 3_600_000;
+      db.upsertDeviceState(
+        signDeviceState(owner, {
+          key: 'notif.mentions',
+          value: '1',
+          signedAt: ahead,
+        })
+      );
+      device.setLocalDmAddresses([owner.address]);
+      await flushQueuedWork();
+      sent.length = 0;
+
+      expect(
+        device.setDeviceState(owner.address, 'notif.mentions', '0')
+      ).toEqual({ success: true });
+      await flushQueuedWork();
+      expect(deviceStateWires(sent)).toEqual([]);
+      expect(db.getPendingDeviceStates(owner.address)).toEqual([
+        expect.objectContaining({ key: 'notif.mentions', value: '0' }),
+      ]);
+
+      now = ahead;
+      (device as any).hydrateAllPendingDeviceState();
+      await flushQueuedWork();
+      expect(db.getPendingDeviceStates(owner.address)).toEqual([]);
+      expect(deviceStateWires(sent).at(-1)?.w).toMatchObject({
+        k: 'notif.mentions',
+        v: '0',
+      });
+    } finally {
+      device.close();
+    }
+  });
+
   it('exchanges small and chunked values between verified devices, ACKs after verification, and persists the ACK', async () => {
     const owner = createDmIdentity();
     const sentA: SentWire[] = [];

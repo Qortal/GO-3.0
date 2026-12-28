@@ -108,9 +108,13 @@ import {
 import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
 import { publishData } from '../../qdn/publish/publish';
 import {
+  dismissPublish,
   getPublishWindowSnapshot,
   resetPublishWindowForTests,
+  tryPublishesAgain,
 } from '../../qdn/publish/publishJobs';
+import { NodeNoAnswerError } from '../../qdn/publish/nodeAnswer';
+import { TRY_AGAIN_DELAYS_MS } from '../../qdn/publish/tryAgain';
 import { GO_INTERNAL_APP_INFO } from '../../utils/qappApproval';
 
 const APP_INFO = { name: 'Q-Share', service: 'APP', tabId: 'tab-1' };
@@ -208,9 +212,11 @@ describe('publish window jobs from Q-App requests', () => {
     });
   }, 10_000);
 
-  it('marks the resource that failed, with its reason', async () => {
-    vi.mocked(publishData).mockRejectedValue(new Error('Not enough QORT'));
-    const result = await publishMultipleQDNResources(
+  it('marks the resource that failed, with its reason, and waits', async () => {
+    vi.mocked(publishData).mockRejectedValue(
+      new Error('{"error":312,"message":"Not enough QORT"}')
+    );
+    const publishing = publishMultipleQDNResources(
       {
         resources: [{ service: 'VIDEO', identifier: 'v1', file: bigFile() }],
       },
@@ -218,14 +224,94 @@ describe('publish window jobs from Q-App requests', () => {
       false,
       APP_INFO
     );
-    expect(result.error.unsuccessfulPublishes).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(getPublishWindowSnapshot().jobs[0]?.canTryAgain).toBe(true)
+    );
     const [job] = getPublishWindowSnapshot().jobs;
     expect(job.outcome).toBe('failed');
     expect(job.rows[0]).toMatchObject({
       state: 'failed',
       error: 'Not enough QORT',
     });
+    // Back to the app: it hears what failed, in the node's own words.
+    dismissPublish(job.id);
+    const result = await publishing;
+    expect(result.error.unsuccessfulPublishes).toEqual([
+      expect.objectContaining({
+        identifier: 'v1',
+        reason: '{"error":312,"message":"Not enough QORT"}',
+      }),
+    ]);
+    expect(publishData).toHaveBeenCalledTimes(1);
   }, 10_000);
+
+  it('publishes only what failed again, and the app hears it went well', async () => {
+    publishesFine();
+    vi.mocked(publishData)
+      .mockResolvedValueOnce({ signature: 'SIG-1' })
+      .mockRejectedValueOnce(new Error('refused'));
+    const publishing = publishMultipleQDNResources(
+      {
+        resources: [
+          { service: 'VIDEO', identifier: 'v1', file: bigFile() },
+          { service: 'VIDEO', identifier: 'v2', file: bigFile() },
+        ],
+      },
+      null,
+      false,
+      APP_INFO
+    );
+    await vi.waitFor(
+      () => expect(getPublishWindowSnapshot().jobs[0]?.canTryAgain).toBe(true),
+      { timeout: 5_000 }
+    );
+    tryPublishesAgain();
+    await expect(publishing).resolves.toHaveLength(2);
+    expect(
+      vi.mocked(publishData).mock.calls.map(([args]: any) => args.identifier)
+    ).toEqual(['v1', 'v2', 'v2']);
+    expect(getPublishWindowSnapshot().jobs[0].outcome).toBe('published');
+  }, 15_000);
+
+  it('tries again by itself when the node did not answer', async () => {
+    const delays = TRY_AGAIN_DELAYS_MS.splice(0, 2, 0, 0);
+    onTestFinished(() => void TRY_AGAIN_DELAYS_MS.splice(0, 2, ...delays));
+    publishesFine();
+    vi.mocked(publishData).mockRejectedValueOnce(
+      new NodeNoAnswerError('no answer')
+    );
+    await expect(
+      publishQDNResource(
+        { service: 'VIDEO', name: 'myname', identifier: 'v1', file: bigFile() },
+        null,
+        false,
+        APP_INFO
+      )
+    ).resolves.toEqual({ signature: 'SIG' });
+    expect(publishData).toHaveBeenCalledTimes(2);
+    expect(getPublishWindowSnapshot().jobs[0].outcome).toBe('published');
+  });
+
+  it('publishes nothing again once another account signed in', async () => {
+    vi.mocked(publishData).mockRejectedValue(new Error('refused'));
+    const publishing = publishQDNResource(
+      { service: 'VIDEO', name: 'myname', identifier: 'v1', file: bigFile() },
+      null,
+      false,
+      APP_INFO
+    );
+    const failed = expect(publishing).rejects.toThrow('refused');
+    await vi.waitFor(() =>
+      expect(getPublishWindowSnapshot().jobs[0]?.canTryAgain).toBe(true)
+    );
+    vi.mocked(getKeyPair).mockResolvedValue({
+      privateKey: 'OTHER',
+      publicKey: 'OTHER-PUB',
+    });
+    tryPublishesAgain();
+    await failed;
+    expect(publishData).toHaveBeenCalledTimes(1);
+  });
 
   it('follows a single-resource publish too', async () => {
     publishesFine();

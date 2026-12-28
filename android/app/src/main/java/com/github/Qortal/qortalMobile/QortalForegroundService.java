@@ -25,10 +25,12 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
@@ -41,7 +43,13 @@ import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntPredicate;
+
+import org.json.JSONObject;
 
 public class QortalForegroundService extends Service {
     private static final String TAG = "QortalForegroundService";
@@ -73,17 +81,15 @@ public class QortalForegroundService extends Service {
     private static final int NOTIFICATION_ID_ALERT_BASE = 3000;
     // Alerts occupy 3000..12999 (base + id % 10000); keep transfers clear of that.
     private static final int NOTIFICATION_ID_TRANSFER_BASE = 20000;
+    private static final int TRANSFER_NOTIFICATION_IDS = 900;
 
     public static final String ACTION_START = "com.github.Qortal.qortalMobile.QORTAL_FGS_START";
     public static final String ACTION_UPDATE = "com.github.Qortal.qortalMobile.QORTAL_FGS_UPDATE";
     public static final String ACTION_STOP = "com.github.Qortal.qortalMobile.QORTAL_FGS_STOP";
-    public static final String ACTION_SHOW_ALERT = "com.github.Qortal.qortalMobile.QORTAL_FGS_SHOW_ALERT";
     public static final String ACTION_SHOW_INCOMING_CALL =
         "com.github.Qortal.qortalMobile.QORTAL_FGS_SHOW_INCOMING_CALL";
     public static final String ACTION_DISMISS_INCOMING_CALL =
         "com.github.Qortal.qortalMobile.QORTAL_FGS_DISMISS_INCOMING_CALL";
-    public static final String ACTION_DISMISS_CHAT_ALERTS =
-        "com.github.Qortal.qortalMobile.QORTAL_FGS_DISMISS_CHAT_ALERTS";
 
     public static final String ACTION_INCOMING_CALL_ACCEPT =
         "com.github.Qortal.qortalMobile.QORTAL_INCOMING_CALL_ACCEPT";
@@ -150,14 +156,15 @@ public class QortalForegroundService extends Service {
     public static final String EXTRA_STATUS_PEERS = "status_peers";
     /** starting | online | offline — JS hint; native network state can override. */
     public static final String EXTRA_STATUS_KIND = "status_kind";
-    public static final String EXTRA_ALERT_ID = "alert_id";
-    public static final String EXTRA_ALERT_TITLE = "alert_title";
-    public static final String EXTRA_ALERT_BODY = "alert_body";
-    public static final String EXTRA_ALERT_ICON_URL = "alert_icon_url";
     public static final String EXTRA_ALERT_FROM_ADDRESS = "alert_from_address";
     public static final String EXTRA_ALERT_TYPE = "alert_type";
-    /** Stable per-conversation tag; tray identity becomes (tag, id) when present. */
-    public static final String EXTRA_ALERT_TAG = "alert_tag";
+    /**
+     * What a tap opens, and in which account: JSON for the page
+     * (openNotificationPayload.ts, MobileAlertNotificationBridge.tsx).
+     */
+    public static final String EXTRA_ALERT_TARGET = "alert_target";
+    /** Notification extra of a plain alert: the event it is about (DmAnnouncement.cursor). */
+    public static final String EXTRA_ALERT_CURSOR = "go.alert_cursor";
     public static final String EXTRA_CALL_ID = "call_id";
     public static final String EXTRA_CALL_FROM = "call_from";
     public static final String EXTRA_CALL_FROM_NAME = "call_from_name";
@@ -175,6 +182,8 @@ public class QortalForegroundService extends Service {
     public static final String EXTRA_TRANSFER_ALERT = "transfer_alert";
     /** Label of the button that opens the saved file ("Install", "Open"). */
     public static final String EXTRA_TRANSFER_ACTION_LABEL = "transfer_action_label";
+    /** Label of the button that ends the transfer; none when absent. */
+    public static final String EXTRA_TRANSFER_CANCEL_LABEL = "transfer_cancel_label";
 
     private static final String GROUP_STATUS = "qortal_connection_status";
     private static final String GROUP_ALERTS = "qortal_message_alerts";
@@ -264,7 +273,7 @@ public class QortalForegroundService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createNotificationChannels();
+        createNotificationChannels(this);
     }
 
     @Override
@@ -309,20 +318,6 @@ public class QortalForegroundService extends Service {
                 BackgroundKeepAlive.get(this).setServiceRunning(false);
                 dropCallForeground();
                 break;
-            case ACTION_SHOW_ALERT:
-                showAlertNotification(
-                    intent.getIntExtra(EXTRA_ALERT_ID, (int) (System.currentTimeMillis() % 100000)),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_TITLE), "GO 3.0"),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_BODY), ""),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_ICON_URL), ""),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_FROM_ADDRESS), ""),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_TYPE), ""),
-                    safeString(intent.getStringExtra(EXTRA_ALERT_TAG), "")
-                );
-                if (!isRunning) {
-                    startStatusForegroundOrStop(startId);
-                }
-                break;
             case ACTION_SHOW_INCOMING_CALL:
                 // Older callers (an intent queued before an update): the ring
                 // is CallSession's now; it needs no running service.
@@ -349,30 +344,37 @@ public class QortalForegroundService extends Service {
                     CallSession.get(this).onCallForegroundApplied(applyCallForeground());
                 }
                 break;
-            case ACTION_DISMISS_CHAT_ALERTS:
-                dismissChatAlertNotifications();
-                break;
-            case ACTION_UPDATE_TRANSFER:
-                showTransferNotification(
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), ""),
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_TITLE), "File transfer"),
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_TEXT), ""),
-                    intent.getIntExtra(EXTRA_TRANSFER_PROGRESS, -2),
-                    intent.getBooleanExtra(EXTRA_TRANSFER_ONGOING, false),
-                    intent.getStringExtra(EXTRA_TRANSFER_OPEN_URI),
-                    intent.getStringExtra(EXTRA_TRANSFER_OPEN_MIME),
-                    intent.getBooleanExtra(EXTRA_TRANSFER_ALERT, false),
-                    intent.getStringExtra(EXTRA_TRANSFER_ACTION_LABEL)
-                );
+            case ACTION_UPDATE_TRANSFER: {
+                String transferId = safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "");
+                boolean ongoing = intent.getBooleanExtra(EXTRA_TRANSFER_ONGOING, false);
+                // Asked here, not when the page sent it: whatever native code
+                // has drawn since is newer.
+                if (DocumentDownloads.get(this).pageDraws(transferId, ongoing)) {
+                    showTransferNotification(
+                        transferId,
+                        safeString(intent.getStringExtra(EXTRA_TRANSFER_TITLE), "File transfer"),
+                        safeString(intent.getStringExtra(EXTRA_TRANSFER_TEXT), ""),
+                        intent.getIntExtra(EXTRA_TRANSFER_PROGRESS, -2),
+                        ongoing,
+                        intent.getStringExtra(EXTRA_TRANSFER_OPEN_URI),
+                        intent.getStringExtra(EXTRA_TRANSFER_OPEN_MIME),
+                        intent.getBooleanExtra(EXTRA_TRANSFER_ALERT, false),
+                        intent.getStringExtra(EXTRA_TRANSFER_ACTION_LABEL),
+                        intent.getStringExtra(EXTRA_TRANSFER_CANCEL_LABEL)
+                    );
+                }
                 if (!isRunning) {
                     startStatusForegroundOrStop(startId);
                 }
                 break;
-            case ACTION_DISMISS_TRANSFER:
-                dismissTransferNotification(
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "")
-                );
+            }
+            case ACTION_DISMISS_TRANSFER: {
+                String transferId = safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "");
+                if (DocumentDownloads.get(this).pageDraws(transferId, false)) {
+                    removeTransfer(this, transferId);
+                }
                 break;
+            }
             case ACTION_INCOMING_CALL_ACCEPT:
             case ACTION_INCOMING_CALL_DECLINE:
                 handleIncomingCallAction(intent);
@@ -460,6 +462,8 @@ public class QortalForegroundService extends Service {
         // The page and any call in it are gone: no ring, no call
         // notification, no lock-screen flags, audio mode back to normal.
         CallSession.get(this).onTaskRemoved();
+        // Android ends GO's process soon: remove half files while it can.
+        DocumentDownloads.get(this).cancelAll();
         ReticulumPlugin.pauseNetwork("task_removed", 0L);
         leaveForeground();
         stopSelf();
@@ -648,6 +652,7 @@ public class QortalForegroundService extends Service {
         startPresenceTicker();
         registerConnectivityWatchers();
         BackgroundKeepAlive.get(this).setServiceRunning(true);
+        DocumentDownloads.get(this).onServiceStarted();
         Log.i(TAG, "Status foreground service started as " + foregroundTypeName(typeFlag));
     }
 
@@ -803,8 +808,15 @@ public class QortalForegroundService extends Service {
     }
 
     private NotificationCompat.Builder baseNotificationBuilder(String channelId) {
-        int brandColor = getResources().getColor(R.color.qortal_brand, getTheme());
-        return new NotificationCompat.Builder(this, channelId)
+        return baseNotificationBuilder(this, channelId);
+    }
+
+    private static NotificationCompat.Builder baseNotificationBuilder(
+        Context context,
+        String channelId
+    ) {
+        int brandColor = context.getResources().getColor(R.color.qortal_brand, context.getTheme());
+        return new NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_qortal)
             .setColor(brandColor);
     }
@@ -1160,7 +1172,7 @@ public class QortalForegroundService extends Service {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
     }
 
-    private Bitmap loadBitmapFromUrl(String urlString) {
+    private static Bitmap loadBitmapFromUrl(String urlString) {
         if (urlString == null || urlString.isEmpty()) {
             return null;
         }
@@ -1187,7 +1199,7 @@ public class QortalForegroundService extends Service {
         return null;
     }
 
-    private String[] buildAvatarUrlCandidates(String urlString) {
+    private static String[] buildAvatarUrlCandidates(String urlString) {
         java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
         candidates.add(urlString);
         if (!urlString.contains("async=true")) {
@@ -1205,7 +1217,7 @@ public class QortalForegroundService extends Service {
         return candidates.toArray(new String[0]);
     }
 
-    private Bitmap fetchBitmapFromUrl(String urlString) {
+    private static Bitmap fetchBitmapFromUrl(String urlString) {
         HttpURLConnection connection = null;
         try {
             URL url = new URL(urlString);
@@ -1269,7 +1281,7 @@ public class QortalForegroundService extends Service {
         }
     }
 
-    private Bitmap toCircleBitmap(Bitmap source) {
+    private static Bitmap toCircleBitmap(Bitmap source) {
         if (source == null) return null;
         int size = Math.min(source.getWidth(), source.getHeight());
         if (size <= 0) return source;
@@ -1289,7 +1301,7 @@ public class QortalForegroundService extends Service {
         return output;
     }
 
-    private Bitmap decodeBase64Image(String dataUrlOrBase64) {
+    private static Bitmap decodeBase64Image(String dataUrlOrBase64) {
         if (dataUrlOrBase64 == null || dataUrlOrBase64.isEmpty()) {
             return null;
         }
@@ -1320,25 +1332,32 @@ public class QortalForegroundService extends Service {
         return NOTIFICATION_ID_ALERT_BASE + Math.abs(alertId % 10000);
     }
 
-    private void showAlertNotification(
+    private static void showAlertNotification(
+        Context context,
         int alertId,
         String title,
         String body,
         String iconUrl,
         String fromAddress,
         String alertType,
-        String alertTag
+        String target,
+        String alertTag,
+        boolean quiet
     ) {
         Runnable publishWithoutAvatar =
             () ->
                 publishAlertNotification(
+                    context,
                     alertId,
                     title,
                     body,
                     null,
                     fromAddress,
                     alertType,
-                    alertTag
+                    target,
+                    alertTag,
+                    null,
+                    quiet
                 );
 
         if (iconUrl != null && iconUrl.startsWith("data:")) {
@@ -1346,13 +1365,17 @@ public class QortalForegroundService extends Service {
             // node connection / apiKey); just decode them.
             Bitmap avatar = decodeBase64Image(iconUrl);
             publishAlertNotification(
+                context,
                 alertId,
                 title,
                 body,
                 avatar,
                 fromAddress,
                 alertType,
-                alertTag
+                target,
+                alertTag,
+                null,
+                quiet
             );
         } else if (iconUrl != null && !iconUrl.isEmpty()) {
             new Thread(() -> {
@@ -1360,13 +1383,17 @@ public class QortalForegroundService extends Service {
                 new Handler(Looper.getMainLooper()).post(
                     () ->
                         publishAlertNotification(
+                            context,
                             alertId,
                             title,
                             body,
                             avatar,
                             fromAddress,
                             alertType,
-                            alertTag
+                            target,
+                            alertTag,
+                            null,
+                            quiet
                         )
                 );
             }).start();
@@ -1375,19 +1402,32 @@ public class QortalForegroundService extends Service {
         }
     }
 
-    private void publishAlertNotification(
+    /**
+     * Posts straight to the NotificationManager, from any thread: starting the
+     * service for it is refused in the background, and the alert was lost.
+     *
+     * @param cursor of a plain alert, else null ({@link #EXTRA_ALERT_CURSOR})
+     * @param quiet no sound when it only replaces one that is still in the tray
+     */
+    private static void publishAlertNotification(
+        Context context,
         int alertId,
         String title,
         String body,
         Bitmap avatarBitmap,
         String fromAddress,
         String alertType,
-        String alertTag
+        String target,
+        String alertTag,
+        String cursor,
+        boolean quiet
     ) {
-        NotificationManager manager = getSystemService(NotificationManager.class);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
+        // The service creates them as well, but may not have run yet.
+        if (!channelsCreated) createNotificationChannels(context);
 
-        Intent openIntent = new Intent(this, MainActivity.class);
+        Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setFlags(
             Intent.FLAG_ACTIVITY_SINGLE_TOP |
             Intent.FLAG_ACTIVITY_CLEAR_TOP |
@@ -1399,8 +1439,11 @@ public class QortalForegroundService extends Service {
         if (alertType != null && !alertType.isEmpty()) {
             openIntent.putExtra(EXTRA_ALERT_TYPE, alertType);
         }
+        if (target != null && !target.isEmpty()) {
+            openIntent.putExtra(EXTRA_ALERT_TARGET, target);
+        }
         PendingIntent pendingIntent = PendingIntent.getActivity(
-            this,
+            context,
             alertId,
             openIntent,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
@@ -1415,12 +1458,12 @@ public class QortalForegroundService extends Service {
             channelId = CHANNEL_ALERTS_GROUP_ID;
         }
 
-        NotificationCompat.Builder builder = baseNotificationBuilder(channelId)
+        NotificationCompat.Builder builder = baseNotificationBuilder(context, channelId)
             .setContentTitle(title)
             .setContentText(body)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(quiet)
             .setDefaults(Notification.DEFAULT_ALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -1444,6 +1487,12 @@ public class QortalForegroundService extends Service {
             new NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title)
         );
 
+        if (cursor != null) {
+            Bundle extras = new Bundle();
+            extras.putString(EXTRA_ALERT_CURSOR, cursor);
+            builder.addExtras(extras);
+        }
+
         int notificationId = alertNotificationId(alertId);
         if (alertTag != null && !alertTag.isEmpty()) {
             // (tag, id) identity: re-showing the same conversation updates one
@@ -1460,12 +1509,14 @@ public class QortalForegroundService extends Service {
     // trampoline) and Decline a broadcast that leaves GO where it is.
 
     /** Clear tray notifications for Groups / DMs (not the persistent status or transfers). */
-    private void dismissChatAlertNotifications() {
-        NotificationManager manager = getSystemService(NotificationManager.class);
+    public static void dismissChatAlerts(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         try {
             for (android.service.notification.StatusBarNotification sbn :
                     manager.getActiveNotifications()) {
+                // News of an update stays until that version runs.
+                if (AppUpdatePolicy.TRAY_ID.equals(sbn.getTag())) continue;
                 String channelId = sbn.getNotification().getChannelId();
                 if (CHANNEL_ALERTS_PM_ID.equals(channelId)
                         || CHANNEL_ALERTS_GROUP_ID.equals(channelId)
@@ -1484,7 +1535,8 @@ public class QortalForegroundService extends Service {
      * restarts (transfers are hydrated and re-announced after a relaunch).
      */
     private static int notificationIdForTransfer(String transferId) {
-        return NOTIFICATION_ID_TRANSFER_BASE + Math.abs(transferId.hashCode() % 900);
+        return NOTIFICATION_ID_TRANSFER_BASE
+            + Math.abs(transferId.hashCode() % TRANSFER_NOTIFICATION_IDS);
     }
 
     private void showTransferNotification(
@@ -1496,7 +1548,8 @@ public class QortalForegroundService extends Service {
         String openUri,
         String openMimeType,
         boolean alert,
-        String actionLabel
+        String actionLabel,
+        String cancelLabel
     ) {
         if (transferId == null || transferId.isEmpty()) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -1520,6 +1573,10 @@ public class QortalForegroundService extends Service {
                 Intent.FLAG_ACTIVITY_CLEAR_TOP |
                 Intent.FLAG_ACTIVITY_NEW_TASK
             );
+            if (AppUpdatePolicy.TRAY_ID.equals(transferId)) {
+                openIntent.putExtra(EXTRA_ALERT_FROM_ADDRESS, transferId);
+                openIntent.putExtra(EXTRA_ALERT_TYPE, AppUpdatePolicy.ALERT_TYPE);
+            }
             pendingIntent = PendingIntent.getActivity(
                 this,
                 notificationId,
@@ -1545,6 +1602,21 @@ public class QortalForegroundService extends Service {
 
         if (viewIntent != null && actionLabel != null && !actionLabel.trim().isEmpty()) {
             builder.addAction(0, actionLabel.trim(), pendingIntent);
+        }
+        if (cancelLabel != null && !cancelLabel.trim().isEmpty()) {
+            Intent cancelIntent = new Intent(this, TransferCancelReceiver.class);
+            cancelIntent.setAction(TransferCancelReceiver.ACTION_CANCEL);
+            cancelIntent.putExtra(EXTRA_TRANSFER_ID, transferId);
+            builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                cancelLabel.trim(),
+                PendingIntent.getBroadcast(
+                    this,
+                    notificationId,
+                    cancelIntent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            );
         }
 
         if (alert) {
@@ -1624,13 +1696,6 @@ public class QortalForegroundService extends Service {
         }
     }
 
-    private void dismissTransferNotification(String transferId) {
-        if (transferId == null || transferId.isEmpty()) return;
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null) return;
-        manager.cancel(notificationIdForTransfer(transferId));
-    }
-
     /**
      * Accept / Decline from a ringing notification posted by an older build
      * (its service PendingIntents may still be in the tray after an update).
@@ -1645,10 +1710,12 @@ public class QortalForegroundService extends Service {
         CallSession.get(this).onAction(action, callId, "legacy-notification");
     }
 
-    private void createNotificationChannels() {
+    private static volatile boolean channelsCreated;
+
+    private static void createNotificationChannels(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 
-        NotificationManager manager = getSystemService(NotificationManager.class);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
 
         NotificationChannel statusChannel = new NotificationChannel(
@@ -1717,8 +1784,9 @@ public class QortalForegroundService extends Service {
         } catch (RuntimeException error) {
             Log.w(TAG, "Old calls channel not removed", error);
         }
-        CallNotifications.ensureChannels(this);
+        CallNotifications.ensureChannels(context);
         manager.createNotificationChannel(filesSavedChannel);
+        channelsCreated = true;
     }
 
     private static String safeString(String value, String fallback) {
@@ -1800,6 +1868,11 @@ public class QortalForegroundService extends Service {
         if (last != null) {
             startServiceCompat(context, new Intent(last));
         }
+    }
+
+    /** In the foreground, not only started. */
+    static boolean isServiceRunning() {
+        return runningInstance != null;
     }
 
     private void clearRunningInstance() {
@@ -1914,7 +1987,7 @@ public class QortalForegroundService extends Service {
         String fromAddress,
         String alertType
     ) {
-        showAlert(context, alertId, title, body, iconUrl, fromAddress, alertType, "");
+        showAlert(context, alertId, title, body, iconUrl, fromAddress, alertType, "", "");
     }
 
     public static void showAlert(
@@ -1925,18 +1998,69 @@ public class QortalForegroundService extends Service {
         String iconUrl,
         String fromAddress,
         String alertType,
+        String target,
         String alertTag
     ) {
-        Intent intent = new Intent(context, QortalForegroundService.class);
-        intent.setAction(ACTION_SHOW_ALERT);
-        intent.putExtra(EXTRA_ALERT_ID, alertId);
-        intent.putExtra(EXTRA_ALERT_TITLE, title);
-        intent.putExtra(EXTRA_ALERT_BODY, body);
-        intent.putExtra(EXTRA_ALERT_ICON_URL, iconUrl != null ? iconUrl : "");
-        intent.putExtra(EXTRA_ALERT_FROM_ADDRESS, fromAddress != null ? fromAddress : "");
-        intent.putExtra(EXTRA_ALERT_TYPE, alertType != null ? alertType : "");
-        intent.putExtra(EXTRA_ALERT_TAG, alertTag != null ? alertTag : "");
-        startServiceCompat(context, intent);
+        showAlertNotification(
+            context.getApplicationContext(),
+            alertId,
+            safeString(title, "GO 3.0"),
+            safeString(body, ""),
+            iconUrl,
+            fromAddress,
+            alertType,
+            target,
+            alertTag,
+            MessageWake.onPageAlert(alertTag)
+        );
+    }
+
+    /**
+     * The page could not fetch a friend's new event in time (MessageWake). The
+     * announcement does not say whether it is a message, a reaction or an
+     * edit, so the text does not either. Same place in the tray and same tap
+     * as the page's alert for that chat, which replaces it.
+     */
+    public static void showPlainMessageAlert(
+        Context context,
+        String account,
+        String address,
+        String name,
+        String cursor,
+        boolean quiet
+    ) {
+        String tag = MessageWakePolicy.ALERT_TAG_PREFIX + address;
+        String title = name.isEmpty()
+            ? localizedString(
+                context,
+                StatusHonesty.KEY_MESSAGE_ALERT_TITLE_UNKNOWN,
+                context.getString(R.string.message_alert_title_unknown)
+            )
+            : StatusHonesty.fillName(
+                localizedString(
+                    context,
+                    StatusHonesty.KEY_MESSAGE_ALERT_TITLE,
+                    context.getString(R.string.message_alert_title)
+                ),
+                name
+            );
+        publishAlertNotification(
+            context,
+            MessageWakePolicy.alertId(tag),
+            title,
+            localizedString(
+                context,
+                StatusHonesty.KEY_MESSAGE_ALERT_TEXT,
+                context.getString(R.string.message_alert_text)
+            ),
+            null,
+            address,
+            "direct",
+            new JSONObject(Collections.singletonMap("account", account)).toString(),
+            tag,
+            cursor,
+            quiet
+        );
     }
 
     /**
@@ -1961,12 +2085,6 @@ public class QortalForegroundService extends Service {
         );
     }
 
-    public static void dismissChatAlerts(Context context) {
-        Intent intent = new Intent(context, QortalForegroundService.class);
-        intent.setAction(ACTION_DISMISS_CHAT_ALERTS);
-        context.startService(intent);
-    }
-
     /** QortalBackground.dismissIncomingCallNotification: ends a ring the page confirmed (see CallSession). */
     public static void dismissIncomingCall(Context context) {
         CallSession.get(context).cancelIncomingFromPage(null, "legacy-dismiss");
@@ -1981,7 +2099,7 @@ public class QortalForegroundService extends Service {
         boolean ongoing
     ) {
         updateTransfer(
-            context, transferId, title, text, progress, ongoing, null, null, false, null
+            context, transferId, title, text, progress, ongoing, null, null, false, null, null
         );
     }
 
@@ -1995,7 +2113,8 @@ public class QortalForegroundService extends Service {
         String openUri,
         String openMimeType,
         boolean alert,
-        String actionLabel
+        String actionLabel,
+        String cancelLabel
     ) {
         Intent intent = new Intent(context, QortalForegroundService.class);
         intent.setAction(ACTION_UPDATE_TRANSFER);
@@ -2008,14 +2127,111 @@ public class QortalForegroundService extends Service {
         intent.putExtra(EXTRA_TRANSFER_OPEN_MIME, openMimeType);
         intent.putExtra(EXTRA_TRANSFER_ALERT, alert);
         intent.putExtra(EXTRA_TRANSFER_ACTION_LABEL, actionLabel);
+        intent.putExtra(EXTRA_TRANSFER_CANCEL_LABEL, cancelLabel);
         startServiceCompat(context, intent);
+    }
+
+    /**
+     * Draws the entry of a download whose page is gone (DocumentDownloads).
+     * Never starts the service, which may have stopped for good; the entry
+     * then goes, since nothing would keep it right.
+     */
+    static void showTransferWithoutPage(
+        Context context,
+        String transferId,
+        String title,
+        int progress,
+        boolean ongoing,
+        String openUri,
+        String openMimeType,
+        String cancelLabel
+    ) {
+        QortalForegroundService service = runningInstance;
+        if (service == null) {
+            removeTransfer(context, transferId);
+            return;
+        }
+        service.showTransferNotification(
+            transferId,
+            safeString(title, "File transfer"),
+            "",
+            progress,
+            ongoing,
+            openUri,
+            openMimeType,
+            openUri != null,
+            null,
+            cancelLabel
+        );
+    }
+
+    /** Takes a transfer's entry out of the tray, whether the service runs or not. */
+    static void removeTransfer(Context context, String transferId) {
+        if (transferId == null || transferId.isEmpty()) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(notificationIdForTransfer(transferId));
+    }
+
+    /** As {@link #removeTransfer}, but not when the entry says how the transfer ended. */
+    static void removeOngoingTransfer(Context context, String transferId) {
+        int id = notificationIdForTransfer(transferId);
+        removeOngoing(context, shown -> shown == id);
+    }
+
+    /**
+     * Takes the transfers out of the tray that still seem to go on.
+     *
+     * @param goingOn those that do
+     */
+    static void removeOngoingTransfers(Context context, Set<String> goingOn) {
+        Set<Integer> stay = new HashSet<>();
+        for (String transferId : goingOn) stay.add(notificationIdForTransfer(transferId));
+        removeOngoing(context, shown -> !stay.contains(shown));
+    }
+
+    private static void removeOngoing(Context context, IntPredicate which) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        try {
+            for (StatusBarNotification shown : manager.getActiveNotifications()) {
+                int id = shown.getId();
+                boolean isTransfer = id >= NOTIFICATION_ID_TRANSFER_BASE
+                    && id < NOTIFICATION_ID_TRANSFER_BASE + TRANSFER_NOTIFICATION_IDS;
+                if (isTransfer && shown.isOngoing() && which.test(id)) manager.cancel(id);
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not tidy the transfers in the tray: " + error.getMessage());
+        }
+    }
+
+    /**
+     * GO leaves the screen with a download going on and the service stopped
+     * (see {@link #stop}): it is what keeps Android from freezing GO.
+     */
+    static void startForDownload(Context context) {
+        Intent intent = new Intent(context, QortalForegroundService.class);
+        intent.setAction(ACTION_START);
+        startServiceCompat(context, intent);
+    }
+
+    /** Undoes {@link #startForDownload}, unless the page started the service since. */
+    static void stopAfterDownload(Context context) {
+        if (lastStatusIntent == null) stop(context);
     }
 
     public static void dismissTransfer(Context context, String transferId) {
         Intent intent = new Intent(context, QortalForegroundService.class);
         intent.setAction(ACTION_DISMISS_TRANSFER);
         intent.putExtra(EXTRA_TRANSFER_ID, transferId);
-        context.startService(intent);
+        try {
+            // Through the service, behind the updates that are on their way to it.
+            context.startService(intent);
+        } catch (IllegalStateException | SecurityException error) {
+            // Refused from the background; an update would have been as well.
+            if (DocumentDownloads.get(context).pageDraws(transferId, false)) {
+                removeTransfer(context, transferId);
+            }
+        }
     }
 
     private static void startServiceCompat(Context context, Intent intent) {

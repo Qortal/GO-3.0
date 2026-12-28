@@ -7,6 +7,8 @@ import { clearMemberGroupsPolling } from '../subscriptions/useInitializeMySubscr
 import {
   addressInfoControllerAtom,
   blobControllerAtom,
+  blockedAddressesAtom,
+  blockedNamesAtom,
   canSaveSettingToQdnAtom,
   enabledDevModeAtom,
   fullScreenAtom,
@@ -168,6 +170,9 @@ export function useAppReset() {
     isDisabledEditorEnterAtom
   );
   const resetIsOpenBlockedModalAtom = useResetAtom(isOpenBlockedModalAtom);
+  // Only what is in use now: the list itself stays on the phone.
+  const resetBlockedAddressesAtom = useResetAtom(blockedAddressesAtom);
+  const resetBlockedNamesAtom = useResetAtom(blockedNamesAtom);
   const resetIsRunningPublicNodeAtom = useResetAtom(isRunningPublicNodeAtom);
   const resetSelectedGroupIdAtom = useResetAtom(selectedGroupIdAtom);
   const resetPromotionsAtom = useResetAtom(promotionsAtom);
@@ -244,6 +249,8 @@ export function useAppReset() {
     resetHasSettingsChangedAtom();
     resetIsDisabledEditorEnterAtom();
     resetIsOpenBlockedModalAtom();
+    resetBlockedAddressesAtom();
+    resetBlockedNamesAtom();
     resetIsRunningPublicNodeAtom();
     resetSelectedGroupIdAtom();
     resetPromotionsAtom();
@@ -304,6 +311,8 @@ export function useAppReset() {
     resetHasSettingsChangedAtom,
     resetIsDisabledEditorEnterAtom,
     resetIsOpenBlockedModalAtom,
+    resetBlockedAddressesAtom,
+    resetBlockedNamesAtom,
     resetIsRunningPublicNodeAtom,
     resetSelectedGroupIdAtom,
     resetPromotionsAtom,

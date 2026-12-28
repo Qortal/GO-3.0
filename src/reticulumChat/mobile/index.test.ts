@@ -76,6 +76,7 @@ let portPosts: any[];
 async function startWorker(): Promise<FakeWorker> {
   const api = (window as any).reticulumChat;
   void api.getReadinessStatus();
+  await vi.advanceTimersByTimeAsync(0);
   const worker = FakeWorker.instances[FakeWorker.instances.length - 1];
   worker.send({ t: 'engine-ready' });
   await vi.advanceTimersByTimeAsync(200);

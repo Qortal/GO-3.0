@@ -95,6 +95,16 @@ describe('reticulumChatAlerts keys and ids', () => {
     );
   });
 
+  // The same numbers as in MessageWakePolicyTest.java: the alert native code
+  // posts for a friend and the page's own share one entry in the tray.
+  it('matches the ids native code computes', () => {
+    expect(hashNotificationId('reticulum-dm:QabcPeer')).toBe(30809);
+    expect(
+      hashNotificationId('reticulum-dm:QMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeM')
+    ).toBe(23938);
+    expect(hashNotificationId('reticulum-dm:QAnnaAnnaAnnaAnnaBen')).toBe(72768);
+  });
+
   it('keeps ids inside the 1000..90999 range', () => {
     for (const sample of ['x', 'reticulum-dm:Q1', 'reticulum-mention:99']) {
       const id = hashNotificationId(sample);
@@ -283,6 +293,14 @@ describe('catch-up alert window', () => {
     ).toBe(NOW - CHAT_ALERT_MAX_CATCH_UP_MS);
   });
 
+  it('lets new messages alert after GO’s time was set back', () => {
+    const listeningSince = NOW + 60 * 60 * 1000;
+    expect(chatAlertFloor({ listeningSince, now: NOW })).toBe(NOW - 60_000);
+    expect(
+      chatAlertFloor({ listeningSince, lastRunMark: listeningSince, now: NOW })
+    ).toBe(NOW - 60_000);
+  });
+
   it('ignores a mark newer than the listener start', () => {
     expect(
       chatAlertFloor({
@@ -321,6 +339,11 @@ describe('chat alert coalescer', () => {
           timer = null;
           callback();
         }
+      },
+      /** GO's time is set back; a running timer does not notice. */
+      setBack: (ms: number) => {
+        now -= ms;
+        if (timer) timer.at -= ms;
       },
       armed: () => timer !== null,
     };
@@ -430,6 +453,39 @@ describe('chat alert coalescer', () => {
     expect(clock.armed()).toBe(false);
     clock.advance(120_000);
     expect(posted).toEqual([]);
+  });
+
+  it('keeps its pace when the clock is set back', () => {
+    const HOUR = 3_600_000;
+    const clock = makeClock();
+    const coalescer = createChatAlertCoalescer(clock);
+    const posted: string[] = [];
+    const post = (name: string) => () => (posted.push(name), true);
+
+    // While an alert settles.
+    clock.advance(2 * HOUR);
+    coalescer.offer('dm:a', post('a'), { settleMs: 10_000 });
+    clock.advance(5_000);
+    clock.setBack(HOUR);
+    clock.advance(5_000);
+    clock.advance(10_000);
+    expect(posted).toEqual(['a']);
+
+    // While one waits for the time between two alerts.
+    clock.advance(1_000);
+    coalescer.offer('dm:b', post('b'), { settleMs: 10_000 });
+    clock.setBack(HOUR);
+    clock.advance(59_000);
+    clock.advance(10_000);
+    expect(posted).toEqual(['a', 'b']);
+
+    // While none waits: the next still keeps its distance to the last one.
+    clock.setBack(HOUR / 2);
+    coalescer.offer('dm:c', post('c'));
+    clock.advance(59_999);
+    expect(posted).toEqual(['a', 'b']);
+    clock.advance(1);
+    expect(posted).toEqual(['a', 'b', 'c']);
   });
 
   it('awaits async posts and falls back when one resolves unwanted', async () => {

@@ -1,4 +1,5 @@
 import {
+  TIME_DAYS_1_IN_MILLISECONDS,
   TIME_HOURS_1_IN_MILLISECONDS,
   TIME_MINUTES_1_IN_MILLISECONDS,
   TIME_MINUTES_2_IN_MILLISECONDS,
@@ -50,7 +51,9 @@ const READS_THAT_ASK_THE_USER = new Set([
  */
 const APP_DEFAULT_TIMEOUT_MS = new Map<string, number>([
   ['GET_USER_ACCOUNT', TIME_HOURS_1_IN_MILLISECONDS],
-  ['SAVE_FILE', TIME_HOURS_1_IN_MILLISECONDS],
+  // An hour there, unless the app gives it longer. A big file can take GO many
+  // hours, with the connection gone for up to a day (DownloadResumePolicy.java).
+  ['SAVE_FILE', 2 * TIME_DAYS_1_IN_MILLISECONDS],
   ['SIGN_TRANSACTION', TIME_HOURS_1_IN_MILLISECONDS],
   ['DECRYPT_DATA', TIME_HOURS_1_IN_MILLISECONDS],
   ['PUBLISH_QDN_RESOURCE', TIME_HOURS_1_IN_MILLISECONDS],

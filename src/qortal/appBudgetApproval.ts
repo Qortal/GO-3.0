@@ -29,6 +29,7 @@ import i18n from 'i18next';
 import { isHubLocked } from '../atoms/presence';
 import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
 import { getSigningContextRevision } from '../utils/chromeStorage';
+import { rawNow } from '../utils/goClock';
 import { parseDecimalAmount } from '../transactions/paymentSafety';
 import { nodePathSegment } from '../utils/nodeEndpointPath';
 import {
@@ -175,6 +176,18 @@ export function checkBudgetSigner(
     return;
   }
   throw new BudgetAccountChangedError();
+}
+
+/**
+ * The person asked, in GO's own publish window, for another try of what the
+ * budget pays for: it is signed in the session as it is now. They may just
+ * have given the node its API key, which starts a new one. That the budget's
+ * account signs is still checked.
+ */
+export function renewBudgetSession(
+  ticket: AppBudgetTicket | null | undefined
+): void {
+  if (ticket?.paid) ticket.session = getSigningContextRevision();
 }
 
 const currentAddress = (): string | null => {
@@ -455,7 +468,7 @@ export async function askUnlessBudgeted(
     answer?.budgetTopUp &&
     currentAddress() === address
   ) {
-    const choice = budgetChoiceFrom(answer.budgetTopUp, Date.now());
+    const choice = budgetChoiceFrom(answer.budgetTopUp, rawNow());
     if (choice && refillAppBudget(address, app, choice)) {
       const paid = take(true);
       if (paid.kind === 'take') ticket = paid.ticket;

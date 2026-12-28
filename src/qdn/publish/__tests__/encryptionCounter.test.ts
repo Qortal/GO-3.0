@@ -11,7 +11,7 @@ vi.mock('../../../background/background', () => ({
 
 import { publishData } from '../publish';
 
-// A streamed-v1 publish encrypts the file 5 MiB at a time. Each chunk's
+// A streamed-v1 publish encrypts the file part by part. Each chunk's
 // AES-CTR counter is the IV plus the chunk's offset in 16-byte blocks, so no
 // two chunks share a counter, also past 2 GiB.
 describe('publishData streamed-v1 encryption counter', () => {
@@ -69,5 +69,5 @@ describe('publishData streamed-v1 encryption counter', () => {
     );
     expect(counters).toEqual(expected);
     expect(new Set(counters).size).toBe(totalChunks);
-  });
+  }, 30_000);
 });

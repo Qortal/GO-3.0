@@ -37,6 +37,12 @@ filters, `android:autoVerify="true"` for https):
 - `go.qortal.link`
 - `ext-node.qortal.link`
 
+`qortal.name` is recognized too, since GO's **Web link** button writes links to
+it (`src/utils/webGatewayLink.ts`), but it is **not** in the manifest: pasted
+into GO's search such a link opens in GO, a tap in another app opens the
+browser. Android verifies all `autoVerify` hosts together, so a host without an
+`assetlinks.json` would hold back the others.
+
 `*.qortal.org` hosts are intentionally **not** registered: they are API/core
 nodes whose paths are REST endpoints (not `SERVICE/name` render paths), so
 rewriting them to `qortal://` would mis-route. Add a specific `qortal.org`

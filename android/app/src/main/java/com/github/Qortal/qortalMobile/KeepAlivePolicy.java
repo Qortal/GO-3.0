@@ -101,6 +101,18 @@ public final class KeepAlivePolicy {
          * maybe frozen while paused, must run to get it (GoMediaHub).
          */
         public boolean mediaWake;
+        /**
+         * GO fetches or saves a file right now
+         * (BackgroundKeepAlive.holdForDownload).
+         */
+        public boolean downloadHold;
+        /** A file GO downloads is not complete; it may wait for a network. */
+        public boolean downloadsPending;
+        /**
+         * A friend's device just announced something new: the page, maybe
+         * frozen, must run for a moment to fetch it (MessageWake).
+         */
+        public boolean messageWake;
         /** GO's WebView is attached (a page exists, signed in or not). */
         public boolean pageAttached;
     }
@@ -124,6 +136,29 @@ public final class KeepAlivePolicy {
         return in != null && in.pageAttached && (in.mediaPlaying || in.mediaWake);
     }
 
+    /**
+     * A file being fetched or saved needs the page in every mode, as media
+     * does: the page asks the node for the file, shows how far it is, and
+     * answers the Q-App that waits for it.
+     */
+    public static boolean downloadNeedsPage(Inputs in) {
+        return in != null && in.pageAttached && in.downloadHold;
+    }
+
+    /**
+     * Whether something new from a friend has to wake the page
+     * ({@link Inputs#messageWake}): GO is off screen on battery, where
+     * Chromium freezes the page, or the CPU may sleep in mode always. On the
+     * charger and during a call both run anyway. Not in mode off, where the
+     * user wants nothing to run, and not while signed out or paused.
+     */
+    public static boolean messageNeedsWake(Inputs in) {
+        if (in == null || !in.activityStopped || !in.pageAttached) return false;
+        if (!in.sessionActive || in.suspended || in.charging) return false;
+        if (callNeedsPage(in)) return false;
+        return !MODE_OFF.equals(modeOrDefault(in.mode));
+    }
+
     /** Within the 3-minute window for own messages that still wait to leave. */
     public static boolean outboxWindowActive(Inputs in) {
         if (in == null || !in.activityStopped || !in.outboxPending) return false;
@@ -137,22 +172,26 @@ public final class KeepAlivePolicy {
      * mode always, or mode charging while charging, or own messages pending
      * within {@link #OUTBOX_WINDOW_MS} of leaving the screen (any mode but off),
      * or a call rings or runs (any mode, see {@link #callNeedsPage}), or
-     * media plays off screen (any mode, see {@link #mediaNeedsPage}).
+     * media plays off screen (any mode, see {@link #mediaNeedsPage}), or a
+     * file is fetched or saved (any mode, see {@link #downloadNeedsPage}), or a
+     * friend's message is being fetched (any mode but off).
      */
     public static boolean shouldKeepVisible(Inputs in) {
         if (in == null || !in.activityStopped) return false;
-        if (mediaNeedsPage(in)) return true;
+        if (mediaNeedsPage(in) || downloadNeedsPage(in)) return true;
         if (!in.sessionActive || in.suspended) return false;
         if (callNeedsPage(in)) return true;
         String mode = modeOrDefault(in.mode);
         if (MODE_ALWAYS.equals(mode)) return true;
         if (MODE_CHARGING.equals(mode) && in.charging) return true;
+        if (in.messageWake && !MODE_OFF.equals(mode)) return true;
         return outboxWindowActive(in);
     }
 
     /**
-     * Partial wake lock only while kept alive on the charger or during the
-     * outbox window. "always" on battery holds none (the CPU may sleep).
+     * Partial wake lock only while kept alive on the charger, during the
+     * outbox window or while a friend's message is being fetched. Otherwise
+     * "always" on battery holds none (the CPU may sleep).
      * A call holds it on screen too: the proximity sensor turns the screen off
      * at the ear without GO leaving the screen, and the CPU must not sleep
      * under the call's audio.
@@ -160,6 +199,7 @@ public final class KeepAlivePolicy {
     public static boolean shouldHoldWakeLock(Inputs in) {
         if (in != null && callNeedsPage(in) && in.sessionActive && !in.suspended) return true;
         if (!shouldKeepVisible(in)) return false;
+        if (in.messageWake && !MODE_OFF.equals(modeOrDefault(in.mode))) return true;
         return in.charging || outboxWindowActive(in);
     }
 
@@ -205,12 +245,13 @@ public final class KeepAlivePolicy {
      * the releases where GO gave up Android's limit by switching to
      * remoteMessaging; older releases never had one and keep running as
      * before. Never in mode always (the user asked for it to run), not
-     * again while already paused, and never during a call (the pause would
-     * cut it).
+     * again while already paused, never during a call (the pause would cut
+     * it), and not while a download goes on or waits for a network (it would
+     * stop with the service).
      */
     public static boolean shouldPauseOnBattery(Inputs in) {
         if (in == null || in.suspended) return false;
-        if (callNeedsPage(in)) return false;
+        if (callNeedsPage(in) || in.downloadsPending) return false;
         if (in.sdkInt < DATA_SYNC_TIME_LIMIT_MIN_SDK) return false;
         if (MODE_ALWAYS.equals(modeOrDefault(in.mode))) return false;
         long since = batteryStretchStartMs(in);

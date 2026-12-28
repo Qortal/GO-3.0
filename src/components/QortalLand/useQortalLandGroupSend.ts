@@ -12,6 +12,7 @@ import {
   type GroupSendWaitReason,
 } from '../Chat/groupE2eSendPolicy';
 import { canPublishNewKey } from '../Chat/groupE2eUi';
+import { accountHasName } from '../../utils/accountInfo';
 
 const WAIT_TEXT_KEYS: Record<GroupSendWaitReason, string> = {
   privacy_unknown: 'group:qland_e2e.waiting.privacy_unknown',
@@ -145,7 +146,9 @@ export function useQortalLandGroupSend(groupId: number, myAddress: string) {
   // (null: not known yet).
   const userInfo = useAtomValue(userInfoAtom);
   const hasRegisteredName =
-    myAddress && userInfo?.address === myAddress ? !!userInfo?.name : null;
+    myAddress && userInfo?.address === myAddress
+      ? accountHasName(userInfo)
+      : null;
 
   return {
     decide,

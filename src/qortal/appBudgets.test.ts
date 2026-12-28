@@ -660,3 +660,29 @@ describe('choices', () => {
     );
   });
 });
+
+describe('the clock budgets go by', () => {
+  it('is the phone’s, whatever corrects GO’s time', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const phoneNow = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => phoneNow() + 2 * DAY);
+    window.__goClock = { phoneNow, setOffset: () => {} };
+    try {
+      expect(
+        refillAppBudget(ACCOUNT, APP, {
+          amount: QORT,
+          expiresAt: NOW + DAY,
+          limits: 'standard',
+        })
+      ).toBe(true);
+      expect(takeFromAppBudget(request({ now: undefined })).kind).toBe('take');
+      vi.setSystemTime(NOW + DAY);
+      expect(takeFromAppBudget(request({ now: undefined })).kind).toBe('ended');
+    } finally {
+      delete window.__goClock;
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+});

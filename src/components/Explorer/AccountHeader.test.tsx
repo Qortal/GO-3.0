@@ -14,9 +14,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../App', () => ({
   getBaseApiReact: () => 'http://node.test',
 }));
+// The viewer's own node: it takes the blocks over.
+vi.mock('../../utils/chromeStorage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getData: async (key: string) =>
+    key === 'apiKey' ? { url: 'http://node.test', apikey: 'key' } : null,
+}));
 
 import '../../i18n/i18n';
-import { userInfoAtom } from '../../atoms/global';
+import {
+  blockedAddressesAtom,
+  blockedUsersAtom,
+  rawWalletAtom,
+  userInfoAtom,
+} from '../../atoms/global';
+import { EMPTY_BLOCKED_USERS } from '../../lib/blocking/blockedUsers';
 import { darkTheme } from '../../styles/theme-dark';
 import { executeEvent } from '../../utils/events';
 import { ExplorerWindow } from './ExplorerWindow';
@@ -125,6 +137,8 @@ function Harness() {
 function renderSignedIn() {
   const store = createStore();
   store.set(userInfoAtom, { address: READER, name: 'Reader' } as never);
+  store.set(rawWalletAtom, { address0: READER } as never);
+  store.set(blockedUsersAtom, EMPTY_BLOCKED_USERS);
   render(
     <Provider store={store}>
       <ThemeProvider theme={darkTheme}>
@@ -132,12 +146,13 @@ function renderSignedIn() {
       </ThemeProvider>
     </Provider>
   );
+  return store;
 }
 
 const dialog = () => screen.getByRole('dialog');
 
 describe('AccountHeader Block', () => {
-  it("blocks the account's name along with its address, also when Block is pressed before the name has loaded", async () => {
+  it("blocks at once, and the account's name as soon as it has loaded", async () => {
     let releaseName: () => void = () => undefined;
     const nameLater = new Promise<void>((resolve) => {
       releaseName = resolve;
@@ -152,7 +167,7 @@ describe('AccountHeader Block', () => {
           : undefined,
       quietAccount(PUBLISHER, 'Publisher')
     );
-    renderSignedIn();
+    const store = renderSignedIn();
     act(() => {
       executeEvent('openUserLookupDrawer', { addressOrName: PUBLISHER });
     });
@@ -162,6 +177,8 @@ describe('AccountHeader Block', () => {
       name: /^block$/i,
     });
     fireEvent.click(block);
+    await within(dialog()).findByRole('button', { name: /unblock/i });
+    expect(store.get(blockedAddressesAtom)).toEqual({ [PUBLISHER]: true });
 
     await act(async () => {
       releaseName();
@@ -188,12 +205,14 @@ describe('AccountHeader Block', () => {
         call.listName === 'blockedNames' &&
         call.items.includes('Publisher')
     );
-    // Either Block waited (nothing blocked yet), or it blocked both, as
-    // User search did: never the address alone while the name was unknown.
-    expect({ blockedAddress, blockedName }).not.toEqual({
+    // Both, as User search did.
+    expect({ blockedAddress, blockedName }).toEqual({
       blockedAddress: true,
-      blockedName: false,
+      blockedName: true,
     });
+    expect(
+      store.get(blockedUsersAtom).accounts[READER].addresses[PUBLISHER].name
+    ).toBe('Publisher');
   });
 
   it('blocks the name and the address once the name has loaded', async () => {

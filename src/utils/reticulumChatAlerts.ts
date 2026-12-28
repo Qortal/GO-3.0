@@ -143,10 +143,12 @@ export const chatAlertFloor = ({
   now?: number;
 }): number => {
   const mark = Number(lastRunMark);
-  const start =
-    Number.isFinite(mark) && mark > 0
-      ? Math.min(listeningSince, mark)
-      : listeningSince;
+  // Never ahead of now: GO's time may have been set back since it was taken.
+  const start = Math.min(
+    listeningSince,
+    now,
+    Number.isFinite(mark) && mark > 0 ? mark : now
+  );
   return Math.max(
     start - CHAT_ALERT_CLOCK_SKEW_MS,
     now - CHAT_ALERT_MAX_CATCH_UP_MS
@@ -168,6 +170,22 @@ export const isChatAlertCatchUp = ({
 }): boolean =>
   Number.isFinite(timestamp) && now - timestamp > CHAT_ALERT_CLOCK_SKEW_MS;
 
+type DirectChatSummary = {
+  lastEvent?: Record<string, unknown> | null;
+  readThroughTimestamp?: number;
+  unreadCount?: number;
+  unreadMissedCallCount?: number;
+};
+
+/** The chat with `peer` in a `getDirectSummaries` result. */
+export const directChatSummary = (
+  summaries: unknown,
+  peer: string
+): DirectChatSummary | undefined =>
+  Array.isArray(summaries)
+    ? summaries.find((item: any) => String(item?.peerAddress || '') === peer)
+    : undefined;
+
 /**
  * Unread DM messages with `peer` in a `getDirectSummaries` result. The
  * enriched summary folds unread missed calls into `unreadCount`; the missed
@@ -177,10 +195,7 @@ export const unreadDirectMessageCount = (
   summaries: unknown,
   peer: string
 ): number => {
-  if (!Array.isArray(summaries)) return 0;
-  const summary = summaries.find(
-    (item: any) => String(item?.peerAddress || '') === peer
-  ) as { unreadCount?: number; unreadMissedCallCount?: number } | undefined;
+  const summary = directChatSummary(summaries, peer);
   return (
     Number(summary?.unreadCount || 0) -
     Number(summary?.unreadMissedCallCount || 0)
@@ -188,8 +203,9 @@ export const unreadDirectMessageCount = (
 };
 
 // ── Coalescing ─────────────────────────────────────────────────────────────
-// Only catch-up alerts on the phone go through here; live alerts post at once
-// as before. Catch-up can deliver many messages within a second, and some of
+// Only catch-up alerts on the phone go through here, and (in a coalescer of
+// their own) alerts about people who aren't friends; other live alerts post at
+// once as before. Catch-up can deliver many messages within a second, and some of
 // them may have been read on another device already. Catch-up alerts are
 // offered with a short settle (so a read sync that lands meanwhile cancels
 // them) and never post on the leading edge. When an alert is due, the newest
@@ -225,6 +241,7 @@ export type ChatAlertCoalescer = {
 type ChatAlertEntry = {
   key: string;
   post: ChatAlertPost;
+  settleMs: number;
   readyAt: number;
   cancelled: boolean;
 };
@@ -251,12 +268,19 @@ export const createChatAlertCoalescer = ({
 
   const arm = () => {
     if (timer !== null || batch !== null || pending.size === 0) return;
+    // GO's time may have been set back since the times here were taken: none
+    // may make an alert wait longer from now than it normally does.
+    const at = now();
     let dueAt = Infinity;
     for (const entry of pending.values()) {
+      entry.readyAt = Math.min(entry.readyAt, at + entry.settleMs);
       dueAt = Math.min(dueAt, entry.readyAt);
     }
-    if (lastPostAt !== null) dueAt = Math.max(dueAt, lastPostAt + intervalMs);
-    timer = setTimer(flush, Math.max(0, dueAt - now()));
+    if (lastPostAt !== null) {
+      lastPostAt = Math.min(lastPostAt, at);
+      dueAt = Math.max(dueAt, lastPostAt + intervalMs);
+    }
+    timer = setTimer(flush, Math.max(0, dueAt - at));
   };
 
   const finish = (posted: boolean) => {
@@ -313,6 +337,9 @@ export const createChatAlertCoalescer = ({
 
   function flush() {
     timer = null;
+    // The timer has seen to the time between two alerts, whatever the clock
+    // says now.
+    lastPostAt = null;
     const at = now();
     const due: ChatAlertEntry[] = [];
     for (const [key, entry] of pending) {
@@ -339,10 +366,12 @@ export const createChatAlertCoalescer = ({
     offer: (alertKey, post, { settleMs = 0 } = {}) => {
       if (!alertKey) return;
       const at = now();
+      const settle = Math.max(0, settleMs);
       const entry: ChatAlertEntry = {
         key: alertKey,
         post,
-        readyAt: at + Math.max(0, settleMs),
+        settleMs: settle,
+        readyAt: at + settle,
         cancelled: false,
       };
       const idle =

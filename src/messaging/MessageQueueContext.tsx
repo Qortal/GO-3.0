@@ -12,6 +12,7 @@ import {
   recordSendRecovered,
   recordSendTiming,
 } from './sendFailureLog';
+import { holdStoredFiles, requireStoredFiles } from './storedFiles';
 
 const MessageQueueContext = createContext(null);
 const uid = new ShortUniqueId({ length: 8 });
@@ -22,10 +23,17 @@ export const MessageQueueProvider = ({ children }) => {
   const messageQueueRef = useRef([]);
   const [queueChats, setQueueChats] = useState({}); // Stores chats and status for display
   const maxRetries = 2;
+  // Given-up sends that can still be sent again, by identifier, in the order
+  // they were queued. Only rows added with `canResend` are kept here.
+  const failedSendsRef = useRef(new Map());
 
   const clearStatesMessageQueueProvider = useCallback(() => {
     setQueueChats({});
+    [...messageQueueRef.current, ...failedSendsRef.current.values()].forEach(
+      (item) => item.releaseFiles()
+    );
     messageQueueRef.current = [];
+    failedSendsRef.current.clear();
   }, []);
 
   // Promise-based lock to prevent concurrent executions
@@ -57,6 +65,11 @@ export const MessageQueueProvider = ({ children }) => {
         identifier: tempId,
         groupDirectId,
         specialId: messageObj?.message?.specialId,
+        canResend: messageObj?.canResend === true,
+        splitId: messageObj?.splitId,
+        // The photos and files it carries wait as long as the message does.
+        storedFiles: messageObj?.storedFiles || [],
+        releaseFiles: holdStoredFiles(messageObj?.storedFiles || []),
         attempts: 0,
         // Diagnostics only (Copy diagnostics > Recent send failures).
         attemptLog: [],
@@ -120,6 +133,10 @@ export const MessageQueueProvider = ({ children }) => {
       });
 
       try {
+        if (currentMessage.resent) {
+          await requireStoredFiles(currentMessage.storedFiles);
+        }
+
         // Execute the function stored in the messageQueueRef
 
         const result = await currentMessage.func();
@@ -165,6 +182,7 @@ export const MessageQueueProvider = ({ children }) => {
 
         // Remove the message from the queue after successful sending
         messageQueueRef.current.shift();
+        currentMessage.releaseFiles();
       } catch (error) {
         console.error('Message sending failed', error);
 
@@ -194,6 +212,15 @@ export const MessageQueueProvider = ({ children }) => {
           status: 'failed-permanent',
           sendError,
         });
+        // Not after a logout, which has emptied the queue.
+        if (
+          currentMessage.canResend &&
+          messageQueueRef.current[0] === currentMessage
+        ) {
+          failedSendsRef.current.set(identifier, currentMessage);
+        } else {
+          currentMessage.releaseFiles();
+        }
         messageQueueRef.current.shift();
       }
     }
@@ -203,6 +230,17 @@ export const MessageQueueProvider = ({ children }) => {
   const processWithNewMessages = useCallback((newMessages, groupDirectId) => {
     let updatedNewMessages = newMessages;
     if (newMessages.length > 0) {
+      // One given up on went out after all: nothing to send again.
+      failedSendsRef.current.forEach((item, identifier) => {
+        if (
+          item.groupDirectId === groupDirectId &&
+          item.specialId &&
+          newMessages.some((msg) => msg?.specialId === item.specialId)
+        ) {
+          failedSendsRef.current.delete(identifier);
+          item.releaseFiles();
+        }
+      });
       // Remove corresponding entries in queueChats for the provided groupDirectId
       setQueueChats((prev) => {
         const updatedChats = { ...prev };
@@ -228,10 +266,13 @@ export const MessageQueueProvider = ({ children }) => {
             }
           );
 
-          // Remove messages with status 'failed-permanent'
+          // Remove messages with status 'failed-permanent', except those the
+          // sender can send again or remove: their text is nowhere else.
           updatedChats[groupDirectId] = updatedChats[groupDirectId].filter(
             (chat) => {
-              return chat?.status !== 'failed-permanent';
+              return (
+                chat?.status !== 'failed-permanent' || chat?.canResend === true
+              );
             }
           );
 
@@ -250,6 +291,60 @@ export const MessageQueueProvider = ({ children }) => {
     return updatedNewMessages;
   }, []);
 
+  /**
+   * The given-up sends that belong with this one: the unsent parts of one
+   * split text read as one message and only go out in order.
+   */
+  const failedSendsWith = (failed) =>
+    [...failedSendsRef.current.values()].filter(
+      (item) =>
+        item === failed || (failed.splitId && item.splitId === failed.splitId)
+    );
+
+  /** Queues a given-up message again, with whatever it was sent with. */
+  const retryMessage = useCallback((identifier) => {
+    const failed = failedSendsRef.current.get(identifier);
+    if (!failed) return;
+    failedSendsWith(failed).forEach((item) => {
+      failedSendsRef.current.delete(item.identifier);
+      patchQueuedChat(item.groupDirectId, item.identifier, {
+        retries: 0,
+        status: 'pending',
+        sendError: undefined,
+      });
+      messageQueueRef.current.push({
+        ...item,
+        resent: true,
+        attempts: 0,
+        attemptLog: [],
+        firstAttemptAt: 0,
+      });
+    });
+    processQueue([], failed.groupDirectId);
+  }, []);
+
+  /** Drops a given-up message, and the parts after it that need it. */
+  const removeMessage = useCallback((identifier) => {
+    const failed = failedSendsRef.current.get(identifier);
+    if (!failed) return;
+    const parts = failedSendsWith(failed);
+    const removed = new Set(
+      parts.slice(parts.indexOf(failed)).map((item) => item.identifier)
+    );
+    removed.forEach((id) => {
+      failedSendsRef.current.get(id)?.releaseFiles();
+      failedSendsRef.current.delete(id);
+    });
+    setQueueChats((prev) => {
+      const chats = (prev[failed.groupDirectId] || []).filter(
+        (chat) => !removed.has(chat.identifier)
+      );
+      const updatedChats = { ...prev, [failed.groupDirectId]: chats };
+      if (chats.length === 0) delete updatedChats[failed.groupDirectId];
+      return updatedChats;
+    });
+  }, []);
+
   return (
     <MessageQueueContext.Provider
       value={{
@@ -257,6 +352,8 @@ export const MessageQueueProvider = ({ children }) => {
         queueChats,
         clearStatesMessageQueueProvider,
         processWithNewMessages,
+        retryMessage,
+        removeMessage,
       }}
     >
       {children}

@@ -5,6 +5,8 @@ type PrivateAppProperties = {
   groupId?: number | string;
   appName?: string;
   logo?: string | null;
+  /** When the version it shows was published, if it was here; stays here. */
+  publishedAt?: number;
 };
 
 export type PinnedApp = {

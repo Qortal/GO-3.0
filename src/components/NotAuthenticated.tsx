@@ -20,7 +20,7 @@ import { AuthButton, AuthFrame } from './Auth/AuthShell';
 import { ConnectionModeModal } from './Auth/ConnectionModeModal';
 import { MobileLoginSettingsModal } from './Auth/MobileLoginSettingsModal';
 import { isCapacitor } from '../utils/platform';
-import { GO_VERSION } from '../appVersion';
+import { GO_VERSION_SHOWN } from '../appVersion';
 import { getBiometricEnabledAddressesSync } from '../utils/walletBiometricAuth';
 import { hasAttemptedLastWalletAutoSelectThisSession } from '../utils/lastAuthenticatedWallet';
 import {
@@ -125,7 +125,7 @@ const isAuthStartupAudioEnabled = () => {
 };
 
 export const manifestData = {
-  version: GO_VERSION,
+  version: GO_VERSION_SHOWN,
 };
 
 export const NotAuthenticated = ({

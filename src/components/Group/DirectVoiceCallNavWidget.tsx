@@ -62,7 +62,7 @@ const VOICE_CONNECTED = '#3d9142';
 
 export function DirectVoiceCallNavWidget() {
   const theme = useTheme();
-  const { t } = useTranslation(['core']);
+  const { t } = useTranslation(['core', 'group']);
   const userInfo = useAtomValue(userInfoAtom);
   const myAddress = userInfo?.address ?? '';
   const dmFriendsByAddress = useAtomValue(dmFriendsByAddressAtom);
@@ -111,7 +111,7 @@ export function DirectVoiceCallNavWidget() {
       if (!targetAddress || !myAddress || targetAddress === myAddress) return;
 
       if (!dmFriendsByAddress[targetAddress]) {
-        showCallError(`Add ${targetLabel} as a friend before calling.`);
+        showCallError(t('group:dm.add_friend_before_calling'));
         return;
       }
       if (

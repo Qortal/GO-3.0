@@ -1201,7 +1201,7 @@ export const GeneralNotifications = forwardRef<
                 })
               : t('message.generic.notification_settings_desc', {
                   defaultValue:
-                    'Choose which apps can send desktop alerts while keeping in-Hub activity visible.',
+                    'Choose which apps can send phone notifications. Their activity still shows in GO.',
                 })}
           </Box>
           <Box
@@ -1482,7 +1482,7 @@ export const GeneralNotifications = forwardRef<
                           >
                             {t('message.generic.disable_os_push_desc', {
                               defaultValue:
-                                'Mute desktop alerts for this app while keeping in-Hub activity visible.',
+                                'Mute phone notifications for this app. Its activity still shows in GO.',
                             })}
                           </Typography>
                         }

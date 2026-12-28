@@ -20,7 +20,13 @@ interface TabSnapshotPlugin {
     dpr: number;
     targetWidth: number;
     quality: number;
-  }): Promise<{ base64: string; width: number; height: number }>;
+  }): Promise<{
+    base64?: string;
+    /** The app has drawn nothing yet, so there is no picture. */
+    blank?: boolean;
+    width?: number;
+    height?: number;
+  }>;
 }
 
 const TabSnapshotNative =
@@ -121,6 +127,7 @@ export async function captureTabSnapshot(
       targetWidth: TARGET_WIDTH,
       quality: JPEG_QUALITY,
     });
+    // Blank: the card keeps the app's icon, or its last picture.
     if (!result?.base64) return false;
     const url = base64ToObjectUrl(result.base64);
     store.set(tabSnapshotsAtom, (prev) => {

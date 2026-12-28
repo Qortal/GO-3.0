@@ -9022,7 +9022,7 @@ def _await_fresh_destination_path(
             _path_snapshot_is_fresh(before, after, refresh_started_at)
             and _reticulum_local_has_path(destination_hash)
         ), after
-    deadline = time.time() + timeout_seconds
+    deadline = time.monotonic() + timeout_seconds
     after = _reticulum_path_snapshot(destination_hash)
     while True:
         after = _reticulum_path_snapshot(destination_hash)
@@ -9031,7 +9031,7 @@ def _await_fresh_destination_path(
             and _reticulum_local_has_path(destination_hash)
         ):
             return True, after
-        remaining = deadline - time.time()
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False, after
         time.sleep(min(_PACKET_PATH_POLL_INTERVAL_SECONDS, remaining))
@@ -9609,12 +9609,12 @@ def _ensure_call_media_path(
 def _await_destination_path(destination_hash: bytes, timeout_seconds: float) -> bool:
     if timeout_seconds <= 0:
         return _reticulum_local_has_path(destination_hash)
-    deadline = time.time() + timeout_seconds
+    deadline = time.monotonic() + timeout_seconds
     while True:
         resolved = _reticulum_local_has_path(destination_hash)
         if resolved:
             return True
-        remaining = deadline - time.time()
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False
         time.sleep(min(_PACKET_PATH_POLL_INTERVAL_SECONDS, remaining))
@@ -10207,11 +10207,17 @@ class CommunityStunAnnounceHandler:
             return
 
 
+def _file_age_seconds(path: str) -> float:
+    # Files carry the phone's clock, which time.time() may correct (the host's
+    # set_clock).
+    phone_time = getattr(time, "_go_phone_time", time.time)
+    return phone_time() - os.path.getmtime(path)
+
+
 def _load_rotating_community_stun_identity(config_dir: str):
     identity_path = os.path.join(config_dir, COMMUNITY_STUN_IDENTITY_FILENAME)
-    now = time.time()
     try:
-        age = now - os.path.getmtime(identity_path)
+        age = _file_age_seconds(identity_path)
         if 0 <= age < COMMUNITY_STUN_IDENTITY_MAX_AGE_SECONDS:
             loaded = RNS.Identity.from_file(identity_path)
             if loaded is not None:
@@ -10237,7 +10243,7 @@ def _ensure_community_stun_discovery(config_dir: str) -> None:
     identity_path = os.path.join(config_dir, COMMUNITY_STUN_IDENTITY_FILENAME)
     if _community_stun_destination is not None:
         try:
-            age = time.time() - os.path.getmtime(identity_path)
+            age = _file_age_seconds(identity_path)
             if 0 <= age < COMMUNITY_STUN_IDENTITY_MAX_AGE_SECONDS:
                 return
         except Exception:

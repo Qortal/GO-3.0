@@ -5,17 +5,18 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
-import { useAtomValue } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
   isUsingImportExportSettingsAtom,
   settingsQDNLastUpdatedAtom,
 } from '../../../atoms/global';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import type { RestoreSettingsOutcome } from '../../Save/useRestoreSettingsFromQdn';
 import { useSaveSettingsToQdn } from '../../Save/useSaveSettingsToQdn';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
-import { launcherEditsAtom } from './launcherQdnSync';
+import { launcherEditsAtom, launcherPutOffAtom } from './launcherQdnSync';
 import { savedAppsStateAtom, useHasUnsavedSavedApps } from './savedAppsSync';
 
 /** How long "saved" stays before the window goes. */
@@ -74,11 +75,11 @@ export const LauncherSaveWindow = ({
    * Save and the restore again, which asks first again.
    */
   const [failedAction, setFailedAction] = useState<'save' | 'restore'>('save');
-  /** The changes counted when the window was put off. */
-  const [putOffAt, setPutOffAt] = useState(0);
+  const [putOffEdits, setPutOffEdits] = useAtom(launcherPutOffAtom);
 
   const account = myAddress || null;
   const editCount = edits.address === account ? edits.count : 0;
+  const putOffAt = putOffEdits.address === account ? putOffEdits.count : 0;
   // What is on QDN is known, and this account can publish there.
   const canSave =
     !!myName &&
@@ -90,6 +91,9 @@ export const LauncherSaveWindow = ({
   const isAsked = editCount > putOffAt && hasUnsaved && canSave;
   // Only with a layout on QDN to restore.
   const canRestore = !!onRestore && canSave && saved.hasCopy;
+  // A save that was started elsewhere (GO's sheet in the top bar).
+  const isSavingElsewhere =
+    useAtomValue(savingSettingsAtom) && phase !== 'saving';
   const isDone = phase === 'saved' || phase === 'restored';
   const isBusy = phase === 'saving' || phase === 'restoring';
   const isConfirming = phase === 'confirm-restore' || phase === 'restoring';
@@ -154,7 +158,7 @@ export const LauncherSaveWindow = ({
   };
 
   const putOff = () => {
-    setPutOffAt(editCount);
+    setPutOffEdits({ address: account, count: editCount });
     setPhase('idle');
     setError('');
   };
@@ -313,6 +317,7 @@ export const LauncherSaveWindow = ({
                     })}
                   </Button>
                   <Button
+                    disabled={isSavingElsewhere}
                     disableElevation
                     loading={phase === 'restoring'}
                     onClick={handleRestore}
@@ -328,7 +333,7 @@ export const LauncherSaveWindow = ({
                 <>
                   {showsRestore ? (
                     <Button
-                      disabled={phase === 'saving'}
+                      disabled={phase === 'saving' || isSavingElsewhere}
                       onClick={() => {
                         setError('');
                         setPhase('confirm-restore');
@@ -364,6 +369,7 @@ export const LauncherSaveWindow = ({
                       })}
                     </Button>
                     <Button
+                      disabled={isSavingElsewhere}
                       disableElevation
                       loading={phase === 'saving'}
                       onClick={handleSave}

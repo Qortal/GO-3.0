@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { Box } from '@mui/material';
 import { shellWashGradient } from './shellBackground';
 import { Group } from '../Group/Group';
 import { ReticulumGroupAboutModal } from '../Group/ReticulumGroupAbout';
 import { AuthenticatedProfile } from '../Profile';
+import { startOpeningAppLinks } from '../../utils/paymentLink';
 
 /**
  * Authenticated main layout: Group (left) + AuthenticatedProfile (right).
@@ -61,6 +63,10 @@ export function AuthenticatedShell({
   showTutorial,
   onBackupWallet,
 }: AuthenticatedShellProps) {
+  // Runs after the effects of the screens inside, which by then listen for
+  // the tab or page a link opens.
+  useEffect(() => startOpeningAppLinks(), []);
+
   return (
     <Box
       sx={(theme) => ({

@@ -490,7 +490,7 @@ A: 1. Choose the coin you will pay with and make sure your wallet for that coin 
 2. In Open Market Sell Orders, select the orders you want and press BUY.
 3. Confirm in Hub, and keep Q-Trade open until it answers.
 4. Follow it under My Pending Orders until it completes.
-Another buyer can take the same order first; a trade that doesn't go through is refunded.
+Another buyer can take the same order first; a trade that doesn't go through is refunded. In GO, buying needs your own node.
 
 Also asked as: buy qort q-trade · q-trade buy order · q-trade how to buy qort step by step · purchase qort with ltc q-trade · q-trade buy button · how to buy qort · buy qort · where can i buy qort
 

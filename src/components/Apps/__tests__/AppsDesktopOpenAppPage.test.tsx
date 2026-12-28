@@ -18,6 +18,7 @@ vi.mock('../../../atoms/global', async () => {
   return {
     isNewTabWindowAtom: atom(false),
     navigationControllerAtom: atom({}),
+    rawWalletAtom: atom(null),
     userInfoAtom: atom(null),
   };
 });
@@ -50,6 +51,7 @@ vi.mock('../AppViewerContainer', () => ({
 }));
 vi.mock('../appNodeStatus', () => ({
   invalidateAppNodeStatuses: vi.fn(),
+  resetAppNodeStatuses: vi.fn(),
   watchAppNodeStatus: vi.fn(),
 }));
 vi.mock('../../../hooks/useAppRatings', () => ({

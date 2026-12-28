@@ -1,12 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createStore } from 'jotai';
 import {
+  captureTabSnapshot,
   clearTabSnapshots,
   frameIsUncovered,
   pruneTabSnapshots,
   tabSnapshotsAtom,
   visiblePart,
 } from './tabSnapshots';
+
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('@capacitor/core', async (original) => ({
+  ...(await original<typeof import('@capacitor/core')>()),
+  registerPlugin: () => ({ capture }),
+}));
+vi.mock('../../../utils/androidApp', async (original) => ({
+  ...(await original<typeof import('../../../utils/androidApp')>()),
+  isAndroidApp: () => true,
+}));
 
 describe('visiblePart', () => {
   it('clips the frame to the screen', () => {
@@ -67,6 +78,35 @@ describe('pruneTabSnapshots / clearTabSnapshots', () => {
       expect(revoke).toHaveBeenCalledWith('blob:b');
     } finally {
       URL.revokeObjectURL = original;
+    }
+  });
+});
+
+describe('captureTabSnapshot', () => {
+  it('takes no picture of an app that has drawn nothing yet', async () => {
+    const frame = document.createElement('iframe');
+    frame.id = 'browser-iframe-t1';
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 300, 400);
+    document.body.append(frame);
+    const hitTest = document.elementFromPoint;
+    document.elementFromPoint = () => frame;
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:t1';
+    try {
+      const store = createStore();
+      capture.mockResolvedValueOnce({ blank: true });
+      expect(await captureTabSnapshot('t1', store)).toBe(false);
+      expect(store.get(tabSnapshotsAtom)).toEqual({});
+
+      capture.mockResolvedValueOnce({ base64: 'AAAA', width: 1, height: 1 });
+      expect(await captureTabSnapshot('t1', store)).toBe(true);
+      capture.mockResolvedValueOnce({ blank: true });
+      expect(await captureTabSnapshot('t1', store)).toBe(false);
+      expect(store.get(tabSnapshotsAtom)).toHaveProperty('t1.url', 'blob:t1');
+    } finally {
+      frame.remove();
+      document.elementFromPoint = hitTest;
+      URL.createObjectURL = createObjectURL;
     }
   });
 });

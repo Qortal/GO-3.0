@@ -47,17 +47,19 @@ const renderCard = ({
   address = 'QADDR',
   balance = 0,
   name = null,
+  nameKnown,
   qortinoSettings = null,
   windows,
 }: {
   address?: string;
   balance?: number | null;
   name?: string | null;
+  nameKnown?: boolean;
   qortinoSettings?: unknown;
   windows?: { qortino: HTMLElement | null; workspace: HTMLElement | null };
 } = {}) => {
   const store = createStore();
-  store.set(userInfoAtom, address ? { address, name } : null);
+  store.set(userInfoAtom, address ? { address, name, nameKnown } : null);
   store.set(balanceAtom, balance);
   store.set(txListAtom, []);
 
@@ -73,7 +75,7 @@ const renderCard = ({
     return null;
   }) as typeof window.sendMessage;
 
-  return render(
+  const view = render(
     <JotaiProvider store={store}>
       <ThemeProvider theme={theme}>
         <I18nextProvider i18n={i18n}>
@@ -84,6 +86,7 @@ const renderCard = ({
       </ThemeProvider>
     </JotaiProvider>
   );
+  return { ...view, store };
 };
 
 describe('HomeQortinoWorkspaceCard', () => {
@@ -101,6 +104,19 @@ describe('HomeQortinoWorkspaceCard', () => {
 
     expect(screen.getByText('QORTINO')).toBeInTheDocument();
     expect(screen.queryByText('boundary fallback')).not.toBeInTheDocument();
+  });
+
+  it('waits with Getting started until the node has said whether there is a name', async () => {
+    const { store } = renderCard({ balance: 10, nameKnown: false });
+    await waitFor(() => {
+      expect(screen.getByText('QORTINO')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Getting started')).not.toBeInTheDocument();
+    expect(screen.queryByText('QORT acquired')).not.toBeInTheDocument();
+
+    act(() => store.set(userInfoAtom, { address: 'QADDR', name: '' }));
+    expect(screen.getByText('Getting started')).toBeInTheDocument();
+    expect(screen.getAllByText('QORT acquired').length).toBeGreaterThan(0);
   });
 
   it('renders the unlocked companion view without tripping the boundary', async () => {

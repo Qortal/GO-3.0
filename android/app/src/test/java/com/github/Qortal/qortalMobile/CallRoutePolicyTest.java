@@ -45,6 +45,11 @@ public class CallRoutePolicyTest {
         assertEquals(AudioDeviceInfo.TYPE_HEARING_AID, CallRoutePolicy.TYPE_HEARING_AID);
         assertEquals(AudioDeviceInfo.TYPE_BLE_HEADSET, CallRoutePolicy.TYPE_BLE_HEADSET);
         assertEquals(AudioDeviceInfo.TYPE_BLE_SPEAKER, CallRoutePolicy.TYPE_BLE_SPEAKER);
+        assertEquals(AudioDeviceInfo.TYPE_BLE_BROADCAST, CallRoutePolicy.TYPE_BLE_BROADCAST);
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, CallRoutePolicy.TYPE_BLUETOOTH_A2DP);
+        assertEquals(AudioDeviceInfo.TYPE_TELEPHONY, CallRoutePolicy.TYPE_TELEPHONY);
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE, CallRoutePolicy.TYPE_BUILTIN_SPEAKER_SAFE);
+        assertEquals(AudioDeviceInfo.TYPE_REMOTE_SUBMIX, CallRoutePolicy.TYPE_REMOTE_SUBMIX);
     }
 
     @Test
@@ -176,6 +181,53 @@ public class CallRoutePolicyTest {
         assertEquals(3, CallRoutePolicy.volumeFloor(0, 7));
         assertEquals(1, CallRoutePolicy.volumeFloor(0, 1));
         assertEquals(-1, CallRoutePolicy.volumeFloor(0, 0));
+    }
+
+    private static Set<Integer> connected(Integer... types) {
+        return CallRoutePolicy.connectedOutputs(Arrays.asList(types));
+    }
+
+    @Test
+    public void aRaisedStreamIsSilentAgainAfterTheCall() {
+        Set<Integer> phoneAlone = connected(
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_TELEPHONY
+        );
+        assertTrue(phoneAlone.isEmpty());
+        assertTrue(CallRoutePolicy.restoresSilence(5, 5, phoneAlone, phoneAlone));
+        // Plugged in all the time: the same output's volume.
+        Set<Integer> wired = connected(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET
+        );
+        assertTrue(CallRoutePolicy.restoresSilence(5, 5, wired, wired));
+    }
+
+    @Test
+    public void aVolumeTheUserChangedDuringTheCallStays() {
+        Set<Integer> none = connected();
+        assertFalse(CallRoutePolicy.restoresSilence(5, 9, none, none));
+        assertFalse(CallRoutePolicy.restoresSilence(5, 2, none, none));
+        assertFalse(CallRoutePolicy.restoresSilence(5, 0, none, none));
+        // Nothing was raised.
+        assertFalse(CallRoutePolicy.restoresSilence(0, 0, none, none));
+    }
+
+    /** Android keeps a volume per output: never silence one GO did not raise. */
+    @Test
+    public void anotherOutputIsNeverSilenced() {
+        Set<Integer> none = connected();
+        Set<Integer> wired = connected(AudioDeviceInfo.TYPE_WIRED_HEADPHONES);
+        Set<Integer> bluetooth = connected(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        );
+        assertFalse(CallRoutePolicy.restoresSilence(5, 5, none, wired));
+        assertFalse(CallRoutePolicy.restoresSilence(5, 5, wired, none));
+        assertFalse(CallRoutePolicy.restoresSilence(5, 5, none, bluetooth));
+        // Its media output comes back only some time after the call.
+        assertFalse(CallRoutePolicy.restoresSilence(5, 5, bluetooth, bluetooth));
     }
 
     /**

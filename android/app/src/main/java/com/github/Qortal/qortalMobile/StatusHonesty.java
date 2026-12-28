@@ -44,6 +44,11 @@ public final class StatusHonesty {
     /** The "GO paused" text when GO's own battery limit paused it (title stays fgs_timeout_title). */
     public static final String KEY_BATTERY_PAUSE_TEXT = "battery_pause_text";
     public static final String KEY_SYNCING_BACKGROUND = "status_syncing_background";
+    /** Plain alert for a friend's new event the page could not fetch; {@code {{name}}} is the friend. */
+    public static final String KEY_MESSAGE_ALERT_TITLE = "message_alert_title";
+    /** The same without a name. */
+    public static final String KEY_MESSAGE_ALERT_TITLE_UNKNOWN = "message_alert_title_unknown";
+    public static final String KEY_MESSAGE_ALERT_TEXT = "message_alert_text";
 
     public static final String[] LOCALIZED_KEYS = {
         KEY_PAUSED_TITLE,
@@ -55,6 +60,9 @@ public final class StatusHonesty {
         KEY_FGS_TIMEOUT_TEXT,
         KEY_BATTERY_PAUSE_TEXT,
         KEY_SYNCING_BACKGROUND,
+        KEY_MESSAGE_ALERT_TITLE,
+        KEY_MESSAGE_ALERT_TITLE_UNKNOWN,
+        KEY_MESSAGE_ALERT_TEXT,
     };
 
     public static boolean isLocalizedKey(String key) {
@@ -130,6 +138,15 @@ public final class StatusHonesty {
     public static String fillCount(String template, int count) {
         if (template == null) return "";
         return template.replaceAll("\\{\\{\\s*count\\s*\\}\\}", Integer.toString(count));
+    }
+
+    /** The name as it is: a {@code $} or {@code \} in it means nothing special. */
+    public static String fillName(String template, String name) {
+        if (template == null) return "";
+        return template.replaceAll(
+            "\\{\\{\\s*name\\s*\\}\\}",
+            java.util.regex.Matcher.quoteReplacement(name)
+        );
     }
 
     /** Trimmed, bounded value, or null when it is empty. */

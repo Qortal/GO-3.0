@@ -10,6 +10,7 @@ import {
   checkTxTimestamp,
   MAX_PUBLISH_FEE_ATOMIC,
   NodeTxRefusedError,
+  txCheckNow,
 } from './nodeTxCheck';
 import {
   formatAtomicAmount,
@@ -134,7 +135,7 @@ export function checkSellOrderTx(
   unsignedBase58: unknown,
   options: { ownPublicKey: Uint8Array; fundingAtomic: bigint; now?: number }
 ): Uint8Array {
-  const { ownPublicKey, fundingAtomic, now = Date.now() } = options;
+  const { ownPublicKey, fundingAtomic, now = txCheckNow() } = options;
   const { unsigned, tx } = readTradeTx(unsignedBase58, parseDeployAtTx);
   if (!equalBytes(tx.creatorPublicKey, ownPublicKey)) otherAccount();
   checkTxTimestamp(tx.timestamp, now);
@@ -188,7 +189,12 @@ export function checkCancelOrderTx(
     now?: number;
   }
 ): Uint8Array {
-  const { ownPublicKey, atAddress, shownFeeAtomic, now = Date.now() } = options;
+  const {
+    ownPublicKey,
+    atAddress,
+    shownFeeAtomic,
+    now = txCheckNow(),
+  } = options;
   const { unsigned, tx } = readTradeTx(unsignedBase58, parseMessageTx);
   if (!equalBytes(tx.creatorPublicKey, ownPublicKey)) otherAccount();
   checkTxTimestamp(tx.timestamp, now);

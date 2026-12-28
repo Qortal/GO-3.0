@@ -1045,6 +1045,11 @@ export const ListOfGroupPromotions = ({
 
       <Dialog
         open={isShowModal}
+        onClose={(_event, reason) => {
+          if (reason === 'escapeKeyDown' && !isLoadingPublish) {
+            setIsShowModal(false);
+          }
+        }}
         aria-labelledby="alert-dialog-title"
         aria-describedby="alert-dialog-description"
       >

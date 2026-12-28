@@ -66,7 +66,7 @@ Also asked as: seedphrase vs backup file · backup file vs password · seed phra
 
 ## Q: What happens if I type my seedphrase wrong when restoring?
 
-A: GO cannot tell a wrong seedphrase from a right one: every phrase opens some account. One wrong word, letter or space gives you a different, empty account, with no warning. So after restoring, check that the address matches your old one. If it does not, remove that account and type the phrase again, carefully.
+A: GO names the words it does not know and says when there are not 14 words, before it imports anything. But it cannot tell a wrong phrase from a right one when every word is in its list: another word, or the words in another order, gives you a different, empty account. So after restoring, check that the address matches your old one. If it does not, remove that account and type the phrase again, carefully.
 
 Also asked as: mistyped seedphrase · wrong seed phrase restore · restored account is empty · different address after restore · seedphrase typo · restore shows zero balance
 
@@ -198,7 +198,7 @@ Also asked as: lost my backup file · backup file deleted · lost my wallet file
 ## Q: I forgot my wallet password. What can I do?
 
 A: Nobody can reset it, but you may still get back in:
-- With your seedphrase: on the account's unlock screen tap the pencil (Account details), Remove, then Import account, Seedphrase, and choose a new password. Do this only with your seedphrase written down and checked.
+- With your seedphrase: Import account, Seedphrase, and choose a new password. The account in GO then opens with the new one and keeps its name; turn fingerprint unlock on again after.
 - With a backup file: it opens only with the password it was saved with, so try each one you might have used.
 - With fingerprint unlock on: GO may still open, but sending QORT and Backup Wallet need the typed password.
 Without the seedphrase or a working password, the account is lost.
@@ -267,7 +267,7 @@ Also asked as: sign transaction meaning · what is a signature on qortal · sign
 
 ## Q: How many words is a Qortal seedphrase?
 
-A: An account made in GO or Hub gets 14 words. Write all 14 in order, exactly as shown. When you restore, GO uses the phrase exactly as typed, so a missing, extra or misspelt word opens a different account.
+A: An account made in GO or Hub gets 14 words. Write all 14 in order, exactly as shown. When you restore in GO, it tells you if the number of words is wrong or a word is not in its list. A wrong word that is in the list, or two words swapped, still opens a different account, so check the address afterwards.
 
 Also asked as: how many words seed phrase · seedphrase word count · 14 word recovery phrase · how long is a qortal seedphrase · number of words in seedphrase
 
@@ -279,7 +279,7 @@ Also asked as: seedphrase required or optional · seedphrase optional · is seed
 
 ## Q: What does the Export button on the seedphrase screen do?
 
-A: It saves your seedphrase as a plain text file, qortal_seedphrase.txt, in the Qortal Go folder in your phone's Documents. That file is not encrypted: anyone or any app that can read your files can read your seedphrase. If you use it, copy the words to paper, then delete the file from the phone.
+A: It saves your seedphrase as a plain text file in the Qortal Go folder in your phone's Documents. The file is called qortal_seedphrase_ with the date and time, so an earlier export is not replaced. It is not encrypted: anyone or any app that can read your files can read your seedphrase. If you use it, copy the words to paper, then delete the file from the phone.
 
 Also asked as: export seedphrase file · qortal_seedphrase.txt · seedphrase text file · is the seedphrase export encrypted · seed phrase export button
 
@@ -291,7 +291,7 @@ Also asked as: verify restored account · check address after restore · is this
 
 ## Q: Do capital letters and spaces matter in my seedphrase?
 
-A: Yes. GO uses the phrase exactly as you type it, so every letter, capital and space inside it counts. Spaces before the first word or after the last are ignored. Type the words in order with one space between them, exactly as you wrote them down.
+A: GO puts them right: capitals and extra spaces are changed to the way Qortal writes a seedphrase, and GO says so before it imports. The spelling and the order of the words do count. If you made up a phrase yourself, choose Import anyway: then every letter, capital and space inside it counts exactly as you type it, and only spaces before the first word or after the last are ignored.
 
 Also asked as: seedphrase case sensitive · spaces in seed phrase · seedphrase capital letters · extra space in seedphrase · seed phrase spelling matters
 
@@ -640,7 +640,7 @@ Also asked as: qortal hub security on computer · keep my wallet safe on desktop
 
 ## Q: What is the trade proxy warning when I buy QORT on the public node?
 
-A: On the public node, a buy order paid with a foreign coin is finished by the Qortal trade proxy account. GO encrypts that coin's private key and sends it to that account, and whoever controls the account could spend that coin. GO tells you this and waits for you to tick that you understand. To keep the key to yourself, trade on your own node.
+A: Older versions of GO showed it. A buy on the public node was finished by the Qortal trade proxy account: GO encrypted your coin's private key and sent it there, so whoever controls that account could spend that coin. GO no longer does this and buys only through a node you run yourself. If you ever approved buying QORT on the public node, even if the buy failed, move what is left of that coin to a wallet that does not come from this Qortal account, and do not use the old address again. Sending it from GO needs your own node too.
 
 Also asked as: qortal trade proxy account · i understand the trade proxy receives my private key · buy qort public node private key · trade proxy warning go
 
@@ -682,9 +682,9 @@ Also asked as: what is inside my backup file · backup file shows my address · 
 
 ## Q: What does "already stored on this device" mean when I import an account?
 
-A: The account you tried to import is already in your account list on this phone, so GO did not add it again. Go back to the list and open it there. If you wanted to replace it, for example to give it a new password, remove it first and then import.
+A: The account you tried to import is already in your account list on this phone. With a seedphrase, GO gives that account the new password you just chose and keeps its name and note; fingerprint unlock is then off for it and can be turned on again in the login settings. With a backup file, the account keeps its current password. To use the backup file's password instead, remove the account from GO first, then import the file again.
 
-Also asked as: account already stored on this device · these accounts are already stored · import says already stored · duplicate account import go
+Also asked as: account already stored on this device · these accounts are already stored · import says already stored · duplicate account import go · these accounts are already on this device
 
 ## Q: Can I import several backup files at once?
 

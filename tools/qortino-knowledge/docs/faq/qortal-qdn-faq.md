@@ -24,8 +24,8 @@ Also asked as: who hosts qdn data · which nodes keep my qdn files · where is m
 
 A: A registered name, since every resource sits under a name you own.
 A little QORT for the fee, about 0.01 QORT per publish.
-A node that takes your uploads: your own node, or a private node you have the API key for.
-Free disk space on that node, a bit more than twice the file's size.
+A node: your own, a private node you have the API key for, or a public node, which takes up to 500 MB per file and keeps it only for a while.
+With your own node, free disk space on it, a bit more than twice the file's size.
 The content in the right form for its service, for example a zip with index.html for a website.
 
 Also asked as: requirements to publish on qdn · what do i need to publish qdn · before publishing on qortal · qdn publish prerequisites · what do i need to publish on qdn · publish requirements qdn · qdn publish checklist
@@ -73,7 +73,7 @@ Also asked as: publish a website in hub · upload my website to qortal hub · my
 
 ## Q: Do I need to run Qortal Core to use QDN?
 
-A: Not to look around: Hub and GO can use a public node to open Q-Apps, websites and files. To publish, follow or block names, or host data, you need a node you control: Qortal Core on your own computer, or a private node you have the API key for.
+A: Not to look around: Hub and GO can use a public node to open Q-Apps, websites and files. Publishing works through a public node too, up to 500 MB per file, but it keeps your data only for a while. To host data, or to change a node's follow and block lists, you need a node you control: Qortal Core on your own computer, or a private node you have the API key for.
 
 Also asked as: need a node for qdn · use qdn without running core · browse qdn on the public node · do i need my own node to publish · do i need qortal core for qdn · use qdn on the public node · qdn without my own node
 
@@ -210,13 +210,13 @@ Also asked as: qdn 2gb limit · max file size on qdn · largest video i can publ
 
 ## Q: Why can't I publish from GO on the public node?
 
-A: Publishing means uploading the file to a node, and the public node GO uses by default refuses uploads without its API key, which only its operator has. So QDN publishes from GO, such as posts with media, avatars or Q-App uploads, need your own node or a private node you have the API key for. You can switch nodes in GO's node settings.
+A: You can. The public node GO uses by default takes publishes of up to 500 MB per file: posts with media, avatars, Q-Mail attachments, apps and websites. GO versions before 0.0.22 failed there with files over about 1 MB ("Your node did not answer"), so update GO if you see that. The public node drops data again after a while, so for what should stay, publish through your own node or let your own node follow your name. Only the picture of a Qortal Card still needs your own node.
 
 Also asked as: cant publish on the public node · go publish fails on public node · missing x-api-key header publish · public node does not take uploads · why cant i post media from go · publish from go public node · go cant publish · publish needs my own node
 
 ## Q: What does "Your node needs its API key to publish" mean?
 
-A: Qortal Core only accepts uploads from apps that send its API key. GO shows this message when your node refused a publish for that reason. Tap Open node settings in the publish window and enter your node's API key; Core keeps it in the apikey.txt file in its folder.
+A: Qortal Core only accepts uploads from apps that send its API key. GO shows this message when your node refused a publish for that reason. Tap your picture, then Ongoing transactions, and on that publish Open node settings; enter your node's API key there, then publish again. Core keeps the key in the apikey.txt file in its folder.
 
 Also asked as: your node needs its api key to publish · publish api key error · go publish api key · node refused publish key · node needs api key to publish · api key to publish go · open node settings publish
 
@@ -430,7 +430,7 @@ Also asked as: open a qortal link in hub · paste a qortal link in hub · hub se
 
 ## Q: How do I open a qortal:// link in Qortal GO?
 
-A: Tap it in a chat message or an app, or paste it into GO's top search bar, which says "Search apps or enter qortal:// link", and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
+A: Tap it in a chat message or an app, or paste it into GO's search bar, in the top bar or at the bottom of the Apps window, and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
 
 Also asked as: open a qortal link in go · qortal link on android · paste a qortal link in go · go top bar qortal link · open qortal link go · how to open a qortal link on phone · tap a qortal link to open go
 
@@ -496,7 +496,7 @@ Also asked as: do q-apps update themselves · how do q-apps get updates · new v
 
 ## Q: How do I know my QDN publish worked?
 
-A: Hub says it was successfully published, and GO's publish window shows Published to QDN. Then give it a few minutes and look for it in the app you used, or open its qortal:// link: if it loads, it's on QDN. A Not Found page soon after publishing usually means the network hasn't caught up yet.
+A: Hub says it was successfully published, and GO shows Published to QDN in Ongoing transactions. Then give it a few minutes and look for it in the app you used, or open its qortal:// link: if it loads, it's on QDN. A Not Found page soon after publishing usually means the network hasn't caught up yet.
 
 Also asked as: did my qdn publish work · check that my publish succeeded · confirm an upload on qdn · how to verify a publish on qortal · did my publish work · check my qdn publish worked · is my file published
 
@@ -788,7 +788,7 @@ Also asked as: publish file over 2gb qdn · split a large file for qdn · bigger
 
 ## Q: What does GO's Publishing to QDN window show?
 
-A: When a Q-App publishes a big file (5 MB or more), or a publish takes over 8 seconds, GO shows its own Publishing to QDN window. It shows each file's progress, the speed and the time left. You can minimize it into a small bubble and keep using the app; tap the bubble to see it again. It tells you when everything is published, or why a publish failed.
+A: When a Q-App publishes a big file (5 MB or more), or a publish takes over 8 seconds, GO opens Ongoing transactions with the publish at the top. It shows each file's progress, the speed and the time left. Tap Keep using or anywhere beside it to go on using the app: the ring around your picture shows how far the publish is, and your picture, then Ongoing transactions, brings it back. If something fails, the ring turns red and you can tap Try again there.
 
 Also asked as: what is the publish bubble in go · minimize a qdn upload in go · go upload window time left · qdn upload progress in go · go publishing window · publishing to qdn window in go · use another app while go publishes
 
@@ -818,9 +818,9 @@ Also asked as: app fee on qdn publish · accept app fee · why does an app charg
 
 ## Q: Why did only some of my files publish to QDN?
 
-A: When an app publishes several files at once, each is its own publish, so some can fail while others succeed. GO's publish window then says "Some files did not publish" and marks each file. Retry only the failed ones, and check first that they really are missing, so you don't pay twice.
+A: When an app publishes several files at once, each is its own publish, so some can fail while others succeed. GO then says "Some files did not publish" in Ongoing transactions and marks each file. Tap Try again there: only what failed is sent again, and the app waits for it. If a file says Waiting for a block, it is not a failure: a node takes only so many publishes at once, and GO sends the rest with the next block.
 
-Also asked as: some files did not publish · some resources have failed to publish · partial publish qdn · only some files uploaded · some files failed to publish · only some of my files published · multi file publish failed
+Also asked as: some files did not publish · some resources have failed to publish · partial publish qdn · only some files uploaded · some files failed to publish · only some of my files published · multi file publish failed · try again failed publish go
 
 ## Q: Why can't I publish right after registering a name?
 
@@ -926,13 +926,13 @@ Also asked as: link to another qdn website · qortal links in my website · show
 
 ## Q: Can I publish a website from Qortal GO?
 
-A: Yes, if GO is connected to your own node or to a private node you have the API key for: the My apps tab in GO's Q-Apps library has the same publish website form as Hub. On the public node it doesn't work, because the public node doesn't take uploads.
+A: Yes. My apps, the rocket button at the top of GO's Apps window, has the publish website form under Publish new. You need a registered name, a zip with index.html at the top level and a little QORT for the fee. It works on the public node too, but that node drops data again after a while, so your own node is better for keeping the site online.
 
 Also asked as: publish website from go · publish site on my phone qortal · go my apps publish website · upload website with qortal go · publish website go · publish a website on my phone · phone website publish qdn
 
 ## Q: Can I share a qortal:// link with people outside Qortal?
 
-A: You can send it anywhere, but it opens only for people who have Qortal Hub or Qortal GO. On Android, a tapped qortal:// link opens GO directly. Web links on the qortal.link gateway hosts can open in GO too (Android may ask which app to use), and GO turns them into the same qortal:// link.
+A: You can send it anywhere, but it opens only for people who have Qortal Hub or Qortal GO. For anyone else, send a web link: in GO, tap the open app's address in the top bar, choose Web link and tap Share. It opens in any browser, through qortal.name. On Android, a tapped qortal:// link opens GO directly, and web links on the qortal.link gateway hosts can open in GO too (Android may ask which app to use).
 
 Also asked as: share a qortal link outside qortal · send a qortal link to a friend · qortal.link web link opens go · qortal link in a messenger · share qortal link · send qortal link outside qortal · does a qortal link work in a browser
 
@@ -1040,7 +1040,7 @@ Also asked as: qdn loading page reloads · loading page refreshes itself · page
 
 ## Q: Why does my QDN publish take so long?
 
-A: Three steps take time: uploading the file to your node, the node zipping, encrypting and chunking it, and then other nodes fetching it. A big file over a slow link to your node can take many minutes, and GO's publish window shows the speed and the time left. Let it finish before you close the app.
+A: Three steps take time: uploading the file to your node, the node zipping, encrypting and chunking it, and then other nodes fetching it. A big file over a slow link to your node can take many minutes, and GO's Ongoing transactions window shows the speed and the time left. Let it finish before you close the app.
 
 Also asked as: qdn publish is slow · why is uploading taking so long · publish taking forever · long upload time on qdn · qdn publish takes long · why is my publish so slow · speed up a qdn publish
 
@@ -1118,7 +1118,7 @@ Also asked as: qdn publish quota · how much can i upload to qdn · limit on num
 
 ## Q: Can I publish under my name from two devices?
 
-A: Yes. Any device signed in to the account that owns the name can publish under it, from Hub or from GO with a node that takes uploads. If both publish to the same name, service and identifier, the newer publish wins.
+A: Yes. Any device signed in to the account that owns the name can publish under it, from Hub or from GO. If both publish to the same name, service and identifier, the newer publish wins.
 
 Also asked as: publish from two devices · same name on hub and go · publish from phone and pc · two devices one qortal name · publish from two devices same name · two devices publish qdn · which publish wins with two devices
 
@@ -1208,7 +1208,7 @@ Also asked as: wordpress on qdn · convert my website to static for qortal · mo
 
 ## Q: Do private Q-Apps get updates like other Q-Apps?
 
-A: Yes, when the group admin who published it publishes a new zip to the same identifier; it is encrypted for the group again and replaces the old version. Members get the new version the next time they open it, and in GO, Refresh builds the app again from the latest copy.
+A: Yes, when the group admin who published it publishes a new zip to the same identifier; it is encrypted for the group again and replaces the old version. Members get the new version the next time they open it, and in GO, Reload (tap the app's address in the top bar) builds the app again from the latest copy.
 
 Also asked as: update a private q-app · private app new version · republish private app · private q-app refresh · private app update group
 
@@ -1226,7 +1226,7 @@ Also asked as: public vs private gateway · private gateway for one website · g
 
 ## Q: Where do I see the apps and websites I published?
 
-A: In the Q-Apps library's My apps tab in Hub or GO. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
+A: In Hub, in the My apps tab of the Q-Apps library; in GO, under the rocket button at the top of the Apps window. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
 
 Also asked as: my published apps · my published websites · see what i published in hub · my apps tab published · where are my published apps · apps i published · list of my qdn apps
 

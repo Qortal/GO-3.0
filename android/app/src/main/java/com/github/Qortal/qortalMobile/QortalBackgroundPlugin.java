@@ -15,6 +15,7 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -35,9 +36,14 @@ public class QortalBackgroundPlugin extends Plugin {
     private ConnectivityManager.NetworkCallback networkCallback;
     private boolean deviceNetworkWatchersRegistered = false;
     private Boolean lastEmittedDeviceOnline = null;
-    private String pendingAlertFromAddress;
-    private String pendingAlertType;
+    /**
+     * The tapped alert until the page has opened it
+     * (clearPendingAlertNotification): before the login nothing there can.
+     */
+    private volatile JSObject pendingAlert;
     private BackgroundKeepAlive.Listener keepAliveListener;
+    private MessageWake.Listener messageWakeListener;
+    private GoClock.Listener clockListener;
 
     @Override
     public void load() {
@@ -102,10 +108,30 @@ public class QortalBackgroundPlugin extends Plugin {
         };
         BackgroundKeepAlive.get(getContext()).setListener(keepAliveListener);
 
+        messageWakeListener = new MessageWake.Listener() {
+            @Override
+            public void onMessageWake(String from, String cursor) {
+                notifyListeners("messageWake", messageAlertToJs(from, cursor));
+            }
+
+            @Override
+            public void onPlainAlertPosted(String from, String cursor) {
+                notifyListeners("plainMessageAlert", messageAlertToJs(from, cursor));
+            }
+        };
+        MessageWake.get(getContext()).setListener(messageWakeListener);
+
+        clockListener = (state, stepMs) -> {
+            JSObject payload = clockPayload(state);
+            payload.put("stepMs", stepMs);
+            notifyListeners("clockChanged", payload);
+        };
+        GoClock.get(getContext()).setListener(clockListener);
+
         // A page runs again: the status notification may use its text.
         QortalForegroundService.onPageLoaded();
 
-        consumeLaunchIntent(getActivity() != null ? getActivity().getIntent() : null);
+        pendingAlert = takeTappedAlert(getActivity() != null ? getActivity().getIntent() : null);
     }
 
     /**
@@ -125,36 +151,43 @@ public class QortalBackgroundPlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        consumeLaunchIntent(intent);
-        emitPendingAlertNotification();
+        // The intent GO starts with comes here too, already read by load().
+        JSObject alert = takeTappedAlert(intent);
+        if (alert == null) {
+            return;
+        }
+        pendingAlert = alert;
+        notifyListeners("alertNotificationAction", alert);
     }
 
-    private void consumeLaunchIntent(Intent intent) {
+    /** What the tapped alert behind this intent says, once; null for any other intent. */
+    private JSObject takeTappedAlert(Intent intent) {
         if (intent == null) {
-            return;
+            return null;
         }
 
-        String fromAddress = intent.getStringExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
-        String alertType = intent.getStringExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
-        if (fromAddress != null && !fromAddress.trim().isEmpty()) {
-            pendingAlertFromAddress = fromAddress.trim();
-            pendingAlertType = alertType != null ? alertType.trim() : "";
-            intent.removeExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
-            intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
+        String fromAddress = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
+        String alertType = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_TYPE);
+        String target = trimmedExtra(intent, QortalForegroundService.EXTRA_ALERT_TARGET);
+        if (fromAddress.isEmpty() && target.isEmpty()) {
+            return null;
         }
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_FROM_ADDRESS);
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TYPE);
+        intent.removeExtra(QortalForegroundService.EXTRA_ALERT_TARGET);
+        JSObject alert = new JSObject();
+        alert.put("fromAddress", fromAddress);
+        alert.put("type", alertType);
+        alert.put("target", target);
+        // It may wait for a login. The phone's own clock, as the page reads it
+        // too: GO's time can be put right in between.
+        alert.put("at", System.currentTimeMillis());
+        return alert;
     }
 
-    private void emitPendingAlertNotification() {
-        if (pendingAlertFromAddress == null || pendingAlertFromAddress.isEmpty()) {
-            return;
-        }
-
-        JSObject payload = new JSObject();
-        payload.put("fromAddress", pendingAlertFromAddress);
-        payload.put("type", pendingAlertType != null ? pendingAlertType : "");
-        notifyListeners("alertNotificationAction", payload);
-        pendingAlertFromAddress = null;
-        pendingAlertType = null;
+    private static String trimmedExtra(Intent intent, String name) {
+        String value = intent.getStringExtra(name);
+        return value != null ? value.trim() : "";
     }
 
     @Override
@@ -169,6 +202,14 @@ public class QortalBackgroundPlugin extends Plugin {
         if (keepAliveListener != null && getContext() != null) {
             BackgroundKeepAlive.get(getContext()).clearListener(keepAliveListener);
             keepAliveListener = null;
+        }
+        if (messageWakeListener != null) {
+            MessageWake.get(getContext()).clearListener(messageWakeListener);
+            messageWakeListener = null;
+        }
+        if (clockListener != null && getContext() != null) {
+            GoClock.get(getContext()).clearListener(clockListener);
+            clockListener = null;
         }
         // The WebView and its chat engine go with this bridge: the status
         // notification must stop saying "online".
@@ -267,6 +308,50 @@ public class QortalBackgroundPlugin extends Plugin {
         call.resolve(deviceNetworkPayload());
     }
 
+    /** GO's time against the phone's clock (GoClockState in the page). */
+    private JSObject clockPayload(GoClockPolicy.State state) {
+        Long measured = state.measuredOffsetMs();
+        JSObject payload = new JSObject();
+        payload.put("offsetMs", state.offsetMs());
+        payload.put("measuredOffsetMs", measured != null ? measured : JSObject.NULL);
+        payload.put("confirmed", state.confirmed);
+        payload.put("autoTime", GoClock.get(getContext()).isAutoTime());
+        payload.put("rev", state.rev);
+        return payload;
+    }
+
+    /** The correction in use, see {@link GoClock}. */
+    @PluginMethod
+    public void getClock(PluginCall call) {
+        GoClock clock = GoClock.get(getContext());
+        clock.check();
+        call.resolve(clockPayload(clock.state()));
+    }
+
+    /**
+     * What the page read from the node: {offsetMs (phone minus node),
+     * uncertaintyMs, confirmed (a second node agrees), rev}. Resolves the
+     * state after it with {accepted}.
+     */
+    @PluginMethod
+    public void setClockReading(PluginCall call) {
+        JSObject data = call.getData();
+        if (!data.has("offsetMs") || !data.has("rev")) {
+            call.reject("offsetMs and rev are required");
+            return;
+        }
+        GoClock clock = GoClock.get(getContext());
+        GoClockPolicy.State next = clock.setReading(
+            data.optLong("offsetMs"),
+            data.optLong("uncertaintyMs"),
+            data.optBoolean("confirmed"),
+            data.optLong("rev")
+        );
+        JSObject ret = clockPayload(next != null ? next : clock.state());
+        ret.put("accepted", next != null);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void startPersistentStatus(PluginCall call) {
         applyPersistentStatus(call, true);
@@ -306,6 +391,11 @@ public class QortalBackgroundPlugin extends Plugin {
         // Only a signed-in page starts the status service.
         if (markSession) {
             keepAlive.setSessionActive(true);
+            // A download kept the service running after the logout, which
+            // closed the hubs: no start of it will bring them back.
+            if (QortalForegroundService.isServiceRunning()) {
+                ReticulumPlugin.resumeNetwork("status_started");
+            }
         }
         QortalForegroundService.startOrUpdate(
             context,
@@ -357,6 +447,7 @@ public class QortalBackgroundPlugin extends Plugin {
         String fromAddress = call.getString("fromAddress", "");
         String notificationType = call.getString("notificationType", "");
         String alertTag = call.getString("alertTag", "");
+        String target = call.getString("target", "");
         QortalForegroundService.showAlert(
             context,
             alertId,
@@ -365,6 +456,7 @@ public class QortalBackgroundPlugin extends Plugin {
             iconUrl,
             fromAddress,
             notificationType,
+            target,
             alertTag
         );
 
@@ -401,7 +493,8 @@ public class QortalBackgroundPlugin extends Plugin {
             call.getString("openUri"),
             call.getString("openMimeType"),
             Boolean.TRUE.equals(call.getBoolean("alert", false)),
-            call.getString("actionLabel")
+            call.getString("actionLabel"),
+            call.getString("cancelLabel")
         );
 
         JSObject ret = new JSObject();
@@ -432,18 +525,13 @@ public class QortalBackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void getPendingAlertNotification(PluginCall call) {
-        JSObject ret = new JSObject();
-        if (pendingAlertFromAddress != null && !pendingAlertFromAddress.isEmpty()) {
-            ret.put("fromAddress", pendingAlertFromAddress);
-            ret.put("type", pendingAlertType != null ? pendingAlertType : "");
-        }
-        call.resolve(ret);
+        JSObject alert = pendingAlert;
+        call.resolve(alert != null ? alert : new JSObject());
     }
 
     @PluginMethod
     public void clearPendingAlertNotification(PluginCall call) {
-        pendingAlertFromAddress = null;
-        pendingAlertType = null;
+        pendingAlert = null;
         JSObject ret = new JSObject();
         ret.put("success", true);
         call.resolve(ret);
@@ -640,6 +728,104 @@ public class QortalBackgroundPlugin extends Plugin {
         } catch (RuntimeException ignored) {
             // Diagnostics only.
         }
+    }
+
+    /**
+     * Whose messages may wake the frozen page ({@link MessageWake}): the
+     * signed-in {@code address}, whether its message alerts are on, and per
+     * friend {@code {address, name, publicKey, cursor}}, the cursor naming the
+     * newest event of that chat the page has.
+     */
+    @PluginMethod
+    public void setMessageAlertContext(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        java.util.List<MessageWakePolicy.Friend> friends = new java.util.ArrayList<>();
+        java.util.Map<String, String> newest = new java.util.HashMap<>();
+        JSArray list = call.getArray("friends", new JSArray());
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject friend = list.optJSONObject(i);
+            if (friend == null) continue;
+            String address = friend.optString("address");
+            String publicKey = friend.optString("publicKey");
+            if (address.isEmpty() || publicKey.isEmpty()) continue;
+            friends.add(
+                new MessageWakePolicy.Friend(address, friend.optString("name"), publicKey));
+            newest.put(address, friend.optString("cursor"));
+        }
+        MessageWake.get(context).setContext(
+            call.getString("address", ""),
+            Boolean.TRUE.equals(call.getBoolean("alertsOn", false)),
+            friends,
+            newest
+        );
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    /** What came of a "messageWake" event; result is one of MessageWakePolicy.RESULT_*. */
+    @PluginMethod
+    public void reportMessageWake(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        MessageWake.get(context).onPageResult(
+            call.getString("from", ""),
+            call.getString("cursor", ""),
+            call.getString("result", "")
+        );
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    /**
+     * { alerts: [{from, cursor}] }: the direct-message alerts in the tray, also
+     * those a page before this one posted. The cursor is empty unless native
+     * code posted the alert for an event the page did not have.
+     */
+    @PluginMethod
+    public void getMessageAlerts(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.reject("Context not available");
+            return;
+        }
+        JSArray alerts = new JSArray();
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            try {
+                for (StatusBarNotification shown : manager.getActiveNotifications()) {
+                    String tag = shown.getTag();
+                    if (tag == null || !tag.startsWith(MessageWakePolicy.ALERT_TAG_PREFIX)) {
+                        continue;
+                    }
+                    alerts.put(messageAlertToJs(
+                        tag.substring(MessageWakePolicy.ALERT_TAG_PREFIX.length()),
+                        shown.getNotification().extras
+                            .getString(QortalForegroundService.EXTRA_ALERT_CURSOR, "")
+                    ));
+                }
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Active alerts not readable", error);
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("alerts", alerts);
+        call.resolve(ret);
+    }
+
+    private static JSObject messageAlertToJs(String from, String cursor) {
+        JSObject alert = new JSObject();
+        alert.put("from", from);
+        alert.put("cursor", cursor);
+        return alert;
     }
 
     /** True while own messages still wait to leave the phone (engine's ownOutboxState). */

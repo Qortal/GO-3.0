@@ -1,6 +1,6 @@
 # GO: pinned apps, folders and bookmarks, saved with the desktop Hub
 
-GO's Pinned tab is the desktop Hub's launcher: the same pinned apps,
+GO's pinned apps are the desktop Hub's launcher: the same pinned apps,
 bookmarks, bookmark folders and order, saved in the account's encrypted
 settings on QDN (`DOCUMENT_PRIVATE / <name> / ext_saved_settings`). GO uses
 the Hub's format and rules, `savedApps`, described in
@@ -41,7 +41,7 @@ tests. What differs on GO is below; in `savedAppsSync.ts` it is marked "GO".
 
 ## GO's own steps
 
-- **Order of the Pinned tab's writes.** The Pinned tab shows its bookmarks at
+- **Order of the launcher's writes.** The pinned apps show their bookmarks at
   once and writes them behind (`goLauncherStore.ts`). The saved apps read the
   bookmarks only once those writes have landed, and write what they took in
   from QDN after them, shown at once. A read that started before a write never

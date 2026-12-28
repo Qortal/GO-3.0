@@ -175,7 +175,12 @@ describe('the ring around the account avatar', () => {
       interval: 60_000,
     };
     act(() => {
-      store.set(txIndicatorAtom, { state: 'pending', run, pending: 1 });
+      store.set(txIndicatorAtom, {
+        state: 'pending',
+        run,
+        pending: 1,
+        publish: null,
+      });
     });
     expect(ringState()).toBe('pending');
     expect(ringColour()).toBe(rgb(lightTheme.palette.warning.main));
@@ -196,7 +201,12 @@ describe('the ring around the account avatar', () => {
   it('turns a quarter of the ring when no time is known', () => {
     const { store } = renderShell([], false);
     act(() => {
-      store.set(txIndicatorAtom, { state: 'pending', run: null, pending: 1 });
+      store.set(txIndicatorAtom, {
+        state: 'pending',
+        run: null,
+        pending: 1,
+        publish: null,
+      });
     });
     expect(ringState()).toBe('pending');
     expect(ring().getAttribute('data-progress')).toBe('');
@@ -207,7 +217,12 @@ describe('the ring around the account avatar', () => {
   it('closes green once done, and fades away keeping its colour', () => {
     const { store } = renderShell([], false);
     act(() => {
-      store.set(txIndicatorAtom, { state: 'confirmed', run: null, pending: 0 });
+      store.set(txIndicatorAtom, {
+        state: 'confirmed',
+        run: null,
+        pending: 0,
+        publish: null,
+      });
     });
     expect(ringColour()).toBe(rgb(lightTheme.palette.success.main));
     expect(arcOffset()).toBe('0');

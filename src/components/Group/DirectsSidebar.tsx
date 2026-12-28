@@ -41,6 +41,7 @@ import { PresenceStatusBadge } from '../common/PresenceStatusBadge';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { directDraftKey } from '../../utils/chatPersistence';
+import { TOUCH_QUERY } from '../../utils/pointerMedia';
 import { DraftBadge } from '../Chat/DraftBadge';
 import {
   CHAT_LIST_AVATAR_SIZE,
@@ -107,7 +108,6 @@ export interface DirectsSidebarProps {
   timestampEnterData: Record<string, number>;
   timeDifferenceForNotificationChats: number;
   myAddress: string;
-  isRunningPublicNode: boolean;
   setIsOpenBlockedUserModal: (value: boolean) => void;
   reticulumChatEnabled?: boolean;
   /** Phones: the header with the Groups / DMs switch sits above both lists
@@ -132,7 +132,6 @@ export const DirectsSidebar = (props: DirectsSidebarProps) => {
     timestampEnterData,
     timeDifferenceForNotificationChats,
     myAddress,
-    isRunningPublicNode,
     setIsOpenBlockedUserModal,
     reticulumChatEnabled = false,
     hideMobileHeader = false,
@@ -150,7 +149,7 @@ export const DirectsSidebar = (props: DirectsSidebarProps) => {
   // compact rows.
   const compactRows = reticulumChatEnabled && !isMobileWidth;
   const phoneReticulumList = reticulumChatEnabled && isMobileWidth;
-  const { t } = useTranslation(['core', 'group', 'reticulum']);
+  const { t } = useTranslation(['auth', 'core', 'group', 'reticulum']);
   const draftKeys = useChatDraftKeys(myAddress);
   // Tap on a DM avatar: the picture on screen at once, the full-size image
   // from the node once it has loaded.
@@ -803,7 +802,7 @@ export const DirectsSidebar = (props: DirectsSidebarProps) => {
                             },
                             // A touch screen cannot hover, so the button
                             // would stay invisible yet tappable.
-                            '@media (hover: none)': {
+                            [`@media ${TOUCH_QUERY}`]: {
                               display: 'none',
                             },
                           }}
@@ -875,24 +874,25 @@ export const DirectsSidebar = (props: DirectsSidebarProps) => {
             })}
           </CustomButton>
 
-          {!isRunningPublicNode && (
-            <CustomButton
-              onClick={() => {
-                setIsOpenBlockedUserModal(true);
-              }}
+          <CustomButton
+            aria-label={t('auth:blocked_users', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+            onClick={() => {
+              setIsOpenBlockedUserModal(true);
+            }}
+            sx={{
+              minWidth: 'unset',
+              padding: '10px',
+            }}
+          >
+            <PersonOffIcon
               sx={{
-                minWidth: 'unset',
-                padding: '10px',
+                color: theme.palette.text.secondary,
+                fontSize: '22px',
               }}
-            >
-              <PersonOffIcon
-                sx={{
-                  color: theme.palette.text.secondary,
-                  fontSize: '22px',
-                }}
-              />
-            </CustomButton>
-          )}
+            />
+          </CustomButton>
         </Box>
       )}
 

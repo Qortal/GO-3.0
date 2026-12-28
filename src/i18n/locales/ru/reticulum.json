@@ -134,8 +134,12 @@
     "open": "открытая"
   },
   "groups_widget": {
+    "mentions_few": "{{count}} упоминания",
+    "mentions_many": "{{count}} упоминаний",
     "mentions_one": "{{count}} упоминание",
     "mentions_other": "{{count}} упоминаний",
+    "new_messages_few": "{{count}} новых сообщения",
+    "new_messages_many": "{{count}} новых сообщений",
     "new_messages_one": "{{count}} новое сообщение",
     "new_messages_other": "{{count}} новых сообщений"
   },

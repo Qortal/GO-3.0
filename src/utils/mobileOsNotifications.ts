@@ -1,5 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { QortalBackground } from '../plugins/QortalBackground';
+import { getData } from './chromeStorage';
 import { isCapacitor } from './platform';
 import { fetchChatAvatarDataUrl } from './chatAvatarUrl';
 import { parseQdnThumbnailRef } from './qdnThumbnailRef';
@@ -10,8 +11,10 @@ type OsNotificationOptions = {
   body: string;
   id?: string;
   iconUrl?: string;
+  /** What a tap on the alert opens (openNotificationPayload). */
+  target?: Record<string, unknown>;
   fromAddress?: string;
-  notificationType?: 'direct' | 'group' | 'general' | 'payment';
+  notificationType?: 'direct' | 'group' | 'general' | 'payment' | 'update';
   onClick?: () => void;
 };
 
@@ -105,14 +108,16 @@ const ensureNotificationChannels = async (): Promise<void> => {
   channelsReady = true;
 };
 
+/** Resolves to whether it was shown. */
 export const showOsNotification = async ({
   title,
   body,
   id,
   iconUrl,
+  target,
   fromAddress,
   notificationType,
-}: OsNotificationOptions): Promise<void> => {
+}: OsNotificationOptions): Promise<boolean> => {
   if (!isCapacitor()) {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       const notification = new window.Notification(title, {
@@ -121,17 +126,23 @@ export const showOsNotification = async ({
         data: { id },
       });
       window.setTimeout(() => notification.close(), 10000);
+      return true;
     }
-    return;
+    return false;
   }
 
   try {
+    // Whose alert this is. It stays in the tray after a logout, and a tap must
+    // not open it in another account.
+    const wallet = await getData<{ address0?: string }>('walletInfo').catch(
+      () => null
+    );
     await ensureNotificationChannels();
     const permission = await LocalNotifications.checkPermissions();
     if (permission.display !== 'granted') {
       const requested = await LocalNotifications.requestPermissions();
       if (requested.display !== 'granted') {
-        return;
+        return false;
       }
     }
 
@@ -148,14 +159,20 @@ export const showOsNotification = async ({
       title,
       body,
       iconUrl: resolvedIconUrl,
+      target:
+        target || fromAddress
+          ? JSON.stringify({ ...target, account: wallet?.address0 })
+          : undefined,
       fromAddress,
       notificationType,
     });
+    return true;
   } catch (error) {
     console.error(
       '[mobileOsNotifications] Failed to show alert notification',
       error
     );
+    return false;
   }
 };
 

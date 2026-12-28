@@ -236,6 +236,16 @@ export const ListOfInvites = ({
                     opacity: 1,
                     pointerEvents: 'auto',
                   },
+                  // Touch screens have no hover to reveal it. Some Samsung phones
+                  // say they do, but their main pointer is still a finger.
+                  '@media (hover: none), (pointer: coarse)': {
+                    '& .compact-row-action': {
+                      height: 40,
+                      opacity: 1,
+                      pointerEvents: 'auto',
+                      width: 44,
+                    },
+                  },
                 }}
               >
                 <ListItemAvatar sx={{ minWidth: compact ? 40 : undefined }}>
@@ -270,8 +280,15 @@ export const ListOfInvites = ({
                   }}
                 />
                 {compact && (
-                  <Tooltip title="Cancel Invitation">
+                  <Tooltip
+                    title={t('core:action.cancel_invitation', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
+                  >
                     <IconButton
+                      aria-label={t('core:action.cancel_invitation', {
+                        postProcess: 'capitalizeFirstChar',
+                      })}
                       className="compact-row-action"
                       disabled={isLoadingCancelInvite}
                       onClick={(event) => {

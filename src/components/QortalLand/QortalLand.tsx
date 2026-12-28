@@ -55,6 +55,7 @@ import {
 } from './qortalLandOptimizedAssets';
 import { collectQortalLandRoomAssetIds } from './qortalLandRoomAssetPolicy';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
+import { holdGoClock } from '../../utils/goClock';
 import { reticulumGroupPayloadText } from '../../utils/reticulumOpenedPayload';
 import { sendLandQortPayment } from './landQortPayment';
 import {
@@ -3491,6 +3492,12 @@ export function QortalLand({
   useEffect(() => {
     landVoiceCallStateRef.current = landVoiceCall.callState;
   }, [landVoiceCall.callState]);
+  // A clock correction restarts the network and the chat engine.
+  const landCallUnderway = landVoiceCall.callState !== 'idle';
+  useEffect(
+    () => (landCallUnderway ? holdGoClock() : undefined),
+    [landCallUnderway]
+  );
 
   const touchLandCallPresence = useCallback((
     address: string,

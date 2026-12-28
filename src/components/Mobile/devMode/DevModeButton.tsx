@@ -1,28 +1,31 @@
 import { useRef } from 'react';
-import { ButtonBase } from '@mui/material';
-import type { SxProps, Theme } from '@mui/material/styles';
+import { useTheme } from '@mui/material';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import { useTranslation } from 'react-i18next';
+import { TopBarIconButton } from '../appsTopBar/TopBarIconButton';
 import { DEV_ZIP_ACCEPT } from './devModeApp';
 import { useDevZipOpener } from './useDevZipOpener';
 
 /**
- * The Pinned tab's Dev Mode button: picks a Q-App .zip from the phone and
- * opens it in a tab. Styled by the caller, to match New folder.
+ * Dev Mode's button in the Apps window's top bar: picks a Q-App .zip from
+ * the phone and opens it in a tab.
  */
-export function DevModeButton({ sx }: { sx?: SxProps<Theme> }) {
+export function DevModeButton() {
+  const theme = useTheme();
   const { t } = useTranslation(['core']);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { openZip } = useDevZipOpener();
 
   return (
     <>
-      <ButtonBase onClick={() => inputRef.current?.click()} sx={sx}>
-        <CodeRoundedIcon sx={{ fontSize: 18 }} />
-        {t('core:go_dev_mode.title', {
+      <TopBarIconButton
+        icon={CodeRoundedIcon}
+        label={t('core:go_dev_mode.title', {
           postProcess: 'capitalizeFirstChar',
         })}
-      </ButtonBase>
+        onClick={() => inputRef.current?.click()}
+        tone={theme.palette.success.main}
+      />
       <input
         ref={inputRef}
         accept={DEV_ZIP_ACCEPT}

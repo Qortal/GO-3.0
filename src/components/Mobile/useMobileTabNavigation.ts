@@ -158,7 +158,9 @@ export function useMobileTabNavigation(
           break;
         }
 
-        if (isNewTabWindow) {
+        // After a restart the library shows without having been opened: none
+        // of the tabs is picked yet.
+        if (isNewTabWindow || !selectedTab) {
           // Showing the library → go back to the most-recently opened app.
           const recentApp =
             (lastAppTabRef.current &&
