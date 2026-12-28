@@ -209,6 +209,14 @@ desktop Hub. The format is based on
   needed for accounts with less than 4 QORT. That address no longer exists,
   so those buys always failed.
 
+### Removed
+
+- **Native parts that nothing in GO used** _(mobile)_ — a background fetch
+  library that woke GO after every update, two old Cordova plugins that ran
+  in the page at every start, a browser and a screen rotation plugin, and the
+  "alarms" permission, although GO never sets an alarm. A font file GO may not
+  pass on is gone from the source.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

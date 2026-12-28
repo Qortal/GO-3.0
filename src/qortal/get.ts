@@ -2376,8 +2376,8 @@ export const publishMultipleQDNResources = async (
   if (isPublicNode) {
     const hasOversizedFilePublicNode = resources.some((resource) => {
       const file = resource?.file;
-      // `instanceof File` is unreliable: cordova-plugin-file replaces the
-      // global File constructor, so real files fail the check.
+      // `instanceof File` is unreliable: a plugin can replace the global File
+      // constructor (see namedFile.ts), and real files then fail the check.
       return file instanceof Blob && file.size > MAX_SIZE_PUBLIC_NODE;
     });
 
