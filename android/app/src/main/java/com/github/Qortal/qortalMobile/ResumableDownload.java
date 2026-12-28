@@ -85,7 +85,7 @@ final class ResumableDownload {
         void onWaiting(boolean waiting, long written, long total);
     }
 
-    enum Reason { CANCELLED, NO_CONNECTION, NODE_ERROR, FILE_CHANGED, STORAGE }
+    enum Reason { CANCELLED, NO_CONNECTION, NODE_ERROR, FILE_CHANGED, STORAGE, REFUSED }
 
     /** The save ended without its file. */
     static final class Failure extends Exception {
@@ -122,6 +122,18 @@ final class ResumableDownload {
 
         OutOfReach(IOException cause) {
             super(cause.getMessage(), cause);
+        }
+    }
+
+    /** GO itself does not take this file, or not from this address: asking again changes nothing. */
+    static final class Refused extends IOException {
+        private static final long serialVersionUID = 1L;
+        /** Tells the page why. */
+        final String code;
+
+        Refused(String code, String message) {
+            super(message);
+            this.code = code;
         }
     }
 
@@ -195,6 +207,20 @@ final class ResumableDownload {
         this.terms = terms;
     }
 
+    /**
+     * Before {@link #run}: the target holds {@code saved} bytes of the file from
+     * an earlier download. They are compared with the node's before more is added.
+     *
+     * @param first the first {@link DownloadResumePolicy#SEAM_BYTES} of them, or all
+     * @param last the same from their end
+     */
+    void goOnFrom(long saved, byte[] first, byte[] last) {
+        written = saved;
+        System.arraycopy(first, 0, head, 0, first.length);
+        System.arraycopy(last, 0, tail, 0, last.length);
+        broke = true;
+    }
+
     /** Ends the save; {@link #run} then throws {@link Reason#CANCELLED}. */
     void cancel() {
         cancelled = true;
@@ -229,6 +255,8 @@ final class ResumableDownload {
                     if (attempt()) return written;
                     failures = 0;
                     continue;
+                } catch (Refused refused) {
+                    throw new Failure(Reason.REFUSED, 0, refused);
                 } catch (IOException broken) {
                     error = broken;
                 }

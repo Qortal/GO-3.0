@@ -10,12 +10,19 @@
  */
 import { redactUrlQueries } from '../utils/nativeNodeRequest';
 
-/** Refusal codes AppUpdatePlugin rejects with, and the message each one gets. */
+/** Codes AppUpdatePlugin rejects with, and the message each one gets. */
 const ERROR_KEYS: Record<string, string> = {
+  FILE_CHANGED: 'error.fetch_failed',
+  HTTP: 'error.not_gathered',
+  NO_CONNECTION: 'error.no_connection',
+  STORAGE: 'error.not_saved',
   UPDATE_BAD_PATH: 'error.fetch_failed',
   UPDATE_BAD_URL: 'error.fetch_failed',
+  UPDATE_GONE: 'error.gone',
   UPDATE_INSECURE_URL: 'error.insecure_node',
+  UPDATE_NODE_ERROR: 'error.fetch_failed',
   UPDATE_NOT_NEWER: 'error.not_newer',
+  UPDATE_NO_SPACE: 'error.no_space',
   UPDATE_UNREADABLE: 'error.unreadable',
   UPDATE_WRONG_PACKAGE: 'error.not_go_build',
   UPDATE_WRONG_SIGNER: 'error.wrong_signer',
@@ -76,7 +83,7 @@ export function isSecureUpdateUrl(url: string): boolean {
   return false;
 }
 
-/** The refusal code a plugin rejection carries, if it is one of ours. */
+/** The code a plugin rejection carries, if it is one of ours. */
 export function appUpdateErrorCode(error: unknown): string | null {
   const code =
     error && typeof error === 'object'
@@ -89,7 +96,7 @@ export function appUpdateErrorCode(error: unknown): string | null {
 }
 
 /**
- * What to show for a failed download or install: the translated refusal for
+ * What to show for a failed download or install: the translated reason for
  * a known code, otherwise the error's own text (without any URL query, which
  * may hold the node API key), otherwise `fallbackKey`.
  */

@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -196,6 +197,53 @@ public class AppUpdatePolicyTest {
     public void hexIsLowercase() {
         assertEquals("00ff10", AppUpdatePolicy.hex(new byte[] {0, (byte) 0xff, 0x10}));
         assertEquals("", AppUpdatePolicy.hex(null));
+    }
+
+    private static String codeOf(ResumableDownload.Reason reason, Throwable cause) {
+        return AppUpdatePolicy.failureCode(new ResumableDownload.Failure(reason, 0, cause), true);
+    }
+
+    @Test
+    public void saysWhyADownloadEnded() {
+        assertEquals("CANCELLED", codeOf(ResumableDownload.Reason.CANCELLED, null));
+        assertEquals("NO_CONNECTION", codeOf(ResumableDownload.Reason.NO_CONNECTION, null));
+        assertEquals("FILE_CHANGED", codeOf(ResumableDownload.Reason.FILE_CHANGED, null));
+        assertEquals("HTTP", codeOf(ResumableDownload.Reason.NODE_ERROR, null));
+        assertEquals(
+            "UPDATE_WRONG_SIGNER",
+            codeOf(
+                ResumableDownload.Reason.REFUSED,
+                new ResumableDownload.Refused("UPDATE_WRONG_SIGNER", "Signed by someone else")
+            )
+        );
+    }
+
+    @Test
+    public void anErrorOfANodeWithTheWholeFileIsNotAboutMissingPieces() {
+        ResumableDownload.Failure refused =
+            new ResumableDownload.Failure(ResumableDownload.Reason.NODE_ERROR, 503, null);
+        assertEquals("UPDATE_NODE_ERROR", AppUpdatePolicy.failureCode(refused, true));
+        assertEquals("HTTP", AppUpdatePolicy.failureCode(refused, false));
+    }
+
+    @Test
+    public void tellsAFullPhoneFromOtherTrouble() {
+        assertEquals(
+            "UPDATE_NO_SPACE",
+            codeOf(
+                ResumableDownload.Reason.STORAGE,
+                new IOException("write failed: ENOSPC (No space left on device)")
+            )
+        );
+        assertEquals(
+            "UPDATE_NO_SPACE",
+            codeOf(
+                ResumableDownload.Reason.STORAGE,
+                new IOException("Not saved", new IOException("write failed: EDQUOT (Quota exceeded)"))
+            )
+        );
+        assertEquals("STORAGE", codeOf(ResumableDownload.Reason.STORAGE, new IOException("EIO")));
+        assertEquals("STORAGE", codeOf(ResumableDownload.Reason.STORAGE, null));
     }
 
     @Test

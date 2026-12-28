@@ -155,7 +155,7 @@ export interface QortalBackgroundPlugin {
     body?: string;
     iconUrl?: string;
     fromAddress?: string;
-    notificationType?: 'direct' | 'group' | 'general' | 'payment';
+    notificationType?: 'direct' | 'group' | 'general' | 'payment' | 'update';
   }): Promise<{ success: boolean }>;
 
   showTransferNotification(options: {

@@ -37,6 +37,7 @@ final class NodeHttp {
      * wherever a reply points. The key only goes to the origin the request
      * started on, and an https request is never redirected to plain http.
      *
+     * @param check a further rule for every hop's address; may be null
      * @param setup run on every hop before it connects; may be null
      * @throws RedirectNotFollowed for a redirect from https to http, one too
      *     many or one without a usable address
@@ -47,22 +48,15 @@ final class NodeHttp {
         String apiKey,
         int connectTimeoutMs,
         int readTimeoutMs,
+        RedirectPolicy.AddressCheck check,
         LocalHttp.HopSetup setup
     ) throws Exception {
-        final boolean startedSecure = url.trim().toLowerCase(Locale.ROOT).startsWith("https:");
         try {
             return RedirectPolicy.open(
                 url,
                 apiKey,
                 MAX_NODE_REDIRECTS,
-                hopUrl -> {
-                    if (startedSecure && !hopUrl.toLowerCase(Locale.ROOT).startsWith("https:")) {
-                        throw new RedirectNotFollowed(
-                            302,
-                            "Refused a redirect from https to http"
-                        );
-                    }
-                },
+                rulesFor(url, check),
                 new RedirectPolicy.Transport<HttpURLConnection>() {
                     @Override
                     public HttpURLConnection open(String hopUrl, boolean withKey) throws Exception {
@@ -104,5 +98,20 @@ final class NodeHttp {
                 "HTTP " + refused.status + " from node"
             );
         }
+    }
+
+    /** What every hop's address is held to, the caller's own rule and its reason first. */
+    static RedirectPolicy.AddressCheck rulesFor(String url, RedirectPolicy.AddressCheck check) {
+        final boolean startedSecure = isHttps(url.trim());
+        return hopUrl -> {
+            if (check != null) check.check(hopUrl);
+            if (startedSecure && !isHttps(hopUrl)) {
+                throw new RedirectNotFollowed(302, "Refused a redirect from https to http");
+            }
+        };
+    }
+
+    private static boolean isHttps(String url) {
+        return url.toLowerCase(Locale.ROOT).startsWith("https:");
     }
 }

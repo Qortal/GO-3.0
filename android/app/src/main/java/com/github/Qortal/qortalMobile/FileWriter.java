@@ -263,7 +263,7 @@ public class FileWriter extends Plugin {
     }
 
     /** Null without an entry in the tray. */
-    private static DocumentDownloads.Tray trayOf(JSObject given) {
+    static DocumentDownloads.Tray trayOf(JSObject given) {
         String transferId = given == null ? null : given.getString("transferId");
         if (transferId == null || transferId.isEmpty()) return null;
         DocumentDownloads.Tray tray = new DocumentDownloads.Tray();
@@ -404,7 +404,7 @@ public class FileWriter extends Plugin {
         probeWorker.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = NodeHttp.open(url, apiKey, 15_000, 15_000, null);
+                connection = NodeHttp.open(url, apiKey, 15_000, 15_000, null, null);
                 int status = connection.getResponseCode();
                 InputStream stream =
                     status >= 400 ? connection.getErrorStream() : connection.getInputStream();

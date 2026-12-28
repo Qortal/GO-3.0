@@ -10,7 +10,7 @@ import { qdnResourcePath } from './qdnPath';
  * which watches it so the wait can be shown.
  */
 
-type QdnGatherProgress = {
+export type QdnGatherProgress = {
   /** SEARCHING, DOWNLOADING, BUILDING, READY … as reported by the node. */
   status: string;
   /** 0-100, or -1 while the node has not said anything useful yet. */

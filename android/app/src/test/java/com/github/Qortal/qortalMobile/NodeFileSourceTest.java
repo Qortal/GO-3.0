@@ -190,6 +190,66 @@ public class NodeFileSourceTest {
         }
     }
 
+    /** For a file with a rule of its own for where it may come from. */
+    @Test
+    public void everyHopIsHeldToTheRuleForTheAddress() throws Exception {
+        List<String> checked = new CopyOnWriteArrayList<>();
+        try (RecordingHttpServer other = new RecordingHttpServer((target, headers) ->
+            new RecordingHttpServer.Reply(206, "video/mp4", "ab").header("Content-Range", "bytes 0-1/2"));
+            RecordingHttpServer node = new RecordingHttpServer((target, headers) ->
+                new RecordingHttpServer.Reply(302, null, "")
+                    .header("Location", "http://127.0.0.1:" + other.port() + "/elsewhere"))) {
+            NodeFileSource source = new NodeFileSource(
+                "http://127.0.0.1:" + node.port() + "/film", "test-key", false,
+                hopUrl -> {
+                    checked.add(hopUrl);
+                    if (hopUrl.endsWith("/elsewhere")) {
+                        throw new ResumableDownload.Refused("NOT_FROM_THERE", "Not from there");
+                    }
+                }
+            );
+            PartFile target = new PartFile(new File(folder.getRoot(), "film.mp4"));
+            try {
+                new ResumableDownload(source, target, new NoLink(), NOBODY, TERMS).run();
+                fail("The redirect was followed");
+            } catch (ResumableDownload.Failure ended) {
+                assertEquals(ResumableDownload.Reason.REFUSED, ended.reason);
+                assertEquals("NOT_FROM_THERE", ((ResumableDownload.Refused) ended.getCause()).code);
+            }
+            assertEquals(2, checked.size());
+            // Final at once: no second try, and no word to the other address.
+            assertEquals(1, node.requests.size());
+            assertEquals(0, other.requests.size());
+        }
+    }
+
+    @Test
+    public void theFilesOwnRuleSaysWhyAPlainAddressIsRefused() throws Exception {
+        String node = "https://node.example/film";
+        RedirectPolicy.AddressCheck own = hopUrl -> {
+            if (hopUrl.startsWith("http://192.")) {
+                throw new ResumableDownload.Refused("PLAIN_HTTP", "Not over plain HTTP");
+            }
+        };
+        NodeHttp.rulesFor(node, own).check("https://mirror.example/film");
+        try {
+            NodeHttp.rulesFor(node, own).check("http://192.168.1.20/film");
+            fail("Accepted a plain address");
+        } catch (ResumableDownload.Refused refused) {
+            assertEquals("PLAIN_HTTP", refused.code);
+        }
+        // What it lets pass still never leaves https.
+        for (RedirectPolicy.AddressCheck check : new RedirectPolicy.AddressCheck[] { own, null }) {
+            try {
+                NodeHttp.rulesFor(node, check).check("http://127.0.0.1:12391/film");
+                fail("Went from https to http");
+            } catch (NodeHttp.RedirectNotFollowed notFollowed) {
+                assertEquals(302, notFollowed.status);
+            }
+        }
+        NodeHttp.rulesFor("http://127.0.0.1:12391/film", null).check("http://127.0.0.1/film");
+    }
+
     @Test
     public void aWebPageIsNotTakenForAFile() throws Exception {
         try (RecordingHttpServer login = new RecordingHttpServer((target, headers) ->
