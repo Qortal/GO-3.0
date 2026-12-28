@@ -233,8 +233,9 @@ describe('AppPublish – Update and what the phone remembers', () => {
     });
 
     await waitFor(() => expect(storeData).toHaveBeenCalledTimes(1));
-    expect(sendMessage).toHaveBeenCalledWith(
-      'publishOnQDN',
+    const [action, app] = sendMessage.mock.lastCall;
+    expect(action).toBe('publishOnQDN');
+    expect(app).toEqual(
       expect.objectContaining({
         data: expect.any(File),
         name: 'TestApp',

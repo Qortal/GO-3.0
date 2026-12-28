@@ -216,10 +216,14 @@ describe('publishing the app with its page', () => {
         publishFee: '0.02 QORT',
       })
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'publishOnQDN',
-      expect.objectContaining({ name: 'TestApp', service: 'APP' })
-    );
+    expect(
+      sendMessage.mock.calls.map(([action, app]) => [action, app])
+    ).toEqual([
+      [
+        'publishOnQDN',
+        expect.objectContaining({ name: 'TestApp', service: 'APP' }),
+      ],
+    ]);
     expect(mocks.publishExtras).toHaveBeenCalledWith(
       { service: 'APP', name: 'TestApp' },
       PAGE_PART,
