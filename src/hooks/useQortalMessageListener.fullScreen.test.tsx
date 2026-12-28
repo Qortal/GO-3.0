@@ -38,7 +38,10 @@ vi.mock('../utils/androidBack', () => ({
 }));
 
 import { useQortalMessageListener } from './useQortalMessageListener';
-import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
+import {
+  qappFullScreenOnHoldAtom,
+  qappFullScreenTabAtom,
+} from '../components/Mobile/mobileQappFrame';
 
 const APP_ORIGIN = 'http://node.test';
 
@@ -135,6 +138,19 @@ describe('SET_FULL_SCREEN from a Q-App', () => {
       expect(live?.handler()).toBe(true);
     });
     expect(store.get(qappFullScreenTabAtom)).toBeNull();
+  });
+
+  it('on hold leaves Android back alone, until the app closes its viewer', async () => {
+    const backOn = () => back.handlers.slice(-1)[0]?.enabled;
+    await send({ enabled: true });
+    expect(backOn()).toBe(true);
+    act(() => store.set(qappFullScreenOnHoldAtom, 'tab-torq'));
+    expect(backOn()).toBe(false);
+
+    await send({ enabled: false });
+    expect(store.get(qappFullScreenOnHoldAtom)).toBeNull();
+    await send({ enabled: true });
+    expect(backOn()).toBe(true);
   });
 
   it('closing the tab ends it', async () => {

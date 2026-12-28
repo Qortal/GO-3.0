@@ -18,3 +18,17 @@ export const mobileQappFrameShowingAtom = atom(false);
  */
 // atomWithReset: with strictNullChecks off, atom(null) would type as read-only.
 export const qappFullScreenTabAtom = atomWithReset<string | null>(null);
+
+/**
+ * The tab whose full screen is on hold: GO took over its publish, and the
+ * viewer that asked for the full screen (Torq's editor, say) is hidden until
+ * that is done. The app itself is on screen meanwhile, so the bars are too.
+ * It ends when the app has its viewer back, or says that it is closed.
+ */
+export const qappFullScreenOnHoldAtom = atomWithReset<string | null>(null);
+
+/** The app on screen has the whole of it: no bars. */
+export const qappHidesBarsAtom = atom((get) => {
+  const tab = get(qappFullScreenTabAtom);
+  return Boolean(tab) && get(qappFullScreenOnHoldAtom) !== tab;
+});

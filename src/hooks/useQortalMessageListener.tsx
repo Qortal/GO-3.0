@@ -38,7 +38,10 @@ import {
   reportQdnTransferProgress,
 } from '../utils/qdnDownloadNotifications';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
+import {
+  qappFullScreenOnHoldAtom,
+  qappFullScreenTabAtom,
+} from '../components/Mobile/mobileQappFrame';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { QORTAL_PROTOCOL } from '../constants/constants';
 import { qappRequestTimeoutMs } from '../qortal/qappRequestTimeout';
@@ -765,6 +768,7 @@ export const useQortalMessageListener = (
   // hide their bars). See qappFullScreenTabAtom.
   const [fullScreenTab, setFullScreenTab] = useAtom(qappFullScreenTabAtom);
   const isFullScreen = Boolean(tabId) && fullScreenTab === tabId;
+  const [onHoldTab, setOnHoldTab] = useAtom(qappFullScreenOnHoldAtom);
   const wasFullScreenRef = useRef(false);
   useEffect(() => {
     // Ended by anything (the app itself, back, leaving or closing the tab):
@@ -794,13 +798,17 @@ export const useQortalMessageListener = (
       setFullScreenTab((current) => (current === tabId ? null : current)),
     [setFullScreenTab, tabId]
   );
-  // Back always brings the bars back, even if the app never says so.
+  // Back always brings the bars back, even if the app never says so. On hold
+  // they are there already, and Back does what it does without a full screen.
   useAndroidBack(
     () => {
       setFullScreenTab(null);
       return true;
     },
-    { priority: BACK_PRIORITY.overlay, enabled: isFullScreen }
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: isFullScreen && onHoldTab !== tabId,
+    }
   );
 
   const openSnackGlobal = useAtomValue(openSnackGlobalAtom);
@@ -1264,6 +1272,10 @@ export const useQortalMessageListener = (
           setFullScreenTab((current) =>
             enabled ? tabId : current === tabId ? null : current
           );
+          // The viewer that was on hold is closed: the next one asks anew.
+          if (!enabled) {
+            setOnHoldTab((current) => (current === tabId ? null : current));
+          }
         }
         event.ports?.[0]?.postMessage({ result: true, error: null });
       } else if (event?.data?.action === 'SET_TAB' && !isDevMode) {
@@ -1322,6 +1334,7 @@ export const useQortalMessageListener = (
     appService,
     tabId,
     setFullScreenTab,
+    setOnHoldTab,
     isPrivateApp,
     isPreviewApp,
   ]); // Empty dependency array to run once when the component mounts
