@@ -44,8 +44,10 @@ desktop Hub. The format is based on
   Category and Status have their name in the field and an icon and a tick in
   their lists, in GO's light and dark colours, and one that narrows the list
   is highlighted.
-- **The Apps button shows the number of open tabs alone** _(mobile)_ — it has
-  its dots only when no app is open.
+- **The Apps button has a dot for each open app** _(mobile)_ — a new one comes
+  out of the middle and the others make room, and that of a closed app goes
+  back into it. With no app open the button has the icon of Tabs & pinned,
+  the page it opens. The number of open tabs is on that page.
 - **A window for the address of the app on screen** _(mobile)_ — tapping the
   address in the top bar opens big buttons under it: Pin, which was a small
   icon in the address itself, Share, Copy, QR code and Reload. Web link turns

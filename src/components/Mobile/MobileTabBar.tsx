@@ -1,13 +1,10 @@
 import {
   Box,
   ButtonBase,
-  SvgIcon,
   Typography,
   useTheme,
   alpha,
   darken,
-  type SxProps,
-  type Theme,
 } from '@mui/material';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
@@ -29,7 +26,7 @@ import { SAFE_AREA_BOTTOM } from '../../utils/mobileSafeArea';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useGoLayout } from '../../layout/goLayout';
 import { tabBarCoverMotion } from './mobileTabBarCover';
-import { useOpenAppTabCount } from './openAppTabCount';
+import { AppsButtonIcon } from './appsButton/AppsButtonIcon';
 
 // Defined in mobileBarHeights.ts so mobileLayout.ts needn't import this
 // component; re-exported for existing importers.
@@ -119,52 +116,6 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
   },
 });
 
-/** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
-const APPS_DOTS_AT = [6, 12, 18];
-
-/** The number's size in the icon's 24 units, by its length. */
-const appsCountFontSize = (text: string) =>
-  text.length === 1 ? 21 : text.length === 2 ? 19 : 14;
-
-/**
- * GO: the Apps icon. With app tabs open (they are in the Apps window) it is
- * their number alone, in the button's own colour; with none, the dots.
- */
-const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
-  if (count <= 0) {
-    return (
-      <SvgIcon sx={sx}>
-        {APPS_DOTS_AT.flatMap((cy) =>
-          APPS_DOTS_AT.map((cx) => (
-            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
-          ))
-        )}
-      </SvgIcon>
-    );
-  }
-  const text = count > 99 ? '99+' : String(count);
-  const fontSize = appsCountFontSize(text);
-  return (
-    <SvgIcon sx={sx}>
-      <text
-        aria-hidden
-        data-testid="apps-open-tab-count"
-        fontSize={fontSize}
-        fontWeight={600}
-        letterSpacing={text.length > 1 ? '-0.03em' : undefined}
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-        textAnchor="middle"
-        x={12}
-        // Figures centred on the middle: their baseline under it by half
-        // their height (about 0.72 of the size).
-        y={12 + fontSize * 0.36}
-      >
-        {text}
-      </text>
-    </SvgIcon>
-  );
-};
-
 /**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
  * Wallet remains available from the account menu in the top bar.
@@ -195,7 +146,6 @@ export const MobileTabBar = ({
   const hasPmUnread = useAtomValue(directChatHasUnreadAtom);
   const hasGroupUnread = useAtomValue(groupChatHasUnreadExcludingMutedAtom);
   // Renders the bar only when the number changes, not for each broadcast.
-  const openTabCount = useOpenAppTabCount();
   const { active, go } = useMobileTabNavigation(
     desktopViewMode,
     setDesktopViewMode
@@ -240,7 +190,7 @@ export const MobileTabBar = ({
     });
   };
 
-  // Light theme: its blue is too pale for a figure on the light button.
+  // Light theme: its blue is too pale for the icon on the light button.
   const activeColor =
     theme.palette.mode === 'dark'
       ? theme.palette.primary.main
@@ -300,14 +250,7 @@ export const MobileTabBar = ({
                 }}
               >
                 {key === 'apps' ? (
-                  <AppsTabIcon
-                    count={openTabCount}
-                    sx={{
-                      fontSize: 21,
-                      color,
-                      ...(snap ? { transition: 'none' } : {}),
-                    }}
-                  />
+                  <AppsButtonIcon color={color} size={21} snap={snap} />
                 ) : (
                   <Icon
                     sx={{
@@ -501,13 +444,10 @@ export const MobileTabBar = ({
               }}
             >
               {key === 'apps' ? (
-                <AppsTabIcon
-                  count={openTabCount}
-                  sx={{
-                    fontSize: floating ? 26 : 23,
-                    color,
-                    ...(snap ? { transition: 'none' } : {}),
-                  }}
+                <AppsButtonIcon
+                  color={color}
+                  size={floating ? 26 : 23}
+                  snap={snap}
                 />
               ) : (
                 <Icon
