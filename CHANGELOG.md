@@ -13,6 +13,19 @@ desktop Hub. The format is based on
 
 ### Changed
 
+- **Publishing an app or website, made for a phone** _(mobile)_ — the form has
+  four numbered parts (name and type, files, listing, page in the library), a
+  live picture of how it will look in the library, and a list of what is still
+  missing, what gets published and what each part costs. The chosen zip shows
+  its name and size, a file that is too large or no zip is refused in words,
+  and a Q-App can be tried out on this phone first. Version, What's new and
+  screenshots go out with the app; screenshots can be cropped, ordered and
+  captioned.
+- **Updating an app or website** _(mobile)_ — the form says which one it
+  updates and when it was last published, is filled in from what is published,
+  offers the next version number, and keeps, changes or removes the
+  screenshots. When a part of the page fails after the app went out, Retry
+  publishes only that part.
 - **Open tabs and pinned apps on one page, with the search at the bottom**
   _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
   right under them, instead of on one of two sections; with no tab open it is
@@ -66,6 +79,10 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Filled-in publish forms are not lost** _(mobile)_ — Android's Back threw
+  away what was typed. It asks first now.
+- **Publish website after an update** _(mobile)_ — the form opened with the
+  app updated before locked in.
 - **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
   back each time the Apps window opened. It now stays away until the next
   change or start of GO, and with tabs open it waits until the pinned apps

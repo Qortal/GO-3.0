@@ -2,6 +2,7 @@ import React, { createContext } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   act,
+  configure,
   fireEvent,
   render,
   screen,
@@ -31,13 +32,6 @@ vi.mock('../../../utils/events', () => ({
   executeEvent: vi.fn(),
 }));
 
-vi.mock('react-dropzone', () => ({
-  useDropzone: () => ({
-    getRootProps: () => ({}),
-    getInputProps: () => ({}),
-  }),
-}));
-
 vi.mock('../../../background/background.ts', () => ({
   getFee: vi.fn().mockResolvedValue({ fee: '0.01' }),
   performPowTask: vi.fn().mockResolvedValue({ success: true, nonce: 0, hash: '00' }),
@@ -46,6 +40,9 @@ vi.mock('../../../background/background.ts', () => ({
 import { AppPublish } from '../AppPublish';
 import { PREFILL_TIMEOUT_MS } from '../appPublishPrefill';
 import { executeEvent } from '../../../utils/events';
+
+// The first form in the file takes longer than the usual second to render.
+configure({ asyncUtilTimeout: 10_000 });
 
 const mockCategories = [
   { id: 'games', name: 'Games' },
@@ -217,6 +214,10 @@ function controllableFetch() {
         json: () =>
           Promise.resolve([{ name: 'TestApp' }, { name: 'OtherApp' }]),
       });
+    }
+    // The app's page (screenshots, version): none.
+    if (!url.includes('default=true') && !url.includes('/metadata/')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     }
     return new Promise<Reply>((resolve) => {
       pending.push({
@@ -590,7 +591,7 @@ describe('AppPublish – prefill', () => {
     [1, 2, 3, 4, 5].forEach((number) =>
       typeInto(`Tag ${number}`, `mine${number}`)
     );
-    fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /Category/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Tools' }));
     await waitFor(() =>
       expect(screen.getByDisplayValue('tools')).toBeInTheDocument()
