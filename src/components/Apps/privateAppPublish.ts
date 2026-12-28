@@ -1,0 +1,77 @@
+import { objectToBase64 } from '../../qdn/encryption/group-encryption';
+import { fileToBase64 } from '../../utils/fileReading';
+import { buildPrivateAppDescription } from './privateAppMetadata';
+
+/** Private apps are encrypted, so they go to QDN as plain documents. */
+export const PRIVATE_APP_SERVICE = 'DOCUMENT';
+
+export const PRIVATE_APP_MAX_ZIP_MB = 50;
+export const PRIVATE_APP_MAX_ZIP_BYTES = PRIVATE_APP_MAX_ZIP_MB * 1024 * 1024;
+
+export type PrivateAppPublish = {
+  /** The Qortal name it is published under. */
+  name: string;
+  service: string;
+  identifier: string;
+  /** The group whose members can open it. */
+  groupId: number;
+  appName: string;
+  zip: Blob;
+  /** A picked picture, or the published app's logo as it stands in it. */
+  logo: Blob | string;
+};
+
+export type PrivateAppPublishStep = 'preparing' | 'encrypting' | 'publishing';
+
+/** The background's answer, with what went wrong as an Error. */
+const answerOf = async (action: string, payload: object): Promise<any> => {
+  const response: any = await window.sendMessage(action, payload);
+  if (response?.error) throw new Error(String(response.error));
+  return response;
+};
+
+/** The app, its logo and its name as one base64 text, still readable. */
+const packPrivateApp = async ({
+  appName,
+  logo,
+  zip,
+}: PrivateAppPublish): Promise<string> => {
+  const base64Logo =
+    typeof logo === 'string' ? logo : ((await fileToBase64(logo)) as string);
+  const base64App = (await fileToBase64(zip)) as string;
+  return (await objectToBase64({
+    app: base64App,
+    logo: base64Logo,
+    name: appName,
+  })) as string;
+};
+
+/**
+ * Encrypts a private app for its group and publishes it. The desktop Hub
+ * reads what this writes and the other way round: the packed app, and the
+ * description that lists it among the account's private apps.
+ */
+export const publishPrivateApp = async (
+  app: PrivateAppPublish,
+  onStep?: (step: PrivateAppPublishStep) => void
+): Promise<unknown> => {
+  onStep?.('preparing');
+  // The packed app is as large as the zip and a third: it is handed on, not
+  // kept here.
+  const encrypted = await packPrivateApp(app).then((base64) => {
+    onStep?.('encrypting');
+    return answerOf('ENCRYPT_QORTAL_GROUP_DATA', {
+      base64,
+      groupId: app.groupId,
+    });
+  });
+  onStep?.('publishing');
+  return answerOf('publishOnQDN', {
+    data: encrypted,
+    identifier: app.identifier,
+    service: app.service,
+    uploadType: 'base64',
+    name: app.name,
+    description: buildPrivateAppDescription(app.groupId),
+  });
+};

@@ -66,6 +66,11 @@ desktop Hub. The format is based on
 
 ### Fixed
 
+- **Private apps published from GO in the list of your private apps**
+  _(shared)_ — GO published a private app without the note that lists it, so
+  the desktop Hub did not show it among your private apps, and an app updated
+  from GO went missing there. An app published before this is listed again
+  once it is published with the same name and identifier.
 - **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
   back each time the Apps window opened. It now stays away until the next
   change or start of GO, and with tabs open it waits until the pinned apps

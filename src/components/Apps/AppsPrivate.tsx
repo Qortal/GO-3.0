@@ -34,8 +34,6 @@ import AddIcon from '@mui/icons-material/Add';
 import ImageUploader from '../../common/ImageUploader';
 import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../../App';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
-import { fileToBase64 } from '../../utils/fileReading';
-import { objectToBase64 } from '../../qdn/encryption/group-encryption';
 import { getFee } from '../../background/background.ts';
 import { useAtom, useSetAtom } from 'jotai';
 import {
@@ -48,6 +46,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useSortedMyNames } from '../../hooks/useSortedMyNames';
 import { Label } from '../../styles/App-styles.ts';
+import { publishPrivateApp } from './privateAppPublish';
 import { filterPrivateGroups } from './privateGroups';
 
 const maxFileSize = 50 * 1024 * 1024; // 50MB
@@ -185,7 +184,7 @@ export const AppsPrivate = ({
     setLogo(null);
   };
 
-  const publishPrivateApp = async () => {
+  const askAndPublish = async () => {
     try {
       if (selectedGroup === 0) {
         setOpenSnackGlobal(true);
@@ -241,31 +240,6 @@ export const AppsPrivate = ({
           })
         );
 
-      const base64Logo = await fileToBase64(logo);
-      const base64App = await fileToBase64(file);
-      const objectToSave = {
-        app: base64App,
-        logo: base64Logo,
-        name: newPrivateAppValues.name,
-      };
-      const object64 = await objectToBase64(objectToSave);
-      const decryptedData = await window.sendMessage(
-        'ENCRYPT_QORTAL_GROUP_DATA',
-        {
-          base64: object64,
-          groupId: selectedGroup,
-        }
-      );
-
-      if (decryptedData?.error) {
-        throw new Error(
-          decryptedData?.error ||
-            t('core:message.error.encrypt_app', {
-              postProcess: 'capitalizeFirstChar',
-            })
-        );
-      }
-
       const fee = await getFee('ARBITRARY');
 
       await show({
@@ -275,30 +249,14 @@ export const AppsPrivate = ({
         publishFee: fee.fee + ' QORT',
       });
 
-      await new Promise((res, rej) => {
-        window
-          .sendMessage('publishOnQDN', {
-            data: decryptedData,
-            identifier: newPrivateAppValues?.identifier,
-            service: newPrivateAppValues?.service,
-            uploadType: 'base64',
-            name,
-          })
-          .then((response) => {
-            if (!response?.error) {
-              res(response);
-              return;
-            }
-            rej(response.error);
-          })
-          .catch((error) => {
-            rej(
-              error.message ||
-                t('core:message.error.generic', {
-                  postProcess: 'capitalizeFirstChar',
-                })
-            );
-          });
+      await publishPrivateApp({
+        appName: newPrivateAppValues.name,
+        groupId: selectedGroup,
+        identifier: newPrivateAppValues.identifier,
+        logo,
+        name: String(name),
+        service: newPrivateAppValues.service,
+        zip: file,
       });
 
       openApp(
@@ -822,7 +780,7 @@ export const AppsPrivate = ({
                     !selectedGroup
                   }
                   variant="contained"
-                  onClick={() => publishPrivateApp()}
+                  onClick={() => askAndPublish()}
                   autoFocus
                 >
                   {t('core:action.publish', {
