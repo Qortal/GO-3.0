@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PENDING_DEEP_LINK_TTL_MS } from '../lib/appLock';
 import {
   handleQortalDeepLink,
   parsePaymentTarget,
@@ -52,6 +53,40 @@ describe('qortal:// deep links and path traversal', () => {
         path: 'video/abc',
       },
     ]);
+  });
+
+  describe('one that waits for the login', () => {
+    const START = 1_000_000;
+    let phoneTime = START;
+    let correction = 0;
+
+    beforeEach(() => {
+      phoneTime = START;
+      correction = 0;
+      const phoneNow = () => phoneTime;
+      vi.spyOn(Date, 'now').mockImplementation(() => phoneNow() + correction);
+      window.__goClock = { phoneNow, setOffset: () => {} };
+      stopOpening();
+      handleQortalDeepLink('qortal://APP/Q-Tube');
+    });
+
+    afterEach(() => {
+      delete window.__goClock;
+      vi.restoreAllMocks();
+    });
+
+    it("opens after GO's time was corrected by an hour", () => {
+      correction = 60 * 60_000;
+      stopOpening = startOpeningAppLinks();
+      expect(opened).toHaveLength(1);
+    });
+
+    it('is dropped when it waited too long, whatever the correction', () => {
+      phoneTime += PENDING_DEEP_LINK_TTL_MS + 1;
+      correction = -60 * 60_000;
+      stopOpening = startOpeningAppLinks();
+      expect(opened).toEqual([]);
+    });
   });
 
   it('opens an ordinary gateway link', () => {

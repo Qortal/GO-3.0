@@ -182,6 +182,18 @@ describe('a tapped alert', () => {
     expect(opened).toHaveLength(1);
   });
 
+  it('opens although GO put its time right by an hour while it waited', async () => {
+    const phoneNow = Date.now() - 60 * 60_000;
+    window.__goClock = { phoneNow: () => phoneNow } as typeof window.__goClock;
+    try {
+      android.pending = { ...MENTION, at: phoneNow - 1_000 };
+      await signIn();
+      expect(opened).toHaveLength(1);
+    } finally {
+      delete window.__goClock;
+    }
+  });
+
   it.each([
     ['a message', { type: 'direct', fromAddress: 'Qbob' }, {}],
     ['a mention', MENTION, { qChatMention: true, channelId: 'dev', from: 5 }],

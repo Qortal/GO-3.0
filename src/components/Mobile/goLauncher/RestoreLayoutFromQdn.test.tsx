@@ -40,6 +40,10 @@ import {
   forgetSettingsCopies,
   rememberSettingsCopy,
 } from '../../../hooks/qdnSettingsCopy';
+import {
+  BACK_PRIORITY,
+  registerAndroidBackHandler,
+} from '../../../utils/androidBack';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
 import { savingSettingsAtom } from '../../Save/savingSettings';
 import {
@@ -325,6 +329,31 @@ describe('Restore from QDN in the Apps window', () => {
       expect(screen.queryByText('core:launcher.restore_text')).toBeNull()
     );
     expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('closes on Android back before a filter typed behind it clears', async () => {
+    const user = userEvent.setup();
+    const clearFilter = vi.fn(() => true);
+    const unregister = registerAndroidBackHandler(
+      clearFilter,
+      BACK_PRIORITY.overlay
+    );
+    try {
+      setUp();
+      await user.click(screen.getByRole('button', { name: BUTTON }));
+      await screen.findByText('core:launcher.restore_text');
+
+      expect(pressBack()).toBe(true);
+      expect(clearFilter).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(screen.queryByText('core:launcher.restore_text')).toBeNull()
+      );
+      // Then the filter is next.
+      expect(pressBack()).toBe(true);
+      expect(clearFilter).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 
   it('closes on Android back, and stays while restoring', async () => {

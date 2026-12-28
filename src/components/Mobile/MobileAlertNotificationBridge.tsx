@@ -4,6 +4,7 @@ import { rawWalletAtom } from '../../atoms/global';
 import { isPendingDeepLinkFresh } from '../../lib/appLock';
 import { QortalBackground } from '../../plugins/QortalBackground';
 import { executeEvent } from '../../utils/events';
+import { rawNow } from '../../utils/goClock';
 import { openNotificationPayload } from '../../utils/openNotificationPayload';
 import { isCapacitor } from '../../utils/platform';
 
@@ -65,8 +66,8 @@ export const MobileAlertNotificationBridge = () => {
         const pending = await QortalBackground.getPendingAlertNotification();
         handledPendingRef.current = true;
         // Tapped on the login screen it waited for the login, but not longer
-        // than a link does.
-        if (isPendingDeepLinkFresh(pending?.at ?? null, Date.now())) {
+        // than a link does. By the phone's own clock, which stamped it.
+        if (isPendingDeepLinkFresh(pending?.at ?? null, rawNow())) {
           openFromAlert(pending, myAddress());
         }
         await clearPending();

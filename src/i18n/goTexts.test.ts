@@ -109,6 +109,35 @@ describe('what GO says about itself', () => {
     }
   });
 
+  it("says that friends' messages stop after those 6 hours too", () => {
+    const friends: Record<string, RegExp> = {
+      ar: /الأصدقاء/,
+      de: /Freunden/,
+      en: /friends/,
+      es: /amigos/,
+      et: /sõprade/,
+      fi: /ystävien/,
+      fr: /amis/,
+      it: /amici/,
+      ja: /友だち/,
+      pt: /amigos/,
+      ru: /друзей/,
+      zh: /好友/,
+    };
+    for (const language of LANGUAGES) {
+      // From the sentence with the time limit on.
+      const limit = TEXTS[language][BATTERY].split('Android 15')[1];
+      expect(limit, language).toMatch(friends[language]);
+    }
+  });
+
+  it('asks about a rating without a number GO does not know', () => {
+    for (const language of LANGUAGES) {
+      const text = TEXTS[language]['core:message.question.rate_app'];
+      expect(text.match(/\{\{.*?\}\}/g), language).toEqual(['{{ rate }}']);
+    }
+  });
+
   it('says who still sees the IP address in a relayed call', () => {
     for (const key of [
       'core:go_call.settings_private_desc',

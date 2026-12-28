@@ -216,7 +216,11 @@ export function useAppLock({
   // Deep links, notification taps and Q-App requests that open tabs or
   // viewers wait while locked and are delivered after the unlock.
   const [eventGate] = useState(() =>
-    createAppLockEventGate({ isLocked: () => lockScreenActiveRef.current })
+    createAppLockEventGate({
+      isLocked: () => lockScreenActiveRef.current,
+      // GO's own time can be put right while a link waits.
+      now: rawNow,
+    })
   );
   useEffect(() => eventGate.install(), [eventGate]);
   useEffect(() => {

@@ -1467,7 +1467,7 @@
       "publish_app": "¿Le gustaría publicar esta aplicación?",
       "publish_avatar": "¿Le gustaría publicar un avatar?",
       "publish_qdn": "¿Le gustaría publicar su configuración en QDN (cifrado)?",
-      "rate_app": "¿quieres valorar esta app con {{ rate }}?. Quedan {{ days }} días hasta tu próxima valoración.",
+      "rate_app": "¿quieres valorar esta app con {{ rate }}? Esto creará una transacción POLL.",
       "register_name": "¿Le gustaría registrar este nombre?",
       "reset_pinned": "¿No te gustan tus cambios locales actuales? ¿Le gustaría restablecer las aplicaciones fijadas predeterminadas?",
       "reset_qdn": "¿No te gustan tus cambios locales actuales? ¿Le gustaría restablecer a sus aplicaciones guardadas de QDN guardadas?",

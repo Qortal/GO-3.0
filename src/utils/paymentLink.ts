@@ -1,6 +1,7 @@
 import { validateAddress } from './validateAddress';
 import { hasInvisibleCharacters } from './hasInvisibleCharacters';
 import { executeEvent } from './events';
+import { rawNow } from './goClock';
 import { isPendingDeepLinkFresh } from '../lib/appLock';
 import { parseQortalLink } from './qortalLink/parseQortalLink';
 import { openQortalLink } from './qortalLink/openQortalLink';
@@ -283,7 +284,8 @@ type PendingPayment = { recipient: string; amount?: number };
 let pendingPayment: PendingPayment | null = null;
 let pendingJoinGroupId: string | null = null;
 // When the waiting join-group link arrived. The lock screen holds the link's
-// event, so the Send overlay hook may never see it arrive.
+// event, so the Send overlay hook may never see it arrive. Waiting links go by
+// the phone's own clock: GO may correct its time while one waits.
 let pendingJoinGroupAt: number | null = null;
 
 export const getPendingPaymentRequest = (): PendingPayment | null =>
@@ -296,7 +298,7 @@ export const clearPendingPaymentRequest = (): void => {
 export const getPendingJoinGroupRequest = (): string | null =>
   pendingJoinGroupId;
 
-/** When the waiting join-group link arrived (Date.now), if one waits. */
+/** When the waiting join-group link arrived (rawNow), if one waits. */
 export const getPendingJoinGroupArrivedAt = (): number | null =>
   pendingJoinGroupAt;
 
@@ -320,7 +322,7 @@ export const startOpeningAppLinks = (): (() => void) => {
   const waiting = pendingAppLink;
   pendingAppLink = null;
   opensAppLinks = true;
-  if (waiting && isPendingDeepLinkFresh(waiting.at, Date.now())) {
+  if (waiting && isPendingDeepLinkFresh(waiting.at, rawNow())) {
     void openQortalLink(waiting.link);
   }
   return () => {
@@ -331,7 +333,7 @@ export const startOpeningAppLinks = (): (() => void) => {
 /** A group's link opens its join window, and waits for a cold launch. */
 const openGroupJoinLink = (groupId: string) => {
   pendingJoinGroupId = groupId;
-  pendingJoinGroupAt = Date.now();
+  pendingJoinGroupAt = rawNow();
   executeEvent('globalActionJoinGroup', { groupId });
 };
 
@@ -372,7 +374,7 @@ export function handleQortalDeepLink(rawInput: string): boolean {
     // Anything else opens now, behind the lock screen's gate
     // (appLockEventGate) if GO is locked, or right after the login.
     if (opensAppLinks) void openQortalLink(parsed.link);
-    else pendingAppLink = { link: parsed.link, at: Date.now() };
+    else pendingAppLink = { link: parsed.link, at: rawNow() };
     return true;
   }
   return false;

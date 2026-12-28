@@ -105,8 +105,15 @@ import {
 } from '../utils/walletBiometricAuth';
 import { isQortalBiometricHardwareAvailable } from '../plugins/QortalBiometric';
 
+/**
+ * The account's name as its backup file has it. A second backup beside the
+ * first is saved as "qortal_backup_<address> (1).json": that number is no name.
+ */
 const parsefilenameQortal = (filename) => {
-  return filename.replace(/^qortal_backup_/, '').replace(/\.json$/i, '');
+  return filename
+    .replace(/^qortal_backup_/, '')
+    .replace(/\.json$/i, '')
+    .replace(/^(Q[1-9A-HJ-NP-Za-km-z]{25,}) ?\(\d+\)$/, '$1');
 };
 
 const shortenAddress = (address?: string) => {

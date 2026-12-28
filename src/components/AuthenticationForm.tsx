@@ -124,9 +124,16 @@ const isAddressLikeLabel = (value?: string, walletAddress?: string) => {
   );
 };
 
+/**
+ * The account's name as its backup file has it. A second backup beside the
+ * first is saved as "qortal_backup_<address> (1).json": that number is no name.
+ */
 const parsefilenameQortal = (filename?: string) => {
   if (!filename) return '';
-  return filename.replace(/^qortal_backup_/, '').replace(/\.json$/i, '');
+  return filename
+    .replace(/^qortal_backup_/, '')
+    .replace(/\.json$/i, '')
+    .replace(/^(Q[1-9A-HJ-NP-Za-km-z]{25,}) ?\(\d+\)$/, '$1');
 };
 
 export const AuthenticationForm = ({

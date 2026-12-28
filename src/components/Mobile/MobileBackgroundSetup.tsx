@@ -253,7 +253,7 @@ export const MobileBackgroundSetup = ({
           >
             {t('auth:mobile_background.battery_body', {
               defaultValue:
-                'Android can stop GO while it is off the screen. Allow it to run without battery limits so calls can ring and Background sync can work. On battery, new messages wait until you open GO, and on Android 15 and newer calls no longer get through after 6 hours. If you set Background sync to "Always", both keep coming, but it uses more battery. Don\'t swipe GO away from recent apps: that stops calls and messages.',
+                'Android can stop GO while it is off the screen. Allow it to run without battery limits so calls can ring and Background sync can work. On battery, GO still tells you when a friend writes; other new messages wait until you open GO. On Android 15 and newer, friends\' messages and calls no longer get through after 6 hours on battery. If you set Background sync to "Always", everything keeps coming, but it uses more battery. Don\'t swipe GO away from recent apps: that stops calls and messages.',
             })}
           </Typography>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.85 }}>

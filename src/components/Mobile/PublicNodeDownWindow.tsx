@@ -49,10 +49,14 @@ import {
 } from '../../utils/mobileSafeArea';
 import { QappIcon } from '../App/QappIcon';
 import { getDeviceOnline } from '../Reticulum/reticulumStatus';
+import { closeTaskWindow } from '../TaskManager/taskWindowState';
 import { immersiveMotionReduced } from './immersive/useImmersiveBars';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 
-/** Over the publish window (1284/1285), under Settings and approvals. */
+/**
+ * Under the windows (MUI's, from 1300 on), Settings and approvals. The ongoing
+ * transactions window closes when the card opens.
+ */
 const BACKDROP_Z = 1286;
 const CARD_Z = 1287;
 const CARD_RADIUS_PX = 28;
@@ -124,6 +128,13 @@ export function PublicNodeDownWindow({ enabled }: { enabled: boolean }) {
   }, [down, setPublicNodeUnavailable]);
 
   const view = enabled ? snapshot.window : null;
+  // The ongoing transactions window would cover the card and take its taps. It
+  // opens by itself for a publish, which goes on without it.
+  const isOpen = Boolean(view);
+  useEffect(() => {
+    if (isOpen) closeTaskWindow();
+  }, [isOpen]);
+
   useAndroidBack(
     () => {
       waitForPublicNode();
@@ -131,7 +142,7 @@ export function PublicNodeDownWindow({ enabled }: { enabled: boolean }) {
     },
     {
       priority: BACK_PRIORITY.dialog,
-      enabled: Boolean(view),
+      enabled: isOpen,
       underWindows: true,
     }
   );

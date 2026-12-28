@@ -1,9 +1,10 @@
 import { SHOT_LIMITS } from './appPageData';
 
 /**
- * Pictures for an app's page are re-encoded here: WebP, at most
- * SHOT_LIMITS.maxSide on the longest side. Drawing them on a canvas also drops
- * everything but the pixels (camera data, location, names).
+ * Pictures for an app's page are re-encoded here: WebP (JPEG where the browser
+ * can't make WebP), at most SHOT_LIMITS.maxSide on the longest side. Drawing
+ * them on a canvas also drops everything but the pixels (camera data,
+ * location, names).
  */
 
 export interface EncodedImage {
@@ -67,7 +68,10 @@ const loadBitmap = async (source: Blob): Promise<ImageBitmap> => {
   }
 };
 
-/** A screenshot, or a part of it, as WebP that fits SHOT_LIMITS.maxSide. */
+/**
+ * A screenshot, or a part of it, as WebP that fits SHOT_LIMITS.maxSide. Safari
+ * can't make WebP and hands back a PNG, many times larger: a JPEG then.
+ */
 export const encodeScreenshot = async (
   source: Blob,
   {
@@ -97,7 +101,14 @@ export const encodeScreenshot = async (
       width,
       height
     );
-    const blob = await canvasToBlob(canvas, 'image/webp', quality);
+    let blob = await canvasToBlob(canvas, 'image/webp', quality);
+    if (blob.type !== 'image/webp') {
+      // JPEG has no transparency; without this it would turn black.
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = 'white';
+      context.fillRect(0, 0, width, height);
+      blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+    }
     return { blob, width, height };
   } finally {
     bitmap.close?.();

@@ -1467,7 +1467,7 @@
       "publish_app": "您想发布此应用吗？",
       "publish_avatar": "您想发布一个化身吗？",
       "publish_qdn": "您想将您的设置发布到QDN（加密）吗？",
-      "rate_app": "要将此应用评为 {{ rate }} 吗？距离下次评分还有 {{ days }} 天。",
+      "rate_app": "要将此应用评为 {{ rate }} 吗？这将创建一笔 POLL 交易。",
       "register_name": "您想注册这个名字吗？",
       "reset_pinned": "不喜欢您当前的本地更改吗？您想重置默认的固定应用吗？",
       "reset_qdn": "不喜欢您当前的本地更改吗？您想重置保存的QDN固定应用吗？",

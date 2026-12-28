@@ -116,13 +116,14 @@ export const RestoreLayoutSheet = ({
     onClose();
   }, [isRestoring, onClose]);
 
-  // Back closes the sheet, and does nothing while the restore runs.
+  // Back closes the sheet, before it clears a filter typed behind it, and does
+  // nothing while the restore runs.
   useAndroidBack(
     () => {
       close();
       return true;
     },
-    { priority: BACK_PRIORITY.sheet, enabled: open }
+    { priority: BACK_PRIORITY.dialog, enabled: open }
   );
   useCloseWithGoWindows(open, close);
 

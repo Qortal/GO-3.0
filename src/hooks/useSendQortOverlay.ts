@@ -6,6 +6,7 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../utils/events';
+import { rawNow } from '../utils/goClock';
 import {
   clearPendingJoinGroupRequest,
   clearPendingPaymentRequest,
@@ -37,6 +38,7 @@ type UseSendQortOverlayOptions = {
   walletUnlockedRef: MutableRefObject<boolean>;
   /** The signed-in account; a pending link is replayed once it is known. */
   address?: string | null;
+  /** The phone's own clock, which also stamps the links in `paymentLink.ts`. */
   now?: () => number;
 };
 
@@ -72,7 +74,7 @@ export function useSendQortOverlay({
   walletUnlocked,
   walletUnlockedRef,
   address,
-  now = Date.now,
+  now = rawNow,
 }: UseSendQortOverlayOptions) {
   const [isOpen, setIsOpen] = useState(false);
   const [isSuccessOpen, setIsSuccessOpen] = useState(false);

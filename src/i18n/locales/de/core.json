@@ -1467,7 +1467,7 @@
       "publish_app": "Möchten Sie diese App veröffentlichen?",
       "publish_avatar": "Möchten Sie einen Avatar veröffentlichen?",
       "publish_qdn": "Möchten Sie Ihre Einstellungen an QDN veröffentlichen (verschlüsselt)?",
-      "rate_app": "Möchten Sie dieser App die Bewertung {{ rate }} geben? Es sind {{ days }} Tage bis zur nächsten Bewertung.",
+      "rate_app": "Möchten Sie dieser App die Bewertung {{ rate }} geben? Dadurch wird eine POLL-Transaktion erstellt.",
       "register_name": "Möchten Sie diesen Namen registrieren?",
       "reset_pinned": "Mögen Sie Ihre aktuellen lokalen Änderungen nicht? Möchten Sie auf die standardmäßigen angestellten Apps zurücksetzen?",
       "reset_qdn": "Mögen Sie Ihre aktuellen lokalen Änderungen nicht? Möchten Sie auf Ihre gespeicherten QDN -Apps zurücksetzen?",

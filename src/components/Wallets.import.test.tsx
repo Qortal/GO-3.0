@@ -491,26 +491,35 @@ describe('the name of an account restored from a file', () => {
       </Provider>
     );
 
-  it('is not the file name GO gave the backup', async () => {
-    device.wallets = [
-      { address0: ADDRESS, filename: `qortal_backup_${ADDRESS}.json` },
-    ];
-    renderList();
-    expect(
-      await screen.findByText(
-        i18n.t('auth:authentication_form.unnamed_account')
-      )
-    ).toBeTruthy();
-    expect(screen.queryByText(new RegExp(ADDRESS))).toBeNull();
-  });
+  // A second backup of the account is saved beside the first, with a number.
+  it.each(['', ' (1)'])(
+    'is not the file name GO gave the backup%s',
+    async (number) => {
+      device.wallets = [
+        {
+          address0: ADDRESS,
+          filename: `qortal_backup_${ADDRESS}${number}.json`,
+        },
+      ];
+      renderList();
+      expect(
+        await screen.findByText(
+          i18n.t('auth:authentication_form.unnamed_account')
+        )
+      ).toBeTruthy();
+      expect(screen.queryByText(new RegExp(ADDRESS))).toBeNull();
+    }
+  );
 
   it('is the name of a renamed file, without its ending', async () => {
     device.wallets = [
       { address0: ADDRESS, filename: 'Savings.JSON' },
       { address0: 'QOther', filename: 'old.json', name: 'Holiday' },
+      { address0: 'QThird', filename: 'Travel (2).json' },
     ];
     renderList();
     expect(await screen.findByText('Savings')).toBeTruthy();
+    expect(screen.getByText('Travel (2)')).toBeTruthy();
     expect(screen.getByText('Holiday')).toBeTruthy();
   });
 });

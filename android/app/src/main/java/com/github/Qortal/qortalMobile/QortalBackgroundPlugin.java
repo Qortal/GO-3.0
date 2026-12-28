@@ -179,8 +179,9 @@ public class QortalBackgroundPlugin extends Plugin {
         alert.put("fromAddress", fromAddress);
         alert.put("type", alertType);
         alert.put("target", target);
-        // It may wait for a login.
-        alert.put("at", GoClock.get(getContext()).now());
+        // It may wait for a login. The phone's own clock, as the page reads it
+        // too: GO's time can be put right in between.
+        alert.put("at", System.currentTimeMillis());
         return alert;
     }
 

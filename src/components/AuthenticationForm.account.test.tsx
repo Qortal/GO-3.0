@@ -140,6 +140,17 @@ describe('an account restored from a backup file', () => {
     ]);
   });
 
+  it('shows its short address when the file was the second backup', async () => {
+    const second = {
+      address0: ADDRESS,
+      filename: `qortal_backup_${ADDRESS} (1).json`,
+    };
+    device.wallets = [second];
+    await renderForm(second);
+    expect(screen.queryByText(new RegExp(`${ADDRESS}|json`))).toBeNull();
+    expect(screen.getAllByText('QVos…yv1H').length).toBeGreaterThan(0);
+  });
+
   it('has no name field when it is not kept on this device', async () => {
     device.wallets = [{ address0: 'QOther' }];
     await renderForm(RESTORED);
