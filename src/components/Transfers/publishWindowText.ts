@@ -8,15 +8,6 @@ import {
 } from '../../qdn/publish/publishJobs';
 import { formatTransferBytes } from '../../utils/qdnDownloadNotifications';
 
-/** Several publishes at once read as one: the worst outcome, or running. */
-export function combinedOutcome(jobs: PublishJob[]): PublishJobOutcome {
-  if (jobs.some((job) => job.outcome === 'running')) return 'running';
-  if (jobs.some((job) => job.outcome === 'failed')) return 'failed';
-  if (jobs.some((job) => job.outcome === 'partial')) return 'partial';
-  if (jobs.some((job) => job.outcome === 'cancelled')) return 'cancelled';
-  return 'published';
-}
-
 /** Bytes (or rows) of the publishes still running, or of all when none is. */
 export function combinedProgress(jobs: PublishJob[]): {
   sentBytes: number;
@@ -62,6 +53,43 @@ export function isRetrying(jobs: PublishJob[]): boolean {
   return jobs.some(
     (job) => job.outcome === 'running' && job.rows.some((row) => row.retrying)
   );
+}
+
+/** The node takes the next one once a block took some of the others. */
+export function isWaitingForBlock(jobs: PublishJob[]): boolean {
+  return jobs.some(
+    (job) =>
+      job.outcome === 'running' && job.rows.some((row) => row.waitingForBlock)
+  );
+}
+
+/** One that failed and waits for an answer comes before those still running. */
+export function jobsToShow(jobs: PublishJob[]): PublishJob[] {
+  return [
+    ...jobs.filter((job) => job.canTryAgain),
+    ...jobs.filter((job) => !job.canTryAgain),
+  ];
+}
+
+/** A publish that ended lists what failed first: it is what matters then. */
+export function rowsToShow(job: PublishJob): PublishRow[] {
+  if (job.outcome === 'running') return job.rows;
+  const failed = (row: PublishRow) => row.state === 'failed';
+  return [
+    ...job.rows.filter(failed),
+    ...job.rows.filter((row) => !failed(row)),
+  ];
+}
+
+/** More files than this, and the list starts with those that matter now. */
+const ROWS_IN_FRONT = 4;
+
+/** The files at work or failed, for a publish with a long list of them. */
+export function rowsInFront(job: PublishJob): PublishRow[] {
+  if (job.rows.length <= ROWS_IN_FRONT) return rowsToShow(job);
+  return rowsToShow(job)
+    .filter((row) => row.state !== 'waiting' && row.state !== 'published')
+    .slice(0, ROWS_IN_FRONT);
 }
 
 /** A publish stopped because the node needs its API key. */
@@ -144,6 +172,9 @@ export function rowStatusText(row: PublishRow, t: TFunction): string {
   if (row.retrying && !isRowFinal(row)) {
     return t('core:qdn_publish.row_retrying');
   }
+  if (row.waitingForBlock && !isRowFinal(row)) {
+    return t('core:qdn_publish.row_waiting_block');
+  }
   switch (row.state) {
     case 'preparing':
       return t('core:qdn_publish.row_preparing');
@@ -167,13 +198,8 @@ export function rowStatusText(row: PublishRow, t: TFunction): string {
   }
 }
 
-/** "Q-Share · 3 files", or "2 publishes" when there are several. */
-export function windowSubtitle(jobs: PublishJob[], t: TFunction): string {
-  if (jobs.length > 1) {
-    return t('core:qdn_publish.publishes', { count: jobs.length });
-  }
-  const job = jobs[0];
-  if (!job) return '';
+/** "Q-Share · 3 files" */
+export function publishTitle(job: PublishJob, t: TFunction): string {
   return t('core:qdn_publish.app_files', {
     app: job.appName,
     count: job.rows.length,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
-import { NodeApiKeyRequiredError } from './nodeAnswer';
+import { NodeApiKeyRequiredError, NodeNoAnswerError } from './nodeAnswer';
 import {
   getPublishWindowSnapshot,
   resetPublishWindowForTests,
@@ -92,6 +92,21 @@ describe('Q-App publish tracker', () => {
     tracker.rowFailed(1, 'Needs the key', new NodeApiKeyRequiredError());
     const [job] = getPublishWindowSnapshot().jobs;
     expect(job.rows.map((row) => row.needsNodeKey)).toEqual([false, true]);
+  });
+
+  it('says in words that the node did not answer', () => {
+    const tracker = startQappPublishTracker(app, [
+      { service: 'IMAGE', base64: 'aGVsbG8=' },
+      { service: 'DOCUMENT', base64: 'aGVsbG8=' },
+    ])!;
+    const noAnswer = new NodeNoAnswerError('Chunk 0 failed after 3 attempts');
+    tracker.rowFailed(0, noAnswer);
+    tracker.rowFailed(1, noAnswer.message, noAnswer);
+    const [job] = getPublishWindowSnapshot().jobs;
+    expect(job.rows.map((row) => row.error)).toEqual([
+      'Your node did not answer.',
+      'Your node did not answer.',
+    ]);
   });
 
   it('names and sizes resources the way a person would know them', () => {

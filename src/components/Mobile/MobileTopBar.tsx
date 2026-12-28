@@ -110,6 +110,7 @@ import { useAppBudgets } from '../AppBudgets/useAppBudgets';
 import { budgetState, isSameBudgetApp } from '../../qortal/appBudgets';
 import {
   taskWindowOpenAtom,
+  txFailedAtom,
   txPendingCountAtom,
 } from '../TaskManager/taskWindowState';
 import { dialogContentSx, getDialogPaperSx } from '../App/dialogSurface';
@@ -348,6 +349,7 @@ export const MobileTopBar = ({
   // Ongoing transactions: the tile counts those on their way (the ring
   // around the avatar shows how far they are, on its own clock).
   const txPending = useAtomValue(txPendingCountAtom);
+  const txFailed = useAtomValue(txFailedAtom);
   // App budgets: the Q-App or website on screen (not one of GO's own pages,
   // a private app or a preview) is listed first, and the tile is marked
   // while it has a budget running. Read when the bar renders: no clock of
@@ -593,7 +595,8 @@ export const MobileTopBar = ({
         postProcess: 'capitalizeFirstChar',
       }),
       onClick: () => setTaskWindowOpen(true),
-      accent: txPending > 0,
+      accent: txPending > 0 || txFailed,
+      failed: txFailed,
       ...(txPending > 0 ? { badge: txPending } : {}),
     },
     ...(qortalCardEnabled

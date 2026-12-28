@@ -788,7 +788,7 @@ Also asked as: publish file over 2gb qdn · split a large file for qdn · bigger
 
 ## Q: What does GO's Publishing to QDN window show?
 
-A: When a Q-App publishes a big file (5 MB or more), or a publish takes over 8 seconds, GO shows its own Publishing to QDN window. It shows each file's progress, the speed and the time left. You can minimize it into a small bubble and keep using the app; tap the bubble to see it again. It tells you when everything is published, or why a publish failed.
+A: When a Q-App publishes a big file (5 MB or more), or a publish takes over 8 seconds, GO opens Ongoing transactions with the publish at the top. It shows each file's progress, the speed and the time left. Tap Keep using or anywhere beside it to go on using the app: the ring around your picture shows how far the publish is, and your picture, then Ongoing transactions, brings it back. If something fails, the ring turns red and you can tap Try again there.
 
 Also asked as: what is the publish bubble in go · minimize a qdn upload in go · go upload window time left · qdn upload progress in go · go publishing window · publishing to qdn window in go · use another app while go publishes
 

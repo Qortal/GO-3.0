@@ -130,7 +130,17 @@ import {
   signChatFunc,
 } from '../../background/background';
 import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
+import {
+  NodeApiKeyRequiredError,
+  NodeNoAnswerError,
+} from '../../qdn/publish/nodeAnswer';
 import { publishData } from '../../qdn/publish/publish';
+import {
+  getPublishWindowSnapshot,
+  resetPublishWindowForTests,
+  tryPublishesAgain,
+} from '../../qdn/publish/publishJobs';
+import { TRY_AGAIN_DELAYS_MS } from '../../qdn/publish/tryAgain';
 import { storeData } from '../../utils/chromeStorage';
 import { createTransaction } from '../../transactions/transactions';
 import {
@@ -161,6 +171,8 @@ const QORT = BigInt(100000000);
 const DAY = 24 * 60 * 60 * 1000;
 const OPENED_APP = { name: 'Opened-App', service: 'APP', tabId: 4 };
 const SECOND_TAB = { ...OPENED_APP, tabId: 5 };
+/** As the app's tab asks: GO's publish window follows it. */
+const IN_WINDOW = { ...OPENED_APP, tabId: 'tab-4' };
 const APP: BudgetApp = { service: 'APP', name: 'Opened-App' };
 const SITE: BudgetApp = { service: 'WEBSITE', name: 'Opened-App' };
 const store = getDefaultStore();
@@ -309,6 +321,7 @@ const publishPost = (
 beforeEach(() => {
   window.localStorage.clear();
   resetAppBudgetsForTests();
+  resetPublishWindowForTests();
   resetPermissionTurnChecksForTests();
   onNode = new Set();
   setAccount(ACCOUNT);
@@ -486,6 +499,45 @@ describe('a budget pays for new publishes', () => {
       signature: 'PUBLISH_SIG',
     });
     expect(budget().used).toBe('1000000');
+  });
+
+  it('tries again without the window when the node did not answer, for one fee', async () => {
+    const delays = TRY_AGAIN_DELAYS_MS.splice(0, 2, 0, 0);
+    onTestFinished(() => void TRY_AGAIN_DELAYS_MS.splice(0, 2, ...delays));
+    giveBudget(BigInt(FEE_ATOMIC));
+    stubNode();
+    const { shown } = watchWindows();
+    vi.mocked(publishData).mockRejectedValueOnce(
+      new NodeNoAnswerError('no answer')
+    );
+    await expect(publishPost('post-1', IN_WINDOW)).resolves.toEqual({
+      signature: 'PUBLISH_SIG',
+    });
+    expect(shown).toHaveLength(0);
+    expect(publishData).toHaveBeenCalledTimes(2);
+    expect(budget()).toMatchObject({ used: '1000000', actions: 1 });
+  });
+
+  it('goes on with Try again after the node got its API key, for one fee', async () => {
+    giveBudget(BigInt(FEE_ATOMIC));
+    stubNode();
+    const { shown } = watchWindows();
+    vi.mocked(publishData)
+      .mockRejectedValueOnce(new NodeApiKeyRequiredError())
+      .mockImplementationOnce(async (options: any) => {
+        options.beforeSigning((await getKeyPair()).publicKey);
+        return { signature: 'PUBLISH_SIG' };
+      });
+    const publishing = publishPost('post-1', IN_WINDOW);
+    await vi.waitFor(() =>
+      expect(getPublishWindowSnapshot().jobs[0]?.canTryAgain).toBe(true)
+    );
+    // What node settings stores: a new signing session, the same account.
+    await storeData('apiKey', { url: 'http://node.test', apikey: 'x' });
+    tryPublishesAgain();
+    await expect(publishing).resolves.toEqual({ signature: 'PUBLISH_SIG' });
+    expect(shown).toHaveLength(0);
+    expect(budget()).toMatchObject({ used: '1000000', actions: 1 });
   });
 
   it('asks for the second of two publishes of the same new resource at once', async () => {

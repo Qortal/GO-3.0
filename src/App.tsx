@@ -82,7 +82,7 @@ import {
 import { useGoLayout, useNavInTopBar } from './layout/goLayout';
 import {
   mobileQappFrameShowingAtom,
-  qappFullScreenTabAtom,
+  qappHidesBarsAtom,
 } from './components/Mobile/mobileQappFrame';
 import { ImmersivePill } from './components/Mobile/immersive/ImmersivePill';
 import { ImmersiveEdges } from './components/Mobile/immersive/ImmersiveEdges';
@@ -187,7 +187,6 @@ import { BuyQortInformation } from './components/BuyQortInformation';
 import { PdfViewer } from './common/PdfViewer';
 import { ReticulumFileViewer } from './components/Chat/ReticulumFileViewer';
 import { QdnTransfersOverlay } from './components/Transfers/QdnTransfersOverlay';
-import { QdnPublishWindow } from './components/Transfers/QdnPublishWindow';
 import { PublicNodeDownWindow } from './components/Mobile/PublicNodeDownWindow';
 import { useTranslation } from 'react-i18next';
 import { ensureLanguageLoaded } from './i18n/i18n';
@@ -2263,7 +2262,7 @@ function App() {
   // A Q-App or website frame is what is on screen (not the library).
   const qappFrameOnScreen = useAtomValue(mobileQappFrameShowingAtom);
   // A Q-App asked for full screen (SET_FULL_SCREEN) for its viewer.
-  const qappFullScreenTab = useAtomValue(qappFullScreenTabAtom);
+  const qappHidesBars = useAtomValue(qappHidesBarsAtom);
   const immersiveEdgeColor = useAtomValue(immersiveEdgeColorAtom);
   const mobileFullscreenComposerActive = useAtomValue(
     mobileFullscreenComposerActiveAtom
@@ -2294,7 +2293,7 @@ function App() {
       !mobileFullscreenComposerActive,
     surfaceKey: desktopViewMode,
     holdOpen: false,
-    forceHidden: Boolean(qappFullScreenTab),
+    forceHidden: qappHidesBars,
     // With immersive mode on, the whole Apps section (the library too, which
     // keeps its bars) goes without the phone's status bar.
     // Typing on a GO short screen hides it too (collapseTopBarForTyping).
@@ -2362,9 +2361,6 @@ function App() {
       <PdfViewer />
       <ReticulumFileViewer />
       <QdnTransfersOverlay />
-      <QdnPublishWindow
-        enabled={isAuthenticated && isMainWindow && !lockScreenActive}
-      />
       {isGoApp() ? (
         <PublicNodeDownWindow
           enabled={isAuthenticated && isMainWindow && !lockScreenActive}

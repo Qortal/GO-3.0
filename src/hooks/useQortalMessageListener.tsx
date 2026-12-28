@@ -39,7 +39,10 @@ import {
 } from '../utils/qdnDownloadNotifications';
 import type { SavedDocument } from '../plugins/FileWriter';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
+import {
+  qappFullScreenOnHoldAtom,
+  qappFullScreenTabAtom,
+} from '../components/Mobile/mobileQappFrame';
 import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import {
   setQappListensForBack,
@@ -775,11 +778,13 @@ export const useQortalMessageListener = (
   // hide their bars). See qappFullScreenTabAtom.
   const [fullScreenTab, setFullScreenTab] = useAtom(qappFullScreenTabAtom);
   const isFullScreen = Boolean(tabId) && fullScreenTab === tabId;
+  const [onHoldTab, setOnHoldTab] = useAtom(qappFullScreenOnHoldAtom);
   const wasFullScreenRef = useRef(false);
   useEffect(() => {
     // Ended by anything (the app itself, back, leaving or closing the tab):
-    // tell the app, so a viewer that is still open can close too.
-    if (wasFullScreenRef.current && !isFullScreen) {
+    // tell the app, so a viewer that is still open can close too. Not one on
+    // hold: GO only hid it, and what is written in it would go with it.
+    if (wasFullScreenRef.current && !isFullScreen && onHoldTab !== tabId) {
       try {
         const frame = iframeRef?.current;
         if (frame?.contentWindow && frame.src) {
@@ -797,20 +802,24 @@ export const useQortalMessageListener = (
       }
     }
     wasFullScreenRef.current = isFullScreen;
-  }, [iframeRef, isFullScreen]);
+  }, [iframeRef, isFullScreen, onHoldTab, tabId]);
   // The tab closes: its full screen goes with it.
   useEffect(
     () => () =>
       setFullScreenTab((current) => (current === tabId ? null : current)),
     [setFullScreenTab, tabId]
   );
-  // Back always brings the bars back, even if the app never says so.
+  // Back always brings the bars back, even if the app never says so. On hold
+  // they are there already, and Back does what it does without a full screen.
   useAndroidBack(
     () => {
       setFullScreenTab(null);
       return true;
     },
-    { priority: BACK_PRIORITY.overlay, enabled: isFullScreen }
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: isFullScreen && onHoldTab !== tabId,
+    }
   );
 
   const openSnackGlobal = useAtomValue(openSnackGlobalAtom);
@@ -1278,6 +1287,9 @@ export const useQortalMessageListener = (
           setFullScreenTab((current) =>
             enabled ? tabId : current === tabId ? null : current
           );
+          // The viewer that was on hold is closed, or another one (a video,
+          // say) has taken the screen.
+          setOnHoldTab((current) => (current === tabId ? null : current));
         }
         event.ports?.[0]?.postMessage({ result: true, error: null });
       } else if (event?.data?.action === 'SET_BACK_HANDLER') {
@@ -1353,6 +1365,7 @@ export const useQortalMessageListener = (
     appService,
     tabId,
     setFullScreenTab,
+    setOnHoldTab,
     isPrivateApp,
     isPreviewApp,
   ]); // Empty dependency array to run once when the component mounts

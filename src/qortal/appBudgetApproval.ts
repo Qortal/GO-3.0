@@ -177,6 +177,18 @@ export function checkBudgetSigner(
   throw new BudgetAccountChangedError();
 }
 
+/**
+ * The person asked, in GO's own publish window, for another try of what the
+ * budget pays for: it is signed in the session as it is now. They may just
+ * have given the node its API key, which starts a new one. That the budget's
+ * account signs is still checked.
+ */
+export function renewBudgetSession(
+  ticket: AppBudgetTicket | null | undefined
+): void {
+  if (ticket?.paid) ticket.session = getSigningContextRevision();
+}
+
 const currentAddress = (): string | null => {
   const w = window as Window & { __qortalCurrentAddress?: string | null };
   const address = w.__qortalCurrentAddress;

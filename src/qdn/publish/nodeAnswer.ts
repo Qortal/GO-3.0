@@ -98,6 +98,53 @@ export function isAlreadyOnNode(error: unknown): boolean {
   );
 }
 
+/**
+ * The account has as many transactions waiting for a block as the node takes
+ * from one account (25 in Core as it comes). Not a "no" to this one: there is
+ * room for it again once a block took some.
+ */
+export function isNoRoomForMore(error: unknown): boolean {
+  return (
+    error instanceof NodeRefusalError &&
+    error.coreCode === 312 &&
+    error.message.includes('(TOO_MANY_UNCONFIRMED)')
+  );
+}
+
+/**
+ * Core tried what it was sent and failed: REPOSITORY_ISSUE (5), which it
+ * answers with a 500. For an upload that covers a file it does not take (too
+ * big for its service, say), so sending the whole file again by itself would
+ * be for nothing. A proxy's own 5xx has no such number.
+ */
+export function isCoreFailure(body: string): boolean {
+  return coreErrorCode(body) === 5;
+}
+
+/** Core has no parts left to put together: the upload starts over. */
+export function hasNothingToFinalize(error: unknown): boolean {
+  return (
+    error instanceof NodeRefusalError &&
+    error.coreCode === 125 &&
+    error.message.includes('No chunks found')
+  );
+}
+
+/**
+ * What to show of an error from the node: Core's own sentence, without the
+ * JSON around it.
+ */
+export function readableNodeError(text: string): string {
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return text;
+  try {
+    const { message } = JSON.parse(json) as { message?: unknown };
+    return typeof message === 'string' && message.trim() ? message : text;
+  } catch {
+    return text;
+  }
+}
+
 /** The error for an answer that is not ok, from its status and body. */
 export function nodeAnswerError(status: number, body: string): Error {
   if (isNodeKeyRefusal(status, body)) return new NodeApiKeyRequiredError();

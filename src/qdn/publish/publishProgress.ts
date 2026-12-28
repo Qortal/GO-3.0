@@ -41,5 +41,7 @@ export const publishTimeLimitMs = (bytes: number): number =>
 export type PublishProgress =
   | { stage: 'uploading'; sentChunks: number; totalChunks: number }
   | { stage: 'processing' }
+  /** The node has no room for it until a block takes some of the others. */
+  | { stage: 'waiting-for-block' }
   | { stage: 'retrying' }
   | { stage: 'published' };

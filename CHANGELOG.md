@@ -754,6 +754,43 @@ desktop Hub. The format is based on
   until the first data has come in, and shows the number of people only next
   to "online".
 
+### Added
+
+- **Try again for a publish that failed** _(mobile)_ — when some files of a
+  Q-App's publish did not go through, GO lists them first and offers **Try
+  again**: only those are sent, and the app waits, so it goes on as if all had
+  gone well at once. After a node that did not answer, GO tries by itself, 15
+  seconds and then a minute later. It is the same publish under the same
+  approval, so it asks for nothing again and an app's budget pays for each
+  file once. With several publishes at once each failed one has its own Try
+  again.
+
+### Changed
+
+- **Publishes are in Ongoing transactions** _(mobile)_ — the progress of a
+  Q-App's publish was a window of its own that shrank into a circle floating
+  over GO. It is at the top of the ongoing transactions window now, with every
+  file, the speed and the time left. The window opens when the publish starts
+  and closes when all of it went through; closed before that, the ring around
+  the account picture fills in blue as the files go up, and turns red when one
+  failed, with the row in the account menu. The circle is gone.
+
+### Fixed
+
+- **Home and Chat out of reach while an app publishes** _(mobile)_ — an app in
+  full screen, such as Torq's editor, kept GO's bars away although GO had
+  hidden the editor until the publish was done, and Back did not bring them.
+  The bars are there now for as long as GO shows the publish, also when the
+  app has no window of its own for it.
+- **Publishing many files at once** _(shared)_ — a node takes 25 unconfirmed
+  transactions of one account, so a post with more files ended in "account has
+  too many unconfirmed transactions" for the rest. GO now waits for the next
+  block and sends the same signed transaction again: nothing is uploaded or
+  paid for twice, and the window says what it is waiting for. It stops when
+  the account signs out.
+- A publish that failed shows the node's own sentence, without the code around
+  it.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

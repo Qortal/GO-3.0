@@ -103,6 +103,7 @@ import {
 } from './foreign-fee-signing.ts';
 import { publishData } from '../qdn/publish/publish.ts';
 import { startQappPublishTracker } from '../qdn/publish/qappPublishTracker.ts';
+import { publishOrGoOn, publishRounds } from '../qdn/publish/tryAgain.ts';
 import {
   isPublishAborted,
   PublishAbortedError,
@@ -195,6 +196,7 @@ import {
   askUnlessBudgeted,
   BudgetAccountChangedError,
   checkBudgetSigner,
+  renewBudgetSession,
   resourcesOnNode,
 } from './appBudgetApproval';
 import { notePermissionRequest } from './permissionTurnChecks';
@@ -258,6 +260,15 @@ export async function retryTransaction(
     }
   }
 }
+
+/** The account that would sign now; null while none is signed in. */
+const signingPublicKey = async (): Promise<string | null> => {
+  try {
+    return (await getKeyPair())?.publicKey ?? null;
+  } catch {
+    return null;
+  }
+};
 
 export const _createPoll = async (
   { pollName, pollDescription, options },
@@ -2147,11 +2158,11 @@ export const publishQDNResource = async (
 
   if (acceptVar) {
     // GO's publish window (qdn/publish/publishJobs.ts) follows it from here.
-    const publishTracker = startQappPublishTracker(appInfo, [data]);
-    publishTracker?.rowStarted(0);
-    try {
-      const resPublish = await publishData({
+    const publishTracker = startQappPublishTracker(appInfo, [data], 'one');
+    const publish = () =>
+      publishData({
         onProgress: publishTracker?.progressFor(0),
+        waitForRoomUntil: publishTracker?.answerBy,
         registeredName: encodeURIComponent(name),
         data: data64 ? data64 : file,
         service: service,
@@ -2186,15 +2197,47 @@ export const publishQDNResource = async (
         beforeSigning: (publicKey: string) =>
           checkBudgetSigner(budgetTicket, publicKey),
       });
+    try {
+      let resPublish;
+      const failedBecause = new Map<number, unknown>();
+      const approvedBy = await signingPublicKey();
+      // Once, and again after a failure while that can help.
+      const rounds = publishRounds({
+        count: 1,
+        failed: failedBecause,
+        stopped: () =>
+          isPublishAborted() ||
+          failedBecause.get(0) instanceof BudgetAccountChangedError,
+        sameAccount: async () => (await signingPublicKey()) === approvedBy,
+        askedAgain: () => renewBudgetSession(budgetTicket),
+        window: publishTracker,
+      });
+      for await (const row of rounds) {
+        const lastError = failedBecause.get(row);
+        failedBecause.delete(row);
+        publishTracker?.rowStarted(row);
+        try {
+          resPublish = await publishOrGoOn(lastError, publish);
+        } catch (error) {
+          failedBecause.set(row, error);
+          publishTracker?.rowFailed(row, error);
+        }
+      }
+      if (failedBecause.has(0)) throw failedBecause.get(0);
       budgetTicket?.done({ service, name, identifier });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
       publishTracker?.finish();
-      if (resPublish?.signature && appFeePayment && checkbox1Var) {
+      if (
+        resPublish?.signature &&
+        appFeePayment &&
+        checkbox1Var &&
+        // Never from another account than the one that agreed to it.
+        (await signingPublicKey()) === approvedBy
+      ) {
         void payAppFeeAfterPublish(appFeePayment);
       }
       return resPublish;
     } catch (error) {
-      publishTracker?.rowFailed(0, error);
       publishTracker?.finish();
       // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
       if (isNodeTxRefusal(error)) throw error;
@@ -2611,22 +2654,28 @@ export const publishMultipleQDNResources = async (
   const publishTracker = startQappPublishTracker(appInfo, resources);
   let resourceIndex = -1;
 
-  const failedPublishesIdentifiers: FailedPublish[] = [];
+  // What did not publish so far, by resource: the answer to the app, and the
+  // error to try it again after (qdn/publish/tryAgain.ts).
+  const failedPublishes = new Map<number, FailedPublish>();
+  const failedBecause = new Map<number, unknown>();
   const recordFailed = (failure: FailedPublish, cause?: unknown) => {
-    failedPublishesIdentifiers.push(
+    failedPublishes.set(
+      resourceIndex,
       isNodeTxRefusal(cause) ? { ...failure, code: 'NODE_TX_REFUSED' } : failure
     );
+    failedBecause.set(resourceIndex, cause);
     publishTracker?.rowFailed(resourceIndex, failure.reason, cause);
   };
-  const publishedResponses = [];
+  /** The node's answers, by resource: the app gets them in its own order. */
+  const publishedResponses = new Map<number, unknown>();
   const publishedResources: {
     service: string;
     name: string;
     identifier: string;
   }[] = [];
   let aborted = false;
-  // Set when the account changed before a resource the budget pays for was
-  // signed: the resources after it aren't published either.
+  // Set when the account changed before a resource was signed: the resources
+  // after it aren't published either.
   let accountChanged: BudgetAccountChangedError | null = null;
 
   const cleanupPublishedOnAbort = async () => {
@@ -2644,11 +2693,28 @@ export const publishMultipleQDNResources = async (
     }
   };
 
-  for (const resource of resources) {
-    resourceIndex += 1;
+  const approvedBy = await signingPublicKey();
+  const rounds = publishRounds({
+    count: resources.length,
+    failed: failedBecause,
+    stopped: () => aborted || isPublishAborted() || accountChanged !== null,
+    sameAccount: async () => (await signingPublicKey()) === approvedBy,
+    askedAgain: () => renewBudgetSession(budgetTicket),
+    window: publishTracker,
+  });
+  for await (const index of rounds) {
+    resourceIndex = index;
+    const resource = resources[index];
+    const lastError = failedBecause.get(index);
+    failedPublishes.delete(index);
+    failedBecause.delete(index);
     if (isPublishAborted() || aborted) {
       aborted = true;
       break;
+    }
+    // The one before may have waited a while for a block.
+    if (!accountChanged && (await signingPublicKey()) !== approvedBy) {
+      accountChanged = new BudgetAccountChangedError();
     }
     if (accountChanged) {
       recordFailed({
@@ -2820,42 +2886,45 @@ export const publishMultipleQDNResources = async (
               ? 'base64'
               : 'file';
 
-        const response = await publishData({
-          apiVersion: 2,
-          category,
-          data: rawData,
-          description,
-          filename: filename,
-          identifier: encodeURIComponent(identifier),
-          registeredName: encodeURIComponent(resource?.name || name),
-          service: service,
-          tag1,
-          tag2,
-          tag3,
-          tag4,
-          tag5,
-          title,
-          uploadType: dataType,
-          withFee: true,
-          // As in the single-resource path: pass the fee that was shown, or
-          // the fee the budget counted when it paid, in atomic units, so
-          // signing does not re-read it.
-          feeAmount: budgetTicket?.paid
-            ? Number(budgetTicket.fee)
-            : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
-          appInfo,
-          encryption: encryption || null,
-          onProgress: publishTracker?.progressFor(resourceIndex),
-          beforeSigning: (publicKey: string) =>
-            checkBudgetSigner(budgetTicket, publicKey),
-        });
+        const response = await publishOrGoOn(lastError, () =>
+          publishData({
+            apiVersion: 2,
+            category,
+            data: rawData,
+            description,
+            filename: filename,
+            identifier: encodeURIComponent(identifier),
+            registeredName: encodeURIComponent(resource?.name || name),
+            service: service,
+            tag1,
+            tag2,
+            tag3,
+            tag4,
+            tag5,
+            title,
+            uploadType: dataType,
+            withFee: true,
+            // As in the single-resource path: pass the fee that was shown, or
+            // the fee the budget counted when it paid, in atomic units, so
+            // signing does not re-read it.
+            feeAmount: budgetTicket?.paid
+              ? Number(budgetTicket.fee)
+              : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
+            appInfo,
+            encryption: encryption || null,
+            onProgress: publishTracker?.progressFor(index),
+            waitForRoomUntil: publishTracker?.answerBy,
+            beforeSigning: (publicKey: string) =>
+              checkBudgetSigner(budgetTicket, publicKey),
+          })
+        );
         budgetTicket?.done({
           service: resource.service,
           name: resource?.name || name,
           identifier: resource.identifier,
         });
         if (response?.signature) {
-          publishedResponses.push(response);
+          publishedResponses.set(index, response);
           publishedResources.push({
             service,
             name: resource?.name || name,
@@ -2933,6 +3002,9 @@ export const publishMultipleQDNResources = async (
   // Each resource catches its own failure: what failed or was not reached
   // goes back to the budget.
   budgetTicket?.release();
+  const failedPublishesIdentifiers = [...failedPublishes.keys()]
+    .sort((a, b) => a - b)
+    .map((index) => failedPublishes.get(index));
 
   if (aborted || isPublishAborted()) {
     await cleanupPublishedOnAbort();
@@ -2957,10 +3029,17 @@ export const publishMultipleQDNResources = async (
     };
     return obj;
   }
-  if (appFeePayment && checkbox1Var) {
+  if (
+    appFeePayment &&
+    checkbox1Var &&
+    // Never from another account than the one that agreed to it.
+    (await signingPublicKey()) === approvedBy
+  ) {
     void payAppFeeAfterPublish(appFeePayment);
   }
-  return publishedResponses;
+  return [...publishedResponses.keys()]
+    .sort((a, b) => a - b)
+    .map((index) => publishedResponses.get(index));
 };
 
 export const voteOnPoll = async (data, isFromExtension, appInfo?) => {
