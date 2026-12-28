@@ -22,6 +22,7 @@ import {
   beginPublishJob,
   finishPublishJob,
   getPublishWindowSnapshot,
+  noteAppGone,
   noteAppWindow,
   notePublishProgress,
   notePublishRowFailed,
@@ -35,6 +36,7 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../utils/events';
+import { qappTabOnScreenAtom } from '../Mobile/mobileQappFrame';
 import { AvatarTxRing } from './AvatarTxRing';
 import { PhoneOngoingTransactions } from './PhoneOngoingTransactions';
 import { taskWindowOpenAtom, txPendingCountAtom } from './taskWindowState';
@@ -44,6 +46,15 @@ const snacks: { message: string; type: string }[] = [];
 const onSnack = (event: CustomEvent) => snacks.push(event.detail);
 
 let store: ReturnType<typeof createStore>;
+let view: ReturnType<typeof render>;
+const show = () => {
+  view = render(
+    <Provider store={store}>
+      <AvatarTxRing labelId="ring" />
+      <PhoneOngoingTransactions getUserInfo={async () => undefined} />
+    </Provider>
+  );
+};
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -55,12 +66,7 @@ beforeEach(() => {
   store.set(userInfoAtom, { address: `Q${'P'.repeat(33)}` } as never);
   snacks.length = 0;
   subscribeToEvent('openGlobalSnackBar', onSnack);
-  render(
-    <Provider store={store}>
-      <AvatarTxRing labelId="ring" />
-      <PhoneOngoingTransactions getUserInfo={async () => undefined} />
-    </Provider>
-  );
+  show();
 });
 afterEach(() => {
   act(() => resetPublishWindowForTests());
@@ -295,18 +301,22 @@ describe('a publish of a Q-App', () => {
     expect(isOpen()).toBe(false);
   });
 
-  it('leads back to its app when another one is on screen', () => {
+  it('leads back to its app when that is not on screen', () => {
     const selected = vi.fn();
     subscribeToEvent('setSelectedTab', selected);
     act(() =>
       executeEvent('setTabsToNav', {
         data: {
           tabs: [{ tabId: 'tab-1', name: 'Q-Share', service: 'APP' }],
-          selectedTab: null,
+          // Still the chosen tab on Home and in Chat.
+          selectedTab: { tabId: 'tab-1', name: 'Q-Share', service: 'APP' },
         },
       })
     );
+    act(() => store.set(qappTabOnScreenAtom, 'tab-1'));
     publish();
+    expect(screen.queryByRole('button', { name: 'Open Q-Share' })).toBeNull();
+    act(() => store.set(qappTabOnScreenAtom, null));
     fireEvent.click(screen.getByRole('button', { name: 'Open Q-Share' }));
     unsubscribeFromEvent('setSelectedTab', selected);
     expect(selected).toHaveBeenCalledTimes(1);
@@ -333,6 +343,54 @@ describe('a publish of a Q-App', () => {
     expect(isOpen()).toBe(false);
     act(() => store.set(appLockedAtom, false));
     expect(isOpen()).toBe(true);
+  });
+
+  it('is not shown to who signs in after a sign-out', () => {
+    const id = publish();
+    fail(id);
+    setOpen(false);
+    // What App does: the event, then the screens of the account go.
+    act(() => executeEvent('logout-event', {}));
+    view.unmount();
+    store.set(userInfoAtom, { address: `Q${'R'.repeat(33)}` } as never);
+    show();
+    expect(isOpen()).toBe(false);
+    expect(ring()).toHaveAttribute('data-state', 'idle');
+    expect(snacks).toEqual([]);
+  });
+
+  it('that went through leaves no sign of an error', () => {
+    const id = publish();
+    succeed(id);
+    expect(jobs()[0]).toHaveTextContent('Published to QDN');
+    expect(screen.queryByTestId('ErrorOutlineIcon')).toBeNull();
+    // Nothing is under way any more.
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+  });
+
+  it('is said once when it failed, also after its app was closed', () => {
+    const id = publish();
+    setOpen(false);
+    fail(id);
+    expect(snacks).toHaveLength(1);
+    act(() => {
+      noteAppGone('tab-1');
+      finishPublishJob(id);
+    });
+    expect(ring()).toHaveAttribute('data-state', 'failed');
+    expect(snacks).toHaveLength(1);
+  });
+
+  it('is not read out again with every part that is up', () => {
+    const id = publish();
+    const said = () => jobs()[0].querySelector('[aria-live]')?.textContent;
+    upload(id, 1);
+    const before = said();
+    upload(id, 2);
+    expect(jobs()[0]).toHaveTextContent('10.0 MB of 40.0 MB');
+    expect(said()).toBe(before);
+    fail(id);
+    expect(said()).not.toBe(before);
   });
 
   it('is not shown to the next account', () => {

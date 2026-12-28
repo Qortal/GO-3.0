@@ -10,6 +10,12 @@ import { atomWithReset } from 'jotai/utils';
 export const mobileQappFrameShowingAtom = atom(false);
 
 /**
+ * The tab whose app is on screen, or null: also null on Home and in Chat,
+ * where the flag above stays as it was. Set by AppsDesktop.
+ */
+export const qappTabOnScreenAtom = atomWithReset<string | null>(null);
+
+/**
  * The tab of a Q-App that asked for full screen (qortalRequest action
  * SET_FULL_SCREEN, enabled: true), or null. While that tab is on screen the
  * phone shell hides its bars and the status bar, whatever the immersive

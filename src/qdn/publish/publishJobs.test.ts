@@ -3,9 +3,10 @@ import {
   APP_WINDOW_ANSWER_MS,
   appWaitsMs,
   beginPublishJob,
-  dismissPublishWindow,
+  dismissPublish,
   expandPublishWindow,
   finishPublishJob,
+  forgetPublishes,
   getPublishWindowSnapshot,
   minimizePublishWindow,
   noteAppWindow,
@@ -254,7 +255,7 @@ describe('publish window store', () => {
     expect(job(id).rows[1].error).toBe('Not enough QORT');
     vi.advanceTimersByTime(PUBLISHED_LINGER_MS * 3);
     expect(getPublishWindowSnapshot().view).toBe('minimized');
-    dismissPublishWindow();
+    dismissPublish(id);
     expect(getPublishWindowSnapshot().jobs).toHaveLength(0);
     expect(getPublishWindowSnapshot().view).toBe('closed');
   });
@@ -271,16 +272,43 @@ describe('publish window store', () => {
     expect(job(stopped).rows[0].state).toBe('cancelled');
   });
 
-  it('a dismissed window leaves a running publish under way', () => {
+  it('dismisses only what is over', () => {
     const done = begin([40 * MB]);
-    noteAppWindow(done, 'hidden');
     finishPublishJob(done);
     const running = begin([40 * MB], 'tab-2');
-    noteAppWindow(running, 'hidden');
-    dismissPublishWindow();
-    const snapshot = getPublishWindowSnapshot();
-    expect(snapshot.jobs.map((item) => item.id)).toEqual([running]);
-    expect(snapshot.view).toBe('minimized');
+    dismissPublish(running);
+    dismissPublish(done);
+    expect(getPublishWindowSnapshot().jobs.map((item) => item.id)).toEqual([
+      running,
+    ]);
+  });
+
+  it('forgets all of them when the account signs out', async () => {
+    const failed = begin([40 * MB]);
+    noteAppWindow(failed, 'hidden');
+    notePublishRowFailed(failed, 0, 'refused');
+    const answer = offerToTryAgain(failed);
+    const running = begin([40 * MB], 'tab-2');
+    forgetPublishes();
+    expect(getPublishWindowSnapshot()).toEqual({ jobs: [], view: 'closed' });
+    await expect(answer).resolves.toBe(false);
+    // What still comes in for them changes nothing.
+    noteAppGone('tab-1');
+    notePublishRowFailed(running, 0, 'no key');
+    finishPublishJob(failed);
+    finishPublishJob(running);
+    expect(getPublishWindowSnapshot()).toEqual({ jobs: [], view: 'closed' });
+  });
+
+  it('is the same failure when nobody tries it again', async () => {
+    const id = begin([40 * MB]);
+    noteAppWindow(id, 'none');
+    notePublishRowFailed(id, 0, 'refused');
+    const answer = offerToTryAgain(id, 1_000);
+    noteAppGone('tab-1');
+    await answer;
+    finishPublishJob(id, {}, 5_000);
+    expect(job(id).finishedAt).toBe(1_000);
   });
 
   describe('what failed, and can be tried again', () => {
@@ -328,7 +356,7 @@ describe('publish window store', () => {
     it('gives the app its answer and its window when dismissed', async () => {
       const id = beginAndFail();
       const answer = offerToTryAgain(id);
-      dismissPublishWindow();
+      dismissPublish(id);
       await expect(answer).resolves.toBe(false);
       finishPublishJob(id);
       expect(getPublishWindowSnapshot()).toEqual({ jobs: [], view: 'closed' });

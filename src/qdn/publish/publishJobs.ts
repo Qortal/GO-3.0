@@ -635,10 +635,11 @@ function answerOffer(jobId: string, again: boolean): void {
   offers.delete(jobId);
   clearTimers(jobId);
   speedSamples.delete(jobId);
-  // Running again either way: with a "no", finishPublishJob ends it.
-  patchJob(jobId, () => ({
+  // Running again either way: with a "no", finishPublishJob ends it, and it
+  // is still the same failure.
+  patchJob(jobId, (job) => ({
     outcome: 'running',
-    finishedAt: null,
+    finishedAt: again ? null : job.finishedAt,
     canTryAgain: false,
   }));
   resolve(again);
@@ -692,7 +693,12 @@ export function finishPublishJob(
     emit();
     return;
   }
-  patchJob(jobId, () => ({ rows, outcome, finishedAt: now, speed: null }));
+  patchJob(jobId, () => ({
+    rows,
+    outcome,
+    finishedAt: job.finishedAt ?? now,
+    speed: null,
+  }));
   handBackAppWindow(job);
   showEnded({ ...job, rows });
   if (outcome === 'published') {
@@ -761,37 +767,21 @@ export function minimizePublishWindow(): void {
 }
 
 /**
- * The person is done looking: finished publishes go, and a running one
- * carries on in the background.
+ * The person is done with a publish that ended. An app that still waits gets
+ * its answer, and its own window back.
  */
-export function dismissPublishWindow(): void {
-  dismissPublishes((job) => job.shown);
-  view = shownJobs().length ? 'minimized' : 'closed';
-  emit();
-}
-
-/** One of several publishes in the window: done with it, whatever it is. */
 export function dismissPublish(jobId: string): void {
-  dismissPublishes((job) => job.id === jobId);
+  lastUserToggle = Date.now();
+  const job = findJob(jobId);
+  if (!job || job.outcome === 'running') return;
+  jobs = jobs.filter((item) => item.id !== jobId);
+  if (offers.has(jobId)) {
+    handBackAppWindow(job);
+    answerOffer(jobId, false);
+  }
+  forgetJob(jobId);
   closeIfEmpty();
   emit();
-}
-
-function dismissPublishes(which: (job: PublishJob) => boolean): void {
-  lastUserToggle = Date.now();
-  const finished = jobs.filter(
-    (job) => job.outcome !== 'running' && which(job)
-  );
-  const gone = new Set(finished.map((job) => job.id));
-  jobs = jobs.filter((job) => !gone.has(job.id));
-  for (const job of finished) {
-    // Its app still waits: it gets the answer, and its own window back.
-    if (offers.has(job.id)) {
-      handBackAppWindow(job);
-      answerOffer(job.id, false);
-    }
-    forgetJob(job.id);
-  }
 }
 
 /**
@@ -805,6 +795,23 @@ export function noteAppGone(tabId: string): void {
     patchJob(job.id, () => ({ appGone: true }));
     answerOffer(job.id, false);
   }
+  emit();
+}
+
+/**
+ * The account signs out, or another one is there: none of its publishes are
+ * listed any more, and no app of it gets to try again.
+ */
+export function forgetPublishes(): void {
+  if (!jobs.length) return;
+  const left = jobs;
+  const waiting = [...offers.values()];
+  offers.clear();
+  for (const job of left) forgetJob(job.id);
+  jobs = [];
+  view = 'closed';
+  for (const job of left) if (job.shown) handBackAppWindow(job);
+  for (const answer of waiting) answer(false);
   emit();
 }
 

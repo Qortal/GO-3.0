@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { alpha } from '@mui/material/styles';
 import { getBaseApiReact } from '../../App';
-import { dismissPublishWindow } from '../../qdn/publish/publishJobs';
+import { forgetPublishes } from '../../qdn/publish/publishJobs';
 import { executeEvent } from '../../utils/events';
 import { useAtom, useSetAtom } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
@@ -149,8 +149,8 @@ export const TaskManager = ({
     setWindowOpen(false);
     if (last == null) return;
     clearTimers();
-    // GO: what is over of its publishes; one under way ends with the account.
-    dismissPublishWindow();
+    // GO: its publishes end with the account.
+    forgetPublishes();
   }, [account]);
   // Where each transaction stands, read while the window is open or one is
   // on its way (then on each new block, so the button turns as soon as it

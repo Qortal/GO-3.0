@@ -8,6 +8,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha, keyframes } from '@mui/material/styles';
+import { visuallyHidden } from '@mui/utils';
 import AudiotrackRoundedIcon from '@mui/icons-material/AudiotrackRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -34,8 +35,9 @@ import {
 } from '../../qdn/publish/publishJobs';
 import { executeEvent } from '../../utils/events';
 import { QappIcon } from '../App/QappIcon';
+import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../Explorer/goWindow';
 import { immersiveMotionReduced } from '../Mobile/immersive/useImmersiveBars';
-import { mobileQappFrameShowingAtom } from '../Mobile/mobileQappFrame';
+import { qappTabOnScreenAtom } from '../Mobile/mobileQappFrame';
 import { latestOpenTabs } from '../Mobile/latestOpenTabs';
 import { selectOpenTab } from '../Mobile/useOpenTabs';
 import { sectionLabelSx, surfaceCardSx } from '../NodeManager/nodeManagerLook';
@@ -89,6 +91,12 @@ const buttonSx = {
   textTransform: 'none',
 } as const;
 
+const iconButtonSx = {
+  color: 'text.secondary',
+  flexShrink: 0,
+  [TOUCH_SCREEN]: { minHeight: TOUCH_TARGET_PX, minWidth: TOUCH_TARGET_PX },
+} as const;
+
 /**
  * GO: the publishes it took over from Q-Apps, at the top of the ongoing
  * transactions window: how far each is, its files, and Try again for what
@@ -110,13 +118,15 @@ export function PublishJobs({
   const latest = running[running.length - 1];
   return (
     <Box component="section" data-testid="publish-jobs" sx={{ pb: 0.5 }}>
-      <Typography
-        component="h3"
-        sx={{ ...sectionLabelSx(theme), pb: 0.75, pt: 1.25, px: 2 }}
-      >
-        {t('core:qdn_publish.title_publishing')}
-      </Typography>
-      <Box sx={{ display: 'grid', gap: 1, px: 1.25 }}>
+      {latest ? (
+        <Typography
+          component="h3"
+          sx={{ ...sectionLabelSx(theme), pb: 0.75, pt: 1.25, px: 2 }}
+        >
+          {t('core:qdn_publish.title_publishing')}
+        </Typography>
+      ) : null}
+      <Box sx={{ display: 'grid', gap: 1, pt: latest ? 0 : 1.25, px: 1.25 }}>
         {jobsToShow(jobs).map((job) => (
           <PublishJobCard job={job} key={job.id} onClose={onClose} />
         ))}
@@ -148,10 +158,9 @@ export function PublishJobs({
 
 /** Goes to the tab of the app, when it is not the one on screen. */
 function useOpenAppOf(job: PublishJob, onClose: () => void) {
-  const frameShowing = useAtomValue(mobileQappFrameShowingAtom);
-  const { tabs, selectedTab } = latestOpenTabs();
-  const tab = tabs.find((item) => item.tabId === job.tabId);
-  if (!tab || (frameShowing && selectedTab?.tabId === job.tabId)) return null;
+  const onScreen = useAtomValue(qappTabOnScreenAtom);
+  const tab = latestOpenTabs().tabs.find((item) => item.tabId === job.tabId);
+  if (!tab || onScreen === job.tabId) return null;
   return () => {
     selectOpenTab(tab);
     onClose();
@@ -191,7 +200,8 @@ function PublishJobCard({
   const canUnfold = front.length < job.rows.length;
   const rows = canUnfold && !showsAll ? front : rowsToShow(job);
 
-  const status = failed
+  // What it is doing; while the files go up, how much of them did.
+  const news = failed
     ? job.outcome === 'partial'
       ? filesPublishedText(one, t)
       : windowTitle(job.outcome, t)
@@ -203,12 +213,16 @@ function PublishJobCard({
           ? t('core:qdn_publish.waiting_block_hint')
           : processing
             ? t('core:qdn_publish.processing_hint')
-            : [
-                sizeProgressText(progress.sentBytes, progress.totalBytes, t),
-                timeLeftText(publishJobSecondsLeft(job), t),
-              ]
-                .filter(Boolean)
-                .join(' · ') || t('core:qdn_publish.row_preparing');
+            : null;
+  const status =
+    news ??
+    ([
+      sizeProgressText(progress.sentBytes, progress.totalBytes, t),
+      timeLeftText(publishJobSecondsLeft(job), t),
+    ]
+      .filter(Boolean)
+      .join(' · ') ||
+      t('core:qdn_publish.row_preparing'));
 
   return (
     <Box
@@ -263,7 +277,6 @@ function PublishJobCard({
             {publishTitle(job, t)}
           </Typography>
           <Typography
-            aria-live="polite"
             sx={{
               color:
                 failed || published || retrying ? accent : 'text.secondary',
@@ -274,6 +287,10 @@ function PublishJobCard({
           >
             {status}
           </Typography>
+          {/* Read out as it changes, but not with every part that is up. */}
+          <Box aria-live="polite" component="span" sx={visuallyHidden}>
+            {news ?? t('core:qdn_publish.title_publishing')}
+          </Box>
         </Box>
         {running ? (
           <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
@@ -307,22 +324,17 @@ function PublishJobCard({
             aria-label={t('core:qdn_publish.open_app', { app: job.appName })}
             onClick={openApp}
             size="small"
-            sx={{ color: 'text.secondary', flexShrink: 0 }}
+            sx={iconButtonSx}
           >
             <OpenInNewRoundedIcon sx={{ fontSize: 18 }} />
           </IconButton>
         ) : null}
-        {failed ? (
+        {failed && !job.canTryAgain ? (
           <IconButton
-            // The app gets its answer with this, and goes on without them.
-            aria-label={
-              job.canTryAgain
-                ? t('core:qdn_publish.back_to_app', { app: job.appName })
-                : t('core:qdn_publish.close')
-            }
+            aria-label={t('core:qdn_publish.close')}
             onClick={() => dismissPublish(job.id)}
             size="small"
-            sx={{ color: 'text.secondary', flexShrink: 0 }}
+            sx={iconButtonSx}
           >
             <CloseRoundedIcon sx={{ fontSize: 20 }} />
           </IconButton>
@@ -430,6 +442,13 @@ function PublishJobCard({
               >
                 {t('core:qdn_publish.try_again_hint', { app: job.appName })}
               </Typography>
+              {/* The app gets its answer, and goes on without them. */}
+              <Button
+                onClick={() => dismissPublish(job.id)}
+                sx={{ ...buttonSx, color: 'text.secondary' }}
+              >
+                {t('core:qdn_publish.back_to_app', { app: job.appName })}
+              </Button>
             </>
           ) : null}
         </Box>

@@ -108,7 +108,7 @@ import {
 import { getAllUserNames, getNameInfo } from '../../encryption/encryption';
 import { publishData } from '../../qdn/publish/publish';
 import {
-  dismissPublishWindow,
+  dismissPublish,
   getPublishWindowSnapshot,
   resetPublishWindowForTests,
   tryPublishesAgain,
@@ -234,7 +234,7 @@ describe('publish window jobs from Q-App requests', () => {
       error: 'Not enough QORT',
     });
     // Back to the app: it hears what failed, in the node's own words.
-    dismissPublishWindow();
+    dismissPublish(job.id);
     const result = await publishing;
     expect(result.error.unsuccessfulPublishes).toEqual([
       expect.objectContaining({

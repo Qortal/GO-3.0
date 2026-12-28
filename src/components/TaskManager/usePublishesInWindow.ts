@@ -6,12 +6,17 @@ import { appLockedAtom } from '../../atoms/presence';
 import {
   dismissPublish,
   expandPublishWindow,
+  forgetPublishes,
   getPublishWindowSnapshot,
   minimizePublishWindow,
   subscribePublishWindow,
   type PublishJob,
 } from '../../qdn/publish/publishJobs';
-import { executeEvent } from '../../utils/events';
+import {
+  executeEvent,
+  subscribeToEvent,
+  unsubscribeFromEvent,
+} from '../../utils/events';
 import {
   combinedProgress,
   isProcessing,
@@ -22,6 +27,9 @@ import { taskWindowOpenAtom, type PublishIndicator } from './taskWindowState';
 /** One that ended without everything published. */
 const didNotGoThrough = (job: PublishJob) =>
   job.outcome === 'failed' || job.outcome === 'partial';
+
+/** The failures a note was shown for: once each, wherever this is mounted. */
+const told = new Set<string>();
 
 /**
  * GO: the publishes it took over from Q-Apps (qdn/publish/publishJobs.ts), in
@@ -47,6 +55,11 @@ export function usePublishesInWindow(): PublishJob[] {
   const openedHereRef = useRef(false);
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
+  // Fired by App before it takes the account's screens away, this one too.
+  useEffect(() => {
+    subscribeToEvent('logout-event', forgetPublishes);
+    return () => unsubscribeFromEvent('logout-event', forgetPublishes);
+  }, []);
   const lastRef = useRef({ open: false, view: 'closed' as typeof view });
 
   useEffect(() => {
@@ -83,13 +96,12 @@ export function usePublishesInWindow(): PublishJob[] {
     }
   }, [locked, open, setOpen, view]);
 
-  const toldRef = useRef(new Set<string>());
   useEffect(() => {
     if (locked) return;
     for (const job of jobs) {
       const key = `${job.id}:${job.finishedAt}`;
-      if (!didNotGoThrough(job) || toldRef.current.has(key)) continue;
-      toldRef.current.add(key);
+      if (!didNotGoThrough(job) || told.has(key)) continue;
+      told.add(key);
       if (open || view === 'expanded') continue;
       executeEvent('openGlobalSnackBar', {
         message: t(

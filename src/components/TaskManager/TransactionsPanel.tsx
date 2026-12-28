@@ -314,7 +314,8 @@ export function TransactionsPanel({
         >
           {pending.length > 0 || publishing ? (
             <PendingIcon fontSize="small" />
-          ) : dropped.length > 0 || publishes.length > 0 ? (
+          ) : dropped.length > 0 ||
+            publishes.some((job) => job.outcome !== 'published') ? (
             // A send that never happened: never the done check mark.
             <ErrorOutlineIcon
               fontSize="small"

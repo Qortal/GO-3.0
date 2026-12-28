@@ -772,8 +772,9 @@ export const useQortalMessageListener = (
   const wasFullScreenRef = useRef(false);
   useEffect(() => {
     // Ended by anything (the app itself, back, leaving or closing the tab):
-    // tell the app, so a viewer that is still open can close too.
-    if (wasFullScreenRef.current && !isFullScreen) {
+    // tell the app, so a viewer that is still open can close too. Not one on
+    // hold: GO only hid it, and what is written in it would go with it.
+    if (wasFullScreenRef.current && !isFullScreen && onHoldTab !== tabId) {
       try {
         const frame = iframeRef?.current;
         if (frame?.contentWindow && frame.src) {
@@ -791,7 +792,7 @@ export const useQortalMessageListener = (
       }
     }
     wasFullScreenRef.current = isFullScreen;
-  }, [iframeRef, isFullScreen]);
+  }, [iframeRef, isFullScreen, onHoldTab, tabId]);
   // The tab closes: its full screen goes with it.
   useEffect(
     () => () =>
@@ -1272,10 +1273,9 @@ export const useQortalMessageListener = (
           setFullScreenTab((current) =>
             enabled ? tabId : current === tabId ? null : current
           );
-          // The viewer that was on hold is closed: the next one asks anew.
-          if (!enabled) {
-            setOnHoldTab((current) => (current === tabId ? null : current));
-          }
+          // The viewer that was on hold is closed, or another one (a video,
+          // say) has taken the screen.
+          setOnHoldTab((current) => (current === tabId ? null : current));
         }
         event.ports?.[0]?.postMessage({ result: true, error: null });
       } else if (event?.data?.action === 'SET_TAB' && !isDevMode) {

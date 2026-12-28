@@ -107,6 +107,7 @@ import {
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   mobileQappFrameShowingAtom,
+  qappTabOnScreenAtom,
   qappFullScreenTabAtom,
 } from '../Mobile/mobileQappFrame';
 import { GO_TAB_BAR_SPACE } from '../Mobile/mobileBarHeights';
@@ -571,20 +572,21 @@ const AppsDesktopInner = ({
   const [qappFullScreenTab, setQappFullScreenTab] = useAtom(
     qappFullScreenTabAtom
   );
+  const setTabOnScreen = useSetAtom(qappTabOnScreenAtom);
+  const tabOnScreen: string | null =
+    qappFrameShowing &&
+    (desktopViewMode === 'apps' || desktopViewMode === 'dev')
+      ? (selectedTab?.tabId ?? null)
+      : null;
   useEffect(() => {
-    if (!qappFullScreenTab) return;
-    const stillOnScreen =
-      qappFrameShowing &&
-      (desktopViewMode === 'apps' || desktopViewMode === 'dev') &&
-      selectedTab?.tabId === qappFullScreenTab;
-    if (!stillOnScreen) setQappFullScreenTab(null);
-  }, [
-    desktopViewMode,
-    qappFrameShowing,
-    qappFullScreenTab,
-    selectedTab,
-    setQappFullScreenTab,
-  ]);
+    setTabOnScreen(tabOnScreen);
+    return () => setTabOnScreen(null);
+  }, [setTabOnScreen, tabOnScreen]);
+  useEffect(() => {
+    if (qappFullScreenTab && qappFullScreenTab !== tabOnScreen) {
+      setQappFullScreenTab(null);
+    }
+  }, [qappFullScreenTab, setQappFullScreenTab, tabOnScreen]);
 
   useEffect(() => {
     if (desktopViewMode !== 'dev' || devMode !== 'home' || isNewTabWindow) {
