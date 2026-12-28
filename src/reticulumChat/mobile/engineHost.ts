@@ -3070,6 +3070,12 @@ const RESOURCE_NAMESPACES = new Set([
   'reticulum-dm-resource',
 ]);
 
+// How long a file is kept for a message that waits to be sent again. The page
+// lets go of it before that, unless GO is closed first.
+const HELD_RESOURCE_LEASE_MS = 7 * 24 * 60 * 60_000;
+/** The leases on those files, by the id the page gave each. */
+const heldResourceLeases = new Map<string, string>();
+
 function decodeBase64(base64: string): Uint8Array {
   const clean = base64.includes(',')
     ? base64.slice(base64.indexOf(',') + 1)
@@ -3274,6 +3280,28 @@ const resourceHandlers: Record<string, Handler> = {
         error: err instanceof Error ? err.message : 'Resource status failed',
       };
     }
+  },
+  'resource:hold': (holdId: string, fileHash: string) => {
+    const store = resourceStore;
+    if (!store) return { success: false, error: 'Resource store not running' };
+    try {
+      heldResourceLeases.set(
+        String(holdId),
+        store.acquireLease(fileHash, 'save', HELD_RESOURCE_LEASE_MS)
+      );
+      return { success: true };
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Resource hold failed',
+      };
+    }
+  },
+  'resource:release': (holdId: string) => {
+    const leaseId = heldResourceLeases.get(String(holdId));
+    heldResourceLeases.delete(String(holdId));
+    if (leaseId) resourceStore?.releaseLease(leaseId);
+    return { success: true };
   },
   'resource:getStorageStatus': () => {
     const store = resourceStore;

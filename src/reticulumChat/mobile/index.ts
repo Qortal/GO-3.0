@@ -1347,6 +1347,7 @@ function installMobileReticulumResources(): void {
   const stagedPaths = new WeakMap<File, string>();
   const stagedFiles = new Map<string, File>();
   let stagedSequence = 0;
+  let holdSequence = 0;
 
   type BlobUrlResult = {
     success: boolean;
@@ -1510,6 +1511,19 @@ function installMobileReticulumResources(): void {
     },
 
     getStatus: (fileHash: string) => rpc('resource:getStatus', [fileHash]),
+
+    // Named here, so it can be let go of without waiting for the answer.
+    hold: (fileHash: string): (() => void) => {
+      const holdId = `${Date.now()}-${++holdSequence}`;
+      let held = true;
+      void rpc('resource:hold', [holdId, fileHash]).catch(() => undefined);
+      return () => {
+        if (!held) return;
+        held = false;
+        void rpc('resource:release', [holdId]).catch(() => undefined);
+      };
+    },
+
     getStorageStatus: () => rpc('resource:getStorageStatus', []),
     cleanupStorage: () => rpc('resource:cleanupStorage', []),
 
