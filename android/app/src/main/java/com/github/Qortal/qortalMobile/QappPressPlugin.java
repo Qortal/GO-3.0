@@ -1,13 +1,9 @@
 package com.github.Qortal.qortalMobile;
 
-import android.content.ContentResolver;
 import android.content.Context;
-import android.database.Cursor;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
 import android.view.MotionEvent;
@@ -908,7 +904,7 @@ public class QappPressPlugin extends Plugin {
         try (InputStream in = new FileInputStream(file)) {
             saved = DocumentSaver.saveStream(getContext(), folder, target.name, target.mime, in);
         }
-        String shownName = savedName(saved);
+        String shownName = DocumentSaver.savedName(getContext(), saved);
         JSObject ret = new JSObject();
         ret.put("path", saved);
         ret.put("uri", saved.startsWith("content://") ? saved : "file://" + saved);
@@ -917,22 +913,6 @@ public class QappPressPlugin extends Plugin {
         ret.put("mimeType", target.mime);
         ret.put("bytesWritten", file.length());
         return ret;
-    }
-
-    /** The name a save got (MediaStore may number it), else null. */
-    private String savedName(String saved) {
-        if (!saved.startsWith("content://")) {
-            int slash = saved.lastIndexOf('/');
-            return slash >= 0 ? saved.substring(slash + 1) : saved;
-        }
-        ContentResolver resolver = getContext().getContentResolver();
-        try (Cursor cursor = resolver.query(Uri.parse(saved),
-            new String[] { MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
-        } catch (Exception ignored) {
-            // The name native chose is shown instead.
-        }
-        return null;
     }
 
     private void reportProgress(String saveId, long bytes, long total) {

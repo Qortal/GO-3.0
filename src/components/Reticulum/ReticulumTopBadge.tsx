@@ -24,7 +24,7 @@ import {
   diagnosticsReportToMarkdown,
 } from './reticulumDiagnostics';
 import {
-  mobileSaveLocationLabelFor,
+  describeMobileSave,
   saveTextToMobileDocuments,
 } from '../../utils/mobileFileSave';
 import { useTranslation } from 'react-i18next';
@@ -277,10 +277,13 @@ const ReticulumTopBadge = () => {
     const filename = diagnosticsFileName(Date.now());
     try {
       if (Capacitor.isNativePlatform()) {
-        await saveTextToMobileDocuments(filename, markdown);
+        const { folder, name } = describeMobileSave(
+          await saveTextToMobileDocuments(filename, markdown),
+          filename
+        );
         setSaveNote(
           t('reticulum:status_badge.save_diagnostics_saved_to', {
-            location: `${mobileSaveLocationLabelFor(filename)}/${filename}`,
+            location: `${folder}/${name}`,
           })
         );
       } else {

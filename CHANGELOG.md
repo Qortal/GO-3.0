@@ -52,8 +52,7 @@ desktop Hub. The format is based on
   progress, or after 15 minutes when the node gives only errors or nothing at
   all. This also works with the screen off and when Android has closed
   GO's page in the meantime, and a long wait does not keep the phone awake.
-  A download that fails or is cancelled leaves no half file behind, and an
-  older file of the same name stays until the new one is complete.
+  A download that fails or is cancelled leaves no half file behind.
 - **Large files that take the node long to gather** _(mobile)_ — saving
   stopped watching the node after 15 minutes, even while more of the file
   was coming in, and then failed. The 15 minutes now start again with every
@@ -266,6 +265,20 @@ desktop Hub. The format is based on
   address is refused.
 - **Hint to add a friend before calling** _(shared)_ — it was in English in
   every language.
+- **Saving never replaces an earlier file** _(mobile)_ — a file saved under a
+  name that was already taken replaced the earlier file without a word, also
+  when it came from another app or person. Both stay now: the new one gets a
+  number, such as "image (1).png", and the "Saved to" message, its card and
+  the notification panel show that name. A save that breaks off leaves no
+  half file behind.
+- **File names in every script** _(mobile)_ — a file saved from QDN lost every
+  letter outside a-z from its name: "Фильм.mp4" was saved as "mp4". Files keep
+  their names now, with spaces and brackets, also the videos, songs and PDFs
+  saved from GO's own viewers.
+- **Download links on Android 8 and 9** _(mobile)_ — a download link in a
+  Q-App or website failed with a technical message when GO had not saved
+  anything before. GO now asks for storage access first, says what it is for,
+  and then saves the file.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

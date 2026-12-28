@@ -32,7 +32,7 @@ import {
   type ChatMediaItem,
 } from '../Chat/chatMediaGallery';
 import {
-  mobileSaveLocationLabelFor,
+  describeMobileSave,
   saveBlobToMobileDocuments,
 } from '../../utils/mobileFileSave';
 
@@ -500,11 +500,17 @@ export function ImageViewer({
       const blob = await response.blob();
       const filename = `qortal-image-${Date.now()}.${extFromMime(blob.type)}`;
       if (isCapacitor()) {
-        await saveBlobToMobileDocuments(filename, blob);
+        const { folder, name } = describeMobileSave(
+          await saveBlobToMobileDocuments(filename, blob),
+          filename,
+          blob.type
+        );
         setSnack({
           open: true,
           type: 'success',
-          message: `Saved to ${mobileSaveLocationLabelFor(filename, blob.type)}`,
+          message: t('core:file_transfer.saved_to', {
+            location: `${folder}/${name}`,
+          }),
         });
       } else {
         FileSaver.saveAs(blob, filename);

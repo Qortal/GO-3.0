@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type NativeDownload = {
   options: Record<string, any>;
-  resolve: (saved: { path: string; uri: string; bytesWritten: number }) => void;
+  resolve: (saved: {
+    path: string;
+    uri: string;
+    name?: string;
+    bytesWritten: number;
+  }) => void;
   reject: (error: Error) => void;
 };
 
@@ -188,6 +193,20 @@ describe('saving a QDN file to the phone', () => {
     expect(transfer()).toMatchObject({ stage: 'saved', uri: SAVED.uri });
     expect(tray()?.cancelLabel).toBeUndefined();
     expect(phone.listeners).toHaveLength(0);
+  });
+
+  it('says the name the file got beside an earlier one', async () => {
+    const end = save();
+    await wait();
+    download().resolve({
+      path: 'content://media/9',
+      uri: 'content://media/9',
+      name: 'Movie (1).mp4',
+      bytesWritten: 1000,
+    });
+    await expect(end).resolves.toMatchObject({ fileName: 'Movie (1).mp4' });
+    expect(transfer().filename).toBe('Movie (1).mp4');
+    expect(tray()?.title).toBe('Movie (1).mp4 saved');
   });
 
   it('shows no moving bar while it waits for the first byte', async () => {

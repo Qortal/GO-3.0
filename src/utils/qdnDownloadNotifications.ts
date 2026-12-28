@@ -323,7 +323,8 @@ export function removeSavedQdnFile(id: string): void {
 }
 
 function addSavedFile(file: Omit<SavedQdnFile, 'id' | 'seen' | 'savedAt'>) {
-  // Saving the same file again overwrites it, so it replaces its entry.
+  // No two files in a folder have one name: an entry with this file's name is
+  // of a file that is gone. One saved beside it is listed under its number.
   const rest = savedFiles.filter(
     (entry) =>
       !(file.uri && entry.uri === file.uri) &&
@@ -610,7 +611,13 @@ export function qdnSaveTrayEntry(id: string, filename: string) {
 export function finishQdnSaveNotification(
   id: string,
   location: string,
-  file: { uri?: string; mimeType?: string; sizeBytes?: number } = {}
+  file: {
+    uri?: string;
+    /** The name it was saved under, when it is not the one asked for. */
+    filename?: string;
+    mimeType?: string;
+    sizeBytes?: number;
+  } = {}
 ): void {
   const save = saves.get(id);
   if (!save) return;
@@ -627,10 +634,12 @@ export function finishQdnSaveNotification(
   const packageFile = isAndroidPackageFile(save.filename, file.mimeType);
   const uri = packageFile ? undefined : file.uri;
   const mimeType = safeOpenMimeType(save.filename, file.mimeType);
-  addSavedFile({ filename: save.filename, location, uri, mimeType });
+  const filename = file.filename || save.filename;
+  addSavedFile({ filename, location, uri, mimeType });
   update(
     id,
     {
+      filename,
       stage: 'saved',
       percent: 100,
       location,
@@ -643,12 +652,12 @@ export function finishQdnSaveNotification(
 
   notify(
     id,
-    t('saved_title', { filename: save.filename }),
+    t('saved_title', { filename }),
     uri
       ? t('tap_to_open', { location })
       : packageFile
         ? t('package_saved', { location })
-        : `${save.filename} · ${location}`,
+        : `${filename} · ${location}`,
     -2,
     false,
     {

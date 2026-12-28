@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanFileName,
+  fileNameFromTitle,
   MAX_FILE_NAME_LENGTH,
   splitFileNameForDisplay,
 } from './receivedFileName';
@@ -54,11 +55,39 @@ describe('cleanFileName', () => {
     expect(cleaned.endsWith('.pdf')).toBe(true);
   });
 
+  // Android refuses a name of more than 255 bytes, 85 Chinese characters.
+  it.each(['Ф', '字', '📷'])('shortens a long name of %s in time', (letter) => {
+    const cleaned = cleanFileName(`${letter.repeat(150)}.mp4`);
+    const { length } = new TextEncoder().encode(cleaned);
+    expect(length).toBeLessThanOrEqual(MAX_FILE_NAME_LENGTH);
+    expect(length).toBeGreaterThan(MAX_FILE_NAME_LENGTH - 5);
+    expect(cleaned.split(letter).join('')).toBe('.mp4');
+  });
+
   it('never cuts an emoji in half when shortening', () => {
     const cleaned = cleanFileName(`${'a'.repeat(194)}📷📷📷.jpeg`);
     expect(cleaned).toBe(`${'a'.repeat(194)}.jpeg`);
     expect(cleaned.endsWith('.jpeg')).toBe(true);
     expect(cleaned).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+});
+
+describe('fileNameFromTitle', () => {
+  it('keeps the title in any script and adds the extension once', () => {
+    expect(fileNameFromTitle('Отчёт 2024 (итог)', 'pdf', 'document')).toBe(
+      'Отчёт 2024 (итог).pdf'
+    );
+    expect(fileNameFromTitle('報告.PDF', 'pdf', 'document')).toBe('報告.PDF');
+    expect(fileNameFromTitle('Vol. 2: Start', 'mp4', 'video')).toBe(
+      'Vol. 2_ Start.mp4'
+    );
+  });
+
+  it('falls back when nothing of the title can be used', () => {
+    expect(fileNameFromTitle('...', 'pdf', 'document')).toBe('document.pdf');
+    expect(fileNameFromTitle(undefined, 'pdf', 'document')).toBe(
+      'document.pdf'
+    );
   });
 });
 

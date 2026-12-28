@@ -827,15 +827,16 @@ export const ReticulumImageViewer = ({
           currentFileName,
           blob.type || currentMimeType
         );
-        const { saveBlobToMobileDocuments, mobileSaveLocationLabelFor } =
+        const { describeMobileSave, saveBlobToMobileDocuments } =
           await import('../../utils/mobileFileSave');
-        await saveBlobToMobileDocuments(name, blob);
+        const saved = describeMobileSave(
+          await saveBlobToMobileDocuments(name, blob),
+          name,
+          blob.type
+        );
         setActionStatus(
           t('reticulum:file_viewer.saved_to', {
-            location: mobileSaveLocationLabelFor(
-              name,
-              blob.type || currentMimeType
-            ),
+            location: `${saved.folder}/${saved.name}`,
             postProcess: 'capitalizeFirstChar',
           })
         );
@@ -1403,6 +1404,7 @@ export const ReticulumImageViewer = ({
               fontSize: '13.5px',
               fontWeight: 500,
               maxWidth: 'calc(100% - 32px)',
+              overflowWrap: 'anywhere',
               position: 'absolute',
               px: '14px',
               py: '8px',

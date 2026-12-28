@@ -105,10 +105,9 @@ public final class PackageArchivePolicy {
      * The MIME type to open a file with. A wildcard type (any type, any
      * application type, or none) is never handed out: the package installer
      * matches it, and the file behind the URI can change between the moment
-     * the type is decided and the moment an app reads it (a Q-App SAVE_FILE
-     * under the same name rewrites the same file). The installer only claims
-     * the package-archive type, so a ZIP is opened as application/zip and
-     * anything else as application/octet-stream, which file managers and
+     * the type is decided and the moment an app reads it. The installer only
+     * claims the package-archive type, so a ZIP is opened as application/zip
+     * and anything else as application/octet-stream, which file managers and
      * "any file" viewers still accept.
      */
     public static String viewType(String type, byte[] head) {

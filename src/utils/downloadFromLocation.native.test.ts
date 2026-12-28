@@ -80,6 +80,36 @@ describe('downloadFromLocation on the phone', () => {
     expect(apiKey).toBe('SECRETKEY');
   });
 
+  // Only the address needs a name in plain letters. The file was saved under
+  // that one too: "Фильм.mp4" became "mp4".
+  it.each([
+    ['Фильм.mp4', 'file.mp4'],
+    ['电影.mp4', 'file.mp4'],
+    ['فيلم', 'file'],
+    ['Отчёт 2024 (итог).pdf', '2024.pdf'],
+    ['My.file.v2 (final).pdf', 'Myfilev2_final.pdf'],
+  ])('saves %s under its own name', async (filename, inAddress) => {
+    await downloadFromLocation({
+      filename,
+      location: { service: 'FILE', name: 'Alice', identifier: 'x' },
+    });
+    const [savedAs, url] = mocks.downloadUrlToMobileDocuments.mock.calls[0];
+    expect(savedAs).toBe(filename);
+    expect(String(url)).toMatch(
+      new RegExp(`attachmentFilename=${inAddress.replace('.', '\\.')}$`)
+    );
+  });
+
+  it('cleans the name it saves under', async () => {
+    await downloadFromLocation({
+      filename: '../a/b\u202E.mp4',
+      location: { service: 'FILE', name: 'Alice', identifier: 'x' },
+    });
+    expect(mocks.downloadUrlToMobileDocuments.mock.calls[0][0]).toBe(
+      '_a_b.mp4'
+    );
+  });
+
   it('sends no key when no custom node is configured', async () => {
     mocks.stored = null;
     await downloadFromLocation({
@@ -140,7 +170,7 @@ describe('downloadFromLocation on the phone, encrypted', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       const result = await downloadFromLocation({
-        filename: 'private.bin',
+        filename: 'Секрет.bin',
         location: { service: 'FILE', name: 'Alice', identifier: 'secret' },
         encryption: {
           encryptionType: 'streamed-v1',
@@ -150,6 +180,9 @@ describe('downloadFromLocation on the phone, encrypted', () => {
       });
 
       expect(result).toMatchObject({ success: true, bytesWritten: 1000 });
+      expect(mocks.saveStreamToMobileDocuments.mock.calls[0][0]).toBe(
+        'Секрет.bin'
+      );
       // Decrypted in the WebView, never handed to native as a URL.
       expect(mocks.downloadUrlToMobileDocuments).not.toHaveBeenCalled();
       expect(String(fetchMock.mock.calls[0][0])).toContain(

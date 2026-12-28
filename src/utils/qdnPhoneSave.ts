@@ -6,6 +6,7 @@ import i18n from 'i18next';
 import {
   onNativeDownloadCancelled,
   type DownloadProgressEvent,
+  type SavedDocument,
 } from '../plugins/FileWriter';
 import type { DownloadResult } from './downloadFromLocation';
 import {
@@ -79,13 +80,14 @@ async function saveOnce(
       finishQdnSaveNotification(
         id,
         mobileSaveLocationLabelFor(filename, mimeType),
-        { uri: saved.uri, mimeType }
+        { uri: saved.uri, filename: saved.name, mimeType }
       );
     }
     return {
       success: true,
       filePath: saved.path,
       fileUri: saved.uri,
+      fileName: saved.name,
       bytesWritten: saved.bytesWritten,
     };
   } catch (error) {
@@ -113,7 +115,7 @@ async function download(
   { location, endpoint, filename, mimeType }: QdnPhoneFile,
   announce: boolean,
   signal: AbortSignal
-): Promise<{ path: string; uri: string; bytesWritten: number }> {
+): Promise<SavedDocument & { bytesWritten: number }> {
   const onProgress = (event: DownloadProgressEvent) => {
     const report = event.waiting
       ? reportQdnTransferWaiting

@@ -35,6 +35,7 @@ import { isCapacitor } from '../../utils/platform';
 import { isAndroidPackageFile } from '../../utils/androidPackageFiles';
 import { openSavedMobileFile } from '../../utils/mobileFileSave';
 import { installQappFrameScripts } from '../../utils/qappFrameScripts';
+import { startHeldDownloadsListener } from '../../utils/heldDownloads';
 import { startQappFetchProgressListener } from '../../utils/qappFetchProgress';
 import {
   cancelQdnSave,
@@ -408,7 +409,12 @@ export function QdnTransfersOverlay() {
   useEffect(() => {
     if (!isCapacitor()) return undefined;
     void installQappFrameScripts();
-    return startQappFetchProgressListener();
+    const stopHeldDownloads = startHeldDownloadsListener();
+    const stopFetchProgress = startQappFetchProgressListener();
+    return () => {
+      stopHeldDownloads();
+      stopFetchProgress();
+    };
   }, []);
 
   const visible = transfers
