@@ -77,3 +77,20 @@ export const toPublishedPrivateApps = (
     ];
   });
 };
+
+/** A private app's resource, and the group whose key opens it. */
+export type PrivateAppTarget = {
+  name: string;
+  service: string;
+  identifier: string;
+  groupId: number;
+};
+
+/** Where the node gives the encrypted app; each part is encoded. */
+export const buildPrivateAppDataUrl = (
+  baseUrl: string,
+  app: Pick<PrivateAppTarget, 'name' | 'service' | 'identifier'>
+): string =>
+  `${baseUrl}/arbitrary/${[app.service, app.name, app.identifier]
+    .map((part) => encodeURIComponent(part ?? ''))
+    .join('/')}?encoding=base64`;

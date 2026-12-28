@@ -8,7 +8,7 @@ import {
   settingsLocalLastUpdatedAtom,
   sortablePinnedAppsAtom,
 } from '../atoms/global';
-import { saveToLocalStorage } from '../components/Apps/AppsNavBarDesktop';
+import { buildPrivateAppDataUrl } from '../components/Apps/privateAppMetadata';
 import { base64ToUint8Array } from '../qdn/encryption/group-encryption';
 import { uint8ArrayToObject } from '../encryption/encryption.ts';
 import { isValidBase64 } from '../utils/decode.ts';
@@ -16,8 +16,18 @@ import {
   buildPrivateAppOnDevice,
   canBuildPrivateAppsOnDevice,
 } from '../plugins/PrivateQappHost';
-import { useAtom, useSetAtom } from 'jotai';
+import { useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import type { PinnedApp } from '../utils/pinnedAppsSettings';
+import {
+  getPinnedAppsAccount,
+  savePinnedAppsFor,
+} from '../utils/pinnedAppsStorage';
+import {
+  isPinOfPrivateApp,
+  pinIsUpToDate,
+  upsertPrivatePinnedApp,
+} from './privatePinnedApps';
 import {
   beforePublicNodeOpen,
   observePublicNodeFetch,
@@ -30,11 +40,18 @@ const NODE_PREVIEW_PATH =
 /** Loads from the public node tell GO's node watch how it is doing. */
 const nodeFetch = observePublicNodeFetch((input: string) => fetch(input));
 
+export type OpenPrivateAppOptions = {
+  /** Shows how far it is, instead of the message at the edge of the screen. */
+  onProgress?: (message: string) => void;
+  /** Shows why it did not open, likewise. */
+  onError?: (message: string) => void;
+};
+
 export const useHandlePrivateApps = () => {
   const [status, setStatus] = useState('');
-  const [openSnackGlobal, setOpenSnackGlobal] = useAtom(openSnackGlobalAtom);
-  const [infoSnackCustom, setInfoSnackCustom] = useAtom(infoSnackGlobalAtom);
-  const setSortablePinnedApps = useSetAtom(sortablePinnedAppsAtom);
+  const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
+  const setInfoSnackCustom = useSetAtom(infoSnackGlobalAtom);
+  const store = useStore();
   const setSettingsLocalLastUpdated = useSetAtom(settingsLocalLastUpdatedAtom);
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
 
@@ -89,11 +106,54 @@ export const useHandlePrivateApps = () => {
     return `${getBaseApiReact()}${previewPath}`;
   };
 
+  /**
+   * The app's pin shows the name and logo the app has now, and opens it with
+   * the group it is encrypted for now: a pin from QDN comes without a logo,
+   * and a new version may have others. Only for the account that opened it,
+   * while it is signed in. Pinning it is a change to save to QDN, as is a new
+   * version published here; what a plain opening finds out is not.
+   */
+  const keepPinUpToDate = (
+    account: string | null,
+    properties,
+    addToPinnedApps
+  ) => {
+    if (getPinnedAppsAccount() !== account) return;
+    const pins = (store.get(sortablePinnedAppsAtom) ?? []) as PinnedApp[];
+    const pinsOfApp = pins.filter((pin) => isPinOfPrivateApp(pin, properties));
+    if (!addToPinnedApps && pinsOfApp.length === 0) return;
+    if (pinsOfApp.length === 1 && pinIsUpToDate(pinsOfApp[0], properties)) {
+      return;
+    }
+    const next = upsertPrivatePinnedApp(pins, {
+      isPrivate: true,
+      isPreview: true,
+      privateAppProperties: properties,
+    });
+    store.set(sortablePinnedAppsAtom, next as never);
+    savePinnedAppsFor(account ?? '', next, localStorage, {
+      keepTime: !addToPinnedApps,
+    });
+    if (addToPinnedApps) setSettingsLocalLastUpdated(Date.now());
+  };
+
+  /** True once the app is open in a tab; what kept it from that is shown. */
   const openApp = async (
     privateAppProperties,
     addToPinnedApps,
-    setLoadingStatePrivateApp
-  ) => {
+    setLoadingStatePrivateApp?: (message: string) => void,
+    options: OpenPrivateAppOptions = {}
+  ): Promise<boolean> => {
+    const { onError, onProgress } = options;
+    const showProgress = (message: string) => {
+      if (onProgress) {
+        onProgress(message);
+        return;
+      }
+      setOpenSnackGlobal(true);
+      setInfoSnackCustom({ type: 'info', message, duration: null });
+    };
+    const account = getPinnedAppsAccount();
     // GO on the public node: while it is down the app waits for it, named in
     // the "public node unavailable" window, and opens once the node is back.
     if (
@@ -104,14 +164,15 @@ export const useHandlePrivateApps = () => {
           openApp(
             privateAppProperties,
             addToPinnedApps,
-            setLoadingStatePrivateApp
+            setLoadingStatePrivateApp,
+            options
           ).catch(() => {
             /* openApp shows its own errors */
           });
         },
       })
     ) {
-      return;
+      return false;
     }
     try {
       if (setLoadingStatePrivateApp) {
@@ -121,20 +182,18 @@ export const useHandlePrivateApps = () => {
           })
         );
       }
-      setOpenSnackGlobal(true);
-
-      setInfoSnackCustom({
-        type: 'info',
-        message: t('core:message.generic.fetching_data', {
-          postProcess: 'capitalizeFirstChar',
-        }),
-        duration: null,
-      });
-      const urlData = `${getBaseApiReact()}/arbitrary/${
-        privateAppProperties?.service
-      }/${privateAppProperties?.name}/${
-        privateAppProperties?.identifier
-      }?encoding=base64`;
+      showProgress(
+        t(
+          onProgress
+            ? 'core:message.generic.downloading_decrypting_app'
+            : 'core:message.generic.fetching_data',
+          { postProcess: 'capitalizeFirstChar' }
+        )
+      );
+      const urlData = buildPrivateAppDataUrl(
+        getBaseApiReact(),
+        privateAppProperties
+      );
       let data;
       try {
         const responseData = await nodeFetch(urlData);
@@ -198,12 +257,11 @@ export const useHandlePrivateApps = () => {
               })
             );
           }
-          setInfoSnackCustom({
-            type: 'info',
-            message: t('core:message.generic.building_app', {
+          showProgress(
+            t('core:message.generic.building_app', {
               postProcess: 'capitalizeFirstChar',
-            }),
-          });
+            })
+          );
 
           const previewUrl = await buildPrivateApp(
             privateAppProperties?.name,
@@ -246,6 +304,8 @@ export const useHandlePrivateApps = () => {
             ? `data:image/png;base64,${UintToObject?.logo}`
             : null;
 
+          const properties = { ...privateAppProperties, logo, appName };
+
           const dataBody = {
             url: previewUrl,
             isPreview: true,
@@ -256,7 +316,7 @@ export const useHandlePrivateApps = () => {
             name: privateAppProperties?.name,
             identifier: privateAppProperties?.identifier,
             label: appName || privateAppProperties?.name,
-            privateAppProperties: { ...privateAppProperties, logo, appName },
+            privateAppProperties: properties,
             filePath: '',
             refreshFunc: (tabId) => {
               void refreshFunc(tabId);
@@ -265,6 +325,7 @@ export const useHandlePrivateApps = () => {
           executeEvent('addTab', {
             data: dataBody,
           });
+          setOpenSnackGlobal(true);
           setInfoSnackCustom({
             type: 'success',
             message: t('core:message.generic.opened', {
@@ -274,45 +335,8 @@ export const useHandlePrivateApps = () => {
           if (setLoadingStatePrivateApp) {
             setLoadingStatePrivateApp(``);
           }
-          if (addToPinnedApps) {
-            let pinned = false;
-            setSortablePinnedApps((prev) => {
-              // Adding the same private app again opens it; it is pinned once.
-              const samePrivateApp = (pinned) => {
-                const props = pinned?.privateAppProperties;
-                return (
-                  pinned?.isPrivate === true &&
-                  props?.service === privateAppProperties?.service &&
-                  props?.name === privateAppProperties?.name &&
-                  props?.identifier === privateAppProperties?.identifier &&
-                  String(props?.groupId) ===
-                    String(privateAppProperties?.groupId)
-                );
-              };
-              if (prev.some(samePrivateApp)) return prev;
-              pinned = true;
-              const updatedApps = [
-                ...prev,
-                {
-                  isPrivate: true,
-                  isPreview: true,
-                  privateAppProperties: {
-                    ...privateAppProperties,
-                    logo,
-                    appName,
-                  },
-                },
-              ];
-
-              saveToLocalStorage(
-                'ext_saved_settings',
-                'sortablePinnedApps',
-                updatedApps
-              );
-              return updatedApps;
-            });
-            if (pinned) setSettingsLocalLastUpdated(Date.now());
-          }
+          keepPinUpToDate(account, properties, addToPinnedApps);
+          return true;
         }
       } catch (error) {
         if (setLoadingStatePrivateApp) {
@@ -328,15 +352,19 @@ export const useHandlePrivateApps = () => {
         throw error;
       }
     } catch (error) {
-      setInfoSnackCustom({
-        type: 'error',
-        message:
-          error?.message ||
-          t('core:message.error.fetch_app', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-      });
+      const message =
+        error?.message ||
+        t('core:message.error.fetch_app', {
+          postProcess: 'capitalizeFirstChar',
+        });
+      if (onError) {
+        onError(message);
+      } else {
+        setOpenSnackGlobal(true);
+        setInfoSnackCustom({ type: 'error', message });
+      }
     }
+    return false;
   };
   return {
     openApp,

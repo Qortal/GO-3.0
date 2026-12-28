@@ -71,6 +71,10 @@ desktop Hub. The format is based on
   the desktop Hub did not show it among your private apps, and an app updated
   from GO went missing there. An app published before this is listed again
   once it is published with the same name and identifier.
+- **Pinned private apps show their new name and logo** _(shared)_ — the pin
+  kept the ones from when it was made. Opening the app, or publishing a new
+  version, now updates them, also for a pin that came from QDN without its
+  logo.
 - **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
   back each time the Apps window opened. It now stays away until the next
   change or start of GO, and with tabs open it waits until the pinned apps
