@@ -304,7 +304,7 @@ Also asked as: publish no identifier q-app · identifier left out default · ove
 
 ## Q: Why does my app's own publish dialog disappear in GO?
 
-A: For a file of 5 MB or more, or a publish that takes over 8 seconds, GO hides your app's progress window and shows its own Publishing to QDN window instead, which can shrink to a bubble so the user keeps using your app. If part of it fails, GO's window offers Try again, and your request stays open until the user has tried again or gone back to your app. When the publish ends, your window comes back if it's still open. PUBLISH_STATUS messages still reach your app as usual.
+A: For a file of 5 MB or more, or a publish that takes over 8 seconds, GO hides your app's progress window and shows the publish in its own Ongoing transactions window instead, which the user can close to keep using your app. If your app was in full screen, GO shows its bars meanwhile. If part of it fails, GO's window offers Try again, and your request stays open until the user has tried again or gone back to your app. When the publish ends, your window comes back if it's still open. PUBLISH_STATUS messages still reach your app as usual.
 
 Also asked as: my publish dialog hidden go · app progress window gone go · go takes over publish progress · go publish bubble hides app dialog · publishing status dialog missing go
 

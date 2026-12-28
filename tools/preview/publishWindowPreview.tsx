@@ -1,10 +1,10 @@
 /**
- * Dev-only preview of GO's QDN publish window (QdnPublishWindow): a pretend
- * GO shell around a pretend Q-App frame (fake-qapp-publish.html). The app's
+ * Dev-only preview of a Q-App's publish in GO's ongoing transactions window
+ * (TaskManager/PublishJobs): a pretend GO shell around a pretend Q-App frame (fake-qapp-publish.html). The app's
  * Publish buttons open its own "Publishing Status" window and ask this page
  * to publish; the page runs a made-up upload through GO's real publish store,
- * so GO takes the app's window over, and the window can be minimized into
- * the bubble, dragged and opened again. Run `npm run dev` and open
+ * so GO takes the app's window over; the ring around the picture shows how
+ * far it is, and a tap on the picture opens the window again. Run `npm run dev` and open
  * /tools/preview/publish-window.html (phone size). Not a build input, so it
  * never ships.
  */
@@ -18,7 +18,9 @@ import {
   ThemeProvider,
   useThemeContext,
 } from '../../src/components/Theme/ThemeContext';
-import { QdnPublishWindow } from '../../src/components/Transfers/QdnPublishWindow';
+import { AvatarTxRing } from '../../src/components/TaskManager/AvatarTxRing';
+import { PhoneOngoingTransactions } from '../../src/components/TaskManager/PhoneOngoingTransactions';
+import { openTaskWindow } from '../../src/components/TaskManager/taskWindowState';
 import { useQappPublishWindowBridge } from '../../src/components/Apps/useQappPublishWindowBridge';
 import { mobileQappFrameShowingAtom } from '../../src/components/Mobile/mobileQappFrame';
 import {
@@ -206,7 +208,6 @@ const Shell = () => {
       }}
     >
       <Box
-        data-go-notifications-anchor
         sx={{
           alignItems: 'center',
           bgcolor: 'background.paper',
@@ -227,6 +228,19 @@ const Shell = () => {
         <Button size="small" onClick={() => setOnHome((v) => !v)}>
           {onHome ? 'apps' : 'home'}
         </Button>
+        <Box
+          data-go-notifications-anchor
+          onClick={openTaskWindow}
+          sx={{
+            bgcolor: 'action.selected',
+            borderRadius: '50%',
+            height: 40,
+            position: 'relative',
+            width: 40,
+          }}
+        >
+          <AvatarTxRing />
+        </Box>
       </Box>
       <Box sx={{ flex: 1, position: 'relative' }}>
         <iframe
@@ -283,7 +297,7 @@ const Shell = () => {
           </Box>
         ))}
       </Box>
-      <QdnPublishWindow enabled />
+      <PhoneOngoingTransactions getUserInfo={async () => undefined} />
     </Box>
   );
 };

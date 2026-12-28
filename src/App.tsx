@@ -184,7 +184,6 @@ import { BuyQortInformation } from './components/BuyQortInformation';
 import { PdfViewer } from './common/PdfViewer';
 import { ReticulumFileViewer } from './components/Chat/ReticulumFileViewer';
 import { QdnTransfersOverlay } from './components/Transfers/QdnTransfersOverlay';
-import { QdnPublishWindow } from './components/Transfers/QdnPublishWindow';
 import { PublicNodeDownWindow } from './components/Mobile/PublicNodeDownWindow';
 import { useTranslation } from 'react-i18next';
 import { DownloadWallet } from './components/Auth/DownloadWallet.tsx';
@@ -2303,9 +2302,6 @@ function App() {
       <PdfViewer />
       <ReticulumFileViewer />
       <QdnTransfersOverlay />
-      <QdnPublishWindow
-        enabled={isAuthenticated && isMainWindow && !lockScreenActive}
-      />
       {isGoApp() ? (
         <PublicNodeDownWindow
           enabled={isAuthenticated && isMainWindow && !lockScreenActive}

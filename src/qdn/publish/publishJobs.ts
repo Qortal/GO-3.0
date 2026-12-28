@@ -6,9 +6,11 @@
  * progress window (qapp-core's "Publishing Status", Q-Share's list) until the
  * upload is done, which can take many minutes. Once a publish is big or slow,
  * GO takes it over: the frame helper (utils/qappPublishUi.ts) hides the app's
- * own window and GO shows its window in its place. GO's window shrinks into a
- * bubble, so the app can be used while the files go up. When some of it
- * failed, the window offers to try that again, and the app waits meanwhile.
+ * own window and GO opens its ongoing transactions window in its place, with
+ * the publish at the top (TaskManager/PublishJobs.tsx). Closed, the files go
+ * on while the app is used, and the ring around the account picture shows how
+ * far they are. When some of it failed, the window offers to try that again,
+ * and the app waits meanwhile.
  * The app's window is handed back when the publish ends, if the app still
  * shows it.
  *
@@ -27,7 +29,7 @@ const PUBLISH_WINDOW_MIN_BYTES = QDN_PUBLISH_CHUNK_BYTES;
 export const PUBLISH_WINDOW_SLOW_MS = 8_000;
 /** How long GO waits to hear whether the app's own window was hidden. */
 export const APP_WINDOW_ANSWER_MS = 400;
-/** A publish that went through stays in the bubble this long, then leaves. */
+/** A publish that went through is listed this long, then leaves. */
 export const PUBLISHED_LINGER_MS = 2_400;
 /**
  * ...and this long in the open window, which covers the app: the app's own
@@ -116,7 +118,7 @@ export type PublishJob = {
   startedAt: number;
   finishedAt: number | null;
   outcome: PublishJobOutcome;
-  /** GO's window (or bubble) took it over; small quick publishes never are. */
+  /** GO's window took it over; small quick publishes never are. */
   shown: boolean;
   appWindow: AppWindowState;
   /** Bytes a second over the last half minute, or null until known. */
@@ -129,7 +131,7 @@ export type PublishJob = {
   appGone: boolean;
 };
 
-/** closed: nothing on screen; minimized: the bubble. */
+/** closed: nothing to show; minimized: shown by the ring alone. */
 export type PublishWindowView = 'closed' | 'expanded' | 'minimized';
 
 type PublishWindowSnapshot = {
@@ -308,15 +310,15 @@ function shownJobs(): PublishJob[] {
   return jobs.filter((job) => job.shown);
 }
 
-/** Nothing left to show: the window (or bubble) goes. */
+/** Nothing left to show: the window goes. */
 function closeIfEmpty(): void {
   if (shownJobs().length === 0) view = 'closed';
 }
 
 /**
- * GO's window or bubble takes the publish over: the app is asked to hide its
- * own window, and GO opens its window in that place if it did, or shows the
- * bubble if the app showed nothing GO could hide.
+ * GO's window takes the publish over: the app is asked to hide its own
+ * window, and GO opens its window in that place if it did. The ring is
+ * enough if the app showed nothing GO could hide.
  */
 function takeOver(jobId: string): void {
   const job = findJob(jobId);
@@ -340,7 +342,7 @@ function decideView(jobId: string): void {
   decided.add(jobId);
   // The person has just approved this publish, so its window opens where the
   // app's own one was; with nothing hidden the app is usable as it is, and
-  // the bubble is enough.
+  // the ring is enough.
   if (job.appWindow === 'hidden') view = 'expanded';
   else if (view === 'closed') view = 'minimized';
   emit();
@@ -760,7 +762,7 @@ export function minimizePublishWindow(): void {
 
 /**
  * The person is done looking: finished publishes go, and a running one
- * carries on in the bubble.
+ * carries on in the background.
  */
 export function dismissPublishWindow(): void {
   dismissPublishes((job) => job.shown);

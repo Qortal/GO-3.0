@@ -5,6 +5,7 @@ import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { txIndicatorAtom } from './taskWindowState';
 import { ringProgressOf, timeLeftOf, timeLeftText } from './txTimer';
+import { publishIndicatorText } from './usePublishesInWindow';
 import type { BarState } from './txWindowData';
 
 /** With no time to go by, a quarter of the ring turns, slowly. */
@@ -44,7 +45,8 @@ function useNow(ticking: boolean) {
  * towards the block that should hold the last one (a turning quarter when
  * no time is known); green once the last is done, the ring closing, for a
  * few seconds; red for a send the node dropped, until the window shows it;
- * then it fades away. It reads the state TaskManager writes, and only it
+ * then it fades away. A publish GO shows comes first: blue, as far round as
+ * the upload is, and red while one that failed waits in the window. It reads the state TaskManager writes, and only it
  * ticks each second, not the top bar.
  *
  * It sits over the avatar's button, under its badges, and takes no taps.
@@ -54,16 +56,30 @@ function useNow(ticking: boolean) {
 export function AvatarTxRing({ labelId }: { labelId?: string }) {
   const theme = useTheme();
   const { t, i18n } = useTranslation(['core']);
-  const { state, run } = useAtomValue(txIndicatorAtom);
+  const { state: txState, run: txRun, publish } = useAtomValue(txIndicatorAtom);
+  const publishing = Boolean(publish) && !publish.failed;
+  const state: BarState = publish?.failed
+    ? 'failed'
+    : publishing && txState !== 'failed'
+      ? 'pending'
+      : txState;
+  const uploading = publishing && state === 'pending';
+  const run = uploading ? null : txRun;
   const pending = state === 'pending';
   const ticked = useNow(pending && run != null);
   // The tick may be older than the run when a new one has just started.
   const now = run ? Math.max(ticked, run.startAt) : ticked;
-  const progress = pending && run ? ringProgressOf(run, now) : null;
+  const progress = uploading
+    ? publish.fraction
+    : pending && run
+      ? ringProgressOf(run, now)
+      : null;
 
   const colourOf: Record<BarState, string | undefined> = {
     idle: undefined,
-    pending: theme.palette.warning.main,
+    pending: uploading
+      ? theme.palette.primary.main
+      : theme.palette.warning.main,
     confirmed: theme.palette.success.main,
     failed: theme.palette.error.main,
   };
@@ -84,19 +100,21 @@ export function AvatarTxRing({ labelId }: { labelId?: string }) {
   const timeLeft = pending && run ? timeLeftOf(run.endAt - now) : null;
   const label = idle
     ? ''
-    : pending && run
-      ? timeLeft
-        ? t('core:tx_window.bar.pending_time_left', {
-            time: timeLeftText(timeLeft, i18n.language),
-            ...cap,
-          })
-        : t('core:tx_window.bar.pending_due', cap)
-      : t(
-          state === 'failed'
-            ? 'core:tx_window.section.dropped'
-            : `core:tx_window.bar.${state}`,
-          cap
-        );
+    : uploading || publish?.failed
+      ? publishIndicatorText(publish, t)
+      : pending && run
+        ? timeLeft
+          ? t('core:tx_window.bar.pending_time_left', {
+              time: timeLeftText(timeLeft, i18n.language),
+              ...cap,
+            })
+          : t('core:tx_window.bar.pending_due', cap)
+        : t(
+            state === 'failed'
+              ? 'core:tx_window.section.dropped'
+              : `core:tx_window.bar.${state}`,
+            cap
+          );
 
   const still = {
     transition: 'none !important',

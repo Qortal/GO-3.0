@@ -96,13 +96,13 @@ describe('publish window store', () => {
     expect(getPublishWindowSnapshot().view).toBe('expanded');
   });
 
-  it('shows only the bubble when the app had no window to hide', () => {
+  it('opens nothing when the app had no window to hide', () => {
     const id = begin([40 * MB]);
     noteAppWindow(id, 'none');
     expect(getPublishWindowSnapshot().view).toBe('minimized');
   });
 
-  it('falls back to the bubble when the frame never answers', () => {
+  it('opens nothing when the frame never answers', () => {
     begin([40 * MB]);
     vi.advanceTimersByTime(APP_WINDOW_ANSWER_MS);
     expect(getPublishWindowSnapshot().view).toBe('minimized');
@@ -218,7 +218,7 @@ describe('publish window store', () => {
     expect(getPublishWindowSnapshot().view).toBe('closed');
   });
 
-  it('leaves the open window sooner than the bubble after a success', () => {
+  it('leaves the open window sooner than the ring after a success', () => {
     const open = begin([40 * MB]);
     noteAppWindow(open, 'hidden');
     notePublishRowPublished(open, 0);
@@ -226,10 +226,10 @@ describe('publish window store', () => {
     vi.advanceTimersByTime(PUBLISHED_LINGER_EXPANDED_MS);
     expect(getPublishWindowSnapshot().view).toBe('closed');
 
-    const bubble = begin([40 * MB]);
-    noteAppWindow(bubble, 'none');
-    notePublishRowPublished(bubble, 0);
-    finishPublishJob(bubble);
+    const closed = begin([40 * MB]);
+    noteAppWindow(closed, 'none');
+    notePublishRowPublished(closed, 0);
+    finishPublishJob(closed);
     vi.advanceTimersByTime(PUBLISHED_LINGER_EXPANDED_MS);
     expect(getPublishWindowSnapshot().view).toBe('minimized');
     vi.advanceTimersByTime(PUBLISHED_LINGER_MS - PUBLISHED_LINGER_EXPANDED_MS);
@@ -271,7 +271,7 @@ describe('publish window store', () => {
     expect(job(stopped).rows[0].state).toBe('cancelled');
   });
 
-  it('a dismissed window leaves a running publish in the bubble', () => {
+  it('a dismissed window leaves a running publish under way', () => {
     const done = begin([40 * MB]);
     noteAppWindow(done, 'hidden');
     finishPublishJob(done);
