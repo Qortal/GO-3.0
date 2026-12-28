@@ -55,7 +55,8 @@ def _phone(ahead=0.0):
     phone = Phone(ahead)
     saved = (time._go_phone_time, host.pause_network, host.resume_network)
 
-    def pause():
+    def pause(keep_heartbeats=False):
+        phone.kept_heartbeats = keep_heartbeats
         phone.network.append(("pause", time.time()))
         return not host._network_paused
 
@@ -246,6 +247,25 @@ def test_clock_set_while_running_with_a_known_time():
             assert phone.network == []
         finally:
             _clear_times()
+
+
+def test_signed_heartbeats_outlive_a_step():
+    """The page that signed them is still there, but frozen: it cannot sign
+    new ones."""
+    kept = []
+    saved = (host._replace_scheduled_heartbeats, host._started)
+    host._replace_scheduled_heartbeats = lambda beats: kept.append(beats)
+    host._started = True
+    try:
+        for keep in (True, False):
+            assert host.pause_network(keep_heartbeats=keep)
+            host._network_paused = False
+    finally:
+        host._replace_scheduled_heartbeats, host._started = saved
+    assert kept == [[]]
+    with _phone(ahead=HOUR) as phone:
+        host.set_clock(_true_anchor_ms())
+        assert phone.kept_heartbeats
 
 
 def test_paused_network_stays_paused():

@@ -5060,7 +5060,7 @@ def _emit_transport_state():
         pass
 
 
-def pause_network():
+def pause_network(keep_heartbeats=False):
     """Take the hub sockets down while no GO screen needs the mesh.
 
     Kotlin calls this on the dataSync time-out, when GO is swiped from recents
@@ -5070,6 +5070,8 @@ def pause_network():
     is a singleton), so the bridge stays up and only the network goes: links
     are closed (peers get a LINKCLOSE instead of a timeout), the hub
     interfaces are detached and the bridge's own dialling is gated off.
+    ``keep_heartbeats``: the pause is over in a moment, and the page that
+    signed them stays.
     Returns True when this call paused the network.
     """
     global _network_paused, _network_generation
@@ -5082,7 +5084,8 @@ def pause_network():
     # Swipe-away, logout or the background time-out: the page that signed
     # heartbeats in advance is not coming back as it was (the next login
     # signs its own), so none of them may go out after a resume.
-    _replace_scheduled_heartbeats([])
+    if not keep_heartbeats:
+        _replace_scheduled_heartbeats([])
 
     import RNS
     import presence_bridge as pb
@@ -5327,7 +5330,11 @@ def set_clock(true_anchor_ms=None):
     # RNS measures its links by this clock: after a step it would close them as
     # silent for hours, or send no keepalive for as long. They are made anew.
     # A call's links hear something all the time and get over it.
-    paused = abs(step) >= _CLOCK_STEP_SECONDS and not _in_call() and pause_network()
+    paused = (
+        abs(step) >= _CLOCK_STEP_SECONDS
+        and not _in_call()
+        and pause_network(keep_heartbeats=True)
+    )
     try:
         _use_clock(true_anchor_ms)
         now = time.time()
@@ -5372,7 +5379,7 @@ def _pull_times_back(now):
             times = getattr(pb, name)
             pull(times, list(times))
         for name in _BRIDGE_RECORDS_BY_KEY:
-            for record in getattr(pb, name).values():
+            for record in list(getattr(pb, name).values()):
                 pull(record, [key for key in record if key.endswith(("_at", "_until"))])
     pull(globals(), ("_last_live_presence_publish_at",))
 

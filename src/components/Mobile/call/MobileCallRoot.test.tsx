@@ -296,13 +296,17 @@ describe('MobileCallRoot', () => {
     };
     rerender(<Harness />);
     expect(engines.clockHolds).toBe(1);
-    engines.dm = {
-      ...idleDm(),
-      callState: 'connected',
-      activeCallChatId: 'direct:QBob:QMe',
-    };
-    rerender(<Harness />);
-    expect(engines.clockHolds).toBe(1);
+    for (const step of [
+      // Accepted, not connected yet.
+      { callState: 'ringing', activeCallChatId: 'direct:QBob:QMe' },
+      { callState: 'connected', activeCallChatId: 'direct:QBob:QMe' },
+      // Its hang-up is still being signed.
+      { callState: 'ended', activeCallChatId: null },
+    ]) {
+      engines.dm = { ...idleDm(), ...step };
+      rerender(<Harness />);
+      expect(engines.clockHolds).toBe(1);
+    }
     engines.dm = idleDm();
     rerender(<Harness />);
     expect(engines.clockHolds).toBe(0);

@@ -42123,6 +42123,37 @@ describe('reticulum chat device state sync', () => {
     }
   });
 
+  it('signs no read receipt that nobody accepts yet', async () => {
+    const owner = createDmIdentity();
+    let now = Date.now();
+    const device = createDevice({
+      owner,
+      localHash: DEVICE_A_HASH,
+      peerHashes: [],
+      now: () => now,
+    }) as any;
+    const sign = vi.fn(createDmSigner(owner));
+    device.signLocalFields = sign;
+    try {
+      // Its last receipt was signed while the clock was an hour ahead.
+      const ahead = now + 3_600_000;
+      device.readSyncLastSignedAt.set(owner.address, ahead);
+      const pending = {
+        ownerAddress: owner.address,
+        scopeType: 'group',
+        groupId: 901,
+        channelId: 'general',
+        upToTimestamp: now,
+      };
+      expect(await device.buildSignedReadState(pending)).toBeNull();
+      expect(sign).not.toHaveBeenCalled();
+      now = ahead;
+      expect(await device.buildSignedReadState(pending)).not.toBeNull();
+    } finally {
+      device.close();
+    }
+  });
+
   it('keeps a value that follows one signed by a clock that was ahead until it can be sent', async () => {
     const owner = createDmIdentity();
     const sent: SentWire[] = [];

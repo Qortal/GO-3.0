@@ -21495,6 +21495,10 @@ export class ReticulumChatManager extends EventEmitter {
     const signer = this.signLocalFields;
     if (!signer || this.isClosed) return null;
     const signedAt = this.nextReadSyncSignedAt(pending.ownerAddress);
+    // As in buildSignedDeviceState: nobody accepts it yet.
+    if (signedAt > this.now() + RETICULUM_CHAT_CONTROL_MAX_FUTURE_SKEW_MS) {
+      return null;
+    }
     // Recomputed here rather than trusted from the pending row. The durable
     // pending table has no coverage column, so a receipt replayed after a
     // restart would otherwise go out as V1 and lose the per-author detail.
@@ -59616,7 +59620,11 @@ export class ReticulumChatManager extends EventEmitter {
     const events: ReticulumDmEvent[] = [];
     for (const eventId of track.eventIds) {
       const event = this.db.getDirectEvent(eventId);
-      if (event) events.push(event);
+      // Signed while this device's clock was ahead: the other side refuses it
+      // until its time has come.
+      if (event && event.timestamp <= now + RETICULUM_CHAT_MAX_FUTURE_SKEW_MS) {
+        events.push(event);
+      }
     }
     let marked = 0;
     for (const event of events) {

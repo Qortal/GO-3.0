@@ -300,6 +300,7 @@ import { HubOnboardingTour } from '../Onboarding/HubOnboardingTour';
 import { OnboardingQChatPreview } from '../Onboarding/OnboardingQChatPreview';
 import { QORTAL_PROJECT_GROUP_ID } from './findGroupsPinned';
 import { getLastOpenChat, setLastOpenChat } from '../../utils/chatPersistence';
+import { subscribeGoClock } from '../../utils/goClock';
 import { mobileAppsShellSx } from '../Mobile/mobileLayout';
 import { rememberQdnAvatarPrewarmPeerNames } from '../../lib/qdnAvatars/prewarmSources';
 import {
@@ -399,7 +400,10 @@ type ReticulumBackgroundEvent = {
   readByOwner?: boolean;
 };
 
-const RETICULUM_RENDERER_ONLINE_SINCE_MS = Date.now();
+let reticulumRendererOnlineSinceMs = Date.now();
+subscribeGoClock((stepMs) => {
+  reticulumRendererOnlineSinceMs += stepMs;
+});
 
 type ReticulumNotificationSummary = {
   groupId?: number;
@@ -578,7 +582,7 @@ const reticulumBroadcastScopeForEvent = (
     groupId: Number(event.groupId),
     channelId: String(event.channelId || 'general'),
     timestamp: Number(event.timestamp || 0),
-    onlineSinceMs: RETICULUM_RENDERER_ONLINE_SINCE_MS,
+    onlineSinceMs: reticulumRendererOnlineSinceMs,
     mentionTargets: event.mentionTargets,
   });
 

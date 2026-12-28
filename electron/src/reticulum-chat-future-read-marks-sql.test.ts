@@ -192,14 +192,34 @@ describe('read marks from a clock that was ahead (real SQL)', () => {
     expect(db.getDirectSummaries(OWNER)[0]?.unreadCount).toBe(1);
   });
 
-  it('stay as they are up to a minute ahead', () => {
-    db.insertEvent(post('fast', PEER, NOW + 50_000), false);
-    readUpTo(NOW + 50_000);
-    const readAt = db.getReadWatermarkLocalReadAt(GROUP_ID, CHANNEL, OWNER);
+  it('stay up to a message that was read, from a sender whose clock is fast', () => {
+    const fast = NOW + 3 * 60_000;
+    db.insertEvent(post('fast', PEER, fast), false);
+    readUpTo(fast);
+    expect(unread()).toBe(0);
+    vi.setSystemTime(NOW + 30_000);
     reopen();
-    expect(db.getReadWatermark(GROUP_ID, CHANNEL, OWNER)).toBe(NOW + 50_000);
-    expect(db.getReadWatermarkLocalReadAt(GROUP_ID, CHANNEL, OWNER)).toBe(
-      readAt
+    expect(db.getReadWatermark(GROUP_ID, CHANNEL, OWNER)).toBe(fast);
+    expect(unread()).toBe(0);
+  });
+
+  it('keep what was read when the clock is behind for one start', () => {
+    db.insertEvent(post('one', PEER, NOW - 2 * 60_000), false);
+    db.insertEvent({ ...post('two', PEER, NOW - 60_000), authorSeq: 2 }, false);
+    readUpTo(NOW - 60_000);
+    expect(unread()).toBe(0);
+
+    vi.setSystemTime(NOW - 2 * HOUR);
+    reopen();
+    expect(unread()).toBe(0);
+    vi.setSystemTime(NOW + 1_000);
+    reopen();
+    expect(unread()).toBe(0);
+
+    db.insertEvent(
+      { ...post('three', PEER, NOW + 1_000), authorSeq: 3 },
+      false
     );
+    expect(unread()).toBe(1);
   });
 });

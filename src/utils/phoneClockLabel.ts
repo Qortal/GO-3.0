@@ -13,7 +13,8 @@ function timeText(ms: number, language?: string): string {
       ? ['second', Math.round(ms / 1_000)]
       : ms < 2 * HOUR_MS
         ? ['minute', Math.round(ms / MINUTE_MS)]
-        : ms < 48 * HOUR_MS
+        : // Up to 60: Arabic has a word of its own for two days.
+          ms < 60 * HOUR_MS
           ? ['hour', Math.round((ms / HOUR_MS) * 10) / 10]
           : ['day', Math.round(ms / (24 * HOUR_MS))];
   return new Intl.NumberFormat(language, {

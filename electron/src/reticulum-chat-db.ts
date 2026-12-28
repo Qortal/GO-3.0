@@ -6996,17 +6996,40 @@ export class ReticulumChatDatabase {
    * Marks left by a clock that was ahead: until the time they name, every new
    * message would count as read. A little ahead is another sender's clock (see
    * ReticulumChatReadBoundary).
+   *
+   * Never below a message of someone else that was read: when this clock is
+   * the wrong one now, behind the true time, the marks are right.
    */
   private capFutureReadWatermarks(now = Date.now()): void {
-    for (const [table, column] of [
-      ['reticulum_chat_read_watermarks', 'timestamp'],
-      ['reticulum_chat_read_watermarks', 'local_read_at'],
-      ['rchat_dm_read_watermarks', 'timestamp'],
-    ]) {
-      this.db
-        .prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} > ?`)
-        .run(now, now + READ_WATERMARK_MAX_FUTURE_MS);
-    }
+    const limit = now + READ_WATERMARK_MAX_FUTURE_MS;
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks AS mark
+         SET timestamp = MAX(?, COALESCE((
+           SELECT MAX(event.timestamp)
+           FROM reticulum_chat_events event
+           WHERE event.group_id = mark.group_id
+             AND event.channel_id = mark.channel_id
+             AND event.timestamp <= mark.timestamp
+             AND event.author_address <> mark.address
+         ), 0))
+         WHERE timestamp > ?`
+      )
+      .run(now, limit);
+    // Not below the mark: that would turn on the reading of late messages by
+    // arrival (effectiveReadWatermark).
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks
+         SET local_read_at = MAX(?, timestamp) WHERE local_read_at > ?`
+      )
+      .run(now, limit);
+    // A direct message carries its own read_at.
+    this.db
+      .prepare(
+        'UPDATE rchat_dm_read_watermarks SET timestamp = ? WHERE timestamp > ?'
+      )
+      .run(now, limit);
   }
 
   private pruneExpiredDirectMessagesThrottled(now = Date.now()): void {

@@ -515,7 +515,7 @@ export function MobileCallRoot({
         : null;
 
   // A clock correction restarts the network and the chat engine.
-  const callUnderway = Boolean(activeView) || ringing;
+  const callUnderway = dm.callState !== 'idle' || groupActive;
   useEffect(() => (callUnderway ? holdGoClock() : undefined), [callUnderway]);
 
   const [silenced, setSilenced] = useState(false);

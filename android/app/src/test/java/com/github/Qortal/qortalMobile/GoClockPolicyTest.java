@@ -133,6 +133,33 @@ public class GoClockPolicyTest {
     }
 
     @Test
+    public void aPhoneThatIsRightAgainIsLeftAlone() {
+        // Automatic time was switched on. In the days after, the time since
+        // boot drifts away from the clock Android keeps right.
+        GoClockPolicy.State state = measured(HOUR, true, BY_HAND).withPhoneAnchor(TRUE_ANCHOR, AUTO);
+        assertPhoneClockUsed(state);
+        assertPhoneClockUsed(state.withPhoneAnchor(TRUE_ANCHOR + 7_000L, AUTO));
+
+        // Set right by hand: the node in use saying so is enough.
+        GoClockPolicy.State byHand = measured(HOUR, true, BY_HAND)
+            .withPhoneAnchor(TRUE_ANCHOR, BY_HAND)
+            .withPhoneAnchor(TRUE_ANCHOR + 7_000L, BY_HAND);
+        assertCorrected(byHand, 7_000L);
+        GoClockPolicy.State asked = byHand.withReading(20L, 50L, false, BY_HAND);
+        assertPhoneClockUsed(asked);
+        assertEquals(Long.valueOf(20L), asked.measuredOffsetMs());
+    }
+
+    @Test
+    public void switchingAutomaticTimeDecidesAnew() {
+        GoClockPolicy.State state = measured(HOUR, false, BY_HAND);
+        GoClockPolicy.State on = state.withPhoneAnchor(TRUE_ANCHOR + HOUR, AUTO);
+        assertPhoneClockUsed(on);
+        assertEquals(state.rev + 1, on.rev);
+        assertCorrected(on.withPhoneAnchor(TRUE_ANCHOR + HOUR, BY_HAND), HOUR);
+    }
+
+    @Test
     public void aReadingNoBetterThanTheOneInUseDoesNotMoveGoTime() {
         GoClockPolicy.State state = measured(HOUR, false, BY_HAND);
         assertCorrected(state.withReading(HOUR + 300L, 400L, false, BY_HAND), HOUR);

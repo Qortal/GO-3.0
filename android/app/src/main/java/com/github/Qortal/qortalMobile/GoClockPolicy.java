@@ -31,9 +31,12 @@ public final class GoClockPolicy {
      * then, and for a large difference, a second node has to agree.
      */
     public static boolean corrects(long offsetMs, boolean confirmed, boolean autoTime) {
-        long distance = Math.abs(offsetMs);
-        if (distance < MIN_CORRECTION_MS) return false;
-        return confirmed || (!autoTime && distance <= MAX_UNCONFIRMED_MS);
+        if (isRight(offsetMs)) return false;
+        return confirmed || (!autoTime && Math.abs(offsetMs) <= MAX_UNCONFIRMED_MS);
+    }
+
+    private static boolean isRight(long offsetMs) {
+        return Math.abs(offsetMs) < MIN_CORRECTION_MS;
     }
 
     /** The phone's clock and the true time side by side. Immutable. */
@@ -53,9 +56,13 @@ public final class GoClockPolicy {
         ) {
             this.phoneAnchorMs = phoneAnchorMs;
             this.trueAnchorMs = trueAnchorMs;
-            this.confirmed = trueAnchorMs != null && confirmed;
+            // A phone that sets itself and shows the same time needs no
+            // reading any more: Android keeps its clock right, while the time
+            // since boot slowly drifts away from it.
+            this.confirmed = trueAnchorMs != null && confirmed
+                && !(autoTime && isRight(phoneAnchorMs - trueAnchorMs));
             this.corrected = trueAnchorMs != null
-                && corrects(phoneAnchorMs - trueAnchorMs, confirmed, autoTime);
+                && corrects(phoneAnchorMs - trueAnchorMs, this.confirmed, autoTime);
             this.rev = rev;
         }
 
@@ -66,16 +73,24 @@ public final class GoClockPolicy {
             return new State(phoneAnchorMs, trueAnchorMs, confirmed, autoTime, 1L);
         }
 
-        /** The phone's clock was looked at again; the same object unless it was set. */
+        /**
+         * The phone's clock was looked at again; the same object unless it was
+         * set, or automatic time was switched and changes the decision.
+         */
         public State withPhoneAnchor(long nextPhoneAnchorMs, boolean autoTime) {
-            if (Math.abs(nextPhoneAnchorMs - phoneAnchorMs) <= CLOCK_SET_MS) return this;
+            boolean sameDecision = trueAnchorMs == null
+                || corrects(phoneAnchorMs - trueAnchorMs, confirmed, autoTime) == corrected;
+            if (sameDecision && Math.abs(nextPhoneAnchorMs - phoneAnchorMs) <= CLOCK_SET_MS) {
+                return this;
+            }
             return new State(nextPhoneAnchorMs, trueAnchorMs, confirmed, autoTime, rev + 1);
         }
 
         /**
          * A node was asked: the phone is {@code offsetMs} ahead of it, give or
          * take {@code uncertaintyMs}. What two nodes confirmed since the phone
-         * started stands until two nodes say otherwise.
+         * started stands until two nodes say otherwise, or one node and the
+         * phone's own clock agree.
          */
         public State withReading(
             long offsetMs, long uncertaintyMs, boolean readingConfirmed, boolean autoTime
@@ -84,7 +99,8 @@ public final class GoClockPolicy {
             boolean nextConfirmed = readingConfirmed;
             if (trueAnchorMs != null) {
                 long distance = Math.abs(anchorMs - trueAnchorMs);
-                boolean contradicts = confirmed && !readingConfirmed && distance > AGREE_MS;
+                boolean contradicts = confirmed && !readingConfirmed
+                    && distance > AGREE_MS && !isRight(offsetMs);
                 // No better than the one in use: GO's time need not move for it.
                 if (contradicts || distance <= uncertaintyMs) anchorMs = trueAnchorMs;
                 if (contradicts || distance <= AGREE_MS) nextConfirmed |= confirmed;
