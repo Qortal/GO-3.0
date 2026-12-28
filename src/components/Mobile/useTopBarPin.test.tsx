@@ -12,6 +12,12 @@ import { launcherEditsAtom } from '../Apps/AppsLauncher/launcherQdnSync';
 import { useTopBarPin } from './useTopBarPin';
 import type { OpenTab } from './useOpenTabs';
 
+// Saved in the background, encrypted: that would end after the test did.
+vi.mock('./mobileTabOrganization', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./mobileTabOrganization')>()),
+  saveMobileTabOrganization: async () => {},
+}));
+
 const setup = (
   tab: OpenTab | null,
   url: string,
