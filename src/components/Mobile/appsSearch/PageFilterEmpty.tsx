@@ -20,6 +20,7 @@ export function PageFilterEmpty({
     <Box
       sx={{
         alignItems: 'center',
+        alignSelf: 'stretch',
         display: 'flex',
         flexDirection: 'column',
         gap: 2,
