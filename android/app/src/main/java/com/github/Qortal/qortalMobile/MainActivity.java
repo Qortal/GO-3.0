@@ -596,6 +596,7 @@ public class MainActivity extends BridgeActivity {
             }
             applySafeAreaInsets(webView, insets);
             pushWindowMetrics(webView, insets);
+            ImmersivePlugin.onKeyboard(this, SafeAreaInsetsPolicy.keyboardUp(insets));
             return insets;
         });
         // Split screen, folds and freeform windows can change the size with
