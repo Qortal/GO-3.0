@@ -50,4 +50,13 @@ describe('pickNextTabFromMru', () => {
     expect(pickNextTabFromMru([], ['a'])).toBeNull();
     expect(pickNextTabFromMru([tab('a')], ['x'])).toBeNull();
   });
+
+  it('closes only the tabs it is asked to', () => {
+    const tabs = [tab('a'), tab('b'), tab('c', true), tab('d')];
+    const closes = (item: { tabId: string }) => item.tabId !== 'a';
+    expect(tabsLeftByCloseAll(tabs, 'd', ['a', 'd'], closes)).toEqual({
+      kept: [tab('a'), tab('c', true)],
+      nextTab: tab('a'),
+    });
+  });
 });

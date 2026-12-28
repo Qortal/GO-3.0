@@ -89,12 +89,28 @@ const wait = async (ms: number) => {
   });
 };
 
-/** A long press let go without moving: the card's options. */
+/**
+ * A long press: the card's menu is there before the finger lifts, and the
+ * click that lifting it makes goes nowhere.
+ */
 const longPress = async (element: Element) => {
   fireEvent.mouseDown(element, { button: 0, clientX: 10, clientY: 10 });
-  await wait(430);
+  await wait(330);
+  expect(
+    screen.getByRole('dialog', { name: 'core:tabs_home.tab_options' })
+  ).toBeInTheDocument();
   fireEvent.mouseUp(window, { clientX: 10, clientY: 10 });
+  fireEvent.click(document.querySelector('.MuiBackdrop-root') ?? element);
+  expect(
+    screen.getByRole('dialog', { name: 'core:tabs_home.tab_options' })
+  ).toBeInTheDocument();
 };
+const menuGone = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByRole('dialog', { name: 'core:tabs_home.tab_options' })
+    ).toBeNull()
+  );
 
 const renderSection = async ({ isVisible = true } = {}) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
@@ -141,6 +157,8 @@ const listeners = new Map<string, (event: CustomEvent) => void>();
 const NAMES = [
   'removeTab',
   'closeAllTabs',
+  'closeTabs',
+  'addTab',
   'updateOpenTab',
   'openGlobalSnackBar',
   'setSelectedTab',
@@ -271,10 +289,6 @@ describe('OpenTabsSection', () => {
     ]);
 
     await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
-    expect(
-      await screen.findByText('core:tabs_home.tab_options')
-    ).toBeInTheDocument();
-
     fireEvent.click(screen.getByText('core:tabs_home.change_address'));
     const input = (await screen.findByLabelText(
       'core:bookmarks.qortal_link'
@@ -296,6 +310,128 @@ describe('OpenTabsSection', () => {
     );
   });
 
+  it('a short tap goes to the tab, without the menu', async () => {
+    await renderSection();
+    showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
+    const card = screen.getByRole('button', { name: 'Q-Tube' });
+
+    fireEvent.mouseDown(card, { button: 0, clientX: 10, clientY: 10 });
+    await wait(120);
+    fireEvent.mouseUp(window, { clientX: 10, clientY: 10 });
+    fireEvent.click(card);
+    await wait(300);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(events.get('setSelectedTab')).toHaveLength(1);
+  });
+
+  it('the menu closes the tab with one tap', async () => {
+    await renderSection();
+    showTabs([
+      { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+      { tabId: 'b', service: 'APP', name: 'Q-Shop' },
+    ]);
+
+    await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'core:tabs_home.close_tab' })
+    );
+    await menuGone();
+    await wait(200);
+
+    expect(events.get('removeTab')).toEqual([{ tabId: 'a' }]);
+  });
+
+  it('Close others leaves the app that was held, with all its windows', async () => {
+    await renderSection();
+    showTabs([
+      { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+      { tabId: 'b', service: 'APP', name: 'Q-Shop' },
+      { tabId: 'c', service: 'APP', name: 'Q-Tube', path: 'channel/x' },
+      { tabId: 'd', service: 'APP', name: 'Q-Mail', lock: true },
+      { tabId: 'q', service: 'INTERNAL', internal: 'q-chat' },
+    ]);
+
+    await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
+    fireEvent.click(screen.getByText('core:tabs_home.close_others'));
+
+    expect(isClosing(cardOf('APP|q-shop'))).toBe(true);
+    // It may stay: AppsDesktop closes no locked tab without asking.
+    expect(isClosing(cardOf('APP|q-mail'))).toBe(false);
+    expect(isClosing(cardOf('APP|q-tube'))).toBe(false);
+    await wait(200);
+    expect(events.get('closeTabs')).toEqual([{ tabIds: ['b', 'd'] }]);
+    expect(events.get('removeTab')).toEqual([]);
+  });
+
+  it('closes every window of an app that has several', async () => {
+    await renderSection();
+    showTabs([
+      { tabId: 'a', service: 'APP', name: 'Q-Tube' },
+      { tabId: 'c', service: 'APP', name: 'Q-Tube', path: 'channel/x' },
+    ]);
+
+    await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
+    expect(screen.queryByText('core:tabs_home.close_others')).toBeNull();
+    fireEvent.click(screen.getByText('core:tabs_home.close_windows'));
+    await wait(200);
+
+    expect(events.get('closeTabs')).toEqual([{ tabIds: ['a', 'c'] }]);
+  });
+
+  it('pins the app from the menu, which stays open', async () => {
+    await renderSection();
+    showTabs([{ tabId: 'b', service: 'APP', name: 'Q-Shop' }]);
+
+    await longPress(screen.getByRole('button', { name: 'Q-Shop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'core:action.pin' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'core:action.unpin' })
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens the app once more, beside the tab', async () => {
+    await renderSection();
+    showTabs([{ tabId: 'b', service: 'APP', name: 'Q-Shop', path: 'item/1' }]);
+
+    await longPress(screen.getByRole('button', { name: 'Q-Shop' }));
+    fireEvent.click(screen.getByText('core:tabs_home.new_window'));
+
+    expect(events.get('addTab')).toEqual([
+      expect.objectContaining({ service: 'APP', name: 'Q-Shop' }),
+    ]);
+  });
+
+  it('offers no link, pin or folder for an app that is only on this phone', async () => {
+    await renderSection();
+    showTabs([
+      {
+        tabId: 'z',
+        service: 'APP',
+        name: 'Dev: my-app',
+        isDevZip: true,
+        isPreview: true,
+        url: 'http://node/render/hash/x',
+      },
+    ]);
+
+    await longPress(cardOf('APP|dev: my-app').querySelector('[role=button]')!);
+
+    for (const text of [
+      'core:action.pin',
+      'core:link_window.share',
+      'core:tabs_home.new_window',
+      'core:tabs_home.add_to_folder',
+      'core:tabs_home.change_address',
+      'core:tabs_home.app_details',
+    ]) {
+      expect(screen.queryByText(text)).toBeNull();
+    }
+    expect(screen.getByText('core:tabs_home.close_tab')).toBeInTheDocument();
+    expect(screen.getByText('core:tabs_home.rename_tab')).toBeInTheDocument();
+  });
+
   it('will not save an address it cannot read', async () => {
     await renderSection();
     showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
@@ -315,6 +451,9 @@ describe('OpenTabsSection', () => {
     showTabs([{ tabId: 'b', service: 'APP', name: 'Q-Shop', path: 'cart' }]);
 
     await longPress(screen.getByRole('button', { name: 'Q-Shop' }));
+    // The folders come out from under their row.
+    expect(screen.queryByRole('menuitem', { name: 'Media' })).toBeNull();
+    fireEvent.click(screen.getByText('core:tabs_home.add_to_folder'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Media' }));
 
     await waitFor(() => {
@@ -355,11 +494,8 @@ describe('OpenTabsSection', () => {
     };
 
     await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
-    await screen.findByText('core:tabs_home.tab_options');
     expect(pressBack().defaultPrevented).toBe(true);
-    await waitFor(() =>
-      expect(screen.queryByText('core:tabs_home.tab_options')).toBeNull()
-    );
+    await menuGone();
 
     await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
     fireEvent.click(await screen.findByText('core:tabs_home.change_address'));

@@ -303,6 +303,34 @@ describe('AppsDesktop Close All', () => {
     expect(shownApps()).toEqual(['Q-Mail']);
   });
 
+  it('closes only the tabs it is asked to, and stays on the one on screen', async () => {
+    await renderApps(false);
+    const ids = await openApps('Q-Tube', 'Q-Mail', 'Q-Wallets');
+    await settle();
+
+    fire('closeTabs', { tabIds: [ids['Q-Tube'], ids['Q-Mail']] });
+    await settle();
+
+    expect(navTabNames()).toEqual(['Q-Wallets']);
+    expect(shownApps()).toEqual(['Q-Wallets']);
+    expect(screen.queryByTestId('apps-snack')).toBeNull();
+    expect(clearSessionPermissionsByTabId).toHaveBeenCalledTimes(2);
+    expect(clearSessionPermissionsByTabId).not.toHaveBeenCalledWith(
+      ids['Q-Wallets']
+    );
+  });
+
+  it('closes every tab when it is asked to close all there are', async () => {
+    await renderApps(false);
+    const ids = await openApps('Q-Tube', 'Q-Mail');
+
+    fire('closeTabs', { tabIds: Object.values(ids) });
+    await settle();
+
+    expect(navTabNames()).toEqual([]);
+    expect(shell().section).toBe('home');
+  });
+
   it('stays on the locked tab that is on screen', async () => {
     await renderApps(false);
     const ids = await openApps('Q-Tube', 'Q-Mail');

@@ -5,7 +5,8 @@ import { FLIP_EASE, prefersReducedMotion } from './flip';
 
 /**
  * Launcher-style press on the items of a grid: a long press lifts the item.
- * Let go without moving and `onMenu` runs (folder or app options); move and
+ * Let go without moving and `onMenu` runs (folder or app options; with
+ * `menuOnHold` already while the finger is down); move and
  * the item follows the finger while the others make room (`onMove`, which
  * reorders the list; FLIP animates it), and letting go drops it (`onDrop`).
  *
@@ -24,6 +25,11 @@ type LongPressReorderOptions = {
   enabled?: boolean;
   /** False: a long press only opens the menu; moving after it cancels. */
   allowDrag?: boolean;
+  /**
+   * For items that are not dragged: `onMenu` runs as soon as the press is
+   * long enough, not once the finger is lifted.
+   */
+  menuOnHold?: boolean;
   onMenu: (id: string, element: HTMLElement) => void;
   onMove: (id: string, overId: string) => void;
   /**
@@ -60,6 +66,10 @@ type LongPressReorderOptions = {
 export type LandingBox = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 
 const LONG_PRESS_MS = 380;
+/** Sooner than a drag starts: nothing else can come of the press. */
+export const MENU_HOLD_MS = 280;
+/** A lifted finger's click comes at once; later ones are taps of their own. */
+const RELEASE_CLICK_MS = 350;
 const MOVE_CANCEL_PX = 7;
 const DRAG_START_PX = 8;
 const REORDER_HYSTERESIS_PX = 14;
@@ -161,6 +171,40 @@ const layoutBox = (element: HTMLElement, container: HTMLElement) => {
     bottom: origin.top + top + element.offsetHeight,
   };
 };
+
+/**
+ * A menu opened under a finger that is still down: the click of its release
+ * goes to whatever is there by then, the menu itself or the layer that
+ * closes it. That one click is swallowed.
+ */
+function swallowReleaseClick() {
+  let timer: number | null = null;
+  const stop = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('contextmenu', onContextMenu, true);
+    window.removeEventListener('pointerdown', stop, true);
+    for (const name of RELEASES) {
+      window.removeEventListener(name, onRelease, true);
+    }
+  };
+  const onClick = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    stop();
+  };
+  // A finger that stays longer would bring up Android's own menu.
+  const onContextMenu = (event: Event) => event.preventDefault();
+  const onRelease = () => {
+    timer ??= window.setTimeout(stop, RELEASE_CLICK_MS);
+  };
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('contextmenu', onContextMenu, true);
+  // The next press: the release was missed (its card is gone).
+  window.addEventListener('pointerdown', stop, true);
+  for (const name of RELEASES) window.addEventListener(name, onRelease, true);
+}
+const RELEASES = ['touchend', 'touchcancel', 'mouseup'] as const;
 
 export function useLongPressReorder(options: LongPressReorderOptions): void {
   const optionsRef = useRef(options);
@@ -414,20 +458,31 @@ export function useLongPressReorder(options: LongPressReorderOptions): void {
         frame: null,
         scrollerOverflow: null,
       };
-      current.timer = window.setTimeout(() => {
-        current.timer = null;
-        if (press !== current) return;
-        current.lifted = true;
-        claimHorizontalGesture(current.startStamp);
-        const scroller = optionsRef.current.scroller;
-        if (scroller) {
-          current.scrollerOverflow = scroller.style.overflowY;
-          scroller.style.overflowY = 'hidden';
-        }
-        window.getSelection?.()?.removeAllRanges();
-        navigator.vibrate?.(12);
-        current.element.setAttribute('data-reorder-lifted', 'true');
-      }, LONG_PRESS_MS);
+      const { menuOnHold } = optionsRef.current;
+      current.timer = window.setTimeout(
+        () => {
+          current.timer = null;
+          if (press !== current) return;
+          current.lifted = true;
+          claimHorizontalGesture(current.startStamp);
+          const scroller = optionsRef.current.scroller;
+          if (scroller) {
+            current.scrollerOverflow = scroller.style.overflowY;
+            scroller.style.overflowY = 'hidden';
+          }
+          window.getSelection?.()?.removeAllRanges();
+          navigator.vibrate?.(12);
+          if (menuOnHold) {
+            press = null;
+            swallowReleaseClick();
+            finish(current, false);
+            optionsRef.current.onMenu(current.id, current.element);
+            return;
+          }
+          current.element.setAttribute('data-reorder-lifted', 'true');
+        },
+        menuOnHold ? MENU_HOLD_MS : LONG_PRESS_MS
+      );
       press = current;
     };
 

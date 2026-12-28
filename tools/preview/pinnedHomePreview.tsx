@@ -287,6 +287,11 @@ subscribeToEvent('closeAllTabs', () => {
   openTabs = [];
   broadcast();
 });
+subscribeToEvent('closeTabs', (event: CustomEvent) => {
+  const closing: string[] = event.detail?.data?.tabIds ?? [];
+  openTabs = openTabs.filter((tab) => !closing.includes(tab.tabId));
+  broadcast();
+});
 subscribeToEvent('setSelectedTab', (event: CustomEvent) => {
   selected = event.detail?.data;
   console.log('[preview] select tab', selected?.name);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, ButtonBase, Paper, Typography, useTheme } from '@mui/material';
-import { alpha, darken } from '@mui/material/styles';
+import { alpha } from '@mui/material/styles';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded';
@@ -12,102 +12,18 @@ import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ShareRoundedIcon from '@mui/icons-material/ShareRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
-import { Capacitor } from '@capacitor/core';
-import { Share } from '@capacitor/share';
 import { useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'react-qr-code';
 import { executeEvent } from '../../../utils/events';
+import { shareLink } from '../../../utils/shareLink';
 import { WEB_GATEWAY_HOST, webLinkOf } from '../../../utils/webGatewayLink';
+import { ActionTile } from '../ActionTile';
 import { openFolderInAppsWindow } from '../tabsHome/folderToOpen';
 import type { OpenTab } from '../useOpenTabs';
 import { useTopBarPin } from '../useTopBarPin';
 
 type LinkKind = 'qortal' | 'web';
-
-type LinkActionProps = {
-  icon: SvgIconComponent;
-  label: string;
-  onClick: () => void;
-  /** For one that is on or off: which it is. */
-  pressed?: boolean;
-  disabled?: boolean;
-};
-
-/** One of the window's big buttons: what it does, under its icon. */
-const LinkAction = ({
-  icon: Icon,
-  label,
-  onClick,
-  pressed,
-  disabled,
-}: LinkActionProps) => {
-  const theme = useTheme();
-  const tone = theme.palette.primary.main;
-  const isDark = theme.palette.mode === 'dark';
-  return (
-    <ButtonBase
-      aria-pressed={pressed}
-      disabled={disabled}
-      onClick={onClick}
-      sx={{
-        alignItems: 'center',
-        borderRadius: '14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 0.6,
-        justifyContent: 'flex-start',
-        minWidth: 0,
-        opacity: disabled ? 0.4 : 1,
-        px: 0,
-        py: 0.75,
-        '&:active > span:first-of-type': { transform: 'scale(0.93)' },
-      }}
-    >
-      <Box
-        component="span"
-        sx={{
-          alignItems: 'center',
-          backgroundColor: pressed ? tone : alpha(tone, isDark ? 0.16 : 0.2),
-          borderRadius: '15px',
-          // The light theme's blue is too pale for a line drawing on its tint.
-          color: pressed
-            ? theme.palette.primary.contrastText
-            : isDark
-              ? tone
-              : darken(tone, 0.35),
-          display: 'flex',
-          height: 46,
-          justifyContent: 'center',
-          transition: 'background-color 160ms ease, transform 140ms ease',
-          width: 46,
-        }}
-      >
-        <Icon sx={{ fontSize: 23 }} />
-      </Box>
-      <Typography
-        component="span"
-        sx={{
-          color: 'text.primary',
-          display: '-webkit-box',
-          fontSize: '0.65rem',
-          fontWeight: 600,
-          letterSpacing: '-0.015em',
-          hyphens: 'auto',
-          lineHeight: 1.2,
-          maxWidth: '100%',
-          overflow: 'hidden',
-          overflowWrap: 'break-word',
-          textAlign: 'center',
-          WebkitBoxOrient: 'vertical',
-          WebkitLineClamp: 2,
-        }}
-      >
-        {label}
-      </Typography>
-    </ButtonBase>
-  );
-};
 
 const LinkKindButton = ({
   icon: Icon,
@@ -204,24 +120,13 @@ export const LinkWindow = ({
     }
   };
 
-  const share = async () => {
+  const share = () => {
     // Closed first, so Android's sheet opens over the page.
     onClose();
-    try {
-      // Android's own sheet; navigator.share often has no targets in a
-      // WebView.
-      if (Capacitor.isNativePlatform()) {
-        await Share.share({
-          title: title || 'Qortal',
-          text: link,
-          dialogTitle: label('core:link_window.share_link'),
-        });
-      } else if (typeof navigator.share === 'function') {
-        await navigator.share({ title: title || 'Qortal', text: link });
-      }
-    } catch {
-      // Called off.
-    }
+    void shareLink(link, {
+      title: title || 'Qortal',
+      dialogTitle: label('core:link_window.share_link'),
+    });
   };
 
   const openFolder = () => {
@@ -323,24 +228,24 @@ export const LinkWindow = ({
         }}
       >
         {pin ? (
-          <LinkAction
+          <ActionTile
             icon={pin.pinned ? PushPinRoundedIcon : PushPinOutlinedIcon}
             label={label(pin.pinned ? 'core:action.unpin' : 'core:action.pin')}
             onClick={pin.toggle}
             pressed={pin.pinned}
           />
         ) : null}
-        <LinkAction
+        <ActionTile
           icon={ShareRoundedIcon}
           label={label('core:link_window.share')}
-          onClick={() => void share()}
+          onClick={share}
         />
-        <LinkAction
+        <ActionTile
           icon={ContentCopyRoundedIcon}
           label={label('core:action.copy')}
           onClick={() => void copy()}
         />
-        <LinkAction
+        <ActionTile
           icon={QrCode2RoundedIcon}
           label={label('core:link_window.qr_code')}
           onClick={() => {
@@ -349,7 +254,7 @@ export const LinkWindow = ({
           }}
           pressed={showQr}
         />
-        <LinkAction
+        <ActionTile
           disabled={!onReload}
           icon={RefreshRoundedIcon}
           label={label('core:link_window.reload')}

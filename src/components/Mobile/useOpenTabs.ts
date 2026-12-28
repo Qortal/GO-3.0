@@ -71,6 +71,12 @@ export function closeAllOpenTabs() {
   executeEvent('closeAllTabs', {});
 }
 
+/** Close these tabs at once; a locked one stays, as with Close all. */
+export function closeOpenTabs(tabIds: string[]) {
+  if (!tabIds.length) return;
+  executeEvent('closeTabs', { data: { tabIds } });
+}
+
 /**
  * Select a live tab, or reopen a saved/restored private app with Name+Identifier
  * via the private decrypt/preview path (never public qortal://APP/).
