@@ -140,8 +140,9 @@ describe('setLocalDmAddresses before the engine runs', () => {
 describe('setBlockedAddresses', () => {
   const rpcs = () =>
     portPosts.filter((m) => m?.t === 'rpc').map((m) => [m.method, m.args]);
-  const start = () => {
+  const start = async () => {
     void api().getReadinessStatus();
+    await vi.advanceTimersByTimeAsync(0);
     return FakeWorker.instances[FakeWorker.instances.length - 1];
   };
 
@@ -155,6 +156,7 @@ describe('setBlockedAddresses', () => {
     expect(FakeWorker.instances).toHaveLength(0);
 
     const summaries = api().getDirectSummaries('Qowner');
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await summaries;
     expect(rpcs()).toEqual([
@@ -169,6 +171,7 @@ describe('setBlockedAddresses', () => {
     void api().setBlockedAddresses('Qowner', ['Qbob', 'Qcarol']);
     void api().setBlockedAddresses('Qowner', ['Qcarol']);
     const summaries = api().getDirectSummaries('Qowner');
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await summaries;
     expect(rpcs()).toEqual([
@@ -180,19 +183,19 @@ describe('setBlockedAddresses', () => {
     // It has heard of that one: the next engine gets the list alone.
     mod.stopMobileReticulumChat();
     portPosts = [];
-    await bootAndAnswer(start());
+    await bootAndAnswer(await start());
     expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qcarol']]]]);
 
     // Another account's list says nothing about who this one unblocked.
     mod.stopMobileReticulumChat();
     portPosts = [];
     void api().setBlockedAddresses('Qother', []);
-    await bootAndAnswer(start());
+    await bootAndAnswer(await start());
     expect(rpcs()).toEqual([['setBlockedAddresses', ['Qother', []]]]);
   });
 
   it('goes to a running engine at once, and to every later one', async () => {
-    await bootAndAnswer(start());
+    await bootAndAnswer(await start());
     expect(rpcs()).toEqual([]);
     const pushed = api().setBlockedAddresses('Qowner', ['Qbob']);
     await answerRpcs(FakeWorker.instances[0]);
@@ -205,7 +208,7 @@ describe('setBlockedAddresses', () => {
     await cleared;
     mod.stopMobileReticulumChat();
     portPosts = [];
-    await bootAndAnswer(start());
+    await bootAndAnswer(await start());
     expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qbob']]]]);
   });
 });
