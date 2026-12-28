@@ -457,6 +457,9 @@ export const AppsDevModeHome = ({
       {isShow && (
         <Dialog
           open={isShow}
+          onClose={(_event, reason) => {
+            if (reason === 'escapeKeyDown') onCancel();
+          }}
           aria-labelledby="alert-dialog-title"
           aria-describedby="alert-dialog-description"
           onKeyDown={(e) => {

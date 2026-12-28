@@ -30,6 +30,9 @@ export function InfoDialog({ open, message, onClose }: InfoDialogProps) {
   return (
     <Dialog
       open={open}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') onClose();
+      }}
       aria-labelledby="alert-dialog-title"
       aria-describedby="alert-dialog-description"
       PaperProps={{

@@ -353,6 +353,9 @@ export const AppsPrivate = ({ myName, myAddress }) => {
       {isOpenPrivateModal && (
         <Dialog
           open={isOpenPrivateModal}
+          onClose={(_event, reason) => {
+            if (reason === 'escapeKeyDown') setIsOpenPrivateModal(false);
+          }}
           aria-labelledby="alert-dialog-title"
           aria-describedby="alert-dialog-description"
           onKeyDown={(e) => {

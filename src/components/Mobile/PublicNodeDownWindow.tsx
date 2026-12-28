@@ -129,7 +129,11 @@ export function PublicNodeDownWindow({ enabled }: { enabled: boolean }) {
       waitForPublicNode();
       return true;
     },
-    { priority: BACK_PRIORITY.dialog, enabled: Boolean(view) }
+    {
+      priority: BACK_PRIORITY.dialog,
+      enabled: Boolean(view),
+      underWindows: true,
+    }
   );
 
   const reducedMotion = immersiveMotionReduced();
