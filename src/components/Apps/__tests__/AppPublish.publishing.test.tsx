@@ -455,7 +455,10 @@ describe('the publish form, against the node', () => {
     await chooseZip();
     await pressPublish();
 
-    expect(await screen.findByText('Insufficient balance')).toBeVisible();
+    await waitFor(() => expect(errorsShown()).toHaveLength(1));
+    expect(errorsShown()[0][1]).toMatchObject({
+      message: 'Insufficient balance',
+    });
     expect(published('JSON')).toHaveLength(0);
     expect(globalSnack()).toBeNull();
     expect(title()).toHaveValue('My App');

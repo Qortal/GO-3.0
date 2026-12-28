@@ -336,7 +336,7 @@ describe('AppPublish – what is not published yet', () => {
     renderForm({ onStatusChange });
     await waitFor(() => expect(title()).toHaveValue('Node title'));
     await chooseZip();
-    expect(last().unsaved).toBe(true);
+    await waitFor(() => expect(last().unsaved).toBe(true));
   });
 
   it('has nothing left once published: the form is done and the app opens', async () => {
