@@ -2,6 +2,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import componentSource from './ChatGroup.tsx?raw';
+import { editedItemFields } from './editTimes';
 import { normalizeReticulumChatHtmlContent } from './reticulumMessageHtml';
 import { reticulumPostDeliveryItemFields } from './reticulumPostDeliveryState';
 import { mergeReticulumPayloadWithVerifiedEnvelope } from '../../utils/reticulumEventEnvelope';
@@ -59,6 +60,7 @@ const converter = ({
     {
       appliedReticulumChannelMetadataEventIdsRef: { current: new Set() },
       DEFAULT_RETICULUM_CHANNEL_ID: 'general',
+      editedItemFields,
       groupEnvelopeScopeOf,
       isE2eEnvelope,
       isPrivate: true,
@@ -130,6 +132,24 @@ describe('ChatGroup reading end-to-end envelopes', () => {
     expect(item.reticulumPayloadPending).toBeUndefined();
     // A sealed event tells the chat that this group encrypts.
     expect(noteReticulumGroupSealedEvent).toHaveBeenCalledWith(42);
+  });
+
+  it('hands on when a message was edited, also while it waits for its key', async () => {
+    const { convert } = converter();
+    const edited = { editTimestamps: [300, 200] };
+    await expect(convert(groupEvent(edited))).resolves.toMatchObject({
+      editTimestamps: [200, 300],
+    });
+    await expect(
+      convert(
+        groupEvent({
+          ...edited,
+          encryptedPayload: SEALED,
+          payloadState: 'waiting_key',
+        })
+      )
+    ).resolves.toMatchObject({ editTimestamps: [200, 300] });
+    expect(await convert(groupEvent())).not.toHaveProperty('isEdit');
   });
 
   it('shows an envelope that is not open as waiting, never as its raw text', async () => {

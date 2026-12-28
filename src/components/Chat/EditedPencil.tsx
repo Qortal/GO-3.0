@@ -21,14 +21,16 @@ export const useEditedLabel = () => {
         });
 };
 
-/** The moments of a message's edits, newest first. */
+/** The moments of a message's edits, newest first, each minute once. */
 export const editMoments = (times: readonly number[]): string[] => {
-  const newest = times
-    .slice(-MAX_TIMES_SHOWN)
-    .reverse()
-    .map(formatMessageDetailMoment)
-    .filter(Boolean);
-  return times.length > MAX_TIMES_SHOWN ? [...newest, '…'] : newest;
+  const moments = new Set<string>();
+  for (let index = times.length - 1; index >= 0; index -= 1) {
+    const moment = formatMessageDetailMoment(times[index]);
+    if (!moment || moments.has(moment)) continue;
+    if (moments.size === MAX_TIMES_SHOWN) return [...moments, '…'];
+    moments.add(moment);
+  }
+  return [...moments];
 };
 
 /**

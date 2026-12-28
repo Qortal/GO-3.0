@@ -38,4 +38,12 @@ describe('editMoments', () => {
     expect(moments[0]).toBe(formatMessageDetailMoment(times[11]));
     expect(moments[10]).toBe('…');
   });
+
+  it('names a minute with several edits once', () => {
+    const minute = 1_800_000_000_000;
+    expect(editMoments([minute, minute + 60_000, minute + 65_000])).toEqual([
+      formatMessageDetailMoment(minute + 60_000),
+      formatMessageDetailMoment(minute),
+    ]);
+  });
 });
