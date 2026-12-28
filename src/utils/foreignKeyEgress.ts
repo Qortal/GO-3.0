@@ -38,6 +38,7 @@ type ForeignKeyEgress =
       reason: 'public-node' | 'cleartext' | 'invalid-url';
     };
 
+// qortalnodes.live is no longer Qortal's; listed so coin keys never go there.
 const PUBLIC_NODE_SUFFIXES = ['qortal.org', 'qortal.link', 'qortalnodes.live'];
 
 const hostOf = (url: string): string => {
