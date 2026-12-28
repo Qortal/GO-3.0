@@ -1211,6 +1211,7 @@
     "download_failed": "فشل التنزيل",
     "downloading_image": "جارٍ تنزيل الصورة…",
     "edit_message": "تعديل الرسالة",
+    "edit_not_sent": "تعذّر إرسال تعديلك. تبقى الرسالة كما كانت.",
     "edited_times_few": "تم التعديل {{count}} مرات",
     "edited_times_many": "تم التعديل {{count}} مرة",
     "edited_times_one": "تم التعديل {{count}} مرة",

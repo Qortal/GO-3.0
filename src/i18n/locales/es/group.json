@@ -1175,6 +1175,7 @@
     "download_failed": "Error de descarga",
     "downloading_image": "Descargando imagen…",
     "edit_message": "editar mensaje",
+    "edit_not_sent": "No se pudo enviar tu cambio. El mensaje queda como estaba.",
     "edited_times_one": "editado {{count}} vez",
     "edited_times_other": "editado {{count}} veces",
     "emoji_categories": "categorías de emoji",

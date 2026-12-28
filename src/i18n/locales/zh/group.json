@@ -1175,6 +1175,7 @@
     "download_failed": "下载失败",
     "downloading_image": "正在下载图片…",
     "edit_message": "编辑消息",
+    "edit_not_sent": "无法发送您的修改。消息保持原样。",
     "edited_times_one": "已编辑 {{count}} 次",
     "edited_times_other": "已编辑 {{count}} 次",
     "emoji_categories": "表情类别",

@@ -1175,6 +1175,7 @@
     "download_failed": "Allalaadimine ebaõnnestus",
     "downloading_image": "Pildi allalaadimine…",
     "edit_message": "muuda sõnumit",
+    "edit_not_sent": "Sinu muudatust ei saanud saata. Sõnum jääb endiseks.",
     "edited_times_one": "muudetud {{count}} kord",
     "edited_times_other": "muudetud {{count}} korda",
     "emoji_categories": "emotikonide kategooriad",

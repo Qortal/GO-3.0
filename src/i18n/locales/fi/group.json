@@ -1175,6 +1175,7 @@
     "download_failed": "Lataus epäonnistui",
     "downloading_image": "Ladataan kuvaa…",
     "edit_message": "muokkaa viestiä",
+    "edit_not_sent": "Muokkaustasi ei voitu lähettää. Viesti pysyy ennallaan.",
     "edited_times_one": "muokattu {{count}} kerran",
     "edited_times_other": "muokattu {{count}} kertaa",
     "emoji_categories": "emojiluokat",

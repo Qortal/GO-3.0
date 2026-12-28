@@ -20,6 +20,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
   message that is joined to the one before it, and on messages edited before
   the channel was opened; there nothing said so until now.
 
+### Fixed
+
+- **An edit that couldn't be sent says so** _(shared)_ — the message only
+  stayed pale. It now shows as it was, with a note that the edit wasn't sent.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

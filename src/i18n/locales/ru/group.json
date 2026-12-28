@@ -1193,6 +1193,7 @@
     "download_failed": "Ошибка загрузки",
     "downloading_image": "Загрузка изображения…",
     "edit_message": "редактировать сообщение",
+    "edit_not_sent": "Не удалось отправить изменение. Сообщение осталось прежним.",
     "edited_times_few": "отредактировано {{count}} раза",
     "edited_times_many": "отредактировано {{count}} раз",
     "edited_times_one": "отредактировано {{count}} раз",
