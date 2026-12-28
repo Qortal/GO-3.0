@@ -115,6 +115,11 @@ export interface ExtrasSummary {
   /** Pictures to show in a preview, first ones first. */
   shotUrls: string[];
   version: string;
+  /**
+   * Something filled in waits for what the node has: published now, it would
+   * be left out.
+   */
+  isWaiting: boolean;
 }
 
 export const extrasPartCount = (extras: PublishExtras | null) =>
@@ -523,6 +528,9 @@ export const PublishPageExtras = forwardRef<
       shotCount: list.length,
       shotUrls: list.slice(0, 3).map((shot) => shot.url),
       version: isKnown(pageLoad) ? version.trim() : '',
+      isWaiting:
+        (shotsLoad === 'loading' && shots.length > 0) ||
+        (pageLoad === 'loading' && !!(version.trim() || whatsNew.trim())),
     };
   }, [
     existingDrafts,

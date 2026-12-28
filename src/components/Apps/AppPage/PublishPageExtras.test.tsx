@@ -31,6 +31,7 @@ vi.mock('./screenshotImage', () => ({
 }));
 
 import {
+  type ExtrasSummary,
   extrasPartCount,
   PublishExtrasHandle,
   PublishPageExtras,
@@ -740,7 +741,12 @@ describe('the screenshots part', () => {
 
   describe('filled in before the app is known', () => {
     const extrasOf = (
-      props: { name: string; service?: string; isOnlyName?: boolean },
+      props: {
+        name: string;
+        service?: string;
+        isOnlyName?: boolean;
+        onSummaryChange?: (summary: ExtrasSummary) => void;
+      },
       ref: React.Ref<PublishExtrasHandle>
     ) => (
       <ThemeProvider theme={createTheme()}>
@@ -770,6 +776,22 @@ describe('the screenshots part', () => {
         version: '2.0',
         whatsNew: 'All new',
       });
+    });
+
+    it('says that it waits while what the app has is read', async () => {
+      nodeWith(PAGE, TWO_SHOTS);
+      const onSummaryChange = vi.fn();
+      const waits = () =>
+        onSummaryChange.mock.lastCall?.[0].isWaiting as boolean;
+      const ref = createRef<PublishExtrasHandle>();
+      const view = render(extrasOf({ name: '', onSummaryChange }, ref));
+      await fillIn();
+      expect(waits()).toBe(false);
+      view.rerender(extrasOf({ name: 'MyApp', onSummaryChange }, ref));
+      // Published now, the added picture would be left out.
+      expect(waits()).toBe(true);
+      await waitFor(() => expect(waits()).toBe(false));
+      expect(ref.current!.prepare().shots).toHaveLength(3);
     });
 
     it('adds its pictures after the ones the app has', async () => {

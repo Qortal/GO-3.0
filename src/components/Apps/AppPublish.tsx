@@ -662,7 +662,8 @@ export const AppPublish = ({
 
   const publishApp = async () => {
     // Publishing before the form is filled in would replace the app's details.
-    if (prefillPending || publishingRef.current) return;
+    if (prefillPending || extrasSummary?.isWaiting || publishingRef.current)
+      return;
     if (isTooLarge) {
       partRefs.current.files?.scrollIntoView?.({
         behavior: 'smooth',
@@ -1337,7 +1338,7 @@ export const AppPublish = ({
             <PublishSummaryCard
               busy={!!isLoading || publishing}
               checklist={checklist}
-              disabled={prefillPending}
+              disabled={prefillPending || !!extrasSummary?.isWaiting}
               onPublish={publishApp}
               parts={parts}
               publishLabel={t('core:action.publish', capital)}

@@ -92,6 +92,7 @@ describe("the publish form's summary of the screenshots", () => {
       screenshots: 'none',
       shotCount: 0,
       shotUrls: [],
+      isWaiting: false,
     });
     const input = document.querySelector(
       'input[type="file"]'
