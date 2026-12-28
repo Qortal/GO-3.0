@@ -150,6 +150,10 @@ export function getPublishWindowSnapshot(): PublishWindowSnapshot {
   return snapshot;
 }
 
+/** Whether something is being published for the Q-App in this tab. */
+export const isTabPublishing = (tabId: string | undefined): boolean =>
+  snapshot.jobs.some((job) => job.tabId === tabId && job.outcome === 'running');
+
 const findJob = (jobId: string) => jobs.find((job) => job.id === jobId);
 
 function patchJob(

@@ -11,6 +11,16 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Open Q-Apps after another node is chosen** _(mobile)_ — they stayed on
+  the node they were loaded from, also while still loading from one that did
+  not answer, until each was reloaded or GO was restarted. The app on screen
+  is loaded again from the new node now, on the page it showed; the other
+  tabs when they are opened, and one that is publishing when that is done.
+  Private apps, widgets, the list of apps and the marks for what is ready to
+  open follow the node too.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

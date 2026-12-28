@@ -6,12 +6,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { Box } from '@mui/material';
 import { getBaseApiReact } from '../../App';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
 import { useFrame } from 'react-frame-component';
+import { useReloadOnNodeChange } from '../../hooks/useNodeUrl';
 import { useQortalMessageListener } from '../../hooks/useQortalMessageListener';
+import {
+  isTabPublishing,
+  subscribePublishWindow,
+} from '../../qdn/publish/publishJobs';
 import { useThemeContext } from '../Theme/ThemeContext';
 import { useTranslation } from 'react-i18next';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
@@ -223,6 +229,27 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         unsubscribeFromEvent('refreshApp', refreshAppFunc);
       };
     }, [app, path, isDevMode, themeMode, currentLang]);
+
+    // Another node was chosen: the page is loaded again from it, with the
+    // page it shows. A tab in the background waits until it is opened, and
+    // one that is publishing until that is done, or the app would miss it.
+    const publishing = useSyncExternalStore(subscribePublishWindow, () =>
+      isTabPublishing(app?.tabId)
+    );
+    useReloadOnNodeChange(hide || publishing, () => {
+      // A private app or a Dev Mode zip is built again for that node.
+      if (app?.isPreview && app?.refreshFunc) {
+        app.refreshFunc(app.tabId);
+        return;
+      }
+      // Still loading: the page it was opened with.
+      if (!showsOwnAddress && !path) {
+        const next = tabAddress(app, isDevMode, themeMode, currentLang);
+        if (next) setUrl(next);
+        return;
+      }
+      refreshAppFunc({ detail: { tabId: app?.tabId } });
+    });
 
     // Not on mount: the address the frame opens at carries both. These used
     // to find no address there yet; now the frame has it from the start.
