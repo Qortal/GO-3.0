@@ -11330,6 +11330,72 @@ export class ReticulumChatDatabase {
     );
   }
 
+  /**
+   * When each of these messages was edited, oldest first, for the messages
+   * that were. Their rows hold the newest text only, so without this a
+   * message read from the history doesn't say that it was edited.
+   */
+  getEditTimestampsForMessages(
+    messages: readonly ReticulumChatEvent[]
+  ): Map<string, number[]> {
+    const rootsById = new Map(
+      messages
+        .filter(
+          (event) =>
+            event.eventType === 'message' ||
+            event.eventType === 'attachment_manifest'
+        )
+        .slice(0, 501)
+        .map((event) => [event.eventId, event])
+    );
+    const timesByRoot = new Map<string, Set<number>>();
+    if (rootsById.size === 0) return new Map();
+    const collect = (event: ReticulumChatEvent) => {
+      const root = rootsById.get(event.targetEventId ?? '');
+      if (
+        !root ||
+        event.eventType !== 'edit' ||
+        !this.isMutationForMessageRoot(event, root)
+      ) {
+        return;
+      }
+      const times = timesByRoot.get(root.eventId) ?? new Set<number>();
+      times.add(event.timestamp);
+      timesByRoot.set(root.eventId, times);
+    };
+    const rows = this.db
+      .prepare(
+        `
+          SELECT * FROM reticulum_chat_events
+          INDEXED BY idx_reticulum_chat_events_target
+          WHERE event_type = 'edit'
+            AND target_event_id IN (${[...rootsById].map(() => '?').join(', ')})
+            AND ${RETICULUM_CHAT_VISIBLE_EVENT_SQL}
+        `
+      )
+      .all(...rootsById.keys()) as EventRow[];
+    for (const row of rows) collect(rowToEvent(row));
+    for (const event of this.memoryEvents.values()) {
+      if (event.eventType === 'edit' && this.eventIsVisible(event)) {
+        collect(event);
+      }
+    }
+    for (const root of rootsById.values()) {
+      // The edits themselves may be gone from the cache: the message still
+      // knows the time of its newest one.
+      const updatedAt = projectionUpdatedAtByEvent.get(root) ?? 0;
+      if (updatedAt > root.timestamp && !timesByRoot.has(root.eventId)) {
+        timesByRoot.set(root.eventId, new Set([updatedAt]));
+      }
+    }
+    return new Map(
+      [...timesByRoot].map(([eventId, times]) => [
+        eventId,
+        [...times].sort((left, right) => left - right),
+      ])
+    );
+  }
+
   getDiscussionIndex(
     groupId: number,
     channelId: string,

@@ -1175,6 +1175,8 @@
     "download_failed": "Lataus epäonnistui",
     "downloading_image": "Ladataan kuvaa…",
     "edit_message": "muokkaa viestiä",
+    "edited_times_one": "muokattu {{count}} kerran",
+    "edited_times_other": "muokattu {{count}} kertaa",
     "emoji_categories": "emojiluokat",
     "emoji_category": {
       "activities": "aktiviteetit",

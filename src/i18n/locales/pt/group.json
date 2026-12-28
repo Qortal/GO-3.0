@@ -1175,6 +1175,8 @@
     "download_failed": "Falha na transferência",
     "downloading_image": "A transferir a imagem…",
     "edit_message": "editar mensagem",
+    "edited_times_one": "editado {{count}} vez",
+    "edited_times_other": "editado {{count}} vezes",
     "emoji_categories": "categorias de emoji",
     "emoji_category": {
       "activities": "atividades",

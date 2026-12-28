@@ -12,6 +12,14 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **An orange pencil on edited messages** _(shared)_ — it replaces the word
+  "Edited". Point at it, or tap it on a phone, to see when the message was
+  edited, and how often if it was more than once. It now also shows on a
+  message that is joined to the one before it, and on messages edited before
+  the channel was opened; there nothing said so until now.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

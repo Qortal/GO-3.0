@@ -153,6 +153,12 @@ import { createReticulumImageRequestGate } from './reticulumImageRequestGate';
 import { ReticulumDmDeliveryGlyph } from './ReticulumDmDeliveryGlyph';
 import { hasReticulumDmDeliveryState } from './reticulumDmDeliveryState';
 import { ReticulumPostDeliveryGlyph } from './ReticulumPostDeliveryGlyph';
+import { EditedPencil, editMoments, useEditedLabel } from './EditedPencil';
+import { mergeEditTimes } from './editTimes';
+import {
+  formatMessageDetailMoment,
+  normalizeReticulumExpiryMs,
+} from './messageDetailMoment';
 import { hasReticulumPostDeliveryState } from './reticulumPostDeliveryState';
 import {
   DESKTOP_MESSAGE_ACTION_SIZES,
@@ -209,12 +215,6 @@ const RETICULUM_INLINE_IMAGE_MAX_HEIGHT = 360;
 const RETICULUM_INLINE_IMAGE_FALLBACK_WIDTH = 480;
 const RETICULUM_INLINE_IMAGE_FALLBACK_ASPECT_RATIO = '4 / 3';
 
-const normalizeReticulumExpiryMs = (value: unknown): number | null => {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return null;
-  return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
-};
-
 const formatReticulumExpiry = (value: number | null): string => {
   if (!value) return 'No Expiry';
   const date = new Date(value);
@@ -236,18 +236,6 @@ const isEventFromRowItself = (event: {
   event.currentTarget instanceof Node &&
   event.target instanceof Node &&
   event.currentTarget.contains(event.target);
-// Full date and time in the reader's locale, for the long-press details.
-const formatMessageDetailMoment = (value: unknown): string => {
-  const ms = normalizeReticulumExpiryMs(value);
-  if (!ms) return '';
-  const date = new Date(ms);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-};
 const RETICULUM_QUICK_REACTIONS = ['👍', '💯', '😂', '❤️'] as const;
 /**
  * A second tap this soon (and this close) is a double tap: it reacts with
@@ -1235,6 +1223,7 @@ export const MessageItemComponent = ({
     'question',
     'tutorial',
   ]);
+  const editedLabel = useEditedLabel();
   // A plain DM in a conversation that encrypts (set by useReticulumDirectChat
   // after the payload's own fields), a plain Reticulum group message in a
   // group that encrypts (never a local calendar reminder), or the legacy
@@ -2846,15 +2835,35 @@ export const MessageItemComponent = ({
       variant="channel"
     />
   ) : null;
+  // The row is typed loosely upstream; read the times through a narrow view.
+  const messageTimes = message as unknown as
+    | {
+        editTimestamp?: unknown;
+        editTimestamps?: unknown;
+        isEdit?: unknown;
+        timestamp?: unknown;
+      }
+    | null
+    | undefined;
+  const editTimes = mergeEditTimes(
+    messageTimes?.editTimestamps,
+    messageTimes?.editTimestamp
+  );
+  const editedPencil =
+    messageTimes?.isEdit && !isUpdating && !isTemp ? (
+      <EditedPencil times={editTimes} />
+    ) : null;
   // A grouped message has no header row, so its labels trail the text.
   const collapsedTrailingContent =
     collapseGroupedHeader &&
     (reticulumExpiringSoonLabel ||
       reticulumDeliveryGlyph ||
+      editedPencil ||
       adminsOnlyShield) ? (
       <>
         {reticulumExpiringSoonLabel}
         {reticulumDeliveryGlyph}
+        {editedPencil}
         {adminsOnlyShield}
       </>
     ) : null;
@@ -3064,17 +3073,12 @@ export const MessageItemComponent = ({
   const phoneMessageActions = phoneActionCandidates.filter(
     (action): action is MessageActionsPopupAction => Boolean(action)
   );
-  // The row is typed loosely upstream; read the times through a narrow view.
-  const messageTimes = message as unknown as
-    | { editTimestamp?: unknown; isEdit?: unknown; timestamp?: unknown }
-    | null
-    | undefined;
   const phoneActionsSentAt = phoneActionsHold
     ? formatMessageDetailMoment(messageTimes?.timestamp)
     : '';
   const phoneActionsEditedAt =
     phoneActionsHold && messageTimes?.isEdit
-      ? formatMessageDetailMoment(messageTimes?.editTimestamp)
+      ? editMoments(editTimes).join('\n')
       : '';
   const phoneActionDetails = phoneActionsHold ? (
     <>
@@ -3088,7 +3092,7 @@ export const MessageItemComponent = ({
       {phoneActionsEditedAt && (
         <MessageActionsDetailRow
           icon={<EditOutlinedIcon />}
-          label={t('core:message.generic.edited', capitalized)}
+          label={editedLabel(editTimes)}
           value={phoneActionsEditedAt}
         />
       )}
@@ -3798,6 +3802,8 @@ export const MessageItemComponent = ({
 
                     {!collapseGroupedHeader && reticulumDeliveryGlyph}
 
+                    {!collapseGroupedHeader && editedPencil}
+
                     {/* A phone's time line has no room for the words in
                         every language: the shield alone, no taller than the
                         time, so the header keeps its line. The words are its
@@ -3819,22 +3825,6 @@ export const MessageItemComponent = ({
                     {!collapseGroupedHeader &&
                       discussionChipInHeader &&
                       reticulumDiscussionButton}
-
-                    {message?.isEdit && !isUpdating && !isTemp && (
-                      <Typography
-                        sx={{
-                          color: theme.palette.text.secondary,
-                          fontFamily: 'Inter',
-                          fontSize: qchatMetaTextSize(11),
-                          fontStyle: 'italic',
-                          lineHeight: 1,
-                        }}
-                      >
-                        {t('core:message.generic.edited', {
-                          postProcess: 'capitalizeFirstChar',
-                        })}
-                      </Typography>
-                    )}
                   </Box>
                 </Box>
               </Box>

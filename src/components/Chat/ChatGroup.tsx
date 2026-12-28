@@ -42,6 +42,7 @@ import {
 import { ChatList } from './ChatList';
 import { useFullscreenComposerAttachmentSlot } from './composerSlots';
 import { restoreComposerTyping } from './composerKeyboard';
+import { editedItemFields, mergeEditTimes } from './editTimes';
 import { AdminSpaceInner } from './AdminSpaceInner';
 import { ReticulumAdminChannelKeyNotice } from './ReticulumAdminChannelKeyNotice';
 import Tiptap, {
@@ -5437,12 +5438,22 @@ export const ChatGroup = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item.decryptedData,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else if (item?.type === 'edit' || item?.isEdited) {
                           organizedChatReferences[item.chatReference] = {
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content =
@@ -5592,12 +5603,22 @@ export const ChatGroup = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item.decryptedData,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else if (item?.type === 'edit' || item?.isEdited) {
                           organizedChatReferences[item.chatReference] = {
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content =
@@ -6522,6 +6543,10 @@ export const ChatGroup = ({
             organized[targetReference] = {
               ...(organized[targetReference] || {}),
               edit: nextEdit,
+              editTimes: mergeEditTimes(
+                organized[targetReference]?.editTimes,
+                nextEdit.timestamp
+              ),
             };
             return organized;
           }
@@ -6731,6 +6756,8 @@ export const ChatGroup = ({
         // Own post written on this phone (GO): when, and whether a node
         // fetched it from here yet. Absent on every other row.
         ...reticulumPostDeliveryItemFields(event),
+        // Read from the history it already has its newest text.
+        ...editedItemFields(event),
       };
       let decryptedData = null;
       const payloadState = reticulumPayloadState(event, event.encryptedPayload);

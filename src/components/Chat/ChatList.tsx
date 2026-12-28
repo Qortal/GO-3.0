@@ -38,6 +38,7 @@ import {
   type MeasuringVirtualizer,
 } from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
+import { mergeEditTimes } from './editTimes';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
 import {
@@ -2101,6 +2102,11 @@ export const ChatList = ({
                 isEdit: true,
                 editTimestamp:
                   chatReferences[message.signature]?.edit?.timestamp,
+                editTimestamps: mergeEditTimes(
+                  message.editTimestamps,
+                  chatReferences[message.signature]?.editTimes,
+                  chatReferences[message.signature]?.edit?.timestamp
+                ),
                 // A Reticulum DM's "Not encrypted" mark follows the edit shown.
                 ...(typeof chatReferences[message.signature]?.edit
                   ?.reticulumNotEncrypted === 'boolean'

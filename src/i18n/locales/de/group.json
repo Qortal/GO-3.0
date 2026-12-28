@@ -1175,6 +1175,8 @@
     "download_failed": "Download fehlgeschlagen",
     "downloading_image": "Bild wird heruntergeladen…",
     "edit_message": "Nachricht bearbeiten",
+    "edited_times_one": "{{count}}-mal bearbeitet",
+    "edited_times_other": "{{count}}-mal bearbeitet",
     "emoji_categories": "Emoji-Kategorien",
     "emoji_category": {
       "activities": "Aktivitäten",

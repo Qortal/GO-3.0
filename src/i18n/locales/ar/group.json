@@ -1211,6 +1211,12 @@
     "download_failed": "فشل التنزيل",
     "downloading_image": "جارٍ تنزيل الصورة…",
     "edit_message": "تعديل الرسالة",
+    "edited_times_few": "تم التعديل {{count}} مرات",
+    "edited_times_many": "تم التعديل {{count}} مرة",
+    "edited_times_one": "تم التعديل {{count}} مرة",
+    "edited_times_other": "تم التعديل {{count}} مرة",
+    "edited_times_two": "تم التعديل {{count}} مرة",
+    "edited_times_zero": "تم التعديل {{count}} مرة",
     "emoji_categories": "فئات الرموز التعبيرية",
     "emoji_category": {
       "activities": "الأنشطة",

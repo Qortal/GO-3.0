@@ -1175,6 +1175,8 @@
     "download_failed": "下载失败",
     "downloading_image": "正在下载图片…",
     "edit_message": "编辑消息",
+    "edited_times_one": "已编辑 {{count}} 次",
+    "edited_times_other": "已编辑 {{count}} 次",
     "emoji_categories": "表情类别",
     "emoji_category": {
       "activities": "活动",

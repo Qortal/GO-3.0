@@ -1175,6 +1175,8 @@
     "download_failed": "Download failed",
     "downloading_image": "Downloading image…",
     "edit_message": "edit message",
+    "edited_times_one": "edited {{count}} time",
+    "edited_times_other": "edited {{count}} times",
     "emoji_categories": "emoji categories",
     "emoji_category": {
       "activities": "activities",

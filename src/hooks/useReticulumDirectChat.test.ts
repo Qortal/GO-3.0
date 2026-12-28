@@ -143,6 +143,36 @@ describe('Reticulum DM event projection', () => {
     ).toBeUndefined();
   });
 
+  it('keeps every time a message was edited, each once', () => {
+    const message = event({
+      eventId: 'message-1',
+      eventType: 'message',
+      senderAddress: 'alice',
+      payload: 'hello',
+    });
+    const edit = (
+      eventId: string,
+      timestamp: number,
+      senderAddress = 'alice'
+    ) =>
+      event({
+        eventId,
+        eventType: 'edit',
+        senderAddress,
+        targetEventId: message.eventId,
+        timestamp,
+        payload: eventId,
+      });
+    const { chatReferences } = projectReticulumDmEvents([
+      edit('newer', 30),
+      message,
+      edit('new', 20),
+      edit('not-hers', 40, 'bob'),
+    ]);
+    expect(chatReferences[message.eventId].editTimes).toEqual([20, 30]);
+    expect(chatReferences[message.eventId].edit?.timestamp).toBe(30);
+  });
+
   it('allows only the original sender to delete a DM', () => {
     const message = event({
       eventId: 'message-1',

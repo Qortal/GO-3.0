@@ -1175,6 +1175,8 @@
     "download_failed": "Download non riuscito",
     "downloading_image": "Download dell'immagine…",
     "edit_message": "modifica messaggio",
+    "edited_times_one": "modificato {{count}} volta",
+    "edited_times_other": "modificato {{count}} volte",
     "emoji_categories": "categorie di emoji",
     "emoji_category": {
       "activities": "attività",

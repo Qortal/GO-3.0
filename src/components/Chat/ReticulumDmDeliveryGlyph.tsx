@@ -1,18 +1,12 @@
-import { useEffect, useId, useReducer } from 'react';
-import {
-  Box,
-  darken,
-  Tooltip,
-  Typography,
-  useTheme,
-  type Theme,
-} from '@mui/material';
+import { useEffect, useReducer } from 'react';
+import { darken, useTheme, type Theme } from '@mui/material';
 import CloudOffRoundedIcon from '@mui/icons-material/CloudOffRounded';
 import DevicesRoundedIcon from '@mui/icons-material/DevicesRounded';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import { useTranslation } from 'react-i18next';
 import { isCapacitor } from '../../utils/platform';
+import { MessageGlyph } from './MessageGlyph';
 import {
   getReticulumDmDeliveryState,
   reticulumDmDeliveryBoundaryAt,
@@ -104,94 +98,15 @@ type ViewProps = {
   state: string;
 };
 
-/**
- * The still icon with its tooltip, touch target and accessible name and
- * description, shared by the DM and the post delivery glyphs.
- */
+/** The still icon shared by the DM and the post delivery glyphs. */
 export const ReticulumDeliveryGlyphView = ({
-  color,
-  hint,
-  Icon,
   kind = 'dm',
-  label,
   state,
-}: ViewProps) => {
-  const theme = useTheme();
-  const hintId = useId();
-
-  return (
-    <Tooltip
-      enterTouchDelay={0}
-      leaveTouchDelay={4000}
-      title={
-        <>
-          <Typography
-            component="span"
-            sx={{ display: 'block' }}
-            variant="caption"
-          >
-            <strong>{label}</strong>
-          </Typography>
-          <Typography
-            component="span"
-            sx={{ display: 'block' }}
-            variant="caption"
-          >
-            {hint}
-          </Typography>
-        </>
-      }
-    >
-      {/* Focusable so the tooltip opens from the keyboard; the hint is also
-          the accessible description. Padding with a matching negative margin
-          gives a 25 px target around the 13 px icon without moving it. A tap
-          shows the tooltip only, not the row's quick-action bar. */}
-      <Box
-        aria-describedby={hintId}
-        aria-label={label}
-        component="span"
-        data-delivery-kind={kind}
-        data-delivery-state={state}
-        onClick={(event) => event.stopPropagation()}
-        role="img"
-        tabIndex={0}
-        sx={{
-          alignItems: 'center',
-          borderRadius: '50%',
-          color,
-          cursor: 'help',
-          display: 'inline-flex',
-          flexShrink: 0,
-          lineHeight: 1,
-          margin: '-6px',
-          marginLeft: '-2px',
-          padding: '6px',
-          verticalAlign: 'middle',
-          '&:focus-visible': {
-            outline: `2px solid ${theme.palette.primary.main}`,
-            outlineOffset: '-2px',
-          },
-        }}
-      >
-        <Icon aria-hidden sx={{ fontSize: '13px' }} />
-        <Box
-          component="span"
-          id={hintId}
-          sx={{
-            border: 0,
-            clip: 'rect(0 0 0 0)',
-            height: '1px',
-            margin: '-1px',
-            overflow: 'hidden',
-            padding: 0,
-            position: 'absolute',
-            whiteSpace: 'nowrap',
-            width: '1px',
-          }}
-        >
-          {hint}
-        </Box>
-      </Box>
-    </Tooltip>
-  );
-};
+  ...glyph
+}: ViewProps) => (
+  <MessageGlyph
+    {...glyph}
+    data-delivery-kind={kind}
+    data-delivery-state={state}
+  />
+);

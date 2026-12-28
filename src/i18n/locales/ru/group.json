@@ -1193,6 +1193,10 @@
     "download_failed": "Ошибка загрузки",
     "downloading_image": "Загрузка изображения…",
     "edit_message": "редактировать сообщение",
+    "edited_times_few": "отредактировано {{count}} раза",
+    "edited_times_many": "отредактировано {{count}} раз",
+    "edited_times_one": "отредактировано {{count}} раз",
+    "edited_times_other": "отредактировано {{count}} раза",
     "emoji_categories": "категории эмодзи",
     "emoji_category": {
       "activities": "активность",

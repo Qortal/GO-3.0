@@ -18,6 +18,7 @@ import {
 import { ChatList } from './ChatList';
 import { useFullscreenComposerAttachmentSlot } from './composerSlots';
 import { restoreComposerTyping } from './composerKeyboard';
+import { mergeEditTimes } from './editTimes';
 import Tiptap, { composerHasSendableText } from './TipTap';
 import { toChatImagePointer, type LibraryGif } from './gifs/libraryGifs';
 import { GifImage } from './gifs/GifImage';
@@ -1703,6 +1704,11 @@ export const ChatDirect = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content = item?.content;
@@ -1812,6 +1818,11 @@ export const ChatDirect = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content = item?.content;

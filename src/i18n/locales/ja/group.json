@@ -1175,6 +1175,8 @@
     "download_failed": "ダウンロードに失敗しました",
     "downloading_image": "画像をダウンロード中…",
     "edit_message": "メッセージを編集",
+    "edited_times_one": "{{count}} 回編集済み",
+    "edited_times_other": "{{count}} 回編集済み",
     "emoji_categories": "絵文字のカテゴリ",
     "emoji_category": {
       "activities": "アクティビティ",

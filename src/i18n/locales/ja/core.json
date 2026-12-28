@@ -1362,7 +1362,7 @@
       "dm_not_encrypted_tooltip": "暗号化されていません：この会話が暗号化される前に送信されたか、メッセージを暗号化しないアプリから送信されました。",
       "downloading": "ダウンロード",
       "downloading_decrypting_app": "プライベートアプリのダウンロードと復号化。",
-      "edited": "編集",
+      "edited": "編集済み",
       "editing_message": "メッセージの編集",
       "encrypted": "暗号化",
       "encrypted_not": "暗号化されていません",

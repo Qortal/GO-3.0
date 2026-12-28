@@ -1175,6 +1175,8 @@
     "download_failed": "Allalaadimine ebaõnnestus",
     "downloading_image": "Pildi allalaadimine…",
     "edit_message": "muuda sõnumit",
+    "edited_times_one": "muudetud {{count}} kord",
+    "edited_times_other": "muudetud {{count}} korda",
     "emoji_categories": "emotikonide kategooriad",
     "emoji_category": {
       "activities": "tegevused",
