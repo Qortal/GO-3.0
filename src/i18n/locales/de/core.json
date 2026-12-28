@@ -951,7 +951,11 @@
     "error_unreadable": "die Zip konnte nicht gelesen werden",
     "refresh_unreadable": "die Zip konnte nicht erneut gelesen werden, daher wurde die letzte Kopie neu geladen. Tippe auf Dev-Modus, um sie neu auszuwählen.",
     "setting_description": "zeigt oben im Apps-Fenster einen Dev-Modus-Knopf. Wähle die .zip einer Q-App auf diesem Handy, um sie vor dem Veröffentlichen auszuprobieren. GO baut sie im Speicher des Handys; nichts geht an den Node.",
-    "title": "Dev-Modus"
+    "title": "Dev-Modus",
+    "off": "der Dev-Modus ist aus. Schalte ihn in den Einstellungen ein, um eine .zip mit GO zu öffnen.",
+    "open_text": "Eine andere App hat sie GO übergeben. Öffne sie nur, wenn du weißt, woher sie kommt: Sie läuft wie eine veröffentlichte Q-App und kann dich um Berechtigungen bitten.",
+    "open_title": "Diese Zip-Datei als Q-App öffnen?",
+    "setting_open_with": "GO steht dann auch in Androids Liste „Öffnen mit“, wenn du in einer anderen App auf eine .zip tippst."
   },
   "go_player": {
     "background_audio": "Audio weiterspielen",

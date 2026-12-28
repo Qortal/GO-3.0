@@ -1148,6 +1148,9 @@ const AppsDesktopInner = ({
         restoredPrivateTabToReplace(tabs, data));
     if (tabToFill) {
       const rebuilt = { ...tabToFill, ...data, tabId: tabToFill.tabId };
+      // What the last build was allowed for this session is not for a file
+      // that came from another app under its name.
+      if (data?.fromOtherApp) clearSessionPermissionsByTabId(tabToFill.tabId);
       setTabs((prev) =>
         prev.map((tab) => (tab?.tabId === tabToFill.tabId ? rebuilt : tab))
       );

@@ -22,6 +22,8 @@ const APP_LOCK_GATED_EVENTS = [
   'globalActionJoinGroup',
   // Something shared from another app: the chat picker or the chat it opens.
   'chat-share-request',
+  // A .zip opened with GO (Dev Mode).
+  'dev-zip-request',
 ] as const;
 
 export const APP_LOCK_EVENT_TTL_MS = 5 * 60 * 1_000;

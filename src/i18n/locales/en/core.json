@@ -951,7 +951,11 @@
     "error_unreadable": "couldn't read the zip",
     "refresh_unreadable": "couldn't read the zip again, so the last copy reloaded. Tap Dev Mode to pick it again.",
     "setting_description": "shows a Dev Mode button at the top of the Apps window. Pick a Q-App's .zip on this phone to try it before publishing. GO builds it in the phone's memory; nothing goes to the node.",
-    "title": "Dev Mode"
+    "title": "Dev Mode",
+    "off": "Dev Mode is off. Turn it on in Settings to open a .zip with GO.",
+    "open_text": "Another app handed it to GO. Open it only if you know where it comes from: it runs like a published Q-App and can ask you for permissions.",
+    "open_title": "Open this zip as a Q-App?",
+    "setting_open_with": "GO is then also in Android's \"Open with\" list when you tap a .zip in another app."
   },
   "go_player": {
     "background_audio": "Keep audio playing",

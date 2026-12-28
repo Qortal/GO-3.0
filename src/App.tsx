@@ -100,6 +100,8 @@ import {
 } from './components/Mobile/immersive/immersiveStyles';
 import { ChatShareHost } from './components/Chat/share/ChatShareHost';
 import { initChatShareIntake } from './components/Chat/share/chatShareIntake';
+import { DevZipHost } from './components/Mobile/devMode/DevZipHost';
+import { canOpenDevZips } from './components/Mobile/devMode/devModeApp';
 import { isShareReceiverAvailable } from './plugins/ShareReceiver';
 import { TabSnapshotScheduler } from './components/Mobile/tabsHome/TabSnapshotScheduler';
 import { MobileBackgroundSetup } from './components/Mobile/MobileBackgroundSetup';
@@ -2950,6 +2952,10 @@ function App() {
         isMainWindow &&
         address &&
         isShareReceiverAvailable() && <ChatShareHost account={address} />}
+      {extState === 'authenticated' &&
+        isMainWindow &&
+        address &&
+        canOpenDevZips() && <DevZipHost />}
       {/* Keeps a picture of the Q-App on screen for the open tabs' cards
           in the Apps window. */}
       {isMobile && extState === 'authenticated' && isMainWindow && (

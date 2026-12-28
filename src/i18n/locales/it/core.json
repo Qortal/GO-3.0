@@ -951,7 +951,11 @@
     "error_unreadable": "impossibile leggere lo zip",
     "refresh_unreadable": "impossibile rileggere lo zip, quindi è stata ricaricata l'ultima copia. Tocca Modalità dev per sceglierlo di nuovo.",
     "setting_description": "mostra un pulsante Modalità dev in alto nella finestra App. Scegli lo .zip di una Q-App su questo telefono per provarla prima di pubblicarla. GO la costruisce nella memoria del telefono; niente va al nodo.",
-    "title": "Modalità dev"
+    "title": "Modalità dev",
+    "off": "la Modalità dev è disattivata. Attivala nelle Impostazioni per aprire uno .zip con GO.",
+    "open_text": "Un'altra app lo ha passato a GO. Aprilo solo se sai da dove viene: funziona come una Q-App pubblicata e può chiederti autorizzazioni.",
+    "open_title": "Aprire questo zip come Q-App?",
+    "setting_open_with": "GO è allora anche nell'elenco «Apri con» di Android quando tocchi uno .zip in un'altra app."
   },
   "go_player": {
     "background_audio": "Continua l'audio",

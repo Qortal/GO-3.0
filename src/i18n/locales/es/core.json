@@ -951,7 +951,11 @@
     "error_unreadable": "no se pudo leer el zip",
     "refresh_unreadable": "no se pudo volver a leer el zip, así que se recargó la última copia. Toca Modo desarrollador para elegirlo de nuevo.",
     "setting_description": "muestra un botón Modo desarrollador en la parte superior de la ventana Apps. Elige el .zip de una Q-App en este teléfono para probarla antes de publicarla. GO la construye en la memoria del teléfono; nada va al nodo.",
-    "title": "Modo desarrollador"
+    "title": "Modo desarrollador",
+    "off": "el Modo desarrollador está desactivado. Actívalo en Ajustes para abrir un .zip con GO.",
+    "open_text": "Otra app se lo ha pasado a GO. Ábrelo solo si sabes de dónde viene: funciona como una Q-App publicada y puede pedirte permisos.",
+    "open_title": "¿Abrir este zip como Q-App?",
+    "setting_open_with": "GO aparece entonces también en la lista «Abrir con» de Android al tocar un .zip en otra app."
   },
   "go_player": {
     "background_audio": "Seguir reproduciendo audio",

@@ -7,7 +7,8 @@ import { goDevModeEnabledAtom } from './devModeApp';
 
 /**
  * Settings → System row (GO phones): turns Dev Mode on. While on, the Pinned
- * tab of the Q-Apps library shows a Dev Mode button next to New folder.
+ * tab of the Q-Apps library shows a Dev Mode button next to New folder, and
+ * GO is in Android's "Open with" list for .zip files (DevZipHost).
  */
 export function DevModeSetting({ switchSx }: { switchSx?: SxProps<Theme> }) {
   const theme = useTheme();
@@ -48,6 +49,9 @@ export function DevModeSetting({ switchSx }: { switchSx?: SxProps<Theme> }) {
           }}
         >
           {t('core:go_dev_mode.setting_description', {
+            postProcess: 'capitalizeFirstChar',
+          })}{' '}
+          {t('core:go_dev_mode.setting_open_with', {
             postProcess: 'capitalizeFirstChar',
           })}
         </Typography>

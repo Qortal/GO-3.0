@@ -146,6 +146,12 @@ public final class PrivateQappRenderer {
         return new Reply(200, mime, charsetFor(mime), headers, data);
     }
 
+    /** Whether opening the app shows a page: a zip without an index file is a 404. */
+    static boolean hasStartPage(PrivateQappArchive app) {
+        Reply start = render(app, "", "/", null, null, "");
+        return start.status == 200 && "text/html".equals(start.mimeType);
+    }
+
     /** Core's getFilename: "/" or a folder gets the first index file the root has. */
     static String filename(PrivateQappArchive app, String path) {
         if (path.isEmpty() || path.endsWith("/")) {

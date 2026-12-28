@@ -951,7 +951,11 @@
     "error_unreadable": "zipiä ei voitu lukea",
     "refresh_unreadable": "zipiä ei voitu lukea uudelleen, joten viimeisin kopio ladattiin uudelleen. Valitse se uudelleen napauttamalla Kehittäjätila.",
     "setting_description": "näyttää Kehittäjätila-painikkeen Sovellukset-ikkunan yläreunassa. Valitse Q-Appin .zip tästä puhelimesta ja kokeile sitä ennen julkaisua. GO rakentaa sen puhelimen muistiin; mitään ei lähetetä solmulle.",
-    "title": "Kehittäjätila"
+    "title": "Kehittäjätila",
+    "off": "kehittäjätila on pois päältä. Ota se käyttöön asetuksissa, niin voit avata .zip-tiedoston GO:lla.",
+    "open_text": "Toinen sovellus antoi sen GO:lle. Avaa se vain, jos tiedät mistä se on peräisin: se toimii kuin julkaistu Q-App ja voi pyytää sinulta lupia.",
+    "open_title": "Avataanko tämä zip Q-Appina?",
+    "setting_open_with": "GO on silloin myös Androidin Avaa sovelluksessa -luettelossa, kun napautat .zip-tiedostoa toisessa sovelluksessa."
   },
   "go_player": {
     "background_audio": "Jatka äänen toistoa",
