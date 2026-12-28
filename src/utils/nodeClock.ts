@@ -11,10 +11,7 @@
  * Read by the phone's own clock throughout: by the corrected one, the next
  * reading would say 0 and undo the correction.
  */
-import {
-  HTTPS_EXT_NODE_QORTAL_LINK,
-  HTTPS_TRADE_NODE,
-} from '../constants/constants';
+import { HTTPS_EXT_NODE_QORTAL_LINK } from '../constants/constants';
 import type { GoClockReading } from '../plugins/QortalBackground';
 import { isPublicQortalNodeHost } from './foreignKeyEgress';
 import { getBaseApiReact } from './globalApi';
@@ -40,7 +37,7 @@ const OTHER_NODE_TIMEOUT_MS = 4_000;
 const OTHER_NODES = [
   HTTPS_EXT_NODE_QORTAL_LINK,
   'https://api.qortal.org',
-  HTTPS_TRADE_NODE,
+  'https://appnode.qortal.org',
 ];
 /** 2020; an answer before it is no time at all. */
 const OLDEST_NODE_TIME_MS = 1_577_836_800_000;
