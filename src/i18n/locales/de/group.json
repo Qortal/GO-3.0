@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Home",
     "bottom_buttons_item_label": "{{name}}, {{place}} von {{total}}. Mit den Pfeiltasten links und rechts verschieben.",
     "bottom_buttons_reset": "Zurücksetzen",
+    "bottom_buttons_unread_direct": "{{name}}, ungelesene Direktnachrichten",
+    "bottom_buttons_unread_groups": "{{name}}, ungelesene Erwähnungen oder Antworten in Gruppen",
     "buy": "Kaufen",
     "change_node": "Node ändern",
     "close_action_update_error": "Das Verhalten beim Schließen des Fensters konnte gerade nicht aktualisiert werden.",

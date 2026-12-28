@@ -310,6 +310,8 @@
     "bottom_buttons_home": "主页",
     "bottom_buttons_item_label": "{{name}}，第 {{place}} 个，共 {{total}} 个。使用左右方向键移动。",
     "bottom_buttons_reset": "重置",
+    "bottom_buttons_unread_direct": "{{name}}，有未读私信",
+    "bottom_buttons_unread_groups": "{{name}}，群组中有未读的提及或回复",
     "buy": "购买",
     "change_node": "更换节点",
     "close_action_update_error": "目前无法更新关闭窗口的行为。",

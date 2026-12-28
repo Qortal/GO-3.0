@@ -310,6 +310,8 @@
     "bottom_buttons_home": "ホーム",
     "bottom_buttons_item_label": "{{name}}、{{total}}個中{{place}}番目。左右の矢印キーで移動します。",
     "bottom_buttons_reset": "リセット",
+    "bottom_buttons_unread_direct": "{{name}}、未読のダイレクトメッセージあり",
+    "bottom_buttons_unread_groups": "{{name}}、グループに未読のメンションまたは返信あり",
     "buy": "購入",
     "change_node": "ノードを変更",
     "close_action_update_error": "ウィンドウを閉じるときの動作を今は更新できませんでした。",

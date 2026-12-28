@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Koti",
     "bottom_buttons_item_label": "{{name}}, {{place}}/{{total}}. Siirrä vasemmalla ja oikealla nuolinäppäimellä.",
     "bottom_buttons_reset": "Palauta",
+    "bottom_buttons_unread_direct": "{{name}}, lukemattomia yksityisviestejä",
+    "bottom_buttons_unread_groups": "{{name}}, lukemattomia mainintoja tai vastauksia ryhmissä",
     "buy": "Osta",
     "change_node": "Vaihda noodia",
     "close_action_update_error": "Ikkunan sulkemisen toimintaa ei voitu päivittää juuri nyt.",

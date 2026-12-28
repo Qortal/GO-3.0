@@ -13,6 +13,7 @@ import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ChatRoundedIcon from '@mui/icons-material/ChatRounded';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { mobileTabBarElementAtom } from './mobileTabBarElement';
 import { deferTabSwitch, flushPendingTabSwitch } from './tabTapSwitch';
 import { mobileTabOrderAtom } from './mobileTabOrder';
@@ -38,14 +39,26 @@ type TabKey = MobileTabKey;
 
 type TabItem = {
   key: TabKey;
-  label: string;
+  label: [key: string, fallback: string];
   Icon: typeof HomeRoundedIcon;
 };
 
 const TAB_ITEMS: Record<TabKey, TabItem> = {
-  home: { key: 'home', label: 'Home', Icon: HomeRoundedIcon },
-  apps: { key: 'apps', label: 'Apps', Icon: AppsRoundedIcon },
-  chat: { key: 'chat', label: 'Chat', Icon: ChatRoundedIcon },
+  home: {
+    key: 'home',
+    label: ['bottom_buttons_home', 'Home'],
+    Icon: HomeRoundedIcon,
+  },
+  apps: {
+    key: 'apps',
+    label: ['bottom_buttons_apps', 'Apps'],
+    Icon: AppsRoundedIcon,
+  },
+  chat: {
+    key: 'chat',
+    label: ['bottom_buttons_chat', 'Chat'],
+    Icon: ChatRoundedIcon,
+  },
 };
 
 /** Width of the centred Home/Apps/Chat cluster on wide GO screens. */
@@ -190,6 +203,7 @@ export const MobileTabBar = ({
   covered = false,
 }: MobileTabBarProps) => {
   const theme = useTheme();
+  const { t } = useTranslation(['group']);
   // GO landscape and tablets: three buttons spread over a wide screen are a
   // reach apart, so they sit in a centred cluster instead.
   const centredCluster = useGoLayout((l) => l.go && l.widthClass !== 'compact');
@@ -254,6 +268,25 @@ export const MobileTabBar = ({
   // As the user arranged them (Settings → System → Bottom buttons).
   const order = useAtomValue(mobileTabOrderAtom);
   const items = useMemo(() => order.map((key) => TAB_ITEMS[key]), [order]);
+  const nameOf = ([key, defaultValue]: TabItem['label']) =>
+    t(`group:dashboard.${key}`, { defaultValue });
+  // Chat's spoken name says what its dots mean; the dots are only drawn.
+  const spokenNameOf = (key: TabKey, name: string) => {
+    let spoken = name;
+    if (key === 'chat' && hasPmUnread) {
+      spoken = t('group:dashboard.bottom_buttons_unread_direct', {
+        defaultValue: '{{name}}, unread direct messages',
+        name: spoken,
+      });
+    }
+    if (key === 'chat' && hasGroupUnread) {
+      spoken = t('group:dashboard.bottom_buttons_unread_groups', {
+        defaultValue: '{{name}}, unread mentions or replies in groups',
+        name: spoken,
+      });
+    }
+    return spoken;
+  };
 
   const dotRingColor =
     theme.palette.mode === 'dark'
@@ -282,7 +315,7 @@ export const MobileTabBar = ({
               key={key}
               focusRipple
               onClick={() => tap(key)}
-              aria-label={label}
+              aria-label={spokenNameOf(key, nameOf(label))}
               aria-current={isActive ? 'page' : undefined}
               sx={{
                 borderRadius: 999,
@@ -331,7 +364,7 @@ export const MobileTabBar = ({
                       position: 'absolute',
                       top: 1,
                       left: 5,
-                      ...chatUnreadDotPulse(
+                      ...chatUnreadDot(
                         theme.palette.primary.main,
                         dotRingColor
                       ),
@@ -429,16 +462,13 @@ export const MobileTabBar = ({
           : theme.palette.text.secondary;
         const showGroupDot = key === 'chat' && hasGroupUnread;
         const showPmDot = key === 'chat' && hasPmUnread;
+        const name = nameOf(label);
         return (
           <ButtonBase
             key={key}
             focusRipple
             onClick={() => tap(key)}
-            aria-label={
-              key === 'chat' && (showPmDot || showGroupDot)
-                ? `${label}${showPmDot ? ', unread direct messages' : ''}${showGroupDot ? ', unread group messages' : ''}`
-                : label
-            }
+            aria-label={spokenNameOf(key, name)}
             aria-current={isActive ? 'page' : undefined}
             sx={{
               display: 'flex',
@@ -564,7 +594,7 @@ export const MobileTabBar = ({
                   color,
                 }}
               >
-                {label}
+                {name}
               </Typography>
             )}
           </ButtonBase>

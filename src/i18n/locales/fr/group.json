@@ -310,6 +310,8 @@
     "bottom_buttons_home": "Accueil",
     "bottom_buttons_item_label": "{{name}}, {{place}} sur {{total}}. Utilisez les flèches gauche et droite pour le déplacer.",
     "bottom_buttons_reset": "Réinitialiser",
+    "bottom_buttons_unread_direct": "{{name}}, messages directs non lus",
+    "bottom_buttons_unread_groups": "{{name}}, mentions ou réponses non lues dans des groupes",
     "buy": "Acheter",
     "change_node": "Changer de nœud",
     "close_action_update_error": "Impossible de mettre à jour le comportement de fermeture de la fenêtre pour le moment.",
