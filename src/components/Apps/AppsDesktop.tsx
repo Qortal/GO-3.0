@@ -1068,6 +1068,9 @@ const AppsDesktopInner = ({
     const devTab = data?.afterTabId ? null : devZipTabToReplace(tabs, data);
     if (devTab) {
       const rebuilt = { ...devTab, ...data, tabId: devTab.tabId };
+      // What the last build was allowed for this session is not for a file
+      // that came from another app under its name.
+      if (data?.fromOtherApp) clearSessionPermissionsByTabId(devTab.tabId);
       setTabs((prev) =>
         prev.map((tab) => (tab?.tabId === devTab.tabId ? rebuilt : tab))
       );

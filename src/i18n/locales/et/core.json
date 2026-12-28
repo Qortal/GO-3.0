@@ -932,6 +932,8 @@
     "error_too_large": "zip on liiga suur (kuni {{amount}} MB)",
     "error_unreadable": "zipi ei õnnestunud lugeda",
     "off": "arendusrežiim on väljas. Lülita see seadetes sisse, et .zip GO-ga avada.",
+    "open_text": "Teine rakendus andis selle GO-le. Ava see ainult siis, kui tead, kust see pärit on: see töötab nagu avaldatud Q-App ja võib sinult lube küsida.",
+    "open_title": "Kas avada see zip Q-Appina?",
     "refresh_unreadable": "zipi ei õnnestunud uuesti lugeda, seega laaditi viimane koopia uuesti. Puuduta arendusrežiimi, et see uuesti valida.",
     "setting_description": "näitab kinnitatud rakendustes nupu „Uus kaust“ kõrval arendusrežiimi nuppu. Vali selles telefonis Q-Appi .zip, et seda enne avaldamist proovida. GO ehitab selle telefoni mällu; sõlme ei lähe midagi.",
     "setting_open_with": "GO on siis ka Androidi loendis „Ava rakendusega“, kui puudutad teises rakenduses .zip-faili.",

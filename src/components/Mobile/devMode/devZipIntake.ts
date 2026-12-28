@@ -8,6 +8,7 @@ import {
   ShareReceiver,
   type PendingDevZip,
 } from '../../../plugins/ShareReceiver';
+import { APP_LOCK_EVENT_TTL_MS } from '../../../lib/appLockEventGate';
 import { executeEvent } from '../../../utils/events';
 
 /** Held while GO is locked (appLockEventGate) and delivered after unlock. */
@@ -15,11 +16,19 @@ export const DEV_ZIP_REQUEST_EVENT = 'dev-zip-request';
 
 let initialized = false;
 let pending: PendingDevZip | null = null;
+let pendingSince = 0;
 
-/** DevZipHost takes (and clears) the zip waiting for it. */
+/**
+ * DevZipHost takes (and clears) the zip waiting for it. One that waited
+ * longer than the lock screen holds an event is not opened any more.
+ */
 export function takeDevZipRequest(): PendingDevZip | null {
   const request = pending;
   pending = null;
+  if (request && Date.now() - pendingSince > APP_LOCK_EVENT_TTL_MS) {
+    dropDevZip(request);
+    return null;
+  }
   return request;
 }
 
@@ -34,6 +43,7 @@ async function drainNativeQueue(): Promise<void> {
   // Only the newest is opened.
   dropDevZip(pending);
   pending = zip;
+  pendingSince = Date.now();
   executeEvent(DEV_ZIP_REQUEST_EVENT, {});
 }
 

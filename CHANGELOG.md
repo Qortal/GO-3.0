@@ -15,9 +15,9 @@ desktop Hub. The format is based on
 
 - **Open a .zip with GO** _(mobile)_ — with Dev Mode on, a .zip tapped in
   another app (a file manager, a download, a chat) offers **GO 3.0** in
-  Android's "Open with" list, and the Q-App in it opens in a tab as if
-  picked with the Dev Mode button. Opening the file again replaces that tab
-  with the new version. With Dev Mode off, GO is not in the list.
+  Android's "Open with" list. GO asks first, then the Q-App in it opens in a
+  tab as if picked with the Dev Mode button. Opening the file again replaces
+  that tab with the new version. With Dev Mode off, GO is not in the list.
 
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 

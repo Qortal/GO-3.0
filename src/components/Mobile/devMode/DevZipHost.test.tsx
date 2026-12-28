@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,6 +48,8 @@ vi.mock('../../../plugins/PrivateQappHost', async (importOriginal) => ({
 }));
 
 import '../../../i18n/i18n';
+import { appLockedAtom } from '../../../atoms/presence';
+import { APP_LOCK_EVENT_TTL_MS } from '../../../lib/appLockEventGate';
 import {
   infoSnackGlobalAtom,
   openSnackGlobalAtom,
@@ -55,7 +57,11 @@ import {
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
 import { DevZipHost } from './DevZipHost';
 import { goDevModeEnabledAtom } from './devModeApp';
-import { resetDevZipIntake } from './devZipIntake';
+import {
+  DEV_ZIP_REQUEST_EVENT,
+  initDevZipIntake,
+  resetDevZipIntake,
+} from './devZipIntake';
 
 const ZIP = new Uint8Array([0x50, 0x4b, 3, 4, 1, 2]);
 const item = {
@@ -88,6 +94,10 @@ const settle = () => act(() => new Promise((done) => setTimeout(done, 60)));
 const zipOpenedWithGo = async (zip: unknown) => {
   native.zip = zip;
   native.listener?.({ kind: 'devZip' });
+  await settle();
+};
+const answer = async (name: 'Open' | 'Cancel') => {
+  fireEvent.click(screen.getByRole('button', { name }));
   await settle();
 };
 const names = () => fired.map((event) => event.name);
@@ -126,9 +136,11 @@ describe('DevZipHost', () => {
     native.zip = { item, tooLarge: false };
     const { store } = setUp();
     await settle();
+    await answer('Open');
     expect(names()).toEqual(EVENTS);
     expect(fired[1].detail).toEqual({
       data: expect.objectContaining({
+        fromOtherApp: true,
         isDevZip: true,
         isPreview: true,
         label: 'my-app',
@@ -146,10 +158,70 @@ describe('DevZipHost', () => {
     await settle();
     expect(fired).toEqual([]);
     await zipOpenedWithGo({ item, tooLarge: false });
+    await answer('Open');
     expect(names()).toEqual(EVENTS);
     native.listener?.({ kind: 'devZip' });
     await settle();
     expect(names()).toEqual(EVENTS);
+  });
+
+  it('asks first, and reads nothing until then', async () => {
+    setUp();
+    await zipOpenedWithGo({ item, tooLarge: false });
+    expect(screen.getByRole('dialog').textContent).toContain('my-app.zip');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(fired).toEqual([]);
+    await answer('Cancel');
+    expect(fired).toEqual([]);
+    expect(build.zips).toEqual([]);
+    expect(native.consumed).toEqual([item.path]);
+  });
+
+  it('asks about the newest one only', async () => {
+    setUp();
+    await zipOpenedWithGo({ item, tooLarge: false });
+    const newer = {
+      ...item,
+      path: '/cache/shared_media/2_b.zip',
+      name: 'b.zip',
+    };
+    await zipOpenedWithGo({ item: newer, tooLarge: false });
+    expect(native.consumed).toEqual([item.path]);
+    expect(screen.getByRole('dialog').textContent).toContain('b.zip');
+  });
+
+  it('asks about one that came before the sign-in, unless it is old', async () => {
+    const start = 1_800_000_000_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      native.zip = { item, tooLarge: false };
+      initDevZipIntake();
+      await settle();
+      clock.mockReturnValue(start + APP_LOCK_EVENT_TTL_MS + 1);
+      const { view } = setUp();
+      await settle();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(native.consumed).toEqual([item.path]);
+      view.unmount();
+
+      await zipOpenedWithGo({ item, tooLarge: false });
+      setUp();
+      expect(screen.getByRole('dialog').textContent).toContain('my-app.zip');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('asks about one held by the lock screen once GO is unlocked', async () => {
+    const { store } = setUp();
+    act(() => store.set(appLockedAtom, true));
+    const held = (event: Event) => event.stopImmediatePropagation();
+    document.addEventListener(DEV_ZIP_REQUEST_EVENT, held, true);
+    await zipOpenedWithGo({ item, tooLarge: false });
+    document.removeEventListener(DEV_ZIP_REQUEST_EVENT, held, true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => store.set(appLockedAtom, false));
+    expect(screen.getByRole('dialog').textContent).toContain('my-app.zip');
   });
 
   it('leaves other shares alone', async () => {
@@ -184,12 +256,14 @@ describe('DevZipHost', () => {
     build.fail = true;
     const { store } = setUp();
     await zipOpenedWithGo({ item, tooLarge: false });
+    await answer('Open');
     expect(fired).toEqual([]);
     expect(said(store)).toMatch(/^Couldn't open this zip as a Q-App/);
     globalThis.fetch = vi.fn(async () =>
       fileResponse('<html>')
     ) as typeof fetch;
     await zipOpenedWithGo({ item, tooLarge: false });
+    await answer('Open');
     expect(said(store)).toBe('That file is not a .zip');
   });
 });

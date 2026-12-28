@@ -56,6 +56,7 @@ import java.util.List;
 public class ShareReceiverPlugin extends Plugin {
     private static final String TAG = "ShareReceiver";
     private static final String EXTRA_HANDLED = "qortalShareHandled";
+    private static final long OLD_COPY_MS = 24L * 60 * 60 * 1000;
     /** Set by ShareTrampolineActivity: where the share goes. */
     public static final String EXTRA_SHARE_TARGET = "qortalShareTarget";
     public static final String TARGET_COMPOSER = "composer";
@@ -97,7 +98,10 @@ public class ShareReceiverPlugin extends Plugin {
             instance = this;
         }
         final android.content.Context appContext = getContext().getApplicationContext();
-        new Thread(() -> removeChatShortcuts(appContext), "chat-shortcuts-cleanup").start();
+        new Thread(() -> {
+            removeChatShortcuts(appContext);
+            removeOldCopies(appContext);
+        }, "share-cleanup").start();
     }
 
     @Override
@@ -128,6 +132,21 @@ public class ShareReceiverPlugin extends Plugin {
             ShortcutManagerCompat.removeAllDynamicShortcuts(context);
         } catch (Exception e) {
             Log.w(TAG, "Could not remove old chat shortcuts: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Copies nobody took: GO was closed before it was signed in, say. Not one
+     * from today, which may still be on its way in.
+     */
+    private static void removeOldCopies(android.content.Context context) {
+        File[] copies = new File(context.getCacheDir(), "shared_media").listFiles();
+        if (copies == null) return;
+        long before = System.currentTimeMillis() - OLD_COPY_MS;
+        for (File copy : copies) {
+            if (copy.lastModified() < before && !copy.delete()) {
+                Log.w(TAG, "Could not remove an old copy");
+            }
         }
     }
 

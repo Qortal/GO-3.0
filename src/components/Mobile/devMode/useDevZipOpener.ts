@@ -128,6 +128,7 @@ export function useDevZipOpener() {
           name: devAppName(label),
           label,
           filePath: '',
+          fromOtherApp,
           refreshFunc: (tabId: string) => {
             void refresh(tabId);
           },
