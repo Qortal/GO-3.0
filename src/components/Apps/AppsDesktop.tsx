@@ -57,7 +57,11 @@ import {
 import { PendingVotesWatcher } from './AppPage/PendingVotesWatcher';
 import { AppsLibraryDesktop } from './AppsLibraryDesktop';
 import { AppsCategoryDesktop } from './AppsCategoryDesktop';
-import { invalidateAppNodeStatuses, watchAppNodeStatus } from './appNodeStatus';
+import {
+  invalidateAppNodeStatuses,
+  resetAppNodeStatuses,
+  watchAppNodeStatus,
+} from './appNodeStatus';
 import {
   afterPublicNodeOpen,
   beforePublicNodeOpen,
@@ -852,7 +856,7 @@ const AppsDesktopInner = ({
   useEffect(() => {
     if (statusNodeRef.current === nodeUrl) return;
     statusNodeRef.current = nodeUrl;
-    invalidateAppNodeStatuses();
+    resetAppNodeStatuses();
   }, [nodeUrl]);
 
   useEffect(() => {
@@ -2534,6 +2538,7 @@ const AppsDesktopInner = ({
                   hide={isNewTabWindow || hideContentForDevHome}
                   isDevMode={isLocalDevTab(tab)}
                   isSelected={isTabActive}
+                  onScreen={show && isTabActive}
                   ref={iframeRefs.current[tab.tabId]}
                 />
               </Box>

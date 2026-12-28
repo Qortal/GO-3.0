@@ -32,8 +32,10 @@ vi.mock('../../utils/globalApi', () => ({ getBaseApiReact: base }));
 import {
   beginPublishJob,
   finishPublishJob,
+  notePublishRowPublished,
   resetPublishWindowForTests,
 } from '../../qdn/publish/publishJobs';
+import { executeEvent } from '../../utils/events';
 import { nodeUrlChanged } from '../../utils/nodeUrlListeners';
 import { AppViewer } from './AppViewer';
 
@@ -51,14 +53,22 @@ const open = (
   };
   choose(PUBLIC);
   const ref = createRef<HTMLIFrameElement>();
-  const ui = (hidden: boolean) => (
-    <AppViewer app={app} hide={hidden} isDevMode={isDevMode} ref={ref} />
+  const ui = (hidden: boolean, onScreen = true) => (
+    <AppViewer
+      app={app}
+      hide={hidden}
+      isDevMode={isDevMode}
+      onScreen={onScreen}
+      ref={ref}
+    />
   );
   const view = render(ui(hide));
   return {
     address: () => document.querySelector('iframe')?.getAttribute('src') ?? '',
     choose: (url: string) => act(() => choose(url)),
     setHidden: (hidden: boolean) => view.rerender(ui(hidden)),
+    goHome: () => view.rerender(ui(false, false)),
+    comeBack: () => view.rerender(ui(false)),
   };
 };
 
@@ -111,20 +121,64 @@ describe('an open Q-App when another node is chosen', () => {
     expect(app.address()).toBe(before);
   });
 
-  it('finishes a publish first', () => {
+  it('waits on Home and in Chat until it is on screen again', () => {
     const app = open();
-    let job = '';
-    act(() => {
-      job = beginPublishJob({
-        tabId: 't1',
-        appName: 'Torq',
-        rows: [{ service: 'VIDEO', name: 'me', identifier: 'a', filename: '' }],
-      } as never);
-    });
+    app.goHome();
     app.choose(OWN);
     expect(app.address()).toMatch(PUBLIC);
-    act(() => finishPublishJob(job));
+    app.comeBack();
     expect(app.address()).toMatch(OWN);
+  });
+
+  describe('that publishes', () => {
+    const publish = () => {
+      let job = '';
+      act(() => {
+        job = beginPublishJob({
+          tabId: 't1',
+          appName: 'Torq',
+          rows: [{ service: 'VIDEO', label: 'a.mp4', bytes: 10 }],
+        });
+      });
+      return job;
+    };
+
+    it('hears how that went, and is loaded again when it is opened next', () => {
+      const app = open();
+      const job = publish();
+      app.choose(OWN);
+      app.goHome();
+      app.comeBack();
+      expect(app.address()).toMatch(PUBLIC);
+      act(() => {
+        notePublishRowPublished(job, 0);
+        finishPublishJob(job);
+      });
+      // It may go on with its next publish now.
+      expect(app.address()).toMatch(PUBLIC);
+      app.goHome();
+      app.comeBack();
+      expect(app.address()).toMatch(OWN);
+    });
+
+    it('keeps what did not go through, until it is refreshed', () => {
+      const app = open();
+      const job = publish();
+      act(() => finishPublishJob(job));
+      app.choose(OWN);
+      app.goHome();
+      app.comeBack();
+      expect(app.address()).toMatch(PUBLIC);
+      act(() => executeEvent('refreshApp', { tabId: 't1' }));
+      const refreshed = app.address();
+      expect(refreshed).toMatch(OWN);
+      // Once, and it follows the node again from then on.
+      app.goHome();
+      app.comeBack();
+      expect(app.address()).toBe(refreshed);
+      app.choose(PUBLIC);
+      expect(app.address()).toMatch(PUBLIC);
+    });
   });
 
   it('is built again for the node when it is a private app', () => {

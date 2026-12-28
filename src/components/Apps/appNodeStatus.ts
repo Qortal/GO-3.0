@@ -85,6 +85,8 @@ const inFlight = new Set<string>();
 const queue: Array<{ key: string; service: string; name: string }> = [];
 const watches = new Map<string, ReturnType<typeof setTimeout>>();
 let running = 0;
+/** The requests to the node GO uses; given up when it is another one. */
+let nodeRequests = new AbortController();
 
 const notify = (key: string) => {
   version++;
@@ -109,19 +111,25 @@ const toPercent = (json: any): number | null => {
   return null;
 };
 
-const readNodeStatus = async (service: string, name: string) => {
+const readNodeStatus = async (
+  service: string,
+  name: string,
+  signal: AbortSignal
+) => {
   const endpoint = await createEndpoint(
     `/arbitrary/resource/status/${encodeURIComponent(service)}/${encodeURIComponent(name)}`
   );
-  const response = await fetch(endpoint);
+  const response = await fetch(endpoint, { signal });
   if (!response.ok) throw new Error(`status ${response.status}`);
   return response.json();
 };
 
 const fetchNow = async (key: string, service: string, name: string) => {
   inFlight.add(key);
+  const { signal } = nodeRequests;
   try {
-    const json = await readNodeStatus(service, name);
+    const json = await readNodeStatus(service, name, signal);
+    if (signal.aborted) return;
     const status = typeof json?.status === 'string' ? json.status : null;
     setEntry(key, {
       checkedAt: Date.now(),
@@ -130,6 +138,7 @@ const fetchNow = async (key: string, service: string, name: string) => {
       status,
     });
   } catch {
+    if (signal.aborted) return;
     const previous = entries.get(key);
     setEntry(key, {
       checkedAt: Date.now(),
@@ -139,6 +148,8 @@ const fetchNow = async (key: string, service: string, name: string) => {
     });
   } finally {
     inFlight.delete(key);
+    // The other node is asked instead.
+    if (signal.aborted) enqueue(key, service, name);
   }
 };
 
@@ -232,6 +243,15 @@ export const invalidateAppNodeStatuses = () => {
     entries.set(key, { ...entry, checkedAt: 0 });
     notify(key);
   }
+};
+
+/** GO uses another node: what the last one had says nothing about it. */
+export const resetAppNodeStatuses = () => {
+  nodeRequests.abort();
+  nodeRequests = new AbortController();
+  const known = [...entries.keys()];
+  entries.clear();
+  known.forEach(notify);
 };
 
 /**
