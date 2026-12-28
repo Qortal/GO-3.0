@@ -11,6 +11,7 @@ import type { SvgIconComponent } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useOpenAppTabCount } from '../../Mobile/openAppTabCount';
 import { useGoLayout } from '../../../layout/goLayout';
+import { MOUSE_QUERY } from '../../../utils/pointerMedia';
 
 export type AppsLibraryTabValue =
   // GO: the phone's open tabs, first in the Apps window.
@@ -73,7 +74,7 @@ const StyledTab = styled(Tab, {
   },
   // Touch WebViews keep :hover on the last tapped element, which painted the
   // newly selected tab in the hover colour instead of the selected one.
-  '@media (hover: hover)': {
+  [`@media ${MOUSE_QUERY}`]: {
     '&:hover:not(.Mui-selected)': {
       backgroundColor: theme.palette.action.hover,
     },

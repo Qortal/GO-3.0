@@ -60,6 +60,21 @@ export function AutoFitEllipsisText({
 let fitCanvas: HTMLCanvasElement | null = null;
 
 /**
+ * How much larger the page shows text than its CSS says. Android's font size
+ * setting enlarges every font in the WebView (10px becomes 11px at 1.1), which
+ * the canvas used for measuring knows nothing about.
+ */
+export function getTextZoom(): number {
+  const probe = document.createElement('span');
+  probe.style.cssText =
+    'position:absolute;visibility:hidden;font-size:100px;line-height:0';
+  document.body.appendChild(probe);
+  const shown = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  return shown > 0 ? shown / 100 : 1;
+}
+
+/**
  * Returns a px font size that makes `text` fit on one line within the referenced
  * container's current width. It renders nothing itself —
  * useful when the text is drawn by another component (e.g. the animated
@@ -95,7 +110,7 @@ export function useAutoFitFontPx(
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.font = `${cs.fontWeight} ${max}px ${cs.fontFamily}`;
-      const natural = ctx.measureText(text).width;
+      const natural = ctx.measureText(text).width * getTextZoom();
       let size = natural > 0 ? max * (avail / natural) : max;
       size = Math.max(min, Math.min(max, size));
       setFontPx(Math.floor(size * 0.985 * 100) / 100);
@@ -149,7 +164,7 @@ export function useAutoFitInputFont(
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.font = `${cs.fontWeight} ${max}px ${cs.fontFamily}`;
-      const natural = ctx.measureText(text).width;
+      const natural = ctx.measureText(text).width * getTextZoom();
       let size = natural > 0 ? max * (avail / natural) : max;
       size = Math.max(min, Math.min(max, size));
       input.style.fontSize = `${Math.floor(size * 0.985 * 100) / 100}px`;

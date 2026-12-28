@@ -141,6 +141,7 @@ import {
   withGoHomeHidden,
 } from './HomeDesktop/goHomeArrangement';
 import { goHomeEditingAtom } from './HomeDesktop/goHomeEditing';
+import { TOUCH_QUERY } from '../../utils/pointerMedia';
 import {
   AUTO_LOCK_TIMEOUT_OPTIONS,
   normalizeAutoLockTimeoutMinutes,
@@ -323,7 +324,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const avatarPanelWasOpenRef = useRef(false);
   const [isAddressFieldHovered, setIsAddressFieldHovered] = useState(false);
   // Touch screens have no hover, so a tap toggles between name and address.
-  const isHoverlessPointer = useMediaQuery('(hover: none)');
+  const isHoverlessPointer = useMediaQuery(TOUCH_QUERY);
   const [isAddressRevealedByTap, setIsAddressRevealedByTap] = useState(false);
   // Stays false until the first reveal, so the name does not scramble on load.
   const [hasRevealedAddress, setHasRevealedAddress] = useState(false);

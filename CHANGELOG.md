@@ -642,6 +642,22 @@ desktop Hub. The format is based on
   there on touch screens and easier to hit, as is the X that lifts a ban,
   which some Samsung phones never showed. Their labels are translated.
 
+### Fixed
+
+- **Buttons that never showed on some Samsung phones** _(mobile)_ — phones such
+  as the Galaxy S8+ tell GO that they can hover, like a computer with a mouse,
+  so GO kept back what a mouse would reveal. The admin's **Create channel**
+  button could not be seen or tapped at all. A tap on Your name on Home showed
+  an address with its end cut off, and a second tap did not bring the name
+  back. The last button You tapped in a chat's header, or in the Apps window,
+  kept its hover colour. GO now also looks at whether the main pointer is a
+  finger.
+- **An address was cut off with a larger font size** _(mobile)_ — Android's
+  font size setting enlarges all text in GO, but the size at which an address
+  fits its line was worked out as if it did not. The end of Your address on
+  Home was missing, and of the recipient in Send QORT. Both fit now at every
+  font size setting.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added
