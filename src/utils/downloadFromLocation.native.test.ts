@@ -34,14 +34,18 @@ vi.mock('../background/background.ts', () => ({
 }));
 vi.mock('./platform', () => ({ isCapacitor: () => true }));
 vi.mock('./qdnResourceFetch', () => ({
-  waitForQdnResource: vi.fn(async () => undefined),
+  waitForQdnResource: vi.fn(async () => ({ end: 'ready', atLeastBytes: -1 })),
 }));
 vi.mock('./qdnDownloadNotifications', () => ({
   beginQdnSaveNotification: vi.fn(() => false),
+  cancelQdnSaveNotification: vi.fn(),
   failQdnSaveNotification: vi.fn(),
   finishQdnSaveNotification: vi.fn(),
+  qdnSaveTrayEntry: vi.fn(),
   reportQdnGatherProgress: vi.fn(),
   reportQdnTransferProgress: vi.fn(),
+  reportQdnTransferWaiting: vi.fn(),
+  restoreQdnTransfer: vi.fn(),
 }));
 vi.mock('./mobileFileSave', () => ({
   downloadUrlToMobileDocuments: mocks.downloadUrlToMobileDocuments,

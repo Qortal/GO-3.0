@@ -196,6 +196,8 @@ public class MainActivity extends BridgeActivity {
                     CallSession.get(MainActivity.this).onPageGone("page-started");
                     // Its frames, and the media playing in them, are gone too.
                     GoMediaHub.get(MainActivity.this).onPageGone();
+                    // Files it asked for go on without it.
+                    DocumentDownloads.get(MainActivity.this).onPageGone();
                     // The new document has no metrics or variables yet; the
                     // next push must not be skipped as a repeat
                     // (SafeArea.getInsets also hands them over at boot).
@@ -266,6 +268,7 @@ public class MainActivity extends BridgeActivity {
         CallSession.get(this).detachActivity(this);
         // The WebView goes with the activity, and with it every player.
         GoMediaHub.get(this).onPageGone();
+        DocumentDownloads.get(this).onPageGone();
         if (isFinishing()) WebViewProxyBypass.stop(this);
         super.onDestroy();
     }
@@ -446,6 +449,8 @@ public class MainActivity extends BridgeActivity {
         lastCssInsets = null;
         // Never dispatch to the dead view; the recreated Activity attaches anew.
         BackgroundKeepAlive.get(this).detachWebView(deadWebView);
+        // Before the new page: off screen that one may take a while.
+        DocumentDownloads.get(this).onPageGone();
         try {
             if (deadWebView != null) {
                 ViewParent parent = deadWebView.getParent();

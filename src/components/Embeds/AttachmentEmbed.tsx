@@ -143,6 +143,7 @@ export const AttachmentCard = ({
         filename,
         mimeType: resourceData?.mimeType,
       });
+      if (result?.cancelled) return;
       if (!result?.success) {
         notifySaveResult(false, filename, result?.error || 'Save failed');
         return;

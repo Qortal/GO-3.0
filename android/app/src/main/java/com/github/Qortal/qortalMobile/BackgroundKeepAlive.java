@@ -47,6 +47,7 @@ import java.util.List;
  *
  * Process-wide singleton. State is guarded by {@code this}; the WebView and
  * the wake lock are only touched on the main thread (see {@link #evaluate}).
+ * A download has a wake lock of its own ({@link #holdForDownload}).
  */
 public final class BackgroundKeepAlive {
     private static final String TAG = "QortalKeepAlive";
@@ -189,6 +190,14 @@ public final class BackgroundKeepAlive {
     private boolean mediaPlaying;
     /** elapsedRealtime until which a player button keeps the page running, or 0. */
     private long mediaWakeUntilMs;
+    private final AwakeHolds downloadHolds = new AwakeHolds();
+    /** elapsedRealtime until which downloads keep phone and page awake, or 0. */
+    private long downloadHoldUntilMs;
+    /** A native download is not complete; it may wait for a network (DocumentDownloads). */
+    private boolean downloadsPending;
+    /** The service runs for a download, not for the page (QortalForegroundService). */
+    private boolean serviceForDownload;
+    private PowerManager.WakeLock downloadWakeLock;
     private boolean sessionActive;
     private boolean suspended;
     private boolean serviceRunning;
@@ -274,13 +283,20 @@ public final class BackgroundKeepAlive {
         // On screen: no battery pause (checkBatteryPause would skip it anyway).
         mainHandler.removeCallbacks(batteryPauseCheckRunnable);
         requestEvaluate();
+        DocumentDownloads.get(appContext).onGoOpened();
     }
 
     public void onActivityStop() {
+        boolean serviceMissing;
         synchronized (this) {
             activityStopped = true;
             stoppedAtMs = SystemClock.elapsedRealtime();
+            serviceMissing = downloadRunsLocked(stoppedAtMs) && !serviceRunning && !suspended;
+            if (serviceMissing) serviceForDownload = true;
         }
+        // The page stops the service on logout. Without it Android freezes GO
+        // off screen, and a download with it.
+        if (serviceMissing) QortalForegroundService.startForDownload(appContext);
         requestEvaluate();
         // The framework hides the window a moment after onStop.
         mainHandler.removeCallbacks(stopReapplyRunnable);
@@ -383,6 +399,53 @@ public final class BackgroundKeepAlive {
             mediaWakeUntilMs = until;
         }
         requestEvaluate();
+    }
+
+    /**
+     * GO fetches or saves a file: the phone does not sleep and the page keeps
+     * running for {@code ms} from now, in every mode
+     * (KeepAlivePolicy.downloadNeedsPage). Renewed while it goes on, so that
+     * nothing stays held however it ends. Any thread.
+     *
+     * @param holder whose hold it is; {@link #endDownloadHold} ends only that one
+     */
+    public synchronized void holdForDownload(Object holder, long ms) {
+        long now = SystemClock.elapsedRealtime();
+        downloadHolds.hold(holder, now + Math.max(0L, ms));
+        applyDownloadHoldsLocked(now);
+    }
+
+    /** Ends a hold before its time, when there is nothing to do for a while. */
+    public synchronized void endDownloadHold(Object holder) {
+        downloadHolds.release(holder);
+        applyDownloadHoldsLocked(SystemClock.elapsedRealtime());
+    }
+
+    private void applyDownloadHoldsLocked(long now) {
+        long until = downloadHolds.endMs(now);
+        if (until == downloadHoldUntilMs) return;
+        // One that is on and gets longer is seen again when it would have ended.
+        boolean onlyLonger = downloadHoldUntilMs > now && until > downloadHoldUntilMs;
+        downloadHoldUntilMs = until;
+        if (!onlyLonger) requestEvaluate();
+        if (downloadWakeLock == null) downloadWakeLock = newWakeLock("QortalGo:download");
+        if (downloadWakeLock == null) return;
+        try {
+            // Not reference counted: a repeat acquire renews the timeout.
+            if (until > now) downloadWakeLock.acquire(until - now);
+            else if (downloadWakeLock.isHeld()) downloadWakeLock.release();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Wake lock for a download failed", error);
+        }
+    }
+
+    /** Whether any native download is not complete yet (DocumentDownloads). */
+    public synchronized void setDownloadsPending(boolean pending) {
+        downloadsPending = pending;
+    }
+
+    private boolean downloadRunsLocked(long now) {
+        return downloadsPending || downloadHoldUntilMs > now;
     }
 
     /**
@@ -526,6 +589,7 @@ public final class BackgroundKeepAlive {
         in.sdkInt = Build.VERSION.SDK_INT;
         in.callActive = callActive;
         in.callRinging = callRinging;
+        in.downloadsPending = downloadRunsLocked(now);
         return in;
     }
 
@@ -569,6 +633,7 @@ public final class BackgroundKeepAlive {
         WebView webView;
         Listener currentListener;
         boolean statusEdge;
+        boolean downloadsOver;
         synchronized (this) {
             evaluatePosted = false;
             webView = webViewRef.get();
@@ -585,6 +650,7 @@ public final class BackgroundKeepAlive {
             in.callRinging = callRinging;
             in.mediaPlaying = mediaPlaying;
             in.mediaWake = mediaWakeUntilMs > now;
+            in.downloadHold = downloadHoldUntilMs > now;
             in.pageAttached = webView != null;
             keep = KeepAlivePolicy.shouldKeepVisible(in);
             holdLock = serviceRunning && KeepAlivePolicy.shouldHoldWakeLock(in);
@@ -601,6 +667,11 @@ public final class BackgroundKeepAlive {
             if (mediaWakeUntilMs > now) {
                 nextDeadline = minPositive(nextDeadline, mediaWakeUntilMs - now);
             }
+            if (downloadHoldUntilMs > now) {
+                nextDeadline = minPositive(nextDeadline, downloadHoldUntilMs - now);
+            }
+            downloadsOver = serviceForDownload && !downloadRunsLocked(now);
+            if (downloadsOver) serviceForDownload = false;
             currentListener = listener;
         }
 
@@ -611,6 +682,7 @@ public final class BackgroundKeepAlive {
 
         applyVisibility(webView, stopped, keep);
         applyWakeLock(holdLock, now);
+        if (downloadsOver) QortalForegroundService.stopAfterDownload(appContext);
         if (statusEdge) {
             // On screen / off screen / kept awake changed what the status
             // notification should say; it redraws only if its text changed.
@@ -736,17 +808,22 @@ public final class BackgroundKeepAlive {
     }
 
     private PowerManager.WakeLock ensureWakeLock() {
-        if (wakeLock != null) return wakeLock;
+        if (wakeLock == null) wakeLock = newWakeLock("QortalGo:backgroundSync");
+        return wakeLock;
+    }
+
+    /** A partial wake lock, not held yet; null when there is none to be had. */
+    private PowerManager.WakeLock newWakeLock(String tag) {
         PowerManager pm = (PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
         if (pm == null) return null;
         try {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "QortalGo:backgroundSync");
-            wakeLock.setReferenceCounted(false);
+            PowerManager.WakeLock lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag);
+            lock.setReferenceCounted(false);
+            return lock;
         } catch (RuntimeException error) {
             Log.w(TAG, "Wake lock unavailable", error);
-            wakeLock = null;
+            return null;
         }
-        return wakeLock;
     }
 
     /**
@@ -966,6 +1043,7 @@ public final class BackgroundKeepAlive {
         }
         Log.i(TAG, "Default network changed; hubs redialled in " + wait + " ms"
             + (inCall ? " (call)" : ""));
+        DocumentDownloads.get(appContext).onNetworkArrived();
         Listener currentListener;
         synchronized (this) {
             currentListener = listener;
@@ -1028,6 +1106,7 @@ public final class BackgroundKeepAlive {
                 if (defaultNetworkSwitch.onLost(network.getNetworkHandle())) {
                     networkRefreshPacer.onLost(SystemClock.elapsedRealtime());
                     Log.i(TAG, "Default network lost");
+                    DocumentDownloads.get(appContext).onNetworkLost();
                 }
             }
         };

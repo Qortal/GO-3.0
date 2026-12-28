@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
@@ -41,7 +42,10 @@ import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntPredicate;
 
 public class QortalForegroundService extends Service {
     private static final String TAG = "QortalForegroundService";
@@ -73,6 +77,7 @@ public class QortalForegroundService extends Service {
     private static final int NOTIFICATION_ID_ALERT_BASE = 3000;
     // Alerts occupy 3000..12999 (base + id % 10000); keep transfers clear of that.
     private static final int NOTIFICATION_ID_TRANSFER_BASE = 20000;
+    private static final int TRANSFER_NOTIFICATION_IDS = 900;
 
     public static final String ACTION_START = "com.github.Qortal.qortalMobile.QORTAL_FGS_START";
     public static final String ACTION_UPDATE = "com.github.Qortal.qortalMobile.QORTAL_FGS_UPDATE";
@@ -175,6 +180,8 @@ public class QortalForegroundService extends Service {
     public static final String EXTRA_TRANSFER_ALERT = "transfer_alert";
     /** Label of the button that opens the saved file ("Install", "Open"). */
     public static final String EXTRA_TRANSFER_ACTION_LABEL = "transfer_action_label";
+    /** Label of the button that ends the transfer; none when absent. */
+    public static final String EXTRA_TRANSFER_CANCEL_LABEL = "transfer_cancel_label";
 
     private static final String GROUP_STATUS = "qortal_connection_status";
     private static final String GROUP_ALERTS = "qortal_message_alerts";
@@ -352,27 +359,37 @@ public class QortalForegroundService extends Service {
             case ACTION_DISMISS_CHAT_ALERTS:
                 dismissChatAlertNotifications();
                 break;
-            case ACTION_UPDATE_TRANSFER:
-                showTransferNotification(
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), ""),
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_TITLE), "File transfer"),
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_TEXT), ""),
-                    intent.getIntExtra(EXTRA_TRANSFER_PROGRESS, -2),
-                    intent.getBooleanExtra(EXTRA_TRANSFER_ONGOING, false),
-                    intent.getStringExtra(EXTRA_TRANSFER_OPEN_URI),
-                    intent.getStringExtra(EXTRA_TRANSFER_OPEN_MIME),
-                    intent.getBooleanExtra(EXTRA_TRANSFER_ALERT, false),
-                    intent.getStringExtra(EXTRA_TRANSFER_ACTION_LABEL)
-                );
+            case ACTION_UPDATE_TRANSFER: {
+                String transferId = safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "");
+                boolean ongoing = intent.getBooleanExtra(EXTRA_TRANSFER_ONGOING, false);
+                // Asked here, not when the page sent it: whatever native code
+                // has drawn since is newer.
+                if (DocumentDownloads.get(this).pageDraws(transferId, ongoing)) {
+                    showTransferNotification(
+                        transferId,
+                        safeString(intent.getStringExtra(EXTRA_TRANSFER_TITLE), "File transfer"),
+                        safeString(intent.getStringExtra(EXTRA_TRANSFER_TEXT), ""),
+                        intent.getIntExtra(EXTRA_TRANSFER_PROGRESS, -2),
+                        ongoing,
+                        intent.getStringExtra(EXTRA_TRANSFER_OPEN_URI),
+                        intent.getStringExtra(EXTRA_TRANSFER_OPEN_MIME),
+                        intent.getBooleanExtra(EXTRA_TRANSFER_ALERT, false),
+                        intent.getStringExtra(EXTRA_TRANSFER_ACTION_LABEL),
+                        intent.getStringExtra(EXTRA_TRANSFER_CANCEL_LABEL)
+                    );
+                }
                 if (!isRunning) {
                     startStatusForegroundOrStop(startId);
                 }
                 break;
-            case ACTION_DISMISS_TRANSFER:
-                dismissTransferNotification(
-                    safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "")
-                );
+            }
+            case ACTION_DISMISS_TRANSFER: {
+                String transferId = safeString(intent.getStringExtra(EXTRA_TRANSFER_ID), "");
+                if (DocumentDownloads.get(this).pageDraws(transferId, false)) {
+                    removeTransfer(this, transferId);
+                }
                 break;
+            }
             case ACTION_INCOMING_CALL_ACCEPT:
             case ACTION_INCOMING_CALL_DECLINE:
                 handleIncomingCallAction(intent);
@@ -460,6 +477,8 @@ public class QortalForegroundService extends Service {
         // The page and any call in it are gone: no ring, no call
         // notification, no lock-screen flags, audio mode back to normal.
         CallSession.get(this).onTaskRemoved();
+        // Android ends GO's process soon: remove half files while it can.
+        DocumentDownloads.get(this).cancelAll();
         ReticulumPlugin.pauseNetwork("task_removed", 0L);
         leaveForeground();
         stopSelf();
@@ -648,6 +667,7 @@ public class QortalForegroundService extends Service {
         startPresenceTicker();
         registerConnectivityWatchers();
         BackgroundKeepAlive.get(this).setServiceRunning(true);
+        DocumentDownloads.get(this).onServiceStarted();
         Log.i(TAG, "Status foreground service started as " + foregroundTypeName(typeFlag));
     }
 
@@ -1484,7 +1504,8 @@ public class QortalForegroundService extends Service {
      * restarts (transfers are hydrated and re-announced after a relaunch).
      */
     private static int notificationIdForTransfer(String transferId) {
-        return NOTIFICATION_ID_TRANSFER_BASE + Math.abs(transferId.hashCode() % 900);
+        return NOTIFICATION_ID_TRANSFER_BASE
+            + Math.abs(transferId.hashCode() % TRANSFER_NOTIFICATION_IDS);
     }
 
     private void showTransferNotification(
@@ -1496,7 +1517,8 @@ public class QortalForegroundService extends Service {
         String openUri,
         String openMimeType,
         boolean alert,
-        String actionLabel
+        String actionLabel,
+        String cancelLabel
     ) {
         if (transferId == null || transferId.isEmpty()) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -1545,6 +1567,21 @@ public class QortalForegroundService extends Service {
 
         if (viewIntent != null && actionLabel != null && !actionLabel.trim().isEmpty()) {
             builder.addAction(0, actionLabel.trim(), pendingIntent);
+        }
+        if (cancelLabel != null && !cancelLabel.trim().isEmpty()) {
+            Intent cancelIntent = new Intent(this, TransferCancelReceiver.class);
+            cancelIntent.setAction(TransferCancelReceiver.ACTION_CANCEL);
+            cancelIntent.putExtra(EXTRA_TRANSFER_ID, transferId);
+            builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                cancelLabel.trim(),
+                PendingIntent.getBroadcast(
+                    this,
+                    notificationId,
+                    cancelIntent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            );
         }
 
         if (alert) {
@@ -1622,13 +1659,6 @@ public class QortalForegroundService extends Service {
             Log.w(TAG, "saved file is not openable from the notification", e);
             return null;
         }
-    }
-
-    private void dismissTransferNotification(String transferId) {
-        if (transferId == null || transferId.isEmpty()) return;
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null) return;
-        manager.cancel(notificationIdForTransfer(transferId));
     }
 
     /**
@@ -1800,6 +1830,11 @@ public class QortalForegroundService extends Service {
         if (last != null) {
             startServiceCompat(context, new Intent(last));
         }
+    }
+
+    /** In the foreground, not only started. */
+    static boolean isServiceRunning() {
+        return runningInstance != null;
     }
 
     private void clearRunningInstance() {
@@ -1981,7 +2016,7 @@ public class QortalForegroundService extends Service {
         boolean ongoing
     ) {
         updateTransfer(
-            context, transferId, title, text, progress, ongoing, null, null, false, null
+            context, transferId, title, text, progress, ongoing, null, null, false, null, null
         );
     }
 
@@ -1995,7 +2030,8 @@ public class QortalForegroundService extends Service {
         String openUri,
         String openMimeType,
         boolean alert,
-        String actionLabel
+        String actionLabel,
+        String cancelLabel
     ) {
         Intent intent = new Intent(context, QortalForegroundService.class);
         intent.setAction(ACTION_UPDATE_TRANSFER);
@@ -2008,7 +2044,96 @@ public class QortalForegroundService extends Service {
         intent.putExtra(EXTRA_TRANSFER_OPEN_MIME, openMimeType);
         intent.putExtra(EXTRA_TRANSFER_ALERT, alert);
         intent.putExtra(EXTRA_TRANSFER_ACTION_LABEL, actionLabel);
+        intent.putExtra(EXTRA_TRANSFER_CANCEL_LABEL, cancelLabel);
         startServiceCompat(context, intent);
+    }
+
+    /**
+     * Draws the entry of a download whose page is gone (DocumentDownloads).
+     * Never starts the service, which may have stopped for good; the entry
+     * then goes, since nothing would keep it right.
+     */
+    static void showTransferWithoutPage(
+        Context context,
+        String transferId,
+        String title,
+        int progress,
+        boolean ongoing,
+        String openUri,
+        String openMimeType,
+        String cancelLabel
+    ) {
+        QortalForegroundService service = runningInstance;
+        if (service == null) {
+            removeTransfer(context, transferId);
+            return;
+        }
+        service.showTransferNotification(
+            transferId,
+            safeString(title, "File transfer"),
+            "",
+            progress,
+            ongoing,
+            openUri,
+            openMimeType,
+            openUri != null,
+            null,
+            cancelLabel
+        );
+    }
+
+    /** Takes a transfer's entry out of the tray, whether the service runs or not. */
+    static void removeTransfer(Context context, String transferId) {
+        if (transferId == null || transferId.isEmpty()) return;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(notificationIdForTransfer(transferId));
+    }
+
+    /** As {@link #removeTransfer}, but not when the entry says how the transfer ended. */
+    static void removeOngoingTransfer(Context context, String transferId) {
+        int id = notificationIdForTransfer(transferId);
+        removeOngoing(context, shown -> shown == id);
+    }
+
+    /**
+     * Takes the transfers out of the tray that still seem to go on.
+     *
+     * @param goingOn those that do
+     */
+    static void removeOngoingTransfers(Context context, Set<String> goingOn) {
+        Set<Integer> stay = new HashSet<>();
+        for (String transferId : goingOn) stay.add(notificationIdForTransfer(transferId));
+        removeOngoing(context, shown -> !stay.contains(shown));
+    }
+
+    private static void removeOngoing(Context context, IntPredicate which) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        try {
+            for (StatusBarNotification shown : manager.getActiveNotifications()) {
+                int id = shown.getId();
+                boolean isTransfer = id >= NOTIFICATION_ID_TRANSFER_BASE
+                    && id < NOTIFICATION_ID_TRANSFER_BASE + TRANSFER_NOTIFICATION_IDS;
+                if (isTransfer && shown.isOngoing() && which.test(id)) manager.cancel(id);
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not tidy the transfers in the tray: " + error.getMessage());
+        }
+    }
+
+    /**
+     * GO leaves the screen with a download going on and the service stopped
+     * (see {@link #stop}): it is what keeps Android from freezing GO.
+     */
+    static void startForDownload(Context context) {
+        Intent intent = new Intent(context, QortalForegroundService.class);
+        intent.setAction(ACTION_START);
+        startServiceCompat(context, intent);
+    }
+
+    /** Undoes {@link #startForDownload}, unless the page started the service since. */
+    static void stopAfterDownload(Context context) {
+        if (lastStatusIntent == null) stop(context);
     }
 
     public static void dismissTransfer(Context context, String transferId) {

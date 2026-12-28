@@ -172,6 +172,8 @@ export interface QortalBackgroundPlugin {
     alert?: boolean;
     /** Button that opens the saved file, e.g. "Install". */
     actionLabel?: string;
+    /** Button that ends the transfer (FileWriter's `downloadCancelled`). */
+    cancelLabel?: string;
   }): Promise<{ success: boolean }>;
 
   dismissTransferNotification(options: {

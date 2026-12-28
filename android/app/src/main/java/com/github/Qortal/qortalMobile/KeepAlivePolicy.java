@@ -101,6 +101,13 @@ public final class KeepAlivePolicy {
          * maybe frozen while paused, must run to get it (GoMediaHub).
          */
         public boolean mediaWake;
+        /**
+         * GO fetches or saves a file right now
+         * (BackgroundKeepAlive.holdForDownload).
+         */
+        public boolean downloadHold;
+        /** A file GO downloads is not complete; it may wait for a network. */
+        public boolean downloadsPending;
         /** GO's WebView is attached (a page exists, signed in or not). */
         public boolean pageAttached;
     }
@@ -124,6 +131,15 @@ public final class KeepAlivePolicy {
         return in != null && in.pageAttached && (in.mediaPlaying || in.mediaWake);
     }
 
+    /**
+     * A file being fetched or saved needs the page in every mode, as media
+     * does: the page asks the node for the file, shows how far it is, and
+     * answers the Q-App that waits for it.
+     */
+    public static boolean downloadNeedsPage(Inputs in) {
+        return in != null && in.pageAttached && in.downloadHold;
+    }
+
     /** Within the 3-minute window for own messages that still wait to leave. */
     public static boolean outboxWindowActive(Inputs in) {
         if (in == null || !in.activityStopped || !in.outboxPending) return false;
@@ -137,11 +153,12 @@ public final class KeepAlivePolicy {
      * mode always, or mode charging while charging, or own messages pending
      * within {@link #OUTBOX_WINDOW_MS} of leaving the screen (any mode but off),
      * or a call rings or runs (any mode, see {@link #callNeedsPage}), or
-     * media plays off screen (any mode, see {@link #mediaNeedsPage}).
+     * media plays off screen (any mode, see {@link #mediaNeedsPage}), or a
+     * file is fetched or saved (any mode, see {@link #downloadNeedsPage}).
      */
     public static boolean shouldKeepVisible(Inputs in) {
         if (in == null || !in.activityStopped) return false;
-        if (mediaNeedsPage(in)) return true;
+        if (mediaNeedsPage(in) || downloadNeedsPage(in)) return true;
         if (!in.sessionActive || in.suspended) return false;
         if (callNeedsPage(in)) return true;
         String mode = modeOrDefault(in.mode);
@@ -205,12 +222,13 @@ public final class KeepAlivePolicy {
      * the releases where GO gave up Android's limit by switching to
      * remoteMessaging; older releases never had one and keep running as
      * before. Never in mode always (the user asked for it to run), not
-     * again while already paused, and never during a call (the pause would
-     * cut it).
+     * again while already paused, never during a call (the pause would cut
+     * it), and not while a download goes on or waits for a network (it would
+     * stop with the service).
      */
     public static boolean shouldPauseOnBattery(Inputs in) {
         if (in == null || in.suspended) return false;
-        if (callNeedsPage(in)) return false;
+        if (callNeedsPage(in) || in.downloadsPending) return false;
         if (in.sdkInt < DATA_SYNC_TIME_LIMIT_MIN_SDK) return false;
         if (MODE_ALWAYS.equals(modeOrDefault(in.mode))) return false;
         long since = batteryStretchStartMs(in);
