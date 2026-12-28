@@ -119,6 +119,7 @@ public final class GoClock {
             state = next;
             stepMs = next.goAnchorMs() - before.goAnchorMs();
             currentListener = listener;
+            save();
             tellPython();
         }
         Log.i(TAG, "Phone clock set; " + describe(next) + ", GO time moved " + stepMs + " ms");
@@ -139,15 +140,22 @@ public final class GoClock {
             if (rev != state.rev) return null;
             next = state.withReading(offsetMs, uncertaintyMs, confirmed, isAutoTime());
             state = next;
-            prefs.edit()
-                .putInt(KEY_BOOT, bootCount())
-                .putLong(KEY_TRUE_ANCHOR, next.trueAnchorMs)
-                .putBoolean(KEY_CONFIRMED, next.confirmed)
-                .apply();
+            save();
             tellPython();
         }
         Log.i(TAG, "Clock reading; " + describe(next));
         return next;
+    }
+
+    /** For the next start of GO; it holds until the phone is started again. */
+    private void save() {
+        GoClockPolicy.State current = state;
+        if (current.trueAnchorMs == null) return;
+        prefs.edit()
+            .putInt(KEY_BOOT, bootCount())
+            .putLong(KEY_TRUE_ANCHOR, current.trueAnchorMs)
+            .putBoolean(KEY_CONFIRMED, current.confirmed)
+            .apply();
     }
 
     /**

@@ -92,6 +92,19 @@ public class GoClockPolicyTest {
     }
 
     @Test
+    public void aClockThatWasRightIsCorrectedAtOnceHoweverFarItIsSet() {
+        GoClockPolicy.State state =
+            measured(0L, false, AUTO).withPhoneAnchor(TRUE_ANCHOR - 14 * HOUR, BY_HAND);
+        assertCorrected(state, -14 * HOUR);
+        // Android set it by itself: that is no mistake of a person.
+        assertPhoneClockUsed(
+            measured(0L, false, AUTO).withPhoneAnchor(TRUE_ANCHOR - 14 * HOUR, AUTO));
+        // Not right before either: one node alone does not settle 14 hours.
+        assertPhoneClockUsed(
+            measured(HOUR, false, BY_HAND).withPhoneAnchor(TRUE_ANCHOR - 14 * HOUR, BY_HAND));
+    }
+
+    @Test
     public void followsAPhoneClockNothingIsKnownAbout() {
         GoClockPolicy.State state = phone(0L, BY_HAND).withPhoneAnchor(TRUE_ANCHOR + HOUR, BY_HAND);
         assertPhoneClockUsed(state);

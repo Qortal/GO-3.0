@@ -76,6 +76,9 @@ public final class GoClockPolicy {
         /**
          * The phone's clock was looked at again; the same object unless it was
          * set, or automatic time was switched and changes the decision.
+         *
+         * A clock set by hand was right until then: the node and the phone had
+         * agreed on the time, as good as two nodes.
          */
         public State withPhoneAnchor(long nextPhoneAnchorMs, boolean autoTime) {
             boolean sameDecision = trueAnchorMs == null
@@ -83,7 +86,10 @@ public final class GoClockPolicy {
             if (sameDecision && Math.abs(nextPhoneAnchorMs - phoneAnchorMs) <= CLOCK_SET_MS) {
                 return this;
             }
-            return new State(nextPhoneAnchorMs, trueAnchorMs, confirmed, autoTime, rev + 1);
+            boolean agreed = !autoTime && trueAnchorMs != null
+                && isRight(phoneAnchorMs - trueAnchorMs);
+            return new State(
+                nextPhoneAnchorMs, trueAnchorMs, confirmed || agreed, autoTime, rev + 1);
         }
 
         /**
