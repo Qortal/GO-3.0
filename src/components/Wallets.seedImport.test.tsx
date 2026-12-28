@@ -90,7 +90,8 @@ import { Wallets } from './Wallets';
 import { lightTheme } from '../styles/theme-light';
 import { useSecureScreen } from '../hooks/useSecureScreen';
 
-const PHRASE = 'alpha bravo charlie delta echo foxtrot';
+const PHRASE =
+  'ably abase abacus abject abbey airily abate access abrupt actor absent abducted absurd advice';
 
 const renderImport = () =>
   render(
@@ -206,7 +207,8 @@ describe('Wallets seed phrase import', () => {
   it('imports the typed phrase as before', async () => {
     const user = userEvent.setup();
     const field = await openSeedImport();
-    await user.type(field, ` ${PHRASE} `);
+    await user.click(field);
+    await user.paste(` ${PHRASE} `);
     await user.type(screen.getByLabelText('wallet password'), 'password');
     await user.click(
       screen.getByRole('button', {

@@ -946,9 +946,23 @@ function App() {
     return generatedPhrase;
   }, []);
 
-  const exportSeedphrase = () => {
-    const seedPhrase = ensureGeneratedSeedphrase();
-    saveSeedPhraseToDisk(seedPhrase);
+  const exportSeedphrase = async () => {
+    setWalletToBeDownloadedError('');
+    try {
+      const saved = await saveSeedPhraseToDisk(ensureGeneratedSeedphrase());
+      if (!saved) return;
+      executeEvent('openGlobalSnackBar', {
+        message: t('core:file_transfer.saved_to', {
+          location: `${saved.folder}/${saved.name}`,
+        }),
+        type: 'success',
+        duration: 5600,
+      });
+    } catch (error) {
+      setWalletToBeDownloadedError(
+        getWalletErrorMessage(error, t('core:file_transfer.save_error_generic'))
+      );
+    }
   };
 
   useEffect(() => {
@@ -1407,9 +1421,14 @@ function App() {
   }, [address]);
 
   const saveFileToDiskFunc = useCallback(async () => {
+    setWalletToBeDownloadedError('');
     try {
       if (!walletToBeDownloaded?.wallet || !walletToBeDownloaded?.qortAddress) {
-        setWalletToBeDownloadedError('No wallet backup is ready yet.');
+        setWalletToBeDownloadedError(
+          t('auth:wallet_errors.unable_to_prepare_backup', {
+            postProcess: 'capitalizeFirstChar',
+          })
+        );
         return false;
       }
 
@@ -1462,6 +1481,9 @@ function App() {
   };
 
   const createAccountFunc = async () => {
+    const accountCreationError = t('auth:message.error.account_creation', {
+      postProcess: 'capitalizeFirstChar',
+    });
     try {
       setWalletToBeDownloadedError('');
       if (!walletToBeDownloadedPassword) {
@@ -1492,9 +1514,7 @@ function App() {
       }
       const generatedSeedphrase = ensureGeneratedSeedphrase();
       if (!generatedSeedphrase) {
-        setWalletToBeDownloadedError(
-          'We could not prepare the seedphrase. Please go back and try again.'
-        );
+        setWalletToBeDownloadedError(accountCreationError);
         return;
       }
       setIsLoading(true);
@@ -1548,19 +1568,18 @@ function App() {
             getBalanceFunc();
           } else if (response?.error) {
             setIsLoading(false);
-            setWalletToBeDecryptedError(getWalletErrorMessage(response.error));
+            setWalletToBeDownloadedError(accountCreationError);
+            console.error('Failed to decrypt wallet:', response.error);
           }
         })
         .catch((error) => {
           setIsLoading(false);
-          setWalletToBeDecryptedError(getWalletErrorMessage(error));
+          setWalletToBeDownloadedError(accountCreationError);
           console.error('Failed to decrypt wallet:', error);
         });
     } catch (error: any) {
       console.error('Failed to create account:', error);
-      setWalletToBeDownloadedError(
-        'We could not create this account. Please try again.'
-      );
+      setWalletToBeDownloadedError(accountCreationError);
       setIsLoading(false);
     }
   };
@@ -2030,6 +2049,7 @@ function App() {
       setCreationStep(1);
       setWalletToBeDownloadedPasswordConfirm('');
       setWalletToBeDownloadedPassword('');
+      setWalletToBeDownloadedError('');
       return;
     }
     suppressWalletInfoRestoreRef.current = true;
@@ -2112,6 +2132,9 @@ function App() {
       };
     }
 
+    // The node the user chose on GO stays, also when it is out of reach.
+    if (goApp && isLocalNodeUrl(selectedUrl)) return enterWithoutNode;
+
     if (isLocalNodeUrl(selectedUrl) && !(await isLocalCoreReadyForHub())) {
       if (await isPublicNodeReachable()) {
         setPublicNodeUnavailable(false);
@@ -2125,7 +2148,6 @@ function App() {
         };
       }
 
-      if (goApp) return enterWithoutNode;
       setPublicNodeUnavailable(true);
       setOpenCoreSetup(true);
       return blockedEntry;
