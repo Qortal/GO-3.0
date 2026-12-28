@@ -11,6 +11,15 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Edit an app's page from the phone** _(mobile)_ — the page of an app whose
+  name is yours has Edit page and Update. Edit page changes its text, version,
+  What's new and links, its screenshots and its icon; each changed part is
+  published on its own, with the fee shown before you confirm. Leaving with
+  changes asks first, and what was published shows at once, before the node
+  has the new version.
+
 ### Changed
 
 - **Publishing an app or website, made for a phone** _(mobile)_ — the form has
