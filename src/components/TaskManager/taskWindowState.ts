@@ -65,6 +65,12 @@ export const txIndicatorAtom = atom<TxIndicator>(IDLE_TX_INDICATOR);
 /** How many are on their way: changes only when that number does. */
 export const txPendingCountAtom = atom((get) => get(txIndicatorAtom).pending);
 
+/** Whether the ring is red: one failed, and waits in the window. */
+export const txFailedAtom = atom((get) => {
+  const { state, publish } = get(txIndicatorAtom);
+  return state === 'failed' || Boolean(publish?.failed);
+});
+
 /** Whether two indicators show the same. */
 export function sameTxIndicator(a: TxIndicator, b: TxIndicator): boolean {
   return (

@@ -39,7 +39,11 @@ import {
 import { qappTabOnScreenAtom } from '../Mobile/mobileQappFrame';
 import { AvatarTxRing } from './AvatarTxRing';
 import { PhoneOngoingTransactions } from './PhoneOngoingTransactions';
-import { taskWindowOpenAtom, txPendingCountAtom } from './taskWindowState';
+import {
+  taskWindowOpenAtom,
+  txFailedAtom,
+  txPendingCountAtom,
+} from './taskWindowState';
 
 const MB = 1024 * 1024;
 const snacks: { message: string; type: string }[] = [];
@@ -147,6 +151,7 @@ describe('a publish of a Q-App', () => {
     expect(ring()).toHaveAttribute('data-progress', '0.490');
     expect(ringWords()).toBe('Publishing to QDN, 49%');
     expect(store.get(txPendingCountAtom)).toBe(1);
+    expect(store.get(txFailedAtom)).toBe(false);
 
     setOpen(true);
     expect(jobs()).toHaveLength(1);
@@ -197,6 +202,8 @@ describe('a publish of a Q-App', () => {
     ]);
     expect(ring()).toHaveAttribute('data-state', 'failed');
     expect(ringWords()).toBe('Publish failed');
+    // The row in the account menu is red with it.
+    expect(store.get(txFailedAtom)).toBe(true);
 
     setOpen(true);
     const card = jobs()[0];

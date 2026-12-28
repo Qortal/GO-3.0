@@ -30,7 +30,7 @@ desktop Hub. The format is based on
   file, the speed and the time left. The window opens when the publish starts
   and closes when all of it went through; closed before that, the ring around
   the account picture fills in blue as the files go up, and turns red when one
-  failed. The circle is gone.
+  failed, with the row in the account menu. The circle is gone.
 
 ### Fixed
 
