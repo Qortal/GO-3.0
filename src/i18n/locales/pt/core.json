@@ -931,8 +931,10 @@
     "error_not_zip": "esse arquivo não é um .zip",
     "error_too_large": "o zip é grande demais (no máximo {{amount}} MB)",
     "error_unreadable": "não foi possível ler o zip",
+    "off": "o Modo dev está desligado. Ligue-o nas Configurações para abrir um .zip com o GO.",
     "refresh_unreadable": "não foi possível ler o zip de novo, então a última cópia foi recarregada. Toque em Modo dev para escolhê-lo novamente.",
     "setting_description": "mostra um botão Modo dev ao lado de Nova pasta nos seus apps fixados. Escolha o .zip de uma Q-App neste telefone para testá-la antes de publicar. O GO a monta na memória do telefone; nada vai para o nó.",
+    "setting_open_with": "o GO também aparece na lista \"Abrir com\" do Android quando você toca em um .zip em outro app.",
     "title": "Modo dev"
   },
   "go_player": {

@@ -931,8 +931,10 @@
     "error_not_zip": "ese archivo no es un .zip",
     "error_too_large": "el zip es demasiado grande ({{amount}} MB como máximo)",
     "error_unreadable": "no se pudo leer el zip",
+    "off": "el Modo desarrollador está desactivado. Actívalo en Ajustes para abrir un .zip con GO.",
     "refresh_unreadable": "no se pudo volver a leer el zip, así que se recargó la última copia. Toca Modo desarrollador para elegirlo de nuevo.",
     "setting_description": "muestra un botón Modo desarrollador junto a Nueva carpeta en tus apps fijadas. Elige el .zip de una Q-App en este teléfono para probarla antes de publicarla. GO la construye en la memoria del teléfono; nada va al nodo.",
+    "setting_open_with": "GO aparece entonces también en la lista «Abrir con» de Android al tocar un .zip en otra app.",
     "title": "Modo desarrollador"
   },
   "go_player": {

@@ -121,8 +121,9 @@ export function initQuitterShareIntake(): void {
   void drainNativeQueue().catch(() => undefined);
   void drainRevShare().catch(() => undefined);
   void ShareReceiver.addShareListener((event) => {
-    // Shares into a group or a DM have their own intake (chatShareIntake).
-    if (event?.kind === 'chat') return;
+    // Shares into a group or a DM have their own intake (chatShareIntake), and
+    // so has a zip for Dev Mode (devZipIntake).
+    if (event?.kind === 'chat' || event?.kind === 'devZip') return;
     // "Torq Rev": Torq's own Rev editor, not the Home composer.
     if (event?.kind === 'rev') {
       void drainRevShare().catch(() => undefined);

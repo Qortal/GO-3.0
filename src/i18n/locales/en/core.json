@@ -931,8 +931,10 @@
     "error_not_zip": "that file is not a .zip",
     "error_too_large": "the zip is too large ({{amount}} MB at most)",
     "error_unreadable": "couldn't read the zip",
+    "off": "Dev Mode is off. Turn it on in Settings to open a .zip with GO.",
     "refresh_unreadable": "couldn't read the zip again, so the last copy reloaded. Tap Dev Mode to pick it again.",
     "setting_description": "shows a Dev Mode button next to New folder in your pinned apps. Pick a Q-App's .zip on this phone to try it before publishing. GO builds it in the phone's memory; nothing goes to the node.",
+    "setting_open_with": "GO is then also in Android's \"Open with\" list when you tap a .zip in another app.",
     "title": "Dev Mode"
   },
   "go_player": {

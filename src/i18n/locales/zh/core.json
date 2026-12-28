@@ -931,8 +931,10 @@
     "error_not_zip": "该文件不是 .zip",
     "error_too_large": "zip 太大（最多 {{amount}} MB）",
     "error_unreadable": "无法读取该 zip",
+    "off": "开发模式已关闭。请在设置中开启，以便用 GO 打开 .zip。",
     "refresh_unreadable": "无法再次读取该 zip，因此重新加载了上一个副本。点按开发模式可重新选择。",
     "setting_description": "在已固定的应用中，“新建文件夹”旁会显示开发模式按钮。选择本手机上某个 Q-App 的 .zip，即可在发布前试用。GO 在手机内存中构建它，不会向节点发送任何内容。",
+    "setting_open_with": "开启后，在其他应用中点按 .zip 时，Android 的“打开方式”列表中也会有 GO。",
     "title": "开发模式"
   },
   "go_player": {

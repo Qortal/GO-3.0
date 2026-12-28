@@ -994,7 +994,9 @@ Give the agent this file and the widget brief (Part 0), and ask:
      and pick the widget's folder; the Hub has your node build a preview and
      opens it as a tab.
    - **GO:** Settings → System → **Dev Mode**, then **Dev Mode** next to
-     **New folder** in your pinned apps, and pick the widget's zip.
+     **New folder** in your pinned apps, and pick the widget's zip. Or tap
+     the zip in a file manager and open it with **GO 3.0**: with Dev Mode on,
+     GO is in Android's list.
    - In a tab the widget gets no widget messages and `GO_WIDGET_*` gets no
      answer: it must still draw and work.
 3. **As a widget, after publishing** (Part 5): add it in GO (widgets screen

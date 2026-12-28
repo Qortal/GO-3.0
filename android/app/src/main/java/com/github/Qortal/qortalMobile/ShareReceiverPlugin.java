@@ -37,6 +37,8 @@ import java.util.List;
  *  - "rev": one photo or video for Torq's Rev editor ("Torq Rev").
  *  - chat: text, links and one file for a chat (the "GO Groups", "GO DMs"
  *    and "GO Self-DM" entries), drained with getPendingChatShare().
+ *  - "devZip": a .zip opened with GO ("Open with", while Dev Mode is on),
+ *    drained with getPendingDevZip().
  *
  * Flow:
  *  - ShareTrampolineActivity names the target (EXTRA_SHARE_TARGET) and
@@ -65,6 +67,8 @@ public class ShareReceiverPlugin extends Plugin {
     public static final String TARGET_CHATS_DIRECTS = "chats:directs";
     /** "GO Self-DM": straight into Saved Messages. */
     public static final String TARGET_CHATS_SELF = "chats:self";
+    /** "Open with" on a .zip: a Q-App to try in Dev Mode. */
+    public static final String TARGET_DEV_ZIP = "devZip";
     /**
      * Largest file shared into a chat. Phones read an attachment into the
      * page to send it, so a much larger one would only crash the WebView.
@@ -80,13 +84,11 @@ public class ShareReceiverPlugin extends Plugin {
     private static JSObject pendingChatShare;
     /** The photo or video waiting for Torq's Rev editor (newest only). */
     private static JSObject pendingRevItem;
+    /** The zip waiting for Dev Mode (newest only). */
+    private static JSObject pendingDevZip;
     /** Torq takes Rev videos up to 100 MB (REV_MAX_VIDEO_BYTES). */
     public static final long REV_MAX_FILE_BYTES = 100L * 1024 * 1024;
 
-    /** Shares into a group or a DM, as opposed to the composer or a Rev. */
-    public static boolean isChatTarget(String target) {
-        return !TARGET_COMPOSER.equals(target) && !TARGET_REV.equals(target);
-    }
     private static ShareReceiverPlugin instance;
 
     @Override
@@ -142,10 +144,11 @@ public class ShareReceiverPlugin extends Plugin {
         intent.putExtra(EXTRA_HANDLED, true);
         String targetExtra = intent.getStringExtra(EXTRA_SHARE_TARGET);
         final String target = targetExtra == null ? TARGET_COMPOSER : targetExtra;
-        final boolean chat = isChatTarget(target);
+        final boolean chat = ShareEntryPolicy.isChatTarget(target);
         final String type = intent.getType();
         if (type == null) return;
         if (!chat
+            && !TARGET_DEV_ZIP.equals(target)
             && !type.startsWith("image/")
             && !type.startsWith("video/")
             && !"*/*".equals(type)) {
@@ -188,6 +191,11 @@ public class ShareReceiverPlugin extends Plugin {
         }
         if (TARGET_REV.equals(target)) {
             new Thread(() -> importRevShare(appContext, type, uris), "rev-share-copy").start();
+            return;
+        }
+        if (TARGET_DEV_ZIP.equals(target)) {
+            if (uris.isEmpty()) return;
+            new Thread(() -> importDevZip(appContext, uris.get(0)), "dev-zip-copy").start();
             return;
         }
         new Thread(() -> {
@@ -272,11 +280,11 @@ public class ShareReceiverPlugin extends Plugin {
             replaced = pendingRevItem;
             pendingRevItem = share;
         }
-        if (replaced != null) deleteRevItemFile(replaced);
+        if (replaced != null) deleteItemFile(replaced);
         notifyWeb(TARGET_REV);
     }
 
-    private static void deleteRevItemFile(JSObject share) {
+    private static void deleteItemFile(JSObject share) {
         try {
             JSONObject item = share.optJSONObject("item");
             String path = item != null ? item.optString("path", "") : "";
@@ -286,6 +294,23 @@ public class ShareReceiverPlugin extends Plugin {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    /** A zip for Dev Mode: { item? , tooLarge }; without item it can't be read. */
+    private static void importDevZip(android.content.Context context, Uri uri) {
+        CopyResult copied = copyToCache(
+            context, uri, "application/zip", false, PrivateQappPlugin.MAX_ZIP_BYTES,
+            ShareEntryPolicy.zipName(uri.getLastPathSegment()));
+        JSObject share = new JSObject();
+        if (copied.item != null) share.put("item", copied.item);
+        share.put("tooLarge", copied.tooLarge);
+        JSObject replaced;
+        synchronized (LOCK) {
+            replaced = pendingDevZip;
+            pendingDevZip = share;
+        }
+        if (replaced != null) deleteItemFile(replaced);
+        notifyWeb(TARGET_DEV_ZIP);
     }
 
     private static void queueChatShare(JSObject share) {
@@ -320,6 +345,7 @@ public class ShareReceiverPlugin extends Plugin {
             plugin = instance;
             if (TARGET_COMPOSER.equals(kind)) hasItems = !pendingItems.isEmpty();
             else if (TARGET_REV.equals(kind)) hasItems = pendingRevItem != null;
+            else if (TARGET_DEV_ZIP.equals(kind)) hasItems = pendingDevZip != null;
             else hasItems = pendingChatShare != null;
         }
         if (plugin == null || !hasItems) return;
@@ -368,16 +394,28 @@ public class ShareReceiverPlugin extends Plugin {
         return !authority.startsWith(context.getPackageName());
     }
 
-    /**
-     * mediaOnly: photos and videos only (the Home composer). maxBytes > 0:
-     * bigger files are not copied (TOO_LARGE).
-     */
     private static CopyResult copyToCache(
         android.content.Context context,
         Uri uri,
         String intentType,
         boolean mediaOnly,
         long maxBytes
+    ) {
+        return copyToCache(context, uri, intentType, mediaOnly, maxBytes, null);
+    }
+
+    /**
+     * mediaOnly: photos and videos only (the Home composer). maxBytes > 0:
+     * bigger files are not copied (TOO_LARGE). fallbackName: the file's name
+     * when the other app gives none (null: one from its type and the time).
+     */
+    private static CopyResult copyToCache(
+        android.content.Context context,
+        Uri uri,
+        String intentType,
+        boolean mediaOnly,
+        long maxBytes,
+        String fallbackName
     ) {
         File out = null;
         try {
@@ -401,6 +439,7 @@ public class ShareReceiverPlugin extends Plugin {
             }
 
             String displayName = queryDisplayName(resolver, uri);
+            if (displayName == null || displayName.isEmpty()) displayName = fallbackName;
             if (displayName == null || displayName.isEmpty()) {
                 String ext = mime.startsWith("video/")
                     ? ".mp4"
@@ -506,6 +545,22 @@ public class ShareReceiverPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Returns the zip waiting for Dev Mode, if any (and clears it):
+     * { share: { item?: {path, mimeType, name, size}, tooLarge } | null }.
+     */
+    @PluginMethod
+    public void getPendingDevZip(PluginCall call) {
+        JSObject share;
+        synchronized (LOCK) {
+            share = pendingDevZip;
+            pendingDevZip = null;
+        }
+        JSObject ret = new JSObject();
+        ret.put("share", share == null ? JSONObject.NULL : share);
+        call.resolve(ret);
+    }
+
     /** Returns the waiting chat share, if any (and clears it). */
     @PluginMethod
     public void getPendingChatShare(PluginCall call) {
@@ -548,6 +603,21 @@ public class ShareReceiverPlugin extends Plugin {
         } catch (Exception e) {
             Log.w(TAG, "Could not switch the share target: " + e.getMessage());
             call.reject("share target not changed");
+        }
+    }
+
+    /**
+     * Whether GO is in Android's "Open with" list for a .zip: while Dev Mode
+     * is on. Android keeps the choice across updates.
+     */
+    @PluginMethod
+    public void setDevZipTarget(PluginCall call) {
+        try {
+            setAliasEnabled(".DevZipOpenActivity", Boolean.TRUE.equals(call.getBoolean("enabled")));
+            call.resolve();
+        } catch (Exception e) {
+            Log.w(TAG, "Could not switch the zip entry: " + e.getMessage());
+            call.reject("zip entry not changed");
         }
     }
 
