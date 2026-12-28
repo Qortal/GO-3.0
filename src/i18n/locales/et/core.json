@@ -1547,6 +1547,7 @@
     "keep_using_hint": "Avaldamine jätkub. Rõngas sinu pildi ümber näitab, kui kaugel see on. Siia tagasi saad, kui puudutad oma pilti ja siis „{{window}}“.",
     "name_not_yours": "Sõlm koostas selle tehingu teise konto nimele. Kontrolli, kas {{name}} on üks sinu nimedest. GO ei allkirjastanud midagi.",
     "name_too_long": "Nimi on tühi või pikem kui 40 baiti, seega midagi ei avaldatud.",
+    "no_answer": "Sõlm ei vastanud.",
     "node_api_key_needed": "Sinu sõlm vajab avaldamiseks oma API-võtit. Lisa see sõlme seadetes.",
     "node_changed_transaction": "Sinu sõlm saatis tagasi teistsuguse tehingu kui see, mida GO küsis, seega GO ei allkirjastanud midagi. Proovi teist sõlme.",
     "node_tx_unconfirmed": "GO ei saanud seda tehingut sinu sõlmega kinnitada, seega GO ei allkirjastanud midagi. Uuenda GO-d või proovi teist sõlme.",

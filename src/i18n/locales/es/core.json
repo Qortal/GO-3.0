@@ -1547,6 +1547,7 @@
     "keep_using_hint": "La publicación continúa. El anillo alrededor de tu foto muestra cuánto lleva. Para volver aquí, toca tu foto y luego «{{window}}».",
     "name_not_yours": "El nodo hizo esta transacción a nombre de otra cuenta. Comprueba que {{name}} sea uno de tus nombres. GO no firmó nada.",
     "name_too_long": "El nombre está vacío o tiene más de 40 bytes, así que no se publicó nada.",
+    "no_answer": "Tu nodo no respondió.",
     "node_api_key_needed": "Tu nodo necesita su clave API para publicar. Añádela en la configuración del nodo.",
     "node_changed_transaction": "Tu nodo devolvió una transacción distinta de la que pidió GO, así que GO no firmó nada. Prueba con otro nodo.",
     "node_tx_unconfirmed": "GO no pudo confirmar esta transacción con tu nodo, así que GO no firmó nada. Actualiza GO o prueba con otro nodo.",

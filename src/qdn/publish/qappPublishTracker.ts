@@ -16,7 +16,12 @@ import {
   offerToTryAgain,
   type PublishRowInput,
 } from './publishJobs';
-import { isNodeApiKeyRequiredError, readableNodeError } from './nodeAnswer';
+import i18n from 'i18next';
+import {
+  isNodeApiKeyRequiredError,
+  NodeNoAnswerError,
+  readableNodeError,
+} from './nodeAnswer';
 import type { PublishProgress } from './publishProgress';
 
 type QappPublishTracker = {
@@ -142,13 +147,16 @@ export function startQappPublishTracker(
       notePublishRowFailed(
         jobId,
         index,
-        readableNodeError(
-          typeof reason === 'string'
-            ? reason
-            : reason instanceof Error
-              ? reason.message
-              : ''
-        ),
+        // In words for the person; the app gets the error itself.
+        (cause ?? reason) instanceof NodeNoAnswerError
+          ? i18n.t('core:qdn_publish.no_answer')
+          : readableNodeError(
+              typeof reason === 'string'
+                ? reason
+                : reason instanceof Error
+                  ? reason.message
+                  : ''
+            ),
         { needsNodeKey: isNodeApiKeyRequiredError(cause ?? reason) }
       )
     ),

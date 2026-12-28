@@ -1547,6 +1547,7 @@
     "keep_using_hint": "发布会继续进行。头像周围的圆环显示进度。要回到这里，请点按头像，再点“{{window}}”。",
     "name_not_yours": "节点把这笔交易开给了另一个账户。请确认 {{name}} 是你的名称之一。GO 没有签名任何内容。",
     "name_too_long": "名称为空或超过 40 字节，所以没有发布任何内容。",
+    "no_answer": "节点没有响应。",
     "node_api_key_needed": "你的节点需要它的 API 密钥才能发布。请在节点设置中添加。",
     "node_changed_transaction": "你的节点返回的交易与 GO 请求的不同，所以 GO 没有签名任何内容。请换一个节点试试。",
     "node_tx_unconfirmed": "GO 无法通过你的节点确认这笔交易，所以 GO 没有签名任何内容。请更新 GO 或换一个节点试试。",

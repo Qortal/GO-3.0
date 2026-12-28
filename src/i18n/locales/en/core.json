@@ -1552,6 +1552,7 @@
     "keep_using_hint": "The publish goes on. The ring around your picture shows how far it is. To come back here, tap your picture, then {{window}}.",
     "name_not_yours": "The node made this transaction out to another account. Check that {{name}} is one of your names. GO signed nothing.",
     "name_too_long": "The name is empty or longer than 40 bytes, so nothing was published.",
+    "no_answer": "Your node did not answer.",
     "node_api_key_needed": "Your node needs its API key to publish. Add it in node settings.",
     "node_changed_transaction": "Your node sent back a different transaction from the one GO asked for, so GO signed nothing. Try another node.",
     "node_tx_unconfirmed": "GO could not confirm this transaction with your node, so GO signed nothing. Update GO or try another node.",

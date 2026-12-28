@@ -1547,6 +1547,7 @@
     "keep_using_hint": "La publication continue. L’anneau autour de votre photo montre où elle en est. Pour revenir ici, touchez votre photo, puis « {{window}} ».",
     "name_not_yours": "Le nœud a établi cette transaction au nom d’un autre compte. Vérifiez que {{name}} est bien l’un de vos noms. GO n’a rien signé.",
     "name_too_long": "Le nom est vide ou dépasse 40 octets, donc rien n’a été publié.",
+    "no_answer": "Votre nœud n’a pas répondu.",
     "node_api_key_needed": "Votre nœud a besoin de sa clé API pour publier. Ajoutez-la dans les paramètres du nœud.",
     "node_changed_transaction": "Votre nœud a renvoyé une autre transaction que celle demandée par GO, donc GO n’a rien signé. Essayez un autre nœud.",
     "node_tx_unconfirmed": "GO n’a pas pu confirmer cette transaction avec votre nœud, donc GO n’a rien signé. Mettez GO à jour ou essayez un autre nœud.",

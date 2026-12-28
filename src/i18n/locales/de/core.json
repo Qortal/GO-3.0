@@ -1547,6 +1547,7 @@
     "keep_using_hint": "Die Veröffentlichung läuft weiter. Der Ring um dein Bild zeigt, wie weit sie ist; hierher zurück kommst du über dein Bild und „{{window}}“.",
     "name_not_yours": "Der Node hat diese Transaktion auf ein anderes Konto ausgestellt. Prüfe, ob {{name}} einer deiner Namen ist. GO hat nichts signiert.",
     "name_too_long": "Der Name ist leer oder länger als 40 Bytes, daher wurde nichts veröffentlicht.",
+    "no_answer": "Dein Node hat nicht geantwortet.",
     "node_api_key_needed": "Dein Node braucht seinen API-Schlüssel zum Veröffentlichen. Füge ihn in den Node-Einstellungen hinzu.",
     "node_changed_transaction": "Dein Node hat eine andere Transaktion zurückgeschickt als die, um die GO gebeten hat, daher hat GO nichts signiert. Versuche einen anderen Node.",
     "node_tx_unconfirmed": "GO konnte diese Transaktion mit deinem Node nicht bestätigen, daher hat GO nichts signiert. Aktualisiere GO oder versuche einen anderen Node.",
