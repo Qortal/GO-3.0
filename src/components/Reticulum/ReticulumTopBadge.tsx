@@ -353,18 +353,22 @@ const ReticulumTopBadge = () => {
             flexShrink: 0,
           }}
         />
-        <Typography
-          sx={{
-            fontSize: 11,
-            fontWeight: 700,
-            lineHeight: 1,
-            letterSpacing: 0.2,
-            color: theme.palette.text.primary,
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {onlineCount}
-        </Typography>
+        {/* Only next to "online": the count includes this phone's own account,
+            so "1 connecting" would read as one connection. */}
+        {isOnline && (
+          <Typography
+            sx={{
+              fontSize: 11,
+              fontWeight: 700,
+              lineHeight: 1,
+              letterSpacing: 0.2,
+              color: theme.palette.text.primary,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {onlineCount}
+          </Typography>
+        )}
         <Typography
           sx={{
             fontSize: 9,

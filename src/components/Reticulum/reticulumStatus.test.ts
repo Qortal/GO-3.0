@@ -30,6 +30,12 @@ describe('reticulumDisplayPhase', () => {
   it('shows online when peers are live even if transport reports offline', () => {
     expect(reticulumDisplayPhase('offline', 4, true)).toBe('online');
   });
+
+  it('does not take its own account for a peer while no hub is up', () => {
+    expect(reticulumDisplayPhase('offline', 1, true)).toBe('offline');
+    expect(reticulumDisplayPhase('connecting', 1, true)).toBe('connecting');
+    expect(reticulumDisplayPhase('online', 1, true)).toBe('online');
+  });
 });
 
 describe('chat engine readiness in the badge store', () => {

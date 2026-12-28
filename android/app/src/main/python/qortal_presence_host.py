@@ -667,6 +667,17 @@ def _install_hub_socket_guards(backbone_cls, client_cls):
     original = client_cls.receive
     if getattr(original, "_qortal_socket_guard", False):
         return
+    deregister = backbone_cls.deregister_fileno
+
+    def deregister_fileno(fileno):
+        # The loop does this right before it closes a socket that has ended,
+        # which is the last moment the kernel can say how (Copy diagnostics).
+        hub = backbone_cls.spawned_interface_filenos.get(fileno)
+        if getattr(hub, "initiator", False):
+            hub._qortal_ended_how = _how_it_ended(getattr(hub, "socket", None))
+        deregister(fileno)
+
+    backbone_cls.deregister_fileno = staticmethod(deregister_fileno)
 
     def receive(self, data_in):
         # Empty: a connection has ended, and its socket is closed. An open one
@@ -3232,6 +3243,7 @@ def start(config_dir):
         _install_overlay_profile_command(pb)
         _install_scheduled_presence_heartbeats(pb)
         _install_network_pause_gates(pb)
+        _install_silent_hub_watch(pb)
         _install_community_stun_query_throttle(pb)
 
         def _run():
@@ -3373,7 +3385,11 @@ def transport_status(detail=False):
             for iface in list(getattr(RNS.Transport, "interfaces", []) or [])
             if getattr(iface, "IN", False) or getattr(iface, "OUT", False)
         ]
-        online = [iface for iface in interfaces if getattr(iface, "online", False)]
+        online = [
+            iface
+            for iface in interfaces
+            if getattr(iface, "online", False) and not _is_silent(iface)
+        ]
         result["interfaces"] = len(online)
         result["online"] = bool(online)
         ifac_sizes = [
@@ -3520,6 +3536,59 @@ def _bridge_detail():
     out["callPriority"] = _call_priority_detail()
     out["gcallControl"] = _gcall_control_detail()
     _bridge_detail_process(out, pb, rns)
+    try:
+        out["hubs"] = [_hub_detail(hub) for hub in _hub_interfaces()]
+    except Exception:  # noqa: BLE001 - costs this key only
+        pass
+    return out
+
+
+def _hub_detail(hub):
+    """One hub's connection for Copy diagnostics: how long it has been up or
+    down, what went over it, and how the one before ended. Only the hub's name
+    in GO's own list (APP_HUBS), no address."""
+    now = time.monotonic()
+
+    def ago(at):
+        return max(0, int((now - at) * 1000))
+
+    out = {"name": str(getattr(hub, "name", "") or "hub")[:64]}
+    connected_at = getattr(hub, "_qortal_connected_at", None)
+    if _network_paused:
+        out["state"] = "paused"
+    elif getattr(hub, "online", False) and connected_at is not None:
+        out["state"] = "silent" if _is_silent(hub) else "online"
+        out["forMs"] = ago(connected_at)
+        rx = int(getattr(hub, "rxb", 0)) - int(getattr(hub, "_qortal_connected_rxb", 0))
+        out["rx"] = max(0, rx)
+        out["tx"] = max(
+            0, int(getattr(hub, "txb", 0)) - int(getattr(hub, "_qortal_connected_txb", 0))
+        )
+        sock = getattr(hub, "socket", None)
+        raw = _received_bytes(sock)
+        if raw is not None:
+            out["rxRaw"] = raw
+        state = _connection_state(sock)
+        if state is not None and (raw or rx > 0):
+            out["lastDataMs"] = state[2]
+        out["unsent"] = _backlog(hub, sock)
+    else:
+        out["state"] = "offline"
+        since = getattr(hub, "_qortal_offline_since", None)
+        if since is not None:
+            out["forMs"] = ago(since)
+    out["silentRedials"] = int(getattr(hub, "_qortal_silent_dials", 0))
+    out["youngEnds"] = int(getattr(hub, "_qortal_young_ends", 0))
+    ended = getattr(hub, "_qortal_last_end", None)
+    if ended:
+        out["lastEnd"] = {
+            "how": ended[0],
+            "afterMs": int(ended[1] * 1000),
+            "agoMs": ago(ended[2]),
+        }
+    failed = getattr(hub, "_qortal_last_dial_failed", None)
+    if failed:
+        out["lastDialFailed"] = {"why": failed[0], "agoMs": ago(failed[1])}
     return out
 
 
@@ -3707,8 +3776,17 @@ def _note_connection_end(interface, replaced=False):
     """
     connected_at = getattr(interface, "_qortal_connected_at", None)
     interface._qortal_connected_at = None
+    how = getattr(interface, "_qortal_ended_how", None)
+    interface._qortal_ended_how = None
     if connected_at is None:
         return 0
+    now = time.monotonic()
+    interface._qortal_offline_since = now
+    interface._qortal_last_end = (
+        "replaced" if replaced else how or "closed",
+        now - connected_at,
+        now,
+    )
     if getattr(interface, "rxb", 0) != getattr(interface, "_qortal_connected_rxb", 0):
         interface._qortal_refused = 0
     elif not replaced:
@@ -3732,7 +3810,7 @@ def _settle_seconds(interface):
 
 
 def _is_settled(interface):
-    if not getattr(interface, "online", False):
+    if not getattr(interface, "online", False) or _is_silent(interface):
         return False
     since = getattr(interface, "_qortal_connected_at", None)
     if since is None:
@@ -3743,7 +3821,10 @@ def _is_settled(interface):
 
 
 def _any_is_online():
-    return any(getattr(hub, "online", False) for hub in _hub_interfaces())
+    return any(
+        getattr(hub, "online", False) and not _is_silent(hub)
+        for hub in _hub_interfaces()
+    )
 
 
 def _another_is_up(interface):
@@ -3808,6 +3889,8 @@ def _connect_current(interface, generation, initial=False, urgent=False, ready=N
         # the dial began: a switch may have come while it was under way.
         began = time.monotonic()
         interface._qortal_dialling = began
+        if getattr(interface, "_qortal_offline_since", None) is None:
+            interface._qortal_offline_since = began
         try:
             return _dial(interface, generation, initial, urgent, began, ready)
         finally:
@@ -3833,13 +3916,18 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
         if _is_stale(interface, generation):
             return None
         try:
-            if not interface.connect(initial=initial):
+            # Not connect(initial=True): it keeps to itself why it failed.
+            if not interface.connect(initial=False):
                 return None
-        except Exception:
+        except Exception as exc:
             # Also when the I/O loop closed the new connection under the
             # last steps of connect(), which leave it ``online``.
             if _is_closed(interface.socket):
                 interface.online = False
+            _note_dial_failed(interface, exc)
+            if initial:
+                _log_host(f"no connection to {interface}: {exc}")
+                return None
             raise
     sock = interface.socket
     interface._qortal_dialed_at = began
@@ -3855,6 +3943,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     _remember_address(interface, sock)
     interface._qortal_connected_at = time.monotonic()
     interface._qortal_connected_rxb = getattr(interface, "rxb", 0)
+    interface._qortal_connected_txb = getattr(interface, "txb", 0)
     interface._qortal_dial_seconds = interface._qortal_connected_at - began
     if urgent:
         _log_host(
@@ -3865,6 +3954,29 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     interface._qortal_dead_links = _links_over(interface)
     interface._qortal_dial_failed = False
     return sock
+
+
+def _note_dial_failed(interface, exc):
+    """Why a hub could not be dialled, in a word for Copy diagnostics."""
+    import errno
+    import socket
+
+    code = getattr(exc, "errno", None)
+    if isinstance(exc, socket.gaierror):
+        why = "name not found"
+    elif isinstance(exc, ConnectionRefusedError):
+        why = "refused"
+    elif isinstance(exc, TimeoutError):  # socket.timeout, ETIMEDOUT
+        why = "no answer"
+    elif code in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN):
+        why = "no route"
+    elif isinstance(exc, InterruptedError):
+        return  # a newer dial took over
+    elif code == errno.EBADF:
+        why = "closed at once"  # by the hub, before connect() was through
+    else:
+        why = errno.errorcode.get(code) or type(exc).__name__
+    interface._qortal_last_dial_failed = (why, time.monotonic())
 
 
 def _never_block(sock):
@@ -3926,6 +4038,7 @@ def _dial_address(interface, family, address, seconds, overtaken):
         )
     except Exception as exc:  # noqa: BLE001 - no answer
         _log_host(f"{interface} does not answer at {address[0]}: {exc}")
+        _note_dial_failed(interface, exc)
         return False
     return _adopt(interface, sock)
 
@@ -5117,6 +5230,7 @@ def resume_network():
         interface.frame_buffer = b""
         interface.transmit_buffer = b""
         interface.detached = False
+        _forget_silence(interface)
         threading.Thread(
             target=_reattach_interface,
             args=(interface, _generation_of(interface)),
@@ -5182,6 +5296,40 @@ def _connection_state(sock):
     tries, unanswered = info[2], info[12]
     sent_ms, data_ms, answer_ms = info[17], info[19], info[20]
     return (tries if unanswered else 0), answer_ms, data_ms, sent_ms
+
+
+def _how_it_ended(sock):
+    """How the connection of ``sock``, which is still open, came to its end."""
+    import socket
+    import struct
+
+    try:
+        raw = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
+        if raw[0] == 1:  # TCP_ESTABLISHED: GO itself ends it
+            return None
+        if raw[0] == 8:  # TCP_CLOSE_WAIT
+            return "closed by the hub"
+        answer_ms = struct.unpack("I", raw[56:60])[0]
+    except Exception:  # noqa: BLE001 - closed, or another kernel
+        return None
+    return "timed out" if answer_ms >= _TIMED_OUT_MS else "reset"
+
+
+# A connection that broke with an answer this old ran into a time-out: the
+# keepalive's (45 s and four probes) or the user time-out (120 s).
+_TIMED_OUT_MS = 60_000
+
+
+def _received_bytes(sock):
+    """All bytes that came in over ``sock``, frames or not; None if unknown."""
+    import socket
+    import struct
+
+    try:
+        raw = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 136)
+        return struct.unpack("Q", raw[128:136])[0]
+    except Exception:  # noqa: BLE001 - closed, or another kernel
+        return None
 
 
 def _backlog(hub, sock):
@@ -5391,6 +5539,174 @@ def _answered_within(hub, ms):
     return state is not None and min(state[1], state[2]) < ms
 
 
+# ---------------------------------------------------------------------------
+# Hubs that keep a connection up and send nothing
+#
+# A hub whose program hangs, or a network that takes every connection and
+# passes nothing on (a login page, a filter, some VPN apps), looks fine to TCP:
+# what GO sends is acknowledged, so no time-out ends the connection. GO counted
+# such a hub as online for as long as that lasted, and heard nobody.
+#
+# A hub that works sends something within a second or two, also when nobody else
+# is there: GO's own announce comes back, and it answers when it is asked for
+# the path to GO itself. So a hub that has been quiet for _QUIET_SECONDS is
+# asked that, twice, and one that is still quiet at _SILENT_SECONDS is silent.
+# It does not count as online until something comes in, and it gets a new
+# connection, after twice the time each round.
+#
+# The transport monitor of the bridge looks, every 5 to 20 s; that is a few
+# comparisons per hub. No connection ends young by this (_HUB_YOUNG_SECONDS).
+# The old one is reset, not closed: a hub that only hung goes on with the
+# connections that were waiting, and counts a closed one as ended young. One
+# that was reset it never gets to see.
+# ---------------------------------------------------------------------------
+_QUIET_SECONDS = 45.0
+_QUIET_ASK_SECONDS = 15.0
+_QUIET_ANSWER_SECONDS = 40.0
+_SILENT_SECONDS = 90.0
+_SILENT_MAX_SECONDS = 1800.0
+# Longer than this between two looks: the phone had GO frozen. What came in may
+# still wait to be read, so the question is asked again.
+_LOOK_GAP_SECONDS = 60.0
+_SILENT_HOOK_FLAG = "_qortal_silent_hubs"
+_silent_look = threading.Lock()
+_silent_looked_at = 0.0
+
+
+def _is_silent(hub):
+    """Whether ``hub`` was found silent, and nothing has come in since."""
+    return bool(getattr(hub, "_qortal_silent", False)) and getattr(
+        hub, "rxb", 0
+    ) == getattr(hub, "_qortal_heard_rxb", 0)
+
+
+def _forget_silence(hub):
+    hub._qortal_silent = False
+    hub._qortal_silent_dials = 0
+    hub._qortal_asked = None
+
+
+def _look_at_quiet_hubs(pb):
+    global _silent_looked_at
+    if _network_paused or not _silent_look.acquire(blocking=False):
+        return
+    try:
+        now = time.monotonic()
+        frozen = now - _silent_looked_at > _LOOK_GAP_SECONDS
+        _silent_looked_at = now
+        for hub in _hub_interfaces():
+            if frozen:
+                hub._qortal_asked = None
+            if _is_due_for_redial(pb, hub, now):
+                threading.Thread(
+                    target=_redial_silent,
+                    args=(hub, hub.socket),
+                    name="presence-host-refresh",
+                    daemon=True,
+                ).start()
+    except Exception as exc:  # noqa: BLE001 - the next look may work
+        _log_host(f"looking at the hub connections failed: {exc}")
+    finally:
+        _silent_look.release()
+
+
+def _is_due_for_redial(pb, hub, now):
+    """Look at one hub: ask it when it is quiet, and see whether it is silent.
+    True when it is, and has had its time."""
+    rxb = getattr(hub, "rxb", 0)
+    if rxb != getattr(hub, "_qortal_heard_rxb", 0):
+        if getattr(hub, "_qortal_silent", False):
+            _log_host(f"{hub} sends again")
+        hub._qortal_heard_rxb = rxb
+        hub._qortal_heard_at = now
+        _forget_silence(hub)
+        return False
+    connected_at = getattr(hub, "_qortal_connected_at", None)
+    if not getattr(hub, "online", False) or connected_at is None:
+        return False
+    quiet = now - max(connected_at, getattr(hub, "_qortal_heard_at", connected_at))
+    if quiet < _QUIET_SECONDS:
+        return False
+    asked = getattr(hub, "_qortal_asked", None)
+    if asked is None or asked[0] != connected_at:
+        asked = hub._qortal_asked = (connected_at, now, 0)
+    if asked[2] < 2 and now - asked[1] >= asked[2] * _QUIET_ASK_SECONDS:
+        asked = hub._qortal_asked = (connected_at, asked[1], asked[2] + 1)
+        _ask_for_own_path(pb, hub)
+    if (
+        asked[2] < 2
+        or now - asked[1] < _QUIET_ANSWER_SECONDS
+        or quiet < _SILENT_SECONDS
+    ):
+        return False
+    if not getattr(hub, "_qortal_silent", False):
+        hub._qortal_silent = True
+        _log_host(f"{hub} is connected but silent ({quiet:.0f} s)")
+    rounds = getattr(hub, "_qortal_silent_dials", 0)
+    patience = min(_SILENT_SECONDS * 2.0 ** min(rounds, 10), _SILENT_MAX_SECONDS)
+    # In a call its own watch looks after the connections (_watch_call_hubs).
+    return quiet >= patience and not _in_call()
+
+
+def _ask_for_own_path(pb, hub):
+    """A question every hub that works has the answer to."""
+    import RNS
+
+    own = getattr(getattr(pb, "_destination", None), "hash", None)
+    if own:
+        RNS.Transport.request_path(own, on_interface=hub)
+
+
+def _redial_silent(hub, sock):
+    with _interface_lock(hub):  # no dial is under way
+        with _lock:
+            if (
+                _network_paused
+                or sock is None
+                or hub.socket is not sock
+                or not _is_silent(hub)
+            ):
+                return
+            generation = _begin_redial(hub)
+            hub._qortal_silent_dials = getattr(hub, "_qortal_silent_dials", 0) + 1
+            hub.online = False
+    _log_host(f"redialling {hub}, silent (round {hub._qortal_silent_dials})")
+    closed = _move_links_off(hub)
+    if closed:
+        _after_network_resumed(closed)
+    _refresh_interface(hub, generation, drop=True)
+
+
+def _install_silent_hub_watch(pb):
+    """Look at quiet hubs whenever the bridge reports its transport state, and
+    leave silent ones out of what it reports. Idempotent."""
+    original = getattr(pb, "collect_transport_state", None)
+    if original is None or getattr(original, _SILENT_HOOK_FLAG, False):
+        return
+
+    def collect_transport_state():
+        _look_at_quiet_hubs(pb)
+        state = original()
+        for hub in _hub_interfaces():
+            if not getattr(hub, "online", False) or not _is_silent(hub):
+                continue
+            for key in ("onlineHubInterfaces", "onlineRemoteHubInterfaces"):
+                state[key] = max(0, int(state.get(key) or 0) - 1)
+            state["hubSummary"] = str(state.get("hubSummary") or "").replace(
+                f"{hub}=online", f"{hub}=silent"
+            )
+            if (
+                state["onlineHubInterfaces"] == 0
+                and state.get("reachability") == "hub-connected"
+            ):
+                state["reachability"] = "disconnected"
+        return state
+
+    setattr(collect_transport_state, _SILENT_HOOK_FLAG, True)
+    collect_transport_state.__wrapped__ = original
+    pb.collect_transport_state = collect_transport_state
+
+
 # A redial while a call rings or runs (refresh_network with ``in_call``): the
 # call is silent until a hub is back. A dial that fails at once, as on a network
 # that is not quite up yet, or a connection that is gone again right away, is
@@ -5542,6 +5858,8 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
             return 0
         _dial_round += 1
         generations = [_begin_redial(interface) for interface in targets]
+        for interface in targets:
+            _forget_silence(interface)  # it was the network before
 
     told = 0
     if replaced:
