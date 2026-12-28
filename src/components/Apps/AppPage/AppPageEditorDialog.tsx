@@ -59,6 +59,14 @@ import {
   ShotsManifest,
   suggestNextVersion,
 } from './appPageData';
+import {
+  AppPageEdit,
+  appPageEditKey,
+  endAppPagePublish,
+  keepAppPageEdit,
+  startAppPagePublish,
+  takeAppPageEdit,
+} from './appPageEdits';
 import { appPageErrorText } from './appPageErrors';
 import {
   AppPageError,
@@ -108,6 +116,7 @@ export const AppPageEditorDialog = ({
   shotsUnreadable = false,
   pageLoading = false,
   shotsLoading = false,
+  account,
   ownAddress,
   onClose,
   onSaved,
@@ -132,6 +141,8 @@ export const AppPageEditorDialog = ({
   pageLoading?: boolean;
   /** The same for the screenshots. */
   shotsLoading?: boolean;
+  /** The account's address: an edit put away is kept for it alone. */
+  account?: string;
   /** Given when the app's name is the account's own picture too. */
   ownAddress?: string;
   onClose: () => void;
@@ -209,10 +220,9 @@ export const AppPageEditorDialog = ({
   const sessionRef = useRef(0);
   // What Close asks about: just leaving, or leaving for the publish form.
   const [asking, setAsking] = useState<'close' | 'update' | null>(null);
-  // Closed with changes that weren't given up: the next opening has them.
-  const keptRef = useRef(false);
-  const openRef = useRef(open);
-  openRef.current = open;
+  // Closed, or gone with the app's page: what isn't published is kept.
+  const awayRef = useRef(!open);
+  const editKey = appPageEditKey(account, ref);
 
   // A fresh start each time the dialog opens.
   useEffect(() => {
@@ -223,25 +233,31 @@ export const AppPageEditorDialog = ({
     setAsking(null);
     if (!open) return;
     setTab(initialTab);
-    // Still publishing, or put away by something else: go on from there.
-    if (savingRef.current || keptRef.current) {
-      keptRef.current = false;
-      return;
-    }
-    pageTouched.current = false;
-    shotsTouched.current = false;
-    setPageDraftState(page || EMPTY_APP_PAGE);
-    setFreshShots(null);
-    setShotsReplaced(false);
+    // Still publishing: go on from there.
+    if (savingRef.current) return;
+    // Put away by something else, or left by a publish that failed.
+    const kept = takeAppPageEdit(editKey);
+    pageTouched.current = !!kept?.page;
+    shotsTouched.current = !!kept?.shots;
+    setPageDraftState(kept?.page || page || EMPTY_APP_PAGE);
+    if (!kept) setFreshShots(null);
+    setShotsReplaced(!!kept?.shotsReplaced);
     // The node's or the saved ones: what was read again last time is gone.
     setShotDraftsState(
-      savedShots ||
+      kept?.shots ||
+        savedShots ||
         draftsFromManifest(getBaseApiReact(), ref, shots, shotsVersion)
     );
-    setIcon(null);
-    setError('');
+    setIcon(kept?.icon ?? null);
+    setError(kept?.error ?? '');
     setProgress({});
     // Only on opening: later prop changes must not wipe the edits.
+  }, [open]);
+  useEffect(() => {
+    awayRef.current = !open;
+    return () => {
+      awayRef.current = true;
+    };
   }, [open]);
 
   // The page or screenshots arrived after opening: start from them, unless
@@ -289,13 +305,28 @@ export const AppPageEditorDialog = ({
     t(`core:app_page.edit.part_${part}`, capital);
   const errorText = (cause: unknown) => appPageErrorText(t, cause);
 
+  // Told by what was changed, not by `parts`: those are empty while a part
+  // loads again, and what was typed is still there.
+  const pageUnsaved =
+    pageTouched.current && (pageLoading || !sameAppPage(pageDraft, page));
+  const shotsUnsaved =
+    shotsTouched.current &&
+    (shotsBusy || !sameShotDrafts(shotDrafts, baseShots));
+  const unsaved = (sent?: Set<EditorTab>): AppPageEdit => ({
+    ...(pageUnsaved && !sent?.has('page') ? { page: pageDraft } : {}),
+    ...(shotsUnsaved && !sent?.has('screenshots') ? { shots: shotDrafts } : {}),
+    ...(icon && !sent?.has('icon') ? { icon } : {}),
+  });
+
   const leaveFor = (reason: 'close' | 'update') => {
+    awayRef.current = true;
     onClose();
     if (reason === 'update') onUpdateApp?.();
   };
   const requestClose = (reason: 'close' | 'update' = 'close') => {
     // A publish goes on behind the page.
-    if (parts.length > 0 && !savingRef.current) setAsking(reason);
+    if ((pageUnsaved || shotsUnsaved || icon) && !savingRef.current)
+      setAsking(reason);
     else leaveFor(reason);
   };
   useAndroidBack(
@@ -307,7 +338,9 @@ export const AppPageEditorDialog = ({
     { priority: BACK_PRIORITY.dialog, enabled: open }
   );
   useCloseWithGoWindows(open, () => {
-    keptRef.current = parts.length > 0;
+    awayRef.current = true;
+    // While it publishes, what fails is kept once that is known.
+    if (!savingRef.current) keepAppPageEdit(editKey, unsaved());
     onClose();
   });
 
@@ -354,18 +387,23 @@ export const AppPageEditorDialog = ({
       });
     } catch {
       savingRef.current = false;
+      if (awayRef.current) keepAppPageEdit(editKey, unsaved());
       return;
     }
+    startAppPagePublish(editKey);
     setSaving(true);
     setProgress(Object.fromEntries(parts.map((part) => [part, 'waiting'])));
     const saved: EditorSaved = {};
+    const sent = new Set<EditorTab>();
     let failure = '';
+    let replaced = false;
 
     const step = async (part: EditorTab, run: () => Promise<void>) => {
       if (failure || !parts.includes(part)) return;
       setProgress((value) => ({ ...value, [part]: 'working' }));
       try {
         await run();
+        sent.add(part);
         setProgress((value) => ({ ...value, [part]: 'done' }));
         // Each part at once: the next one can take a while, or fail.
         onSaved(saved);
@@ -373,7 +411,8 @@ export const AppPageEditorDialog = ({
         failure = errorText(cause);
         setProgress((value) => ({ ...value, [part]: 'failed' }));
         setError(failure);
-        setShotsReplaced(part === 'screenshots' && isShotsChanged(cause));
+        replaced = part === 'screenshots' && isShotsChanged(cause);
+        setShotsReplaced(replaced);
       }
     };
 
@@ -419,18 +458,24 @@ export const AppPageEditorDialog = ({
 
     savingRef.current = false;
     setSaving(false);
+    const away = awayRef.current;
+    endAppPagePublish(
+      editKey,
+      failure && away
+        ? { ...unsaved(sent), error: failure, shotsReplaced: replaced }
+        : undefined
+    );
     if (!failure) {
       executeEvent('openGlobalSnackBar', {
         type: 'success',
         message: t('core:app_page.edit.saved', capital),
       });
-      if (openRef.current) onClose();
+      if (!away) onClose();
       return;
     }
     // What's left is there to publish again, also when the page editor was
     // closed meanwhile.
-    if (!openRef.current) {
-      keptRef.current = true;
+    if (away) {
       executeEvent('openGlobalSnackBar', { type: 'error', message: failure });
     }
   };

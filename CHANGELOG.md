@@ -29,7 +29,7 @@ desktop Hub. The format is based on
   its name and size, a file that is too large or no zip is refused in words,
   and a Q-App can be tried out on this phone first. Version, What's new and
   screenshots go out with the app; screenshots can be cropped, ordered and
-  captioned.
+  captioned. An account's only name is chosen from the start.
 - **Updating an app or website** _(mobile)_ — the form says which one it
   updates and when it was last published, is filled in from what is published,
   offers the next version number, and keeps, changes or removes the

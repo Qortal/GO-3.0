@@ -737,6 +737,77 @@ describe('the screenshots part', () => {
     await choosePicture();
     expect(ref.current!.hasDrafts().shots).toBe(true);
   });
+
+  describe('filled in before the app is known', () => {
+    const extrasOf = (
+      props: { name: string; service?: string; isOnlyName?: boolean },
+      ref: React.Ref<PublishExtrasHandle>
+    ) => (
+      <ThemeProvider theme={createTheme()}>
+        <I18nextProvider i18n={i18n}>
+          <PublishPageExtras ref={ref} service="APP" {...props} />
+        </I18nextProvider>
+      </ThemeProvider>
+    );
+    const version = () => screen.getByLabelText('app_page.details.version');
+    const fillIn = async () => {
+      await choosePicture();
+      fireEvent.change(version(), { target: { value: '2.0' } });
+      fireEvent.change(screen.getByLabelText('app_page.whats_new.title'), {
+        target: { value: 'All new' },
+      });
+    };
+
+    it('keeps it all when the type changes and the name is picked', async () => {
+      nodeWith(null, null);
+      const ref = createRef<PublishExtrasHandle>();
+      const view = render(extrasOf({ name: '' }, ref));
+      await fillIn();
+      view.rerender(extrasOf({ name: '', service: 'WEBSITE' }, ref));
+      view.rerender(extrasOf({ name: 'MyApp', service: 'WEBSITE' }, ref));
+      await waitFor(() => expect(ref.current!.prepare().shots).toHaveLength(1));
+      expect(ref.current!.prepare().page).toMatchObject({
+        version: '2.0',
+        whatsNew: 'All new',
+      });
+    });
+
+    it('adds its pictures after the ones the app has', async () => {
+      nodeWith(PAGE, TWO_SHOTS);
+      const ref = createRef<PublishExtrasHandle>();
+      const view = render(extrasOf({ name: '' }, ref));
+      await fillIn();
+      view.rerender(extrasOf({ name: 'MyApp' }, ref));
+      await waitFor(() => expect(ref.current!.prepare().shots).toHaveLength(3));
+      expect(ref.current!.prepare().shots!.map((shot) => !!shot.blob)).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      expect(ref.current!.prepare().page).toMatchObject({
+        about: 'Story',
+        version: '2.0',
+      });
+    });
+
+    it('drops it for another app, not for another type of the only name', async () => {
+      nodeWith(null, null);
+      const ref = createRef<PublishExtrasHandle>();
+      const view = render(extrasOf({ name: 'MyApp', isOnlyName: true }, ref));
+      await waitFor(() => expect(version()).toBeEnabled());
+      await fillIn();
+      view.rerender(
+        extrasOf({ name: 'MyApp', service: 'WEBSITE', isOnlyName: true }, ref)
+      );
+      await waitFor(() => expect(ref.current!.prepare().shots).toHaveLength(1));
+      expect(version()).toHaveValue('2.0');
+
+      view.rerender(extrasOf({ name: 'Other', service: 'WEBSITE' }, ref));
+      await waitFor(() => expect(version()).toBeEnabled());
+      expect(version()).toHaveValue('');
+      expect(ref.current!.prepare()).toMatchObject({ page: null, shots: null });
+    });
+  });
 });
 
 describe('screenshotsToPublish', () => {

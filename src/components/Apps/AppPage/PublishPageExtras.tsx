@@ -157,6 +157,15 @@ const readCurrentPage = async (
   return page;
 };
 
+/** The pictures added in the form, as against the published ones. */
+const addedShots = (shots: ShotDraft[]) =>
+  shots.filter((shot) => !shot.id.startsWith('existing-'));
+/** The published ones make way for the added ones over the limit. */
+const withAdded = (published: ShotDraft[], added: ShotDraft[]) => [
+  ...published.slice(0, Math.max(0, SHOT_LIMITS.count - added.length)),
+  ...added.slice(0, SHOT_LIMITS.count),
+];
+
 const isShotsChanged = (cause: unknown) =>
   (cause as AppPageError)?.code === 'SHOTS_CHANGED';
 
@@ -243,11 +252,13 @@ export const PublishPageExtras = forwardRef<
   {
     service: string;
     name: string;
+    /** The account's only name: another type alone keeps the input. */
+    isOnlyName?: boolean;
     /** Told when the user changes a part here (not when it loads). */
     onInput?: (part: PagePart) => void;
     onSummaryChange?: (summary: ExtrasSummary) => void;
   }
->(({ service, name, onInput, onSummaryChange }, ref) => {
+>(({ service, name, isOnlyName = false, onInput, onSummaryChange }, ref) => {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const [existingPage, setExistingPage] = useState<AppPageData | null>(null);
@@ -275,6 +286,8 @@ export const PublishPageExtras = forwardRef<
   // The screenshots this form just published, holding their pictures, until
   // the form reads the node's again.
   const [ownShots, setOwnShots] = useState<ShotDraft[] | null>(null);
+  // The app the fields were filled in for; none before a name is chosen.
+  const filledForRef = useRef('');
   const shotsTitleId = useId();
 
   // What the app's page has now, for an update.
@@ -289,10 +302,16 @@ export const PublishPageExtras = forwardRef<
       setExistingPage(null);
       setExistingShots(null);
       setShotsVersion('');
-      setShots([]);
-      shotsRef.current = [];
-      setVersion('');
-      setWhatsNew('');
+      // What was filled in before a name was chosen is for the first one.
+      const filledFor = filledForRef.current;
+      const keepsInput = !filledFor || (isOnlyName && filledFor === name);
+      shotsRef.current = keepsInput ? addedShots(shotsRef.current) : [];
+      setShots(shotsRef.current);
+      if (!keepsInput) {
+        setVersion('');
+        setWhatsNew('');
+      }
+      filledForRef.current = name;
       setMode('keep');
       setError('');
       setShotsReplaced(false);
@@ -344,14 +363,15 @@ export const PublishPageExtras = forwardRef<
       setShotsVersion(resource.signature);
       setShotsLoad('loaded');
       if (manifest.shots.length) {
-        // A change starts from the published ones.
+        // A change starts from the published ones, with those added here.
+        const added = addedShots(shotsRef.current);
         setShots(
-          draftsFromManifest(base, app, manifest, resource.signature).slice(
-            0,
-            SHOT_LIMITS.count
+          withAdded(
+            draftsFromManifest(base, app, manifest, resource.signature),
+            added
           )
         );
-        setMode('keep');
+        setMode(added.length ? 'change' : 'keep');
       }
     };
     (async () => {
@@ -444,17 +464,12 @@ export const PublishPageExtras = forwardRef<
       }
       const signature = resources.shots?.signature || '';
       const current = draftsFromManifest(base, app, manifest, signature);
-      const added = shotsRef.current.filter(
-        (shot) => !shot.id.startsWith('existing-')
-      );
+      const added = addedShots(shotsRef.current);
       setExistingShots(manifest);
       setShotsVersion(signature);
       setShotsLoad(resources.shots ? 'loaded' : 'missing');
       setOwnShots(null);
-      setShots([
-        ...current.slice(0, Math.max(0, SHOT_LIMITS.count - added.length)),
-        ...added.slice(0, SHOT_LIMITS.count),
-      ]);
+      setShots(withAdded(current, added));
       setMode(added.length ? 'change' : 'keep');
       setShotsReplaced(false);
     } catch (cause) {

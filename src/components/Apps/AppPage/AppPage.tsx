@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ import { AppReviewsSection } from './AppReviewsSection';
 import { AppDetailsCard } from './AppDetailsCard';
 import { shotImageUrl } from './appPageQdn';
 import { isVersionCurrent } from './appPageData';
+import { appPageEditKey, useAppPagePublishing } from './appPageEdits';
 import { normalizeAppService } from './appPageIds';
 import {
   isSavedNewer,
@@ -150,11 +151,28 @@ export const AppPage = ({
     !pageData.shotsLoading &&
     !savedShots &&
     (!pageData.resources || (!!pageData.resources.shots && !pageData.shots));
-  // The editor starts from what the node has: it opens once that is loaded.
-  const editorLoading = pageData.loading || pageData.shotsLoading;
+  // The editor starts from what the node has: it opens once that is loaded,
+  // and an edit going out is done, or it would be paid for twice.
+  const isPublishing = useAppPagePublishing(appPageEditKey(myAddress, ref));
+  const editorLoading =
+    pageData.loading || pageData.shotsLoading || isPublishing;
   const openEditor = (tab: EditorTab) => {
     if (!editorLoading) setEditor({ open: true, tab });
   };
+  // After a publish the node's new version is read, but never under an open
+  // editor: its fields would go while they are read.
+  const editorOpenRef = useRef(false);
+  editorOpenRef.current = editor.open;
+  const reloadDueRef = useRef(false);
+  const reloadPage = () => {
+    reloadDueRef.current = editorOpenRef.current;
+    if (reloadDueRef.current) return;
+    pageData.reload();
+    reloadListing();
+  };
+  useEffect(() => {
+    if (!editor.open && reloadDueRef.current) reloadPage();
+  }, [editor.open]);
   const updateApp = () =>
     executeEvent('updatePublishedApp', {
       data: { name: ref.name, service: ref.service },
@@ -336,16 +354,14 @@ export const AppPage = ({
         <AppPageEditorDialog
           // What the page shows now, saved parts included, so a second edit
           // starts from the first one rather than from the node's old copy.
+          account={myAddress}
           app={app}
           initialTab={editor.tab}
           onClose={() => setEditor((value) => ({ ...value, open: false }))}
           onSaved={(parts) => {
             rememberSavedAppPage(ref, parts);
             // The node lists the new versions after the next block.
-            setTimeout(() => {
-              pageData.reload();
-              reloadListing();
-            }, 90_000);
+            setTimeout(reloadPage, 90_000);
           }}
           onUpdateApp={updateApp}
           open={editor.open}

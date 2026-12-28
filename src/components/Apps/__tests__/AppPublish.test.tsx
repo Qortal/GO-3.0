@@ -667,6 +667,58 @@ describe('AppPublish – prefill', () => {
   });
 });
 
+// ── The name of a new publish ─────────────────────────────────────────────
+
+describe('AppPublish – the name of a new publish', () => {
+  const title = () => screen.getByRole('textbox', { name: 'Title' });
+
+  it('starts with the only name the account has', async () => {
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const onStatusChange = vi.fn();
+    renderForm({ initialName: '', onStatusChange });
+    await waitFor(() => expect(title()).toHaveValue('My App'));
+    // Nothing of the user's own yet: leaving asks nothing.
+    expect(onStatusChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'TestApp', unsaved: false })
+    );
+  });
+
+  it('is left to choose with several', async () => {
+    const { pending } = controllableFetch();
+    renderForm({ initialName: '' });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /name_app/i }));
+    expect(
+      await screen.findByRole('option', { name: /OtherApp/ })
+    ).toBeInTheDocument();
+    expect(pending).toHaveLength(0);
+  });
+
+  it('is left to choose once a title is typed', async () => {
+    let answer: (value: unknown) => void = () => {};
+    mockFetch({ title: 'My App', description: 'D', category: 'games' });
+    const node = global.fetch;
+    global.fetch = vi.fn((url: string) =>
+      url.includes('/names/address/')
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : node(url)
+    ) as unknown as typeof fetch;
+    renderForm({ initialName: '' });
+    fireEvent.change(title(), { target: { value: 'Typed first' } });
+    await act(async () =>
+      answer({ ok: true, json: () => Promise.resolve([{ name: 'TestApp' }]) })
+    );
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /name_app/i }));
+    await screen.findByRole('option', { name: /TestApp/ });
+    // The open list hides the rest from the roles.
+    expect(screen.getByDisplayValue('Typed first')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /select_name_app/i })
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 // ── Tag labels: one translated key, numbered ──────────────────────────────
 
 describe('AppPublish – tag labels', () => {

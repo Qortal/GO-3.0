@@ -412,6 +412,8 @@ export const AppPublish = ({
   const { width, ref: formRef } = useElementWidth();
   const wide = width >= WIDE_FORM;
   const maxFileSize = appType === 'APP' ? 50 * MEGABYTE : 400 * MEGABYTE;
+  // A website's zip may be too large once Q-App is chosen instead.
+  const isTooLarge = !!source && source.file.size > maxFileSize;
   const showError = (message: string) => {
     setInfoSnack({ type: 'error', message });
     setOpenSnack(true);
@@ -445,6 +447,10 @@ export const AppPublish = ({
     });
   };
 
+  // The account has one name: nobody chose it, so another type alone means
+  // the first one was wrong, not the input.
+  const isOnlyName = names.length === 1 && names[0] === name;
+
   // Another app or website: the zip chosen for one is never published as
   // another. One chosen before a name was picked is kept: there was no app
   // yet that it was for.
@@ -453,7 +459,9 @@ export const AppPublish = ({
     const previous = targetRef.current;
     if (previous.name === name && previous.appType === appType) return;
     targetRef.current = { name, appType };
-    if (previous.name) setSource(null);
+    if (previous.name && !(isOnlyName && previous.name === name)) {
+      setSource(null);
+    }
   }, [appType, name]);
 
   useEffect(() => {
@@ -515,6 +523,11 @@ export const AppPublish = ({
       const data = await res.json();
       if (!Array.isArray(data)) return;
       setNames(data.map((item) => item.name));
+      // The only name there is needs no choosing. Not once details are typed:
+      // those of an app it already has would replace them.
+      if (data.length === 1 && !editedFieldsRef.current.size) {
+        setName((current) => current || data[0].name);
+      }
       setNamesLoaded(true);
     } catch (error) {
       console.error(error);
@@ -572,7 +585,7 @@ export const AppPublish = ({
     {
       key: 'files',
       label: t('core:publish_form.check_files', capital),
-      done: !!source,
+      done: !!source && !isTooLarge,
     },
     {
       key: 'title',
@@ -650,6 +663,20 @@ export const AppPublish = ({
   const publishApp = async () => {
     // Publishing before the form is filled in would replace the app's details.
     if (prefillPending || publishingRef.current) return;
+    if (isTooLarge) {
+      partRefs.current.files?.scrollIntoView?.({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      showError(
+        t('core:message.error.file_too_large', {
+          filename: source.name,
+          size: maxFileSize / MEGABYTE,
+          ...capital,
+        })
+      );
+      return;
+    }
     const missing = checklist.filter((item) => !item.done);
     if (missing.length > 0) {
       setShowMissing(true);
@@ -1177,6 +1204,7 @@ export const AppPublish = ({
         title={t('core:app_page.publish.title', capital)}
       >
         <PublishPageExtras
+          isOnlyName={isOnlyName}
           name={name}
           onInput={notePartInput}
           onSummaryChange={setExtrasSummary}

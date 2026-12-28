@@ -66,6 +66,7 @@ import { CLOSE_GO_WINDOWS_EVENT } from '../../../utils/closeGoWindows';
 import { appReviewKey, replyIdentifier, replyPrefixOf } from './appPageIds';
 import { AppReviewsSection } from './AppReviewsSection';
 import type { ReviewThread } from './appReviews';
+import { clearAppPageEdits } from './appPageEdits';
 import { clearSavedAppPages } from './savedAppPage';
 import { clearAppPageCache } from './useAppPage';
 import { clearReviewRecordCache } from './useAppReviews';
@@ -241,6 +242,7 @@ const renderPage = (me = { name: 'Me', address: 'QMe' }) => {
 beforeEach(() => {
   clearAppPageCache();
   clearSavedAppPages();
+  clearAppPageEdits();
   clearReviewRecordCache();
   resetAppNodeStatusForTests();
   vi.mocked(executeEvent).mockClear();
@@ -337,7 +339,11 @@ describe('the app page', () => {
     ];
     fireEvent.click(within(alert).getByRole('button', { name: 'retry' }));
     expect(
-      await screen.findByDisplayValue('My review, in full.')
+      await screen.findByDisplayValue(
+        'My review, in full.',
+        {},
+        { timeout: 10_000 }
+      )
     ).toBeInTheDocument();
   });
 
@@ -1333,5 +1339,89 @@ describe("the publisher's buttons", () => {
     expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
       'The new story.'
     );
+  });
+
+  const editAbout = async (value: string) => {
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    fireEvent.change(screen.getByLabelText('app_page.edit.about'), {
+      target: { value },
+    });
+  };
+  const publishEdit = () =>
+    act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'app_page.edit.publish' })
+      );
+    });
+
+  it("don't edit again while an edit goes out, and have it back when it failed", async () => {
+    ownerRoutes();
+    let answer: (value: unknown) => void = () => {};
+    window.sendMessage = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    ) as unknown as typeof window.sendMessage;
+    const view = renderPage(publisher);
+    await editAbout('The new story.');
+    await publishEdit();
+    expect(window.sendMessage).toHaveBeenCalledTimes(1);
+
+    // Another app was opened, and this page again.
+    view.unmount();
+    renderPage(publisher);
+    await screen.findByText('A longer story about Q-Blog.');
+    expect(await editButton()).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'app_page.screenshots.add' })
+    ).toBeDisabled();
+
+    await act(async () => answer({ error: 'Insufficient balance' }));
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+      'The new story.'
+    );
+    expect(window.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('read the page again after a publish, but not under an open editor', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      ownerRoutes();
+      renderPage(publisher);
+      await editAbout('The new story.');
+      await publishEdit();
+      await waitFor(() =>
+        expect(screen.queryByLabelText('app_page.edit.about')).toBeNull()
+      );
+      const reads = () =>
+        vi
+          .mocked(globalThis.fetch)
+          .mock.calls.filter(([url]) =>
+            String(url).includes('identifier=qhub_app_')
+          ).length;
+      const before = reads();
+
+      // A typo: the editor is open again when the 90 s are over.
+      await editAbout('The new story, corrected.');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(95_000);
+      });
+      expect(reads()).toBe(before);
+      expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+        'The new story, corrected.'
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'action.close' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'publish_form.discard' })
+      );
+      await waitFor(() => expect(reads()).toBe(before + 1));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

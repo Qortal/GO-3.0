@@ -41,7 +41,12 @@ vi.mock('./screenshotImage', () => ({
 
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { closeGoWindows } from '../../../utils/closeGoWindows';
-import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
+import {
+  executeEvent,
+  subscribeToEvent,
+  unsubscribeFromEvent,
+} from '../../../utils/events';
+import { clearAppPageEdits } from './appPageEdits';
 import { AppPageEditorDialog } from './AppPageEditorDialog';
 
 const OLD_SIG =
@@ -119,6 +124,7 @@ const renderEditor = (
 };
 
 beforeEach(() => {
+  clearAppPageEdits();
   show.mockReset().mockResolvedValue(undefined);
   publishedAvatar.mockReset();
   URL.createObjectURL = vi.fn(() => 'blob:picture');
@@ -416,6 +422,93 @@ describe('the page editor, when it is left', () => {
     );
     expect(screen.getByText('Insufficient balance')).toBeInTheDocument();
     expect(publishButton()).toBeEnabled();
+  });
+
+  it('keeps changes put away when the page of the app goes too', () => {
+    const about = () => screen.getByLabelText('app_page.edit.about');
+    const putAway = () => {
+      const { view } = renderEditor(vi.fn(), vi.fn(), { account: 'QMe' });
+      typeAbout('Half a story');
+      act(() => closeGoWindows());
+      view.unmount();
+    };
+    putAway();
+    // Another account doesn't get them.
+    const other = renderEditor(vi.fn(), vi.fn(), { account: 'QOther' });
+    expect(about()).toHaveValue('Story');
+    other.view.unmount();
+
+    const again = renderEditor(vi.fn(), vi.fn(), { account: 'QMe' });
+    expect(about()).toHaveValue('Half a story');
+    again.view.unmount();
+
+    // Signed out, they are gone.
+    putAway();
+    act(() => executeEvent('logout-event', {}));
+    renderEditor(vi.fn(), vi.fn(), { account: 'QMe' });
+    expect(about()).toHaveValue('Story');
+  });
+
+  it('gives back only what failed when the page of the app went meanwhile', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    window.sendMessage = vi.fn(
+      () => new Promise((resolve) => answers.push(resolve))
+    ) as unknown as typeof window.sendMessage;
+    const { view, onSaved } = renderEditor();
+    typeAbout('A new story');
+    fireEvent.click(
+      screen.getByRole('tab', { name: 'app_page.edit.tab_icon' })
+    );
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('app-icon-input'), {
+        target: {
+          files: [
+            new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }),
+          ],
+        },
+      });
+    });
+    await press('app_page.edit.publish');
+    view.unmount();
+    await act(async () => answers[0]({ signature: NEW_SIG }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]({ error: 'Insufficient balance' }));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+
+    // The text is out: the picture alone is left, for one fee.
+    renderEditor();
+    expect(screen.getByText('Insufficient balance')).toBeInTheDocument();
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue('Story');
+    expect(screen.getByText('app_page.edit.part_icon')).toBeInTheDocument();
+    expect(screen.queryByText('app_page.edit.part_page')).toBeNull();
+  });
+
+  it('keeps the changes when it is put away under the fee question', async () => {
+    let decline: (reason?: unknown) => void = () => {};
+    show.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        decline = reject;
+      })
+    );
+    const { view } = renderEditor();
+    typeAbout('A new story');
+    await press('app_page.edit.publish');
+    act(() => closeGoWindows());
+    view.unmount();
+    await act(async () => decline());
+    renderEditor();
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+      'A new story'
+    );
+  });
+
+  it('asks before closing over what was typed, also while the page loads again', () => {
+    const { view, onClose } = renderEditor();
+    typeAbout('Half a story');
+    view.rerender(editor({ onClose, page: null, pageLoading: true }));
+    expect(back()).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('publish_form.leave_text')).toBeInTheDocument();
   });
 
   it('publishes nothing and stays open when the fee is declined', async () => {

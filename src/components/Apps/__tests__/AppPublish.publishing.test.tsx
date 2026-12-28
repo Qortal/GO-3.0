@@ -465,6 +465,42 @@ describe('the publish form, against the node', () => {
     expect(screen.getByText('app.zip')).toBeInTheDocument();
   });
 
+  it('refuses a zip too large for the type chosen since, before the fee', async () => {
+    renderForm({
+      initialAppType: 'WEBSITE',
+      initialName: '',
+      isAppTypeLocked: false,
+      isUpdate: false,
+    });
+    // The account's only name is chosen first, and then read.
+    await waitFor(() => expect(title()).toHaveValue('My App'), {
+      timeout: 10_000,
+    });
+    await formReady();
+    const zip = new File([new Uint8Array([80, 75, 3, 4])], 'site.zip');
+    Object.defineProperty(zip, 'size', { value: 60 * 1024 * 1024 });
+    fireEvent.change(
+      document.querySelector('input[type="file"][accept*=".zip"]')!,
+      { target: { files: [zip] } }
+    );
+    await screen.findByText('site.zip');
+
+    fireEvent.click(screen.getByRole('button', { name: /type_app/i }));
+    await formReady();
+    await pressPublish();
+    await waitFor(() => expect(errorsShown()).toHaveLength(1));
+    expect(errorsShown()[0][1]).toMatchObject({
+      message: expect.stringMatching(/file_too_large/i),
+    });
+    expect(mocks.show).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    // Back to a website, it still is the zip chosen for it.
+    fireEvent.click(screen.getByRole('button', { name: /website/i }));
+    await formReady();
+    expect(screen.getByText('site.zip')).toBeInTheDocument();
+  });
+
   describe('while the app uploads', () => {
     beforeEach(() => {
       holdAppUpload = true;
