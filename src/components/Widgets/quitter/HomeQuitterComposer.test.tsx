@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
@@ -65,6 +67,21 @@ vi.mock('./torqPublish', async (importOriginal) => ({
   publishTorqPost,
 }));
 
+// jsdom has no canvas to shrink a cover with. null is a picture the WebView
+// can't draw.
+const drawn = vi.hoisted(() => ({ cover: null as Blob | null }));
+vi.mock('compressorjs', () => ({
+  default: class {
+    constructor(
+      _file: Blob,
+      opts: { success: (result: Blob) => void; error: (err: Error) => void }
+    ) {
+      if (drawn.cover) opts.success(drawn.cover);
+      else opts.error(new Error('Failed to load the image.'));
+    }
+  },
+}));
+
 // How far the soft keyboard covers the screen (0 while it is down). Moved
 // with setKeyboard, which tells the composer as the real hook would.
 const keyboard = vi.hoisted(() => ({
@@ -114,6 +131,9 @@ i18n.init({
       group: {
         home_composer: {
           action_rev: 'Rev',
+          add_thumbnail: 'add thumbnail',
+          change_thumbnail: 'change thumbnail',
+          remove_file: 'remove {{name}}',
           rev_aria: 'make a Rev in Torq',
           open_app: 'open {{app}}',
           open_latest_post: 'open latest post',
@@ -122,7 +142,12 @@ i18n.init({
           status: { preparing: 'preparing…', published: 'published' },
         },
       },
-      core: { action: { cancel: 'cancel', hide: 'hide', publish: 'publish' } },
+      core: {
+        action: { cancel: 'cancel', hide: 'hide', publish: 'publish' },
+        video_publisher: {
+          cover: { image_failed: "That image couldn't be read." },
+        },
+      },
     },
   },
   interpolation: { escapeValue: false },
@@ -447,6 +472,98 @@ describe('HomeQuitterComposer in the Torq feed window', () => {
       URL.createObjectURL = createObjectURL;
       Element.prototype.scrollIntoView = scrollIntoView;
     }
+  });
+
+  describe('with a file attached', () => {
+    const { createObjectURL, revokeObjectURL } = URL;
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      URL.createObjectURL = vi.fn(() => 'blob:cover');
+      URL.revokeObjectURL = vi.fn();
+      drawn.cover = new Blob(
+        [
+          readFileSync(
+            resolve(
+              __dirname,
+              '../../../utils/__fixtures__/media-metadata/clean.jpg'
+            )
+          ),
+        ],
+        { type: 'image/jpeg' }
+      );
+    });
+    afterEach(() => {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+
+    const attachPdfAndPickCover = () => {
+      renderComposer();
+      fireEvent.click(entry());
+      typePost('Read this');
+      // The file button's input: the only one that takes any type.
+      fireEvent.change(
+        document.querySelector('input[type="file"]:not([accept])')!,
+        {
+          target: {
+            files: [
+              new File(['%PDF-1'], 'notes.pdf', { type: 'application/pdf' }),
+            ],
+          },
+        }
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Add thumbnail' }));
+      fireEvent.change(screen.getByTestId('composer-thumbnail-input'), {
+        target: {
+          files: [new File(['png'], 'pic.png', { type: 'image/png' })],
+        },
+      });
+    };
+
+    const expectUnreadableCoverRefused = async () => {
+      expect(
+        await screen.findByText("That image couldn't be read.")
+      ).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'post text' })).toHaveValue(
+        'Read this'
+      );
+      expect(screen.getByText('notes')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Add thumbnail' })
+      ).toBeInTheDocument();
+    };
+
+    it('shows the picked cover on its card', async () => {
+      attachPdfAndPickCover();
+
+      expect(
+        await screen.findByRole('button', { name: 'Change thumbnail' })
+      ).toBeInTheDocument();
+      expect(document.querySelector('img[src="blob:cover"]')).not.toBe(null);
+    });
+
+    it("says so when the cover can't be read, and keeps the draft", async () => {
+      drawn.cover = null;
+      attachPdfAndPickCover();
+      await expectUnreadableCoverRefused();
+    });
+
+    it("keeps the draft when the cover's preview can't be made", async () => {
+      URL.createObjectURL = vi.fn(() => {
+        throw new TypeError('Overload resolution failed.');
+      });
+      attachPdfAndPickCover();
+      await expectUnreadableCoverRefused();
+    });
+
+    it('lets go of a cover whose file was removed meanwhile', async () => {
+      attachPdfAndPickCover();
+      fireEvent.click(screen.getByRole('button', { name: /^Remove notes/ }));
+      await waitFor(() =>
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover')
+      );
+      expect(screen.queryByText('notes')).toBe(null);
+    });
   });
 
   it('opens Torq from its logo and Torq Rev from the Rev button', () => {
