@@ -8,7 +8,6 @@
     "dialog_title": "Explorateur",
     "label_address": "Adresse",
     "label_public_key": "Clé publique",
-    "tooltip_block_public_node": "Le blocage des utilisateurs n'est pas disponible sur un nœud public.",
     "tooltip_block_self": "Vous ne pouvez pas vous bloquer vous‑même.",
     "tooltip_send_disabled": "Ceci est votre propre profil."
   },

@@ -172,6 +172,7 @@ public final class CallSessionPolicy {
     public static final String SNIFF_IGNORE_FIELDS = "missing-fields";
     public static final String SNIFF_IGNORE_TARGET = "not-for-us";
     public static final String SNIFF_IGNORE_SELF = "self";
+    public static final String SNIFF_IGNORE_BLOCKED = "blocked";
     public static final String SNIFF_IGNORE_STALE = "stale";
     public static final String SNIFF_IGNORE_SIGNED_OUT = "signed-out";
 
@@ -188,6 +189,7 @@ public final class CallSessionPolicy {
      * rings, rate limited, for at most {@link #RING_TIMEOUT_MS}.
      *
      * @param ringingCallId callId of the ring in progress, or null
+     * @param blockedCallers who may not ring (the account's block list), or null
      */
     public static String classifyWire(
         String type,
@@ -198,7 +200,8 @@ public final class CallSessionPolicy {
         boolean hasTimestamp,
         Set<String> localAddresses,
         long nowMs,
-        String ringingCallId
+        String ringingCallId,
+        Set<String> blockedCallers
     ) {
         if (WIRE_HANGUP.equals(type) || WIRE_REJECT.equals(type) || WIRE_ACCEPT.equals(type)) {
             if (callId != null && !callId.isEmpty() && callId.equals(ringingCallId)) {
@@ -213,10 +216,37 @@ public final class CallSessionPolicy {
         }
         if (!localAddresses.contains(targetAddress)) return SNIFF_IGNORE_TARGET;
         if (localAddresses.contains(fromAddress)) return SNIFF_IGNORE_SELF;
+        if (blockedCallers != null && blockedCallers.contains(fromAddress)) return SNIFF_IGNORE_BLOCKED;
         if (timestampMs < nowMs - REQUEST_MAX_AGE_MS || timestampMs > nowMs + REQUEST_MAX_FUTURE_MS) {
             return SNIFF_IGNORE_STALE;
         }
         return SNIFF_RING;
+    }
+
+    /** The same with nobody blocked. */
+    public static String classifyWire(
+        String type,
+        String callId,
+        String fromAddress,
+        String targetAddress,
+        long timestampMs,
+        boolean hasTimestamp,
+        Set<String> localAddresses,
+        long nowMs,
+        String ringingCallId
+    ) {
+        return classifyWire(
+            type,
+            callId,
+            fromAddress,
+            targetAddress,
+            timestampMs,
+            hasTimestamp,
+            localAddresses,
+            nowMs,
+            ringingCallId,
+            null
+        );
     }
 
     private static boolean isBlank(String value) {

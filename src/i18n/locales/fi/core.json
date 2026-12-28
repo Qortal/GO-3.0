@@ -8,7 +8,6 @@
     "dialog_title": "Lohkoketjuselain",
     "label_address": "Osoite",
     "label_public_key": "Julkinen avain",
-    "tooltip_block_public_node": "Käyttäjien esto ei ole käytettävissä julkisella solmulla.",
     "tooltip_block_self": "Et voi estää itseäsi.",
     "tooltip_send_disabled": "Tämä on oma profiilisi."
   },

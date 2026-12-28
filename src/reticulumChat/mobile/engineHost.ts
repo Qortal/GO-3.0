@@ -2363,6 +2363,12 @@ const handlers: Record<string, Handler> = {
       };
     }
   },
+  setBlockedAddresses: (ownerAddress, addresses) => {
+    const m = manager();
+    if (!m) return notRunning;
+    m.setBlockedAddresses(ownerAddress, addresses);
+    return { success: true };
+  },
   setActiveDirectChat: (localAddress, peerAddress, active) => {
     const m = manager();
     if (!m) return notRunning;

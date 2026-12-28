@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
+import { blockedAddressesAtom } from '../atoms/global';
 import { appLockedAtom } from '../atoms/presence';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
 import { mergeReticulumPayloadWithVerifiedEnvelope } from '../utils/reticulumEventEnvelope';
@@ -945,6 +946,7 @@ export function useReticulumDirectChat(
   // dropped on lock and account change. The peer key is the engine's, from
   // the peer's stored events: the node is asked nothing.
   const locked = useAtomValue(appLockedAtom);
+  const jotaiStore = useStore();
   const e2eEncrypted = e2eState?.encrypted === true;
   const e2eConversationId = e2eState?.conversationId || '';
   const e2ePeerPublicKey = e2eState?.peerPublicKey?.trim() || '';
@@ -1130,6 +1132,15 @@ export function useReticulumDirectChat(
     if (cached?.length) {
       setLoadedInitialHistoryKey(cacheKey);
       historyShown = true;
+    }
+    // Blocked while this chat was parked, where it doesn't hear of it: their
+    // messages go, as they do from an open chat.
+    if (jotaiStore.get(blockedAddressesAtom)[peerAddress]) {
+      setEvents((previous) =>
+        previous.some((event) => event.senderAddress === peerAddress)
+          ? previous.filter((event) => event.senderAddress !== peerAddress)
+          : previous
+      );
     }
     const generation = activeConversationGenerationRef.current + 1;
     activeConversationGenerationRef.current = generation;
@@ -1416,7 +1427,15 @@ export function useReticulumDirectChat(
       pendingRef.current = [];
       primaryNameCacheRef.current.clear();
     };
-  }, [enabled, enqueue, myAddress, peerAddress, setHistoryStart, valid]);
+  }, [
+    enabled,
+    enqueue,
+    jotaiStore,
+    myAddress,
+    peerAddress,
+    setHistoryStart,
+    valid,
+  ]);
 
   const publishSigned = useCallback(
     async (

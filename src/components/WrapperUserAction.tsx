@@ -3,7 +3,6 @@ import {
   Popover,
   Button,
   Box,
-  CircularProgress,
   Divider,
   ListItemIcon,
   ListItemText,
@@ -14,17 +13,15 @@ import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineR
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import PersonSearchRoundedIcon from '@mui/icons-material/PersonSearchRounded';
-import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import { executeEvent } from '../utils/events';
-import { useBlockedAddresses } from '../hooks/useBlockUsers';
+import { useBlockUserToggle } from '../hooks/useBlockUserToggle';
 import { useLongPress } from '../hooks/useLongPress';
 import { useMountOnceOpened } from '../hooks/useMountOnceOpened';
-import { useParkedAtomValue } from '../hooks/useParkedAtomValue';
-import { isRunningPublicNodeAtom } from '../atoms/global';
 import { useTranslation } from 'react-i18next';
 import { CustomStyledMenu } from './ContextMenu';
 import { ReticulumUserCard } from './Chat/ReticulumUserCard';
 import type { ReticulumUserCardData } from './Chat/ReticulumUserCard';
+import { ReticulumBlockUserAction } from './Chat/ReticulumBlockUserAction';
 import { ReticulumHideUserAction } from './Chat/ReticulumHideUserAction';
 
 export const WrapperUserAction = ({
@@ -40,10 +37,6 @@ export const WrapperUserAction = ({
 }) => {
   const theme = useTheme();
   const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-  // Parked reader (see useParkedAtomValue): with jotai's own, the one for
-  // each message author rendered again on every return to the parked Chat
-  // section.
-  const isRunningPublicNode = useParkedAtomValue(isRunningPublicNodeAtom);
   const [anchorEl, setAnchorEl] = useState(null);
   const [cardAnchorEl, setCardAnchorEl] = useState(null);
   // Mounted on first opening: every message's avatar and name carry one, and
@@ -250,6 +243,14 @@ export const WrapperUserAction = ({
                   menuItemSx={reticulumMenuItemSx}
                 />
               )}
+              {address && (
+                <ReticulumBlockUserAction
+                  handleClose={handleClose}
+                  address={address}
+                  menuItemSx={reticulumMenuItemSx}
+                  name={name}
+                />
+              )}
             </Box>
           </CustomStyledMenu>
         ) : (
@@ -351,13 +352,11 @@ export const WrapperUserAction = ({
                 })}
               </Button>
 
-              {!isRunningPublicNode && (
-                <BlockUser
-                  handleClose={handleClose}
-                  address={address}
-                  name={name}
-                />
-              )}
+              <BlockUser
+                handleClose={handleClose}
+                address={address}
+                name={name}
+              />
             </Box>
           </Popover>
         ))}
@@ -381,72 +380,25 @@ const reticulumMenuItemSx = {
   '& .MuiSvgIcon-root': { fontSize: 18 },
 };
 
-const BlockUser = ({ address, name, handleClose, reticulumMenu = false }) => {
-  const [isAlreadyBlocked, setIsAlreadyBlocked] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const { isUserBlocked, addToBlockList, removeBlockFromList } =
-    useBlockedAddresses(true);
+const BlockUser = ({ address, name, handleClose }) => {
   const theme = useTheme();
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
-
-  useEffect(() => {
-    if (!address) return;
-    setIsAlreadyBlocked(isUserBlocked(address, name));
-  }, [address, setIsAlreadyBlocked, isUserBlocked, name]);
-
-  const handleBlock = async () => {
-    try {
-      setIsLoading(true);
-      executeEvent('blockUserFromOutside', { user: address });
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setIsLoading(false);
-      handleClose();
-    }
-  };
-
-  if (reticulumMenu) {
-    return (
-      <MenuItem
-        disabled={isLoading}
-        onClick={handleBlock}
-        sx={{
-          ...reticulumMenuItemSx,
-          color: 'error.main',
-          '& .MuiListItemIcon-root': { color: 'error.main', minWidth: 30 },
-          '&:hover': { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
-        }}
-      >
-        <ListItemIcon>
-          {isLoading ? (
-            <CircularProgress color="error" size={17} />
-          ) : (
-            <BlockRoundedIcon />
-          )}
-        </ListItemIcon>
-        <ListItemText primary={isAlreadyBlocked ? 'Unblock' : 'Block'} />
-      </MenuItem>
-    );
-  }
+  const { canBlock, label, toggleBlock } = useBlockUserToggle(
+    address,
+    name,
+    handleClose
+  );
+  if (!canBlock) return null;
 
   return (
     <Button
       variant="text"
-      onClick={handleBlock}
+      onClick={() => void toggleBlock()}
       sx={{
         color: theme.palette.text.primary,
-        gap: '10px',
         justifyContent: 'flex-start',
       }}
     >
-      {(isAlreadyBlocked === null || isLoading) && (
-        <CircularProgress color="secondary" size={24} />
-      )}
-      {isAlreadyBlocked &&
-        t('auth:action.unblock_name', { postProcess: 'capitalizeFirstChar' })}
-      {isAlreadyBlocked === false &&
-        t('auth:action.block_name', { postProcess: 'capitalizeFirstChar' })}
+      {label}
     </Button>
   );
 };

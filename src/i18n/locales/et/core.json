@@ -8,7 +8,6 @@
     "dialog_title": "Explorer",
     "label_address": "Aadress",
     "label_public_key": "Avalik võti",
-    "tooltip_block_public_node": "Kasutajate blokeerimine pole avaliku sõlme režiimis saadaval.",
     "tooltip_block_self": "Sa ei saa iseennast blokeerida.",
     "tooltip_send_disabled": "See on sinu enda profiil."
   },

@@ -210,23 +210,27 @@ public class QortalCallPlugin extends Plugin implements CallSession.Listener {
     /**
      * The addresses this page answers calls for (window.call.setLocalAddresses):
      * native rings a CALL_REQUEST addressed to one of them while the page is frozen.
-     * An empty list (logout) turns native ringing off.
+     * An empty list (logout) turns native ringing off. {@code blocked}: who may
+     * not ring (left out when nobody is blocked).
      */
     @PluginMethod
     public void setRingAddresses(PluginCall call) {
-        List<String> addresses = new ArrayList<>();
-        JSArray raw = call.getArray("addresses");
-        if (raw != null) {
-            for (int i = 0; i < raw.length(); i++) {
-                Object value = raw.opt(i);
-                if (value instanceof String) addresses.add((String) value);
-            }
-        }
-        session().setRingAddresses(addresses);
+        List<String> addresses = stringList(call.getArray("addresses"));
+        session().setRingAddresses(addresses, stringList(call.getArray("blocked")));
         JSObject ret = new JSObject();
         ret.put("ok", true);
         ret.put("count", addresses.size());
         call.resolve(ret);
+    }
+
+    private static List<String> stringList(JSArray raw) {
+        List<String> list = new ArrayList<>();
+        if (raw == null) return list;
+        for (int i = 0; i < raw.length(); i++) {
+            Object value = raw.opt(i);
+            if (value instanceof String) list.add((String) value);
+        }
+        return list;
     }
 
     /** The last accept/decline/open/hangup from a notification (≤ 60 s old), or {}. */

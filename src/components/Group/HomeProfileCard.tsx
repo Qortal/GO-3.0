@@ -67,14 +67,16 @@ import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import { useTranslation } from 'react-i18next';
 import {
   blockedAddressesAtom,
-  selectedNodeInfoAtom,
   blockedNamesAtom,
+  blockedUsersAtom,
   disableDevLogsAtom,
   enabledDevModeAtom,
   rawWalletAtom,
   userInfoAtom,
   openSnackGlobalAtom,
   infoSnackGlobalAtom,
+  isOpenBlockedModalAtom,
+  selectedNodeInfoAtom,
 } from '../../atoms/global';
 import { appLockedAtom, type SelectableStatus } from '../../atoms/presence';
 import {
@@ -85,10 +87,8 @@ import { QORTAL_APP_CONTEXT } from '../../App';
 import { getFee } from '../../background/background.ts';
 import Base58 from '../../encryption/Base58';
 import ImageUploader from '../../common/ImageUploader';
-import {
-  EXT_NODE_QORTAL_LINK,
-  MAX_SIZE_AVATAR,
-} from '../../constants/constants.ts';
+import { MAX_SIZE_AVATAR } from '../../constants/constants.ts';
+import { listedBlocks, ownNodeKey } from '../../lib/blocking/blockedUsers';
 import { decryptStoredWallet } from '../../utils/decryptWallet';
 import { fileToBase64 } from '../../utils/fileReading';
 import { deriveVerifiedWalletKey } from '../../utils/generateWallet/verifiedWalletKey';
@@ -273,7 +273,7 @@ const resetHomeWindowOrder = <T extends { order: GoHomeWindowId[] }>(
 });
 
 export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
-  const { t } = useTranslation(['core', 'group']);
+  const { t } = useTranslation(['auth', 'core', 'group']);
   const theme = useTheme();
   // Phones: the two-pane settings dialog (200px nav + content) does not fit a
   // ~390px viewport, so the nav becomes a horizontal strip and the dialog
@@ -281,10 +281,6 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const isCompactSettingsLayout = useSheetFullScreen();
   // GO (Android): settings that only reach the Electron shell are left out.
   const isGoApp = isCapacitor();
-  // Same rule as isRunningGateway: no own node URL, or the public gateway.
-  const selectedNode = useParkedAtomValue(selectedNodeInfoAtom);
-  const isOnPublicNode =
-    !selectedNode?.url || selectedNode.url.includes(EXT_NODE_QORTAL_LINK);
   const hubTutorialAvailable = useMediaQuery(
     theme.breakpoints.up(HOME_WIDE_DASHBOARD_MIN_WIDTH_PX)
   );
@@ -293,6 +289,12 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
   const rawWallet = useParkedAtomValue(rawWalletAtom);
   const blockedAddresses = useParkedAtomValue(blockedAddressesAtom);
   const blockedNames = useParkedAtomValue(blockedNamesAtom);
+  const blockedUsers = useParkedAtomValue(blockedUsersAtom);
+  const setIsOpenBlockedModal = useSetAtom(isOpenBlockedModalAtom);
+  // The list of an own node is shared by every account that uses the node.
+  const usesOwnNode = !!ownNodeKey(
+    useParkedAtomValue(selectedNodeInfoAtom)?.url
+  );
   const setUserInfo = useSetAtom(userInfoAtom);
   const setOpenSnack = useSetAtom(openSnackGlobalAtom);
   const setInfoSnack = useSetAtom(infoSnackGlobalAtom);
@@ -597,7 +599,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
         {
           description: td(
             'blocked_settings_description',
-            'Manage blocked names and addresses for this wallet or across this device.'
+            'See who is blocked, block someone else or unblock them.'
           ),
           icon: BlockRoundedIcon,
           key: 'blocked' as const,
@@ -753,15 +755,31 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
     setIsAddressRevealedByTap(false);
     setHasRevealedAddress(false);
   }, [address]);
-  const blockedAddressEntries = useMemo(
-    () => Object.keys(blockedAddresses || {}),
-    [blockedAddresses]
+  const { people: blockedPeople, names: blockedNameEntries } = useMemo(
+    () =>
+      listedBlocks(
+        blockedUsers,
+        rawWallet?.address0 || '',
+        blockedAddresses,
+        blockedNames
+      ),
+    [blockedAddresses, blockedNames, blockedUsers, rawWallet?.address0]
   );
-  const blockedNameEntries = useMemo(
-    () => Object.keys(blockedNames || {}),
-    [blockedNames]
-  );
-  const blockedCount = blockedAddressEntries.length + blockedNameEntries.length;
+  const blockedCount = blockedPeople.length + blockedNameEntries.length;
+  const unblock = async (blockedAddress?: string, blockedName?: string) => {
+    try {
+      await removeBlockFromList(blockedAddress, blockedName);
+    } catch (error) {
+      console.error(error);
+      setInfoSnack({
+        type: 'error',
+        message: t('auth:message.error.unblock_user', {
+          postProcess: 'capitalizeFirstChar',
+        }),
+      });
+      setOpenSnack(true);
+    }
+  };
   const addressFieldActionButtonSizePx = 26;
   const addressFieldActionGapPx = 1;
   const addressFieldActionBaseColor = isDarkMode
@@ -4060,57 +4078,62 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
 
               {activeSettingsTab === 'blocked' ? (
                 <Box sx={{ display: 'grid', gap: 1.2 }}>
-                  {isOnPublicNode ? (
-                    <Box
+                  <Box
+                    sx={{
+                      alignItems: 'flex-start',
+                      backgroundColor: changeNameNoteTone.background,
+                      border: `1px solid ${changeNameNoteTone.border}`,
+                      borderRadius: '12px',
+                      display: 'flex',
+                      gap: 1,
+                      px: 1.25,
+                      py: 1.05,
+                    }}
+                  >
+                    <InfoOutlinedIcon
                       sx={{
-                        alignItems: 'flex-start',
-                        backgroundColor: changeNameNoteTone.background,
-                        border: `1px solid ${changeNameNoteTone.border}`,
-                        borderRadius: '12px',
-                        display: 'flex',
-                        gap: 1,
-                        px: 1.25,
-                        py: 1.05,
+                        color: changeNameNoteTone.icon,
+                        flexShrink: 0,
+                        fontSize: 18,
+                        mt: '1px',
                       }}
-                    >
-                      <InfoOutlinedIcon
+                    />
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography
                         sx={{
-                          color: changeNameNoteTone.icon,
-                          flexShrink: 0,
-                          fontSize: 18,
-                          mt: '1px',
+                          color: theme.palette.text.primary,
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          lineHeight: 1.4,
                         }}
-                      />
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography
-                          sx={{
-                            color: theme.palette.text.primary,
-                            fontSize: '0.8rem',
-                            fontWeight: 700,
-                            lineHeight: 1.4,
-                          }}
-                        >
-                          {td(
-                            'blocked_public_node_title',
-                            "You're on a public node"
-                          )}
-                        </Typography>
-                        <Typography
-                          sx={{
-                            color: theme.palette.text.secondary,
-                            fontSize: '0.76rem',
-                            lineHeight: 1.48,
-                            mt: 0.3,
-                          }}
-                        >
-                          {td(
-                            'blocked_public_node_desc',
-                            'Blocking happens on the node, so on a public node its operator decides who is blocked, not you. To be fully in control on Qortal, use your own node.'
-                          )}
-                        </Typography>
-                      </Box>
+                      >
+                        {usesOwnNode
+                          ? td(
+                              'blocked_own_node_title',
+                              'Kept on this phone and your node'
+                            )
+                          : td('blocked_on_phone_title', 'Kept on this phone')}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          color: theme.palette.text.secondary,
+                          fontSize: '0.76rem',
+                          lineHeight: 1.48,
+                          mt: 0.3,
+                        }}
+                      >
+                        {usesOwnNode
+                          ? td(
+                              'blocked_own_node_desc',
+                              'People you block here are blocked for this account on this phone, on any node. They are also added to the list on your own node. Everyone who uses that node shares that list, and it stays when you uninstall GO.'
+                            )
+                          : td(
+                              'blocked_on_phone_desc',
+                              'People you block here are blocked for this account on this phone, on any node. The list is private. Uninstalling GO removes it.'
+                            )}
+                      </Typography>
                     </Box>
-                  ) : null}
+                  </Box>
                   <Box
                     sx={{
                       background: avatarModalSurfaceSoft,
@@ -4241,10 +4264,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                                   </Typography>
                                   <ButtonBase
                                     onClick={() =>
-                                      removeBlockFromList(
-                                        undefined,
-                                        blockedName
-                                      )
+                                      void unblock(undefined, blockedName)
                                     }
                                     sx={{
                                       borderRadius: '8px',
@@ -4269,7 +4289,7 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                             </Box>
                           ) : null}
 
-                          {blockedAddressEntries.length > 0 ? (
+                          {blockedPeople.length > 0 ? (
                             <Box
                               sx={{
                                 display: 'grid',
@@ -4288,9 +4308,9 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                               >
                                 {td('addresses', 'Addresses')}
                               </Typography>
-                              {blockedAddressEntries.map((blockedAddress) => (
+                              {blockedPeople.map((person) => (
                                 <Box
-                                  key={blockedAddress}
+                                  key={person.address}
                                   sx={{
                                     alignItems: 'center',
                                     borderRadius: '10px',
@@ -4320,17 +4340,13 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                                       whiteSpace: 'nowrap',
                                     }}
                                   >
-                                    {isCompactSettingsLayout
-                                      ? `${blockedAddress.slice(0, 10)}…${blockedAddress.slice(-8)}`
-                                      : blockedAddress}
+                                    {person.name ? `${person.name} · ` : ''}
+                                    {isCompactSettingsLayout || person.name
+                                      ? `${person.address.slice(0, 10)}…${person.address.slice(-8)}`
+                                      : person.address}
                                   </Typography>
                                   <ButtonBase
-                                    onClick={() =>
-                                      removeBlockFromList(
-                                        blockedAddress,
-                                        undefined
-                                      )
-                                    }
+                                    onClick={() => void unblock(person.address)}
                                     sx={{
                                       borderRadius: '8px',
                                       color: theme.palette.primary.light,
@@ -4368,6 +4384,20 @@ export const HomeProfileCard = ({ onOpenReceive }: HomeProfileCardProps) => {
                           )}
                         </Typography>
                       )}
+                      <Button
+                        onClick={() => setIsOpenBlockedModal(true)}
+                        size="small"
+                        startIcon={<BlockRoundedIcon />}
+                        sx={{
+                          alignSelf: 'flex-start',
+                          borderRadius: '999px',
+                          fontWeight: 700,
+                          px: 1.5,
+                        }}
+                        variant="outlined"
+                      >
+                        {td('block_someone', 'Block someone')}
+                      </Button>
                     </Box>
                   </Box>
                 </Box>

@@ -462,7 +462,7 @@ Also asked as: dot on qortal logo go · go core status dot · green dot top left
 
 ## Q: Can I block someone in Qortal GO?
 
-A: Yes, on your own node: open User Search (Quick tools on Home, or Address book in the account menu), look the account up and tap block. Settings → Blocked lists blocked names and addresses with Unblock. Blocking happens on the node, so on the public node it is not available; that node's operator decides who is blocked there.
+A: Yes, on any node. In Q-Chat, tap the person's name or avatar, tap the crossed-out eye and choose Block. You can also open them in the Explorer, or use Block someone in Settings → Blocked. Their messages and notifications then stay out of your chats and they can't call you. The list is kept on this phone for this account: Settings → Blocked shows it with Unblock, and uninstalling GO removes it. On your own node, GO adds them to the node's block list too.
 
 Also asked as: block user qortal go · go block name address · unblock in go · go blocked accounts · blocking public node go
 

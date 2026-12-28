@@ -8,7 +8,6 @@
     "dialog_title": "Explorer",
     "label_address": "Adresse",
     "label_public_key": "Öffentlicher Schlüssel",
-    "tooltip_block_public_node": "Nutzer sperren ist im öffentlichen Knotenbetrieb nicht verfügbar.",
     "tooltip_block_self": "Du kannst dich nicht selbst sperren.",
     "tooltip_send_disabled": "Das ist dein eigenes Profil."
   },
