@@ -52,19 +52,27 @@ import { ConnectionModeModal } from './Auth/ConnectionModeModal';
 import { MobileLoginSettingsModal } from './Auth/MobileLoginSettingsModal';
 import { WalletAccountEditDialog } from './Auth/WalletAccountEditDialog';
 import { isCapacitor } from '../utils/platform';
-import { getWallets, storeWallets } from '../background/background.ts';
+import {
+  getWallets,
+  removeStoredSession,
+  storeWallets,
+} from '../background/background.ts';
 import {
   isBiometricHardwareAvailable,
   isBiometricUnlockConfigured,
   biometricUnlockWallet,
+  disableBiometricUnlock,
   prefetchWalletSessionProbe,
   prewarmBiometricUnlockKdf,
   syncBiometricAutoPromptFlag,
   warmUpBiometricHardware,
   wasEarlyBiometricPromptCancelled,
 } from '../utils/walletBiometricAuth';
+import { clearWalletKdfSessionCache } from '../utils/walletKdfSessionCache';
+import { clearWalletUnlockSession } from '../utils/walletUnlockSession';
 import { prewarmKdfWorkers } from '../encryption/kdf';
 import { useSecureScreen } from '../hooks/useSecureScreen';
+import { clearStagedShareFiles } from '../utils/mobileFileShare';
 import { clearReceivedChatFiles } from '../utils/receivedChatFiles';
 import { clearQdnAvatarCache } from '../lib/qdnAvatars';
 import { clearQdnAvatarPrewarmPeerNames } from '../lib/qdnAvatars/prewarmSources';
@@ -461,21 +469,28 @@ export const AuthenticationForm = ({
       wallets.splice(idx, 1);
       await storeWallets(wallets);
     }
-    // The device keeps nothing about a removed wallet: not its name, its
-    // avatar, or that it was the last one used.
+    // The device keeps nothing about a removed wallet: not its fingerprint
+    // password, its key, its name, its avatar, or that it was the last one
+    // used.
     if (walletAddress) {
       clearQdnAvatarPrewarmPeerNames();
       await Promise.allSettled([
+        disableBiometricUnlock(walletAddress),
+        removeStoredSession(walletAddress),
         forgetWalletPrimaryName(walletAddress),
         clearWalletAvatarCache(walletAddress),
         // Received chat files are not kept per account, and nobody is signed
         // in here: whatever is left comes from a session GO was closed in
         // without a logout (N-22).
         clearReceivedChatFiles(),
+        // Their copies made for Share / "Open with" too.
+        clearStagedShareFiles(),
         // The avatar cache is shared by every account on this device, and its
         // names show who this one talked to: it is rebuilt as GO is used.
         clearQdnAvatarCache(),
       ]);
+      clearWalletKdfSessionCache(walletAddress);
+      clearWalletUnlockSession(walletAddress);
       clearLastAuthenticatedWalletAddress(walletAddress);
       forgetChosenName(walletAddress);
     }

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../background/background.ts', () => ({
   getWallets: vi.fn(async () => []),
+  removeStoredSession: vi.fn(async () => undefined),
   storeWallets: vi.fn(async () => undefined),
 }));
 vi.mock('./Group/groupApi', () => ({
@@ -20,6 +21,7 @@ vi.mock('../utils/walletPrimaryNameCache', () => ({
 }));
 vi.mock('../utils/walletBiometricAuth', () => ({
   biometricUnlockWallet: vi.fn(async () => false),
+  disableBiometricUnlock: vi.fn(async () => undefined),
   isBiometricHardwareAvailable: vi.fn(async () => false),
   isBiometricUnlockConfigured: vi.fn(async () => false),
   prefetchWalletSessionProbe: vi.fn(),
@@ -43,6 +45,9 @@ vi.mock('./Auth/WalletAccountEditDialog', () => ({
 vi.mock('../utils/receivedChatFiles', () => ({
   clearReceivedChatFiles: vi.fn(async () => 0),
 }));
+vi.mock('../utils/mobileFileShare', () => ({
+  clearStagedShareFiles: vi.fn(async () => undefined),
+}));
 vi.mock('./QortalUserAvatar', () => ({ QortalUserAvatar: () => null }));
 vi.mock('../lib/qdnAvatars', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/qdnAvatars')>()),
@@ -53,12 +58,26 @@ vi.mock('../lib/qdnAvatars/prewarmSources', () => ({
 }));
 vi.mock('../hooks/useSecureScreen', () => ({ useSecureScreen: vi.fn() }));
 
-import { getWallets, storeWallets } from '../background/background.ts';
+import {
+  getWallets,
+  removeStoredSession,
+  storeWallets,
+} from '../background/background.ts';
 import { clearQdnAvatarCache } from '../lib/qdnAvatars';
 import { clearQdnAvatarPrewarmPeerNames } from '../lib/qdnAvatars/prewarmSources';
+import { clearStagedShareFiles } from '../utils/mobileFileShare';
 import { clearReceivedChatFiles } from '../utils/receivedChatFiles';
 import { clearWalletAvatarCache } from '../utils/walletAvatarCache';
+import { disableBiometricUnlock } from '../utils/walletBiometricAuth';
+import {
+  getCachedWalletKdfKey,
+  setCachedWalletKdfKey,
+} from '../utils/walletKdfSessionCache';
 import { forgetWalletPrimaryName } from '../utils/walletPrimaryNameCache';
+import {
+  isWalletUnlockedInSession,
+  markWalletUnlockedInSession,
+} from '../utils/walletUnlockSession';
 import {
   chooseName,
   chosenNameFor,
@@ -69,8 +88,26 @@ import { AuthenticationForm } from './AuthenticationForm';
 
 const ADDRESS = 'QVosNNasvHkNBAQ6rCYVepY3ax8XQsyv1H';
 
+const renderForm = (onWalletRemoved: () => void) =>
+  render(
+    <Provider store={createStore()}>
+      <ThemeProvider theme={lightTheme}>
+        <AuthenticationForm
+          rawWallet={{ address0: ADDRESS }}
+          selectedNode={null}
+          walletToBeDecryptedError=""
+          initialPasswordFallback
+          onBack={vi.fn()}
+          onAuthenticate={vi.fn(async () => undefined)}
+          onWalletRemoved={onWalletRemoved}
+        />
+      </ThemeProvider>
+    </Provider>
+  );
+
 describe('AuthenticationForm account removal', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     // jsdom has no matchMedia; the form checks the viewport size.
     window.matchMedia ??= ((query: string) => ({
       addEventListener: vi.fn(),
@@ -113,6 +150,8 @@ describe('AuthenticationForm account removal', () => {
     expect(forgetWalletPrimaryName).toHaveBeenCalledWith(ADDRESS);
     expect(clearWalletAvatarCache).toHaveBeenCalledWith(ADDRESS);
     expect(clearReceivedChatFiles).toHaveBeenCalledTimes(1);
+    // Nor the copies of them made for Share or "Open with".
+    expect(clearStagedShareFiles).toHaveBeenCalledTimes(1);
     // Cached avatars and DM partner names show who the account talked to.
     expect(clearQdnAvatarCache).toHaveBeenCalledTimes(1);
     expect(clearQdnAvatarPrewarmPeerNames).toHaveBeenCalledTimes(1);
@@ -151,5 +190,71 @@ describe('AuthenticationForm account removal', () => {
     expect(chosenNameFor(ADDRESS)).toBeNull();
     // Other accounts on the device keep theirs.
     expect(localStorage.getItem('chosen-name-v1:QOther')).not.toBeNull();
+  });
+
+  it('deletes the fingerprint password and the stored sign-in before it leaves', async () => {
+    vi.mocked(getWallets).mockResolvedValue([
+      { address0: ADDRESS },
+      { address0: 'QOther' },
+    ]);
+    const done: string[] = [];
+    const later = (step: string) => async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      done.push(step);
+    };
+    vi.mocked(disableBiometricUnlock).mockImplementationOnce(
+      later('fingerprint password')
+    );
+    vi.mocked(removeStoredSession).mockImplementationOnce(
+      later('stored sign-in')
+    );
+    const onWalletRemoved = vi.fn(() => done.push('back to the list'));
+    renderForm(onWalletRemoved);
+
+    fireEvent.click(screen.getByRole('button', { name: 'remove account' }));
+
+    await waitFor(() => expect(onWalletRemoved).toHaveBeenCalled());
+    expect(done.slice(0, 2).sort()).toEqual([
+      'fingerprint password',
+      'stored sign-in',
+    ]);
+    expect(done[2]).toBe('back to the list');
+    expect(vi.mocked(disableBiometricUnlock).mock.calls).toEqual([[ADDRESS]]);
+    expect(vi.mocked(removeStoredSession).mock.calls).toEqual([[ADDRESS]]);
+  });
+
+  it('deletes them also when another clean-up step fails', async () => {
+    vi.mocked(getWallets).mockResolvedValue([{ address0: ADDRESS }]);
+    vi.mocked(clearWalletAvatarCache).mockRejectedValueOnce(new Error('disk'));
+    vi.mocked(clearReceivedChatFiles).mockRejectedValueOnce(new Error('disk'));
+    const onWalletRemoved = vi.fn();
+    renderForm(onWalletRemoved);
+
+    fireEvent.click(screen.getByRole('button', { name: 'remove account' }));
+
+    await waitFor(() => expect(onWalletRemoved).toHaveBeenCalled());
+    expect(disableBiometricUnlock).toHaveBeenCalledWith(ADDRESS);
+    expect(removeStoredSession).toHaveBeenCalledWith(ADDRESS);
+  });
+
+  it('keeps nothing of the account in memory to unlock it with', async () => {
+    vi.mocked(getWallets).mockResolvedValue([
+      { address0: ADDRESS },
+      { address0: 'QOther' },
+    ]);
+    for (const address of [ADDRESS, 'QOther']) {
+      markWalletUnlockedInSession(address);
+      setCachedWalletKdfKey(address, 'password', new Uint8Array([1]));
+    }
+    const onWalletRemoved = vi.fn();
+    renderForm(onWalletRemoved);
+
+    fireEvent.click(screen.getByRole('button', { name: 'remove account' }));
+
+    await waitFor(() => expect(onWalletRemoved).toHaveBeenCalled());
+    expect(isWalletUnlockedInSession(ADDRESS)).toBe(false);
+    expect(getCachedWalletKdfKey(ADDRESS, 'password')).toBeUndefined();
+    expect(isWalletUnlockedInSession('QOther')).toBe(true);
+    expect(getCachedWalletKdfKey('QOther', 'password')).toBeDefined();
   });
 });

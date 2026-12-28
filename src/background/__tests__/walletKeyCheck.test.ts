@@ -35,6 +35,9 @@ vi.mock('../../utils/chromeStorage', () => ({
     if (storage.beforeWrite) await storage.beforeWrite(key, value);
     storage.values[key] = value;
   }),
+  removeData: vi.fn(async (key: string) => {
+    delete storage.values[key];
+  }),
   removeKeysAndLogout: vi.fn(async () => undefined),
 }));
 vi.mock('../../qortal/qortal-requests.ts', () => ({
@@ -451,6 +454,102 @@ describe('other coins keys after an account switch', () => {
     finishB(fieldsB);
     await bg.waitForAltcoinKeys();
     expect(keyPair().btcPrivateKey).toBe('btcKeyOfB');
+  });
+
+  it('brings nothing of a removed account back', async () => {
+    // One merge is writing while the account is removed, one ends later.
+    const finishFirst = await unlockAs(walletA, seedA);
+    const finishSecond = await unlockAs(walletA, seedA);
+    const { release, writing } = holdMergeWrite();
+    finishFirst(fieldsA);
+    await writing;
+
+    const removing = bg.removeStoredSession(v2Account);
+    await settle();
+    release();
+    await removing;
+    finishSecond(fieldsA);
+    await settle();
+
+    expect(storage.values).toEqual({ wallets: [walletA, walletB] });
+  });
+});
+
+describe('removeStoredSession', () => {
+  const signedInAs = async (address: string, seed: Uint8Array) => {
+    decrypted.seed = seed;
+    await unlock(entry({ address0: address, version: 2 }));
+    await bg.waitForAltcoinKeys();
+    Object.assign(storage.values, {
+      'active-groups-directs': { directs: ['a contact'] },
+      [`tempPublish-${address}`]: {},
+      [`group-data-${address}`]: {},
+      [`${address}-publishData`]: {},
+      apiKey: { url: 'http://127.0.0.1:12391' },
+    });
+  };
+
+  it("deletes all of the removed account's sign-in", async () => {
+    await signedInAs(v2Account, seed64);
+    expect(storage.values.keyPair).toBeDefined();
+
+    await bg.removeStoredSession(v2Account);
+
+    expect(Object.keys(storage.values)).toEqual(['apiKey']);
+  });
+
+  it("leaves another account's sign-in alone", async () => {
+    await signedInAs(v2Account, seed64);
+    const before = structuredClone(storage.values);
+
+    await bg.removeStoredSession(otherAccount);
+
+    expect(storage.values).toEqual(before);
+  });
+
+  it('finds the key by itself when its wallet was not stored', async () => {
+    // Closed in the middle of an unlock: v2Account's key, but still the
+    // wallet of the account before it.
+    await signedInAs(v2Account, seed64);
+    const other = { address0: otherAccount };
+    storage.values.walletInfo = other;
+
+    await bg.removeStoredSession(v2Account);
+
+    expect(storage.values.keyPair).toBeUndefined();
+    expect(storage.values.walletInfo).toEqual(other);
+    expect(storage.values['active-groups-directs']).toBeDefined();
+  });
+
+  it('has nothing to do when nobody is signed in', async () => {
+    storage.values.wallets = [];
+    await bg.removeStoredSession(v2Account);
+    expect(storage.values).toEqual({ wallets: [] });
+  });
+
+  it('leaves nothing for the logout after it, which fails quietly', async () => {
+    await signedInAs(v2Account, seed64);
+    await bg.removeStoredSession(v2Account);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.mocked(removeKeysAndLogout).mockClear();
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'backgroundMessage', action: 'logout', requestId: 2 },
+        origin: window.location.origin,
+        source: window,
+      })
+    );
+
+    // Caught, not an unhandled rejection. No answer either: App would leave
+    // the unlock screen the user may have opened by then.
+    await vi.waitFor(() =>
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'No wallet saved' })
+      )
+    );
+    expect(removeKeysAndLogout).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });
 
