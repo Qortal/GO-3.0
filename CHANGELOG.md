@@ -13,13 +13,6 @@ desktop Hub. The format is based on
 
 ### Added
 
-- **Warning for a wrong phone clock** _(mobile)_ — messages, calls and
-  payments carry the phone's time, and other people's Hubs and the node refuse
-  them without a word when it is too far off. GO now compares the phone's
-  clock with the node's shortly after start and when it comes back to the
-  front. When they are more than half a minute apart, a card in the bell panel
-  says by how much and to turn on automatic date and time; it goes by itself
-  once the clock is right.
 - **Hub connections and clock in Copy diagnostics** _(mobile)_ — one line per
   Reticulum hub (by its public name): online, silent or offline and for how
   long, what this connection received and sent, when the last byte came, how

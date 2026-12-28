@@ -711,12 +711,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "categoria",
   "chat": "conversa",
-  "clock_notice": {
-    "body": "Foi comparado com a hora do nó. Com a hora errada, mensagens, chamadas e pagamentos podem ser recusados sem nenhum aviso. Ative a data e hora automáticas nas configurações do telefone.",
-    "dismiss": "Dispensar",
-    "title_ahead": "O relógio deste telefone está {{difference}} adiantado",
-    "title_behind": "O relógio deste telefone está {{difference}} atrasado"
-  },
   "close_always_ask": "Sempre perguntar",
   "close_minimize_to_dock": "Minimizar para a dock",
   "close_minimize_to_tray": "Minimizar para a bandeja",

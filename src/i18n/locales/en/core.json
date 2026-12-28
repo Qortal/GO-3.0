@@ -711,12 +711,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "category",
   "chat": "chat",
-  "clock_notice": {
-    "body": "It was compared with the node's time. With the wrong time, messages, calls and payments can be refused without any notice. Turn on automatic date and time in the phone's settings.",
-    "dismiss": "Dismiss",
-    "title_ahead": "This phone's clock is {{difference}} ahead",
-    "title_behind": "This phone's clock is {{difference}} behind"
-  },
   "close_always_ask": "Always ask",
   "close_minimize_to_dock": "Minimize to dock",
   "close_minimize_to_tray": "Minimize to tray",

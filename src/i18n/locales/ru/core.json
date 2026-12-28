@@ -735,12 +735,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "категория",
   "chat": "чат",
-  "clock_notice": {
-    "body": "Их сравнили со временем узла. При неверном времени сообщения, звонки и платежи могут быть отклонены без уведомления. Включите автоматическую дату и время в настройках телефона.",
-    "dismiss": "Скрыть",
-    "title_ahead": "Часы этого телефона спешат на {{difference}}",
-    "title_behind": "Часы этого телефона отстают на {{difference}}"
-  },
   "close_always_ask": "Всегда спрашивать",
   "close_minimize_to_dock": "Свернуть в док",
   "close_minimize_to_tray": "Свернуть в трей",

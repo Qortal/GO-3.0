@@ -103,7 +103,6 @@ import {
   vendorFreezeHintActions,
 } from './Mobile/vendorFreezeHintStore';
 import { WebViewJitNotice } from './Mobile/WebViewJitNotice';
-import { ClockNotice } from './Mobile/ClockNotice';
 import {
   AppBudgetNotices,
   dismissAllAppBudgetNotices,
@@ -113,7 +112,6 @@ import {
   useWebViewJitNotice,
   webViewJitNoticeActions,
 } from './Mobile/webViewJitNoticeStore';
-import { closeClockNotice, useClockNotice } from './Mobile/clockNoticeStore';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 
 const RESOURCE_EVENT = 'RESOURCE_PUBLISHED';
@@ -215,8 +213,6 @@ export const GeneralNotifications = forwardRef<
   const webViewJitCard = useWebViewJitNotice().card;
   const webViewJitCardShown = webViewJitCard != null;
   const webViewJitBadge = webViewJitCard?.badge ? 1 : 0;
-  // The phone's clock is wrong: +1 until it is set right or the card closed.
-  const clockCardShown = useClockNotice() !== null;
   // An app that used its budget for many actions in a day: +1 until "See
   // them" or OK (never while GO is locked).
   const budgetNotice = useAppBudgetNotice();
@@ -323,7 +319,6 @@ export const GeneralNotifications = forwardRef<
     // The "GO was stopped" card goes too (X), like every other card.
     if (vendorFreezeCardShown) void vendorFreezeHintActions.closeCard();
     if (webViewJitCardShown) void webViewJitNoticeActions.closeCard();
-    if (clockCardShown) closeClockNotice();
     // Every budget's notice, not only the one on show.
     if (budgetNoticeShown) dismissAllAppBudgetNotices(budgetNotice.address);
     setLastSeenTimestamp(Date.now());
@@ -352,21 +347,18 @@ export const GeneralNotifications = forwardRef<
     downloadsBadge.unseen +
     vendorFreezeBadge +
     webViewJitBadge +
-    (clockCardShown ? 1 : 0) +
     budgetNoticeBadge;
   const hasAnyNotifications =
     resourceNotifications.length > 0 ||
     downloadsBadge.hasAny ||
     vendorFreezeCardShown ||
     webViewJitCardShown ||
-    clockCardShown ||
     budgetNoticeShown;
   const canClearAll =
     resourceNotifications.length > 0 ||
     downloadsBadge.clearable > 0 ||
     vendorFreezeCardShown ||
     webViewJitCardShown ||
-    clockCardShown ||
     budgetNoticeShown;
 
   const hasNewNotifications = totalUnseenCount > 0;
@@ -865,7 +857,6 @@ export const GeneralNotifications = forwardRef<
               width: 360,
             }}
           >
-            <ClockNotice />
             <BackgroundStopNotice variant="bell" />
             <WebViewJitNotice />
             <AppBudgetNotices onShow={() => setAnchorEl(null)} />
@@ -882,7 +873,6 @@ export const GeneralNotifications = forwardRef<
                   resourceNotifications.length ||
                   vendorFreezeCardShown ||
                   webViewJitCardShown ||
-                  clockCardShown ||
                   budgetNoticeShown
                     ? 0
                     : 1.5,

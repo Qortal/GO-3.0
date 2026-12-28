@@ -5,7 +5,6 @@ vi.mock('./globalApi', () => ({ getBaseApiReact: () => api.base }));
 
 import {
   getLastNodeClock,
-  isClockWrong,
   readNodeClock,
   resetNodeClockForTests,
 } from './nodeClock';
@@ -43,7 +42,6 @@ describe('readNodeClock', () => {
       uncertaintyMs: 200,
       readAt: NOW + 400,
     });
-    expect(isClockWrong(reading)).toBe(true);
     expect(getLastNodeClock()).toBe(reading);
   });
 
@@ -93,20 +91,5 @@ describe('readNodeClock', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await readNodeClock()).toBeNull();
     expect(getLastNodeClock()).toBe(reading);
-  });
-});
-
-describe('isClockWrong', () => {
-  const reading = (offsetMs: number, uncertaintyMs = 100) => ({
-    offsetMs,
-    uncertaintyMs,
-    readAt: NOW,
-  });
-  it('starts where calls and presence are refused, and allows for the trip', () => {
-    expect(isClockWrong(null)).toBe(false);
-    expect(isClockWrong(reading(29_000))).toBe(false);
-    expect(isClockWrong(reading(31_000))).toBe(true);
-    expect(isClockWrong(reading(-31_000))).toBe(true);
-    expect(isClockWrong(reading(31_000, 2_500))).toBe(false);
   });
 });

@@ -5,8 +5,7 @@
  * refuse calls and presence that are more than about half a minute off and
  * group messages from more than five minutes ahead, and a node refuses a
  * transaction dated more than 30 minutes ahead. With a wrong clock all of
- * that fails without a word, so GO compares the two (clockNoticeStore.ts,
- * Copy diagnostics).
+ * that fails without a word, so Copy diagnostics says how far it is off.
  */
 import { isPublicQortalNodeHost } from './foreignKeyEgress';
 import { getBaseApiReact } from './globalApi';
@@ -20,8 +19,6 @@ export type NodeClockReading = {
   readAt: number;
 };
 
-/** The strictest check on the other side (calls, presence): 30 s. */
-export const CLOCK_WRONG_MS = 30_000;
 const CLOCK_TIMEOUT_MS = 6_000;
 const CLOCK_JUMP_MS = 2_000;
 /** 2020; an answer before it is no time at all. */
@@ -31,12 +28,6 @@ let last: NodeClockReading | null = null;
 
 /** The last reading of this run, for a report made while no node answers. */
 export const getLastNodeClock = (): NodeClockReading | null => last;
-
-export const isClockWrong = (
-  reading: NodeClockReading | null | undefined
-): boolean =>
-  !!reading &&
-  Math.abs(reading.offsetMs) - reading.uncertaintyMs > CLOCK_WRONG_MS;
 
 const readTime = async (
   url: string,

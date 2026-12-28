@@ -711,12 +711,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "kategooria",
   "chat": "vestlus",
-  "clock_notice": {
-    "body": "Seda võrreldi sõlme ajaga. Vale kellaajaga võidakse sõnumid, kõned ja maksed ilma teateta tagasi lükata. Lülita telefoni seadetes sisse automaatne kuupäev ja kellaaeg.",
-    "dismiss": "Loobu",
-    "title_ahead": "Selle telefoni kell on {{difference}} ees",
-    "title_behind": "Selle telefoni kell on {{difference}} taga"
-  },
   "close_always_ask": "Küsi alati",
   "close_minimize_to_dock": "Minimeeri dokki",
   "close_minimize_to_tray": "Minimeeri salve",

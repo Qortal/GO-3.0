@@ -711,12 +711,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "カテゴリ",
   "chat": "チャット",
-  "clock_notice": {
-    "body": "ノードの時刻と比べた結果です。時刻が正しくないと、メッセージ、通話、支払いが通知なしに拒否されることがあります。端末の設定で日付と時刻の自動設定をオンにしてください。",
-    "dismiss": "閉じる",
-    "title_ahead": "この端末の時計は{{difference}}進んでいます",
-    "title_behind": "この端末の時計は{{difference}}遅れています"
-  },
   "close_always_ask": "常に確認する",
   "close_minimize_to_dock": "ドックに最小化",
   "close_minimize_to_tray": "トレイに最小化",

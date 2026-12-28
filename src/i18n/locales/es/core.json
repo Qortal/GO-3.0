@@ -711,12 +711,6 @@
   "call_audio_system_speaker": "System speaker",
   "category": "categoría",
   "chat": "charlar",
-  "clock_notice": {
-    "body": "Se comparó con la hora del nodo. Con la hora equivocada, los mensajes, las llamadas y los pagos pueden ser rechazados sin ningún aviso. Activa la fecha y hora automáticas en los ajustes del teléfono.",
-    "dismiss": "Descartar",
-    "title_ahead": "El reloj de este teléfono va {{difference}} adelantado",
-    "title_behind": "El reloj de este teléfono va {{difference}} atrasado"
-  },
   "close_always_ask": "Preguntar siempre",
   "close_minimize_to_dock": "Minimizar al dock",
   "close_minimize_to_tray": "Minimizar a la bandeja",
