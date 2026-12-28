@@ -754,7 +754,7 @@ Also asked as: app wants me to join a group · q-app join group request · confi
 
 ## Q: How long can a group description be?
 
-A: Keep it to 128 characters or fewer. The network refuses longer descriptions, counted in bytes so non-Latin letters count more, even though Hub's description box lets you type up to 300.
+A: Keep it to 128 characters or fewer. The network refuses longer descriptions, counted in bytes so non-Latin letters count more. GO's counter counts the same way and points out a text that is too long before you pay; Hub's box may let you type more.
 
 Also asked as: group description limit · group description too long · create group failed description · max characters group description
 

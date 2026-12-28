@@ -30,9 +30,9 @@ Also asked as: install qortal go apk · how to install go 3.0 · qortal go insta
 
 ## Q: How do I update Qortal GO?
 
-A: 1. Tap your avatar at the top right and open GO 3.0 Updates.
+A: 1. Tap your avatar at the top right and open GO 3.0 Updates, or tap the phone's notification about the new version.
 2. If no update shows yet, tap Check for updates.
-3. Tap Install update. GO fetches the build from QDN and checks it.
+3. Tap Install update. The first time, Android asks you to allow installs from GO. GO then fetches the build from QDN and checks it.
 4. Confirm the install in Android's window.
 Your accounts, settings and chats are kept.
 
@@ -46,7 +46,7 @@ Also asked as: update go keep data · go update lose account · install over qor
 
 ## Q: What is the public node in Qortal GO?
 
-A: It is the shared gateway node ext-node.qortal.link that GO uses by default, so you can start at once without running Qortal Core yourself. It is quick, but it is shared and run by someone else: it does not take QDN uploads (posts, avatars, apps), and minting, blocking accounts, sending coins other than QORT and buying or selling QORT with other coins also need your own node. Big downloads such as Qortino's model can work there but are unreliable, so your own node is highly recommended for them.
+A: It is the shared gateway node ext-node.qortal.link that GO uses by default, so you can start at once without running Qortal Core yourself. It is quick, but it is shared and run by someone else. You can publish on QDN through it, up to 500 MB per file, but it drops data again after a while, so your own node is better for what should stay. Minting, sending coins other than QORT and buying or selling QORT with other coins need your own node. Big downloads such as Qortino's model can work there but are unreliable, so your own node is highly recommended for them.
 
 Also asked as: qortal go public node · go 3.0 default node · ext-node.qortal.link · using public node go · go shared gateway node
 
@@ -61,7 +61,7 @@ Also asked as: connect go to my node · qortal go private node · add private no
 
 ## Q: What can't I do in GO on the public node?
 
-A: On the public node you can't publish on QDN (posts with media, avatars, apps), mint, block accounts yourself, send coins other than QORT, or buy or sell QORT with other coins; those need your own node. Q-Apps and websites also depend on what the public node has stored, so some load slowly, and Qortino's model download is unreliable there, so your own node is highly recommended for it. Reading Q-Apps, chat and QORT payments work.
+A: On the public node you can't mint, change the node's own follow and block lists, send coins other than QORT, or buy or sell QORT with other coins; those need your own node, and so does the picture of a Qortal Card. Publishing on QDN works, up to 500 MB per file, but the public node drops data again after a while. Q-Apps and websites depend on what it has stored, so some load slowly, and Qortino's model download is unreliable there. Reading Q-Apps, chat, blocking people and QORT payments work.
 
 Also asked as: public node limits qortal go · go 3.0 public node features · what needs own node in go · go phone public node restrictions · why use my own node with go
 
@@ -88,7 +88,7 @@ Also asked as: import account qortal go · restore wallet go 3.0 · add hub acco
 
 ## Q: What is the wallet password in Qortal GO?
 
-A: It is the password you choose for an account on this phone. GO uses it to encrypt the saved account, and asks for it to unlock, to confirm payments and to reveal keys. It is not your seedphrase, and nobody can reset it. If you forget it, remove the account and import it again with your seedphrase, choosing a new password; a backup file only opens with the password it was saved with.
+A: It is the password you choose for an account on this phone. GO uses it to encrypt the saved account, and asks for it to unlock, to confirm payments and to reveal keys. It is not your seedphrase, and nobody can reset it. If you forget it, import the account again with its seedphrase and choose a new password: GO then uses the new one, and you don't have to remove the account. A backup file only opens with the password it was saved with.
 
 Also asked as: go wallet password · qortal go password meaning · forgot go wallet password · go 3.0 account password · reset password qortal go
 
@@ -147,13 +147,13 @@ Also asked as: first qort qortal go · get 2 qort go · free qort new account go
 A: 1. In the Post to Torq window, tap Compose.
 2. Write your post and add images, GIFs, a poll, a video or files if you like.
 3. Tap Publish and confirm the fee.
-You need a registered Qortal name, and a node that takes uploads: your own node, since the public node doesn't. When it is published, open latest post shows it in Torq.
+You need a registered Qortal name. It works on the public node too, with files of up to 500 MB each. When it is published, open latest post shows it in Torq.
 
 Also asked as: post to torq from go · go home composer torq · write torq post on phone · go 3.0 post to torq · home composer go
 
 ## Q: How do I open the Q-Apps library in GO?
 
-A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its three big buttons are Tabs & pinned, Official apps and Community apps; small buttons in the top bar are Restore from QDN, Dev Mode when it is on, My apps and + private app. It opens on Tabs & pinned: your open tabs, if there are any, with your pinned apps under them.
+A: Tap the Apps button among the round buttons at the bottom, or swipe sideways to Apps. If it brings back a Q-App, tap Apps again for the Apps window. Its three big buttons are Tabs & pinned, Official apps and Community apps; small buttons in the top bar are Restore from QDN, Dev Mode when it is on, My apps and Private (your private apps). It opens on Tabs & pinned: your open tabs, if there are any, with your pinned apps under them.
 
 Also asked as: q-apps library go · open apps library qortal go · go 3.0 app store · where is the q-apps library go · go library tabs · apps window sections go · what is tabs & pinned
 
@@ -171,13 +171,13 @@ Also asked as: pin app qortal go · pin to tabs go · save favourite app go · u
 
 ## Q: What is Open tabs in GO's Apps window?
 
-A: It is the top of the Apps window's first page, with your pinned apps under it; it shows while any tab is open. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window, and the Apps button shows the number of open tabs instead of its dots.
+A: It is the top of the Apps window's first page, with your pinned apps under it; it shows while any tab is open. Every Q-App and website you have open is a card with a picture of its page, like a browser's tab switcher; several windows of one app share a card. Tap a card to go back to it, × to close it, or Close all. It replaces the old Tabs window. The Apps button shows a dot for each open tab.
 
-Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO? · what does the number on the apps button mean
+Also asked as: tabs window qortal go · list of open tabs go · go tab switcher · open tabs section go · what is the tabs window go · go 3.0 tabs · What is the Tabs window in GO? · what do the dots on the apps button mean
 
 ## Q: How do I close a Q-App in GO?
 
-A: In the Apps window's Open tabs, tap × on the app's card, or Close all to close every tab. An app can lock its tab: then × asks first, and Close all leaves that tab open.
+A: In the Apps window's Open tabs, tap × on the app's card, or Close all to close every tab. A long press on the card has Close tab and Close others. An app can lock its tab: then × asks first, and Close all leaves that tab open.
 
 Also asked as: close q-app go · quit app qortal go · close tab go · close all tabs go · stop running app go
 
@@ -294,7 +294,7 @@ Also asked as: qortal go price · does qortal go cost money · go 3.0 free app �
 
 ## Q: Does Qortal GO check for updates by itself?
 
-A: Yes. GO looks for a newer build about half a minute after it starts, then every 6 hours, and again when you come back to it after a long break. When it finds one, your avatar gets a small update mark and GO 3.0 Updates in the account menu gets a badge. Nothing installs until you tap Install update and confirm.
+A: Yes. GO looks for a newer build about half a minute after it starts, then every 6 hours, and sooner again when it could not check. When it finds one, the phone shows one notification for that version, your avatar gets a small update mark and GO 3.0 Updates in the account menu gets a badge. No notification comes when Disable push notifications is on or Android doesn't let GO send any. Nothing installs until you tap Install update and confirm.
 
 Also asked as: qortal go auto update · go 3.0 update notification · automatic update check go · go update mark on avatar · how does go know new version
 
@@ -312,7 +312,7 @@ Also asked as: qortal go release notes · go 3.0 changelog · whats new in qorta
 
 ## Q: Why does a GO update ask me to allow installs?
 
-A: Android only installs apps from sources you have allowed. Tap Allow installs, turn on "Install unknown apps" for GO 3.0 in Android's settings, then come back to GO: the install carries on by itself.
+A: Android only installs apps from sources you have allowed. GO asks for it before it downloads the update: tap Allow installs, turn on "Install unknown apps" for GO 3.0 in Android's settings, then come back to GO and the update carries on by itself. If Android closed GO meanwhile, just open GO again: it goes on with the update.
 
 Also asked as: go update permission needed · allow installs qortal go · install unknown apps go update · go 3.0 update permission · go update waiting permission
 
@@ -366,9 +366,9 @@ Also asked as: qortal go api key · go node api key needed · api key private no
 
 ## Q: What does Android's back button do in GO?
 
-A: Back closes GO's own windows and panels first, newest first: Settings, menus, viewers. With nothing open, it takes you to Home from Apps or Chat, and on Home it sends GO to the background. In a full-screen Q-App it leaves full screen first. The Q-App itself stays open, as a card under Open tabs in the Apps window; use its own buttons to go back inside it.
+A: Back closes GO's own windows, menus and panels first, newest first. In an open Q-App it first leaves full screen, then closes the app's own menu or dialog if the app supports that, or goes back a page in the app. When the app has no page to go back to, Back takes you to Home; so it does from the Apps window and Chat, and on Home it sends GO to the background. The Q-App itself stays open, as a card under Open tabs in the Apps window.
 
-Also asked as: back button qortal go · go android back · back gesture go 3.0 · go back closes window · back from q-app go
+Also asked as: back button qortal go · go android back · back gesture go 3.0 · go back closes window · back from q-app go · back a page in a q-app go
 
 ## Q: What does the Public node unavailable window in GO mean?
 
@@ -420,7 +420,7 @@ Also asked as: multiple accounts qortal go · several wallets go 3.0 · go accou
 
 ## Q: How do I remove an account from GO?
 
-A: On the Enter Qortal screen, open the account, tap its edit button and choose Remove in Account details. This only takes it off this phone, with its saved name and avatar: the account and its QORT stay on the blockchain. Make sure you have its seedphrase or backup file first, or you cannot add it back.
+A: On the Enter Qortal screen, open the account, tap its edit button and choose Remove in Account details. GO asks first and names the account. This only takes it off this phone, with its saved name and avatar: the account and its QORT stay on the blockchain. Make sure you have its seedphrase or backup file first, or you cannot add it back.
 
 Also asked as: delete account from qortal go · remove wallet go 3.0 · go remove saved account · forget account on phone go · account details remove go
 
@@ -504,7 +504,7 @@ Also asked as: profile settings go · go settings profile tab · current name se
 
 ## Q: How do I change my avatar in GO?
 
-A: On Home, tap your avatar in Account Overview to open Update avatar, choose an image and publish it. An avatar needs a registered Qortal name, costs a small fee, and is published on QDN, so it needs your own node: the public node does not take uploads.
+A: On Home, tap your avatar in Account Overview to open Update avatar, choose an image and publish it. An avatar needs a registered Qortal name and costs a small fee. It is published on QDN, which works on the public node as well as on your own node.
 
 Also asked as: change avatar qortal go · go profile picture · update avatar go 3.0 · set avatar on phone qortal · go avatar upload
 
@@ -612,7 +612,7 @@ Also asked as: quick tools go home · go home tool buttons · backup wallet butt
 
 ## Q: What are the buttons in GO's top bar?
 
-A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for open tabs, Q-Apps, websites and qortal:// links, and your avatar for the account menu. On the first page of the Apps window the search field is at the bottom of the screen instead. In landscape the search always stays in the top bar, and the Home, Apps and Chat buttons sit there too, before your avatar. While a Q-App is open, tap the search field for its address with Share link, Copy link and Refresh. Your open tabs are in the Apps window.
+A: From left to right: the Qortal logo with a status dot (tap it for Core & settings: node details, Language, Theme and the GO version), the search field for open tabs, Q-Apps, websites and qortal:// links, and your avatar for the account menu. On the first page of the Apps window the search field is at the bottom of the screen instead. In landscape the search always stays in the top bar, and the Home, Apps and Chat buttons sit there too, before your avatar. While a Q-App is open, tap its address in the top bar for a window with Pin, Share, Copy, QR code and Reload, and a Web link that opens in any browser. Your open tabs are in the Apps window.
 
 Also asked as: go top bar buttons · qortal logo top left go · avatar account menu top bar go · search field top go · core and settings go
 
@@ -648,7 +648,7 @@ Also asked as: community apps go · go community q-apps · all q-apps list go ·
 
 ## Q: What does a Q-App's page in GO show?
 
-A: Tap an app or website in the library (not its pin or Open button). The top shows who published it, its rating and when it was updated, with Open (Download while your node does not have it yet), Pin and Share, which copies a link to the app or to its page. Below are About and, when the publisher has added them, screenshots, What's new and links to a website, source code or support. Ratings shows how many gave each number of stars and who voted, and lets you rate it; Reviews lets you read, write and answer reviews. Details lists category, tags, type, version, size, whether it is ready on your node, and when it was published and updated. On a phone, Pin adds the app to Pinned in the Apps window; on a wider screen it is Pin to dashboard.
+A: Tap an app or website in the library (not its pin or Open button). The top shows who published it, its rating and when it was updated, with Open (Download while your node does not have it yet), Pin and Share, which copies a link to the app or to its page. On your own apps there are Edit page and Update as well. Below are About and, when the publisher has added them, screenshots, What's new and links to a website, source code or support. Ratings shows how many gave each number of stars and who voted, and lets you rate it; Reviews lets you read, write and answer reviews. Details lists category, tags, type, version, size, whether it is ready on your node, and when it was published and updated. On a phone, Pin adds the app to Pinned in the Apps window; on a wider screen it is Pin to dashboard.
 
 Also asked as: q-app info page go · app details go · tap app in library go · app publisher and size go · go app page rating · q-app page screenshots go · app page reviews go
 
@@ -714,7 +714,7 @@ Also asked as: widget safety go · can widgets pay · widget permissions go · g
 
 ## Q: What are the round buttons at the bottom of GO?
 
-A: They are GO's three sections, Home, Apps and Chat, shown as round glass buttons with icons; while apps are open, the Apps button shows how many instead. With immersive mode on, Home, Chat and the library scroll on behind them; with it off, and always in a Q-App or website, the page ends above them so they never cover an app's own menu.
+A: They are GO's three sections, Home, Apps and Chat, shown as round glass buttons with icons; while apps are open, the Apps button shows a dot for each instead. With immersive mode on, Home, Chat and the library scroll on behind them; with it off, and always in a Q-App or website, the page ends above them so they never cover an app's own menu.
 
 Also asked as: round buttons bottom go · go floating tab buttons · go bottom bar · round glass buttons go · go 3.0 navigation buttons
 
@@ -812,13 +812,13 @@ Also asked as: go update plain http node · go update insecure node · go update
 
 ## Q: Can I keep using GO while an update downloads?
 
-A: Yes. You can close the GO 3.0 Updates screen and the download carries on. Its steps are: fetching from the Qortal network, assembling the build, downloading, and then Android asks you to confirm. Fetching can take a while if the network is slow to deliver the build; if it times out, try again.
+A: Yes. You can close the GO 3.0 Updates screen and the download carries on, also with the screen off; the phone's notifications show how far it is, with a Cancel button. Its steps are: fetching from the Qortal network, assembling the build, downloading, and then Android asks you to confirm. Without a network it waits and goes on where it stopped. Fetching can take a while; if the node can't get the whole build yet, try again later: what was fetched stays.
 
 Also asked as: go update in background · close updates screen go · go update slow download · go update fetching from network · go update progress steps
 
 ## Q: What does Later do on a GO update?
 
-A: Later hides the offer for that version. To see it again, open GO 3.0 Updates and tap Check for updates.
+A: Later hides the offer for that version, also after a restart, and no notification comes for it. To see it again, open GO 3.0 Updates and tap Check for updates.
 
 Also asked as: go update later button · dismiss update offer go · hide update card later · bring back dismissed update · go 3.0 update later
 
@@ -962,13 +962,13 @@ Also asked as: q-app categories go · go library categories tab · where is cate
 
 ## Q: How do I rename a tab or change its address in GO?
 
-A: In the Apps window's Open tabs, long-press the tab's card. Tab options has Rename tab, Change qortal:// address, Restore original name after a rename, Remove from folder when it is in one, and App details. Under Add to folder are the folders you can put it in; New folder with this tab makes one.
+A: In the Apps window's Open tabs, long-press the tab's card. Its menu has big buttons for Close tab, Close others, Pin, Share and New window. Below them are Rename tab, Change qortal:// address, Restore original name after a rename, Remove from folder when it is in one, and App details. Add to folder unfolds the folders you can put it in; New folder with this tab makes one.
 
-Also asked as: rename tab go · change qortal address tab go · restore original name go · remove from folder go · tab options go
+Also asked as: rename tab go · change qortal address tab go · restore original name go · remove from folder go · tab options go · long press open tab menu go
 
 ## Q: What is My apps in GO's Apps window?
 
-A: The rocket button at the top of the Apps window. It lists the apps and websites you published under your registered name, with buttons to update them or to publish a new app or website; tap it again to go back. Publishing needs a registered name and your own node, and each name can have one app and one website.
+A: My apps is the rocket button at the top of the Apps window. It lists the apps and websites you published under your registered name, as cards: tap one to open its page, or use its button to update it. Publish new is there for a new app or website. Tap the rocket again to go back. Publishing needs a registered name and a small fee, and each name can have one app and one website.
 
 Also asked as: What is the My apps tab in GO's library? · my apps tab qortal go · my published apps go · publish app from go · go library my apps tab · update my q-app go
 
@@ -1004,7 +1004,7 @@ Also asked as: unlock go offline · go login no internet · qortal go airplane m
 
 ## Q: Can a Q-App go full screen in GO?
 
-A: Yes. A Q-App can ask GO to hide its bars and fill the screen, for example for a video or a story. Press Android back to leave full screen; it also ends when you switch to another tab.
+A: Yes. A Q-App can ask GO to hide its bars and fill the screen, for example for a video or a story. Press Android back to leave full screen; it also ends when you switch to another tab, and GO's bars come back while GO shows a publish of that app.
 
 Also asked as: q-app full screen go · hide bars in app go · exit full screen go · go app fullscreen video · full screen story go
 
@@ -1202,7 +1202,7 @@ Also asked as: qortino app cards · qortino qortal links · open button qortino 
 
 ## Q: What happens when I report a Qortino answer?
 
-A: The Teach Qortino window asks what went wrong and how Qortino should answer next time. GO then sends your note, with the question and the answer, as a private Q-Mail to the name Qortino AI (subject "Teaching Qortino AI"). That is a QDN publish, so it costs a small fee and needs your own node. The reports help improve the answers Qortino ships with.
+A: The Teach Qortino window asks what went wrong and how Qortino should answer next time. GO then sends your note, with the question and the answer, as a private Q-Mail to the name Qortino AI (subject "Teaching Qortino AI"). That is a QDN publish, so it needs a registered name and costs a small fee. The reports help improve the answers Qortino ships with.
 
 Also asked as: teach qortino · report qortino answer q-mail · qortino report fee · qortino feedback mail · teaching qortino ai
 

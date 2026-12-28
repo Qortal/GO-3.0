@@ -100,7 +100,7 @@ Also asked as: how do I trade QORT · qortal cross-chain trading · what is trad
 
 ## Q: Do I need to run a node?
 
-A: Not to start. Hub and GO can use a public node for Q-Apps, Q-Mail, Q-Chat and most everyday things. Your own node (Qortal Core) is needed to mint, and it makes you independent: it checks the chain itself, hosts QDN data for the names you follow and keeps working if public nodes go down. A few features only work on your own node, such as minting and publishing on QDN from GO. For a node, plan on at least 4 GB of RAM (8 GB is comfortable), an SSD and an always-on connection.
+A: Not to start. Hub and GO can use a public node for Q-Apps, Q-Mail, Q-Chat and most everyday things. Your own node (Qortal Core) is needed to mint, and it makes you independent: it checks the chain itself, hosts QDN data for the names you follow and keeps working if public nodes go down. A few features only work on your own node, such as minting and trading QORT for other coins in GO. For a node, plan on at least 4 GB of RAM (8 GB is comfortable), an SSD and an always-on connection.
 
 Also asked as: should I run a qortal node · why run Qortal Core · self-host Qortal · do I need my own qortal node · must I run a qortal node · can i use qortal without a node
 
@@ -854,7 +854,7 @@ Also asked as: import seedphrase into go · restore qortal account on android ·
 
 ## Q: What is gateway mode?
 
-A: A public node (also called a gateway) is a Qortal node someone else runs and opens to everyone. Hub and GO can use one instead of your own node: quick to start, but with limits. You cannot mint through it, its operator controls follow lists and blocking, and some actions are refused: GO, for example, does not buy or sell QORT with other coins there. For full independence, run your own node and connect to it.
+A: A public node (also called a gateway) is a Qortal node someone else runs and opens to everyone. Hub and GO can use one instead of your own node: quick to start, but with limits. You cannot mint through it, its operator controls that node's follow and block lists (GO keeps the people you block on your phone instead), and some actions are refused: GO, for example, does not buy or sell QORT with other coins there. For full independence, run your own node and connect to it.
 
 Also asked as: qortal public gateway · qortal not using local node · what is a public qortal node · qortal public node limits
 
