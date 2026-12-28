@@ -5,16 +5,18 @@ import type { SvgIconComponent } from '@mui/icons-material';
 
 /** The circle, and what a button with words is wider than its words. */
 export const TOP_BAR_BUTTON_PX = 34;
-const TEXT_ICON_PX = 17;
-const TEXT_GAP_PX = 5;
-const TEXT_PAD_PX = 11;
+const TEXT_ICON_PX = 16;
+const TEXT_GAP_PX = 4;
+const TEXT_PAD_PX = 8;
+const BARE_TEXT_PAD_PX = 10;
 export const TOP_BAR_TEXT_BUTTON_EXTRA_PX =
   TEXT_ICON_PX + TEXT_GAP_PX + TEXT_PAD_PX * 2;
+/** The same for one with its words alone. */
+export const TOP_BAR_BARE_TEXT_BUTTON_EXTRA_PX = BARE_TEXT_PAD_PX * 2;
 
 export const topBarTextSx = {
-  fontSize: 13,
+  fontSize: 12,
   fontWeight: 700,
-  letterSpacing: '0.01em',
   lineHeight: 1,
   whiteSpace: 'nowrap',
 } as const;
@@ -32,6 +34,8 @@ type TopBarIconButtonProps = {
   badge?: ReactNode;
   /** A word or two beside the icon, where there is room. */
   text?: string;
+  /** The words in place of the icon, where there is not. */
+  textOnly?: boolean;
 };
 
 /** One of the Apps window's small round buttons in the top bar. */
@@ -43,6 +47,7 @@ export const TopBarIconButton = ({
   selected,
   badge,
   text,
+  textOnly = false,
 }: TopBarIconButtonProps) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -78,13 +83,15 @@ export const TopBarIconButton = ({
             height: TOP_BAR_BUTTON_PX,
             justifyContent: 'center',
             position: 'relative',
-            px: text ? `${TEXT_PAD_PX}px` : 0,
+            px: text ? `${textOnly ? BARE_TEXT_PAD_PX : TEXT_PAD_PX}px` : 0,
             transition:
               'background-color 200ms ease, box-shadow 200ms ease, transform 140ms ease',
             width: text ? 'auto' : TOP_BAR_BUTTON_PX,
           }}
         >
-          <Icon sx={{ fontSize: text ? TEXT_ICON_PX : 19 }} />
+          {text && textOnly ? null : (
+            <Icon sx={{ fontSize: text ? TEXT_ICON_PX : 19 }} />
+          )}
           {text ? (
             <Box
               component="span"

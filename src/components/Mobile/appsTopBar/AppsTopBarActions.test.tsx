@@ -219,6 +219,21 @@ describe('AppsTopBarActions', () => {
       ]);
     });
 
+    it('take the place of the icons where there is no room for both', () => {
+      inRoom(220);
+      setUp();
+      expect(words()).toEqual([
+        '',
+        'core:tabs.my_apps_short',
+        'core:tabs.private_short',
+      ]);
+      expect(
+        Array.from(
+          screen.getByTestId('top-bar').querySelectorAll('button')
+        ).map((button) => button.querySelectorAll('svg').length)
+      ).toEqual([2, 0, 0]);
+    });
+
     it('go when there is no room for them', () => {
       inRoom(200);
       setUp();
@@ -239,10 +254,12 @@ describe('AppsTopBarActions', () => {
 
     it('have the last one cut short before all of them go', () => {
       const words = { full: [54, 48], short: [54, 26] };
-      expect(textRoomFor(260, 1, words)).toBe('full');
-      expect(textRoomFor(240, 1, words)).toBe('short');
-      expect(textRoomFor(200, 1, words)).toBe('none');
-      expect(textRoomFor(220, 0, words)).toBe('full');
+      expect(textRoomFor(224, 1, words)).toBe('full');
+      expect(textRoomFor(203, 1, words)).toBe('short');
+      expect(textRoomFor(195, 1, words)).toBe('bare');
+      expect(textRoomFor(172, 1, words)).toBe('bare-short');
+      expect(textRoomFor(160, 1, words)).toBe('none');
+      expect(textRoomFor(186, 0, words)).toBe('full');
     });
   });
 

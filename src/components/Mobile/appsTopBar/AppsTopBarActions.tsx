@@ -35,8 +35,8 @@ type AppsTopBarActionsProps = {
  * GO: the Apps window's small buttons, in the top bar where its search field
  * was, spread over it evenly: the layout on QDN (with a tick while this phone
  * shows what is saved there), Dev Mode when it is on, My apps, and private
- * apps. The last two say what they are, as far as there is room; with Dev
- * Mode on, all are icons.
+ * apps. The last two say what they are, in place of their icons when there
+ * is no room for both; with Dev Mode on, all are icons.
  */
 function AppsTopBarActionsInner({
   isShown,
@@ -85,6 +85,7 @@ function AppsTopBarActionsInner({
     wantsWords,
     `${myAppsText} ${privateText} ${privateShortText}`
   );
+  const textOnly = textRoom === 'bare' || textRoom === 'bare-short';
   const ring = `2px solid ${theme.palette.background.default}`;
 
   return (
@@ -153,6 +154,7 @@ function AppsTopBarActionsInner({
                 onClick={onToggleMyApps}
                 selected={isMyAppsShown}
                 text={textRoom === 'none' ? undefined : myAppsText}
+                textOnly={textOnly}
                 tone={theme.palette.warning.main}
               />
               <TopBarIconButton
@@ -167,10 +169,11 @@ function AppsTopBarActionsInner({
                 text={
                   textRoom === 'none'
                     ? undefined
-                    : textRoom === 'full'
+                    : textRoom === 'full' || textRoom === 'bare'
                       ? privateText
                       : privateShortText
                 }
+                textOnly={textOnly}
                 tone={theme.palette.error.light}
               />
               {wantsWords ? (

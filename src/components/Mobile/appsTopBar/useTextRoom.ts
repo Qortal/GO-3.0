@@ -1,14 +1,18 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
 import {
+  TOP_BAR_BARE_TEXT_BUTTON_EXTRA_PX,
   TOP_BAR_BUTTON_PX,
   TOP_BAR_TEXT_BUTTON_EXTRA_PX,
 } from './TopBarIconButton';
 
 /** The least there is between two buttons, and beside the first and last. */
-const MIN_GAP_PX = 6;
+const MIN_GAP_PX = 4;
 
-/** full: the words; short: the last one cut short; none: icons only. */
-export type TextRoom = 'full' | 'short' | 'none';
+/**
+ * full: icons and words; short: the last word cut short; bare and
+ * bare-short: the same without the icons; none: icons only.
+ */
+export type TextRoom = 'full' | 'short' | 'bare' | 'bare-short' | 'none';
 
 /** What fits in `room` pixels, beside `icons` buttons that have no words. */
 export function textRoomFor(
@@ -16,13 +20,16 @@ export function textRoomFor(
   icons: number,
   words: { full: number[]; short: number[] }
 ): TextRoom {
-  const fits = (widths: number[]) =>
+  const fits = (widths: number[], extra: number) =>
     icons * TOP_BAR_BUTTON_PX +
-      widths.reduce((sum, w) => sum + w + TOP_BAR_TEXT_BUTTON_EXTRA_PX, 0) +
+      widths.reduce((sum, w) => sum + w + extra, 0) +
       (icons + widths.length + 1) * MIN_GAP_PX <=
     room;
-  if (fits(words.full)) return 'full';
-  return fits(words.short) ? 'short' : 'none';
+  if (fits(words.full, TOP_BAR_TEXT_BUTTON_EXTRA_PX)) return 'full';
+  if (fits(words.short, TOP_BAR_TEXT_BUTTON_EXTRA_PX)) return 'short';
+  if (fits(words.full, TOP_BAR_BARE_TEXT_BUTTON_EXTRA_PX)) return 'bare';
+  if (fits(words.short, TOP_BAR_BARE_TEXT_BUTTON_EXTRA_PX)) return 'bare-short';
+  return 'none';
 }
 
 /**
