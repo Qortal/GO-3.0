@@ -986,6 +986,99 @@ describe('Reticulum manager late bridge binding', () => {
     manager.stop();
   });
 
+  it('sends a decline through the relays too, without its reason', () => {
+    const bridge = new CallBridgeStub();
+    const manager = new CallManager(presenceStub() as any, bridge as any);
+    const callId = '123e4567-e89b-12d3-a456-426614174001';
+    const caller = `Q${'b'.repeat(33)}`;
+    manager.start();
+    (manager as any).activeCalls.set(callId, {
+      callId,
+      localAddress: `Q${'a'.repeat(33)}`,
+      remoteAddress: caller,
+      reticulumPeerPresenceHash: 'b'.repeat(32),
+      chatId: `direct:Q${'a'.repeat(33)}:${caller}`,
+      direction: 'inbound',
+      state: 'pending',
+      startedAt: Date.now(),
+    });
+
+    manager.rejectCall(
+      callId,
+      'not_friend',
+      'L'.repeat(88),
+      'P'.repeat(44),
+      Date.now(),
+      'R'.repeat(88)
+    );
+
+    expect(bridge.fanoutCallDetailed).toHaveBeenCalledTimes(1);
+    const relayed = vi.mocked(bridge.fanoutCallDetailed).mock.calls[0]![0];
+    expect(relayed).toEqual([
+      expect.objectContaining({
+        t: 'CX',
+        c: callId,
+        g: 'L'.repeat(88),
+        U: caller,
+      }),
+    ]);
+    expect(relayed[0]).not.toHaveProperty('e');
+    manager.stop();
+  });
+
+  it('ends the ringing for the caller when the decline comes through a relay', async () => {
+    vi.useFakeTimers();
+    const bridge = new CallBridgeStub();
+    const manager = new CallManager(presenceStub() as any, bridge as any);
+    const local = `Q${'a'.repeat(33)}`;
+    const callee = `Q${'b'.repeat(33)}`;
+    const calleeDevice = 'b'.repeat(32);
+    const relay = 'c'.repeat(32);
+    const rejected: unknown[] = [];
+    manager.on('call:rejected', (payload) => rejected.push(payload));
+    manager.setLocalAddresses([local]);
+    manager.start();
+    (manager as any).verifyPool = {
+      verify: vi.fn(async () => true),
+      stop: vi.fn(),
+    };
+    (manager as any).activeCalls.set('call-relayed-decline', {
+      callId: 'call-relayed-decline',
+      localAddress: local,
+      remoteAddress: callee,
+      reticulumPeerPresenceHash: calleeDevice,
+      invitedReticulumPeerHashes: new Set([calleeDevice]),
+      rejectedReticulumPeerHashes: new Set(),
+      chatId: `direct:${local}:${callee}`,
+      direction: 'outbound',
+      state: 'pending',
+      startedAt: Date.now(),
+    });
+
+    bridge.emit(
+      'call-message',
+      {
+        t: 'CX',
+        c: 'call-relayed-decline',
+        k: 'callee-public-key',
+        g: 'decline-signature',
+        m: Date.now(),
+        U: local,
+        L: 3,
+        X: 'overlay-relayed-decline',
+      },
+      calleeDevice,
+      relay
+    );
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(rejected).toEqual([
+      { callId: 'call-relayed-decline', reason: 'rejected' },
+    ]);
+    manager.stop();
+    vi.useRealTimers();
+  });
+
   it('exposes accepted outbound calls for renderer subscribe replay', () => {
     const manager = new CallManager(presenceStub() as any, null);
 

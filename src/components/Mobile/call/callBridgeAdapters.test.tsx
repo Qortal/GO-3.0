@@ -75,6 +75,7 @@ describe('useNativeCallSessionAdapter', () => {
       })
     );
     expect(result.current.nativeRinging).toBe(false);
+    expect(result.current.playsEveryRing).toBe(false);
     expect(result.current.keyguardLocked).toBe(false);
   });
 });

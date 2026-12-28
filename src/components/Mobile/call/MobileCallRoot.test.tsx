@@ -317,6 +317,35 @@ describe('MobileCallRoot', () => {
     expect(engines.ringStart).not.toHaveBeenCalled();
   });
 
+  it('never chimes when Android plays every ring, unlocked after a silence too', async () => {
+    // The power key silenced it on the lock screen: a silent notification.
+    engines.native = {
+      nativeRinging: true,
+      playsEveryRing: true,
+      keyguardLocked: true,
+    };
+    engines.dm = {
+      ...engines.dm,
+      callState: 'ringing',
+      incomingCall: {
+        callId: 'c1',
+        fromAddress: 'QBob',
+        chatId: 'direct:QBob:QMe',
+      },
+    };
+    const view = render(<Harness />);
+    await screen.findByTestId('mobile-incoming-call-screen');
+    // Unlocked: the notification goes, the page shows the ring.
+    engines.native = {
+      nativeRinging: false,
+      playsEveryRing: true,
+      keyguardLocked: false,
+    };
+    view.rerender(<Harness />);
+    await screen.findByTestId('mobile-incoming-call-screen');
+    expect(engines.ringStart).not.toHaveBeenCalled();
+  });
+
   it('answering during a group call leaves the group first', async () => {
     engines.gc = {
       ...engines.gc,
@@ -503,6 +532,32 @@ describe('MobileCallRoot', () => {
       { timeout: 4_000 }
     );
     expect(screen.queryByTestId('call-strip-floating')).toBeNull();
+  });
+
+  it('a group call without a microphone shows it, and the button asks again', async () => {
+    engines.gc = {
+      ...engines.gc,
+      roomState: 'connected',
+      roomId: 'gcall-qortal-9',
+      memberGateGroupName: 'Qortal devs',
+      microphoneProblem: 'microphone-denied',
+      startupStatus: { stage: 'connected', delayed: false },
+      participants: [
+        {
+          address: 'QMe',
+          publicKey: 'a',
+          speaking: false,
+          role: 'participant',
+        },
+      ],
+    };
+    render(<Harness />);
+    await screen.findByTestId('mobile-call-screen');
+    expect(screen.getByText(/^Nobody can hear You: GO is not/)).toBeTruthy();
+    // Android's call notification does not show an open microphone either.
+    expect(engines.nativeOptions.muted).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'No microphone' }));
+    expect(engines.gc.setMuted).toHaveBeenCalledWith(false);
   });
 
   it('opens the phone stage when a Qortal group call starts, with relaying note', async () => {
