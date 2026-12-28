@@ -1153,6 +1153,7 @@
     "bookmark_remove": "remove bookmark",
     "folder_move_to": "move to folder",
     "library": {
+      "no_name_text": "register a Qortal name to publish Q-Apps and websites. They will show up here.",
       "view_grid": "grid",
       "view_list": "list"
     },
@@ -1478,6 +1479,11 @@
     "tier_share_per_block": "tier share per block",
     "total_minter_in_tier": "total minters in the tier"
   },
+  "my_apps": {
+    "load_failed": "your apps could not be loaded",
+    "load_failed_text": "the node didn't answer. Check your connection and try again.",
+    "publish_hint": "you need a .zip with the finished files of your app or website, and a little QORT for the fee."
+  },
   "name": "name",
   "name_app": "name/App",
   "navbar": {
@@ -1590,6 +1596,7 @@
     "preview_empty_description": "your short description shows here.",
     "preview_empty_title": "your title",
     "preview_title": "in the library",
+    "publishing_now": "publishing. You can keep using Qortal GO.",
     "replace_text": "another publish isn't finished yet. Go back to it, or discard what you filled in there and start a new one.",
     "replace_text_name": "the publish for {{name}} isn't finished yet. Go back to it, or discard what you filled in there and start a new one.",
     "replaces_app": "this name already has an app. Publishing replaces it with a new version.",
@@ -1598,11 +1605,14 @@
     "section_files": "files",
     "section_listing": "listing",
     "section_name": "name and type",
+    "show_publishing": "show",
     "still_publishing": "{{name}} is still being published. Wait until that's done.",
     "summary_fee": "total fee",
     "summary_parts": "what gets published",
     "summary_title": "before publishing",
-    "tags_hint": "up to 5, 20 characters each"
+    "tags_hint": "up to 5, 20 characters each",
+    "unfinished_text": "what you filled in is still here.",
+    "unfinished_title": "not published yet"
   },
   "publish_source": {
     "info_file": "a .zip with the built files of your app or website, including its index.html. Up to {{size}} MB.",

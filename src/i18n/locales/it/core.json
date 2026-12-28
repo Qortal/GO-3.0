@@ -1153,6 +1153,7 @@
     "bookmark_remove": "rimuovi segnalibro",
     "folder_move_to": "sposta in una cartella",
     "library": {
+      "no_name_text": "registra un nome Qortal per pubblicare Q-App e siti web. Compariranno qui.",
       "view_grid": "griglia",
       "view_list": "elenco"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "quota della fascia per blocco",
     "total_minter_in_tier": "minter totali in questa fascia"
   },
+  "my_apps": {
+    "load_failed": "non è stato possibile caricare le tue app",
+    "load_failed_text": "il nodo non ha risposto. Controlla la connessione e riprova.",
+    "publish_hint": "ti serve un .zip con i file finiti della tua app o del tuo sito web, e un po' di QORT per la commissione."
+  },
   "name": "nome",
   "name_app": "nome/app",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "qui appare la tua breve descrizione.",
     "preview_empty_title": "il tuo titolo",
     "preview_title": "nella libreria",
+    "publishing_now": "pubblicazione in corso. Puoi continuare a usare Qortal GO.",
     "replace_text": "un'altra pubblicazione non è ancora finita. Torna a quella, oppure scarta ciò che vi hai inserito e iniziane una nuova.",
     "replace_text_name": "la pubblicazione per {{name}} non è ancora finita. Torna a quella, oppure scarta ciò che vi hai inserito e iniziane una nuova.",
     "replaces_app": "questo nome ha già un'app. La pubblicazione la sostituisce con una nuova versione.",
@@ -1593,11 +1600,14 @@
     "section_files": "file",
     "section_listing": "scheda",
     "section_name": "nome e tipo",
+    "show_publishing": "mostra",
     "still_publishing": "{{name}} è ancora in fase di pubblicazione. Attendi che finisca.",
     "summary_fee": "commissione totale",
     "summary_parts": "cosa viene pubblicato",
     "summary_title": "prima di pubblicare",
-    "tags_hint": "fino a 5, 20 caratteri ciascuno"
+    "tags_hint": "fino a 5, 20 caratteri ciascuno",
+    "unfinished_text": "quello che hai inserito è ancora qui.",
+    "unfinished_title": "non ancora pubblicato"
   },
   "publish_source": {
     "info_file": "uno .zip con i file compilati della tua app o del tuo sito web, incluso il suo index.html. Fino a {{size}} MB.",

@@ -1153,6 +1153,7 @@
     "bookmark_remove": "remover marcador",
     "folder_move_to": "mover para pasta",
     "library": {
+      "no_name_text": "registre um nome Qortal para publicar Q-Apps e sites. Eles aparecerão aqui.",
       "view_grid": "grade",
       "view_list": "lista"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "partilhe por bloco da camada",
     "total_minter_in_tier": "total de cunhadores na camada"
   },
+  "my_apps": {
+    "load_failed": "não foi possível carregar seus apps",
+    "load_failed_text": "o nó não respondeu. Verifique sua conexão e tente novamente.",
+    "publish_hint": "você precisa de um .zip com os arquivos prontos do seu app ou site, e um pouco de QORT para a taxa."
+  },
   "name": "nome",
   "name_app": "nome/Aplicativo",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "sua descrição curta aparece aqui.",
     "preview_empty_title": "seu título",
     "preview_title": "na biblioteca",
+    "publishing_now": "publicando. Você pode continuar usando o Qortal GO.",
     "replace_text": "outra publicação ainda não foi concluída. Volte a ela ou descarte o que preencheu lá e comece uma nova.",
     "replace_text_name": "a publicação de {{name}} ainda não foi concluída. Volte a ela ou descarte o que preencheu lá e comece uma nova.",
     "replaces_app": "este nome já tem um app. Publicar o substitui por uma nova versão.",
@@ -1593,11 +1600,14 @@
     "section_files": "arquivos",
     "section_listing": "listagem",
     "section_name": "nome e tipo",
+    "show_publishing": "mostrar",
     "still_publishing": "{{name}} ainda está sendo publicado. Aguarde terminar.",
     "summary_fee": "taxa total",
     "summary_parts": "o que será publicado",
     "summary_title": "antes de publicar",
-    "tags_hint": "até 5, com 20 caracteres cada"
+    "tags_hint": "até 5, com 20 caracteres cada",
+    "unfinished_text": "o que você preencheu continua aqui.",
+    "unfinished_title": "ainda não publicado"
   },
   "publish_source": {
     "info_file": "um .zip com os arquivos compilados do seu app ou site, incluindo o index.html. Até {{size}} MB.",

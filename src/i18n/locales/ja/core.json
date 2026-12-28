@@ -1153,6 +1153,7 @@
     "bookmark_remove": "ブックマークを削除",
     "folder_move_to": "フォルダーに移動",
     "library": {
+      "no_name_text": "Q-AppやWebサイトを公開するには、Qortal名を登録してください。公開したものはここに表示されます。",
       "view_grid": "グリッド",
       "view_list": "リスト"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "ブロックごとのティアシェア",
     "total_minter_in_tier": "このティアの合計ミンター数"
   },
+  "my_apps": {
+    "load_failed": "アプリを読み込めませんでした",
+    "load_failed_text": "ノードが応答しませんでした。接続を確認して、もう一度お試しください。",
+    "publish_hint": "アプリまたはウェブサイトの完成ファイルを入れた .zip と、手数料用の少額の QORT が必要です。"
+  },
   "name": "名前",
   "name_app": "名前/アプリ",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "ここに短い説明が表示されます。",
     "preview_empty_title": "タイトル",
     "preview_title": "ライブラリでの表示",
+    "publishing_now": "公開しています。Qortal GO はそのまま使えます。",
     "replace_text": "別の公開がまだ終わっていません。そちらに戻るか、入力した内容を破棄して新しく始めてください。",
     "replace_text_name": "{{name}} の公開がまだ終わっていません。そちらに戻るか、入力した内容を破棄して新しく始めてください。",
     "replaces_app": "この名前にはすでにアプリがあります。公開すると新しいバージョンに置き換わります。",
@@ -1593,11 +1600,14 @@
     "section_files": "ファイル",
     "section_listing": "掲載情報",
     "section_name": "名前と種類",
+    "show_publishing": "表示",
     "still_publishing": "{{name}} はまだ公開中です。終わるまでお待ちください。",
     "summary_fee": "手数料の合計",
     "summary_parts": "公開されるもの",
     "summary_title": "公開の前に",
-    "tags_hint": "最大5個、各20文字まで"
+    "tags_hint": "最大5個、各20文字まで",
+    "unfinished_text": "入力した内容はそのまま残っています。",
+    "unfinished_title": "まだ公開されていません"
   },
   "publish_source": {
     "info_file": "アプリまたはウェブサイトのビルド済みファイル（index.htmlを含む）をまとめた.zipです。最大{{size}} MB。",

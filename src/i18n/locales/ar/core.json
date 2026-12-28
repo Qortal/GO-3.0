@@ -1213,6 +1213,7 @@
     "bookmark_remove": "إزالة الإشارة المرجعية",
     "folder_move_to": "نقل إلى مجلد",
     "library": {
+      "no_name_text": "سجّل اسمًا في Qortal لنشر تطبيقات Q-App والمواقع. ستظهر هنا.",
       "view_grid": "شبكة",
       "view_list": "قائمة"
     },
@@ -1533,6 +1534,11 @@
     "tier_share_per_block": "حصة المستوى لكل بلوك",
     "total_minter_in_tier": "إجمالي المعدّنين في هذا المستوى"
   },
+  "my_apps": {
+    "load_failed": "تعذّر تحميل تطبيقاتك",
+    "load_failed_text": "لم تستجب العقدة. تحقق من اتصالك وحاول مرة أخرى.",
+    "publish_hint": "تحتاج إلى ملف .zip يحتوي على الملفات الجاهزة لتطبيقك أو موقعك، وقليل من QORT للرسوم."
+  },
   "name": "اسم",
   "name_app": "اسم/تطبيق",
   "navbar": {
@@ -1645,6 +1651,7 @@
     "preview_empty_description": "يظهر وصفك القصير هنا.",
     "preview_empty_title": "عنوانك",
     "preview_title": "في المكتبة",
+    "publishing_now": "جارٍ النشر. يمكنك متابعة استخدام Qortal GO.",
     "replace_text": "هناك نشر آخر لم يكتمل بعد. عُد إليه، أو تجاهل ما أدخلته فيه وابدأ نشرًا جديدًا.",
     "replace_text_name": "لم يكتمل بعد النشر الخاص بـ {{name}}. عُد إليه، أو تجاهل ما أدخلته فيه وابدأ نشرًا جديدًا.",
     "replaces_app": "لهذا الاسم تطبيق بالفعل. سيستبدله النشر بإصدار جديد.",
@@ -1653,11 +1660,14 @@
     "section_files": "الملفات",
     "section_listing": "الإدراج",
     "section_name": "الاسم والنوع",
+    "show_publishing": "عرض",
     "still_publishing": "لا يزال نشر {{name}} جاريًا. انتظر حتى ينتهي.",
     "summary_fee": "إجمالي الرسوم",
     "summary_parts": "ما سيُنشر",
     "summary_title": "قبل النشر",
-    "tags_hint": "حتى 5، بحد 20 حرفًا لكل منها"
+    "tags_hint": "حتى 5، بحد 20 حرفًا لكل منها",
+    "unfinished_text": "ما أدخلته لا يزال هنا.",
+    "unfinished_title": "لم يُنشر بعد"
   },
   "publish_source": {
     "info_file": "ملف .zip يحتوي على الملفات الجاهزة لتطبيقك أو موقعك، بما فيها index.html. حتى {{size}} ميغابايت.",

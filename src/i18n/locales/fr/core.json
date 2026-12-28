@@ -1153,6 +1153,7 @@
     "bookmark_remove": "retirer le favori",
     "folder_move_to": "déplacer vers un dossier",
     "library": {
+      "no_name_text": "enregistrez un nom Qortal pour publier des Q-Apps et des sites web. Ils apparaîtront ici.",
       "view_grid": "grille",
       "view_list": "liste"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "part du niveau par bloc",
     "total_minter_in_tier": "nombre total de minters dans ce niveau"
   },
+  "my_apps": {
+    "load_failed": "vos apps n'ont pas pu être chargées",
+    "load_failed_text": "le nœud n'a pas répondu. Vérifiez votre connexion et réessayez.",
+    "publish_hint": "il vous faut un .zip avec les fichiers terminés de votre app ou site web, et un peu de QORT pour les frais."
+  },
   "name": "nom",
   "name_app": "nom / application",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "votre courte description s’affiche ici.",
     "preview_empty_title": "votre titre",
     "preview_title": "dans la bibliothèque",
+    "publishing_now": "publication en cours. Vous pouvez continuer à utiliser Qortal GO.",
     "replace_text": "une autre publication n'est pas terminée. Revenez-y, ou abandonnez ce que vous y avez saisi et commencez-en une nouvelle.",
     "replace_text_name": "la publication pour {{name}} n'est pas terminée. Revenez-y, ou abandonnez ce que vous y avez saisi et commencez-en une nouvelle.",
     "replaces_app": "ce nom a déjà une app. La publication la remplace par une nouvelle version.",
@@ -1593,11 +1600,14 @@
     "section_files": "fichiers",
     "section_listing": "fiche",
     "section_name": "nom et type",
+    "show_publishing": "afficher",
     "still_publishing": "{{name}} est encore en cours de publication. Attendez que ce soit terminé.",
     "summary_fee": "frais totaux",
     "summary_parts": "ce qui sera publié",
     "summary_title": "avant de publier",
-    "tags_hint": "jusqu’à 5, 20 caractères chacune"
+    "tags_hint": "jusqu’à 5, 20 caractères chacune",
+    "unfinished_text": "ce que vous avez saisi est toujours là.",
+    "unfinished_title": "pas encore publié"
   },
   "publish_source": {
     "info_file": "un .zip avec les fichiers compilés de votre application ou site web, y compris son index.html. Jusqu'à {{size}} Mo.",

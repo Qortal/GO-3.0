@@ -1153,6 +1153,7 @@
     "bookmark_remove": "Lesezeichen entfernen",
     "folder_move_to": "in Ordner verschieben",
     "library": {
+      "no_name_text": "registrieren Sie einen Qortal-Namen, um Q-Apps und Webseiten zu veröffentlichen. Sie erscheinen dann hier.",
       "view_grid": "Raster",
       "view_list": "Liste"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "Stufenanteil pro Block",
     "total_minter_in_tier": "Gesamtanzahl der Minter in dieser Stufe"
   },
+  "my_apps": {
+    "load_failed": "Ihre Apps konnten nicht geladen werden",
+    "load_failed_text": "Der Node hat nicht geantwortet. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "publish_hint": "Sie brauchen eine .zip mit den fertigen Dateien Ihrer App oder Website und etwas QORT für die Gebühr."
+  },
   "name": "Name",
   "name_app": "Name/App",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "Ihre kurze Beschreibung erscheint hier.",
     "preview_empty_title": "Ihr Titel",
     "preview_title": "in der Bibliothek",
+    "publishing_now": "Wird veröffentlicht. Sie können Qortal GO weiter benutzen.",
     "replace_text": "Eine andere Veröffentlichung ist noch nicht fertig. Kehren Sie zu ihr zurück oder verwerfen Sie die Eingaben dort und beginnen Sie neu.",
     "replace_text_name": "Die Veröffentlichung für {{name}} ist noch nicht fertig. Kehren Sie zu ihr zurück oder verwerfen Sie die Eingaben dort und beginnen Sie neu.",
     "replaces_app": "Dieser Name hat schon eine App. Beim Veröffentlichen wird sie durch eine neue Version ersetzt.",
@@ -1593,11 +1600,14 @@
     "section_files": "Dateien",
     "section_listing": "Eintrag",
     "section_name": "Name und Typ",
+    "show_publishing": "Anzeigen",
     "still_publishing": "{{name}} wird noch veröffentlicht. Warten Sie, bis das fertig ist.",
     "summary_fee": "Gebühr insgesamt",
     "summary_parts": "was veröffentlicht wird",
     "summary_title": "vor dem Veröffentlichen",
-    "tags_hint": "bis zu 5, je 20 Zeichen"
+    "tags_hint": "bis zu 5, je 20 Zeichen",
+    "unfinished_text": "Ihre Eingaben sind noch da.",
+    "unfinished_title": "Noch nicht veröffentlicht"
   },
   "publish_source": {
     "info_file": "Eine .zip-Datei mit den fertigen Dateien Ihrer App oder Website, einschließlich ihrer index.html. Bis zu {{size}} MB.",

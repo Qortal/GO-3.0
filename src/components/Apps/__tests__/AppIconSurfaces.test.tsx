@@ -85,16 +85,7 @@ const surfaces: [string, string, (name: string) => ReactNode][] = [
   [
     'published app card',
     'Q-Blog',
-    (name) => (
-      <PublishedAppCard app={app(name)} onUpdate={vi.fn()} variant="card" />
-    ),
-  ],
-  [
-    'published app list row',
-    'Q-Blog',
-    (name) => (
-      <PublishedAppCard app={app(name)} onUpdate={vi.fn()} variant="list" />
-    ),
+    (name) => <PublishedAppCard app={app(name)} onUpdate={vi.fn()} />,
   ],
   [
     'app info snippet',
@@ -135,7 +126,7 @@ const imageSources = (container: HTMLElement) =>
   [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
 
 beforeEach(() => {
-  // PublishedAppCard asks the node for its rating.
+  // The cards ask the node for the app's rating.
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response('{}', { status: 200 }))

@@ -26,6 +26,10 @@ desktop Hub. The format is based on
   offers the next version number, and keeps, changes or removes the
   screenshots. When a part of the page fails after the app went out, Retry
   publishes only that part.
+- **My apps** _(mobile)_ — your apps, your websites and Publish new are cards
+  now, and pressing one of your apps opens its page. Without a name it leads to
+  registering one, and when the node does not answer it says so, with Retry,
+  instead of saying that you have no name.
 - **Open tabs and pinned apps on one page, with the search at the bottom**
   _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
   right under them, instead of on one of two sections; with no tab open it is
@@ -80,7 +84,8 @@ desktop Hub. The format is based on
 ### Fixed
 
 - **Filled-in publish forms are not lost** _(mobile)_ — Android's Back threw
-  away what was typed. It asks first now.
+  away what was typed. It asks first now, and a form left for another screen
+  waits in My apps, also while it is publishing.
 - **Publish website after an update** _(mobile)_ — the form opened with the
   app updated before locked in.
 - **"Not now" for saving the layout to QDN** _(mobile)_ — the question came

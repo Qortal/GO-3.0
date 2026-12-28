@@ -1153,6 +1153,7 @@
     "bookmark_remove": "poista kirjanmerkki",
     "folder_move_to": "siirrä kansioon",
     "library": {
+      "no_name_text": "rekisteröi Qortal-nimi julkaistaksesi Q-Appeja ja verkkosivustoja. Ne näkyvät täällä.",
       "view_grid": "ruudukko",
       "view_list": "luettelo"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "tasoluokan osuus per lohko",
     "total_minter_in_tier": "minttereitä yhteensä tasossa"
   },
+  "my_apps": {
+    "load_failed": "sovelluksiasi ei voitu ladata",
+    "load_failed_text": "solmu ei vastannut. Tarkista yhteys ja yritä uudelleen.",
+    "publish_hint": "tarvitset .zip-tiedoston, jossa ovat sovelluksesi tai sivustosi valmiit tiedostot, ja hieman QORTia maksuun."
+  },
   "name": "nimi",
   "name_app": "nimi/sovellus",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "lyhyt kuvauksesi näkyy tässä.",
     "preview_empty_title": "otsikkosi",
     "preview_title": "kirjastossa",
+    "publishing_now": "julkaistaan. Voit jatkaa Qortal GO:n käyttöä.",
     "replace_text": "toinen julkaisu on vielä kesken. Palaa siihen tai hylkää siihen täyttämäsi tiedot ja aloita uusi.",
     "replace_text_name": "julkaisu nimelle {{name}} on vielä kesken. Palaa siihen tai hylkää siihen täyttämäsi tiedot ja aloita uusi.",
     "replaces_app": "tällä nimellä on jo sovellus. Julkaisu korvaa sen uudella versiolla.",
@@ -1593,11 +1600,14 @@
     "section_files": "tiedostot",
     "section_listing": "perustiedot",
     "section_name": "nimi ja tyyppi",
+    "show_publishing": "näytä",
     "still_publishing": "kohteen {{name}} julkaisu on vielä käynnissä. Odota, kunnes se on valmis.",
     "summary_fee": "maksu yhteensä",
     "summary_parts": "mitä julkaistaan",
     "summary_title": "ennen julkaisua",
-    "tags_hint": "enintään 5, kukin 20 merkkiä"
+    "tags_hint": "enintään 5, kukin 20 merkkiä",
+    "unfinished_text": "täyttämäsi tiedot ovat tallessa.",
+    "unfinished_title": "ei vielä julkaistu"
   },
   "publish_source": {
     "info_file": ".zip-tiedosto, jossa on sovelluksesi tai verkkosivustosi valmiit tiedostot, myös sen index.html. Enintään {{size}} Mt.",

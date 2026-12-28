@@ -1153,6 +1153,7 @@
     "bookmark_remove": "eemalda järjehoidja",
     "folder_move_to": "teisalda kausta",
     "library": {
+      "no_name_text": "registreeri Qortali nimi, et Q-Appe ja veebilehti avaldada. Need ilmuvad siia.",
       "view_grid": "ruudustik",
       "view_list": "loend"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "Preemia protsent sellel tasemel",
     "total_minter_in_tier": "mintijate koguarv sellel tasemel"
   },
+  "my_apps": {
+    "load_failed": "sinu rakendusi ei saanud laadida",
+    "load_failed_text": "sõlm ei vastanud. Kontrolli ühendust ja proovi uuesti.",
+    "publish_hint": "vajad .zip-faili oma rakenduse või veebisaidi valmis failidega ja natuke QORT-i tasu jaoks."
+  },
   "name": "nimi",
   "name_app": "nimi/rakendus",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "sinu lühike kirjeldus on siin.",
     "preview_empty_title": "sinu pealkiri",
     "preview_title": "teegis",
+    "publishing_now": "avaldamine käib. Võid Qortal GO kasutamist jätkata.",
     "replace_text": "teine avaldamine on veel lõpetamata. Mine selle juurde tagasi või loobu seal sisestatust ja alusta uut.",
     "replace_text_name": "nime {{name}} avaldamine on veel lõpetamata. Mine selle juurde tagasi või loobu seal sisestatust ja alusta uut.",
     "replaces_app": "sellel nimel on juba rakendus. Avaldamine asendab selle uue versiooniga.",
@@ -1593,11 +1600,14 @@
     "section_files": "failid",
     "section_listing": "põhiandmed",
     "section_name": "nimi ja tüüp",
+    "show_publishing": "näita",
     "still_publishing": "{{name}} avaldamine veel käib. Oota, kuni see on valmis.",
     "summary_fee": "tasu kokku",
     "summary_parts": "mis avaldatakse",
     "summary_title": "enne avaldamist",
-    "tags_hint": "kuni 5, igaüks kuni 20 tähemärki"
+    "tags_hint": "kuni 5, igaüks kuni 20 tähemärki",
+    "unfinished_text": "sisestatu on alles.",
+    "unfinished_title": "veel avaldamata"
   },
   "publish_source": {
     "info_file": ".zip-fail sinu rakenduse või veebisaidi valmis failidega, sealhulgas selle index.html. Kuni {{size}} MB.",

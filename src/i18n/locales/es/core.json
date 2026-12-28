@@ -1153,6 +1153,7 @@
     "bookmark_remove": "quitar marcador",
     "folder_move_to": "mover a carpeta",
     "library": {
+      "no_name_text": "registra un nombre de Qortal para publicar Q-Apps y sitios web. Aparecerán aquí.",
       "view_grid": "cuadrícula",
       "view_list": "lista"
     },
@@ -1473,6 +1474,11 @@
     "tier_share_per_block": "porción del nivel por bloque",
     "total_minter_in_tier": "total de minters en el nivel"
   },
+  "my_apps": {
+    "load_failed": "no se pudieron cargar tus apps",
+    "load_failed_text": "el nodo no respondió. Comprueba tu conexión e inténtalo de nuevo.",
+    "publish_hint": "necesitas un .zip con los archivos terminados de tu app o sitio web, y un poco de QORT para la comisión."
+  },
   "name": "nombre",
   "name_app": "nombre/aplicación",
   "navbar": {
@@ -1585,6 +1591,7 @@
     "preview_empty_description": "tu descripción breve aparece aquí.",
     "preview_empty_title": "tu título",
     "preview_title": "en la biblioteca",
+    "publishing_now": "publicando. Puedes seguir usando Qortal GO.",
     "replace_text": "hay otra publicación sin terminar. Vuelve a ella, o descarta lo que rellenaste allí y empieza una nueva.",
     "replace_text_name": "la publicación de {{name}} está sin terminar. Vuelve a ella, o descarta lo que rellenaste allí y empieza una nueva.",
     "replaces_app": "este nombre ya tiene una app. Al publicar se sustituye por una versión nueva.",
@@ -1593,11 +1600,14 @@
     "section_files": "archivos",
     "section_listing": "ficha",
     "section_name": "nombre y tipo",
+    "show_publishing": "mostrar",
     "still_publishing": "{{name}} todavía se está publicando. Espera a que termine.",
     "summary_fee": "comisión total",
     "summary_parts": "qué se publica",
     "summary_title": "antes de publicar",
-    "tags_hint": "hasta 5, de 20 caracteres cada una"
+    "tags_hint": "hasta 5, de 20 caracteres cada una",
+    "unfinished_text": "lo que rellenaste sigue aquí.",
+    "unfinished_title": "aún sin publicar"
   },
   "publish_source": {
     "info_file": "un .zip con los archivos compilados de tu aplicación o sitio web, incluido su index.html. Hasta {{size}} MB.",
