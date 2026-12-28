@@ -1,4 +1,5 @@
 import { objectToBase64 } from '../../qdn/encryption/group-encryption';
+import { publishTimeLimitMs } from '../../qdn/publish/publishProgress';
 import { fileToBase64 } from '../../utils/fileReading';
 import { buildPrivateAppDescription } from './privateAppMetadata';
 
@@ -32,8 +33,16 @@ export type PublishedVersion = {
 export type PrivateAppPublishStep = 'preparing' | 'encrypting' | 'publishing';
 
 /** The background's answer, with what went wrong as an Error. */
-const answerOf = async (action: string, payload: object): Promise<any> => {
-  const response: any = await window.sendMessage(action, payload);
+const answerOf = async (
+  action: string,
+  payload: object,
+  ...timeLimitMs: number[]
+): Promise<any> => {
+  const response: any = await window.sendMessage(
+    action,
+    payload,
+    ...timeLimitMs
+  );
   if (response?.error) throw new Error(String(response.error));
   return response;
 };
@@ -75,13 +84,17 @@ export const publishPrivateApp = async (
     });
   });
   onStep?.('publishing');
-  const transaction = await answerOf('publishOnQDN', {
-    data: encrypted,
-    identifier: app.identifier,
-    service: app.service,
-    uploadType: 'base64',
-    name: app.name,
-    description: buildPrivateAppDescription(app.groupId),
-  });
+  const transaction = await answerOf(
+    'publishOnQDN',
+    {
+      data: encrypted,
+      identifier: app.identifier,
+      service: app.service,
+      uploadType: 'base64',
+      name: app.name,
+      description: buildPrivateAppDescription(app.groupId),
+    },
+    publishTimeLimitMs((String(encrypted).length * 3) / 4)
+  );
   return { logo, publishedAt: Number(transaction?.timestamp) || undefined };
 };

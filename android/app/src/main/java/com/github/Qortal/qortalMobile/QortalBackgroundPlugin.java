@@ -161,7 +161,7 @@ public class QortalBackgroundPlugin extends Plugin {
     }
 
     /** What the tapped alert behind this intent says, once; null for any other intent. */
-    private static JSObject takeTappedAlert(Intent intent) {
+    private JSObject takeTappedAlert(Intent intent) {
         if (intent == null) {
             return null;
         }

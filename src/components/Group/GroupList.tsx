@@ -119,7 +119,7 @@ import {
   wipeAllChannelOverrides,
 } from '../../utils/qChatNotificationSettings';
 import { saveNotificationGroupDefaults } from '../../utils/qChatNotificationForm';
-import { GO_VERSION } from '../../appVersion';
+import { GO_VERSION_SHOWN } from '../../appVersion';
 import {
   ReticulumUnreadCountBadge,
   RETICULUM_NOTIFICATION_RED,
@@ -1483,7 +1483,7 @@ const GroupListInner = ({
               },
             }}
           >
-            {`v${GO_VERSION}`}
+            {`v${GO_VERSION_SHOWN}`}
           </ButtonBase>
         </Box>
         <ReticulumChatSettingsDialog

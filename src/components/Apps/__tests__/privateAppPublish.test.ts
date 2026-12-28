@@ -60,6 +60,8 @@ describe('publishPrivateApp', () => {
           service: 'DOCUMENT',
           uploadType: 'base64',
         },
+        // An hour, not the usual 10 minutes.
+        3_600_000,
       ],
     ]);
   });

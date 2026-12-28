@@ -166,7 +166,7 @@ public final class MessageWake {
                 payload.optString("peerPresenceHash"),
                 needsWake,
                 SystemClock.elapsedRealtime(),
-                System.currentTimeMillis()
+                GoClock.get(app).now()
             );
         }
         if (friend == null) {

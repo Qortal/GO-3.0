@@ -21,7 +21,7 @@
  * pseudonym key; only the probes and `collectReticulumDiagnostics` touch the
  * environment.
  */
-import { GO_VERSION } from '../../appVersion';
+import { GO_VERSION_SHOWN } from '../../appVersion';
 import { getBaseApiReact } from '../../utils/globalApi';
 import {
   getRecentSendFailures,
@@ -3928,7 +3928,7 @@ export async function collectReticulumDiagnostics(
   const goClock = getClockState();
   return buildReticulumDiagnosticsReport({
     now: Date.now(),
-    version: GO_VERSION,
+    version: GO_VERSION_SHOWN,
     state,
     onlineCount,
     deviceOnline,

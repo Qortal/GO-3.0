@@ -1027,13 +1027,13 @@
     "error_not_zip": "ce fichier n'est pas un .zip",
     "error_too_large": "le zip est trop gros ({{amount}} Mo au maximum)",
     "error_unreadable": "impossible de lire le zip",
-    "refresh_unreadable": "impossible de relire le zip, la dernière copie a donc été rechargée. Touchez Mode dev pour le choisir à nouveau.",
-    "setting_description": "affiche un bouton Mode dev en haut de la fenêtre Apps. Choisissez le .zip d'une Q-App sur ce téléphone pour l'essayer avant de la publier. GO la construit dans la mémoire du téléphone ; rien ne part vers le nœud.",
-    "title": "Mode dev",
     "off": "le Mode dev est désactivé. Activez-le dans les Paramètres pour ouvrir un .zip avec GO.",
     "open_text": "Une autre app l'a transmis à GO. Ne l'ouvrez que si vous savez d'où il vient : il fonctionne comme une Q-App publiée et peut vous demander des autorisations.",
     "open_title": "Ouvrir ce zip comme une Q-App ?",
-    "setting_open_with": "GO figure alors aussi dans la liste « Ouvrir avec » d'Android quand vous touchez un .zip dans une autre app."
+    "refresh_unreadable": "impossible de relire le zip, la dernière copie a donc été rechargée. Touchez Mode dev pour le choisir à nouveau.",
+    "setting_description": "affiche un bouton Mode dev en haut de la fenêtre Apps. Choisissez le .zip d'une Q-App sur ce téléphone pour l'essayer avant de la publier. GO la construit dans la mémoire du téléphone ; rien ne part vers le nœud.",
+    "setting_open_with": "GO figure alors aussi dans la liste « Ouvrir avec » d'Android quand vous touchez un .zip dans une autre app.",
+    "title": "Mode dev"
   },
   "go_player": {
     "background_audio": "Continuer l'audio",
