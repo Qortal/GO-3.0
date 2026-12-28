@@ -11,14 +11,17 @@
  *
  * Layout: index 0 is `[0, HEAD)` and is always sent last, because MP4 muxers
  * rewrite the header (mdat size, reserved moov) when they stop. Index i ≥ 1 is
- * `[HEAD + (i-1)·BODY, HEAD + i·BODY)`. At the end every live chunk is hashed
+ * `[HEAD + (i-1)·BODY, HEAD + i·BODY)`. HEAD and BODY are the part size of any
+ * other publish, so the parts are the same either way and none is too big for
+ * the web server in front of the node. At the end every live chunk is hashed
  * against the final file and re-sent if it differs, so a muxer that rewrites
  * other bytes, or a native retry that restarts the file, still publishes the
  * exact final bytes.
  */
+import { QDN_PUBLISH_CHUNK_BYTES } from '../qdn/publish/publishProgress';
 
-const STREAM_HEAD_BYTES = 1024 * 1024;
-const STREAM_BODY_BYTES = 5 * 1024 * 1024;
+const STREAM_HEAD_BYTES = QDN_PUBLISH_CHUNK_BYTES;
+const STREAM_BODY_BYTES = QDN_PUBLISH_CHUNK_BYTES;
 /** Stay this far behind the encoder's write position. */
 const STREAM_LIVE_MARGIN_BYTES = 512 * 1024;
 

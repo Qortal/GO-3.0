@@ -4,6 +4,7 @@
  * output to the node, so only the tail and header are left when it ends.
  */
 import { VideoCompress } from '../../../plugins/VideoCompress';
+import { CHUNK_PART_NAME } from '../../../qdn/publish/publishProgress';
 import {
   createStreamedChunkUpload,
   type GrowingFileSource,
@@ -67,7 +68,7 @@ async function postChunkOnce(
   signal: AbortSignal
 ) {
   const formData = new FormData();
-  formData.append('chunk', chunk, 'video.mp4');
+  formData.append('chunk', chunk, CHUNK_PART_NAME);
   formData.append('index', String(index));
   // Lazy: background.ts is heavy and this module sits under the Home UI.
   const { createEndpoint } = await import('../../../background/background');
