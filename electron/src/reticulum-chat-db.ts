@@ -1311,6 +1311,17 @@ export function reticulumChatRelayGroupHash(groupId: number): string {
     .digest('hex');
 }
 
+/** What decides whether an edit or delete belongs to a message, and when. */
+type MessageMutation = Pick<
+  ReticulumChatEvent,
+  | 'eventType'
+  | 'targetEventId'
+  | 'groupId'
+  | 'channelId'
+  | 'authorAddress'
+  | 'timestamp'
+>;
+
 function rowToEvent(row: EventRow): ReticulumChatEvent {
   const mentionTargets = parseMentionTargets(row.mention_targets);
   const authorStreamId = normalizeReticulumChatAuthorStreamId(
@@ -8643,7 +8654,7 @@ export class ReticulumChatDatabase {
   }
 
   private isMutationForMessageRoot(
-    event: ReticulumChatEvent,
+    event: MessageMutation,
     root: ReticulumChatEvent
   ): boolean {
     return (
@@ -11350,15 +11361,9 @@ export class ReticulumChatDatabase {
     );
     const timesByRoot = new Map<string, Set<number>>();
     if (rootsById.size === 0) return new Map();
-    const collect = (event: ReticulumChatEvent) => {
+    const collect = (event: MessageMutation) => {
       const root = rootsById.get(event.targetEventId ?? '');
-      if (
-        !root ||
-        event.eventType !== 'edit' ||
-        !this.isMutationForMessageRoot(event, root)
-      ) {
-        return;
-      }
+      if (!root || !this.isMutationForMessageRoot(event, root)) return;
       const times = timesByRoot.get(root.eventId) ?? new Set<number>();
       times.add(event.timestamp);
       timesByRoot.set(root.eventId, times);
@@ -11366,18 +11371,40 @@ export class ReticulumChatDatabase {
     const rows = this.db
       .prepare(
         `
-          SELECT * FROM reticulum_chat_events
+          SELECT target_event_id, group_id, channel_id, author_address, timestamp
+          FROM reticulum_chat_events
           INDEXED BY idx_reticulum_chat_events_target
           WHERE event_type = 'edit'
             AND target_event_id IN (${[...rootsById].map(() => '?').join(', ')})
             AND ${RETICULUM_CHAT_VISIBLE_EVENT_SQL}
         `
       )
-      .all(...rootsById.keys()) as EventRow[];
-    for (const row of rows) collect(rowToEvent(row));
-    for (const event of this.memoryEvents.values()) {
-      if (event.eventType === 'edit' && this.eventIsVisible(event)) {
-        collect(event);
+      .all(...rootsById.keys()) as Array<
+      Pick<
+        EventRow,
+        | 'target_event_id'
+        | 'group_id'
+        | 'channel_id'
+        | 'author_address'
+        | 'timestamp'
+      >
+    >;
+    for (const row of rows) {
+      collect({
+        eventType: 'edit',
+        targetEventId: row.target_event_id ?? undefined,
+        groupId: row.group_id,
+        channelId: row.channel_id,
+        authorAddress: row.author_address,
+        timestamp: row.timestamp,
+      });
+    }
+    const groupIds = new Set(messages.map((event) => event.groupId));
+    for (const groupId of groupIds) {
+      for (const event of this.memoryEvents.eventsInGroup(groupId)) {
+        if (event.eventType === 'edit' && this.eventIsVisible(event)) {
+          collect(event);
+        }
       }
     }
     for (const root of rootsById.values()) {
