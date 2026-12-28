@@ -33,6 +33,8 @@ describe('phoneClockLabel', () => {
     expect(label(45_000)).toBe('45 sec ahead, corrected');
     expect(label(60 * MIN + 900)).toBe('60 min ahead, corrected');
     expect(label(-5.5 * HOUR)).toBe('5.5 hr behind, corrected');
+    // Arabic has a word of its own for two days, so those are hours.
+    expect(label(48 * HOUR)).toBe('48 hr ahead, corrected');
     expect(label(72 * HOUR)).toBe('3 days ahead, corrected');
   });
 

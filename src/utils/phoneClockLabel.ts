@@ -5,6 +5,8 @@ import type { GoClockState } from '../plugins/QortalBackground';
 const SHOW_FROM_MS = 30_000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
+/** Never "2 days": Arabic has a word of its own for that. */
+const DAYS_FROM_MS = 60 * HOUR_MS;
 
 /** "45 sec", "60 min", "3.5 hr", "12 days", in the reader's language. */
 function timeText(ms: number, language?: string): string {
@@ -13,8 +15,7 @@ function timeText(ms: number, language?: string): string {
       ? ['second', Math.round(ms / 1_000)]
       : ms < 2 * HOUR_MS
         ? ['minute', Math.round(ms / MINUTE_MS)]
-        : // Up to 60: Arabic has a word of its own for two days.
-          ms < 60 * HOUR_MS
+        : ms < DAYS_FROM_MS
           ? ['hour', Math.round((ms / HOUR_MS) * 10) / 10]
           : ['day', Math.round(ms / (24 * HOUR_MS))];
   return new Intl.NumberFormat(language, {
