@@ -517,6 +517,8 @@
     "security_settings_description": "لا تُظهر أو تنسخ مفتاحك الخاص إلا عند الضرورة القصوى.",
     "send": "إرسال",
     "send_qort": "إرسال QORT",
+    "send_qort_above_balance": "رصيدك لا يكفي لهذا المبلغ والرسوم.",
+    "send_qort_balance_not_loaded": "لم يتم تحميل رصيدك بعد. لا يزال بإمكانك الإرسال: ستتحقق العقدة منه.",
     "send_qort_subtitle": "أرسل QORT إلى أي اسم مسجّل أو عنوان.",
     "sent_to": "أُرسلت إلى ",
     "show_receive_qr": "إظهار رمز QR للاستقبال",

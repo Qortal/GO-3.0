@@ -509,6 +509,8 @@
     "security_settings_description": "Reveal and copy your private key only when absolutely needed.",
     "send": "Send",
     "send_qort": "Send QORT",
+    "send_qort_above_balance": "Your balance does not cover this amount and the fee.",
+    "send_qort_balance_not_loaded": "Your balance has not loaded yet. You can still send: the node checks it.",
     "send_qort_subtitle": "Transfer QORT to any registered name or address.",
     "sent_to": "sent to ",
     "show_receive_qr": "Show receive QR",

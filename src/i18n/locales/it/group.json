@@ -509,6 +509,8 @@
     "security_settings_description": "Mostra e copia la chiave privata solo quando è assolutamente necessario.",
     "send": "Invia",
     "send_qort": "Invia QORT",
+    "send_qort_above_balance": "Il tuo saldo non copre questo importo e la commissione.",
+    "send_qort_balance_not_loaded": "Il tuo saldo non è ancora stato caricato. Puoi inviare comunque: il nodo lo controlla.",
     "send_qort_subtitle": "Trasferisci QORT a qualsiasi nome registrato o indirizzo.",
     "sent_to": "inviato a ",
     "show_receive_qr": "Mostra QR ricezione",

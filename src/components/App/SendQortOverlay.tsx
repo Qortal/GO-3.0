@@ -24,6 +24,8 @@ type SendQortOverlayProps = {
   balance: number;
   paymentTo: string;
   paymentAmount?: number;
+  /** Goes up with every payment link, profile or chat that opens Send. */
+  paymentRequestCount?: number;
   originRect?: SendQortOriginRect;
   targetRect?: SendQortOriginRect;
   onReturn: () => void;
@@ -35,6 +37,7 @@ export function SendQortOverlay({
   balance,
   paymentTo,
   paymentAmount,
+  paymentRequestCount,
   originRect = null,
   targetRect = null,
   onReturn,
@@ -303,6 +306,7 @@ export function SendQortOverlay({
                 onSuccess={onSuccess}
                 defaultPaymentTo={paymentTo}
                 defaultPaymentAmount={paymentAmount}
+                paymentRequestCount={paymentRequestCount}
                 compact
               />
             </Box>

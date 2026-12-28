@@ -1146,6 +1146,7 @@ function App() {
     isSuccessOpen: isOpenSendQortSuccess,
     paymentTo,
     paymentAmount,
+    paymentRequestCount,
     originRect: sendQortOriginRect,
     targetRect: sendQortTargetRect,
     openManual: onOpenSendQort,
@@ -2497,6 +2498,7 @@ function App() {
               targetRect={sendQortTargetRect}
               paymentTo={paymentTo}
               paymentAmount={paymentAmount}
+              paymentRequestCount={paymentRequestCount}
               onReturn={closeSendQortOverlay}
               onSuccess={onSendQortSent}
               show={show}

@@ -509,6 +509,8 @@
     "security_settings_description": "秘密鍵の表示とコピーは必要な場合にだけ行ってください。",
     "send": "送信",
     "send_qort": "QORT を送信",
+    "send_qort_above_balance": "残高がこの金額と手数料に足りません。",
+    "send_qort_balance_not_loaded": "残高はまだ読み込まれていません。このまま送信できます。残高はノードが確認します。",
     "send_qort_subtitle": "登録名またはアドレスへ QORT を送金します。",
     "sent_to": "送信先 ",
     "show_receive_qr": "受取用 QR を表示",

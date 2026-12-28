@@ -509,6 +509,8 @@
     "security_settings_description": "Révélez et copiez votre clé privée uniquement si c’est absolument nécessaire.",
     "send": "Envoyer",
     "send_qort": "Envoyer QORT",
+    "send_qort_above_balance": "Votre solde ne couvre pas ce montant et les frais.",
+    "send_qort_balance_not_loaded": "Votre solde n'est pas encore chargé. Vous pouvez quand même envoyer : le nœud le vérifie.",
     "send_qort_subtitle": "Transférez QORT vers un nom enregistré ou une adresse.",
     "sent_to": "envoyé à ",
     "show_receive_qr": "Afficher le QR de réception",
