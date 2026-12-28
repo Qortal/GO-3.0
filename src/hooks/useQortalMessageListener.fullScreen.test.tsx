@@ -38,7 +38,11 @@ vi.mock('../utils/androidBack', () => ({
 }));
 
 import { useQortalMessageListener } from './useQortalMessageListener';
-import { qappFullScreenTabAtom } from '../components/Mobile/mobileQappFrame';
+import {
+  qappFullScreenOnHoldAtom,
+  qappFullScreenTabAtom,
+  qappHidesBarsAtom,
+} from '../components/Mobile/mobileQappFrame';
 
 const APP_ORIGIN = 'http://node.test';
 
@@ -135,6 +139,39 @@ describe('SET_FULL_SCREEN from a Q-App', () => {
       expect(live?.handler()).toBe(true);
     });
     expect(store.get(qappFullScreenTabAtom)).toBeNull();
+  });
+
+  it('on hold leaves Android back alone, until the app closes its viewer', async () => {
+    const backOn = () => back.handlers.slice(-1)[0]?.enabled;
+    await send({ enabled: true });
+    expect(backOn()).toBe(true);
+    act(() => store.set(qappFullScreenOnHoldAtom, 'tab-torq'));
+    expect(backOn()).toBe(false);
+
+    await send({ enabled: false });
+    expect(store.get(qappFullScreenOnHoldAtom)).toBeNull();
+    await send({ enabled: true });
+    expect(backOn()).toBe(true);
+  });
+
+  it('on hold ends without a word to the app, whose viewer is only hidden', async () => {
+    await send({ enabled: true });
+    act(() => store.set(qappFullScreenOnHoldAtom, 'tab-torq'));
+    const toApp = vi.spyOn(iframe.contentWindow as Window, 'postMessage');
+    // Home is opened meanwhile: the app is no longer on screen.
+    act(() => store.set(qappFullScreenTabAtom, null));
+    act(() => store.set(qappFullScreenOnHoldAtom, null));
+    expect(toApp).not.toHaveBeenCalled();
+    toApp.mockRestore();
+  });
+
+  it('on hold gives way to another viewer of the app', async () => {
+    await send({ enabled: true });
+    act(() => store.set(qappFullScreenOnHoldAtom, 'tab-torq'));
+    expect(store.get(qappHidesBarsAtom)).toBe(false);
+    await send({ enabled: true });
+    expect(store.get(qappHidesBarsAtom)).toBe(true);
+    expect(back.handlers.slice(-1)[0]?.enabled).toBe(true);
   });
 
   it('closing the tab ends it', async () => {

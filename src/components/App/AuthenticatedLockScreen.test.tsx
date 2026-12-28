@@ -90,7 +90,7 @@ describe('AuthenticatedLockScreen', () => {
     render(
       <AuthenticatedLockScreen accountLabel="alice" onUnlock={onUnlock} />
     );
-    expect(screen.getByText('Qortal Hub is locked')).toBeVisible();
+    expect(screen.getByText('Qortal GO is locked')).toBeVisible();
     expect(screen.getByText('alice is still signed in.')).toBeVisible();
 
     const passwordInput = screen.getByLabelText('Qortal account password');
@@ -103,6 +103,35 @@ describe('AuthenticatedLockScreen', () => {
     expect(
       await screen.findByText(/^Please wait \d seconds? and try again\.$/)
     ).toBeVisible();
+  });
+
+  it('counts that wait by the phone’s clock, whatever corrects GO’s time', async () => {
+    const dateNow = Date.now;
+    window.__goClock = {
+      phoneNow: () => dateNow.call(Date),
+      setOffset: () => {},
+    };
+    try {
+      const onUnlock = vi.fn().mockRejectedValue(new Error('incorrect'));
+      render(<AuthenticatedLockScreen onUnlock={onUnlock} />);
+      const passwordInput = screen.getByLabelText('Qortal account password');
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        fireEvent.change(passwordInput, { target: { value: 'wrong' } });
+        fireEvent.submit(passwordInput.closest('form')!);
+        await waitFor(() => expect(onUnlock).toHaveBeenCalledTimes(attempt));
+        await waitFor(() => expect(passwordInput).toHaveValue(''));
+      }
+      Date.now = () => dateNow.call(Date) + 3_600_000;
+      expect(
+        await screen.findByText(/^Please wait \d seconds? and try again\.$/)
+      ).toBeVisible();
+      fireEvent.change(passwordInput, { target: { value: 'wrong' } });
+      fireEvent.submit(passwordInput.closest('form')!);
+      expect(onUnlock).toHaveBeenCalledTimes(3);
+    } finally {
+      Date.now = dateNow;
+      delete window.__goClock;
+    }
   });
 
   it('does not start duplicate password checks', async () => {

@@ -12,41 +12,98 @@ vi.mock('../../../App', () => ({
 }));
 // The sections themselves are tested on their own; here only which shows.
 vi.mock('../../Mobile/tabsHome/PinnedHome', () => ({
-  PinnedHome: ({
-    isVisible,
-    onShowOpenTabs,
-  }: {
-    isVisible: boolean;
-    onShowOpenTabs: () => void;
-  }) => (
-    <div data-testid="pinned" data-visible={String(isVisible)}>
-      <button onClick={onShowOpenTabs}>to open tabs</button>
-    </div>
+  PinnedHome: ({ isVisible }: { isVisible: boolean }) => (
+    <div data-testid="pinned" data-visible={String(isVisible)} />
   ),
 }));
 vi.mock('../../Mobile/tabsHome/OpenTabsSection', () => ({
-  OpenTabsSection: ({
+  OpenTabsSection: ({ isVisible }: { isVisible: boolean }) => (
+    <div data-testid="open-tabs" data-visible={String(isVisible)} />
+  ),
+}));
+vi.mock('../../Mobile/appsSearch/AppsBottomSearch', () => ({
+  AppsBottomSearch: ({
     isVisible,
-    onEmpty,
-    onShowPinned,
+    canJump,
+    filterPage,
+    filterText,
+    onFilterText,
   }: {
     isVisible: boolean;
-    onEmpty: () => void;
-    onShowPinned: () => void;
+    canJump: boolean;
+    filterPage: string | null;
+    filterText: string;
+    onFilterText: (text: string) => void;
   }) => (
-    <div data-testid="open-tabs" data-visible={String(isVisible)}>
-      <button onClick={onEmpty}>last tab closed</button>
-      <button onClick={onShowPinned}>to pinned</button>
+    <div
+      data-can-jump={String(canJump)}
+      data-testid="bottom-search"
+      data-visible={String(isVisible)}
+    >
+      <input
+        aria-label={`filter ${filterPage}`}
+        onChange={(event) => onFilterText(event.target.value)}
+        value={filterText}
+      />
     </div>
+  ),
+}));
+vi.mock('../../Mobile/appsTopBar/AppsTopBarActions', () => ({
+  AppsTopBarActions: ({
+    isShown,
+    isMyAppsShown,
+    onToggleMyApps,
+  }: {
+    isShown: boolean;
+    isMyAppsShown: boolean;
+    onToggleMyApps: () => void;
+  }) => (
+    <button
+      aria-pressed={isMyAppsShown}
+      data-shown={String(isShown)}
+      onClick={onToggleMyApps}
+    >
+      top bar my apps
+    </button>
   ),
 }));
 vi.mock('../AppsLibrary', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../AppsLibrary')>();
   const Stub = ({ name }: { name: string }) => <div data-testid={name} />;
+  type Filtered = {
+    searchValue: string;
+    elsewhere: number;
+    onShowElsewhere: () => void;
+    categoryValue?: string;
+    onCategoryChange?: (category: string) => void;
+  };
+  const FilteredStub = ({
+    name,
+    searchValue,
+    elsewhere,
+    onShowElsewhere,
+    categoryValue,
+    onCategoryChange,
+  }: Filtered & { name: string }) => (
+    <div
+      data-category={categoryValue}
+      data-filter={searchValue}
+      data-testid={name}
+    >
+      <button onClick={onShowElsewhere}>{`${name}: ${elsewhere} there`}</button>
+      <button onClick={() => onCategoryChange?.('GAMES')}>
+        {`${name}: games only`}
+      </button>
+    </div>
+  );
   return {
     ...actual,
-    OfficialAppsTab: () => <Stub name="official" />,
-    CommunityAppsTab: () => <Stub name="community" />,
+    OfficialAppsTab: (props: Filtered) => (
+      <FilteredStub {...props} name="official" />
+    ),
+    CommunityAppsTab: (props: Filtered) => (
+      <FilteredStub {...props} name="community" />
+    ),
     CategoriesTab: () => <Stub name="categories" />,
     MyAppsTab: () => <Stub name="my-apps" />,
     PrivateTab: () => <Stub name="private" />,
@@ -62,6 +119,7 @@ vi.mock('../AppCard', () => ({
 }));
 
 import { executeEvent } from '../../../utils/events';
+import { folderToOpenAtom } from '../../Mobile/tabsHome/folderToOpen';
 import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
 
 type Props = {
@@ -89,7 +147,10 @@ const renderLibrary = (initial: Props) => {
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <AppsLibraryDesktop
-          availableQapps={[{ name: 'Q-Tube', service: 'APP' }]}
+          availableQapps={[
+            { name: 'Q-Tube', service: 'APP' },
+            { name: 'Jukebox', service: 'APP' },
+          ]}
           categories={[]}
           contentHeight="100%"
           externalSearchRequest={externalSearchRequest}
@@ -106,25 +167,35 @@ const renderLibrary = (initial: Props) => {
     </Provider>
   );
   const view = render(ui(initial));
-  return { rerender: (props: Props) => view.rerender(ui(props)) };
+  return { rerender: (props: Props) => view.rerender(ui(props)), store };
 };
 
 /** The section on screen: its panel is the one not hidden. */
 const shown = () => {
-  for (const id of [
-    'open-tabs',
-    'pinned',
-    'official',
-    'community',
-    'categories',
-    'my-apps',
-    'private',
+  for (const [id, name] of [
+    ['open-tabs', 'home'],
+    ['official', 'official'],
+    ['community', 'community'],
+    ['categories', 'categories'],
+    ['my-apps', 'my-apps'],
+    ['private', 'private'],
   ]) {
     const element = screen.queryByTestId(id);
-    if (element && element.closest('[aria-hidden="false"]')) return id;
+    if (element && element.closest('[aria-hidden="false"]')) return name;
   }
   return screen.queryAllByTestId('result').length > 0 ? 'search' : null;
 };
+
+/** The library's scroller. */
+const scroller = () => {
+  const bar = screen.getByRole('tablist').parentElement;
+  return bar?.parentElement as HTMLElement;
+};
+const scrollTo = (top: number) =>
+  act(() => {
+    scroller().scrollTop = top;
+    scroller().dispatchEvent(new Event('scroll'));
+  });
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -143,26 +214,60 @@ afterEach(() => {
 });
 
 describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
-  it('opens on the open tabs when an app tab is open', () => {
+  it('opens on the open tabs with the pinned apps under them', () => {
     showTabs([APP_TAB]);
     renderLibrary({ isShow: true });
 
-    expect(shown()).toBe('open-tabs');
-    expect(screen.getByTestId('open-tabs').dataset.visible).toBe('true');
-    expect(screen.getByTestId('pinned').dataset.visible).toBe('false');
+    expect(shown()).toBe('home');
+    const openTabs = screen.getByTestId('open-tabs');
+    const pinned = screen.getByTestId('pinned');
+    expect(openTabs.dataset.visible).toBe('true');
+    expect(pinned.dataset.visible).toBe('true');
+    expect(
+      openTabs.compareDocumentPosition(pinned) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
-  it('opens on the pinned apps when none is (Q-Chat does not count)', () => {
-    showTabs([{ tabId: 'q', service: 'INTERNAL', internal: 'q-chat' }]);
-    renderLibrary({ isShow: true });
+  it('goes to the pinned apps for a folder, without earlier results', () => {
+    const { store } = renderLibrary({
+      isShow: true,
+      externalSearchRequest: { query: 'q-t', nonce: 1 },
+    });
+    expect(shown()).toBe('search');
+    act(() => store.set(folderToOpenAtom, { id: 'f1', at: Date.now() }));
+    expect(shown()).toBe('home');
+    expect(screen.getByTestId('pinned').dataset.visible).toBe('true');
+  });
 
-    expect(shown()).toBe('pinned');
+  it('comes back at the top, on the open tabs, when tabs are open', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
+
+    view.rerender({ isShow: false });
+    showTabs([APP_TAB]);
+    view.rerender({ isShow: true });
+
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('comes back where the pinned apps were left when none is open', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
+
+    view.rerender({ isShow: false });
+    // Q-Chat's tab does not count.
+    showTabs([{ tabId: 'q', service: 'INTERNAL', internal: 'q-chat' }]);
+    view.rerender({ isShow: true });
+
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(700);
   });
 
   it('lands again each time it opens, after browsing another section', () => {
     const view = renderLibrary({ isShow: true });
-    expect(shown()).toBe('pinned');
-
+    scrollTo(300);
     fireEvent.click(screen.getByText('core:tabs.official_apps'));
     expect(shown()).toBe('official');
 
@@ -170,13 +275,9 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     view.rerender({ isShow: false });
     showTabs([APP_TAB]);
     view.rerender({ isShow: true });
-    expect(shown()).toBe('open-tabs');
 
-    // Back to the app, its tab closed, the window again: the pinned apps.
-    view.rerender({ isShow: false });
-    showTabs([]);
-    view.rerender({ isShow: true });
-    expect(shown()).toBe('pinned');
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
   });
 
   it('lands when Apps comes back on screen from another section too', () => {
@@ -187,7 +288,7 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     showTabs([APP_TAB]);
     view.rerender({ isShow: true, isSectionActive: true });
 
-    expect(shown()).toBe('open-tabs');
+    expect(shown()).toBe('home');
   });
 
   it("keeps the section when an app's info opens and closes", () => {
@@ -203,18 +304,19 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(shown()).toBe('official');
   });
 
-  it('keeps the section after a category and back', () => {
+  it('keeps My apps after a publish form and back', () => {
     const view = renderLibrary({ isShow: true });
-    fireEvent.click(screen.getByText('core:tabs.categories'));
+    fireEvent.click(screen.getByText('top bar my apps'));
 
     view.rerender({ isShow: false, isWindowOpen: true });
     view.rerender({ isShow: true, isWindowOpen: true });
 
-    expect(shown()).toBe('categories');
+    expect(shown()).toBe('my-apps');
   });
 
   it("lands when the window opens on an app's info (from a link)", () => {
     const view = renderLibrary({ isShow: true });
+    scrollTo(500);
     fireEvent.click(screen.getByText('core:tabs.community_apps'));
 
     // An app opens, then a link brings up another app's info page.
@@ -224,7 +326,8 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     // Return goes to the library.
     view.rerender({ isShow: true, isWindowOpen: true });
 
-    expect(shown()).toBe('open-tabs');
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(0);
   });
 
   it('keeps the results of a search that opened it', () => {
@@ -244,33 +347,108 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(screen.getByText('Q-Tube')).toBeInTheDocument();
   });
 
-  it('moves on to the pinned apps when the last tab closes', () => {
-    showTabs([APP_TAB]);
-    renderLibrary({ isShow: true });
-    expect(shown()).toBe('open-tabs');
+  it('has the search at the bottom on every page, with the jump on the first', () => {
+    const view = renderLibrary({ isShow: true });
+    const search = () => screen.getByTestId('bottom-search').dataset;
+    expect(search()).toMatchObject({ visible: 'true', canJump: 'true' });
 
-    fireEvent.click(screen.getByText('last tab closed'));
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    expect(search()).toMatchObject({ visible: 'true', canJump: 'false' });
 
-    expect(shown()).toBe('pinned');
+    // An app over the window, or another section, takes it away.
+    view.rerender({ isShow: false });
+    expect(search().visible).toBe('false');
+    view.rerender({ isShow: true, isSectionActive: false });
+    expect(search().visible).toBe('false');
   });
 
-  it('leaves another section alone when the last tab closes', () => {
-    showTabs([APP_TAB]);
+  it('goes to My apps from the top bar, and back to the first page', () => {
+    const view = renderLibrary({ isShow: true });
+    const button = () => screen.getByText('top bar my apps');
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(button());
+    expect(shown()).toBe('my-apps');
+    expect(button()).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button());
+    expect(shown()).toBe('home');
+
+    // The top bar's small buttons go with the window.
+    expect(button().dataset.shown).toBe('true');
+    view.rerender({ isShow: false });
+    expect(button().dataset.shown).toBe('false');
+  });
+});
+
+describe('AppsLibraryDesktop on a phone: the search filters a page', () => {
+  const filterOf = (page: string) =>
+    screen.getByLabelText(`filter ${page}`) as HTMLInputElement;
+  const type = async (page: string, value: string) => {
+    fireEvent.change(filterOf(page), { target: { value } });
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+  };
+  const appliedTo = (page: string) => screen.getByTestId(page).dataset.filter;
+
+  it('narrows the page on screen, from its first app on', async () => {
     renderLibrary({ isShow: true });
-    fireEvent.click(screen.getByText('core:tabs.categories'));
-
-    fireEvent.click(screen.getByText('last tab closed'));
-
-    expect(shown()).toBe('categories');
+    expect(filterOf('null')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    scrollTo(300);
+    await type('official', 'tube');
+    expect(shown()).toBe('official');
+    expect(appliedTo('official')).toBe('tube');
+    expect(scroller().scrollTop).toBe(0);
   });
 
-  it('goes between the two from their links', () => {
-    showTabs([APP_TAB]);
+  it('leads to the other page with what was typed', async () => {
     renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    await type('community', 'tube');
+    // Q-Tube is an official app.
+    fireEvent.click(screen.getByText('community: 1 there'));
+    expect(shown()).toBe('official');
+    expect(appliedTo('official')).toBe('tube');
+    expect(filterOf('official').value).toBe('tube');
+  });
 
-    fireEvent.click(screen.getByText('to pinned'));
-    expect(shown()).toBe('pinned');
-    fireEvent.click(screen.getByText('to open tabs'));
-    expect(shown()).toBe('open-tabs');
+  it('shows all the matches it was offered for, from the first one on', async () => {
+    renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    fireEvent.click(screen.getByText('community: games only'));
+    scrollTo(500);
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'juke');
+    fireEvent.click(screen.getByText('official: 1 there'));
+    expect(shown()).toBe('community');
+    expect(screen.getByTestId('community').dataset.category).toBe('all');
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('starts empty on another page, which keeps its place', async () => {
+    renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    scrollTo(500);
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'tube');
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    expect(filterOf('community').value).toBe('');
+    expect(appliedTo('community')).toBe('');
+    expect(scroller().scrollTop).toBe(500);
+  });
+
+  it("stays while an app's info is open, and is gone when the window opens again", async () => {
+    const view = renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'tube');
+    view.rerender({ isShow: false, isWindowOpen: true });
+    view.rerender({ isShow: true, isWindowOpen: true });
+    expect(filterOf('official').value).toBe('tube');
+
+    view.rerender({ isShow: false });
+    view.rerender({ isShow: true });
+    expect(shown()).toBe('home');
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    expect(filterOf('official').value).toBe('');
   });
 });

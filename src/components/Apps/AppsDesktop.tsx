@@ -49,7 +49,7 @@ import { mobileAppsShellSx } from '../Mobile/mobileLayout';
 import AppViewerContainer from './AppViewerContainer';
 import TabComponent from './TabComponent';
 import ShortUniqueId from 'short-unique-id';
-import { AppPublish } from './AppPublish';
+import { PublishFormHost } from './PublishFormHost';
 import {
   RatingsCacheInitializer,
   useAppRatings,
@@ -57,7 +57,11 @@ import {
 import { PendingVotesWatcher } from './AppPage/PendingVotesWatcher';
 import { AppsLibraryDesktop } from './AppsLibraryDesktop';
 import { AppsCategoryDesktop } from './AppsCategoryDesktop';
-import { invalidateAppNodeStatuses, watchAppNodeStatus } from './appNodeStatus';
+import {
+  invalidateAppNodeStatuses,
+  resetAppNodeStatuses,
+  watchAppNodeStatus,
+} from './appNodeStatus';
 import {
   afterPublicNodeOpen,
   beforePublicNodeOpen,
@@ -79,13 +83,10 @@ import { alpha } from '@mui/material/styles';
 import {
   navigationControllerAtom,
   isNewTabWindowAtom,
+  rawWalletAtom,
   userInfoAtom,
 } from '../../atoms/global';
-import {
-  publishEditTargetAtom,
-  availableQappsAtom,
-  appOpenCountsAtom,
-} from '../../atoms/appsAtoms';
+import { availableQappsAtom, appOpenCountsAtom } from '../../atoms/appsAtoms';
 import {
   incrementAppOpenCount,
   loadAppOpenCounts,
@@ -97,9 +98,13 @@ import {
   serializeTabForSession,
   type PersistedOpenTab,
 } from '../Mobile/mobileOpenTabsSession';
-import { getPrivateAppIdentity } from '../Mobile/privateAppTabIdentity';
+import {
+  getPrivateAppIdentity,
+  restoredPrivateTabToReplace,
+} from '../Mobile/privateAppTabIdentity';
 import { devZipTabToReplace, isDevZipTab } from '../Mobile/devMode/devModeApp';
 import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
+import { useNodeUrl } from '../../hooks/useNodeUrl';
 import {
   privateAppIdFromUrl,
   retainPrivateAppsOnDevice,
@@ -107,6 +112,7 @@ import {
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   mobileQappFrameShowingAtom,
+  qappTabOnScreenAtom,
   qappFullScreenTabAtom,
 } from '../Mobile/mobileQappFrame';
 import { GO_TAB_BAR_SPACE } from '../Mobile/mobileBarHeights';
@@ -122,6 +128,7 @@ import {
 import { appChromeOffsetPx } from '../Desktop/CustomTitleBar';
 import { extractComponents } from '../Chat/MessageDisplay';
 import { isQappTabTargetSafe } from '../../utils/qappPath';
+import { currentAccountAddress } from '../../utils/currentAccountAddress';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { QCHAT_INTERNAL_TAB_ID } from '../../utils/openQChatTab';
@@ -136,6 +143,8 @@ import {
 } from '../App/dialogSurface';
 import { namesOwnResources } from './libraryResources';
 import { pickNextTabFromMru, tabsLeftByCloseAll } from './tabSelection';
+import { forgetQappBack } from './qappBack';
+import { useQappAndroidBack } from './useQappAndroidBack';
 
 const uid = new ShortUniqueId({ length: 8 });
 /**
@@ -172,6 +181,26 @@ function viewerOrderFor(tabs: { tabId?: string }[], prev: string[]): string[] {
     next.every((tabId, index) => tabId === prev[index])
     ? prev
     : next;
+}
+
+/**
+ * The saved tabs, and after them the ones opened before they were read (by a
+ * link or a tapped alert). An app that was to open on its open tab takes the
+ * place of its saved tab, or each such start would add one more.
+ */
+function joinSavedTabs(savedTabs: PersistedOpenTab[], openTabs: any[]) {
+  const saved = [...savedTabs];
+  openTabs.forEach((open) => {
+    if (!open?.navigateIfAlreadyOpen) return;
+    const index = saved.findIndex(
+      (tab) =>
+        tab.service === open.service &&
+        tab.name?.toLowerCase() === open.name?.toLowerCase() &&
+        tab.identifier === open.identifier
+    );
+    if (index !== -1) saved.splice(index, 1);
+  });
+  return [...saved.slice(0, MAX_OPEN_APP_TABS - openTabs.length), ...openTabs];
 }
 
 /** Prefer the tab that was to the right of the closed tab; if closed tab was last, use the new last tab */
@@ -273,8 +302,8 @@ const AppsDesktopInner = ({
   show,
 }: AppsDesktopProps) => {
   const theme = useTheme();
-  // On mobile the open-tabs strip is redundant: the Apps window's Open tabs
-  // section shows them instead, so we hide the horizontal strip entirely.
+  // On mobile the open-tabs strip is redundant: the Apps window shows the
+  // open tabs instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // The event handlers below are subscribed again only when `tabs` changes,
   // so they read these from refs, never from their own (stale) render.
@@ -288,15 +317,22 @@ const AppsDesktopInner = ({
   // Apps screen each time any open Q-App reported a navigation.
   const store = useStore();
   const userInfo = useAtomValue(userInfoAtom);
-  const publishEditTarget = useAtomValue(publishEditTargetAtom);
-  const setPublishEditTarget = useSetAtom(publishEditTargetAtom);
   const setAvailableQappsAtom = useSetAtom(availableQappsAtom);
   const setAppOpenCounts = useSetAtom(appOpenCountsAtom);
   const isRestoringSessionRef = useRef(false);
-  const tabsSessionReadyRef = useRef(!isMobile);
   const saveSessionTimeoutRef = useRef<number | null>(null);
   const myName = userInfo?.name;
-  const myAddress = userInfo?.address;
+  // The open wallet names the account from the first render on. The node's
+  // account info can come much later, or be the last signed-in account's.
+  const rawWallet = useAtomValue(rawWalletAtom);
+  const myAddress = currentAccountAddress(
+    userInfo?.address,
+    rawWallet?.address0,
+    true
+  );
+  // The account the open tabs belong to, once its saved list is on screen:
+  // only that account's list is written.
+  const [tabsAddress, setTabsAddress] = useState<string | null>(null);
   const [availableQapps, setAvailableQapps] = useState([]);
   const availableQappsCountRef = useRef(0);
   const availableQappsRef = useRef([]);
@@ -395,7 +431,20 @@ const AppsDesktopInner = ({
   }, [isMobile, myAddress, setAppOpenCounts]);
 
   useEffect(() => {
-    if (!isMobile || !myAddress || tabsSessionReadyRef.current) return;
+    if (!myAddress || tabsAddress === myAddress) return;
+    if (tabsAddress) {
+      // The tabs on screen are another account's; that one keeps its list.
+      setTabs([]);
+      setViewerTabOrder([]);
+      setSelectedTab(null);
+      setActivatedTabIds(new Set());
+      setMode('home');
+      setTabsAddress(null);
+      return;
+    }
+    // A wide window neither restores nor saves; the saved tabs join those
+    // open there once it turns narrow.
+    if (!isMobile) return;
 
     let cancelled = false;
     isRestoringSessionRef.current = true;
@@ -413,22 +462,24 @@ const AppsDesktopInner = ({
           restoredOrder.length > 0
             ? restoredOrder
             : restoredTabs.map((tab) => tab.tabId);
-        setTabs(restoredTabs);
-        setViewerTabOrder(order);
-        setSelectedTab(null);
-        setActivatedTabIds(new Set());
+        // A restored tab has its old id, but not what its app was allowed for
+        // that session: signing out ended it.
+        tabIds.forEach((tabId) => clearSessionPermissionsByTabId(tabId));
+        // A tab opened before this (by a link) stays, and stays on screen.
+        setTabs((open) => joinSavedTabs(restoredTabs, open));
+        setViewerTabOrder((open) => [...order, ...open]);
         setIsNewTabWindow(false);
       }
 
       isRestoringSessionRef.current = false;
-      tabsSessionReadyRef.current = true;
+      setTabsAddress(myAddress);
     });
 
     return () => {
       cancelled = true;
       isRestoringSessionRef.current = false;
     };
-  }, [isMobile, myAddress, setIsNewTabWindow]);
+  }, [isMobile, myAddress, setIsNewTabWindow, setMode, tabsAddress]);
 
   // Catch-all for the paths that pick a tab without marking it opened (a
   // closed tab's neighbour, restore). Checked against what was rendered
@@ -440,11 +491,7 @@ const AppsDesktopInner = ({
   }, [activatedTabIds, selectedTab?.tabId]);
 
   useEffect(() => {
-    if (!isMobile || !myAddress) {
-      tabsSessionReadyRef.current = true;
-      return;
-    }
-    if (!tabsSessionReadyRef.current) return;
+    if (!isMobile || !myAddress || tabsAddress !== myAddress) return;
 
     if (saveSessionTimeoutRef.current !== null) {
       window.clearTimeout(saveSessionTimeoutRef.current);
@@ -477,6 +524,7 @@ const AppsDesktopInner = ({
     myAddress,
     selectedTab,
     tabs,
+    tabsAddress,
     viewerTabOrder,
   ]);
 
@@ -571,20 +619,21 @@ const AppsDesktopInner = ({
   const [qappFullScreenTab, setQappFullScreenTab] = useAtom(
     qappFullScreenTabAtom
   );
+  const setTabOnScreen = useSetAtom(qappTabOnScreenAtom);
+  const tabOnScreen: string | null =
+    qappFrameShowing &&
+    (desktopViewMode === 'apps' || desktopViewMode === 'dev')
+      ? (selectedTab?.tabId ?? null)
+      : null;
   useEffect(() => {
-    if (!qappFullScreenTab) return;
-    const stillOnScreen =
-      qappFrameShowing &&
-      (desktopViewMode === 'apps' || desktopViewMode === 'dev') &&
-      selectedTab?.tabId === qappFullScreenTab;
-    if (!stillOnScreen) setQappFullScreenTab(null);
-  }, [
-    desktopViewMode,
-    qappFrameShowing,
-    qappFullScreenTab,
-    selectedTab,
-    setQappFullScreenTab,
-  ]);
+    setTabOnScreen(tabOnScreen);
+    return () => setTabOnScreen(null);
+  }, [setTabOnScreen, tabOnScreen]);
+  useEffect(() => {
+    if (qappFullScreenTab && qappFullScreenTab !== tabOnScreen) {
+      setQappFullScreenTab(null);
+    }
+  }, [qappFullScreenTab, setQappFullScreenTab, tabOnScreen]);
 
   useEffect(() => {
     if (desktopViewMode !== 'dev' || devMode !== 'home' || isNewTabWindow) {
@@ -794,11 +843,13 @@ const AppsDesktopInner = ({
     setMode('library');
   }, [desktopViewMode, isMobile, mode, selectedTab, setMode]);
 
+  const nodeUrl = useNodeUrl();
   const getQapps = useCallback(async () => {
+    const node = getBaseApiReact();
     try {
       let apps = [];
       let websites = [];
-      const url = `${getBaseApiReact()}/arbitrary/resources/search?service=APP&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
+      const url = `${node}/arbitrary/resources/search?service=APP&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
 
       const response = await fetch(url, {
         method: 'GET',
@@ -809,7 +860,7 @@ const AppsDesktopInner = ({
 
       if (!response?.ok) return;
       const responseData = await response.json();
-      const urlWebsites = `${getBaseApiReact()}/arbitrary/resources/search?service=WEBSITE&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
+      const urlWebsites = `${node}/arbitrary/resources/search?service=WEBSITE&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
 
       const responseWebsites = await fetch(urlWebsites, {
         method: 'GET',
@@ -820,6 +871,8 @@ const AppsDesktopInner = ({
 
       if (!responseWebsites?.ok) return;
       const responseDataWebsites = await responseWebsites.json();
+      // Another node was chosen meanwhile, and asked: its list counts.
+      if (getBaseApiReact() !== node) return;
 
       apps = responseData;
       websites = responseDataWebsites;
@@ -840,7 +893,15 @@ const AppsDesktopInner = ({
   }, [getQapps, refreshRatings]);
   useEffect(() => {
     getCategories();
-  }, [getCategories]);
+  }, [getCategories, nodeUrl]);
+
+  // What the last node had ready to open says nothing about this one.
+  const statusNodeRef = useRef(nodeUrl);
+  useEffect(() => {
+    if (statusNodeRef.current === nodeUrl) return;
+    statusNodeRef.current = nodeUrl;
+    resetAppNodeStatuses();
+  }, [nodeUrl]);
 
   useEffect(() => {
     let isMounted = true;
@@ -874,7 +935,7 @@ const AppsDesktopInner = ({
         clearTimeout(timeoutId);
       }
     };
-  }, [getQapps]);
+  }, [getQapps, nodeUrl]);
 
   const selectedAppInfoFunc = (e) => {
     const data = e.detail?.data;
@@ -988,7 +1049,6 @@ const AppsDesktopInner = ({
         mode === 'publish-app' ||
         mode === 'publish-website'
       ) {
-        setPublishEditTarget(null);
         setMode('library');
       }
     } else if (selectedTab?.tabId) {
@@ -1004,8 +1064,16 @@ const AppsDesktopInner = ({
     setDesktopViewMode,
     setDevMode,
     setMode,
-    setPublishEditTarget,
   ]);
+
+  // Android Back while a Q-App's frame is on screen (the same test as
+  // isTabActive below).
+  useQappAndroidBack(
+    show && qappFrameShowing && !selectedTab?.internal
+      ? (selectedTab?.tabId ?? null)
+      : null,
+    (tabId) => iframeRefs.current[tabId]?.current
+  );
 
   useEffect(() => {
     subscribeToEvent('navigateBack', navigateBackFunc);
@@ -1064,21 +1132,28 @@ const AppsDesktopInner = ({
     }
     // Dev Mode: a zip picked again under the same name opens its new build
     // in the tab already showing that app. Duplicate (afterTabId) still
-    // opens a copy next to it.
-    const devTab = data?.afterTabId ? null : devZipTabToReplace(tabs, data);
-    if (devTab) {
-      const rebuilt = { ...devTab, ...data, tabId: devTab.tabId };
+    // opens a copy next to it. A private app restored with the session opens
+    // in the tab that waited for it.
+    const tabToFill = data?.afterTabId
+      ? null
+      : (devZipTabToReplace(tabs, data) ??
+        restoredPrivateTabToReplace(tabs, data));
+    if (tabToFill) {
+      const rebuilt = { ...tabToFill, ...data, tabId: tabToFill.tabId };
+      // What the last build was allowed for this session is not for a file
+      // that came from another app under its name.
+      if (data?.fromOtherApp) clearSessionPermissionsByTabId(tabToFill.tabId);
       setTabs((prev) =>
-        prev.map((tab) => (tab?.tabId === devTab.tabId ? rebuilt : tab))
+        prev.map((tab) => (tab?.tabId === tabToFill.tabId ? rebuilt : tab))
       );
       setPendingVisualTabActivationId(null);
       setDelayedVisualActiveTabId(null);
-      setEnteringTabIds((prev) => prev.filter((id) => id !== devTab.tabId));
+      setEnteringTabIds((prev) => prev.filter((id) => id !== tabToFill.tabId));
       setIsAddTabFocused(false);
       setIsAddTabWaitingForPointerMove(false);
       addTabPointerOriginRef.current = null;
       setSelectedTab(rebuilt);
-      setActivatedTabIds((prev) => withActivatedTab(prev, devTab.tabId));
+      setActivatedTabIds((prev) => withActivatedTab(prev, tabToFill.tabId));
       setMode('viewer');
       setDesktopViewMode('apps');
       setIsNewTabWindow(false);
@@ -1346,15 +1421,14 @@ const AppsDesktopInner = ({
 
     // Restored private tabs keep Name/Identifier but lose the preview URL.
     // Re-open through decrypt/preview instead of selecting a dead public shell.
+    // The tab stays until the app is there, so it is not lost when the node
+    // has not got it.
     const privateIdentity = getPrivateAppIdentity(data);
     const hasLivePreview =
       data?.isPreview === true &&
       typeof data?.url === 'string' &&
       Boolean(data.url);
     if (privateIdentity && !hasLivePreview) {
-      if (data?.tabId) {
-        executeEvent('removeTab', { data: { tabId: data.tabId } });
-      }
       void openPrivateAppRef.current?.(privateIdentity);
       return;
     }
@@ -1490,6 +1564,7 @@ const AppsDesktopInner = ({
   const performTabRemoval = (tabId) => {
     // Clear session permissions for this tab
     clearSessionPermissionsByTabId(tabId);
+    forgetQappBack(tabId);
 
     recentTabIdsRef.current = recentTabIdsRef.current.filter(
       (id) => id !== tabId
@@ -1526,9 +1601,9 @@ const AppsDesktopInner = ({
       });
       executeEvent('forceNavClear', { data: { tabsToken } });
       executeEvent('clearNavInput', {});
-      // GO: the last tab closed from the phone's Apps window (its Open tabs
-      // section): the window stays, and moves on to the pinned apps.
-      if (isMobile && show && isNewTabWindow) return;
+      // GO: the last tab closed from the phone's Apps window: the window
+      // stays, with the pinned apps.
+      if (isMobile && show && (isNewTabWindow || !selectedTab)) return;
       returnFromAppsMode();
       window.setTimeout(() => {
         setMode('home');
@@ -1548,9 +1623,10 @@ const AppsDesktopInner = ({
       nextTab =
         pickNextTabFromMru(copyTabs, recentTabIdsRef.current) ||
         positionalTabAfterClose(copyTabs, tabId, tabs);
-    } else if (isNewTabWindow) {
+    } else if (isNewTabWindow || (isMobile && !selectedTab)) {
       // Closed from the library / new-tab window: stay there, with no tab
-      // picked behind it (the phone library hides while one is).
+      // picked behind it (the phone library hides while one is). After a
+      // restart it shows without having been opened: no tab is picked yet.
       nextTab = null;
     } else {
       nextTab = copyTabs[0] ?? null;
@@ -1806,128 +1882,145 @@ const AppsDesktopInner = ({
     [store]
   );
 
-  const closeAllTabs = useCallback(() => {
-    // A locked tab asks before it closes (removeTabFunc), so Close All keeps
-    // it open rather than closing it without asking.
-    const { kept: lockedTabs, nextTab } = tabsLeftByCloseAll(
-      tabs,
-      selectedTab?.tabId,
-      recentTabIdsRef.current
-    );
-    tabs.forEach((tab) => {
-      if (tab?.tabId && !tab.lock) {
-        clearSessionPermissionsByTabId(tab.tabId);
-      }
-    });
-    if (lockedTabs.length > 0) {
-      const keptIds = new Set(lockedTabs.map((tab) => tab.tabId));
-      // Phones: Close all is tapped in the Apps window, over whatever page
-      // was up. Only a closed tab that was on screen gives way to a locked
-      // one; otherwise that page stays, and the locked tab waits behind it
-      // (as the one Apps brings back).
-      const staysOnPage = isMobile && !(show && qappFrameShowing);
-      const shownTab = staysOnPage && !selectedTab ? null : nextTab;
-      recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
-        keptIds.has(id)
+  /** Closes these tabs at once, or all of them. */
+  const closeTabs = useCallback(
+    (tabIds?: readonly string[]) => {
+      const asked = tabIds ? new Set(tabIds) : null;
+      const isAsked = (tab) => !asked || asked.has(tab?.tabId);
+      // A locked tab asks before it closes (removeTabFunc), so Close All keeps
+      // it open rather than closing it without asking.
+      const { kept: keptTabs, nextTab } = tabsLeftByCloseAll(
+        tabs,
+        selectedTab?.tabId,
+        recentTabIdsRef.current,
+        isAsked
       );
-      setActivatedTabIds((prev) => {
-        const next = new Set([...prev].filter((id) => keptIds.has(id)));
-        return next.size === prev.size ? prev : next;
+      tabs.forEach((tab) => {
+        if (tab?.tabId && !tab.lock && isAsked(tab)) {
+          clearSessionPermissionsByTabId(tab.tabId);
+          forgetQappBack(tab.tabId);
+        }
       });
-      setEnteringTabIds((prev) => prev.filter((id) => keptIds.has(id)));
-      setPendingVisualTabActivationId((prev) =>
-        keptIds.has(prev) ? prev : null
-      );
-      setDelayedVisualActiveTabId((prev) => (keptIds.has(prev) ? prev : null));
+      if (keptTabs.length > 0) {
+        const keptIds = new Set(keptTabs.map((tab) => tab.tabId));
+        // Phones: Close all is tapped in the Apps window, over whatever page
+        // was up. Only a closed tab that was on screen gives way to one that
+        // stays; otherwise that page stays, and the tab waits behind it
+        // (as the one Apps brings back).
+        const staysOnPage = isMobile && !(show && qappFrameShowing);
+        const shownTab = staysOnPage && !selectedTab ? null : nextTab;
+        recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
+          keptIds.has(id)
+        );
+        setActivatedTabIds((prev) => {
+          const next = new Set([...prev].filter((id) => keptIds.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
+        setEnteringTabIds((prev) => prev.filter((id) => keptIds.has(id)));
+        setPendingVisualTabActivationId((prev) =>
+          keptIds.has(prev) ? prev : null
+        );
+        setDelayedVisualActiveTabId((prev) =>
+          keptIds.has(prev) ? prev : null
+        );
+        setIsAddTabFocused(false);
+        setIsAddTabWaitingForPointerMove(false);
+        addTabPointerOriginRef.current = null;
+        setTabs(keptTabs);
+        setSelectedTab(shownTab);
+        if (!staysOnPage) {
+          setIsNewTabWindow(false);
+          if (isLocalDevTab(nextTab)) {
+            setDesktopViewMode('dev');
+            setDevMode('viewer');
+          } else {
+            setDesktopViewMode('apps');
+            setMode('viewer');
+          }
+        }
+        tabsTokenRef.current += 1;
+        executeEvent('setTabsToNav', {
+          data: {
+            tabs: keptTabs,
+            selectedTab: shownTab,
+            isNewTabWindow: staysOnPage ? isNewTabWindow : false,
+            tabsToken: tabsTokenRef.current,
+          },
+        });
+        if (!tabs.some((tab) => tab?.lock && isAsked(tab))) return;
+        setInfoSnack({
+          type: 'info',
+          message: t('core:app_tab.locked_kept_open', {
+            postProcess: 'capitalizeFirstChar',
+          }),
+        });
+        setOpenSnack(true);
+        return;
+      }
+      // GO: tapped in the phone's Apps window, which stays open (with the
+      // pinned apps) instead of going Home.
+      const staysInWindow =
+        isMobile && show && (isNewTabWindow || !selectedTab);
+      recentTabIdsRef.current = [];
+      setActivatedTabIds(new Set());
+      setTabs([]);
+      setSelectedTab(null);
       setIsAddTabFocused(false);
       setIsAddTabWaitingForPointerMove(false);
       addTabPointerOriginRef.current = null;
-      setTabs(lockedTabs);
-      setSelectedTab(shownTab);
-      if (!staysOnPage) {
-        setIsNewTabWindow(false);
-        if (isLocalDevTab(nextTab)) {
-          setDesktopViewMode('dev');
-          setDevMode('viewer');
-        } else {
-          setDesktopViewMode('apps');
-          setMode('viewer');
-        }
-      }
+      if (!staysInWindow) setIsNewTabWindow(false);
+      executeEvent('clearNavInput', {});
       tabsTokenRef.current += 1;
       executeEvent('setTabsToNav', {
         data: {
-          tabs: lockedTabs,
-          selectedTab: shownTab,
-          isNewTabWindow: staysOnPage ? isNewTabWindow : false,
+          tabs: [],
+          selectedTab: null,
+          isNewTabWindow: staysInWindow,
           tabsToken: tabsTokenRef.current,
         },
       });
-      setInfoSnack({
-        type: 'info',
-        message: t('core:app_tab.locked_kept_open', {
-          postProcess: 'capitalizeFirstChar',
-        }),
+      executeEvent('forceNavClear', {
+        data: { tabsToken: tabsTokenRef.current },
       });
-      setOpenSnack(true);
-      return;
-    }
-    // GO: tapped in the phone's Apps window, which stays open (its Open
-    // tabs section moves on to the pinned apps) instead of going Home.
-    const staysInWindow = isMobile && show && isNewTabWindow;
-    recentTabIdsRef.current = [];
-    setActivatedTabIds(new Set());
-    setTabs([]);
-    setSelectedTab(null);
-    setIsAddTabFocused(false);
-    setIsAddTabWaitingForPointerMove(false);
-    addTabPointerOriginRef.current = null;
-    if (!staysInWindow) setIsNewTabWindow(false);
-    executeEvent('clearNavInput', {});
-    tabsTokenRef.current += 1;
-    executeEvent('setTabsToNav', {
-      data: {
-        tabs: [],
-        selectedTab: null,
-        isNewTabWindow: staysInWindow,
-        tabsToken: tabsTokenRef.current,
-      },
-    });
-    executeEvent('forceNavClear', {
-      data: { tabsToken: tabsTokenRef.current },
-    });
-    if (staysInWindow) return;
-    setMode('home');
-    setDevMode('home');
-    returnFromAppsMode();
-    window.setTimeout(() => {
+      if (staysInWindow) return;
       setMode('home');
       setDevMode('home');
-    }, 0);
-  }, [
-    tabs,
-    selectedTab,
-    t,
-    isMobile,
-    show,
-    qappFrameShowing,
-    isNewTabWindow,
-    returnFromAppsMode,
-    setIsNewTabWindow,
-    setDesktopViewMode,
-    setMode,
-    setDevMode,
-  ]);
+      returnFromAppsMode();
+      window.setTimeout(() => {
+        setMode('home');
+        setDevMode('home');
+      }, 0);
+    },
+    [
+      tabs,
+      selectedTab,
+      t,
+      isMobile,
+      show,
+      qappFrameShowing,
+      isNewTabWindow,
+      returnFromAppsMode,
+      setIsNewTabWindow,
+      setDesktopViewMode,
+      setMode,
+      setDevMode,
+    ]
+  );
+
+  const closeAllTabs = useCallback(() => closeTabs(), [closeTabs]);
 
   useEffect(() => {
-    const closeAllTabsFunc = () => {
-      closeAllTabs();
+    const closeTabsFunc = (e) => {
+      const tabIds = e.detail?.data?.tabIds;
+      if (Array.isArray(tabIds) && tabIds.length) closeTabs(tabIds);
     };
-    subscribeToEvent('closeAllTabs', closeAllTabsFunc);
+    subscribeToEvent('closeAllTabs', closeAllTabs);
+    subscribeToEvent('closeTabs', closeTabsFunc);
     return () => {
-      unsubscribeFromEvent('closeAllTabs', closeAllTabsFunc);
+      unsubscribeFromEvent('closeAllTabs', closeAllTabs);
+      unsubscribeFromEvent('closeTabs', closeTabsFunc);
     };
-  }, [closeAllTabs]);
+  }, [closeAllTabs, closeTabs]);
 
   useEffect(() => {
     if (!show) {
@@ -2394,39 +2487,19 @@ const AppsDesktopInner = ({
             />
           ) : null}
 
-          {appsPagesLive &&
-            (mode === 'publish' ||
-              mode === 'publish-app' ||
-              mode === 'publish-website') &&
-            !selectedTab && (
-              <Box
-                sx={{
-                  height: appsContentHeight,
-                  overflow: 'auto',
-                  pb: isMobile ? GO_TAB_BAR_SPACE : undefined,
-                  touchAction: isMobile
-                    ? SECTION_SURFACE_TOUCH_ACTION
-                    : undefined,
-                  width: '100%',
-                }}
-              >
-                <AppPublish
-                  categories={categories}
-                  myAddress={myAddress}
-                  myName={myName}
-                  initialName={publishEditTarget?.name}
-                  initialAppType={
-                    publishEditTarget?.service ??
-                    (mode === 'publish-website' ? 'WEBSITE' : 'APP')
-                  }
-                  isAppTypeLocked={
-                    mode === 'publish-app' ||
-                    mode === 'publish-website' ||
-                    !!publishEditTarget
-                  }
-                />
-              </Box>
-            )}
+          <PublishFormHost
+            categories={categories}
+            contentHeight={appsContentHeight}
+            isLive={appsPagesLive && !selectedTab}
+            isMobile={isMobile}
+            isOnScreen={show && desktopViewMode === 'apps'}
+            // Another account has a form of its own.
+            key={`publish-${myAddress}`}
+            mode={mode}
+            myAddress={myAddress}
+            myName={myName}
+            setMode={setMode}
+          />
 
           {viewerTabs.map((tab) => {
             const hideContentForDevHome =
@@ -2521,6 +2594,7 @@ const AppsDesktopInner = ({
                   hide={isNewTabWindow || hideContentForDevHome}
                   isDevMode={isLocalDevTab(tab)}
                   isSelected={isTabActive}
+                  onScreen={show && isTabActive}
                   ref={iframeRefs.current[tab.tabId]}
                 />
               </Box>

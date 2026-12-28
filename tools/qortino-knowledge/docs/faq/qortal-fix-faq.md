@@ -95,7 +95,7 @@ Also asked as: go cant connect private node · private node not working go · go
 ## Q: Notifications don't come when my phone's screen is off. What should I check?
 
 A: Usually Android or the phone maker is stopping GO in the background, or Background sync is set too low.
-1. In the notification settings (avatar menu, Notifications, then the gear), set Background sync to While charging or Always. Always works on battery too but uses noticeably more battery.
+1. In the notification settings (avatar menu, Notifications, then the gear), set Background sync to While charging or Always. On battery, While charging only wakes GO for messages from friends; Always tells you about the others too but uses noticeably more battery.
 2. Let GO run in the background: when GO asks to keep Qortal Go reachable, tap Allow in background, or set its battery use to Unrestricted in Android settings.
 3. Don't swipe GO away from your recent apps.
 4. If GO shows "GO was stopped in the background", follow the steps it gives for your phone's brand.
@@ -104,19 +104,20 @@ Also asked as: notifications dont come screen off · no notifications when phone
 
 ## Q: Chat stops syncing about a minute after I leave GO. Why?
 
-A: Android freezes GO's hidden page about a minute after you leave, and the chat engine runs in that page. With Background sync Off, chat then waits and catches up when you open GO again. Set Background sync to While charging (the default) or Always in the notification settings. On battery, GO still finishes sending your waiting messages for up to 3 minutes after you leave.
+A: Android freezes GO's hidden page about a minute after you leave, and the chat engine runs in that page. With Background sync Off, chat then waits and catches up when you open GO again. Set Background sync to While charging (the default) or Always in the notification settings. On battery, While charging still finishes sending your waiting messages for up to 3 minutes and wakes GO for a moment when a friend writes to you.
 
 Also asked as: chat stops when i leave go · go stops syncing in background · messages stop after leaving app · background sync off go · chat only syncs when open
 
 ## Q: Chat messages are not arriving in GO. What should I check?
 
 A: Start with the Reticulum status badge next to the Qortal logo at the top.
-1. Offline, or Hubs 0: the phone is not on the mesh yet. Check its internet and give it a minute.
+1. Offline, connecting for long, or Hubs 0: the phone is not on the mesh yet. Check its internet and give it a minute.
 2. Chat engine not ready: wait while it says starting; if it says failed, restart GO.
 3. Messages only arrive while GO is open: set Background sync to While charging or Always and allow GO in the background.
-4. Still stuck: send Copy diagnostics with your report.
+4. The phone's clock is wrong: tap the Q logo; a Phone clock line shows when it is 30 seconds or more off. GO corrects for it if it can; best is to turn on automatic time in Android.
+5. Still stuck: send Copy diagnostics with your report.
 
-Also asked as: chat messages not arriving go · go chat not receiving messages · messages not coming in go · go chat not updating · new messages missing go chat
+Also asked as: chat messages not arriving go · go chat not receiving messages · messages not coming in go · go chat not updating · new messages missing go chat · wrong phone clock go chat
 
 ## Q: My messages from GO don't show up on my Hub or for others. Why?
 
@@ -291,7 +292,7 @@ Also asked as: core not auto updating · node on old version · qortal core outd
 A: Core says why in the error. The common ones:
 1. Insufficient balance: you need enough QORT for the amount plus the fee.
 2. Clock not synchronized, or timestamp too old or too new: fix the device's clock.
-3. Too many unconfirmed transactions pending: wait a few minutes for earlier ones to confirm.
+3. Too many unconfirmed transactions pending: wait a few minutes for earlier ones to confirm. When a Q-App publishes many files, GO waits for the next block by itself.
 4. Node's blockchain currently busy: try again in a moment.
 
 Also asked as: transaction refused · transaction invalid qortal · insufficient balance transaction · too many unconfirmed transactions · timestamp too old qortal
@@ -329,7 +330,7 @@ Also asked as: qortal hub is locked · hub locked screen · unlock hub password 
 
 ## Q: Qortal Hub says blocking users is unavailable on a public node. Why?
 
-A: Blocking is done by the node you use, so on a public node its operator decides who is blocked, not you. Switch Hub to your own node (local Core or a custom node) and you can block names and addresses in the settings' Blocked tab. In Torq you can also hide people, but that only hides them inside Torq.
+A: Blocking is done by the node you use, so on a public node its operator decides who is blocked, not you. Switch Hub to your own node (local Core or a custom node) and you can block names and addresses in the settings' Blocked tab. Qortal GO keeps your block list on the phone, so there you can block people on any node. In Torq you can also hide people, but that only hides them inside Torq.
 
 Also asked as: hub blocking unavailable public node · cant block user in hub · hub block button greyed out · block list hub public node
 
@@ -365,7 +366,7 @@ Also asked as: backup file not valid · does not contain a valid account · impo
 
 ## Q: GO can't import my seed phrase. What could be wrong?
 
-A: GO does not check the words against a list: a phrase with a typo still imports, but as a different, empty account, and "Unable to import this seedphrase" only shows if building the account fails. If the imported account has the wrong address or no funds, remove it and import again, checking each word's spelling and the order. Type it yourself on your own phone; never paste it into a chat or a website.
+A: GO checks the words before it imports. It names words that are not in the seedphrase word list, or gives their number while the phrase is hidden, and says so when there are not 14 words. Correct them and import again; capitals and extra spaces are put right for you. Import anyway takes the phrase exactly as typed: use it only for one you made up yourself. GO cannot see a word that is in the list but wrong, or words in the wrong order: that opens a different, empty account. If the address is not yours, remove that account and check every word and the order.
 
 Also asked as: cant import seed phrase · unable to import this seedphrase · seed phrase not accepted · restore with seed phrase fails go · seed phrase imports wrong account · imported seed phrase empty account
 
@@ -384,7 +385,7 @@ Also asked as: go login slow · unlock takes long go · slow login grapheneos ·
 ## Q: A Q-App opens but stays blank. What can I do?
 
 A: Often the node has not finished getting the app's files, or the app itself is broken.
-1. Wait a moment, then use Refresh in the address bar.
+1. Wait a moment, then tap the app's address in the top bar and then Reload.
 2. Close the tab and open the app again.
 3. Try later, or on your own node: the public node drops apps within hours.
 4. If it is blank everywhere, tell the app's publisher; a faulty build, such as index.html not at the top of the zip, looks exactly like this.
@@ -444,7 +445,7 @@ Also asked as: copy diagnostics go · send bug report go · save diagnostics md 
 
 ## Q: GO's notification says "Chat paused". What does that mean?
 
-A: GO's chat engine is frozen in the background, so nothing syncs until you open the app. Open GO and it reconnects and catches up. To keep chat going in the background, set Background sync to While charging or Always and allow GO to run in the background.
+A: GO's chat engine is frozen in the background, so nothing syncs until you open the app. Open GO and it reconnects and catches up. With Background sync on While charging, a friend's message still wakes GO for a moment. To keep chat going in the background, set Background sync to While charging or Always and allow GO to run in the background.
 
 Also asked as: chat paused open go to sync · go notification chat paused · status notification paused · go chat paused message
 
@@ -468,7 +469,7 @@ Also asked as: keep qortal go reachable · allow in background prompt · go batt
 
 ## Q: GO uses a lot of battery. What can I change?
 
-A: Background sync set to Always keeps chat running whenever GO is in the background, which uses noticeably more battery. While charging (the default) only keeps it running on the charger, and Off lets chat pause about a minute after you leave and catch up when you return. Open Q-Apps are paused in the background either way.
+A: Background sync set to Always keeps chat running whenever GO is in the background, which uses noticeably more battery. While charging (the default) only keeps it running on the charger and wakes GO for a moment on battery when a friend writes, and Off lets chat pause about a minute after you leave and catch up when you return. Open Q-Apps are paused in the background either way.
 
 Also asked as: go battery drain · go uses too much battery · background sync battery · reduce go battery use
 
@@ -675,7 +676,7 @@ Also asked as: dev mode couldn't open zip · is index.html in it · dev mode zip
 
 ## Q: I can't find the Dev Mode button in GO. Where is it?
 
-A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button then shows next to New folder in the library's Pinned tab.
+A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button (<>) then shows at the top of the Apps window, beside the rocket of My apps.
 
 Also asked as: dev mode button missing · where is dev mode go · enable dev mode go · try q-app zip on phone
 
@@ -705,7 +706,7 @@ Also asked as: swipe between sections not working · cant swipe out of q-app · 
 
 ## Q: I pinned an app in the library but can't find it. Where did it go?
 
-A: It is in Pinned, the second section of the Apps window: tap Apps (again if a Q-App comes up), then Pinned. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it.
+A: It is under Pinned on the first page of the Apps window: tap Apps (again if a Q-App comes up) and scroll down past your open tabs, if there are any. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it; the search finds it there too.
 
 Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go · where are pinned apps go
 
@@ -867,7 +868,7 @@ Also asked as: first tap after swipe not working · tap ignored after swipe go �
 
 ## Q: The Tabs window closes when I try to scroll it. How do I scroll?
 
-A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs in Open tabs, the first section of the Apps window, which scrolls up and down like any list.
+A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs at the top of the Apps window's first page, which scrolls up and down like any list.
 
 Also asked as: tabs window closes when scrolling · cant scroll tabs go · tabs closes on swipe · scroll tabs list go
 

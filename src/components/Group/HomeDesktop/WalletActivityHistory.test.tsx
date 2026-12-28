@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, createTheme } from '@mui/material';
-import '../../../i18n/i18n';
+import i18n from '../../../i18n/i18n';
 import { WalletActivityHistory } from './WalletActivityHistory';
 import {
   WALLET_HISTORY_PAGE_SIZE,
@@ -145,6 +145,23 @@ describe('WalletActivityHistory', () => {
     );
     // A short page is the last one.
     expect(screen.queryByText('Show more')).toBeNull();
+  });
+
+  it('shows each amount in full, written the way of the app language', async () => {
+    await i18n.changeLanguage('de');
+    try {
+      respond([
+        payment(1, ALICE, ME, '0.00100000'),
+        payment(2, ME, BOB, '0.00000001'),
+        payment(3, ALICE, ME, '1234.23900000'),
+      ]);
+      render(<Harness open />);
+      expect(await screen.findByText('+0,001 QORT')).toBeInTheDocument();
+      expect(screen.getByText('-0,00000001 QORT')).toBeInTheDocument();
+      expect(screen.getByText('+1.234,239 QORT')).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('offers a retry when the node fails', async () => {

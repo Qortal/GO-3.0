@@ -1,5 +1,5 @@
 import { useCallback, useContext } from 'react';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { QORTAL_APP_CONTEXT } from '../../App';
 import {
@@ -21,6 +21,7 @@ import {
 import { objectToBase64 } from '../../qdn/encryption/group-encryption';
 import { serializePinnedAppsForQdn } from '../../utils/pinnedAppsSettings';
 import { useSavedAppsSync } from '../Apps/AppsLauncher/savedAppsSync';
+import { savingSettingsAtom } from './savingSettings';
 
 /** The account's settings on QDN: one encrypted file, saved as a whole. */
 export const SETTINGS_IDENTIFIER = 'ext_saved_settings';
@@ -71,7 +72,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  *   desktop Hub saves, and fields newer than this GO) goes as the newest copy
  *   read here holds it.
  * - It asks to confirm, with the fee, before it publishes. `canceled` means
- *   that was declined; a failure throws, with a message to show.
+ *   that was declined, or that a save is under way already; a failure throws,
+ *   with a message to show.
  */
 export const useSaveSettingsToQdn = (
   address: string | null | undefined,
@@ -83,8 +85,9 @@ export const useSaveSettingsToQdn = (
   const savedApps = useSavedAppsSync();
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const { t } = useTranslation(['core']);
+  const store = useStore();
 
-  return useCallback(
+  const save = useCallback(
     async ({
       overwrite = false,
     }: { overwrite?: boolean } = {}): Promise<SaveSettingsOutcome> => {
@@ -187,5 +190,20 @@ export const useSaveSettingsToQdn = (
       show,
       t,
     ]
+  );
+
+  return useCallback(
+    async (
+      options: { overwrite?: boolean } = {}
+    ): Promise<SaveSettingsOutcome> => {
+      if (store.get(savingSettingsAtom)) return 'canceled';
+      store.set(savingSettingsAtom, true);
+      try {
+        return await save(options);
+      } finally {
+        store.set(savingSettingsAtom, false);
+      }
+    },
+    [save, store]
   );
 };

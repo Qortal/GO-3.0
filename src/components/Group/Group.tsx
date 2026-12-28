@@ -153,7 +153,6 @@ import {
   groupsPropertiesAtom,
   isDisabledEditorEnterAtom,
   isOpenBlockedModalAtom,
-  isRunningPublicNodeAtom,
   legacyTimestampEnterDataAtom,
   memberGroupsAtom,
   memberDirectsAtom,
@@ -175,6 +174,7 @@ import {
   qortalGroupCallPrimaryNamesAtom,
   qortalGroupMeshCallActiveAtom,
   qortalGroupMeshCallParticipantCountAtom,
+  blockedAddressesAtom,
   dmFriendsByAddressAtom,
   qortinoAgentOpenAtom,
 } from '../../atoms/global';
@@ -190,7 +190,10 @@ const LazyQortinoAgentSheet = lazy(() =>
     default: m.QortinoAgentSheet,
   }))
 );
-import { mergeDirectsWithFriends } from '../../lib/dm/mergeDirectsWithFriends';
+import {
+  mergeDirectsWithFriends,
+  withoutBlockedDirects,
+} from '../../lib/dm/mergeDirectsWithFriends';
 import { validateAddress } from '../../utils/validateAddress';
 import { createResumeRefresh } from '../../utils/resumeRefresh';
 import { sortArrayByTimestampAndGroupName } from '../../utils/time';
@@ -300,8 +303,10 @@ import { HubOnboardingTour } from '../Onboarding/HubOnboardingTour';
 import { OnboardingQChatPreview } from '../Onboarding/OnboardingQChatPreview';
 import { QORTAL_PROJECT_GROUP_ID } from './findGroupsPinned';
 import { getLastOpenChat, setLastOpenChat } from '../../utils/chatPersistence';
+import { subscribeGoClock } from '../../utils/goClock';
 import { mobileAppsShellSx } from '../Mobile/mobileLayout';
 import { rememberQdnAvatarPrewarmPeerNames } from '../../lib/qdnAvatars/prewarmSources';
+import { useSavedFriendNames } from '../../hooks/useSavedFriendNames';
 import {
   MOBILE_PANEL_HEADER_OFFSET,
   MobilePanelHeader,
@@ -399,7 +404,10 @@ type ReticulumBackgroundEvent = {
   readByOwner?: boolean;
 };
 
-const RETICULUM_RENDERER_ONLINE_SINCE_MS = Date.now();
+let reticulumRendererOnlineSinceMs = Date.now();
+subscribeGoClock((stepMs) => {
+  reticulumRendererOnlineSinceMs += stepMs;
+});
 
 type ReticulumNotificationSummary = {
   groupId?: number;
@@ -578,7 +586,7 @@ const reticulumBroadcastScopeForEvent = (
     groupId: Number(event.groupId),
     channelId: String(event.channelId || 'general'),
     timestamp: Number(event.timestamp || 0),
-    onlineSinceMs: RETICULUM_RENDERER_ONLINE_SINCE_MS,
+    onlineSinceMs: reticulumRendererOnlineSinceMs,
     mentionTargets: event.mentionTargets,
   });
 
@@ -1458,7 +1466,6 @@ const GroupInner = ({
       console.log(error);
     }
   }, []);
-  const [isRunningPublicNode] = useAtom(isRunningPublicNodeAtom);
 
   useEffect(() => {
     if (desktopViewMode === 'apps' || desktopViewMode === 'dev') {
@@ -1479,6 +1486,7 @@ const GroupInner = ({
   const setGroupsOwnerNames = useSetAtom(groupsOwnerNamesAtom);
   const userInfo = useAtomValue(userInfoAtom);
   const dmFriendsByAddress = useAtomValue(dmFriendsByAddressAtom);
+  const blockedAddresses = useAtomValue(blockedAddressesAtom);
   const qortinoAgentOpen = useAtomValue(qortinoAgentOpenAtom);
   // Keep the sheet mounted once summoned so park/restore still holds the
   // session, but never pay for it before the first open.
@@ -2829,6 +2837,7 @@ const GroupInner = ({
     reticulumDirectNameRetry,
     reticulumDirectSummaries,
   ]);
+  useSavedFriendNames(reticulumDirectNamesByAddress);
 
   const reticulumDirectRows = useMemo(() => {
     if (!reticulumChatEnabled) return [];
@@ -2893,10 +2902,14 @@ const GroupInner = ({
     userInfo?.name,
   ]);
 
-  const mergedDirectRows = useMemo(() => {
-    if (reticulumChatEnabled) return reticulumDirectRows;
-    return directs;
-  }, [directs, reticulumChatEnabled, reticulumDirectRows]);
+  const mergedDirectRows = useMemo(
+    () =>
+      withoutBlockedDirects(
+        reticulumChatEnabled ? reticulumDirectRows : directs,
+        blockedAddresses
+      ),
+    [blockedAddresses, directs, reticulumChatEnabled, reticulumDirectRows]
+  );
 
   const directChatHasUnread = useMemo(() => {
     let hasUnread = false;
@@ -2926,13 +2939,16 @@ const GroupInner = ({
   }, [mergedDirectRows, reticulumChatEnabled]);
 
   const displayDirects = useMemo(() => {
-    if (reticulumChatEnabled) {
-      const merged = mergeDirectsWithFriends(
+    const merged = withoutBlockedDirects(
+      mergeDirectsWithFriends(
         mergedDirectRows,
         dmFriendsByAddress,
         myAddress,
         userInfo?.name
-      );
+      ),
+      blockedAddresses
+    );
+    if (reticulumChatEnabled) {
       return merged.sort((a: any, b: any) => {
         if (a?.savedMessages !== b?.savedMessages) {
           return a?.savedMessages ? -1 : 1;
@@ -2945,20 +2961,24 @@ const GroupInner = ({
         );
       });
     }
-    const merged = mergeDirectsWithFriends(
-      mergedDirectRows,
-      dmFriendsByAddress,
-      myAddress,
-      userInfo?.name
-    );
     return merged;
   }, [
+    blockedAddresses,
     mergedDirectRows,
     dmFriendsByAddress,
     myAddress,
     reticulumChatEnabled,
     userInfo?.name,
   ]);
+
+  // A chat opened before the list was in (openDirectChatFromNotification) has
+  // its address over it until the list knows the name.
+  useEffect(() => {
+    const address = selectedDirect?.address;
+    if (!address || selectedDirect.name !== address) return;
+    const row = displayDirects.find((direct) => direct?.address === address);
+    if (row?.name && row.name !== address) setSelectedDirect(row);
+  }, [displayDirects, selectedDirect]);
 
   useEffect(() => {
     if (!reticulumChatEnabled || desktopSideView !== 'directs') return;
@@ -4391,10 +4411,14 @@ const GroupInner = ({
       isLoadingOpenSectionFromNotification.current = true;
       const directAddress = e.detail?.from;
 
-      const findDirect = displayDirects?.find(
-        (direct) => direct?.address === directAddress
-      );
-      if (findDirect?.address === selectedDirect?.address) {
+      // At a cold start the list isn't in yet, and a stranger's first message
+      // may not be in it: the address is enough to open the chat.
+      const findDirect =
+        displayDirects?.find((direct) => direct?.address === directAddress) ??
+        (validateAddress(directAddress)
+          ? { address: directAddress, name: directAddress }
+          : undefined);
+      if (!directAddress || selectedDirect?.address === directAddress) {
         openQChatTab();
         isLoadingOpenSectionFromNotification.current = false;
         return;
@@ -4995,6 +5019,10 @@ const GroupInner = ({
     setMobileListPanelOpen(false);
   }, [chatTwoPane]);
 
+  // What is open in Chat stays open while another section is on screen. Back
+  // must not close it from there: the press would seem to do nothing.
+  const chatOnPhoneScreen = isMobile && desktopViewMode === 'chat';
+
   // The slide-in list sits above the conversation, so back dismisses it before
   // the thread underneath.
   useAndroidBack(
@@ -5005,7 +5033,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.overlay,
-      enabled: isMobile && mobileListPanelOpen,
+      enabled: chatOnPhoneScreen && mobileListPanelOpen,
     }
   );
 
@@ -5015,13 +5043,22 @@ const GroupInner = ({
     if (chatTwoPane && mobileListPanelOpen) setMobileListPanelOpen(false);
   }, [chatTwoPane, mobileListPanelOpen]);
 
-  // About Group is opened from the long-press menu on this panel — tuck the
-  // panel away so the dialog is not obscured by the slide-over surface.
+  // What opens over or under this panel tucks it away: About Group, opened
+  // from its long-press menu, and a chat an alert, GO's bell or a link opens,
+  // which would otherwise stay hidden behind the list.
   useEffect(() => {
-    const hideListForAbout = () => setMobileListPanelOpen(false);
-    subscribeToEvent('openReticulumGroupAbout', hideListForAbout);
+    const hideList = () => setMobileListPanelOpen(false);
+    const events = [
+      'openReticulumGroupAbout',
+      'openGroupMessage',
+      'openGroupAnnouncement',
+      'openThreadNewPost',
+      'openDirectMessage',
+      'openDirectMessageInternal',
+    ];
+    events.forEach((name) => subscribeToEvent(name, hideList));
     return () =>
-      unsubscribeFromEvent('openReticulumGroupAbout', hideListForAbout);
+      events.forEach((name) => unsubscribeFromEvent(name, hideList));
   }, []);
 
   // Android back inside Q-Chat: if a thread (group / DM / new chat) is open in
@@ -5037,7 +5074,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.detail,
-      enabled: isMobile && desktopViewMode !== 'home',
+      enabled: chatOnPhoneScreen,
     }
   );
 
@@ -5617,6 +5654,11 @@ const GroupInner = ({
     setNotificationReticulumMessageId('');
   }, []);
 
+  const clearReticulumCalendarTarget = useCallback(
+    () => setReticulumCalendarTarget(null),
+    []
+  );
+
   const closeReticulumMembersPanel = useCallback(() => {
     setReticulumChatMembersPanelOpen(false);
     setReticulumLandMembersPanelOpen(false);
@@ -5639,7 +5681,7 @@ const GroupInner = ({
     {
       priority: BACK_PRIORITY.sheet,
       enabled:
-        isMobile &&
+        chatOnPhoneScreen &&
         reticulumChatEnabled &&
         (reticulumMembersPanelOpen || mobileSectionPanelOpen),
     }
@@ -6090,7 +6132,7 @@ const GroupInner = ({
     },
     {
       priority: BACK_PRIORITY.overlay,
-      enabled: isMobile && Boolean(shareChannelGroup),
+      enabled: chatOnPhoneScreen && Boolean(shareChannelGroup),
     }
   );
   const selectDirectFromShareList = useCallback(
@@ -6401,7 +6443,6 @@ const GroupInner = ({
         timestampEnterData={timestampEnterData}
         timeDifferenceForNotificationChats={timeDifferenceForNotificationChats}
         myAddress={myAddress}
-        isRunningPublicNode={isRunningPublicNode}
         setIsOpenBlockedUserModal={setIsOpenBlockedUserModal}
         reticulumChatEnabled={reticulumChatEnabled}
         hideMobileHeader={isMobile && reticulumChatEnabled}
@@ -7026,6 +7067,9 @@ const GroupInner = ({
                     reticulumCalendarOpenRequest={reticulumCalendarOpenRequest}
                     reticulumCalendarTarget={reticulumCalendarTarget}
                     onReticulumCalendarOpenChange={setReticulumCalendarOpen}
+                    onReticulumCalendarTargetOpened={
+                      clearReticulumCalendarTarget
+                    }
                     isGroupOwner={groupOwner?.owner === myAddress}
                   />
                 </PersistentSectionLayer>
@@ -7450,10 +7494,6 @@ const GroupInner = ({
             )}
           </SelectedGroupWrapper>
 
-          <Suspense fallback={null}>
-            <LazyBlockedUsersModal />
-          </Suspense>
-
           {isReticulumDirectOverlayOpen && (
             <Box
               sx={{
@@ -7486,7 +7526,6 @@ const GroupInner = ({
                   timeDifferenceForNotificationChats
                 }
                 myAddress={myAddress}
-                isRunningPublicNode={isRunningPublicNode}
                 setIsOpenBlockedUserModal={setIsOpenBlockedUserModal}
                 reticulumChatEnabled={reticulumChatEnabled}
               />
@@ -7771,6 +7810,12 @@ const GroupInner = ({
             </PerfProfiler>
           </Activity>
         </MainContentBox>
+
+        {/* Not in the Chat section: that is parked while Home, whose settings
+            open it, is on screen. */}
+        <Suspense fallback={null}>
+          <LazyBlockedUsersModal />
+        </Suspense>
 
         <LoadingSnackbar
           open={isLoadingGroup}

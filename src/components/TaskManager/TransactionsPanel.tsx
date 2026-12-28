@@ -6,6 +6,7 @@
  * own facts (amount, share, recipient, group, name, QDN resource), fee,
  * status, block and confirmations, when it was sent, and its signature
  * with a copy button.
+ * GO's publishes under way (PublishJobs) come before all of them.
  * One opens at a time. A row with a signature has a button that opens the
  * transaction in Hub's Explorer and closes the window. The reads are
  * TaskManager's (useTxChainStatus), so a transaction found in a block
@@ -47,6 +48,7 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { useTranslation } from 'react-i18next';
+import type { PublishJob } from '../../qdn/publish/publishJobs';
 import { executeEvent } from '../../utils/events';
 import { TOUCH_SCREEN, TOUCH_TARGET_PX } from '../Explorer/goWindow';
 import {
@@ -57,6 +59,7 @@ import {
   surfaceCardSx,
   textButtonSx,
 } from '../NodeManager/nodeManagerLook';
+import { PublishJobs } from './PublishJobs';
 import {
   CORE_TYPE_KEY,
   detailRowsOf,
@@ -181,7 +184,11 @@ export interface TransactionsPanelProps {
   height: number | null;
   onRetry: () => void;
   onClose: () => void;
+  /** GO: the publishes it shows for Q-Apps. */
+  publishes?: PublishJob[];
 }
+
+const NO_PUBLISHES: PublishJob[] = [];
 
 export function TransactionsPanel({
   txList,
@@ -189,6 +196,7 @@ export function TransactionsPanel({
   height,
   onRetry,
   onClose,
+  publishes = NO_PUBLISHES,
 }: TransactionsPanelProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -208,6 +216,8 @@ export function TransactionsPanel({
   const records = (txList || []).filter(Boolean);
   // Sections by where the transaction stands, so they agree with its status.
   const { pending, dropped, done } = sectionsOf(records, reads, height);
+
+  const publishing = publishes.some((job) => job.outcome === 'running');
 
   // The open row. A group join's record is replaced by the signed one once
   // the node answers: its details stay open on the record that took its place.
@@ -302,9 +312,10 @@ export function TransactionsPanel({
             flexShrink: 0,
           }}
         >
-          {pending.length > 0 ? (
+          {pending.length > 0 || publishing ? (
             <PendingIcon fontSize="small" />
-          ) : dropped.length > 0 ? (
+          ) : dropped.length > 0 ||
+            publishes.some((job) => job.outcome !== 'published') ? (
             // A send that never happened: never the done check mark.
             <ErrorOutlineIcon
               fontSize="small"
@@ -359,7 +370,8 @@ export function TransactionsPanel({
       </Box>
 
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pb: 0.5 }}>
-        {records.length === 0 && (
+        <PublishJobs jobs={publishes} onClose={onClose} />
+        {records.length === 0 && publishes.length === 0 && (
           <Typography
             sx={{
               color: theme.palette.text.secondary,

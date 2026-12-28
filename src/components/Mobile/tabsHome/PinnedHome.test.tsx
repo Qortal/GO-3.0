@@ -49,10 +49,18 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../../utils/events';
+import { handleSetGlobalApikey } from '../../../utils/globalApi';
 import { setPinnedAppsAccount } from '../../../utils/pinnedAppsStorage';
 import { APP_BOOKMARKS_STORAGE_KEY } from '../../Apps/AppBookmarks/bookmarkStorage';
 import { saveLauncherView } from '../../Apps/AppsLauncher/launcherItems';
 import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
+import {
+  layoutSheetOpenAtom,
+  privateAppToUpdateAtom,
+} from '../appsTopBar/appsTopBarState';
+import { goDevModeEnabledAtom } from '../devMode/devModeApp';
+import { goBookmarksStateAtom } from '../goLauncher/goLauncherStore';
+import { FOLDER_TO_OPEN_MS, folderToOpenAtom } from './folderToOpen';
 import { PinnedHome } from './PinnedHome';
 
 const ADDRESS = 'QPhone';
@@ -63,7 +71,19 @@ const tileKeys = () =>
     tile.getAttribute('data-home-tile')
   );
 
-const renderPinned = async (onShowOpenTabs = vi.fn()) => {
+/** QDN holds a layout with one pinned app. */
+const savedLayout = {
+  address: ADDRESS,
+  status: 'read' as const,
+  saved: {
+    pins: [{ name: 'Q-Mail', service: 'APP' }],
+    data: { folders: [], bookmarks: [] },
+    order: [],
+  } as never,
+  hasCopy: true,
+};
+
+const renderPinned = async (scrollParent: HTMLElement | null = null) => {
   bookmarkStore.set(APP_BOOKMARKS_STORAGE_KEY, {
     [ADDRESS]: {
       folders: [{ id: 'f1', name: 'Media', createdAt: 1, updatedAt: 1 }],
@@ -121,8 +141,7 @@ const renderPinned = async (onShowOpenTabs = vi.fn()) => {
         <PinnedHome
           isVisible
           onBrowseApps={vi.fn()}
-          onShowOpenTabs={onShowOpenTabs}
-          scrollParent={null}
+          scrollParent={scrollParent}
         />
       </ThemeProvider>
     </Provider>
@@ -173,11 +192,42 @@ beforeEach(() => {
 });
 afterEach(() => {
   setPinnedAppsAccount(null);
+  handleSetGlobalApikey(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
+const isFolderOpen = () =>
+  !!document.querySelector('[aria-label="core:tabs_home.close_folder"]');
+
 describe('PinnedHome', () => {
+  it('opens the folder it came on screen for, once', async () => {
+    // Without its animation, which jsdom has none of.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const store = await renderPinned();
+    expect(isFolderOpen()).toBe(false);
+
+    act(() => store.set(folderToOpenAtom, { id: 'f1', at: Date.now() }));
+    expect(isFolderOpen()).toBe(true);
+    expect(store.get(folderToOpenAtom)).toBeNull();
+  });
+
+  it('leaves a folder closed that was asked for long ago, or is gone', async () => {
+    const store = await renderPinned();
+    for (const asked of [
+      { id: 'f1', at: Date.now() - FOLDER_TO_OPEN_MS - 1 },
+      { id: 'gone', at: Date.now() },
+    ]) {
+      act(() => store.set(folderToOpenAtom, asked));
+      expect(isFolderOpen()).toBe(false);
+      expect(store.get(folderToOpenAtom)).toBeNull();
+    }
+  });
+
   it("shows the desktop Hub's launcher: apps, bookmarks and folders in its order", async () => {
     await renderPinned();
 
@@ -227,6 +277,109 @@ describe('PinnedHome', () => {
     expect(await screen.findByText('core:launcher.save_title')).toBeVisible();
   });
 
+  describe('the menu of a private app', () => {
+    const privatePin = (name: string) => ({
+      isPreview: true,
+      isPrivate: true,
+      privateAppProperties: {
+        appName: 'Notes',
+        groupId: 42,
+        identifier: 'q-notes',
+        name,
+        service: 'DOCUMENT',
+      },
+    });
+    const openMenu = async (pin: unknown) => {
+      const store = await renderPinned();
+      act(() => store.set(sortablePinnedAppsAtom, [pin] as never));
+      await waitFor(() => expect(screen.getByText('Notes')).toBeVisible());
+      await longPress(
+        screen.getByText('Notes').closest('.go-lift') ??
+          document.querySelector('[data-home-tile*="q-notes"] .go-lift')!
+      );
+      await screen.findByText('core:action.unpin_app');
+      return store;
+    };
+
+    it('leads to publishing a new version of an own one', async () => {
+      const store = await openMenu(privatePin('alice'));
+      fireEvent.click(screen.getByText('core:developer.update'));
+      expect(store.get(privateAppToUpdateAtom)).toEqual({
+        groupId: 42,
+        identifier: 'q-notes',
+        name: 'alice',
+        service: 'DOCUMENT',
+      });
+    });
+
+    it("does so for the account's other names, and for nobody else's", async () => {
+      handleSetGlobalApikey({ url: 'http://127.0.0.1:12391', apikey: '' });
+      const fetchNames = vi.fn(async (_url: string) => ({
+        ok: true,
+        json: async () => [{ name: 'alice' }, { name: 'alice-work' }],
+      }));
+      vi.stubGlobal('fetch', fetchNames);
+      const store = await openMenu(privatePin('alice-work'));
+      expect(
+        await screen.findByText('core:developer.update')
+      ).toBeInTheDocument();
+      expect(fetchNames.mock.calls.map(([url]) => url)).toContain(
+        `http://127.0.0.1:12391/names/address/${ADDRESS}?limit=0`
+      );
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+      act(() =>
+        store.set(sortablePinnedAppsAtom, [privatePin('carol')] as never)
+      );
+      await longPress(
+        document.querySelector('[data-home-tile*="carol"] .go-lift')!
+      );
+      await screen.findByText('core:action.unpin_app');
+      await waitFor(() => expect(fetchNames.mock.calls.length).toBe(2));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.queryByText('core:developer.update')).toBeNull();
+    });
+  });
+
+  it('offers to save only once the pinned apps came into view', async () => {
+    let report: (shown: boolean) => void = () => undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          report = (isIntersecting) =>
+            act(() => callback([{ isIntersecting }]));
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    try {
+      // The library's scroller, in the library's own box.
+      const library = document.createElement('div');
+      const scroller = library.appendChild(document.createElement('div'));
+      document.body.appendChild(library);
+      const store = await renderPinned(scroller);
+      act(() => {
+        store.set(sortablePinnedAppsAtom, [{ name: 'Q-Mail', service: 'APP' }]);
+      });
+      // The open tabs fill the screen.
+      report(false);
+      expect(screen.queryByText('core:launcher.save_title')).toBeNull();
+
+      report(true);
+      const card = await screen.findByText('core:launcher.save_title');
+      expect(library).toContainElement(card);
+      expect(scroller).not.toContainElement(card);
+      library.remove();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('moves a bookmark into a folder from its menu', async () => {
     await renderPinned();
 
@@ -247,40 +400,44 @@ describe('PinnedHome', () => {
     });
   });
 
-  it('offers Restore from QDN once QDN holds a layout, with what it holds', async () => {
+  it('has no row of buttons under the tiles', async () => {
     const store = await renderPinned();
-    expect(
-      screen.queryByRole('button', { name: 'core:launcher.restore' })
-    ).toBeNull();
-
     act(() => {
-      store.set(savedAppsStateAtom, {
-        address: ADDRESS,
-        status: 'read',
-        saved: {
-          pins: [{ name: 'Q-Mail', service: 'APP' }],
-          data: { folders: [], bookmarks: [] },
-          order: [],
-        } as never,
-        hasCopy: true,
-      });
+      store.set(goDevModeEnabledAtom, true);
+      store.set(savedAppsStateAtom, savedLayout);
     });
-    // The pill (the save offer, which shows now too, has its own).
-    const pill = screen
-      .getAllByRole('button', { name: 'core:launcher.restore' })
-      .find((button) => !button.className.includes('MuiButton-root'))!;
-    fireEvent.click(pill);
-
-    expect(
-      await screen.findByText('core:launcher.restore_title')
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('restore-qdn-pins')).toHaveTextContent('1');
-    // This phone: three pinned apps, the Media folder, two bookmarks.
-    expect(screen.getByTestId('restore-phone-pins')).toHaveTextContent('3');
-    expect(screen.getByTestId('restore-phone-folders')).toHaveTextContent('1');
-    expect(screen.getByTestId('restore-phone-bookmarks')).toHaveTextContent(
-      '2'
+    // The offer to save this phone's layout, which shows now, has its own.
+    fireEvent.click(await screen.findByText('core:launcher.save_later'));
+    await waitFor(() =>
+      expect(screen.queryByText('core:launcher.save_title')).toBeNull()
     );
+    expect(
+      screen
+        .queryAllByRole('button')
+        .filter((button) => !button.closest('[data-home-tile]'))
+    ).toEqual([]);
+  });
+
+  it('opens the sheet from the empty page, once QDN holds a layout', async () => {
+    const store = await renderPinned();
+    // Nothing pinned: no apps, no folders, no bookmarks.
+    act(() => {
+      store.set(sortablePinnedAppsAtom, []);
+      store.set(goBookmarksStateAtom, {
+        address: ADDRESS,
+        data: { folders: [], bookmarks: [] },
+        ready: true,
+      } as never);
+    });
+    await screen.findByText('core:tabs_home.empty_hint');
+    act(() => {
+      store.set(savedAppsStateAtom, savedLayout);
+    });
+    const [button] = await screen.findAllByRole('button', {
+      name: 'core:launcher.restore',
+    });
+    fireEvent.click(button);
+    expect(store.get(layoutSheetOpenAtom)).toBe(true);
   });
 
   describe('open tabs', () => {
@@ -290,7 +447,7 @@ describe('PinnedHome', () => {
       });
     };
 
-    it('has no cards of them: those are in the Open tabs section', async () => {
+    it('has no cards of them: those are over it', async () => {
       await renderPinned();
       showTabs([
         { tabId: 'a', service: 'APP', name: 'Q-Tube' },
@@ -300,26 +457,7 @@ describe('PinnedHome', () => {
       expect(document.querySelector('[data-open-tab]')).toBeNull();
       expect(screen.queryByText('core:tabs_home.close_all')).toBeNull();
       expect(screen.queryByLabelText('core:tabs_home.close_tab')).toBeNull();
-    });
-
-    it('has a line to the Open tabs section while any are open', async () => {
-      const onShowOpenTabs = vi.fn();
-      await renderPinned(onShowOpenTabs);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
-
-      // Q-Chat's tab is not an app tab: still none.
-      showTabs([{ tabId: 'c', service: 'INTERNAL', internal: 'q-chat' }]);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
-
-      showTabs([
-        { tabId: 'c', service: 'INTERNAL', internal: 'q-chat' },
-        { tabId: 'a', service: 'APP', name: 'Q-Tube' },
-      ]);
-      fireEvent.click(screen.getByText('core:tabs_home.open_tabs_count'));
-      expect(onShowOpenTabs).toHaveBeenCalledTimes(1);
-
-      showTabs([]);
-      expect(screen.queryByText('core:tabs_home.open_tabs_count')).toBeNull();
+      expect(screen.getByText('core:tabs.pinned')).toBeInTheDocument();
     });
   });
 });

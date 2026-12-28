@@ -34,7 +34,8 @@ import java.util.Set;
  *   lock screen), either from the page (QortalCall.showIncomingCall) or from
  *   a CALL_REQUEST the presence reader saw while the page was frozen
  *   ({@link #sniffPresenceFrame}). Rate limited, 60 s at most, and dropped
- *   when the page does not take it up.
+ *   when the page does not take it up. With GO on screen the page shows the
+ *   ring and {@link CallRinger} rings.
  * - In a call (QortalCall.setCallActive): keeps the page running off screen
  *   and the CPU awake (BackgroundKeepAlive), makes the status service a
  *   microphone foreground service with the call notification
@@ -85,7 +86,7 @@ public final class CallSession {
         public String name;
         public String source;
         public boolean ringing;
-        /** The tray notification (with the ringtone) is up; the page should not ring itself. */
+        /** The tray notification (with the ringtone) is up. */
         public boolean posted;
         public boolean silent;
         public boolean confirmed;
@@ -118,6 +119,8 @@ public final class CallSession {
         boolean confirmed;
         boolean posted;
         boolean silenced;
+        /** The page has this ring on its ring screen (not an older caller of the notification). */
+        boolean shownByPage;
         /** Posted once more after a screen-off so the full-screen intent can fire. */
         boolean repostedForFullScreen;
     }
@@ -159,7 +162,9 @@ public final class CallSession {
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CallSessionPolicy.RingRateLimiter limiter = new CallSessionPolicy.RingRateLimiter();
+    private final CallRinger ringer;
     private final Set<String> ringAddresses = new HashSet<>();
+    private final Set<String> blockedCallers = new HashSet<>();
     /**
      * Rings that ended for good (answered, declined, timed out, cancelled by
      * the caller): a late showIncomingCall for one of them (the page has not
@@ -202,6 +207,7 @@ public final class CallSession {
 
     private CallSession(Context app) {
         this.app = app;
+        this.ringer = new CallRinger(app, main);
         registerScreenReceiver();
     }
 
@@ -337,6 +343,9 @@ public final class CallSession {
     public void onPageGone(String reason) {
         onMain(() -> {
             CallAudioRouter.get(app).endAll(reason);
+            // No ring screen to answer or silence it on: the next page's.
+            if (ring != null) ring.shownByPage = false;
+            updateRinger();
             keepRingRequestForNextPage(reason);
             if (active == null) return;
             Log.i(TAG, "Call page gone (" + reason + "); call state ended");
@@ -375,20 +384,33 @@ public final class CallSession {
 
     // ── Ring addresses (native ring) ────────────────────────────────────────
 
-    /** The addresses the signed-in page answers calls for (window.call.setLocalAddresses). */
-    public void setRingAddresses(Collection<String> addresses) {
-        Set<String> next = new HashSet<>();
-        if (addresses != null) {
-            for (String address : addresses) {
-                if (!isBlank(address)) next.add(address.trim());
-            }
-        }
+    /**
+     * The addresses the signed-in page answers calls for
+     * (window.call.setLocalAddresses), and who its account blocked: those
+     * never ring. Together, so nothing rings before the block list is here.
+     */
+    public void setRingAddresses(Collection<String> addresses, Collection<String> blocked) {
+        Set<String> next = trimmedSet(addresses);
+        Set<String> nextBlocked = trimmedSet(blocked);
         onMain(() -> {
             ringAddresses.clear();
             ringAddresses.addAll(next);
+            blockedCallers.clear();
+            blockedCallers.addAll(nextBlocked);
+            Ring r = ring;
+            if (r != null && !r.group && blockedCallers.contains(r.fromAddress)) endRing("blocked");
             // A page signed in: a kept request of a ringing call may go to it.
             if (replay.isKept()) replayTick();
         });
+    }
+
+    private static Set<String> trimmedSet(Collection<String> addresses) {
+        Set<String> set = new HashSet<>();
+        if (addresses == null) return set;
+        for (String address : addresses) {
+            if (!isBlank(address)) set.add(address.trim());
+        }
+        return set;
     }
 
     // ── A ringing call's request for the next page ──────────────────────────
@@ -421,7 +443,7 @@ public final class CallSession {
     }
 
     private long replayExpiryDelayMs(CallSessionPolicy.SniffedRequest request) {
-        long left = request.atMs + CallSessionPolicy.REQUEST_MAX_AGE_MS - System.currentTimeMillis();
+        long left = request.atMs + CallSessionPolicy.REQUEST_MAX_AGE_MS - GoClock.get(app).now();
         return Math.max(0L, left) + 100L;
     }
 
@@ -445,7 +467,7 @@ public final class CallSession {
         CallSessionPolicy.SniffedRequest request = replay.kept();
         if (request == null) return;
         Ring r = ring;
-        String decision = replay.decide(r != null ? r.callId : null, ringAddresses, System.currentTimeMillis());
+        String decision = replay.decide(r != null ? r.callId : null, ringAddresses, GoClock.get(app).now());
         if (CallSessionPolicy.REPLAY_NOW.equals(decision)) {
             // Only the first one may wait in Capacitor for a page with no
             // listener yet (no pile of copies for it).
@@ -512,7 +534,6 @@ public final class CallSession {
         } catch (Exception error) {
             return;
         }
-        long now = System.currentTimeMillis();
         // The caller hung up (or another device of this account took or
         // declined it) after Accept ended the ring: the next page must not
         // get the request and answer a call that is over.
@@ -529,8 +550,9 @@ public final class CallSession {
             timestamp,
             hasTimestamp,
             ringAddresses,
-            now,
-            ring != null ? ring.callId : null
+            GoClock.get(app).now(),
+            ring != null ? ring.callId : null,
+            blockedCallers
         );
         if (CallSessionPolicy.SNIFF_CANCEL.equals(verdict)) {
             Log.i(TAG, "Caller side ended the ringing call (" + type + ")");
@@ -547,7 +569,7 @@ public final class CallSession {
             ring != null ? ring.callId : null
         );
         // Busy (the page decides about call waiting), a ring already up,
-        // signed out, or GO on screen and unlocked (the page rings itself).
+        // signed out, or GO on screen and unlocked (the page takes it up).
         String blocker = CallSessionPolicy.nativeRingBlocker(
             active != null,
             ring != null,
@@ -555,7 +577,7 @@ public final class CallSession {
             shouldPostNow()
         );
         if (blocker != null) return;
-        if (!limiter.allow(from, callId, now)) {
+        if (!limiter.allow(from, callId, SystemClock.elapsedRealtime())) {
             Log.i(TAG, "Native ring rate limited");
             return;
         }
@@ -581,7 +603,7 @@ public final class CallSession {
     ) {
         if (isBlank(callId)) return;
         onMain(() -> {
-            limiter.markSeen(callId, System.currentTimeMillis());
+            limiter.markSeen(callId, SystemClock.elapsedRealtime());
             // The page has the call's request (kept one or not).
             if (replay.dropFor(callId)) onReplayDropped("page-rang");
             Ring r = ring;
@@ -611,6 +633,7 @@ public final class CallSession {
                 }
                 boolean newlyConfirmed = !r.confirmed;
                 r.confirmed = true;
+                r.shownByPage = !SOURCE_LEGACY.equals(source);
                 r.group = r.group || group;
                 main.removeCallbacks(confirmTimeoutRunnable);
                 if (changed) {
@@ -618,6 +641,7 @@ public final class CallSession {
                 } else if (newlyConfirmed) {
                     emitRing(r, true, "confirmed");
                 }
+                updateRinger();
                 return;
             }
             if (CallSessionPolicy.PAGE_RING_REPLACE.equals(decision)) endRing("replaced");
@@ -665,6 +689,7 @@ public final class CallSession {
         r.group = group;
         r.source = source;
         r.confirmed = confirmed;
+        r.shownByPage = confirmed && !SOURCE_LEGACY.equals(source);
         ring = r;
         main.removeCallbacks(ringTimeoutRunnable);
         main.postDelayed(ringTimeoutRunnable, CallSessionPolicy.RING_TIMEOUT_MS);
@@ -695,6 +720,7 @@ public final class CallSession {
         Ring r = ring;
         if (r == null) return;
         ring = null;
+        updateRinger();
         if (CallSessionPolicy.endIsFinal(reason)) {
             finishedRings.add(r.callId, SystemClock.elapsedRealtime());
         }
@@ -719,7 +745,7 @@ public final class CallSession {
     /**
      * Tray notification or not, for the ring in progress: posted while GO is
      * off screen, the screen is off or the phone is locked; on screen the page
-     * rings itself. {@code contentChanged}: re-post with the new name/avatar.
+     * shows the ring. {@code contentChanged}: re-post with the new name/avatar.
      */
     private void presentRing(boolean contentChanged, String reason) {
         Ring r = ring;
@@ -737,7 +763,18 @@ public final class CallSession {
             r.posted = false;
             stateChanged = true;
         }
+        updateRinger();
         if (stateChanged || "start".equals(reason)) emitRing(r, true, reason);
+    }
+
+    /** Rings while the page shows the ring and no notification rings; see CallRinger. */
+    private void updateRinger() {
+        Ring r = ring;
+        if (r != null && CallSessionPolicy.ringsOnScreen(r.shownByPage, r.posted, r.silenced)) {
+            ringer.start(active != null);
+        } else {
+            ringer.stop();
+        }
     }
 
     private CallNotifications.RingSpec ringSpec(Ring r, boolean update) {
@@ -899,7 +936,7 @@ public final class CallSession {
                 if (r != null && CallSessionPolicy.activeAnswersRing(spec.callId, r.callId)) {
                     endRing("answered");
                 }
-                limiter.markSeen(next.callId, System.currentTimeMillis());
+                limiter.markSeen(next.callId, SystemClock.elapsedRealtime());
                 if (started) {
                     acquireWifiLock();
                     Log.i(TAG, "Call active (" + next.kind + ")");
@@ -990,7 +1027,7 @@ public final class CallSession {
         String action = CallSessionPolicy.parseAction(rawAction);
         if (action == null) return;
         onMain(() -> {
-            long now = System.currentTimeMillis();
+            long now = GoClock.get(app).now();
             Ring r = ring;
             String callId = !isBlank(rawCallId)
                 ? rawCallId
@@ -1048,7 +1085,7 @@ public final class CallSession {
     public void pendingAction(java.util.function.Consumer<PendingAction> out) {
         onMain(() -> {
             PendingAction p = pendingAction;
-            if (p != null && !CallSessionPolicy.pendingActionFresh(p.atMs, System.currentTimeMillis())) {
+            if (p != null && !CallSessionPolicy.pendingActionFresh(p.atMs, GoClock.get(app).now())) {
                 pendingAction = null;
                 p = null;
             }

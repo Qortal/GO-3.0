@@ -1,17 +1,21 @@
 /**
- * Dev-only preview of the Q-Apps library's Pinned home (the desktop Hub's
- * launcher laid out like a phone: pinned apps, bookmarks, folders, the open
- * folder animation, tab cards) and the Tabs overlay, with made-up folders,
- * bookmarks and open tabs. Opening an app only logs. Run `npm run dev` and open
- * /tools/preview/pinned-home.html (add ?overlay=1 for the Tabs overlay,
- * ?devmode=1 for the Dev Mode button: the page then passes for the Android
- * app, without its native side, so a picked zip ends in the build error).
+ * Dev-only preview of the phone's Apps window (the open tabs, and under them
+ * the desktop Hub's launcher laid out like a phone: pinned apps, bookmarks,
+ * folders, the open folder animation; the official and community apps; the
+ * small buttons in the top bar and the search bar at the bottom), with
+ * made-up apps, folders, bookmarks and open tabs. Opening an app only logs.
+ * Run `npm run dev` and open /tools/preview/pinned-home.html
+ * (add ?devmode=1 for the Dev Mode button:
+ * the page then passes for the Android app, without its native side, so a
+ * picked zip ends in the build error; ?saved=1 for an account whose layout
+ * is on QDN, but not as it is here; ?tabs=0 for no open tabs; ?app=1 to start
+ * on an app, with its address in the top bar: tap that for its link window).
  * Not a build input, so it never ships.
  */
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, CssBaseline, Stack } from '@mui/material';
-import { getDefaultStore } from 'jotai';
+import { getDefaultStore, useSetAtom } from 'jotai';
 import '../../src/i18n/i18n';
 import '../../src/styles/index.css';
 import {
@@ -29,18 +33,16 @@ import {
   emptyOrganization,
   type MobileTabOrganization,
 } from '../../src/components/Mobile/mobileTabOrganization';
-import { PinnedHome } from '../../src/components/Mobile/tabsHome/PinnedHome';
-import {
-  AppsTabs,
-  type AppsLibraryTabValue,
-} from '../../src/components/Apps/AppsLibrary';
-import { MobileTabsOverlay } from '../../src/components/Mobile/MobileTabsOverlay';
+import { AppsLibraryDesktop } from '../../src/components/Apps/AppsLibraryDesktop';
+import { MobileTopBarSearch } from '../../src/components/Mobile/MobileTopBarSearch';
+import { appsTopBarSlotAtom } from '../../src/components/Mobile/appsTopBar/appsTopBarState';
 import { executeEvent, subscribeToEvent } from '../../src/utils/events';
 import { goDevModeEnabledAtom } from '../../src/components/Mobile/devMode/devModeApp';
 
 const WALLET = 'QpreviewWallet';
 const store = getDefaultStore();
-if (new URLSearchParams(location.search).has('devmode')) {
+const query = new URLSearchParams(location.search);
+if (query.has('devmode')) {
   (window as unknown as { androidBridge?: unknown }).androidBridge = {
     postMessage: () => undefined,
   };
@@ -89,7 +91,7 @@ store.set(savedAppsStateAtom, {
   address: WALLET,
   status: 'read',
   saved: { pins: [], data: { folders: [], bookmarks: [] }, order: [] },
-  hasCopy: false,
+  hasCopy: query.has('saved'),
 });
 const previewStorage = new Map<string, unknown>([
   ['qortal_app_bookmarks_by_address', hubBookmarks],
@@ -225,28 +227,53 @@ store.set(mobileTabOrganizationStateAtom, {
   ready: true,
 });
 
-let openTabs = [
-  { tabId: 't1', service: 'APP', name: 'Q-Tube', label: 'Q-Tube' },
-  { tabId: 't2', service: 'WEBSITE', name: 'Torq', label: 'Torq' },
-  { tabId: 't3', service: 'APP', name: 'Q-Mail', label: 'Q-Mail' },
-  { tabId: 't4', service: 'APP', name: 'Q-Wallets', label: 'Q-Wallets' },
-  { tabId: 't5', service: 'APP', name: 'Quitter', label: 'Quitter' },
-  {
-    tabId: 't6',
-    service: 'APP',
-    name: 'Q-Tube',
-    label: 'Q-Tube',
-    path: '/video/qortal-intro',
-  },
-  {
-    tabId: 't7',
-    service: 'APP',
-    name: 'Q-Tube',
-    label: 'Q-Tube',
-    path: '/channel/crowetic',
-  },
-];
+let openTabs =
+  query.get('tabs') === '0'
+    ? []
+    : [
+        { tabId: 't1', service: 'APP', name: 'Q-Tube', label: 'Q-Tube' },
+        { tabId: 't2', service: 'WEBSITE', name: 'Torq', label: 'Torq' },
+        { tabId: 't3', service: 'APP', name: 'Q-Mail', label: 'Q-Mail' },
+        { tabId: 't4', service: 'APP', name: 'Q-Wallets', label: 'Q-Wallets' },
+        { tabId: 't5', service: 'APP', name: 'Quitter', label: 'Quitter' },
+        {
+          tabId: 't6',
+          service: 'APP',
+          name: 'Q-Tube',
+          label: 'Q-Tube',
+          path: '/video/qortal-intro',
+        },
+        {
+          tabId: 't7',
+          service: 'APP',
+          name: 'Q-Tube',
+          label: 'Q-Tube',
+          path: '/channel/crowetic',
+        },
+      ];
 let selected = openTabs[1];
+
+const categories = [
+  { id: 'ART', name: 'Art and Design' },
+  { id: 'BLOCKCHAIN', name: 'Cryptocurrency and Blockchain' },
+  { id: 'EDUCATION', name: 'Education' },
+  { id: 'ENTERTAINMENT', name: 'Entertainment' },
+  { id: 'FINANCE', name: 'Finance' },
+  { id: 'GAMES', name: 'Games' },
+  { id: 'MUSIC', name: 'Music' },
+  { id: 'NEWS', name: 'News' },
+  { id: 'OTHER', name: 'Uncategorized' },
+];
+const publishedApps = Array.from({ length: 60 }, (_, index) => ({
+  name: index % 7 === 0 ? `Q-Something${index}` : `App number ${index}`,
+  service: index % 5 === 0 ? 'WEBSITE' : 'APP',
+  created: 1_700_000_000_000 + index * 86_400_000,
+  metadata: {
+    title: `App number ${index}`,
+    description: 'What it does, in a line that may well be too long to fit.',
+    category: categories[index % (categories.length - 2)].id,
+  },
+}));
 const broadcast = () =>
   executeEvent('setTabsToNav', {
     data: { tabs: openTabs, selectedTab: selected },
@@ -260,6 +287,11 @@ subscribeToEvent('closeAllTabs', () => {
   openTabs = [];
   broadcast();
 });
+subscribeToEvent('closeTabs', (event: CustomEvent) => {
+  const closing: string[] = event.detail?.data?.tabIds ?? [];
+  openTabs = openTabs.filter((tab) => !closing.includes(tab.tabId));
+  broadcast();
+});
 subscribeToEvent('setSelectedTab', (event: CustomEvent) => {
   selected = event.detail?.data;
   console.log('[preview] select tab', selected?.name);
@@ -271,10 +303,15 @@ subscribeToEvent('addTab', (event: CustomEvent) => {
 
 function Preview() {
   const { toggleTheme } = useThemeContext();
-  const overlay = new URLSearchParams(location.search).has('overlay');
-  const [overlayOpen, setOverlayOpen] = useState(overlay);
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [libraryTab, setLibraryTab] = useState<AppsLibraryTabValue>('pinned');
+  const setSlot = useSetAtom(appsTopBarSlotAtom);
+  const [onApp, setOnApp] = useState(query.has('app'));
+  const [addressOpen, setAddressOpen] = useState(false);
+  useEffect(() => {
+    subscribeToEvent('newTabWindow', () => setOnApp(false));
+    subscribeToEvent('openGlobalSnackBar', (event: CustomEvent) =>
+      console.log('[preview] says', event.detail?.message)
+    );
+  }, []);
   useEffect(() => {
     const timer = setTimeout(broadcast, 50);
     return () => clearTimeout(timer);
@@ -286,48 +323,65 @@ function Preview() {
         display: 'flex',
         flexDirection: 'column',
         height: '100dvh',
+        position: 'relative',
       }}
     >
       <Stack
         direction="row"
         spacing={1}
-        sx={{ flexShrink: 0, height: 52, p: 1 }}
+        sx={{ alignItems: 'center', flexShrink: 0, height: 52, px: 1.25 }}
       >
         <Button size="small" variant="outlined" onClick={toggleTheme}>
           theme
         </Button>
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={() => setOverlayOpen((v) => !v)}
-        >
-          tabs overlay
-        </Button>
-        <Button size="small" variant="outlined" onClick={broadcast}>
-          refresh tabs
-        </Button>
-      </Stack>
-      <Box
-        ref={setScroller}
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pb: 4 }}
-      >
-        <Box sx={{ mb: 2, mt: 1 }}>
-          <AppsTabs
-            currentTab={libraryTab}
-            isMobile
-            onTabChange={setLibraryTab}
+        {onApp ? (
+          <MobileTopBarSearch
+            activeTab={openTabs[0]}
+            activeTabId="t1"
+            activeTabTitle="Q-Tube"
+            activeTabUrl="qortal://APP/Q-Tube/channel/crowetic"
+            expanded={addressOpen}
+            onExpandedChange={setAddressOpen}
+            showActiveTabUrl={!addressOpen}
           />
-        </Box>
-        <PinnedHome
-          isVisible
-          onBrowseApps={() => console.log('[preview] browse apps')}
-          scrollParent={scroller}
+        ) : null}
+        <Box
+          ref={setSlot}
+          sx={{
+            alignItems: 'center',
+            display: 'flex',
+            flex: '1 1 0',
+            justifyContent: 'space-evenly',
+            minWidth: 0,
+          }}
+        />
+        <Box
+          sx={{
+            bgcolor: 'action.selected',
+            borderRadius: '50%',
+            flexShrink: 0,
+            height: 36,
+            width: 36,
+          }}
+        />
+      </Stack>
+      {onApp ? (
+        <Box sx={{ color: 'text.secondary', p: 3 }}>The app's page</Box>
+      ) : null}
+      <Box sx={{ display: onApp ? 'none' : 'block', flex: 1, minHeight: 0 }}>
+        <AppsLibraryDesktop
+          availableQapps={publishedApps}
+          categories={categories}
+          contentHeight="100%"
+          externalSearchRequest={null}
+          getQapps={() => undefined}
+          isMobile
+          isShow={!onApp}
+          myAddress={WALLET}
+          myName="preview"
+          setMode={(mode: string) => console.log('[preview] page', mode)}
         />
       </Box>
-      <MobileTabsOverlay
-        open={overlayOpen}
-        onClose={() => setOverlayOpen(false)}
-      />
     </Box>
   );
 }

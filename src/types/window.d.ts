@@ -1032,6 +1032,14 @@ declare global {
         scopeType: 'group' | 'dm',
         groupId?: number
       ) => Promise<{ success: boolean; silence?: unknown; error?: string }>;
+      /**
+       * GO: everyone `ownerAddress` blocked (the whole list). They are left
+       * out of history, counts, live events and calls until unblocked.
+       */
+      setBlockedAddresses?: (
+        ownerAddress: string,
+        addresses: string[]
+      ) => Promise<{ success: boolean; error?: string }>;
       setActiveDirectChat: (
         localAddress: string,
         peerAddress: string,
@@ -1140,6 +1148,14 @@ declare global {
       getDirectHistory: (
         myAddress: string,
         peerAddress: string,
+        limit?: number
+      ) => Promise<unknown[]>;
+      /** GO: the events of a DM older than the given one (the next page up). */
+      getDirectHistoryBefore?: (
+        myAddress: string,
+        peerAddress: string,
+        beforeTimestamp: number,
+        beforeEventId: string,
         limit?: number
       ) => Promise<unknown[]>;
       /** GO: the account's own friend events in one DM (friend restore). */
@@ -1494,6 +1510,8 @@ declare global {
           scopeId: string;
           expiresAt: number | null;
           active: boolean;
+          /** GO: from a block or unblock, not from "Hide user". */
+          blocked?: true;
         }) => void
       ) => () => void;
       onTyping: (
@@ -1685,6 +1703,11 @@ declare global {
         } | null;
         error?: string;
       }>;
+      /**
+       * Keeps a stored file that no message refers to yet, until the returned
+       * function is called. On phones only.
+       */
+      hold?: (fileHash: string) => () => void;
       getStorageStatus: () => Promise<{
         success: boolean;
         status?: {

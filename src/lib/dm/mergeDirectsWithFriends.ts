@@ -9,6 +9,14 @@ export type DirectRow = {
   [key: string]: unknown;
 };
 
+/** The rows of people who are not blocked (friends stay friends meanwhile). */
+export function withoutBlockedDirects<T extends { address?: string }>(
+  rows: T[],
+  blocked: Record<string, boolean>
+): T[] {
+  return (rows || []).filter((row) => !blocked[row?.address]);
+}
+
 /**
  * Merges socket `directs` with friend-only addresses so the sidebar shows
  * friends even when there is no message history yet.

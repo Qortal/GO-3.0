@@ -75,6 +75,7 @@ import {
   saveSavedAppsBase,
   saveSavedAppsReplica,
 } from '../Apps/AppsLauncher/savedAppsSync';
+import { savingSettingsAtom } from './savingSettings';
 import { useRevertSettings } from './useRevertSettings';
 import { useSaveSettingsToQdn } from './useSaveSettingsToQdn';
 
@@ -317,6 +318,35 @@ describe('saving the settings to QDN', () => {
     expect(qdn.read).toBe(1);
     // And the app pinned on the other device is still there.
     expect(publishedPins()).toEqual([pin('Q-Mail')]);
+  });
+
+  it('publishes once when saving is asked for again meanwhile', async () => {
+    const { store, result } = renderSettings([pin('Q-Tube')]);
+
+    await act(async () => {
+      const first = result.current.save();
+      expect(store.get(savingSettingsAtom)).toBe(true);
+      expect(await result.current.save()).toBe('canceled');
+      expect(await first).toBe('saved');
+    });
+    expect(
+      sent.calls.filter((entry) => entry.action === 'publishOnQDN')
+    ).toHaveLength(1);
+    expect(store.get(savingSettingsAtom)).toBe(false);
+  });
+
+  it('can save again after it was called off', async () => {
+    const { store, result } = renderSettings([pin('Q-Tube')]);
+    ui.cancel = true;
+    await act(async () => {
+      expect(await result.current.save()).toBe('canceled');
+    });
+    expect(store.get(savingSettingsAtom)).toBe(false);
+
+    ui.cancel = false;
+    await act(async () => {
+      expect(await result.current.save()).toBe('saved');
+    });
   });
 });
 

@@ -25,9 +25,10 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import { useAtom, useStore } from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import {
   authenticatePasswordAtom,
+  isLoadingAuthenticateAtom,
   mobileLoginSettingsOpenAtom,
 } from '../atoms/global';
 import { PasswordField, ErrorText } from './index';
@@ -51,20 +52,29 @@ import {
 import { ConnectionModeModal } from './Auth/ConnectionModeModal';
 import { MobileLoginSettingsModal } from './Auth/MobileLoginSettingsModal';
 import { WalletAccountEditDialog } from './Auth/WalletAccountEditDialog';
+import { BACK_PRIORITY, useAndroidBack } from '../utils/androidBack';
 import { isCapacitor } from '../utils/platform';
-import { getWallets, storeWallets } from '../background/background.ts';
+import {
+  getWallets,
+  removeStoredSession,
+  storeWallets,
+} from '../background/background.ts';
 import {
   isBiometricHardwareAvailable,
   isBiometricUnlockConfigured,
   biometricUnlockWallet,
+  disableBiometricUnlock,
   prefetchWalletSessionProbe,
   prewarmBiometricUnlockKdf,
   syncBiometricAutoPromptFlag,
   warmUpBiometricHardware,
   wasEarlyBiometricPromptCancelled,
 } from '../utils/walletBiometricAuth';
+import { clearWalletKdfSessionCache } from '../utils/walletKdfSessionCache';
+import { clearWalletUnlockSession } from '../utils/walletUnlockSession';
 import { prewarmKdfWorkers } from '../encryption/kdf';
 import { useSecureScreen } from '../hooks/useSecureScreen';
+import { clearStagedShareFiles } from '../utils/mobileFileShare';
 import { clearReceivedChatFiles } from '../utils/receivedChatFiles';
 import { clearQdnAvatarCache } from '../lib/qdnAvatars';
 import { clearQdnAvatarPrewarmPeerNames } from '../lib/qdnAvatars/prewarmSources';
@@ -114,9 +124,16 @@ const isAddressLikeLabel = (value?: string, walletAddress?: string) => {
   );
 };
 
+/**
+ * The account's name as its backup file has it. A second backup beside the
+ * first is saved as "qortal_backup_<address> (1).json": that number is no name.
+ */
 const parsefilenameQortal = (filename?: string) => {
   if (!filename) return '';
-  return filename.startsWith('qortal_backup_') ? filename.slice(14) : filename;
+  return filename
+    .replace(/^qortal_backup_/, '')
+    .replace(/\.json$/i, '')
+    .replace(/^(Q[1-9A-HJ-NP-Za-km-z]{25,}) ?\(\d+\)$/, '$1');
 };
 
 export const AuthenticationForm = ({
@@ -161,11 +178,15 @@ export const AuthenticationForm = ({
   );
   const [biometricUnlockReady, setBiometricUnlockReady] = useState(false);
   const [biometricUnlockBusy, setBiometricUnlockBusy] = useState(false);
+  const isUnlocking = useAtomValue(isLoadingAuthenticateAtom);
   const [biometricStateResolved, setBiometricStateResolved] = useState(false);
   const [showPasswordFallback, setShowPasswordFallback] = useState(
     initialPasswordFallback
   );
   const [editOpen, setEditOpen] = useState(false);
+  // This account in GO's list: what the details show and save. Null for one
+  // that is only opened from a file: there is nowhere to save a name.
+  const [storedWallet, setStoredWallet] = useState<RawWallet | null>(null);
   const didAutoAuthenticateRef = useRef(false);
   const didAutoBiometricRef = useRef(false);
   // The scan is torn down whenever the app leaves the screen — the phone
@@ -236,6 +257,23 @@ export const AuthenticationForm = ({
   }, [rawWallet?.address0, primaryName]);
 
   const walletAddress = rawWallet?.address0?.trim() || '';
+
+  useEffect(() => {
+    let isMounted = true;
+    getWallets()
+      .then((wallets) => {
+        if (!isMounted) return;
+        setStoredWallet(
+          wallets?.find((wallet) => wallet?.address0 === walletAddress) ?? null
+        );
+      })
+      .catch(console.error);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [walletAddress]);
+
   // Only a registered name has an avatar. The wallet's own label is text the
   // user typed: asking QDN for an avatar under it could show a stranger's.
   const effectivePrimaryName = primaryName?.trim() || '';
@@ -413,6 +451,19 @@ export const AuthenticationForm = ({
     showBiometricPrimary,
   ]);
 
+  // Android Back goes to the account list, like the arrow, but not while the
+  // account is being unlocked, nor from under an open window.
+  useAndroidBack(
+    () => {
+      if (!isUnlocking && !biometricUnlockBusy) onBack();
+      return true;
+    },
+    {
+      enabled: !editOpen && !isLoginSettingsOpen,
+      priority: BACK_PRIORITY.detail,
+    }
+  );
+
   const avatarSrc = resolveWalletAvatarSrc({
     primaryName: effectivePrimaryName,
     walletAddress,
@@ -430,7 +481,7 @@ export const AuthenticationForm = ({
   const titleLabel = isAddressLikeLabel(displayLabel, walletAddress)
     ? addressLabel || unnamedAccountLabel
     : displayLabel;
-  const canEditAccountName = !primaryName && !rawWallet?.filename;
+  const canEditAccountName = !primaryName && Boolean(storedWallet);
 
   const handleSaveWalletEdit = useCallback(
     async ({ name, note }: { name?: string; note: string }) => {
@@ -440,16 +491,19 @@ export const AuthenticationForm = ({
       );
       if (idx < 0) return;
 
-      const updated = {
-        ...wallets[idx],
+      const edits = {
         ...(canEditAccountName && name != null ? { name } : {}),
         note,
       };
+      const updated = { ...wallets[idx], ...edits };
       wallets[idx] = updated;
       await storeWallets(wallets);
-      onWalletUpdated?.(updated);
+      setStoredWallet(updated);
+      // A backup file can have a password of its own: what was opened stays
+      // open, only its name and note change.
+      onWalletUpdated?.({ ...rawWallet, ...edits });
     },
-    [canEditAccountName, onWalletUpdated, walletAddress]
+    [canEditAccountName, onWalletUpdated, rawWallet, walletAddress]
   );
 
   const handleRemoveWallet = useCallback(async () => {
@@ -461,21 +515,28 @@ export const AuthenticationForm = ({
       wallets.splice(idx, 1);
       await storeWallets(wallets);
     }
-    // The device keeps nothing about a removed wallet: not its name, its
-    // avatar, or that it was the last one used.
+    // The device keeps nothing about a removed wallet: not its fingerprint
+    // password, its key, its name, its avatar, or that it was the last one
+    // used.
     if (walletAddress) {
       clearQdnAvatarPrewarmPeerNames();
       await Promise.allSettled([
+        disableBiometricUnlock(walletAddress),
+        removeStoredSession(walletAddress),
         forgetWalletPrimaryName(walletAddress),
         clearWalletAvatarCache(walletAddress),
         // Received chat files are not kept per account, and nobody is signed
         // in here: whatever is left comes from a session GO was closed in
         // without a logout (N-22).
         clearReceivedChatFiles(),
+        // Their copies made for Share / "Open with" too.
+        clearStagedShareFiles(),
         // The avatar cache is shared by every account on this device, and its
         // names show who this one talked to: it is rebuilt as GO is used.
         clearQdnAvatarCache(),
       ]);
+      clearWalletKdfSessionCache(walletAddress);
+      clearWalletUnlockSession(walletAddress);
       clearLastAuthenticatedWalletAddress(walletAddress);
       forgetChosenName(walletAddress);
     }
@@ -1094,8 +1155,8 @@ export const AuthenticationForm = ({
       <WalletAccountEditDialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        wallet={rawWallet}
-        displayName={displayLabel}
+        wallet={storedWallet ?? rawWallet}
+        displayName={titleLabel}
         addressLabel={addressLabel}
         avatarSrc={avatarSrc}
         canEditAccountName={canEditAccountName}

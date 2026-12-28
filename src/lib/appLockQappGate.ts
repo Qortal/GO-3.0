@@ -20,12 +20,18 @@ import i18n from 'i18next';
  * right; they never act as the user.
  */
 
-/** Q-App messages that only report navigation; they never act as the user. */
+/**
+ * Q-App messages that only report navigation or answer GO's back press; they
+ * never act as the user.
+ */
 export const QAPP_MESSAGES_ALLOWED_WHILE_LOCKED: ReadonlySet<string> = new Set([
   'LINK_TO_QDN_RESOURCE',
   'QDN_RESOURCE_DISPLAYED',
   'NAVIGATION_HISTORY',
   'NAVIGATION_SUCCESS',
+  // Android Back for the app's own layers (components/Apps/qappBack.ts).
+  'SET_BACK_HANDLER',
+  'ANDROID_BACK_RESULT',
 ]);
 
 type QappRequestLockGateOptions = {

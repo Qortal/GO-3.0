@@ -35,8 +35,10 @@ import { isCapacitor } from '../../utils/platform';
 import { isAndroidPackageFile } from '../../utils/androidPackageFiles';
 import { openSavedMobileFile } from '../../utils/mobileFileSave';
 import { installQappFrameScripts } from '../../utils/qappFrameScripts';
+import { startHeldDownloadsListener } from '../../utils/heldDownloads';
 import { startQappFetchProgressListener } from '../../utils/qappFetchProgress';
 import {
+  cancelQdnSave,
   dismissQdnTransfer,
   getQdnTransfers,
   minimizeQdnTransfer,
@@ -341,6 +343,18 @@ function TransferCard({
                   {t('core:file_transfer.open')}
                 </Button>
               )}
+              {active && transfer.cancellable && (
+                <Button
+                  size="small"
+                  color="inherit"
+                  onClick={() => cancelQdnSave(transfer.id)}
+                  sx={{ flexShrink: 0 }}
+                >
+                  {t('core:action.cancel', {
+                    postProcess: 'capitalizeFirstChar',
+                  })}
+                </Button>
+              )}
               {active ? (
                 <IconButton
                   size="small"
@@ -363,7 +377,9 @@ function TransferCard({
             {active && (
               <LinearProgress
                 variant={
-                  transfer.percent >= 0 ? 'determinate' : 'indeterminate'
+                  transfer.percent >= 0 || transfer.waiting
+                    ? 'determinate'
+                    : 'indeterminate'
                 }
                 value={Math.max(0, transfer.percent)}
                 aria-label={transfer.filename}
@@ -393,7 +409,12 @@ export function QdnTransfersOverlay() {
   useEffect(() => {
     if (!isCapacitor()) return undefined;
     void installQappFrameScripts();
-    return startQappFetchProgressListener();
+    const stopHeldDownloads = startHeldDownloadsListener();
+    const stopFetchProgress = startQappFetchProgressListener();
+    return () => {
+      stopHeldDownloads();
+      stopFetchProgress();
+    };
   }, []);
 
   const visible = transfers

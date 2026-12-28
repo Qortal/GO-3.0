@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
+import { blockedAddressesAtom } from '../atoms/global';
 import { appLockedAtom } from '../atoms/presence';
 import { getPrimaryNamesForAddresses } from '../components/Group/groupApi';
 import { mergeReticulumPayloadWithVerifiedEnvelope } from '../utils/reticulumEventEnvelope';
@@ -32,9 +33,14 @@ import {
 } from '../lib/reticulum/dmE2eSend';
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
+import {
+  keepUnansweredDirectMessage,
+  takeUnansweredDirectMessage,
+} from '../messaging/unsentDirectMessages';
 import { TIME_MONTHS_1_IN_MILLISECONDS } from '../constants/constants';
 import { afterNextPaint } from '../utils/afterNextPaint';
 import {
+  dropWarmDirectEvent,
   getKnownReticulumChatEnabled,
   markWarmChatOpen,
   readWarmDirectHistory,
@@ -244,6 +250,13 @@ export type ReticulumDirectPublishFailureCode =
   | 'e2e_key_failed'
   /** The engine refused a plain event in a conversation that encrypts. */
   | 'e2e_required';
+
+/** A signed message as the engine gets it, and this device's own copy. */
+export type SignedDirectMessage = {
+  event: ReticulumDmEvent;
+  optimisticEvent: ReticulumDmEvent;
+  sealed: boolean;
+};
 
 export type ReticulumDirectPublishResult = {
   success: boolean;
@@ -710,6 +723,78 @@ export const mergeEvents = (
   );
 };
 
+/**
+ * The chats on screen, each told when a message did not go out after all: a
+ * DM left and opened again while it was being sent shows it from the copy.
+ */
+const unsentListeners = new Set<(eventId: string) => void>();
+
+/**
+ * How far back the history of one DM (`key`) has been read: the oldest event
+ * read so far, and whether the engine may hold older ones.
+ */
+type DirectHistoryStart = {
+  key: string;
+  timestamp: number;
+  eventId: string;
+  hasOlder: boolean;
+};
+
+/** Where a read of the newest events begins (they come oldest first). */
+const startOfLatestHistory = (
+  key: string,
+  events: readonly ReticulumDmEvent[]
+): DirectHistoryStart | null =>
+  events.length > 0
+    ? {
+        key,
+        timestamp: events[0].timestamp,
+        eventId: events[0].eventId,
+        hasOlder:
+          events.length >= RETICULUM_DIRECT_HISTORY_LIMIT &&
+          typeof window.reticulumChat?.getDirectHistoryBefore === 'function',
+      }
+    : null;
+
+/** The engine's order: event ids by their characters, not by language. */
+const isBeforeDirectEvent = (
+  left: Pick<ReticulumDmEvent, 'timestamp' | 'eventId'>,
+  right: Pick<ReticulumDmEvent, 'timestamp' | 'eventId'>
+) =>
+  left.timestamp < right.timestamp ||
+  (left.timestamp === right.timestamp && left.eventId < right.eventId);
+
+/**
+ * Without what is older than the newest part, which is read again when the
+ * reader gets there. A history that fits in one read has nothing older.
+ */
+const fromLatestHistory = (
+  events: ReticulumDmEvent[],
+  start: DirectHistoryStart | null
+) =>
+  start?.hasOlder
+    ? events.filter((event) => !isBeforeDirectEvent(event, start))
+    : events;
+
+/** Whether `older` adds a message to `loaded` that will show. */
+const bringsDirectMessage = (
+  older: readonly ReticulumDmEvent[],
+  loaded: readonly ReticulumDmEvent[]
+) => {
+  const loadedIds = new Set(loaded.map((event) => event.eventId));
+  const deletedIds = new Set(
+    [...loaded, ...older]
+      .filter((event) => event.eventType === 'delete')
+      .map((event) => event.targetEventId)
+  );
+  return older.some(
+    (event) =>
+      event.eventType === 'message' &&
+      !loadedIds.has(event.eventId) &&
+      !deletedIds.has(event.eventId)
+  );
+};
+
 export function useReticulumDirectChat(
   myAddress?: string,
   peerAddress?: string
@@ -738,6 +823,31 @@ export function useReticulumDirectChat(
   // sent (a DM whose history never loaded must not get a partial copy).
   const loadedInitialHistoryKeyRef = useRef(loadedInitialHistoryKey);
   loadedInitialHistoryKeyRef.current = loadedInitialHistoryKey;
+  // Only reads move it: an event that comes in live can be older than stored
+  // ones that were not read yet.
+  const [historyStart, setHistoryStartState] = useState(() =>
+    warmStart
+      ? startOfLatestHistory(`${myAddress}:${peerAddress}`, warmStart)
+      : null
+  );
+  const historyStartRef = useRef(historyStart);
+  const setHistoryStart = useCallback((next: DirectHistoryStart | null) => {
+    const current = historyStartRef.current;
+    if (current === next || (current && next && sameFields(current, next))) {
+      return;
+    }
+    historyStartRef.current = next;
+    setHistoryStartState(next);
+  }, []);
+  // Whether this showing of the chat has read its history (not just a copy).
+  const historyReadRef = useRef(false);
+  const loadingOlderGenerationRef = useRef(-1);
+  // Until a page is on screen the reader is still at the old top, where every
+  // move of the finger asks for the next one.
+  const olderPageDrawnRef = useRef(true);
+  useEffect(() => {
+    olderPageDrawnRef.current = true;
+  }, [events]);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
   const pendingRef = useRef<ReticulumDmEvent[]>([]);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -746,6 +856,20 @@ export function useReticulumDirectChat(
   const primaryNameCacheRef = useRef<Map<string, string>>(new Map());
   const activeConversationGenerationRef = useRef(0);
   const visibilityRevisionRef = useRef(0);
+
+  const dropUnsentEvent = useCallback((eventId: string) => {
+    setEvents((prev) =>
+      prev.some((existing) => existing.eventId === eventId)
+        ? prev.filter((existing) => existing.eventId !== eventId)
+        : prev
+    );
+  }, []);
+  useEffect(() => {
+    unsentListeners.add(dropUnsentEvent);
+    return () => {
+      unsentListeners.delete(dropUnsentEvent);
+    };
+  }, [dropUnsentEvent]);
 
   const valid = Boolean(myAddress && peerAddress);
   const activeHistoryKey = valid ? `${myAddress}:${peerAddress}` : '';
@@ -822,6 +946,7 @@ export function useReticulumDirectChat(
   // dropped on lock and account change. The peer key is the engine's, from
   // the peer's stored events: the node is asked nothing.
   const locked = useAtomValue(appLockedAtom);
+  const jotaiStore = useStore();
   const e2eEncrypted = e2eState?.encrypted === true;
   const e2eConversationId = e2eState?.conversationId || '';
   const e2ePeerPublicKey = e2eState?.peerPublicKey?.trim() || '';
@@ -980,20 +1105,42 @@ export function useReticulumDirectChat(
       myAddress,
       peerAddress
     );
-    // Shown again by the <Activity> it is parked in: the copy kept on hiding
-    // holds the very events still on screen, and publishing it again drew
-    // the whole conversation anew.
+    // Newer events than in the copy: what the list still holds of this chat
+    // stays until they are read. Either way only the newest part, a page
+    // further up is loaded again when the reader gets there.
+    const kept =
+      cached ??
+      eventsRef.current
+        .filter((event) =>
+          isReticulumDmEventBetween(event, myAddress, peerAddress)
+        )
+        .slice(-RETICULUM_DIRECT_HISTORY_LIMIT);
+    // Shown again by the <Activity> it is parked in: these are the very
+    // events still on screen, and publishing them again drew the whole
+    // conversation anew.
     const reshown =
       lastRunKeyRef.current === cacheKey &&
-      !!cached?.length &&
-      cached.length === eventsRef.current.length &&
-      cached.every((event, index) => event === eventsRef.current[index]);
+      kept.length > 0 &&
+      kept.length === eventsRef.current.length &&
+      kept.every((event, index) => event === eventsRef.current[index]);
     lastRunKeyRef.current = cacheKey;
     let historyShown = false;
+    if (!reshown) {
+      setHistoryStart(startOfLatestHistory(cacheKey, kept));
+      if (kept.length > 0) setEvents(kept);
+    }
     if (cached?.length) {
-      if (!reshown) setEvents(cached);
       setLoadedInitialHistoryKey(cacheKey);
       historyShown = true;
+    }
+    // Blocked while this chat was parked, where it doesn't hear of it: their
+    // messages go, as they do from an open chat.
+    if (jotaiStore.get(blockedAddressesAtom)[peerAddress]) {
+      setEvents((previous) =>
+        previous.some((event) => event.senderAddress === peerAddress)
+          ? previous.filter((event) => event.senderAddress !== peerAddress)
+          : previous
+      );
     }
     const generation = activeConversationGenerationRef.current + 1;
     activeConversationGenerationRef.current = generation;
@@ -1006,6 +1153,33 @@ export function useReticulumDirectChat(
       if (!cancelled) currentConversationId = conversationId;
       return conversationId;
     });
+    // The first read counts, whatever was kept: what is older than it goes, so
+    // that nothing is missing in between. A later one leaves the pages loaded
+    // further up as they are.
+    historyReadRef.current = false;
+    const mergeLatestHistory = (
+      history: ReticulumDmEvent[],
+      merge: (previous: ReticulumDmEvent[]) => ReticulumDmEvent[]
+    ) => {
+      const start = startOfLatestHistory(cacheKey, history);
+      const current = historyStartRef.current;
+      const first = !historyReadRef.current;
+      historyReadRef.current = true;
+      if (
+        first ||
+        !start?.hasOlder ||
+        current?.key !== cacheKey ||
+        !isBeforeDirectEvent(current, start)
+      ) {
+        setHistoryStart(start);
+      }
+      setEvents((previous) =>
+        keepIfSame(
+          previous,
+          merge(first ? fromLatestHistory(previous, start) : previous)
+        )
+      );
+    };
     const refreshHistory = (reconcileExpiry = false, attempt = 0) => {
       const expectedVisibilityRevision = visibilityRevisionRef.current;
       const stillCurrent = () =>
@@ -1034,20 +1208,17 @@ export function useReticulumDirectChat(
           if (ownStream) senderStreamIdRef.current = ownStream;
           if (reconcileExpiry) {
             const now = Date.now();
-            setEvents((previous) =>
-              keepIfSame(
-                previous,
-                mergeEvents(
-                  named.events,
-                  previous.filter(
-                    (event) => event.expiresAt == null || event.expiresAt > now
-                  )
+            mergeLatestHistory(named.events, (previous) =>
+              mergeEvents(
+                named.events,
+                previous.filter(
+                  (event) => event.expiresAt == null || event.expiresAt > now
                 )
               )
             );
           } else {
-            setEvents((previous) =>
-              keepIfSame(previous, mergeEvents(previous, named.events))
+            mergeLatestHistory(named.events, (previous) =>
+              mergeEvents(previous, named.events)
             );
           }
           writeWarmDirectHistory(myAddress, peerAddress, named.events);
@@ -1194,7 +1365,14 @@ export function useReticulumDirectChat(
               activeConversationGenerationRef.current === generation &&
               visibilityRevisionRef.current === silenceVisibilityRevision
             ) {
-              setEvents((previous) => mergeEvents(previous, enriched));
+              // The pages further up were read before the change: they are
+              // read again when the reader gets there.
+              const start = startOfLatestHistory(cacheKey, enriched);
+              historyReadRef.current = true;
+              setHistoryStart(start);
+              setEvents((previous) =>
+                mergeEvents(fromLatestHistory(previous, start), enriched)
+              );
             }
           });
         })
@@ -1249,7 +1427,105 @@ export function useReticulumDirectChat(
       pendingRef.current = [];
       primaryNameCacheRef.current.clear();
     };
-  }, [enabled, enqueue, myAddress, peerAddress, valid]);
+  }, [
+    enabled,
+    enqueue,
+    jotaiStore,
+    myAddress,
+    peerAddress,
+    setHistoryStart,
+    valid,
+  ]);
+
+  const publishSigned = useCallback(
+    async (
+      signed: SignedDirectMessage,
+      contentKey?: string
+    ): Promise<ReticulumDirectPublishResult> => {
+      const { event, optimisticEvent, sealed } = signed;
+      const { eventId, recipientAddress: peer } = event;
+      // Show the message before the publish round-trip: fanning it out over
+      // Reticulum can take a while, and the sender should not be left watching
+      // their own text disappear into nothing. Merging is keyed on eventId, so
+      // the confirmed copy replaces this one rather than duplicating it.
+      let optimisticApplied = true;
+      setEvents((prev) => {
+        const next = mergeEvents(prev, [optimisticEvent]);
+        // Kept as this DM's copy only when its history is the one on screen:
+        // a copy holding just the sent message would read as current (its
+        // newest event is the DM's latest), and opening the DM again would
+        // then mark older unread messages read before they show.
+        if (
+          myAddress &&
+          peer &&
+          loadedInitialHistoryKeyRef.current === `${myAddress}:${peer}`
+        ) {
+          writeWarmDirectHistory(
+            myAddress,
+            peer,
+            next.filter((existing) =>
+              isReticulumDmEventBetween(existing, myAddress, peer)
+            )
+          );
+        }
+        return next;
+      });
+      const rollbackOptimistic = () => {
+        optimisticApplied = false;
+        dropWarmDirectEvent(peer, eventId);
+        dropUnsentEvent(eventId);
+        unsentListeners.forEach((drop) => drop(eventId));
+      };
+      void addPrimaryNamesToDirectEvents(
+        [optimisticEvent],
+        primaryNameCacheRef.current
+      )
+        .then((enriched) => {
+          if (!optimisticApplied) return;
+          setEvents((prev) => mergeEvents(prev, enriched));
+        })
+        .catch(() => {});
+
+      // The engine stores a message, and shows it, before it sends it out.
+      let stored = false;
+      const offStored = window.reticulumChat?.onDirectEvent?.((shown) => {
+        const shownEvent = shown?.event as ReticulumDmEvent | undefined;
+        if (shownEvent?.eventId === eventId) stored = true;
+      });
+      let result;
+      try {
+        result = await window.reticulumChat?.publishDirectEvent?.(event);
+      } catch (error) {
+        if (!stored) {
+          if (contentKey) keepUnansweredDirectMessage(peer, contentKey, signed);
+          rollbackOptimistic();
+          throw error;
+        }
+        // Only the answer was late: the message is on its way.
+        result = { success: true };
+      } finally {
+        offStored?.();
+      }
+      if (!result?.success) rollbackOptimistic();
+      if (result?.success) {
+        if (sealed) {
+          setE2eState((current) =>
+            current && current.conversationId === event.conversationId
+              ? { ...current, encrypted: true }
+              : current
+          );
+        }
+        return { ...result, eventId };
+      }
+      // The engine refused a plain event: the conversation turned encrypted
+      // after the state was read. Nothing went out.
+      if (!sealed && result?.error === RETICULUM_DM_E2E_REQUIRED_ERROR) {
+        return publishFailure('e2e_required');
+      }
+      return { success: false, error: result?.error };
+    },
+    [dropUnsentEvent, myAddress]
+  );
 
   const publishOnce = useCallback(
     async ({
@@ -1260,6 +1536,7 @@ export function useReticulumDirectChat(
       expiryDurationMs,
       peerPublicKey,
       resolvePeerPublicKey,
+      contentKey,
     }: {
       chatReference?: string;
       messageText: string;
@@ -1270,6 +1547,11 @@ export function useReticulumDirectChat(
       peerPublicKey?: string;
       /** Asked for the peer's key only when sealing and no known key fits. */
       resolvePeerPublicKey?: () => Promise<string | null | undefined>;
+      /**
+       * Everything the message says. Sent again after an answer that never
+       * came, the same content is the same event, so nobody gets it twice.
+       */
+      contentKey?: string;
     }): Promise<ReticulumDirectPublishResult> => {
       const actualPeerAddress = String(
         peerAddressOverride || peerAddress || ''
@@ -1277,6 +1559,10 @@ export function useReticulumDirectChat(
       if (!enabled || !myAddress || !actualPeerAddress) {
         return { success: false, error: 'Reticulum chat is disabled' };
       }
+      const unanswered = contentKey
+        ? takeUnansweredDirectMessage(myAddress, actualPeerAddress, contentKey)
+        : null;
+      if (unanswered) return publishSigned(unanswered, contentKey);
       const conversationId = await conversationIdFor(
         myAddress,
         actualPeerAddress
@@ -1464,75 +1750,12 @@ export function useReticulumDirectChat(
           ? { openedPayload: plainPayload, payloadState: 'opened' as const }
           : { payloadState: 'plain' as const }),
       };
-      // Show the message before the publish round-trip: fanning it out over
-      // Reticulum can take a while, and the sender should not be left watching
-      // their own text disappear into nothing. Merging is keyed on eventId, so
-      // the confirmed copy replaces this one rather than duplicating it.
-      let optimisticApplied = true;
-      setEvents((prev) => {
-        const next = mergeEvents(prev, [optimisticEvent]);
-        // Kept as this DM's copy only when its history is the one on screen:
-        // a copy holding just the sent message would read as current (its
-        // newest event is the DM's latest), and opening the DM again would
-        // then mark older unread messages read before they show.
-        if (
-          myAddress &&
-          actualPeerAddress &&
-          loadedInitialHistoryKeyRef.current ===
-            `${myAddress}:${actualPeerAddress}`
-        ) {
-          writeWarmDirectHistory(
-            myAddress,
-            actualPeerAddress,
-            next.filter((existing) =>
-              isReticulumDmEventBetween(existing, myAddress, actualPeerAddress)
-            )
-          );
-        }
-        return next;
-      });
-      const rollbackOptimistic = () => {
-        optimisticApplied = false;
-        setEvents((prev) =>
-          prev.filter((existing) => existing.eventId !== eventId)
-        );
-      };
-      void addPrimaryNamesToDirectEvents(
-        [optimisticEvent],
-        primaryNameCacheRef.current
-      )
-        .then((enriched) => {
-          if (!optimisticApplied) return;
-          setEvents((prev) => mergeEvents(prev, enriched));
-        })
-        .catch(() => {});
-
-      let result;
-      try {
-        result = await window.reticulumChat?.publishDirectEvent?.(event);
-      } catch (error) {
-        rollbackOptimistic();
-        throw error;
-      }
-      if (!result?.success) rollbackOptimistic();
-      if (result?.success) {
-        if (seal) {
-          setE2eState((current) =>
-            current && current.conversationId === conversationId
-              ? { ...current, encrypted: true }
-              : current
-          );
-        }
-        return { ...result, eventId };
-      }
-      // The engine refused a plain event: the conversation turned encrypted
-      // after the state was read. Nothing went out.
-      if (!seal && result?.error === RETICULUM_DM_E2E_REQUIRED_ERROR) {
-        return publishFailure('e2e_required');
-      }
-      return { success: false, error: result?.error };
+      return publishSigned(
+        { event, optimisticEvent, sealed: seal },
+        contentKey
+      );
     },
-    [enabled, events, myAddress, peerAddress]
+    [enabled, events, myAddress, peerAddress, publishSigned]
   );
 
   const publish = useCallback(
@@ -1605,18 +1828,125 @@ export function useReticulumDirectChat(
         );
         if (!stillCurrent()) return false;
         setEvents((previous) => mergeEvents(previous, enriched));
+        const start = historyStartRef.current;
+        const oldest = enriched[0];
+        if (start && oldest && isBeforeDirectEvent(oldest, start)) {
+          // Stays, also when the read of the newest part comes in after it.
+          historyReadRef.current = true;
+          setHistoryStart({
+            ...start,
+            timestamp: oldest.timestamp,
+            eventId: oldest.eventId,
+          });
+        }
         return true;
       } catch {
         return false;
       }
     },
-    [enabled, myAddress, peerAddress]
+    [enabled, myAddress, peerAddress, setHistoryStart]
   );
+
+  /** Adds the page of older events before what has been read (scrolling up). */
+  const loadOlder = useCallback(async (): Promise<{ added: number }> => {
+    const nothing = { added: 0 };
+    const chat = window.reticulumChat;
+    let from = historyStartRef.current;
+    const generation = activeConversationGenerationRef.current;
+    if (
+      !enabled ||
+      !myAddress ||
+      !peerAddress ||
+      from?.key !== `${myAddress}:${peerAddress}` ||
+      !from.hasOlder ||
+      !olderPageDrawnRef.current ||
+      loadingOlderGenerationRef.current === generation
+    ) {
+      return nothing;
+    }
+    const visibilityRevision = visibilityRevisionRef.current;
+    const stillCurrent = () =>
+      activeConversationGenerationRef.current === generation &&
+      visibilityRevisionRef.current === visibilityRevision;
+    loadingOlderGenerationRef.current = generation;
+    try {
+      let older: ReticulumDmEvent[] = [];
+      let start = from;
+      // A page can hold only reactions, edits and deletes. Nothing would
+      // show, and nothing would ask for the next one: read on.
+      while (start.hasOlder && !bringsDirectMessage(older, eventsRef.current)) {
+        const page = (await chat?.getDirectHistoryBefore?.(
+          myAddress,
+          peerAddress,
+          start.timestamp,
+          start.eventId,
+          RETICULUM_DIRECT_HISTORY_LIMIT
+        )) as ReticulumDmEvent[] | undefined;
+        if (!Array.isArray(page) || !stillCurrent()) return nothing;
+        const current = historyStartRef.current;
+        if (current && isBeforeDirectEvent(from, current)) {
+          // The first read came in meanwhile, and the newest part begins
+          // later than in the copy: go on from there, or a gap would stay.
+          older = [];
+          start = from = current;
+          continue;
+        }
+        older.unshift(...page);
+        start = {
+          key: start.key,
+          timestamp: page[0]?.timestamp ?? start.timestamp,
+          eventId: page[0]?.eventId ?? start.eventId,
+          hasOlder: page.length >= RETICULUM_DIRECT_HISTORY_LIMIT,
+        };
+      }
+      const named = withKnownDirectNames(older, primaryNameCacheRef.current);
+      olderPageDrawnRef.current = false;
+      setEvents((previous) => mergeEvents(previous, named.events));
+      // A search result opened meanwhile can have read further back.
+      const current = historyStartRef.current;
+      if (!current || !isBeforeDirectEvent(current, start)) {
+        setHistoryStart(start);
+      }
+      if (named.missing) {
+        void addPrimaryNamesToDirectEvents(
+          named.events,
+          primaryNameCacheRef.current
+        ).then((enriched) => {
+          if (!stillCurrent()) return;
+          setEvents((previous) =>
+            keepIfSame(previous, mergeEvents(previous, enriched))
+          );
+        });
+      }
+      return { added: older.length };
+    } catch (error) {
+      console.warn(
+        '[useReticulumDirectChat] Failed to load older messages:',
+        error
+      );
+      return nothing;
+    } finally {
+      if (loadingOlderGenerationRef.current === generation) {
+        loadingOlderGenerationRef.current = -1;
+      }
+    }
+  }, [enabled, myAddress, peerAddress, setHistoryStart]);
 
   return {
     enabled,
     events: conversationEvents,
     loadHistoryFrom,
+    loadOlder,
+    /**
+     * How far back what is loaded goes, while the engine may hold older
+     * messages; null once it is all here.
+     */
+    olderMessagesBefore:
+      activeHistoryKey !== '' &&
+      historyStart?.key === activeHistoryKey &&
+      historyStart.hasOlder
+        ? historyStart.timestamp
+        : null,
     initialHistoryReady:
       activeHistoryKey !== '' && loadedInitialHistoryKey === activeHistoryKey,
     messages,

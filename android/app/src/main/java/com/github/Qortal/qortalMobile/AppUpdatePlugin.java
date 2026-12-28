@@ -11,6 +11,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import androidx.core.content.FileProvider;
@@ -19,13 +20,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.BufferedInputStream;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,8 +37,10 @@ import java.util.concurrent.Executors;
  * The file goes to the app's own cache rather than Documents: an update is not
  * something the user asked to keep, and the private directory is what the
  * FileProvider can grant the package installer read access to without any
- * storage permission. Whatever was downloaded before is cleared on the way in,
- * so a failed or superseded update cannot sit there taking up space.
+ * storage permission. The download itself is {@link DocumentDownloads}': it
+ * waits for a network and goes on where it stopped, with the screen off and
+ * without the page too. What is there of a build stays for the next try
+ * ({@link UpdateFile}); the files of other builds are removed.
  *
  * The node names the build, so nothing it delivers is trusted: the download
  * only runs over HTTPS (or plain HTTP to a node on this phone), and before the
@@ -55,36 +53,31 @@ public class AppUpdatePlugin extends Plugin {
 
   private static final String TAG = "QortalAppUpdate";
   private static final String UPDATE_DIR = "updates";
-  private static final int BUFFER_BYTES = 64 * 1024;
-  private static final int MAX_REDIRECTS = 5;
   /** Frequent enough to look live, rare enough not to flood the bridge. */
   private static final long PROGRESS_INTERVAL_MS = 250;
 
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
-  /** A refusal the JS side shows in the user's language, keyed by code. */
-  private static final class UpdateRefused extends Exception {
-    final String code;
-
-    UpdateRefused(String code, String message) {
-      super(message);
-      this.code = code;
-    }
-  }
-
+  /**
+   * Fetches a build from the node. Rejects with a code
+   * ({@link AppUpdatePolicy#failureCode}); a new page that asks for the build
+   * that is on its way gets that download's answer.
+   */
   @PluginMethod
   public void download(PluginCall call) {
     String url = call.getString("url");
-    String filename = call.getString("filename");
-    // Sent as a header, not in the URL: native HTTP is not subject to the
-    // node's CORS rules, and a URL ends up in error text and logs.
-    String apiKey = call.getString("apiKey");
+    String build = call.getString("build");
     if (url == null || url.isEmpty()) {
       call.reject("url is required");
       return;
     }
-    if (filename == null || filename.isEmpty()) {
-      call.reject("filename is required");
+    if (build == null || build.isEmpty()) {
+      call.reject("build is required");
+      return;
+    }
+    DocumentDownloads.Tray tray = FileWriter.trayOf(call.getObject("tray"));
+    if (tray == null) {
+      call.reject("tray is required");
       return;
     }
     AppUpdatePolicy.UrlVerdict urlVerdict = AppUpdatePolicy.checkDownloadUrl(url);
@@ -92,67 +85,112 @@ public class AppUpdatePlugin extends Plugin {
       call.reject(urlRefusalMessage(urlVerdict), urlVerdict.code);
       return;
     }
-    final String safeName = AppUpdatePolicy.safeFileName(filename);
+    DocumentDownloads.Order order = new DocumentDownloads.Order();
+    order.url = url;
+    // Sent as a header, not in the URL: native HTTP is not subject to the
+    // node's CORS rules, and a URL ends up in error text and logs.
+    order.apiKey = call.getString("apiKey");
+    order.name = build;
+    order.folder = "";
+    order.mimeType = PackageArchivePolicy.APK_MIME;
+    order.place = new UpdateFolder(getContext().getApplicationContext(), build);
+    order.nodeHasFile = nodeHasFile(call);
+    // Not call.getLong, which takes a number that fits an int for missing.
+    order.atLeastBytes = call.getData().optLong("atLeastBytes", -1);
+    order.tray = tray;
+    DocumentDownloads.get(getContext()).start(order, new UpdatePage(call));
+  }
 
-    worker.execute(() -> {
-      HttpURLConnection connection = null;
-      File target = null;
-      try {
-        File directory = updateDirectory();
-        clearDirectory(directory);
-        if (!directory.exists() && !directory.mkdirs()) {
-          call.reject("Could not create the update folder");
-          return;
-        }
-        target = new File(directory, safeName);
+  private static boolean nodeHasFile(PluginCall call) {
+    return Boolean.TRUE.equals(call.getBoolean("nodeHasFile", false));
+  }
 
-        connection = openFollowingRedirects(url, apiKey);
+  /** Where an update is saved, and which addresses it may come from. Outlives the page. */
+  private static final class UpdateFolder implements DocumentDownloads.Place {
+    private final Context appContext;
+    private final String build;
 
-        int status = connection.getResponseCode();
-        if (status < 200 || status >= 300) {
-          call.reject("Download failed with status " + status);
-          return;
-        }
-        long total = connection.getContentLengthLong();
+    UpdateFolder(Context appContext, String build) {
+      this.appContext = appContext;
+      this.build = build;
+    }
 
-        long written = 0;
-        long lastReport = 0;
-        byte[] buffer = new byte[BUFFER_BYTES];
-        try (
-          InputStream in = new BufferedInputStream(connection.getInputStream(), BUFFER_BYTES);
-          OutputStream out = new FileOutputStream(target)
-        ) {
-          int read;
-          while ((read = in.read(buffer)) != -1) {
-            out.write(buffer, 0, read);
-            written += read;
-            long now = System.currentTimeMillis();
-            if (now - lastReport >= PROGRESS_INTERVAL_MS) {
-              lastReport = now;
-              notifyProgress(written, total);
-            }
-          }
-          out.flush();
-        }
-        notifyProgress(written, total);
+    @Override
+    public DownloadTarget open() throws IOException {
+      File directory = updateDirectory(appContext);
+      UpdateFile.removeOthers(directory, build);
+      // Refuse a build that is not GO's before anyone is asked to install it.
+      return new UpdateFile(directory, build, apk -> verifyUpdateArchive(appContext, apk));
+    }
 
-        // Refuse a build that is not GO's before anyone is asked to install it.
-        verifyUpdateArchive(target);
-
-        JSObject result = new JSObject();
-        result.put("path", target.getAbsolutePath());
-        result.put("bytes", written);
-        call.resolve(result);
-      } catch (UpdateRefused refused) {
-        if (target != null && target.exists()) target.delete();
-        Log.w(TAG, "update refused: " + refused.code);
-        call.reject(refused.getMessage(), refused.code);
-      } catch (Exception e) {
-        if (target != null && target.exists()) target.delete();
-        call.reject("Failed to download the update: " + SecretRedaction.redactText(e.getMessage()));
-      } finally {
-        if (connection != null) connection.disconnect();
+    @Override
+    public void check(String hopUrl) throws ResumableDownload.Refused {
+      AppUpdatePolicy.UrlVerdict verdict = AppUpdatePolicy.checkDownloadUrl(hopUrl);
+      if (verdict != AppUpdatePolicy.UrlVerdict.OK) {
+        throw new ResumableDownload.Refused(verdict.code, urlRefusalMessage(verdict));
       }
+    }
+  }
+
+  private final class UpdatePage implements DocumentDownloads.Page {
+    private final PluginCall call;
+    private long lastReport;
+
+    UpdatePage(PluginCall call) {
+      this.call = call;
+    }
+
+    @Override
+    public void onProgress(long written, long total) {
+      long now = SystemClock.elapsedRealtime();
+      if (now - lastReport < PROGRESS_INTERVAL_MS) return;
+      lastReport = now;
+      notifyProgress(written, total, false);
+    }
+
+    @Override
+    public void onWaiting(boolean waiting, long written, long total) {
+      notifyProgress(written, total, waiting);
+    }
+
+    @Override
+    public void onSaved(String target, long bytes) {
+      JSObject result = new JSObject();
+      result.put("path", target);
+      result.put("bytes", bytes);
+      call.resolve(result);
+    }
+
+    @Override
+    public void onFailed(ResumableDownload.Failure failure) {
+      String code = AppUpdatePolicy.failureCode(failure, nodeHasFile(call));
+      String reason = SecretRedaction.redactText(failure.getMessage());
+      Log.w(TAG, "update not downloaded: " + code + ": " + reason);
+      call.reject("Failed to download the update: " + reason, code);
+    }
+  }
+
+  /**
+   * What is there of a build: its path once it is complete, and whether it is
+   * on its way. The files of every other build are removed; with an empty
+   * {@code build} all of them are.
+   */
+  @PluginMethod
+  public void downloaded(PluginCall call) {
+    String build = call.getString("build", "");
+    worker.execute(() -> {
+      File directory = updateDirectory(getContext());
+      UpdateFile.removeOthers(directory, build);
+      JSObject result = new JSObject();
+      if (!build.isEmpty()) {
+        File file = UpdateFile.finished(directory, build);
+        if (file.isFile()) result.put("path", file.getAbsolutePath());
+      }
+      result.put(
+        "running",
+        DocumentDownloads.get(getContext()).isGoingOn(AppUpdatePolicy.TRAY_ID)
+      );
+      call.resolve(result);
     });
   }
 
@@ -196,20 +234,22 @@ public class AppUpdatePlugin extends Plugin {
     // Parsing and signature-checking a large APK takes a moment; keep it off
     // the plugin thread.
     worker.execute(() -> {
+      File file = null;
       try {
         Context context = getContext();
-        File file = new File(path).getCanonicalFile();
-        File directory = updateDirectory().getCanonicalFile();
+        file = new File(path).getCanonicalFile();
+        File directory = updateDirectory(context).getCanonicalFile();
         // Only a file this plugin downloaded: never a saved or received APK.
         if (!AppUpdatePolicy.isInsideDirectory(file.getPath(), directory.getPath())) {
           call.reject("Only a downloaded update can be installed", "UPDATE_BAD_PATH");
           return;
         }
         if (!file.isFile()) {
-          call.reject("The downloaded update is no longer there");
+          // Android empties the cache when the phone runs full.
+          call.reject("The downloaded update is no longer there", "UPDATE_GONE");
           return;
         }
-        verifyUpdateArchive(file);
+        verifyUpdateArchive(context, file);
 
         Uri uri = FileProvider.getUriForFile(
           context,
@@ -224,8 +264,11 @@ public class AppUpdatePlugin extends Plugin {
         if (installer != null) intent.setPackage(installer);
         context.startActivity(intent);
         call.resolve();
-      } catch (UpdateRefused refused) {
+      } catch (ResumableDownload.Refused refused) {
         Log.w(TAG, "install refused: " + refused.code);
+        // Kept, it would be offered again.
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
         call.reject(refused.getMessage(), refused.code);
       } catch (Exception e) {
         call.reject("Could not open the installer: " + SecretRedaction.redactText(e.getMessage()));
@@ -233,81 +276,18 @@ public class AppUpdatePlugin extends Plugin {
     });
   }
 
-  private File updateDirectory() {
-    return new File(getContext().getCacheDir(), UPDATE_DIR);
+  private static File updateDirectory(Context context) {
+    return new File(context.getCacheDir(), UPDATE_DIR);
   }
 
-  /**
-   * Redirects are followed by hand ({@link RedirectPolicy}) so each hop is
-   * held to the same HTTPS rule and the API key only goes to the node it was
-   * meant for.
-   */
-  private HttpURLConnection openFollowingRedirects(String startUrl, String apiKey)
-    throws Exception {
-    try {
-      return RedirectPolicy.open(
-        startUrl,
-        apiKey,
-        MAX_REDIRECTS,
-        hopUrl -> {
-          AppUpdatePolicy.UrlVerdict verdict = AppUpdatePolicy.checkDownloadUrl(hopUrl);
-          if (verdict != AppUpdatePolicy.UrlVerdict.OK) {
-            throw new UpdateRefused(verdict.code, urlRefusalMessage(verdict));
-          }
-        },
-        httpTransport(apiKey)
-      );
-    } catch (RedirectPolicy.RedirectRefused refused) {
-      throw new Exception("Download failed with status " + refused.status);
-    }
-  }
-
-  /** One download hop over HttpURLConnection, never following redirects itself. */
-  private static RedirectPolicy.Transport<HttpURLConnection> httpTransport(String apiKey) {
-    return new RedirectPolicy.Transport<HttpURLConnection>() {
-      @Override
-      public HttpURLConnection open(String url, boolean withKey) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) LocalHttp.openConnection(new URL(url));
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(30_000);
-        // The node can stall mid-stream while it serves a large file; a short
-        // read timeout would abort an otherwise healthy download.
-        connection.setReadTimeout(120_000);
-        if (withKey) connection.setRequestProperty("X-API-KEY", apiKey);
-        try {
-          connection.connect();
-        } catch (Exception e) {
-          connection.disconnect();
-          throw e;
-        }
-        return connection;
-      }
-
-      @Override
-      public int status(HttpURLConnection connection) throws Exception {
-        return connection.getResponseCode();
-      }
-
-      @Override
-      public String location(HttpURLConnection connection) {
-        return connection.getHeaderField("Location");
-      }
-
-      @Override
-      public void close(HttpURLConnection connection) {
-        connection.disconnect();
-      }
-    };
-  }
-
-  /** Throws {@link UpdateRefused} unless {@code apk} is a newer GO, same signer. */
-  private void verifyUpdateArchive(File apk) throws UpdateRefused {
-    Context context = getContext();
+  /** Throws unless {@code apk} is a newer GO, same signer. */
+  private static void verifyUpdateArchive(Context context, File apk)
+    throws ResumableDownload.Refused {
     AppUpdatePolicy.PackageFacts archive = readArchive(context, apk);
     AppUpdatePolicy.PackageFacts installed = readInstalled(context);
     AppUpdatePolicy.Verdict verdict = AppUpdatePolicy.checkArchive(archive, installed);
     if (verdict != AppUpdatePolicy.Verdict.OK) {
-      throw new UpdateRefused(verdict.code, archiveRefusalMessage(verdict));
+      throw new ResumableDownload.Refused(verdict.code, archiveRefusalMessage(verdict));
     }
   }
 
@@ -424,7 +404,7 @@ public class AppUpdatePlugin extends Plugin {
     }
   }
 
-  private void notifyProgress(long written, long total) {
+  private void notifyProgress(long written, long total, boolean waiting) {
     JSObject payload = new JSObject();
     payload.put("bytes", written);
     payload.put("total", total > 0 ? total : 0);
@@ -432,14 +412,7 @@ public class AppUpdatePlugin extends Plugin {
       "percent",
       total > 0 ? Math.min(100, (int) ((written * 100) / total)) : -1
     );
+    payload.put("waiting", waiting);
     notifyListeners("downloadProgress", payload);
-  }
-
-  private void clearDirectory(File directory) {
-    File[] files = directory.listFiles();
-    if (files == null) return;
-    for (File file : files) {
-      file.delete();
-    }
   }
 }

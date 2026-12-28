@@ -1,6 +1,12 @@
 import i18n from 'i18next';
-import { API_ENDPOINTS, EXT_NODE_QORTAL_LINK } from '../constants/constants';
 import { isCapacitor } from './platform';
+import {
+  hostOf,
+  isPublicQortalNodeHost,
+  normalizeHost,
+} from './publicQortalNodeHost';
+
+export { hostOf, isPublicQortalNodeHost };
 
 /**
  * Foreign-chain private keys (BTC/LTC/DOGE/DGB/RVN xprv, ARRR seed) are sent to
@@ -38,39 +44,12 @@ type ForeignKeyEgress =
       reason: 'public-node' | 'cleartext' | 'invalid-url';
     };
 
-const PUBLIC_NODE_SUFFIXES = ['qortal.org', 'qortal.link', 'qortalnodes.live'];
-
-const hostOf = (url: string): string => {
-  try {
-    return normalizeHost(new URL(url).hostname);
-  } catch {
-    return '';
-  }
-};
-
-const normalizeHost = (host: string): string =>
-  host
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\.$/, '');
-
-const PUBLIC_NODE_HOSTS = new Set(
-  [EXT_NODE_QORTAL_LINK, ...API_ENDPOINTS.map(hostOf)].filter(Boolean)
-);
-
 const parseIpv4 = (host: string): number[] | null => {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (!m) return null;
   const octets = m.slice(1).map(Number);
   return octets.every((o) => o <= 255) ? octets : null;
 };
-
-export function isPublicQortalNodeHost(host: string): boolean {
-  const h = normalizeHost(host);
-  if (PUBLIC_NODE_HOSTS.has(h)) return true;
-  return PUBLIC_NODE_SUFFIXES.some((s) => h === s || h.endsWith(`.${s}`));
-}
 
 function isLoopbackHost(host: string): boolean {
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
@@ -132,6 +111,22 @@ export function assertForeignKeyEgress(
   );
 }
 
+/**
+ * A sale is set up by the node: it creates the trade key that controls the
+ * QORT put up for sale. Nothing the app checks can make that safe on a node
+ * that belongs to someone else, so public nodes are refused.
+ */
+export function assertSellOrderNode(url: string): void {
+  const host = hostOf(url);
+  if (!isPublicQortalNodeHost(host)) return;
+  throw new Error(
+    i18n.t('question:message.error.sell_order_public_node', {
+      host,
+      postProcess: 'capitalizeFirstChar',
+    })
+  );
+}
+
 const CONSENT_WARNING_KEYS: Record<ForeignKeyEgressRoute, string> = {
   loopback: 'question:permission.foreign_key_local_warning',
   tailscale: 'question:permission.foreign_key_tailscale_warning',
@@ -163,21 +158,6 @@ export function foreignKeyConsentFields(
         coin,
         postProcess: 'capitalizeFirstChar',
       }
-    ),
-  };
-}
-
-/** Extra approval-dialog fields for a gateway buy, where the trade proxy receives the key. */
-export function foreignKeyProxyConsentFields(coin: string) {
-  return {
-    text4: i18n.t('question:permission.foreign_key_proxy_warning', {
-      coin,
-      postProcess: 'capitalizeFirstChar',
-    }),
-    confirmCheckbox: true,
-    confirmCheckboxLabel: i18n.t(
-      'question:permission.foreign_key_proxy_confirm',
-      { coin, postProcess: 'capitalizeFirstChar' }
     ),
   };
 }

@@ -9,6 +9,7 @@ const plugin = vi.hoisted(
     ({}) as {
       setLocalizedStrings?: ReturnType<typeof vi.fn>;
       setOutboxCount?: ReturnType<typeof vi.fn>;
+      updatePersistentStatus?: ReturnType<typeof vi.fn>;
       isIgnoringBatteryOptimizations?: ReturnType<typeof vi.fn>;
     }
 );
@@ -33,6 +34,9 @@ const NATIVE_KEYS = [
   'battery_pause_text',
   'fgs_timeout_text',
   'fgs_timeout_title',
+  'message_alert_text',
+  'message_alert_title',
+  'message_alert_title_unknown',
   'status_paused_text',
   'status_paused_title',
   'status_syncing_background',
@@ -82,6 +86,7 @@ describe('native localized strings', () => {
     const strings = lastStrings();
     expect(Object.keys(strings).sort()).toEqual(NATIVE_KEYS);
     expect(strings.status_waiting_text).toContain('{{count}}');
+    expect(strings.message_alert_title).toContain('{{name}}');
     expect(strings.fgs_timeout_title).toBe('GO paused');
     expect(strings.battery_pause_text).toContain('6 hours on battery');
   });
@@ -148,6 +153,30 @@ describe('native localized strings', () => {
     service.reportOwnOutboxCount(3);
     expect(plugin.setLocalizedStrings).not.toHaveBeenCalled();
     expect(plugin.setOutboxCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('status notification', () => {
+  it('goes on after the clock was set back', async () => {
+    native.platform = true;
+    plugin.setLocalizedStrings = vi.fn(async () => {});
+    plugin.updatePersistentStatus = vi.fn(async () => {});
+    const { service } = await load();
+    const online = (count: number) =>
+      service.updateMobilePersistentStatus({
+        reticulumKind: 'online',
+        onlineCount: count,
+      } as Parameters<typeof service.updateMobilePersistentStatus>[0]);
+    vi.useFakeTimers();
+    try {
+      await online(3);
+      expect(plugin.updatePersistentStatus).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() - 3_600_000);
+      await online(4);
+      expect(plugin.updatePersistentStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

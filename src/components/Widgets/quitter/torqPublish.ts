@@ -8,7 +8,12 @@
  */
 import ShortUniqueId from 'short-unique-id';
 import { objectToBase64 } from '../../../qdn/encryption/group-encryption';
-import { compressImageFile } from '../../../utils/imageCompression';
+import { QDN_PUBLISH_CHUNK_BYTES } from '../../../qdn/publish/publishProgress';
+import {
+  compressImageFile,
+  ensureImageMetadataFree,
+} from '../../../utils/imageCompression';
+import { createNamedFile } from '../../../utils/namedFile';
 import { stripAttachmentMetadata } from '../../../utils/stripFileMetadata';
 import {
   discardPublishFile,
@@ -354,8 +359,11 @@ export async function prepareTorqThumbnail(file: File): Promise<File> {
       })
     );
   }
+  // Not `new File`: on Android cordova-plugin-file replaces it (namedFile.ts).
   const typed =
-    type === declared ? file : new File([file], file.name || 'cover', { type });
+    type === declared
+      ? file
+      : createNamedFile([file], file.name || 'cover', { type });
   const resized = await compressImageFile(typed, {
     first: {
       quality: 0.72,
@@ -364,9 +372,15 @@ export async function prepareTorqThumbnail(file: File): Promise<File> {
       mimeType: 'image/jpeg',
     },
   });
-  if (resized.size > 0 && resized.size <= TORQ_THUMBNAIL_MAX_BYTES) {
-    return new File([resized], 'cover.jpg', {
-      type: resized.type || 'image/jpeg',
+  // A picture that can't be drawn comes back as it was picked: broken, or with
+  // its location and camera details. Covers are public and permanent.
+  const clean = await ensureImageMetadataFree(resized);
+  if (clean.ok === false) {
+    throw new Error(i18n.t('core:video_publisher.cover.image_failed'));
+  }
+  if (clean.file.size <= TORQ_THUMBNAIL_MAX_BYTES) {
+    return createNamedFile([clean.file], 'cover.jpg', {
+      type: clean.file.type || 'image/jpeg',
     });
   }
   throw new Error(
@@ -676,7 +690,11 @@ export async function publishTorqPost(
       t(video ? 'progress.publishing_video' : 'progress.publishing_post'),
       video ? 35 : 70
     );
-    const heavy = Boolean(video) || files.length > 0;
+    // Files, and a post with many photos, go to the node in parts.
+    const heavy =
+      Boolean(video) ||
+      files.length > 0 ||
+      postBase64.length > QDN_PUBLISH_CHUNK_BYTES;
     const result = await publishMultipleResources(
       resources,
       signal,

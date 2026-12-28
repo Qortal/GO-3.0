@@ -21,7 +21,7 @@
  * pseudonym key; only the probes and `collectReticulumDiagnostics` touch the
  * environment.
  */
-import { GO_VERSION } from '../../appVersion';
+import { GO_VERSION_SHOWN } from '../../appVersion';
 import { getBaseApiReact } from '../../utils/globalApi';
 import {
   getRecentSendFailures,
@@ -81,7 +81,15 @@ import {
   type PythonBridgeDetail,
   type PythonBridgeLaneDetail,
   type PythonBridgeLinkCounts,
+  type PythonHubDetail,
 } from '../../plugins/Reticulum';
+import {
+  getLastNodeClock,
+  readNodeClock,
+  type NodeClockReading,
+} from '../../utils/nodeClock';
+import { getClockState } from '../../utils/goClock';
+import type { GoClockState } from '../../plugins/QortalBackground';
 import { getRelayProfileSince } from '../../bridge/capacitorBridge';
 import {
   collectAppErrorDiagnostics,
@@ -252,6 +260,10 @@ export type ReticulumDiagnosticsInput = {
   webView: WebViewProbe;
   engine: MobileReticulumChatDiagnostics | null;
   coreApi: CoreApiProbe | null;
+  /** The phone's clock against the node's; null when it never answered. */
+  nodeClock?: NodeClockReading | null;
+  /** The correction GO's own time carries; null off GO. */
+  goClock?: GoClockState | null;
   sendFailures: SendFailureRecord[];
   unlock?: UnlockDiagnostics | null;
   /** Native Android only; null or missing elsewhere. */
@@ -2404,6 +2416,139 @@ function sanitizeLinkCounts(raw: unknown): PythonBridgeLinkCounts | null {
   return Object.keys(out).length ? out : null;
 }
 
+const HUB_STATES = ['online', 'silent', 'offline', 'paused'] as const;
+const MAX_HUBS = 8;
+
+/** Words from GO's own Python code: letters, digits and spaces only. */
+const hubWords = (value: unknown, max: number): string =>
+  typeof value === 'string'
+    ? value
+        .replace(/[^\w -]/g, '')
+        .trim()
+        .slice(0, max)
+    : '';
+
+function sanitizeHub(raw: unknown): PythonHubDetail | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const hub = raw as Record<string, unknown>;
+  const state = HUB_STATES.find((known) => known === hub.state);
+  if (!state) return null;
+  const out: PythonHubDetail = { name: hubWords(hub.name, 48) || 'hub', state };
+  for (const key of [
+    'forMs',
+    'rx',
+    'tx',
+    'rxRaw',
+    'lastDataMs',
+    'unsent',
+    'silentRedials',
+    'youngEnds',
+  ] as const) {
+    const n = numOrNull(hub[key]);
+    if (n != null) out[key] = n;
+  }
+  const end = hub.lastEnd as Record<string, unknown> | null | undefined;
+  if (end && typeof end === 'object') {
+    out.lastEnd = {
+      how: hubWords(end.how, 32) || 'unknown',
+      afterMs: count(end.afterMs),
+      agoMs: count(end.agoMs),
+    };
+  }
+  const failed = hub.lastDialFailed as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  if (failed && typeof failed === 'object') {
+    out.lastDialFailed = {
+      why: hubWords(failed.why, 32) || 'unknown',
+      agoMs: count(failed.agoMs),
+    };
+  }
+  return out;
+}
+
+/**
+ * One line per hub: how long it has been up or down, what this connection
+ * carried, when the last byte came, and how the one before ended.
+ */
+export function formatHubLines(
+  hubs: PythonHubDetail[] | null | undefined
+): string[] {
+  return (hubs ?? []).map((hub) => {
+    const parts = [
+      `${hub.state === 'silent' ? 'connected but silent' : hub.state}${
+        hub.forMs != null ? ` for ${fmtAge(hub.forMs)}` : ''
+      }`,
+    ];
+    if (hub.state === 'online' || hub.state === 'silent') {
+      parts.push(`received ${fmtBytes(hub.rx)}, sent ${fmtBytes(hub.tx)}`);
+      // Bytes that never made a frame: something else answers on that port.
+      if (!hub.rx && hub.rxRaw) {
+        parts.push(`${fmtBytes(hub.rxRaw)} in that are no packets`);
+      }
+      parts.push(
+        hub.lastDataMs != null
+          ? `last byte ${fmtAge(hub.lastDataMs)} ago`
+          : 'no byte came in yet'
+      );
+      if (hub.unsent) parts.push(`${fmtBytes(hub.unsent)} not taken yet`);
+    }
+    if (hub.silentRedials) {
+      parts.push(`redialled ${hub.silentRedials}x for silence`);
+    }
+    if (hub.youngEnds) parts.push(`${hub.youngEnds} ended young in a row`);
+    if (hub.lastEnd) {
+      parts.push(
+        `last connection ${hub.lastEnd.how} after ${fmtAge(
+          hub.lastEnd.afterMs
+        )}, ${fmtAge(hub.lastEnd.agoMs)} ago`
+      );
+    }
+    if (hub.lastDialFailed && hub.state !== 'paused') {
+      parts.push(
+        `last failed try: ${hub.lastDialFailed.why}, ${fmtAge(
+          hub.lastDialFailed.agoMs
+        )} ago`
+      );
+    }
+    return `Hub ${hub.name}: ${parts.join('; ')}`;
+  });
+}
+
+/** `Phone clock: 59 min ahead of the node's (within 0.1 s, read 3 s ago)`. */
+export function formatNodeClockLine(
+  clock: NodeClockReading | null | undefined,
+  now: number
+): string {
+  if (!clock) return 'Phone clock: not compared (no time from the node)';
+  const off = Math.abs(clock.offsetMs);
+  const within = `within ${fmtMs(clock.uncertaintyMs)}, read ${fmtAgo(clock.readAt, now)}`;
+  if (off <= clock.uncertaintyMs || off < 1_000) {
+    return `Phone clock: same as the node's (${within})`;
+  }
+  return `Phone clock: ${fmtAge(off)} ${
+    clock.offsetMs > 0 ? 'ahead of' : 'behind'
+  } the node's (${within})`;
+}
+
+/** `GO's time: phone 59 min ahead, confirmed; corrected by 59 min; ...`. */
+export function formatGoClockLine(clock: GoClockState): string {
+  const { measuredOffsetMs: measured, offsetMs } = clock;
+  const phone =
+    measured === null
+      ? 'phone not measured'
+      : `phone ${fmtAge(Math.abs(measured))} ${
+          measured < 0 ? 'behind' : 'ahead'
+        }, ${clock.confirmed ? '' : 'not '}confirmed`;
+  const correction = offsetMs
+    ? `corrected by ${fmtAge(Math.abs(offsetMs))}`
+    : 'not corrected';
+  return `GO's time: ${phone}; ${correction}; automatic time ${
+    clock.autoTime ? 'on' : 'off'
+  }; rev ${clock.rev}`;
+}
+
 function sanitizeBridgeDetail(raw: unknown): PythonBridgeDetail | null {
   if (!raw || typeof raw !== 'object') return null;
   const detail = raw as Record<string, unknown>;
@@ -2433,6 +2578,12 @@ function sanitizeBridgeDetail(raw: unknown): PythonBridgeDetail | null {
   ] as const) {
     const n = numOrNull(detail[key]);
     if (n != null) out[key] = n;
+  }
+  if (Array.isArray(detail.hubs)) {
+    out.hubs = detail.hubs
+      .slice(0, MAX_HUBS)
+      .map(sanitizeHub)
+      .filter((hub): hub is PythonHubDetail => hub != null);
   }
   const links = sanitizeLinkCounts(detail.links);
   if (links) out.links = links;
@@ -3420,6 +3571,9 @@ export function buildReticulumDiagnosticsReport(
     lines.push('Transport status: not available');
   }
   if (state.error) lines.push(`Transport error: ${state.error}`);
+  lines.push(
+    ...safeLines('Hubs', () => formatHubLines(input.nativeBridge?.bridge?.hubs))
+  );
   lines.push('');
   lines.push('--- Chat engine ---');
   const engineState = state.chatEngineState || 'idle';
@@ -3561,6 +3715,12 @@ export function buildReticulumDiagnosticsReport(
   } else {
     lines.push('Not probed');
   }
+  if (input.nodeClock !== undefined) {
+    // Read by the phone's clock, unlike `now`.
+    const phoneNow = input.now + (input.goClock?.offsetMs ?? 0);
+    lines.push(formatNodeClockLine(input.nodeClock, phoneNow));
+  }
+  if (input.goClock) lines.push(formatGoClockLine(input.goClock));
   if (engine) {
     lines.push(formatNodeApiKeyLine(engine.apiKeyConfigured ?? null));
     // /admin/status goes to the main thread's Core base; membership checks
@@ -3740,15 +3900,23 @@ export async function collectReticulumDiagnostics(
   deviceOnline: boolean
 ): Promise<string> {
   const webView = probeWebView();
-  const [engine, coreApi, unlockRuntime, backgroundSync, nativeBridge, calls] =
-    await Promise.all([
-      getMobileReticulumChatDiagnostics().catch(() => null),
-      probeCoreApi().catch(() => null),
-      probeUnlockRuntime().catch(() => null),
-      fetchBackgroundSyncState().catch(() => null),
-      probeNativeBridge().catch(() => null),
-      probeCallDiagnostics().catch(() => null),
-    ]);
+  const [
+    engine,
+    coreApi,
+    nodeClock,
+    unlockRuntime,
+    backgroundSync,
+    nativeBridge,
+    calls,
+  ] = await Promise.all([
+    getMobileReticulumChatDiagnostics().catch(() => null),
+    probeCoreApi().catch(() => null),
+    readNodeClock().catch(() => null),
+    probeUnlockRuntime().catch(() => null),
+    fetchBackgroundSyncState().catch(() => null),
+    probeNativeBridge().catch(() => null),
+    probeCallDiagnostics().catch(() => null),
+  ]);
   // Each extra is best effort: a failure costs its lines, never the report.
   const attempt = <T>(read: () => T, fallback: T): T => {
     try {
@@ -3757,15 +3925,19 @@ export async function collectReticulumDiagnostics(
       return fallback;
     }
   };
+  const goClock = getClockState();
   return buildReticulumDiagnosticsReport({
     now: Date.now(),
-    version: GO_VERSION,
+    version: GO_VERSION_SHOWN,
     state,
     onlineCount,
     deviceOnline,
     webView,
     engine,
     coreApi,
+    // The one from earlier in this run when the node does not answer now.
+    nodeClock: nodeClock ?? getLastNodeClock(),
+    goClock,
     sendFailures: getRecentSendFailures(),
     sendTimings: attempt(() => getRecentSendTimings(), []),
     appErrors: attempt(() => collectAppErrorDiagnostics(), null),
@@ -3778,7 +3950,9 @@ export async function collectReticulumDiagnostics(
     calls,
     relayProfileSince: attempt(() => getRelayProfileSince(), null),
     pageStartedAt: attempt(
-      () => Math.round(performance.timeOrigin || Date.now()),
+      () =>
+        Math.round(performance.timeOrigin || Date.now()) -
+        (goClock?.offsetMs ?? 0),
       undefined
     ),
     adminList: attempt(() => getReticulumAdminListFetchStats(), null),

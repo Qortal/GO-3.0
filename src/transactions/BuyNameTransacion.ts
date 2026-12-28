@@ -22,7 +22,8 @@ export default class BuyNameTransacion extends TransactionBase {
   }
 
   set sellPrice(sellPrice) {
-    this._sellPrice = sellPrice * QORT_DECIMALS;
+    // 2.3 * 100000000 is a hair under 230000000, and the bytes drop fractions.
+    this._sellPrice = Math.round(sellPrice * QORT_DECIMALS);
     this._sellPriceBytes = this.constructor.utils.int64ToBytes(this._sellPrice);
   }
 

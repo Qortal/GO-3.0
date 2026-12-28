@@ -36,6 +36,7 @@ import {
   getTimestampEnterChat,
   getTimestampGroupAnnouncement,
   getTimestampMention,
+  getLocalUserInfo,
   getUserInfo,
   getUserSettings,
   handleActiveGroupDataFromSocket,
@@ -508,6 +509,32 @@ export async function userInfoCase(request, event) {
   }
 }
 
+export async function localUserInfoCase(request, event) {
+  try {
+    const response = await getLocalUserInfo();
+
+    event.source.postMessage(
+      {
+        requestId: request.requestId,
+        action: 'localUserInfo',
+        payload: response,
+        type: 'backgroundMessageResponse',
+      },
+      event.origin
+    );
+  } catch (error) {
+    event.source.postMessage(
+      {
+        requestId: request.requestId,
+        action: 'localUserInfo',
+        error: 'User not authenticated',
+        type: 'backgroundMessageResponse',
+      },
+      event.origin
+    );
+  }
+}
+
 export async function decryptWalletCase(request, event) {
   try {
     const { password, wallet } = request.payload;
@@ -540,7 +567,7 @@ export async function decryptWalletCase(request, event) {
 
 export async function balanceCase(request, event) {
   try {
-    const response = await getBalanceInfo();
+    const response = await getBalanceInfo(request.payload?.address);
 
     event.source.postMessage(
       {

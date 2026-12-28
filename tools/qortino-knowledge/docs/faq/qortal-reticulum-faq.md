@@ -370,19 +370,19 @@ Also asked as: who sees my online status · qortal online status public · hide 
 
 ## Q: What does the online count in GO mean?
 
-A: It is how many Qortal accounts your phone currently sees as present on the Reticulum network. The same number shows on Home and on the Reticulum badge in the top bar. It is not the number of hubs or Reticulum nodes.
+A: It is how many Qortal accounts your phone currently sees as present on the Reticulum network. The same number shows on Home and on the Reticulum badge in the top bar, next to online. It is not the number of hubs or Reticulum nodes.
 
 Also asked as: go online count · number next to reticulum badge · online accounts go · how many online qortal go · go top bar number
 
 ## Q: What do the colours of GO's Reticulum badge mean?
 
-A: Green, online: your phone sees at least one Qortal account on the network. Orange, connecting: Reticulum is starting or still reaching the hubs. Red, offline: the phone has no network, or Reticulum failed. Grey, idle: Reticulum hasn't started yet, for example before you sign in. Tap the badge for details.
+A: Green, online with a number: your phone sees that many Qortal accounts on the network, your own included. Orange, connecting: Reticulum is starting, or no data has come in from a hub yet. Red, offline: the phone has no network, or Reticulum failed. Grey, idle: Reticulum hasn't started yet, for example before you sign in. Tap the badge for details.
 
 Also asked as: go reticulum badge colours · reticulum badge green orange red · go badge connecting · go badge offline red · reticulum status badge meaning · go badge orange · reticulum badge red · badge says connecting
 
 ## Q: What does Hubs mean in GO's Reticulum details?
 
-A: It is how many links your phone has open right now to Qortal's community Reticulum hubs: the TCP connections that put it on the network. 0 means the phone is not on the network yet; 2 is typical and healthy.
+A: It is how many links your phone has open right now to Qortal's community Reticulum hubs: the TCP connections that put it on the network. A hub that stays silent does not count, and GO connects to it again. 0 means the phone is not on the network yet; 2 is typical and healthy.
 
 Also asked as: go hubs count · go badge hubs zero · hubs number go badge · go reticulum hubs meaning · how many hubs go
 
@@ -1059,7 +1059,7 @@ Also asked as: go received sent reticulum · reticulum data usage go · go badge
 
 ## Q: What do Reticulum starting, connecting and online mean in GO's notification?
 
-A: Starting: GO's Reticulum bridge is booting. Connecting: it is up but hasn't seen any Qortal account on the network yet. Online: it sees at least one account. Offline: no network, or a failure. Chat paused means the phone stopped GO's chat engine in the background; open GO to sync.
+A: Starting: GO's Reticulum bridge is booting. Connecting: it is up, but no data has come in from a hub yet. Online: your phone sees at least one Qortal account on the network, your own included. Offline: no network, or a failure. Chat paused means the phone stopped GO's chat engine in the background; open GO to sync.
 
 Also asked as: reticulum connecting go · reticulum starting notification · reticulum online notification · go status notification meaning · chat paused go notification
 
@@ -1167,7 +1167,7 @@ Also asked as: new device chat history · old messages on new computer · why no
 
 ## Q: Does my device clock matter for Reticulum chat?
 
-A: Yes. Messages and online-status updates carry signed timestamps, and devices refuse ones that look too far in the future (more than about 5 minutes for chat events), so a wrong clock can get your messages or status dropped by others. Keep your device's date and time set automatically.
+A: Yes. Messages and online-status updates carry signed timestamps, and devices refuse ones that look too far in the future (more than about 5 minutes for chat events), so a wrong clock can get your messages or status dropped by others. GO compares the phone's clock with its node's and corrects for a wrong one when it can. Still, keep your device's date and time set automatically.
 
 Also asked as: clock wrong reticulum chat · device time q-chat · wrong time messages rejected · reticulum timestamp · clock skew qortal chat · does my clock matter for chat
 
@@ -1753,7 +1753,7 @@ Also asked as: qortal land games reticulum · chess qortal land network · qonne
 
 ## Q: What does GO's Copy diagnostics report include?
 
-A: It covers the Reticulum radio and hub links, the chat engine's state and start-up times, the WebView's capabilities and speed, whether your Qortal node answers, recent send failures, sync health, battery and background state, and the end of the engine's log. It never includes a URL or your API key (only whether one is set), and Qortal addresses, group, peer, conversation and file IDs and your own node's host are replaced with stand-in names.
+A: It covers the Reticulum radio, a line for each hub, how far the phone's clock is off, the chat engine's state and start-up times, the WebView's capabilities and speed, whether your Qortal node answers, recent send failures, sync health, battery and background state, and the end of the engine's log. It never includes a URL or your API key (only whether one is set), and Qortal addresses, group, peer, conversation and file IDs and your own node's host are replaced with stand-in names.
 
 Also asked as: go copy diagnostics contents · what is in reticulum diagnostics · diagnostics report go reticulum · diagnostics stand-in names · go diagnostics pseudonyms
 

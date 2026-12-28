@@ -864,6 +864,8 @@ const MobileNotificationBanner = ({
           lineHeight: 1.4,
           maxWidth: maxTextWidthCh,
           minHeight: '21px',
+          // A long file name has no spaces to wrap at.
+          overflowWrap: 'anywhere',
           position: 'relative',
           // Balance wraps multi-line messages into even lines so the bubble
           // hugs the text instead of leaving a long first line + orphan word.
@@ -1363,6 +1365,7 @@ export const QortinoNotificationHost = ({
                   lineHeight: 1.36,
                   maxWidth: maxTextWidthCh,
                   minHeight: '21px',
+                  overflowWrap: 'anywhere',
                   position: 'relative',
                   textWrap: 'balance',
                   zIndex: 0,

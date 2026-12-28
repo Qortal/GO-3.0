@@ -8,7 +8,7 @@ Reticulum — plus a mobile-first UI, OS notifications, biometric login, and bat
 background behavior.
 
 **Repository:** https://github.com/Qortal/GO-3.0 (pull requests to `develop`), mirrored at https://gitea.qortal.link/simon/GO-3.0 (APK downloads)  
-**Current APK:** GO 3.0 **v0.0.21** (`versionName` 0.0.21, `versionCode` 24), a release (non-debuggable) build — shown in-app as **GO version** (Core & settings). Chat engine based on Hub v3.1.0 and wire-compatible with it, including encrypted Q-Chat.
+**Current APK:** GO 3.0 **v0.0.22** (`versionName` 0.0.22, `versionCode` 25), a release (non-debuggable) build — shown in-app as **GO version** (Core & settings). Chat engine based on Hub v3.1.0 and wire-compatible with it, including encrypted Q-Chat.
 
 > **For Hub developers**
 >
@@ -34,7 +34,7 @@ background behavior.
 | `src/plugins/Reticulum.ts` | Capacitor plugin typings for the native Reticulum bridge |
 | `src/utils/qchatFileApi.ts` | Unified desktop/mobile Q-Chat file transfer API (desktop → `electronAPI`, mobile → Capacitor) |
 | `src/components/Chat/gifs/` | QDN GIF library picker (catalog, cache, masonry, most-used). Hub-portable — see [`HUB_GIF_PICKER.md`](docs/go/hub-notes/HUB_GIF_PICKER.md) |
-| `src/components/Mobile/` | Mobile shell: top bar, tab bar, tabs overlay with folders, etc. |
+| `src/components/Mobile/` | Mobile shell: top bar, tab bar, open tabs, pinned apps with folders, Apps search, etc. |
 | `src/appUpdate/` | In-app APK updates from Q-Share (`GO 3.0` on QDN) — Android only |
 | `android/` | Capacitor Android project |
 | `android/app/src/main/java/.../ReticulumPlugin.kt` | Native plugin: Kotlin RNS transport (reticulum-kt) + Chaquopy host for the Python bridge + file staging helpers |
@@ -77,7 +77,9 @@ Releases must not be marked pre-release or draft: `latest` skips those. The file
 
 Release APKs leave out the web bundle's source maps and the debug-only pages (GO-40);
 debug APKs keep them. `assembleRelease` checks the packaged APK itself and fails if a map or a
-debug page is still in it; `check-apk.sh` is the same check by hand.
+debug page is still in it. `check-apk.sh` does the same check by hand and also fails on folder names
+of the build computer, the list of libraries only Google can read, and old plugins: run it on every
+APK before publishing it, and build with the NDK, not with libraries built earlier.
 
 Release builds are much faster on GrapheneOS: it has no ART JIT, and a debuggable app gets
 no precompiled code, so a debug build runs all of its Java interpreted there. Use debug builds only
@@ -168,6 +170,7 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
 | **v0.0.19** | Voice calls work: 1:1 and group calls with Hubs and GO phones on the Hub's own call code, direct WebRTC with Reticulum fallback (never local addresses; "Private" keeps calls on Reticulum), ringing and lock-screen answer, earpiece, speaker and headsets; widgets screen left of Home; rearrange the Home/Apps/Chat buttons; "public node unavailable" window; Enter makes a new line in chats; channels keep loading after long use; crash-safe, faster chat database (WAL); faster start (no game engine at boot, no endless logo); bottom of lists tappable with 3-button navigation; sharing into GO with a window open; private nodes on the network ask for their API key |
 | **v0.0.20** | Qortino AI: new Qwen3 4B model (offline, works on older phones and 16 KB-page phones), about 5,000 curated answers, download on the public node too (resumes past 1 GB, runs in the background), settings, New chat, talks and an Ask box on Home; widgets kept on the phone and ready when you swipe to them; Q-Apps no longer stuck on the node loading page; smoother Tabs; Kick/Ban only for the group owner; muted groups stay quiet; GO also uses the `reticulum3` hub; other devices stop ringing when one answers a GO call; APK about a third smaller |
 | **v0.0.21** | Encrypted Q-Chat groups and DMs, wire-compatible with Hub 3.1, with "End-to-end encrypted" and "Admins only" labels; the Explorer in place of User lookup, also from ongoing transactions; a long-press menu in Q-Apps and websites (see a name in the Explorer, save pictures, videos, a video's sound or frame); choose which of your names GO uses; avatars for groups without an owner, such as MINTER; app budgets and ongoing transactions with a ring on the avatar; open tabs in the Apps window (the Tabs grid is gone); Home windows you move, resize and mix with widgets, with Qortino in a window of his own; Torq videos in one tap, with Torq's quality choices; Q-Chat menus for notification levels, mutes and Mark as read, and "No expiry" posts; app pages with screenshots, ratings and reviews; pinned apps, folders and bookmarks shared with the Hub; many fixes |
+| **v0.0.22** | Messages from friends reach a sleeping phone; the right time also on a phone whose clock was set wrong; silent hubs are left; downloads and updates go on after the connection breaks; big files publish through the public node, and failed publishes are tried again, in Ongoing transactions; one Apps page for open tabs and pinned apps with the search at the bottom; publishing, updating and private apps in new windows; open a .zip from other apps in Dev Mode; block people on any node; Q-Apps follow the chosen node; no coin trades through a public node, because they gave the coin's key away; Send QORT, accounts, seed phrases, drafts and older direct messages fixed |
 
 ---
 
@@ -217,8 +220,8 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
   visibility-aware polling (Reticulum status, balance, dashboard), WASM bcrypt wallet KDF
   (verified byte-identical to bcryptjs), lazy i18n locales (EN + active language only), avatar
   fetch outcome caching.
-- **Mobile UX:** tab bar + tabs overlay with folders, app library list layouts, biometric unlock
-  flow (no keyboard pop on autofill), blocked-accounts flows for public/private nodes, Android
+- **Mobile UX:** tab bar, open tabs and pinned apps with folders, app library list layouts, biometric
+  unlock flow (no keyboard pop on autofill), blocked-accounts flows for public/private nodes, Android
   back-button handling, DM voice call UI, drag-to-reorder accounts (long-press lift with
   neighbour slide animation, portrait + landscape, phones + tablets).
 - **Payments:** `qortal://pay?…` / `qort:` deep links and payment QR codes open the app straight

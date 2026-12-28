@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   IconButton,
   ListItemIcon,
   ListItemText,
@@ -14,6 +15,8 @@ import {
   useTheme,
 } from '@mui/material';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
@@ -40,9 +43,18 @@ import type { RatingSummary } from './appVotes';
  * button says how soon the app shows (GO asks the node, appNodeStatus.ts),
  * pins go where GO keeps them (useLibraryAppPin), and a Return button leads
  * back. On phones the icon sits beside the title, and the buttons take the
- * whole width below, so they are easy to reach. Hub's publisher buttons
- * (Edit page, hide from the library) come with those features.
+ * whole width below, so they are easy to reach. The publisher gets Edit page
+ * and Update under them.
  */
+const ownerButtonSx = {
+  borderRadius: '14px',
+  color: 'text.primary',
+  flex: { xs: 1, sm: 'none' },
+  lineHeight: 1.2,
+  minWidth: 0,
+  textTransform: 'none',
+} as const;
+
 interface AppPageHeroProps {
   app: any;
   /** The icon from GO's device cache; none yet shows the Qortal logo. */
@@ -58,6 +70,13 @@ interface AppPageHeroProps {
   pinTarget: 'pinned' | 'dashboard';
   /** GO's Return button, back to where the page was opened from. */
   onBack?: () => void;
+  /** The app's name belongs to the account: Edit page and Update show. */
+  isPublisher?: boolean;
+  /** What the editor starts from is still loading. */
+  editLoading?: boolean;
+  onEdit?: () => void;
+  /** Opens the publish form for the app. */
+  onUpdate?: () => void;
   onOpen: () => void;
   onTogglePin: () => void;
   onCopied: () => void;
@@ -75,6 +94,10 @@ export const AppPageHero = ({
   isPinned,
   pinTarget,
   onBack,
+  isPublisher = false,
+  editLoading = false,
+  onEdit,
+  onUpdate,
   onOpen,
   onTogglePin,
   onCopied,
@@ -454,6 +477,46 @@ export const AppPageHero = ({
               <ShareRoundedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+          {isPublisher && (
+            <Box
+              sx={{
+                display: 'flex',
+                flexBasis: { xs: '100%', sm: 'auto' },
+                gap: 1.25,
+                minWidth: 0,
+              }}
+            >
+              <Button
+                disabled={editLoading}
+                onClick={onEdit}
+                size="large"
+                startIcon={
+                  editLoading ? (
+                    <CircularProgress color="inherit" size={18} />
+                  ) : (
+                    <EditRoundedIcon />
+                  )
+                }
+                sx={ownerButtonSx}
+                variant="outlined"
+              >
+                {t('core:app_page.edit.open', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Button>
+              <Button
+                onClick={onUpdate}
+                size="large"
+                startIcon={<UploadFileRoundedIcon />}
+                sx={ownerButtonSx}
+                variant="outlined"
+              >
+                {t('core:developer.update', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+              </Button>
+            </Box>
+          )}
         </Box>
       </Box>
 

@@ -226,4 +226,70 @@ describe('usePresence', () => {
       await Promise.resolve();
     });
   });
+
+  // Off screen Android freezes the page, and the idle check with it.
+  it('says idle when a page that slept for hours wakes for a moment', async () => {
+    vi.useFakeTimers();
+    let started: (() => void) | undefined;
+    let heartbeatRequested: (() => void) | undefined;
+    const heartbeat = vi.fn(async (_envelope: any) => ({ success: true }));
+    Object.assign(window as any, {
+      sendMessage: vi.fn(async () => ({ signature: 'sig' })),
+      electronAPI: {
+        reticulumGetStatus: vi.fn(async () => ({
+          onlineRemoteHubInterfaces: 2,
+        })),
+        reticulumGetLocalDestinationHash: vi.fn(async () => ({
+          destinationHash: 'a'.repeat(32),
+        })),
+      },
+      presence: {
+        announce: vi.fn(async () => ({ success: true })),
+        heartbeat,
+        offline: vi.fn(async () => ({ success: true })),
+        startHeartbeatScheduler: vi.fn(async () => ({ success: true })),
+        getAllOnline: vi.fn(async () => []),
+        onUpdateBatch: vi.fn(() => vi.fn()),
+        onCleared: vi.fn(() => vi.fn()),
+        onStarted: vi.fn((cb: () => void) => {
+          started = cb;
+          return vi.fn();
+        }),
+        onHeartbeatRequested: vi.fn((cb: () => void) => {
+          heartbeatRequested = cb;
+          return vi.fn();
+        }),
+      },
+    });
+    const store = createStore();
+    store.set(extStateAtom, 'authenticated');
+    store.set(userInfoAtom, { address: 'Qme', publicKey: 'pub' });
+    const { unmount } = renderHook(() => usePresence(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(Provider, { store }, children),
+    });
+    const beat = async () => {
+      await act(async () => {
+        heartbeatRequested?.();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      return heartbeat.mock.lastCall?.[0]?.payload?.status;
+    };
+    await act(async () => {
+      started?.();
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    expect(await beat()).toBe('online');
+
+    // Three hours pass without a single timer running.
+    vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
+    expect(await beat()).toBe('idle');
+
+    hidden.mockRestore();
+    await act(async () => {
+      unmount();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  });
 });

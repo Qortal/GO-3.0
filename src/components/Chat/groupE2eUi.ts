@@ -8,6 +8,7 @@ import {
   type GroupSendPreview,
 } from './groupE2eSend';
 import type { GroupSendScope } from './groupE2eSendPolicy';
+import { accountHasName } from '../../utils/accountInfo';
 
 /**
  * Small readers shared by the group encryption notices
@@ -43,8 +44,7 @@ export function useGroupKeyStatePair(groupId: number): {
  */
 export function useHasRegisteredName(): boolean | null {
   const userInfo = useAtomValue(userInfoAtom);
-  if (typeof userInfo?.address !== 'string' || !userInfo.address) return null;
-  return !!userInfo.name;
+  return accountHasName(userInfo);
 }
 
 /**

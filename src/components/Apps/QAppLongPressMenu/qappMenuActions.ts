@@ -169,6 +169,7 @@ async function saveFile(
     if (onCard) {
       finishQdnSaveNotification(saveId, saved.folder, {
         uri: saved.uri,
+        filename: saved.name,
         mimeType: saved.mimeType,
         sizeBytes: saved.bytesWritten,
       });
@@ -177,7 +178,7 @@ async function saveFile(
     executeEvent('openGlobalSnackBar', {
       type: 'success',
       message: i18n.t('core:file_transfer.saved_to', {
-        location: saved.folder,
+        location: `${saved.folder}/${saved.name}`,
       }),
       duration: 7000,
       tapHint: i18n.t('core:file_transfer.tap_to_open_or_share'),

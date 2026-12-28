@@ -105,6 +105,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('boots the engine to register an address', async () => {
     const pending = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     expect(FakeWorker.instances).toHaveLength(1);
     await bootAndAnswer(FakeWorker.instances[0]);
     await expect(pending).resolves.toEqual({ success: true });
@@ -113,6 +114,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('still clears a running engine (logout)', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     await bootAndAnswer(worker);
     await registered;
@@ -126,6 +128,7 @@ describe('setLocalDmAddresses before the engine runs', () => {
 
   it('does not restart a stopped engine to clear it', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await registered;
     mod.stopMobileReticulumChat();
@@ -134,6 +137,82 @@ describe('setLocalDmAddresses before the engine runs', () => {
       success: true,
     });
     expect(FakeWorker.instances).toHaveLength(1);
+  });
+});
+
+describe('setBlockedAddresses', () => {
+  const rpcs = () =>
+    portPosts.filter((m) => m?.t === 'rpc').map((m) => [m.method, m.args]);
+  const start = async () => {
+    void api().getReadinessStatus();
+    await vi.advanceTimersByTimeAsync(0);
+    return FakeWorker.instances[FakeWorker.instances.length - 1];
+  };
+
+  it('does not boot the engine, which gets the list before anything else', async () => {
+    await expect(
+      api().setBlockedAddresses('Qowner', ['Qbob'])
+    ).resolves.toEqual({ success: true });
+    await expect(
+      api().setBlockedAddresses('Qowner', ['Qbob', 'Qnew'])
+    ).resolves.toEqual({ success: true });
+    expect(FakeWorker.instances).toHaveLength(0);
+
+    const summaries = api().getDirectSummaries('Qowner');
+    await vi.advanceTimersByTimeAsync(0);
+    await bootAndAnswer(FakeWorker.instances[0]);
+    await summaries;
+    expect(rpcs()).toEqual([
+      ['setBlockedAddresses', ['Qowner', ['Qbob', 'Qnew']]],
+      ['getDirectSummaries', ['Qowner']],
+    ]);
+  });
+
+  it('tells an engine that comes later of the unblocks it missed', async () => {
+    // An own node's list is known a moment after the account's.
+    void api().setBlockedAddresses('Qowner', []);
+    void api().setBlockedAddresses('Qowner', ['Qbob', 'Qcarol']);
+    void api().setBlockedAddresses('Qowner', ['Qcarol']);
+    const summaries = api().getDirectSummaries('Qowner');
+    await vi.advanceTimersByTimeAsync(0);
+    await bootAndAnswer(FakeWorker.instances[0]);
+    await summaries;
+    expect(rpcs()).toEqual([
+      ['setBlockedAddresses', ['Qowner', ['Qbob', 'Qcarol']]],
+      ['setBlockedAddresses', ['Qowner', ['Qcarol']]],
+      ['getDirectSummaries', ['Qowner']],
+    ]);
+
+    // It has heard of that one: the next engine gets the list alone.
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    await bootAndAnswer(await start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qcarol']]]]);
+
+    // Another account's list says nothing about who this one unblocked.
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    void api().setBlockedAddresses('Qother', []);
+    await bootAndAnswer(await start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qother', []]]]);
+  });
+
+  it('goes to a running engine at once, and to every later one', async () => {
+    await bootAndAnswer(await start());
+    expect(rpcs()).toEqual([]);
+    const pushed = api().setBlockedAddresses('Qowner', ['Qbob']);
+    await answerRpcs(FakeWorker.instances[0]);
+    await expect(pushed).resolves.toEqual({ success: true });
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qbob']]]]);
+
+    // Signing out doesn't unblock anyone.
+    const cleared = api().clearLocalAccountState();
+    await answerRpcs(FakeWorker.instances[0]);
+    await cleared;
+    mod.stopMobileReticulumChat();
+    portPosts = [];
+    await bootAndAnswer(await start());
+    expect(rpcs()).toEqual([['setBlockedAddresses', ['Qowner', ['Qbob']]]]);
   });
 });
 
@@ -156,6 +235,7 @@ describe('clearLocalAccountState before the engine runs', () => {
 
   it('still clears a running engine (logout)', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     const worker = FakeWorker.instances[0];
     await bootAndAnswer(worker);
     await registered;
@@ -169,6 +249,7 @@ describe('clearLocalAccountState before the engine runs', () => {
 
   it('does not restart a stopped engine to clear it', async () => {
     const registered = api().setLocalDmAddresses(['Qowner']);
+    await vi.advanceTimersByTimeAsync(0);
     await bootAndAnswer(FakeWorker.instances[0]);
     await registered;
     mod.stopMobileReticulumChat();

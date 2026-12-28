@@ -15,6 +15,7 @@ import {
   clearPendingPaymentRequest,
   handleQortalDeepLink,
   parsePaymentTarget,
+  startOpeningAppLinks,
 } from './paymentLink';
 
 const Base58 = Base58Untyped as any;
@@ -46,16 +47,20 @@ const WATCHED = [
 // reads a payment first, then every qortal:// link the rest of GO opens.
 describe('deep links of every kind', () => {
   let events: [string, unknown][] = [];
+  let stopOpening: () => void;
   const record = (e: Event) => events.push([e.type, (e as CustomEvent).detail]);
 
   beforeEach(() => {
     vi.useFakeTimers();
     events = [];
     WATCHED.forEach((name) => document.addEventListener(name, record));
+    // As while somebody is signed in.
+    stopOpening = startOpeningAppLinks();
   });
 
   afterEach(() => {
     WATCHED.forEach((name) => document.removeEventListener(name, record));
+    stopOpening();
     clearPendingJoinGroupRequest();
     clearPendingPaymentRequest();
     vi.unstubAllGlobals();

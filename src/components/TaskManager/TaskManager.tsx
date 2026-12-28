@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { alpha } from '@mui/material/styles';
 import { getBaseApiReact } from '../../App';
+import { forgetPublishes } from '../../qdn/publish/publishJobs';
 import { executeEvent } from '../../utils/events';
 import { useAtom, useSetAtom } from 'jotai';
 import { memberGroupsAtom, txListAtom, userInfoAtom } from '../../atoms/global';
@@ -54,6 +55,11 @@ import {
   timedSignal,
   useTxChainStatus,
 } from './useTxChainStatus';
+import {
+  publishIndicatorOf,
+  publishIndicatorText,
+  usePublishesInWindow,
+} from './usePublishesInWindow';
 import { useTxTimer } from './useTxTimer';
 
 /** How often a sent transaction is checked for its block. */
@@ -124,6 +130,8 @@ export const TaskManager = ({
   const { t, i18n } = useTranslation(['auth', 'core', 'group', 'question']);
 
   const popoverOpen = windowOpen;
+  // GO: the publishes it shows for Q-Apps are in this window too.
+  const publishes = usePublishesInWindow();
   // The nav bar keeps this button while the window is open, also when
   // signed out.
   useEffect(() => () => setWindowOpen(false), [setWindowOpen]);
@@ -141,6 +149,8 @@ export const TaskManager = ({
     setWindowOpen(false);
     if (last == null) return;
     clearTimers();
+    // GO: its publishes end with the account.
+    forgetPublishes();
   }, [account]);
   // Where each transaction stands, read while the window is open or one is
   // on its way (then on each new block, so the button turns as soon as it
@@ -231,7 +241,13 @@ export const TaskManager = ({
   // GO: the state for the ring around the account avatar and the account
   // panel's tile, written only when it changes.
   const setIndicator = useSetAtom(txIndicatorAtom);
-  const pendingCount = sections.pending.length;
+  const publish = publishIndicatorOf(publishes);
+  const publishFailed = publish?.failed;
+  const publishFraction = publish?.fraction;
+  const pendingCount =
+    sections.pending.length +
+    publishes.filter((job) => job.outcome === 'running' || job.canTryAgain)
+      .length;
   const runStart = run?.startAt;
   const runEnd = run?.endAt;
   const runInterval = run?.interval;
@@ -243,11 +259,24 @@ export const TaskManager = ({
           ? null
           : { startAt: runStart, endAt: runEnd, interval: runInterval },
       pending: pendingCount,
+      publish:
+        publishFailed == null
+          ? null
+          : { failed: publishFailed, fraction: publishFraction },
     };
     setIndicator((current) =>
       sameTxIndicator(current, next) ? current : next
     );
-  }, [barState, pendingCount, runStart, runEnd, runInterval, setIndicator]);
+  }, [
+    barState,
+    pendingCount,
+    publishFailed,
+    publishFraction,
+    runStart,
+    runEnd,
+    runInterval,
+    setIndicator,
+  ]);
   useEffect(() => () => setIndicator(IDLE_TX_INDICATOR), [setIndicator]);
 
   const handleIconClick = () => {
@@ -613,8 +642,15 @@ export const TaskManager = ({
   }, [txList]);
 
   const cap = { postProcess: 'capitalizeFirstChar' } as const;
-  const barLabel =
-    barState === 'pending' && run
+  // GO: a publish comes before the transactions, as in the ring.
+  const buttonState: BarState = publish
+    ? publish.failed || barState === 'failed'
+      ? 'failed'
+      : 'pending'
+    : barState;
+  const barLabel = publish
+    ? publishIndicatorText(publish, t)
+    : barState === 'pending' && run
       ? timeLeft
         ? t('core:tx_window.bar.pending_time_left', {
             time: timeLeftText(timeLeft, i18n.language),
@@ -635,7 +671,7 @@ export const TaskManager = ({
     confirmed: theme.palette.success.main,
     failed: theme.palette.error.main,
   };
-  const stateColor = barColor[barState];
+  const stateColor = barColor[buttonState];
 
   const triggerButton = (
     <IconButton
@@ -644,7 +680,7 @@ export const TaskManager = ({
       aria-label={barLabel}
       aria-expanded={popoverOpen ? 'true' : 'false'}
       aria-haspopup="dialog"
-      data-state={barState}
+      data-state={buttonState}
       ref={buttonRef}
       tabIndex={-1}
       onClick={handleIconClick}
@@ -671,8 +707,8 @@ export const TaskManager = ({
       }}
     >
       <TxStateIcon
-        progress={progress}
-        state={barState}
+        progress={publish ? publish.fraction : progress}
+        state={buttonState}
         sx={{
           ...(iconSx || {}),
           ...(stateColor ? { color: stateColor } : {}),
@@ -694,6 +730,7 @@ export const TaskManager = ({
           txList={txList}
           onClose={closeFromWindow}
           onRetry={chain.refresh}
+          publishes={publishes}
         />
       </OngoingTransactionsWindow>
     );
@@ -766,6 +803,7 @@ export const TaskManager = ({
               txList={txList}
               onClose={closeFromWindow}
               onRetry={chain.refresh}
+              publishes={publishes}
             />
           </Paper>
         </ClickAwayListener>

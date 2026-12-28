@@ -108,6 +108,8 @@
       <div class="app-splash__name">GO&nbsp;3.0</div>
       <div class="app-splash__bar"></div>
     </div>
+    <!-- First: every later script reads its time through this. -->
+    <script src="go-clock.js"></script>
     <!-- Before the bundle: catches a start that never finishes. -->
     <script src="boot-guard.js"></script>
     <script type="module" src="/src/main.tsx"></script>

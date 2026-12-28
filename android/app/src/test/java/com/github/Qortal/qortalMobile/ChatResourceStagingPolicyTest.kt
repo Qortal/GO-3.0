@@ -82,14 +82,11 @@ class ChatResourceStagingPolicyTest {
             val resolved = ChatResourceStagingPolicy.resolveInside(dir, path)
             assertNotNull("accepts the path for \"$input\"", resolved)
             assertEquals(dir.canonicalFile, resolved!!.parentFile)
-            // Writing and deleting through it stays in the folder. (Names
-            // over 255 UTF-8 bytes, like 100 emoji, are too long for the
-            // file system on either side; engine names are short ASCII.)
-            if (resolved.name.toByteArray(Charsets.UTF_8).size <= 255) {
-                resolved.writeBytes(byteArrayOf(1, 2, 3))
-                assertTrue(File(dir, resolved.name).isFile)
-                assertTrue(resolved.delete())
-            }
+            // Writing and deleting through it stays in the folder. With the
+            // id before it, the longest name still fits the file system.
+            resolved.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(File(dir, resolved.name).isFile)
+            assertTrue(resolved.delete())
         }
         // Kotlin's own fallback path (no folder in the worker yet) too.
         val own = File(dir, ChatResourceStagingPolicy.stagedName(UUID.randomUUID().toString(), ""))

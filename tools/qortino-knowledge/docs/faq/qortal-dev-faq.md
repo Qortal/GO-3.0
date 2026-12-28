@@ -100,7 +100,7 @@ Also asked as: IS_USING_PUBLIC_NODE in q-app code · detect public node q-app ·
 
 ## Q: Which qortalRequest actions fail on a public node?
 
-A: Hub and GO refuse these on a public node: GET_LIST_ITEMS, ADD_LIST_ITEMS and DELETE_LIST_ITEM, GET_HOSTED_DATA and DELETE_HOSTED_DATA, ADMIN_ACTION, the foreign server and foreign fee settings, sending any coin other than QORT, and ARRR wallet reads; the error says the action can't be done through a public node. Publishes fail there too, because the public node takes no uploads without its API key. Handle these quietly and explain what the user's own node would add.
+A: Hub and GO refuse these on a public node: GET_LIST_ITEMS, ADD_LIST_ITEMS and DELETE_LIST_ITEM, GET_HOSTED_DATA and DELETE_HOSTED_DATA, ADMIN_ACTION, the foreign server and foreign fee settings, sending any coin other than QORT, creating sell orders, and ARRR wallet reads; GO also refuses buy orders there. The error says the action can't be done through a public node. Publishing works there, up to 500 MB per file. Handle these quietly and explain what the user's own node would add.
 
 Also asked as: q-app actions refused public node · qortalRequest fails on public node · which q-app actions need own node · list items fail public node · foreign coin send public node
 
@@ -244,9 +244,9 @@ Also asked as: PUBLISH_STATUS postMessage event · publish progress q-app · upl
 
 ## Q: How should my app handle users who can't publish from the public node?
 
-A: The public node takes no uploads without its API key, so publishes from users on it are refused, and GO tells them Your node needs its API key to publish, with a way to open node settings. Check IS_USING_PUBLIC_NODE before the user fills in a long form, and explain that publishing needs their own node, while reading still works.
+A: They can publish: GO sends files to the public node in parts of under 1 MB, and takes up to 500 MB per file there; a bigger file is refused with an error. The public node drops data again after a while, so check IS_USING_PUBLIC_NODE before a big upload and tell people that their own node keeps it. Your node needs its API key to publish means something else: a private node refused the publish because GO has no key for it.
 
-Also asked as: public node no uploads q-app · publish refused api key q-app users · IS_USING_PUBLIC_NODE before publish · go users cannot publish app · publish disabled public node q-app
+Also asked as: public node uploads q-app · publish refused api key q-app users · IS_USING_PUBLIC_NODE before publish · go users cannot publish app · publish limit public node q-app
 
 ## Q: How long can a publish take before Hub gives up?
 
@@ -304,7 +304,7 @@ Also asked as: publish no identifier q-app · identifier left out default · ove
 
 ## Q: Why does my app's own publish dialog disappear in GO?
 
-A: For a file of 5 MB or more, or a publish that takes over 8 seconds, GO hides your app's progress window and shows its own Publishing to QDN window instead, which can shrink to a bubble so the user keeps using your app. When the publish ends, your window comes back if it's still open, for example to show a failure with Retry. PUBLISH_STATUS messages still reach your app as usual.
+A: For a file of 5 MB or more, or a publish that takes over 8 seconds, GO hides your app's progress window and shows the publish in its own Ongoing transactions window instead, which the user can close to keep using your app. If your app was in full screen, GO shows its bars meanwhile. If part of it fails, GO's window offers Try again, and your request stays open until the user has tried again or gone back to your app. When the publish ends, your window comes back if it's still open. PUBLISH_STATUS messages still reach your app as usual.
 
 Also asked as: my publish dialog hidden go · app progress window gone go · go takes over publish progress · go publish bubble hides app dialog · publishing status dialog missing go
 
@@ -418,9 +418,9 @@ Also asked as: 100vh in q-app · q-app height hub frame · app cut off bottom hu
 
 ## Q: How should Back work inside my Q-App?
 
-A: Use your router's own history for Back, never window.history directly, because all of Hub's tabs share the window's history. A plain history.back() can leave your app or jump to another tab.
+A: Use your router's own history for Back, never window.history directly, because all of Hub's tabs share the window's history. A plain history.back() can leave your app or jump to another tab. In GO, Android Back goes back a page in your app, and leaves it only when there is none. To close your own menu or dialog first, call qortalRequest with action SET_BACK_HANDLER and enabled true; GO then posts ANDROID_BACK with a requestId, and your app answers ANDROID_BACK_RESULT with that requestId and consumed true or false within 400 ms.
 
-Also asked as: back button q-app history · window.history back q-app · router back hub tabs · safe back q-app · history back goes to other tab
+Also asked as: back button q-app history · window.history back q-app · router back hub tabs · safe back q-app · history back goes to other tab · SET_BACK_HANDLER · android back in my q-app
 
 ## Q: How should my Q-App lay out on phones?
 
@@ -586,7 +586,7 @@ Also asked as: update app user data · new app version breaks data · republish 
 
 ## Q: Why does my Q-App work in Hub but not in GO?
 
-A: Usually one of GO's differences: many GO users are on the public node, which takes no uploads and refuses lists, hosted data and foreign coins; GO's WebView has no PDF viewer; service workers, camera, microphone and location aren't available to apps; and the screen is small and touch-only. Check IS_USING_PUBLIC_NODE, test at phone sizes, and use Dev Mode to try your zip on a phone.
+A: Usually one of GO's differences: many GO users are on the public node, which refuses lists, hosted data and foreign coins and takes at most 500 MB per file; GO's WebView has no PDF viewer; service workers, camera, microphone and location aren't available to apps; and the screen is small and touch-only. Check IS_USING_PUBLIC_NODE, test at phone sizes, and use Dev Mode to try your zip on a phone.
 
 Also asked as: q-app works in hub not go · app broken on phone go · go q-app differences · app fails in go only · test app go issues
 
@@ -856,7 +856,7 @@ Also asked as: tags array publish field · tag1 tag2 publish fields · publish t
 
 ## Q: How does Hub upload a big file to QDN?
 
-A: Hub first asks the node whether it has room (if not: Not enough space on your hard drive), then sends the file in 5 MB chunks, retrying a failed chunk up to three times, and finally asks the node to join them and build the transaction. You get PUBLISH_STATUS for each step.
+A: Hub first asks the node whether it has room (if not: Not enough space on your hard drive), then sends the file in 5 MB chunks, retrying a failed chunk up to three times, and finally asks the node to join them and build the transaction. Qortal GO does the same with parts of just under 1 MB, the most the public node takes at a time. You get PUBLISH_STATUS for each step.
 
 Also asked as: hub upload in 5 mb parts · 5 mb chunks publish · upload chunks hub publish · publish upload retries chunk · large file upload hub
 
@@ -1096,7 +1096,7 @@ Also asked as: qortal link identifier or path · third part qortal link · qorta
 
 ## Q: How is a private Q-App stored on QDN?
 
-A: Your zip (50 MB at most), a logo and the app's name are packed together, encrypted for one private group, and published as a DOCUMENT under your name with an identifier you choose. Only groups where you are an admin can be picked. Members open it from + private app with the group, your name and that identifier; GO builds it on the phone, and the desktop Hub through the user's own node.
+A: Your zip (50 MB at most), a logo and the app's name are packed together, encrypted for one private group, and published as a DOCUMENT under your name with an identifier you choose. Only groups where you are an admin can be picked. Members open it with the group, your name and that identifier: in GO under Private in the Apps window, Open a shared app; in the desktop Hub under + private app. GO builds it on the phone, and the desktop Hub through the user's own node.
 
 Also asked as: private q-app storage · private app encrypted group · private app DOCUMENT identifier · ENCRYPT_QORTAL_GROUP_DATA app · private app zip logo
 
@@ -1198,7 +1198,7 @@ Also asked as: q-app too many searches · count qortalRequest calls first load �
 
 ## Q: How is testing in GO different from testing in Hub?
 
-A: GO renders Q-Apps in Android System WebView, which is Chromium updated through the Play Store, inside a phone-sized frame. So check touch, the keyboard, narrow layouts and GO's own behaviour, such as its publish window, full screen and sideways swipes between sections, on a real phone.
+A: GO renders Q-Apps in Android System WebView, which is Chromium updated through the Play Store, inside a phone-sized frame. So check touch, the keyboard, narrow layouts and GO's own behaviour, such as Android Back, its Ongoing transactions window, full screen and sideways swipes between sections, on a real phone.
 
 Also asked as: test q-app go vs hub · android webview q-app · go specific q-app behaviour · test app on phone go · test q-app in go webview
 
@@ -1402,7 +1402,7 @@ Also asked as: streamed-v1 encryption · encrypt big file while uploading · enc
 
 ## Q: Can my app create trade orders?
 
-A: Yes. CREATE_TRADE_SELL_ORDER takes qortAmount, foreignBlockchain and foreignAmount; CREATE_TRADE_BUY_ORDER takes crosschainAtInfo (the offers to buy) and foreignBlockchain; CANCEL_TRADE_SELL_ORDER takes atAddress. Each shows the amounts and an estimated fee and needs the confirmation tick. Trading uses the foreign coin's private key, so the approval says where it goes: the user's own node, or the trade proxy on a public node.
+A: Yes. CREATE_TRADE_SELL_ORDER takes qortAmount, foreignBlockchain and foreignAmount; CREATE_TRADE_BUY_ORDER takes crosschainAtInfo (the offers to buy) and foreignBlockchain; CANCEL_TRADE_SELL_ORDER takes atAddress. Each shows the amounts and an estimated fee and needs the confirmation tick. On a public node GO refuses both order requests at once, without a dialog, because that node would get the coin's private key or control the QORT for sale. On the user's own node, the buy approval names where the key goes.
 
 Also asked as: CREATE_TRADE_SELL_ORDER fields · CREATE_TRADE_BUY_ORDER request · CANCEL_TRADE_SELL_ORDER atAddress · trade portal actions q-app · sell qort order from q-app code
 
@@ -1420,7 +1420,7 @@ Also asked as: read app rating poll · app library rating poll name · my q-app 
 
 ## Q: Why does Copy link ignore my app's path?
 
-A: Copy link, Share and Refresh use the path your app last reported with QDN_RESOURCE_DISPLAYED, which q-apps.js also sends on load and on navigation. Hub and GO ignore a path that would climb out of your app, for example one with ../ in it. Keep paths inside your app and encode each part.
+A: Copy, Share and Refresh (Reload in GO) use the path your app last reported with QDN_RESOURCE_DISPLAYED, which q-apps.js also sends on load and on navigation. Hub and GO ignore a path that would climb out of your app, for example one with ../ in it. Keep paths inside your app and encode each part.
 
 Also asked as: copy link wrong path q-app · share link root only app · QDN_RESOURCE_DISPLAYED path ignored · refresh loses app page · copy link path climbs out
 

@@ -134,10 +134,18 @@
     "open": "مفتوح"
   },
   "groups_widget": {
+    "mentions_few": "{{count}} إشارات",
+    "mentions_many": "{{count}} إشارة",
     "mentions_one": "{{count}} إشارة",
     "mentions_other": "{{count}} إشارات",
+    "mentions_two": "إشارتان",
+    "mentions_zero": "{{count}} إشارة",
+    "new_messages_few": "{{count}} رسائل جديدة",
+    "new_messages_many": "{{count}} رسالة جديدة",
     "new_messages_one": "{{count}} رسالة جديدة",
-    "new_messages_other": "{{count}} رسائل جديدة"
+    "new_messages_other": "{{count}} رسائل جديدة",
+    "new_messages_two": "رسالتان جديدتان",
+    "new_messages_zero": "{{count}} رسالة جديدة"
   },
   "hide_user": {
     "error_hide": "تعذّر إخفاء المستخدم",

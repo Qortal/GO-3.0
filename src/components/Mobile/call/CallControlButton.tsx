@@ -103,14 +103,17 @@ export function CallControlButton({
           aria-hidden
           sx={{
             color: alpha(fg, disabled ? 0.45 : 0.82),
+            // "No microphone" and its translations need a second line.
+            display: '-webkit-box',
             fontSize: 12.5,
             fontWeight: 600,
             lineHeight: 1.2,
             maxWidth: size + 28,
             overflow: 'hidden',
+            overflowWrap: 'break-word',
             textAlign: 'center',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            WebkitBoxOrient: 'vertical',
+            WebkitLineClamp: 2,
           }}
         >
           {label}

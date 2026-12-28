@@ -90,6 +90,8 @@ export type DirectChatHeaderProps = {
   peerHidden: boolean;
   unhideBusy: boolean;
   onUnhide: () => void;
+  /** The partner is blocked: what the unhide button does then ("Unblock"). */
+  unblockLabel?: string;
   isFriend: boolean;
   friendActionBusy: boolean;
   onToggleFriend: () => void;
@@ -197,6 +199,7 @@ export function DirectChatHeader({
   peerHidden,
   unhideBusy,
   onUnhide,
+  unblockLabel,
   isFriend,
   friendActionBusy,
   onToggleFriend,
@@ -292,9 +295,11 @@ export function DirectChatHeader({
     : t('core:dm_friends.add_friend', {
         postProcess: 'capitalizeFirstChar',
       });
-  const unhideLabel = t('group:dm.unhide_user', {
-    postProcess: 'capitalizeFirstChar',
-  });
+  const unhideLabel =
+    unblockLabel ||
+    t('group:dm.unhide_user', {
+      postProcess: 'capitalizeFirstChar',
+    });
   const presenceHint = peerOnline
     ? t('core:presence.peer_online_hint')
     : t('core:presence.peer_offline_hint');

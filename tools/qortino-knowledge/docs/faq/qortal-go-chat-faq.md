@@ -124,19 +124,19 @@ Also asked as: notifications go · where is the bell go · open notifications pa
 
 ## Q: Do I get a phone notification for every group message in GO?
 
-A: Not by default. Q-Chat starts at Only @Mentions, so ordinary group messages only show as unread counts in the Groups list, and GO alerts you when someone mentions you, replies to your post or reacts to it, and when a new member joins. For every post, choose All Messages in Q-Chat settings, Notifications, or in a group's or channel's Notification Settings. GO also alerts you for DMs from people you added as friends, for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
+A: Not by default. Q-Chat starts at Only @Mentions, so ordinary group messages only show as unread counts in the Groups list, and GO alerts you when someone mentions you, replies to your post or reacts to it, and when a new member joins. For every post, choose All Messages in Q-Chat settings, Notifications, or in a group's or channel's Notification Settings. GO also alerts you for DMs (every one from a friend, only the first unread one from anybody else), for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
 
 Also asked as: notification every group message · group messages no alert · why no notification group chat · which messages notify go
 
 ## Q: Why don't I get notifications for DMs in GO?
 
-A: GO only alerts you about DMs from people you added as friends (the Add friend button in the DM's header). It also stays quiet while you are using GO, and when Disable push notifications is on in the panel. If alerts only come when you open GO, your phone is stopping GO in the background: set Background sync and allow GO in the background.
+A: GO alerts you for every DM from a friend (the Add friend button in the DM's header). Somebody who isn't your friend alerts you once, then stays quiet until you have read that chat, and all of them together get at most three alerts an hour. DMs from people you blocked never alert you. GO also stays quiet while you are using it, and when Disable push notifications is on in the panel. With GO asleep on battery, only a friend's DM wakes it, and not with Background sync Off. If alerts only come when you open GO, your phone is stopping GO in the background: check Background sync and allow GO in the background.
 
 Also asked as: no dm notifications go · dm alerts not showing · not notified of direct messages · dm notification missing go
 
 ## Q: What are GO's Background sync modes?
 
-A: Background sync keeps chat working while GO is not on the screen. Off: chat stops about a minute after you leave and catches up when you return. While charging (the default): GO keeps syncing while the phone charges. Always: it keeps syncing whenever GO runs in the background, which uses noticeably more battery. Set it in the notifications panel, under the gear.
+A: Background sync keeps chat working while GO is not on the screen. Off: chat stops about a minute after you leave and catches up when you return. While charging (the default): GO keeps syncing while the phone charges; on battery it sleeps, but wakes for a moment when a friend writes to you (on Android 15 and newer for up to 6 hours). Always: it keeps syncing whenever GO runs in the background, which uses noticeably more battery. Set it in the notifications panel, under the gear.
 
 Also asked as: background sync · background sync modes · while charging always off go · keep chat syncing in background
 
@@ -190,7 +190,7 @@ Also asked as: cannot write in channel go · only admins can write channel · ch
 
 ## Q: What do the numbers and marks on group rows mean in GO?
 
-A: A number shows how many messages you have not read, and a red mark means someone mentioned you. "Draft" means you left an unsent message there. A pin means you pinned the group, and a call count shows that a group call is running in it.
+A: A small message icon means there are messages you have not read; when it is red with an @ below it, someone mentioned you. Where GO shows only the groups' pictures, a dot means unread, and a number counts the mentions of you and replies to you. Muted channels are left out. "Draft" means you left an unsent message there. A pin means you pinned the group, and a green phone with a count shows that a group call is running in it.
 
 Also asked as: group badges go chat · unread count group go · red mark mention go · group row numbers q-chat
 
@@ -454,9 +454,9 @@ Also asked as: not picked up yet go · post not picked up yet · group message n
 
 ## Q: What does "failed to send" mean in GO chat?
 
-A: GO gave up on sending that message. The reason shows in small text under "failed to send", for example when your node could not confirm your group membership. Check that Reticulum is online and your node answers, then send the message again. If it keeps failing, use Copy diagnostics on the Reticulum badge and send that report.
+A: GO gave up on sending that message. The reason shows in small text with it, for example when your node could not confirm your group membership. Check that Reticulum is online and your node answers. In a group, tap the message and choose Send again, Copy or Remove message; a photo or file goes along again. In a DM, your text and photo go back into the message box, ready to send again. If it keeps failing, use Copy diagnostics on the Reticulum badge and send that report.
 
-Also asked as: message failed to send · failed to send go · message failed go chat · chat message not sending · send failed reason
+Also asked as: message failed to send · failed to send go · message failed go chat · chat message not sending · send failed reason · send again failed message go
 
 ## Q: What happens to messages I send while offline in GO?
 
@@ -532,7 +532,7 @@ Also asked as: turn off mentions go · mention notifications off · stop mention
 
 ## Q: What happens when I tap a chat notification in GO?
 
-A: A DM alert opens that conversation, and a mention alert ("Mention in" the group's name) opens the group chat. Alerts for the same chat update one entry instead of piling up, and they disappear by themselves once you read that chat, here or on another of your devices.
+A: A DM alert opens that conversation, and a mention, reply or reaction alert opens the group's channel at that message. An alert from a Q-App opens the app at its link, and a calendar reminder opens the event. Alerts for the same chat update one entry instead of piling up, and they disappear by themselves once you read that chat, here or on another of your devices.
 
 Also asked as: tap notification opens chat · mention alert opens group · notification tap go · open chat from notification
 
@@ -601,7 +601,7 @@ Also asked as: pixel go background · pixel battery go · allow go background an
 
 ## Q: How do I add someone as a friend in GO?
 
-A: Open your DM with them and tap Add friend in the header. Calls unlock once they add you back, and GO notes in the chat when either of you adds the other. GO only alerts you about DMs from people you added as friends. Tap the button again to remove a friend.
+A: Open your DM with them and tap Add friend in the header. Calls unlock once they add you back, and GO notes in the chat when either of you adds the other. GO alerts you for every DM from a friend, while anybody else alerts you once until you have read that chat. Tap the button again to remove a friend.
 
 Also asked as: add a friend · add friend go · dm friends go · friend someone qortal go · remove friend go chat
 
@@ -631,7 +631,7 @@ Also asked as: encrypted relayed meaning · encrypted direct call go · encrypte
 
 ## Q: What do the dots on GO's Chat button mean?
 
-A: They show unread messages while you are elsewhere in GO. A dot on the left of the round Chat button means unread group messages, and a green dot on the right means unread DMs. They go away once you have read those chats.
+A: They show what waits for you in Chat while you are elsewhere in GO. A still blue dot on the left means someone mentioned you or replied to you in a group; other new group messages and muted channels don't light it. A pulsing green dot on the right means unread DMs. They go away once you have read those chats.
 
 Also asked as: dot on chat button go · chat button unread dot · blue dot green dot chat go · unread indicator chat tab
 
@@ -679,7 +679,7 @@ Also asked as: edit a dm · delete a dm · edit dm go · delete direct message g
 
 ## Q: Can anyone send me a DM in GO?
 
-A: Yes: anyone can start a DM to your name or address, and it shows in your DMs list. GO only gives phone alerts for DMs from people you added as friends. To stop seeing someone, tap their name, choose Hide user and pick until unhidden.
+A: Yes: anyone can start a DM to your name or address, and it shows in your DMs list. Somebody who isn't your friend gives you one phone alert, then stays quiet until you have read that chat. To stop someone, tap their name, then the crossed-out eye, and choose Block: their messages, alerts and calls then stay away, on any node. Hide user only hides them in that chat.
 
 Also asked as: strangers message me · strangers dm me go · who can message me go · stop someone messaging me go · unwanted dm go
 
@@ -691,7 +691,7 @@ Also asked as: dots on avatars mean · avatar status dot go · green dot avatar 
 
 ## Q: What happens when I tap someone's name in a GO chat?
 
-A: Their user card opens: avatar, name, Qortal address (with copy), QORT balance and minter level. From it you can open a DM with Message, send them QORT with Send QORT, view their profile, or hide them from that chat.
+A: Their user card opens: avatar, name, Qortal address (with copy), QORT balance and minter level. From it you can open a DM with Message, send them QORT with Send QORT, view their profile, hide them from that chat, or block them.
 
 Also asked as: tap name in chat · user card go · tap avatar in chat go · view someone's profile go chat
 
@@ -979,7 +979,7 @@ Also asked as: disable os push go · mute app alerts keep in go · q-app alerts 
 
 ## Q: What does a GO DM notification show?
 
-A: It says "New message from" with the sender's name and "Open Q-Chat to view it". The message text itself is not shown on your lock screen or in the notification shade. Tap the alert to open that conversation.
+A: It says "New message from" with the sender's name and "Open Q-Chat to view it". The message text itself is not shown on your lock screen or in the notification shade. If GO was asleep and could not fetch a friend's message in time, it says "Something new from" instead. Tap the alert to open that conversation.
 
 Also asked as: dm notification text · go message alert content · notification shows message go · new message from notification
 
@@ -1189,7 +1189,7 @@ Also asked as: saved files notifications go · ready to open file · open downlo
 
 ## Q: What does the Friend mark in the GO DMs list mean?
 
-A: It marks people you added as friends with Add friend in their DM. GO gives you phone alerts for DMs from your friends, and once you have added each other you can call. Remove a friend with the same button in the DM's header.
+A: It marks people you added as friends with Add friend in their DM. GO gives you a phone alert for every DM from a friend, and once you have added each other you can call. Remove a friend with the same button in the DM's header.
 
 Also asked as: friend mark meaning · friend mark dm list · friend badge go dms · who are my dm friends · friend icon direct messages
 
@@ -1225,7 +1225,7 @@ Also asked as: does hiding notify person · hide user privately go · hidden use
 
 ## Q: How do group calendar reminders reach me in GO?
 
-A: When an event's reminder time comes, GO puts "Reminder" with the event's title in the notifications panel and, if GO is not on the screen, shows a phone alert with the start time. Tapping it opens the group's calendar.
+A: When an event's reminder time comes, GO puts "Reminder" with the event's title in the notifications panel and, if GO is not on the screen, shows a phone alert with the start time. Tapping it opens the event in the group's calendar.
 
 Also asked as: calendar reminder notification · event reminder alert go · group event notification · calendar alert phone go
 

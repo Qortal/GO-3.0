@@ -249,6 +249,53 @@ describe('GroupCallAudioSenderEngine', () => {
     await engine.stop();
   });
 
+  describe('without a microphone', () => {
+    const config = (muted = false) => ({
+      inputDeviceId: null,
+      outputDeviceId: null,
+      muted,
+      profile: 'low-latency' as const,
+      onEncodedFrame: vi.fn(),
+    });
+
+    it('asks for a refused microphone once, then only when allowed to', async () => {
+      const engine = new GroupCallAudioSenderEngine();
+      expect(engine.getMicrophoneProblem()).toBeNull();
+      getUserAudioStreamForCall.mockResolvedValue({
+        stream: null,
+        problem: 'microphone-denied',
+      });
+      await engine.startOrUpdate(config());
+      expect(engine.getMicrophoneProblem()).toBe('microphone-denied');
+
+      // Key, topology and mute changes: the question must not come up again.
+      await engine.startOrUpdate(config());
+      await engine.startOrUpdate(config(true));
+      expect(getUserAudioStreamForCall).toHaveBeenCalledTimes(1);
+      expect(engine.getMicrophoneProblem()).toBe('microphone-denied');
+
+      engine.allowMicrophoneRequest();
+      await engine.startOrUpdate(config());
+      await engine.startOrUpdate(config());
+      expect(getUserAudioStreamForCall).toHaveBeenCalledTimes(2);
+      await engine.stop();
+    });
+
+    it('a microphone that did not open is tried again with every change', async () => {
+      const engine = new GroupCallAudioSenderEngine();
+      getUserAudioStreamForCall.mockResolvedValueOnce({
+        stream: null,
+        problem: 'microphone-failed',
+      });
+      await engine.startOrUpdate(config());
+      expect(engine.getMicrophoneProblem()).toBe('microphone-failed');
+      await engine.startOrUpdate(config());
+      expect(engine.getMicrophoneProblem()).toBeNull();
+      expect(latestCapturePort).not.toBeNull();
+      await engine.stop();
+    });
+  });
+
   it('clones a shared native WebRTC microphone without opening it twice', async () => {
     const clonedTrack = {
       id: 'fallback-clone',

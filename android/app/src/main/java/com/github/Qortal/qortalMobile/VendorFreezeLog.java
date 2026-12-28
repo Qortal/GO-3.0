@@ -65,7 +65,7 @@ public final class VendorFreezeLog {
 
     /** One detected freeze. */
     public static final class Entry {
-        /** Wall-clock ms (System.currentTimeMillis) when the freeze was seen. */
+        /** GO's time ({@link GoClock}), epoch ms, when the freeze was seen. */
         public final long at;
         /** Time between the last tick before the freeze and the one that saw it. */
         public final long gapMs;

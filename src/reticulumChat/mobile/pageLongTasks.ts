@@ -72,8 +72,9 @@ export function installPageLongTaskProbe(): boolean {
     ) {
       return false;
     }
-    const origin = performance.timeOrigin || Date.now() - performance.now();
     const observer = new Observer((list) => {
+      // Not performance.timeOrigin: that is the phone's clock, not GO's time.
+      const origin = Date.now() - performance.now();
       for (const entry of list.getEntries()) {
         notePageLongTask(entry.duration, Math.round(origin + entry.startTime));
       }

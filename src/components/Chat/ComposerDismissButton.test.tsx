@@ -9,11 +9,19 @@ import { COMPOSER_DISMISS_BUTTON_PX } from './composerCornerLayout';
 
 const originalMatchMedia = window.matchMedia;
 
-type Device = 'phone' | 'desktop' | 'wide touch screen';
+type Device =
+  | 'phone'
+  | 'desktop'
+  | 'wide touch screen'
+  // The Galaxy S8+ on its side: a finger, but it says it can hover.
+  | 'wide Samsung phone';
 
 const matchesOn = (device: Device, query: string): boolean => {
   if (query.includes('orientation')) return false;
-  if (query.includes('hover: none')) return device !== 'desktop';
+  if (query.includes('hover: none')) {
+    if (device === 'wide Samsung phone') return query.includes('coarse');
+    return device !== 'desktop';
+  }
   // theme.breakpoints.down('md'): narrower than 900px.
   return device === 'phone';
 };
@@ -96,22 +104,26 @@ describe('ComposerDismissButton', () => {
   });
 
   describe('on a touch screen wider than a phone', () => {
-    beforeEach(() => emulate('wide touch screen'));
+    it.each(['wide touch screen', 'wide Samsung phone'] as const)(
+      'is still a thumb-sized X (%s)',
+      (device) => {
+        emulate(device);
+        render(
+          <ComposerDismissButton
+            desktopIcon={<span data-testid="desktop-icon" />}
+            label="Cancel edit"
+            onClick={vi.fn()}
+          />
+        );
 
-    it('is still a thumb-sized X', () => {
-      render(
-        <ComposerDismissButton
-          desktopIcon={<span data-testid="desktop-icon" />}
-          label="Cancel edit"
-          onClick={vi.fn()}
-        />
-      );
-
-      expect(screen.getByRole('button', { name: 'Cancel edit' })).toHaveStyle({
-        height: `${COMPOSER_DISMISS_BUTTON_PX}px`,
-      });
-      expect(screen.queryByTestId('desktop-icon')).not.toBeInTheDocument();
-    });
+        expect(screen.getByRole('button', { name: 'Cancel edit' })).toHaveStyle(
+          {
+            height: `${COMPOSER_DISMISS_BUTTON_PX}px`,
+          }
+        );
+        expect(screen.queryByTestId('desktop-icon')).not.toBeInTheDocument();
+      }
+    );
   });
 
   describe('on desktop', () => {

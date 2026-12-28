@@ -103,6 +103,7 @@ import {
 } from './foreign-fee-signing.ts';
 import { publishData } from '../qdn/publish/publish.ts';
 import { startQappPublishTracker } from '../qdn/publish/qappPublishTracker.ts';
+import { publishOrGoOn, publishRounds } from '../qdn/publish/tryAgain.ts';
 import {
   isPublishAborted,
   PublishAbortedError,
@@ -143,8 +144,8 @@ import {
 import { hasInvisibleCharacters } from '../utils/hasInvisibleCharacters';
 import {
   assertForeignKeyEgress,
+  assertSellOrderNode,
   foreignKeyConsentFields,
-  foreignKeyProxyConsentFields,
 } from '../utils/foreignKeyEgress';
 import { nodePathSegment } from '../utils/nodeEndpointPath';
 import {
@@ -195,6 +196,7 @@ import {
   askUnlessBudgeted,
   BudgetAccountChangedError,
   checkBudgetSigner,
+  renewBudgetSession,
   resourcesOnNode,
 } from './appBudgetApproval';
 import { notePermissionRequest } from './permissionTurnChecks';
@@ -258,6 +260,15 @@ export async function retryTransaction(
     }
   }
 }
+
+/** The account that would sign now; null while none is signed in. */
+const signingPublicKey = async (): Promise<string | null> => {
+  try {
+    return (await getKeyPair())?.publicKey ?? null;
+  } catch {
+    return null;
+  }
+};
 
 export const _createPoll = async (
   { pollName, pollDescription, options },
@@ -2147,11 +2158,11 @@ export const publishQDNResource = async (
 
   if (acceptVar) {
     // GO's publish window (qdn/publish/publishJobs.ts) follows it from here.
-    const publishTracker = startQappPublishTracker(appInfo, [data]);
-    publishTracker?.rowStarted(0);
-    try {
-      const resPublish = await publishData({
+    const publishTracker = startQappPublishTracker(appInfo, [data], 'one');
+    const publish = () =>
+      publishData({
         onProgress: publishTracker?.progressFor(0),
+        waitForRoomUntil: publishTracker?.answerBy,
         registeredName: encodeURIComponent(name),
         data: data64 ? data64 : file,
         service: service,
@@ -2186,15 +2197,47 @@ export const publishQDNResource = async (
         beforeSigning: (publicKey: string) =>
           checkBudgetSigner(budgetTicket, publicKey),
       });
+    try {
+      let resPublish;
+      const failedBecause = new Map<number, unknown>();
+      const approvedBy = await signingPublicKey();
+      // Once, and again after a failure while that can help.
+      const rounds = publishRounds({
+        count: 1,
+        failed: failedBecause,
+        stopped: () =>
+          isPublishAborted() ||
+          failedBecause.get(0) instanceof BudgetAccountChangedError,
+        sameAccount: async () => (await signingPublicKey()) === approvedBy,
+        askedAgain: () => renewBudgetSession(budgetTicket),
+        window: publishTracker,
+      });
+      for await (const row of rounds) {
+        const lastError = failedBecause.get(row);
+        failedBecause.delete(row);
+        publishTracker?.rowStarted(row);
+        try {
+          resPublish = await publishOrGoOn(lastError, publish);
+        } catch (error) {
+          failedBecause.set(row, error);
+          publishTracker?.rowFailed(row, error);
+        }
+      }
+      if (failedBecause.has(0)) throw failedBecause.get(0);
       budgetTicket?.done({ service, name, identifier });
       if (resPublish?.signature) publishTracker?.rowPublished(0);
       publishTracker?.finish();
-      if (resPublish?.signature && appFeePayment && checkbox1Var) {
+      if (
+        resPublish?.signature &&
+        appFeePayment &&
+        checkbox1Var &&
+        // Never from another account than the one that agreed to it.
+        (await signingPublicKey()) === approvedBy
+      ) {
         void payAppFeeAfterPublish(appFeePayment);
       }
       return resPublish;
     } catch (error) {
-      publishTracker?.rowFailed(0, error);
       publishTracker?.finish();
       // A17: keeps its code (NODE_TX_REFUSED), which the Q-App gets too.
       if (isNodeTxRefusal(error)) throw error;
@@ -2278,8 +2321,8 @@ async function requireAuthenticatedSession(
   await getUserAccount({ isFromExtension, appInfo });
 }
 
-export const checkArrrSyncStatus = async (seed) => {
-  const _url = await createEndpoint(`/crosschain/arrr/syncstatus`);
+export const checkArrrSyncStatus = async (seed, url?: string) => {
+  const _url = url ?? (await createEndpoint(`/crosschain/arrr/syncstatus`));
   assertForeignKeyEgress(_url, 'ARRR');
   let tries = 0; // Track the number of attempts
 
@@ -2376,8 +2419,8 @@ export const publishMultipleQDNResources = async (
   if (isPublicNode) {
     const hasOversizedFilePublicNode = resources.some((resource) => {
       const file = resource?.file;
-      // `instanceof File` is unreliable: cordova-plugin-file replaces the
-      // global File constructor, so real files fail the check.
+      // `instanceof File` is unreliable: a plugin can replace the global File
+      // constructor (see namedFile.ts), and real files then fail the check.
       return file instanceof Blob && file.size > MAX_SIZE_PUBLIC_NODE;
     });
 
@@ -2611,22 +2654,28 @@ export const publishMultipleQDNResources = async (
   const publishTracker = startQappPublishTracker(appInfo, resources);
   let resourceIndex = -1;
 
-  const failedPublishesIdentifiers: FailedPublish[] = [];
+  // What did not publish so far, by resource: the answer to the app, and the
+  // error to try it again after (qdn/publish/tryAgain.ts).
+  const failedPublishes = new Map<number, FailedPublish>();
+  const failedBecause = new Map<number, unknown>();
   const recordFailed = (failure: FailedPublish, cause?: unknown) => {
-    failedPublishesIdentifiers.push(
+    failedPublishes.set(
+      resourceIndex,
       isNodeTxRefusal(cause) ? { ...failure, code: 'NODE_TX_REFUSED' } : failure
     );
+    failedBecause.set(resourceIndex, cause);
     publishTracker?.rowFailed(resourceIndex, failure.reason, cause);
   };
-  const publishedResponses = [];
+  /** The node's answers, by resource: the app gets them in its own order. */
+  const publishedResponses = new Map<number, unknown>();
   const publishedResources: {
     service: string;
     name: string;
     identifier: string;
   }[] = [];
   let aborted = false;
-  // Set when the account changed before a resource the budget pays for was
-  // signed: the resources after it aren't published either.
+  // Set when the account changed before a resource was signed: the resources
+  // after it aren't published either.
   let accountChanged: BudgetAccountChangedError | null = null;
 
   const cleanupPublishedOnAbort = async () => {
@@ -2644,11 +2693,28 @@ export const publishMultipleQDNResources = async (
     }
   };
 
-  for (const resource of resources) {
-    resourceIndex += 1;
+  const approvedBy = await signingPublicKey();
+  const rounds = publishRounds({
+    count: resources.length,
+    failed: failedBecause,
+    stopped: () => aborted || isPublishAborted() || accountChanged !== null,
+    sameAccount: async () => (await signingPublicKey()) === approvedBy,
+    askedAgain: () => renewBudgetSession(budgetTicket),
+    window: publishTracker,
+  });
+  for await (const index of rounds) {
+    resourceIndex = index;
+    const resource = resources[index];
+    const lastError = failedBecause.get(index);
+    failedPublishes.delete(index);
+    failedBecause.delete(index);
     if (isPublishAborted() || aborted) {
       aborted = true;
       break;
+    }
+    // The one before may have waited a while for a block.
+    if (!accountChanged && (await signingPublicKey()) !== approvedBy) {
+      accountChanged = new BudgetAccountChangedError();
     }
     if (accountChanged) {
       recordFailed({
@@ -2753,7 +2819,13 @@ export const publishMultipleQDNResources = async (
         });
         continue;
       }
-      if (resource.file) {
+      // A private resource that passed because its text is encrypted publishes
+      // that text, never the readable file next to it. A file that is
+      // encrypted on its way to the node (streamed-v1) is still what goes.
+      if (
+        resource.file &&
+        (!skipEncryptIfAlreadyEncrypted || resource.encryption)
+      ) {
         rawData = resource.file;
       }
 
@@ -2814,42 +2886,45 @@ export const publishMultipleQDNResources = async (
               ? 'base64'
               : 'file';
 
-        const response = await publishData({
-          apiVersion: 2,
-          category,
-          data: rawData,
-          description,
-          filename: filename,
-          identifier: encodeURIComponent(identifier),
-          registeredName: encodeURIComponent(resource?.name || name),
-          service: service,
-          tag1,
-          tag2,
-          tag3,
-          tag4,
-          tag5,
-          title,
-          uploadType: dataType,
-          withFee: true,
-          // As in the single-resource path: pass the fee that was shown, or
-          // the fee the budget counted when it paid, in atomic units, so
-          // signing does not re-read it.
-          feeAmount: budgetTicket?.paid
-            ? Number(budgetTicket.fee)
-            : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
-          appInfo,
-          encryption: encryption || null,
-          onProgress: publishTracker?.progressFor(resourceIndex),
-          beforeSigning: (publicKey: string) =>
-            checkBudgetSigner(budgetTicket, publicKey),
-        });
+        const response = await publishOrGoOn(lastError, () =>
+          publishData({
+            apiVersion: 2,
+            category,
+            data: rawData,
+            description,
+            filename: filename,
+            identifier: encodeURIComponent(identifier),
+            registeredName: encodeURIComponent(resource?.name || name),
+            service: service,
+            tag1,
+            tag2,
+            tag3,
+            tag4,
+            tag5,
+            title,
+            uploadType: dataType,
+            withFee: true,
+            // As in the single-resource path: pass the fee that was shown, or
+            // the fee the budget counted when it paid, in atomic units, so
+            // signing does not re-read it.
+            feeAmount: budgetTicket?.paid
+              ? Number(budgetTicket.fee)
+              : Number(parseDecimalAmount(fee.fee, { allowZero: true }).atomic),
+            appInfo,
+            encryption: encryption || null,
+            onProgress: publishTracker?.progressFor(index),
+            waitForRoomUntil: publishTracker?.answerBy,
+            beforeSigning: (publicKey: string) =>
+              checkBudgetSigner(budgetTicket, publicKey),
+          })
+        );
         budgetTicket?.done({
           service: resource.service,
           name: resource?.name || name,
           identifier: resource.identifier,
         });
         if (response?.signature) {
-          publishedResponses.push(response);
+          publishedResponses.set(index, response);
           publishedResources.push({
             service,
             name: resource?.name || name,
@@ -2927,6 +3002,9 @@ export const publishMultipleQDNResources = async (
   // Each resource catches its own failure: what failed or was not reached
   // goes back to the budget.
   budgetTicket?.release();
+  const failedPublishesIdentifiers = [...failedPublishes.keys()]
+    .sort((a, b) => a - b)
+    .map((index) => failedPublishes.get(index));
 
   if (aborted || isPublishAborted()) {
     await cleanupPublishedOnAbort();
@@ -2951,10 +3029,17 @@ export const publishMultipleQDNResources = async (
     };
     return obj;
   }
-  if (appFeePayment && checkbox1Var) {
+  if (
+    appFeePayment &&
+    checkbox1Var &&
+    // Never from another account than the one that agreed to it.
+    (await signingPublicKey()) === approvedBy
+  ) {
     void payAppFeeAfterPublish(appFeePayment);
   }
-  return publishedResponses;
+  return [...publishedResponses.keys()]
+    .sort((a, b) => a - b)
+    .map((index) => publishedResponses.get(index));
 };
 
 export const voteOnPoll = async (data, isFromExtension, appInfo?) => {
@@ -4464,7 +4549,15 @@ export const getWalletBalance = async (
   }
 };
 
-const getPirateWallet = async (arrrSeed58) => {
+type ArrrAddressUrls = { syncStatus: string; walletAddress: string };
+
+/** Both endpoints that get the ARRR seed when the wallet address is looked up. */
+const arrrAddressUrls = async (): Promise<ArrrAddressUrls> => ({
+  syncStatus: await createEndpoint('/crosschain/arrr/syncstatus'),
+  walletAddress: await createEndpoint('/crosschain/arrr/walletaddress'),
+});
+
+const getPirateWallet = async (arrrSeed58, approvedUrls?: ArrrAddressUrls) => {
   const isGateway = await isRunningGateway();
   if (isGateway) {
     throw new Error(
@@ -4475,8 +4568,9 @@ const getPirateWallet = async (arrrSeed58) => {
     );
   }
   const bodyToString = arrrSeed58;
-  await checkArrrSyncStatus(bodyToString);
-  const url = await createEndpoint(`/crosschain/arrr/walletaddress`);
+  const urls = approvedUrls ?? (await arrrAddressUrls());
+  await checkArrrSyncStatus(bodyToString, urls.syncStatus);
+  const url = urls.walletAddress;
   assertForeignKeyEgress(url, 'ARRR');
   const response = await fetch(url, {
     method: 'POST',
@@ -4497,7 +4591,14 @@ const getPirateWallet = async (arrrSeed58) => {
   return res;
 };
 
-export const getUserWalletFunc = async (coin) => {
+/**
+ * `approvedUrls`: where the user agreed to send the ARRR seed for the address;
+ * without them the current node is asked.
+ */
+export const getUserWalletFunc = async (
+  coin,
+  approvedUrls?: ArrrAddressUrls
+) => {
   let userWallet = {};
   const wallet = await getSaveWallet();
   const address = wallet.address0;
@@ -4538,7 +4639,10 @@ export const getUserWalletFunc = async (coin) => {
       break;
     case 'ARRR':
     case 'PIRATECHAIN': {
-      const arrrAddress = await getPirateWallet(parsedData.arrrSeed58);
+      const arrrAddress = await getPirateWallet(
+        parsedData.arrrSeed58,
+        approvedUrls
+      );
       userWallet['address'] = arrrAddress;
       break;
     }
@@ -7063,6 +7167,19 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
   }
   const isGateway = await isRunningGateway();
   const foreignBlockchain = data.foreignBlockchain;
+  // The node gets the coin's private key, so it is checked before any lookup:
+  // a refused order costs no request and shows no dialog. The order is sent to
+  // this same URL, so the key only reaches the node the approval named.
+  // (A trade signed on this device sends no key and must not be stopped here.)
+  const buyUrl = await createEndpoint(
+    foreignBlockchain === 'PIRATECHAIN'
+      ? '/crosschain/tradebot/respond'
+      : '/crosschain/tradebot/respondmultiple'
+  );
+  const egress = assertForeignKeyEgress(
+    buyUrl,
+    SELLER_FOREIGN_FEE[foreignBlockchain]?.ticker ?? String(foreignBlockchain)
+  );
   const atAddresses = data.crosschainAtInfo?.map(
     (order) => order.qortalAtAddress
   );
@@ -7089,19 +7206,7 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
 
   try {
     const buyingFees = await getBuyingFees(foreignBlockchain);
-    const foreignKeyFields = isGateway
-      ? foreignKeyProxyConsentFields(buyingFees.ticker)
-      : foreignKeyConsentFields(
-          assertForeignKeyEgress(
-            await createEndpoint(
-              foreignBlockchain === 'PIRATECHAIN'
-                ? '/crosschain/tradebot/respond'
-                : '/crosschain/tradebot/respondmultiple'
-            ),
-            buyingFees.ticker
-          ),
-          buyingFees.ticker
-        );
+    const foreignKeyFields = foreignKeyConsentFields(egress, buyingFees.ticker);
     const resPermission = await getUserPermission(
       {
         text1: i18n.t('question:permission.buy_order', {
@@ -7121,10 +7226,6 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
             }, 0)
           ),
           ticker: buyingFees.ticker,
-          postProcess: 'capitalizeFirstChar',
-        }),
-        highlightedText: i18n.t('auth:node.using_public_gateway', {
-          gateway: isGateway,
           postProcess: 'capitalizeFirstChar',
         }),
         fee: '',
@@ -7167,6 +7268,7 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
         crosschainAtInfo,
         isGateway,
         foreignBlockchain,
+        url: buyUrl,
       });
       return resBuyOrder;
     } else {
@@ -7293,6 +7395,8 @@ const findFailedTradebot = async (createBotCreationTimestamp, body) => {
 const tradeBotCreateRequest = async (body, keyPair, fundingAtomic) => {
   const txn = new TradeBotCreateRequest().createTransaction(body);
   const url = await createEndpoint(`/crosschain/tradebot/create`);
+  // Checked again: the node may have been changed while the dialog was open.
+  assertSellOrderNode(url);
   const bodyToString = JSON.stringify(txn);
 
   const unsignedTxnResponse = await fetch(url, {
@@ -7362,18 +7466,21 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
     throw new Error(errorMsg);
   }
 
+  assertSellOrderNode(await createEndpoint('/crosschain/tradebot/create'));
+
   const parsedForeignAmount = Number(data.foreignAmount)?.toFixed(8);
   // Exact amounts: the DEPLOY_AT must fund the AT with exactly this.
   const amounts = sellOrderAmounts(data.qortAmount);
 
   // An ARRR receiving address comes from the node, which needs the ARRR seed
-  // for it: warn in the sell dialog and look the address up only after accept.
-  const arrrSeedConsentFields = isArrrCoin(data.foreignBlockchain)
+  // for it: warn in the sell dialog and look the address up only after accept,
+  // on the node the dialog named.
+  const arrrUrls = isArrrCoin(data.foreignBlockchain)
+    ? await arrrAddressUrls()
+    : undefined;
+  const arrrSeedConsentFields = arrrUrls
     ? foreignKeyConsentFields(
-        assertForeignKeyEgress(
-          await createEndpoint('/crosschain/arrr/walletaddress'),
-          'ARRR'
-        ),
+        assertForeignKeyEgress(arrrUrls.walletAddress, 'ARRR'),
         'ARRR'
       )
     : {};
@@ -7398,7 +7505,10 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
     );
     const { accepted } = resPermission;
     if (accepted) {
-      const receivingAddress = await getUserWalletFunc(data.foreignBlockchain);
+      const receivingAddress = await getUserWalletFunc(
+        data.foreignBlockchain,
+        arrrUrls
+      );
       const resKeyPair = await getKeyPair();
       const parsedData = resKeyPair;
       const userPublicKey = parsedData.publicKey;
@@ -9133,7 +9243,10 @@ export const sellNameRequest = async (data, isFromExtension, appInfo?) => {
     throw new Error(errorMsg);
   }
   const name = data.nameForSale;
-  const sellPrice = +data.salePrice;
+  // Checked before the dialog, which shows the price that will be signed.
+  const { text: priceText, value: sellPrice } = parseDecimalAmount(
+    data.salePrice
+  );
 
   const validApi = await getBaseApi();
 
@@ -9162,7 +9275,7 @@ export const sellNameRequest = async (data, isFromExtension, appInfo?) => {
         'question:permission.sell_name_transaction_detail',
         {
           name: name,
-          price: sellPrice,
+          price: priceText,
           postProcess: 'capitalizeFirstChar',
         }
       ),

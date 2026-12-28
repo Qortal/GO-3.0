@@ -33,6 +33,31 @@ describe('Qortino answers about Q-Chat notifications in GO', () => {
     expect(entry!.a).not.toMatch(OLD_SWITCH);
   });
 
+  // Somebody who isn't a friend alerts once, until that chat is read.
+  for (const [question, id] of [
+    ["Why don't I get notifications for DMs in GO?", 'gochat-130'],
+    ['How do I add someone as a friend in GO?', 'gochat-149'],
+    ['Can anyone send me a DM in GO?', 'gochat-177'],
+  ]) {
+    it(`knows that strangers alert once: ${question}`, () => {
+      const entry = lookupGoldenAnswer(question).instant?.entry;
+      expect(entry?.id).toBe(id);
+      expect(entry!.a).toMatch(/\bonce\b|\bone phone alert\b/);
+      expect(entry!.a).toMatch(/until you have read that chat/);
+    });
+  }
+
+  it('has no GO answer that says only friends alert', () => {
+    const saying = goldenAnswers.entries
+      .filter(
+        (e) =>
+          e.id.startsWith('go') &&
+          /only (alerts|gives)[^.]*friends|DMs from people you added/i.test(e.a)
+      )
+      .map((e) => e.id);
+    expect(saying).toEqual([]);
+  });
+
   it('has no GO answer that sends people to the old switch', () => {
     const saying = goldenAnswers.entries
       .filter((e) => e.id.startsWith('go') && OLD_SWITCH.test(e.a))

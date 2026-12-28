@@ -11,6 +11,7 @@
  * fall back to the plugin path on {@link NativeFileSinkUnavailableError}.
  */
 import i18n from 'i18next';
+import type { SavedDocument } from '../plugins/FileWriter';
 
 type SinkReply = {
   op: 'opened' | 'ack' | 'closed' | 'aborted' | 'error';
@@ -19,6 +20,7 @@ type SinkReply = {
   written?: number;
   path?: string;
   uri?: string;
+  name?: string;
   bytesWritten?: number;
 };
 
@@ -31,11 +33,7 @@ type InjectedSink = {
   onmessage?: ((event: MessageEvent) => void) | null;
 };
 
-type NativeFileSinkResult = {
-  path: string;
-  uri: string;
-  bytesWritten: number;
-};
+type NativeFileSinkResult = SavedDocument & { bytesWritten: number };
 
 type NativeFileSinkOptions = {
   /** Sort into Images / Videos / Audio / Documents / Apps / Qortino AI. */
@@ -257,6 +255,7 @@ async function runSession(
     return {
       path: closed.path,
       uri: closed.uri || closed.path,
+      name: closed.name,
       bytesWritten: Number(closed.bytesWritten) || 0,
     };
   } catch (error) {

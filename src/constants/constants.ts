@@ -189,13 +189,7 @@ export {
 
 export const API_ENDPOINTS = [
   'https://api.qortal.org',
-  'https://api2.qortal.org',
   'https://appnode.qortal.org',
-  'https://apinode.qortalnodes.live',
-  'https://apinode1.qortalnodes.live',
-  'https://apinode2.qortalnodes.live',
-  'https://apinode3.qortalnodes.live',
-  'https://apinode4.qortalnodes.live',
 ];
 
 export const EXT_NODE_QORTAL_LINK: string = 'ext-node.qortal.link';
@@ -204,8 +198,6 @@ export const HTTPS_EXT_NODE_QORTAL_LINK: string =
 
 export const HTTP_LOCALHOST_12391: string = 'http://127.0.0.1:12391';
 export const HTTPS_LOCALHOST_12391: string = 'https://127.0.0.1:12391';
-export const HTTPS_QORT_TRADE: string = 'https://www.qort.trade';
-export const HTTPS_TRADE_NODE: string = 'https://appnode.qortal.org';
 export const LOCALHOST: string = '127.0.0.1';
 export const LOCALHOST_12391: string = '127.0.0.1:12391';
 

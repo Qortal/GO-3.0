@@ -25,6 +25,7 @@ import {
   type ArbitraryTx,
 } from '../../../transactions/arbitraryTxBytes';
 import { publishData } from '../publish';
+import { QDN_PUBLISH_CHUNK_BYTES } from '../publishProgress';
 
 const Base58 = Base58Untyped as unknown as {
   encode(bytes: Uint8Array): string;
@@ -258,6 +259,30 @@ describe('publishData signs only the transaction it asked for', () => {
         new URL(url).pathname.endsWith('/finalize')
       )
     ).toBe(true);
+    expect(calls(fetchMock, '/transactions/process')).toHaveLength(0);
+    expect(detached).not.toHaveBeenCalled();
+  });
+
+  it('checks long base64 data sent in parts too', async () => {
+    const data = 'QUJD'.repeat(QDN_PUBLISH_CHUNK_BYTES / 4 + 1);
+    const honest = stubNode({ upload: b58(honestTx()) });
+    await expect(publishVote({ data })).resolves.toEqual({
+      signature: 'node-sig',
+    });
+    expect(
+      honest.mock.calls
+        .map(([url]) => new URL(url).pathname)
+        .filter((path) => /\/(base64|chunk|finalize)$/.test(path))
+        .map((path) => path.split('/').pop())
+    ).toEqual(['chunk', 'finalize']);
+    detached.mockClear();
+
+    const fetchMock = stubNode({
+      upload: b58(honestTx({ nameText: 'Mallory' })),
+    });
+    const error = await publishVote({ data }).catch((e) => e);
+
+    expect(error.code).toBe('NODE_TX_REFUSED');
     expect(calls(fetchMock, '/transactions/process')).toHaveLength(0);
     expect(detached).not.toHaveBeenCalled();
   });

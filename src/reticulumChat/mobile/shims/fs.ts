@@ -71,6 +71,9 @@ const TOP_UP_RETRY_MAX_MS = 30_000;
  * of the session.
  */
 const TOP_UP_WATCHDOG_MS = 30_000;
+/** How long a new engine waits for the files of the one before it. */
+const STORE_BUSY_RETRY_MS = 150;
+const STORE_BUSY_LIMIT_MS = 4_000;
 /**
  * Files that belong to the page that wrote them: the engine's wake-up notes
  * (it never replays a note older than its own start) and transfer temp files
@@ -545,12 +548,30 @@ function ensureFileEntry(path: string, create: boolean): IndexEntry {
   return entry;
 }
 
+/**
+ * The first handle opened, so it is the lock on the whole store. An engine
+ * that was just stopped may hold it a moment longer.
+ */
+async function openMetaHandle(
+  file: FileSystemFileHandle
+): Promise<FileSystemSyncAccessHandle> {
+  for (let waited = 0; ; waited += STORE_BUSY_RETRY_MS) {
+    try {
+      return await file.createSyncAccessHandle();
+    } catch (err) {
+      const busy = (err as DOMException)?.name === 'NoModificationAllowedError';
+      if (!busy || waited >= STORE_BUSY_LIMIT_MS) throw err;
+      await new Promise((resolve) => setTimeout(resolve, STORE_BUSY_RETRY_MS));
+    }
+  }
+}
+
 /** Must complete before any module touches `fs`. */
 export async function initMobileFs(): Promise<void> {
   const opfsRoot = await navigator.storage.getDirectory();
   rootDir = await opfsRoot.getDirectoryHandle(POOL_DIR, { create: true });
   const metaFh = await rootDir.getFileHandle(META_FILE, { create: true });
-  metaHandle = await metaFh.createSyncAccessHandle();
+  metaHandle = await openMetaHandle(metaFh);
 
   const size = metaHandle.getSize();
   if (size > 0) {

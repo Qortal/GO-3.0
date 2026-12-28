@@ -235,13 +235,29 @@ final class SafeAreaInsetsPolicy {
     }
 
     /**
+     * Below Android 11 (R) the keyboard brings a hidden status bar back, and
+     * it stays when the keyboard goes: Android drops the window's full-screen
+     * flag. So the bar counts at the top while the keyboard is up (it would
+     * cover what is typed in the top bar), and MainActivity has it hidden
+     * again once the keyboard is gone.
+     */
+    static boolean keyboardShowsStatusBar(int sdkInt) {
+        return sdkInt < Build.VERSION_CODES.R;
+    }
+
+    static boolean keyboardUp(WindowInsetsCompat insets) {
+        return insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0;
+    }
+
+    /**
      * Every writer of the CSS variables and window metrics comes here
      * (MainActivity's insets listener and nudge, SafeAreaPlugin.getInsets), so
      * they all apply the same status-bar rule and never disagree.
      */
     static Result fromInsets(Activity activity, WindowInsetsCompat insets) {
         Configuration config = activity.getResources().getConfiguration();
-        boolean hidden = ImmersivePlugin.isStatusBarHidden();
+        boolean hidden = ImmersivePlugin.isStatusBarHidden()
+            && !(keyboardShowsStatusBar(Build.VERSION.SDK_INT) && keyboardUp(insets));
         return fromInsets(
             insets,
             config.orientation == Configuration.ORIENTATION_LANDSCAPE,

@@ -903,6 +903,71 @@ describe('useVoiceCall', () => {
     expect(result.current.incomingCall).toBeNull();
   });
 
+  it('auto-rejects direct call:incoming from a blocked friend, without a look at the friendship', async () => {
+    let eventHandler:
+      | ((event: string, payload: unknown) => void | Promise<void>)
+      | null = null;
+    const callApi = {
+      onEvent: vi.fn(
+        (cb: (event: string, payload: unknown) => void | Promise<void>) => {
+          eventHandler = cb;
+          return vi.fn();
+        }
+      ),
+      setLocalAddresses: vi.fn(async () => ({ success: true })),
+      reject: vi.fn(async () => ({ success: true })),
+    };
+
+    const getOwnDirectFriendEvents = vi.fn(async () => []);
+    Object.assign(window as any, {
+      reticulumChat: { getOwnDirectFriendEvents },
+      hub: {
+        getBootstrapIceServers: () => [{ urls: 'stun:mock:3478' }],
+        getIceServers: vi.fn(async () => [{ urls: 'stun:mock:3478' }]),
+        reportStunCallOutcome: vi.fn(async () => ({})),
+      },
+      call: callApi,
+      sendMessage: vi.fn(async () => ({ signature: 'sig' })),
+    });
+
+    const myAddr = 'Qme';
+    const peerAddr = 'Qblocked';
+    const store = createStore();
+    store.set(userInfoAtom, { address: myAddr, publicKey: 'pub' });
+    store.set(blockedAddressesAtom, { [peerAddr]: true });
+    store.set(dmFriendsByAddressAtom, {
+      [peerAddr]: { publicKey: 'peer-pub', name: 'Bob', addedAt: 1 },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+
+    const { result } = renderHook(() => useVoiceCall(), { wrapper });
+
+    await act(async () => {
+      await eventHandler?.('call:incoming', {
+        callId: 'call-blocked',
+        fromAddress: peerAddr,
+        chatId: buildDirectVoiceCallChatId(myAddr, peerAddr),
+      });
+    });
+
+    expect(callApi.reject).toHaveBeenCalledWith(
+      'call-blocked',
+      'blocked',
+      'sig',
+      'pub',
+      expect.any(Number),
+      'sig'
+    );
+    expect(result.current.callState).toBe('idle');
+    expect(result.current.incomingCall).toBeNull();
+    delete (window as any).reticulumChat;
+    // The friendship stays as it was, for after an unblock.
+    expect(getOwnDirectFriendEvents).not.toHaveBeenCalled();
+    expect(store.get(dmFriendsByAddressAtom)).toHaveProperty(peerAddr);
+  });
+
   it('auto-rejects direct call:incoming when caller is not in persisted DM friends', async () => {
     let eventHandler:
       | ((event: string, payload: unknown) => void | Promise<void>)

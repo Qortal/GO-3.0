@@ -14,6 +14,7 @@ import FolderOffOutlinedIcon from '@mui/icons-material/FolderOffOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
+import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
 import type {
   LauncherAppItem,
   LauncherBookmarkItem,
@@ -33,8 +34,11 @@ export type PinnedTileMenuTarget = {
 type PinnedTileMenuProps = {
   target: PinnedTileMenuTarget | null;
   folders: { id: string; name: string }[];
+  /** A private app of the account's own: a new version can be published. */
+  canUpdate: boolean;
   onClose: () => void;
   onOpen: (item: PinnedLeaf) => void;
+  onUpdate: (item: PinnedLeaf) => void;
   onRename: (item: LauncherBookmarkItem) => void;
   onMoveToFolder: (item: PinnedLeaf, folderId: string) => void;
   onNewFolder: (item: PinnedLeaf) => void;
@@ -47,14 +51,17 @@ const iconSx = { fontSize: 20 } as const;
 
 /**
  * What a long press on an app or a bookmark offers, as the desktop Hub's
- * launcher does on a right-click: open it, rename a bookmark, move it
- * between folders, take it out of its folder, unpin it or remove it.
+ * launcher does on a right-click: open it, publish a new version of an own
+ * private app, rename a bookmark, move it between folders, take it out of its
+ * folder, unpin it or remove it.
  */
 export function PinnedTileMenu({
   target,
   folders,
+  canUpdate,
   onClose,
   onOpen,
+  onUpdate,
   onRename,
   onMoveToFolder,
   onNewFolder,
@@ -100,6 +107,16 @@ export function PinnedTileMenu({
           {t('core:action.open', { postProcess: 'capitalizeFirstChar' })}
         </ListItemText>
       </MenuItem>
+      {canUpdate ? (
+        <MenuItem onClick={run(onUpdate)}>
+          <ListItemIcon>
+            <UploadRoundedIcon sx={iconSx} />
+          </ListItemIcon>
+          <ListItemText>
+            {t('core:developer.update', { postProcess: 'capitalizeFirstChar' })}
+          </ListItemText>
+        </MenuItem>
+      ) : null}
       {isBookmark ? (
         <MenuItem
           onClick={run((leaf) => {

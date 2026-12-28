@@ -4,6 +4,7 @@
  * them may break the publish itself.
  */
 import {
+  appWaitsMs,
   beginPublishJob,
   finishPublishJob,
   notePublishProgress,
@@ -11,12 +12,21 @@ import {
   notePublishRowFailed,
   notePublishRowPublished,
   notePublishRowStarted,
+  notePublishRowsTriedAgain,
+  offerToTryAgain,
   type PublishRowInput,
 } from './publishJobs';
-import { isNodeApiKeyRequiredError } from './nodeAnswer';
+import i18n from 'i18next';
+import {
+  isNodeApiKeyRequiredError,
+  NodeNoAnswerError,
+  readableNodeError,
+} from './nodeAnswer';
 import type { PublishProgress } from './publishProgress';
 
 type QappPublishTracker = {
+  /** By then the app should have its answer: it gives up soon after. */
+  answerBy: number;
   rowStarted: (index: number) => void;
   /** Size of a file GO resolved late (a stashed file). */
   rowBytes: (index: number, bytes: number) => void;
@@ -25,6 +35,10 @@ type QappPublishTracker = {
   rowPublished: (index: number) => void;
   /** `cause`: the error behind a `reason` given as text, when there is one. */
   rowFailed: (index: number, reason: unknown, cause?: unknown) => void;
+  /** These failed before and are tried again now. */
+  tryingAgain: (indexes: number[]) => void;
+  /** Resolves true when the person asks for another try in GO's window. */
+  askToTryAgain: () => Promise<boolean>;
   finish: (options?: { aborted?: boolean }) => void;
 };
 
@@ -53,8 +67,8 @@ export function publishResourceBytes(resource: PublishResourceLike): number {
 /** The name a person would recognise: the file name, else title or identifier. */
 export function publishResourceLabel(resource: PublishResourceLike): string {
   const file = resource?.file ?? resource?.blob;
-  // Not `instanceof File`: cordova-plugin-file replaces the global File, so
-  // real files fail that check (see get.ts).
+  // Not `instanceof File`: a plugin can replace the global File, and real
+  // files then fail that check (see namedFile.ts).
   const fileName =
     typeof Blob !== 'undefined' && file instanceof Blob
       ? text((file as { name?: unknown }).name)
@@ -71,11 +85,13 @@ export function publishResourceLabel(resource: PublishResourceLike): string {
 
 /**
  * A tracker for a publish a Q-App asked for, or null for GO's own publishes
- * (no tab: GO's screens show their own progress).
+ * (no tab: GO's screens show their own progress). `asked`: for one resource
+ * or for several, which an app waits for differently (appWaitsMs).
  */
 export function startQappPublishTracker(
   appInfo: unknown,
-  resources: PublishResourceLike[]
+  resources: PublishResourceLike[],
+  asked: 'one' | 'several' = 'several'
 ): QappPublishTracker | null {
   const info = (appInfo ?? {}) as {
     tabId?: unknown;
@@ -87,6 +103,7 @@ export function startQappPublishTracker(
   if (!tabId || info.internal === true || !Array.isArray(resources)) {
     return null;
   }
+  const answerBy = Date.now() + appWaitsMs(asked, resources.length);
   let jobId: string;
   try {
     const rows: PublishRowInput[] = resources.map((resource) => ({
@@ -99,6 +116,7 @@ export function startQappPublishTracker(
       appName: text(info.name) || 'Q-App',
       appService: text(info.service) || null,
       rows,
+      answerBy,
     });
   } catch {
     return null;
@@ -113,6 +131,7 @@ export function startQappPublishTracker(
       }
     };
   return {
+    answerBy,
     rowStarted: safe((index: number) => notePublishRowStarted(jobId, index)),
     rowBytes: safe((index: number, bytes: number) =>
       notePublishRowBytes(jobId, index, bytes)
@@ -128,14 +147,29 @@ export function startQappPublishTracker(
       notePublishRowFailed(
         jobId,
         index,
-        typeof reason === 'string'
-          ? reason
-          : reason instanceof Error
-            ? reason.message
-            : '',
+        // In words for the person; the app gets the error itself.
+        (cause ?? reason) instanceof NodeNoAnswerError
+          ? i18n.t('core:qdn_publish.no_answer')
+          : readableNodeError(
+              typeof reason === 'string'
+                ? reason
+                : reason instanceof Error
+                  ? reason.message
+                  : ''
+            ),
         { needsNodeKey: isNodeApiKeyRequiredError(cause ?? reason) }
       )
     ),
+    tryingAgain: safe((indexes: number[]) =>
+      notePublishRowsTriedAgain(jobId, indexes)
+    ),
+    askToTryAgain: async () => {
+      try {
+        return await offerToTryAgain(jobId);
+      } catch {
+        return false;
+      }
+    },
     finish: safe((options?: { aborted?: boolean }) =>
       finishPublishJob(jobId, options)
     ),

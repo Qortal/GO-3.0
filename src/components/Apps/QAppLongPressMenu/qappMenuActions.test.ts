@@ -234,7 +234,7 @@ describe('runQAppMenuAction', () => {
     const done = lastSnack();
     expect(done).toMatchObject({
       type: 'success',
-      message: 'Saved to Documents/Qortal Go/Images',
+      message: 'Saved to Documents/Qortal Go/Images/pic-1.png',
     });
     done.onTap();
     expect(mocks.openSavedFileActions).toHaveBeenCalledWith({
@@ -277,7 +277,11 @@ describe('runQAppMenuAction', () => {
     expect(mocks.finish).toHaveBeenCalledWith(
       saveId,
       'Documents/Qortal Go/Images',
-      expect.objectContaining({ uri: SAVED.uri, mimeType: 'video/mp4' })
+      expect.objectContaining({
+        uri: SAVED.uri,
+        filename: 'vid-1.mp4',
+        mimeType: 'video/mp4',
+      })
     );
   });
 
@@ -408,7 +412,8 @@ describe('runQAppMenuAction', () => {
     expect(mocks.begin).not.toHaveBeenCalled();
     expect(lastSnack()).toMatchObject({
       type: 'success',
-      message: 'Saved to Documents/Qortal Go/Images',
+      message:
+        'Saved to Documents/Qortal Go/Images/Opened-App 2026-11-20 15-49-07.png',
     });
   });
 

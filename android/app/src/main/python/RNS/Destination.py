@@ -92,6 +92,32 @@ class Destination:
     The minimum interval between rotating ratchet keys, in seconds.
     """
 
+    last_announce_time = None
+    last_announce_lock = threading.Lock()
+
+    @staticmethod
+    def next_announce_time():
+        """
+        :returns: The emission time for a new announce, in whole seconds. Other nodes ignore an announce with an earlier time than the last one they heard, so this keeps rising when the clock was set back, also after a restart.
+        """
+        with Destination.last_announce_lock:
+            path = RNS.Reticulum.storagepath+"/last_announce_time"
+            if Destination.last_announce_time == None:
+                try:
+                    with open(path, "r") as file: Destination.last_announce_time = int(file.read())
+                except (OSError, ValueError): Destination.last_announce_time = 0
+
+            emitted = int(time.time())
+            if emitted < Destination.last_announce_time: emitted = Destination.last_announce_time+1
+            Destination.last_announce_time = emitted
+
+            try:
+                with open(path, "w") as file: file.write(str(emitted))
+            except OSError as e:
+                RNS.log(f"Could not store the time of the last announce: {e}", RNS.LOG_WARNING)
+
+            return emitted
+
     @staticmethod
     def expand_name(identity, app_name, *aspects):
         """
@@ -279,7 +305,7 @@ class Destination:
         
         else:
             destination_hash = self.hash
-            random_hash = RNS.Identity.get_random_hash()[0:5]+int(time.time()).to_bytes(5, "big")
+            random_hash = RNS.Identity.get_random_hash()[0:5]+Destination.next_announce_time().to_bytes(5, "big")
 
             if self.ratchets != None:
                 self.rotate_ratchets()

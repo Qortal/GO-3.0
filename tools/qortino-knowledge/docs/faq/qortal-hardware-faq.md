@@ -501,7 +501,7 @@ Also asked as: pay with qortal card without phone · qortal card no phone needed
 
 ## Q: Can a Qortal card have its own name and avatar?
 
-A: Yes. In the card's More (⋮) menu, Name on chain registers a Qortal name for the card's account, paid from the card (a card with its own key must be held to the phone to sign). Payments from it then show that name, and Card avatar can add a picture; that works for cards with a key GO can restore and needs your own node, because the public node doesn't take uploads. Rename only changes what this phone shows.
+A: Yes. In the card's More (⋮) menu, Name on chain registers a Qortal name for the card's account, paid from the card (a card with its own key must be held to the phone to sign). Payments from it then show that name, and Card avatar can add a picture; that works for cards with a key GO can restore, and GO offers it only on your own node, not on the public one. Rename only changes what this phone shows.
 
 Also asked as: qortal card name on chain · register a name for my qortal card · qortal card avatar · qortal card shows a name when paying · name my qortal card
 
@@ -696,7 +696,7 @@ Also asked as: several qortal cards · multiple nfc cards in qortal go · second
 
 ## Q: Does Qortal Card work on the public node?
 
-A: Yes for paying, topping up, moving QORT back and registering a card's name. Only Card avatar needs your own node, because the public node doesn't take uploads.
+A: Yes for paying, topping up, moving QORT back and registering a card's name. Only Card avatar needs your own node: GO does not offer it on the public node.
 
 Also asked as: qortal card public node · qortal card own node needed · card avatar public node · qortal card on ext-node
 

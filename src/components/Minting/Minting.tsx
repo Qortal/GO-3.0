@@ -1788,6 +1788,11 @@ export const Minting = ({ setIsOpenMinting, myAddress, show }) => {
       {showWaitDialog && (
         <Dialog
           open={showWaitDialog}
+          onClose={(_event, reason) => {
+            // Only once it is confirmed: leaving earlier would skip the last
+            // step, and the account would not mint.
+            if (reason === 'escapeKeyDown' && isShowNext) onOk(undefined);
+          }}
           aria-labelledby="alert-dialog-title"
           aria-describedby="alert-dialog-description"
         >

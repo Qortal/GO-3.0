@@ -1,6 +1,9 @@
 package com.github.Qortal.qortalMobile;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -40,11 +43,16 @@ public final class CallRoutePolicy {
     public static final int TYPE_WIRED_HEADSET = 3;
     public static final int TYPE_WIRED_HEADPHONES = 4;
     public static final int TYPE_BLUETOOTH_SCO = 7;
+    public static final int TYPE_BLUETOOTH_A2DP = 8;
     public static final int TYPE_USB_DEVICE = 11;
+    public static final int TYPE_TELEPHONY = 18;
     public static final int TYPE_USB_HEADSET = 22;
     public static final int TYPE_HEARING_AID = 23;
+    public static final int TYPE_BUILTIN_SPEAKER_SAFE = 24;
+    public static final int TYPE_REMOTE_SUBMIX = 25;
     public static final int TYPE_BLE_HEADSET = 26;
     public static final int TYPE_BLE_SPEAKER = 27;
+    public static final int TYPE_BLE_BROADCAST = 30;
 
     /** Known route name, or null. */
     public static String parseRoute(String raw) {
@@ -202,6 +210,54 @@ public final class CallRoutePolicy {
     public static int volumeFloor(int current, int max) {
         if (max <= 0 || current > 0) return -1;
         return Math.max(1, (int) Math.ceil(max / 3.0));
+    }
+
+    /** Outputs built into the phone: always there, whatever is connected. */
+    private static final Set<Integer> BUILTIN_OUTPUTS = new HashSet<>(Arrays.asList(
+        TYPE_BUILTIN_EARPIECE,
+        TYPE_BUILTIN_SPEAKER,
+        TYPE_TELEPHONY,
+        TYPE_BUILTIN_SPEAKER_SAFE,
+        TYPE_REMOTE_SUBMIX
+    ));
+
+    /** Bluetooth sound outputs, for calls or for media. */
+    private static final Set<Integer> BLUETOOTH_OUTPUTS = new HashSet<>(Arrays.asList(
+        TYPE_BLUETOOTH_SCO,
+        TYPE_BLUETOOTH_A2DP,
+        TYPE_HEARING_AID,
+        TYPE_BLE_HEADSET,
+        TYPE_BLE_SPEAKER,
+        TYPE_BLE_BROADCAST
+    ));
+
+    /** What is connected to the phone for sound (headsets, HDMI, USB...), for restoresSilence. */
+    public static Set<Integer> connectedOutputs(Collection<Integer> types) {
+        Set<Integer> connected = new LinkedHashSet<>(types);
+        connected.removeAll(BUILTIN_OUTPUTS);
+        return connected;
+    }
+
+    /**
+     * After the call: a stream GO raised from 0 (volumeFloor) goes back to 0.
+     * Only while it still has the volume GO set ({@code raisedTo}); anything
+     * else is the user's change during the call.
+     *
+     * Android keeps a volume per output, so the stream read after the call
+     * must be the one raised before it: not with something plugged in or out
+     * meanwhile, and not with Bluetooth, whose media output comes back only
+     * some time after the call let go of it. Then the raised volume stays,
+     * rather than another output going silent.
+     */
+    public static boolean restoresSilence(
+        int raisedTo,
+        int current,
+        Set<Integer> connectedBefore,
+        Set<Integer> connectedNow
+    ) {
+        if (raisedTo <= 0 || current != raisedTo) return false;
+        if (!connectedBefore.equals(connectedNow)) return false;
+        return Collections.disjoint(connectedNow, BLUETOOTH_OUTPUTS);
     }
 
     /**

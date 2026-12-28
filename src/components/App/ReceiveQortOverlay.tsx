@@ -14,8 +14,18 @@ import CloseIcon from '@mui/icons-material/Close';
 import { motion, useIsPresent, useReducedMotion } from 'framer-motion';
 import QRCode from 'react-qr-code';
 import { useTranslation } from 'react-i18next';
+import { isCapacitor } from '../../bridge/capacitorBridge';
 import { getBlueTier1ButtonSx } from '../../styles/blueMaterial';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
+import { executeEvent } from '../../utils/events';
+import {
+  describeMobileSave,
+  saveBlobToMobileDocuments,
+  StoragePermissionError,
+} from '../../utils/mobileFileSave';
+import { qrCodeToPng } from '../../utils/qrCodePng';
+
+const QR_PNG_NAME = 'qort-wallet-qr.png';
 
 type ReceiveQortOverlayProps = {
   address: string;
@@ -51,7 +61,7 @@ export function ReceiveQortOverlay({
     { priority: BACK_PRIORITY.dialog + 1, enabled: isPresent }
   );
   const theme = useTheme();
-  const { t } = useTranslation(['group']);
+  const { t } = useTranslation(['group', 'core', 'question']);
   const td = (key: string, defaultValue: string) =>
     t(`group:dashboard.${key}`, { defaultValue });
   const prefersReducedMotion = useReducedMotion();
@@ -141,12 +151,42 @@ export function ReceiveQortOverlay({
     return Math.min(240, widthBound, heightBound);
   }, [panelLayout.height, panelLayout.width]);
 
+  const notify = (type: 'success' | 'error', message: string) =>
+    executeEvent('openGlobalSnackBar', { type, message });
+
   const handleCopyAddress = async () => {
     if (!address) return;
     try {
       await navigator.clipboard.writeText(address);
+      notify('success', t('group:home.address_copied'));
     } catch (error) {
       console.error('Failed to copy address:', error);
+      notify(
+        'error',
+        t('question:message.error.copy_clipboard', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+    }
+  };
+
+  const saveQrOnPhone = async (svg: SVGSVGElement) => {
+    try {
+      const png = await qrCodeToPng(svg);
+      const saved = await saveBlobToMobileDocuments(QR_PNG_NAME, png);
+      const { folder, name } = describeMobileSave(saved, QR_PNG_NAME, png.type);
+      notify(
+        'success',
+        t('core:file_transfer.saved_to', { location: `${folder}/${name}` })
+      );
+    } catch (error) {
+      console.error('Failed to save the QR code:', error);
+      if (error instanceof StoragePermissionError) {
+        // Refused for good: GO already said where to allow it.
+        if (error.canAsk) notify('error', error.message);
+        return;
+      }
+      notify('error', t('core:file_transfer.save_error_generic'));
     }
   };
 
@@ -154,6 +194,12 @@ export function ReceiveQortOverlay({
     if (!address || !qrContainerRef.current) return;
     const svg = qrContainerRef.current.querySelector('svg');
     if (!svg) return;
+
+    // The WebView saves nothing from a link to a blob.
+    if (isCapacitor()) {
+      void saveQrOnPhone(svg);
+      return;
+    }
 
     const serializer = new XMLSerializer();
     const source = serializer.serializeToString(svg);
@@ -167,7 +213,8 @@ export function ReceiveQortOverlay({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Not before the browser has begun to read it.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

@@ -24,6 +24,11 @@ type AppViewerContainerProps = {
   app: any;
   isSelected: boolean;
   hide: boolean;
+  /**
+   * False while another section (Home, Chat) is in front: the selected tab
+   * stays as it is there, out of sight.
+   */
+  onScreen?: boolean;
   isDevMode: boolean;
   customHeight?: string;
   fillParent?: boolean;
@@ -43,6 +48,7 @@ const AppViewerContainerInner = forwardRef<
       app,
       isSelected,
       hide,
+      onScreen = true,
       isDevMode,
       customHeight,
       fillParent = false,
@@ -158,6 +164,7 @@ const AppViewerContainerInner = forwardRef<
             app={app}
             hide={!isSelected || hide}
             isDevMode={isDevMode}
+            onScreen={onScreen}
             ref={ref}
           />
         </Frame>

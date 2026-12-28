@@ -38,7 +38,11 @@ vi.mock('../Chat/ChatGroup', () => ({
       data-testid="group"
       data-id={props.selectedGroup}
       data-active={props.isActive}
+      data-calendar={props.reticulumCalendarTarget?.eventId}
     >
+      <button onClick={() => props.onReticulumCalendarTargetOpened()}>
+        calendar opened
+      </button>
       <button onClick={props.onMobileBack}>group back</button>
       <button onClick={props.onThreadsClick}>threads</button>
     </div>
@@ -49,6 +53,7 @@ vi.mock('../Chat/ChatDirect', () => ({
     <div
       data-testid="dm"
       data-id={props.isNewChat ? 'new' : props.selectedDirect?.address}
+      data-name={props.selectedDirect?.name}
     >
       <button onClick={props.close}>dm back</button>
     </div>
@@ -194,7 +199,11 @@ vi.mock('./ManageMembers', () => ({ ManageMembers: none }));
 vi.mock('./BlockedUsersModal', () => ({ BlockedUsersModal: none }));
 vi.mock('../QortalLand/QortalLand', () => ({ QortalLand: none }));
 
-import { selectedGroupIdAtom } from '../../atoms/global';
+import {
+  dmFriendsByAccountAtom,
+  selectedGroupIdAtom,
+  userInfoAtom,
+} from '../../atoms/global';
 import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
 import { __setGoLayoutForTests } from '../../layout/goLayout';
 import { lightTheme } from '../../styles/theme-light';
@@ -436,6 +445,55 @@ describe('leaving a group on a phone', () => {
   });
 });
 
+describe('a tapped calendar reminder', () => {
+  it('opens the calendar once, not each time its group is opened', async () => {
+    await renderChat();
+    await emit('openGroupMessage', {
+      from: 5,
+      eventId: 'event-1',
+      openCalendar: true,
+    });
+    await waitFor(() => expect(onScreen()).toBe('group 5'), { timeout: 3_000 });
+    expect(screen.getByTestId('group').dataset.calendar).toBe('event-1');
+    await tap('calendar opened');
+
+    await androidBack();
+    expect(onScreen()).toBe('groups');
+    await openGroup();
+    expect(screen.getByTestId('group').dataset.calendar).toBeUndefined();
+  });
+});
+
+describe('a chat opened from outside while the list lies over another', () => {
+  const FRIEND = 'QMF9FvAuZHvq9URopaBNakHGU5NgotERLV';
+  /** The list panel slides out of sight and lets taps through. */
+  const listShown = () => {
+    let el: HTMLElement | null = screen.getByTestId('lists');
+    for (; el; el = el.parentElement) {
+      if (getComputedStyle(el).pointerEvents === 'none') return false;
+    }
+    return true;
+  };
+
+  it.each([
+    ['openGroupMessage', { from: '5', channelId: 'news' }],
+    ['openGroupAnnouncement', { from: '5' }],
+    ['openThreadNewPost', { data: { groupId: '5' } }],
+    ['openDirectMessage', { from: FRIEND }],
+    ['openDirectMessageInternal', { address: FRIEND }],
+  ])('%s closes the list', async (event, detail) => {
+    await renderChat();
+    await openGroup();
+    expect(listShown()).toBe(false);
+    await tap('group back');
+    expect(listShown()).toBe(true);
+    await emit(event, detail);
+    // Also once the chat is in.
+    await act(() => new Promise((done) => setTimeout(done, 600)));
+    expect(listShown()).toBe(false);
+  });
+});
+
 describe('with the list and the chat side by side', () => {
   const openDmBesideGroup = async () => {
     await openGroup();
@@ -481,5 +539,53 @@ describe('with the list and the chat side by side', () => {
     await emit('openDirectMessageInternal', { address: ME });
     await waitFor(() => expect(onScreen()).toBe(DM));
     expect(store.get(selectedGroupIdAtom)).toBe(5);
+  });
+});
+
+describe('a tapped DM alert', () => {
+  const FRIEND = 'QMF9FvAuZHvq9URopaBNakHGU5NgotERLV';
+  const alertFrom = (from: string | undefined) =>
+    emit('openDirectMessage', { from });
+  const friendOpens = async () => {
+    await waitFor(() => expect(onScreen()).toBe(`dm ${FRIEND}`), {
+      timeout: 3_000,
+    });
+    // The next alert must meet the listeners of the open chat.
+    await act(async () => {});
+  };
+
+  it('opens the chat while the DM list is still empty', async () => {
+    await renderChat();
+    expect(onScreen()).toBe('groups');
+    await alertFrom(FRIEND);
+    await friendOpens();
+    expect(screen.getByTestId('dm').dataset.name).toBe(FRIEND);
+
+    // The account's info and friends come in: the chat gets its name.
+    await act(async () => {
+      store.set(userInfoAtom, { address: ME, name: 'me' } as never);
+      store.set(dmFriendsByAccountAtom, {
+        [ME]: { [FRIEND]: { address: FRIEND, name: 'Friend' } },
+      } as never);
+    });
+    expect(onScreen()).toBe(`dm ${FRIEND}`);
+    expect(screen.getByTestId('dm').dataset.name).toBe('Friend');
+  });
+
+  it('leaves the chat alone that is already open', async () => {
+    await renderChat();
+    await alertFrom(FRIEND);
+    await friendOpens();
+    await alertFrom(FRIEND);
+    expect(onScreen()).toBe(`dm ${FRIEND}`);
+  });
+
+  it('opens no chat without an address', async () => {
+    await renderChat();
+    await alertFrom(undefined);
+    expect(onScreen()).toBe('groups');
+    // The next alert still opens.
+    await alertFrom(FRIEND);
+    await friendOpens();
   });
 });

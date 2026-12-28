@@ -354,6 +354,8 @@ export const ReticulumDiscussionDialog = ({
   const splitPlannedAtRef = useRef(0);
   const mountedRef = useRef(true);
   const openRef = useRef(open);
+  // Goes up each time a thread opens or closes.
+  const threadTurnRef = useRef(0);
   const onSendRef = useRef(onSend);
   const onSendWaitersRef = useRef(new Set<() => void>());
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -427,6 +429,7 @@ export const ReticulumDiscussionDialog = ({
 
   useLayoutEffect(() => {
     openRef.current = open;
+    threadTurnRef.current += 1;
   }, [open]);
 
   useLayoutEffect(() => {
@@ -604,8 +607,10 @@ export const ReticulumDiscussionDialog = ({
   const selectFiles = sendingSplit ? undefined : onSelectFiles;
   const selectGif = async (gif: LibraryGif) => {
     if (sendingSplit) return;
+    const turn = threadTurnRef.current;
     const file = await fetchLibraryGifFile(gif);
-    if (file) void onSelectFiles([file]);
+    // A slow download must not land in the next thread's reply.
+    if (file && turn === threadTurnRef.current) void onSelectFiles([file]);
   };
 
   const overSizeLimit = messageSize > MAX_SIZE_MESSAGE;

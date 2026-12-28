@@ -110,9 +110,17 @@ export function CoreSyncing() {
       cleanUp();
     }
   };
+  const handleClose = () => {
+    setOpen(false);
+    cleanUp();
+  };
+
   return (
     <Dialog
       open={open}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') handleClose();
+      }}
       fullWidth
       maxWidth="sm"
       aria-labelledby="core-setup-title"
@@ -189,10 +197,7 @@ export function CoreSyncing() {
 
       <DialogActions sx={dialogActionsSx}>
         <Button
-          onClick={() => {
-            setOpen(false);
-            cleanUp();
-          }}
+          onClick={handleClose}
           variant="outlined"
           sx={getDialogSecondaryButtonSx(theme)}
         >

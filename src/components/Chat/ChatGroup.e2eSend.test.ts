@@ -175,10 +175,11 @@ function publisher(setup: Setup = {}) {
   const publishReticulumChatEvent = vi.fn(async (..._args: unknown[]) => ({
     success: true,
   }));
+  let eventsMade = 0;
   const publish = lift('publishReticulumGroupChatEvent', {
     buildGroupEventPayload,
     console,
-    crypto: { randomUUID: () => 'event-uuid-1' },
+    crypto: { randomUUID: () => `event-uuid-${++eventsMade}` },
     Date,
     decideGroupSendNow,
     DEFAULT_RETICULUM_CHANNEL_ID: 'general',
@@ -490,5 +491,64 @@ describe('the "channel no longer available" answer', () => {
     ).rejects.toThrow('group:chat_e2e.channel_unavailable');
     // Nothing went out: the reserved sequence is given back.
     expect(mock.releaseAuthorSequence).toHaveBeenCalled();
+  });
+});
+
+describe('sending a group message again', () => {
+  const message = { payload: '{"messageText":"hi"}', eventType: 'message' };
+
+  it('signs a new event after a refusal: the old number may be taken', async () => {
+    const mock = publisher({ isPrivate: false });
+    const sendRef: { event?: Record<string, unknown> } = {};
+    mock.publishReticulumChatEvent
+      .mockResolvedValueOnce({ success: false })
+      .mockResolvedValueOnce({ success: false });
+
+    await expect(mock.publish({ ...message, sendRef })).rejects.toThrow();
+    await expect(mock.publish({ ...message, sendRef })).rejects.toThrow();
+    await mock.publish({ ...message, sendRef });
+
+    expect(mock.reserveAuthorSequence).toHaveBeenCalledTimes(3);
+    expect(sentEvents(mock).map((event) => event.eventId)).toEqual([
+      'event-uuid-1',
+      'event-uuid-2',
+      'event-uuid-3',
+    ]);
+  });
+
+  it('sends the same event again when only the answer was lost', async () => {
+    const mock = publisher({ isPrivate: false });
+    const sendRef: { event?: Record<string, unknown> } = {};
+    mock.publishReticulumChatEvent.mockRejectedValueOnce(
+      new Error('timed out')
+    );
+
+    await expect(mock.publish({ ...message, sendRef })).rejects.toThrow(
+      'timed out'
+    );
+    await mock.publish({ ...message, sendRef });
+
+    const [first, second] = sentEvents(mock);
+    expect(second).toEqual(first);
+  });
+
+  it('keeps only new messages of a chat whose rows have a menu', () => {
+    const found: ts.PropertyAssignment[] = [];
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isPropertyAssignment(node) &&
+        node.name.getText(source) === 'canResend'
+      ) {
+        found.push(node);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(found).toHaveLength(1);
+    const canResend = (reticulumChatEnabled: boolean, chatReference?: string) =>
+      evaluate(found[0].initializer, { chatReference, reticulumChatEnabled });
+    expect(canResend(true)).toBe(true);
+    expect(canResend(true, 'edited-event')).toBe(false);
+    expect(canResend(false)).toBe(false);
   });
 });

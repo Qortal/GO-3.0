@@ -15,8 +15,10 @@ import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
@@ -37,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
  * - Audio focus (voice communication) so music pauses and a phone call
  *   can be noticed (focus loss is reported to the page).
  * - No more forcing volumes to 70 %: a stream turned all the way down is
- *   raised to a third, anything else is the user's.
+ *   raised to a third for the call, anything else is the user's.
  *
  * Several owners may hold the call audio (the call session and the DM media
  * surface); it ends when the last one lets go. Thread-safe (synchronized);
@@ -102,6 +104,10 @@ public final class CallAudioRouter {
     private String currentRoute;
     private Set<String> lastRoutes = Collections.emptySet();
     private Boolean savedSpeakerphone;
+    /** Streams raised from 0 for this call, with the volume GO set. */
+    private final Map<Integer, Integer> raisedStreams = new LinkedHashMap<>();
+    /** What was connected when they were raised (see CallRoutePolicy.restoresSilence). */
+    private Set<Integer> connectedAtRaise = Collections.emptySet();
     private boolean scoStarted;
     private AudioFocusRequest focusRequest;
     private String focus;
@@ -317,6 +323,7 @@ public final class CallAudioRouter {
             } catch (RuntimeException error) {
                 Log.w(TAG, "Normal mode refused", error);
             }
+            restoreSilentStreamsLocked();
         }
         savedSpeakerphone = null;
         currentRoute = null;
@@ -490,17 +497,50 @@ public final class CallAudioRouter {
     }
 
     private void raiseSilentStreamsLocked() {
+        raisedStreams.clear();
         for (int stream : new int[] {AudioManager.STREAM_VOICE_CALL, AudioManager.STREAM_MUSIC}) {
             try {
                 int floor = CallRoutePolicy.volumeFloor(
                     audio.getStreamVolume(stream),
                     audio.getStreamMaxVolume(stream)
                 );
-                if (floor >= 0) audio.setStreamVolume(stream, floor, 0);
+                if (floor >= 0) {
+                    connectedAtRaise = connectedOutputsLocked();
+                    audio.setStreamVolume(stream, floor, 0);
+                    raisedStreams.put(stream, floor);
+                }
             } catch (RuntimeException ignored) {
                 // Do Not Disturb can refuse volume changes; the user's setting stands.
             }
         }
+    }
+
+    /** The streams GO raised for the call are silent again, unless the user changed them. */
+    private void restoreSilentStreamsLocked() {
+        for (Map.Entry<Integer, Integer> raised : raisedStreams.entrySet()) {
+            int stream = raised.getKey();
+            try {
+                if (CallRoutePolicy.restoresSilence(
+                    raised.getValue(),
+                    audio.getStreamVolume(stream),
+                    connectedAtRaise,
+                    connectedOutputsLocked()
+                )) {
+                    audio.setStreamVolume(stream, 0, 0);
+                }
+            } catch (RuntimeException ignored) {
+                // Do Not Disturb can refuse volume changes.
+            }
+        }
+        raisedStreams.clear();
+    }
+
+    private Set<Integer> connectedOutputsLocked() {
+        List<Integer> types = new ArrayList<>();
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            types.add(device.getType());
+        }
+        return CallRoutePolicy.connectedOutputs(types);
     }
 
     private void requestFocusLocked() {

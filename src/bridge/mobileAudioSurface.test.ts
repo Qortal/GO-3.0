@@ -1233,6 +1233,39 @@ describe('owner scoping', () => {
     expect((await send(mediaCommand({ ownerId: 'dvc:retry' }))).ok).toBe(true);
   });
 
+  it.each([
+    ['NotAllowedError', 'microphone-denied'],
+    ['NotFoundError', 'microphone-missing'],
+  ])(
+    'names a microphone that is refused or not there (%s)',
+    async (name, code) => {
+      getUserMedia.mockRejectedValueOnce(new DOMException('no', name));
+      expect(await send(mediaCommand())).toEqual({ ok: false, error: code });
+      expect((await send(mediaCommand({ ownerId: 'dvc:retry' }))).ok).toBe(
+        true
+      );
+    }
+  );
+
+  it.each([
+    ['relayed audio first', mediaCommand, rtcCommand],
+    ['direct connection first', rtcCommand, mediaCommand],
+  ])(
+    'asks for a refused microphone once in a call (%s)',
+    async (_order, first, second) => {
+      getUserMedia.mockRejectedValueOnce(
+        new DOMException('no', 'NotAllowedError')
+      );
+      // Both starts are on their way before Android's answer.
+      const answers = await Promise.all([send(first()), send(second())]);
+      expect(answers.map((answer) => answer.ok)).toEqual([false, false]);
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      // The next call asks again.
+      expect((await send(mediaCommand({ ownerId: 'dvc:next' }))).ok).toBe(true);
+      expect(getUserMedia).toHaveBeenCalledTimes(2);
+    }
+  );
+
   it('rejects a bad room key like desktop', async () => {
     expect(
       await send(mediaCommand({ roomKey: new Uint8Array(16).buffer }))

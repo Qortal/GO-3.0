@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createTheme } from '@mui/material/styles';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,6 +77,21 @@ describe('MobileAccountPanel', () => {
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(
       ['Node', 'Lock now', 'Logout']
     );
+  });
+
+  it('marks an action in green, and in red when something behind it failed', () => {
+    const [node, logout] = actions();
+    renderPanel({
+      actions: [
+        { ...node, accent: true, badge: 1 },
+        { ...logout, accent: true, badge: 2, failed: true },
+      ],
+    });
+    const { error, success } = createTheme().palette;
+    expect(screen.getByText('1')).toHaveStyle({
+      backgroundColor: success.main,
+    });
+    expect(screen.getByText('2')).toHaveStyle({ backgroundColor: error.main });
   });
 
   it('locks the app from "Lock now" through the same lock as the idle timer', () => {

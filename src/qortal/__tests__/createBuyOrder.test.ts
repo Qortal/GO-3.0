@@ -95,6 +95,7 @@ vi.mock('../../hooks/useQortalMessageListener', async () =>
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 
+import i18n from 'i18next';
 import { createBuyOrder } from '../get';
 import { isRunningGateway } from '../qortal-requests';
 import { createEndpoint, createBuyOrderTx } from '../../background/background';
@@ -110,6 +111,16 @@ const DEFAULT_AT_DATA = {
   foreignBlockchain: FOREIGN_BLOCKCHAIN,
   qortAmount: '100',
   expectedForeignAmount: '0.005',
+};
+
+const BUY_RESULT = {
+  callResponse: true,
+  extra: {
+    message: 'Transaction processed successfully!',
+    atAddresses: [AT_ADDRESS],
+    senderAddress: 'QmyAddress',
+    node: 'http://localhost',
+  },
 };
 
 // Raw fee values returned by the node (in satoshis / base units).
@@ -187,7 +198,7 @@ describe('createBuyOrder', () => {
     vi.mocked(createEndpoint).mockImplementation(
       async (path: string) => `http://localhost${path}`
     );
-    vi.mocked(createBuyOrderTx).mockResolvedValue({ success: true });
+    vi.mocked(createBuyOrderTx).mockResolvedValue(BUY_RESULT);
   });
 
   afterEach(() => {
@@ -325,7 +336,7 @@ describe('createBuyOrder', () => {
 
       const result = await createBuyOrder(makeInput(), false);
 
-      expect(result).toEqual({ success: true });
+      expect(result).toEqual(BUY_RESULT);
     });
 
     it('passes the resolved crosschainAtInfo and foreignBlockchain to createBuyOrderTx', async () => {
@@ -341,18 +352,6 @@ describe('createBuyOrder', () => {
           foreignBlockchain: FOREIGN_BLOCKCHAIN,
           isGateway: false,
         })
-      );
-    });
-
-    it('passes isGateway=true to createBuyOrderTx when on a gateway node', async () => {
-      vi.mocked(isRunningGateway).mockResolvedValue(true);
-      vi.stubGlobal('fetch', makeFetch());
-      simulatePermission(true);
-
-      await createBuyOrder(makeInput(), false);
-
-      expect(createBuyOrderTx).toHaveBeenCalledWith(
-        expect.objectContaining({ isGateway: true })
       );
     });
 
@@ -448,27 +447,93 @@ describe('createBuyOrder', () => {
   describe('foreign private key protection', () => {
     it('refuses a LAN node over plain HTTP before asking the user', async () => {
       useNode('http://192.168.1.5:12391');
-      vi.stubGlobal('fetch', makeFetch());
+      const mockFetch = makeFetch();
+      vi.stubGlobal('fetch', mockFetch);
       const payloads = capturePermissionPayloads();
 
       await expect(createBuyOrder(makeInput(), false)).rejects.toThrow(
         'question:message.error.foreign_key_cleartext'
       );
       expect(payloads).toHaveLength(0);
+      expect(mockFetch).not.toHaveBeenCalled();
       expect(createBuyOrderTx).not.toHaveBeenCalled();
     });
 
     it('refuses a public node before asking the user', async () => {
       useNode('https://api.qortal.org');
-      vi.stubGlobal('fetch', makeFetch());
+      const mockFetch = makeFetch();
+      vi.stubGlobal('fetch', mockFetch);
       const payloads = capturePermissionPayloads();
 
       await expect(createBuyOrder(makeInput(), false)).rejects.toThrow(
         'question:message.error.foreign_key_public_node'
       );
       expect(payloads).toHaveLength(0);
+      expect(mockFetch).not.toHaveBeenCalled();
       expect(createBuyOrderTx).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['LITECOIN', 'LTC'],
+      ['PIRATECHAIN', 'ARRR'],
+    ])(
+      'refuses a %s buy on the public gateway with no request and no dialog',
+      async (foreignBlockchain, coin) => {
+        vi.mocked(isRunningGateway).mockResolvedValue(true);
+        useNode('https://ext-node.qortal.link');
+        const mockFetch = makeFetch({
+          atData: { ...DEFAULT_AT_DATA, foreignBlockchain },
+        });
+        vi.stubGlobal('fetch', mockFetch);
+        const payloads = simulatePermission(true);
+
+        await expect(
+          createBuyOrder(makeInput({ foreignBlockchain }), false)
+        ).rejects.toThrow('question:message.error.foreign_key_public_node');
+
+        expect(i18n.t).toHaveBeenCalledWith(
+          'question:message.error.foreign_key_public_node',
+          expect.objectContaining({ coin, host: 'ext-node.qortal.link' })
+        );
+        expect(payloads).toHaveLength(0);
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(createBuyOrderTx).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      ['LITECOIN', '/crosschain/tradebot/respondmultiple'],
+      ['PIRATECHAIN', '/crosschain/tradebot/respond'],
+    ])(
+      'sends a %s buy to the node the approval named',
+      async (foreignBlockchain, path) => {
+        useNode('https://mynode.example.com');
+        vi.stubGlobal(
+          'fetch',
+          makeFetch({ atData: { ...DEFAULT_AT_DATA, foreignBlockchain } })
+        );
+        // Another node is chosen while the approval is still open.
+        const onPrompt = (event: MessageEvent) => {
+          if (event.data?.action !== 'QORTAL_REQUEST_PERMISSION') return;
+          vi.mocked(createEndpoint).mockImplementation(
+            async (to: string) => `https://other.example.com${to}`
+          );
+        };
+        window.addEventListener('message', onPrompt);
+        onTestFinished(() => window.removeEventListener('message', onPrompt));
+        simulatePermission(true);
+
+        await createBuyOrder(makeInput({ foreignBlockchain }), false);
+
+        expect(i18n.t).toHaveBeenCalledWith(
+          'question:permission.foreign_key_node_warning',
+          expect.objectContaining({ host: 'mynode.example.com' })
+        );
+        expect(createBuyOrderTx).toHaveBeenCalledWith(
+          expect.objectContaining({ url: `https://mynode.example.com${path}` })
+        );
+      }
+    );
 
     it('asks for a tick-box confirmation naming a remote node', async () => {
       useNode('https://mynode.example.com');
@@ -517,22 +582,6 @@ describe('createBuyOrder', () => {
       expect(tradeUrls).toEqual([
         'http://localhost/crosschain/trade/AT%3Fx%3D1',
       ]);
-    });
-
-    it('warns that the trade proxy receives the key on the public gateway', async () => {
-      vi.mocked(isRunningGateway).mockResolvedValue(true);
-      useNode('https://ext-node.qortal.link');
-      vi.stubGlobal('fetch', makeFetch());
-      const payloads = capturePermissionPayloads();
-      simulatePermission(true);
-
-      await createBuyOrder(makeInput(), false);
-
-      expect(payloads[0]).toMatchObject({
-        text4: 'question:permission.foreign_key_proxy_warning',
-        confirmCheckbox: true,
-        confirmCheckboxLabel: 'question:permission.foreign_key_proxy_confirm',
-      });
     });
   });
 });

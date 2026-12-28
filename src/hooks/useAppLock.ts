@@ -29,6 +29,7 @@ import {
 import { createQappRequestLockGate } from '../lib/appLockQappGate';
 import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
+import { rawNow } from '../utils/goClock';
 import { goCallRingOverAppLock } from '../components/Mobile/call/goCallUi';
 
 /** An approval dialog that must not wait behind the lock. */
@@ -162,7 +163,7 @@ export function useAppLock({
       await verifyPassword(password);
       // Clear idle before releasing the lock so the idle watcher cannot lock
       // the app again between these state updates.
-      writeAutoLockLastActivityAt(Date.now());
+      writeAutoLockLastActivityAt(rawNow());
       noteVerifiedWalletEntry(walletAddress);
       setIsIdle(false);
       setIsAppLocked(false);
@@ -215,7 +216,11 @@ export function useAppLock({
   // Deep links, notification taps and Q-App requests that open tabs or
   // viewers wait while locked and are delivered after the unlock.
   const [eventGate] = useState(() =>
-    createAppLockEventGate({ isLocked: () => lockScreenActiveRef.current })
+    createAppLockEventGate({
+      isLocked: () => lockScreenActiveRef.current,
+      // GO's own time can be put right while a link waits.
+      now: rawNow,
+    })
   );
   useEffect(() => eventGate.install(), [eventGate]);
   useEffect(() => {

@@ -203,4 +203,24 @@ describe('Reticulum DM unread count and deleted messages (real SQL)', () => {
 
     expect(db.getDirectSummaries(OWNER)[0]?.unreadCount).toBe(1);
   });
+
+  it('says up to which message the chat was read', () => {
+    const db = openDb();
+    const base = Date.now() - 10_000;
+    db.insertDirectEvent(directEvent('first', PEER, OWNER, base + 1), false);
+    db.insertDirectEvent(directEvent('second', PEER, OWNER, base + 2), false);
+    expect(db.getDirectSummaries(OWNER, PEER)[0]).toMatchObject({
+      unreadCount: 2,
+      readThroughTimestamp: 0,
+    });
+
+    db.markDirectRead(CONVERSATION_ID, OWNER, base + 1);
+
+    expect(db.getDirectSummaries(OWNER, PEER)[0]).toMatchObject({
+      unreadCount: 1,
+      readThroughTimestamp: base + 1,
+    });
+    // The other side's reading is its own.
+    expect(db.getDirectSummaries(PEER, OWNER)[0]?.readThroughTimestamp).toBe(0);
+  });
 });

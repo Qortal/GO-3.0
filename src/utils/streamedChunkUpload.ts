@@ -11,14 +11,17 @@
  *
  * Layout: index 0 is `[0, HEAD)` and is always sent last, because MP4 muxers
  * rewrite the header (mdat size, reserved moov) when they stop. Index i ≥ 1 is
- * `[HEAD + (i-1)·BODY, HEAD + i·BODY)`. At the end every live chunk is hashed
+ * `[HEAD + (i-1)·BODY, HEAD + i·BODY)`. HEAD and BODY are the part size of any
+ * other publish, so the parts are the same either way and none is too big for
+ * the web server in front of the node. At the end every live chunk is hashed
  * against the final file and re-sent if it differs, so a muxer that rewrites
  * other bytes, or a native retry that restarts the file, still publishes the
  * exact final bytes.
  */
+import { QDN_PUBLISH_CHUNK_BYTES } from '../qdn/publish/publishProgress';
 
-const STREAM_HEAD_BYTES = 1024 * 1024;
-const STREAM_BODY_BYTES = 5 * 1024 * 1024;
+const STREAM_HEAD_BYTES = QDN_PUBLISH_CHUNK_BYTES;
+const STREAM_BODY_BYTES = QDN_PUBLISH_CHUNK_BYTES;
 /** Stay this far behind the encoder's write position. */
 const STREAM_LIVE_MARGIN_BYTES = 512 * 1024;
 
@@ -34,12 +37,18 @@ export type StreamedChunkUploadOptions = {
   /** Same string publishData builds: `/arbitrary/{service}/{name}/{identifier}/chunk`. */
   chunkPath: string;
   source: GrowingFileSource;
-  /** One attempt, no retry sleep — a failed live chunk is redone at the end. */
+  /** The node GO uses now. */
+  nodeInUse: () => Promise<string>;
+  /**
+   * One attempt, no retry sleep — a failed live chunk is redone at the end.
+   * Throws when GO uses another node than `node` by then.
+   */
   postChunk: (
     chunkPath: string,
     chunk: Blob,
     index: number,
-    signal: AbortSignal
+    signal: AbortSignal,
+    node: string
   ) => Promise<void>;
   pollMs?: number;
   /** Chunk layout; defaults to the STREAM_* constants (tests use tiny ones). */
@@ -50,6 +59,8 @@ export type StreamedChunkUploadOptions = {
 type CompleteStreamedUploadArgs = {
   file: Blob;
   chunkPath: string;
+  /** Where `uploadChunk` sends to: live chunks on another node don't count. */
+  node: string;
   uploadChunk: (chunk: Blob, index: number) => Promise<void>;
   throwIfAborted?: () => void;
   onProgress?: (done: number, total: number) => void;
@@ -58,7 +69,10 @@ type CompleteStreamedUploadArgs = {
 export type StreamedChunkUpload = {
   /** Read from this file; a new path (native retry) restarts at index 1. */
   follow: (path: string) => void;
-  /** Stop sending new live chunks; waits for the one in flight. */
+  /**
+   * Stop sending new live chunks; waits for the one in flight, unless GO uses
+   * another node by now.
+   */
   stopLive: () => Promise<void>;
   cancel: () => void;
   /** Send whatever the node is missing, using the final bytes. */
@@ -127,6 +141,8 @@ export function createStreamedChunkUpload(
   const records = new Map<number, ChunkRecord>();
   const abort = new AbortController();
   let currentPath: string | null = null;
+  /** Where the live chunks go: all of them to one node. */
+  let liveNode: string | null = null;
   let nextIndex = 1;
   let live = true;
   let sentBytes = 0;
@@ -162,19 +178,23 @@ export function createStreamedChunkUpload(
         continue;
       }
       const bytes = await options.source.read(path, start, end);
+      const node = await options.nodeInUse();
       if (!live || path !== currentPath) continue;
       if (bytes.byteLength !== end - start) {
         throw new Error(
           `Live read returned ${bytes.byteLength} of ${end - start} bytes`
         );
       }
+      liveNode ??= node;
+      if (node !== liveNode) throw new Error('GO uses another node');
       // Mark first: if the POST dies midway the node may hold part of it.
       records.set(index, { start, end, digest: null });
       await options.postChunk(
         options.chunkPath,
         new Blob([bytes]),
         index,
-        abort.signal
+        abort.signal,
+        node
       );
       records.set(index, { start, end, digest: await digestBytes(bytes) });
       if (path === currentPath) nextIndex = index + 1;
@@ -197,6 +217,8 @@ export function createStreamedChunkUpload(
   const stopLive = async () => {
     live = false;
     wake?.();
+    const node = await options.nodeInUse().catch(() => liveNode);
+    if (node !== liveNode) abort.abort();
     await loop;
     await options.source.dispose?.().catch(() => undefined);
   };
@@ -221,14 +243,17 @@ export function createStreamedChunkUpload(
     complete: async ({
       file,
       chunkPath,
+      node,
       uploadChunk,
       throwIfAborted,
       onProgress,
     }) => {
+      if (node !== liveNode) abort.abort();
       await stopLive();
-      // Live chunks went to another resource (e.g. a retry with a new id).
+      // Live chunks that went to another node or another resource (e.g. a
+      // retry with a new id) don't count.
       const known =
-        chunkPath === options.chunkPath && !abort.signal.aborted
+        chunkPath === options.chunkPath && node === liveNode
           ? records
           : new Map<number, ChunkRecord>();
       const finalSize = file.size;

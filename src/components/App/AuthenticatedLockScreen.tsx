@@ -22,6 +22,7 @@ import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import QortalLogo from '../../assets/svgs/Logo1Dark.svg';
 import { CUSTOM_TITLE_BAR_HEIGHT } from '../Desktop/CustomTitleBar';
 import { isCapacitor } from '../../utils/platform';
+import { rawNow } from '../../utils/goClock';
 import { useSecureScreen } from '../../hooks/useSecureScreen';
 import { WALLET_PASSWORD_INPUT_PROPS } from '../PasswordField/noAutofill';
 import {
@@ -183,7 +184,7 @@ export function AuthenticatedLockScreen({
     const update = () => {
       const remaining = Math.max(
         0,
-        Math.ceil((blockedUntil - Date.now()) / 1000)
+        Math.ceil((blockedUntil - rawNow()) / 1000)
       );
       setSecondsRemaining(remaining);
       if (remaining === 0) setBlockedUntil(0);
@@ -211,7 +212,7 @@ export function AuthenticatedLockScreen({
   }, [walletAddress]);
 
   const handleBiometricUnlock = async () => {
-    if (!walletAddress || checkingRef.current || blockedUntil > Date.now()) {
+    if (!walletAddress || checkingRef.current || blockedUntil > rawNow()) {
       return;
     }
 
@@ -270,7 +271,7 @@ export function AuthenticatedLockScreen({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!password || checkingRef.current || blockedUntil > Date.now()) return;
+    if (!password || checkingRef.current || blockedUntil > rawNow()) return;
 
     checkingRef.current = true;
     setIsChecking(true);
@@ -283,7 +284,7 @@ export function AuthenticatedLockScreen({
       setFailedAttempts(nextFailures);
       setPassword('');
       if (nextFailures % FAILURES_BEFORE_DELAY === 0) {
-        setBlockedUntil(Date.now() + RETRY_DELAY_MS);
+        setBlockedUntil(rawNow() + RETRY_DELAY_MS);
       }
       setError(t('core:app_lock.wrong_password'));
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -293,7 +294,7 @@ export function AuthenticatedLockScreen({
     }
   };
 
-  const isBlocked = blockedUntil > Date.now();
+  const isBlocked = blockedUntil > rawNow();
   const isBusy = isChecking || isScanning;
 
   return (

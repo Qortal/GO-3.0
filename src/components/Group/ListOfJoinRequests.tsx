@@ -377,6 +377,16 @@ export const ListOfJoinRequests = ({
                     opacity: 1,
                     pointerEvents: 'auto',
                   },
+                  // Touch screens have no hover to reveal it. Some Samsung phones
+                  // say they do, but their main pointer is still a finger.
+                  '@media (hover: none), (pointer: coarse)': {
+                    '& .compact-row-action': {
+                      height: 40,
+                      opacity: 1,
+                      pointerEvents: 'auto',
+                      width: 44,
+                    },
+                  },
                 }}
               >
                 <ListItemAvatar sx={{ minWidth: compact ? 40 : undefined }}>
@@ -410,8 +420,15 @@ export const ListOfJoinRequests = ({
                   }}
                 />
                 {compact && (
-                  <Tooltip title="Accept Join Request">
+                  <Tooltip
+                    title={t('group:action.accept_join_request', {
+                      postProcess: 'capitalizeFirstChar',
+                    })}
+                  >
                     <IconButton
+                      aria-label={t('group:action.accept_join_request', {
+                        postProcess: 'capitalizeFirstChar',
+                      })}
                       className="compact-row-action"
                       disabled={isLoadingAccept}
                       onClick={(event) => {

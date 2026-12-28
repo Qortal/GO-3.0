@@ -1,6 +1,6 @@
 /**
  * Takes a Q-App's own publish window off the screen while GO's publish window
- * (components/Transfers/QdnPublishWindow.tsx) shows the publish instead, and
+ * (components/TaskManager/PublishJobs.tsx) shows the publish instead, and
  * hands it back when the publish ends.
  *
  * Q-Apps cover themselves with their own progress window while GO uploads

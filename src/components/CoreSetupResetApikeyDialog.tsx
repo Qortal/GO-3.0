@@ -86,6 +86,9 @@ export function CoreSetupResetApikeyDialog() {
     return (
       <Dialog
         open={open}
+        onClose={(_event, reason) => {
+          if (reason === 'escapeKeyDown') setOpen(false);
+        }}
         fullWidth
         maxWidth="sm"
         aria-labelledby="core-setup-title"
@@ -150,6 +153,9 @@ export function CoreSetupResetApikeyDialog() {
   return (
     <Dialog
       open={open}
+      onClose={(_event, reason) => {
+        if (reason === 'escapeKeyDown') setOpen(false);
+      }}
       fullWidth
       maxWidth="sm"
       aria-labelledby="core-setup-title"

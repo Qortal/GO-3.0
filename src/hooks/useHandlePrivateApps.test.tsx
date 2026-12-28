@@ -1,4 +1,6 @@
 import { renderHook } from '@testing-library/react';
+import { Provider, createStore } from 'jotai';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NODE = 'https://ext-node.qortal.link';
@@ -6,11 +8,10 @@ const DEVICE_ID = '8eTqYyGvDdPyprD1pJ1CbMr3eWwg3vN4VBuuwqsYtZd5';
 
 const mocks = vi.hoisted(() => ({
   onDevice: true,
-  snacks: [] as Array<{ type: string; message: string }>,
+  nodeIsUp: true,
+  retry: null as null | (() => void),
   events: [] as Array<{ name: string; detail: any }>,
   build: vi.fn(),
-  pinned: [] as any[],
-  settingsUpdated: 0,
 }));
 
 vi.mock('../App', () => ({ getBaseApiReact: () => NODE }));
@@ -22,29 +23,12 @@ vi.mock('../plugins/PrivateQappHost', () => ({
   canBuildPrivateAppsOnDevice: () => mocks.onDevice,
   buildPrivateAppOnDevice: mocks.build,
 }));
-vi.mock('../atoms/global', () => ({
-  infoSnackGlobalAtom: 'info',
-  openSnackGlobalAtom: 'open',
-  settingsLocalLastUpdatedAtom: 'updated',
-  sortablePinnedAppsAtom: 'pinned',
-}));
-vi.mock('jotai', () => ({
-  useAtom: (atom: string) => [
-    null,
-    atom === 'info'
-      ? (snack: { type: string; message: string }) => mocks.snacks.push(snack)
-      : () => {},
-  ],
-  useSetAtom: (atom: string) =>
-    atom === 'pinned'
-      ? (update: (prev: any[]) => any[]) => {
-          mocks.pinned = update(mocks.pinned);
-        }
-      : atom === 'updated'
-        ? () => {
-            mocks.settingsUpdated += 1;
-          }
-        : () => {},
+vi.mock('../publicNode/publicNodeWatch', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  beforePublicNodeOpen: (target: { retry: () => void }) => {
+    mocks.retry = target.retry;
+    return mocks.nodeIsUp;
+  },
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -52,9 +36,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('../utils/events', () => ({
   executeEvent: (name: string, detail: any) =>
     mocks.events.push({ name, detail }),
-}));
-vi.mock('../components/Apps/AppsNavBarDesktop', () => ({
-  saveToLocalStorage: vi.fn(),
 }));
 vi.mock('../qdn/encryption/group-encryption', () => ({
   base64ToUint8Array: (b64: string) =>
@@ -65,8 +46,23 @@ vi.mock('../encryption/encryption.ts', () => ({
     JSON.parse(new TextDecoder().decode(bytes)),
 }));
 
-import { useHandlePrivateApps } from './useHandlePrivateApps';
+import {
+  infoSnackGlobalAtom,
+  settingsLocalLastUpdatedAtom,
+  sortablePinnedAppsAtom,
+} from '../atoms/global';
+import {
+  localPinnedAppsTimestamp,
+  pinnedAppsStorageKey,
+  savePinnedAppsFor,
+  setPinnedAppsAccount,
+} from '../utils/pinnedAppsStorage';
+import {
+  type OpenPrivateAppOptions,
+  useHandlePrivateApps,
+} from './useHandlePrivateApps';
 
+const ACCOUNT = 'Qalice';
 const APP = {
   service: 'DOCUMENT',
   name: 'Alice',
@@ -89,22 +85,40 @@ function stubNode(route: Route) {
 
 const downloadOk: Route = () => new Response(`${ENCRYPTED}\n`, { status: 200 });
 
-async function open(addToPinnedApps = false) {
-  const { result } = renderHook(() => useHandlePrivateApps());
-  await result.current.openApp(APP, addToPinnedApps, undefined);
+let store: ReturnType<typeof createStore>;
+let snacks: Array<{ type: string; message: string }>;
+
+async function open(
+  addToPinnedApps = false,
+  options?: OpenPrivateAppOptions,
+  app: Record<string, unknown> = APP
+) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Provider store={store}>{children}</Provider>
+  );
+  const { result } = renderHook(() => useHandlePrivateApps(), { wrapper });
+  return result.current.openApp(app, addToPinnedApps, undefined, options);
 }
 
-const lastSnack = () => mocks.snacks[mocks.snacks.length - 1];
+const pins = () => store.get(sortablePinnedAppsAtom) as any[];
+const lastSnack = () => snacks[snacks.length - 1];
 const addedTab = () =>
   mocks.events.find((event) => event.name === 'addTab')?.detail?.data;
 
 describe('useHandlePrivateApps', () => {
   beforeEach(() => {
     mocks.onDevice = true;
-    mocks.snacks.length = 0;
+    mocks.nodeIsUp = true;
     mocks.events.length = 0;
-    mocks.pinned = [];
-    mocks.settingsUpdated = 0;
+    localStorage.clear();
+    setPinnedAppsAccount(ACCOUNT);
+    store = createStore();
+    store.set(sortablePinnedAppsAtom, [] as never);
+    snacks = [];
+    store.sub(infoSnackGlobalAtom, () => {
+      const snack = store.get(infoSnackGlobalAtom);
+      if (snack) snacks.push(snack as never);
+    });
     mocks.build.mockReset();
     mocks.build.mockImplementation(async (nodeUrl: string) => ({
       id: DEVICE_ID,
@@ -116,6 +130,7 @@ describe('useHandlePrivateApps', () => {
   });
 
   afterEach(() => {
+    setPinnedAppsAccount(null);
     vi.unstubAllGlobals();
   });
 
@@ -190,20 +205,191 @@ describe('useHandlePrivateApps', () => {
     );
   });
 
-  it('pins a private app once, however often it is added', async () => {
+  it('says whether the app opened', async () => {
     stubNode(downloadOk);
-    await open(true);
-    await open(true);
-    expect(mocks.pinned).toHaveLength(1);
-    expect(mocks.pinned[0]).toMatchObject({
+    expect(await open()).toBe(true);
+    mocks.build.mockRejectedValue(new Error('invalid app: no files'));
+    expect(await open()).toBe(false);
+    // It opens later, once the public node is back.
+    mocks.nodeIsUp = false;
+    expect(await open()).toBe(false);
+  });
+
+  it('asks for a name and an identifier with any characters', async () => {
+    const fetchMock = stubNode(downloadOk);
+    await open(false, undefined, {
+      ...APP,
+      name: 'Minter Helper',
+      identifier: 'what/next?#1',
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `${NODE}/arbitrary/DOCUMENT/Minter%20Helper/what%2Fnext%3F%231?encoding=base64`
+    );
+  });
+
+  it('tells a window how far it is and why it failed, with no message over it', async () => {
+    stubNode(downloadOk);
+    const onProgress = vi.fn();
+    const onError = vi.fn();
+    mocks.build.mockRejectedValue(new Error('invalid app: no files'));
+    await open(true, { onError, onProgress });
+    expect(onProgress.mock.calls).toEqual([
+      ['core:message.generic.downloading_decrypting_app'],
+      ['core:message.generic.building_app'],
+    ]);
+    expect(onError.mock.calls).toEqual([['core:message.error.build_app']]);
+    expect(snacks).toEqual([]);
+    expect(pins()).toEqual([]);
+  });
+
+  it('tells a window that the app waits for the public node, and opens it later without the window', async () => {
+    stubNode(downloadOk);
+    const onProgress = vi.fn();
+    const onError = vi.fn();
+    mocks.nodeIsUp = false;
+    expect(await open(true, { onError, onProgress })).toBe(false);
+    expect(onError.mock.calls).toEqual([['core:public_node_down.body_open']]);
+    expect(addedTab()).toBeUndefined();
+
+    // The window is done with it: it must not look busy again.
+    mocks.nodeIsUp = true;
+    mocks.retry!();
+    await vi.waitFor(() => expect(addedTab()).toBeDefined());
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(lastSnack().message).toBe('core:message.generic.opened');
+  });
+
+  describe('the pin of a private app', () => {
+    const LOGO = 'data:image/png;base64,bG9nbw==';
+    const pinOf = (changes: Record<string, unknown> = {}) => ({
       isPrivate: true,
+      isPreview: true,
       privateAppProperties: {
-        name: 'Alice',
-        identifier: 'team-app',
-        groupId: 42,
+        ...APP,
+        appName: 'Team App',
+        logo: LOGO,
+        ...changes,
       },
     });
-    expect(mocks.settingsUpdated).toBe(1);
+    const mail = { name: 'Q-Mail', service: 'APP' };
+    const storedPins = () =>
+      JSON.parse(localStorage.getItem(pinnedAppsStorageKey(ACCOUNT))!)
+        ?.sortablePinnedApps;
+    /** The pins as they were kept at 1000. */
+    const pinned = (...list: unknown[]) => {
+      store.set(sortablePinnedAppsAtom, list as never);
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+      savePinnedAppsFor(ACCOUNT, list);
+      now.mockRestore();
+    };
+
+    beforeEach(() => {
+      stubNode(downloadOk);
+      (window as any).sendMessage = vi.fn(async () =>
+        btoa(JSON.stringify({ app: ZIP, name: 'Team App', logo: 'bG9nbw==' }))
+      );
+    });
+
+    it('is made once, however often the app is added', async () => {
+      await open(true);
+      expect(pins()).toEqual([pinOf()]);
+      expect(storedPins()).toEqual([pinOf()]);
+      expect(store.get(settingsLocalLastUpdatedAtom)).toBeGreaterThan(0);
+
+      store.set(settingsLocalLastUpdatedAtom, 0);
+      await open(true);
+      expect(pins()).toEqual([pinOf()]);
+      expect(store.get(settingsLocalLastUpdatedAtom)).toBe(0);
+    });
+
+    it('gets the new name, logo and group of a new version, in its place', async () => {
+      pinned(
+        pinOf({
+          appName: 'Old',
+          groupId: 7,
+          logo: 'data:image/png;base64,b2xk',
+        }),
+        mail
+      );
+      await open(true);
+      expect(pins()).toEqual([pinOf(), mail]);
+      expect(storedPins()).toEqual([pinOf(), mail]);
+      expect(store.get(settingsLocalLastUpdatedAtom)).toBeGreaterThan(0);
+    });
+
+    it('gets its logo at the next opening when it came from QDN without one', async () => {
+      pinned(mail, pinOf({ logo: undefined }));
+      await open(false);
+      expect(pins()).toEqual([mail, pinOf()]);
+      expect(storedPins()).toEqual([mail, pinOf()]);
+      // Not a change to the layout: nothing to save, and a newer one that
+      // another device saved still counts as newer.
+      expect(localPinnedAppsTimestamp()).toBe(1000);
+      expect(store.get(settingsLocalLastUpdatedAtom)).toBe(0);
+    });
+
+    describe('after a new version was published here', () => {
+      const showPublished = (account: string | null = ACCOUNT) => {
+        const wrapper = ({ children }: { children: ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        );
+        const { result } = renderHook(() => useHandlePrivateApps(), {
+          wrapper,
+        });
+        result.current.showPublishedOnPin(
+          account,
+          { ...APP, appName: 'Team App', logo: 'bG9nbw==', zip: new Blob() },
+          { logo: 'bG9nbw==', publishedAt: 5000 }
+        );
+      };
+      const old = pinOf({ appName: 'Old', groupId: 7, publishedAt: 4000 });
+
+      it('shows it at once, as a change to save', () => {
+        pinned(mail, old);
+        showPublished();
+        expect(pins()).toEqual([mail, pinOf({ publishedAt: 5000 })]);
+        expect(storedPins()).toEqual([mail, pinOf({ publishedAt: 5000 })]);
+        expect(store.get(settingsLocalLastUpdatedAtom)).toBeGreaterThan(0);
+      });
+
+      it('is not made by it, nor changed for another account', () => {
+        pinned(mail);
+        showPublished();
+        expect(pins()).toEqual([mail]);
+        pinned(old);
+        showPublished('Qbob');
+        expect(pins()).toEqual([old]);
+      });
+
+      it('knows since when, as long as the app opens as that version', async () => {
+        pinned(pinOf({ publishedAt: 5000 }));
+        await open(true);
+        expect(pins()).toEqual([pinOf({ publishedAt: 5000 })]);
+
+        (window as any).sendMessage = vi.fn(async () =>
+          btoa(JSON.stringify({ app: ZIP, name: 'Newer', logo: 'bG9nbw==' }))
+        );
+        await open(true, undefined, pins()[0].privateAppProperties);
+        expect(pins()).toEqual([pinOf({ appName: 'Newer' })]);
+      });
+    });
+
+    it('is not made by only opening the app', async () => {
+      pinned(mail);
+      await open(false);
+      expect(pins()).toEqual([mail]);
+    });
+
+    it('goes to no other account that signs in while the app loads', async () => {
+      (window as any).sendMessage = vi.fn(async () => {
+        setPinnedAppsAccount('Qbob');
+        return btoa(JSON.stringify({ app: ZIP, name: 'Team App' }));
+      });
+      await open(true);
+      expect(pins()).toEqual([]);
+      expect(localStorage.getItem(pinnedAppsStorageKey('Qbob'))).toBeNull();
+    });
   });
 
   it('reports a build failure on the phone', async () => {

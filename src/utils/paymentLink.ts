@@ -1,9 +1,12 @@
 import { validateAddress } from './validateAddress';
 import { hasInvisibleCharacters } from './hasInvisibleCharacters';
 import { executeEvent } from './events';
+import { rawNow } from './goClock';
+import { isPendingDeepLinkFresh } from '../lib/appLock';
 import { parseQortalLink } from './qortalLink/parseQortalLink';
 import { openQortalLink } from './qortalLink/openQortalLink';
 import { parseQortalUseGroupLink } from './qortalGroupLinks';
+import { WEB_GATEWAY_HOST } from './webGatewayLink';
 import {
   isLookupSafeName,
   isValidPaymentAddress,
@@ -139,20 +142,26 @@ const splitQuery = (input: string): { base: string; query: string } => {
  * deep links. Matched case-insensitively; a leading `www.` is ignored and any
  * `*.qortal.link` subdomain is treated as part of the gateway family.
  *
- * Kept intentionally to the `qortal.link` gateway family: `*.qortal.org` hosts
- * are API/core nodes whose paths are REST endpoints (not `SERVICE/name` render
- * paths), so blindly rewriting them to `qortal://` would mis-route. Add a
- * specific qortal.org gateway host here if one is ever stood up.
+ * `qortal.name` is the one GO writes web links for (webGatewayLink.ts).
+ *
+ * Kept intentionally to the gateways: `*.qortal.org` hosts are API/core nodes
+ * whose paths are REST endpoints (not `SERVICE/name` render paths), so blindly
+ * rewriting them to `qortal://` would mis-route. Add a specific qortal.org
+ * gateway host here if one is ever stood up.
  */
 const GATEWAY_HOSTS = new Set<string>([
   'qortal.link',
   'hub.qortal.link',
   'go.qortal.link',
   'ext-node.qortal.link',
+  WEB_GATEWAY_HOST,
 ]);
 
 const isGatewayHost = (host: string): boolean => {
-  const h = (host || '').trim().toLowerCase().replace(/^www\./, '');
+  const h = (host || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
   if (!h) return false;
   if (GATEWAY_HOSTS.has(h)) return true;
   // Any qortal.link subdomain belongs to the QDN gateway family.
@@ -275,7 +284,8 @@ type PendingPayment = { recipient: string; amount?: number };
 let pendingPayment: PendingPayment | null = null;
 let pendingJoinGroupId: string | null = null;
 // When the waiting join-group link arrived. The lock screen holds the link's
-// event, so the Send overlay hook may never see it arrive.
+// event, so the Send overlay hook may never see it arrive. Waiting links go by
+// the phone's own clock: GO may correct its time while one waits.
 let pendingJoinGroupAt: number | null = null;
 
 export const getPendingPaymentRequest = (): PendingPayment | null =>
@@ -288,7 +298,7 @@ export const clearPendingPaymentRequest = (): void => {
 export const getPendingJoinGroupRequest = (): string | null =>
   pendingJoinGroupId;
 
-/** When the waiting join-group link arrived (Date.now), if one waits. */
+/** When the waiting join-group link arrived (rawNow), if one waits. */
 export const getPendingJoinGroupArrivedAt = (): number | null =>
   pendingJoinGroupAt;
 
@@ -297,10 +307,33 @@ export const clearPendingJoinGroupRequest = (): void => {
   pendingJoinGroupAt = null;
 };
 
+// A link to a Q-App, a website or an app's page opens inside the signed-in
+// screens. One that comes before they are up (a cold launch, the login
+// screen) waits here for them.
+let opensAppLinks = false;
+let pendingAppLink: { link: string; at: number } | null = null;
+
+/**
+ * The signed-in screens are up: links to Q-Apps, websites and app pages open
+ * from now on, and at once the one that waits, unless it has gone stale.
+ * Returns what to call when those screens are gone.
+ */
+export const startOpeningAppLinks = (): (() => void) => {
+  const waiting = pendingAppLink;
+  pendingAppLink = null;
+  opensAppLinks = true;
+  if (waiting && isPendingDeepLinkFresh(waiting.at, rawNow())) {
+    void openQortalLink(waiting.link);
+  }
+  return () => {
+    opensAppLinks = false;
+  };
+};
+
 /** A group's link opens its join window, and waits for a cold launch. */
 const openGroupJoinLink = (groupId: string) => {
   pendingJoinGroupId = groupId;
-  pendingJoinGroupAt = Date.now();
+  pendingJoinGroupAt = rawNow();
   executeEvent('globalActionJoinGroup', { groupId });
 };
 
@@ -312,6 +345,8 @@ const openGroupJoinLink = (groupId: string) => {
  */
 export function handleQortalDeepLink(rawInput: string): boolean {
   const parsed = parsePaymentTarget(rawInput);
+  // The newest link is the one the user wants.
+  if (parsed.kind !== 'none') pendingAppLink = null;
   if (parsed.kind === 'payment') {
     pendingPayment = { recipient: parsed.recipient, amount: parsed.amount };
     // Fire immediately in case the app is already authenticated + mounted.
@@ -337,8 +372,9 @@ export function handleQortalDeepLink(rawInput: string): boolean {
       return true;
     }
     // Anything else opens now, behind the lock screen's gate
-    // (appLockEventGate) if GO is locked.
-    void openQortalLink(parsed.link);
+    // (appLockEventGate) if GO is locked, or right after the login.
+    if (opensAppLinks) void openQortalLink(parsed.link);
+    else pendingAppLink = { link: parsed.link, at: rawNow() };
     return true;
   }
   return false;

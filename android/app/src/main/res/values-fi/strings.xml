@@ -40,4 +40,8 @@
     <string name="media_loading">Ladataan…</string>
     <string name="video_compress_channel_name">Videon pakkaus</string>
     <string name="video_compress_channel_description">Näyttää edistymisen, kun GO pienentää videota Torqia varten, ja Peruuta-painikkeen.</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">Uutta käyttäjältä {{name}}</string>
+    <string name="message_alert_title_unknown">Uutta Q-Chatissa</string>
+    <string name="message_alert_text">Avaa Q-Chat nähdäksesi sen.</string>
 </resources>

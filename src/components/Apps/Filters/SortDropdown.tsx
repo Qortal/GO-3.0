@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   FormControl,
   InputLabel,
@@ -7,10 +7,22 @@ import {
   SelectChangeEvent,
   styled,
 } from '@mui/material';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
+import HowToVoteRoundedIcon from '@mui/icons-material/HowToVoteRounded';
+import SortByAlphaRoundedIcon from '@mui/icons-material/SortByAlphaRounded';
+import StarRoundedIcon from '@mui/icons-material/StarRounded';
+import UpdateRoundedIcon from '@mui/icons-material/UpdateRounded';
 import { useTranslation } from 'react-i18next';
 import { MobileLabeledSelect } from './MobileLabeledSelect';
 
-export type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'highest_rated' | 'most_rated' | 'recently_updated';
+export type SortOption =
+  | 'newest'
+  | 'oldest'
+  | 'alphabetical'
+  | 'highest_rated'
+  | 'most_rated'
+  | 'recently_updated';
 
 interface SortDropdownProps {
   value: SortOption;
@@ -44,9 +56,29 @@ const StyledFormControl = styled(FormControl, {
   },
 }));
 
-const SORT_OPTIONS: SortOption[] = ['alphabetical', 'newest', 'oldest', 'highest_rated', 'most_rated', 'recently_updated'];
+const SORT_OPTIONS: SortOption[] = [
+  'alphabetical',
+  'newest',
+  'oldest',
+  'highest_rated',
+  'most_rated',
+  'recently_updated',
+];
 
-export const SortDropdown = ({ value, onChange, isMobile = false }: SortDropdownProps) => {
+const SORT_ICONS: Record<SortOption, ReactNode> = {
+  alphabetical: <SortByAlphaRoundedIcon />,
+  highest_rated: <StarRoundedIcon />,
+  most_rated: <HowToVoteRoundedIcon />,
+  newest: <AccessTimeRoundedIcon />,
+  oldest: <HistoryRoundedIcon />,
+  recently_updated: <UpdateRoundedIcon />,
+};
+
+export const SortDropdown = ({
+  value,
+  onChange,
+  isMobile = false,
+}: SortDropdownProps) => {
   const { t } = useTranslation(['core']);
 
   const handleChange = (event: SelectChangeEvent) => {
@@ -74,13 +106,11 @@ export const SortDropdown = ({ value, onChange, isMobile = false }: SortDropdown
         label={label}
         value={value}
         onChange={handleChange}
-      >
-        {sortedOptions.map((option) => (
-          <MenuItem key={option.value} value={option.value}>
-            {option.label}
-          </MenuItem>
-        ))}
-      </MobileLabeledSelect>
+        options={sortedOptions.map((option) => ({
+          ...option,
+          icon: SORT_ICONS[option.value],
+        }))}
+      />
     );
   }
 

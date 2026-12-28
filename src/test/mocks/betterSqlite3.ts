@@ -793,11 +793,21 @@ class Statement {
         const excluded = this.sql.includes('sender_address NOT IN')
           ? new Set(args.slice(1, -1).map(String))
           : new Set<string>();
+        // getDirectHistory with `before`: only the events older than one.
+        const [beforeTimestamp, , beforeEventId] = this.sql.includes(
+          'AND (timestamp < ? OR (timestamp = ? AND event_id < ?))'
+        )
+          ? args.slice(2, 5)
+          : [];
         return this.store.reticulumDmEvents
           .filter(
             (row) =>
               row.conversation_id === conversationId &&
-              !excluded.has(String(row.sender_address))
+              !excluded.has(String(row.sender_address)) &&
+              (beforeTimestamp === undefined ||
+                Number(row.timestamp) < Number(beforeTimestamp) ||
+                (Number(row.timestamp) === Number(beforeTimestamp) &&
+                  String(row.event_id) < String(beforeEventId)))
           )
           .sort(
             (a, b) =>

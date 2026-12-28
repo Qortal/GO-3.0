@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { splitTextLinks } from '../Apps/AppPage/appPageLink';
 import { buildQortalResourceLink } from '../../utils/qortalLink';
 import { parseQortalLink } from '../../utils/qortalLink/parseQortalLink';
-import { buildTabQortalUrl, liveTabQortalUrl } from './tabQortalLink';
+import {
+  buildTabQortalUrl,
+  liveTabQortalUrl,
+  openTabPage,
+} from './tabQortalLink';
 import type { OpenTab } from './useOpenTabs';
 
 const tab = {
@@ -17,9 +21,9 @@ describe('tabQortalLink', () => {
   });
 
   it('prefers the live QDN_RESOURCE_DISPLAYED post path', () => {
-    expect(
-      liveTabQortalUrl(tab, 'qortal://APP/Torq/post/alice/POST_9')
-    ).toBe('qortal://APP/Torq/post/alice/POST_9');
+    expect(liveTabQortalUrl(tab, 'qortal://APP/Torq/post/alice/POST_9')).toBe(
+      'qortal://APP/Torq/post/alice/POST_9'
+    );
   });
 
   it('falls back to the tab root when Hub has not reported a path yet', () => {
@@ -66,5 +70,40 @@ describe('tabQortalLink', () => {
       name,
       identifier,
     });
+  });
+});
+
+describe('openTabPage', () => {
+  it('is the page inside the app, from its live address', () => {
+    expect(openTabPage(tab, 'qortal://APP/Torq/post/abc')).toBe('post/abc');
+    expect(openTabPage(tab, 'qortal://app/torq/?q=a%20b')).toBe('q=a b');
+    expect(openTabPage({ ...tab, path: 'home' })).toBe('home');
+  });
+
+  it('leaves the identifier out and reads any name', () => {
+    expect(
+      openTabPage({
+        tabId: 'w',
+        service: 'WEBSITE',
+        name: 'bob',
+        identifier: 'v2',
+      })
+    ).toBe('');
+    expect(
+      openTabPage({
+        tabId: 'w',
+        service: 'WEBSITE',
+        name: "Bob's site",
+        path: 'about',
+      })
+    ).toBe('about');
+  });
+
+  it('is empty at the start page and for a tab without a name', () => {
+    expect(openTabPage(tab)).toBe('');
+    expect(openTabPage(tab, 'qortal://APP/Torq/')).toBe('');
+    // Another app whose name begins the same.
+    expect(openTabPage(tab, 'qortal://APP/Torque/post')).toBe('');
+    expect(openTabPage({ tabId: 'q', internal: 'q-chat' })).toBe('');
   });
 });
