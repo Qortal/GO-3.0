@@ -2231,8 +2231,11 @@
     "categories": "分类",
     "community_apps": "社区应用",
     "my_apps": "我的应用",
+    "my_apps_short": "我的应用",
     "official_apps": "官方应用",
-    "pinned": "已固定"
+    "pinned": "已固定",
+    "private_short": "私人",
+    "private_shorter": "私人"
   },
   "tabs_home": {
     "add_to_folder": "添加到文件夹",

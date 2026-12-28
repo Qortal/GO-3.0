@@ -351,7 +351,7 @@ function Preview() {
             alignItems: 'center',
             display: 'flex',
             flex: '1 1 0',
-            justifyContent: 'flex-end',
+            justifyContent: 'space-evenly',
             minWidth: 0,
           }}
         />

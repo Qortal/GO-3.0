@@ -3,6 +3,22 @@ import { Box, ButtonBase, Tooltip, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import type { SvgIconComponent } from '@mui/icons-material';
 
+/** The circle, and what a button with words is wider than its words. */
+export const TOP_BAR_BUTTON_PX = 34;
+const TEXT_ICON_PX = 17;
+const TEXT_GAP_PX = 5;
+const TEXT_PAD_PX = 11;
+export const TOP_BAR_TEXT_BUTTON_EXTRA_PX =
+  TEXT_ICON_PX + TEXT_GAP_PX + TEXT_PAD_PX * 2;
+
+export const topBarTextSx = {
+  fontSize: 13,
+  fontWeight: 700,
+  letterSpacing: '0.01em',
+  lineHeight: 1,
+  whiteSpace: 'nowrap',
+} as const;
+
 type TopBarIconButtonProps = {
   icon: SvgIconComponent;
   /** What it does: for screen readers, and shown on a long press. */
@@ -14,6 +30,8 @@ type TopBarIconButtonProps = {
   selected?: boolean;
   /** On the lower corner of the circle. */
   badge?: ReactNode;
+  /** A word or two beside the icon, where there is room. */
+  text?: string;
 };
 
 /** One of the Apps window's small round buttons in the top bar. */
@@ -24,6 +42,7 @@ export const TopBarIconButton = ({
   tone,
   selected,
   badge,
+  text,
 }: TopBarIconButtonProps) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -36,9 +55,9 @@ export const TopBarIconButton = ({
         sx={{
           borderRadius: 999,
           // Four fit beside the online count and the picture from 320px on.
-          flex: '0 1 42px',
+          flex: text ? '0 0 auto' : '0 1 42px',
           height: 44,
-          minWidth: 34,
+          minWidth: TOP_BAR_BUTTON_PX,
           '&:active > span': { transform: 'scale(0.92)' },
         }}
       >
@@ -50,20 +69,30 @@ export const TopBarIconButton = ({
               tone,
               selected ? (isDark ? 0.3 : 0.24) : isDark ? 0.14 : 0.12
             ),
-            borderRadius: '50%',
+            borderRadius: text ? 999 : '50%',
             boxShadow: selected ? `0 0 0 1.5px ${alpha(tone, 0.75)}` : 'none',
             color: tone,
             display: 'flex',
             flexShrink: 0,
-            height: 34,
+            gap: `${TEXT_GAP_PX}px`,
+            height: TOP_BAR_BUTTON_PX,
             justifyContent: 'center',
             position: 'relative',
+            px: text ? `${TEXT_PAD_PX}px` : 0,
             transition:
               'background-color 200ms ease, box-shadow 200ms ease, transform 140ms ease',
-            width: 34,
+            width: text ? 'auto' : TOP_BAR_BUTTON_PX,
           }}
         >
-          <Icon sx={{ fontSize: 19 }} />
+          <Icon sx={{ fontSize: text ? TEXT_ICON_PX : 19 }} />
+          {text ? (
+            <Box
+              component="span"
+              sx={{ ...topBarTextSx, color: 'text.primary' }}
+            >
+              {text}
+            </Box>
+          ) : null}
           {badge}
         </Box>
       </ButtonBase>

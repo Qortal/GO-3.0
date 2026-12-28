@@ -32,7 +32,9 @@ desktop Hub. The format is based on
 - **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
   one row of three buttons: Tabs & pinned, Official apps and Community apps.
   Restore from QDN, Dev Mode, My apps and + private app are small buttons in
-  the top bar, where the search was. The one for QDN has a green tick while
+  the top bar, where the search was, spread evenly from the online count to
+  the account picture. My apps and Private have their names beside the icon;
+  with Dev Mode on, all four are icons. The one for QDN has a green tick while
   this phone shows the layout saved there and an amber dot while it does not;
   its sheet says so too, and can then save this phone's layout instead. The
   row under the pinned apps is gone: drop an app on another to make a folder,

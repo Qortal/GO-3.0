@@ -2231,8 +2231,11 @@
     "categories": "カテゴリ",
     "community_apps": "コミュニティアプリ",
     "my_apps": "マイアプリ",
+    "my_apps_short": "マイアプリ",
     "official_apps": "公式アプリ",
-    "pinned": "ピン留め"
+    "pinned": "ピン留め",
+    "private_short": "プライベート",
+    "private_shorter": "非公開"
   },
   "tabs_home": {
     "add_to_folder": "フォルダに追加",

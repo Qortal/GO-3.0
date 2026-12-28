@@ -2265,8 +2265,11 @@
     "categories": "категории",
     "community_apps": "приложения сообщества",
     "my_apps": "мои приложения",
+    "my_apps_short": "Мои",
     "official_apps": "официальные приложения",
-    "pinned": "закреплённые"
+    "pinned": "закреплённые",
+    "private_short": "Частные",
+    "private_shorter": "Част."
   },
   "tabs_home": {
     "add_to_folder": "добавить в папку",

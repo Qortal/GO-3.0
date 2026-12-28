@@ -2236,8 +2236,11 @@
     "categories": "categories",
     "community_apps": "community apps",
     "my_apps": "my apps",
+    "my_apps_short": "My apps",
     "official_apps": "official apps",
-    "pinned": "pinned"
+    "pinned": "pinned",
+    "private_short": "Private",
+    "private_shorter": "Priv"
   },
   "tabs_home": {
     "add_to_folder": "add to folder",

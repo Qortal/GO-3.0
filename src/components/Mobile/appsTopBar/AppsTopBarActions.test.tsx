@@ -71,6 +71,7 @@ import {
 import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
 import { savingSettingsAtom } from '../../Save/savingSettings';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
+import { appsBottomSearchShownAtom } from '../appsSearch/bottomSearchState';
 import { goDevModeEnabledAtom } from '../devMode/devModeApp';
 import { AppsTopBarActions } from './AppsTopBarActions';
 import {
@@ -79,6 +80,7 @@ import {
   layoutSheetOpenAtom,
 } from './appsTopBarState';
 import { LAYOUT_CHECK_MS, LAYOUT_SHEET_CHECK_MS } from './useLayoutSync';
+import { textRoomFor } from './useTextRoom';
 
 const ADDRESS = 'Qphone';
 const PINS = [{ name: 'Q-Mail', service: 'APP' }];
@@ -96,8 +98,10 @@ const setUp = ({
   isMyAppsShown = false,
   status = 'read' as 'read' | 'unknown',
   withTopBar = true,
+  searchAtBottom = true,
 } = {}) => {
   const store = createStore();
+  store.set(appsBottomSearchShownAtom, searchAtBottom);
   store.set(userInfoAtom, { address: ADDRESS, name: 'alice' });
   store.set(isUsingImportExportSettingsAtom, false as never);
   store.set(goDevModeEnabledAtom, devMode);
@@ -185,6 +189,61 @@ describe('AppsTopBarActions', () => {
     mocks.canOpenDevZips = false;
     setUp({ devMode: true });
     expect(labels()).not.toContain('core:go_dev_mode.title');
+  });
+
+  describe('its words', () => {
+    // Every word is 60px wide, in a place of `room` pixels.
+    const inRoom = (room: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(
+        room
+      );
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 60,
+      } as DOMRect);
+    };
+    const words = () =>
+      Array.from(screen.getByTestId('top-bar').querySelectorAll('button')).map(
+        (button) => button.textContent
+      );
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('are beside the icons of My apps and private apps', () => {
+      inRoom(300);
+      setUp();
+      expect(words()).toEqual([
+        '',
+        'core:tabs.my_apps_short',
+        'core:tabs.private_short',
+      ]);
+    });
+
+    it('go when there is no room for them', () => {
+      inRoom(200);
+      setUp();
+      expect(words()).toEqual(['', '', '']);
+    });
+
+    it('go with Dev Mode on: four icons', () => {
+      inRoom(300);
+      setUp({ devMode: true });
+      expect(words()).toEqual(['', '', '', '']);
+    });
+
+    it('are left out beside a search field in the bar', () => {
+      inRoom(300);
+      setUp({ searchAtBottom: false });
+      expect(words()).toEqual(['', '', '']);
+    });
+
+    it('have the last one cut short before all of them go', () => {
+      const words = { full: [54, 48], short: [54, 26] };
+      expect(textRoomFor(260, 1, words)).toBe('full');
+      expect(textRoomFor(240, 1, words)).toBe('short');
+      expect(textRoomFor(200, 1, words)).toBe('none');
+      expect(textRoomFor(220, 0, words)).toBe('full');
+    });
   });
 
   it('has a tick while the layout is the one on QDN, a dot once it is not', () => {

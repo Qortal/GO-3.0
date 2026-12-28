@@ -2231,8 +2231,11 @@
     "categories": "kategoriat",
     "community_apps": "yhteisösovellukset",
     "my_apps": "omat sovellukset",
+    "my_apps_short": "Omat",
     "official_apps": "viralliset sovellukset",
-    "pinned": "kiinnitetyt"
+    "pinned": "kiinnitetyt",
+    "private_short": "Yksityinen",
+    "private_shorter": "Yks."
   },
   "tabs_home": {
     "add_to_folder": "lisää kansioon",

@@ -2231,8 +2231,11 @@
     "categories": "kategooriad",
     "community_apps": "kogukonna rakendused",
     "my_apps": "minu rakendused",
+    "my_apps_short": "Minu äpid",
     "official_apps": "ametlikud rakendused",
-    "pinned": "kinnitatud"
+    "pinned": "kinnitatud",
+    "private_short": "Privaatne",
+    "private_shorter": "Priv."
   },
   "tabs_home": {
     "add_to_folder": "lisa kausta",

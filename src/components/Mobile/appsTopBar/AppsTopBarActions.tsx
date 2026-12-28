@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, CircularProgress, useTheme } from '@mui/material';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
@@ -8,6 +8,7 @@ import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { AppsPrivate } from '../../Apps/AppsPrivate';
+import { appsBottomSearchShownAtom } from '../appsSearch/bottomSearchState';
 import { DevModeButton } from '../devMode/DevModeButton';
 import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
 import { RestoreLayoutSheet } from '../goLauncher/RestoreLayoutFromQdn';
@@ -16,8 +17,9 @@ import {
   layoutRestoresStartedAtom,
   layoutSheetOpenAtom,
 } from './appsTopBarState';
-import { TopBarIconButton } from './TopBarIconButton';
+import { TopBarIconButton, topBarTextSx } from './TopBarIconButton';
 import { useLayoutSync } from './useLayoutSync';
+import { useTextRoom } from './useTextRoom';
 
 type AppsTopBarActionsProps = {
   /** The library is on screen, on any of its pages. */
@@ -31,9 +33,10 @@ type AppsTopBarActionsProps = {
 
 /**
  * GO: the Apps window's small buttons, in the top bar where its search field
- * was: the layout on QDN (with a tick while this phone shows what is saved
- * there), Dev Mode when it is on, My apps, and private apps. The ones that
- * can be missing come first, so the others keep their place.
+ * was, spread over it evenly: the layout on QDN (with a tick while this phone
+ * shows what is saved there), Dev Mode when it is on, My apps, and private
+ * apps. The last two say what they are, as far as there is room; with Dev
+ * Mode on, all are icons.
  */
 function AppsTopBarActionsInner({
   isShown,
@@ -68,6 +71,20 @@ function AppsTopBarActionsInner({
   const layoutLabel = `${t('core:launcher.restore', {
     postProcess: 'capitalizeFirstChar',
   })}: ${t(hasUnsaved ? 'core:launcher.not_synced' : 'core:launcher.synced')}`;
+  const myAppsText = t('core:tabs.my_apps_short');
+  const privateText = t('core:tabs.private_short');
+  const privateShortText = t('core:tabs.private_shorter');
+  const wordsRef = useRef<HTMLElement | null>(null);
+  // In landscape the search field has the room.
+  const hasRoomForWords = useAtomValue(appsBottomSearchShownAtom);
+  const wantsWords = isShown && hasRoomForWords && !showDevMode;
+  const textRoom = useTextRoom(
+    slot,
+    wordsRef,
+    hasSavedLayout ? 1 : 0,
+    wantsWords,
+    `${myAppsText} ${privateText} ${privateShortText}`
+  );
   const ring = `2px solid ${theme.palette.background.default}`;
 
   return (
@@ -135,6 +152,7 @@ function AppsTopBarActionsInner({
                 })}
                 onClick={onToggleMyApps}
                 selected={isMyAppsShown}
+                text={textRoom === 'none' ? undefined : myAppsText}
                 tone={theme.palette.warning.main}
               />
               <TopBarIconButton
@@ -146,8 +164,33 @@ function AppsTopBarActionsInner({
                   setPrivateFor(myAddress);
                   setPrivateOpen(true);
                 }}
+                text={
+                  textRoom === 'none'
+                    ? undefined
+                    : textRoom === 'full'
+                      ? privateText
+                      : privateShortText
+                }
                 tone={theme.palette.error.light}
               />
+              {wantsWords ? (
+                // Only measured: how much room the words would take.
+                <Box
+                  aria-hidden
+                  ref={wordsRef}
+                  sx={{
+                    ...topBarTextSx,
+                    display: 'flex',
+                    pointerEvents: 'none',
+                    position: 'absolute',
+                    visibility: 'hidden',
+                  }}
+                >
+                  <span>{myAppsText}</span>
+                  <span>{privateText}</span>
+                  <span>{privateShortText}</span>
+                </Box>
+              ) : null}
             </>,
             slot
           )

@@ -2299,8 +2299,11 @@
     "categories": "الفئات",
     "community_apps": "تطبيقات المجتمع",
     "my_apps": "تطبيقاتي",
+    "my_apps_short": "تطبيقاتي",
     "official_apps": "التطبيقات الرسمية",
-    "pinned": "المثبتة"
+    "pinned": "المثبتة",
+    "private_short": "خاصة",
+    "private_shorter": "خاصة"
   },
   "tabs_home": {
     "add_to_folder": "إضافة إلى مجلد",

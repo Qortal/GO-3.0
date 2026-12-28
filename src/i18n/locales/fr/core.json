@@ -2231,8 +2231,11 @@
     "categories": "catégories",
     "community_apps": "apps communautaires",
     "my_apps": "mes apps",
+    "my_apps_short": "Mes apps",
     "official_apps": "apps officielles",
-    "pinned": "épinglées"
+    "pinned": "épinglées",
+    "private_short": "Privé",
+    "private_shorter": "Privé"
   },
   "tabs_home": {
     "add_to_folder": "ajouter à un dossier",

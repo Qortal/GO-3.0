@@ -812,15 +812,17 @@ export const MobileTopBar = ({
             />
           )}
           {/* The Apps window's small buttons (AppsTopBarActions). In the
-              search field's place it keeps the avatar at the right. */}
+              search field's place they are spread evenly from the online
+              count to the avatar. */}
           <Box
             ref={setAppsTopBarSlot}
             sx={{
               alignItems: 'center',
               display: hideBrandCluster ? 'none' : 'flex',
               flex: searchAtBottom ? '1 1 0' : '0 1 auto',
-              justifyContent: 'flex-end',
+              justifyContent: searchAtBottom ? 'space-evenly' : 'flex-end',
               minWidth: 0,
+              position: 'relative',
             }}
           />
 
