@@ -27,9 +27,10 @@ export const qappFullScreenTabAtom = atomWithReset<string | null>(null);
 
 /**
  * The tab whose full screen is on hold: GO took over its publish, and the
- * viewer that asked for the full screen (Torq's editor, say) is hidden until
- * that is done. The app itself is on screen meanwhile, so the bars are too.
- * It ends when the app has its viewer back, or says that it is closed.
+ * bars are there until that is done, to leave the app and to see how far it
+ * is. A viewer that asked for the full screen (Torq's editor, say) may be
+ * hidden meanwhile. It ends when the app has its viewer back, or says that it
+ * is closed.
  */
 export const qappFullScreenOnHoldAtom = atomWithReset<string | null>(null);
 

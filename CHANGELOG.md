@@ -37,7 +37,8 @@ desktop Hub. The format is based on
 - **Home and Chat out of reach while an app publishes** _(mobile)_ — an app in
   full screen, such as Torq's editor, kept GO's bars away although GO had
   hidden the editor until the publish was done, and Back did not bring them.
-  The bars are there now until the app has its screen back.
+  The bars are there now for as long as GO shows the publish, also when the
+  app has no window of its own for it.
 - **Publishing many files at once** _(shared)_ — a node takes 25 unconfirmed
   transactions of one account, so a post with more files ended in "account has
   too many unconfirmed transactions" for the rest. GO now waits for the next

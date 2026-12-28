@@ -51,6 +51,14 @@ describe("an app's full screen while GO shows its publish", () => {
         })
       );
     });
+  const goSays = (command: 'hide' | 'release', jobId = 'one') =>
+    act(() =>
+      executeEvent(QDN_PUBLISH_APP_WINDOW_EVENT, {
+        tabId: TAB,
+        jobId,
+        command,
+      })
+    );
   const barsHidden = () => store.get(qappHidesBarsAtom);
 
   it('is on hold until the app has its window back', () => {
@@ -74,9 +82,19 @@ describe("an app's full screen while GO shows its publish", () => {
     expect(barsHidden()).toBe(true);
   });
 
-  it('goes on when there was nothing to hide', () => {
+  it('is on hold too when the app showed nothing to hide', () => {
     store.set(qappFullScreenTabAtom, TAB);
+    goSays('hide');
     says('none');
+    expect(barsHidden()).toBe(false);
+    goSays('release');
+    // Nothing to wait for: the app has its full screen at once.
+    expect(barsHidden()).toBe(true);
+  });
+
+  it('of another tab is left alone', () => {
+    store.set(qappFullScreenTabAtom, 'tab-other');
+    goSays('hide');
     expect(barsHidden()).toBe(true);
   });
 
@@ -89,13 +107,7 @@ describe("an app's full screen while GO shows its publish", () => {
   it('is not on hold for good when the page was loaded again', () => {
     store.set(qappFullScreenTabAtom, TAB);
     says('hidden');
-    act(() =>
-      executeEvent(QDN_PUBLISH_APP_WINDOW_EVENT, {
-        tabId: TAB,
-        jobId: 'one',
-        command: 'release',
-      })
-    );
+    goSays('release');
     expect(barsHidden()).toBe(false);
     act(() => {
       vi.advanceTimersByTime(6_000);
