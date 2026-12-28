@@ -49,11 +49,15 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../../utils/events';
+import { handleSetGlobalApikey } from '../../../utils/globalApi';
 import { setPinnedAppsAccount } from '../../../utils/pinnedAppsStorage';
 import { APP_BOOKMARKS_STORAGE_KEY } from '../../Apps/AppBookmarks/bookmarkStorage';
 import { saveLauncherView } from '../../Apps/AppsLauncher/launcherItems';
 import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
-import { layoutSheetOpenAtom } from '../appsTopBar/appsTopBarState';
+import {
+  layoutSheetOpenAtom,
+  privateAppToUpdateAtom,
+} from '../appsTopBar/appsTopBarState';
 import { goDevModeEnabledAtom } from '../devMode/devModeApp';
 import { goBookmarksStateAtom } from '../goLauncher/goLauncherStore';
 import { FOLDER_TO_OPEN_MS, folderToOpenAtom } from './folderToOpen';
@@ -188,6 +192,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setPinnedAppsAccount(null);
+  handleSetGlobalApikey(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -270,6 +275,73 @@ describe('PinnedHome', () => {
       { name: 'Q-Mail', service: 'APP' },
     ]);
     expect(await screen.findByText('core:launcher.save_title')).toBeVisible();
+  });
+
+  describe('the menu of a private app', () => {
+    const privatePin = (name: string) => ({
+      isPreview: true,
+      isPrivate: true,
+      privateAppProperties: {
+        appName: 'Notes',
+        groupId: 42,
+        identifier: 'q-notes',
+        name,
+        service: 'DOCUMENT',
+      },
+    });
+    const openMenu = async (pin: unknown) => {
+      const store = await renderPinned();
+      act(() => store.set(sortablePinnedAppsAtom, [pin] as never));
+      await waitFor(() => expect(screen.getByText('Notes')).toBeVisible());
+      await longPress(
+        screen.getByText('Notes').closest('.go-lift') ??
+          document.querySelector('[data-home-tile*="q-notes"] .go-lift')!
+      );
+      await screen.findByText('core:action.unpin_app');
+      return store;
+    };
+
+    it('leads to publishing a new version of an own one', async () => {
+      const store = await openMenu(privatePin('alice'));
+      fireEvent.click(screen.getByText('core:developer.update'));
+      expect(store.get(privateAppToUpdateAtom)).toEqual({
+        groupId: 42,
+        identifier: 'q-notes',
+        name: 'alice',
+        service: 'DOCUMENT',
+      });
+    });
+
+    it("does so for the account's other names, and for nobody else's", async () => {
+      handleSetGlobalApikey({ url: 'http://127.0.0.1:12391', apikey: '' });
+      const fetchNames = vi.fn(async (_url: string) => ({
+        ok: true,
+        json: async () => [{ name: 'alice' }, { name: 'alice-work' }],
+      }));
+      vi.stubGlobal('fetch', fetchNames);
+      const store = await openMenu(privatePin('alice-work'));
+      expect(
+        await screen.findByText('core:developer.update')
+      ).toBeInTheDocument();
+      expect(fetchNames.mock.calls.map(([url]) => url)).toContain(
+        `http://127.0.0.1:12391/names/address/${ADDRESS}?limit=0`
+      );
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+      act(() =>
+        store.set(sortablePinnedAppsAtom, [privatePin('carol')] as never)
+      );
+      await longPress(
+        document.querySelector('[data-home-tile*="carol"] .go-lift')!
+      );
+      await screen.findByText('core:action.unpin_app');
+      await waitFor(() => expect(fetchNames.mock.calls.length).toBe(2));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.queryByText('core:developer.update')).toBeNull();
+    });
   });
 
   it('offers to save only once the pinned apps came into view', async () => {
