@@ -2204,7 +2204,12 @@
     "apps_and_websites": "apps & websites",
     "clear": "Clear search",
     "close": "Close search",
+    "name_failed": "the node did not answer. Try again.",
+    "name_free": "this name is not registered yet",
+    "name_hint": "its app, website or account",
+    "name_looking": "looking up the name…",
     "new_tab": "Open in a new tab",
+    "open_name": "open “{{name}}”",
     "suggested": "suggested",
     "switch_to_tab": "Switch to tab"
   },

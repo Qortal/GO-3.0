@@ -23,6 +23,8 @@ const MAX_TAB_SUGGESTIONS = 5;
 const MAX_SAVED_SUGGESTIONS = 3;
 /** scoreAppSearchMatch: the name or title typed in full. */
 const EXACT_SCORE = 900;
+/** The letters are in the name or title; below that only in tags or texts. */
+const NAMED_SCORE = 450;
 
 export function normalizeQortalInput(value: string) {
   const trimmed = (value || '').trim();
@@ -51,6 +53,17 @@ export function isBareQortalNameQuery(query: string): boolean {
 }
 
 /**
+ * The name typed on its own ("torq", "qortal://torq"), or null: such a name
+ * may stand for an app, a website or an account (findNameDestination).
+ */
+export function typedNameOf(query: string): string | null {
+  if (!isBareQortalNameQuery(query)) return null;
+  const link = parseQortalLink(normalizeQortalInput(query));
+  if (link?.kind !== 'resource' || link.path || link.identifier) return null;
+  return link.name || null;
+}
+
+/**
  * `text` split around the first place `query` appears in it (any case), for
  * drawing the matched letters differently. No match: all of it in `before`.
  */
@@ -73,6 +86,8 @@ export type NamedTab = { tab: OpenTab; title: string };
 
 export type AppsSearchSuggestion =
   | { type: 'link'; label: string }
+  /** A name typed on its own: its app, website or page in the Explorer. */
+  | { type: 'name'; name: string }
   /** `openTab`: the app is open, and the row goes to that tab. */
   | { type: 'app'; app: any; openTab?: OpenTab }
   | { type: 'tab'; tab: OpenTab; title: string }
@@ -138,6 +153,9 @@ export function appMatchesSearchQuery(app: any, query: string): boolean {
   return scoreAppSearchMatch(app, query) > 0;
 }
 
+const isApp = (app: any): boolean =>
+  String(app?.service ?? '').toUpperCase() === 'APP';
+
 function sortMatchedApps(
   apps: any[],
   query: string,
@@ -147,6 +165,14 @@ function sortMatchedApps(
     const scoreDiff =
       scoreAppSearchMatch(right, query) - scoreAppSearchMatch(left, query);
     if (scoreDiff !== 0) return scoreDiff;
+    // A name's app comes before its website.
+    if (
+      String(left?.name ?? '').toLowerCase() ===
+      String(right?.name ?? '').toLowerCase()
+    ) {
+      const appDiff = Number(isApp(right)) - Number(isApp(left));
+      if (appDiff !== 0) return appDiff;
+    }
     const countDiff =
       (openCounts[getAppOpenCountKey(right)] || 0) -
       (openCounts[getAppOpenCountKey(left)] || 0);
@@ -186,13 +212,23 @@ function rankNamedTabs(
     .map(({ item, score }) => ({ ...item, score }));
 }
 
+/** The app a row stands for; null for a page in one, or the typed link. */
+const rowAppKey = (item: AppsSearchSuggestion): string | null => {
+  if (item.type === 'app') return getAppOpenCountKey(item.app);
+  if (item.type === 'tab') return getOpenTabKey(item.tab);
+  if (item.type === 'saved' && !item.tab.path) return getOpenTabKey(item.tab);
+  return null;
+};
+
 /**
  * What the search shows for `query`, best first, as the desktop Hub's search
  * bar groups it: the open tabs, the pinned apps and bookmarks, the library's
  * apps and websites, then the link itself. An app shows once, in the first
- * group that has it. An app whose name is typed in full comes before tabs
- * and pins that only hold the word. With nothing typed: the official apps,
- * most opened first.
+ * group that has it. An app whose name is typed in full comes before
+ * everything else, its website too, and before tabs and pins that only hold
+ * the word. A name that no app or website here has can still be opened: that
+ * row comes last, or first when nothing else is named like it. With nothing
+ * typed: the official apps, most opened first.
  */
 export function buildAppsSearchSuggestions(
   query: string,
@@ -287,6 +323,7 @@ export function buildAppsSearchSuggestions(
   );
   // Bare names like "QWB" are also valid qortal://WEBSITE links, which used to
   // steal the top suggestion and hide the real APP. Prefer the matched app.
+  const typedName = typedNameOf(query);
   const showLinkSuggestion =
     canOpenQueryAsQortalLink(query) &&
     (!isBareQortalNameQuery(query) || !exactNameMatch);
@@ -300,7 +337,24 @@ export function buildAppsSearchSuggestions(
     list.unshift(appRow(appRows.shift()));
   }
   appRows.forEach((app) => list.push(appRow(app)));
-  if (showLinkSuggestion) {
+
+  // The name's app before its website, open or pinned as that may be.
+  const ownApp = matchedApps.find(
+    (app) => isApp(app) && String(app?.name ?? '').toLowerCase() === q
+  );
+  if (ownApp) {
+    const key = getAppOpenCountKey(ownApp);
+    const at = list.findIndex((item) => rowAppKey(item) === key);
+    if (at > 0 && rowAppKey(list[0]) !== key) {
+      list.unshift(...list.splice(at, 1));
+    }
+  }
+
+  if (showLinkSuggestion && typedName) {
+    const row: AppsSearchSuggestion = { type: 'name', name: typedName };
+    if (Math.max(ownScore, bestScore) >= NAMED_SCORE) list.push(row);
+    else list.unshift(row);
+  } else if (showLinkSuggestion) {
     list.push({ type: 'link', label: openAsLinkLabel });
   }
   return list;

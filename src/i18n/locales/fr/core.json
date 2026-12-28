@@ -2199,7 +2199,12 @@
     "apps_and_websites": "applis et sites web",
     "clear": "Effacer la recherche",
     "close": "Fermer la recherche",
+    "name_failed": "le nœud n'a pas répondu. Réessayez.",
+    "name_free": "ce nom n'est pas encore enregistré",
+    "name_hint": "son app, son site ou son compte",
+    "name_looking": "recherche du nom…",
     "new_tab": "Ouvrir dans un nouvel onglet",
+    "open_name": "ouvrir « {{name}} »",
     "suggested": "suggestions",
     "switch_to_tab": "Aller à l’onglet"
   },

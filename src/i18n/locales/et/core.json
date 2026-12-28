@@ -2199,7 +2199,12 @@
     "apps_and_websites": "rakendused ja veebisaidid",
     "clear": "Tühjenda otsing",
     "close": "Sulge otsing",
+    "name_failed": "sõlm ei vastanud. Proovi uuesti.",
+    "name_free": "see nimi pole veel registreeritud",
+    "name_hint": "selle rakendus, veebileht või konto",
+    "name_looking": "nime otsimine…",
     "new_tab": "Ava uuel vahelehel",
+    "open_name": "ava „{{name}}“",
     "suggested": "soovitused",
     "switch_to_tab": "Mine vahelehele"
   },

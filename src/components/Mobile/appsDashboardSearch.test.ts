@@ -9,6 +9,7 @@ import {
   openAppsSearchLink,
   scoreAppSearchMatch,
   titleAcronym,
+  typedNameOf,
 } from './appsDashboardSearch';
 
 const qwb = {
@@ -163,6 +164,27 @@ describe('appsDashboardSearch qortal:// links', () => {
   });
 });
 
+describe('typedNameOf', () => {
+  it('is a name on its own', () => {
+    expect(typedNameOf(' torq ')).toBe('torq');
+    expect(typedNameOf('qortal://torq')).toBe('torq');
+    expect(typedNameOf('Simon James')).toBe('Simon James');
+  });
+
+  it('is null for a link to something in it', () => {
+    for (const query of [
+      '',
+      'qortal://APP/Torq',
+      'APP/Torq',
+      'torq?post=1',
+      'https://qortal.name/APP/Torq',
+      '..',
+    ]) {
+      expect(typedNameOf(query)).toBeNull();
+    }
+  });
+});
+
 describe('splitFirstMatch', () => {
   it('splits around the first match, any case', () => {
     expect(splitFirstMatch('Q-Tube test', 'TEST')).toEqual({
@@ -208,14 +230,14 @@ describe('buildAppsSearchSuggestions with open tabs and pinned apps', () => {
   ) => buildAppsSearchSuggestions(query, library, 'Open as link', {}, sources);
   const names = (list: ReturnType<typeof find>) =>
     list.map((item) =>
-      item.type === 'link'
-        ? 'link'
+      item.type === 'link' || item.type === 'name'
+        ? item.type
         : item.type === 'app'
           ? `app:${item.app.name}`
           : `${item.type}:${item.title}`
     );
 
-  it('puts open tabs first, then pinned apps, then the library, then the link', () => {
+  it('puts open tabs first, then pinned apps, then the library, then the name', () => {
     expect(
       names(
         find('tube', {
@@ -223,7 +245,7 @@ describe('buildAppsSearchSuggestions with open tabs and pinned apps', () => {
           saved: [tab('saved:APP|Tuber', 'Tuber')],
         })
       )
-    ).toEqual(['tab:Q-Tube', 'saved:Tuber', 'app:Q-Share', 'link']);
+    ).toEqual(['tab:Q-Tube', 'saved:Tuber', 'app:Q-Share', 'name']);
   });
 
   it('lists every open window of an app, and the app itself once', () => {
@@ -273,6 +295,58 @@ describe('buildAppsSearchSuggestions with open tabs and pinned apps', () => {
     expect(
       names(find('q-tube', { tabs: [...plus.tabs, tab('t2', 'Q-Tube')] }))[0]
     ).toBe('tab:Q-Tube');
+  });
+
+  describe('a name with an app and a website', () => {
+    const website = app('Torq', 'Torq', 'WEBSITE');
+    const both = [website, app('Torq'), app('Torquay')];
+    const first = (
+      sources: Parameters<typeof buildAppsSearchSuggestions>[4],
+      counts = {}
+    ) =>
+      buildAppsSearchSuggestions('torq', both, 'Open as link', counts, sources);
+
+    it('comes with the app first, however often the website was opened', () => {
+      const list = first({}, { 'WEBSITE|Torq': 50 });
+      expect(list.slice(0, 2)).toEqual([
+        { type: 'app', app: both[1] },
+        { type: 'app', app: website },
+      ]);
+      expect(list.map(({ type }) => type)).not.toContain('name');
+    });
+
+    it('puts the app before an open or pinned website', () => {
+      const site = tab('t1', 'Torq', 'Torq', { service: 'WEBSITE' });
+      expect(first({ tabs: [site] })[0]).toEqual({
+        type: 'app',
+        app: both[1],
+      });
+      expect(first({ saved: [site] })[0]).toEqual({
+        type: 'app',
+        app: both[1],
+      });
+      // The app itself open: its tab, before the website's.
+      expect(first({ tabs: [site, tab('t2', 'Torq')] })[0]).toMatchObject({
+        type: 'tab',
+        tab: { tabId: 't2' },
+      });
+    });
+
+    it('puts the app before a bookmarked page of it', () => {
+      expect(
+        first({ saved: [tab('saved:page', 'Torq', 'Torq', { path: 'x' })] })[0]
+      ).toEqual({ type: 'app', app: both[1] });
+    });
+  });
+
+  it('offers a name only texts mention before those apps', () => {
+    const notes = {
+      name: 'Notes',
+      service: 'APP',
+      metadata: { title: 'Notes', description: 'Made by simon' },
+    };
+    const list = buildAppsSearchSuggestions('simon', [notes], 'Open as link');
+    expect(list.map(({ type }) => type)).toEqual(['name', 'app']);
   });
 
   it('keeps a bookmarked page beside the open app it is in', () => {

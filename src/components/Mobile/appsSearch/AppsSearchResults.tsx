@@ -8,11 +8,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Box, ButtonBase, IconButton, Paper, useTheme } from '@mui/material';
+import {
+  Box,
+  ButtonBase,
+  CircularProgress,
+  IconButton,
+  Paper,
+  useTheme,
+} from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import ArrowOutwardIcon from '@mui/icons-material/ArrowOutward';
+import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import LinkIcon from '@mui/icons-material/Link';
@@ -37,6 +45,7 @@ import { getOpenTabKey } from '../mobileTabOrganization';
 import { getTabAppIdentity } from '../privateAppTabIdentity';
 import { openTabPage } from '../tabQortalLink';
 import { canOpenTabAgain, type OpenTab } from '../useOpenTabs';
+import { findNameDestination, openNameDestination } from './nameDestination';
 import { useAppsSearch } from './useAppsSearch';
 
 export type AppsSearchResultsHandle = {
@@ -78,12 +87,13 @@ const ellipsis = {
 const openTabOf = (item: AppsSearchSuggestion): OpenTab | undefined =>
   item.type === 'tab'
     ? item.tab
-    : item.type === 'link'
+    : item.type === 'link' || item.type === 'name'
       ? undefined
       : item.openTab;
 
 const rowKey = (item: AppsSearchSuggestion): string => {
   if (item.type === 'link') return 'qortal-link';
+  if (item.type === 'name') return 'qortal-name';
   if (item.type === 'app') return `app-${item.app?.service}-${item.app?.name}`;
   return item.type === 'tab'
     ? `tab-${item.tab.tabId}`
@@ -95,7 +105,9 @@ const rowKey = (item: AppsSearchSuggestion): string => {
  * at the bottom of the Apps window. Grouped as the desktop Hub's search bar
  * does it: the open tabs, the pinned apps and bookmarks, the published apps
  * and websites, then the typed link. A row whose app is open goes to its
- * tab, and its + opens the app once more.
+ * tab, and its + opens the app once more. A name typed on its own is looked
+ * up when it is opened (nameDestination.ts), and its row says so when nobody
+ * has it.
  */
 export const AppsSearchResults = forwardRef<
   AppsSearchResultsHandle,
@@ -124,9 +136,48 @@ export const AppsSearchResults = forwardRef<
   const openLink = () => {
     if (openAppsSearchLink(query, availableQapps)) onOpened();
   };
+  // The name being looked up, or what came of it.
+  const [lookup, setLookup] = useState<{
+    name: string;
+    state: 'looking' | 'free' | 'failed';
+  } | null>(null);
+  const lookupRef = useRef<AbortController | null>(null);
+  // Typed on, or closed: whatever it finds opens nothing any more.
+  useEffect(
+    () => () => {
+      lookupRef.current?.abort();
+      lookupRef.current = null;
+    },
+    [query]
+  );
+  const openName = async (name: string) => {
+    if (lookupRef.current) return;
+    const controller = new AbortController();
+    lookupRef.current = controller;
+    setLookup({ name, state: 'looking' });
+    const destination = await findNameDestination(
+      name,
+      availableQapps,
+      controller.signal
+    );
+    if (controller.signal.aborted) return;
+    lookupRef.current = null;
+    if (openNameDestination(destination)) {
+      onOpened();
+      return;
+    }
+    setLookup({
+      name,
+      state: destination.kind === 'free' ? 'free' : 'failed',
+    });
+  };
   const open = (item: AppsSearchSuggestion) => {
     if (item.type === 'link') {
       openLink();
+      return;
+    }
+    if (item.type === 'name') {
+      void openName(item.name);
       return;
     }
     if (item.type === 'app') {
@@ -170,6 +221,7 @@ export const AppsSearchResults = forwardRef<
         typed ? 'core:search.apps_and_websites' : 'core:search.suggested'
       ),
       link: null,
+      name: null,
     };
     const result: Group[] = [];
     suggestions.forEach((item, index) => {
@@ -295,8 +347,56 @@ export const AppsSearchResults = forwardRef<
     width: 42,
   } as const;
 
+  const lookupOf = (name: string) =>
+    lookup?.name === name ? lookup.state : null;
+
   /** A row's picture, its name and the line under it. */
   const partsOf = (item: AppsSearchSuggestion) => {
+    if (item.type === 'name') {
+      const state = lookupOf(item.name);
+      const isWarning = state === 'free' || state === 'failed';
+      const color = isWarning
+        ? theme.palette.warning.main
+        : theme.palette.primary.main;
+      return {
+        picture: (
+          <Box sx={{ ...tileSx, backgroundColor: alpha(color, 0.12), color }}>
+            <BadgeOutlinedIcon sx={{ fontSize: 22 }} />
+          </Box>
+        ),
+        title: t('core:search.open_name', {
+          name: item.name,
+          postProcess: 'capitalizeFirstChar',
+        }) as ReactNode,
+        tag: null,
+        detail: (
+          <Box
+            aria-live="polite"
+            component="span"
+            sx={
+              isWarning
+                ? {
+                    color: isDark ? color : theme.palette.text.primary,
+                    fontWeight: 700,
+                  }
+                : undefined
+            }
+          >
+            {t(
+              state === 'looking'
+                ? 'core:search.name_looking'
+                : state === 'free'
+                  ? 'core:search.name_free'
+                  : state === 'failed'
+                    ? 'core:search.name_failed'
+                    : 'core:search.name_hint',
+              { postProcess: 'capitalizeFirstChar' }
+            )}
+          </Box>
+        ) as ReactNode,
+        mono: false,
+      };
+    }
     if (item.type === 'link') {
       return {
         picture: (
@@ -466,7 +566,9 @@ export const AppsSearchResults = forwardRef<
             </Box>
           </Box>
           {/* The row the keyboard's Go key opens. */}
-          {isMarked ? (
+          {item.type === 'name' && lookupOf(item.name) === 'looking' ? (
+            <CircularProgress aria-hidden size={18} sx={{ flexShrink: 0 }} />
+          ) : isMarked ? (
             <ArrowOutwardIcon
               aria-hidden
               sx={{

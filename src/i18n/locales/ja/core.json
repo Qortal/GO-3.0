@@ -2199,7 +2199,12 @@
     "apps_and_websites": "アプリとウェブサイト",
     "clear": "検索をクリア",
     "close": "検索を閉じる",
+    "name_failed": "ノードから応答がありません。もう一度お試しください。",
+    "name_free": "この名前はまだ登録されていません",
+    "name_hint": "アプリ、ウェブサイト、またはアカウント",
+    "name_looking": "名前を確認中…",
     "new_tab": "新しいタブで開く",
+    "open_name": "「{{name}}」を開く",
     "suggested": "おすすめ",
     "switch_to_tab": "タブに切り替え"
   },

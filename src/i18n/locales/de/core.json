@@ -2199,7 +2199,12 @@
     "apps_and_websites": "Apps & Websites",
     "clear": "Suche leeren",
     "close": "Suche schließen",
+    "name_failed": "der Node hat nicht geantwortet. Versuche es noch einmal.",
+    "name_free": "dieser Name ist noch nicht registriert",
+    "name_hint": "App, Website oder Konto dazu",
+    "name_looking": "Name wird nachgeschlagen…",
     "new_tab": "In neuem Tab öffnen",
+    "open_name": "„{{name}}“ öffnen",
     "suggested": "Vorschläge",
     "switch_to_tab": "Zum Tab wechseln"
   },

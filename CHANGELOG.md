@@ -44,8 +44,19 @@ desktop Hub. The format is based on
   address in the top bar opens big buttons under it: Pin, which was a small
   icon in the address itself, Share, Copy, QR code and Reload. Web link turns
   the qortal:// link into one that opens in any browser, through qortal.name,
-  for people without Qortal; pasted into GO's search it opens in GO. For an app that is in a folder of the Apps window
-  the folder's name is there too, and opens it.
+  for people without Qortal; pasted into GO's search it opens in GO. For an
+  app that is in a folder of the Apps window the folder's name is there too,
+  and opens it.
+- **The menu of an open tab** _(mobile)_ — a long press on a tab's card opens
+  it sooner, while the finger is still down, right at the card. Close tab,
+  Close others, Pin, Share and New window are big buttons in it, and Close all
+  windows of an app with several is new. The folders unfold in the menu
+  instead of in a list of their own.
+- **A name typed in the search opens its app** _(mobile)_ — "torq" and Enter
+  opened the website of that name. It opens the app now, the website only
+  without an app, and the name's page in the Explorer when it has published
+  neither. For a name nobody has, the search says that it is not registered
+  yet.
 
 ### Fixed
 

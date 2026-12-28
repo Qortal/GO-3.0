@@ -81,12 +81,20 @@ const showTabs = (tabs: unknown[]) =>
     executeEvent('setTabsToNav', { data: { tabs, selectedTab: null } });
   });
 
-const WATCHED = ['addTab', 'setSelectedTab', 'open-apps-mode'];
+const WATCHED = [
+  'addTab',
+  'setSelectedTab',
+  'open-apps-mode',
+  'openUserLookupDrawer',
+];
 let events: { name: string; data: any }[] = [];
 const listeners = WATCHED.map((name) => ({
   name,
   listener: (event: CustomEvent) =>
-    events.push({ name, data: event.detail?.data }),
+    events.push({
+      name,
+      data: name === 'openUserLookupDrawer' ? event.detail : event.detail?.data,
+    }),
 }));
 
 /** Reports, for the page's two parts, whether they are on screen. */
@@ -188,7 +196,7 @@ describe('AppsBottomSearch', () => {
     renderBar();
     showTabs([Q_TUBE, Q_SHOP]);
     type('shop');
-    expect(rows()).toEqual(['link', 'tab']);
+    expect(rows()).toEqual(['name', 'tab']);
 
     fireEvent.click(document.querySelector('[data-search-row="tab"]')!);
 
@@ -249,7 +257,7 @@ describe('AppsBottomSearch', () => {
     const order = Array.from(
       document.querySelectorAll('[data-search-row], input')
     ).map((element) => element.getAttribute('data-search-row') ?? 'field');
-    expect(order).toEqual(['link', 'tab', 'field']);
+    expect(order).toEqual(['name', 'tab', 'field']);
   });
 
   it('finds a private app by its own name, without a +', () => {
@@ -282,6 +290,110 @@ describe('AppsBottomSearch', () => {
     fireEvent.keyDown(field(), { key: 'ArrowUp' });
     fireEvent.keyDown(field(), { key: 'Enter' });
     expect(events[0].data.tabId).toBe('a2');
+  });
+
+  describe('a name with no app or website in the library', () => {
+    /** What the node has: name → what it published. */
+    let node: Record<string, { app?: boolean; website?: boolean }> | null;
+    beforeEach(() => {
+      node = {};
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (!node) throw new TypeError('Failed to fetch');
+          const { pathname, searchParams } = new URL(url, 'http://node');
+          const answer = (status: number, body: unknown) =>
+            ({
+              ok: status === 200,
+              status,
+              json: async () => body,
+            }) as Response;
+          if (pathname.startsWith('/names/')) {
+            const name = decodeURIComponent(pathname.slice('/names/'.length));
+            return node[name]
+              ? answer(200, { name, owner: 'Qowner' })
+              : answer(404, { error: 401 });
+          }
+          const name = String(searchParams.get('name'));
+          const service = String(searchParams.get('service'));
+          const has = node[name]?.[service === 'APP' ? 'app' : 'website'];
+          return answer(200, has ? [{ name, service }] : []);
+        })
+      );
+    });
+    const go = async () => {
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+    };
+
+    it('opens its app, not its website', async () => {
+      node = { newcomer: { app: true, website: true } };
+      renderBar();
+      type('newcomer');
+      expect(rows()).toEqual(['name']);
+      await go();
+      expect(
+        events.filter(({ name }) => name === 'addTab').map(({ data }) => data)
+      ).toEqual([
+        expect.objectContaining({ name: 'newcomer', service: 'APP' }),
+      ]);
+      expect(events.map(({ name }) => name)).not.toContain(
+        'openUserLookupDrawer'
+      );
+    });
+
+    it('opens its website without an app', async () => {
+      node = { newcomer: { website: true } };
+      renderBar();
+      type('newcomer');
+      await go();
+      expect(events.find(({ name }) => name === 'addTab')?.data).toEqual(
+        expect.objectContaining({ name: 'newcomer', service: 'WEBSITE' })
+      );
+    });
+
+    it('opens the name in the Explorer when it has published neither', async () => {
+      node = { simon: {} };
+      renderBar();
+      type('simon');
+      await go();
+      expect(events).toEqual([
+        { name: 'openUserLookupDrawer', data: { addressOrName: 'simon' } },
+      ]);
+    });
+
+    it('says when nobody has the name, and opens nothing', async () => {
+      renderBar();
+      type('nobody-yet');
+      expect(screen.getByText('core:search.name_hint')).toBeInTheDocument();
+      await go();
+      expect(screen.getByText('core:search.name_free')).toBeInTheDocument();
+      expect(events).toEqual([]);
+      // Typed on: that was about another name.
+      type('nobody-yet2');
+      expect(screen.queryByText('core:search.name_free')).toBeNull();
+    });
+
+    it('does not call a name free when the node does not answer', async () => {
+      node = null;
+      renderBar();
+      type('simon');
+      await go();
+      expect(screen.getByText('core:search.name_failed')).toBeInTheDocument();
+      node = { simon: {} };
+      await go();
+      expect(events).toHaveLength(1);
+    });
+
+    it('opens nothing once something else is typed', async () => {
+      node = { newcomer: { app: true } };
+      renderBar();
+      type('newcomer');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      type('newcomers');
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      expect(events).toEqual([]);
+    });
   });
 
   it('closes with Back, which then goes on to the window', () => {
@@ -390,6 +502,6 @@ describe('AppsBottomSearch', () => {
       expect(screen.queryByLabelText('core:tabs_home.go_to_pinned')).toBeNull()
     );
     type('shop');
-    expect(rows()).toEqual(['link', 'tab']);
+    expect(rows()).toEqual(['name', 'tab']);
   });
 });
