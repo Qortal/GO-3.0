@@ -518,6 +518,7 @@ const AppsLibraryDesktopInner = ({
             availableQapps={availableQapps}
             isMobile={isMobile}
             myName={myName}
+            onReload={getQapps}
             searchValue={debouncedSearchValue}
             setMode={setMode}
           />

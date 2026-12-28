@@ -28,13 +28,6 @@ vi.mock('../../../utils/events', () => ({
   executeEvent: vi.fn(),
 }));
 
-vi.mock('react-dropzone', () => ({
-  useDropzone: () => ({
-    getRootProps: () => ({}),
-    getInputProps: () => ({}),
-  }),
-}));
-
 vi.mock('../../../background/background.ts', () => ({
   getFee: vi.fn().mockResolvedValue({ fee: '0.01' }),
 }));

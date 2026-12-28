@@ -13,8 +13,7 @@ import type { AppPageData, ShotsManifest } from './appPageData';
 import type { AppHiddenState } from './appHidden';
 
 // The hooks of an app's page, as Hub has them. Hub's state for hiding an app
-// from the library and for its publisher's names (the editor's and the hide
-// button's) comes with those features.
+// from the library comes with that feature.
 
 const enc = encodeURIComponent;
 
@@ -284,5 +283,53 @@ export const usePrimaryNames = (addresses: string[]) => {
     };
   }, [joined]);
 
+  return names;
+};
+
+const ownedNamesCache = new Map<string, string[]>();
+/** How soon the names are asked for again after the node couldn't say. */
+const OWNED_NAMES_RETRY_MS = 30_000;
+
+/** Every name the address owns, so a publisher with several names is found. */
+export const useOwnedNames = (address: string | undefined) => {
+  const [names, setNames] = useState<string[]>(
+    (address && ownedNamesCache.get(address)) || []
+  );
+  useEffect(() => {
+    if (!address) {
+      setNames([]);
+      return;
+    }
+    const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      fetch(`${getBaseApiReact()}/names/address/${enc(address)}?limit=0`, {
+        signal: controller.signal,
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error(`names ${response.status}`);
+          return response.json();
+        })
+        .then((list) => {
+          const owned = Array.isArray(list)
+            ? list
+                .map((item) => item?.name)
+                .filter((name): name is string => typeof name === 'string')
+            : [];
+          ownedNamesCache.set(address, owned);
+          setNames(owned);
+        })
+        .catch(() => {
+          // A failed answer isn't "no names": ask again.
+          if (controller.signal.aborted) return;
+          retry = setTimeout(load, OWNED_NAMES_RETRY_MS);
+        });
+    };
+    load();
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
+  }, [address]);
   return names;
 };

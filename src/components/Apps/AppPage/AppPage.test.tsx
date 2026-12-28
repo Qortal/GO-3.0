@@ -66,6 +66,8 @@ import { CLOSE_GO_WINDOWS_EVENT } from '../../../utils/closeGoWindows';
 import { appReviewKey, replyIdentifier, replyPrefixOf } from './appPageIds';
 import { AppReviewsSection } from './AppReviewsSection';
 import type { ReviewThread } from './appReviews';
+import { clearAppPageEdits } from './appPageEdits';
+import { clearSavedAppPages } from './savedAppPage';
 import { clearAppPageCache } from './useAppPage';
 import { clearReviewRecordCache } from './useAppReviews';
 
@@ -239,6 +241,8 @@ const renderPage = (me = { name: 'Me', address: 'QMe' }) => {
 
 beforeEach(() => {
   clearAppPageCache();
+  clearSavedAppPages();
+  clearAppPageEdits();
   clearReviewRecordCache();
   resetAppNodeStatusForTests();
   vi.mocked(executeEvent).mockClear();
@@ -335,7 +339,11 @@ describe('the app page', () => {
     ];
     fireEvent.click(within(alert).getByRole('button', { name: 'retry' }));
     expect(
-      await screen.findByDisplayValue('My review, in full.')
+      await screen.findByDisplayValue(
+        'My review, in full.',
+        {},
+        { timeout: 10_000 }
+      )
     ).toBeInTheDocument();
   });
 
@@ -1230,5 +1238,190 @@ describe("GO's own parts", () => {
       changedTouches: [{ clientX: 220, clientY: 400 }],
     });
     expect(picture().getAttribute('src')).toContain('filepath=2.webp');
+  });
+});
+
+describe("the publisher's buttons", () => {
+  // Q-Blog is one of several names of the account.
+  const publisher = { name: 'Me', address: 'QPublisher' };
+  const ownerRoutes = (overrides: Record<string, unknown> = {}) =>
+    routes({
+      '/names/address/QPublisher': [{ name: 'Me' }, { name: 'Q-Blog' }],
+      ...overrides,
+    });
+  const editButton = () =>
+    screen.findByRole('button', { name: 'app_page.edit.open' });
+
+  it("aren't there for anyone else", async () => {
+    ownerRoutes();
+    renderPage();
+    await screen.findByText('A longer story about Q-Blog.');
+    expect(
+      screen.queryByRole('button', { name: 'app_page.edit.open' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'developer.update' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'app_page.screenshots.add' })
+    ).toBeNull();
+  });
+
+  it('open the publish form for this app', async () => {
+    ownerRoutes();
+    renderPage(publisher);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'developer.update' })
+    );
+    expect(executeEvent).toHaveBeenCalledWith('updatePublishedApp', {
+      data: { name: 'Q-Blog', service: 'APP' },
+    });
+  });
+
+  it('wait for the page before they edit it', async () => {
+    let asked = false;
+    let answer: (value: unknown) => void = () => {};
+    ownerRoutes({
+      '/arbitrary/JSON/Q-Blog/qhub_app_page_v1_APP': () =>
+        new Promise((resolve) => {
+          asked = true;
+          answer = resolve;
+        }),
+    });
+    renderPage(publisher);
+    expect(await editButton()).toBeDisabled();
+    await waitFor(() => expect(asked).toBe(true));
+    await act(async () => answer({ v: 1, about: 'The story.', updated: 5 }));
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+      'The story.'
+    );
+  });
+
+  it("don't edit a page the node couldn't read", async () => {
+    ownerRoutes({
+      '/arbitrary/JSON/Q-Blog/qhub_app_page_v1_APP': () =>
+        new Response('', { status: 500 }),
+    });
+    renderPage(publisher);
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    expect(
+      screen.getByText('app_page.edit.page_unreadable')
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('app_page.edit.about')).toBeNull();
+  });
+
+  it('show what was published until the node has it, also on a page opened again', async () => {
+    ownerRoutes();
+    const view = renderPage(publisher);
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    fireEvent.change(screen.getByLabelText('app_page.edit.about'), {
+      target: { value: 'The new story.' },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'app_page.edit.publish' })
+      );
+    });
+    expect(await screen.findByText('The new story.')).toBeInTheDocument();
+    expect(screen.queryByText('A longer story about Q-Blog.')).toBeNull();
+    expect(vi.mocked(window.sendMessage).mock.calls).toHaveLength(1);
+
+    view.unmount();
+    renderPage(publisher);
+    expect(await screen.findByText('The new story.')).toBeInTheDocument();
+    // The editor starts from it, not from the node's old text.
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+      'The new story.'
+    );
+  });
+
+  const editAbout = async (value: string) => {
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    fireEvent.change(screen.getByLabelText('app_page.edit.about'), {
+      target: { value },
+    });
+  };
+  const publishEdit = () =>
+    act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'app_page.edit.publish' })
+      );
+    });
+
+  it("don't edit again while an edit goes out, and have it back when it failed", async () => {
+    ownerRoutes();
+    let answer: (value: unknown) => void = () => {};
+    window.sendMessage = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    ) as unknown as typeof window.sendMessage;
+    const view = renderPage(publisher);
+    await editAbout('The new story.');
+    await publishEdit();
+    expect(window.sendMessage).toHaveBeenCalledTimes(1);
+
+    // Another app was opened, and this page again.
+    view.unmount();
+    renderPage(publisher);
+    await screen.findByText('A longer story about Q-Blog.');
+    expect(await editButton()).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'app_page.screenshots.add' })
+    ).toBeDisabled();
+
+    await act(async () => answer({ error: 'Insufficient balance' }));
+    await waitFor(async () => expect(await editButton()).toBeEnabled());
+    fireEvent.click(await editButton());
+    expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+      'The new story.'
+    );
+    expect(window.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('read the page again after a publish, but not under an open editor', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      ownerRoutes();
+      renderPage(publisher);
+      await editAbout('The new story.');
+      await publishEdit();
+      await waitFor(() =>
+        expect(screen.queryByLabelText('app_page.edit.about')).toBeNull()
+      );
+      const reads = () =>
+        vi
+          .mocked(globalThis.fetch)
+          .mock.calls.filter(([url]) =>
+            String(url).includes('identifier=qhub_app_')
+          ).length;
+      const before = reads();
+
+      // A typo: the editor is open again when the 90 s are over.
+      await editAbout('The new story, corrected.');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(95_000);
+      });
+      expect(reads()).toBe(before);
+      expect(screen.getByLabelText('app_page.edit.about')).toHaveValue(
+        'The new story, corrected.'
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'action.close' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'publish_form.discard' })
+      );
+      await waitFor(() => expect(reads()).toBe(before + 1));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

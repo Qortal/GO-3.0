@@ -49,7 +49,7 @@ import { mobileAppsShellSx } from '../Mobile/mobileLayout';
 import AppViewerContainer from './AppViewerContainer';
 import TabComponent from './TabComponent';
 import ShortUniqueId from 'short-unique-id';
-import { AppPublish } from './AppPublish';
+import { PublishFormHost } from './PublishFormHost';
 import {
   RatingsCacheInitializer,
   useAppRatings,
@@ -86,11 +86,7 @@ import {
   rawWalletAtom,
   userInfoAtom,
 } from '../../atoms/global';
-import {
-  publishEditTargetAtom,
-  availableQappsAtom,
-  appOpenCountsAtom,
-} from '../../atoms/appsAtoms';
+import { availableQappsAtom, appOpenCountsAtom } from '../../atoms/appsAtoms';
 import {
   incrementAppOpenCount,
   loadAppOpenCounts,
@@ -321,8 +317,6 @@ const AppsDesktopInner = ({
   // Apps screen each time any open Q-App reported a navigation.
   const store = useStore();
   const userInfo = useAtomValue(userInfoAtom);
-  const publishEditTarget = useAtomValue(publishEditTargetAtom);
-  const setPublishEditTarget = useSetAtom(publishEditTargetAtom);
   const setAvailableQappsAtom = useSetAtom(availableQappsAtom);
   const setAppOpenCounts = useSetAtom(appOpenCountsAtom);
   const isRestoringSessionRef = useRef(false);
@@ -1055,7 +1049,6 @@ const AppsDesktopInner = ({
         mode === 'publish-app' ||
         mode === 'publish-website'
       ) {
-        setPublishEditTarget(null);
         setMode('library');
       }
     } else if (selectedTab?.tabId) {
@@ -1071,7 +1064,6 @@ const AppsDesktopInner = ({
     setDesktopViewMode,
     setDevMode,
     setMode,
-    setPublishEditTarget,
   ]);
 
   // Android Back while a Q-App's frame is on screen (the same test as
@@ -2495,39 +2487,19 @@ const AppsDesktopInner = ({
             />
           ) : null}
 
-          {appsPagesLive &&
-            (mode === 'publish' ||
-              mode === 'publish-app' ||
-              mode === 'publish-website') &&
-            !selectedTab && (
-              <Box
-                sx={{
-                  height: appsContentHeight,
-                  overflow: 'auto',
-                  pb: isMobile ? GO_TAB_BAR_SPACE : undefined,
-                  touchAction: isMobile
-                    ? SECTION_SURFACE_TOUCH_ACTION
-                    : undefined,
-                  width: '100%',
-                }}
-              >
-                <AppPublish
-                  categories={categories}
-                  myAddress={myAddress}
-                  myName={myName}
-                  initialName={publishEditTarget?.name}
-                  initialAppType={
-                    publishEditTarget?.service ??
-                    (mode === 'publish-website' ? 'WEBSITE' : 'APP')
-                  }
-                  isAppTypeLocked={
-                    mode === 'publish-app' ||
-                    mode === 'publish-website' ||
-                    !!publishEditTarget
-                  }
-                />
-              </Box>
-            )}
+          <PublishFormHost
+            categories={categories}
+            contentHeight={appsContentHeight}
+            isLive={appsPagesLive && !selectedTab}
+            isMobile={isMobile}
+            isOnScreen={show && desktopViewMode === 'apps'}
+            // Another account has a form of its own.
+            key={`publish-${myAddress}`}
+            mode={mode}
+            myAddress={myAddress}
+            myName={myName}
+            setMode={setMode}
+          />
 
           {viewerTabs.map((tab) => {
             const hideContentForDevHome =

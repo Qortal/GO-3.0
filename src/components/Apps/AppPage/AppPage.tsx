@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box } from '@mui/material';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { executeEvent } from '../../../utils/events';
 import { CustomizedSnackbars } from '../../Snackbar/Snackbar';
 import { useAppNodeStatus } from '../appNodeStatus';
 import { useLibraryAppPin } from '../useLibraryAppPin';
+import { AppPageEditorDialog, EditorTab } from './AppPageEditorDialog';
 import { AppPageHero } from './AppPageHero';
 import { AppScreenshots, GalleryShot } from './AppScreenshots';
 import { AppAboutSection } from './AppAboutSection';
@@ -17,8 +18,14 @@ import { AppReviewsSection } from './AppReviewsSection';
 import { AppDetailsCard } from './AppDetailsCard';
 import { shotImageUrl } from './appPageQdn';
 import { isVersionCurrent } from './appPageData';
+import { appPageEditKey, useAppPagePublishing } from './appPageEdits';
 import { normalizeAppService } from './appPageIds';
-import { useAppListing, useAppPageData } from './useAppPage';
+import {
+  isSavedNewer,
+  rememberSavedAppPage,
+  useSavedAppPage,
+} from './savedAppPage';
+import { useAppListing, useAppPageData, useOwnedNames } from './useAppPage';
 import { ratingsByAddress } from './appVotes';
 import { useAppVotes } from './useAppVotes';
 import { useAppReviews, ReviewActionResult } from './useAppReviews';
@@ -33,8 +40,8 @@ import { useIconAccent } from './useIconAccent';
  * GO's own parts: a Return button instead of Hub's launcher tabs, the Open
  * button and the details say how soon the app shows (appNodeStatus.ts),
  * pins go where GO keeps them (useLibraryAppPin), and icons come from GO's
- * device cache (lib/qdnAvatars). The publisher's editor and hiding an app
- * from the library aren't in GO yet.
+ * device cache (lib/qdnAvatars). Hiding an app from the library isn't in GO
+ * yet.
  */
 
 type Snack = { type: string; message: string } | null;
@@ -77,7 +84,7 @@ export const AppPage = ({
   const wide = width >= WIDE_PAGE;
   const userInfo = useAtomValue(userInfoAtom);
   const myAddress: string | undefined = userInfo?.address;
-  const { listing: app } = useAppListing(initialApp);
+  const { listing: app, reload: reloadListing } = useAppListing(initialApp);
   const service = normalizeAppService(app?.service);
   const ref = useMemo(
     () => ({ service, name: app?.name || '' }),
@@ -99,18 +106,77 @@ export const AppPage = ({
     setSnackOpen(true);
   }, []);
 
-  const page = pageData.page;
+  const ownedNames = useOwnedNames(myAddress);
+  const isPublisher = ownedNames.some(
+    (name) => name.toLowerCase() === ref.name.toLowerCase()
+  );
+  const [editor, setEditor] = useState<{ open: boolean; tab: EditorTab }>({
+    open: false,
+    tab: 'page',
+  });
+
+  // What was just published from here shows until the node has it.
+  const saved = useSavedAppPage(ref);
+  const isSavedPageNewer = isSavedNewer(saved?.pageAt, pageData.page?.updated);
+  const page = isSavedPageNewer ? saved.page : pageData.page;
+  const savedShots = isSavedNewer(saved?.shotsAt, pageData.shots?.updated)
+    ? saved.shots
+    : null;
   const shotsSignature = pageData.resources?.shots?.signature;
   const gallery: GalleryShot[] = useMemo(
     () =>
-      (pageData.shots?.shots || []).map((shot) => ({
-        url: shotImageUrl(base, ref, shot.file, shotsSignature),
-        caption: shot.caption,
-        width: shot.width,
-        height: shot.height,
-      })),
-    [base, pageData.shots, ref, shotsSignature]
+      savedShots
+        ? savedShots.map(({ url, caption, width, height }) => ({
+            url,
+            caption,
+            width,
+            height,
+          }))
+        : (pageData.shots?.shots || []).map((shot) => ({
+            url: shotImageUrl(base, ref, shot.file, shotsSignature),
+            caption: shot.caption,
+            width: shot.width,
+            height: shot.height,
+          })),
+    [base, pageData.shots, ref, savedShots, shotsSignature]
   );
+  // A part the node lists but couldn't read can't be edited: the editor
+  // would publish its empty fields over it.
+  const pageUnreadable =
+    !pageData.loading &&
+    !isSavedPageNewer &&
+    (!pageData.resources || (!!pageData.resources.page && !pageData.page));
+  const shotsUnreadable =
+    !pageData.loading &&
+    !pageData.shotsLoading &&
+    !savedShots &&
+    (!pageData.resources || (!!pageData.resources.shots && !pageData.shots));
+  // The editor starts from what the node has: it opens once that is loaded,
+  // and an edit going out is done, or it would be paid for twice.
+  const isPublishing = useAppPagePublishing(appPageEditKey(myAddress, ref));
+  const editorLoading =
+    pageData.loading || pageData.shotsLoading || isPublishing;
+  const openEditor = (tab: EditorTab) => {
+    if (!editorLoading) setEditor({ open: true, tab });
+  };
+  // After a publish the node's new version is read, but never under an open
+  // editor: its fields would go while they are read.
+  const editorOpenRef = useRef(false);
+  editorOpenRef.current = editor.open;
+  const reloadDueRef = useRef(false);
+  const reloadPage = () => {
+    reloadDueRef.current = editorOpenRef.current;
+    if (reloadDueRef.current) return;
+    pageData.reload();
+    reloadListing();
+  };
+  useEffect(() => {
+    if (!editor.open && reloadDueRef.current) reloadPage();
+  }, [editor.open]);
+  const updateApp = () =>
+    executeEvent('updatePublishedApp', {
+      data: { name: ref.name, service: ref.service },
+    });
 
   // From GO's device cache: a cached icon shows at once, without asking the
   // node, and its glow can be read from it (an object URL of this page).
@@ -214,8 +280,10 @@ export const AppPage = ({
       <AppPageHero
         accent={accent}
         app={app}
+        editLoading={editorLoading}
         iconUrl={iconUrl}
         isPinned={isPinned}
+        isPublisher={isPublisher}
         nodeStatus={nodeStatus}
         onBack={() => executeEvent('navigateBack', {})}
         onCopied={() =>
@@ -226,6 +294,7 @@ export const AppPage = ({
             })
           )
         }
+        onEdit={() => openEditor('page')}
         onOpen={() => executeEvent('addTab', { data: app })}
         onRatingsClick={() =>
           document
@@ -233,6 +302,7 @@ export const AppPage = ({
             ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }
         onTogglePin={togglePin}
+        onUpdate={updateApp}
         pinTarget={pinTarget}
         summary={votes.summary}
         version={page?.version || ''}
@@ -241,9 +311,11 @@ export const AppPage = ({
 
       <Box sx={{ maxWidth: '1080px', mx: 'auto', pb: 6, px: { xs: 2, sm: 3 } }}>
         <AppScreenshots
+          addLoading={editorLoading}
           appTitle={title}
-          isPublisher={false}
+          isPublisher={isPublisher}
           loading={pageData.shotsLoading}
+          onAdd={() => openEditor('screenshots')}
           shots={gallery}
         />
 
@@ -277,6 +349,33 @@ export const AppPage = ({
           )}
         </Box>
       </Box>
+
+      {isPublisher && (
+        <AppPageEditorDialog
+          // What the page shows now, saved parts included, so a second edit
+          // starts from the first one rather than from the node's old copy.
+          account={myAddress}
+          app={app}
+          initialTab={editor.tab}
+          onClose={() => setEditor((value) => ({ ...value, open: false }))}
+          onSaved={(parts) => {
+            rememberSavedAppPage(ref, parts);
+            // The node lists the new versions after the next block.
+            setTimeout(reloadPage, 90_000);
+          }}
+          onUpdateApp={updateApp}
+          open={editor.open}
+          ownAddress={ref.name === myName ? myAddress : undefined}
+          page={page}
+          pageLoading={pageData.loading}
+          pageUnreadable={pageUnreadable}
+          savedShots={savedShots}
+          shots={pageData.shots}
+          shotsLoading={pageData.shotsLoading}
+          shotsUnreadable={shotsUnreadable}
+          shotsVersion={shotsSignature}
+        />
+      )}
 
       <CustomizedSnackbars
         info={snack}
