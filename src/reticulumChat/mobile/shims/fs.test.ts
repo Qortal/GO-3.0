@@ -304,6 +304,20 @@ describe('mobile fs shim handle pool', () => {
     expect(writeNew(shim, 'after')).toBe('ok');
   });
 
+  it('waits for the files of an engine that is still closing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = await bootShim();
+    let booted = false;
+    const second = bootShim({}, { root: first.fake.root }).then(() => {
+      booted = true;
+    });
+    await sleep(400);
+    expect(booted).toBe(false);
+    first.fake.killAll();
+    await second;
+    expect(booted).toBe(true);
+  });
+
   it('keeps attachment blobs at boot and forgets the last page notes and temp files', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const first = await bootShim();

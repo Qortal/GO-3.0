@@ -27,6 +27,7 @@ import {
   SIGNED_HEARTBEAT_HIDE_DELAY_MS,
 } from './presenceHeartbeatPlan';
 import { readAutoLockTimeoutFromStorage } from '../lib/autoLock';
+import { GO_CLOCK_STEP_MS, subscribeGoClock } from '../utils/goClock';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -774,12 +775,26 @@ export function usePresence(): {
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    // Heartbeats carrying the old time are refused: send and sign new ones.
+    const unsubscribeClock = subscribeGoClock((stepMs) => {
+      if (Math.abs(stepMs) < GO_CLOCK_STEP_MS) return;
+      lastActivityRef.current += stepMs;
+      lastHeartbeatAtRef.current = 0;
+      void sendHeartbeat();
+      if (document.hidden) void scheduleSigned();
+    });
     return () => {
       clearHideTimer();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubscribeClock();
       cancelSigned();
     };
-  }, [isAuthenticated, ensureRouteBoundSessionId, getEffectiveStatus]);
+  }, [
+    isAuthenticated,
+    ensureRouteBoundSessionId,
+    getEffectiveStatus,
+    sendHeartbeat,
+  ]);
 
   // ── Native presence tick (Android) ────────────────────────────────────────
   //

@@ -136,6 +136,33 @@ export type MessageAlertShown = {
  */
 export type MessageWakeResult = 'held' | 'waiting' | 'missing';
 
+/**
+ * GO's time, kept by Android (GoClock): the phone's clock compared with the
+ * node's, and the correction in use when the phone's clock is wrong.
+ */
+export type GoClockState = {
+  /** Subtract from the phone's clock; 0 = no correction in use. */
+  offsetMs: number;
+  /**
+   * Phone minus true time of the last reading, moved along when the phone's
+   * clock was set; null = never measured since the phone started.
+   */
+  measuredOffsetMs: number | null;
+  /** A second node gave the same time. */
+  confirmed: boolean;
+  /** Android sets the phone's clock by itself. */
+  autoTime: boolean;
+  /** Goes up with each change of the phone's clock and each reading. */
+  rev: number;
+};
+
+export type GoClockReading = {
+  /** Phone minus true time, ms: above 0 when the phone is ahead. */
+  offsetMs: number;
+  uncertaintyMs: number;
+  confirmed: boolean;
+};
+
 export interface QortalBackgroundPlugin {
   /** Persisted natively; default 'charging'. Older native builds reject. */
   setBackgroundSyncMode(options: {
@@ -280,6 +307,16 @@ export interface QortalBackgroundPlugin {
     opened: VendorBatterySettingsPage | null;
   }>;
 
+  getClock(): Promise<GoClockState>;
+
+  /**
+   * Hands over a reading. Refused (`accepted` false, with the state now) when
+   * `rev` is not the current one: the phone's clock was set in between.
+   */
+  setClockReading(
+    options: GoClockReading & { rev: number }
+  ): Promise<GoClockState & { accepted: boolean }>;
+
   /** Same radio probe as the tray: airplane / no Wi-Fi / no ethernet / no VPN. */
   getDeviceNetwork(): Promise<{ online: boolean }>;
 
@@ -297,6 +334,15 @@ export interface QortalBackgroundPlugin {
   addListener(
     eventName: 'defaultNetworkChanged',
     listenerFunc: (event: { at: number }) => void
+  ): Promise<PluginListenerHandle>;
+
+  /**
+   * The phone's clock was set. `stepMs` = how far GO's own time moved by it,
+   * about 0 when the correction made up for it.
+   */
+  addListener(
+    eventName: 'clockChanged',
+    listenerFunc: (event: GoClockState & { stepMs: number }) => void
   ): Promise<PluginListenerHandle>;
 
   addListener(

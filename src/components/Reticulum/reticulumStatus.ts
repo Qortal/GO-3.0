@@ -198,13 +198,14 @@ async function ensureStarted() {
   started = true;
   // Only after login: subscribing to chat readiness boots the engine worker.
   ensureBridgeStatusSubscribed();
-  const startedAt = Date.now();
+  // Not Date.now(): GO may correct that in these first seconds.
+  const startedAt = performance.now();
   const phaseFor = (status: ReticulumStatus): ReticulumPhase => {
     // A hub that works sends within a second or two. One that took the
     // connection and has sent nothing yet may never do (see the silent hubs
     // in qortal_presence_host.py): not online before the first byte.
     if (status.online) return status.rxBytes === 0 ? 'connecting' : 'online';
-    return Date.now() - startedAt < 30_000 ? 'connecting' : 'offline';
+    return performance.now() - startedAt < 30_000 ? 'connecting' : 'offline';
   };
   try {
     await Reticulum.addListener('status', (s) =>
@@ -237,10 +238,10 @@ async function ensureStarted() {
     };
     const scheduleNext = () => {
       const connecting =
-        Date.now() - startedAt < 30_000 || current.phase !== 'online';
+        performance.now() - startedAt < 30_000 || current.phase !== 'online';
       const hidden = typeof document !== 'undefined' && document.hidden;
       const interval = connecting
-        ? Date.now() - startedAt < 30_000
+        ? performance.now() - startedAt < 30_000
           ? 3_000
           : 20_000
         : hidden

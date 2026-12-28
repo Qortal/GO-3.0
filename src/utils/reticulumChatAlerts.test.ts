@@ -293,6 +293,14 @@ describe('catch-up alert window', () => {
     ).toBe(NOW - CHAT_ALERT_MAX_CATCH_UP_MS);
   });
 
+  it('lets new messages alert after GO’s time was set back', () => {
+    const listeningSince = NOW + 60 * 60 * 1000;
+    expect(chatAlertFloor({ listeningSince, now: NOW })).toBe(NOW - 60_000);
+    expect(
+      chatAlertFloor({ listeningSince, lastRunMark: listeningSince, now: NOW })
+    ).toBe(NOW - 60_000);
+  });
+
   it('ignores a mark newer than the listener start', () => {
     expect(
       chatAlertFloor({

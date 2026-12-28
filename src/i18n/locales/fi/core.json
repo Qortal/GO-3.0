@@ -820,6 +820,11 @@
     "p2p_health_good": "Hyvä",
     "p2p_health_low": "Matala",
     "peers": "yhdistetyt vertaiset",
+    "phone_clock": "Puhelimen kello",
+    "phone_clock_ahead": "{{time}} edellä",
+    "phone_clock_behind": "{{time}} jäljessä",
+    "phone_clock_corrected": "{{difference}}, korjattu",
+    "phone_clock_turn_on_auto": "{{difference}} — ota automaattinen aika käyttöön",
     "version": "Core-versio"
   },
   "count": {

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import syncedImg from '../assets/syncStatus/synced.webp';
 import syncedMintingImg from '../assets/syncStatus/synced_minting.webp';
 import syncingImg from '../assets/syncStatus/syncing.webp';
@@ -15,6 +21,8 @@ import {
   selectedNodeInfoAtom,
 } from '../atoms/global';
 import { nodeDisplay } from '../utils/helpers';
+import { getClockState, subscribeGoClock } from '../utils/goClock';
+import { phoneClockLabel } from '../utils/phoneClockLabel';
 import { computeP2pHealth, type P2pHealthLevel } from '../lib/p2pHealth';
 import {
   getMobileReticulumStatus,
@@ -128,8 +136,9 @@ export const CoreSyncStatus = ({
 
   const nodeBase = selectedNode?.url || HTTPS_EXT_NODE_QORTAL_LINK;
   const isUsingGateway = nodeBase?.includes('ext-node.qortal.link') ?? false;
-  const { t } = useTranslation(['auth', 'core', 'group', 'question']);
+  const { t, i18n } = useTranslation(['auth', 'core', 'group', 'question']);
   const theme = useTheme();
+  const clock = useSyncExternalStore(subscribeGoClock, getClockState);
 
   const applyReticulumStatus = useCallback(
     (status: ReticulumStatusSnapshot | null | undefined) => {
@@ -331,6 +340,8 @@ export const CoreSyncStatus = ({
           ? theme.palette.warning.main
           : theme.palette.success.main;
 
+    const phoneClock = phoneClockLabel(clock, t, i18n.language);
+
     const mobilePanelNode = (
       <Box sx={{ width: '100%' }}>
         {!compact && (
@@ -423,6 +434,16 @@ export const CoreSyncStatus = ({
                 : theme.palette.primary.main
             }
           />
+          {phoneClock && (
+            <CoreInfoStatRow
+              dense={compact}
+              label={t('core:core.phone_clock')}
+              value={phoneClock}
+              valueColor={
+                clock.offsetMs ? undefined : theme.palette.warning.main
+              }
+            />
+          )}
           <CoreInfoStatRow
             dense={compact}
             label={t('core:ui.version', { postProcess: 'capitalizeFirstChar' })}

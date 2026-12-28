@@ -154,7 +154,8 @@ export const updateMobilePersistentStatus = async (
   }
 
   const elapsed = Date.now() - lastSentStatusAt;
-  if (elapsed >= PERSISTENT_STATUS_MIN_INTERVAL_MS) {
+  // Below 0: the clock was set back since.
+  if (elapsed < 0 || elapsed >= PERSISTENT_STATUS_MIN_INTERVAL_MS) {
     if (pendingStatusTimer) {
       clearTimeout(pendingStatusTimer);
       pendingStatusTimer = null;

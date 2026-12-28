@@ -592,6 +592,38 @@ describe('DM page delivery is proven by the transfer, not the authorize', () => 
     expect(directEvents).toHaveLength(2);
   });
 
+  it('leaves a message pending that was written while the clock was ahead', async () => {
+    clock.now = Date.now();
+    const saybin = identity();
+    const simon = identity();
+    const go = makeProvider(saybin);
+    await flush();
+    const now = dmEvent(saybin, simon, 'go-dm-now', 1, clock.now - MINUTE);
+    const ahead = dmEvent(
+      saybin,
+      simon,
+      'go-dm-ahead',
+      2,
+      clock.now + 60 * MINUTE
+    );
+    go.authored(now);
+    clock.now += 60 * MINUTE;
+    go.authored(ahead);
+    clock.now -= 60 * MINUTE;
+    await requestPage(
+      go,
+      simon,
+      saybin.address,
+      SIMON_HUB_PEER,
+      0,
+      'a8'.repeat(8)
+    );
+    go.delivered('a8'.repeat(8));
+    expect(go.status(now.eventId)).toBe('sent');
+    // The other side refuses it for another hour.
+    expect(go.status(ahead.eventId)).toBe('pending');
+  });
+
   it('settles a delivered page whose authorize reply was lost', async () => {
     clock.now = Date.now();
     const saybin = identity();

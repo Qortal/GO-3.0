@@ -254,6 +254,7 @@ initMobileSafeAreaInsets();
 import { biometricUnlockWallet } from './utils/walletBiometricAuth';
 import { allowReticulumStart } from './components/Reticulum/reticulumStatus';
 import { isCapacitor, isGoApp } from './utils/platform';
+import { rawNow } from './utils/goClock';
 import { pauseReticulumNetworkForLogout } from './bridge/capacitorBridge';
 import { noteIdlePauseActivity } from './utils/idleAnimationPause';
 import { appLockedAtom, isIdleAtom } from './atoms/presence';
@@ -776,9 +777,11 @@ function App() {
 
     // Prefer the persisted stamp so a remount mid-idle does not reset the clock
     // (otherwise a long screen-off can look "fresh" until the next interval).
-    let lastActivityAt = readAutoLockLastActivityAt(Date.now());
+    // By the phone's own clock, also in the other lock times below: how long
+    // GO stays open is not for a node's clock to change.
+    let lastActivityAt = readAutoLockLastActivityAt(rawNow());
     const recordActivity = () => {
-      const now = Date.now();
+      const now = rawNow();
       if (isAutoLockDue(lastActivityAt, now, autoLockTimeoutMinutes)) {
         lockApp();
         return;
@@ -787,7 +790,7 @@ function App() {
       writeAutoLockLastActivityAt(now);
     };
     const checkAutoLock = () => {
-      if (isAutoLockDue(lastActivityAt, Date.now(), autoLockTimeoutMinutes)) {
+      if (isAutoLockDue(lastActivityAt, rawNow(), autoLockTimeoutMinutes)) {
         lockApp();
       }
     };
@@ -1134,7 +1137,7 @@ function App() {
                       unlockedSessionAddress: readAppSessionUnlockedAddress(),
                       lastActivityAt: bootLastActivityAt,
                       timeoutMinutes: readAutoLockTimeoutFromStorage(),
-                      now: Date.now(),
+                      now: rawNow(),
                     })
                   ) {
                     return;

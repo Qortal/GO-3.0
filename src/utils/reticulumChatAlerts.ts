@@ -143,10 +143,12 @@ export const chatAlertFloor = ({
   now?: number;
 }): number => {
   const mark = Number(lastRunMark);
-  const start =
-    Number.isFinite(mark) && mark > 0
-      ? Math.min(listeningSince, mark)
-      : listeningSince;
+  // Never ahead of now: GO's time may have been set back since it was taken.
+  const start = Math.min(
+    listeningSince,
+    now,
+    Number.isFinite(mark) && mark > 0 ? mark : now
+  );
   return Math.max(
     start - CHAT_ALERT_CLOCK_SKEW_MS,
     now - CHAT_ALERT_MAX_CATCH_UP_MS

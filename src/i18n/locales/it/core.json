@@ -820,6 +820,11 @@
     "p2p_health_good": "Buono",
     "p2p_health_low": "Basso",
     "peers": "peer connessi",
+    "phone_clock": "Orologio del telefono",
+    "phone_clock_ahead": "{{time}} avanti",
+    "phone_clock_behind": "{{time}} indietro",
+    "phone_clock_corrected": "{{difference}}, corretto",
+    "phone_clock_turn_on_auto": "{{difference}} — attiva l'ora automatica",
     "version": "versione Core"
   },
   "count": {

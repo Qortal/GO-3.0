@@ -45,6 +45,7 @@ import { useGoLayout, type GoLayout } from '../../../layout/goLayout';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
 import { executeEvent } from '../../../utils/events';
 import { getBaseApiReact } from '../../../utils/globalApi';
+import { holdGoClock } from '../../../utils/goClock';
 import {
   buildQdnAvatarUrl,
   QDN_AVATAR_DEFAULT_IDENTIFIER,
@@ -515,6 +516,10 @@ export function MobileCallRoot({
       : switchPlan.dropDirect
         ? 'direct'
         : null;
+
+  // A clock correction restarts the network and the chat engine.
+  const callUnderway = dm.callState !== 'idle' || groupActive;
+  useEffect(() => (callUnderway ? holdGoClock() : undefined), [callUnderway]);
 
   const [silenced, setSilenced] = useState(false);
   useEffect(() => {

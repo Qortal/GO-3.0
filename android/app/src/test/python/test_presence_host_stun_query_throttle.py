@@ -261,7 +261,7 @@ def test_skips_a_bridge_without_the_names():
 def test_start_installs_the_throttle():
     with open(h.__file__, encoding="utf-8") as source:
         text = source.read()
-    start = text.index("def start(config_dir):")
+    start = text.index("def start(")
     body = text[start : text.index("\ndef ", start + 1)]
     gates = body.index("_install_network_pause_gates(pb)")
     throttle = body.index("_install_community_stun_query_throttle(pb)")

@@ -9,10 +9,15 @@ import './utils/configureDomPurify';
 import { installIdleAnimationPause } from './utils/idleAnimationPause';
 import { installGoLayout, isGoLayout } from './layout/goLayout';
 import { isGoApp } from './utils/platform';
+import { startGoClock } from './utils/goClock';
+import { measurePhoneClock } from './utils/nodeClock';
 
 // Install the Capacitor mobile-shell bridge before any feature module reads
 // window.* (splash, hardware back; web-mode degradation otherwise).
 installCapacitorBridge();
+// Take the time from the node when the phone's clock is wrong. Before the two
+// below: they start by it. No-op off GO.
+void startGoClock(measurePhoneClock);
 // Wire window.presence to the native Reticulum presence bridge so the account
 // is visible online to Qortal peers (Phase 3a). No-op off-Capacitor.
 installReticulumBridges();

@@ -820,6 +820,11 @@
     "p2p_health_good": "Gut",
     "p2p_health_low": "Niedrig",
     "peers": "Gefahrene Kollegen",
+    "phone_clock": "Uhr des Telefons",
+    "phone_clock_ahead": "geht {{time}} vor",
+    "phone_clock_behind": "geht {{time}} nach",
+    "phone_clock_corrected": "{{difference}}, korrigiert",
+    "phone_clock_turn_on_auto": "{{difference}} — automatische Uhrzeit einschalten",
     "version": "Core-Version"
   },
   "count": {

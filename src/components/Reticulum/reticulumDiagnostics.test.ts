@@ -53,6 +53,7 @@ import {
   formatHubLines,
   formatMembershipProbeLine,
   formatNativeRequestLines,
+  formatGoClockLine,
   formatNodeClockLine,
   formatPythonBridgeLines,
   formatResourceSessionsLine,
@@ -2281,6 +2282,48 @@ describe('hub connections in the report', () => {
       'Hub A: connected but silent; received 0 B, sent 10 B; 300 B in that are no packets; last byte 20 ms ago',
     ]);
     expect(formatHubLines(undefined)).toEqual([]);
+  });
+
+  it("shows the correction in GO's own time", () => {
+    const goClock = {
+      offsetMs: 3_540_000,
+      measuredOffsetMs: 3_540_000,
+      confirmed: true,
+      autoTime: false,
+      rev: 4,
+    };
+    expect(formatGoClockLine(goClock)).toBe(
+      "GO's time: phone 59 min ahead, confirmed; corrected by 59 min; automatic time off; rev 4"
+    );
+    expect(
+      formatGoClockLine({
+        ...goClock,
+        offsetMs: 0,
+        measuredOffsetMs: -45_000,
+        confirmed: false,
+        autoTime: true,
+      })
+    ).toBe(
+      "GO's time: phone 45.0 s behind, not confirmed; not corrected; automatic time on; rev 4"
+    );
+    expect(
+      formatGoClockLine({ ...goClock, offsetMs: 0, measuredOffsetMs: null })
+    ).toContain('phone not measured; not corrected');
+
+    // The node's clock is read by the phone's, the report's time is GO's.
+    const input = readyReportInput();
+    const report = buildReticulumDiagnosticsReport({
+      ...input,
+      goClock,
+      nodeClock: {
+        offsetMs: 3_540_000,
+        uncertaintyMs: 90,
+        readAt: input.now + 3_540_000 - 3_000,
+      },
+    });
+    expect(report).toContain('(within 90 ms, read 3 s ago)');
+    expect(report).toContain("GO's time: phone 59 min ahead");
+    expect(buildReticulumDiagnosticsReport(input)).not.toContain("GO's time:");
   });
 
   it("compares the phone's clock with the node's", () => {

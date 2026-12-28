@@ -15,6 +15,7 @@
  */
 
 import { requestingAppFromAppInfo } from '../utils/qappApproval';
+import { rawNow } from '../utils/goClock';
 import {
   formatAtomicAmount,
   parseDecimalAmount,
@@ -604,7 +605,7 @@ export function refillAppBudget(
   address: string,
   app: BudgetApp,
   choice: AppBudgetChoice,
-  now = Date.now()
+  now = rawNow()
 ): boolean {
   if (choice.amount < APP_BUDGET_MIN_ATOMIC) return false;
   if (choice.amount > APP_BUDGET_MAX_ATOMIC) return false;
@@ -650,7 +651,7 @@ export function topUpAppBudget(
   address: string,
   app: BudgetApp,
   amount: bigint,
-  now = Date.now()
+  now = rawNow()
 ): boolean {
   if (amount < APP_BUDGET_MIN_ATOMIC || amount > APP_BUDGET_MAX_ATOMIC) {
     return false;
@@ -672,7 +673,7 @@ export function changeAppBudget(
   address: string,
   app: BudgetApp,
   change: { expiresAt: number | null; limits: AppBudgetLimits },
-  now = Date.now()
+  now = rawNow()
 ): boolean {
   if (change.expiresAt !== null && change.expiresAt <= now) return false;
   if (!APP_BUDGET_LIMITS.includes(change.limits)) return false;
@@ -881,7 +882,7 @@ export function takeFromAppBudget(
 ): AppBudgetDecision {
   const { address, app, kind, fee } = request;
   const count = request.count;
-  const now = request.now ?? Date.now();
+  const now = request.now ?? rawNow();
   if (!address || !app || !Number.isSafeInteger(count) || count < 1) {
     return ASK;
   }
@@ -976,7 +977,7 @@ function newTicket(
   };
 
   const charge = (details: AppBudgetActionDetails) => {
-    const at = Date.now();
+    const at = rawNow();
     const action: AppBudgetAction = { at, kind, fee: fee.toString() };
     const service = shortText(details.service);
     const identifier =

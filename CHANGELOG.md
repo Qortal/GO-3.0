@@ -813,6 +813,15 @@ desktop Hub. The format is based on
   says "1 online" (your own account) in green meanwhile: it says "connecting"
   until the first data has come in, and shows the number of people only next
   to "online".
+- **No messages, calls or presence on a phone with a wrong clock** _(mobile)_ —
+  setting the time by hand while travelling, instead of the time zone, put the
+  phone an hour or more off. Everything it sent then carried a wrong time, so
+  others dropped it, and it dropped what others sent. GO now compares the
+  phone's clock with the node's and, when the phone is wrong, goes by the right
+  time itself, without a restart and without changing the phone. While the
+  clock is 30 seconds or more off, a **Phone clock** line in the "Core &
+  settings" window (tap the Q logo) says by how much and whether GO corrects
+  it; Copy diagnostics says the same.
 
 ### Added
 

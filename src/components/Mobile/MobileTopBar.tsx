@@ -121,6 +121,7 @@ import {
   SAFE_AREA_TOP,
 } from '../../utils/mobileSafeArea';
 import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
+import { rawNow } from '../../utils/goClock';
 import {
   useGoLayout,
   useNavInTopBar,
@@ -363,8 +364,7 @@ export const MobileTopBar = ({
     ? budgets.find((budget) => isSameBudgetApp(budget, budgetApp))
     : null;
   const budgetRunning =
-    !!currentAppBudget &&
-    budgetState(currentAppBudget, Date.now()) === 'active';
+    !!currentAppBudget && budgetState(currentAppBudget, rawNow()) === 'active';
   const setTaskWindowOpen = useSetAtom(taskWindowOpenAtom);
   const updateUnseen = Boolean(
     updateRelease && updateSeenVersion !== updateRelease.version

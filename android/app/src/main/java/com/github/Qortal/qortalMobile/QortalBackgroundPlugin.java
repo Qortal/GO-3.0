@@ -43,6 +43,7 @@ public class QortalBackgroundPlugin extends Plugin {
     private volatile JSObject pendingAlert;
     private BackgroundKeepAlive.Listener keepAliveListener;
     private MessageWake.Listener messageWakeListener;
+    private GoClock.Listener clockListener;
 
     @Override
     public void load() {
@@ -120,6 +121,13 @@ public class QortalBackgroundPlugin extends Plugin {
         };
         MessageWake.get(getContext()).setListener(messageWakeListener);
 
+        clockListener = (state, stepMs) -> {
+            JSObject payload = clockPayload(state);
+            payload.put("stepMs", stepMs);
+            notifyListeners("clockChanged", payload);
+        };
+        GoClock.get(getContext()).setListener(clockListener);
+
         // A page runs again: the status notification may use its text.
         QortalForegroundService.onPageLoaded();
 
@@ -172,7 +180,7 @@ public class QortalBackgroundPlugin extends Plugin {
         alert.put("type", alertType);
         alert.put("target", target);
         // It may wait for a login.
-        alert.put("at", System.currentTimeMillis());
+        alert.put("at", GoClock.get(getContext()).now());
         return alert;
     }
 
@@ -197,6 +205,10 @@ public class QortalBackgroundPlugin extends Plugin {
         if (messageWakeListener != null) {
             MessageWake.get(getContext()).clearListener(messageWakeListener);
             messageWakeListener = null;
+        }
+        if (clockListener != null && getContext() != null) {
+            GoClock.get(getContext()).clearListener(clockListener);
+            clockListener = null;
         }
         // The WebView and its chat engine go with this bridge: the status
         // notification must stop saying "online".
@@ -293,6 +305,50 @@ public class QortalBackgroundPlugin extends Plugin {
     @PluginMethod
     public void getDeviceNetwork(PluginCall call) {
         call.resolve(deviceNetworkPayload());
+    }
+
+    /** GO's time against the phone's clock (GoClockState in the page). */
+    private JSObject clockPayload(GoClockPolicy.State state) {
+        Long measured = state.measuredOffsetMs();
+        JSObject payload = new JSObject();
+        payload.put("offsetMs", state.offsetMs());
+        payload.put("measuredOffsetMs", measured != null ? measured : JSObject.NULL);
+        payload.put("confirmed", state.confirmed);
+        payload.put("autoTime", GoClock.get(getContext()).isAutoTime());
+        payload.put("rev", state.rev);
+        return payload;
+    }
+
+    /** The correction in use, see {@link GoClock}. */
+    @PluginMethod
+    public void getClock(PluginCall call) {
+        GoClock clock = GoClock.get(getContext());
+        clock.check();
+        call.resolve(clockPayload(clock.state()));
+    }
+
+    /**
+     * What the page read from the node: {offsetMs (phone minus node),
+     * uncertaintyMs, confirmed (a second node agrees), rev}. Resolves the
+     * state after it with {accepted}.
+     */
+    @PluginMethod
+    public void setClockReading(PluginCall call) {
+        JSObject data = call.getData();
+        if (!data.has("offsetMs") || !data.has("rev")) {
+            call.reject("offsetMs and rev are required");
+            return;
+        }
+        GoClock clock = GoClock.get(getContext());
+        GoClockPolicy.State next = clock.setReading(
+            data.optLong("offsetMs"),
+            data.optLong("uncertaintyMs"),
+            data.optBoolean("confirmed"),
+            data.optLong("rev")
+        );
+        JSObject ret = clockPayload(next != null ? next : clock.state());
+        ret.put("accepted", next != null);
+        call.resolve(ret);
     }
 
     @PluginMethod

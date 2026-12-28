@@ -20,7 +20,8 @@ and no separate daemon: Chaquopy runs CPython *in-process*, so this adapter
     out, ``send_group_audio`` commands in (see :func:`_install_json_audio_io`).
 
 Kotlin lifecycle:
-    start(config_dir)         # once
+    start(config_dir, anchor) # once; the anchor corrects the clock (set_clock)
+    set_clock(anchor)         # the phone's clock was set, or found to be wrong
     feed('{"type":"cmd",...}')# send a command (start / publish_presence / ...)
     line = poll(timeout_ms)   # read one outbound JSON frame ("" when idle)
     pause_network()           # hub sockets down, bridge stays up (no GO screen)
@@ -89,6 +90,13 @@ _network_generation = 0
 _dial_round = 0
 _paused_interfaces = []  # [(interface, IN, OUT)]; None = leave as is
 _resume_kick_round = 0
+
+# The phone's own clock, whatever time.time() is (see set_clock). Files carry it.
+if not hasattr(time, "_go_phone_time"):
+    time._go_phone_time = time.time
+# What time.time() stood on when it was last told: its seconds minus those
+# since the phone started.
+_clock_anchor = 0.0
 
 
 class _StdinShim(io.TextIOBase):
@@ -3192,12 +3200,16 @@ def _remove_pid_log_files(config_dir):
             pass
 
 
-def start(config_dir):
-    """Initialise stdio shims + RNS config and launch the bridge main loop."""
+def start(config_dir, true_anchor_ms=None):
+    """Initialise stdio shims + RNS config and launch the bridge main loop.
+
+    ``true_anchor_ms`` corrects the clock from the first moment, see set_clock.
+    """
     global _started, _stdin_shim, _main_thread
     with _lock:
         if _started:
             return True
+        _use_clock(true_anchor_ms)
         _write_reticulum_config(config_dir)
         os.environ["QORTAL_RETICULUM_CONFIG_DIR"] = config_dir
         os.environ.setdefault(
@@ -5071,7 +5083,7 @@ def _emit_transport_state():
         pass
 
 
-def pause_network():
+def pause_network(keep_heartbeats=False):
     """Take the hub sockets down while no GO screen needs the mesh.
 
     Kotlin calls this on the dataSync time-out, when GO is swiped from recents
@@ -5081,6 +5093,8 @@ def pause_network():
     is a singleton), so the bridge stays up and only the network goes: links
     are closed (peers get a LINKCLOSE instead of a timeout), the hub
     interfaces are detached and the bridge's own dialling is gated off.
+    ``keep_heartbeats``: the pause is over in a moment, and the page that
+    signed them stays.
     Returns True when this call paused the network.
     """
     global _network_paused, _network_generation
@@ -5093,7 +5107,8 @@ def pause_network():
     # Swipe-away, logout or the background time-out: the page that signed
     # heartbeats in advance is not coming back as it was (the next login
     # signs its own), so none of them may go out after a resume.
-    _replace_scheduled_heartbeats([])
+    if not keep_heartbeats:
+        _replace_scheduled_heartbeats([])
 
     import RNS
     import presence_bridge as pb
@@ -5239,6 +5254,157 @@ def resume_network():
         ).start()
     _log_host(f"network resumed interfaces={len(seen)}")
     return True
+
+
+# ---------------------------------------------------------------------------
+# The clock
+#
+# A phone whose clock was set by hand can be hours off, and then peers drop
+# what it sends and it drops theirs. GO (GoClock.java) knows the true time from
+# the node and gives it as an anchor: the true time minus the time since the
+# phone started, which nobody can set. time.time() then stands on that, for RNS
+# and the bridge alike, and setting the phone's clock no longer moves it. While
+# the phone's clock is right, time.time is left as it is.
+# ---------------------------------------------------------------------------
+# A smaller step is within every limit RNS and the bridge have.
+_CLOCK_STEP_SECONDS = 3.0
+# Times something waits for: RNS runs a job, keeps a link alive or sends an
+# announce once enough time has passed since them.
+_RNS_JOB_TIMES = (
+    "links_last_checked",
+    "receipts_last_checked",
+    "announces_last_checked",
+    "pending_prs_last_checked",
+    "cache_last_cleaned",
+    "destinations_last_cleaned",
+    "tables_last_culled",
+    "interface_last_jobs",
+    "last_mgmt_announce",
+    "blackhole_last_checked",
+)
+_RNS_LINK_TIMES = (
+    "request_time",
+    "activated_at",
+    "last_inbound",
+    "last_outbound",
+    "last_data",
+    "last_keepalive",
+    "last_proof",
+)
+_RNS_INTERFACE_TIMES = (
+    "announce_allowed_at",
+    "ic_held_release",
+    "ic_burst_activated",
+    "ic_pr_burst_activated",
+)
+# The bridge's: single times, times by peer, and records by peer or link with
+# times in them (names ending in _at and _until).
+_BRIDGE_TIMES = (
+    "_last_no_verified_peers_announce_at",
+    "_overlay_good_outbound_cache_last_write_at",
+)
+_BRIDGE_TIMES_BY_KEY = (
+    "_overlay_announce_retry_last_at_by_peer_hash",
+    "_overlay_route_migration_last_attempt_at_by_peer_hash",
+)
+_BRIDGE_RECORDS_BY_KEY = (
+    "_peer_lifecycle",
+    "_overlay_peer_failures",
+    "_resource_session_failures_by_key",
+    "_call_media_path_state",
+    "_overlay_links_by_id",
+    "_audio_links_by_id",
+    "_audio_link_desired_by_peer_hash",
+    "_qchat_file_links_by_id",
+    "_land_call_links_by_id",
+)
+
+
+def _since_boot():
+    """Seconds since the phone started, sleep included: Android's
+    SystemClock.elapsedRealtime()."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def _anchor_for(true_anchor_ms):
+    if true_anchor_ms is None:
+        return time._go_phone_time() - _since_boot()
+    return true_anchor_ms / 1000.0
+
+
+def _use_clock(true_anchor_ms):
+    global _clock_anchor
+    anchor = _clock_anchor = _anchor_for(true_anchor_ms)
+    if true_anchor_ms is None:
+        time.time = time._go_phone_time
+    else:
+        time.time = lambda: anchor + _since_boot()
+
+
+def set_clock(true_anchor_ms=None):
+    """Follow GO's clock while the bridge runs.
+
+    ``true_anchor_ms`` is what the true time stands on, None = the phone's
+    clock is right (or nothing better is known). Kotlin calls this whenever
+    either changed, so also after the phone's clock was set.
+    """
+    step = _anchor_for(true_anchor_ms) - _clock_anchor
+    before = time.time()
+    # RNS measures its links by this clock: after a step it would close them as
+    # silent for hours, or send no keepalive for as long. They are made anew.
+    # A call's links hear something all the time and get over it.
+    paused = (
+        abs(step) >= _CLOCK_STEP_SECONDS
+        and not _in_call()
+        and pause_network(keep_heartbeats=True)
+    )
+    try:
+        _use_clock(true_anchor_ms)
+        now = time.time()
+        # The second case: the phone's clock was set and the correction makes
+        # up for it, but time.time() ran ahead until now.
+        if step <= -_CLOCK_STEP_SECONDS or before - now >= _CLOCK_STEP_SECONDS:
+            _pull_times_back(now)
+    finally:
+        if paused:
+            resume_network()
+    if abs(step) >= _CLOCK_STEP_SECONDS:
+        _log_host(f"clock moved {step:+.1f}s corrected={true_anchor_ms is not None}")
+
+
+def _pull_times_back(now):
+    """Leave nothing ahead of a clock that went back: RNS and the bridge would
+    wait for it, for as long as the clock had been ahead."""
+    import RNS
+    import presence_bridge as pb
+
+    def pull(times, keys):
+        for key in keys:
+            value = times.get(key)
+            if isinstance(value, (int, float)) and value > now:
+                times[key] = now
+
+    transport = RNS.Transport
+    with transport.jobs_lock:
+        for name in _RNS_JOB_TIMES:
+            setattr(transport, name, min(getattr(transport, name), now))
+    with transport.path_requests_lock:
+        pull(transport.path_requests, list(transport.path_requests))
+    for link in list(transport.active_links) + list(transport.pending_links):
+        pull(vars(link), _RNS_LINK_TIMES)
+    for interface in list(transport.interfaces):
+        pull(vars(interface), _RNS_INTERFACE_TIMES)
+    for receipt in list(transport.receipts):
+        pull(vars(receipt), ("sent_at",))
+    with pb._state_lock:
+        pull(vars(pb), _BRIDGE_TIMES)
+        for name in _BRIDGE_TIMES_BY_KEY:
+            times = getattr(pb, name)
+            pull(times, list(times))
+        for name in _BRIDGE_RECORDS_BY_KEY:
+            for record in list(getattr(pb, name).values()):
+                pull(record, [key for key in record if key.endswith(("_at", "_until"))])
+    pull(globals(), ("_last_live_presence_publish_at",))
 
 
 # ---------------------------------------------------------------------------

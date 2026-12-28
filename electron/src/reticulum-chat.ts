@@ -21706,6 +21706,10 @@ export class ReticulumChatManager extends EventEmitter {
     const signer = this.signLocalFields;
     if (!signer || this.isClosed) return null;
     const signedAt = this.nextReadSyncSignedAt(pending.ownerAddress);
+    // As in buildSignedDeviceState: nobody accepts it yet.
+    if (signedAt > this.now() + RETICULUM_CHAT_CONTROL_MAX_FUTURE_SKEW_MS) {
+      return null;
+    }
     // Recomputed here rather than trusted from the pending row. The durable
     // pending table has no coverage column, so a receipt replayed after a
     // restart would otherwise go out as V1 and lose the per-author detail.
@@ -22407,11 +22411,16 @@ export class ReticulumChatManager extends EventEmitter {
     pending: ReticulumChatPendingDeviceState
   ): Promise<
     | { record: ReticulumChatDeviceStateRecord }
-    | { error: 'signing' | 'unsendable' }
+    | { error: 'signing' | 'too-early' | 'unsendable' }
   > {
     const signer = this.signLocalFields;
     if (!signer || this.isClosed) return { error: 'signing' };
     const signedAt = this.nextDeviceStateSignedAt(pending.ownerAddress);
+    // A stored record was signed while this device's clock was ahead, and a
+    // newer one has to go past it. Nobody accepts that yet, but later they do.
+    if (signedAt > this.now() + RETICULUM_CHAT_CONTROL_MAX_FUTURE_SKEW_MS) {
+      return { error: 'too-early' };
+    }
     const unsigned = {
       ownerAddress: pending.ownerAddress,
       key: pending.key,
@@ -22587,8 +22596,9 @@ export class ReticulumChatManager extends EventEmitter {
             );
             continue;
           }
-          // Transient signing failure (account unlocking, signer rebinding):
-          // the pending row is durable, so back off instead of spinning.
+          // Transient signing failure (account unlocking, signer rebinding), or
+          // too early to send: the pending row is durable, so back off instead
+          // of spinning.
           this.scheduleDeviceStateRetry();
           continue;
         }
@@ -59821,7 +59831,11 @@ export class ReticulumChatManager extends EventEmitter {
     const events: ReticulumDmEvent[] = [];
     for (const eventId of track.eventIds) {
       const event = this.db.getDirectEvent(eventId);
-      if (event) events.push(event);
+      // Signed while this device's clock was ahead: the other side refuses it
+      // until its time has come.
+      if (event && event.timestamp <= now + RETICULUM_CHAT_MAX_FUTURE_SKEW_MS) {
+        events.push(event);
+      }
     }
     let marked = 0;
     for (const event of events) {

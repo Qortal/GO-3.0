@@ -12,10 +12,10 @@ import org.json.JSONObject;
  * "previous page ended: renderer gone". A renderer death rebuilds the page and
  * clears everything it held in memory, so only native code can remember it.
  *
- * Stored as one string "at,crashed,count": wall-clock ms of the last death,
- * 1 when Android said the renderer crashed (0 when it was killed, e.g. for
- * memory), and how many deaths were recorded so far. The encoding is plain
- * Java so the JVM unit tests run it.
+ * Stored as one string "at,crashed,count": the last death in GO's time
+ * ({@link GoClock}, epoch ms), 1 when Android said the renderer crashed (0
+ * when it was killed, e.g. for memory), and how many deaths were recorded so
+ * far. The encoding is plain Java so the JVM unit tests run it.
  */
 public final class RendererGoneLog {
     private RendererGoneLog() {}
@@ -73,7 +73,7 @@ public final class RendererGoneLog {
             SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             Entry previous = decode(prefs.getString(KEY, null));
             // commit(): the activity is about to be recreated.
-            prefs.edit().putString(KEY, encode(next(previous, System.currentTimeMillis(), crashed))).commit();
+            prefs.edit().putString(KEY, encode(next(previous, GoClock.get(context).now(), crashed))).commit();
         } catch (RuntimeException ignored) {
             // Diagnostics only.
         }

@@ -11197,11 +11197,11 @@ export class GroupCallAudioEngineRuntime {
       );
     }
     const seq = this.seq++ & 0xffff;
-    const captureWallMs =
-      Number.isFinite(capturePerfMs) &&
-      typeof performance.timeOrigin === 'number'
-        ? performance.timeOrigin + capturePerfMs
-        : Date.now();
+    // Not performance.timeOrigin: that is the device's clock at page start,
+    // while callEpochMs is by the clock in use now.
+    const captureWallMs = Number.isFinite(capturePerfMs)
+      ? Date.now() - (performance.now() - capturePerfMs)
+      : Date.now();
     const rawCaptureTimestampMs = Math.max(
       0,
       Math.round(captureWallMs - this.callEpochMs)

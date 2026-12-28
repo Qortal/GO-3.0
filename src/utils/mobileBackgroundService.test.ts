@@ -9,6 +9,7 @@ const plugin = vi.hoisted(
     ({}) as {
       setLocalizedStrings?: ReturnType<typeof vi.fn>;
       setOutboxCount?: ReturnType<typeof vi.fn>;
+      updatePersistentStatus?: ReturnType<typeof vi.fn>;
       isIgnoringBatteryOptimizations?: ReturnType<typeof vi.fn>;
     }
 );
@@ -152,6 +153,30 @@ describe('native localized strings', () => {
     service.reportOwnOutboxCount(3);
     expect(plugin.setLocalizedStrings).not.toHaveBeenCalled();
     expect(plugin.setOutboxCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('status notification', () => {
+  it('goes on after the clock was set back', async () => {
+    native.platform = true;
+    plugin.setLocalizedStrings = vi.fn(async () => {});
+    plugin.updatePersistentStatus = vi.fn(async () => {});
+    const { service } = await load();
+    const online = (count: number) =>
+      service.updateMobilePersistentStatus({
+        reticulumKind: 'online',
+        onlineCount: count,
+      } as Parameters<typeof service.updateMobilePersistentStatus>[0]);
+    vi.useFakeTimers();
+    try {
+      await online(3);
+      expect(plugin.updatePersistentStatus).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() - 3_600_000);
+      await online(4);
+      expect(plugin.updatePersistentStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -29,6 +29,7 @@ import {
 import { createQappRequestLockGate } from '../lib/appLockQappGate';
 import { ANDROID_BACK_EVENT } from '../bridge/capacitorBridge';
 import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
+import { rawNow } from '../utils/goClock';
 import { goCallRingOverAppLock } from '../components/Mobile/call/goCallUi';
 
 /** An approval dialog that must not wait behind the lock. */
@@ -162,7 +163,7 @@ export function useAppLock({
       await verifyPassword(password);
       // Clear idle before releasing the lock so the idle watcher cannot lock
       // the app again between these state updates.
-      writeAutoLockLastActivityAt(Date.now());
+      writeAutoLockLastActivityAt(rawNow());
       noteVerifiedWalletEntry(walletAddress);
       setIsIdle(false);
       setIsAppLocked(false);

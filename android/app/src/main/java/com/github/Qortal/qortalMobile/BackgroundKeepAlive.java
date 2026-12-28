@@ -523,11 +523,13 @@ public final class BackgroundKeepAlive {
     /**
      * The status service's 25 s tick (main thread): renews the wake lock,
      * re-reads the charger and battery level, watches for vendor freezes and
-     * schedules GO's own battery limit ({@link #checkBatteryPause}). A tick
-     * that arrives late (CPU asleep, or a vendor freeze) just pauses late;
-     * the stretch is measured in elapsedRealtime.
+     * a phone clock that was set, and schedules GO's own battery limit
+     * ({@link #checkBatteryPause}). A tick that arrives late (CPU asleep, or
+     * a vendor freeze) just pauses late; the stretch is measured in
+     * elapsedRealtime.
      */
     public void onServiceTick() {
+        GoClock.get(appContext).check();
         long now = SystemClock.elapsedRealtime();
         BatteryReading reading = readBattery();
         boolean held = wakeLock != null && wakeLock.isHeld();
@@ -869,7 +871,7 @@ public final class BackgroundKeepAlive {
      */
     private void recordVendorFreeze(long gapMs, boolean ignoring, boolean charging) {
         VendorFreezeLog.Entry entry = new VendorFreezeLog.Entry(
-            System.currentTimeMillis(),
+            GoClock.get(appContext).now(),
             gapMs,
             ignoring,
             charging

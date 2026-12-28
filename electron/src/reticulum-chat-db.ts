@@ -171,6 +171,8 @@ const RETICULUM_DM_ALLOWED_EXPIRY_MS = new Set([
 const RETICULUM_CHAT_MAX_EFFECTIVE_MENTION_HASHES = 32;
 // How long a read receipt is remembered, counted from the newest of its channel.
 const RETICULUM_CHAT_READ_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60_000;
+/** A read mark further ahead of this device's clock than this is capped. */
+const READ_WATERMARK_MAX_FUTURE_MS = 60_000;
 
 /**
  * `signedAt` of read coverage that goes with no receipt. A Hub sends what it
@@ -3971,6 +3973,7 @@ export class ReticulumChatDatabase {
     this.scrubExistingDeletedMessagePayloads();
     this.pruneExpiredMessages();
     this.pruneExpiredDirectMessages();
+    this.capFutureReadWatermarks();
     // After the search backfills above: they read the raw envelope.
     this.reapplyE2eDerived();
   }
@@ -7076,6 +7079,46 @@ export class ReticulumChatDatabase {
         })
       ),
     };
+  }
+
+  /**
+   * Marks left by a clock that was ahead: until the time they name, every new
+   * message would count as read. A little ahead is another sender's clock (see
+   * ReticulumChatReadBoundary).
+   *
+   * Never below a message of someone else that was read: when this clock is
+   * the wrong one now, behind the true time, the marks are right.
+   */
+  private capFutureReadWatermarks(now = Date.now()): void {
+    const limit = now + READ_WATERMARK_MAX_FUTURE_MS;
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks AS mark
+         SET timestamp = MAX(?, COALESCE((
+           SELECT MAX(event.timestamp)
+           FROM reticulum_chat_events event
+           WHERE event.group_id = mark.group_id
+             AND event.channel_id = mark.channel_id
+             AND event.timestamp <= mark.timestamp
+             AND event.author_address <> mark.address
+         ), 0))
+         WHERE timestamp > ?`
+      )
+      .run(now, limit);
+    // Not below the mark: that would turn on the reading of late messages by
+    // arrival (effectiveReadWatermark).
+    this.db
+      .prepare(
+        `UPDATE reticulum_chat_read_watermarks
+         SET local_read_at = MAX(?, timestamp) WHERE local_read_at > ?`
+      )
+      .run(now, limit);
+    // A direct message carries its own read_at.
+    this.db
+      .prepare(
+        'UPDATE rchat_dm_read_watermarks SET timestamp = ? WHERE timestamp > ?'
+      )
+      .run(now, limit);
   }
 
   private pruneExpiredDirectMessagesThrottled(now = Date.now()): void {
