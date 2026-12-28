@@ -11,8 +11,9 @@ vi.mock('react-frame-component', () => ({
 vi.mock('../../../hooks/useQortalMessageListener', () => ({
   useQortalMessageListener: () => undefined,
 }));
+const node = vi.hoisted(() => ({ url: 'http://node.test' }));
 vi.mock('../../../utils/globalApi', () => ({
-  getBaseApiReact: () => 'http://node.test',
+  getBaseApiReact: () => node.url,
 }));
 vi.mock('./widgetAppOnDevice', () => ({
   WIDGET_APP_RETRY_MS: 60_000,
@@ -29,6 +30,7 @@ import {
   noteNameGivenToTab,
   tabsGivenOtherName,
 } from '../../../utils/chosenName';
+import { nodeUrlChanged } from '../../../utils/nodeUrlListeners';
 import { GoWidgetFrame } from './GoWidgetFrame';
 import { goWidgetKey, type SavedGoWidget } from './goWidgets';
 
@@ -83,6 +85,25 @@ describe('GoWidgetFrame', () => {
 
     view.unmount();
     expect(appTabIdsOutsideStrip()).toEqual([]);
+  });
+
+  it('is loaded again when GO uses another node, once its screen shows', () => {
+    const onReload = vi.fn();
+    const view = render(frame('visible', onReload));
+    const choose = (url: string) =>
+      act(() => {
+        node.url = url;
+        nodeUrlChanged(url);
+      });
+    choose('http://own.test:12391');
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(onReload).toHaveBeenCalledWith(goWidgetKey(clock));
+
+    act(() => view.rerender(frame('hidden', onReload)));
+    choose('https://public.test');
+    expect(onReload).toHaveBeenCalledTimes(1);
+    act(() => view.rerender(frame('visible', onReload)));
+    expect(onReload).toHaveBeenCalledTimes(2);
   });
 
   it('tells the widget nobody sees it once its screen is hidden, and again when it shows', () => {

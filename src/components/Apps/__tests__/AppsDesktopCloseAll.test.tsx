@@ -60,6 +60,7 @@ vi.mock('../AppViewerContainer', () => ({
 }));
 vi.mock('../appNodeStatus', () => ({
   invalidateAppNodeStatuses: vi.fn(),
+  resetAppNodeStatuses: vi.fn(),
   watchAppNodeStatus: vi.fn(),
 }));
 vi.mock('../../../hooks/useAppRatings', () => ({

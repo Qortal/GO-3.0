@@ -6,12 +6,19 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { Box } from '@mui/material';
 import { getBaseApiReact } from '../../App';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../utils/events';
 import { useFrame } from 'react-frame-component';
+import { useReloadOnNodeChange } from '../../hooks/useNodeUrl';
 import { useQortalMessageListener } from '../../hooks/useQortalMessageListener';
+import {
+  forgetTabPublishes,
+  subscribePublishWindow,
+  tabPublishState,
+} from '../../qdn/publish/publishJobs';
 import { useThemeContext } from '../Theme/ThemeContext';
 import { useTranslation } from 'react-i18next';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
@@ -67,10 +74,12 @@ type AppViewerProps = {
   app: any;
   hide: boolean;
   isDevMode: boolean;
+  /** False while another section, Home or Chat, is in front of it. */
+  onScreen?: boolean;
 };
 
 export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
-  ({ app, hide, isDevMode }, iframeRef) => {
+  ({ app, hide, isDevMode, onScreen = true }, iframeRef) => {
     const { window: frameWindow } = useFrame();
     const { path, history, changeCurrentIndex, resetHistory } =
       useQortalMessageListener(
@@ -168,6 +177,8 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         const next = tabAddress(app, isDevMode, themeMode, currentLang);
         // Already there (its first render): nothing to reset.
         if (next === null || next === url) return;
+        // Built again, for the node GO uses.
+        pageIsFromNode();
         resetHistory();
         setUrl(next);
       }
@@ -180,6 +191,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
     const refreshAppFunc = (e) => {
       const { tabId } = e.detail;
       if (tabId === app?.tabId) {
+        forgetTabPublishes(tabId);
         // A preview (a private app) reloads its own address; building a
         // /render/<service>/<name> address would show its encrypted file.
         if (app?.isPreview && app?.url) {
@@ -212,7 +224,10 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
           path != null ? path : '',
           `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}`
         );
-        if (constructUrl) setUrl(constructUrl);
+        if (constructUrl) {
+          pageIsFromNode();
+          setUrl(constructUrl);
+        }
       }
     };
 
@@ -223,6 +238,37 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         unsubscribeFromEvent('refreshApp', refreshAppFunc);
       };
     }, [app, path, isDevMode, themeMode, currentLang]);
+
+    // Another node was chosen: the page is loaded again from it, with the
+    // page it shows. One that is out of sight waits until it is opened.
+    // An app that publishes is left alone: it would miss how that went, and
+    // what did not go through is still in its form. Once a publish went
+    // through it may go on with the next (a file, then its entry), so that
+    // app is loaded again the next time it is opened.
+    const outOfSight = hide || !onScreen;
+    const publishes = useSyncExternalStore(subscribePublishWindow, () =>
+      tabPublishState(app?.tabId)
+    );
+    useEffect(() => {
+      if (outOfSight && publishes === 'published') {
+        forgetTabPublishes(app?.tabId);
+      }
+    }, [app?.tabId, outOfSight, publishes]);
+    const wait = outOfSight || publishes !== 'none';
+    const pageIsFromNode = useReloadOnNodeChange(wait, () => {
+      // A private app or a Dev Mode zip is built again for that node.
+      if (app?.isPreview && app?.refreshFunc) {
+        app.refreshFunc(app.tabId);
+        return;
+      }
+      // Still loading: the page it was opened with.
+      if (!showsOwnAddress && !path) {
+        const next = tabAddress(app, isDevMode, themeMode, currentLang);
+        if (next) setUrl(next);
+        return;
+      }
+      refreshAppFunc({ detail: { tabId: app?.tabId } });
+    });
 
     // Not on mount: the address the frame opens at carries both. These used
     // to find no address there yet; now the frame has it from the start.

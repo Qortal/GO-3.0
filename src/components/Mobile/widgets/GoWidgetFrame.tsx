@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import Frame, { useFrame } from 'react-frame-component';
 import { useTranslation } from 'react-i18next';
 import { useAppOutsideStrip } from '../../../hooks/useAppsOutsideStrip';
+import { useReloadOnNodeChange } from '../../../hooks/useNodeUrl';
 import { useQortalMessageListener } from '../../../hooks/useQortalMessageListener';
 import { getBaseApiReact } from '../../../utils/globalApi';
 import { buildQappRenderUrl } from '../../../utils/qappPath';
@@ -179,6 +180,8 @@ const WidgetDocument = ({
   // The account panel reloads it after a name switch, like a Q-App tab: it
   // may hold the name it was given (GET_PRIMARY_NAME, GET_USER_ACCOUNT).
   useAppOutsideStrip(goWidgetTabId(widget), () => onReload(key));
+  // So does another node: the widget asks the one it was loaded from.
+  useReloadOnNodeChange(!visible, () => onReload(key));
 
   useQortalMessageListener(
     frameWindow,

@@ -6,6 +6,7 @@ import {
 } from '../background/background.ts';
 import { ApiKey } from '../types/auth.ts';
 import { preferHttpForLocalPrivateUrl } from './helpers.ts';
+import { nodeUrlChanged } from './nodeUrlListeners';
 import { setCurrentNodeBaseResolver } from './remoteContentPolicy.ts';
 import { setQdnAvatarApiBaseResolver } from '../lib/qdnAvatars/defaultCache';
 
@@ -14,11 +15,13 @@ export let globalApiKey: ApiKey | null = null;
 export const handleSetGlobalApikey = (data: ApiKey | null) => {
   if (!data?.url) {
     globalApiKey = data;
+    nodeUrlChanged('');
     return;
   }
   const preferredUrl = preferHttpForLocalPrivateUrl(data.url) || data.url;
   globalApiKey =
     preferredUrl === data.url ? data : { ...data, url: preferredUrl };
+  nodeUrlChanged(preferredUrl);
 };
 
 export const getBaseApiReact = (customApi?: string): string => {

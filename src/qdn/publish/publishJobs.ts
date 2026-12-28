@@ -175,6 +175,27 @@ export function getPublishWindowSnapshot(): PublishWindowSnapshot {
   return snapshot;
 }
 
+/** The publishes the apps wait for, each with its tab. */
+const openPublishes = new Map<string, string>();
+/** Whether all of a tab's last publish went through. */
+const lastPublishes = new Map<string, 'published' | 'unfinished'>();
+
+/**
+ * What the Q-App in this tab publishes: under way, all of the last one went
+ * through, or some of it did not.
+ */
+export const tabPublishState = (
+  tabId: string | undefined
+): 'none' | 'running' | 'published' | 'unfinished' =>
+  [...openPublishes.values()].includes(tabId ?? '')
+    ? 'running'
+    : (lastPublishes.get(tabId ?? '') ?? 'none');
+
+/** The app was loaded again: how its last publish ended no longer matters. */
+export const forgetTabPublishes = (tabId: string | undefined): void => {
+  lastPublishes.delete(tabId ?? '');
+};
+
 const findJob = (jobId: string) => jobs.find((job) => job.id === jobId);
 
 function patchJob(
@@ -392,6 +413,7 @@ export function beginPublishJob(
     appGone: false,
   };
   jobs = [...jobs, job];
+  openPublishes.set(id, input.tabId);
   trimJobs();
   emit();
   const totalBytes = job.rows.reduce((sum, row) => sum + row.bytes, 0);
@@ -673,6 +695,11 @@ export function finishPublishJob(
   now = Date.now()
 ): void {
   const job = findJob(jobId);
+  const tabId = openPublishes.get(jobId);
+  if (tabId !== undefined) {
+    openPublishes.delete(jobId);
+    lastPublishes.set(tabId, 'unfinished');
+  }
   if (!job || job.outcome !== 'running') return;
   clearTimers(jobId);
   const aborted = options.aborted === true;
@@ -687,6 +714,7 @@ export function finishPublishJob(
         }
   );
   const outcome = computeOutcome(rows, aborted);
+  if (outcome === 'published') lastPublishes.set(job.tabId, 'published');
   if (!job.shown) {
     forgetJob(jobId);
     jobs = jobs.filter((item) => item.id !== jobId);
@@ -821,6 +849,8 @@ export function resetPublishWindowForTests(): void {
   decided.clear();
   speedSamples.clear();
   offers.clear();
+  openPublishes.clear();
+  lastPublishes.clear();
   lastUserToggle = 0;
   jobs = [];
   view = 'closed';

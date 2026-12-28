@@ -10,6 +10,7 @@ import {
   getAppAvailability,
   invalidateAppNodeStatuses,
   isAppProbablyOnNode,
+  resetAppNodeStatuses,
   resetAppNodeStatusForTests,
   useAppNodeStatus,
   watchAppNodeStatus,
@@ -75,7 +76,7 @@ describe('useAppNodeStatus', () => {
     expect(result.current.availability).toBe('checking');
     await settle();
 
-    expect(fetchMock).toHaveBeenCalledWith(
+    expect(fetchMock.mock.lastCall?.[0]).toBe(
       'http://node/arbitrary/resource/status/APP/Stale'
     );
     expect(result.current.availability).toBe('not_on_node');
@@ -159,6 +160,41 @@ describe('useAppNodeStatus', () => {
     act(() => invalidateAppNodeStatuses());
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks another node, and forgets what the last one had', async () => {
+    liveStatus.Known = { status: 'READY' };
+    const known = renderHook(() => useAppNodeStatus(app('Known')));
+    await settle();
+    expect(known.result.current.availability).toBe('ready');
+
+    act(() => resetAppNodeStatuses());
+    expect(known.result.current.availability).toBe('checking');
+    liveStatus.Known = 'ERROR';
+    await settle();
+    // Not what the last node said.
+    expect(known.result.current.availability).toBe('not_on_node');
+  });
+
+  it('does not wait for a node that hangs once another one is used', async () => {
+    fetchMock.mockImplementation(
+      (_url: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_done, failed) => {
+          signal.addEventListener('abort', () => failed(signal.reason));
+        })
+    );
+    const cards = ['A', 'B', 'C', 'D', 'E'].map((name) =>
+      renderHook(() => useAppNodeStatus(app(name)))
+    );
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    fetchMock.mockImplementation(() => respond({ status: 'READY' }));
+    act(() => resetAppNodeStatuses());
+    await settle();
+    expect(cards.map(({ result }) => result.current.availability)).toEqual(
+      Array(5).fill('ready')
+    );
   });
 });
 

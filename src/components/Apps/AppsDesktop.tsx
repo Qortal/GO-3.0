@@ -57,7 +57,11 @@ import {
 import { PendingVotesWatcher } from './AppPage/PendingVotesWatcher';
 import { AppsLibraryDesktop } from './AppsLibraryDesktop';
 import { AppsCategoryDesktop } from './AppsCategoryDesktop';
-import { invalidateAppNodeStatuses, watchAppNodeStatus } from './appNodeStatus';
+import {
+  invalidateAppNodeStatuses,
+  resetAppNodeStatuses,
+  watchAppNodeStatus,
+} from './appNodeStatus';
 import {
   afterPublicNodeOpen,
   beforePublicNodeOpen,
@@ -104,6 +108,7 @@ import {
 } from '../Mobile/privateAppTabIdentity';
 import { devZipTabToReplace, isDevZipTab } from '../Mobile/devMode/devModeApp';
 import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
+import { useNodeUrl } from '../../hooks/useNodeUrl';
 import {
   privateAppIdFromUrl,
   retainPrivateAppsOnDevice,
@@ -844,11 +849,13 @@ const AppsDesktopInner = ({
     setMode('library');
   }, [desktopViewMode, isMobile, mode, selectedTab, setMode]);
 
+  const nodeUrl = useNodeUrl();
   const getQapps = useCallback(async () => {
+    const node = getBaseApiReact();
     try {
       let apps = [];
       let websites = [];
-      const url = `${getBaseApiReact()}/arbitrary/resources/search?service=APP&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
+      const url = `${node}/arbitrary/resources/search?service=APP&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
 
       const response = await fetch(url, {
         method: 'GET',
@@ -859,7 +866,7 @@ const AppsDesktopInner = ({
 
       if (!response?.ok) return;
       const responseData = await response.json();
-      const urlWebsites = `${getBaseApiReact()}/arbitrary/resources/search?service=WEBSITE&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
+      const urlWebsites = `${node}/arbitrary/resources/search?service=WEBSITE&default=true&mode=ALL&limit=0&includestatus=true&includemetadata=true`;
 
       const responseWebsites = await fetch(urlWebsites, {
         method: 'GET',
@@ -870,6 +877,8 @@ const AppsDesktopInner = ({
 
       if (!responseWebsites?.ok) return;
       const responseDataWebsites = await responseWebsites.json();
+      // Another node was chosen meanwhile, and asked: its list counts.
+      if (getBaseApiReact() !== node) return;
 
       apps = responseData;
       websites = responseDataWebsites;
@@ -890,7 +899,15 @@ const AppsDesktopInner = ({
   }, [getQapps, refreshRatings]);
   useEffect(() => {
     getCategories();
-  }, [getCategories]);
+  }, [getCategories, nodeUrl]);
+
+  // What the last node had ready to open says nothing about this one.
+  const statusNodeRef = useRef(nodeUrl);
+  useEffect(() => {
+    if (statusNodeRef.current === nodeUrl) return;
+    statusNodeRef.current = nodeUrl;
+    resetAppNodeStatuses();
+  }, [nodeUrl]);
 
   useEffect(() => {
     let isMounted = true;
@@ -924,7 +941,7 @@ const AppsDesktopInner = ({
         clearTimeout(timeoutId);
       }
     };
-  }, [getQapps]);
+  }, [getQapps, nodeUrl]);
 
   const selectedAppInfoFunc = (e) => {
     const data = e.detail?.data;
@@ -2602,6 +2619,7 @@ const AppsDesktopInner = ({
                   hide={isNewTabWindow || hideContentForDevHome}
                   isDevMode={isLocalDevTab(tab)}
                   isSelected={isTabActive}
+                  onScreen={show && isTabActive}
                   ref={iframeRefs.current[tab.tabId]}
                 />
               </Box>
