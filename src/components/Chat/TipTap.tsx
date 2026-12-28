@@ -10,7 +10,9 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Editor, EditorProvider, useCurrentEditor } from '@tiptap/react';
+import { closeHistory } from '@tiptap/pm/history';
 import { Fragment, Slice } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 import type { EditorProps as ProseMirrorEditorProps } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import { Color } from '@tiptap/extension-color';
@@ -2319,9 +2321,19 @@ const Tiptap = ({
       }
 
       // Preserve paragraph spacing when pasting plain text (double newline = new paragraph)
-      const text = pastedText;
+      const text = pastedText?.replace(/\r\n?/g, '\n');
       if (text != null && text !== '') {
         event.preventDefault();
+        // An undo step of its own, apart from what is typed around it.
+        const paste = (tr: Transaction) => {
+          view.dispatch(closeHistory(tr));
+          view.dispatch(closeHistory(view.state.tr));
+        };
+        // In a code block, as it is.
+        if (view.state.selection.$from.parent.type.spec.code) {
+          paste(view.state.tr.insertText(text));
+          return true;
+        }
         const schema = view.state.schema;
         const paragraphs = text.split(/\n\n+/);
         const paragraphNodes = paragraphs.map((block) => {
@@ -2341,8 +2353,10 @@ const Tiptap = ({
           return schema.nodes.paragraph.create(null, Fragment.from(content));
         });
         const fragment = Fragment.from(paragraphNodes);
-        const slice = new Slice(fragment, 0, 0);
-        view.dispatch(view.state.tr.replaceSelection(slice));
+        // Open at both ends: the first line goes on at the cursor, and the
+        // last one joins what stands behind it.
+        const slice = new Slice(fragment, 1, 1);
+        paste(view.state.tr.replaceSelection(slice));
         return true;
       }
 

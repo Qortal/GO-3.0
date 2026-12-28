@@ -13,9 +13,10 @@ import {
 import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStateInfo } from '../Group/groupE2eKeyLoader';
 import { decideGroupSend } from './groupE2eSendPolicy';
-import { groupEnvelopeScopeOf, groupEventScope } from './groupE2eScope';
+import { groupEventScope } from './groupE2eScope';
 import { previewGroupSend } from './groupE2eSend';
 import { threadReplyE2eState } from './groupE2eUi';
+import { discussionAnswerScope } from './reticulumDiscussionRoot';
 
 // The thread dialog's "Admins only" reply box: a reply its send seals with
 // the admin key (in a channel only admins read, or under an admins-only
@@ -139,14 +140,22 @@ const replyAdminsOnly = ({
   return lift('reticulumDiscussionReplyAdminsOnly', {
     decideGroupSendNow,
     groupE2eEncrypts: true,
-    groupEnvelopeScopeOf,
     groupEventScope,
     isReticulumChannelAdmin: true,
-    messages: [{ signature: 'other', e2eScope: 'g' }, ...(root ? [root] : [])],
     Number,
     previewGroupSend,
     qchatE2eGroupSend: true,
     reticulumChatEnabled,
+    reticulumDiscussionAnswerScope: lift('reticulumDiscussionAnswerScope', {
+      discussionAnswerScope,
+      messages: [
+        { signature: 'other', e2eScope: 'g' },
+        ...(root ? [root] : []),
+      ],
+      reticulumDiscussionMessages: [],
+      reticulumDiscussionOpenedScope: null,
+      reticulumDiscussionRootId: rootId,
+    }),
     reticulumDiscussionRootId: rootId,
     selectedGroup: GROUP,
     selectedReticulumChannel: channel,
