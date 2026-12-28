@@ -25,6 +25,7 @@ import {
   PUBLISHED_LINGER_MS,
   QDN_PUBLISH_APP_WINDOW_EVENT,
   resetPublishWindowForTests,
+  tabPublishState,
   TRY_AGAIN_OFFER_MS,
   tryPublishesAgain,
   type AppWindowCommandDetail,
@@ -303,6 +304,22 @@ describe('publish window store', () => {
     finishPublishJob(failed);
     finishPublishJob(running);
     expect(getPublishWindowSnapshot()).toEqual({ jobs: [], view: 'closed' });
+  });
+
+  it('keeps nothing about a tab for the next time it is open', () => {
+    const failed = begin([900]);
+    notePublishRowFailed(failed, 0, 'refused');
+    finishPublishJob(failed);
+    expect(tabPublishState('tab-1')).toBe('unfinished');
+    // Nothing is listed by then.
+    forgetPublishes();
+    expect(tabPublishState('tab-1')).toBe('none');
+
+    const running = begin([40 * MB], 'tab-2');
+    forgetPublishes();
+    expect(tabPublishState('tab-2')).toBe('none');
+    finishPublishJob(running);
+    expect(tabPublishState('tab-2')).toBe('none');
   });
 
   it('is the same failure when nobody tries it again', async () => {

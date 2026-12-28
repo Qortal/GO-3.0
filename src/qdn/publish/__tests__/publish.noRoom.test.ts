@@ -117,7 +117,9 @@ const publish = (
   });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+  });
   node.base = 'http://node.test';
   stages.length = 0;
   keys.value = {
@@ -329,6 +331,28 @@ describe('a file the node did not finish putting together', () => {
       'upload',
       'send',
     ]);
+  });
+
+  it('signs nothing once another node is chosen, and starts over there', async () => {
+    const steps = stubFinalize([]);
+    const answer = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const response = await answer(url, init);
+        if (url.includes('/finalize')) node.base = 'http://other.test';
+        return response;
+      })
+    );
+    const error = await outcome(publishFile());
+    // 'upload' is the stub's answer with the transaction.
+    expect(steps).toEqual(['part', 'upload']);
+    expect(canTryAgainByItself(error)).toBe(true);
+
+    await expect(publishOrGoOn(error, publishFile)).resolves.toMatchObject({
+      signature: SIG,
+    });
+    expect(steps).toEqual(['part', 'upload', 'part', 'upload', 'send']);
   });
 
   it('is not sent a file it does not take again by itself', async () => {

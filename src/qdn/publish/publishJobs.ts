@@ -831,6 +831,10 @@ export function noteAppGone(tabId: string): void {
  * listed any more, and no app of it gets to try again.
  */
 export function forgetPublishes(): void {
+  // Its apps are loaded again, so nothing of theirs holds a tab back; a
+  // publish that ends only now writes nothing down either.
+  openPublishes.clear();
+  lastPublishes.clear();
   if (!jobs.length) return;
   const left = jobs;
   const waiting = [...offers.values()];

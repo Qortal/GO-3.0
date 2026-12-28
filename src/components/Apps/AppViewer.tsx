@@ -179,6 +179,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         if (next === null || next === url) return;
         // Built again, for the node GO uses.
         pageIsFromNode();
+        forgetTabPublishes(app?.tabId);
         resetHistory();
         setUrl(next);
       }

@@ -11,10 +11,13 @@ import {
 const STREAM_HEAD_BYTES = 64;
 const STREAM_BODY_BYTES = 256;
 const STREAM_LIVE_MARGIN_BYTES = 32;
+const NODE = 'http://node.test';
 const createStreamedChunkUpload = (
-  options: Omit<StreamedChunkUploadOptions, 'layout'>
+  options: Omit<StreamedChunkUploadOptions, 'layout' | 'nodeInUse'> &
+    Partial<Pick<StreamedChunkUploadOptions, 'nodeInUse'>>
 ) =>
   createUpload({
+    nodeInUse: async () => NODE,
     ...options,
     layout: {
       headBytes: STREAM_HEAD_BYTES,
@@ -28,8 +31,7 @@ const CHUNK_PATH = '/arbitrary/VIDEO/Alice/qtube_vid_x_abc/chunk';
 const readBlob = (blob: Blob): Promise<Uint8Array> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () =>
-      resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
     reader.onerror = () => reject(reader.error);
     reader.readAsArrayBuffer(blob);
   });
@@ -118,6 +120,7 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: finalBlob,
       chunkPath: CHUNK_PATH,
+      node: NODE,
       uploadChunk: node.store,
     });
 
@@ -134,6 +137,7 @@ describe('createStreamedChunkUpload', () => {
     const node = fakeNode();
     const upload = createUpload({
       chunkPath: CHUNK_PATH,
+      nodeInUse: async () => NODE,
       source,
       pollMs: 1,
       postChunk: async (_path, chunk, index) => node.store(chunk, index),
@@ -146,6 +150,7 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: new Blob([final]),
       chunkPath: CHUNK_PATH,
+      node: NODE,
       uploadChunk: node.store,
     });
     expect(node.posts).toEqual([1, 2, 0]);
@@ -179,6 +184,7 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: new Blob([final]),
       chunkPath: CHUNK_PATH,
+      node: NODE,
       uploadChunk: node.store,
     });
     expect(node.posts).toEqual([1, 1, 2, 3, 0]);
@@ -208,6 +214,7 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: new Blob([final]),
       chunkPath: CHUNK_PATH,
+      node: NODE,
       uploadChunk: node.store,
     });
     expect(node.chunks.get(3)?.length).toBe(0);
@@ -217,7 +224,10 @@ describe('createStreamedChunkUpload', () => {
   it('ignores live chunks sent to a different resource', async () => {
     const final = pattern(bodyEnd(1) + 50, 4);
     const { files, source } = growingDisk();
-    files.set('/out/a0.mp4', { bytes: final, visible: final.length + STREAM_LIVE_MARGIN_BYTES });
+    files.set('/out/a0.mp4', {
+      bytes: final,
+      visible: final.length + STREAM_LIVE_MARGIN_BYTES,
+    });
     const liveNode = fakeNode();
     const upload = createStreamedChunkUpload({
       chunkPath: CHUNK_PATH,
@@ -232,6 +242,7 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: new Blob([final]),
       chunkPath: '/arbitrary/VIDEO/Alice/qtube_vid_other/chunk',
+      node: NODE,
       uploadChunk: otherNode.store,
     });
     expect(otherNode.posts).toEqual([1, 2, 0]);
@@ -258,7 +269,10 @@ describe('createStreamedChunkUpload', () => {
   it('marks a chunk whose POST failed as unknown and sends it again', async () => {
     const final = pattern(bodyEnd(1) + 10, 6);
     const { files, source } = growingDisk();
-    files.set('/out/a0.mp4', { bytes: final, visible: final.length + STREAM_LIVE_MARGIN_BYTES });
+    files.set('/out/a0.mp4', {
+      bytes: final,
+      visible: final.length + STREAM_LIVE_MARGIN_BYTES,
+    });
     const node = fakeNode();
     let attempts = 0;
     const upload = createStreamedChunkUpload({
@@ -275,10 +289,156 @@ describe('createStreamedChunkUpload', () => {
     await upload.complete({
       file: new Blob([final]),
       chunkPath: CHUNK_PATH,
+      node: NODE,
       uploadChunk: node.store,
     });
     expect(upload.touchedNode()).toBe(true);
     expect(node.posts).toEqual([1, 2, 0]);
     expect(node.merged()).toEqual(final);
+  });
+
+  describe('when another node is chosen', () => {
+    const OTHER = 'http://other.test';
+
+    /** Sends chunk 1 of a file of 4 parts live, and then chooses `OTHER`. */
+    const sendOneThenChange = async () => {
+      const final = pattern(bodyEnd(3), 8);
+      const { files, source } = growingDisk();
+      files.set('/out/a0.mp4', { bytes: final, visible: 0 });
+      const file = files.get('/out/a0.mp4')!;
+      const nodes = { [NODE]: fakeNode(), [OTHER]: fakeNode() };
+      const inUse = { node: NODE };
+      const upload = createStreamedChunkUpload({
+        chunkPath: CHUNK_PATH,
+        source,
+        pollMs: 1,
+        nodeInUse: async () => inUse.node,
+        postChunk: async (_path, chunk, index, _signal, node) =>
+          nodes[node].store(chunk, index),
+      });
+      upload.follow('/out/a0.mp4');
+      file.visible = bodyEnd(1) + STREAM_LIVE_MARGIN_BYTES;
+      await waitFor(() => upload.liveSentBytes() === STREAM_BODY_BYTES);
+      inUse.node = OTHER;
+      file.visible = bodyEnd(2) + STREAM_LIVE_MARGIN_BYTES;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const complete = (node: string) =>
+        upload.complete({
+          file: new Blob([final]),
+          chunkPath: CHUNK_PATH,
+          node,
+          uploadChunk: nodes[node].store,
+        });
+      return { complete, final, nodes };
+    };
+
+    it('stops sending live, and sends the whole file there', async () => {
+      const { complete, final, nodes } = await sendOneThenChange();
+      expect(nodes[NODE].posts).toEqual([1]);
+      expect(nodes[OTHER].posts).toEqual([]);
+
+      await complete(OTHER);
+      expect(nodes[OTHER].posts).toEqual([1, 2, 3, 0]);
+      expect(nodes[OTHER].merged()).toEqual(final);
+    });
+
+    it('sends only the rest once the first one is in use again', async () => {
+      const { complete, final, nodes } = await sendOneThenChange();
+      await complete(NODE);
+      expect(nodes[NODE].posts).toEqual([1, 2, 3, 0]);
+      expect(nodes[NODE].merged()).toEqual(final);
+    });
+
+    it('does not wait for the chunk on its way to the first one', async () => {
+      const final = pattern(bodyEnd(1) + 10, 2);
+      const { files, source } = growingDisk();
+      files.set('/out/a0.mp4', {
+        bytes: final,
+        visible: final.length + STREAM_LIVE_MARGIN_BYTES,
+      });
+      let posting = false;
+      const upload = createStreamedChunkUpload({
+        chunkPath: CHUNK_PATH,
+        source,
+        pollMs: 1,
+        // A node that never answers.
+        postChunk: (_path, _chunk, _index, signal) =>
+          new Promise((_resolve, reject) => {
+            posting = true;
+            signal.addEventListener('abort', () => reject(signal.reason));
+          }),
+      });
+      upload.follow('/out/a0.mp4');
+      await waitFor(() => posting);
+
+      const other = fakeNode();
+      await upload.complete({
+        file: new Blob([final]),
+        chunkPath: CHUNK_PATH,
+        node: OTHER,
+        uploadChunk: other.store,
+      });
+      expect(other.posts).toEqual([1, 2, 0]);
+      expect(other.merged()).toEqual(final);
+    });
+
+    /** Chunks 1 and 2 are on `NODE`; it does not answer for chunk 3. */
+    const hangOnThird = async () => {
+      const longer = pattern(bodyEnd(4), 5);
+      const { files, source } = growingDisk();
+      files.set('/out/a0.mp4', { bytes: longer, visible: longer.length });
+      const first = fakeNode();
+      const inUse = { node: NODE };
+      let hanging = false;
+      const upload = createStreamedChunkUpload({
+        chunkPath: CHUNK_PATH,
+        source,
+        pollMs: 1,
+        nodeInUse: async () => inUse.node,
+        postChunk: async (_path, chunk, index, signal) => {
+          await first.store(chunk, index);
+          if (index < 3) return;
+          hanging = true;
+          await new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason));
+          });
+        },
+      });
+      upload.follow('/out/a0.mp4');
+      await waitFor(() => hanging);
+      return { first, inUse, upload };
+    };
+
+    it('stops without waiting for a chunk on its way to the first one', async () => {
+      const { inUse, upload } = await hangOnThird();
+      let stopped = false;
+      const stopping = upload.stopLive().then(() => {
+        stopped = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // The node is still the same: that chunk is waited for.
+      expect(stopped).toBe(false);
+
+      inUse.node = OTHER;
+      await upload.stopLive();
+      await stopping;
+      expect(stopped).toBe(true);
+    });
+
+    it('leaves nothing of a longer file on the first one, in use again', async () => {
+      const { first, inUse, upload } = await hangOnThird();
+      inUse.node = OTHER;
+      await upload.stopLive();
+      inUse.node = NODE;
+      // The file came out shorter than what was sent of it live.
+      const final = pattern(bodyEnd(1) + 10, 9);
+      await upload.complete({
+        file: new Blob([final]),
+        chunkPath: CHUNK_PATH,
+        node: NODE,
+        uploadChunk: first.store,
+      });
+      expect(first.merged()).toEqual(final);
+    });
   });
 });

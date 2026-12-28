@@ -53,9 +53,10 @@ const open = (
   };
   choose(PUBLIC);
   const ref = createRef<HTMLIFrameElement>();
+  let shown = app;
   const ui = (hidden: boolean, onScreen = true) => (
     <AppViewer
-      app={app}
+      app={shown}
       hide={hidden}
       isDevMode={isDevMode}
       onScreen={onScreen}
@@ -69,6 +70,10 @@ const open = (
     setHidden: (hidden: boolean) => view.rerender(ui(hidden)),
     goHome: () => view.rerender(ui(false, false)),
     comeBack: () => view.rerender(ui(false)),
+    showAt: (url: string) => {
+      shown = { ...shown, url };
+      view.rerender(ui(hide));
+    },
   };
 };
 
@@ -178,6 +183,25 @@ describe('an open Q-App when another node is chosen', () => {
       expect(app.address()).toBe(refreshed);
       app.choose(PUBLIC);
       expect(app.address()).toMatch(PUBLIC);
+    });
+
+    it('follows the node again once a private app is built again', () => {
+      const refreshFunc = vi.fn();
+      const app = open({
+        ...TORQ,
+        isPreview: true,
+        url: `${PUBLIC}/render/hash/abc`,
+        refreshFunc,
+      });
+      const job = publish();
+      act(() => finishPublishJob(job));
+      app.choose(OWN);
+      expect(refreshFunc).not.toHaveBeenCalled();
+      // Its Refresh gives it a new address.
+      app.showAt(`${OWN}/render/hash/def`);
+      expect(refreshFunc).not.toHaveBeenCalled();
+      app.choose(PUBLIC);
+      expect(refreshFunc).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -41,6 +41,7 @@ import {
   waitUnlessCancelled,
   withSendAgain,
 } from './tryAgain';
+import { endpointOnNode, nodeInUse, throwIfNodeChanged } from './uploadNode';
 import {
   checkPublishRequest,
   isNodeTxRefusal,
@@ -164,9 +165,7 @@ async function reusablePost(endpoint, _body) {
   return data;
 }
 
-async function reusablePostStream(endpoint, _body) {
-  const url = await createEndpoint(endpoint);
-
+async function reusablePostStream(url, _body) {
   const headers = {};
 
   const response = await fetchFromNode(url, {
@@ -185,23 +184,23 @@ async function reusablePostStream(endpoint, _body) {
  */
 const partsOnNode = new Map<string, number>();
 
-const partsOnNodeKey = async (chunkUrl: string) =>
-  `${await getBaseApi()}${chunkUrl}`;
-
 async function uploadChunkWithRetry(
+  node: string,
   endpoint,
   formData,
   index,
   maxRetries = 3,
   onRetry?: () => void
 ) {
-  // Noted before it goes: the node may keep a part whose answer gets lost.
-  const key = await partsOnNodeKey(endpoint);
-  partsOnNode.set(key, Math.max(partsOnNode.get(key) ?? 0, index + 1));
+  const key = `${node}${endpoint}`;
   let attempt = 0;
   while (attempt < maxRetries) {
+    // Before each try: another node may have been chosen during the wait.
+    const url = await endpointOnNode(node, endpoint);
+    // Noted before it goes: the node may keep a part whose answer gets lost.
+    partsOnNode.set(key, Math.max(partsOnNode.get(key) ?? 0, index + 1));
     try {
-      const response = await reusablePostStream(endpoint, formData);
+      const response = await reusablePostStream(url, formData);
       if (!response.ok) {
         throw nodeAnswerError(response.status, await refusalBody(response));
       }
@@ -322,6 +321,8 @@ export const publishData = async ({
 
   // A17: what GO asks the node to build; set where `?fee=` is written.
   let publishRequest = null;
+  // The node that has the parts of the file; null when it goes in one piece.
+  let partsNode: string | null = null;
   // A17: the node's transaction must be the one asked for; GO works out the
   // bytes to sign and the node's /transactions/convert answer must agree
   // (transactions/nodeTxCheck.ts).
@@ -421,7 +422,7 @@ export const publishData = async ({
           (keys) => keys.publicKey,
           () => null
         );
-        if (signedIn !== signer || (await getBaseApi()) !== node) throw error;
+        if (signedIn !== signer || (await nodeInUse()) !== node) throw error;
       }
     }
   };
@@ -443,7 +444,7 @@ export const publishData = async ({
 
   const processTransactionVersion2 = async (bytes, publicKey) => {
     const sentAt = Date.now();
-    const node = await getBaseApi();
+    const node = await nodeInUse();
     let answer;
     try {
       answer = await processOnceThereIsRoom(
@@ -455,7 +456,7 @@ export const publishData = async ({
       if (error instanceof NodeNoAnswerError || isNoRoomForMore(error)) {
         throw withSendAgain(error, async () => {
           report({ stage: 'processing' });
-          if ((await getBaseApi()) === node) {
+          if ((await nodeInUse()) === node) {
             const taken = await processTransactionVersion2(bytes, publicKey);
             reportPublished();
             return taken;
@@ -507,6 +508,8 @@ export const publishData = async ({
     if (convertedBytesBase58.error) {
       throw new Error('Error when signing');
     }
+    // Nothing is signed for a file that another node has.
+    if (partsNode !== null) await throwIfNodeChanged(partsNode);
 
     const resKeyPair = await getKeyPair();
     const parsedData = resKeyPair;
@@ -758,6 +761,9 @@ export const publishData = async ({
         reportRetry
       );
     }
+    // All parts go to this node, or none count.
+    const node = await nodeInUse();
+    partsNode = node;
     const urlCheck = `/arbitrary/check/tmp?totalSize=${file.size}`;
 
     const checkEndpoint = await createEndpoint(urlCheck);
@@ -776,11 +782,19 @@ export const publishData = async ({
       await streamed.complete({
         file,
         chunkPath: chunkUrl,
+        node,
         uploadChunk: async (chunk, index) => {
           const formData = new FormData();
           formData.append('chunk', chunk, CHUNK_PART_NAME);
           formData.append('index', index);
-          await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
+          await uploadChunkWithRetry(
+            node,
+            chunkUrl,
+            formData,
+            index,
+            3,
+            reportRetry
+          );
         },
         throwIfAborted: throwIfPublishAborted,
         onProgress: (done, total) => {
@@ -803,6 +817,7 @@ export const publishData = async ({
       throwIfPublishAborted();
       report({ stage: 'processing' });
       return await finalizeChunkedUpload(
+        node,
         uploadDataUrl,
         paramQueries,
         file.size
@@ -868,7 +883,14 @@ export const publishData = async ({
       formData.append('chunk', chunkToUpload, CHUNK_PART_NAME);
       formData.append('index', index);
 
-      await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
+      await uploadChunkWithRetry(
+        node,
+        chunkUrl,
+        formData,
+        index,
+        3,
+        reportRetry
+      );
       throwIfPublishAborted();
       report({ stage: 'uploading', sentChunks: index + 1, totalChunks });
 
@@ -883,12 +905,22 @@ export const publishData = async ({
     }
     throwIfPublishAborted();
     report({ stage: 'processing' });
-    return await finalizeChunkedUpload(uploadDataUrl, paramQueries, file.size);
+    return await finalizeChunkedUpload(
+      node,
+      uploadDataUrl,
+      paramQueries,
+      file.size
+    );
   };
 
-  const finalizeChunkedUpload = async (uploadDataUrl, paramQueries, size) => {
+  const finalizeChunkedUpload = async (
+    node,
+    uploadDataUrl,
+    paramQueries,
+    size
+  ) => {
     const chunkUrl = uploadDataUrl + `/chunk`;
-    const partsKey = await partsOnNodeKey(chunkUrl);
+    const partsKey = `${node}${chunkUrl}`;
     // What a longer upload that stopped left there is emptied, or the node
     // would join it on.
     for (
@@ -899,17 +931,23 @@ export const publishData = async ({
       const formData = new FormData();
       formData.append('chunk', new Blob([]), CHUNK_PART_NAME);
       formData.append('index', index);
-      await uploadChunkWithRetry(chunkUrl, formData, index, 3, reportRetry);
+      await uploadChunkWithRetry(
+        node,
+        chunkUrl,
+        formData,
+        index,
+        3,
+        reportRetry
+      );
       throwIfPublishAborted();
     }
-    return await finalizeParts(uploadDataUrl, paramQueries, partsKey);
+    return await finalizeParts(node, uploadDataUrl, paramQueries, partsKey);
   };
 
-  const finalizeParts = async (uploadDataUrl, paramQueries, partsKey) => {
+  const finalizeParts = async (node, uploadDataUrl, paramQueries, partsKey) => {
     const finalizeUrl = uploadDataUrl + `/finalize` + paramQueries;
-    const node = await getBaseApi();
     try {
-      const unsigned = await requestFinalize(finalizeUrl);
+      const unsigned = await requestFinalize(node, finalizeUrl);
       // Core has joined the parts and removed them. After an error it may not
       // have, so they stay noted: emptying a part too many does no harm.
       partsOnNode.delete(partsKey);
@@ -921,11 +959,12 @@ export const publishData = async ({
       // leave a file without its beginning. So it is asked to finish once
       // more, and only starts over when it has nothing left of the upload.
       throw withSendAgain(error, async () => {
-        if ((await getBaseApi()) !== node) return null;
+        if ((await nodeInUse()) !== node) return null;
         report({ stage: 'processing' });
         let transactionBytes;
         try {
           transactionBytes = await finalizeParts(
+            node,
             uploadDataUrl,
             paramQueries,
             partsKey
@@ -940,8 +979,12 @@ export const publishData = async ({
   };
 
   /** The unsigned transaction (Base58) of the parts the node has. */
-  const requestFinalize = async (finalizeUrl: string): Promise<string> => {
-    const response = await fetchFromNode(await createEndpoint(finalizeUrl), {
+  const requestFinalize = async (
+    node: string,
+    finalizeUrl: string
+  ): Promise<string> => {
+    const url = await endpointOnNode(node, finalizeUrl);
+    const response = await fetchFromNode(url, {
       method: 'POST',
       headers: {},
     });

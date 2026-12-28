@@ -185,6 +185,17 @@ describe('trying a publish again', () => {
     expect(sent).toEqual([0]);
   });
 
+  it('waits no longer when the time is corrected meanwhile', async () => {
+    const { done, sent } = run(1, { 0: [noAnswer()] });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await vi.advanceTimersByTimeAsync(TRY_AGAIN_DELAYS_MS[0] - 5_000 - 1);
+    expect(sent).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(sent).toEqual([0, 0]);
+  });
+
   it('goes on with what was signed instead of publishing it a second time', async () => {
     const publish = vi.fn(async () => 'published');
     const signed = withSendAgain(noAnswer(), async () => 'taken');

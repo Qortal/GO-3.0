@@ -58,10 +58,11 @@ export async function publishOrGoOn<T>(
 
 /** Waits, or throws as soon as the publish is cancelled. */
 export async function waitUnlessCancelled(ms: number): Promise<void> {
-  const until = Date.now() + ms;
+  // Not Date.now(): GO may correct its time meanwhile.
+  const until = performance.now() + ms;
   for (;;) {
     if (isPublishAborted()) throw new PublishAbortedError();
-    const left = until - Date.now();
+    const left = until - performance.now();
     if (left <= 0) return;
     await new Promise((resolve) =>
       setTimeout(resolve, Math.min(left, ABORT_CHECK_MS))
