@@ -222,7 +222,12 @@ describe('the account panel’s ongoing transactions tile', () => {
 
   it('counts those on their way', () => {
     const store = createStore();
-    store.set(txIndicatorAtom, { state: 'pending', run: null, pending: 2 });
+    store.set(txIndicatorAtom, {
+      state: 'pending',
+      run: null,
+      pending: 2,
+      publish: null,
+    });
     renderBar(store);
     openAccountPanel();
     const tile = screen.getByRole('button', {
@@ -356,7 +361,12 @@ describe('the ring around the account avatar', () => {
     expect(ring.closest('[data-go-notifications-anchor]')).not.toBeNull();
     expect(ring.getAttribute('data-state')).toBe('idle');
     act(() => {
-      store.set(txIndicatorAtom, { state: 'pending', run: null, pending: 1 });
+      store.set(txIndicatorAtom, {
+        state: 'pending',
+        run: null,
+        pending: 1,
+        publish: null,
+      });
     });
     expect(ring.getAttribute('data-state')).toBe('pending');
     const avatar = screen.getByRole('button', { name: 'Account menu' });
