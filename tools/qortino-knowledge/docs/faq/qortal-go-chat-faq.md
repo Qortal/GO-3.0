@@ -124,13 +124,13 @@ Also asked as: notifications go · where is the bell go · open notifications pa
 
 ## Q: Do I get a phone notification for every group message in GO?
 
-A: Not by default. Q-Chat starts at Only @Mentions, so ordinary group messages only show as unread counts in the Groups list, and GO alerts you when someone mentions you, replies to your post or reacts to it, and when a new member joins. For every post, choose All Messages in Q-Chat settings, Notifications, or in a group's or channel's Notification Settings. GO also alerts you for DMs from people you added as friends, for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
+A: Not by default. Q-Chat starts at Only @Mentions, so ordinary group messages only show as unread counts in the Groups list, and GO alerts you when someone mentions you, replies to your post or reacts to it, and when a new member joins. For every post, choose All Messages in Q-Chat settings, Notifications, or in a group's or channel's Notification Settings. GO also alerts you for DMs (every one from a friend, only the first unread one from anybody else), for calls and missed calls, for group calendar reminders, for payments you receive, and for Q-Apps you allowed.
 
 Also asked as: notification every group message · group messages no alert · why no notification group chat · which messages notify go
 
 ## Q: Why don't I get notifications for DMs in GO?
 
-A: GO only alerts you about DMs from people you added as friends (the Add friend button in the DM's header). It also stays quiet while you are using GO, and when Disable push notifications is on in the panel. If alerts only come when you open GO, your phone is stopping GO in the background: set Background sync and allow GO in the background.
+A: GO alerts you for every DM from a friend (the Add friend button in the DM's header). Somebody who isn't your friend alerts you once, then stays quiet until you have read that chat, and all of them together get at most three alerts an hour. DMs from people you blocked never alert you. GO also stays quiet while you are using it, and when Disable push notifications is on in the panel. If alerts only come when you open GO, your phone is stopping GO in the background: set Background sync and allow GO in the background.
 
 Also asked as: no dm notifications go · dm alerts not showing · not notified of direct messages · dm notification missing go
 
@@ -601,7 +601,7 @@ Also asked as: pixel go background · pixel battery go · allow go background an
 
 ## Q: How do I add someone as a friend in GO?
 
-A: Open your DM with them and tap Add friend in the header. Calls unlock once they add you back, and GO notes in the chat when either of you adds the other. GO only alerts you about DMs from people you added as friends. Tap the button again to remove a friend.
+A: Open your DM with them and tap Add friend in the header. Calls unlock once they add you back, and GO notes in the chat when either of you adds the other. GO alerts you for every DM from a friend, while anybody else alerts you once until you have read that chat. Tap the button again to remove a friend.
 
 Also asked as: add a friend · add friend go · dm friends go · friend someone qortal go · remove friend go chat
 
@@ -679,7 +679,7 @@ Also asked as: edit a dm · delete a dm · edit dm go · delete direct message g
 
 ## Q: Can anyone send me a DM in GO?
 
-A: Yes: anyone can start a DM to your name or address, and it shows in your DMs list. GO only gives phone alerts for DMs from people you added as friends. To stop seeing someone, tap their name, choose Hide user and pick until unhidden.
+A: Yes: anyone can start a DM to your name or address, and it shows in your DMs list. Somebody who isn't your friend gives you one phone alert, then stays quiet until you have read that chat. To stop seeing someone, tap their name, choose Hide user and pick until unhidden.
 
 Also asked as: strangers message me · strangers dm me go · who can message me go · stop someone messaging me go · unwanted dm go
 
@@ -1189,7 +1189,7 @@ Also asked as: saved files notifications go · ready to open file · open downlo
 
 ## Q: What does the Friend mark in the GO DMs list mean?
 
-A: It marks people you added as friends with Add friend in their DM. GO gives you phone alerts for DMs from your friends, and once you have added each other you can call. Remove a friend with the same button in the DM's header.
+A: It marks people you added as friends with Add friend in their DM. GO gives you a phone alert for every DM from a friend, and once you have added each other you can call. Remove a friend with the same button in the DM's header.
 
 Also asked as: friend mark meaning · friend mark dm list · friend badge go dms · who are my dm friends · friend icon direct messages
 

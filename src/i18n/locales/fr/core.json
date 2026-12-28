@@ -768,6 +768,13 @@
   },
   "devmode_apps": "applications de mode dev",
   "directory": "annuaire",
+  "dm_alerts": {
+    "first_contact": "{{name}} vous a écrit",
+    "first_contact_body": "Ouvrez Q-Chat pour lire le message. Vous pouvez y masquer cette personne.",
+    "new_message": "Nouveau message de {{name}}",
+    "new_message_from_friend": "Nouveau message d'un ami",
+    "open_chat": "Ouvrez Q-Chat pour le voir."
+  },
   "dm_friend_events": {
     "they_added": "{{name}} vous a ajouté comme ami.",
     "they_added_available": "{{name}} vous a ajouté comme ami. Les appels sont maintenant disponibles.",

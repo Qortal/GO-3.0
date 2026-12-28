@@ -794,6 +794,13 @@
   },
   "devmode_apps": "Dev Mode Apps",
   "directory": "каталог",
+  "dm_alerts": {
+    "first_contact": "Вам пишет {{name}}",
+    "first_contact_body": "Откройте Q-Chat, чтобы прочитать сообщение. Там же можно скрыть этого человека.",
+    "new_message": "Новое сообщение от {{name}}",
+    "new_message_from_friend": "Новое сообщение от друга",
+    "open_chat": "Откройте Q-Chat, чтобы посмотреть его."
+  },
   "dm_friend_events": {
     "they_added": "{{name}} добавил вас в друзья.",
     "they_added_available": "{{name}} добавил вас в друзья. Звонки теперь доступны.",

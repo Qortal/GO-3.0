@@ -820,6 +820,13 @@
   },
   "devmode_apps": "تطبيقات وضع المطور",
   "directory": "دليل",
+  "dm_alerts": {
+    "first_contact": "وصلتك رسالة من {{name}}",
+    "first_contact_body": "افتح Q-Chat لقراءتها. يمكنك إخفاء هذا الشخص هناك.",
+    "new_message": "رسالة جديدة من {{name}}",
+    "new_message_from_friend": "رسالة جديدة من أحد الأصدقاء",
+    "open_chat": "افتح Q-Chat لعرضها."
+  },
   "dm_friend_events": {
     "they_added": "أضافك {{name}} كصديق.",
     "they_added_available": "أضافك {{name}} كصديق. أصبحت المكالمات متاحة الآن.",

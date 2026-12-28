@@ -5883,6 +5883,10 @@ export class ReticulumChatDatabase {
         lastEvent: event,
         unreadCount: Number(unread?.count || 0),
         updatedAt: event.timestamp,
+        readThroughTimestamp: this.getDirectReadWatermark(
+          event.conversationId,
+          address
+        ),
       };
     });
   }
