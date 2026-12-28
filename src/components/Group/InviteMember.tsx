@@ -60,7 +60,9 @@ export const InviteMember = ({ groupId, setInfoSnack, setOpenSnack, show }) => {
     if (!validateAddress(invitee) && hasInvisibleCharacters(invitee)) {
       setInfoSnack({
         type: 'error',
-        message: 'Names with invisible characters cannot be invited.',
+        message: t('group:message.error.invite_invisible_characters', {
+          postProcess: 'capitalizeFirstChar',
+        }),
       });
       setOpenSnack(true);
       return;
@@ -106,10 +108,12 @@ export const InviteMember = ({ groupId, setInfoSnack, setOpenSnack, show }) => {
       setValue('');
       setSearchValue('');
     } catch (error) {
+      // The fee was declined: nothing was sent and nothing went wrong.
+      if (error?.isCanceled) return;
       setInfoSnack({
         type: 'error',
         message:
-          (error instanceof Error ? error.message : '') ||
+          error?.message ||
           t('core:message.error.generic', {
             postProcess: 'capitalizeFirstChar',
           }),
