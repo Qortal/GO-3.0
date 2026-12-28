@@ -65,6 +65,17 @@ export function serializeTabForSession(tab: Record<string, unknown>): PersistedO
   };
 }
 
+/**
+ * GO up to 0.0.21 saved every tab with an identifier as a private app. A
+ * private app always has its group; one without is public.
+ */
+function withoutWrongPrivateMark(tab: PersistedOpenTab): PersistedOpenTab {
+  if (!tab.privateAppProperties || tab.privateAppProperties.groupId != null) {
+    return tab;
+  }
+  return { ...tab, isPrivate: undefined, privateAppProperties: undefined };
+}
+
 export async function loadMobileOpenTabsSession(
   walletAddress: string | undefined | null
 ): Promise<MobileOpenTabsSession | null> {
@@ -77,7 +88,9 @@ export async function loadMobileOpenTabsSession(
   const tabs = Array.isArray(stored.tabs)
     ? stored.tabs
         .map((tab) =>
-          tab && typeof tab === 'object' ? serializeTabForSession(tab) : null
+          tab && typeof tab === 'object'
+            ? serializeTabForSession(withoutWrongPrivateMark(tab))
+            : null
         )
         .filter(Boolean) as PersistedOpenTab[]
     : [];

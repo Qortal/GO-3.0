@@ -12,6 +12,7 @@ vi.mock('../../../atoms/global', async () => {
   return {
     isNewTabWindowAtom: atom(false),
     navigationControllerAtom: atom({}),
+    rawWalletAtom: atom(null),
     userInfoAtom: atom(null),
   };
 });

@@ -567,7 +567,7 @@ export async function decryptWalletCase(request, event) {
 
 export async function balanceCase(request, event) {
   try {
-    const response = await getBalanceInfo();
+    const response = await getBalanceInfo(request.payload?.address);
 
     event.source.postMessage(
       {
