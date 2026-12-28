@@ -184,11 +184,17 @@ const AppsLibraryDesktopInner = ({
     },
     [clearPageFilter, showSection]
   );
-  // From a page without a match to the other one, with what was typed.
-  const showFilterElsewhere = useCallback(
-    () => showSection(currentTab === 'official' ? 'community' : 'official'),
-    [currentTab, showSection]
-  );
+  // From a page without a match to the other one, with what was typed: all of
+  // the matches it was offered for, from the first one on.
+  const showFilterElsewhere = useCallback(() => {
+    const target = currentTab === 'official' ? 'community' : 'official';
+    if (target === 'community') {
+      setCategoryFilter('all');
+      setStatusFilter('all');
+    }
+    tabScrollTopRef.current[target] = 0;
+    showSection(target);
+  }, [currentTab, showSection]);
 
   // GO: each time the Apps window comes on screen on a phone (over an app,
   // or Apps coming back from another section), it opens on the open tabs and
@@ -278,7 +284,7 @@ const AppsLibraryDesktopInner = ({
     scrollParent.scrollTop = tabScrollTopRef.current[currentTab] ?? 0;
   }, [currentTab, isSearchResultsActive, scrollParent]);
 
-  // Another filter: the page from its first app on. Going to another page
+  // Another filter: the page from its first app on. Picking another page
   // clears the filter too, and that page keeps its own place.
   const filteredRef = useRef({ page: filteredPage, text: pageFilter });
   useLayoutEffect(() => {

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import {
   Box,
   ButtonBase,
+  Fade,
   Grow,
   Modal,
   Paper,
@@ -415,58 +416,62 @@ export function TabMenu({ target, onClose, ...body }: TabMenuProps) {
       }}
       sx={{ zIndex: MOBILE_TABS_DIALOG_Z }}
     >
-      {/* Where the menu may be: inside the status and navigation bars. */}
-      <Box
-        ref={areaRef}
-        sx={{
-          bottom: `calc(${EDGE_PX}px + ${SAFE_AREA_BOTTOM})`,
-          left: `calc(${EDGE_PX}px + ${SAFE_AREA_LEFT})`,
-          outline: 'none',
-          pointerEvents: 'none',
-          position: 'absolute',
-          right: `calc(${EDGE_PX}px + ${SAFE_AREA_RIGHT})`,
-          top: `calc(${EDGE_PX}px + ${SAFE_AREA_TOP})`,
-        }}
-      >
-        <Grow in={Boolean(target)} timeout={{ enter: 130, exit: 90 }}>
-          <Paper
-            aria-label={t('core:tabs_home.tab_options', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-            elevation={8}
-            ref={setPaper}
-            role="dialog"
-            sx={{
-              backgroundColor: 'background.paper',
-              backgroundImage: 'none',
-              border: 1,
-              borderColor: 'divider',
-              borderRadius: '20px',
-              maxHeight: '100%',
-              maxWidth: '100%',
-              overflowY: 'auto',
-              overscrollBehavior: 'contain',
-              p: 1.25,
-              pointerEvents: 'auto',
-              position: 'absolute',
-              userSelect: 'none',
-              WebkitTouchCallout: 'none',
-              WebkitUserSelect: 'none',
-              width: 330,
-            }}
-          >
-            {shown ? (
-              <TabMenuBody
-                {...shown.body}
-                key={String(shown.target.tab.tabId ?? '')}
-                onClose={onClose}
-                tab={shown.target.tab}
-                url={shown.target.url}
-              />
-            ) : null}
-          </Paper>
-        </Grow>
-      </Box>
+      {/* The window's own transition: without one it would be gone at once.
+          In it, where the menu may be: inside the status and navigation
+          bars. */}
+      <Fade in={Boolean(target)} timeout={{ enter: 130, exit: 90 }}>
+        <Box
+          ref={areaRef}
+          sx={{
+            bottom: `calc(${EDGE_PX}px + ${SAFE_AREA_BOTTOM})`,
+            left: `calc(${EDGE_PX}px + ${SAFE_AREA_LEFT})`,
+            outline: 'none',
+            pointerEvents: 'none',
+            position: 'absolute',
+            right: `calc(${EDGE_PX}px + ${SAFE_AREA_RIGHT})`,
+            top: `calc(${EDGE_PX}px + ${SAFE_AREA_TOP})`,
+          }}
+        >
+          <Grow in={Boolean(target)} timeout={{ enter: 130, exit: 90 }}>
+            <Paper
+              aria-label={t('core:tabs_home.tab_options', {
+                postProcess: 'capitalizeFirstChar',
+              })}
+              elevation={8}
+              ref={setPaper}
+              role="dialog"
+              sx={{
+                backgroundColor: 'background.paper',
+                backgroundImage: 'none',
+                border: 1,
+                borderColor: 'divider',
+                borderRadius: '20px',
+                maxHeight: '100%',
+                maxWidth: '100%',
+                overflowY: 'auto',
+                overscrollBehavior: 'contain',
+                p: 1.25,
+                pointerEvents: 'auto',
+                position: 'absolute',
+                userSelect: 'none',
+                WebkitTouchCallout: 'none',
+                WebkitUserSelect: 'none',
+                width: 330,
+              }}
+            >
+              {shown ? (
+                <TabMenuBody
+                  {...shown.body}
+                  key={String(shown.target.tab.tabId ?? '')}
+                  onClose={onClose}
+                  tab={shown.target.tab}
+                  url={shown.target.url}
+                />
+              ) : null}
+            </Paper>
+          </Grow>
+        </Box>
+      </Fade>
     </Modal>
   );
 }

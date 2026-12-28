@@ -406,9 +406,30 @@ describe('AppsBottomSearch', () => {
       renderBar();
       type('newcomer');
       fireEvent.keyDown(field(), { key: 'Enter' });
+      expect(screen.getByText('core:search.name_looking')).toBeInTheDocument();
       type('newcomers');
+      // Back to the same name: nobody is looking it up any more.
+      type('newcomer');
+      expect(screen.getByText('core:search.name_hint')).toBeInTheDocument();
       await act(() => new Promise((done) => setTimeout(done, 20)));
       expect(events).toEqual([]);
+    });
+
+    it('opens its app without waiting for the rest', async () => {
+      node = { newcomer: { app: true } };
+      const answers = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) =>
+          String(url).includes('service=APP')
+            ? answers(url)
+            : new Promise(() => undefined)
+        )
+      );
+      renderBar();
+      type('newcomer');
+      await go();
+      expect(events.map(({ name }) => name)).toContain('addTab');
     });
   });
 

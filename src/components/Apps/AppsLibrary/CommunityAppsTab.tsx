@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import {
   Box,
@@ -67,7 +67,7 @@ interface CommunityAppsTabProps {
   onStatusChange?: (value: StatusFilterOption) => void;
 }
 
-export const CommunityAppsTab = ({
+const CommunityAppsTabInner = ({
   availableQapps,
   myName,
   searchValue,
@@ -237,3 +237,6 @@ export const CommunityAppsTab = ({
     </AppsWidthLimiter>
   );
 };
+
+/** Not rendered for every letter typed in the library's search. */
+export const CommunityAppsTab = memo(CommunityAppsTabInner);

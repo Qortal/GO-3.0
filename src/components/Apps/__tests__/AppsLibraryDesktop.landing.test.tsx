@@ -74,15 +74,26 @@ vi.mock('../AppsLibrary', async (importOriginal) => {
     searchValue: string;
     elsewhere: number;
     onShowElsewhere: () => void;
+    categoryValue?: string;
+    onCategoryChange?: (category: string) => void;
   };
   const FilteredStub = ({
     name,
     searchValue,
     elsewhere,
     onShowElsewhere,
+    categoryValue,
+    onCategoryChange,
   }: Filtered & { name: string }) => (
-    <div data-filter={searchValue} data-testid={name}>
+    <div
+      data-category={categoryValue}
+      data-filter={searchValue}
+      data-testid={name}
+    >
       <button onClick={onShowElsewhere}>{`${name}: ${elsewhere} there`}</button>
+      <button onClick={() => onCategoryChange?.('GAMES')}>
+        {`${name}: games only`}
+      </button>
     </div>
   );
   return {
@@ -136,7 +147,10 @@ const renderLibrary = (initial: Props) => {
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <AppsLibraryDesktop
-          availableQapps={[{ name: 'Q-Tube', service: 'APP' }]}
+          availableQapps={[
+            { name: 'Q-Tube', service: 'APP' },
+            { name: 'Jukebox', service: 'APP' },
+          ]}
           categories={[]}
           contentHeight="100%"
           externalSearchRequest={externalSearchRequest}
@@ -396,6 +410,19 @@ describe('AppsLibraryDesktop on a phone: the search filters a page', () => {
     expect(shown()).toBe('official');
     expect(appliedTo('official')).toBe('tube');
     expect(filterOf('official').value).toBe('tube');
+  });
+
+  it('shows all the matches it was offered for, from the first one on', async () => {
+    renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    fireEvent.click(screen.getByText('community: games only'));
+    scrollTo(500);
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'juke');
+    fireEvent.click(screen.getByText('official: 1 there'));
+    expect(shown()).toBe('community');
+    expect(screen.getByTestId('community').dataset.category).toBe('all');
+    expect(scroller().scrollTop).toBe(0);
   });
 
   it('starts empty on another page, which keeps its place', async () => {

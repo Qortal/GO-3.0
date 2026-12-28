@@ -147,6 +147,7 @@ export const AppsSearchResults = forwardRef<
     () => () => {
       lookupRef.current?.abort();
       lookupRef.current = null;
+      setLookup(null);
     },
     [query]
   );

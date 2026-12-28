@@ -25,11 +25,6 @@ import { Spacer } from '../../common/Spacer';
 import { SortablePinnedApps } from './SortablePinnedApps';
 import { parseQortalLink } from '../../utils/qortalLink/parseQortalLink';
 import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
-import { typedNameOf } from '../Mobile/appsDashboardSearch';
-import {
-  findNameDestination,
-  openNameDestination,
-} from '../Mobile/appsSearch/nameDestination';
 import { useTranslation } from 'react-i18next';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
@@ -102,31 +97,7 @@ export const AppsHomeDesktop = ({
     return list;
   }, [canOpenAsLink, query, filteredApps, t]);
 
-  const openAsLink = useCallback(async () => {
-    // A name on its own: its app, website or page in the Explorer.
-    const name = typedNameOf(query);
-    if (name) {
-      const destination = await findNameDestination(
-        name,
-        availableQapps,
-        new AbortController().signal
-      );
-      if (openNameDestination(destination)) {
-        setQuery('');
-        setDropdownOpen(false);
-        return;
-      }
-      executeEvent('openGlobalSnackBar', {
-        message: t(
-          destination.kind === 'free'
-            ? 'core:search.name_free'
-            : 'core:search.name_failed',
-          { postProcess: 'capitalizeFirstChar' }
-        ),
-        type: destination.kind === 'free' ? 'info' : 'error',
-      });
-      return;
-    }
+  const openAsLink = useCallback(() => {
     // Every kind of qortal:// link: a Q-App or website, an app's page, or a
     // group's link (openQortalLink.ts).
     const link = parseQortalLink(normalizeQortalInput(query));
@@ -135,7 +106,7 @@ export const AppsHomeDesktop = ({
       setQuery('');
       setDropdownOpen(false);
     }
-  }, [availableQapps, query, t]);
+  }, [query]);
 
   const openApp = useCallback((app) => {
     executeEvent('addTab', { data: app });
@@ -476,11 +447,7 @@ export const AppsHomeDesktop = ({
                     >
                       <AppThumbnailAvatar
                         variant="rounded"
-                        appName={
-                          app?.privateAppProperties?.logo
-                            ? undefined
-                            : app?.name
-                        }
+                        appName={app?.privateAppProperties?.logo ? undefined : app?.name}
                         privateLogo={app?.privateAppProperties?.logo}
                         alt={title}
                         fallbackSize={24}

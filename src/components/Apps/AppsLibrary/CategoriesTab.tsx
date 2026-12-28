@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Box, styled } from '@mui/material';
 import { AppsList, AppsWidthLimiter } from '../Apps-styles';
 import { executeEvent } from '../../../utils/events';
@@ -51,7 +51,7 @@ const AppsGrid = styled(Box, {
   width: '100%',
 }));
 
-export const CategoriesTab = ({
+const CategoriesTabInner = ({
   categories,
   availableQapps,
   isMobile = false,
@@ -142,3 +142,6 @@ export const CategoriesTab = ({
     </AppsWidthLimiter>
   );
 };
+
+/** Not rendered for every letter typed in the library's search. */
+export const CategoriesTab = memo(CategoriesTabInner);

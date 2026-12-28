@@ -97,25 +97,20 @@ export async function findNameDestination(
   signal.addEventListener('abort', stop);
   if (signal.aborted) stop();
   const timer = setTimeout(stop, LOOKUP_TIMEOUT_MS);
+  // All three at once, but only waited for as far as it takes.
+  const app = readPublished('APP', name, limit.signal);
+  const website = readPublished('WEBSITE', name, limit.signal);
+  const registered = readRegistered(name, limit.signal);
+  for (const read of [website, registered]) read.catch(() => undefined);
   try {
-    const [app, website, registered] = await Promise.allSettled([
-      readPublished('APP', name, limit.signal),
-      readPublished('WEBSITE', name, limit.signal),
-      readRegistered(name, limit.signal),
-    ]);
-    if (app.status === 'fulfilled' && app.value) {
-      return { kind: 'published', app: app.value };
-    }
     // Without an answer about the app, the website may be the wrong one.
-    if (app.status === 'rejected') return { kind: 'failed' };
-    if (website.status === 'fulfilled' && website.value) {
-      return { kind: 'published', app: website.value };
-    }
-    if (website.status === 'rejected' || registered.status === 'rejected') {
-      return { kind: 'failed' };
-    }
-    return registered.value ? { kind: 'explorer', name } : { kind: 'free' };
+    const published = (await app) ?? (await website);
+    if (published) return { kind: 'published', app: published };
+    return (await registered) ? { kind: 'explorer', name } : { kind: 'free' };
+  } catch {
+    return { kind: 'failed' };
   } finally {
+    stop();
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }
