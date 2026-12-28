@@ -90,7 +90,7 @@ describe('AuthenticatedLockScreen', () => {
     render(
       <AuthenticatedLockScreen accountLabel="alice" onUnlock={onUnlock} />
     );
-    expect(screen.getByText('Qortal Hub is locked')).toBeVisible();
+    expect(screen.getByText('Qortal GO is locked')).toBeVisible();
     expect(screen.getByText('alice is still signed in.')).toBeVisible();
 
     const passwordInput = screen.getByLabelText('Qortal account password');
