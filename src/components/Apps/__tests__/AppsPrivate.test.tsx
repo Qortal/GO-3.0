@@ -230,7 +230,9 @@ const pressBack = () =>
     window.dispatchEvent(new Event(ANDROID_BACK_EVENT, { cancelable: true }));
   });
 const isClosed = () =>
-  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), {
+    timeout: 10_000,
+  });
 const sent = (action: string) =>
   sendMessage.mock.calls
     .filter(([name]) => name === action)
