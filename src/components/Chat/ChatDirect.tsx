@@ -2153,7 +2153,8 @@ export const ChatDirect = ({
         // A mistyped address must not become a friend.
         if (!isValidQortalAddress(address)) throw new Error('not an address');
         // Friends are told apart by address. The key may stay unknown (an
-        // account that never made a transaction); a call brings it.
+        // account that never made a transaction); a call, a message or their
+        // online status brings it.
         const [publicKey, name] = await Promise.all([
           findPeerPublicKey(myAddress, address),
           displayName && displayName !== address

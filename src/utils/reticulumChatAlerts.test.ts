@@ -340,6 +340,11 @@ describe('chat alert coalescer', () => {
           callback();
         }
       },
+      /** GO's time is set back; a running timer does not notice. */
+      setBack: (ms: number) => {
+        now -= ms;
+        if (timer) timer.at -= ms;
+      },
       armed: () => timer !== null,
     };
   };
@@ -448,6 +453,39 @@ describe('chat alert coalescer', () => {
     expect(clock.armed()).toBe(false);
     clock.advance(120_000);
     expect(posted).toEqual([]);
+  });
+
+  it('keeps its pace when the clock is set back', () => {
+    const HOUR = 3_600_000;
+    const clock = makeClock();
+    const coalescer = createChatAlertCoalescer(clock);
+    const posted: string[] = [];
+    const post = (name: string) => () => (posted.push(name), true);
+
+    // While an alert settles.
+    clock.advance(2 * HOUR);
+    coalescer.offer('dm:a', post('a'), { settleMs: 10_000 });
+    clock.advance(5_000);
+    clock.setBack(HOUR);
+    clock.advance(5_000);
+    clock.advance(10_000);
+    expect(posted).toEqual(['a']);
+
+    // While one waits for the time between two alerts.
+    clock.advance(1_000);
+    coalescer.offer('dm:b', post('b'), { settleMs: 10_000 });
+    clock.setBack(HOUR);
+    clock.advance(59_000);
+    clock.advance(10_000);
+    expect(posted).toEqual(['a', 'b']);
+
+    // While none waits: the next still keeps its distance to the last one.
+    clock.setBack(HOUR / 2);
+    coalescer.offer('dm:c', post('c'));
+    clock.advance(59_999);
+    expect(posted).toEqual(['a', 'b']);
+    clock.advance(1);
+    expect(posted).toEqual(['a', 'b', 'c']);
   });
 
   it('awaits async posts and falls back when one resolves unwanted', async () => {

@@ -1,11 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { useAtomValue } from 'jotai';
-import { blockedAddressesAtom, type DmFriendStored } from '../atoms/global';
+import { useAtomValue, useSetAtom } from 'jotai';
+import {
+  blockedAddressesAtom,
+  dmFriendsByAddressAtom,
+  type DmFriendStored,
+} from '../atoms/global';
 import {
   dismissOsNotificationByKey,
   getUserSettings,
 } from '../background/background';
 import { publicKeyBelongsToAddress } from '../encryption/addressKeyCheck';
+import { findPeerPublicKey, withPeerPublicKey } from '../lib/dm/peerPublicKey';
 import {
   QortalBackground,
   type MessageAlertFriend,
@@ -102,6 +107,7 @@ export function useMessageWake({
   isAlertPending: (address: string) => boolean;
 }): void {
   const blockedAddresses = useAtomValue(blockedAddressesAtom);
+  const setFriends = useSetAtom(dmFriendsByAddressAtom);
   const latest = useRef({ friendsByAddress, blockedAddresses, isAlertPending });
   latest.current = { friendsByAddress, blockedAddresses, isAlertPending };
   const reportFriendsRef = useRef<(() => void) | null>(null);
@@ -116,6 +122,8 @@ export function useMessageWake({
     // Alerts in the tray this page did not post, by friend, with the event
     // they are about ('' when unknown): from native code, or a page before.
     const otherAlerts = new Map<string, string>();
+    // Friends whose key was looked for since GO left the screen.
+    const keysLookedFor = new Set<string>();
 
     const report = (
       { from, cursor }: MessageWakeEvent,
@@ -124,6 +132,22 @@ export function useMessageWake({
       void QortalBackground.reportMessageWake({ from, cursor, result }).catch(
         () => {}
       );
+    };
+
+    /**
+     * Saves the key of a friend added before it was known: `known` if it is
+     * theirs, else from wherever this phone can get it. Native code tells
+     * friends apart by their key alone.
+     */
+    const learnKey = async (address: string, known?: string) => {
+      const friend = latest.current.friendsByAddress[address];
+      if (!friend || publicKeyBelongsToAddress(friend.publicKey, address)) {
+        return;
+      }
+      const key = await findPeerPublicKey(myAddress, address, {
+        known: [known],
+      });
+      if (key) setFriends((prev) => withPeerPublicKey(prev, address, key));
     };
 
     const reportFriends = async () => {
@@ -138,6 +162,7 @@ export function useMessageWake({
       if (stopped || !document.hidden) return;
       const chats = new Map(summaries.map((row) => [row.peerAddress, row]));
       const friends: MessageAlertFriend[] = [];
+      const unsavedKeys = new Map<string, string>();
       for (const [address, friend] of Object.entries(
         latest.current.friendsByAddress
       )) {
@@ -146,6 +171,9 @@ export function useMessageWake({
           continue;
         }
         const publicKey = friendPublicKey(address, friend, chat?.lastEvent);
+        if (!publicKey || publicKey !== friend.publicKey) {
+          unsavedKeys.set(address, publicKey);
+        }
         if (!publicKey) continue;
         friends.push({
           address,
@@ -160,6 +188,12 @@ export function useMessageWake({
         alertsOn: !alertsOff,
         friends,
       }).catch(() => {});
+      // A key found now changes the friend list, which is then reported again.
+      for (const [address, known] of unsavedKeys) {
+        if (keysLookedFor.has(address)) continue;
+        keysLookedFor.add(address);
+        void learnKey(address, known);
+      }
     };
 
     const forget = (wake: Wake) => {
@@ -294,8 +328,12 @@ export function useMessageWake({
       if (otherAlerts.has(senderAddress)) {
         void adoptAlert(senderAddress).catch(() => {});
       }
-      if (!document.hidden) return;
       const incoming = recipientAddress === myAddress;
+      const friend = latest.current.friendsByAddress[senderAddress];
+      if (incoming && friend && friend.publicKey !== row.senderPublicKey) {
+        void learnKey(senderAddress, row.senderPublicKey);
+      }
+      if (!document.hidden) return;
       const wake = wakes.get(incoming ? senderAddress : recipientAddress);
       if (incoming && wakes.size > 0) heardFrom.add(senderAddress);
       if (wake) {
@@ -304,11 +342,7 @@ export function useMessageWake({
       }
       // The friend's Hub announces it again every 15 minutes: no wake for that.
       const cursor = dmNotifyCursor(row);
-      if (
-        incoming &&
-        cursor !== wake?.cursor &&
-        latest.current.friendsByAddress[senderAddress]
-      ) {
+      if (incoming && cursor !== wake?.cursor && friend) {
         report({ from: senderAddress, cursor }, 'held');
       }
     });
@@ -321,6 +355,12 @@ export function useMessageWake({
         if (otherAlerts.has(address)) void adoptAlert(address).catch(() => {});
       }
     );
+    // The online status carries the key too, but only while they are online.
+    const offPresence = window.presence?.onUpdateBatch?.((updates) => {
+      for (const { address, online } of updates) {
+        if (online) void learnKey(address);
+      }
+    });
     const listeners = [
       QortalBackground.addListener('messageWake', onWake),
       QortalBackground.addListener('plainMessageAlert', onOtherAlert),
@@ -330,6 +370,7 @@ export function useMessageWake({
 
     const onVisibilityChange = () => {
       if (document.hidden) {
+        keysLookedFor.clear();
         void reportFriends();
         return;
       }
@@ -349,6 +390,7 @@ export function useMessageWake({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       offEvent?.();
       offSummary?.();
+      offPresence?.();
       for (const listener of listeners) {
         void listener.then((handle) => handle.remove()).catch(() => {});
       }
@@ -358,7 +400,7 @@ export function useMessageWake({
         friends: [],
       }).catch(() => {});
     };
-  }, [enabled, myAddress]);
+  }, [enabled, myAddress, setFriends]);
 
   useEffect(() => {
     reportFriendsRef.current?.();

@@ -1,8 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
-import { createStore, Provider } from 'jotai';
+import { createStore, Provider, useAtomValue } from 'jotai';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { blockedAddressesAtom, type DmFriendStored } from '../atoms/global';
+import {
+  blockedAddressesAtom,
+  dmFriendsByAddressAtom,
+  type DmFriendStored,
+  userInfoAtom,
+} from '../atoms/global';
 import { dmNotifyCursor } from '../utils/dmNotifyCursor';
 import {
   forgetShownAlert,
@@ -22,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     | null,
   inTray: [] as { from: string; cursor: string }[],
   dismiss: vi.fn(),
+  askNode: vi.fn(async (_address: string) => ''),
   removed: vi.fn(),
 }));
 
@@ -29,10 +35,12 @@ vi.mock('../utils/androidApp', () => ({ isAndroidApp: () => mocks.android }));
 vi.mock('../background/background', () => ({
   getUserSettings: vi.fn(async () => mocks.alertsOff),
   dismissOsNotificationByKey: mocks.dismiss,
+  getPublicKey: mocks.askNode,
 }));
 vi.mock('../encryption/addressKeyCheck', () => ({
   publicKeyBelongsToAddress: (key: unknown, address: unknown) =>
     key === `key-of-${String(address)}`,
+  isValidQortalAddress: () => true,
 }));
 vi.mock('../plugins/QortalBackground', () => ({
   QortalBackground: {
@@ -65,6 +73,12 @@ let silenced: string[] = [];
 let unread: Record<string, number> = {};
 let directListener: ((payload: { event: unknown }) => void) | null = null;
 let summaryListener: ((payload: { peerAddress: string }) => void) | null = null;
+let presenceListener:
+  | ((updates: { address: string; online: boolean }[]) => void)
+  | null = null;
+/** Who is online now, and whose key the stored messages hold. */
+let online: string[] = [];
+let keysInMessages: string[] = [];
 let hidden = true;
 let alertsPending: string[] = [];
 
@@ -136,6 +150,28 @@ const mount = (
   );
 };
 
+/** With the friend list as it is saved, so a change of it comes back. */
+const mountSaved = (friends: Record<string, DmFriendStored>) => {
+  const jotai = createStore();
+  jotai.set(userInfoAtom, { address: ME });
+  jotai.set(dmFriendsByAddressAtom, friends);
+  renderHook(
+    () =>
+      useMessageWake({
+        myAddress: ME,
+        enabled: true,
+        friendsByAddress: useAtomValue(dmFriendsByAddressAtom),
+        isAlertPending: () => false,
+      }),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Provider store={jotai}>{children}</Provider>
+      ),
+    }
+  );
+  return () => jotai.get(dmFriendsByAddressAtom);
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_800_000_000_000);
@@ -152,6 +188,8 @@ beforeEach(() => {
   for (const key of Object.keys(rows)) delete rows[key];
   silenced = [];
   alertsPending = [];
+  online = [];
+  keysInMessages = [];
   hidden = true;
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   window.reticulumChat = {
@@ -180,13 +218,35 @@ beforeEach(() => {
     getDirectHistory: vi.fn(async (_me: string, peer: string, limit: number) =>
       (rows[peer] ?? []).slice(-limit)
     ),
+    getDirectE2eState: vi.fn(async (_me: string, peer: string) => ({
+      success: true,
+      conversationId: 'c',
+      encrypted: false,
+      streams: [],
+      peerPublicKey: keysInMessages.includes(peer) ? `key-of-${peer}` : null,
+    })),
   } as unknown as typeof window.reticulumChat;
+  window.presence = {
+    getStatus: vi.fn(async (address: string) => ({
+      sessions: online.includes(address)
+        ? [{ publicKey: `key-of-${address}` }]
+        : [],
+    })),
+    onUpdateBatch: vi.fn((listener) => {
+      presenceListener = listener;
+      return () => {
+        presenceListener = null;
+      };
+    }),
+  } as unknown as typeof window.presence;
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   delete (window as { reticulumChat?: unknown }).reticulumChat;
+  delete (window as { presence?: unknown }).presence;
+  localStorage.clear();
 });
 
 describe('what native code is told', () => {
@@ -270,6 +330,92 @@ describe('what native code is told', () => {
     await settle();
     expect(mocks.setContext).not.toHaveBeenCalled();
     expect(mocks.wake).toBeNull();
+  });
+});
+
+describe('a friend saved without a key', () => {
+  const keyless = () => ({
+    [ANNA]: friend(ANNA, { name: 'Anna', publicKey: '' }),
+    [BEN]: friend(BEN),
+  });
+
+  it('gets it from the stored messages when GO leaves the screen', async () => {
+    store(ANNA, message(ANNA, 'hello'));
+    store(ANNA, message(ME, 'my-answer'));
+    keysInMessages = [ANNA];
+    hidden = false;
+    const saved = mountSaved(keyless());
+    await settle(10);
+    setHidden(true);
+    await settle(10);
+    expect(saved()[ANNA]).toEqual(friend(ANNA, { name: 'Anna' }));
+    expect(lastContext().friends).toContainEqual({
+      address: ANNA,
+      name: 'Anna',
+      publicKey: `key-of-${ANNA}`,
+      cursor: dmNotifyCursor(rows[ANNA][1]),
+    });
+  });
+
+  it('gets it from their first message, on screen as well', async () => {
+    hidden = false;
+    const saved = mountSaved(keyless());
+    await settle(10);
+    arrive(ANNA, message(ANNA, 'forged', { senderPublicKey: 'key-of-Qother' }));
+    await settle(10);
+    expect(saved()[ANNA].publicKey).toBe('');
+    arrive(ANNA, message(ANNA, 'hi', { senderPublicKey: `key-of-${ANNA}` }));
+    await settle(10);
+    expect(saved()[ANNA].publicKey).toBe(`key-of-${ANNA}`);
+  });
+
+  it('gets it when they come online', async () => {
+    hidden = false;
+    const saved = mountSaved(keyless());
+    await settle(10);
+    online = [ANNA, BEN, 'Qstranger'];
+    presenceListener?.(online.map((address) => ({ address, online: true })));
+    await settle(10);
+    expect(Object.keys(saved())).toEqual([ANNA, BEN]);
+    expect(saved()[ANNA].publicKey).toBe(`key-of-${ANNA}`);
+    expect(window.presence?.getStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('is looked for once each time GO leaves the screen', async () => {
+    mountSaved({ ...keyless(), Qcarl: friend('Qcarl', { publicKey: '' }) });
+    keysInMessages = [ANNA];
+    await settle(10);
+    // Anna's key was found and the friends were told again meanwhile.
+    expect(lastContext().friends).toHaveLength(2);
+    expect(mocks.askNode.mock.calls).toEqual([['Qcarl']]);
+    setHidden(false);
+    mocks.askNode.mockResolvedValueOnce('key-of-Qcarl');
+    setHidden(true);
+    await settle(10);
+    expect(mocks.askNode).toHaveBeenCalledTimes(2);
+    expect(lastContext().friends).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is looked for again after a quick look at GO', async () => {
+    hidden = false;
+    mountSaved(keyless());
+    let told = () => {};
+    mocks.setContext.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          told = () => resolve({ ok: true });
+        })
+    );
+    setHidden(true);
+    await settle(10);
+    // Back on screen before native code had taken the friends.
+    setHidden(false);
+    told();
+    await settle(10);
+    setHidden(true);
+    await settle(10);
+    expect(mocks.askNode.mock.calls).toEqual([[ANNA], [ANNA]]);
   });
 });
 

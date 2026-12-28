@@ -241,6 +241,7 @@ export type ChatAlertCoalescer = {
 type ChatAlertEntry = {
   key: string;
   post: ChatAlertPost;
+  settleMs: number;
   readyAt: number;
   cancelled: boolean;
 };
@@ -267,12 +268,19 @@ export const createChatAlertCoalescer = ({
 
   const arm = () => {
     if (timer !== null || batch !== null || pending.size === 0) return;
+    // GO's time may have been set back since the times here were taken: none
+    // may make an alert wait longer from now than it normally does.
+    const at = now();
     let dueAt = Infinity;
     for (const entry of pending.values()) {
+      entry.readyAt = Math.min(entry.readyAt, at + entry.settleMs);
       dueAt = Math.min(dueAt, entry.readyAt);
     }
-    if (lastPostAt !== null) dueAt = Math.max(dueAt, lastPostAt + intervalMs);
-    timer = setTimer(flush, Math.max(0, dueAt - now()));
+    if (lastPostAt !== null) {
+      lastPostAt = Math.min(lastPostAt, at);
+      dueAt = Math.max(dueAt, lastPostAt + intervalMs);
+    }
+    timer = setTimer(flush, Math.max(0, dueAt - at));
   };
 
   const finish = (posted: boolean) => {
@@ -329,6 +337,9 @@ export const createChatAlertCoalescer = ({
 
   function flush() {
     timer = null;
+    // The timer has seen to the time between two alerts, whatever the clock
+    // says now.
+    lastPostAt = null;
     const at = now();
     const due: ChatAlertEntry[] = [];
     for (const [key, entry] of pending) {
@@ -355,10 +366,12 @@ export const createChatAlertCoalescer = ({
     offer: (alertKey, post, { settleMs = 0 } = {}) => {
       if (!alertKey) return;
       const at = now();
+      const settle = Math.max(0, settleMs);
       const entry: ChatAlertEntry = {
         key: alertKey,
         post,
-        readyAt: at + Math.max(0, settleMs),
+        settleMs: settle,
+        readyAt: at + settle,
         cancelled: false,
       };
       const idle =

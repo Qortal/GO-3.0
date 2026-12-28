@@ -93,6 +93,8 @@ export const directComposerOn = (conversation: DirectConversation) =>
 
 /** How long the same message sent again counts as the one without an answer. */
 const UNANSWERED_MS = 10 * 60_000;
+/** The chat engine refuses an event from further ahead than this. */
+const MAX_AHEAD_MS = 5 * 60_000;
 
 const unsent = new Map<string, UnsentDirectMessage>();
 const unanswered = new Map<
@@ -175,7 +177,8 @@ export const keepUnansweredDirectMessage = (
 /**
  * The message without an answer, if this is the same content again. Anything
  * else sent to that person (or thrown away, without a `contentKey`) ends it:
- * the same words are a new message from then on.
+ * the same words are a new message from then on. So does a time the engine
+ * would refuse, as when GO's time was set back after signing.
  */
 export const takeUnansweredDirectMessage = (
   account: string,
@@ -187,7 +190,8 @@ export const takeUnansweredDirectMessage = (
   unanswered.delete(key);
   return kept &&
     kept.contentKey === contentKey &&
-    Date.now() - kept.at < UNANSWERED_MS
+    Date.now() - kept.at < UNANSWERED_MS &&
+    kept.message.event.timestamp <= Date.now() + MAX_AHEAD_MS
     ? kept.message
     : null;
 };
