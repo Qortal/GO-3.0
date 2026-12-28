@@ -33,6 +33,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import ImageUploader from '../../common/ImageUploader';
 import { getBaseApiReact, QORTAL_APP_CONTEXT } from '../../App';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { fileToBase64 } from '../../utils/fileReading';
 import { objectToBase64 } from '../../qdn/encryption/group-encryption';
 import { getFee } from '../../background/background.ts';
@@ -52,7 +53,23 @@ import { filterPrivateGroups } from './privateGroups';
 
 const maxFileSize = 50 * 1024 * 1024; // 50MB
 
-export const AppsPrivate = ({ myName, myAddress }) => {
+type AppsPrivateProps = {
+  myName: string;
+  myAddress: string;
+  /**
+   * GO: only the window, while this is true; the button for it is in the top
+   * bar. What was typed stays while the window is closed.
+   */
+  open?: boolean;
+  onClose?: () => void;
+};
+
+export const AppsPrivate = ({
+  myName,
+  myAddress,
+  open,
+  onClose,
+}: AppsPrivateProps) => {
   const [names, setNames] = useState([]);
   const [name, setName] = useState(0);
 
@@ -73,7 +90,20 @@ export const AppsPrivate = ({ myName, myAddress }) => {
     );
   }, [myGroupsWhereIAmAdminFromGlobal, groupsProperties]);
 
-  const [isOpenPrivateModal, setIsOpenPrivateModal] = useState(false);
+  const [isOpenHere, setIsOpenHere] = useState(false);
+  const isOpenPrivateModal = open ?? isOpenHere;
+  const setIsOpenPrivateModal = (next: boolean) => {
+    setIsOpenHere(next);
+    if (!next) onClose?.();
+  };
+  // Back closes the window, not the page behind it.
+  useAndroidBack(
+    () => {
+      setIsOpenPrivateModal(false);
+      return true;
+    },
+    { priority: BACK_PRIORITY.dialog, enabled: isOpenPrivateModal }
+  );
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const setInfoSnackCustom = useSetAtom(infoSnackGlobalAtom);
   const setOpenSnackGlobal = useSetAtom(openSnackGlobalAtom);
@@ -330,30 +360,32 @@ export const AppsPrivate = ({ myName, myAddress }) => {
 
   return (
     <>
-      <ButtonBase
-        onClick={() => {
-          setIsOpenPrivateModal(true);
-        }}
-        sx={{
-          width: '80px',
-        }}
-      >
-        <AppCircleContainer
+      {open !== undefined ? null : (
+        <ButtonBase
+          onClick={() => {
+            setIsOpenPrivateModal(true);
+          }}
           sx={{
-            gap: '10px',
+            width: '80px',
           }}
         >
-          <AppCircle>
-            <AddIcon />
-          </AppCircle>
+          <AppCircleContainer
+            sx={{
+              gap: '10px',
+            }}
+          >
+            <AppCircle>
+              <AddIcon />
+            </AppCircle>
 
-          <AppCircleLabel>
-            {t('core:app_private', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </AppCircleLabel>
-        </AppCircleContainer>
-      </ButtonBase>
+            <AppCircleLabel>
+              {t('core:app_private', {
+                postProcess: 'capitalizeFirstChar',
+              })}
+            </AppCircleLabel>
+          </AppCircleContainer>
+        </ButtonBase>
+      )}
 
       {isOpenPrivateModal && (
         <Dialog

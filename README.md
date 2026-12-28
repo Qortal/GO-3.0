@@ -34,7 +34,7 @@ background behavior.
 | `src/plugins/Reticulum.ts` | Capacitor plugin typings for the native Reticulum bridge |
 | `src/utils/qchatFileApi.ts` | Unified desktop/mobile Q-Chat file transfer API (desktop → `electronAPI`, mobile → Capacitor) |
 | `src/components/Chat/gifs/` | QDN GIF library picker (catalog, cache, masonry, most-used). Hub-portable — see [`HUB_GIF_PICKER.md`](docs/go/hub-notes/HUB_GIF_PICKER.md) |
-| `src/components/Mobile/` | Mobile shell: top bar, tab bar, tabs overlay with folders, etc. |
+| `src/components/Mobile/` | Mobile shell: top bar, tab bar, open tabs, pinned apps with folders, Apps search, etc. |
 | `src/appUpdate/` | In-app APK updates from Q-Share (`GO 3.0` on QDN) — Android only |
 | `android/` | Capacitor Android project |
 | `android/app/src/main/java/.../ReticulumPlugin.kt` | Native plugin: Kotlin RNS transport (reticulum-kt) + Chaquopy host for the Python bridge + file staging helpers |
@@ -219,8 +219,8 @@ Every field build is published on Q-Share (Q-Share+ from v0.0.13) under the name
   visibility-aware polling (Reticulum status, balance, dashboard), WASM bcrypt wallet KDF
   (verified byte-identical to bcryptjs), lazy i18n locales (EN + active language only), avatar
   fetch outcome caching.
-- **Mobile UX:** tab bar + tabs overlay with folders, app library list layouts, biometric unlock
-  flow (no keyboard pop on autofill), blocked-accounts flows for public/private nodes, Android
+- **Mobile UX:** tab bar, open tabs and pinned apps with folders, app library list layouts, biometric
+  unlock flow (no keyboard pop on autofill), blocked-accounts flows for public/private nodes, Android
   back-button handling, DM voice call UI, drag-to-reorder accounts (long-press lift with
   neighbour slide animation, portrait + landscape, phones + tablets).
 - **Payments:** `qortal://pay?…` / `qort:` deep links and payment QR codes open the app straight

@@ -1,12 +1,10 @@
 import {
   Box,
   ButtonBase,
-  SvgIcon,
   Typography,
   useTheme,
   alpha,
-  type SxProps,
-  type Theme,
+  darken,
 } from '@mui/material';
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
@@ -29,7 +27,7 @@ import { SAFE_AREA_BOTTOM } from '../../utils/mobileSafeArea';
 import { MOBILE_TAB_BAR_HEIGHT_PX } from './mobileBarHeights';
 import { useGoLayout } from '../../layout/goLayout';
 import { tabBarCoverMotion } from './mobileTabBarCover';
-import { useOpenAppTabCount } from './openAppTabCount';
+import { AppsButtonIcon } from './appsButton/AppsButtonIcon';
 
 // Defined in mobileBarHeights.ts so mobileLayout.ts needn't import this
 // component; re-exported for existing importers.
@@ -131,64 +129,6 @@ const chatUnreadDotPulse = (dotColor: string, ringColor: string) => ({
   },
 });
 
-/** The Apps icon's 3 × 3 dots, as in MUI's AppsRounded. */
-const APPS_DOTS_AT = [6, 12, 18];
-/**
- * With apps open: the number takes the middle row, and the top and bottom
- * rows, a little smaller and nearer the edges, frame it.
- */
-const APPS_FRAME_DOTS_X = [5, 12, 19];
-const APPS_FRAME_DOTS_Y = [4, 20];
-
-/** The number's size in the icon's 24 units, by its length. */
-const appsCountFontSize = (text: string) =>
-  text.length === 1 ? 12 : text.length === 2 ? 11.5 : 9;
-
-/**
- * GO: the Apps icon, with the number of open app tabs (they are in the Apps
- * window) in its middle, between two rows of its dots, in the button's own
- * colour.
- */
-const AppsTabIcon = ({ count, sx }: { count: number; sx?: SxProps<Theme> }) => {
-  if (count <= 0) {
-    return (
-      <SvgIcon sx={sx}>
-        {APPS_DOTS_AT.flatMap((cy) =>
-          APPS_DOTS_AT.map((cx) => (
-            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
-          ))
-        )}
-      </SvgIcon>
-    );
-  }
-  const text = count > 99 ? '99+' : String(count);
-  const fontSize = appsCountFontSize(text);
-  return (
-    <SvgIcon sx={sx}>
-      {APPS_FRAME_DOTS_Y.flatMap((cy) =>
-        APPS_FRAME_DOTS_X.map((cx) => (
-          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={1.8} />
-        ))
-      )}
-      <text
-        aria-hidden
-        data-testid="apps-open-tab-count"
-        fontSize={fontSize}
-        fontWeight={500}
-        letterSpacing={text.length > 1 ? '-0.03em' : undefined}
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-        textAnchor="middle"
-        x={12}
-        // Figures centred on the middle: their baseline under it by half
-        // their height (about 0.72 of the size).
-        y={12 + fontSize * 0.36}
-      >
-        {text}
-      </text>
-    </SvgIcon>
-  );
-};
-
 /**
  * Bottom navigation for the mobilized Hub (Home / Apps / Chat).
  * Wallet remains available from the account menu in the top bar.
@@ -220,7 +160,6 @@ export const MobileTabBar = ({
   const hasPmUnread = useAtomValue(directChatHasUnreadAtom);
   const hasGroupUnread = useAtomValue(groupChatHasUnreadExcludingMutedAtom);
   // Renders the bar only when the number changes, not for each broadcast.
-  const openTabCount = useOpenAppTabCount();
   const { active, go } = useMobileTabNavigation(
     desktopViewMode,
     setDesktopViewMode
@@ -265,6 +204,12 @@ export const MobileTabBar = ({
     });
   };
 
+  // Light theme: its blue is too pale for the icon on the light button.
+  const activeColor =
+    theme.palette.mode === 'dark'
+      ? theme.palette.primary.main
+      : darken(theme.palette.primary.dark, 0.3);
+
   // As the user arranged them (Settings → System → Bottom buttons).
   const order = useAtomValue(mobileTabOrderAtom);
   const items = useMemo(() => order.map((key) => TAB_ITEMS[key]), [order]);
@@ -305,9 +250,7 @@ export const MobileTabBar = ({
       >
         {items.map(({ key, label, Icon }) => {
           const isActive = shownActive === key;
-          const color = isActive
-            ? theme.palette.primary.main
-            : theme.palette.text.secondary;
+          const color = isActive ? activeColor : theme.palette.text.secondary;
           const showGroupDot = key === 'chat' && hasGroupUnread;
           const showPmDot = key === 'chat' && hasPmUnread;
           return (
@@ -340,14 +283,7 @@ export const MobileTabBar = ({
                 }}
               >
                 {key === 'apps' ? (
-                  <AppsTabIcon
-                    count={openTabCount}
-                    sx={{
-                      fontSize: 21,
-                      color,
-                      ...(snap ? { transition: 'none' } : {}),
-                    }}
-                  />
+                  <AppsButtonIcon color={color} size={21} snap={snap} />
                 ) : (
                   <Icon
                     sx={{
@@ -457,9 +393,7 @@ export const MobileTabBar = ({
     >
       {items.map(({ key, label, Icon }) => {
         const isActive = shownActive === key;
-        const color = isActive
-          ? theme.palette.primary.main
-          : theme.palette.text.secondary;
+        const color = isActive ? activeColor : theme.palette.text.secondary;
         const showGroupDot = key === 'chat' && hasGroupUnread;
         const showPmDot = key === 'chat' && hasPmUnread;
         const name = nameOf(label);
@@ -540,13 +474,10 @@ export const MobileTabBar = ({
               }}
             >
               {key === 'apps' ? (
-                <AppsTabIcon
-                  count={openTabCount}
-                  sx={{
-                    fontSize: floating ? 26 : 23,
-                    color,
-                    ...(snap ? { transition: 'none' } : {}),
-                  }}
+                <AppsButtonIcon
+                  color={color}
+                  size={floating ? 26 : 23}
+                  snap={snap}
                 />
               ) : (
                 <Icon

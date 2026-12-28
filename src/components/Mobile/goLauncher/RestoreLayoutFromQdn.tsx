@@ -1,16 +1,9 @@
-import { Fragment, useCallback, useState } from 'react';
-import {
-  Box,
-  Button,
-  ButtonBase,
-  Drawer,
-  Typography,
-  useTheme,
-  type SxProps,
-  type Theme,
-} from '@mui/material';
+import { Fragment, useCallback, useLayoutEffect, useState } from 'react';
+import { Box, Button, Drawer, Typography, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
+import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +13,7 @@ import {
   userInfoAtom,
 } from '../../../atoms/global';
 import { savedAppsStateAtom } from '../../Apps/AppsLauncher/savedAppsSync';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import { rememberedSettingsCopy } from '../../../hooks/qdnSettingsCopy';
 import { BACK_PRIORITY, useAndroidBack } from '../../../utils/androidBack';
@@ -53,41 +47,18 @@ export const useCanRestoreLayout = (
   );
 };
 
-type RestoreLayoutButtonProps = {
-  /** `pill`: in the Pinned pills row; `button`: Pinned's empty state. */
-  variant: 'pill' | 'button';
-  onClick: () => void;
-  /** The pills row's look, for `pill`. */
-  sx?: SxProps<Theme>;
-};
-
-/** Opens the Restore from QDN sheet. */
-export const RestoreLayoutButton = ({
-  variant,
-  onClick,
-  sx,
-}: RestoreLayoutButtonProps) => {
+/** On Pinned's empty page: opens the sheet below. */
+export const RestoreLayoutButton = ({ onClick }: { onClick: () => void }) => {
   const { t } = useTranslation(['core']);
-  const label = t('core:launcher.restore', {
-    postProcess: 'capitalizeFirstChar',
-  });
-  if (variant === 'button') {
-    return (
-      <Button
-        onClick={onClick}
-        startIcon={<CloudDownloadOutlinedIcon />}
-        sx={{ borderRadius: 999, px: 2.5 }}
-        variant="outlined"
-      >
-        {label}
-      </Button>
-    );
-  }
   return (
-    <ButtonBase onClick={onClick} sx={sx}>
-      <CloudDownloadOutlinedIcon sx={{ fontSize: 18 }} />
-      {label}
-    </ButtonBase>
+    <Button
+      onClick={onClick}
+      startIcon={<CloudDownloadOutlinedIcon />}
+      sx={{ borderRadius: 999, px: 2.5 }}
+      variant="outlined"
+    >
+      {t('core:launcher.restore', { postProcess: 'capitalizeFirstChar' })}
+    </Button>
   );
 };
 
@@ -98,21 +69,28 @@ type RestoreLayoutSheetProps = {
   address: string | null | undefined;
   /** What this phone shows now, against what QDN holds. */
   onPhone: LayoutCounts;
+  /** This phone's layout is not the one on QDN. */
+  hasUnsaved?: boolean;
+  /** Saves this phone's layout to QDN instead; offered while it differs. */
+  onSave?: () => void;
   /** Right before the layout changes: the tiles' boxes, for their glide. */
   onBeforeRestore?: () => void;
 };
 
 /**
  * Restore from QDN, as a sheet from the bottom: when the layout was saved
- * on QDN, what it holds against what this phone shows, and what restoring
- * does, before the user says Restore. The layout then becomes exactly the
- * one last saved there, from the desktop Hub or another phone.
+ * on QDN, what it holds against what this phone shows, whether the two are
+ * the same, and what restoring does, before the user says Restore. The layout
+ * then becomes exactly the one last saved there, from the desktop Hub or
+ * another phone. While this phone's differs it can be saved there instead.
  */
 export const RestoreLayoutSheet = ({
   open,
   onClose,
   address,
   onPhone,
+  hasUnsaved = false,
+  onSave,
   onBeforeRestore,
 }: RestoreLayoutSheetProps) => {
   const theme = useTheme();
@@ -124,10 +102,17 @@ export const RestoreLayoutSheet = ({
   const centredSheet = useGoLayout((l) => l.go && l.widthClass !== 'compact');
   const [isRestoring, setIsRestoring] = useState(false);
   const [error, setError] = useState('');
+  // Saving here, or from the card under the pinned apps.
+  const isSaving = useAtomValue(savingSettingsAtom);
+
+  // What went wrong before is gone at the next opening, however the sheet
+  // went away.
+  useLayoutEffect(() => {
+    if (open) setError('');
+  }, [open]);
 
   const close = useCallback(() => {
     if (isRestoring) return;
-    setError('');
     onClose();
   }, [isRestoring, onClose]);
 
@@ -295,6 +280,32 @@ export const RestoreLayoutSheet = ({
           </Box>
         </Box>
 
+        <Box
+          data-testid="restore-layout-state"
+          sx={{
+            alignItems: 'center',
+            color: hasUnsaved ? 'warning.main' : 'success.main',
+            display: 'flex',
+            gap: 0.75,
+            mb: 1.25,
+            px: 0.5,
+          }}
+        >
+          {hasUnsaved ? (
+            <CloudUploadOutlinedIcon sx={{ fontSize: 18 }} />
+          ) : (
+            <CheckCircleRoundedIcon sx={{ fontSize: 18 }} />
+          )}
+          <Typography sx={{ fontSize: '0.85rem', fontWeight: 600 }}>
+            {t(
+              hasUnsaved ? 'core:launcher.not_synced' : 'core:launcher.synced',
+              {
+                postProcess: 'capitalizeFirstChar',
+              }
+            )}
+          </Typography>
+        </Box>
+
         {/* What QDN holds against what this phone shows. */}
         <Box
           data-testid="restore-layout-counts"
@@ -382,22 +393,38 @@ export const RestoreLayoutSheet = ({
           </Typography>
         ) : null}
 
+        {hasUnsaved && onSave ? (
+          <Button
+            disabled={isRestoring || isSaving}
+            fullWidth
+            onClick={onSave}
+            startIcon={<CloudUploadOutlinedIcon />}
+            sx={{ borderRadius: 999, mb: 1, textTransform: 'none' }}
+            variant="contained"
+          >
+            {t('core:message.generic.save_qdn', {
+              postProcess: 'capitalizeFirstChar',
+            })}
+          </Button>
+        ) : null}
         <Box sx={{ display: 'flex', gap: 1 }}>
           <Button
             disabled={isRestoring}
             fullWidth
             onClick={close}
-            sx={{ borderRadius: 999 }}
+            sx={{ borderRadius: 999, textTransform: 'none' }}
             variant="outlined"
           >
             {t('core:action.cancel', { postProcess: 'capitalizeFirstChar' })}
           </Button>
           <Button
+            disabled={isSaving}
             fullWidth
             loading={isRestoring}
             onClick={() => void run()}
-            sx={{ borderRadius: 999 }}
-            variant="contained"
+            sx={{ borderRadius: 999, textTransform: 'none' }}
+            // The saving above it is the safe choice then.
+            variant={hasUnsaved && onSave ? 'outlined' : 'contained'}
           >
             {t('core:launcher.restore_action', {
               postProcess: 'capitalizeFirstChar',

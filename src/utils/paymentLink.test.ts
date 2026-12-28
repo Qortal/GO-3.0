@@ -61,6 +61,15 @@ describe('qortal:// deep links and path traversal', () => {
     ]);
   });
 
+  it('opens a web link GO wrote for people without it', () => {
+    expect(handleQortalDeepLink('https://qortal.name/APP/Torq/post/1')).toBe(
+      true
+    );
+    expect(opened).toEqual([
+      { service: 'APP', name: 'Torq', identifier: undefined, path: 'post/1' },
+    ]);
+  });
+
   it('keeps payment links working', () => {
     expect(
       parsePaymentTarget('qortal://pay?recipient=Alice&amount=1.5')

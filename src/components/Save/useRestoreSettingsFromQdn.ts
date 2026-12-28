@@ -1,16 +1,7 @@
 import { useCallback } from 'react';
-import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { settingsQDNLastUpdatedAtom } from '../../atoms/global';
-import {
-  getExtSavedSettings as getPublish,
-  getExtSavedSettingsRecord as getPublishRecord,
-} from '../../hooks/qdnSavedSettings';
-import {
-  rememberedSettingsCopy,
-  rememberSettingsCopy,
-} from '../../hooks/qdnSettingsCopy';
 import { useSavedAppsSync } from '../Apps/AppsLauncher/savedAppsSync';
+import { useTakeInNewestSettings } from './useTakeInNewestSettings';
 
 /** `no-copy`: nothing is saved on QDN for this account yet. */
 export type RestoreSettingsOutcome = 'restored' | 'no-copy';
@@ -32,7 +23,7 @@ export const useRestoreSettingsFromQdn = (
   name: string | null | undefined
 ) => {
   const savedApps = useSavedAppsSync();
-  const setSettingsQdnLastUpdated = useSetAtom(settingsQDNLastUpdatedAtom);
+  const takeInNewest = useTakeInNewestSettings(address, name);
   const { t } = useTranslation(['core']);
 
   return useCallback(async (): Promise<RestoreSettingsOutcome> => {
@@ -44,28 +35,10 @@ export const useRestoreSettingsFromQdn = (
     if (!address || !name) throw new Error(failure);
 
     try {
-      const record = await getPublishRecord(name);
-      const base = await savedApps.readBase(address);
-      if (!record.hasPublishRecord) {
+      if ((await takeInNewest()) === 'not-listed') {
         // Saved from here, and not listed by the node yet.
+        const base = await savedApps.readBase(address);
         if (!base?.hasCopy) return 'no-copy';
-      } else {
-        let copy = rememberedSettingsCopy(address);
-        // Only a copy newer than the one read here: a node that is behind
-        // may answer with an older one.
-        if (!copy || record.timestamp > copy.updated) {
-          const settings = await getPublish(name);
-          if (!settings) throw new Error(failure);
-          copy = { settings, updated: record.timestamp };
-          rememberSettingsCopy(address, copy);
-          setSettingsQdnLastUpdated(record.timestamp || 0);
-        }
-        const known = base?.updated ?? null;
-        if (known === null || copy.updated > known) {
-          // What Revert goes back to becomes this copy.
-          const taken = await savedApps.takeIn(address, copy);
-          if (!taken) throw new Error(failure);
-        }
       }
     } catch (error) {
       console.error(error);
@@ -81,5 +54,5 @@ export const useRestoreSettingsFromQdn = (
     if (outcome === 'no-copy') return 'no-copy';
     if (outcome !== 'reverted') throw new Error(failure);
     return 'restored';
-  }, [address, name, savedApps, setSettingsQdnLastUpdated, t]);
+  }, [address, name, savedApps, t, takeInNewest]);
 };

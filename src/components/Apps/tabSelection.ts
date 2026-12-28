@@ -17,16 +17,18 @@ export function pickNextTabFromMru<T extends { tabId: string }>(
 }
 
 /**
- * What Close All leaves open. A locked tab asks before it closes, so it stays;
- * the tab to show is the selected one if it stays, else the most recently
+ * What Close All (or Close others, which `closes` only some of the tabs)
+ * leaves open. A locked tab asks before it closes, so it stays; the tab to
+ * show is the selected one if it stays, else the most recently
  * visited one that stays, else the first.
  */
 export function tabsLeftByCloseAll<T extends SelectableTab>(
   tabs: T[],
   selectedTabId: string | null | undefined,
-  mruIds: string[]
+  mruIds: string[],
+  closes: (tab: T) => boolean = () => true
 ): { kept: T[]; nextTab: T | null } {
-  const kept = tabs.filter((tab) => !!tab?.lock);
+  const kept = tabs.filter((tab) => !!tab?.lock || !closes(tab));
   if (!kept.length) return { kept, nextTab: null };
   const nextTab =
     kept.find((tab) => tab.tabId === selectedTabId) ??

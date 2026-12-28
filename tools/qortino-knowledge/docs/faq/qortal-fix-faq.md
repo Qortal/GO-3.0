@@ -384,7 +384,7 @@ Also asked as: go login slow · unlock takes long go · slow login grapheneos ·
 ## Q: A Q-App opens but stays blank. What can I do?
 
 A: Often the node has not finished getting the app's files, or the app itself is broken.
-1. Wait a moment, then use Refresh in the address bar.
+1. Wait a moment, then tap the app's address in the top bar and then Reload.
 2. Close the tab and open the app again.
 3. Try later, or on your own node: the public node drops apps within hours.
 4. If it is blank everywhere, tell the app's publisher; a faulty build, such as index.html not at the top of the zip, looks exactly like this.
@@ -675,7 +675,7 @@ Also asked as: dev mode couldn't open zip · is index.html in it · dev mode zip
 
 ## Q: I can't find the Dev Mode button in GO. Where is it?
 
-A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button then shows next to New folder in the library's Pinned tab.
+A: Turn it on first: Home settings, System, Dev Mode. The Dev Mode button (<>) then shows at the top of the Apps window, beside the rocket of My apps.
 
 Also asked as: dev mode button missing · where is dev mode go · enable dev mode go · try q-app zip on phone
 
@@ -705,7 +705,7 @@ Also asked as: swipe between sections not working · cant swipe out of q-app · 
 
 ## Q: I pinned an app in the library but can't find it. Where did it go?
 
-A: It is in Pinned, the second section of the Apps window: tap Apps (again if a Q-App comes up), then Pinned. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it.
+A: It is under Pinned on the first page of the Apps window: tap Apps (again if a Q-App comes up) and scroll down past your open tabs, if there are any. Each pin is a tile there, with your folders and bookmarks, the same layout the desktop Hub keeps. If you moved it into a folder, tap the folder to open it; the search finds it there too.
 
 Also asked as: pinned app missing · library pin where · pin goes to tabs folder · cant find pinned app go · where are pinned apps go
 
@@ -867,7 +867,7 @@ Also asked as: first tap after swipe not working · tap ignored after swipe go �
 
 ## Q: The Tabs window closes when I try to scroll it. How do I scroll?
 
-A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs in Open tabs, the first section of the Apps window, which scrolls up and down like any list.
+A: That was the old Tabs window, which a long swipe closed. GO now keeps your open tabs at the top of the Apps window's first page, which scrolls up and down like any list.
 
 Also asked as: tabs window closes when scrolling · cant scroll tabs go · tabs closes on swipe · scroll tabs list go
 

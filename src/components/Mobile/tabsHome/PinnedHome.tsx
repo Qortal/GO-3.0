@@ -6,12 +6,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
   Button,
-  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -25,17 +26,14 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { useAtomValue } from 'jotai';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import { useAtomValue, useSetAtom } from 'jotai';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DriveFileRenameOutlineRoundedIcon from '@mui/icons-material/DriveFileRenameOutlineRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
-import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
-import { sortablePinnedAppsAtom, userInfoAtom } from '../../../atoms/global';
+import { userInfoAtom } from '../../../atoms/global';
 import {
   filterAppTabsForMobile,
   isQChatOpenTab,
@@ -49,9 +47,7 @@ import { useOfferUnsavedLauncher } from '../goLauncher/useOfferUnsavedLauncher';
 import { useRestoreSettingsFromQdn } from '../../Save/useRestoreSettingsFromQdn';
 import {
   RestoreLayoutButton,
-  RestoreLayoutSheet,
   useCanRestoreLayout,
-  type LayoutCounts,
 } from '../goLauncher/RestoreLayoutFromQdn';
 import {
   getFolderSize,
@@ -62,7 +58,7 @@ import {
 import { useMobileTabOrganization } from '../useMobileTabOrganization';
 import { launchAppWindow, useOpenTabs, type OpenTab } from '../useOpenTabs';
 import { MOBILE_TABS_DIALOG_Z } from '../mobileLayout';
-import { GO_TAB_BAR_SPACE } from '../mobileBarHeights';
+import { APPS_COVERED_BOTTOM_PX, GO_TAB_BAR_SPACE } from '../mobileBarHeights';
 import { shellOfBookmark, shellOfPin } from '../goLauncher/goLauncherOps';
 import {
   FOLDER_TILE_ATTR,
@@ -71,6 +67,7 @@ import {
   folderTileSurface,
 } from './FolderTile';
 import { AppTile, TILE_ICON_ATTR } from './AppTile';
+import { FOLDER_TO_OPEN_MS, folderToOpenAtom } from './folderToOpen';
 import { FolderOpenOverlay } from './FolderOpenOverlay';
 import {
   PinnedTileMenu,
@@ -80,8 +77,10 @@ import {
 import { measureBoxes, playFlip } from './flip';
 import { hitTestSlot, homeGridMetrics, moveId } from './homeGrid';
 import { edgeScrollStep, useLongPressReorder } from './useLongPressReorder';
-import { DevModeButton } from '../devMode/DevModeButton';
-import { canOpenDevZips, goDevModeEnabledAtom } from '../devMode/devModeApp';
+import {
+  layoutRestoresStartedAtom,
+  layoutSheetOpenAtom,
+} from '../appsTopBar/appsTopBarState';
 
 const TILE_ATTR = 'data-home-tile';
 const FLIP_STALE_MS = 700;
@@ -94,6 +93,8 @@ const CARRY_HIT_SLOP_PX = 10;
 const DROP_INTO_INSET = 0.2;
 /** How long a dragged app rests over a tile before the others make room. */
 const SETTLE_MS = 170;
+/** How much of the pinned apps shows before they count as looked at. */
+const SEEN_PX = 120;
 
 type PinnedHomeProps = {
   /** The library and this tab are on screen. */
@@ -102,8 +103,8 @@ type PinnedHomeProps = {
   scrollParent: HTMLElement | null;
   /** Leaves for the Official apps tab (empty state). */
   onBrowseApps: () => void;
-  /** GO: the "N open tabs" line, to the Open tabs section. */
-  onShowOpenTabs: () => void;
+  /** Room kept free at the bottom of the screen, for the search bar there. */
+  bottomSpacePx?: number;
 };
 
 /** `carried`: closed by dragging an app out; its tile shows at once. */
@@ -121,12 +122,12 @@ const isPrivateLeaf = (item: LauncherItem | undefined) =>
   item?.type === 'app' && !!item.pin.app.isPrivate;
 
 /**
- * The Q-Apps library's first tab on phones: the desktop Hub's launcher, laid
- * out like a phone's home screen. The pinned apps and the bookmarks are app
+ * The pinned apps, on the Q-Apps library's first page on phones, under the
+ * open tabs: the desktop Hub's launcher, laid out like a phone's home screen. The pinned apps and the bookmarks are app
  * tiles, the bookmark folders are folder tiles (small ones take a cell,
  * large ones two by two), all in the order the launcher keeps. A tile of
- * an app that is open has a dot; the open tabs themselves are cards in the
- * Open tabs section, which a line at the top leads to.
+ * an app that is open has a dot; the open tabs themselves are the cards over
+ * it (OpenTabsSection).
  *
  * Long-press a tile to move it, or let go for its options. Dropping an app
  * on another one makes a folder of the two, onto a folder puts it there.
@@ -136,7 +137,7 @@ function PinnedHomeInner({
   isVisible,
   scrollParent,
   onBrowseApps,
-  onShowOpenTabs,
+  bottomSpacePx = 0,
 }: PinnedHomeProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
@@ -147,20 +148,13 @@ function PinnedHomeInner({
   const myName: string = useAtomValue(userInfoAtom)?.name || '';
   // The offer can also put back the layout saved on QDN (from Hub, say).
   const restoreFromQdn = useRestoreSettingsFromQdn(launcher.address, myName);
-  // So can the Restore from QDN pill (or, with nothing pinned yet, the
-  // empty page's button) and its sheet.
+  // So can the top bar's button (or, with nothing pinned yet, the empty
+  // page's) and its sheet (AppsTopBarActions).
   const canRestore = useCanRestoreLayout(launcher.address);
-  const [restoreOpen, setRestoreOpen] = useState(false);
-  const openRestore = useCallback(() => setRestoreOpen(true), []);
-  const closeRestore = useCallback(() => setRestoreOpen(false), []);
-  const pinnedApps = useAtomValue(sortablePinnedAppsAtom) as unknown[];
-  const layoutOnPhone: LayoutCounts = {
-    pins: pinnedApps?.length ?? 0,
-    folders: launcher.bookmarks?.folders.length ?? 0,
-    bookmarks: launcher.bookmarks?.bookmarks.length ?? 0,
-  };
+  const setLayoutSheetOpen = useSetAtom(layoutSheetOpenAtom);
+  const restoresStarted = useAtomValue(layoutRestoresStartedAtom);
   const { tabs: rawTabs, selectedTab: rawSelectedTab } = useOpenTabs();
-  // The open tabs: the running dots, the folders' live apps, the count.
+  // The open tabs: the running dots, the folders' live apps.
   const tabs = useMemo(() => filterAppTabsForMobile(rawTabs), [rawTabs]);
   const selectedTab =
     rawSelectedTab && !isQChatOpenTab(rawSelectedTab) ? rawSelectedTab : null;
@@ -297,15 +291,51 @@ function PinnedHomeInner({
     };
   };
 
+  const restoresSeen = useRef(restoresStarted);
+  useLayoutEffect(() => {
+    if (restoresSeen.current === restoresStarted) return;
+    restoresSeen.current = restoresStarted;
+    if (isVisible) captureLayout(RESTORE_FLIP_STALE_MS);
+    // Only as a restore starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoresStarted]);
+
   // A folder can only be open while its tab is on screen; leaving (an app
-  // opened, another library tab, another section) drops it at once. So
-  // does the Restore from QDN sheet.
+  // opened, another library tab, another section) drops it at once.
   useEffect(() => {
     if (!isVisible && openFolder) setOpenFolder(null);
   }, [isVisible, openFolder]);
+  // Asked for from an app's link window: this page came up for it.
+  const folderToOpen = useAtomValue(folderToOpenAtom);
+  const setFolderToOpen = useSetAtom(folderToOpenAtom);
+  // The offer to save the layout waits for the pinned apps to come into
+  // view: with tabs open the page starts at those, and it would cover them.
+  // From then on it stays until the page is left.
+  const [wasSeen, setWasSeen] = useState(false);
   useEffect(() => {
-    if (!isVisible) setRestoreOpen(false);
-  }, [isVisible]);
+    if (!isVisible) {
+      setWasSeen(false);
+      return;
+    }
+    const node = rootRef.current;
+    if (!node || !scrollParent || typeof IntersectionObserver === 'undefined') {
+      setWasSeen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setWasSeen(true);
+        observer.disconnect();
+      },
+      {
+        root: scrollParent,
+        rootMargin: `0px 0px -${APPS_COVERED_BOTTOM_PX + SEEN_PX}px 0px`,
+      }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isVisible, scrollParent]);
   useEffect(() => {
     // Deleted (here or by a save from Hub) while open.
     if (openFolder && !foldersById.has(openFolder.id)) setOpenFolder(null);
@@ -341,6 +371,23 @@ function PinnedHomeInner({
   const handleOpenFolder = useCallback((folderId: string) => {
     setOpenFolder({ id: folderId, open: true });
   }, []);
+  useEffect(() => {
+    if (!folderToOpen || !isVisible || !launcher.ready) return;
+    setFolderToOpen(null);
+    const { at, id } = folderToOpen;
+    if (Date.now() - at > FOLDER_TO_OPEN_MS || !foldersById.has(id)) return;
+    // It opens out of its tile, which may be below the open tabs.
+    getFolderTile(id)?.scrollIntoView?.({ block: 'center' });
+    handleOpenFolder(id);
+  }, [
+    folderToOpen,
+    foldersById,
+    getFolderTile,
+    handleOpenFolder,
+    isVisible,
+    launcher.ready,
+    setFolderToOpen,
+  ]);
 
   // An app icon launches the app, again in a new window when it is open
   // already; a page inside an app opens there.
@@ -445,7 +492,11 @@ function PinnedHomeInner({
     const current = carryRef.current;
     if (!current) return;
     if (scrollParent) {
-      const step = edgeScrollStep(scrollParent.getBoundingClientRect(), y);
+      const step = edgeScrollStep(
+        scrollParent.getBoundingClientRect(),
+        y,
+        gridRef.current?.getBoundingClientRect().top
+      );
       if (step !== 0) scrollParent.scrollTop += step;
     }
     const tiles = Array.from(
@@ -549,15 +600,6 @@ function PinnedHomeInner({
     setPendingDelete({ id: folderId, name: folder.name, count });
   };
 
-  const createFolder = () => {
-    captureLayout();
-    const name = t('core:tabs_home.new_folder_name', {
-      postProcess: 'capitalizeFirstChar',
-    });
-    const id = launcher.createFolder(name);
-    if (id) setRenaming({ kind: 'folder', id, value: name });
-  };
-
   const commitRename = () => {
     const current = renaming;
     setRenaming(null);
@@ -586,22 +628,12 @@ function PinnedHomeInner({
   const deleteText = pendingDelete ?? lastPendingDelete.current;
   const hasTiles = items.length > 0;
   const hasFolders = org.folders.length > 0;
-  const showDevMode = useAtomValue(goDevModeEnabledAtom) && canOpenDevZips();
-  const pillSx = {
-    alignItems: 'center',
-    border: `1px dashed ${alpha(theme.palette.text.primary, 0.22)}`,
-    borderRadius: 999,
-    color: 'text.secondary',
-    display: 'inline-flex',
-    fontSize: 13,
-    fontWeight: 600,
-    gap: 0.6,
-    px: 1.75,
-    py: 0.75,
-    '&:active': {
-      backgroundColor: alpha(theme.palette.text.primary, 0.06),
-    },
-  } as const;
+
+  /** Over the library's scroller, not inside it. */
+  const inLibrary = (node: ReactNode) =>
+    scrollParent?.parentElement
+      ? createPortal(node, scrollParent.parentElement)
+      : node;
 
   return (
     <Box
@@ -624,45 +656,14 @@ function PinnedHomeInner({
           },
       }}
     >
-      {tabs.length > 0 ? (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
-          <ButtonBase
-            onClick={onShowOpenTabs}
-            sx={{
-              alignItems: 'center',
-              borderRadius: 999,
-              color: 'primary.main',
-              display: 'inline-flex',
-              fontSize: 13,
-              fontWeight: 600,
-              gap: 0.5,
-              maxWidth: '100%',
-              pl: 1,
-              pr: 0.5,
-              py: 0.5,
-              '&:active': {
-                backgroundColor: alpha(theme.palette.primary.main, 0.12),
-              },
-            }}
-          >
-            <LayersRoundedIcon sx={{ fontSize: 17 }} />
-            <Box
-              component="span"
-              sx={{
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {t('core:tabs_home.open_tabs_count', {
-                count: tabs.length,
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </Box>
-            <ChevronRightRoundedIcon sx={{ fontSize: 18 }} />
-          </ButtonBase>
-        </Box>
+      {/* The empty page has a title of its own. */}
+      {hasTiles || tabs.length > 0 ? (
+        <Typography
+          noWrap
+          sx={{ fontSize: 15, fontWeight: 700, mb: 1, px: 0.5 }}
+        >
+          {t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' })}
+        </Typography>
       ) : null}
 
       {hasTiles ? (
@@ -751,42 +752,13 @@ function PinnedHomeInner({
           {launcher.ready ? (
             <PinnedEmptyState
               onBrowseApps={onBrowseApps}
-              onRestore={canRestore ? openRestore : undefined}
+              onRestore={
+                canRestore ? () => setLayoutSheetOpen(true) : undefined
+              }
             />
           ) : null}
         </Box>
       )}
-
-      {hasTiles || showDevMode ? (
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 1,
-            justifyContent: 'center',
-            mb: 1,
-            mt: 0.5,
-          }}
-        >
-          {hasTiles ? (
-            <ButtonBase onClick={createFolder} sx={pillSx}>
-              <AddRoundedIcon sx={{ fontSize: 18 }} />
-              {t('core:tabs_home.new_folder', {
-                postProcess: 'capitalizeFirstChar',
-              })}
-            </ButtonBase>
-          ) : null}
-          {hasTiles && canRestore ? (
-            <RestoreLayoutButton
-              onClick={openRestore}
-              sx={pillSx}
-              variant="pill"
-            />
-          ) : null}
-          {/* Settings → System: open a Q-App zip from the phone. */}
-          {showDevMode ? <DevModeButton sx={pillSx} /> : null}
-        </Box>
-      ) : null}
 
       {openFolder && openFolderData ? (
         <FolderOpenOverlay
@@ -1031,34 +1003,29 @@ function PinnedHomeInner({
         </DialogActions>
       </Dialog>
 
-      <RestoreLayoutSheet
-        address={launcher.address}
-        onBeforeRestore={() => captureLayout(RESTORE_FLIP_STALE_MS)}
-        onClose={closeRestore}
-        onPhone={layoutOnPhone}
-        open={restoreOpen}
-      />
-
-      {/* After a change: offer to save the arrangement to QDN, for Hub. */}
-      {isVisible ? (
-        <Box
-          sx={{
-            bottom: `calc(${GO_TAB_BAR_SPACE} + 8px)`,
-            height: 0,
-            left: 0,
-            position: 'fixed',
-            right: 0,
-            zIndex: 1100,
-          }}
-        >
-          <LauncherSaveWindow
-            bookmarks={launcher.bookmarks}
-            myAddress={launcher.address}
-            myName={myName}
-            onRestore={restoreFromQdn}
-          />
-        </Box>
-      ) : null}
+      {/* After a change: offer to save the arrangement to QDN, for Hub. In
+          the library's box, which the search bar is placed from too. */}
+      {isVisible && wasSeen
+        ? inLibrary(
+            <Box
+              sx={{
+                bottom: `calc(${GO_TAB_BAR_SPACE} + ${8 + bottomSpacePx}px)`,
+                height: 0,
+                left: 0,
+                position: 'absolute',
+                right: 0,
+                zIndex: 1100,
+              }}
+            >
+              <LauncherSaveWindow
+                bookmarks={launcher.bookmarks}
+                myAddress={launcher.address}
+                myName={myName}
+                onRestore={restoreFromQdn}
+              />
+            </Box>
+          )
+        : null}
     </Box>
   );
 }
@@ -1140,9 +1107,7 @@ function PinnedEmptyState({
           postProcess: 'capitalizeFirstChar',
         })}
       </Button>
-      {onRestore ? (
-        <RestoreLayoutButton onClick={onRestore} variant="button" />
-      ) : null}
+      {onRestore ? <RestoreLayoutButton onClick={onRestore} /> : null}
     </Box>
   );
 }

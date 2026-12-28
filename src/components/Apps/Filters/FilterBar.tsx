@@ -16,10 +16,13 @@ const FilterBarContainer = styled(Box, {
 const FiltersRow = styled(Box, {
   shouldForwardProp: (prop) => prop !== 'isMobile',
 })<{ isMobile?: boolean }>(({ isMobile }) => ({
-  alignItems: isMobile ? 'flex-start' : 'center',
+  alignItems: isMobile ? 'stretch' : 'center',
   display: isMobile ? 'grid' : 'flex',
-  gap: isMobile ? '12px 8px' : '12px',
-  gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : undefined,
+  gap: isMobile ? '8px' : '12px',
+  // The sort orders have the longest names.
+  gridTemplateColumns: isMobile
+    ? 'minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr)'
+    : undefined,
   flexWrap: isMobile ? undefined : 'wrap',
   width: '100%',
 }));
@@ -30,6 +33,7 @@ interface FilterBarProps {
   categoryValue: string;
   onCategoryChange: (value: string) => void;
   categories: Array<{ id: string; name: string }>;
+  categoryCounts?: Record<string, number>;
   statusValue: StatusFilterOption;
   onStatusChange: (value: StatusFilterOption) => void;
   isMobile?: boolean;
@@ -41,6 +45,7 @@ export const FilterBar = ({
   categoryValue,
   onCategoryChange,
   categories,
+  categoryCounts,
   statusValue,
   onStatusChange,
   isMobile = false,
@@ -58,6 +63,7 @@ export const FilterBar = ({
           value={categoryValue}
           onChange={onCategoryChange}
           categories={categories}
+          counts={categoryCounts}
         />
         <StatusFilter
           isMobile={isMobile}

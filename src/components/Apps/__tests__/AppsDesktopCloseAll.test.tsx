@@ -100,11 +100,12 @@ vi.mock('../../Snackbar/Snackbar', () => ({
     ) : null,
 }));
 
-import { isNewTabWindowAtom } from '../../../atoms/global';
+import { isNewTabWindowAtom, userInfoAtom } from '../../../atoms/global';
 import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { clearSessionPermissionsByTabId } from '../../../qortal/qortal-requests';
 import { lightTheme } from '../../../styles/theme-light';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
+import { loadMobileOpenTabsSession } from '../../Mobile/mobileOpenTabsSession';
 import { closeAllOpenTabs } from '../../Mobile/useOpenTabs';
 import { AppsDesktop } from '../AppsDesktop';
 
@@ -303,6 +304,34 @@ describe('AppsDesktop Close All', () => {
     expect(shownApps()).toEqual(['Q-Mail']);
   });
 
+  it('closes only the tabs it is asked to, and stays on the one on screen', async () => {
+    await renderApps(false);
+    const ids = await openApps('Q-Tube', 'Q-Mail', 'Q-Wallets');
+    await settle();
+
+    fire('closeTabs', { tabIds: [ids['Q-Tube'], ids['Q-Mail']] });
+    await settle();
+
+    expect(navTabNames()).toEqual(['Q-Wallets']);
+    expect(shownApps()).toEqual(['Q-Wallets']);
+    expect(screen.queryByTestId('apps-snack')).toBeNull();
+    expect(clearSessionPermissionsByTabId).toHaveBeenCalledTimes(2);
+    expect(clearSessionPermissionsByTabId).not.toHaveBeenCalledWith(
+      ids['Q-Wallets']
+    );
+  });
+
+  it('closes every tab when it is asked to close all there are', async () => {
+    await renderApps(false);
+    const ids = await openApps('Q-Tube', 'Q-Mail');
+
+    fire('closeTabs', { tabIds: Object.values(ids) });
+    await settle();
+
+    expect(navTabNames()).toEqual([]);
+    expect(shell().section).toBe('home');
+  });
+
   it('stays on the locked tab that is on screen', async () => {
     await renderApps(false);
     const ids = await openApps('Q-Tube', 'Q-Mail');
@@ -389,6 +418,49 @@ describe('AppsDesktop Close All', () => {
       expect(screen.getByTestId('apps-home')).toBeTruthy();
       expect(shell()).toEqual({ mode: 'library', section: 'apps' });
       expect(store.get(isNewTabWindowAtom)).toBe(true);
+    });
+
+    describe('after a restart, with the tabs restored and none picked', () => {
+      const restore = async () => {
+        vi.mocked(loadMobileOpenTabsSession).mockResolvedValueOnce({
+          tabs: ['Q-Tube', 'Q-Mail'].map((name) => ({
+            tabId: name,
+            service: 'APP',
+            name,
+          })),
+          selectedTabId: null,
+          viewerTabOrder: [],
+        });
+        store.set(userInfoAtom, { address: 'Qaddress' } as never);
+        await renderApps(true);
+        await settle();
+        expect(store.get(isNewTabWindowAtom)).toBe(false);
+        expect(navTabNames()).toEqual(['Q-Tube', 'Q-Mail']);
+        expect(screen.getByTestId('apps-home')).toBeTruthy();
+      };
+
+      it('closing a card opens no other app, and the last one keeps the window', async () => {
+        await restore();
+        fire('removeTab', { tabId: 'Q-Mail' });
+        await settle();
+        expect(navTabNames()).toEqual(['Q-Tube']);
+        expect(shownApps()).toEqual([]);
+        expect(screen.getByTestId('apps-home')).toBeTruthy();
+
+        fire('removeTab', { tabId: 'Q-Tube' });
+        await settle();
+        expect(screen.getByTestId('apps-home')).toBeTruthy();
+        expect(shell().section).toBe('apps');
+      });
+
+      it('Close all keeps the window', async () => {
+        await restore();
+        act(() => closeAllOpenTabs());
+        await settle();
+        expect(navTabNames()).toEqual([]);
+        expect(screen.getByTestId('apps-home')).toBeTruthy();
+        expect(shell().section).toBe('apps');
+      });
     });
 
     it('closing the last tab while its app is on screen still leaves Apps', async () => {

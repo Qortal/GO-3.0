@@ -97,7 +97,8 @@ import {
 } from './MobileAccountPanel';
 import { useAccountNames, useChosenName } from '../../hooks/useAccountNames';
 import { MobileTopBarSearch } from './MobileTopBarSearch';
-import { useTopBarPin } from './useTopBarPin';
+import { appsBottomSearchShownAtom } from './appsSearch/bottomSearchState';
+import { appsTopBarSlotAtom } from './appsTopBar/appsTopBarState';
 import { MobileTabBar } from './MobileTabBar';
 import { AvatarTxRing } from '../TaskManager/AvatarTxRing';
 import { useAppBudgetNotice } from '../AppBudgets/AppBudgetNotices';
@@ -300,11 +301,12 @@ export const MobileTopBar = ({
   }, [activeAppTab, navigationController]);
   const showActiveTabUrl =
     desktopViewMode === 'apps' && Boolean(activeTabUrl) && !searchExpanded;
-  const topBarPin = useTopBarPin(
-    desktopViewMode === 'apps' ? activeAppTab : null,
-    activeTabUrl
-  );
   const hideBrandCluster = searchExpanded || showActiveTabUrl;
+  // The Apps window has its search bar at the bottom of the screen, and its
+  // small buttons here in its place. A search already open here stays.
+  const searchAtBottom =
+    useAtomValue(appsBottomSearchShownAtom) && !hideBrandCluster;
+  const setAppsTopBarSlot = useSetAtom(appsTopBarSlotAtom);
   const selectedNode = useAtomValue(selectedNodeInfoAtom);
   const setP2pHealth = useSetAtom(p2pHealthAtom);
   const {
@@ -770,40 +772,58 @@ export const MobileTopBar = ({
             <ReticulumTopBadge />
           </Box>
 
-          <MobileTopBarSearch
-            activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
-            activeTabTitle={
-              activeAppTab
-                ? String(
-                    activeAppTab.label ||
-                      (activeAppTab as { metadata?: { title?: string } })
-                        .metadata?.title ||
-                      activeAppTab.name ||
-                      ''
-                  )
-                : ''
-            }
-            activeTabId={activeAppTab?.tabId ? String(activeAppTab.tabId) : ''}
-            onRefreshActiveTab={
-              activeAppTab?.tabId
-                ? () => {
-                    const tab = activeAppTab as {
-                      tabId?: string;
-                      refreshFunc?: (tabId?: string) => void;
-                    };
-                    if (tab.refreshFunc) {
-                      tab.refreshFunc(tab.tabId);
-                      return;
+          {searchAtBottom ? null : (
+            <MobileTopBarSearch
+              activeTab={desktopViewMode === 'apps' ? activeAppTab : null}
+              activeTabUrl={desktopViewMode === 'apps' ? activeTabUrl : ''}
+              activeTabTitle={
+                activeAppTab
+                  ? String(
+                      activeAppTab.label ||
+                        (activeAppTab as { metadata?: { title?: string } })
+                          .metadata?.title ||
+                        activeAppTab.name ||
+                        ''
+                    )
+                  : ''
+              }
+              activeTabId={
+                activeAppTab?.tabId ? String(activeAppTab.tabId) : ''
+              }
+              onRefreshActiveTab={
+                activeAppTab?.tabId
+                  ? () => {
+                      const tab = activeAppTab as {
+                        tabId?: string;
+                        refreshFunc?: (tabId?: string) => void;
+                      };
+                      if (tab.refreshFunc) {
+                        tab.refreshFunc(tab.tabId);
+                        return;
+                      }
+                      executeEvent('refreshApp', { tabId: tab.tabId });
                     }
-                    executeEvent('refreshApp', { tabId: tab.tabId });
-                  }
-                : undefined
-            }
-            expanded={searchExpanded}
-            onExpandedChange={setSearchExpanded}
-            showActiveTabUrl={showActiveTabUrl}
-            pin={topBarPin}
-            floating={floating}
+                  : undefined
+              }
+              expanded={searchExpanded}
+              onExpandedChange={setSearchExpanded}
+              showActiveTabUrl={showActiveTabUrl}
+              floating={floating}
+            />
+          )}
+          {/* The Apps window's small buttons (AppsTopBarActions). In the
+              search field's place they are spread evenly from the online
+              count to the avatar. */}
+          <Box
+            ref={setAppsTopBarSlot}
+            sx={{
+              alignItems: 'center',
+              display: hideBrandCluster ? 'none' : 'flex',
+              flex: searchAtBottom ? '1 1 0' : '0 1 auto',
+              justifyContent: searchAtBottom ? 'space-evenly' : 'flex-end',
+              minWidth: 0,
+              position: 'relative',
+            }}
           />
 
           <Box

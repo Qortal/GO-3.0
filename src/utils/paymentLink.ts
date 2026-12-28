@@ -5,6 +5,7 @@ import { isPendingDeepLinkFresh } from '../lib/appLock';
 import { parseQortalLink } from './qortalLink/parseQortalLink';
 import { openQortalLink } from './qortalLink/openQortalLink';
 import { parseQortalUseGroupLink } from './qortalGroupLinks';
+import { WEB_GATEWAY_HOST } from './webGatewayLink';
 import {
   isLookupSafeName,
   isValidPaymentAddress,
@@ -140,20 +141,26 @@ const splitQuery = (input: string): { base: string; query: string } => {
  * deep links. Matched case-insensitively; a leading `www.` is ignored and any
  * `*.qortal.link` subdomain is treated as part of the gateway family.
  *
- * Kept intentionally to the `qortal.link` gateway family: `*.qortal.org` hosts
- * are API/core nodes whose paths are REST endpoints (not `SERVICE/name` render
- * paths), so blindly rewriting them to `qortal://` would mis-route. Add a
- * specific qortal.org gateway host here if one is ever stood up.
+ * `qortal.name` is the one GO writes web links for (webGatewayLink.ts).
+ *
+ * Kept intentionally to the gateways: `*.qortal.org` hosts are API/core nodes
+ * whose paths are REST endpoints (not `SERVICE/name` render paths), so blindly
+ * rewriting them to `qortal://` would mis-route. Add a specific qortal.org
+ * gateway host here if one is ever stood up.
  */
 const GATEWAY_HOSTS = new Set<string>([
   'qortal.link',
   'hub.qortal.link',
   'go.qortal.link',
   'ext-node.qortal.link',
+  WEB_GATEWAY_HOST,
 ]);
 
 const isGatewayHost = (host: string): boolean => {
-  const h = (host || '').trim().toLowerCase().replace(/^www\./, '');
+  const h = (host || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
   if (!h) return false;
   if (GATEWAY_HOSTS.has(h)) return true;
   // Any qortal.link subdomain belongs to the QDN gateway family.

@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 
@@ -35,6 +41,7 @@ import {
   rememberSettingsCopy,
 } from '../../../hooks/qdnSettingsCopy';
 import { subscribeToEvent, unsubscribeFromEvent } from '../../../utils/events';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import {
   RestoreLayoutButton,
   RestoreLayoutSheet,
@@ -42,30 +49,36 @@ import {
 } from './RestoreLayoutFromQdn';
 
 const ADDRESS = 'Qaddress';
-const PILL = 'core:launcher.restore';
+const BUTTON = 'core:launcher.restore';
 const RESTORE = 'core:launcher.restore_action';
 const SAVED_AT = Date.UTC(2026, 11, 20, 9, 30);
 
-/** As Pinned uses them: the pill (or the empty page's button) and one sheet. */
+/** The empty page's button (the top bar has its own) and the sheet. */
 const Harness = ({
-  variant,
+  hasUnsaved,
   onBeforeRestore,
+  onSave,
 }: {
-  variant: 'pill' | 'button';
+  hasUnsaved: boolean;
   onBeforeRestore: () => void;
+  onSave: () => void;
 }) => {
   const canRestore = useCanRestoreLayout(ADDRESS);
   const [open, setOpen] = useState(false);
   return (
     <>
       {canRestore ? (
-        <RestoreLayoutButton onClick={() => setOpen(true)} variant={variant} />
+        <RestoreLayoutButton onClick={() => setOpen(true)} />
       ) : null}
+      {/* The window behind it leaves the screen, and takes the sheet along. */}
+      <button data-testid="leave" onClick={() => setOpen(false)} />
       <RestoreLayoutSheet
         address={ADDRESS}
+        hasUnsaved={hasUnsaved}
         onBeforeRestore={onBeforeRestore}
         onClose={() => setOpen(false)}
         onPhone={{ pins: 3, folders: 0, bookmarks: 1 }}
+        onSave={onSave}
         open={open}
       />
     </>
@@ -80,7 +93,7 @@ const setUp = ({
   name = 'simon' as string | null,
   status = 'read' as 'read' | 'unknown',
   importExport = false,
-  variant = 'pill' as 'pill' | 'button',
+  hasUnsaved = false,
 } = {}) => {
   const store = createStore();
   store.set(userInfoAtom, name ? { address: ADDRESS, name } : null);
@@ -103,12 +116,17 @@ const setUp = ({
     hasCopy,
   });
   const onBeforeRestore = vi.fn();
+  const onSave = vi.fn();
   render(
     <Provider store={store}>
-      <Harness onBeforeRestore={onBeforeRestore} variant={variant} />
+      <Harness
+        hasUnsaved={hasUnsaved}
+        onBeforeRestore={onBeforeRestore}
+        onSave={onSave}
+      />
     </Provider>
   );
-  return { onBeforeRestore };
+  return { onBeforeRestore, onSave, store };
 };
 
 const pressBack = () => {
@@ -133,7 +151,7 @@ afterEach(() => {
 describe('Restore from QDN in the Apps window', () => {
   it('is offered once the settings on QDN were read and hold a layout', () => {
     setUp();
-    expect(screen.getByRole('button', { name: PILL })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: BUTTON })).toBeInTheDocument();
   });
 
   it.each([
@@ -143,14 +161,35 @@ describe('Restore from QDN in the Apps window', () => {
     ['settings go to an export file', { importExport: true }],
   ])('is not offered when %s', (_, options) => {
     setUp(options);
-    expect(screen.queryByRole('button', { name: PILL })).toBeNull();
+    expect(screen.queryByRole('button', { name: BUTTON })).toBeNull();
   });
 
-  it("is a button on Pinned's empty page too", () => {
-    setUp({ variant: 'button' });
-    expect(screen.getByRole('button', { name: PILL }).className).toContain(
-      'MuiButton'
+  it('says that both are the same, with nothing to save', async () => {
+    const user = userEvent.setup();
+    setUp();
+    await user.click(screen.getByRole('button', { name: BUTTON }));
+
+    expect(await screen.findByTestId('restore-layout-state')).toHaveTextContent(
+      'core:launcher.synced'
     );
+    expect(
+      screen.queryByRole('button', { name: 'core:message.generic.save_qdn' })
+    ).toBeNull();
+  });
+
+  it("offers to save this phone's layout instead while it differs", async () => {
+    const user = userEvent.setup();
+    const { onSave } = setUp({ hasUnsaved: true });
+    await user.click(screen.getByRole('button', { name: BUTTON }));
+
+    expect(await screen.findByTestId('restore-layout-state')).toHaveTextContent(
+      'core:launcher.not_synced'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'core:message.generic.save_qdn' })
+    );
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(restore).not.toHaveBeenCalled();
   });
 
   it('asks first, with when the layout was saved and what it holds', async () => {
@@ -158,7 +197,7 @@ describe('Restore from QDN in the Apps window', () => {
     rememberSettingsCopy(ADDRESS, { settings: {} as never, updated: SAVED_AT });
     setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
 
     expect(restore).not.toHaveBeenCalled();
     expect(
@@ -183,7 +222,7 @@ describe('Restore from QDN in the Apps window', () => {
     restore.mockResolvedValue('restored');
     const { onBeforeRestore } = setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await user.click(await screen.findByRole('button', { name: RESTORE }));
 
     expect(onBeforeRestore).toHaveBeenCalledTimes(1);
@@ -204,7 +243,7 @@ describe('Restore from QDN in the Apps window', () => {
     restore.mockResolvedValue('no-copy');
     setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await user.click(await screen.findByRole('button', { name: RESTORE }));
 
     await waitFor(() =>
@@ -222,7 +261,7 @@ describe('Restore from QDN in the Apps window', () => {
     restore.mockResolvedValueOnce('restored');
     setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await user.click(await screen.findByRole('button', { name: RESTORE }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -239,11 +278,45 @@ describe('Restore from QDN in the Apps window', () => {
     );
   });
 
+  it('starts without an earlier failure, however it was left', async () => {
+    const user = userEvent.setup();
+    restore.mockRejectedValueOnce(new Error('no answer'));
+    setUp();
+
+    await user.click(screen.getByRole('button', { name: BUTTON }));
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+
+    fireEvent.click(screen.getByTestId('leave'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await user.click(screen.getByRole('button', { name: BUTTON }));
+    await screen.findByRole('button', { name: RESTORE });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('waits for a save that is under way', async () => {
+    const user = userEvent.setup();
+    const { store } = setUp({ hasUnsaved: true });
+    await user.click(screen.getByRole('button', { name: BUTTON }));
+    const restoreButton = await screen.findByRole('button', { name: RESTORE });
+    const saveButton = screen.getByRole('button', {
+      name: 'core:message.generic.save_qdn',
+    });
+
+    act(() => store.set(savingSettingsAtom, true));
+    expect(restoreButton).toBeDisabled();
+    expect(saveButton).toBeDisabled();
+
+    act(() => store.set(savingSettingsAtom, false));
+    expect(restoreButton).toBeEnabled();
+    expect(saveButton).toBeEnabled();
+  });
+
   it('does nothing when called off', async () => {
     const user = userEvent.setup();
     setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await user.click(
       await screen.findByRole('button', { name: 'core:action.cancel' })
     );
@@ -264,7 +337,7 @@ describe('Restore from QDN in the Apps window', () => {
     );
     setUp();
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await screen.findByText('core:launcher.restore_text');
     expect(pressBack()).toBe(true);
     await waitFor(() =>
@@ -273,7 +346,7 @@ describe('Restore from QDN in the Apps window', () => {
     // Closed, it leaves the next press to the window.
     expect(pressBack()).toBe(false);
 
-    await user.click(screen.getByRole('button', { name: PILL }));
+    await user.click(screen.getByRole('button', { name: BUTTON }));
     await user.click(await screen.findByRole('button', { name: RESTORE }));
     expect(pressBack()).toBe(true);
     expect(screen.getByText('core:launcher.restore_text')).toBeVisible();

@@ -29,6 +29,7 @@ import {
   settingsQDNLastUpdatedAtom,
   sortablePinnedAppsAtom,
 } from '../../../atoms/global';
+import { savingSettingsAtom } from '../../Save/savingSettings';
 import type { AppBookmarksForAddress } from '../AppBookmarks/bookmarkTypes';
 import { launcherViewStorageKey } from './launcherItems';
 import { launcherEditsAtom } from './launcherQdnSync';
@@ -252,6 +253,32 @@ describe('LauncherSaveWindow', () => {
     expect(screen.getByText(TITLE)).toBeVisible();
   });
 
+  it('stays put off when its page comes back on screen', async () => {
+    const user = userEvent.setup();
+    const { store, unmount } = setUp();
+    await user.click(screen.getByRole('button', { name: LATER }));
+    unmount();
+
+    const again = () => (
+      <Provider store={store}>
+        <ThemeProvider theme={createTheme()}>
+          <LauncherSaveWindow
+            bookmarks={bookmarks(['Q-Tube', 'Q-Mail'])}
+            myAddress={ADDRESS}
+            myName={NAME}
+          />
+        </ThemeProvider>
+      </Provider>
+    );
+    render(again());
+    expect(screen.queryByText(TITLE)).toBeNull();
+
+    act(() => {
+      store.set(launcherEditsAtom, { address: ADDRESS, count: 2 });
+    });
+    expect(screen.getByText(TITLE)).toBeVisible();
+  });
+
   it('counts the order of the tiles as something to save', () => {
     // The same two bookmarks, the other way round.
     localStorage.setItem(
@@ -343,6 +370,17 @@ describe('LauncherSaveWindow: restore from QDN (GO)', () => {
       expect(screen.queryByRole('status')).toBeNull();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('waits for a save started from the top bar', async () => {
+    const { store } = setUp({ onRestore: vi.fn() });
+    act(() => store.set(savingSettingsAtom, true));
+    expect(screen.getByRole('button', { name: SAVE })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RESTORE })).toBeDisabled();
+
+    act(() => store.set(savingSettingsAtom, false));
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RESTORE })).toBeEnabled();
   });
 
   it('goes back to the offer when the restore is called off', async () => {

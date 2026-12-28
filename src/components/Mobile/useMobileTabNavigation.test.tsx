@@ -120,6 +120,14 @@ describe('useMobileTabNavigation', () => {
     expect(fired).toEqual([{ type: 'setSelectedTab', data: Q_TUBE }]);
   });
 
+  it('goes to an app from the library shown after a restart', () => {
+    render(<Nav viewMode="apps" />);
+    // The tabs are back, none of them picked; nobody opened the window.
+    broadcast([Q_TUBE, Q_MAIL], null);
+    act(() => go('apps'));
+    expect(fired).toEqual([{ type: 'setSelectedTab', data: Q_MAIL }]);
+  });
+
   it('opens the library from an app on screen, after a picture of it', async () => {
     render(<Nav viewMode="apps" />);
     broadcast([Q_TUBE], Q_TUBE);

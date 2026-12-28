@@ -658,6 +658,82 @@ desktop Hub. The format is based on
   Home was missing, and of the recipient in Send QORT. Both fit now at every
   font size setting.
 
+### Changed
+
+- **Open tabs and pinned apps on one page, with the search at the bottom**
+  _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
+  right under them, instead of on one of two sections; with no tab open it is
+  the pinned apps alone. The window's search bar is at the bottom of the
+  screen, over the round buttons, in reach of the thumb: it finds the open
+  tabs (by the name you gave them too), the pinned apps and bookmarks, those
+  in folders included, and every published app and website, with the best
+  match next to the field. A tab in the results is switched to, and its +
+  opens the app once more. On the first page the round button beside the
+  search goes to the pinned apps, or back to the open tabs. The search in the
+  top bar, outside the Apps window, finds the same. In landscape the search
+  stays in the top bar.
+- **Official and Community apps are filtered as you type** _(mobile)_ — on
+  these two pages the search at the bottom narrows the page's own list, with
+  nothing over it. Apps named so come first. When only the other page has a
+  match, a button leads there with what was typed.
+- **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
+  one row of three buttons: Tabs & pinned, Official apps and Community apps.
+  Restore from QDN, Dev Mode, My apps and + private app are small buttons in
+  the top bar, where the search was, spread evenly from the online count to
+  the account picture. My apps and Private have their names beside the icon;
+  with Dev Mode on, all four are icons. The one for QDN has a green tick while
+  this phone shows the layout saved there and an amber dot while it does not;
+  its sheet says so too, and can then save this phone's layout instead. The
+  row under the pinned apps is gone: drop an app on another to make a folder,
+  or use New folder in the menu of a long press.
+- **Categories in Community apps** _(mobile)_ — the page of categories is a
+  dropdown over the community apps now, with how many apps each has. Sort by,
+  Category and Status have their name in the field and an icon and a tick in
+  their lists, in GO's light and dark colours, and one that narrows the list
+  is highlighted.
+- **The Apps button has a dot for each open app** _(mobile)_ — a new one comes
+  out of the middle and the others make room, and that of a closed app goes
+  back into it. With no app open the button has the icon of Tabs & pinned,
+  the page it opens. The number of open tabs is on that page.
+- **A window for the address of the app on screen** _(mobile)_ — tapping the
+  address in the top bar opens big buttons under it: Pin, which was a small
+  icon in the address itself, Share, Copy, QR code and Reload. Web link turns
+  the qortal:// link into one that opens in any browser, through qortal.name,
+  for people without Qortal; pasted into GO's search it opens in GO. For an
+  app that is in a folder of the Apps window the folder's name is there too,
+  and opens it.
+- **The menu of an open tab** _(mobile)_ — a long press on a tab's card opens
+  it sooner, while the finger is still down, right at the card. Close tab,
+  Close others, Pin, Share and New window are big buttons in it, and Close all
+  windows of an app with several is new. The folders unfold in the menu
+  instead of in a list of their own.
+- **A name typed in the search opens its app** _(mobile)_ — "torq" and Enter
+  opened the website of that name. It opens the app now, the website only
+  without an app, and the name's page in the Explorer when it has published
+  neither. For a name nobody has, the search says that it is not registered
+  yet.
+
+### Fixed
+
+- **"Not now" for saving the layout to QDN** _(mobile)_ — the question came
+  back each time the Apps window opened. It now stays away until the next
+  change or start of GO, and with tabs open it waits until the pinned apps
+  are in view.
+- **Open tabs after a restart** _(mobile)_ — closing one of them opened
+  another app, closing the last one or all of them left the Apps window for
+  Home, and the Apps button did nothing on its first tap.
+- **Empty cards of open tabs** _(mobile)_ — an app that was left while it was
+  still loading had an empty card. It shows the app's icon and address now,
+  until there is something to see.
+- **Closing the search by tapping beside it** _(mobile)_ — the tap also
+  pressed what was under it.
+- **Dropping an app into a folder** _(mobile)_ — a folder, or the app to make
+  one with, moved out of the way while the finger was still on its way to the
+  middle of it. The others make room only once the finger rests.
+- **Unpinning an app that is in a folder from the top bar** _(mobile)_ — the
+  app stayed in the folder. It leaves the folder with its pin now, as when it
+  is unpinned in the Apps window.
+
 ## [0.0.21] — 2026-12-21 (GO 3.0)
 
 ### Added

@@ -4,7 +4,11 @@ import {
   subscribeToEvent,
   unsubscribeFromEvent,
 } from '../../utils/events';
-import { getPrivateAppIdentity } from './privateAppTabIdentity';
+import {
+  getPrivateAppIdentity,
+  isPrivateAppTab,
+} from './privateAppTabIdentity';
+import { isDevZipTab } from './devMode/devModeApp';
 
 export type OpenTab = {
   tabId?: string;
@@ -67,6 +71,12 @@ export function closeAllOpenTabs() {
   executeEvent('closeAllTabs', {});
 }
 
+/** Close these tabs at once; a locked one stays, as with Close all. */
+export function closeOpenTabs(tabIds: string[]) {
+  if (!tabIds.length) return;
+  executeEvent('closeTabs', { data: { tabIds } });
+}
+
 /**
  * Select a live tab, or reopen a saved/restored private app with Name+Identifier
  * via the private decrypt/preview path (never public qortal://APP/).
@@ -110,15 +120,25 @@ export function openOrSelectTab(tab: OpenTab) {
 }
 
 /**
+ * True for a tab whose app opens again by its name, beside it. Built-in tabs
+ * and private apps have one window only, and an app opened in Dev Mode is in
+ * its own tab alone: its name would open a published app.
+ */
+export const canOpenTabAgain = (tab: OpenTab): boolean =>
+  !tab.internal &&
+  !isPrivateAppTab(tab) &&
+  !isDevZipTab(tab) &&
+  tab.isPreview !== true;
+
+/**
  * An app icon tapped (a Pinned folder, a Tabs folder): like a launcher, it
  * opens the app, and opens it again in another window when one is already
  * open. Open windows are switched to from their tab cards instead. Private
  * apps keep their single window (they reopen through their decrypt path).
  */
 export function launchAppWindow(tab: OpenTab) {
-  const isLive =
-    Boolean(tab.tabId) && !String(tab.tabId).startsWith('saved:');
-  if (!isLive || tab.internal || getPrivateAppIdentity(tab)) {
+  const isLive = Boolean(tab.tabId) && !String(tab.tabId).startsWith('saved:');
+  if (!isLive || !canOpenTabAgain(tab)) {
     openOrSelectTab(tab);
     return;
   }

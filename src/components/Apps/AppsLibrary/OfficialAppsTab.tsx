@@ -15,6 +15,8 @@ import {
   getCacheKey,
   useAppRatings,
 } from '../../../hooks/useAppRatings';
+import { namedFirst } from '../../Mobile/appsSearch/usePageFilter';
+import { PageFilterEmpty } from '../../Mobile/appsSearch/PageFilterEmpty';
 import { useGoLayout } from '../../../layout/goLayout';
 import {
   libraryListGridTemplate,
@@ -46,6 +48,9 @@ interface OfficialAppsTabProps {
   isActive?: boolean;
   myName?: string;
   searchValue?: string;
+  /** GO: matches on the Community page, offered when there are none here. */
+  elsewhere?: number;
+  onShowElsewhere?: () => void;
 }
 
 const OfficialAppsTabInner = ({
@@ -54,6 +59,8 @@ const OfficialAppsTabInner = ({
   isActive = true,
   myName = '',
   searchValue = '',
+  elsewhere = 0,
+  onShowElsewhere,
 }: OfficialAppsTabProps) => {
   const theme = useTheme();
   // Tablet tier (600-900px): show the app list in two columns to use the
@@ -85,7 +92,7 @@ const OfficialAppsTabInner = ({
       );
     }
 
-    return result;
+    return namedFirst(result, searchValue);
   }, [availableQapps, searchValue]);
 
   // Featured app list (stable so we can subscribe only to their ratings)
@@ -133,7 +140,7 @@ const OfficialAppsTabInner = ({
   return (
     <AppsWidthLimiter isMobile={isMobile}>
       {/* Featured Apps Carousel - Top 4 by rating */}
-      {featuredApps.length > 0 && (
+      {featuredApps.length > 0 && !searchValue && (
         <>
           <AppLibrarySubTitle
             sx={{
@@ -176,7 +183,13 @@ const OfficialAppsTabInner = ({
         </AppLibrarySubTitle>
       </SectionHeader>
 
-      {isMobile ? (
+      {officialApps.length === 0 && searchValue ? (
+        <PageFilterEmpty
+          elsewhere={elsewhere}
+          other="community"
+          onShowElsewhere={onShowElsewhere}
+        />
+      ) : isMobile ? (
         <AppsList
           sx={
             isTablet
@@ -224,6 +237,7 @@ const officialTabPropsAreEqual = (
     prev.isMobile === next.isMobile &&
     prev.myName === next.myName &&
     prev.searchValue === next.searchValue &&
+    prev.elsewhere === next.elsewhere &&
     prev.availableQapps === next.availableQapps
   );
 };

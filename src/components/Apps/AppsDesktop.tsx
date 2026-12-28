@@ -300,8 +300,8 @@ const AppsDesktopInner = ({
   show,
 }: AppsDesktopProps) => {
   const theme = useTheme();
-  // On mobile the open-tabs strip is redundant: the Apps window's Open tabs
-  // section shows them instead, so we hide the horizontal strip entirely.
+  // On mobile the open-tabs strip is redundant: the Apps window shows the
+  // open tabs instead, so we hide the horizontal strip entirely.
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   // The event handlers below are subscribed again only when `tabs` changes,
   // so they read these from refs, never from their own (stale) render.
@@ -1587,9 +1587,9 @@ const AppsDesktopInner = ({
       });
       executeEvent('forceNavClear', { data: { tabsToken } });
       executeEvent('clearNavInput', {});
-      // GO: the last tab closed from the phone's Apps window (its Open tabs
-      // section): the window stays, and moves on to the pinned apps.
-      if (isMobile && show && isNewTabWindow) return;
+      // GO: the last tab closed from the phone's Apps window: the window
+      // stays, with the pinned apps.
+      if (isMobile && show && (isNewTabWindow || !selectedTab)) return;
       returnFromAppsMode();
       window.setTimeout(() => {
         setMode('home');
@@ -1609,9 +1609,10 @@ const AppsDesktopInner = ({
       nextTab =
         pickNextTabFromMru(copyTabs, recentTabIdsRef.current) ||
         positionalTabAfterClose(copyTabs, tabId, tabs);
-    } else if (isNewTabWindow) {
+    } else if (isNewTabWindow || (isMobile && !selectedTab)) {
       // Closed from the library / new-tab window: stay there, with no tab
-      // picked behind it (the phone library hides while one is).
+      // picked behind it (the phone library hides while one is). After a
+      // restart it shows without having been opened: no tab is picked yet.
       nextTab = null;
     } else {
       nextTab = copyTabs[0] ?? null;
@@ -1867,129 +1868,145 @@ const AppsDesktopInner = ({
     [store]
   );
 
-  const closeAllTabs = useCallback(() => {
-    // A locked tab asks before it closes (removeTabFunc), so Close All keeps
-    // it open rather than closing it without asking.
-    const { kept: lockedTabs, nextTab } = tabsLeftByCloseAll(
-      tabs,
-      selectedTab?.tabId,
-      recentTabIdsRef.current
-    );
-    tabs.forEach((tab) => {
-      if (tab?.tabId && !tab.lock) {
-        clearSessionPermissionsByTabId(tab.tabId);
-        forgetQappBack(tab.tabId);
-      }
-    });
-    if (lockedTabs.length > 0) {
-      const keptIds = new Set(lockedTabs.map((tab) => tab.tabId));
-      // Phones: Close all is tapped in the Apps window, over whatever page
-      // was up. Only a closed tab that was on screen gives way to a locked
-      // one; otherwise that page stays, and the locked tab waits behind it
-      // (as the one Apps brings back).
-      const staysOnPage = isMobile && !(show && qappFrameShowing);
-      const shownTab = staysOnPage && !selectedTab ? null : nextTab;
-      recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
-        keptIds.has(id)
+  /** Closes these tabs at once, or all of them. */
+  const closeTabs = useCallback(
+    (tabIds?: readonly string[]) => {
+      const asked = tabIds ? new Set(tabIds) : null;
+      const isAsked = (tab) => !asked || asked.has(tab?.tabId);
+      // A locked tab asks before it closes (removeTabFunc), so Close All keeps
+      // it open rather than closing it without asking.
+      const { kept: keptTabs, nextTab } = tabsLeftByCloseAll(
+        tabs,
+        selectedTab?.tabId,
+        recentTabIdsRef.current,
+        isAsked
       );
-      setActivatedTabIds((prev) => {
-        const next = new Set([...prev].filter((id) => keptIds.has(id)));
-        return next.size === prev.size ? prev : next;
+      tabs.forEach((tab) => {
+        if (tab?.tabId && !tab.lock && isAsked(tab)) {
+          clearSessionPermissionsByTabId(tab.tabId);
+          forgetQappBack(tab.tabId);
+        }
       });
-      setEnteringTabIds((prev) => prev.filter((id) => keptIds.has(id)));
-      setPendingVisualTabActivationId((prev) =>
-        keptIds.has(prev) ? prev : null
-      );
-      setDelayedVisualActiveTabId((prev) => (keptIds.has(prev) ? prev : null));
+      if (keptTabs.length > 0) {
+        const keptIds = new Set(keptTabs.map((tab) => tab.tabId));
+        // Phones: Close all is tapped in the Apps window, over whatever page
+        // was up. Only a closed tab that was on screen gives way to one that
+        // stays; otherwise that page stays, and the tab waits behind it
+        // (as the one Apps brings back).
+        const staysOnPage = isMobile && !(show && qappFrameShowing);
+        const shownTab = staysOnPage && !selectedTab ? null : nextTab;
+        recentTabIdsRef.current = recentTabIdsRef.current.filter((id) =>
+          keptIds.has(id)
+        );
+        setActivatedTabIds((prev) => {
+          const next = new Set([...prev].filter((id) => keptIds.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
+        setEnteringTabIds((prev) => prev.filter((id) => keptIds.has(id)));
+        setPendingVisualTabActivationId((prev) =>
+          keptIds.has(prev) ? prev : null
+        );
+        setDelayedVisualActiveTabId((prev) =>
+          keptIds.has(prev) ? prev : null
+        );
+        setIsAddTabFocused(false);
+        setIsAddTabWaitingForPointerMove(false);
+        addTabPointerOriginRef.current = null;
+        setTabs(keptTabs);
+        setSelectedTab(shownTab);
+        if (!staysOnPage) {
+          setIsNewTabWindow(false);
+          if (isLocalDevTab(nextTab)) {
+            setDesktopViewMode('dev');
+            setDevMode('viewer');
+          } else {
+            setDesktopViewMode('apps');
+            setMode('viewer');
+          }
+        }
+        tabsTokenRef.current += 1;
+        executeEvent('setTabsToNav', {
+          data: {
+            tabs: keptTabs,
+            selectedTab: shownTab,
+            isNewTabWindow: staysOnPage ? isNewTabWindow : false,
+            tabsToken: tabsTokenRef.current,
+          },
+        });
+        if (!tabs.some((tab) => tab?.lock && isAsked(tab))) return;
+        setInfoSnack({
+          type: 'info',
+          message: t('core:app_tab.locked_kept_open', {
+            postProcess: 'capitalizeFirstChar',
+          }),
+        });
+        setOpenSnack(true);
+        return;
+      }
+      // GO: tapped in the phone's Apps window, which stays open (with the
+      // pinned apps) instead of going Home.
+      const staysInWindow =
+        isMobile && show && (isNewTabWindow || !selectedTab);
+      recentTabIdsRef.current = [];
+      setActivatedTabIds(new Set());
+      setTabs([]);
+      setSelectedTab(null);
       setIsAddTabFocused(false);
       setIsAddTabWaitingForPointerMove(false);
       addTabPointerOriginRef.current = null;
-      setTabs(lockedTabs);
-      setSelectedTab(shownTab);
-      if (!staysOnPage) {
-        setIsNewTabWindow(false);
-        if (isLocalDevTab(nextTab)) {
-          setDesktopViewMode('dev');
-          setDevMode('viewer');
-        } else {
-          setDesktopViewMode('apps');
-          setMode('viewer');
-        }
-      }
+      if (!staysInWindow) setIsNewTabWindow(false);
+      executeEvent('clearNavInput', {});
       tabsTokenRef.current += 1;
       executeEvent('setTabsToNav', {
         data: {
-          tabs: lockedTabs,
-          selectedTab: shownTab,
-          isNewTabWindow: staysOnPage ? isNewTabWindow : false,
+          tabs: [],
+          selectedTab: null,
+          isNewTabWindow: staysInWindow,
           tabsToken: tabsTokenRef.current,
         },
       });
-      setInfoSnack({
-        type: 'info',
-        message: t('core:app_tab.locked_kept_open', {
-          postProcess: 'capitalizeFirstChar',
-        }),
+      executeEvent('forceNavClear', {
+        data: { tabsToken: tabsTokenRef.current },
       });
-      setOpenSnack(true);
-      return;
-    }
-    // GO: tapped in the phone's Apps window, which stays open (its Open
-    // tabs section moves on to the pinned apps) instead of going Home.
-    const staysInWindow = isMobile && show && isNewTabWindow;
-    recentTabIdsRef.current = [];
-    setActivatedTabIds(new Set());
-    setTabs([]);
-    setSelectedTab(null);
-    setIsAddTabFocused(false);
-    setIsAddTabWaitingForPointerMove(false);
-    addTabPointerOriginRef.current = null;
-    if (!staysInWindow) setIsNewTabWindow(false);
-    executeEvent('clearNavInput', {});
-    tabsTokenRef.current += 1;
-    executeEvent('setTabsToNav', {
-      data: {
-        tabs: [],
-        selectedTab: null,
-        isNewTabWindow: staysInWindow,
-        tabsToken: tabsTokenRef.current,
-      },
-    });
-    executeEvent('forceNavClear', {
-      data: { tabsToken: tabsTokenRef.current },
-    });
-    if (staysInWindow) return;
-    setMode('home');
-    setDevMode('home');
-    returnFromAppsMode();
-    window.setTimeout(() => {
+      if (staysInWindow) return;
       setMode('home');
       setDevMode('home');
-    }, 0);
-  }, [
-    tabs,
-    selectedTab,
-    t,
-    isMobile,
-    show,
-    qappFrameShowing,
-    isNewTabWindow,
-    returnFromAppsMode,
-    setIsNewTabWindow,
-    setDesktopViewMode,
-    setMode,
-    setDevMode,
-  ]);
+      returnFromAppsMode();
+      window.setTimeout(() => {
+        setMode('home');
+        setDevMode('home');
+      }, 0);
+    },
+    [
+      tabs,
+      selectedTab,
+      t,
+      isMobile,
+      show,
+      qappFrameShowing,
+      isNewTabWindow,
+      returnFromAppsMode,
+      setIsNewTabWindow,
+      setDesktopViewMode,
+      setMode,
+      setDevMode,
+    ]
+  );
+
+  const closeAllTabs = useCallback(() => closeTabs(), [closeTabs]);
 
   useEffect(() => {
-    const closeAllTabsFunc = () => {
-      closeAllTabs();
+    const closeTabsFunc = (e) => {
+      const tabIds = e.detail?.data?.tabIds;
+      if (Array.isArray(tabIds) && tabIds.length) closeTabs(tabIds);
     };
-    subscribeToEvent('closeAllTabs', closeAllTabsFunc);
+    subscribeToEvent('closeAllTabs', closeAllTabs);
+    subscribeToEvent('closeTabs', closeTabsFunc);
     return () => {
-      unsubscribeFromEvent('closeAllTabs', closeAllTabsFunc);
+      unsubscribeFromEvent('closeAllTabs', closeAllTabs);
+      unsubscribeFromEvent('closeTabs', closeTabsFunc);
     };
-  }, [closeAllTabs]);
+  }, [closeAllTabs, closeTabs]);
 
   useEffect(() => {
     if (!show) {

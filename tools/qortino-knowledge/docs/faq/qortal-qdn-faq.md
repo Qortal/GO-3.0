@@ -430,7 +430,7 @@ Also asked as: open a qortal link in hub · paste a qortal link in hub · hub se
 
 ## Q: How do I open a qortal:// link in Qortal GO?
 
-A: Tap it in a chat message or an app, or paste it into GO's top search bar, which says "Search apps or enter qortal:// link", and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
+A: Tap it in a chat message or an app, or paste it into GO's search bar, in the top bar or at the bottom of the Apps window, and choose Open as Qortal link. On Android, tapping a qortal:// link in another app, such as a browser or a messenger, opens GO as well.
 
 Also asked as: open a qortal link in go · qortal link on android · paste a qortal link in go · go top bar qortal link · open qortal link go · how to open a qortal link on phone · tap a qortal link to open go
 
@@ -926,7 +926,7 @@ Also asked as: link to another qdn website · qortal links in my website · show
 
 ## Q: Can I publish a website from Qortal GO?
 
-A: Yes, if GO is connected to your own node or to a private node you have the API key for: the My apps tab in GO's Q-Apps library has the same publish website form as Hub. On the public node it doesn't work, because the public node doesn't take uploads.
+A: Yes, if GO is connected to your own node or to a private node you have the API key for: My apps, the rocket button at the top of GO's Apps window, has the same publish website form as Hub. On the public node it doesn't work, because the public node doesn't take uploads.
 
 Also asked as: publish website from go · publish site on my phone qortal · go my apps publish website · upload website with qortal go · publish website go · publish a website on my phone · phone website publish qdn
 
@@ -1226,7 +1226,7 @@ Also asked as: public vs private gateway · private gateway for one website · g
 
 ## Q: Where do I see the apps and websites I published?
 
-A: In the Q-Apps library's My apps tab in Hub or GO. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
+A: In Hub, in the My apps tab of the Q-Apps library; in GO, under the rocket button at the top of the Apps window. It lists your published apps and your published websites for your names, with buttons to update them or publish something new.
 
 Also asked as: my published apps · my published websites · see what i published in hub · my apps tab published · where are my published apps · apps i published · list of my qdn apps
 

@@ -1,15 +1,22 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   settingsLocalLastUpdatedAtom,
   sortablePinnedAppsAtom,
   userInfoAtom,
 } from '../../atoms/global';
+import { APP_BOOKMARKS_STORAGE_KEY } from '../Apps/AppBookmarks/bookmarkStorage';
 import { launcherEditsAtom } from '../Apps/AppsLauncher/launcherQdnSync';
 import { useTopBarPin } from './useTopBarPin';
 import type { OpenTab } from './useOpenTabs';
+
+// Saved in the background, encrypted: that would end after the test did.
+vi.mock('./mobileTabOrganization', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./mobileTabOrganization')>()),
+  saveMobileTabOrganization: async () => {},
+}));
 
 const setup = (
   tab: OpenTab | null,
@@ -36,7 +43,49 @@ const savedPins = () =>
 
 afterEach(() => {
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
+
+/** The account's bookmarks: Q-Tube and a page of Q-Blog, each in a folder. */
+const withFolders = () => {
+  const bookmark = (id: string, appName: string, path: string) => ({
+    id,
+    name: appName,
+    service: 'APP',
+    appName,
+    path,
+    link: `qortal://APP/${appName}`,
+    folderId: id,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const kept: Record<string, unknown> = {
+    [APP_BOOKMARKS_STORAGE_KEY]: {
+      QAlice: {
+        folders: [
+          { id: 'media', name: 'Media', createdAt: 1, updatedAt: 1 },
+          { id: 'reading', name: 'Reading', createdAt: 1, updatedAt: 1 },
+        ],
+        bookmarks: [
+          bookmark('media', 'Q-Tube', ''),
+          bookmark('reading', 'Q-Blog', 'post/1'),
+        ],
+        updatedAt: 1,
+      },
+    },
+  };
+  vi.stubGlobal('appStorage', {
+    get: async (key: string) => structuredClone(kept[key]),
+    set: async (key: string, value: unknown) => {
+      kept[key] = structuredClone(value);
+    },
+    delete: async () => undefined,
+  });
+  return () =>
+    (kept[APP_BOOKMARKS_STORAGE_KEY] as any).QAlice.bookmarks.map(
+      (entry: { appName: string }) => entry.appName
+    );
+};
 
 describe('useTopBarPin', () => {
   it('pins the app on screen, and unpins it again', () => {
@@ -132,6 +181,53 @@ describe('useTopBarPin', () => {
       setup({ tabId: 'w', internal: 'wallets' }, 'qortal://wallets').hook.result
         .current
     ).toBeNull();
+  });
+
+  it('knows the folder an app is in, and takes it out of it with its pin', async () => {
+    const bookmarked = withFolders();
+    const tab = { tabId: 't1', name: 'Q-Tube', service: 'APP' };
+    const { store, hook } = setup(tab, 'qortal://APP/Q-Tube/channel/x');
+    await waitFor(() =>
+      expect(hook.result.current?.folder).toEqual({
+        id: 'media',
+        name: 'Media',
+      })
+    );
+    expect(hook.result.current?.pinned).toBe(true);
+
+    act(() => hook.result.current!.toggle());
+    expect(hook.result.current).toMatchObject({ folder: null, pinned: false });
+    expect(store.get(sortablePinnedAppsAtom)).toEqual([]);
+    expect(store.get(launcherEditsAtom).count).toBe(1);
+    await waitFor(() => expect(bookmarked()).toEqual(['Q-Blog']));
+
+    act(() => hook.result.current!.toggle());
+    expect(hook.result.current).toMatchObject({ folder: null, pinned: true });
+  });
+
+  it('counts an app that only stands in a folder as pinned', async () => {
+    withFolders();
+    const tab = { tabId: 't1', name: 'Q-Tube', service: 'APP' };
+    const { hook } = setup(tab, 'qortal://APP/Q-Tube', []);
+    await waitFor(() => expect(hook.result.current?.folder).toBeTruthy());
+    expect(hook.result.current?.pinned).toBe(true);
+  });
+
+  it('knows the folder of a bookmarked page, only on that page', async () => {
+    const bookmarked = withFolders();
+    const tab = { tabId: 't1', name: 'Q-Blog', service: 'APP' };
+    const { hook } = setup(tab, 'qortal://APP/Q-Blog/post/1', []);
+    await waitFor(() =>
+      expect(hook.result.current?.folder?.name).toBe('Reading')
+    );
+    // The page is there, the app is not pinned.
+    expect(hook.result.current?.pinned).toBe(false);
+    act(() => hook.result.current!.toggle());
+    expect(hook.result.current?.pinned).toBe(true);
+    expect(bookmarked()).toContain('Q-Blog');
+
+    hook.rerender({ t: tab, u: 'qortal://APP/Q-Blog/post/2' });
+    expect(hook.result.current?.folder).toBeNull();
   });
 
   it('follows the tab on screen', () => {

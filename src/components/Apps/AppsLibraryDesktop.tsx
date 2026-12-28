@@ -54,9 +54,17 @@ import {
 } from './AppsLibrary';
 import { LibraryTabPanel } from './AppsLibrary/LibraryTabPanel';
 import { AppCardEnhanced, AppCardListItem } from './AppCard';
-import { withTabBarSpace } from '../Mobile/mobileBarHeights';
+import {
+  APPS_SEARCH_BAR_GAP_PX,
+  APPS_SEARCH_BAR_HEIGHT_PX,
+  withTabBarSpace,
+} from '../Mobile/mobileBarHeights';
+import { AppsBottomSearch } from '../Mobile/appsSearch/AppsBottomSearch';
+import { usePageFilter } from '../Mobile/appsSearch/usePageFilter';
+import { AppsTopBarActions } from '../Mobile/appsTopBar/AppsTopBarActions';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
 import { PinnedHome } from '../Mobile/tabsHome/PinnedHome';
+import { folderToOpenAtom } from '../Mobile/tabsHome/folderToOpen';
 import { OpenTabsSection } from '../Mobile/tabsHome/OpenTabsSection';
 import { getOpenAppTabCount } from '../Mobile/openAppTabCount';
 import {
@@ -96,15 +104,14 @@ const AppsLibraryDesktopInner = ({
   externalSearchRequest,
   contentHeight,
 }) => {
-  // GO: phones open on the open tabs when there are any, else on the
-  // pinned apps (and land there again each time the window opens, below).
-  const [currentTab, setCurrentTab] = useState<AppsLibraryTabValue>(() =>
-    isMobile ? (getOpenAppTabCount() > 0 ? 'tabs' : 'pinned') : 'official'
+  // GO: phones open on the open tabs with the pinned apps under them (and
+  // land there again each time the window opens, below).
+  const [currentTab, setCurrentTab] = useState<AppsLibraryTabValue>(
+    isMobile ? 'home' : 'official'
   );
-  // Both phone sections from the start: the open tabs follow the tab
-  // broadcasts from then on, so they never show empty for a moment.
+  // The open tabs follow the tab broadcasts from the start.
   const [mountedTabs, setMountedTabs] = useState<Set<AppsLibraryTabValue>>(
-    () => new Set(isMobile ? ['tabs', 'pinned'] : ['official'])
+    () => new Set([isMobile ? 'home' : 'official'])
   );
   // Every tab shares one scroll container; remember each tab's position.
   const tabScrollTopRef = useRef<Partial<Record<AppsLibraryTabValue, number>>>(
@@ -139,6 +146,19 @@ const AppsLibraryDesktopInner = ({
     setDebouncedSearchValue(externalSearchRequest?.query || '');
   }, [externalSearchRequest?.nonce]);
 
+  // GO: on these two pages the search at the bottom filters the page itself.
+  const filteredPage =
+    isMobile && (currentTab === 'official' || currentTab === 'community')
+      ? currentTab
+      : null;
+  const {
+    typed: filterTyped,
+    setTyped: setFilterTyped,
+    applied: pageFilter,
+    elsewhere: filterElsewhere,
+    clear: clearPageFilter,
+  } = usePageFilter(filteredPage, availableQapps);
+
   // Shows a section; search results, if any, stay over it.
   const showSection = useCallback((tab: AppsLibraryTabValue) => {
     setCurrentTab(tab);
@@ -159,38 +179,69 @@ const AppsLibraryDesktopInner = ({
       // nothing visible (every tab looks unselected while searching).
       setSearchValue('');
       setDebouncedSearchValue('');
+      clearPageFilter();
       showSection(tab);
     },
-    [showSection]
+    [clearPageFilter, showSection]
   );
+  // From a page without a match to the other one, with what was typed: all of
+  // the matches it was offered for, from the first one on.
+  const showFilterElsewhere = useCallback(() => {
+    const target = currentTab === 'official' ? 'community' : 'official';
+    if (target === 'community') {
+      setCategoryFilter('all');
+      setStatusFilter('all');
+    }
+    tabScrollTopRef.current[target] = 0;
+    showSection(target);
+  }, [currentTab, showSection]);
 
   // GO: each time the Apps window comes on screen on a phone (over an app,
-  // or Apps coming back from another section), it opens on the open tabs if
-  // there are any, else on the pinned apps. Going to an app's info, a
+  // or Apps coming back from another section), it opens on the open tabs and
+  // pinned apps, at the top when tabs are open. Going to an app's info, a
   // category or a publish form and back is not opening it: the section the
   // user was in stays. A search from the top bar that opened it keeps its
   // results; the section is picked under them. The count is read, not
   // watched, so the library does not render for the tab broadcasts.
   const windowOnScreen = Boolean(isWindowOpen) && isSectionActive;
   const wasOnScreenRef = useRef(windowOnScreen);
+  const landOnOpenTabsRef = useRef(false);
   useLayoutEffect(() => {
     const wasOnScreen = wasOnScreenRef.current;
     wasOnScreenRef.current = windowOnScreen;
     if (!isMobile || !windowOnScreen || wasOnScreen) return;
-    showSection(getOpenAppTabCount() > 0 ? 'tabs' : 'pinned');
-  }, [isMobile, showSection, windowOnScreen]);
-  // The Pinned home's "browse apps" (memoized there too).
+    landOnOpenTabsRef.current = getOpenAppTabCount() > 0;
+    clearPageFilter();
+    showSection('home');
+  }, [clearPageFilter, isMobile, showSection, windowOnScreen]);
+  // A folder of the pinned apps was asked for from an app's link window: to
+  // their page, without the results of an earlier search over it.
+  const folderToOpen = useAtomValue(folderToOpenAtom);
+  useEffect(() => {
+    if (isMobile && folderToOpen) handleTabChange('home');
+  }, [folderToOpen, handleTabChange, isMobile]);
+  // The pinned apps' "browse apps" (memoized there too).
   const browseOfficialApps = useCallback(
     () => handleTabChange('official'),
     [handleTabChange]
   );
-  const showOpenTabs = useCallback(
-    () => handleTabChange('tabs'),
-    [handleTabChange]
-  );
-  const showPinned = useCallback(
-    () => handleTabChange('pinned'),
-    [handleTabChange]
+  const openTabsRef = useRef<HTMLDivElement | null>(null);
+  const pinnedRef = useRef<HTMLDivElement | null>(null);
+  // Phones and tablets with the round buttons at the bottom search from
+  // there; with the buttons in the top bar (landscape), the search stays
+  // there with them.
+  const navInTopBar = useGoLayout((l) => l.navInTopBar);
+  const isLibraryShown = isMobile && Boolean(isShow) && isSectionActive;
+  const isHomeShown = isLibraryShown && currentTab === 'home';
+  const bottomSearchSpace =
+    isMobile && !navInTopBar
+      ? APPS_SEARCH_BAR_HEIGHT_PX + APPS_SEARCH_BAR_GAP_PX
+      : 0;
+  // My apps, in the top bar: there, and back to the first page.
+  const isMyAppsShown = currentTab === 'my-apps' && !isSearchActive;
+  const toggleMyApps = useCallback(
+    () => handleTabChange(isMyAppsShown ? 'home' : 'my-apps'),
+    [handleTabChange, isMyAppsShown]
   );
 
   const handleTabReselect = useCallback(() => {
@@ -207,10 +258,6 @@ const AppsLibraryDesktopInner = ({
   // the container), and put it back when the tab or the results go away.
   const currentTabRef = useRef(currentTab);
   currentTabRef.current = currentTab;
-  // The last open tab closed (by its ×, or Close all): on to the pinned apps.
-  const onOpenTabsEmpty = useCallback(() => {
-    if (currentTabRef.current === 'tabs') showSection('pinned');
-  }, [showSection]);
   const searchResultsActiveRef = useRef(isSearchResultsActive);
   searchResultsActiveRef.current = isSearchResultsActive;
 
@@ -236,6 +283,33 @@ const AppsLibraryDesktopInner = ({
     setSectionsHidden(false);
     scrollParent.scrollTop = tabScrollTopRef.current[currentTab] ?? 0;
   }, [currentTab, isSearchResultsActive, scrollParent]);
+
+  // Another filter: the page from its first app on. Picking another page
+  // clears the filter too, and that page keeps its own place.
+  const filteredRef = useRef({ page: filteredPage, text: pageFilter });
+  useLayoutEffect(() => {
+    const last = filteredRef.current;
+    filteredRef.current = { page: filteredPage, text: pageFilter };
+    if (!scrollParent || last.page !== filteredPage) return;
+    if (last.text === pageFilter) return;
+    ignoreScrollUntilRef.current = performance.now() + 150;
+    setSectionsHidden(false);
+    scrollParent.scrollTop = 0;
+  }, [filteredPage, pageFilter, scrollParent]);
+
+  // The window opened with tabs open: up to them, once the library is laid
+  // out (a hidden page takes no scroll position).
+  useLayoutEffect(() => {
+    if (!landOnOpenTabsRef.current || !isShow || !scrollParent) return;
+    landOnOpenTabsRef.current = false;
+    tabScrollTopRef.current.home = 0;
+    if (currentTabRef.current !== 'home' || searchResultsActiveRef.current) {
+      return;
+    }
+    ignoreScrollUntilRef.current = performance.now() + 150;
+    setSectionsHidden(false);
+    scrollParent.scrollTop = 0;
+  }, [isShow, scrollParent, windowOnScreen]);
 
   useEffect(() => {
     if (!isMobile || !scrollParent) return;
@@ -356,41 +430,23 @@ const AppsLibraryDesktopInner = ({
         {isMobile ? (
           <LibraryTabPanel
             activeTab={currentTab}
-            isMounted={mountedTabs.has('tabs')}
+            isMounted={mountedTabs.has('home')}
             isSearchActive={isSearchResultsActive}
-            tab="tabs"
+            tab="home"
           >
-            <OpenTabsSection
-              isVisible={
-                Boolean(isShow) &&
-                isSectionActive &&
-                isTabActive('tabs') &&
-                !isSearchResultsActive
-              }
-              onEmpty={onOpenTabsEmpty}
-              onShowPinned={showPinned}
-            />
-          </LibraryTabPanel>
-        ) : null}
-
-        {isMobile ? (
-          <LibraryTabPanel
-            activeTab={currentTab}
-            isMounted={mountedTabs.has('pinned')}
-            isSearchActive={isSearchResultsActive}
-            tab="pinned"
-          >
-            <PinnedHome
-              isVisible={
-                Boolean(isShow) &&
-                isSectionActive &&
-                isTabActive('pinned') &&
-                !isSearchResultsActive
-              }
-              onBrowseApps={browseOfficialApps}
-              onShowOpenTabs={showOpenTabs}
-              scrollParent={scrollParent}
-            />
+            <Box ref={openTabsRef}>
+              <OpenTabsSection
+                isVisible={isHomeShown && !isSearchResultsActive}
+              />
+            </Box>
+            <Box ref={pinnedRef}>
+              <PinnedHome
+                bottomSpacePx={bottomSearchSpace}
+                isVisible={isHomeShown && !isSearchResultsActive}
+                onBrowseApps={browseOfficialApps}
+                scrollParent={scrollParent}
+              />
+            </Box>
           </LibraryTabPanel>
         ) : null}
 
@@ -404,8 +460,10 @@ const AppsLibraryDesktopInner = ({
             availableQapps={availableQapps}
             isActive={isTabActive('official')}
             isMobile={isMobile}
+            elsewhere={filterElsewhere}
             myName={myName}
-            searchValue={debouncedSearchValue}
+            onShowElsewhere={showFilterElsewhere}
+            searchValue={isMobile ? pageFilter : debouncedSearchValue}
           />
         </LibraryTabPanel>
 
@@ -419,19 +477,22 @@ const AppsLibraryDesktopInner = ({
             availableQapps={availableQapps}
             categories={categories}
             categoryValue={categoryFilter}
+            elsewhere={filterElsewhere}
             isActive={isTabActive('community')}
             isMobile={isMobile}
             myName={myName}
             onCategoryChange={setCategoryFilter}
+            onShowElsewhere={showFilterElsewhere}
             onSortChange={setSortOption}
             onStatusChange={setStatusFilter}
             scrollParent={scrollParent}
-            searchValue={debouncedSearchValue}
+            searchValue={isMobile ? pageFilter : debouncedSearchValue}
             sortValue={sortOption}
             statusValue={statusFilter}
           />
         </LibraryTabPanel>
 
+        {/* On phones a filter of the community apps. */}
         <LibraryTabPanel
           activeTab={currentTab}
           isMounted={mountedTabs.has('categories')}
@@ -462,6 +523,7 @@ const AppsLibraryDesktopInner = ({
           />
         </LibraryTabPanel>
 
+        {/* On phones a button in the top bar. */}
         <LibraryTabPanel
           activeTab={currentTab}
           isMounted={mountedTabs.has('private')}
@@ -482,6 +544,8 @@ const AppsLibraryDesktopInner = ({
         height: contentHeight || '100%',
         overflow: 'hidden',
         paddingTop: isMobile ? 0 : '30px',
+        // The search bar at the bottom is placed in it.
+        position: 'relative',
       }}
     >
       {/* Fixed Header Section (wide screens; phones put the section buttons
@@ -684,8 +748,8 @@ const AppsLibraryDesktopInner = ({
             // Clear of the floating tab buttons while they are over it.
             pb: isMobile
               ? withTabBarSpace(
-                  32,
-                  'calc(32px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))'
+                  32 + bottomSearchSpace,
+                  `calc(${32 + bottomSearchSpace}px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))`
                 )
               : 0,
             scrollbarWidth: showLibraryScrollbar ? 'auto' : 'none',
@@ -728,6 +792,28 @@ const AppsLibraryDesktopInner = ({
           {renderTabContent()}
         </AppsDesktopLibraryBody>
       </AppsDesktopLibraryBody>
+      {isMobile ? (
+        <>
+          <AppsBottomSearch
+            canJump={currentTab === 'home' && !isSearchResultsActive}
+            filterPage={isSearchResultsActive ? null : filteredPage}
+            filterText={filterTyped}
+            isInTopBar={navInTopBar}
+            isVisible={isLibraryShown}
+            onFilterText={setFilterTyped}
+            openTabsRef={openTabsRef}
+            pinnedRef={pinnedRef}
+            scrollParent={scrollParent}
+          />
+          <AppsTopBarActions
+            isMyAppsShown={isMyAppsShown}
+            isShown={isLibraryShown}
+            myAddress={myAddress}
+            myName={myName}
+            onToggleMyApps={toggleMyApps}
+          />
+        </>
+      ) : null}
     </AppsLibraryContainer>
   );
 };
