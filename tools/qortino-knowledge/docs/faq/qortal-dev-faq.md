@@ -100,7 +100,7 @@ Also asked as: IS_USING_PUBLIC_NODE in q-app code · detect public node q-app ·
 
 ## Q: Which qortalRequest actions fail on a public node?
 
-A: Hub and GO refuse these on a public node: GET_LIST_ITEMS, ADD_LIST_ITEMS and DELETE_LIST_ITEM, GET_HOSTED_DATA and DELETE_HOSTED_DATA, ADMIN_ACTION, the foreign server and foreign fee settings, sending any coin other than QORT, and ARRR wallet reads; the error says the action can't be done through a public node. Publishes fail there too, because the public node takes no uploads without its API key. Handle these quietly and explain what the user's own node would add.
+A: Hub and GO refuse these on a public node: GET_LIST_ITEMS, ADD_LIST_ITEMS and DELETE_LIST_ITEM, GET_HOSTED_DATA and DELETE_HOSTED_DATA, ADMIN_ACTION, the foreign server and foreign fee settings, sending any coin other than QORT, creating sell orders, and ARRR wallet reads; GO also refuses buy orders there. The error says the action can't be done through a public node. Publishes fail there too, because the public node takes no uploads without its API key. Handle these quietly and explain what the user's own node would add.
 
 Also asked as: q-app actions refused public node · qortalRequest fails on public node · which q-app actions need own node · list items fail public node · foreign coin send public node
 
@@ -1402,7 +1402,7 @@ Also asked as: streamed-v1 encryption · encrypt big file while uploading · enc
 
 ## Q: Can my app create trade orders?
 
-A: Yes. CREATE_TRADE_SELL_ORDER takes qortAmount, foreignBlockchain and foreignAmount; CREATE_TRADE_BUY_ORDER takes crosschainAtInfo (the offers to buy) and foreignBlockchain; CANCEL_TRADE_SELL_ORDER takes atAddress. Each shows the amounts and an estimated fee and needs the confirmation tick. Trading uses the foreign coin's private key, so the approval says where it goes: the user's own node, or the trade proxy on a public node.
+A: Yes. CREATE_TRADE_SELL_ORDER takes qortAmount, foreignBlockchain and foreignAmount; CREATE_TRADE_BUY_ORDER takes crosschainAtInfo (the offers to buy) and foreignBlockchain; CANCEL_TRADE_SELL_ORDER takes atAddress. Each shows the amounts and an estimated fee and needs the confirmation tick. On a public node GO refuses both order requests at once, without a dialog, because that node would get the coin's private key or control the QORT for sale. On the user's own node, the buy approval names where the key goes.
 
 Also asked as: CREATE_TRADE_SELL_ORDER fields · CREATE_TRADE_BUY_ORDER request · CANCEL_TRADE_SELL_ORDER atAddress · trade portal actions q-app · sell qort order from q-app code
 

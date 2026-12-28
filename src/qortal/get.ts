@@ -143,8 +143,8 @@ import {
 import { hasInvisibleCharacters } from '../utils/hasInvisibleCharacters';
 import {
   assertForeignKeyEgress,
+  assertSellOrderNode,
   foreignKeyConsentFields,
-  foreignKeyProxyConsentFields,
 } from '../utils/foreignKeyEgress';
 import { nodePathSegment } from '../utils/nodeEndpointPath';
 import {
@@ -2278,8 +2278,8 @@ async function requireAuthenticatedSession(
   await getUserAccount({ isFromExtension, appInfo });
 }
 
-export const checkArrrSyncStatus = async (seed) => {
-  const _url = await createEndpoint(`/crosschain/arrr/syncstatus`);
+export const checkArrrSyncStatus = async (seed, url?: string) => {
+  const _url = url ?? (await createEndpoint(`/crosschain/arrr/syncstatus`));
   assertForeignKeyEgress(_url, 'ARRR');
   let tries = 0; // Track the number of attempts
 
@@ -4464,7 +4464,15 @@ export const getWalletBalance = async (
   }
 };
 
-const getPirateWallet = async (arrrSeed58) => {
+type ArrrAddressUrls = { syncStatus: string; walletAddress: string };
+
+/** Both endpoints that get the ARRR seed when the wallet address is looked up. */
+const arrrAddressUrls = async (): Promise<ArrrAddressUrls> => ({
+  syncStatus: await createEndpoint('/crosschain/arrr/syncstatus'),
+  walletAddress: await createEndpoint('/crosschain/arrr/walletaddress'),
+});
+
+const getPirateWallet = async (arrrSeed58, approvedUrls?: ArrrAddressUrls) => {
   const isGateway = await isRunningGateway();
   if (isGateway) {
     throw new Error(
@@ -4475,8 +4483,9 @@ const getPirateWallet = async (arrrSeed58) => {
     );
   }
   const bodyToString = arrrSeed58;
-  await checkArrrSyncStatus(bodyToString);
-  const url = await createEndpoint(`/crosschain/arrr/walletaddress`);
+  const urls = approvedUrls ?? (await arrrAddressUrls());
+  await checkArrrSyncStatus(bodyToString, urls.syncStatus);
+  const url = urls.walletAddress;
   assertForeignKeyEgress(url, 'ARRR');
   const response = await fetch(url, {
     method: 'POST',
@@ -4497,7 +4506,14 @@ const getPirateWallet = async (arrrSeed58) => {
   return res;
 };
 
-export const getUserWalletFunc = async (coin) => {
+/**
+ * `approvedUrls`: where the user agreed to send the ARRR seed for the address;
+ * without them the current node is asked.
+ */
+export const getUserWalletFunc = async (
+  coin,
+  approvedUrls?: ArrrAddressUrls
+) => {
   let userWallet = {};
   const wallet = await getSaveWallet();
   const address = wallet.address0;
@@ -4538,7 +4554,10 @@ export const getUserWalletFunc = async (coin) => {
       break;
     case 'ARRR':
     case 'PIRATECHAIN': {
-      const arrrAddress = await getPirateWallet(parsedData.arrrSeed58);
+      const arrrAddress = await getPirateWallet(
+        parsedData.arrrSeed58,
+        approvedUrls
+      );
       userWallet['address'] = arrrAddress;
       break;
     }
@@ -7063,6 +7082,19 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
   }
   const isGateway = await isRunningGateway();
   const foreignBlockchain = data.foreignBlockchain;
+  // The node gets the coin's private key, so it is checked before any lookup:
+  // a refused order costs no request and shows no dialog. The order is sent to
+  // this same URL, so the key only reaches the node the approval named.
+  // (A trade signed on this device sends no key and must not be stopped here.)
+  const buyUrl = await createEndpoint(
+    foreignBlockchain === 'PIRATECHAIN'
+      ? '/crosschain/tradebot/respond'
+      : '/crosschain/tradebot/respondmultiple'
+  );
+  const egress = assertForeignKeyEgress(
+    buyUrl,
+    SELLER_FOREIGN_FEE[foreignBlockchain]?.ticker ?? String(foreignBlockchain)
+  );
   const atAddresses = data.crosschainAtInfo?.map(
     (order) => order.qortalAtAddress
   );
@@ -7089,19 +7121,7 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
 
   try {
     const buyingFees = await getBuyingFees(foreignBlockchain);
-    const foreignKeyFields = isGateway
-      ? foreignKeyProxyConsentFields(buyingFees.ticker)
-      : foreignKeyConsentFields(
-          assertForeignKeyEgress(
-            await createEndpoint(
-              foreignBlockchain === 'PIRATECHAIN'
-                ? '/crosschain/tradebot/respond'
-                : '/crosschain/tradebot/respondmultiple'
-            ),
-            buyingFees.ticker
-          ),
-          buyingFees.ticker
-        );
+    const foreignKeyFields = foreignKeyConsentFields(egress, buyingFees.ticker);
     const resPermission = await getUserPermission(
       {
         text1: i18n.t('question:permission.buy_order', {
@@ -7121,10 +7141,6 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
             }, 0)
           ),
           ticker: buyingFees.ticker,
-          postProcess: 'capitalizeFirstChar',
-        }),
-        highlightedText: i18n.t('auth:node.using_public_gateway', {
-          gateway: isGateway,
           postProcess: 'capitalizeFirstChar',
         }),
         fee: '',
@@ -7167,6 +7183,7 @@ export const createBuyOrder = async (data, isFromExtension, appInfo?) => {
         crosschainAtInfo,
         isGateway,
         foreignBlockchain,
+        url: buyUrl,
       });
       return resBuyOrder;
     } else {
@@ -7293,6 +7310,8 @@ const findFailedTradebot = async (createBotCreationTimestamp, body) => {
 const tradeBotCreateRequest = async (body, keyPair, fundingAtomic) => {
   const txn = new TradeBotCreateRequest().createTransaction(body);
   const url = await createEndpoint(`/crosschain/tradebot/create`);
+  // Checked again: the node may have been changed while the dialog was open.
+  assertSellOrderNode(url);
   const bodyToString = JSON.stringify(txn);
 
   const unsignedTxnResponse = await fetch(url, {
@@ -7362,18 +7381,21 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
     throw new Error(errorMsg);
   }
 
+  assertSellOrderNode(await createEndpoint('/crosschain/tradebot/create'));
+
   const parsedForeignAmount = Number(data.foreignAmount)?.toFixed(8);
   // Exact amounts: the DEPLOY_AT must fund the AT with exactly this.
   const amounts = sellOrderAmounts(data.qortAmount);
 
   // An ARRR receiving address comes from the node, which needs the ARRR seed
-  // for it: warn in the sell dialog and look the address up only after accept.
-  const arrrSeedConsentFields = isArrrCoin(data.foreignBlockchain)
+  // for it: warn in the sell dialog and look the address up only after accept,
+  // on the node the dialog named.
+  const arrrUrls = isArrrCoin(data.foreignBlockchain)
+    ? await arrrAddressUrls()
+    : undefined;
+  const arrrSeedConsentFields = arrrUrls
     ? foreignKeyConsentFields(
-        assertForeignKeyEgress(
-          await createEndpoint('/crosschain/arrr/walletaddress'),
-          'ARRR'
-        ),
+        assertForeignKeyEgress(arrrUrls.walletAddress, 'ARRR'),
         'ARRR'
       )
     : {};
@@ -7398,7 +7420,10 @@ export const createSellOrder = async (data, isFromExtension, appInfo?) => {
     );
     const { accepted } = resPermission;
     if (accepted) {
-      const receivingAddress = await getUserWalletFunc(data.foreignBlockchain);
+      const receivingAddress = await getUserWalletFunc(
+        data.foreignBlockchain,
+        arrrUrls
+      );
       const resKeyPair = await getKeyPair();
       const parsedData = resKeyPair;
       const userPublicKey = parsedData.publicKey;

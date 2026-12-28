@@ -7,6 +7,8 @@ import {
   it,
   vi,
 } from 'vitest';
+import i18n from 'i18next';
+import { getData } from '../../utils/chromeStorage';
 import { UnsafeNodeEndpointError } from '../../utils/nodeEndpointPath';
 
 // Loads the real background.ts (src/test/setup.ts mocks it for every other
@@ -206,5 +208,76 @@ describe('createBuyOrderTx on the user’s own node (GO-33)', () => {
     );
     expect(result.extra.node).toBe(NODE);
     expect(JSON.stringify(result)).not.toContain('apiKey');
+  });
+
+  it('posts to the node the user approved, not the one set since', async () => {
+    const approved = 'https://mynode.example.com';
+    const url = `${approved}/crosschain/tradebot/respondmultiple?apiKey=abc`;
+    useNode('https://other.example.com', 'def');
+    const fetchMock = stubTradeNode(true);
+
+    const result = await bg.createBuyOrderTx({ ...order, url });
+
+    expect(fetchMock.mock.calls.map(([to]) => to)).toEqual([url]);
+    expect(result.extra.node).toBe(approved);
+    expect(JSON.stringify(result)).not.toContain('apiKey');
+  });
+});
+
+describe('createBuyOrderTx on a public node', () => {
+  const PUBLIC_URL =
+    'https://api.qortal.org/crosschain/tradebot/respondmultiple';
+  let translate: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    // No node set: GO uses the public gateway.
+    storage.values.walletInfo = { address0: 'QmyAddress' };
+    storage.values.keyPair = {
+      ltcPrivateKey: LTC_PRIVATE_KEY,
+      arrrSeed58: 'ARRR_SEED_FOR_TEST',
+    };
+    vi.mocked(getData).mockClear();
+    translate = vi
+      .spyOn(i18n, 't')
+      .mockImplementation(((key: string) => key) as never);
+  });
+
+  afterEach(() => {
+    translate.mockRestore();
+  });
+
+  it.each([
+    [
+      'LITECOIN on the gateway',
+      { foreignBlockchain: 'LITECOIN', isGateway: true },
+      'question:message.generic.no_action_public_node',
+    ],
+    [
+      'PIRATECHAIN on the gateway',
+      { foreignBlockchain: 'PIRATECHAIN', isGateway: true },
+      'question:message.generic.no_action_public_node',
+    ],
+    [
+      'LITECOIN when the node set is public',
+      { foreignBlockchain: 'LITECOIN', isGateway: false },
+      'question:message.error.foreign_key_public_node',
+    ],
+    [
+      'LITECOIN when the approved node is public',
+      { foreignBlockchain: 'LITECOIN', isGateway: false, url: PUBLIC_URL },
+      'question:message.error.foreign_key_public_node',
+    ],
+  ])('refuses %s without reading the coin key', async (_label, tx, message) => {
+    const fetchMock = stubTradeNode(true);
+
+    await expect(
+      bg.createBuyOrderTx({
+        crosschainAtInfo: [{ qortalAtAddress: 'AT_ADDRESS_1' }],
+        ...tx,
+      })
+    ).rejects.toThrow(message);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getData).not.toHaveBeenCalledWith('keyPair');
   });
 });

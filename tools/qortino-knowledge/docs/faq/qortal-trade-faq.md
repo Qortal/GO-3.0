@@ -69,13 +69,13 @@ Also asked as: send ltc from qortal · withdraw litecoin qortal · transfer ltc 
 A: 1. Find your LTC address in Q-Wallets (Litecoin, Receive) or in Q-Trade (LTC, Receive) and copy it.
 2. On the exchange, withdraw LTC to that address.
 3. Wait for the Litecoin network to confirm it; the balance then shows in Q-Wallets and Q-Trade. Receiving works on the public node too.
-Then you can buy QORT with it in Q-Trade.
+Then you can buy QORT with it in Q-Trade; in GO that needs your own node.
 
 Also asked as: send ltc from exchange to qortal · deposit litecoin qortal · fund ltc wallet qortal · transfer ltc from coinbase to qortal · exchange to qortal wallet · get ltc into qortal
 
 ## Q: Can I buy QORT with dollars, euros or a card?
 
-A: Not inside Qortal: Q-Trade only swaps QORT for other coins (LTC, BTC, DOGE, DGB, RVN and ARRR). The usual way is to buy LTC on an exchange, send it to your Qortal LTC address, then buy QORT in Q-Trade. qortal.dev also notes that the NonKYC.io exchange lists QORT against USDT.
+A: Not inside Qortal: Q-Trade only swaps QORT for other coins (LTC, BTC, DOGE, DGB, RVN and ARRR). The usual way is to buy LTC on an exchange, send it to your Qortal LTC address, then buy QORT in Q-Trade (in GO this needs your own node). qortal.dev also notes that the NonKYC.io exchange lists QORT against USDT.
 
 Also asked as: buy qort with usd · buy qort with credit card · buy qort with fiat · buy qort with paypal · buy qort with euros
 
@@ -151,7 +151,7 @@ Also asked as: qort balance is insufficient · insufficient balance send qort ·
 
 ## Q: Can I send QORT while I'm on the public node?
 
-A: Yes. QORT payments are signed in Hub or GO and only passed to the node, so they work on the public node too. What needs your own node is sending other coins (LTC, BTC and so on), using the ARRR wallet and selling on Q-Trade.
+A: Yes. QORT payments are signed in Hub or GO and only passed to the node, so they work on the public node too. What needs your own node is sending other coins (LTC, BTC and so on), using the ARRR wallet and selling QORT on Q-Trade; in GO, buying QORT there too.
 
 Also asked as: send qort public node · pay qort on gateway · qort payments public node · can i pay on the public node · qortal go public node send qort
 
@@ -247,7 +247,7 @@ Also asked as: trade portal vs q-trade · where did the trade portal go · trade
 
 ## Q: Do I need QORT to buy my first QORT?
 
-A: No. You can buy QORT in Q-Trade with only another coin, usually LTC. On the public node, if you hold fewer than 4 QORT, your encrypted buy request is held briefly on a database until it reaches the trade proxy, instead of going straight through Q-Chat.
+A: No. You can buy QORT in Q-Trade with only another coin, usually LTC. In GO, connect to a node you run yourself first, because GO does not buy QORT through a public node.
 
 Also asked as: buy qort with no qort · first qort with ltc · zero qort buy order · need qort to trade · buy qort new account
 
@@ -283,7 +283,7 @@ Also asked as: what is the unlocking fee · unlocking fee meaning · q-trade fee
 
 ## Q: Why can't I select some orders in Q-Trade, or why are they red?
 
-A: The seller needs a higher unlocking fee than your node's current fee, so a buy could fail; Q-Trade colours those orders red, blocks them and notes that your unlocking fee is too low to buy them. On your own node, raise your fee with the Fee button next to the coin selector. On the public node you can't change it, so pick other orders.
+A: The seller needs a higher unlocking fee than your node's current fee, so a buy could fail; Q-Trade colours those orders red, blocks them and notes that your unlocking fee is too low to buy them. On your own node, raise your fee with the Fee button next to the coin selector. On a public node you can't change it, and GO buys only through your own node.
 
 Also asked as: red orders q-trade · cant select order q-trade · unlocking fee too low · increase your fee to purchase · q-trade order greyed out
 
@@ -326,6 +326,12 @@ Also asked as: order already taken · orders already taken q-trade · someone el
 A: Wait until Q-Trade answers: while it says Attempting to submit buy order, don't leave the app. Once it says Successfully submitted order, the trade bot on the node finishes the trade. If you trade on your own node, keep that node running and synced until the trade completes.
 
 Also asked as: close q-trade during buy · leave app while buying qort · keep go open during trade · attempting to submit buy order · close hub during trade
+
+## Q: Why can't I buy QORT on the public node?
+
+A: In GO, buying QORT with another coin needs a node you run yourself. A buy hands that coin's private key to the node that runs the trade, and the key must never go to a public node, so GO stops with "Blocked: ... is a public Qortal node" and nothing is sent. Older versions gave the key to a trade proxy account instead, which could take up to 3 minutes; GO no longer does that. Hub 3.1 signs buys with LTC, BTC, DOGE, DGB and RVN on your computer, so the key stays there, but a public node may still refuse the trade.
+
+Also asked as: cant buy qort in go · buy qort public node blocked · buy order refused public node · why does buying on the public node take up to 3 minutes · q-trade 3 minutes · using gateway might take up to 3 minutes · buy order slow public node · gateway buy order wait
 
 ## Q: How long does a Q-Trade purchase take?
 
@@ -383,20 +389,21 @@ Also asked as: you don't have enough ltc · balance was not retrieved · not eno
 
 ## Q: What does "Failed to submit buy order" mean?
 
-A: The buy didn't get through, so nothing was bought; the message under it says why. Examples are declining the approval, Cannot make trade. Gateway node is synchronizing (the trade node was catching up), or Q-Trade not reaching the trade service. Check your balance and the order, then try again or pick another order.
+A: The buy didn't get through, so nothing was bought; the message under it says why. Examples are declining the approval, being on a public node (GO buys only through your own node), or your node turning the order down. Check your balance and the order, then try again or pick another order.
 
 Also asked as: failed to submit buy order · buy order failed q-trade · q-trade buy error · gateway node is synchronizing · unable to send buy order message
 
 ## Q: What does "Allow this app to perform a buy order?" show?
 
-A: It's Hub or GO checking a Q-Trade buy before anything happens. It shows how many orders, the total QORT and coin amount, whether you're on a public node, the total unlocking fee and the locking fee rate, plus the private key warning for your node or the trade proxy. Tick the box and Accept only if it matches what you picked.
+A: It's Hub or GO checking a Q-Trade buy before anything happens. It shows how many orders, the total QORT and coin amount, the total unlocking fee and the locking fee rate, plus, in GO, the private key warning for your node. Tick the box and Accept only if it matches what you picked.
 
 Also asked as: allow this app to perform a buy order · buy order approval · q-trade approval window · buy order permission · approve buy order go
 
 ## Q: What is the difference between trading on my own node and on the public node?
 
 A: Own node: your node's trade bot runs the trade with your coin's key, and you can buy, sell, cancel, set fees and use ARRR.
-Public node (the default in GO): you can only buy, through the Qortal trade proxy, which receives your coin's private key and completes the trade for you; submitting can take up to 3 minutes.
+Public node in GO (its default): you can look at the orders, but not buy or sell QORT. A buy would hand over your coin's private key, and the node that sets up a sale controls the QORT in it.
+Hub 3.1 can't sell on a public node either, but it signs buys with LTC, BTC, DOGE, DGB and RVN on your computer.
 Either way it's a cross-chain trade with automatic refunds.
 
 Also asked as: own node vs public node trading · gateway vs local node q-trade · difference trading public node · trade with my own node · local node trade benefits · trade without my own node · q-trade on qortal go · trade qort on my phone
@@ -538,7 +545,7 @@ Also asked as: trade while syncing · node not synced q-trade · q-trade unsynce
 
 ## Q: What do I need before I can trade on Qortal?
 
-A: A Qortal account in Hub or GO, and something to trade: LTC (or another supported coin) in your Qortal wallet to buy QORT, or QORT to sell. You can buy on the public node; selling needs your own node, kept online and synced. Open Q-Trade with Buy on Home's Wallet Activity card.
+A: A Qortal account in Hub or GO, and something to trade: LTC (or another supported coin) in your Qortal wallet to buy QORT, or QORT to sell. In GO, both need your own node, kept online and synced; in Hub, selling does. Open Q-Trade with Buy on Home's Wallet Activity card.
 
 Also asked as: requirements to trade qort · what do i need to trade qort · q-trade requirements · trade qortal beginner checklist · ready to trade qort
 
@@ -556,7 +563,7 @@ Also asked as: buy refunded why · q-trade refunded my ltc · trade refunded rea
 
 ## Q: Can a seller on Q-Trade cheat me?
 
-A: Not with the trade itself: the seller can only claim your coins with the secret that you reveal when you claim the QORT, and if they never deliver, your coins come back after the timeout. On the public node, though, you do trust the trade proxy with your coin's private key.
+A: Not with the trade itself: the seller can only claim your coins with the secret that you reveal when you claim the QORT, and if they never deliver, your coins come back after the timeout. What you do have to trust is the node that runs the trade, so use your own: GO refuses to buy or sell through a public node.
 
 Also asked as: can a seller scam me q-trade · q-trade trust seller · is q-trade trustless · seller take my ltc · q-trade counterparty risk · is q-trade safe
 
@@ -580,7 +587,7 @@ Also asked as: send ltc to a name · litecoin to qortal name · pay btc to regis
 
 ## Q: Does my trade keep going if I close Hub or GO?
 
-A: Yes, once Q-Trade has answered, because the trade bot runs inside Qortal Core on the node, not in the app. What matters is that the node keeps running: your own Core for orders made there, or the trade proxy's node for buys on the public node. Closing Hub or GO doesn't stop it.
+A: Yes, once Q-Trade has answered, because the trade bot runs inside Qortal Core on the node, not in the app. What matters is that the node keeps running: your own Core for orders made there. Closing Hub or GO doesn't stop it.
 
 Also asked as: close hub during sell order · log out with open trade · does trade need hub open · sell order after closing go · trade continue app closed
 
@@ -598,7 +605,7 @@ Also asked as: send qort q-wallets · q-wallets transfer qort · pay with q-wall
 
 ## Q: Where do I get Litecoin to buy QORT?
 
-A: Litecoin is sold on most crypto exchanges; qortal.dev mentions Coinbase and Binance as examples. Buy LTC there, withdraw it to your Qortal LTC address (Q-Wallets, Litecoin, Receive), then buy QORT with it in Q-Trade.
+A: Litecoin is sold on most crypto exchanges; qortal.dev mentions Coinbase and Binance as examples. Buy LTC there, withdraw it to your Qortal LTC address (Q-Wallets, Litecoin, Receive), then buy QORT with it in Q-Trade (in GO this needs your own node).
 
 Also asked as: where to buy ltc · get litecoin for qortal · buy ltc for qort · litecoin exchange for qortal · how to get ltc · how to get litecoin
 
@@ -787,12 +794,6 @@ Also asked as: lower fee suggestion q-trade · unlocking fee higher than necessa
 A: Bitcoin's network fees are high, and a trade needs several transactions on the BTC chain, so the fees can be large next to a small order. Qortal's wiki suggests using BTC for larger purchases. Litecoin's fees are very low, and the LTC market has the most activity, which is why most people trade QORT with LTC.
 
 Also asked as: btc trade fees high · buy qort with bitcoin fees · bitcoin small order expensive · btc vs ltc fees trade · why use ltc to buy qort
-
-## Q: Why does buying on the public node take up to 3 minutes?
-
-A: On the public node your buy goes to the Qortal trade proxy as an encrypted message, and Q-Trade waits for its answer, so it shows Using gateway: might take up to 3 minutes to submit the buy order, with a countdown. On your own node the order goes straight to your node's trade bot.
-
-Also asked as: q-trade 3 minutes · using gateway might take up to 3 minutes · buy order slow public node · q-trade countdown · gateway buy order wait
 
 ## Q: What does the "Is using Gateway" switch in Q-Trade mean?
 

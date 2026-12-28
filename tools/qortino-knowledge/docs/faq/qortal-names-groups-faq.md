@@ -88,7 +88,7 @@ Also asked as: name fees qortal · cost to rename a name · fee to sell a name �
 
 ## Q: Why does it say my balance is too low to register a name?
 
-A: The fee, currently 1.25 QORT, has to come from your confirmed balance, so Register name stays off until you have it, and the window shows your balance next to the fee. New accounts can get their first 2 QORT by finishing the onboarding on qortal.dev, asking in the Nextcloud support chat, or buying with Q-Trade. QORT that is still on its way counts once its transaction confirms.
+A: The fee, currently 1.25 QORT, has to come from your confirmed balance, so Register name stays off until you have it, and the window shows your balance next to the fee. New accounts can get their first 2 QORT by finishing the onboarding on qortal.dev, asking in the Nextcloud support chat, or buying with Q-Trade (in GO that needs your own node). QORT that is still on its way counts once its transaction confirms.
 
 Also asked as: not enough qort to register a name · register name button greyed out · name registration requires fee · balance too low for name · can't register name no qort
 
@@ -586,7 +586,7 @@ Also asked as: added to a group without asking · invited to a group i don't kno
 
 ## Q: Can I get a Qortal name for free?
 
-A: No. Registering a name costs a one-time fee, currently 1.25 QORT, paid from your own balance. New accounts can get their first 2 QORT, enough for a name, by finishing the onboarding on qortal.dev, asking in the Nextcloud support chat, or buying with Q-Trade.
+A: No. Registering a name costs a one-time fee, currently 1.25 QORT, paid from your own balance. New accounts can get their first 2 QORT, enough for a name, by finishing the onboarding on qortal.dev, asking in the Nextcloud support chat, or buying with Q-Trade (in GO that needs your own node).
 
 Also asked as: free qortal name · register a name without paying · name registration free · do names cost qort
 

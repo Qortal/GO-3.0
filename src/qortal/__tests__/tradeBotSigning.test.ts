@@ -296,6 +296,26 @@ describe('CREATE_TRADE_SELL_ORDER (A17)', () => {
     expect(processTransactionVersion2).not.toHaveBeenCalled();
   });
 
+  it('sends nothing to a public node chosen while the dialog is open', async () => {
+    const fetchMock = stubNode(() => paymentBytes());
+    const switchNode = (event: MessageEvent) => {
+      if (event.data?.action !== 'QORTAL_REQUEST_PERMISSION') return;
+      vi.mocked(createEndpoint).mockImplementation(
+        async (path: string) => `https://ext-node.qortal.link${path}`
+      );
+    };
+    window.addEventListener('message', switchNode);
+    onTestFinished(() => window.removeEventListener('message', switchNode));
+
+    await expect(createSellOrder(SELL, false, APP_INFO)).rejects.toThrow(
+      'question:message.error.sell_order_public_node {"host":"ext-node.qortal.link"}'
+    );
+
+    expect(prompts).toHaveLength(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(detached).not.toHaveBeenCalled();
+  });
+
   it('refuses an amount Core cannot read before the dialog', async () => {
     const fetchMock = stubNode(() => paymentBytes());
     await expect(
@@ -335,6 +355,17 @@ describe('CANCEL_TRADE_SELL_ORDER (A17)', () => {
     expect(
       tweetnacl.sign.detached.verify(unsigned, sent.signature, PAIR.publicKey)
     ).toBe(true);
+  });
+
+  it('still cancels on a public node, where nothing moves coins', async () => {
+    vi.mocked(createEndpoint).mockImplementation(
+      async (path: string) => `https://ext-node.qortal.link${path}`
+    );
+    stubNode(() => honestCancel());
+
+    await expect(
+      cancelSellOrder({ atAddress: AT_ADDRESS }, false, APP_INFO)
+    ).resolves.toEqual({ signature: 'node-sig' });
   });
 
   it.each([

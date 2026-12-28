@@ -46,7 +46,7 @@ Also asked as: update go keep data · go update lose account · install over qor
 
 ## Q: What is the public node in Qortal GO?
 
-A: It is the shared gateway node ext-node.qortal.link that GO uses by default, so you can start at once without running Qortal Core yourself. It is quick, but it is shared and run by someone else: it does not take QDN uploads (posts, avatars, apps), and minting, blocking accounts and sending coins other than QORT also need your own node. Big downloads such as Qortino's model can work there but are unreliable, so your own node is highly recommended for them.
+A: It is the shared gateway node ext-node.qortal.link that GO uses by default, so you can start at once without running Qortal Core yourself. It is quick, but it is shared and run by someone else: it does not take QDN uploads (posts, avatars, apps), and minting, blocking accounts, sending coins other than QORT and buying or selling QORT with other coins also need your own node. Big downloads such as Qortino's model can work there but are unreliable, so your own node is highly recommended for them.
 
 Also asked as: qortal go public node · go 3.0 default node · ext-node.qortal.link · using public node go · go shared gateway node
 
@@ -61,7 +61,7 @@ Also asked as: connect go to my node · qortal go private node · add private no
 
 ## Q: What can't I do in GO on the public node?
 
-A: On the public node you can't publish on QDN (posts with media, avatars, apps), mint, block accounts yourself or send coins other than QORT; those need your own node. Q-Apps and websites also depend on what the public node has stored, so some load slowly, and Qortino's model download is unreliable there, so your own node is highly recommended for it. Reading Q-Apps, chat and QORT payments work.
+A: On the public node you can't publish on QDN (posts with media, avatars, apps), mint, block accounts yourself, send coins other than QORT, or buy or sell QORT with other coins; those need your own node. Q-Apps and websites also depend on what the public node has stored, so some load slowly, and Qortino's model download is unreliable there, so your own node is highly recommended for it. Reading Q-Apps, chat and QORT payments work.
 
 Also asked as: public node limits qortal go · go 3.0 public node features · what needs own node in go · go phone public node restrictions · why use my own node with go
 
@@ -137,7 +137,7 @@ Also asked as: qort balance qortal go · go 3.0 my balance · how much qort do i
 A: The Getting Started card on Home offers three ways to get your first 2 QORT:
 Finish the onboarding on qortal.dev (Go to onboarding).
 Ask for 2 QORT in the support chat (Open support chat).
-Buy QORT with Q-Trade (Open Q-Trade).
+Buy QORT with Q-Trade (Open Q-Trade); this needs your own node.
 A little QORT pays for fees and for registering your name.
 
 Also asked as: first qort qortal go · get 2 qort go · free qort new account go · go getting started qort · buy first qort phone
