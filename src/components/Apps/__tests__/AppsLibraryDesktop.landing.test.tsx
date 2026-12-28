@@ -25,15 +25,27 @@ vi.mock('../../Mobile/appsSearch/AppsBottomSearch', () => ({
   AppsBottomSearch: ({
     isVisible,
     canJump,
+    filterPage,
+    filterText,
+    onFilterText,
   }: {
     isVisible: boolean;
     canJump: boolean;
+    filterPage: string | null;
+    filterText: string;
+    onFilterText: (text: string) => void;
   }) => (
     <div
       data-can-jump={String(canJump)}
       data-testid="bottom-search"
       data-visible={String(isVisible)}
-    />
+    >
+      <input
+        aria-label={`filter ${filterPage}`}
+        onChange={(event) => onFilterText(event.target.value)}
+        value={filterText}
+      />
+    </div>
   ),
 }));
 vi.mock('../../Mobile/appsTopBar/AppsTopBarActions', () => ({
@@ -58,10 +70,29 @@ vi.mock('../../Mobile/appsTopBar/AppsTopBarActions', () => ({
 vi.mock('../AppsLibrary', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../AppsLibrary')>();
   const Stub = ({ name }: { name: string }) => <div data-testid={name} />;
+  type Filtered = {
+    searchValue: string;
+    elsewhere: number;
+    onShowElsewhere: () => void;
+  };
+  const FilteredStub = ({
+    name,
+    searchValue,
+    elsewhere,
+    onShowElsewhere,
+  }: Filtered & { name: string }) => (
+    <div data-filter={searchValue} data-testid={name}>
+      <button onClick={onShowElsewhere}>{`${name}: ${elsewhere} there`}</button>
+    </div>
+  );
   return {
     ...actual,
-    OfficialAppsTab: () => <Stub name="official" />,
-    CommunityAppsTab: () => <Stub name="community" />,
+    OfficialAppsTab: (props: Filtered) => (
+      <FilteredStub {...props} name="official" />
+    ),
+    CommunityAppsTab: (props: Filtered) => (
+      <FilteredStub {...props} name="community" />
+    ),
     CategoriesTab: () => <Stub name="categories" />,
     MyAppsTab: () => <Stub name="my-apps" />,
     PrivateTab: () => <Stub name="private" />,
@@ -333,5 +364,64 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(button().dataset.shown).toBe('true');
     view.rerender({ isShow: false });
     expect(button().dataset.shown).toBe('false');
+  });
+});
+
+describe('AppsLibraryDesktop on a phone: the search filters a page', () => {
+  const filterOf = (page: string) =>
+    screen.getByLabelText(`filter ${page}`) as HTMLInputElement;
+  const type = async (page: string, value: string) => {
+    fireEvent.change(filterOf(page), { target: { value } });
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+  };
+  const appliedTo = (page: string) => screen.getByTestId(page).dataset.filter;
+
+  it('narrows the page on screen, from its first app on', async () => {
+    renderLibrary({ isShow: true });
+    expect(filterOf('null')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    scrollTo(300);
+    await type('official', 'tube');
+    expect(shown()).toBe('official');
+    expect(appliedTo('official')).toBe('tube');
+    expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('leads to the other page with what was typed', async () => {
+    renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    await type('community', 'tube');
+    // Q-Tube is an official app.
+    fireEvent.click(screen.getByText('community: 1 there'));
+    expect(shown()).toBe('official');
+    expect(appliedTo('official')).toBe('tube');
+    expect(filterOf('official').value).toBe('tube');
+  });
+
+  it('starts empty on another page, which keeps its place', async () => {
+    renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    scrollTo(500);
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'tube');
+    fireEvent.click(screen.getByText('core:tabs.community_apps'));
+    expect(filterOf('community').value).toBe('');
+    expect(appliedTo('community')).toBe('');
+    expect(scroller().scrollTop).toBe(500);
+  });
+
+  it("stays while an app's info is open, and is gone when the window opens again", async () => {
+    const view = renderLibrary({ isShow: true });
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    await type('official', 'tube');
+    view.rerender({ isShow: false, isWindowOpen: true });
+    view.rerender({ isShow: true, isWindowOpen: true });
+    expect(filterOf('official').value).toBe('tube');
+
+    view.rerender({ isShow: false });
+    view.rerender({ isShow: true });
+    expect(shown()).toBe('home');
+    fireEvent.click(screen.getByText('core:tabs.official_apps'));
+    expect(filterOf('official').value).toBe('');
   });
 });

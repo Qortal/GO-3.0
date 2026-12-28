@@ -60,6 +60,7 @@ import {
   withTabBarSpace,
 } from '../Mobile/mobileBarHeights';
 import { AppsBottomSearch } from '../Mobile/appsSearch/AppsBottomSearch';
+import { usePageFilter } from '../Mobile/appsSearch/usePageFilter';
 import { AppsTopBarActions } from '../Mobile/appsTopBar/AppsTopBarActions';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
 import { PinnedHome } from '../Mobile/tabsHome/PinnedHome';
@@ -145,6 +146,19 @@ const AppsLibraryDesktopInner = ({
     setDebouncedSearchValue(externalSearchRequest?.query || '');
   }, [externalSearchRequest?.nonce]);
 
+  // GO: on these two pages the search at the bottom filters the page itself.
+  const filteredPage =
+    isMobile && (currentTab === 'official' || currentTab === 'community')
+      ? currentTab
+      : null;
+  const {
+    typed: filterTyped,
+    setTyped: setFilterTyped,
+    applied: pageFilter,
+    elsewhere: filterElsewhere,
+    clear: clearPageFilter,
+  } = usePageFilter(filteredPage, availableQapps);
+
   // Shows a section; search results, if any, stay over it.
   const showSection = useCallback((tab: AppsLibraryTabValue) => {
     setCurrentTab(tab);
@@ -165,9 +179,15 @@ const AppsLibraryDesktopInner = ({
       // nothing visible (every tab looks unselected while searching).
       setSearchValue('');
       setDebouncedSearchValue('');
+      clearPageFilter();
       showSection(tab);
     },
-    [showSection]
+    [clearPageFilter, showSection]
+  );
+  // From a page without a match to the other one, with what was typed.
+  const showFilterElsewhere = useCallback(
+    () => showSection(currentTab === 'official' ? 'community' : 'official'),
+    [currentTab, showSection]
   );
 
   // GO: each time the Apps window comes on screen on a phone (over an app,
@@ -185,8 +205,9 @@ const AppsLibraryDesktopInner = ({
     wasOnScreenRef.current = windowOnScreen;
     if (!isMobile || !windowOnScreen || wasOnScreen) return;
     landOnOpenTabsRef.current = getOpenAppTabCount() > 0;
+    clearPageFilter();
     showSection('home');
-  }, [isMobile, showSection, windowOnScreen]);
+  }, [clearPageFilter, isMobile, showSection, windowOnScreen]);
   // A folder of the pinned apps was asked for from an app's link window: to
   // their page, without the results of an earlier search over it.
   const folderToOpen = useAtomValue(folderToOpenAtom);
@@ -256,6 +277,19 @@ const AppsLibraryDesktopInner = ({
     setSectionsHidden(false);
     scrollParent.scrollTop = tabScrollTopRef.current[currentTab] ?? 0;
   }, [currentTab, isSearchResultsActive, scrollParent]);
+
+  // Another filter: the page from its first app on. Going to another page
+  // clears the filter too, and that page keeps its own place.
+  const filteredRef = useRef({ page: filteredPage, text: pageFilter });
+  useLayoutEffect(() => {
+    const last = filteredRef.current;
+    filteredRef.current = { page: filteredPage, text: pageFilter };
+    if (!scrollParent || last.page !== filteredPage) return;
+    if (last.text === pageFilter) return;
+    ignoreScrollUntilRef.current = performance.now() + 150;
+    setSectionsHidden(false);
+    scrollParent.scrollTop = 0;
+  }, [filteredPage, pageFilter, scrollParent]);
 
   // The window opened with tabs open: up to them, once the library is laid
   // out (a hidden page takes no scroll position).
@@ -420,8 +454,10 @@ const AppsLibraryDesktopInner = ({
             availableQapps={availableQapps}
             isActive={isTabActive('official')}
             isMobile={isMobile}
+            elsewhere={filterElsewhere}
             myName={myName}
-            searchValue={debouncedSearchValue}
+            onShowElsewhere={showFilterElsewhere}
+            searchValue={isMobile ? pageFilter : debouncedSearchValue}
           />
         </LibraryTabPanel>
 
@@ -435,14 +471,16 @@ const AppsLibraryDesktopInner = ({
             availableQapps={availableQapps}
             categories={categories}
             categoryValue={categoryFilter}
+            elsewhere={filterElsewhere}
             isActive={isTabActive('community')}
             isMobile={isMobile}
             myName={myName}
             onCategoryChange={setCategoryFilter}
+            onShowElsewhere={showFilterElsewhere}
             onSortChange={setSortOption}
             onStatusChange={setStatusFilter}
             scrollParent={scrollParent}
-            searchValue={debouncedSearchValue}
+            searchValue={isMobile ? pageFilter : debouncedSearchValue}
             sortValue={sortOption}
             statusValue={statusFilter}
           />
@@ -752,8 +790,11 @@ const AppsLibraryDesktopInner = ({
         <>
           <AppsBottomSearch
             canJump={currentTab === 'home' && !isSearchResultsActive}
+            filterPage={isSearchResultsActive ? null : filteredPage}
+            filterText={filterTyped}
             isInTopBar={navInTopBar}
             isVisible={isLibraryShown}
+            onFilterText={setFilterTyped}
             openTabsRef={openTabsRef}
             pinnedRef={pinnedRef}
             scrollParent={scrollParent}

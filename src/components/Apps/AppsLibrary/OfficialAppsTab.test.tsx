@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 
 const ratings = vi.hoisted(() => ({
@@ -97,5 +97,46 @@ describe.each([
       .map((item) => item.textContent);
     expect(official).toEqual(shown.filter((name) => name !== 'Quitter'));
     expect(screen.getByText(`(${shown.length - 1})`)).toBeTruthy();
+  });
+});
+
+describe('OfficialAppsTab, filtered on a phone', () => {
+  const renderFiltered = (searchValue: string, elsewhere = 0) => {
+    const onShowElsewhere = vi.fn();
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <OfficialAppsTab
+          availableQapps={shown.map(qapp)}
+          elsewhere={elsewhere}
+          isMobile
+          onShowElsewhere={onShowElsewhere}
+          searchValue={searchValue}
+        />
+      </ThemeProvider>
+    );
+    return onShowElsewhere;
+  };
+
+  it('shows the matches alone, without Featured', () => {
+    renderFiltered('sub');
+    expect(
+      screen.getAllByTestId('official').map((item) => item.textContent)
+    ).toEqual(['SubWire', 'Subscreen']);
+    expect(screen.queryByTestId('featured')).toBeNull();
+  });
+
+  it('leads to the community apps when only those match', () => {
+    const onShowElsewhere = renderFiltered('quitter', 1);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'core:message.generic.no_results'
+    );
+    fireEvent.click(screen.getByText('core:search.in_community'));
+    expect(onShowElsewhere).toHaveBeenCalledTimes(1);
+  });
+
+  it('only says so when no app matches at all', () => {
+    renderFiltered('zzz');
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

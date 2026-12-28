@@ -25,6 +25,10 @@ desktop Hub. The format is based on
   search goes to the pinned apps, or back to the open tabs. The search in the
   top bar, outside the Apps window, finds the same. In landscape the search
   stays in the top bar.
+- **Official and Community apps are filtered as you type** _(mobile)_ — on
+  these two pages the search at the bottom narrows the page's own list, with
+  nothing over it. Apps named so come first. When only the other page has a
+  match, a button leads there with what was typed.
 - **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
   one row of three buttons: Tabs & pinned, Official apps and Community apps.
   Restore from QDN, Dev Mode, My apps and + private app are small buttons in

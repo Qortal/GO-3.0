@@ -39,6 +39,7 @@ import {
   type AppsSearchResultsHandle,
 } from './AppsSearchResults';
 import { appsBottomSearchShownAtom } from './bottomSearchState';
+import type { FilteredPage } from './usePageFilter';
 
 /** Over the page and the save offer beside it, under every dialog. */
 const BAR_Z = 1101;
@@ -48,6 +49,10 @@ type AppsBottomSearchProps = {
   isVisible: boolean;
   /** Its page with the open tabs and pinned apps shows, to jump between. */
   canJump: boolean;
+  /** This page's own list is filtered with what is typed, where it stands. */
+  filterPage?: FilteredPage | null;
+  filterText?: string;
+  onFilterText?: (text: string) => void;
   /** The top bar has the search (landscape). */
   isInTopBar?: boolean;
   scrollParent: HTMLElement | null;
@@ -109,11 +114,16 @@ function useJumpTarget(
  * thumb. It finds the open tabs, the pinned apps and bookmarks, and every
  * published app and website; the results stack up over it, the best match
  * next to the field. The round button beside it goes to the pinned apps, or
- * back to the open tabs, and closes the search while it is open.
+ * back to the open tabs, and closes the search while it is open. On the pages
+ * of official and community apps the field filters the page instead: nothing
+ * comes up over it.
  */
 function AppsBottomSearchInner({
   isVisible,
   canJump,
+  filterPage = null,
+  filterText = '',
+  onFilterText,
   isInTopBar = false,
   scrollParent,
   openTabsRef,
@@ -121,8 +131,11 @@ function AppsBottomSearchInner({
 }: AppsBottomSearchProps) {
   const theme = useTheme();
   const { t } = useTranslation(['core']);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [searchOpen, setOpen] = useState(false);
+  const [searchQuery, setQuery] = useState('');
+  const isFilter = Boolean(filterPage);
+  const open = searchOpen && !isFilter;
+  const query = isFilter ? filterText : searchQuery;
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<AppsSearchResultsHandle>(null);
   const openTabCount = useOpenAppTabCount();
@@ -131,7 +144,7 @@ function AppsBottomSearchInner({
   // The top bar's own field comes and goes in the same frame.
   const setShown = useSetAtom(appsBottomSearchShownAtom);
   // A search left open when the phone is turned stays here with its text.
-  const isShown = isVisible && (!isInTopBar || open);
+  const isShown = isVisible && (!isInTopBar || open || Boolean(query));
   useLayoutEffect(() => {
     setShown(isShown);
     return () => setShown(false);
@@ -142,10 +155,22 @@ function AppsBottomSearchInner({
     setQuery('');
     inputRef.current?.blur();
   }, []);
-  // Leaving the window ends the search.
+  // Leaving the window ends the search, and so does going to a page that is
+  // filtered.
   useEffect(() => {
-    if (!isVisible) close();
-  }, [close, isVisible]);
+    if (!isVisible || isFilter) close();
+  }, [close, isFilter, isVisible]);
+  // Back shows the whole page again, then leaves it.
+  useAndroidBack(
+    () => {
+      onFilterText?.('');
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.overlay,
+      enabled: isFilter && Boolean(filterText) && isShown,
+    }
+  );
   useAndroidBack(
     () => {
       close();
@@ -176,6 +201,12 @@ function AppsBottomSearchInner({
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isFilter) {
+      // The page has followed every letter: the keyboard makes room for it.
+      if (event.key === 'Enter') inputRef.current?.blur();
+      else if (event.key === 'Escape') onFilterText?.('');
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       resultsRef.current?.submit();
@@ -198,6 +229,14 @@ function AppsBottomSearchInner({
 
   if (!isShown) return null;
 
+  const fieldLabel = t(
+    filterPage === 'official'
+      ? 'core:search.official_apps'
+      : filterPage === 'community'
+        ? 'core:search.community_apps'
+        : 'core:search.apps_and_tabs'
+  );
+  const isActive = open || Boolean(query);
   const surface = {
     backdropFilter: 'blur(18px) saturate(150%)',
     backgroundColor: isDark
@@ -304,7 +343,7 @@ function AppsBottomSearchInner({
                 ...surface,
                 alignItems: 'center',
                 border: `1px solid ${
-                  open
+                  isActive
                     ? theme.palette.primary.main
                     : alpha(theme.palette.text.primary, 0.1)
                 }`,
@@ -317,13 +356,13 @@ function AppsBottomSearchInner({
                 height: BAR_HEIGHT_PX,
                 minWidth: 0,
                 pl: 1.75,
-                pr: open ? 0.5 : 1.75,
+                pr: isActive ? 0.5 : 1.75,
                 transition: 'border-color 180ms ease',
               }}
             >
               <SearchIcon
                 sx={{
-                  color: open ? 'primary.main' : 'text.secondary',
+                  color: isActive ? 'primary.main' : 'text.secondary',
                   flexShrink: 0,
                   fontSize: 21,
                 }}
@@ -332,17 +371,21 @@ function AppsBottomSearchInner({
                 autoComplete="off"
                 autoCorrect="off"
                 inputProps={{
-                  'aria-label': t('core:search.apps_and_tabs'),
-                  enterKeyHint: 'go',
+                  'aria-label': fieldLabel,
+                  enterKeyHint: isFilter ? 'search' : 'go',
                 }}
                 inputRef={inputRef}
                 onChange={(event) => {
+                  if (isFilter) {
+                    onFilterText?.(event.target.value);
+                    return;
+                  }
                   setQuery(event.target.value);
                   setOpen(true);
                 }}
-                onFocus={() => setOpen(true)}
+                onFocus={() => !isFilter && setOpen(true)}
                 onKeyDown={onKeyDown}
-                placeholder={t('core:search.apps_and_tabs')}
+                placeholder={fieldLabel}
                 sx={{
                   color: 'text.primary',
                   flex: 1,
@@ -362,12 +405,13 @@ function AppsBottomSearchInner({
                 }}
                 value={query}
               />
-              {open && query ? (
+              {query && (open || isFilter) ? (
                 <>
                   <ButtonBase
                     aria-label={t('core:search.clear')}
                     onClick={() => {
-                      setQuery('');
+                      if (isFilter) onFilterText?.('');
+                      else setQuery('');
                       inputRef.current?.focus();
                     }}
                     sx={{ borderRadius: '50%', flexShrink: 0, p: 1.25 }}
@@ -378,20 +422,22 @@ function AppsBottomSearchInner({
                       style={{ height: 16, width: 16 }}
                     />
                   </ButtonBase>
-                  <ButtonBase
-                    aria-label={t('core:action.open', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                    onClick={() => resultsRef.current?.submit()}
-                    sx={{
-                      borderRadius: '50%',
-                      color: 'primary.main',
-                      flexShrink: 0,
-                      p: 1,
-                    }}
-                  >
-                    <ArrowOutwardIcon sx={{ fontSize: 22 }} />
-                  </ButtonBase>
+                  {isFilter ? null : (
+                    <ButtonBase
+                      aria-label={t('core:action.open', {
+                        postProcess: 'capitalizeFirstChar',
+                      })}
+                      onClick={() => resultsRef.current?.submit()}
+                      sx={{
+                        borderRadius: '50%',
+                        color: 'primary.main',
+                        flexShrink: 0,
+                        p: 1,
+                      }}
+                    >
+                      <ArrowOutwardIcon sx={{ fontSize: 22 }} />
+                    </ButtonBase>
+                  )}
                 </>
               ) : null}
             </Box>

@@ -23,6 +23,8 @@ import type { AppRatingData } from '../../../types/ratings';
 import { Spacer } from '../../../common/Spacer';
 import { pickTopRated } from '../../../utils/appRatingScore';
 import { VirtualAppGrid } from './VirtualAppGrid';
+import { namedFirst } from '../../Mobile/appsSearch/usePageFilter';
+import { PageFilterEmpty } from '../../Mobile/appsSearch/PageFilterEmpty';
 import { isAppProbablyOnNode, useAppNodeStatusVersion } from '../appNodeStatus';
 import { useGoLayout } from '../../../layout/goLayout';
 import {
@@ -53,6 +55,9 @@ interface CommunityAppsTabProps {
   categoryValue: string;
   statusValue: StatusFilterOption;
   scrollParent?: HTMLElement | null;
+  /** GO: matches on the Official page, offered when there are none here. */
+  elsewhere?: number;
+  onShowElsewhere?: () => void;
   /** Mobile filter bar wiring (GO fork) — optional so desktop callers can omit. */
   isActive?: boolean;
   isMobile?: boolean;
@@ -76,6 +81,8 @@ export const CommunityAppsTab = ({
   onCategoryChange,
   onStatusChange,
   scrollParent,
+  elsewhere = 0,
+  onShowElsewhere,
 }: CommunityAppsTabProps) => {
   const theme = useTheme();
   // Tablet tier (600-900px): two columns of list items instead of one.
@@ -111,7 +118,7 @@ export const CommunityAppsTab = ({
 
   // Apply all filters and sorting (ratings-aware)
   const filteredAndSortedApps = useMemo(() => {
-    return filterAndSortApps(communityApps, {
+    const apps = filterAndSortApps(communityApps, {
       sort: sortValue,
       category: categoryValue,
       status: statusValue,
@@ -119,6 +126,7 @@ export const CommunityAppsTab = ({
       ratingsMap: ratingsForSort,
       isOnNode: isAppProbablyOnNode,
     });
+    return namedFirst(apps, searchValue);
     // nodeStatusVersion only triggers the re-filter; isOnNode reads the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -133,7 +141,8 @@ export const CommunityAppsTab = ({
 
   // The best rated community apps, weighing how many voted; filters narrow
   // the list below, so Featured is only shown over the unfiltered list.
-  const showFeatured = categoryValue === 'all' && statusValue === 'all';
+  const showFeatured =
+    categoryValue === 'all' && statusValue === 'all' && !searchValue;
   const featuredApps = useMemo(
     () =>
       showFeatured
@@ -219,19 +228,11 @@ export const CommunityAppsTab = ({
           />
         )
       ) : (
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            padding: '40px',
-          }}
-        >
-          <Typography sx={{ color: theme.palette.text.secondary }}>
-            {t('core:message.generic.no_results', {
-              postProcess: 'capitalizeFirstChar',
-            })}
-          </Typography>
-        </Box>
+        <PageFilterEmpty
+          elsewhere={elsewhere}
+          other="official"
+          onShowElsewhere={onShowElsewhere}
+        />
       )}
     </AppsWidthLimiter>
   );

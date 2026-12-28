@@ -112,15 +112,25 @@ const renderBar = () => {
   scroller.scrollTo = vi.fn() as never;
   const openTabsRef = createRef<HTMLDivElement>();
   const pinnedRef = createRef<HTMLDivElement>();
-  const ui = (isVisible: boolean, isInTopBar = false, canJump = true) => (
+  const onFilterText = vi.fn();
+  const ui = (
+    isVisible: boolean,
+    isInTopBar = false,
+    canJump = true,
+    filterPage: 'official' | 'community' | null = null,
+    filterText = ''
+  ) => (
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <div ref={openTabsRef} />
         <div ref={pinnedRef} />
         <AppsBottomSearch
           canJump={canJump}
+          filterPage={filterPage}
+          filterText={filterText}
           isInTopBar={isInTopBar}
           isVisible={isVisible}
+          onFilterText={onFilterText}
           openTabsRef={openTabsRef}
           pinnedRef={pinnedRef}
           scrollParent={scroller}
@@ -151,6 +161,12 @@ const renderBar = () => {
     setVisible: (visible: boolean) => view.rerender(ui(visible)),
     turn: (toLandscape: boolean) => view.rerender(ui(true, toLandscape)),
     toOtherPage: () => view.rerender(ui(true, false, false)),
+    onFilterText,
+    toFilteredPage: (
+      page: 'official' | 'community',
+      text = '',
+      isInTopBar = false
+    ) => view.rerender(ui(true, isInTopBar, false, page, text)),
   };
 };
 
@@ -503,5 +519,54 @@ describe('AppsBottomSearch', () => {
     );
     type('shop');
     expect(rows()).toEqual(['name', 'tab']);
+  });
+
+  describe('on a page it filters', () => {
+    const filterField = (page = 'official') =>
+      screen.getByLabelText(`core:search.${page}_apps`) as HTMLInputElement;
+
+    it('hands what is typed to the page and covers nothing', () => {
+      const { onFilterText, scroller, toFilteredPage } = renderBar();
+      toFilteredPage('official');
+      fireEvent.focus(filterField());
+      fireEvent.change(filterField(), { target: { value: 'tube' } });
+      expect(onFilterText).toHaveBeenCalledWith('tube');
+      toFilteredPage('official', 'tube');
+      expect(filterField().value).toBe('tube');
+      expect(rows()).toEqual([]);
+      expect(screen.queryByLabelText('core:search.close')).toBeNull();
+      expect(scroller.inert).toBeFalsy();
+
+      toFilteredPage('community');
+      expect(filterField('community').value).toBe('');
+    });
+
+    it('opens nothing with Enter, which only closes the keyboard', () => {
+      const { toFilteredPage } = renderBar();
+      toFilteredPage('official', 'q-tube');
+      filterField().focus();
+      fireEvent.keyDown(filterField(), { key: 'Enter' });
+      expect(events).toEqual([]);
+      expect(document.activeElement).not.toBe(filterField());
+    });
+
+    it('shows the whole page again with Back or the clear button', () => {
+      const { onFilterText, toFilteredPage } = renderBar();
+      toFilteredPage('official', 'tube');
+      expect(pressBack().defaultPrevented).toBe(true);
+      expect(onFilterText).toHaveBeenLastCalledWith('');
+      fireEvent.click(screen.getByLabelText('core:search.clear'));
+      expect(onFilterText).toHaveBeenCalledTimes(2);
+      toFilteredPage('official');
+      expect(pressBack().defaultPrevented).toBe(false);
+    });
+
+    it('stays with its text when the phone is turned', () => {
+      const { toFilteredPage } = renderBar();
+      toFilteredPage('official', 'tube', true);
+      expect(filterField().value).toBe('tube');
+      toFilteredPage('official', '', true);
+      expect(screen.queryByLabelText('core:search.official_apps')).toBeNull();
+    });
   });
 });
