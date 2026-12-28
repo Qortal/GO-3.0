@@ -1095,7 +1095,6 @@
       "node_minting_key": "你已有该账户的铸币密钥与该节点绑定",
       "not_part_group": "你不是该加密群组的成员。请等待管理员重新加密密钥",
       "only_encrypted": "只显示未加密消息",
-      "only_private_groups": "仅显示私有群组",
       "pending_join_requests": "{{ group }} 有 {{ count }} 条待处理的加入请求",
       "pending_join_requests_count": "{{count}} 条待处理的加入请求",
       "private_key_copied": "私钥已复制",

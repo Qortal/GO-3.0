@@ -1103,7 +1103,6 @@
       "node_minting_key": "عندك بالفعل مفتاح تعدين لهذا الحساب على النود ده",
       "not_part_group": "انت مش من أعضاء الجروب المشفر، استنى لحد ما الأدمن يشفر المفاتيح تاني",
       "only_encrypted": "هتظهر بس الرسائل المشفرة",
-      "only_private_groups": "هتظهر بس الجروبات الخاصة",
       "pending_join_requests": "{{ group }} عنده {{ count }} طلب انضمام قيد الانتظار",
       "pending_join_requests_count": "{{count}} طلب انضمام قيد الانتظار",
       "private_key_copied": "المفتاح الخاص اتنقل",

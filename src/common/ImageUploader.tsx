@@ -29,12 +29,15 @@ interface ImageUploaderProps {
    * WebViews, which then crashes URL.createObjectURL.
    */
   skipCompression?: boolean;
+  /** A GIF over 500 KB was picked: it is not taken. */
+  onGifTooLarge?: () => void;
 }
 
 const ImageUploader: React.FC<ImageUploaderProps> = ({
   children,
   onPick,
   skipCompression = false,
+  onGifTooLarge,
 }) => {
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {
@@ -61,6 +64,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
           // Check if the GIF is larger than 500 KB
           if (image.size > 500 * 1024) {
             console.error('GIF file size exceeds 500KB limit.');
+            onGifTooLarge?.();
             return;
           }
 
@@ -109,7 +113,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
         onPick(await stripImageFileMetadata(image).catch(() => image));
       }
     },
-    [onPick, skipCompression]
+    [onGifTooLarge, onPick, skipCompression]
   );
 
   const onDropRejected = useCallback(() => {}, []);

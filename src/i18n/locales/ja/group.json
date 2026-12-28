@@ -1095,7 +1095,6 @@
       "node_minting_key": "このノードに現在接続されているアカウントのマイニング鍵があります",
       "not_part_group": "暗号化されたグループの一員ではありません。管理者による鍵の再暗号化をお待ちください。",
       "only_encrypted": "暗号化されていないメッセージのみ表示されます",
-      "only_private_groups": "非公開グループのみが表示されます",
       "pending_join_requests": "{{ group }} に保留中の参加リクエストが {{ count }} 件あります",
       "pending_join_requests_count": "{{count}} 件の保留中の参加リクエスト",
       "private_key_copied": "秘密鍵がコピーされました",

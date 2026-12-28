@@ -1101,7 +1101,6 @@
       "node_minting_key": "you currently have a minting key for this account attached to this node",
       "not_part_group": "you are not part of the encrypted group of members. Wait until an admin re-encrypts the keys.",
       "only_encrypted": "only unencrypted messages will be displayed.",
-      "only_private_groups": "only private groups will be shown",
       "pending_join_requests": "{{ group }} has {{ count }} pending join requests",
       "pending_join_requests_count": "{{count}} pending join request(s)",
       "private_key_copied": "private key copied",

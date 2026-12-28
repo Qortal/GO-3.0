@@ -1095,7 +1095,6 @@
       "node_minting_key": "Du hast bereits einen Minting-Schlüssel für dieses Konto auf diesem Node",
       "not_part_group": "Du bist nicht Teil der verschlüsselten Mitgliedergruppe. Bitte warte, bis ein Admin den Schlüssel neu verschlüsselt.",
       "only_encrypted": "Nur unverschlüsselte Nachrichten werden angezeigt.",
-      "only_private_groups": "Nur private Gruppen werden angezeigt",
       "pending_join_requests": "{{ group }} hat {{ count }} ausstehende Beitrittsanfragen",
       "pending_join_requests_count": "{{count}} ausstehende Beitrittsanfrage(n)",
       "private_key_copied": "Privater Schlüssel kopiert",

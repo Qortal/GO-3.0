@@ -70,4 +70,22 @@ describe('ImageUploader (avatars)', () => {
     const picked = await pick(vi.fn());
     expect(await readText(picked)).not.toContain('GPSSECRET');
   });
+
+  it('tells of a GIF that is too large, and does not hand it on', async () => {
+    const onGifTooLarge = vi.fn();
+    const onPick = vi.fn();
+    const { container } = render(
+      <ImageUploader onGifTooLarge={onGifTooLarge} onPick={onPick}>
+        <span>logo</span>
+      </ImageUploader>
+    );
+    const file = new File([new Uint8Array(500 * 1024 + 1)], 'me.gif', {
+      type: 'image/gif',
+    });
+    fireEvent.change(container.querySelector('input'), {
+      target: { files: [file] },
+    });
+    await waitFor(() => expect(onGifTooLarge).toHaveBeenCalledTimes(1));
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });

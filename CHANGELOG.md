@@ -11,8 +11,27 @@ desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Your private apps, and new versions of them** _(shared)_ — the window for
+  private apps starts with a list of those you published: name, logo, group
+  and identifier, with Open and Update, and what to do while there are none.
+  An app published with an older version of GO is in it while it is pinned.
+  Update publishes a new version for the same group under the same
+  identifier. It checks that you are still an admin of the group and keeps
+  the app's name and logo unless you change them, from its pin, so the whole
+  app is not loaded for them.
+
 ### Changed
 
+- **The window for private apps** _(shared)_ — it fills the phone's screen in
+  the look of GO, with three places: My apps, Open and Publish. Each says in
+  plain words who can open a private app and what its identifier is for. The
+  fee is shown before Publish is tapped, a zip that is too large or no zip at
+  all is refused when it is chosen, and what is missing is said at its field.
+  While an app is published the window says how far it is, and a second tap
+  does nothing. It closes once the app is open, and says why when it did not
+  open. What was typed stays while it is closed.
 - **Open tabs and pinned apps on one page, with the search at the bottom**
   _(mobile)_ — the Apps window opens on the open tabs with the pinned apps
   right under them, instead of on one of two sections; with no tab open it is
@@ -31,7 +50,7 @@ desktop Hub. The format is based on
   match, a button leads there with what was typed.
 - **More room for open tabs and pinned apps** _(mobile)_ — the Apps window has
   one row of three buttons: Tabs & pinned, Official apps and Community apps.
-  Restore from QDN, Dev Mode, My apps and + private app are small buttons in
+  Restore from QDN, Dev Mode, My apps and Private apps are small buttons in
   the top bar, where the search was, spread evenly from the online count to
   the account picture. My apps and Private have their names beside the icon;
   with Dev Mode on, all four are icons. The one for QDN has a green tick while
