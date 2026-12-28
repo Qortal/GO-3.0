@@ -100,9 +100,12 @@ import { useNameSearch } from '../../hooks/useNameSearch';
 import { validateAddress } from '../../utils/validateAddress';
 import { getQchatFileApi } from '../../utils/qchatFileApi';
 import { resolveDirectTarget } from '../../lib/dm/resolveDirectTarget';
+import { findPeerPublicKey } from '../../lib/dm/peerPublicKey';
+import { isValidQortalAddress } from '../../encryption/addressKeyCheck';
 import {
   isOwnFriendAddDeleted,
   restoreDmFriendFromHistory,
+  withTimeout,
 } from '../../lib/dm/dmFriendRestore';
 import { useCallReachable } from '../../lib/call/recentCallEndpoint';
 import {
@@ -131,7 +134,10 @@ import {
   legacyComposerCompactFor,
 } from './landscapeComposer';
 import { hasInvisibleCharacters } from '../../utils/hasInvisibleCharacters';
-import { useReticulumDirectChat } from '../../hooks/useReticulumDirectChat';
+import {
+  useReticulumDirectChat,
+  type ReticulumDirectPublishResult,
+} from '../../hooks/useReticulumDirectChat';
 import { fileToBase64 } from '../../utils/fileReading';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
@@ -170,6 +176,7 @@ import {
 const uid = new ShortUniqueId({ length: 5 });
 const RETICULUM_ACTIVE_BLUE = '#2563eb';
 const RETICULUM_DIRECT_TYPING_STOP_MS = 2500;
+const FRIEND_NAME_TIMEOUT_MS = 3_000;
 const DM_EXPIRY_NOTICE_STORAGE_PREFIX = 'qchat-dm-expiry-notice-dismissed-v1';
 
 const normalizeEditContent = (raw: unknown): string => {
@@ -250,6 +257,12 @@ const reticulumDirectConversationId = async (
   if (!a || !b) return '';
   return sha256Hex(`rchat-dm-v1:${a}:${b}`);
 };
+
+/** A new friend's registered name; '' when there is none or no answer. */
+const friendNameFor = async (address: string): Promise<string> =>
+  (await withTimeout(getNameInfo(address), FRIEND_NAME_TIMEOUT_MS).catch(
+    () => null
+  )) || '';
 
 const formatQchatFileSize = (bytes?: number) => {
   const size = Number(bytes || 0);
@@ -962,8 +975,13 @@ export const ChatDirect = ({
     directPeerFriendEventId,
     setDmFriendsByAddress,
   ]);
+  // Friends are saved under the account info's address: until that is in, a
+  // friend can't be saved (the write would be lost).
+  const friendsCanBeSaved = Boolean(
+    myAddress && userInfo?.address === myAddress
+  );
   useEffect(() => {
-    if (!myAddress || !directPeerAddress) return;
+    if (!friendsCanBeSaved || !directPeerAddress) return;
     if (directPeerAddress === myAddress || directPeerIsLocalFriend) return;
     // GO's engine finds an own add however old (one small local query); with
     // no such query only an add in the loaded messages can be restored.
@@ -996,6 +1014,7 @@ export const ChatDirect = ({
     };
   }, [
     myAddress,
+    friendsCanBeSaved,
     directPeerAddress,
     directPeerIsLocalFriend,
     ownDmFriendEventCount,
@@ -2084,24 +2103,30 @@ export const ChatDirect = ({
         return;
       }
       setFriendActionBusy(true);
+      let savedAt = 0;
+      let refusedText = '';
       try {
-        const pk = await getPublicKey(address);
-        if (!pk) {
-          throw new Error('no public key');
-        }
-        let name = displayName;
-        if (!name || name === address) {
-          try {
-            const resolvedName = await getNameInfo(address);
-            name = resolvedName || address;
-          } catch {
-            name = address;
-          }
-        }
-        setDmFriendsByAddress((prev) => ({
-          ...prev,
-          [address]: { publicKey: pk, name, addedAt: Date.now() },
-        }));
+        // Never tell the other side about a friend that isn't saved here.
+        if (!friendsCanBeSaved) throw new Error('account info not loaded');
+        // A mistyped address must not become a friend.
+        if (!isValidQortalAddress(address)) throw new Error('not an address');
+        // Friends are told apart by address. The key may stay unknown (an
+        // account that never made a transaction); a call brings it.
+        const [publicKey, name] = await Promise.all([
+          findPeerPublicKey(myAddress, address),
+          displayName && displayName !== address
+            ? displayName
+            : friendNameFor(address),
+        ]);
+        savedAt = Date.now();
+        const saved = {
+          publicKey,
+          // No name when there is none: a saved address would hide the name
+          // the account registers later.
+          ...(name ? { name } : {}),
+          addedAt: savedAt,
+        };
+        setDmFriendsByAddress((prev) => ({ ...prev, [address]: saved }));
         const actorLabel = myName || myAddress;
         const targetLabel = name || address;
         const callsAvailable = reticulumDirectMessages.some((message: any) => {
@@ -2125,17 +2150,28 @@ export const ChatDirect = ({
           },
           peerAddressOverride: address,
           expiryDurationMs: null,
-          peerPublicKey: pk,
+          peerPublicKey: publicKey || undefined,
           resolvePeerPublicKey: () => reticulumPeerPublicKeyFor(address),
+        }).catch(async (error): Promise<ReticulumDirectPublishResult> => {
+          // The engine stores the add before it sends it, so without an
+          // answer it may still go out: the friend stays when it is stored.
+          const stored = await restoreDmFriendFromHistory(myAddress, address, {
+            limit: 20,
+          });
+          if (!stored) throw error;
+          return { success: true, eventId: stored.eventId };
         });
         if (result?.error || result?.success === false) {
-          throw new Error(reticulumDirectPublishErrorText(result, targetLabel));
+          if (result.code) {
+            refusedText = reticulumDirectPublishErrorText(result, targetLabel);
+          }
+          throw new Error(result.error || 'friend add refused');
         }
         const eventId = String(result?.eventId || '').trim();
         if (eventId) {
           setDmFriendsByAddress((prev) => {
             const current = prev[address];
-            if (!current) return prev;
+            if (current?.addedAt !== savedAt) return prev;
             return {
               ...prev,
               [address]: { ...current, eventId },
@@ -2150,11 +2186,23 @@ export const ChatDirect = ({
         });
         setOpenSnack(true);
       } catch {
+        // The other side wasn't told, so they are no friend here either.
+        if (savedAt) {
+          setDmFriendsByAddress((prev) => {
+            const current = prev[address];
+            if (current?.addedAt !== savedAt || current.eventId) return prev;
+            const next = { ...prev };
+            delete next[address];
+            return next;
+          });
+        }
         setInfoSnack({
           type: 'error',
-          message: t('core:dm_friends.add_failed', {
-            postProcess: 'capitalizeFirstChar',
-          }),
+          message:
+            refusedText ||
+            t('core:dm_friends.add_failed', {
+              postProcess: 'capitalizeFirstChar',
+            }),
         });
         setOpenSnack(true);
       } finally {
@@ -2164,6 +2212,7 @@ export const ChatDirect = ({
     [
       myAddress,
       myName,
+      friendsCanBeSaved,
       dmFriendsByAddress,
       publishReticulumDirectEvent,
       reticulumDirectMessages,
@@ -2243,8 +2292,7 @@ export const ChatDirect = ({
   ]);
 
   // The key to seal a Reticulum DM to `address`: your own for Saved
-  // Messages, else the one Core has for that address. The engine's DM key
-  // check makes sure it belongs to the address before it is used.
+  // Messages, else wherever the peer's key is known; '' when it isn't.
   const reticulumPeerPublicKeyFor = async (address: string) => {
     if (!address) return '';
     if (
@@ -2255,13 +2303,9 @@ export const ChatDirect = ({
     ) {
       return userInfo.publicKey;
     }
-    try {
-      const fetched = await getPublicKey(address);
-      return typeof fetched === 'string' ? fetched : '';
-    } catch {
-      // Not known yet (an account that never made a transaction).
-      return '';
-    }
+    return findPeerPublicKey(myAddress, address, {
+      known: [dmFriendsByAddress[address]?.publicKey],
+    });
   };
 
   // Why a Reticulum DM wasn't sent, in the user's language.

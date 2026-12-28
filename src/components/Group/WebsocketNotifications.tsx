@@ -383,12 +383,13 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
     };
     const postFriendAlert = (peer: string) => {
       const friend = dmFriendsByAddressRef.current[peer];
-      const friendName = friend?.name?.trim();
       postDmAlert(
         peer,
-        friendName
-          ? i18n.t('core:dm_alerts.new_message', { name: friendName })
-          : i18n.t('core:dm_alerts.new_message_from_friend'),
+        i18n.t('core:dm_alerts.new_message', {
+          name: paymentSenderLabel({
+            data: { sender: peer, senderName: friend?.name },
+          }),
+        }),
         i18n.t('core:dm_alerts.open_chat'),
         friend?.name
       );

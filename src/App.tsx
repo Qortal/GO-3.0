@@ -124,6 +124,7 @@ import { CallSwitchGuardProvider } from './contexts/CallSwitchGuardContext';
 import { GroupCallProvider } from './contexts/GroupCallContext';
 import { QortalGroupVoiceCallNavWidget } from './components/Group/QortalGroupVoiceCallNavWidget';
 import { QortalGroupVoiceCallStage } from './components/Group/QortalGroupVoiceCallStage';
+import { useAccountInfoLoader } from './hooks/useAccountInfoLoader';
 import { useAppModals } from './hooks/useAppModals';
 import { useAppReset } from './hooks/useAppReset';
 import { useAppMessageHandler } from './hooks/useAppMessageHandler';
@@ -1126,6 +1127,8 @@ function App() {
     if (!rawWallet?.address0) return '';
     return rawWallet.address0;
   }, [rawWallet]);
+
+  useAccountInfoLoader(address, isAuthenticated);
 
   useEffect(() => {
     const w = window as Window & { __qortalCurrentAddress?: string | null };

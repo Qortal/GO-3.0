@@ -152,7 +152,8 @@ const deliverDmFrom = (
     directListener?.({ event });
   });
 
-const deliverDm = (timestamp: number) => deliverDmFrom(ALICE, timestamp);
+const deliverDm = (timestamp: number, senderAddress = ALICE) =>
+  deliverDmFrom(senderAddress, timestamp);
 
 const advance = (ms: number) =>
   act(async () => {
@@ -229,6 +230,19 @@ describe('WebSocketNotifications catch-up alerts', () => {
     await advance(CHAT_ALERT_CATCH_UP_SETTLE_MS);
     expect(mocks.fire).toHaveBeenCalledTimes(1);
     expect(mocks.fire.mock.calls[0][1]).toBe('New message from Alice');
+  });
+
+  it('tells friends without a name apart by their address', () => {
+    renderNotifications();
+    const NAMELESS = 'QLhKCGi5ZvnS9amYgdA353vzbdbWYBoxD8';
+    act(() =>
+      jotaiStore.set(dmFriendsByAddressAtom, {
+        [NAMELESS]: { publicKey: '', addedAt: 1 },
+      })
+    );
+    deliverDm(NOW, NAMELESS);
+    expect(mocks.fire).toHaveBeenCalledTimes(1);
+    expect(mocks.fire.mock.calls[0][1]).toBe('New message from QLhKCG…oxD8');
   });
 
   it('does not alert for a catch-up DM older than the last-run mark', async () => {
@@ -1124,19 +1138,6 @@ describe('WebSocketNotifications direct message alert texts', () => {
     deliverDm(NOW);
     expect(shown()).toEqual([
       ['Neue Nachricht von Alice', 'Öffne Q-Chat, um sie anzusehen.'],
-    ]);
-  });
-
-  it('covers a friend without a name', () => {
-    renderNotifications();
-    act(() =>
-      jotaiStore.set(dmFriendsByAddressAtom, {
-        [ALICE]: { publicKey: 'alice-key', addedAt: 1 },
-      } as never)
-    );
-    deliverDm(NOW);
-    expect(shown()).toEqual([
-      ['New message from a friend', 'Open Q-Chat to view it.'],
     ]);
   });
 });
