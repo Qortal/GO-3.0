@@ -21,6 +21,14 @@ export type PrivateAppPublish = {
   logo: Blob | string;
 };
 
+/** What a publish put on QDN, for the app's pin. */
+export type PublishedVersion = {
+  /** Base64 picture, as it stands in the app. */
+  logo: string;
+  /** The time QDN lists the version with, when the node told it. */
+  publishedAt?: number;
+};
+
 export type PrivateAppPublishStep = 'preparing' | 'encrypting' | 'publishing';
 
 /** The background's answer, with what went wrong as an Error. */
@@ -31,17 +39,14 @@ const answerOf = async (action: string, payload: object): Promise<any> => {
 };
 
 /** The app, its logo and its name as one base64 text, still readable. */
-const packPrivateApp = async ({
-  appName,
-  logo,
-  zip,
-}: PrivateAppPublish): Promise<string> => {
-  const base64Logo =
-    typeof logo === 'string' ? logo : ((await fileToBase64(logo)) as string);
+const packPrivateApp = async (
+  { appName, zip }: PrivateAppPublish,
+  logo: string
+): Promise<string> => {
   const base64App = (await fileToBase64(zip)) as string;
   return (await objectToBase64({
     app: base64App,
-    logo: base64Logo,
+    logo,
     name: appName,
   })) as string;
 };
@@ -54,11 +59,15 @@ const packPrivateApp = async ({
 export const publishPrivateApp = async (
   app: PrivateAppPublish,
   onStep?: (step: PrivateAppPublishStep) => void
-): Promise<unknown> => {
+): Promise<PublishedVersion> => {
   onStep?.('preparing');
+  const logo =
+    typeof app.logo === 'string'
+      ? app.logo
+      : ((await fileToBase64(app.logo)) as string);
   // The packed app is as large as the zip and a third: it is handed on, not
   // kept here.
-  const encrypted = await packPrivateApp(app).then((base64) => {
+  const encrypted = await packPrivateApp(app, logo).then((base64) => {
     onStep?.('encrypting');
     return answerOf('ENCRYPT_QORTAL_GROUP_DATA', {
       base64,
@@ -66,7 +75,7 @@ export const publishPrivateApp = async (
     });
   });
   onStep?.('publishing');
-  return answerOf('publishOnQDN', {
+  const transaction = await answerOf('publishOnQDN', {
     data: encrypted,
     identifier: app.identifier,
     service: app.service,
@@ -74,4 +83,5 @@ export const publishPrivateApp = async (
     name: app.name,
     description: buildPrivateAppDescription(app.groupId),
   });
+  return { logo, publishedAt: Number(transaction?.timestamp) || undefined };
 };

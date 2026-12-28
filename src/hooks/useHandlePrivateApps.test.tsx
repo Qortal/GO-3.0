@@ -9,6 +9,7 @@ const DEVICE_ID = '8eTqYyGvDdPyprD1pJ1CbMr3eWwg3vN4VBuuwqsYtZd5';
 const mocks = vi.hoisted(() => ({
   onDevice: true,
   nodeIsUp: true,
+  retry: null as null | (() => void),
   events: [] as Array<{ name: string; detail: any }>,
   build: vi.fn(),
 }));
@@ -24,7 +25,10 @@ vi.mock('../plugins/PrivateQappHost', () => ({
 }));
 vi.mock('../publicNode/publicNodeWatch', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  beforePublicNodeOpen: () => mocks.nodeIsUp,
+  beforePublicNodeOpen: (target: { retry: () => void }) => {
+    mocks.retry = target.retry;
+    return mocks.nodeIsUp;
+  },
 }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -238,6 +242,24 @@ describe('useHandlePrivateApps', () => {
     expect(pins()).toEqual([]);
   });
 
+  it('tells a window that the app waits for the public node, and opens it later without the window', async () => {
+    stubNode(downloadOk);
+    const onProgress = vi.fn();
+    const onError = vi.fn();
+    mocks.nodeIsUp = false;
+    expect(await open(true, { onError, onProgress })).toBe(false);
+    expect(onError.mock.calls).toEqual([['core:public_node_down.body_open']]);
+    expect(addedTab()).toBeUndefined();
+
+    // The window is done with it: it must not look busy again.
+    mocks.nodeIsUp = true;
+    mocks.retry!();
+    await vi.waitFor(() => expect(addedTab()).toBeDefined());
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(lastSnack().message).toBe('core:message.generic.opened');
+  });
+
   describe('the pin of a private app', () => {
     const LOGO = 'data:image/png;base64,bG9nbw==';
     const pinOf = (changes: Record<string, unknown> = {}) => ({
@@ -305,6 +327,52 @@ describe('useHandlePrivateApps', () => {
       // another device saved still counts as newer.
       expect(localPinnedAppsTimestamp()).toBe(1000);
       expect(store.get(settingsLocalLastUpdatedAtom)).toBe(0);
+    });
+
+    describe('after a new version was published here', () => {
+      const showPublished = (account: string | null = ACCOUNT) => {
+        const wrapper = ({ children }: { children: ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        );
+        const { result } = renderHook(() => useHandlePrivateApps(), {
+          wrapper,
+        });
+        result.current.showPublishedOnPin(
+          account,
+          { ...APP, appName: 'Team App', logo: 'bG9nbw==', zip: new Blob() },
+          { logo: 'bG9nbw==', publishedAt: 5000 }
+        );
+      };
+      const old = pinOf({ appName: 'Old', groupId: 7, publishedAt: 4000 });
+
+      it('shows it at once, as a change to save', () => {
+        pinned(mail, old);
+        showPublished();
+        expect(pins()).toEqual([mail, pinOf({ publishedAt: 5000 })]);
+        expect(storedPins()).toEqual([mail, pinOf({ publishedAt: 5000 })]);
+        expect(store.get(settingsLocalLastUpdatedAtom)).toBeGreaterThan(0);
+      });
+
+      it('is not made by it, nor changed for another account', () => {
+        pinned(mail);
+        showPublished();
+        expect(pins()).toEqual([mail]);
+        pinned(old);
+        showPublished('Qbob');
+        expect(pins()).toEqual([old]);
+      });
+
+      it('knows since when, as long as the app opens as that version', async () => {
+        pinned(pinOf({ publishedAt: 5000 }));
+        await open(true);
+        expect(pins()).toEqual([pinOf({ publishedAt: 5000 })]);
+
+        (window as any).sendMessage = vi.fn(async () =>
+          btoa(JSON.stringify({ app: ZIP, name: 'Newer', logo: 'bG9nbw==' }))
+        );
+        await open(true, undefined, pins()[0].privateAppProperties);
+        expect(pins()).toEqual([pinOf({ appName: 'Newer' })]);
+      });
     });
 
     it('is not made by only opening the app', async () => {

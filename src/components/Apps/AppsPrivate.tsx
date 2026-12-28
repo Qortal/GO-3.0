@@ -25,6 +25,7 @@ import {
   myGroupsWhereIAmAdminAtom,
   openSnackGlobalAtom,
 } from '../../atoms/global';
+import { isSamePrivateApp } from '../../hooks/privatePinnedApps';
 import { useHandlePrivateApps } from '../../hooks/useHandlePrivateApps';
 import { useSortedMyNames } from '../../hooks/useSortedMyNames';
 import { useSheetFullScreen } from '../../layout/goLayout';
@@ -125,7 +126,7 @@ export const AppsPrivate = ({
     [setInfoSnackCustom, setOpenSnackGlobal]
   );
 
-  const { openApp: openInTab } = useHandlePrivateApps();
+  const { openApp: openInTab, showPublishedOnPin } = useHandlePrivateApps();
   // One at a time: a second one would open a second tab.
   const isOpeningRef = useRef(false);
   const [isOpening, setIsOpening] = useState(false);
@@ -143,7 +144,10 @@ export const AppsPrivate = ({
     },
     [openInTab]
   );
-  const { progress, publish } = usePrivateAppPublisher(openApp);
+  const { progress, publish } = usePrivateAppPublisher(
+    openApp,
+    showPublishedOnPin
+  );
   const isBusy = isOpening || !!progress;
 
   const memberGroups = useAtomValue(memberGroupsAtom) as PrivateGroup[] | null;
@@ -177,6 +181,16 @@ export const AppsPrivate = ({
     open
   );
   const sortedNames = useSortedMyNames(names, myName);
+  // What the list says of the app to update: a pin may still know the group
+  // or the version before.
+  const listed = updating
+    ? apps.find((app) => isSamePrivateApp(app, updating))
+    : undefined;
+  const groupOfNow = listed?.groupId;
+  const appToUpdate = useMemo(
+    () => updating && { ...updating, groupId: groupOfNow ?? updating.groupId },
+    [groupOfNow, updating]
+  );
   const fee = usePublishFee(open && (page === 'publish' || !!updating));
 
   useEffect(() => {
@@ -269,12 +283,7 @@ export const AppsPrivate = ({
 
   const title = updating
     ? t('core:private_publish.update_title', {
-        name:
-          apps.find(
-            (app) =>
-              app.name === updating.name &&
-              app.identifier === updating.identifier
-          )?.appName || updating.identifier,
+        name: listed?.appName || updating.identifier,
         ...capital,
       })
     : t('core:private_apps.title', capital);
@@ -456,18 +465,21 @@ export const AppsPrivate = ({
       }}
     >
       {header}
-      {updating ? (
+      {appToUpdate ? (
         <UpdatePrivateApp
-          app={updating}
+          app={appToUpdate}
           fee={fee}
-          groupName={groupNameOf(updating.groupId)}
+          groupName={groupNameOf(appToUpdate.groupId)}
           id={pageId('update')}
           isBusy={isBusy}
-          key={`${updating.service}/${updating.name}/${updating.identifier}`}
+          key={`${appToUpdate.service}/${appToUpdate.name}/${appToUpdate.identifier}`}
           labelledBy={TITLE_ID}
+          listStatus={status}
           myAddress={myAddress}
           onPublish={publishAndShow}
+          onRetryList={() => void reload()}
           progress={progress}
+          publishedAt={listed?.timestamp ?? null}
           showMissing={showMissing}
         />
       ) : (
@@ -496,6 +508,8 @@ export const AppsPrivate = ({
           onUpdate={(app) => {
             setNotice('');
             setUpdating(app);
+            // The list may be from a while ago.
+            void reload();
           }}
           openApp={openApp}
           status={status}

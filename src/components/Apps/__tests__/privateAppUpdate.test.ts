@@ -8,6 +8,7 @@ import { buildPrivateAppDataUrl } from '../privateAppMetadata';
 import {
   checkGroupAdmin,
   loadPrivateAppCurrentVersion,
+  isPinnedVersionCurrent,
   pinnedPrivateAppVersion,
 } from '../privateAppUpdate';
 
@@ -115,6 +116,29 @@ describe('the version of a private app its pin shows', () => {
       null
     );
     expect(pinnedPrivateAppVersion(null, app)).toBeNull();
+  });
+});
+
+describe('whether a pin shows the version published now', () => {
+  const pinned = { appName: 'Q-Notes', logo: 'iVBORw0K', publishedAt: 1000 };
+
+  it('does until a newer version is out', () => {
+    expect(isPinnedVersionCurrent(pinned, 1000)).toBe(true);
+    // Just published here: the node still lists the one before.
+    expect(isPinnedVersionCurrent(pinned, 900)).toBe(true);
+    expect(isPinnedVersionCurrent(pinned, 1001)).toBe(false);
+  });
+
+  it('is not said when it can not be told', () => {
+    expect(isPinnedVersionCurrent(null, 1000)).toBe(false);
+    expect(isPinnedVersionCurrent(pinned, null)).toBe(false);
+    expect(
+      isPinnedVersionCurrent({ ...pinned, publishedAt: undefined }, 1000)
+    ).toBe(false);
+    expect(isPinnedVersionCurrent({ ...pinned, logo: null }, 1000)).toBe(false);
+    expect(isPinnedVersionCurrent({ ...pinned, appName: '' }, 1000)).toBe(
+      false
+    );
   });
 });
 

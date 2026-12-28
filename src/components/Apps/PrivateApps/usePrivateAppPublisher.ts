@@ -7,6 +7,8 @@ import {
   type PrivateAppPublishStep,
   publishPrivateApp,
 } from '../privateAppPublish';
+import type { useHandlePrivateApps } from '../../../hooks/useHandlePrivateApps';
+import { getPinnedAppsAccount } from '../../../utils/pinnedAppsStorage';
 import type { OpenPrivateApp } from './MyPrivateApps';
 
 export type PublishProgress = {
@@ -48,7 +50,12 @@ export const usePublishFee = (isShown: boolean): string => {
  * Publishes one private app at a time and opens it: asks with the fee first,
  * then says what it is doing until the app is in a tab.
  */
-export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
+export const usePrivateAppPublisher = (
+  openApp: OpenPrivateApp,
+  showPublishedOnPin: ReturnType<
+    typeof useHandlePrivateApps
+  >['showPublishedOnPin']
+) => {
   const { t } = useTranslation(['core']);
   const { show } = useContext(QORTAL_APP_CONTEXT);
   const [progress, setProgress] = useState<PublishProgress | null>(null);
@@ -64,6 +71,7 @@ export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
       isBusyRef.current = true;
       let isPublished = false;
       let reason = '';
+      const account = getPinnedAppsAccount();
       try {
         setProgress({ step: 'confirming', text: '' });
         const fee = await getFee('ARBITRARY');
@@ -71,7 +79,7 @@ export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
           message: t('core:message.question.publish_app', capital),
           publishFee: `${fee.fee} QORT`,
         });
-        await publishPrivateApp(app, (step) =>
+        const version = await publishPrivateApp(app, (step) =>
           setProgress({
             step,
             text: t(`core:private_publish.step_${step}`, {
@@ -81,6 +89,9 @@ export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
           })
         );
         isPublished = true;
+        // Now, as it may not open; and again below, for the pin that opening
+        // it may have made.
+        showPublishedOnPin(account, app, version);
         const showOpening = (text: string) =>
           setProgress({ step: 'opening', text });
         showOpening(
@@ -102,9 +113,9 @@ export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
             onProgress: showOpening,
           }
         );
-        return opened
-          ? { status: 'opened' }
-          : { status: 'published', message: reason };
+        if (!opened) return { status: 'published', message: reason };
+        showPublishedOnPin(account, app, version);
+        return { status: 'opened' };
       } catch (error) {
         if (error?.isCanceled) return { status: 'canceled' };
         const message =
@@ -117,7 +128,7 @@ export const usePrivateAppPublisher = (openApp: OpenPrivateApp) => {
         setProgress(null);
       }
     },
-    [openApp, show, t]
+    [openApp, show, showPublishedOnPin, t]
   );
 
   return { progress, publish };

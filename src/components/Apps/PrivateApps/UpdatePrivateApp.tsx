@@ -15,6 +15,7 @@ import {
 } from './PrivateAppsParts';
 import { PublishFooter } from './PublishFooter';
 import type { PublishProgress, PublishResult } from './usePrivateAppPublisher';
+import type { LoadStatus } from './useMyPrivateApps';
 import { usePrivateAppUpdate } from './usePrivateAppUpdate';
 
 const capital = { postProcess: 'capitalizeFirstChar' };
@@ -50,12 +51,19 @@ type UpdatePrivateAppProps = {
   id: string;
   isBusy: boolean;
   labelledBy: string;
+  /**
+   * The list of what is published, which names the app's group and version of
+   * now: nothing is published before it was read.
+   */
+  listStatus: LoadStatus;
   myAddress: string;
   onPublish: (
     app: PrivateAppPublish,
     groupName: string
   ) => Promise<PublishResult>;
+  onRetryList: () => void;
   progress: PublishProgress | null;
+  publishedAt: number | null;
   /** Brings the form's first missing part on screen. */
   showMissing: () => void;
 };
@@ -71,18 +79,25 @@ export const UpdatePrivateApp = ({
   id,
   isBusy,
   labelledBy,
+  listStatus,
   myAddress,
   onPublish,
+  onRetryList,
   progress,
+  publishedAt,
   showMissing,
 }: UpdatePrivateAppProps) => {
   const { t } = useTranslation(['core', 'group']);
+  const isGroupKnown = listStatus === 'ready';
   const { adminStatus, checkAdmin, current, loadCurrent } = usePrivateAppUpdate(
     app,
-    myAddress
+    myAddress,
+    publishedAt,
+    isGroupKnown
   );
   const [zip, setZip] = useState<File | null>(null);
   const [logo, setLogo] = useState<File | null>(null);
+  const [isLogoBusy, setIsLogoBusy] = useState(false);
   // Null until it is changed: what is loaded meanwhile fills the field.
   const [typedAppName, setTypedAppName] = useState<string | null>(null);
   const [wasTried, setWasTried] = useState(false);
@@ -95,9 +110,12 @@ export const UpdatePrivateApp = ({
   const isWaiting =
     current.status === 'loading' && !(logo && typedAppName?.trim());
 
+  const cannotPublish =
+    isBusy || isWaiting || isLogoBusy || adminStatus !== 'admin';
+
   const publish = async () => {
     const chosenLogo = logo ?? current.logo;
-    if (isBusy || isWaiting || adminStatus !== 'admin') return;
+    if (cannotPublish) return;
     setWasTried(true);
     setProblem('');
     if (!zip || !chosenLogo || !appName) {
@@ -130,7 +148,7 @@ export const UpdatePrivateApp = ({
       footer={
         canUpdate ? (
           <PublishFooter
-            disabled={isBusy || isWaiting || adminStatus !== 'admin'}
+            disabled={cannotPublish}
             fee={fee}
             label={t('core:developer.update', capital)}
             onPublish={() => void publish()}
@@ -145,18 +163,34 @@ export const UpdatePrivateApp = ({
       labelledBy={labelledBy}
     >
       <PageIntro>{t('core:private_publish.intro_update', capital)}</PageIntro>
-      <Notice
-        action={
-          adminStatus === 'unknown' ? (
-            <SecondaryButton onClick={() => void checkAdmin()}>
+      {listStatus === 'failed' ? (
+        <Notice
+          action={
+            <SecondaryButton onClick={onRetryList}>
               {t('core:retry', capital)}
             </SecondaryButton>
-          ) : null
-        }
-        tone={admin.tone}
-      >
-        {t(admin.key, { group: groupName, ...capital })}
-      </Notice>
+          }
+          role="alert"
+          tone="error"
+        >
+          {t('core:private_apps.load_error', capital)}
+        </Notice>
+      ) : (
+        <Notice
+          action={
+            adminStatus === 'unknown' ? (
+              <SecondaryButton onClick={() => void checkAdmin()}>
+                {t('core:retry', capital)}
+              </SecondaryButton>
+            ) : null
+          }
+          tone={admin.tone}
+        >
+          {isGroupKnown
+            ? t(admin.key, { group: groupName, ...capital })
+            : t('core:private_publish.loading_current', capital)}
+        </Notice>
+      )}
       <FormCard
         hint={
           canUpdate
@@ -173,7 +207,7 @@ export const UpdatePrivateApp = ({
           <LockedRow label={t('core:name', capital)} value={app.name} />
           <LockedRow
             label={t('group:group.group', capital)}
-            value={groupName}
+            value={isGroupKnown ? groupName : '…'}
           />
           <LockedRow
             label={t('core:identifier', capital)}
@@ -200,7 +234,7 @@ export const UpdatePrivateApp = ({
             number={3}
             title={t('core:private_publish.section_details', capital)}
           >
-            {isWaiting ? (
+            {isWaiting && isGroupKnown ? (
               <Notice tone="busy">
                 {t('core:private_publish.loading_current', capital)}
               </Notice>
@@ -240,14 +274,16 @@ export const UpdatePrivateApp = ({
               current={current.logo}
               disabled={isLocked}
               file={logo}
+              isBusy={isLogoBusy}
               missing={
                 wasTried ? t('core:message.generic.select_image', capital) : ''
               }
               note={
-                current.logo
+                current.logo && current.status === 'ready'
                   ? t('core:private_publish.logo_kept', capital)
                   : undefined
               }
+              onBusy={setIsLogoBusy}
               onChange={setLogo}
             />
           </FormCard>

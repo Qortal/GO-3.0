@@ -23,22 +23,43 @@ const base64OfDataUrl = (value: unknown): string | null => {
   return start === -1 ? null : value.slice(start + ';base64,'.length) || null;
 };
 
+export type PinnedPrivateAppVersion = PrivateAppCurrentVersion & {
+  /** When that version was published, if it was here. */
+  publishedAt?: number;
+};
+
 /**
  * The app name and logo its pin shows, as they were when it was last opened
- * here, or null when it isn't pinned. A pin that came from QDN has no logo
- * until its app is opened.
+ * or published here, or null when it isn't pinned. A pin that came from QDN
+ * has no logo until its app is opened.
  */
 export const pinnedPrivateAppVersion = (
   pins: PinnedApp[] | null | undefined,
   app: PrivateAppTarget
-): PrivateAppCurrentVersion | null => {
+): PinnedPrivateAppVersion | null => {
   const pin = (pins ?? []).find((entry) => isPinOfPrivateApp(entry, app));
   if (!pin) return null;
   return {
     appName: pin.privateAppProperties?.appName ?? '',
     logo: base64OfDataUrl(pin.privateAppProperties?.logo),
+    publishedAt: pin.privateAppProperties?.publishedAt,
   };
 };
+
+/**
+ * Whether the pin shows the version that is published now, `publishedAt` being
+ * when QDN says that was. No when it can't be told: the app may have a newer
+ * version from elsewhere, with another name or logo.
+ */
+export const isPinnedVersionCurrent = (
+  pinned: PinnedPrivateAppVersion | null,
+  publishedAt: number | null
+): boolean =>
+  !!pinned?.appName &&
+  !!pinned.logo &&
+  !!pinned.publishedAt &&
+  !!publishedAt &&
+  publishedAt <= pinned.publishedAt;
 
 type FetchLike = (
   input: string

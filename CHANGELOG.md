@@ -19,9 +19,9 @@ desktop Hub. The format is based on
   An app published with an older version of GO is in it while it is pinned.
   Update publishes a new version for the same group under the same
   identifier. It checks that you are still an admin of the group and keeps
-  the app's name and logo unless you change them, from its pin, so the whole
-  app is not loaded for them. A long press on a pinned private app of yours
-  has Update too.
+  the name and logo of the version published now unless you change them. The
+  whole app is loaded for them only when its pin may be older. A long press on
+  a pinned private app of yours has Update too.
 
 ### Changed
 

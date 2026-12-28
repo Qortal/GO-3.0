@@ -8,6 +8,7 @@ type PrivateAppProperties = {
   groupId?: number | string;
   appName?: string;
   logo?: string | null;
+  publishedAt?: number;
 };
 
 type PinnedApp = {

@@ -69,6 +69,19 @@ describe('publishPrivateApp', () => {
     expect(JSON.parse(packed()).logo).toBe('iVBORw0KGgo=');
   });
 
+  it('tells the logo and the time it was published with, if it is known', async () => {
+    expect(await publishPrivateApp(app)).toEqual({ logo: base64(LOGO_BYTES) });
+    sendMessage.mockImplementation(async (action: string) =>
+      action === 'publishOnQDN'
+        ? { signature: 's', timestamp: 1234 }
+        : 'ENCRYPTED'
+    );
+    expect(await publishPrivateApp(app)).toEqual({
+      logo: base64(LOGO_BYTES),
+      publishedAt: 1234,
+    });
+  });
+
   it('says what it is doing, in order', async () => {
     const steps: string[] = [];
     await publishPrivateApp(app, (step) => steps.push(step));

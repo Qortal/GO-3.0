@@ -9,6 +9,10 @@ import {
   sortablePinnedAppsAtom,
 } from '../atoms/global';
 import { buildPrivateAppDataUrl } from '../components/Apps/privateAppMetadata';
+import type {
+  PrivateAppPublish,
+  PublishedVersion,
+} from '../components/Apps/privateAppPublish';
 import { base64ToUint8Array } from '../qdn/encryption/group-encryption';
 import { uint8ArrayToObject } from '../encryption/encryption.ts';
 import { isValidBase64 } from '../utils/decode.ts';
@@ -112,30 +116,62 @@ export const useHandlePrivateApps = () => {
    * and a new version may have others. Only for the account that opened it,
    * while it is signed in. Pinning it is a change to save to QDN, as is a new
    * version published here; what a plain opening finds out is not.
+   *
+   * `publishedAt` is known only for a version published here. The pin keeps it
+   * for as long as it shows that version (see isPinnedVersionCurrent).
    */
   const keepPinUpToDate = (
     account: string | null,
     properties,
-    addToPinnedApps
+    {
+      addPin = false,
+      isChange,
+      publishedAt,
+    }: { addPin?: boolean; isChange: boolean; publishedAt?: number }
   ) => {
     if (getPinnedAppsAccount() !== account) return;
     const pins = (store.get(sortablePinnedAppsAtom) ?? []) as PinnedApp[];
     const pinsOfApp = pins.filter((pin) => isPinOfPrivateApp(pin, properties));
-    if (!addToPinnedApps && pinsOfApp.length === 0) return;
-    if (pinsOfApp.length === 1 && pinIsUpToDate(pinsOfApp[0], properties)) {
-      return;
-    }
+    if (!addPin && pinsOfApp.length === 0) return;
+    const isSame =
+      pinsOfApp.length === 1 && pinIsUpToDate(pinsOfApp[0], properties);
+    const keptTime = pinsOfApp[0]?.privateAppProperties?.publishedAt;
+    const time = publishedAt ?? (isSame ? keptTime : undefined);
+    if (isSame && time === keptTime) return;
     const next = upsertPrivatePinnedApp(pins, {
       isPrivate: true,
       isPreview: true,
-      privateAppProperties: properties,
+      privateAppProperties: { ...properties, publishedAt: time },
     });
+    const isToSave = isChange && !isSame;
     store.set(sortablePinnedAppsAtom, next as never);
     savePinnedAppsFor(account ?? '', next, localStorage, {
-      keepTime: !addToPinnedApps,
+      keepTime: !isToSave,
     });
-    if (addToPinnedApps) setSettingsLocalLastUpdated(Date.now());
+    if (isToSave) setSettingsLocalLastUpdated(Date.now());
   };
+
+  /**
+   * A version `account` just published: the app's pin, if there is one, shows
+   * its name and logo and opens it with its group, whether or not it opens.
+   */
+  const showPublishedOnPin = (
+    account: string | null,
+    app: PrivateAppPublish,
+    { logo, publishedAt }: PublishedVersion
+  ) =>
+    keepPinUpToDate(
+      account,
+      {
+        identifier: app.identifier,
+        service: app.service,
+        name: app.name,
+        groupId: app.groupId,
+        logo: `data:image/png;base64,${logo}`,
+        appName: app.appName,
+      },
+      { isChange: true, publishedAt }
+    );
 
   /** True once the app is open in a tab; what kept it from that is shown. */
   const openApp = async (
@@ -156,6 +192,8 @@ export const useHandlePrivateApps = () => {
     const account = getPinnedAppsAccount();
     // GO on the public node: while it is down the app waits for it, named in
     // the "public node unavailable" window, and opens once the node is back.
+    // Whoever asked is told that and is done: what opens it later speaks
+    // through the messages at the edge of the screen.
     if (
       !beforePublicNodeOpen({
         service: privateAppProperties?.service || 'APP',
@@ -164,14 +202,18 @@ export const useHandlePrivateApps = () => {
           openApp(
             privateAppProperties,
             addToPinnedApps,
-            setLoadingStatePrivateApp,
-            options
+            setLoadingStatePrivateApp
           ).catch(() => {
             /* openApp shows its own errors */
           });
         },
       })
     ) {
+      onError?.(
+        t('core:public_node_down.body_open', {
+          app: privateAppProperties?.appName || privateAppProperties?.name,
+        })
+      );
       return false;
     }
     try {
@@ -335,7 +377,10 @@ export const useHandlePrivateApps = () => {
           if (setLoadingStatePrivateApp) {
             setLoadingStatePrivateApp(``);
           }
-          keepPinUpToDate(account, properties, addToPinnedApps);
+          keepPinUpToDate(account, properties, {
+            addPin: addToPinnedApps,
+            isChange: addToPinnedApps,
+          });
           return true;
         }
       } catch (error) {
@@ -368,6 +413,7 @@ export const useHandlePrivateApps = () => {
   };
   return {
     openApp,
+    showPublishedOnPin,
     status,
   };
 };

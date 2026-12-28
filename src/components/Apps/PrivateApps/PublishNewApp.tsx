@@ -77,6 +77,7 @@ export const PublishNewApp = ({
   const [pickedGroup, setPickedGroup] = useState('');
   const [zip, setZip] = useState<File | null>(null);
   const [logo, setLogo] = useState<File | null>(null);
+  const [isLogoBusy, setIsLogoBusy] = useState(false);
   const [typedAppName, setTypedAppName] = useState('');
   const [typedIdentifier, setTypedIdentifier] = useState('');
   const [wasTried, setWasTried] = useState(false);
@@ -102,7 +103,7 @@ export const PublishNewApp = ({
     apps.some((app) => app.name === name && app.identifier === identifier);
 
   const publish = async () => {
-    if (isBusy) return;
+    if (isBusy || isLogoBusy) return;
     setWasTried(true);
     setProblem('');
     if (!name || !groupId || !zip || !logo || !appName || !identifier) {
@@ -182,7 +183,7 @@ export const PublishNewApp = ({
       footer={
         <PublishFooter
           // The names are still on their way.
-          disabled={isBusy || names.length === 0}
+          disabled={isBusy || isLogoBusy || names.length === 0}
           fee={fee}
           label={t('core:action.publish', capital)}
           onPublish={() => void publish()}
@@ -282,9 +283,11 @@ export const PublishNewApp = ({
         <LogoField
           disabled={isLocked}
           file={logo}
+          isBusy={isLogoBusy}
           missing={
             wasTried ? t('core:message.generic.select_image', capital) : ''
           }
+          onBusy={setIsLogoBusy}
           onChange={setLogo}
         />
       </FormCard>

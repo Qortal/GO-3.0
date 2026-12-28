@@ -31,6 +31,8 @@ interface ImageUploaderProps {
   skipCompression?: boolean;
   /** A GIF over 500 KB was picked: it is not taken. */
   onGifTooLarge?: () => void;
+  /** Whether a picked picture is being made smaller, before `onPick`. */
+  onBusy?: (isBusy: boolean) => void;
 }
 
 const ImageUploader: React.FC<ImageUploaderProps> = ({
@@ -38,6 +40,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
   onPick,
   skipCompression = false,
   onGifTooLarge,
+  onBusy,
 }) => {
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {
@@ -58,6 +61,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
 
       let compressedFile: File | undefined;
 
+      onBusy?.(true);
       try {
         // Check if the file is a GIF
         if (image.type === 'image/gif') {
@@ -111,9 +115,11 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
       } catch (error) {
         console.error('[ImageUploader] File processing error:', error);
         onPick(await stripImageFileMetadata(image).catch(() => image));
+      } finally {
+        onBusy?.(false);
       }
     },
-    [onGifTooLarge, onPick, skipCompression]
+    [onBusy, onGifTooLarge, onPick, skipCompression]
   );
 
   const onDropRejected = useCallback(() => {}, []);

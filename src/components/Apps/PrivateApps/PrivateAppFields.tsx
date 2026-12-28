@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import {
   Box,
   ButtonBase,
+  CircularProgress,
   MenuItem,
   TextField,
   Typography,
@@ -262,17 +263,22 @@ export const LogoField = ({
   current,
   disabled,
   file,
+  isBusy,
   missing,
   note,
+  onBusy,
   onChange,
 }: {
   /** The published version's logo: base64, as it stands in the app. */
   current?: string | null;
   disabled: boolean;
   file: File | null;
+  /** A picked picture is still made smaller: it is not in `file` yet. */
+  isBusy: boolean;
   missing?: string;
   /** Where the logo shown comes from, when it was not picked here. */
   note?: string;
+  onBusy: (isBusy: boolean) => void;
   onChange: (file: File) => void;
 }) => {
   const { t } = useTranslation(['core']);
@@ -304,23 +310,38 @@ export const LogoField = ({
   return (
     <Box {...{ [MISSING_ATTR]: error ? '' : undefined }}>
       <Box sx={{ alignItems: 'center', display: 'flex', gap: 1.75 }}>
-        <PrivateAppLogo size={72} src={src} />
+        <Box
+          aria-busy={isBusy}
+          sx={{ display: 'flex', flexShrink: 0, position: 'relative' }}
+        >
+          <Box sx={{ display: 'flex', opacity: isBusy ? 0.35 : 1 }}>
+            <PrivateAppLogo size={72} src={src} />
+          </Box>
+          {isBusy ? (
+            <CircularProgress
+              aria-hidden
+              size={28}
+              sx={{ inset: 0, m: 'auto', position: 'absolute' }}
+            />
+          ) : null}
+        </Box>
         <Box
           sx={{
             flex: 1,
             minWidth: 0,
             // A tap goes through a disabled button to the uploader around it.
-            pointerEvents: disabled ? 'none' : undefined,
+            pointerEvents: disabled || isBusy ? 'none' : undefined,
           }}
         >
           <ImageUploader
+            onBusy={onBusy}
             onGifTooLarge={() => setIsTooLarge(true)}
             onPick={(picked) => {
               setIsTooLarge(false);
               onChange(picked);
             }}
           >
-            <SecondaryButton disabled={disabled} fullWidth>
+            <SecondaryButton disabled={disabled || isBusy} fullWidth>
               {t('core:action.choose_logo', capital)}
             </SecondaryButton>
           </ImageUploader>

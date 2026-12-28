@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   getGroupAdminsAddress: vi.fn(),
   openApp: vi.fn(),
   show: vi.fn(),
+  showPublishedOnPin: vi.fn(),
+  finishLogo: null as null | (() => void),
 }));
 
 // The key, with the values it was given, so a test can see both.
@@ -44,7 +46,10 @@ vi.mock('../../../App', () => ({
   QORTAL_APP_CONTEXT: createContext({ show: mocks.show }),
 }));
 vi.mock('../../../hooks/useHandlePrivateApps', () => ({
-  useHandlePrivateApps: () => ({ openApp: mocks.openApp }),
+  useHandlePrivateApps: () => ({
+    openApp: mocks.openApp,
+    showPublishedOnPin: mocks.showPublishedOnPin,
+  }),
 }));
 vi.mock('../../Group/groupApi', () => ({
   getGroupAdminsAddress: mocks.getGroupAdminsAddress,
@@ -52,16 +57,23 @@ vi.mock('../../Group/groupApi', () => ({
 vi.mock('../../../background/background.ts', () => ({
   getFee: vi.fn(async () => ({ fee: '0.01000000' })),
 }));
-// Making the picture smaller takes a canvas; here it is handed on as it is.
+// Making the picture smaller takes a canvas; here it is handed on as it is,
+// a JPEG once the test finishes it.
 vi.mock('../../../common/ImageUploader', () => ({
-  default: ({ children, onGifTooLarge, onPick }: any) => (
+  default: ({ children, onBusy, onGifTooLarge, onPick }: any) => (
     <div>
       <input
         data-testid="logo-input"
         onChange={(event) => {
           const file = event.target.files![0];
           if (file.type === 'image/gif') onGifTooLarge();
-          else onPick(file);
+          else if (file.type === 'image/jpeg') {
+            onBusy(true);
+            mocks.finishLogo = () => {
+              onPick(file);
+              onBusy(false);
+            };
+          } else onPick(file);
         }}
         type="file"
       />
@@ -97,8 +109,9 @@ const GROUPS = [
   { groupId: 9, groupName: 'Everybody', isOpen: true },
 ];
 
+const PUBLISHED_AT = Date.UTC(2026, 10, 3, 12);
 const published = (identifier: string, groupId: number, name = 'alice') => ({
-  created: Date.UTC(2026, 10, 3, 12),
+  created: PUBLISHED_AT,
   identifier,
   metadata: { description: `qortal-hub-private-app;groupId=${groupId}` },
   name,
@@ -118,6 +131,7 @@ const pin = (identifier: string, groupId: number, more = {}) => ({
 const pinnedNotes = pin('q-notes', 42, {
   appName: 'Notes',
   logo: `data:image/png;base64,${LOGO}`,
+  publishedAt: PUBLISHED_AT,
 });
 
 /** What the pretend node answers; a test changes what it needs. */
@@ -706,6 +720,55 @@ describe('Publish', () => {
     expect(page().getByText('app.zip')).toBeInTheDocument();
   });
 
+  it('waits for a logo that is still made smaller, and shows that', async () => {
+    setUp();
+    goTo(PUBLISH);
+    await fill();
+    pickLogo('image/jpeg');
+    const publishButton = page().getByRole('button', { name: PUBLISH });
+    const logoButton = page().getByRole('button', {
+      name: 'core:action.choose_logo',
+    });
+    expect(publishButton).toBeDisabled();
+    expect(logoButton).toBeDisabled();
+    expect(document.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+
+    act(() => mocks.finishLogo!());
+    expect(publishButton).toBeEnabled();
+    expect(logoButton).toBeEnabled();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('shows the new version on its pin, before it opens and when it does not', async () => {
+    sendMessage.mockImplementation(async (action: string) =>
+      action === 'publishOnQDN'
+        ? { signature: 's', timestamp: 1234 }
+        : 'ENCRYPTED'
+    );
+    mocks.openApp.mockImplementation(async () => {
+      expect(mocks.showPublishedOnPin).toHaveBeenCalledTimes(1);
+      return false;
+    });
+    setUp();
+    goTo(PUBLISH);
+    await fill();
+    publish();
+    await screen.findByText(/published_not_opened/);
+    expect(mocks.showPublishedOnPin.mock.calls).toEqual([
+      [
+        null,
+        expect.objectContaining({
+          appName: 'Planner',
+          groupId: 42,
+          identifier: 'q-plan',
+          name: 'alice',
+          service: 'DOCUMENT',
+        }),
+        { logo: base64(LOGO_BYTES), publishedAt: 1234 },
+      ],
+    ]);
+  });
+
   it('publishes once however often it is tapped, and says what it is doing', async () => {
     let finish: (answer: unknown) => void = () => undefined;
     sendMessage.mockImplementation((action: string) =>
@@ -827,7 +890,7 @@ describe('Update', () => {
     return within(await screen.findByRole('region'));
   };
 
-  it('takes the app name and logo from the pin, without loading the app', async () => {
+  it('takes the app name and logo from a pin of the version published now, without loading the app', async () => {
     setUp({ pins: [pinnedNotes] });
     const form = await startUpdate();
     expect(
@@ -837,7 +900,7 @@ describe('Update', () => {
     ).toHaveFocus();
     expect(field('core:app_name')).toHaveValue('Notes');
     expect(
-      form.getByText('core:private_publish.logo_kept')
+      await form.findByText('core:private_publish.logo_kept')
     ).toBeInTheDocument();
     // Name, group and identifier are told, not asked.
     expect(form.getAllByRole('definition').map((e) => e.textContent)).toEqual([
@@ -867,6 +930,151 @@ describe('Update', () => {
     expect(
       form.getByText('core:private_publish.logo_kept')
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['older than the one published now', PUBLISHED_AT - 1],
+    ['from nobody knows when', undefined],
+  ])(
+    'keeps the published name and logo, not those of a pin %s',
+    async (_when, publishedAt) => {
+      const newLogo = base64([137, 80, 78, 72]);
+      let answer: (text: string) => void = () => undefined;
+      node.app = () => ({
+        ok: true,
+        text: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      });
+      sendMessage.mockImplementation(async (action: string) =>
+        action === 'DECRYPT_QORTAL_GROUP_DATA'
+          ? btoa(JSON.stringify({ app: 'x', logo: newLogo, name: 'Notes 3' }))
+          : 'ENCRYPTED'
+      );
+      setUp({
+        pins: [
+          pin('q-notes', 42, {
+            ...pinnedNotes.privateAppProperties,
+            publishedAt,
+          }),
+        ],
+      });
+      const form = await startUpdate();
+      await form.findByText(/is_admin/);
+      // The pin's are shown meanwhile, not said to be the current ones.
+      expect(field('core:app_name')).toHaveValue('Notes');
+      expect(form.queryByText('core:private_publish.logo_kept')).toBeNull();
+      expect(form.getByRole('button', { name: UPDATE })).toBeDisabled();
+
+      await act(async () => answer(ENCRYPTED));
+      await form.findByText('core:private_publish.logo_kept');
+      expect(field('core:app_name')).toHaveValue('Notes 3');
+      pickZip(zipFile());
+      await form.findByText('app.zip');
+      fireEvent.click(form.getByRole('button', { name: UPDATE }));
+      await isClosed();
+      expect(packed()).toEqual({
+        app: base64(ZIP_BYTES),
+        logo: newLogo,
+        name: 'Notes 3',
+      });
+    }
+  );
+
+  it('reads the published app once, however often the window is opened', async () => {
+    setUp();
+    const form = await startUpdate();
+    await form.findByText('core:private_publish.logo_kept');
+    fireEvent.click(button('core:action.close'));
+    await isClosed();
+    fireEvent.click(screen.getByText('open window'));
+    await waitFor(() =>
+      expect(
+        requested.filter((url) => url.includes('/resources/search'))
+      ).toHaveLength(3)
+    );
+    await screen.findByText('core:private_publish.logo_kept');
+    expect(requested.filter((url) => url.includes('/DOCUMENT/'))).toHaveLength(
+      1
+    );
+  });
+
+  it('is for the group the app is published for now, whatever its pin says', async () => {
+    let answer: () => void = () => undefined;
+    node.apps = () =>
+      new Promise((resolve) => {
+        answer = () => resolve([published('q-notes', 42)]);
+      });
+    const moved = { ...pinnedNotes.privateAppProperties, groupId: 7 };
+    setUp({
+      pins: [pin('q-notes', 7, moved)],
+      startOpen: false,
+      update: { ...target, groupId: 7 },
+    });
+    fireEvent.click(screen.getByText('ask update'));
+    const form = within(await screen.findByRole('region'));
+    const group = () => form.getAllByRole('definition')[1].textContent;
+    pickZip(zipFile());
+    await form.findByText('app.zip');
+    await waitFor(() =>
+      expect(requested.some((url) => url.includes('/search'))).toBe(true)
+    );
+    expect(group()).toBe('…');
+    expect(form.getByRole('button', { name: UPDATE })).toBeDisabled();
+    expect(mocks.getGroupAdminsAddress).not.toHaveBeenCalled();
+
+    await act(async () => answer());
+    await form.findByText('core:private_publish.is_admin group=Builders');
+    expect(group()).toBe('Builders');
+    expect(mocks.getGroupAdminsAddress.mock.calls).toEqual([[42]]);
+    fireEvent.click(form.getByRole('button', { name: UPDATE }));
+    await isClosed();
+    expect(sent('ENCRYPT_QORTAL_GROUP_DATA')[0].groupId).toBe(42);
+    expect(sent('publishOnQDN')[0].description).toBe(
+      'qortal-hub-private-app;groupId=42'
+    );
+  });
+
+  it("is for its pin's group when it was published without one", async () => {
+    node.apps = () => [];
+    setUp({ pins: [pin('q-notes', 7, { appName: 'Notes' })] });
+    const form = await startUpdate();
+    expect(
+      await form.findByText('core:private_publish.is_admin group=Gardeners')
+    ).toBeInTheDocument();
+  });
+
+  it('waits when the node can not say which group it is for', async () => {
+    setUp({ pins: [pinnedNotes] });
+    const updateButton = await screen.findByRole('button', { name: UPDATE });
+    node.apps = () => 'error';
+    fireEvent.click(updateButton);
+    const form = within(await screen.findByRole('region'));
+    await form.findByText('core:private_apps.load_error');
+    expect(form.getByRole('button', { name: UPDATE })).toBeDisabled();
+    expect(mocks.getGroupAdminsAddress).not.toHaveBeenCalled();
+
+    node.apps = () => [published('q-notes', 42)];
+    fireEvent.click(form.getByRole('button', { name: 'core:retry' }));
+    await form.findByText('core:private_publish.is_admin group=Builders');
+    expect(form.getByRole('button', { name: UPDATE })).toBeEnabled();
+  });
+
+  it('waits for a new logo that is still made smaller', async () => {
+    setUp({ pins: [pinnedNotes] });
+    const form = await startUpdate();
+    await form.findByText('core:private_publish.logo_kept');
+    await form.findByText(/is_admin/);
+    pickZip(zipFile());
+    await form.findByText('app.zip');
+    pickLogo('image/jpeg');
+    expect(form.getByRole('button', { name: UPDATE })).toBeDisabled();
+
+    act(() => mocks.finishLogo!());
+    fireEvent.click(form.getByRole('button', { name: UPDATE }));
+    await isClosed();
+    expect(packed().logo).toBe(base64(LOGO_BYTES));
   });
 
   it('publishes a new version of the same app with its logo and closes', async () => {
