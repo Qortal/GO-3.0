@@ -40,4 +40,8 @@
     <string name="media_loading">加载中…</string>
     <string name="video_compress_channel_name">视频压缩</string>
     <string name="video_compress_channel_description">在GO为Torq缩小视频时显示进度，并提供取消按钮。</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">{{name}}有新动态</string>
+    <string name="message_alert_title_unknown">Q-Chat有新动态</string>
+    <string name="message_alert_text">打开Q-Chat查看。</string>
 </resources>

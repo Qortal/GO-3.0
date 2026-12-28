@@ -40,4 +40,8 @@
     <string name="media_loading">جارٍ التحميل…</string>
     <string name="video_compress_channel_name">ضغط الفيديو</string>
     <string name="video_compress_channel_description">يعرض التقدّم أثناء تصغير GO لفيديو من أجل Torq، مع زر إلغاء.</string>
+    <!-- Alert for a friend's message the page could not fetch in time (MessageWake). -->
+    <string name="message_alert_title">جديد من {{name}}</string>
+    <string name="message_alert_title_unknown">جديد في Q-Chat</string>
+    <string name="message_alert_text">افتح Q-Chat لعرضه.</string>
 </resources>

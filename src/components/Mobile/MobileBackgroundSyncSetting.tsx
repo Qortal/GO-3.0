@@ -282,15 +282,21 @@ export const MobileBackgroundSyncSetting = () => {
         >
           {t(MODE_HELP_KEYS[mode])}
         </Typography>
-        {/* The battery grace only matters in 'While charging': 'Always'
-            keeps syncing anyway and 'Off' has none. */}
-        {mode === 'charging' && (
-          <Typography
-            sx={{ color: secondaryText, fontSize: '0.76rem', lineHeight: 1.45 }}
-          >
-            {t('core:background_sync.help.outbox')}
-          </Typography>
-        )}
+        {/* What still happens on battery only matters in 'While charging':
+            'Always' keeps syncing anyway and 'Off' has none of it. */}
+        {mode === 'charging' &&
+          (['outbox', 'message_wake'] as const).map((line) => (
+            <Typography
+              key={line}
+              sx={{
+                color: secondaryText,
+                fontSize: '0.76rem',
+                lineHeight: 1.45,
+              }}
+            >
+              {t(`core:background_sync.help.${line}`)}
+            </Typography>
+          ))}
         {/* Relaying on charger + Wi-Fi does not depend on the mode. */}
         <Typography
           sx={{ color: secondaryText, fontSize: '0.76rem', lineHeight: 1.45 }}

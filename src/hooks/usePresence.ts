@@ -48,6 +48,14 @@ const OFFLINE_PROPAGATION_RETRY_DELAYS_MS = [2_000, 10_000, 30_000, 70_000];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/** GO's auto-lock forces Idle when it fires, so it can come before the usual time. */
+function idleAfterMs(): number {
+  const lockMinutes = readAutoLockTimeoutFromStorage();
+  return lockMinutes > 0
+    ? Math.min(IDLE_TIMEOUT_MS, lockMinutes * 60_000)
+    : IDLE_TIMEOUT_MS;
+}
+
 type RemoteHubWaitResult = 'ready' | 'cancelled' | 'timeout';
 
 /**
@@ -253,6 +261,14 @@ export function usePresence(): {
     const chosen = myStatusRef.current;
     if (chosen === 'offline') return 'offline';
     if (isIdleRef.current) return 'idle';
+    // Off screen the page may have been frozen, and the idle check with it: a
+    // page that wakes for a moment must not call someone away for hours online.
+    if (
+      document.hidden &&
+      Date.now() - lastActivityRef.current >= idleAfterMs()
+    ) {
+      return 'idle';
+    }
     return chosen as UserStatus;
   }, []);
 
@@ -684,16 +700,11 @@ export function usePresence(): {
       const ui = userInfoRef.current;
       if (!ui?.address || !ui?.publicKey) return;
       const status = getEffectiveStatus();
-      // GO's auto-lock forces Idle when it fires; the signed ones follow it.
-      const lockMinutes = readAutoLockTimeoutFromStorage();
       const plan = planSignedHeartbeats({
         now: Date.now(),
         lastActivityAt: lastActivityRef.current,
         status,
-        idleAfterMs:
-          lockMinutes > 0
-            ? Math.min(IDLE_TIMEOUT_MS, lockMinutes * 60_000)
-            : IDLE_TIMEOUT_MS,
+        idleAfterMs: idleAfterMs(),
       });
       if (plan.length === 0) {
         cancelSigned();

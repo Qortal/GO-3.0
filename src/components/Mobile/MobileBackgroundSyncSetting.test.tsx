@@ -221,8 +221,24 @@ describe('MobileBackgroundSyncSetting', () => {
       expect(
         screen.queryByText(/finishes sending your waiting messages/)
       ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/wakes for a moment when a friend writes/)
+      ).not.toBeInTheDocument();
       unmount();
     }
+  });
+
+  it('says for While charging that a friend can still be heard on battery', async () => {
+    native.plugin.getBackgroundSyncState.mockResolvedValue({
+      ...baseState,
+      mode: 'charging',
+    });
+    render(<MobileBackgroundSyncSetting />);
+    expect(
+      await screen.findByText(
+        'On battery, GO wakes for a moment when a friend writes to you.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('explains relaying in every mode, not as part of While charging', async () => {

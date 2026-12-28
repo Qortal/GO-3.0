@@ -97,6 +97,7 @@ import {
   resolvePaymentSenders,
 } from '../../utils/paymentNotifications';
 import { sharePlainList } from './reticulumSummaryRefresh';
+import { useMessageWake } from '../../hooks/useMessageWake';
 
 const isQChatMentionNotification = (notification: any) =>
   notification?.appName === QCHAT_MENTION_NOTIFICATION_APP_NAME &&
@@ -293,6 +294,13 @@ export const WebSocketNotifications = ({ myAddress, userName }) => {
     nonFriendAlertCoalescerRef.current = createChatAlertCoalescer();
   }
   const nonFriendAlertCoalescer = nonFriendAlertCoalescerRef.current;
+  useMessageWake({
+    myAddress,
+    enabled: reticulumChatEnabled,
+    friendsByAddress: dmFriendsByAddress,
+    isAlertPending: (address) =>
+      chatAlertCoalescer.isPending(reticulumDmAlertKey(address)),
+  });
   // Catch-up gate for this account: when this session started listening and
   // when GO last ran before it (read once; see chatAlertFloor). Catch-up
   // alerts are for the phone, whose page is frozen or killed in the

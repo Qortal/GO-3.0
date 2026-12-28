@@ -95,6 +95,16 @@ describe('reticulumChatAlerts keys and ids', () => {
     );
   });
 
+  // The same numbers as in MessageWakePolicyTest.java: the alert native code
+  // posts for a friend and the page's own share one entry in the tray.
+  it('matches the ids native code computes', () => {
+    expect(hashNotificationId('reticulum-dm:QabcPeer')).toBe(30809);
+    expect(
+      hashNotificationId('reticulum-dm:QMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeM')
+    ).toBe(23938);
+    expect(hashNotificationId('reticulum-dm:QAnnaAnnaAnnaAnnaBen')).toBe(72768);
+  });
+
   it('keeps ids inside the 1000..90999 range', () => {
     for (const sample of ['x', 'reticulum-dm:Q1', 'reticulum-mention:99']) {
       const id = hashNotificationId(sample);

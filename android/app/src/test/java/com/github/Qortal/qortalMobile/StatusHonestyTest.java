@@ -89,6 +89,16 @@ public class StatusHonestyTest {
     }
 
     @Test
+    public void fillsNamesAsTheyAre() {
+        assertEquals(
+            "Something new from Anna",
+            StatusHonesty.fillName("Something new from {{name}}", "Anna")
+        );
+        assertEquals("$1 \\ {{name}}!", StatusHonesty.fillName("{{ name }}!", "$1 \\ {{name}}"));
+        assertEquals("", StatusHonesty.fillName(null, "Anna"));
+    }
+
+    @Test
     public void sanitizesLocalizedValues() {
         assertNull(StatusHonesty.sanitize(null));
         assertNull(StatusHonesty.sanitize("   "));
@@ -110,6 +120,9 @@ public class StatusHonestyTest {
         assertTrue(StatusHonesty.isLocalizedKey("fgs_timeout_text"));
         assertTrue(StatusHonesty.isLocalizedKey("battery_pause_text"));
         assertTrue(StatusHonesty.isLocalizedKey("status_syncing_background"));
+        assertTrue(StatusHonesty.isLocalizedKey("message_alert_title"));
+        assertTrue(StatusHonesty.isLocalizedKey("message_alert_title_unknown"));
+        assertTrue(StatusHonesty.isLocalizedKey("message_alert_text"));
         assertFalse(StatusHonesty.isLocalizedKey("app_name"));
         assertFalse(StatusHonesty.isLocalizedKey(null));
     }
