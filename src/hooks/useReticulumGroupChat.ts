@@ -184,7 +184,12 @@ const mergeReticulumEvents = (
       // A message opened after its key arrived (or no longer readable after
       // the keys were dropped) comes again with its new payload fields.
       const payloadChanged = reticulumPayloadFieldsChanged(existing, event);
-      if (authorizationChanged || payloadChanged) {
+      // The sender's own copy of a new message doesn't say when it expires;
+      // the one that comes back does.
+      const expiryChanged =
+        event.expiresAt !== undefined &&
+        event.expiresAt !== (existing.expiresAt ?? null);
+      if (authorizationChanged || payloadChanged || expiryChanged) {
         next[existingIndex] = {
           ...existing,
           ...event,
@@ -472,9 +477,11 @@ export function useReticulumGroupChat(
         }
         changed = true;
         // The list may hold a newer copy of the event than the one enriched
-        // (opened since its key arrived): keep that copy's payload fields.
+        // (opened since its key arrived): keep that copy's payload fields,
+        // and when it expires.
         return {
           ...replacement,
+          expiresAt: current.expiresAt,
           openedPayload: current.openedPayload,
           payloadState: current.payloadState,
         };

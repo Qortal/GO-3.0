@@ -463,6 +463,83 @@ describe('useReticulumGroupChat', () => {
     });
   });
 
+  describe('when a message expires', () => {
+    const EXPIRES_AT = 1_900_000_000_000;
+    const published = event('new', 'general', 490);
+    // What the engine hands on: the event with what only it knows about it.
+    const fromMain = {
+      ...published,
+      expiresAt: EXPIRES_AT,
+      payloadState: 'plain',
+    };
+    const shown = { eventId: 'new', expiresAt: EXPIRES_AT };
+
+    const openChat = async () => {
+      getMessageHistory.mockResolvedValue([]);
+      const publishEvent = vi.fn(async () => ({ success: true }));
+      Object.assign(window.reticulumChat as object, { publishEvent });
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.initialHistoryReady).toBe(true)
+      );
+      return result;
+    };
+
+    it('is known of one that was just sent from here', async () => {
+      const result = await openChat();
+      await act(async () => {
+        await result.current.publishEvent(published);
+      });
+      expect(result.current.events).toHaveLength(1);
+      act(() => listeners[0]({ event: fromMain }));
+      await waitFor(
+        () =>
+          expect(result.current.events).toEqual([
+            expect.objectContaining(shown),
+          ]),
+        { timeout: 1200 }
+      );
+    });
+
+    it('stays known when the name of its sender comes last', async () => {
+      const names = deferred<Record<string, string>>();
+      vi.mocked(getPrimaryNamesForAddresses).mockReturnValue(names.promise);
+      const result = await openChat();
+      await act(async () => {
+        await result.current.publishEvent(published);
+      });
+      act(() => listeners[0]({ event: fromMain }));
+      await waitFor(
+        () => expect(result.current.events[0]).toMatchObject(shown),
+        { timeout: 1200 }
+      );
+      await act(async () => {
+        names.resolve({ Qauthor: 'Publisher' });
+        await names.promise;
+      });
+      await waitFor(() =>
+        expect(result.current.events[0]).toMatchObject({
+          senderName: 'Publisher',
+        })
+      );
+      expect(result.current.events[0]).toMatchObject(shown);
+    });
+
+    it('is forgotten when the engine says that it no longer does', async () => {
+      getMessageHistory.mockResolvedValue([fromMain]);
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.events[0]).toMatchObject(shown)
+      );
+      act(() => listeners[0]({ event: { ...fromMain, expiresAt: null } }));
+      await waitFor(
+        () =>
+          expect(result.current.events[0]).toMatchObject({ expiresAt: null }),
+        { timeout: 1200 }
+      );
+    });
+  });
+
   it('does not restore stale history after a silence change', async () => {
     const staleHistory = deferred<unknown[]>();
     getMessageHistory
