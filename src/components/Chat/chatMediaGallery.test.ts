@@ -105,12 +105,8 @@ describe('what a video shows until it plays', () => {
   });
 
   const SHARP = 'a'.repeat(64);
-  // A picture of 16 × 16 pixels, as far as its first bytes tell.
-  const BLURRED = btoa(
-    String.fromCharCode(0, 0, 0, 0x9d, 1, 0x2a, 16, 0, 16, 0, 0, 0)
-  );
   const small = { fileHash: SHARP, height: 360, sizeBytes: 9000, width: 640 };
-  const posterOf = async (
+  const posterIn = async (
     metadata: Record<string, unknown>,
     isHere: (hash: string) => boolean = () => true
   ) => {
@@ -133,20 +129,13 @@ describe('what a video shows until it plays', () => {
     return (resolved as { poster?: string }).poster;
   };
 
-  it('is the small sharp picture that came with it', async () => {
-    expect(await posterOf({ preview: BLURRED, small })).toBe(`blob:${SHARP}`);
+  it('is the small picture that came with it', async () => {
+    expect(await posterIn({ small })).toBe(`blob:${SHARP}`);
   });
 
-  it('is the blurred one when the sharp one is not on this device', async () => {
-    const isHere = (hash: string) => hash !== SHARP;
-    expect(await posterOf({ preview: BLURRED, small }, isHere)).toMatch(
-      /^data:image\/webp;base64,/
-    );
-    expect(await posterOf({ preview: BLURRED })).toMatch(/^data:image\//);
-  });
-
-  it('is nothing for one that came without', async () => {
-    expect(await posterOf({})).toBeUndefined();
+  it('is nothing when that is not on this device, or never was', async () => {
+    expect(await posterIn({ small }, (hash) => hash !== SHARP)).toBeUndefined();
+    expect(await posterIn({})).toBeUndefined();
   });
 });
 

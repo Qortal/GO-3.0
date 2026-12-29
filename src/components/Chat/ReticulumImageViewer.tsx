@@ -42,6 +42,7 @@ import {
 } from '../../utils/cleanPastedImage';
 import { createNamedFile } from '../../utils/namedFile';
 import {
+  posterOf,
   resolveChatMediaItem,
   type ChatMediaItem,
   type ResolvedChatMedia,
@@ -276,6 +277,25 @@ export const ReticulumImageViewer = ({
       setResolved(initialResolved());
     }
   }, [gallery, initialResolved, open, resetView, src]);
+
+  // The one it was opened on comes with its address, but not with its picture.
+  useEffect(() => {
+    const first = items?.[gallery!.index];
+    if (!open || !first?.stillHash) return;
+    let cancelled = false;
+    void posterOf(first).then((poster) => {
+      if (cancelled || !poster) return;
+      setResolved((current) => {
+        const known = current[first.key];
+        return known && known !== 'pending' && known.status === 'ready'
+          ? { ...current, [first.key]: { ...known, poster } }
+          : current;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gallery, open, src]);
 
   // Checks and loads in flight, so one is never asked for twice. A check
   // (is it on this device?) and a load (read it into a URL) are separate:

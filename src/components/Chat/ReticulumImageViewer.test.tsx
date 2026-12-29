@@ -282,7 +282,7 @@ describe('ReticulumImageViewer gallery', () => {
       fileHash: 'clip',
       kind: 'video' as const,
       fileName: 'clip.mp4',
-      still: { url: 'data:image/webp;base64,blurred' },
+      stillHash: 'still',
     },
     { key: 'c', messageKey: 'm4', fileHash: 'new', kind: 'image' as const },
   ];
@@ -336,6 +336,31 @@ describe('ReticulumImageViewer gallery', () => {
     );
   });
 
+  it('shows the picture of a video it was opened on', async () => {
+    setPhone(true);
+    (window as { reticulumResources?: unknown }).reticulumResources = {
+      getStatus: async () => ({ success: true, complete: true }),
+      getUrl: async (hash: string) => ({ success: true, url: `blob:${hash}` }),
+    };
+    render(
+      <ReticulumImageViewer
+        containerElement={null}
+        gallery={{ items, index: 2 }}
+        onClose={() => {}}
+        open
+        src="blob:clip"
+      />
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector('video')?.getAttribute('poster')).toBe(
+        'blob:still'
+      )
+    );
+    expect(document.querySelector('video')?.getAttribute('src')).toBe(
+      'blob:clip'
+    );
+  });
+
   it('swipes right to older ones, skipping what is not on the phone', async () => {
     setPhone(true);
     const getUrl = vi.fn(async (hash: string) => ({
@@ -378,7 +403,7 @@ describe('ReticulumImageViewer gallery', () => {
       )
     );
     expect(document.querySelector('video')?.getAttribute('poster')).toBe(
-      'data:image/webp;base64,blurred'
+      'blob:still'
     );
     // A video has nothing to copy or zoom.
     expect(
