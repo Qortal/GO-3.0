@@ -246,6 +246,7 @@ import { fileToBase64 } from '../../utils/fileReading';
 import { getPrimaryNamesForAddresses } from '../Group/groupApi';
 import { stripImageFileMetadata } from '../../utils/imageCompression';
 import { ChatFileTray } from './files/ChatFileTray';
+import { keepKeyboardAsItIs } from './keepKeyboard';
 import { groupSendingPlace, importChatFile } from './files/sendChatFile';
 import { useFilesHeldForEdit } from './files/useFilesHeldForEdit';
 import {
@@ -2462,14 +2463,6 @@ export const ChatGroup = ({
   const [pendingReticulumFiles, setPendingReticulumFiles] = useState<
     WaitingChatFile[]
   >([]);
-  // Android drops the keyboard the moment the editor loses focus, so nothing in
-  // the composer card may take it on the way to being tapped.
-  const preventComposerBlur = useCallback(
-    (event: { preventDefault: () => void }) => {
-      event.preventDefault();
-    },
-    []
-  );
   // The full-screen composer covers this card, attachments and all, so while it
   // is up the chips are rendered inside it instead.
   const composerAttachmentSlot = useFullscreenComposerAttachmentSlot();
@@ -13412,7 +13405,7 @@ export const ChatGroup = ({
 
                         {pendingLibraryGif && (
                           <ComposerAttachmentTile
-                            keepFocus={preventComposerBlur}
+                            keepFocus={keepKeyboardAsItIs}
                             label={t('group:chat_group.remove_gif')}
                             onRemove={() => setPendingLibraryGif(null)}
                           >
@@ -13431,7 +13424,7 @@ export const ChatGroup = ({
                           files={pendingReticulumFiles}
                           isForEdit={Boolean(onEditMessage)}
                           isSending={isPreparingSend}
-                          keepFocus={preventComposerBlur}
+                          keepFocus={keepKeyboardAsItIs}
                           onChange={setPendingReticulumFiles}
                           onSendAgain={() => void sendMessage()}
                         />
