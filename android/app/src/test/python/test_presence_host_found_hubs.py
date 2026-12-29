@@ -141,14 +141,18 @@ class Rig:
         h._network_paused = False
 
 
-def _stamped(info, value=Discovery.InterfaceAnnouncer.DEFAULT_STAMP_VALUE):
+# How the stamp in such an announce is made since Reticulum 1.6, and before.
+_ROUNDS = Discovery.InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS
+_ROUNDS_BEFORE = Discovery.InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS_LEGACY
+
+
+def _stamped(info, value=Discovery.InterfaceAnnouncer.DEFAULT_STAMP_VALUE, rounds=_ROUNDS):
     """What a hub that can be used puts into its announce."""
     packed = umsgpack.packb(info)
-    rounds = Discovery.InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS
-    block = h._HubStamp.stamp_workblock(RNS.Identity.full_hash(packed), rounds)
+    block = RNS.Stamps.stamp_workblock(RNS.Identity.full_hash(packed), rounds)
     for number in range(1 << 24):
         stamp = number.to_bytes(32, "big")
-        found = h._HubStamp.stamp_value(block, stamp)
+        found = RNS.Stamps.stamp_value(block, stamp)
         if found >= value if value else found < 5:
             return bytes([0]) + packed + stamp
     raise AssertionError("no stamp found")
@@ -174,9 +178,11 @@ def _hears(pb, app_data):
     """GO's own handler gets the announce of a hub."""
     _reticulum()
     RNS.Transport.announce_handlers.clear()
+    # RNS looks for the way to it, which the announce itself would have made.
+    RNS.Transport.hops_to = staticmethod(lambda _hash: 1)
     h._install_hub_search(pb)
     h._install_hub_search(pb)
-    (handler,) = RNS.Transport.announce_handlers
+    ((handler,),) = RNS.Transport.announce_handlers.values()
     assert handler.aspect_filter == "rnstransport.discovery.interface"
     h._found_candidates.clear()
     identity = types.SimpleNamespace(hash=bytes(16))
@@ -192,6 +198,8 @@ def test_a_hub_that_announces_itself_is_remembered():
         assert _hears(rig.pb, _stamped(_info())) == [("9.9.9.9", 4242)]
         server = _info(port=4343, INTERFACE_TYPE="TCPServerInterface")
         assert _hears(rig.pb, _stamped(server)) == [("9.9.9.9", 4343)]
+        older = _stamped(_info(), rounds=_ROUNDS_BEFORE)
+        assert _hears(rig.pb, older) == [("9.9.9.9", 4242)], "one with Reticulum 1.5"
 
 
 def test_one_address_is_one_hub():
@@ -200,7 +208,7 @@ def test_one_address_is_one_hub():
         assert _hears(rig.pb, _stamped(_info(host="2620:00FE:0::fe"))) == [
             ("2620:fe::fe", 4242)
         ]
-        (handler,) = RNS.Transport.announce_handlers
+        ((handler,),) = RNS.Transport.announce_handlers.values()
         for host, port in (("2620:fe::fe", 4343), ("Hub.example.net", 1), ("hub.EXAMPLE.net", 2)):
             handler.received_announce(
                 bytes(16), types.SimpleNamespace(hash=bytes(16)), _stamped(_info(host, port))
@@ -669,6 +677,7 @@ def test_the_start_does_not_wait_for_one():
                 "name": h._found_hub_name("127.0.0.1", 9),
                 "target_host": "127.0.0.1", "target_port": 9,
             })  # fmt: skip
+            hub.final_init()
             assert time.monotonic() - began < 0.5
             assert _wait_for(lambda: asked == [hub.name])
             time.sleep(1.1)

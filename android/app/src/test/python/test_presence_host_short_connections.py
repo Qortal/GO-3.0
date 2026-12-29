@@ -74,6 +74,7 @@ def _interface(hub):
     interface.IN = interface.OUT = True
     interface.name = NAME
     interface.ifac_identity = None
+    interface.final_init()
     return interface
 
 
@@ -256,7 +257,7 @@ def test_such_a_hub_is_dialled_later():
         assert interface.online is not waits
         assert _wait_for(lambda: interface.online, 5)
         assert (time.monotonic() - began >= young * 0.9) is waits
-        assert _wait_for(lambda: tunnels[-1:] == [interface]) is waits
+        assert _wait_for(lambda: tunnels[-1:] == [interface])
 
 
 if __name__ == "__main__":

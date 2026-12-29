@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
 sys.dont_write_bytecode = True
 
-from _host_test_support import _wait_for  # noqa: E402
+from _host_test_support import HalfAPacket, _wait_for  # noqa: E402
 
 calls = []
 _fd_counter = [100]
@@ -45,6 +45,10 @@ class FakeSock:
 class BackboneInterface:
     spawned_interface_filenos = {}
     deregistered = []
+
+    @staticmethod
+    def _dp_ec_reset(interface):
+        interface.transmit_buffer = b""
 
     @staticmethod
     def deregister_fileno(fileno):
@@ -75,7 +79,7 @@ class Iface:
         self.detached = False
         self.reconnecting = False
         self.socket = FakeSock()
-        self.frame_buffer = b"x"
+        self.receive_buffer = HalfAPacket()
         self.transmit_buffer = b"y"
         self.fail = False
         self.gates = []
@@ -103,6 +107,7 @@ class Iface:
         sock = FakeSock()
         self.socket = sock
         BackboneInterface.spawned_interface_filenos[sock.fileno()] = self
+        Transport.synthesize_tunnel(self)  # RNS does so in connect()
         self.online = True
         return True
 
@@ -185,7 +190,7 @@ def test_pause_resume():
     b.fail = True
     assert h.resume_network() is True
     assert _wait_for(lambda: a.online and _tunnels("a") == 1)
-    assert a.IN and a.OUT and not a.detached and a.frame_buffer == b""
+    assert a.IN and a.OUT and not a.detached and not a.receive_buffer and not a.transmit_buffer
     assert _wait_for(lambda: calls.count(("maint", "network_resume")) == 1)
     assert not b.online
 
@@ -220,9 +225,9 @@ def test_pause_resume():
     time.sleep(0.05)
     assert not a.online
     slow.set()
-    assert _wait_for(lambda: a.online and _tunnels("a") == tunnels_before + 1)
+    assert _wait_for(lambda: a.online and _tunnels("a") == tunnels_before + 2)
     time.sleep(0.1)
-    assert _tunnels("a") == tunnels_before + 1, "stale dial must not tunnel"
+    assert _tunnels("a") == tunnels_before + 2, "once for each connection"
     assert not a.detached, "stale dial must not detach the live socket"
     live = a.socket
     assert live is not None and not live.closed
@@ -259,9 +264,9 @@ def test_pause_resume():
     tunnels_before = _tunnels("a")
     h.resume_network()  # newer generation waits for the loop's dial
     slow.set()
-    assert _wait_for(lambda: a.online and _tunnels("a") == tunnels_before + 1)
+    assert _wait_for(lambda: a.online and _tunnels("a") == tunnels_before + 2)
     time.sleep(0.2)
-    assert _tunnels("a") == tunnels_before + 1
+    assert _tunnels("a") == tunnels_before + 2
     assert a.online and not a.detached and not a.socket.closed
 
     # ── the out queue keeps the newest frames ──

@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 
 import RNS  # noqa: E402
 from RNS.Interfaces import BackboneInterface as backbone_module  # noqa: E402
-from _host_test_support import _wait_for  # noqa: E402
+from _host_test_support import _as_rns_sets_it_up, _wait_for  # noqa: E402
 import qortal_presence_host as h  # noqa: E402
 
 Backbone = backbone_module.BackboneInterface
@@ -44,11 +44,8 @@ class Hub(Client):
         self.IN = self.OUT = True
         self.prefer_ipv6 = False
         self.max_reconnect_tries = None
-        self.parent_interface = None
         self.socket = None
-        self.frame_buffer = self.transmit_buffer = b""
-        self.rxb = self.txb = 0
-        self.HW_MTU = 1024
+        _as_rns_sets_it_up(self)
 
 
 def _setup():
@@ -153,8 +150,8 @@ def test_a_hub_that_has_another_connection_by_now():
     assert _wait_for(lambda: not _in_epoll(old))
     assert _loop_percent(0.5) < _IDLE_PERCENT
     # The one it has now is read as before.
-    far.sendall(b"\x7e\x01")
-    assert _wait_for(lambda: hub.frame_buffer == b"\x7e\x01") and hub.online
+    far.sendall(b"\x7e\x01\x02\x7e")
+    assert _wait_for(lambda: hub.frames == [b"\x01\x02"]) and hub.online
     for sock in (old, old_far, hub.socket, far):
         sock.close()
 

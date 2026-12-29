@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
 sys.dont_write_bytecode = True
 
-from _host_test_support import _wait_for  # noqa: E402
+from _host_test_support import HalfAPacket, _wait_for  # noqa: E402
 
 calls = []
 _fd_counter = [900]
@@ -56,6 +56,10 @@ class BackboneInterface:
     added = []
 
     @staticmethod
+    def _dp_ec_reset(interface):
+        interface.transmit_buffer = b""
+
+    @staticmethod
     def deregister_fileno(fileno):
         BackboneInterface.deregistered.append(fileno)
 
@@ -80,7 +84,7 @@ class Iface:
         self.detached = False
         self.reconnecting = False
         self.socket = None
-        self.frame_buffer = b""
+        self.receive_buffer = HalfAPacket()
         self.transmit_buffer = b""
         self.fail = 0  # this many dials fail at once
         self.drop = 0  # this many connections are gone again at once
@@ -118,6 +122,7 @@ class Iface:
             raise OSError("connect failed")
         self.socket = FakeSock(self.peer)
         BackboneInterface.spawned_interface_filenos[self.socket.fileno()] = self
+        Transport.synthesize_tunnel(self)  # RNS does so in connect()
         self.online = True
         if self.drop:
             self.drop -= 1

@@ -169,6 +169,20 @@ def test_silent_from_the_start():
         assert rig.hubs[0]._qortal_silent_dials == 0
 
 
+def test_packets_of_no_use_are_no_silence():
+    """Announces RNS has heard already, or lets nobody through with."""
+    with Rig("a", "b") as rig:
+        a, b = rig.hubs
+        a.frxb = b.frxb = 0
+
+        def comes_in():
+            a.frxb += 199
+
+        rig.run(200, each=comes_in)
+        assert [name for name, _ in rig.redialled] == ["b"]
+        assert h._hub_detail(a)["rx"] == a.frxb > 0
+
+
 def test_the_wait_grows_and_no_connection_ends_young():
     with Rig("a") as rig:
         rig.run(4 * 3600)

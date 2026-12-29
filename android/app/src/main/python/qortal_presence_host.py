@@ -488,40 +488,12 @@ def _run_thread_stack_self_check(pb):
     return not problems
 
 
-# RNS 1.4.2's value. The vendored 1.3.4 ships Resource.REJECTED = 0x00,
-# the same value as Resource.NONE.
-_RNS_RESOURCE_REJECTED = 0x09
+class _AtOnce(list):
+    """Threads that begin when they are added. RNS lets those that tell of an
+    announcement wait for its next job loop, which GO makes a second long."""
 
-
-def _patch_rns_resource_rejected():
-    """Give RNS.Resource.REJECTED its own status value, as upstream RNS 1.4.2
-    does.
-
-    With REJECTED equal to NONE (0), a rejected outgoing Resource's watchdog
-    never leaves its ``status < ASSEMBLING`` loop: it wakes every 1 ms for the
-    life of the process and keeps the Resource (and a split send's open
-    file) alive. presence_bridge's provider response watcher also reads a
-    next segment that is not advertised yet (status NONE) as rejected and
-    fails the response. The status never goes on the wire, and Resource.py
-    and presence_bridge only read it through the class attribute, so setting
-    it before the bridge creates any Resource is enough. A vendored RNS that
-    already has a distinct value is left alone.
-    """
-    try:
-        import RNS
-
-        resource_class = RNS.Resource
-        if getattr(resource_class, "REJECTED", None) == getattr(
-            resource_class, "NONE", None
-        ):
-            resource_class.REJECTED = _RNS_RESOURCE_REJECTED
-    except Exception as exc:  # noqa: BLE001 - best effort, like the tuning
-        try:
-            sys.stderr.write(
-                f"[presence_bridge] rns Resource.REJECTED fix skipped: {exc}\n"
-            )
-        except Exception:
-            pass
+    def append(self, thread):
+        thread.start()
 
 
 def _tune_rns_for_battery():
@@ -534,11 +506,9 @@ def _tune_rns_for_battery():
     detects a dead hub in about two minutes; the bridge's own overlay pings
     and the JS presence heartbeat notice peer loss well before that. RNS's
     250 ms job loop and 5 s per-link watchdogs are desktop-sized: 1 s / 30 s
-    only add jitter to timeout detection, not to delivery. A rejected
-    Resource's 1 ms watchdog spin is fixed here too, on its own so a tuning
-    failure cannot skip it.
+    only add jitter to timeout detection, not to delivery. The same goes for
+    how often it looks whether a hub sends more than it can keep up with.
     """
-    _patch_rns_resource_rejected()
     try:
         import RNS
         from RNS.Interfaces.BackboneInterface import (
@@ -552,7 +522,9 @@ def _tune_rns_for_battery():
         BackboneClientInterface.TCP_USER_TIMEOUT = 120
         _install_reconnect_backoff(BackboneClientInterface)
         _install_hub_socket_guards(BackboneInterface, BackboneClientInterface)
+        BackboneInterface.DP_IC_INTERVAL = 1.0
         RNS.Transport.job_interval = 1.0
+        RNS.Transport.pending_callbacks = _AtOnce()
         RNS.Link.WATCHDOG_MAX_SLEEP = 30
     except Exception as exc:  # noqa: BLE001 - tuning is best effort
         try:
@@ -627,34 +599,6 @@ def _install_packet_mix_counters():
         return result
 
     RNS.Transport.outbound = staticmethod(outbound)
-
-
-def _install_inbound_guard():
-    """A packet that cannot be handled must not cost the hub its connection.
-
-    The hub interface takes an exception as an error of its own and redials.
-    Transport.inbound raises one, for instance, when a path is forgotten
-    (_forget_path_over) while an announce for it is being handled. Idempotent.
-    """
-    import RNS
-
-    original = RNS.Transport.inbound
-    if getattr(original, "_qortal_inbound_guard", False):
-        return
-    seen = [0]
-
-    def inbound(raw, interface=None, **released):
-        try:
-            return original(raw, interface, **released)
-        except Exception as exc:  # noqa: BLE001 - this packet only
-            seen[0] += 1
-            if seen[0] <= 20 or seen[0] % 1000 == 0:
-                _log_host(f"packet from {interface} not handled ({seen[0]}): {exc!r}")
-            return None
-
-    inbound._qortal_inbound_guard = True
-    inbound.__wrapped__ = original
-    RNS.Transport.inbound = staticmethod(inbound)
 
 
 class _HubSockets(dict):
@@ -868,9 +812,6 @@ def _install_reconnect_backoff(client_cls):
                 sock = None
         if sock is None:
             threading.Thread(target=self.reconnect, daemon=True).start()
-        else:
-            self.wants_tunnel = True
-            _open_tunnel(self)
 
     def initial_connect_or_later(self):
         wait = _wait_at_start(self)
@@ -887,19 +828,6 @@ def _install_reconnect_backoff(client_cls):
 
     client_cls.initial_connect = initial_connect_or_later
     client_cls.usable_addresses = _usable_addresses
-
-
-def _open_tunnel(interface):
-    """So that the hub knows the phone again on its next connection. RNS does it
-    for the hubs that are up when it has started, not for one that comes later."""
-    import RNS
-
-    if (
-        getattr(interface, "wants_tunnel", False)
-        and getattr(RNS.Transport, "ready", False)
-        and interface in RNS.Transport.interfaces
-    ):
-        RNS.Transport.synthesize_tunnel(interface)
 
 
 def _disable_audio_fd_threads(pb):
@@ -1538,8 +1466,8 @@ def _announce_when_up(hub):
 # keeps the ones over which it hears Hubs or GOs; the others it lets go. The
 # good ones are in the configuration of the next start.
 #
-# RNS's own search needs the LXMF module, never lets go of a hub that is up, and
-# leaves GO no say in what it connects to: here only addresses on the internet.
+# RNS's own search never lets go of a hub that is up, and leaves GO no say in
+# what it connects to: here only addresses on the internet.
 _HUB_ANNOUNCE_NAME = "rnstransport.discovery.interface"
 _FOUND_HUB_NAME = "found hub "
 _FOUND_HUBS_FILE = "found_hubs.json"
@@ -1565,38 +1493,6 @@ _found_hubs_asked = set()  # those whose name is being looked up
 _found_hubs_saved = []
 _alone_since = None
 _own_hubs_enough_since = None
-
-
-class _HubStamp:
-    """The proof of work in a hub's announce, as LXMF's LXStamper checks it."""
-
-    STAMP_SIZE = 32
-
-    @staticmethod
-    def stamp_workblock(material, expand_rounds):
-        import RNS
-        from RNS.vendor import umsgpack
-
-        return b"".join(
-            RNS.Cryptography.hkdf(
-                length=256,
-                derive_from=material,
-                salt=RNS.Identity.full_hash(material + umsgpack.packb(n)),
-                context=None,
-            )
-            for n in range(expand_rounds)
-        )
-
-    @staticmethod
-    def stamp_value(workblock, stamp):
-        import RNS
-
-        digest = RNS.Identity.full_hash(workblock + stamp)
-        return 256 - int.from_bytes(digest, "big").bit_length()
-
-    @classmethod
-    def stamp_valid(cls, stamp, target_cost, workblock):
-        return cls.stamp_value(workblock, stamp) >= target_cost
 
 
 def _is_found(hub):
@@ -1728,9 +1624,8 @@ def _note_peer_heard_over(destination_hash):
 
 def _note_found_hub(pb, info):
     """A hub has announced itself: remember it, and use it if GO is alone."""
-    # TCPClientInterface is what RNS makes of a TCPServerInterface; it speaks
-    # the same as a Backbone.
-    if info.get("type") not in ("BackboneInterface", "TCPClientInterface"):
+    # Both speak the same.
+    if info.get("type") not in ("BackboneInterface", "TCPServerInterface"):
         return
     if info.get("transport") is not True or "ifac_netname" in info or "ifac_netkey" in info:
         return
@@ -1917,7 +1812,6 @@ def _add_found_hub(host, port):
             RNS.Transport, {"name": name, "target_host": host, "target_port": port}
         )
         RNS.Reticulum.get_instance()._add_interface(hub, configured_bitrate=5e6)
-        _open_tunnel(hub)  # if it is up already
         _log_host(f"trying {name}: linked to nobody yet")
     except Exception as exc:  # noqa: BLE001 - the next one is tried later
         _log_host(f"a found hub could not be added: {exc!r}")
@@ -1964,22 +1858,16 @@ def _install_hub_search(pb):
     """Listen for hubs that announce themselves, and look at those in use
     whenever the bridge looks at its transport state. Idempotent."""
     import RNS
-    from RNS.Discovery import InterfaceAnnounceHandler, InterfaceAnnouncer
+    from RNS.Discovery import InterfaceAnnounceHandler
 
     if any(
         getattr(handler, _HUB_SEARCH_HOOK_FLAG, False)
-        for handler in RNS.Transport.announce_handlers
+        for handlers in RNS.Transport.announce_handlers.values()
+        for handler in handlers
     ):
         return
 
-    class FoundHubs(InterfaceAnnounceHandler):
-        def __init__(self):  # RNS's own ends the process without LXMF
-            self.aspect_filter = _HUB_ANNOUNCE_NAME
-            self.required_value = InterfaceAnnouncer.DEFAULT_STAMP_VALUE
-            self.callback = lambda info: _note_found_hub(pb, info)
-            self.stamper = _HubStamp
-
-    handler = FoundHubs()
+    handler = InterfaceAnnounceHandler(callback=lambda info: _note_found_hub(pb, info))
     setattr(handler, _HUB_SEARCH_HOOK_FLAG, True)
     RNS.Transport.register_announce_handler(handler)
 
@@ -4001,7 +3889,6 @@ def start(config_dir, true_anchor_ms=None):
             _install_packet_mix_counters()
         except Exception as exc:  # noqa: BLE001 - diagnostics are best effort
             sys.stderr.write(f"[presence_bridge] packet mix counters skipped: {exc}\n")
-        _install_inbound_guard()
         import presence_bridge as pb
 
         _run_thread_stack_self_check(pb)
@@ -4186,7 +4073,7 @@ def transport_status(detail=False):
             if getattr(iface, "ifac_size", None)
         ]
         result["ifacSize"] = max(ifac_sizes) if ifac_sizes else 0
-        result["rxBytes"] = sum(int(getattr(iface, "rxb", 0) or 0) for iface in interfaces)
+        result["rxBytes"] = sum(_bytes_in(iface) for iface in interfaces)
         result["txBytes"] = sum(int(getattr(iface, "txb", 0) or 0) for iface in interfaces)
         # Destinations learned from announces; RNS keeps no raw announce
         # counter and adding a handler would spawn a thread per announce.
@@ -4370,7 +4257,7 @@ def _hub_detail(hub):
     connected_at = getattr(hub, "_qortal_connected_at", None)
     if out["state"] in ("online", "silent") and connected_at is not None:
         out["forMs"] = ago(connected_at)
-        rx = int(getattr(hub, "rxb", 0)) - int(getattr(hub, "_qortal_connected_rxb", 0))
+        rx = _bytes_in(hub) - int(getattr(hub, "_qortal_connected_rxb", 0))
         out["rx"] = max(0, rx)
         out["tx"] = max(
             0, int(getattr(hub, "txb", 0)) - int(getattr(hub, "_qortal_connected_txb", 0))
@@ -4512,8 +4399,7 @@ def _bridge_link_counts(pb, rns):
 def _rejected_resource_watchdogs(rns):
     """Threads still running the watchdog of a Resource that was rejected.
 
-    Before REJECTED had its own value (see _patch_rns_resource_rejected) a
-    rejected resource's watchdog spun forever; this counts any left.
+    In RNS 1.3.4 such a watchdog spun forever; this counts any left.
     """
     resource_cls = getattr(rns, "Resource", None) if rns else None
     if not isinstance(resource_cls, type):
@@ -4567,6 +4453,11 @@ def _detach_for_pause(interface):
         _log_host(f"detach failed for {interface}: {exc}")
 
 
+def _bytes_in(hub):
+    """All that came in over a hub: RNS counts what it has no use for apart."""
+    return int(getattr(hub, "rxb", 0) or 0) + int(getattr(hub, "frxb", 0) or 0)
+
+
 def _generation_of(interface):
     """What a dial of ``interface`` belongs to. A pause or resume ends those of
     every hub, a redial only those of its own: a hub that was left alone must
@@ -4618,7 +4509,7 @@ def _note_connection_end(interface, replaced=False):
         now - connected_at,
         now,
     )
-    if getattr(interface, "rxb", 0) != getattr(interface, "_qortal_connected_rxb", 0):
+    if _bytes_in(interface) != getattr(interface, "_qortal_connected_rxb", 0):
         interface._qortal_refused = 0
     elif not replaced:
         interface._qortal_refused = getattr(interface, "_qortal_refused", 0) + 1
@@ -4648,7 +4539,7 @@ def _is_settled(interface):
     since = getattr(interface, "_qortal_connected_at", None)
     if since is None:
         return getattr(interface, "_qortal_dialling", None) is None
-    if getattr(interface, "rxb", 0) != getattr(interface, "_qortal_connected_rxb", 0):
+    if _bytes_in(interface) != getattr(interface, "_qortal_connected_rxb", 0):
         return True
     return time.monotonic() - since >= _settle_seconds(interface)
 
@@ -4738,9 +4629,21 @@ def _close_ready(ready):
         _close_when_old(ready[0], time.monotonic())
 
 
+def _empty_buffers(interface):
+    """What the last connection leaves behind doesn't belong to the next one: half
+    a packet, a pause in reading, and the time since something could be sent
+    (RNS closes a connection that has waited for that for 12 s)."""
+    from RNS.Interfaces.BackboneInterface import BackboneInterface
+
+    interface.receive_buffer.reset()
+    BackboneInterface._dp_ec_reset(interface)
+    interface.dp_ingress_gated, interface.dp_ingress_hold = False, None
+
+
 def _dial(interface, generation, initial, urgent, began, ready=None):
     """The dial of _connect_current, which holds the interface lock."""
     dialled = None  # connect() has to do it
+    _empty_buffers(interface)
     if ready is not None:
         began = ready[1]
         dialled = _adopt(interface, ready[0])
@@ -4778,7 +4681,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     _never_block(sock)
     _remember_address(interface, sock)
     interface._qortal_connected_at = time.monotonic()
-    interface._qortal_connected_rxb = getattr(interface, "rxb", 0)
+    interface._qortal_connected_rxb = _bytes_in(interface)
     interface._qortal_connected_txb = getattr(interface, "txb", 0)
     interface._qortal_dial_seconds = interface._qortal_connected_at - began
     if urgent:
@@ -4887,11 +4790,16 @@ def _dial_address(interface, family, address, seconds, overtaken):
 def _adopt(interface, sock):
     """The steps of BackboneClientInterface.connect() with a connected socket."""
     try:
+        import RNS
         from RNS.Interfaces.BackboneInterface import BackboneInterface
 
         interface.socket = sock
         interface.set_timeouts_linux()
+        interface.wants_tunnel = True
+        interface.remote_transport = None
+        interface.synthesis_received = False
         BackboneInterface.add_client_socket(sock, interface)
+        RNS.Transport.synthesize_tunnel(interface)
         interface.online = True
         interface.never_connected = False
         return "ready"
@@ -5246,21 +5154,6 @@ def _ready_path(destination_hash):
         _log_host(f"path over {interface}, which is offline: asking for another")
 
 
-def _take_any_hops(state):
-    """Let a link that was just asked for be answered over any number of hops.
-
-    RNS ignores an answer that took another number of hops than the path says.
-    While this phone was without network the peer has announced itself again,
-    and its hub may reach it over another hub now: the request arrives, and
-    so does the answer, for nothing. It is signed by the peer either way.
-    """
-    import RNS
-
-    link = state.get("link") if isinstance(state, dict) else None
-    if link is not None and getattr(link, "initiator", False):
-        link.expected_hops = RNS.Transport.PATHFINDER_M
-
-
 def _install_call_link_opening(pb):
     """Hook how the bridge opens the audio link of a call. Idempotent."""
     path = getattr(pb, "_ensure_call_media_path", None)
@@ -5300,7 +5193,6 @@ def _install_call_link_opening(pb):
         def _schedule_audio_link_establish_timeout(link_id):
             timeout(link_id)
             try:
-                _take_any_hops(pb.get_audio_link_state(link_id))
                 _start_call_watch()
                 _ask_again_soon(pb, link_id)
             except Exception as exc:  # noqa: BLE001 - the 12 s time-out is set
@@ -5595,16 +5487,12 @@ def _free_inbound_overlay_slots(peers):
 
 
 def _after_redial(interface):
-    """``interface`` has a new connection: restore its tunnel, end old links.
+    """``interface`` has a new connection: end its old links.
 
-    In this order, and only now, because the bridge asks for a new link at
-    once when one closes, and a request sent into a hub that is still being
-    dialled is lost and costs the 12 s establish time-out. Returns how many
-    links were closed.
+    Only now, because the bridge asks for a new link at once when one closes,
+    and a request sent into a hub that is still being dialled is lost and costs
+    the 12 s establish time-out. Returns how many links were closed.
     """
-    import RNS
-
-    RNS.Transport.synthesize_tunnel(interface)
     if not getattr(interface, "online", False):
         return 0  # gone again already: its next redial ends the links
     links = getattr(interface, "_qortal_dead_links", None) or []
@@ -5779,7 +5667,7 @@ def _open_overlay_link_now(pb, peer):
     pb.ensure_known_peer_from_recall(peer, "ts_seed")
     _ready_path(bytes.fromhex(peer))
     pb._overlay_clear_no_path(peer)  # it looked for one without a hub
-    _take_any_hops(pb._ensure_overlay_link(peer, True, "call_signal_prepare"))
+    pb._ensure_overlay_link(peer, True, "call_signal_prepare")
 
 
 def _install_one_overlay_open_per_peer(pb):
@@ -6219,8 +6107,6 @@ def resume_network():
             interface.OUT = was_out
         interface.online = False
         interface.reconnecting = False
-        interface.frame_buffer = b""
-        interface.transmit_buffer = b""
         interface.detached = False
         _forget_silence(interface)
         threading.Thread(
@@ -6718,8 +6604,8 @@ _silent_looked_at = 0.0
 
 def _is_silent(hub):
     """Whether ``hub`` was found silent, and nothing has come in since."""
-    return bool(getattr(hub, "_qortal_silent", False)) and getattr(
-        hub, "rxb", 0
+    return bool(getattr(hub, "_qortal_silent", False)) and _bytes_in(
+        hub
     ) == getattr(hub, "_qortal_heard_rxb", 0)
 
 
@@ -6756,7 +6642,7 @@ def _look_at_quiet_hubs(pb):
 def _is_due_for_redial(pb, hub, now):
     """Look at one hub: ask it when it is quiet, and see whether it is silent.
     True when it is, and has had its time."""
-    rxb = getattr(hub, "rxb", 0)
+    rxb = _bytes_in(hub)
     if rxb != getattr(hub, "_qortal_heard_rxb", 0):
         if getattr(hub, "_qortal_silent", False):
             _log_host(f"{hub} sends again")
@@ -6936,8 +6822,6 @@ def _refresh_interface(interface, generation, urgent=False, drop=False, ready=No
         # A reconnect loop from before the switch may still be asleep in its
         # backoff; the newer generation makes it give up when it wakes.
         interface.reconnecting = False
-        interface.frame_buffer = b""
-        interface.transmit_buffer = b""
         # A socket error under the I/O loop tears an interface down (IN and
         # OUT False) for good; every GO hub interface is configured both ways.
         interface.IN = True
