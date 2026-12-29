@@ -1550,7 +1550,8 @@ class Transport:
     @staticmethod
     def stamper_job():
         while Transport._should_run:
-            try: key, job = Transport.stamp_queues.get(block=True, timeout=1)
+            # Qortal patch: until there is something, and not a second at a time.
+            try: key, job = Transport.stamp_queues.get(block=True)
             except Empty: continue
             job_type = job[0]
 
