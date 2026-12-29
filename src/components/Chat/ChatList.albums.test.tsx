@@ -1,4 +1,11 @@
-import { act, cleanup, render } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitForElementToBeRemoved,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 import { ChatList } from './ChatList';
@@ -128,15 +135,34 @@ describe('pictures that were sent at once', () => {
     expect(shown.get('one').isScrollTarget).toBe(true);
   });
 
-  it('are deleted together, the last one first', async () => {
+  it('are deleted together after one question, the last one first', async () => {
     await show([words('before'), ...ALBUM]);
-    await act(async () => shown.get('one').onDelete(ALBUM[0]));
+    const deleteAlbum = () =>
+      act(async () => shown.get('one').onDelete(ALBUM[0]));
+    await deleteAlbum();
+    expect(
+      screen.getByRole('dialog', { name: 'Delete this album?' })
+    ).toHaveTextContent('All 3 are deleted for everyone in this chat.');
+    await act(async () => fireEvent.click(screen.getByText('Cancel')));
+    await waitForElementToBeRemoved(screen.queryByRole('dialog'));
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await deleteAlbum();
+    const yes = screen.getByRole('button', { name: 'Delete all 3' });
+    await act(async () => {
+      fireEvent.click(yes);
+      fireEvent.click(yes);
+    });
     expect(
       signaturesOf(onDelete.mock.calls.map(([message]) => message))
     ).toEqual(['three', 'two', 'one']);
-    onDelete.mockClear();
+  });
+
+  it('ask nothing for a message that is no album', async () => {
+    await show([words('before'), ...ALBUM]);
     await act(async () => shown.get('before').onDelete(words('before')));
     expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keep a row of their own when somebody answered them', async () => {

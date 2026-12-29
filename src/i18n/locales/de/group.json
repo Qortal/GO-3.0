@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "Foto {{number}} von {{total}}",
     "album_video": "Video {{number}} von {{total}}",
+    "delete_album": "Dieses Album löschen?",
+    "delete_album_text": "Alle {{number}} werden für alle in diesem Chat gelöscht. Niemand kann sie zurückholen.",
     "delete_all": "alle {{number}} löschen",
     "tray": {
       "as_files": "Als Originaldateien senden",

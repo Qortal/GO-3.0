@@ -38,6 +38,7 @@ import {
   type MeasuringVirtualizer,
 } from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
+import { DeleteAlbumQuestion } from './files/DeleteAlbumQuestion';
 import { useChatAlbums, useDeleteWithAlbum } from './files/useChatAlbums';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
@@ -2185,7 +2186,11 @@ export const ChatList = ({
   );
   const albums = useChatAlbums(processedRows, myAddress, isAnswered);
   albumRowOfRef.current = albums.rowOf;
-  const deleteWithAlbum = useDeleteWithAlbum(onDelete, processedRows, albums);
+  const { answer, deleteWithAlbum, numberAsked } = useDeleteWithAlbum(
+    onDelete,
+    processedRows,
+    albums
+  );
 
   useLayoutEffect(() => {
     if (
@@ -2742,6 +2747,7 @@ export const ChatList = ({
             />
           )}
       </Box>
+      <DeleteAlbumQuestion number={numberAsked} onAnswer={answer} />
     </ChatMediaGalleryContext.Provider>
   );
 };

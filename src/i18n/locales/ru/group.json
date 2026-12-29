@@ -140,6 +140,8 @@
   "chat_files": {
     "album_picture": "фото {{number}} из {{total}}",
     "album_video": "видео {{number}} из {{total}}",
+    "delete_album": "Удалить этот альбом?",
+    "delete_album_text": "Все {{number}} будут удалены у всех в этом чате. Вернуть их не сможет никто.",
     "delete_all": "удалить все {{number}}",
     "tray": {
       "as_files": "Отправить как исходные файлы",

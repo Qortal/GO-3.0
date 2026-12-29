@@ -184,6 +184,19 @@ describe('MessageItem reply thumbnail', () => {
     expect(screen.queryByText('Photo')).toBeNull();
   });
 
+  it('leaves no empty line for the text a file came without', () => {
+    // Its own text, and the quoted one when there is any.
+    const texts = () => screen.getAllByTestId('message-display').length;
+    const { unmount } = renderItem({
+      reply: pictureReply({ messageText: '<p>look at this</p>' }),
+    });
+    expect(texts()).toBe(2);
+    unmount();
+    renderItem({ reply: pictureReply({ messageText: '<p></p>' }) });
+    expect(screen.getByText('Photo')).toBeInTheDocument();
+    expect(texts()).toBe(1);
+  });
+
   it('says "Replying to you" for a reply to my own picture', () => {
     renderItem({
       reply: pictureReply({ sender: ME, senderAddress: ME, senderName: 'me' }),
