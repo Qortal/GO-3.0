@@ -406,6 +406,20 @@ export const AppsSearchResults = forwardRef<
       t('core:search.switch_to_tab'),
       'open'
     );
+  const pinnedTag = () =>
+    tag(
+      <PushPinRoundedIcon sx={{ fontSize: 12 }} />,
+      t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' }),
+      'accent'
+    );
+
+  /** Beside the two tags of an open app its name only shows if it is another. */
+  const nameLine = (
+    name: string | undefined,
+    title: string,
+    isOpen: boolean
+  ): ReactNode =>
+    name && !(isOpen && name === title) ? highlightedText(name) : null;
 
   const tileSx = {
     alignItems: 'center',
@@ -451,7 +465,7 @@ export const AppsSearchResults = forwardRef<
             </span>
           </>
         ) as ReactNode,
-        tag: null,
+        tags: null,
         detail: (
           <Box
             aria-live="polite"
@@ -496,7 +510,7 @@ export const AppsSearchResults = forwardRef<
           </Box>
         ),
         title: item.label as ReactNode,
-        tag: null,
+        tags: null,
         detail: normalizeQortalInput(query) as ReactNode,
         mono: true,
       };
@@ -515,7 +529,7 @@ export const AppsSearchResults = forwardRef<
           </Box>
         ),
         title: t('core:search.in_library', { query: item.query }) as ReactNode,
-        tag: null,
+        tags: null,
         detail: null,
         mono: false,
       };
@@ -537,13 +551,19 @@ export const AppsSearchResults = forwardRef<
           </Box>
         ),
         title: highlightedText(title),
-        tag: item.openTab ? switchTag() : typeTag(app?.service),
-        detail: app?.name ? highlightedText(app.name) : null,
+        tags: (
+          <>
+            {typeTag(app?.service)}
+            {item.openTab ? switchTag() : null}
+          </>
+        ),
+        detail: nameLine(app?.name, title, Boolean(item.openTab)),
         mono: false,
       };
     }
     const { tab, title } = item;
     const { name, service } = getTabAppIdentity(tab);
+    const isOpen = item.type === 'tab' || Boolean(item.openTab);
     const page =
       item.type === 'saved'
         ? String(tab.path || '')
@@ -564,17 +584,14 @@ export const AppsSearchResults = forwardRef<
         </Box>
       ),
       title: highlightedText(title),
-      tag:
-        item.type === 'tab' || item.openTab
-          ? switchTag()
-          : tab.path
-            ? tag(
-                <PushPinRoundedIcon sx={{ fontSize: 12 }} />,
-                t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' }),
-                'accent'
-              )
-            : typeTag(service),
-      detail: page || (name ? highlightedText(name) : null),
+      // The type first: an app and a website can have the same name.
+      tags: (
+        <>
+          {typeTag(service)}
+          {isOpen ? switchTag() : tab.path ? pinnedTag() : null}
+        </>
+      ),
+      detail: page || nameLine(name, title, isOpen),
       mono: false,
     };
   };
@@ -654,18 +671,21 @@ export const AppsSearchResults = forwardRef<
               sx={{
                 alignItems: 'center',
                 display: 'flex',
+                // Beside two long tags the page of a tab gets its own line.
+                flexWrap: 'wrap',
                 gap: 0.75,
                 minWidth: 0,
                 mt: 0.375,
               }}
             >
-              {parts.tag}
+              {parts.tags}
               {parts.detail ? (
                 <Box
                   component="span"
                   sx={{
                     ...lineSx,
                     color: theme.palette.text.secondary,
+                    flex: '1 1 56px',
                     fontFamily: parts.mono ? MONO : undefined,
                     fontSize: parts.mono ? 12 : 12.5,
                   }}

@@ -46,6 +46,18 @@ vi.mock('../goLauncher/useGoLauncher', () => ({
               path: 'playlists',
             },
           },
+          // One name's app and website, bookmarked alike.
+          ...['APP', 'WEBSITE'].map((service) => ({
+            type: 'bookmark',
+            key: `bookmark:${service}`,
+            bookmark: {
+              id: service,
+              name: 'Handbook',
+              service,
+              appName: 'Torq',
+              path: 'handbook',
+            },
+          })),
         ],
       },
     ],
@@ -265,6 +277,28 @@ describe('AppsBottomSearch', () => {
     type('q-tube');
     expect(screen.getByText('video/cats')).toBeInTheDocument();
     expect(screen.getByText('channel/dogs')).toBeInTheDocument();
+  });
+
+  it('says which of two is the website, open or bookmarked', () => {
+    renderBar();
+    const lines = (type: string) =>
+      Array.from(document.querySelectorAll(`[data-search-row="${type}"]`)).map(
+        (row) => row.textContent
+      );
+    showTabs([
+      { tabId: 't', service: 'APP', name: 'Torq' },
+      { tabId: 'w', service: 'WEBSITE', name: 'Torq' },
+    ]);
+    type('torq');
+    expect(lines('tab')).toEqual([
+      'Torqcore:websitecore:search.switch_to_tab',
+      'Torqcore:appcore:search.switch_to_tab',
+    ]);
+    type('handbook');
+    expect(lines('saved')).toEqual([
+      'Handbookcore:websitecore:tabs.pinnedhandbook',
+      'Handbookcore:appcore:tabs.pinnedhandbook',
+    ]);
   });
 
   it('reads from the least match down to the best, next to the field', () => {

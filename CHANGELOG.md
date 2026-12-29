@@ -36,6 +36,9 @@ marked _shared_ also affect the desktop Hub. The format is based on
   drawn at once, which kept an older phone busy for seconds; until then half of
   the page stayed black, where the keyboard had been. Now only the results on
   screen are drawn, and the others as you scroll.
+- **An app and a website of one name, told apart** _(shared)_ — with both open,
+  or a page of each bookmarked, their lines in the search looked the same. Each
+  line now says App or Website.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
