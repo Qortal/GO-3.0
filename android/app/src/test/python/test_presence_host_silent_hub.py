@@ -356,6 +356,12 @@ def test_hub_detail():
     far.sendall(b"hello")
     assert _wait_for(lambda: h._hub_detail(hub)["rxRaw"] == 5)
     assert h._hub_detail(hub)["lastDataMs"] < 5_000
+    assert "version" not in detail and "asksTooMuch" not in detail
+    hub.remote_vers, hub.remote_dst_cost, hub.remote_pr_cost = (1, 6, 2), 23.5, 15.8
+    detail = h._hub_detail(hub)
+    assert (detail["version"], detail["asksTooMuch"]) == ("1.6.2", False)
+    hub.remote_dst_cost = 25.5
+    assert h._hub_detail(hub)["asksTooMuch"] is True
 
     hub.online = False
     hub._qortal_ended_how = "timed out"

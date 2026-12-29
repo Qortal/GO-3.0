@@ -2272,7 +2272,18 @@ describe('hub connections in the report', () => {
       bridge: {
         hubs: [
           { name: 'Hub A', state: 'turned away', forMs: 65_000, youngEnds: 3 },
-          { name: 'found hub 1a2b3c', state: 'online', peersHeard: 4 },
+          {
+            name: 'found hub 1a2b3c',
+            state: 'online',
+            version: '1.6.2',
+            peersHeard: 4,
+          },
+          {
+            name: 'Hub C',
+            state: 'offline',
+            version: 'http://198.51.100.7',
+            asksTooMuch: true,
+          },
         ],
       },
     });
@@ -2297,7 +2308,10 @@ describe('hub connections in the report', () => {
       'Hub Hub A: turns this internet address away (for up to 12 hours), offline for 65.0 s; 3 ended young in a row'
     );
     expect(report).toContain(
-      'Hub found hub 1a2b3c: online; 4 Hubs and GOs heard first over it'
+      'Hub found hub 1a2b3c: online; Reticulum 1.6.2; 4 Hubs and GOs heard first over it'
+    );
+    expect(report).toContain(
+      'Hub Hub C: offline; asks for better stamps than GO makes: it passes GO on to nobody\n'
     );
   });
 

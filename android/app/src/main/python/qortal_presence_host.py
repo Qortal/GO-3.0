@@ -4316,6 +4316,12 @@ def _hub_detail(hub):
         if state is not None and (raw or rx > 0):
             out["lastDataMs"] = state[2]
         out["unsent"] = _backlog(hub, sock)
+        # What the hub said of itself; before Reticulum 1.6 they say nothing.
+        version = getattr(hub, "remote_vers", None)
+        if version:
+            out["version"] = ".".join(str(part) for part in version[:4])
+            asked = {"dst_cost": hub.remote_dst_cost, "pr_cost": hub.remote_pr_cost}
+            out["asksTooMuch"] = not _is_worth(asked)
     elif out["state"] != "paused":
         since = getattr(hub, "_qortal_offline_since", None)
         if since is not None:

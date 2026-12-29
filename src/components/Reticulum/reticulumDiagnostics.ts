@@ -2454,6 +2454,10 @@ function sanitizeHub(raw: unknown): PythonHubDetail | null {
     const n = numOrNull(hub[key]);
     if (n != null) out[key] = n;
   }
+  if (/^\d+(\.\d+){0,3}$/.test(String(hub.version))) {
+    out.version = String(hub.version).slice(0, 16);
+  }
+  if (hub.asksTooMuch === true) out.asksTooMuch = true;
   const end = hub.lastEnd as Record<string, unknown> | null | undefined;
   if (end && typeof end === 'object') {
     out.lastEnd = {
@@ -2489,6 +2493,10 @@ export function formatHubLines(
         ? `turns this internet address away (for up to 12 hours), offline${lasting}`
         : `${hub.state === 'silent' ? 'connected but silent' : hub.state}${lasting}`,
     ];
+    if (hub.version) parts.push(`Reticulum ${hub.version}`);
+    if (hub.asksTooMuch) {
+      parts.push('asks for better stamps than GO makes: it passes GO on to nobody');
+    }
     if (hub.peersHeard) {
       parts.push(`${hub.peersHeard} Hubs and GOs heard first over it`);
     }

@@ -83,6 +83,10 @@ export type PythonHubDetail = ReticulumHub & {
   unsent?: number;
   silentRedials?: number;
   youngEnds?: number;
+  /** The hub's Reticulum. Before 1.6 it doesn't say. */
+  version?: string;
+  /** It wants better stamps than GO makes, and passes on nothing without. */
+  asksTooMuch?: boolean;
   lastEnd?: { how: string; afterMs: number; agoMs: number };
   lastDialFailed?: { why: string; agoMs: number };
 };
