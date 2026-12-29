@@ -53,6 +53,7 @@ import {
   type WaitingChatFile,
   type WaitingFileStatus,
 } from './waitingFiles';
+import { wordsSx } from './wordsButton';
 
 const TILE_HEIGHT = 68;
 /** A finger that rests this long on a tile takes it along; a shorter one
@@ -553,13 +554,15 @@ export const ChatFileTray = ({
           onClick={switchPictures}
           onMouseDown={keepFocus}
           size="small"
-          sx={{
-            borderRadius: '8px',
-            fontSize: '12px',
-            minHeight: isTouch ? 36 : undefined,
-            padding: '2px 8px',
-            textTransform: 'none',
-          }}
+          sx={[
+            wordsSx,
+            {
+              borderRadius: '8px',
+              fontSize: '12px',
+              minHeight: isTouch ? 36 : undefined,
+              padding: '2px 8px',
+            },
+          ]}
         >
           {goAsPictures
             ? t('group:chat_files.tray.as_files')
