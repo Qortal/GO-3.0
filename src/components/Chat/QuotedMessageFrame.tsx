@@ -10,8 +10,8 @@ type QuotedMessageFrameProps = {
   children: ReactNode;
   /** Opens the whole conversation the reply belongs to; absent: no button. */
   onOpenConversation?: () => void;
-  /** The card is as wide as the message instead of as its text. */
-  stretch?: boolean;
+  /** Only a line of text: the button stands right beside it. */
+  narrow?: boolean;
   /** Finger-sized on phones. */
   touchSized: boolean;
 };
@@ -23,7 +23,7 @@ type QuotedMessageFrameProps = {
 export const QuotedMessageFrame = ({
   children,
   onOpenConversation,
-  stretch = false,
+  narrow = false,
   touchSized,
 }: QuotedMessageFrameProps) => {
   const { t } = useTranslation(['group']);
@@ -35,13 +35,13 @@ export const QuotedMessageFrame = ({
   return (
     <Box
       sx={{
-        alignSelf: stretch ? 'stretch' : 'flex-start',
+        alignSelf: 'flex-start',
         display: 'flex',
         flexDirection: 'column',
         maxWidth: '100%',
-        minWidth: stretch ? 0 : 'min(540px, 100%)',
+        minWidth: narrow ? 0 : 'min(540px, 100%)',
         position: 'relative',
-        width: stretch ? 'auto' : 'fit-content',
+        width: 'fit-content',
       }}
     >
       {children}

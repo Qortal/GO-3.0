@@ -4112,8 +4112,8 @@ export const MessageItemComponent = ({
               !reply &&
               (replyExpiredMeta || message?.repliedTo) && (
                 <QuotedMessageFrame
+                  narrow
                   onOpenConversation={openWholeConversation}
-                  stretch
                   touchSized={touchSizedChips}
                 >
                   <Box
