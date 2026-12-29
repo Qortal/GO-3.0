@@ -721,6 +721,51 @@ describe('a direct message that could not be sent', () => {
     ]);
   });
 
+  it('leaves a file alone that is picked while the others are read', async () => {
+    let read!: () => void;
+    const answer = importFilePath.getMockImplementation() as any;
+    importFilePath.mockImplementationOnce(
+      (options: any) =>
+        new Promise((resolve) => {
+          read = () => resolve(answer(options));
+        })
+    );
+    await open();
+    await attach(pdf());
+    let done: Promise<unknown> | undefined;
+    act(() => {
+      done = captured.tiptap.onEnter();
+    });
+    await waitFor(() => expect(read).toBeDefined());
+    await attach(film());
+    await act(async () => {
+      read();
+      await done;
+    });
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    expect(waitingNames()).toEqual(['film.mp4']);
+  });
+
+  it('waits with the files that were picked before another DM was opened', async () => {
+    const fail = slowFailure();
+    const view = await open();
+    await attach(pdf());
+    await send();
+    await attach(film());
+    view.rerender(chat(OTHER));
+    await settle();
+    expect(waitingNames()).toEqual([]);
+    await fail();
+    expect(waitingNames()).toEqual([]);
+
+    view.rerender(chat(PEER));
+    await settle();
+    expect(waitingNames()).toEqual([
+      expect.stringMatching(/^Not sent/),
+      'film.mp4',
+    ]);
+  });
+
   it('waits in its own DM when that was left meanwhile', async () => {
     const fail = slowFailure();
     const view = await open();
