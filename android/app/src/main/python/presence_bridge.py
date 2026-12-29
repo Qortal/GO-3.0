@@ -13986,6 +13986,10 @@ def _sync_overlay_links() -> None:
                 _active_overlay_neighbors.pop(peer_hash, None)
                 _candidate_peers.pop(peer_hash, None)
             continue
+        if _overlay_peer_is_suppressed(peer_hash):
+            # No link is opened before its waiting time is over. Counted as
+            # opened, two such peers made this check go on for as long.
+            continue
         if opens >= _OVERLAY_RECONCILE_MAX_OPENS or not budget_available():
             continue
         if _overlay_enqueue_open(peer_hash, "sync", await_path=True):
@@ -14042,7 +14046,9 @@ def _sync_overlay_links() -> None:
         elif active_link_id:
             if _overlay_enqueue_close(link_id, "dedup_orphan"):
                 closes += 1
-    if (
+    # Out of time without having found anything to do: the next one, some
+    # seconds later, is early enough.
+    if (opens or closes or dedupes) and (
         opens >= _OVERLAY_RECONCILE_MAX_OPENS
         or closes >= _OVERLAY_RECONCILE_MAX_CLOSES
         or dedupes >= _OVERLAY_RECONCILE_MAX_DEDUPES

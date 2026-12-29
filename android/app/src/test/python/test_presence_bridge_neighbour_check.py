@@ -161,6 +161,32 @@ def test_a_known_neighbour_without_a_link_is_tried():
     assert jobs == [f"overlay-open:sync:{_peer(1)[:8]}"], jobs
 
 
+def test_rests_while_own_devices_have_just_gone():
+    """Two devices whose links have just timed out: they have to wait."""
+    gone = [_peer(n) for n in (101, 102)]
+    fine = _peer(1)
+    for peer in gone:
+        pb._pinned_chat_overlay_peers[peer] = time.time() + 600
+        pb._note_overlay_peer_failure(peer, "rx_idle_timeout")
+    try:
+        links = [("link", fine, {})]
+        assert _check([fine], links, known=[fine, *gone]) == []
+        pb._overlay_peer_failures.clear()
+        jobs = _check([fine], links, known=[fine, *gone])
+        assert len([n for n in jobs if "overlay-open" in n]) == 2, jobs
+    finally:
+        pb._pinned_chat_overlay_peers.clear()
+        pb._overlay_peer_failures.clear()
+
+
+def test_rests_when_it_took_long_and_found_nothing():
+    budget, pb._OVERLAY_RECONCILE_MAX_SECONDS = pb._OVERLAY_RECONCILE_MAX_SECONDS, 0.0
+    try:
+        assert _check([_peer(1)], [("link", _peer(1), {})]) == []
+    finally:
+        pb._OVERLAY_RECONCILE_MAX_SECONDS = budget
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):
