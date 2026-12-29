@@ -163,7 +163,20 @@
       "show_in_chat": "Näytä keskustelussa",
       "title": "Tiedostot"
     },
-    "more": "Lisää: {{fileName}}"
+    "more": "Lisää: {{fileName}}",
+    "tray": {
+      "as_files": "Lähetä alkuperäisinä tiedostoina",
+      "as_pictures": "Lähetä kuvina",
+      "cancel": "Älä lähetä tiedostoa {{fileName}}",
+      "label": "Lähetettävät tiedostot",
+      "not_sent": "Ei lähetetty",
+      "only_pictures_in_edit": "Lähetettyyn viestiin voi lisätä vain kuvan. Lähetä muut tiedostot uutena viestinä.",
+      "place": "{{fileName}}, {{place}}/{{count}}. Siirrä vasemmalla ja oikealla nuolinäppäimellä.",
+      "preparing": "Valmistellaan",
+      "sending": "Lähetetään",
+      "take_out": "Poista {{fileName}}",
+      "too_many": "Kerralla voi lähettää enintään {{count}} tiedostoa. Muut jätettiin pois."
+    }
   },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",
@@ -268,7 +281,6 @@
     "remove_category_menu": "Poista kategoria",
     "remove_channel_button": "Poista kanava",
     "remove_channel_menu": "Poista kanava",
-    "remove_file": "Poista tiedosto",
     "remove_gif": "Poista GIF",
     "remove_image": "Poista kuva",
     "resize_channel_list": "Muuta kanavaluettelon kokoa",

@@ -6,9 +6,16 @@ import { albumFileOf } from './albumFile';
  * are drawn as one album by the first of them.
  */
 
+export const SMALLEST_ALBUM = 2;
 export const LARGEST_ALBUM = 10;
 /** Further apart, messages weren't sent at once. */
 const LONGEST_APART_MS = 10 * 60_000;
+
+/** The name of a new album, said by each of its pictures and videos. */
+export const newTogetherId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(9)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
 
 /** Which album the picture or video of a message belongs to. */
 const albumIdOf = (message: any, myAddress: string): string | null => {

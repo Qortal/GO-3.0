@@ -100,6 +100,7 @@ import {
   groupChannelDraftKey,
   groupDraftChannelIds,
   groupDraftKey,
+  isEmptyChatHtml,
   latestGroupDraftChannel,
 } from '../../utils/chatPersistence';
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
@@ -225,7 +226,6 @@ import {
 } from '../../hooks/useReticulumGroupChat';
 import { useReticulumDiscussionReopen } from '../../hooks/useReticulumDiscussionReopen';
 import { usePageVisible } from '../../hooks/usePageVisible';
-import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
   MessageSizeLimitLip,
   type MessageSplitError,
@@ -239,19 +239,25 @@ import { sharePlainList } from '../Group/reticulumSummaryRefresh';
 import {
   ReticulumDiscussionDialog,
   type ReticulumDiscussionDraft,
-  type ReticulumDiscussionFile,
 } from './ReticulumDiscussionDialog';
 import { fileToBase64 } from '../../utils/fileReading';
 import { getPrimaryNamesForAddresses } from '../Group/groupApi';
-import {
-  compressReticulumImageFile,
-  convertReticulumGifFile,
-  isReticulumCompressibleImage,
-  isReticulumGifFile,
-} from './reticulumImagePreparation';
-import { stageReticulumFilePath } from './reticulumFileStaging';
 import { stripImageFileMetadata } from '../../utils/imageCompression';
-import { ReticulumLargeImageDialog } from './ReticulumLargeImageDialog';
+import { ChatFileTray } from './files/ChatFileTray';
+import { groupSendingPlace, importChatFile } from './files/sendChatFile';
+import { useFilesHeldForEdit } from './files/useFilesHeldForEdit';
+import {
+  finishWaitingFiles,
+  handOverWaitingFiles,
+  leftOutText,
+  markNotSent,
+  mediaOf,
+  pickWaitingFiles,
+  releaseWaitingFiles,
+  storedFilesOf,
+  type WaitingChatFile,
+  type WhyLeftOut,
+} from './files/waitingFiles';
 import { ReticulumGroupCalendarDialog } from './ReticulumGroupCalendarDialog';
 import {
   closestCenter,
@@ -383,33 +389,6 @@ import { isGoCallUi } from '../Mobile/call/goCallUi';
 import { openGoCallScreen, showCallHint } from '../Mobile/call/callHints';
 import { isGoLayout } from '../../layout/goLayout';
 import { composerFabModeFor } from './landscapeComposer';
-
-type PendingReticulumResourceFile = {
-  filePath?: string;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  isImage: boolean;
-  previewUrl?: string;
-  base64?: string;
-  width?: number;
-  height?: number;
-  temporaryFilePath?: string;
-};
-
-/** Lets go of composer attachments that will not be sent from it. */
-const releasePendingReticulumFiles = (
-  files: readonly PendingReticulumResourceFile[]
-) => {
-  files.forEach((file) => {
-    if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-    if (file.temporaryFilePath) {
-      void window.reticulumResources?.releaseConvertedMedia?.(
-        file.temporaryFilePath
-      );
-    }
-  });
-};
 
 type ReticulumGroupChannel = {
   channelId: string;
@@ -2391,18 +2370,9 @@ export const ChatGroup = ({
   const [isReticulumDiscussionLoading, setIsReticulumDiscussionLoading] =
     useState(false);
   const [reticulumDiscussionFiles, setReticulumDiscussionFiles] = useState<
-    ReticulumDiscussionFile[]
+    WaitingChatFile[]
   >([]);
-  const [
-    isPreparingReticulumDiscussionFile,
-    setIsPreparingReticulumDiscussionFile,
-  ] = useState(false);
-  const [
-    isCompressingReticulumDiscussionGif,
-    setIsCompressingReticulumDiscussionGif,
-  ] = useState(false);
   const reticulumDiscussionLoadSequenceRef = useRef(0);
-  const reticulumDiscussionFileSequenceRef = useRef(0);
   const [onEditMessage, setOnEditMessage] = useState(null);
   const onEditMessageRef = useRef(onEditMessage);
   onEditMessageRef.current = onEditMessage;
@@ -2489,7 +2459,7 @@ export const ChatGroup = ({
   const pendingLibraryGifRef = useRef(pendingLibraryGif);
   pendingLibraryGifRef.current = pendingLibraryGif;
   const [pendingReticulumFiles, setPendingReticulumFiles] = useState<
-    PendingReticulumResourceFile[]
+    WaitingChatFile[]
   >([]);
   // Android drops the keyboard the moment the editor loses focus, so nothing in
   // the composer card may take it on the way to being tapped.
@@ -2803,38 +2773,22 @@ export const ChatGroup = ({
     mouseX: number;
     mouseY: number;
   } | null>(null);
-  const [reticulumLargeImageChoice, setReticulumLargeImageChoice] = useState<{
-    file: File;
-    filePath: string;
-    target: 'channel' | 'discussion';
-  } | null>(null);
-  const [isCompressingReticulumImage, setIsCompressingReticulumImage] =
-    useState(false);
-  const [isCompressingReticulumGif, setIsCompressingReticulumGif] =
-    useState(false);
-  const pendingReticulumFilesRef = useRef<PendingReticulumResourceFile[]>([]);
+  const pendingReticulumFilesRef = useRef<WaitingChatFile[]>([]);
+  const { holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
+    Boolean(onEditMessage),
+    pendingReticulumFilesRef,
+    setPendingReticulumFiles
+  );
   // The attachments of the channels not on screen, by draft key, and the
   // draft key of the channel the composer is on now (it moves before a new
   // render, see composerAttachmentParking and the draft restore below).
   const parkedComposerAttachmentsRef = useRef(
-    new Map<
-      string,
-      ComposerAttachments<PendingReticulumResourceFile, LibraryGif>
-    >()
+    new Map<string, ComposerAttachments<WaitingChatFile, LibraryGif>>()
   );
   const composerKeyRef = useRef<string | null>(null);
   // The chat's outer element: still on the page while the Chat section is
   // only hidden, gone once the chat closes.
   const chatRootRef = useRef<HTMLDivElement | null>(null);
-  const reticulumGifConversionSequenceRef = useRef(0);
-  const reticulumGifConversionContextRef = useRef('');
-  reticulumGifConversionContextRef.current = `${selectedGroup || ''}:${
-    selectedReticulumChannelId || DEFAULT_RETICULUM_CHANNEL_ID
-  }`;
-  useEffectOnKeyChange(`${selectedGroup}:${selectedReticulumChannelId}`, () => {
-    reticulumGifConversionSequenceRef.current += 1;
-    setIsCompressingReticulumGif(false);
-  });
   const reticulumChannelRefreshSeqRef = useRef(0);
   const reticulumChannelMetadataRefreshTimerRef = useRef<ReturnType<
     typeof setTimeout
@@ -6976,25 +6930,12 @@ export const ChatGroup = ({
 
   const closeReticulumDiscussion = useCallback(() => {
     reticulumDiscussionLoadSequenceRef.current += 1;
-    reticulumDiscussionFileSequenceRef.current += 1;
     setReticulumDiscussionRootId('');
     setReticulumDiscussionMessages([]);
     setIsReticulumDiscussionLoading(false);
-    setIsPreparingReticulumDiscussionFile(false);
-    setIsCompressingReticulumDiscussionGif(false);
-    setReticulumLargeImageChoice((current) =>
-      current?.target === 'discussion' ? null : current
-    );
     stopReticulumTyping();
     setReticulumDiscussionFiles((current) => {
-      current.forEach((file) => {
-        if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-        if (file.temporaryFilePath) {
-          void window.reticulumResources?.releaseConvertedMedia?.(
-            file.temporaryFilePath
-          );
-        }
-      });
+      releaseWaitingFiles(current);
       return [];
     });
   }, [stopReticulumTyping]);
@@ -7037,6 +6978,7 @@ export const ChatGroup = ({
         return false;
       }
       let ownsSendingState = false;
+      let isTextSent = false;
       try {
         if (isSendingRef.current || isSending) return false;
         if (
@@ -7051,140 +6993,82 @@ export const ChatGroup = ({
         setIsSending(true);
         ownsSendingState = true;
         stopReticulumTyping();
-        const images = await Promise.all(
-          reticulumDiscussionFiles
-            .filter((file) => file.isImage)
-            .map(async (file, index) => {
-              const metadata = {
-                feature: 'reticulum-chat',
-                groupId: selectedGroup,
-                attachmentKind: 'image',
-                originalMimeType: file.mimeType,
-                ...(file.width && file.height
-                  ? { height: file.height, width: file.width }
-                  : {}),
-              };
-              const imported = file.filePath
-                ? await window.reticulumResources?.importFilePath?.({
-                    encrypted: false,
-                    fileName:
-                      file.fileName ||
-                      `discussion-image-${Date.now()}-${index}`,
-                    filePath: file.filePath,
-                    metadata,
-                    mimeType: file.mimeType || 'image/webp',
-                    namespace: 'reticulum-group-resource',
-                    ownerId: `${selectedGroup}:${myAddress}`,
-                  })
-                : await window.reticulumResources?.importBase64?.({
-                    base64: file.base64 || '',
-                    encrypted: false,
-                    fileName:
-                      file.fileName ||
-                      `discussion-image-${Date.now()}-${index}`,
-                    metadata,
-                    mimeType: file.mimeType || 'image/webp',
-                    namespace: 'reticulum-group-resource',
-                    ownerId: `${selectedGroup}:${myAddress}`,
-                  });
-              if (!imported?.success || !imported.manifest) {
-                throw new Error(
-                  imported?.error || 'Reticulum image resource import failed'
-                );
-              }
-              return {
-                ...(imported.manifest as Record<string, unknown>),
-                ...(file.width && file.height
-                  ? { height: file.height, width: file.width }
-                  : {}),
-                reticulumResource: true,
-                timestamp: Date.now(),
-              };
-            })
+        const handedOver = await handOverWaitingFiles(
+          reticulumDiscussionFiles,
+          groupSendingPlace(selectedGroup, myAddress),
+          t
         );
-        const attachments = await Promise.all(
-          reticulumDiscussionFiles
-            .filter((file) => !file.isImage)
-            .map(async (file) => {
-              if (!file.filePath) {
-                throw new Error('File attachments require a local file path');
-              }
-              const imported =
-                await window.reticulumResources?.importFilePath?.({
-                  encrypted: false,
-                  fileName: file.fileName,
-                  filePath: file.filePath,
-                  metadata: {
-                    attachmentKind: 'file',
-                    feature: 'reticulum-chat',
-                    groupId: selectedGroup,
-                  },
-                  mimeType: file.mimeType || 'application/octet-stream',
-                  namespace: 'reticulum-group-resource',
-                  ownerId: `${selectedGroup}:${myAddress}`,
-                });
-              if (!imported?.success || !imported.manifest) {
-                throw new Error(
-                  imported?.error || 'Reticulum file resource import failed'
-                );
-              }
-              return {
-                ...(imported.manifest as Record<string, unknown>),
-                reticulumResource: true,
-                timestamp: Date.now(),
-              };
-            })
-        );
-        const mentionedAddresses = resolveMentionedAddresses(
-          draft.htmlContent || ''
-        );
-        const mentionTargets = resolveMentionTargets(draft.htmlContent || '');
-        const messageExpiryPayload = buildReticulumMessageExpiryPayload(
-          draft.expiryDurationMs,
-          selectedReticulumChannelExpiryDurationMs
-        );
-        const payload = JSON.stringify({
-          ...(attachments.length > 0 ? { attachments } : {}),
-          repliedTo: reticulumDiscussionRootId,
-          type: '',
-          specialId: uid.rnd(),
-          images,
-          mentionedAddresses,
-          mentionTargets,
-          isEdited: false,
-          messageText: draft.messageText,
-          ...messageExpiryPayload,
-          version: 3,
-        });
-        // A reply to an admins-only message stays admins only.
+        // All of them were taken out while they were handed over.
+        if (
+          !handedOver.length &&
+          reticulumDiscussionFiles.length > 0 &&
+          isEmptyChatHtml(draft.htmlContent)
+        ) {
+          return false;
+        }
+        // An answer to an admins-only message stays admins only.
         const rootMessage = messages.find(
           (item) => (item?.signature || item?.id) === reticulumDiscussionRootId
         );
-        const result = await publishReticulumGroupChatEvent({
-          payload,
-          eventType: 'message',
-          mentionedAddresses,
-          mentionTargets,
-          replyToEventId: reticulumDiscussionRootId,
-          targetScope: groupEnvelopeScopeOf(rootMessage?.e2eScope),
-        });
-        if (!result?.success) {
-          throw new Error(result?.error || 'Unable to send discussion reply');
-        }
-        setReticulumDiscussionFiles((current) => {
-          current.forEach((file) => {
-            if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-            if (file.temporaryFilePath) {
-              void window.reticulumResources?.releaseConvertedMedia?.(
-                file.temporaryFilePath
-              );
-            }
+        const targetScope = groupEnvelopeScopeOf(rootMessage?.e2eScope);
+        // The text goes with the first file; each other file is an answer of
+        // its own right after it.
+        const answers = [
+          { ...draft, handedOver: handedOver[0] },
+          ...handedOver.slice(1).map((file) => ({
+            expiryDurationMs: draft.expiryDurationMs,
+            handedOver: file,
+            htmlContent: '',
+            messageText: { type: 'doc', content: [{ type: 'paragraph' }] },
+          })),
+        ];
+        for (const answer of answers) {
+          const { attachments, images } = mediaOf(answer.handedOver);
+          const mentionedAddresses = resolveMentionedAddresses(
+            answer.htmlContent || ''
+          );
+          const mentionTargets = resolveMentionTargets(
+            answer.htmlContent || ''
+          );
+          const payload = JSON.stringify({
+            ...(attachments.length > 0 ? { attachments } : {}),
+            repliedTo: reticulumDiscussionRootId,
+            type: '',
+            specialId: uid.rnd(),
+            images,
+            mentionedAddresses,
+            mentionTargets,
+            isEdited: false,
+            messageText: answer.messageText,
+            ...buildReticulumMessageExpiryPayload(
+              answer.expiryDurationMs,
+              selectedReticulumChannelExpiryDurationMs
+            ),
+            version: 3,
           });
-          return [];
-        });
+          const result = await publishReticulumGroupChatEvent({
+            payload,
+            eventType: 'message',
+            mentionedAddresses,
+            mentionTargets,
+            replyToEventId: reticulumDiscussionRootId,
+            targetScope,
+          });
+          if (!result?.success) {
+            throw new Error(result?.error || 'Unable to send discussion reply');
+          }
+          isTextSent = true;
+          const sentFile = answer.handedOver?.file;
+          if (!sentFile) continue;
+          finishWaitingFiles([sentFile]);
+          setReticulumDiscussionFiles((current) =>
+            current.filter((file) => file !== sentFile)
+          );
+        }
         await loadReticulumDiscussion(reticulumDiscussionRootId, false);
         return true;
       } catch (error) {
+        markNotSent(reticulumDiscussionFiles, t);
         setInfoSnack({
           type: 'error',
           message:
@@ -7193,7 +7077,11 @@ export const ChatGroup = ({
               : 'Unable to send discussion reply',
         });
         setOpenSnack(true);
-        return false;
+        // The text is not sent twice; the files that did not go out wait.
+        if (isTextSent) {
+          void loadReticulumDiscussion(reticulumDiscussionRootId, false);
+        }
+        return isTextSent;
       } finally {
         if (ownsSendingState) {
           isSendingRef.current = false;
@@ -8107,7 +7995,7 @@ export const ChatGroup = ({
   }, [isMobile]);
   const clearPendingReticulumFiles = useCallback(() => {
     setPendingReticulumFiles((prev) => {
-      releasePendingReticulumFiles(prev);
+      releaseWaitingFiles(prev);
       return [];
     });
   }, []);
@@ -8124,63 +8012,17 @@ export const ChatGroup = ({
       // the chat still on the page: its attachments wait for it then. Only a
       // chat that is gone lets go of them.
       if (root?.isConnected) return;
-      releasePendingReticulumFiles(pendingReticulumFilesRef.current);
-      parked.forEach((attachments) =>
-        releasePendingReticulumFiles(attachments.files)
-      );
+      releaseWaitingFiles(takeWrittenFiles());
+      parked.forEach((attachments) => releaseWaitingFiles(attachments.files));
       parked.clear();
     };
-  }, []);
-
-  const getImageFileDimensions = useCallback(
-    (file: File): Promise<{ width: number; height: number } | null> => {
-      return new Promise((resolve) => {
-        if (!file.type?.startsWith('image/')) {
-          resolve(null);
-          return;
-        }
-        const objectUrl = URL.createObjectURL(file);
-        const img = new Image();
-        const timeout = window.setTimeout(() => {
-          img.onload = null;
-          img.onerror = null;
-          URL.revokeObjectURL(objectUrl);
-          resolve(null);
-        }, 5_000);
-        img.onload = () => {
-          window.clearTimeout(timeout);
-          const width = Number(img.naturalWidth || img.width || 0);
-          const height = Number(img.naturalHeight || img.height || 0);
-          URL.revokeObjectURL(objectUrl);
-          resolve(
-            Number.isFinite(width) &&
-              width > 0 &&
-              Number.isFinite(height) &&
-              height > 0
-              ? { width, height }
-              : null
-          );
-        };
-        img.onerror = () => {
-          window.clearTimeout(timeout);
-          URL.revokeObjectURL(objectUrl);
-          resolve(null);
-        };
-        img.src = objectUrl;
-      });
-    },
-    []
-  );
+  }, [takeWrittenFiles]);
 
   const sendMessage = async () => {
     let ownsSendingState = false;
     let ownsPreparingSend = false;
+    let handingOver: WaitingChatFile[] = [];
     try {
-      if (
-        reticulumChatEnabled &&
-        (isCompressingReticulumImage || isCompressingReticulumGif)
-      )
-        return;
       if (!canWriteSelectedReticulumChannel) {
         throw new Error('Only group admins can write in this channel');
       }
@@ -8274,6 +8116,7 @@ export const ChatGroup = ({
           pendingLibraryGif
             ? `${pendingLibraryGif.name}:${pendingLibraryGif.identifier}`
             : '',
+          ...pendingReticulumFiles.map((file) => file.id),
         ].join('\u0001');
         const lastSent = lastSentFingerprintRef.current;
         if (
@@ -8390,7 +8233,8 @@ export const ChatGroup = ({
         const buildPart = async (
           part: ChatGroupMessagePart,
           partIndex: number,
-          media: { attachments: unknown[]; images: unknown[] }
+          media: { attachments: unknown[]; images: unknown[] },
+          partReplyTo: string | undefined
         ) => {
           const partHtml = part.html;
           const mentionedAddresses = resolveMentionedAddresses(partHtml || '');
@@ -8411,7 +8255,7 @@ export const ChatGroup = ({
             partIndex,
             plainPayload: reticulumPlainPayload,
             publicData,
-            repliedTo,
+            repliedTo: partReplyTo,
             specialId: uid.rnd(),
           });
           const encryptSingle: string = reticulumPlainPayload
@@ -8435,7 +8279,9 @@ export const ChatGroup = ({
         ) => {
           const built: Awaited<ReturnType<typeof buildPart>>[] = [];
           for (let partIndex = 0; partIndex < parts.length; partIndex++) {
-            built.push(await buildPart(parts[partIndex], partIndex, media));
+            built.push(
+              await buildPart(parts[partIndex], partIndex, media, repliedTo)
+            );
           }
           return built;
         };
@@ -8516,42 +8362,6 @@ export const ChatGroup = ({
         }
 
         const imagesToPublish: ImageToPublish[] = [];
-        const getImageDimensions = (
-          base64: string,
-          mimeType = 'image/webp'
-        ): Promise<{ width: number; height: number } | null> => {
-          return new Promise((resolve) => {
-            if (typeof base64 !== 'string' || !base64.trim()) {
-              resolve(null);
-              return;
-            }
-            const img = new Image();
-            const timeout = window.setTimeout(() => {
-              img.onload = null;
-              img.onerror = null;
-              resolve(null);
-            }, 5_000);
-            img.onload = () => {
-              window.clearTimeout(timeout);
-              const width = Number(img.naturalWidth || img.width || 0);
-              const height = Number(img.naturalHeight || img.height || 0);
-              resolve(
-                Number.isFinite(width) &&
-                  width > 0 &&
-                  Number.isFinite(height) &&
-                  height > 0
-                  ? { width, height }
-                  : null
-              );
-            };
-            img.onerror = () => {
-              window.clearTimeout(timeout);
-              resolve(null);
-            };
-            img.src = `data:${mimeType};base64,${base64}`;
-          });
-        };
-
         if (deleteImage && !reticulumChatEnabled) {
           const fee = await getFee('ARBITRARY');
           await show({
@@ -8602,164 +8412,43 @@ export const ChatGroup = ({
             );
         }
 
-        const reticulumImages =
-          reticulumChatEnabled &&
-          (chatImagesToSave?.length > 0 ||
-            pendingReticulumFiles.some((file) => file.isImage))
-            ? await Promise.all(
-                [
-                  ...chatImagesToSave.map((base64, index) => ({
-                    base64,
-                    fileName: `chat-image-${Date.now()}-${index}.webp`,
-                    mimeType: 'image/webp',
-                    sizeBytes: 0,
-                    isImage: true,
-                  })),
-                  ...pendingReticulumFiles.filter((file) => file.isImage),
-                ].map(async (file, index) => {
-                  const imageMimeType = file.mimeType || 'image/webp';
-                  const base64 =
-                    typeof file.base64 === 'string' && file.base64
-                      ? file.base64
-                      : '';
-                  const dimensions =
-                    file.width && file.height
-                      ? { width: file.width, height: file.height }
-                      : base64
-                        ? await getImageDimensions(base64, imageMimeType)
-                        : null;
-                  if (file.filePath) {
-                    const imported =
-                      await window.reticulumResources?.importFilePath?.({
-                        filePath: file.filePath,
-                        namespace: 'reticulum-group-resource',
-                        ownerId: `${selectedGroup}:${myAddress}`,
-                        fileName:
-                          file.fileName || `chat-image-${Date.now()}-${index}`,
-                        mimeType: imageMimeType,
-                        encrypted: false,
-                        metadata: {
-                          feature: 'reticulum-chat',
-                          groupId: selectedGroup,
-                          attachmentKind: 'image',
-                          originalMimeType: imageMimeType,
-                          ...(dimensions
-                            ? {
-                                width: dimensions.width,
-                                height: dimensions.height,
-                              }
-                            : {}),
-                        },
-                      });
-                    if (!imported?.success || !imported.manifest) {
-                      throw new Error(
-                        imported?.error ||
-                          'Reticulum image resource import failed'
-                      );
-                    }
-                    return {
-                      ...(imported.manifest as Record<string, unknown>),
-                      ...(dimensions
-                        ? {
-                            width: dimensions.width,
-                            height: dimensions.height,
-                          }
-                        : {}),
-                      reticulumResource: true,
-                      timestamp: Date.now(),
-                    };
-                  }
-                  if (!base64) {
-                    throw new Error('Reticulum image file is not available');
-                  }
-                  const imported =
-                    await window.reticulumResources?.importBase64?.({
-                      base64,
-                      namespace: 'reticulum-group-resource',
-                      ownerId: `${selectedGroup}:${myAddress}`,
-                      fileName:
-                        file.fileName ||
-                        `chat-image-${Date.now()}-${index}.webp`,
-                      mimeType: imageMimeType,
-                      encrypted: false,
-                      metadata: {
-                        feature: 'reticulum-chat',
-                        groupId: selectedGroup,
-                        attachmentKind: 'image',
-                        originalMimeType: imageMimeType,
-                        ...(dimensions
-                          ? {
-                              width: dimensions.width,
-                              height: dimensions.height,
-                            }
-                          : {}),
-                      },
-                    });
-                  if (!imported?.success || !imported.manifest) {
-                    throw new Error(
-                      imported?.error ||
-                        'Reticulum image resource import failed'
-                    );
-                  }
-                  return {
-                    ...(imported.manifest as Record<string, unknown>),
-                    ...(dimensions
-                      ? {
-                          width: dimensions.width,
-                          height: dimensions.height,
-                        }
-                      : {}),
-                    reticulumResource: true,
-                    timestamp: Date.now(),
-                  };
-                })
-              )
-            : null;
-
-        const reticulumAttachments =
-          reticulumChatEnabled &&
-          pendingReticulumFiles.some((file) => !file.isImage)
-            ? await Promise.all(
-                pendingReticulumFiles
-                  .filter((file) => !file.isImage)
-                  .map(async (file) => {
-                    if (!file.filePath) {
-                      throw new Error(
-                        'File attachments require a local file path'
-                      );
-                    }
-                    const imported =
-                      await window.reticulumResources?.importFilePath?.({
-                        filePath: file.filePath,
-                        namespace: 'reticulum-group-resource',
-                        ownerId: `${selectedGroup}:${myAddress}`,
-                        fileName: file.fileName,
-                        mimeType: file.mimeType || 'application/octet-stream',
-                        encrypted: false,
-                        metadata: {
-                          feature: 'reticulum-chat',
-                          groupId: selectedGroup,
-                          attachmentKind: 'file',
-                        },
-                      });
-                    if (!imported?.success || !imported.manifest) {
-                      throw new Error(
-                        imported?.error ||
-                          'Reticulum file resource import failed'
-                      );
-                    }
-                    return {
-                      ...(imported.manifest as Record<string, unknown>),
-                      reticulumResource: true,
-                      timestamp: Date.now(),
-                    };
-                  })
-              )
-            : [];
+        // Handed over before anything is queued, so that a file that can't go
+        // stops the message while all of it still waits.
+        const place = groupSendingPlace(selectedGroup, myAddress);
+        handingOver = reticulumChatEnabled ? pendingReticulumFiles : [];
+        const [firstFile, ...otherFiles] = await handOverWaitingFiles(
+          handingOver,
+          place,
+          t
+        );
+        if (
+          hasPendingReticulumFiles &&
+          !firstFile &&
+          !htmlContent &&
+          !hasImage &&
+          !deleteImage
+        ) {
+          // Every file was taken out while they were handed over.
+          return;
+        }
+        const reticulumImages: unknown[] = reticulumChatEnabled
+          ? [
+              ...(await Promise.all(
+                chatImagesToSave.map((base64: string) =>
+                  importChatFile(
+                    { base64, isImage: true, mimeType: 'image/webp' },
+                    place,
+                    t
+                  )
+                )
+              )),
+              ...mediaOf(firstFile).images,
+            ]
+          : [];
 
         const images = libraryGifImages.length
           ? libraryGifImages
-          : reticulumImages
+          : reticulumImages.length
             ? reticulumImages
             : imagesToPublish?.length > 0
               ? imagesToPublish.map((item) => {
@@ -8778,10 +8467,37 @@ export const ChatGroup = ({
 
         // One queue item per part, all built before any is queued, so the
         // parts go out in order and a failure while building queues none.
-        const builtParts = await buildParts(messageParts, {
-          attachments: reticulumAttachments,
-          images,
-        });
+        const builtParts = (
+          await buildParts(messageParts, {
+            attachments: mediaOf(firstFile).attachments,
+            images,
+          })
+        ).map((part, index) => ({
+          ...part,
+          // The first message carries the first file, or an old-style image.
+          storedFiles:
+            index > 0
+              ? []
+              : [
+                  ...storedFilesOf(firstFile),
+                  ...reticulumImages
+                    .slice(0, chatImagesToSave.length)
+                    .map((image) => String((image as any).fileHash)),
+                ],
+        }));
+        // Each other file is a message of its own, right after the first; only
+        // that one is the reply.
+        const builtFiles: typeof builtParts = [];
+        for (const file of otherFiles) {
+          const built = await buildPart(
+            { html: null, message: '<p></p>' },
+            0,
+            mediaOf(file),
+            undefined
+          );
+          builtFiles.push({ ...built, storedFiles: storedFilesOf(file) });
+        }
+        builtParts.splice(1, 0, ...builtFiles);
         // A part after one that failed for good fails too, with its reason.
         const sendAfterEarlierParts = createSplitPartSender(
           () =>
@@ -8796,10 +8512,6 @@ export const ChatGroup = ({
           sendMessageFunc: () => Promise<any>;
         }> = [];
         const splitId = builtParts.length > 1 ? uid.rnd() : undefined;
-        const storedFiles = [
-          ...(reticulumImages ?? []),
-          ...reticulumAttachments,
-        ].map((file: Record<string, unknown>) => String(file.fileHash));
         let lastPartTimestamp = 0;
         builtParts.forEach((builtPart, partIndex) => {
           const {
@@ -8809,6 +8521,7 @@ export const ChatGroup = ({
             otherData,
             partHtml,
             partRepliedTo,
+            storedFiles,
           } = builtPart;
 
           // Reticulum publishes mint a new eventId per call. Guard so queue
@@ -8884,8 +8597,7 @@ export const ChatGroup = ({
             // removed from its row's menu, which only Reticulum chats have.
             canResend: reticulumChatEnabled && !chatReference,
             splitId,
-            // The first message carries the photos and files.
-            storedFiles: partIndex === 0 ? storedFiles : [],
+            storedFiles,
           };
           queuedParts.push({ messageObj, sendMessageFunc });
         });
@@ -8898,8 +8610,9 @@ export const ChatGroup = ({
         queuedParts.forEach(({ messageObj, sendMessageFunc }) => {
           addToQueue(sendMessageFunc, messageObj, 'chat', reticulumChatQueueId);
         });
-        // Queue owns the sending latch from here.
+        // Queue owns the sending latch from here, and keeps the files.
         ownsSendingState = false;
+        finishWaitingFiles(handingOver);
         if (!onEditMessage) {
           setTimeout(() => {
             executeEvent('sent-new-message-group', {
@@ -8914,15 +8627,20 @@ export const ChatGroup = ({
           }, 150);
         }
 
+        const isNotSent = (file: WaitingChatFile) =>
+          !handingOver.includes(file);
         if (composerKeyRef.current !== composerDraftKey) {
           // Another channel opened while this was prepared: the composer holds
           // that channel's draft now, so only what was sent is let go.
           if (myAddress && composerDraftKey) {
             clearChatDraft(myAddress, composerDraftKey);
-            const sent =
+            const parked =
               parkedComposerAttachmentsRef.current.get(composerDraftKey);
-            parkedComposerAttachmentsRef.current.delete(composerDraftKey);
-            if (sent) releasePendingReticulumFiles(sent.files);
+            if (parked) {
+              // Files picked since stay there.
+              parked.files = parked.files.filter(isNotSent);
+              parked.gif = null;
+            }
           }
         } else {
           clearEditorContent();
@@ -8932,7 +8650,7 @@ export const ChatGroup = ({
           setChatImagesToSave([]);
           setPendingLibraryGif(null);
           closeMobileCompose();
-          clearPendingReticulumFiles();
+          setPendingReticulumFiles((files) => files.filter(isNotSent));
           setReticulumMessageExpiryDurationMs(
             preferredReticulumMessageExpiryDurationMs()
           );
@@ -8940,6 +8658,7 @@ export const ChatGroup = ({
       }
       // send chat message
     } catch (error) {
+      markNotSent(handingOver, t);
       const errorMsg = error?.message || error;
       setInfoSnack({
         type: 'error',
@@ -9046,7 +8765,7 @@ export const ChatGroup = ({
         parkedComposerAttachmentsRef.current,
         composerKeyRef.current,
         key,
-        { files: pendingReticulumFilesRef.current, gif: pendingLibraryGif }
+        { files: takeWrittenFiles(), gif: pendingLibraryGif }
       );
       composerKeyRef.current = key;
       if (next.files.length || pendingReticulumFilesRef.current.length) {
@@ -9187,29 +8906,33 @@ export const ChatGroup = ({
   // The edited text lands a beat after the edit starts; a discard in between
   // has to stop it, or it arrives in the emptied composer as a new message.
   const editLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onEdit = useCallback((message) => {
-    // A message still sealed for its key can't be edited: its text isn't here.
-    if (message?.reticulumPayloadPending) return;
-    setOnEditMessage(message);
-    setReplyMessage(null);
-    setIsFocusedParent(true);
-    if (editLoadTimerRef.current) clearTimeout(editLoadTimerRef.current);
-    editLoadTimerRef.current = setTimeout(() => {
-      editLoadTimerRef.current = null;
-      editorRef.current
-        ?.chain()
-        .focus()
-        .setContent(
-          normalizeReticulumChatHtmlContent(
-            message?.messageText || message?.text
+  const onEdit = useCallback(
+    (message) => {
+      // A message still sealed for its key can't be edited: its text isn't here.
+      if (message?.reticulumPayloadPending) return;
+      holdFiles();
+      setOnEditMessage(message);
+      setReplyMessage(null);
+      setIsFocusedParent(true);
+      if (editLoadTimerRef.current) clearTimeout(editLoadTimerRef.current);
+      editLoadTimerRef.current = setTimeout(() => {
+        editLoadTimerRef.current = null;
+        editorRef.current
+          ?.chain()
+          .focus()
+          .setContent(
+            normalizeReticulumChatHtmlContent(
+              message?.messageText || message?.text
+            )
           )
-        )
-        .run();
-      // setContent emits no update, so measure the edited text now rather
-      // than keep the size of whatever the composer held before.
-      void measureComposerRef.current();
-    }, 250);
-  }, []);
+          .run();
+        // setContent emits no update, so measure the edited text now rather
+        // than keep the size of whatever the composer held before.
+        void measureComposerRef.current();
+      }, 250);
+    },
+    [holdFiles]
+  );
 
   const getLatestOwnEditableMessage = useCallback(() => {
     let latestMessage = null;
@@ -9898,82 +9621,26 @@ export const ChatGroup = ({
     ]
   );
 
-  const addPendingReticulumFile = useCallback(
-    async (
-      file: File,
-      options: {
-        asAttachment?: boolean;
-        filePathOverride?: string;
-        /** Composer sequence the file was picked under; see insertFiles. */
-        expectedSequence?: number;
-        expectedContext?: string;
-      } = {}
-    ) => {
-      const isImage =
-        file.type?.startsWith('image/') === true &&
-        options.asAttachment !== true;
-      const filePath =
-        options.filePathOverride ||
-        window.reticulumResources?.getPathForFile?.(file) ||
-        (typeof (file as File & { path?: unknown }).path === 'string'
-          ? String((file as File & { path?: unknown }).path)
-          : '') ||
-        (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
-      if (!isImage && !filePath) {
-        setInfoSnack({
-          type: 'error',
-          message: t('group:dm.file_source_not_streamable'),
-        });
-        setOpenSnack(true);
-        return false;
-      }
-      const dimensions = isImage ? await getImageFileDimensions(file) : null;
-      const base64 =
-        isImage && !filePath ? await fileToBase64(file) : undefined;
-      // Reading the file can take seconds; a discard or a channel switch in
-      // the meantime has thrown it away.
-      if (
-        options.expectedSequence !== undefined &&
-        (reticulumGifConversionSequenceRef.current !==
-          options.expectedSequence ||
-          reticulumGifConversionContextRef.current !== options.expectedContext)
-      ) {
-        return false;
-      }
-      const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
-      setPendingReticulumFiles([
-        {
-          ...(filePath ? { filePath } : {}),
-          fileName: file.name || 'resource.bin',
-          mimeType: file.type || 'application/octet-stream',
-          sizeBytes: file.size || 0,
-          isImage,
-          ...(previewUrl ? { previewUrl } : {}),
-          ...(typeof base64 === 'string' && base64 ? { base64 } : {}),
-          ...(dimensions
-            ? {
-                width: dimensions.width,
-                height: dimensions.height,
-              }
-            : {}),
-        },
-      ]);
-      return true;
+  const showLeftOut = useCallback(
+    (why: WhyLeftOut) => {
+      setInfoSnack({ type: 'error', message: leftOutText(why, t) });
+      setOpenSnack(true);
     },
-    [getImageFileDimensions, t]
+    [t]
   );
 
   const insertFiles = useCallback(
     async (files: File[]) => {
-      if (isCompressingReticulumImage || isCompressingReticulumGif) return;
       const file = files.find((item) => item && item.size >= 0);
       if (!file) return;
       // Refs: a share can arrive in the same commit as the channel switch
       // that brought this channel's own attachments back.
+      const waiting = pendingReticulumFilesRef.current;
       if (
         chatImagesToSave?.length > 0 ||
         pendingLibraryGifRef.current ||
-        pendingReticulumFilesRef.current.length > 0 ||
+        // An edit changes one message, and a message has one file.
+        (onEditMessage && waiting.length > 0) ||
         (messageHasImage(onEditMessage) && !isDeleteImage)
       ) {
         setInfoSnack({
@@ -9986,9 +9653,8 @@ export const ChatGroup = ({
         return;
       }
 
-      const isImage = file.type?.startsWith('image/') === true;
       if (!reticulumChatEnabled) {
-        if (!isImage) {
+        if (!file.type?.startsWith('image/')) {
           setInfoSnack({
             type: 'error',
             message: 'File attachments require Reticulum chat',
@@ -10003,98 +9669,23 @@ export const ChatGroup = ({
         return;
       }
 
-      const filePath =
-        window.reticulumResources?.getPathForFile?.(file) ||
-        (typeof (file as File & { path?: unknown }).path === 'string'
-          ? String((file as File & { path?: unknown }).path)
-          : '');
-      // The GIF conversion sequence doubles as the composer's: discarding the
-      // message or switching channel bumps it, and a file still being read
-      // when that happens is dropped rather than landing in the new composer.
-      let attachSequence = reticulumGifConversionSequenceRef.current;
-      const attachContext = reticulumGifConversionContextRef.current;
-      if (await isReticulumGifFile(file)) {
-        const conversionSequence = ++reticulumGifConversionSequenceRef.current;
-        attachSequence = conversionSequence;
-        const conversionContext = reticulumGifConversionContextRef.current;
-        setIsCompressingReticulumGif(true);
-        try {
-          const converted = await convertReticulumGifFile(file);
-          if (
-            converted?.success &&
-            converted.filePath &&
-            converted.fileName &&
-            converted.mimeType &&
-            typeof converted.sizeBytes === 'number'
-          ) {
-            if (
-              reticulumGifConversionSequenceRef.current !==
-                conversionSequence ||
-              reticulumGifConversionContextRef.current !== conversionContext
-            ) {
-              void window.reticulumResources?.releaseConvertedMedia?.(
-                converted.filePath
-              );
-              return;
-            }
-            setPendingReticulumFiles([
-              {
-                filePath: converted.filePath,
-                temporaryFilePath: converted.filePath,
-                fileName: converted.fileName,
-                mimeType: converted.mimeType,
-                sizeBytes: converted.sizeBytes,
-                isImage: true,
-                ...(converted.width ? { width: converted.width } : {}),
-                ...(converted.height ? { height: converted.height } : {}),
-              },
-            ]);
-            return;
-          }
-        } catch (error) {
-          console.warn('Reticulum animated GIF conversion failed:', error);
-        } finally {
-          if (
-            reticulumGifConversionSequenceRef.current === conversionSequence
-          ) {
-            setIsCompressingReticulumGif(false);
-          }
-        }
-        // Conversion failed (phones cannot convert at all), so the GIF goes
-        // out as it is — unless it was discarded while converting.
-        if (
-          reticulumGifConversionSequenceRef.current !== conversionSequence ||
-          reticulumGifConversionContextRef.current !== conversionContext
-        ) {
-          return;
-        }
-      }
-      if (isImage && isReticulumCompressibleImage(file)) {
-        setReticulumLargeImageChoice({
-          file,
-          filePath,
-          target: 'channel',
-        });
-        return;
-      }
-      await addPendingReticulumFile(file, {
-        filePathOverride: filePath,
-        expectedSequence: attachSequence,
-        expectedContext: attachContext,
+      const picked = pickWaitingFiles(files, {
+        isForEdit: Boolean(onEditMessage),
+        onLeftOut: showLeftOut,
+        waiting,
       });
+      if (!picked.length) return;
+      pendingReticulumFilesRef.current = [...waiting, ...picked];
+      setPendingReticulumFiles((current) => [...current, ...picked]);
     },
     [
-      addPendingReticulumFile,
       chatImagesToSave,
       insertImage,
-      pendingLibraryGif,
-      isCompressingReticulumGif,
-      isCompressingReticulumImage,
       isDeleteImage,
       isPrivate,
       onEditMessage,
-      pendingReticulumFiles.length,
       reticulumChatEnabled,
+      showLeftOut,
       t,
     ]
   );
@@ -10217,250 +9808,17 @@ export const ChatGroup = ({
     [canWriteSelectedReticulumChannel, insertFiles, isReticulumFileDrag]
   );
 
-  const removeReticulumDiscussionFile = useCallback((index: number) => {
-    setReticulumDiscussionFiles((current) => {
-      const removed = current[index];
-      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
-      if (removed?.temporaryFilePath) {
-        void window.reticulumResources?.releaseConvertedMedia?.(
-          removed.temporaryFilePath
-        );
-      }
-      return current.filter((_, fileIndex) => fileIndex !== index);
-    });
-  }, []);
-
-  const addReticulumDiscussionFile = useCallback(
-    async (
-      file: File,
-      options: {
-        asAttachment?: boolean;
-        expectedSequence?: number;
-        filePathOverride?: string;
-        temporaryFilePath?: string;
-      } = {}
-    ) => {
-      const isImage =
-        file.type?.startsWith('image/') === true &&
-        options.asAttachment !== true;
-      // A file picked on Android has no path until it is copied to one.
-      const filePath =
-        options.filePathOverride ||
-        window.reticulumResources?.getPathForFile?.(file) ||
-        (typeof (file as File & { path?: unknown }).path === 'string'
-          ? String((file as File & { path?: unknown }).path)
-          : '') ||
-        (!isImage ? await stageReticulumFilePath(file).catch(() => '') : '');
-      if (!isImage && !filePath) {
-        throw new Error(t('group:dm.file_source_not_streamable'));
-      }
-      const dimensions = isImage ? await getImageFileDimensions(file) : null;
-      const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
-      const base64 =
-        isImage && !filePath ? await fileToBase64(file) : undefined;
-      if (
-        options.expectedSequence !== undefined &&
-        options.expectedSequence !== reticulumDiscussionFileSequenceRef.current
-      ) {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        return false;
-      }
-      setReticulumDiscussionFiles([
-        {
-          ...(base64 ? { base64 } : {}),
-          fileName: file.name || 'resource.bin',
-          ...(filePath ? { filePath } : {}),
-          ...(dimensions
-            ? { height: dimensions.height, width: dimensions.width }
-            : {}),
-          isImage,
-          mimeType: file.type || 'application/octet-stream',
-          ...(previewUrl ? { previewUrl } : {}),
-          sizeBytes: file.size || 0,
-          ...(options.temporaryFilePath
-            ? { temporaryFilePath: options.temporaryFilePath }
-            : {}),
-        },
-      ]);
-      return true;
-    },
-    [getImageFileDimensions, t]
-  );
-
   const insertReticulumDiscussionFiles = useCallback(
-    async (files: File[]) => {
-      if (isPreparingReticulumDiscussionFile) return;
-      const file = files.find((candidate) => candidate && candidate.size >= 0);
-      if (!file) return;
-      if (reticulumDiscussionFiles.length > 0) {
-        setInfoSnack({
-          type: 'error',
-          message: t('core:message.generic.message_with_image', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        setOpenSnack(true);
-        return;
-      }
-      const sequence = ++reticulumDiscussionFileSequenceRef.current;
-      setIsPreparingReticulumDiscussionFile(true);
-      setIsCompressingReticulumDiscussionGif(false);
-      try {
-        const filePath =
-          window.reticulumResources?.getPathForFile?.(file) ||
-          (typeof (file as File & { path?: unknown }).path === 'string'
-            ? String((file as File & { path?: unknown }).path)
-            : '');
-        if (await isReticulumGifFile(file)) {
-          setIsCompressingReticulumDiscussionGif(true);
-          const converted = await convertReticulumGifFile(file);
-          if (sequence !== reticulumDiscussionFileSequenceRef.current) {
-            if (converted?.filePath) {
-              void window.reticulumResources?.releaseConvertedMedia?.(
-                converted.filePath
-              );
-            }
-            return;
-          }
-          if (
-            converted?.success &&
-            converted.filePath &&
-            converted.fileName &&
-            converted.mimeType
-          ) {
-            setReticulumDiscussionFiles([
-              {
-                fileName: converted.fileName,
-                filePath: converted.filePath,
-                ...(converted.height ? { height: converted.height } : {}),
-                isImage: true,
-                mimeType: converted.mimeType,
-                sizeBytes: Number(converted.sizeBytes) || 0,
-                temporaryFilePath: converted.filePath,
-                ...(converted.width ? { width: converted.width } : {}),
-              },
-            ]);
-            return;
-          }
-        }
-        if (isReticulumCompressibleImage(file)) {
-          setReticulumLargeImageChoice({
-            file,
-            filePath,
-            target: 'discussion',
-          });
-          return;
-        }
-        await addReticulumDiscussionFile(file, {
-          expectedSequence: sequence,
-          filePathOverride: filePath,
-        });
-      } catch (error) {
-        setInfoSnack({
-          type: 'error',
-          message:
-            error instanceof Error
-              ? error.message
-              : 'Unable to prepare attachment',
-        });
-        setOpenSnack(true);
-      } finally {
-        if (sequence === reticulumDiscussionFileSequenceRef.current) {
-          setIsPreparingReticulumDiscussionFile(false);
-          setIsCompressingReticulumDiscussionGif(false);
-        }
-      }
+    (files: File[]) => {
+      const picked = pickWaitingFiles(files, {
+        onLeftOut: showLeftOut,
+        waiting: reticulumDiscussionFiles,
+      });
+      if (!picked.length) return;
+      setReticulumDiscussionFiles((current) => [...current, ...picked]);
     },
-    [
-      addReticulumDiscussionFile,
-      isPreparingReticulumDiscussionFile,
-      reticulumDiscussionFiles.length,
-      t,
-    ]
+    [reticulumDiscussionFiles, showLeftOut]
   );
-
-  const closeReticulumLargeImageChoice = useCallback(() => {
-    if (isCompressingReticulumImage) return;
-    setReticulumLargeImageChoice(null);
-  }, [isCompressingReticulumImage]);
-
-  const useReticulumCompressedImage = useCallback(async () => {
-    const choice = reticulumLargeImageChoice;
-    if (!choice || isCompressingReticulumImage) return;
-    // The picture belongs to the channel it was picked in: a switch while it
-    // is compressed drops it there, as insertFiles does.
-    const attachSequence = reticulumGifConversionSequenceRef.current;
-    const attachContext = reticulumGifConversionContextRef.current;
-    setIsCompressingReticulumImage(true);
-    if (choice.target === 'discussion') {
-      setIsPreparingReticulumDiscussionFile(true);
-    }
-    try {
-      const compressed = await compressReticulumImageFile(choice.file);
-      if (choice.target === 'discussion') {
-        await addReticulumDiscussionFile(compressed, {
-          expectedSequence: reticulumDiscussionFileSequenceRef.current,
-        });
-      } else {
-        await addPendingReticulumFile(compressed, {
-          expectedSequence: attachSequence,
-          expectedContext: attachContext,
-        });
-      }
-      setReticulumLargeImageChoice(null);
-    } catch (error) {
-      console.error('Reticulum image compression failed', error);
-      setInfoSnack({
-        type: 'error',
-        message: 'Could not prepare that image. Try sending it as a file.',
-      });
-      setOpenSnack(true);
-    } finally {
-      setIsCompressingReticulumImage(false);
-      if (choice.target === 'discussion') {
-        setIsPreparingReticulumDiscussionFile(false);
-      }
-    }
-  }, [
-    addReticulumDiscussionFile,
-    addPendingReticulumFile,
-    isCompressingReticulumImage,
-    reticulumLargeImageChoice,
-  ]);
-
-  const useReticulumImageAsAttachment = useCallback(async () => {
-    const choice = reticulumLargeImageChoice;
-    if (!choice || isCompressingReticulumImage) return;
-    try {
-      const added =
-        choice.target === 'discussion'
-          ? await addReticulumDiscussionFile(choice.file, {
-              asAttachment: true,
-              expectedSequence: reticulumDiscussionFileSequenceRef.current,
-              filePathOverride: choice.filePath,
-            })
-          : await addPendingReticulumFile(choice.file, {
-              asAttachment: true,
-              filePathOverride: choice.filePath,
-              expectedSequence: reticulumGifConversionSequenceRef.current,
-              expectedContext: reticulumGifConversionContextRef.current,
-            });
-      if (added) {
-        setReticulumLargeImageChoice(null);
-      }
-    } catch (error) {
-      setInfoSnack({
-        type: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      });
-      setOpenSnack(true);
-    }
-  }, [
-    addReticulumDiscussionFile,
-    addPendingReticulumFile,
-    isCompressingReticulumImage,
-    reticulumLargeImageChoice,
-  ]);
 
   const publishReticulumChannelMetadata = useCallback(
     async (
@@ -12183,9 +11541,6 @@ export const ChatGroup = ({
   }
   const reticulumChatListMounted = hasMountedReticulumChatListRef.current;
 
-  const reticulumComposerBusy =
-    isSending || isCompressingReticulumGif || isCompressingReticulumImage;
-
   // Over the limit, a new text is sent as several messages (or cannot be, and
   // says why); an edit is never split. The lip and the line under the editor
   // both show this.
@@ -12249,8 +11604,6 @@ export const ChatGroup = ({
     }
     // Clearing the editor emits no update, so the typing signal would linger.
     stopReticulumTyping();
-    reticulumGifConversionSequenceRef.current += 1;
-    setIsCompressingReticulumGif(false);
     setReplyMessage(null);
     setOnEditMessage(null);
     setIsDeleteImage(false);
@@ -12318,29 +11671,26 @@ export const ChatGroup = ({
         // Stays out of the tab order so focus never leaves the editor, but
         // says when a tap would do nothing, as the DM send button does.
         aria-disabled={
-          reticulumComposerBusy ||
-          !canWriteSelectedReticulumChannel ||
-          undefined
+          isSending || !canWriteSelectedReticulumChannel || undefined
         }
         className="compact-composer-send"
         data-idle={reticulumComposerHasContent ? undefined : ''}
         onClick={() => {
           if (!reticulumComposerHasContent) return;
-          if (reticulumComposerBusy || !canWriteSelectedReticulumChannel)
-            return;
+          if (isSending || !canWriteSelectedReticulumChannel) return;
           sendMessage();
         }}
         sx={{
           alignItems: 'center',
           backgroundColor:
-            reticulumComposerBusy || !canWriteSelectedReticulumChannel
+            isSending || !canWriteSelectedReticulumChannel
               ? theme.palette.action.disabledBackground
               : RETICULUM_ACTIVE_BLUE,
           border: 'none',
           borderRadius: '50%',
           color: theme.palette.common.white,
           cursor:
-            reticulumComposerBusy || !canWriteSelectedReticulumChannel
+            isSending || !canWriteSelectedReticulumChannel
               ? 'default'
               : 'pointer',
           display: 'inline-flex',
@@ -12353,13 +11703,13 @@ export const ChatGroup = ({
           pointerEvents: 'auto',
           width: `${COMPOSER_SEND_BUTTON_PX}px`,
           '&:hover':
-            reticulumComposerBusy || !canWriteSelectedReticulumChannel
+            isSending || !canWriteSelectedReticulumChannel
               ? {}
               : { backgroundColor: '#1e40af' },
           '& .MuiSvgIcon-root': { color: theme.palette.common.white },
         }}
       >
-        {reticulumComposerBusy ? (
+        {isSending ? (
           <CircularProgress
             size={COMPOSER_SEND_ICON_PX - 2}
             sx={{ color: theme.palette.common.white }}
@@ -13984,93 +13334,14 @@ export const ChatGroup = ({
                           </ComposerAttachmentTile>
                         )}
 
-                        {isCompressingReticulumGif && (
-                          <ReticulumGifCompressionStatus />
-                        )}
-
-                        {pendingReticulumFiles.map((file, index) => (
-                          <Box
-                            key={`${file.fileName}-${index}`}
-                            sx={{
-                              alignItems: 'center',
-                              border: '1px solid',
-                              borderColor: theme.palette.divider,
-                              borderRadius: '8px',
-                              display: 'flex',
-                              gap: '8px',
-                              maxWidth: 260,
-                              minHeight: '50px',
-                              p: '6px 8px',
-                              position: 'relative',
-                            }}
-                          >
-                            {file.isImage && file.previewUrl ? (
-                              <Box
-                                component="img"
-                                src={file.previewUrl}
-                                sx={{
-                                  borderRadius: '4px',
-                                  flexShrink: 0,
-                                  height: 38,
-                                  objectFit: 'cover',
-                                  width: 38,
-                                }}
-                              />
-                            ) : (
-                              <InsertDriveFileRoundedIcon
-                                sx={{
-                                  color: theme.palette.text.secondary,
-                                  flexShrink: 0,
-                                }}
-                              />
-                            )}
-                            <Box sx={{ minWidth: 0 }}>
-                              <Typography
-                                sx={{
-                                  fontSize: '12px',
-                                  fontWeight: 600,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {file.fileName}
-                              </Typography>
-                              <Typography
-                                sx={{
-                                  color: theme.palette.text.secondary,
-                                  fontSize: '11px',
-                                }}
-                              >
-                                {file.mimeType || 'application/octet-stream'}
-                              </Typography>
-                            </Box>
-                            <ComposerDismissButton
-                              // The chip's 6px padding takes the bigger X.
-                              bleed={4}
-                              desktopIcon={<CloseIcon fontSize="small" />}
-                              keepFocus={preventComposerBlur}
-                              label={t('group:chat_group.remove_file')}
-                              onClick={() => {
-                                setPendingReticulumFiles((prev) => {
-                                  const removed = prev[index];
-                                  if (removed?.previewUrl) {
-                                    URL.revokeObjectURL(removed.previewUrl);
-                                  }
-                                  if (removed?.temporaryFilePath) {
-                                    void window.reticulumResources?.releaseConvertedMedia?.(
-                                      removed.temporaryFilePath
-                                    );
-                                  }
-                                  return prev.filter((_, i) => i !== index);
-                                });
-                                restoreComposerTyping(editorRef.current);
-                              }}
-                              sx={{ ml: 'auto' }}
-                              tooltip
-                            />
-                          </Box>
-                        ))}
+                        <ChatFileTray
+                          files={pendingReticulumFiles}
+                          isForEdit={Boolean(onEditMessage)}
+                          isSending={isPreparingSend}
+                          keepFocus={preventComposerBlur}
+                          onChange={setPendingReticulumFiles}
+                          onSendAgain={() => void sendMessage()}
+                        />
                       </Box>
                     )}
 
@@ -14281,22 +13552,14 @@ export const ChatGroup = ({
                         )}
                         <CustomButton
                           onClick={() => {
-                            if (
-                              isSending ||
-                              isCompressingReticulumGif ||
-                              isCompressingReticulumImage ||
-                              !canWriteSelectedReticulumChannel
-                            )
+                            if (isSending || !canWriteSelectedReticulumChannel)
                               return;
                             sendMessage();
                           }}
                           sx={{
                             alignItems: 'center',
                             backgroundColor:
-                              isSending ||
-                              isCompressingReticulumGif ||
-                              isCompressingReticulumImage ||
-                              !canWriteSelectedReticulumChannel
+                              isSending || !canWriteSelectedReticulumChannel
                                 ? theme.palette.action.disabledBackground
                                 : reticulumChatEnabled
                                   ? RETICULUM_ACTIVE_BLUE
@@ -14310,10 +13573,7 @@ export const ChatGroup = ({
                               ? theme.palette.common.white
                               : theme.palette.text.primary,
                             cursor:
-                              isSending ||
-                              isCompressingReticulumGif ||
-                              isCompressingReticulumImage ||
-                              !canWriteSelectedReticulumChannel
+                              isSending || !canWriteSelectedReticulumChannel
                                 ? 'default'
                                 : 'pointer',
                             display: 'inline-flex',
@@ -14345,10 +13605,7 @@ export const ChatGroup = ({
                             transition:
                               'background-color 0.2s ease, border-color 0.2s ease',
                             '&:hover':
-                              isSending ||
-                              isCompressingReticulumGif ||
-                              isCompressingReticulumImage ||
-                              !canWriteSelectedReticulumChannel
+                              isSending || !canWriteSelectedReticulumChannel
                                 ? {}
                                 : {
                                     backgroundColor: reticulumChatEnabled
@@ -14365,9 +13622,7 @@ export const ChatGroup = ({
                             },
                           }}
                         >
-                          {isSending ||
-                          isCompressingReticulumGif ||
-                          isCompressingReticulumImage ? (
+                          {isSending ? (
                             <CircularProgress
                               size={18}
                               sx={{
@@ -15365,15 +14620,6 @@ export const ChatGroup = ({
             </IconButton>
           </Tooltip>
         )}
-
-      <ReticulumLargeImageDialog
-        open={Boolean(reticulumLargeImageChoice)}
-        onClose={closeReticulumLargeImageChoice}
-        fileSize={formatReticulumFileSize(reticulumLargeImageChoice?.file.size)}
-        loading={isCompressingReticulumImage}
-        onCompress={useReticulumCompressedImage}
-        onUseAsAttachment={useReticulumImageAsAttachment}
-      />
 
       <Dialog
         open={isCreateReticulumChannelOpen}
@@ -17298,7 +16544,6 @@ export const ChatGroup = ({
         canWrite={canWriteSelectedReticulumChannel}
         channelExpiryDurationMs={selectedReticulumChannelExpiryDurationMs}
         channelId={selectedReticulumChannelId}
-        compressingGif={isCompressingReticulumDiscussionGif}
         files={reticulumDiscussionFiles}
         loading={isReticulumDiscussionLoading}
         membersWithNames={members}
@@ -17306,12 +16551,11 @@ export const ChatGroup = ({
         messages={reticulumDiscussionMessages}
         myAddress={myAddress}
         onClose={closeReticulumDiscussion}
-        onRemoveFile={removeReticulumDiscussionFile}
+        onFilesChange={setReticulumDiscussionFiles}
         onSelectFiles={insertReticulumDiscussionFiles}
         onSend={sendReticulumDiscussionReply}
         onTypingChange={noteReticulumComposerActivity}
         open={Boolean(reticulumDiscussionRootId)}
-        preparingFile={isPreparingReticulumDiscussionFile}
         replyCount={activeReticulumDiscussionReplyCount}
         reticulumGroupAvatarOwnerName={selectedGroupAvatarOwnerName}
         reticulumGroupDisplayName={selectedGroupName}

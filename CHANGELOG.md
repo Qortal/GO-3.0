@@ -14,6 +14,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ### Added
 
+- **Several files at once** _(shared)_ — pick, drop or paste up to 20 pictures,
+  videos and files together. They wait in a row above the text, with a small
+  picture each, and go out in that order, the text with the first one. What
+  couldn't be sent stays in the row with the reason and Try again. While you
+  edit an older message, the row is set aside and comes back afterwards.
 - **A reply shows the file it answers** _(shared)_ — a reply to a file has its
   icon and its name, where it only said "Attachment", in the chat and above the
   text you write. A video or a picture that isn't on the device yet shows the

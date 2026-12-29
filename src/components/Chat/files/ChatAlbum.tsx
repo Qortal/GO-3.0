@@ -16,6 +16,7 @@ import { ReticulumImageViewer } from '../ReticulumImageViewer';
 import { RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES } from '../reticulumImageRequestGate';
 import { albumFileOf, type AlbumFile } from './albumFile';
 import { albumRows } from './albums';
+import { formatDuration } from './formatDuration';
 import { useChatFile } from './useChatFile';
 import { useOpenOnceHere } from './useOpenOnceHere';
 
@@ -25,15 +26,6 @@ const HIGHEST_SINGLE_PX = 420;
 /** The width of a picture for its height; a very long one is cut a little. */
 const ratioOf = ({ height, width }: AlbumFile): number =>
   width && height ? Math.min(1.9, Math.max(0.65, width / height)) : 1.33;
-
-const formatDuration = (durationMs: number): string => {
-  const seconds = Math.max(1, Math.round(durationMs / 1000));
-  const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
-  const hours = Math.floor(seconds / 3600);
-  return (hours ? [hours, ...parts] : parts)
-    .map((part, index) => (index ? String(part).padStart(2, '0') : part))
-    .join(':');
-};
 
 /** The tiny picture that came in the message, until the real one is here. */
 export const SoftPreview = ({ url }: { url: string }) => (
@@ -132,9 +124,7 @@ export const PictureTile = <File extends AlbumFile>({
       data-chat-file={file.id}
       onClick={() => void open()}
       sx={(theme) => ({
-        backgroundColor: isPicture
-          ? alpha(theme.palette.text.primary, 0.07)
-          : theme.palette.common.black,
+        backgroundColor: alpha(theme.palette.text.primary, 0.07),
         display: 'block',
         height: '100%',
         overflow: 'hidden',
@@ -151,16 +141,18 @@ export const PictureTile = <File extends AlbumFile>({
       {!picture && !file.previewUrl && (
         <KindIcon
           aria-hidden
-          sx={(theme) => ({
-            color: isPicture
-              ? theme.palette.text.secondary
-              : alpha(theme.palette.common.white, 0.6),
-            fontSize: 28,
-            left: 'calc(50% - 14px)',
-            opacity: Sign || isLoading ? 0 : 1,
+          sx={{
+            color: 'text.secondary',
             position: 'absolute',
-            top: 'calc(50% - 14px)',
-          })}
+            // Out of the way where the middle has something to press.
+            ...(Sign || isLoading
+              ? { fontSize: 20, left: 8, top: 8 }
+              : {
+                  fontSize: 28,
+                  left: 'calc(50% - 14px)',
+                  top: 'calc(50% - 14px)',
+                }),
+          }}
         />
       )}
       {!picture && file.previewUrl && <SoftPreview url={file.previewUrl} />}

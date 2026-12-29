@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { useCallback, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,15 +22,15 @@ import {
   chatDocumentText,
   chatDocumentToHtml,
 } from '../../utils/chat/splitLongMessage';
+import { newWaitingFile, type WaitingChatFile } from './files/waitingFiles';
 import {
   loadReticulumMessageExpiryPreference,
   saveReticulumMessageExpiryPreference,
 } from './reticulumMessageExpiry';
 import {
-  DISCUSSION_PHONE_CHIP_ROW_PX,
+  DISCUSSION_PHONE_FILE_ROW_PX,
   DISCUSSION_PHONE_FIELD_MAX_HEIGHT,
   type ReticulumDiscussionDraft,
-  type ReticulumDiscussionFile,
   type ReticulumDiscussionSender,
   ReticulumDiscussionDialog,
   mergeReticulumDiscussionDrafts,
@@ -398,10 +399,8 @@ const ParentHarness = ({
   initialFiles = [],
   log,
   onClose = () => undefined,
-  onRemoveFile,
   onSendStarted,
   onTypingChange = () => undefined,
-  preparingFile = false,
 }: {
   /** A reply here is sealed with the admin key. */
   adminsOnly?: boolean;
@@ -409,23 +408,13 @@ const ParentHarness = ({
   /** The thread closes (a group switch) while the first reply goes out. */
   closeDuringFirstSend?: boolean;
   failAtSend?: number;
-  initialFiles?: ReticulumDiscussionFile[];
+  initialFiles?: WaitingChatFile[];
   log: SendLogEntry[];
   onClose?: () => void;
-  /** Sees every removal; the file goes from the pending list either way. */
-  onRemoveFile?: (index: number) => void;
   onSendStarted?: () => void;
   onTypingChange?: (active: boolean) => void;
-  preparingFile?: boolean;
 }) => {
   const [files, setFiles] = useState(initialFiles);
-  const removeFile = useCallback(
-    (index: number) => {
-      onRemoveFile?.(index);
-      setFiles((current) => current.filter((_, i) => i !== index));
-    },
-    [onRemoveFile]
-  );
   const [isSending, setIsSending] = useState(false);
   const [rootId, setRootId] = useState('root-1');
   const isSendingRef = useRef(false);
@@ -443,7 +432,7 @@ const ParentHarness = ({
         const index = log.filter((entry) => !entry.refused).length;
         log.push({
           draft,
-          files: files.map((file) => file.fileName),
+          files: files.map((file) => file.source.name),
           refused: false,
           rootId,
         });
@@ -472,19 +461,17 @@ const ParentHarness = ({
       adminsOnly={adminsOnly}
       canWrite={canWrite}
       channelId="general"
-      compressingGif={false}
       files={files}
       loading={false}
       membersWithNames={[]}
       messages={[]}
       myAddress="Qme"
       onClose={onClose}
-      onRemoveFile={removeFile}
+      onFilesChange={setFiles}
       onSelectFiles={() => undefined}
       onSend={onSend}
       onTypingChange={onTypingChange}
       open={Boolean(rootId)}
-      preparingFile={preparingFile}
       replyCount={0}
       selectedGroup={7}
     />
@@ -511,12 +498,15 @@ const pressAndroidBack = () => {
   return event.defaultPrevented;
 };
 
-const image: ReticulumDiscussionFile = {
-  fileName: 'photo.webp',
-  isImage: true,
-  mimeType: 'image/webp',
-  sizeBytes: 1200,
-};
+/** The note over the box. Dragging files has a status of its own, unseen. */
+const sizeNote = () =>
+  screen
+    .queryAllByRole('status')
+    .find((node) => !node.id.startsWith('DndLiveRegion')) ?? null;
+const waitingFile = (name: string, type: string, isImage = false) =>
+  newWaitingFile(new File(['contents'], name, { type }), { isImage });
+const photo = () => waitingFile('photo.webp', 'image/webp', true);
+const notes = () => waitingFile('notes.txt', 'text/plain');
 
 describe('ReticulumDiscussionDialog long replies', () => {
   const snackbars: Array<{ message?: string; type?: string }> = [];
@@ -538,11 +528,11 @@ describe('ReticulumDiscussionDialog long replies', () => {
 
   it('sends a reply within the limit as one draft, as before', async () => {
     const log: SendLogEntry[] = [];
-    await renderDialog({ initialFiles: [image], log });
+    await renderDialog({ initialFiles: [photo()], log });
     const value = longDoc(3);
     typeIntoComposer(value);
     const expectedHtml = composer.editor.getHTML();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(sizeNote()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(composer.editor.isEmpty).toBe(true));
@@ -561,12 +551,12 @@ describe('ReticulumDiscussionDialog long replies', () => {
 
   it('sends a long reply as ordered thread replies, files on the first', async () => {
     const log: SendLogEntry[] = [];
-    await renderDialog({ initialFiles: [image], log });
+    await renderDialog({ initialFiles: [photo()], log });
     const value = longDoc(30);
     typeIntoComposer(value);
     const expectedParts = planReticulumDiscussionSplit(value).splitParts;
     expect(expectedParts).toBeGreaterThan(1);
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(sizeNote()).toHaveTextContent(
       `Long message: it will be sent as ${expectedParts} messages.`
     );
 
@@ -589,7 +579,7 @@ describe('ReticulumDiscussionDialog long replies', () => {
     expect(
       log.map(({ draft }) => visibleText(draft.messageText)).join('')
     ).toBe(visibleText(value));
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(sizeNote()).toBeNull();
     expect(composer.editor.isEditable).toBe(true);
     expect(snackbars).toEqual([]);
   });
@@ -633,7 +623,7 @@ describe('ReticulumDiscussionDialog long replies', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(log).toHaveLength(2), { timeout: 5000 });
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
+      expect(sizeNote()).toHaveTextContent(
         `Long message: it will be sent as ${totalParts - 1} messages.`
       )
     );
@@ -674,7 +664,7 @@ describe('ReticulumDiscussionDialog long replies', () => {
     const log: SendLogEntry[] = [];
     await renderDialog({
       closeDuringFirstSend: true,
-      initialFiles: [image],
+      initialFiles: [photo()],
       log,
     });
     typeIntoComposer(longDoc(30));
@@ -693,6 +683,7 @@ describe('ReticulumDiscussionDialog long replies', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const log: SendLogEntry[] = [];
     // A parent that never re-renders its handler: it keeps the files.
+    const files = [photo()];
     const StaleParent = () => {
       const onSendRef = useRef<ReticulumDiscussionSender>(async (draft) => {
         log.push({
@@ -707,19 +698,17 @@ describe('ReticulumDiscussionDialog long replies', () => {
         <ReticulumDiscussionDialog
           canWrite
           channelId="general"
-          compressingGif={false}
-          files={[image]}
+          files={files}
           loading={false}
           membersWithNames={[]}
           messages={[]}
           myAddress="Qme"
           onClose={() => undefined}
-          onRemoveFile={() => undefined}
+          onFilesChange={() => undefined}
           onSelectFiles={() => undefined}
           onSend={onSendRef.current}
           onTypingChange={() => undefined}
           open
-          preparingFile={false}
           replyCount={0}
           selectedGroup={7}
         />
@@ -775,13 +764,6 @@ describe('ReticulumDiscussionDialog Android back', () => {
     expect(pressAndroidBack()).toBe(false);
   });
 
-  it('does nothing while a reply is going out or a file is prepared', async () => {
-    const onClose = vi.fn();
-    await renderDialog({ log: [], onClose, preparingFile: true });
-    expect(pressAndroidBack()).toBe(true);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it('does nothing mid-send and closes again once the reply is out', async () => {
     const onClose = vi.fn();
     const backResults: boolean[] = [];
@@ -825,19 +807,17 @@ describe('ReticulumDiscussionDialog library GIF', () => {
     <ReticulumDiscussionDialog
       canWrite
       channelId="general"
-      compressingGif={false}
       files={[]}
       loading={false}
       membersWithNames={[]}
       messages={[]}
       myAddress="Qme"
       onClose={() => undefined}
-      onRemoveFile={() => undefined}
+      onFilesChange={() => undefined}
       onSelectFiles={onSelectFiles}
       onSend={async () => true}
       onTypingChange={() => undefined}
       open={open}
-      preparingFile={false}
       replyCount={0}
       selectedGroup={7}
     />
@@ -1009,9 +989,9 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     await renderDialog({
       canWrite: false,
       initialFiles: [
-        image,
-        { ...image, fileName: 'notes.txt' },
-        { ...image, fileName: 'third.webp' },
+        photo(),
+        notes(),
+        waitingFile('third.webp', 'image/webp', true),
       ],
       log: [],
     });
@@ -1027,7 +1007,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     ) as HTMLElement;
     expect(getComputedStyle(chips).flexShrink).toBe('1');
     expect(getComputedStyle(chips).minHeight).toBe(
-      `${DISCUSSION_PHONE_CHIP_ROW_PX}px`
+      `${DISCUSSION_PHONE_FILE_ROW_PX}px`
     );
     expect(getComputedStyle(chips).overflowY).toBe('auto');
     // The formatting tray and the typing row never do.
@@ -1042,7 +1022,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
 
     // The lip, the byte count and the admins-only note sit outside the
     // field's height budget, so none of them takes the text's room.
-    const lip = screen.getByRole('status');
+    const lip = sizeNote() as HTMLElement;
     const counter = screen.getByText(/\/ 4000 bytes$/);
     const note = screen.getByText(
       'Only group admins can write in this channel'
@@ -1055,10 +1035,10 @@ describe('ReticulumDiscussionDialog phone composer', () => {
 
   it('sends the reply with its files and the expiry picked for it', async () => {
     const log: SendLogEntry[] = [];
-    await renderDialog({ initialFiles: [image], log });
+    await renderDialog({ initialFiles: [photo()], log });
     // A file alone is enough to send.
     expect(sendButton()).not.toHaveAttribute('data-idle');
-    expect(screen.getByText('photo.webp')).toBeInTheDocument();
+    expect(screen.getByTitle('photo.webp')).toBeInTheDocument();
     expect(expiry.props.value).toBe(ONE_DAY_MS);
 
     const TWO_DAYS_MS = 2 * ONE_DAY_MS;
@@ -1088,7 +1068,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     const value = longDoc(30);
     typeIntoComposer(value);
     const expectedParts = planReticulumDiscussionSplit(value).splitParts;
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(sizeNote()).toHaveTextContent(
       `Long message: it will be sent as ${expectedParts} messages.`
     );
 
@@ -1101,22 +1081,14 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     );
   });
 
-  it('removes an attachment from its chip with a thumb-sized X', async () => {
-    const onRemoveFile = vi.fn();
-    await renderDialog({
-      initialFiles: [image, { ...image, fileName: 'notes.txt' }],
-      log: [],
-      onRemoveFile,
-    });
-    const remove = screen.getByRole('button', { name: 'Remove notes.txt' });
-    expect(getComputedStyle(remove).width).toBe('40px');
-    expect(getComputedStyle(remove).height).toBe('40px');
-    fireEvent.click(remove);
-    expect(onRemoveFile).toHaveBeenCalledWith(1);
-    await waitFor(() =>
-      expect(screen.queryByText('notes.txt')).not.toBeInTheDocument()
-    );
-    expect(screen.getByText('photo.webp')).toBeInTheDocument();
+  it('takes one of its files out', async () => {
+    const files = [photo(), notes()];
+    await renderDialog({ initialFiles: files, log: [] });
+    const [, second] = screen.getAllByRole('listitem');
+    fireEvent.click(within(second).getByRole('button', { name: /notes\.txt/ }));
+    expect(files.map(({ isTakenOut }) => isTakenOut)).toEqual([false, true]);
+    expect(screen.queryByText('notes.txt')).not.toBeInTheDocument();
+    expect(screen.getByTitle('photo.webp')).toBeInTheDocument();
   });
 
   it('sends a reply with no expiry when that is picked', async () => {
@@ -1135,14 +1107,11 @@ describe('ReticulumDiscussionDialog phone composer', () => {
   });
 
   it("discards the text and the files, keeping the channel's expiry choice", async () => {
-    const onRemoveFile = vi.fn();
+    const letGo = vi.fn();
     const onTypingChange = vi.fn();
-    await renderDialog({
-      initialFiles: [image, { ...image, fileName: 'notes.txt' }],
-      log: [],
-      onRemoveFile,
-      onTypingChange,
-    });
+    const files = [photo(), notes()];
+    files[1].entry = { letGo, ownerId: '7:Qme', value: {} };
+    await renderDialog({ initialFiles: files, log: [], onTypingChange });
     act(() => {
       expiry.props.onChange(2 * ONE_DAY_MS);
     });
@@ -1152,30 +1121,12 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     fireEvent.click(discardButton());
 
     expect(composer.editor.isEmpty).toBe(true);
-    // Last first, so each index still names the file it meant.
-    expect(onRemoveFile.mock.calls).toEqual([[1], [0]]);
+    // What the store kept for it isn't needed any more.
+    expect(letGo).toHaveBeenCalledTimes(1);
     expect(onTypingChange).toHaveBeenLastCalledWith(false);
     await waitFor(() => expect(expiry.props.value).toBe(2 * ONE_DAY_MS));
     await waitFor(() => expect(sendButton()).toHaveAttribute('data-idle', ''));
-    expect(screen.queryByText('photo.webp')).not.toBeInTheDocument();
-  });
-
-  it('keeps everything while a file is still being prepared', async () => {
-    const onRemoveFile = vi.fn();
-    await renderDialog({
-      initialFiles: [image],
-      log: [],
-      onRemoveFile,
-      preparingFile: true,
-    });
-    typeIntoComposer(doc(paragraph(text('Wait for it'))));
-    expect(discardButton()).toBeDisabled();
-    expect(sendButton()).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(sendButton());
-    fireEvent.click(discardButton());
-    expect(onRemoveFile).not.toHaveBeenCalled();
-    expect(composer.editor.isEmpty).toBe(false);
-    expect(expiry.props.disabled).toBe(true);
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
   });
 
   it('cannot send in an admins-only channel and says why', async () => {

@@ -163,7 +163,20 @@
       "show_in_chat": "Mostrar no chat",
       "title": "Arquivos"
     },
-    "more": "Mais sobre {{fileName}}"
+    "more": "Mais sobre {{fileName}}",
+    "tray": {
+      "as_files": "Enviar como arquivos originais",
+      "as_pictures": "Enviar como imagens",
+      "cancel": "Não enviar {{fileName}}",
+      "label": "Ficheiros para enviar",
+      "not_sent": "Não enviado",
+      "only_pictures_in_edit": "Só é possível adicionar uma imagem a uma mensagem já enviada. Envie outros arquivos em uma nova mensagem.",
+      "place": "{{fileName}}, {{place}} de {{count}}. Mova-o com as setas esquerda e direita.",
+      "preparing": "A preparar",
+      "sending": "A enviar",
+      "take_out": "Remover {{fileName}}",
+      "too_many": "Podem ser enviados até {{count}} arquivos de cada vez. Os restantes ficaram de fora."
+    }
   },
   "chat_group": {
     "admins_area_only": "Esta área está disponível para os administradores do grupo.",
@@ -268,7 +281,6 @@
     "remove_category_menu": "Remover categoria",
     "remove_channel_button": "Remover canal",
     "remove_channel_menu": "Remover canal",
-    "remove_file": "Remover ficheiro",
     "remove_gif": "Remover GIF",
     "remove_image": "Remover imagem",
     "resize_channel_list": "Redimensionar a lista de canais",
