@@ -203,12 +203,17 @@ async function ensureStarted() {
   ensureBridgeStatusSubscribed();
   // Not Date.now(): GO may correct that in these first seconds.
   const startedAt = performance.now();
+  // When GO last came to the front: hubs that are gone are dialled then
+  // (revive_hubs in qortal_presence_host.py). The page itself may have stood
+  // still meanwhile and still think that they are there.
+  let dialledAt = startedAt;
+  const isDialling = () => performance.now() - dialledAt < 30_000;
   const phaseFor = (status: ReticulumStatus): ReticulumPhase => {
     // A hub that works sends within a second or two. One that took the
     // connection and has sent nothing yet may never do (see the silent hubs
     // in qortal_presence_host.py): not online before the first byte.
     if (status.online) return status.rxBytes === 0 ? 'connecting' : 'online';
-    return performance.now() - startedAt < 30_000 ? 'connecting' : 'offline';
+    return isDialling() ? 'connecting' : 'offline';
   };
   try {
     await Reticulum.addListener('status', (s) =>
@@ -239,14 +244,14 @@ async function ensureStarted() {
         /* transient */
       }
     };
-    const scheduleNext = () => {
-      const connecting =
-        performance.now() - startedAt < 30_000 || current.phase !== 'online';
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleNext = (soon = performance.now() - startedAt < 30_000) => {
+      const connecting = soon || current.phase !== 'online';
       const hidden = typeof document !== 'undefined' && document.hidden;
       // The badge says "looking for people" until this changes.
       const looking = current.status?.links === 0 && !hidden;
       const interval = connecting
-        ? performance.now() - startedAt < 30_000
+        ? soon || isDialling()
           ? 3_000
           : 20_000
         : hidden
@@ -254,7 +259,8 @@ async function ensureStarted() {
           : looking
             ? 10_000
             : 60_000;
-      setTimeout(async () => {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(async () => {
         await pollStatus();
         scheduleNext();
       }, interval);
@@ -268,10 +274,12 @@ async function ensureStarted() {
         resumePollCancel?.();
         resumePollCancel = null;
         if (document.hidden) return;
+        dialledAt = performance.now();
+        if (current.phase === 'offline') set({ phase: 'connecting' });
         resumePollCancel = afterNextPaint(
           () => {
             resumePollCancel = null;
-            void pollStatus();
+            void pollStatus().then(() => scheduleNext(true));
           },
           { onlyIfVisible: true }
         );

@@ -80,4 +80,64 @@ describe('reticulum status on coming back', () => {
     expect(getStatus).toHaveBeenCalledTimes(1);
     off();
   });
+
+  it('says that it connects while the hubs are dialled again', async () => {
+    vi.useFakeTimers();
+    stubFrames();
+    vi.resetModules();
+    getStatus.mockResolvedValue({ online: false, announces: 0 });
+    const { allowReticulumStart, subscribeReticulumStatus } =
+      await import('./reticulumStatus');
+    const phases: string[] = [];
+    const off = subscribeReticulumStatus(({ phase }) => phases.push(phase));
+    const phase = () => phases[phases.length - 1];
+    allowReticulumStart();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(phase()).toBe('offline');
+
+    // Android has taken the network from GO in the background.
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(100_000);
+    phases.length = 0;
+    setHidden(false);
+    expect(phase()).toBe('connecting');
+    runFrame();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(phases).not.toContain('offline');
+
+    // Nothing answers: it says so after a while.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(phase()).toBe('offline');
+    off();
+  });
+
+  it('says so too when it had not noticed that they were gone', async () => {
+    vi.useFakeTimers();
+    stubFrames();
+    vi.resetModules();
+    const online = { online: true, announces: 0, rxBytes: 5, links: 2 };
+    getStatus.mockResolvedValue(online);
+    const { allowReticulumStart, subscribeReticulumStatus } =
+      await import('./reticulumStatus');
+    const phases: string[] = [];
+    const off = subscribeReticulumStatus(({ phase }) => phases.push(phase));
+    allowReticulumStart();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(phases.at(-1)).toBe('online');
+
+    // The page stands still soon after GO has left the screen.
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    getStatus.mockResolvedValue({ online: false, announces: 0 });
+    setHidden(false);
+    phases.length = 0;
+    runFrame();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(phases.at(-1)).toBe('connecting');
+    getStatus.mockResolvedValue(online);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(phases.at(-1)).toBe('online');
+    expect(phases).not.toContain('offline');
+    off();
+  });
 });

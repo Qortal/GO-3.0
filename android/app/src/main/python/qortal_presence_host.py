@@ -27,6 +27,7 @@ Kotlin lifecycle:
     pause_network()           # hub sockets down, bridge stays up (no GO screen)
     resume_network()          # redial the hubs after pause_network()
     refresh_network(reason)   # redial the hubs after a switch of default network
+    revive_hubs(reason) # dial those that are offline, or silent, now
 """
 
 import base64
@@ -701,6 +702,9 @@ def _install_reconnect_backoff(client_cls):
     later pause/resume made it stale, so a sleeping retry never reopens a hub
     socket behind a pause or races the redial of resume_network.
 
+    When GO comes to the front, or Android gives it the network back, a hub
+    that is offline is dialled at once (dial_offline_hubs).
+
     In a call, and right after a redial in one, _CALL_RETRY_WAITS come before
     that backoff, and no wait is longer than _CALL_REDIAL_SECONDS. A hub whose
     connections keep ending young is left alone for longer each time, as long
@@ -722,6 +726,9 @@ def _install_reconnect_backoff(client_cls):
             generation = _generation_of(self)
         attempts = 0
         wait = float(client_cls.RECONNECT_WAIT)
+        # GO often comes to the front before it notices that Android has ended
+        # its connections: a call for a dial shortly before this counts too.
+        soon_seen, soon_waits = time.monotonic() - _SOON_SECONDS, []
         first_waits = []
         young_ends = _note_connection_end(self)
         patience = 0.0
@@ -745,12 +752,26 @@ def _install_reconnect_backoff(client_cls):
         while True:
             while not self.online and not self.detached:
                 urgent = bool(first_waits)
+                may_dial_soon = _may_dial_soon(self)
+                if _soon_at > soon_seen:
+                    soon_seen = _soon_at
+                    if may_dial_soon:
+                        soon_waits = list(_SOON_WAITS)
+                        wait = float(client_cls.RECONNECT_WAIT)
+                soon = bool(soon_waits) and not urgent and not patience
                 if urgent:
                     time.sleep(first_waits.pop(0))
                 elif patience:
                     _wait_while_another_is_up(self, patience, generation)
                     patience = 0.0
                     urgent = _in_call()
+                elif soon:
+                    time.sleep(soon_waits.pop(0))
+                    urgent = _in_call()
+                elif may_dial_soon:
+                    urgent = _wait_for_next_dial(wait, soon_seen)
+                    if not urgent and _soon_at > soon_seen:
+                        continue
                 else:
                     urgent = _wait_for_next_dial(wait)
                 if _is_stale(self, generation):
@@ -775,7 +796,7 @@ def _install_reconnect_backoff(client_cls):
                     )
                 if not self.online:
                     _after_failed_dial(self, generation)
-                if not urgent:
+                if not urgent and not soon:
                     wait = min(wait * 2.0, float(_RECONNECT_BACKOFF_MAX_SECONDS))
 
             if not self.online and self.detached:
@@ -4570,6 +4591,10 @@ def _note_connection_end(interface, replaced=False):
     elif not replaced:
         if how == "closed by the hub":
             _note_short_end(interface)
+        else:
+            # The hub may have seen this one end as well.
+            cut = getattr(interface, "_qortal_cut_short", ())
+            interface._qortal_cut_short = (*cut, now)[-_SOON_SHORT_ENDS:]
         interface._qortal_young_ends = getattr(interface, "_qortal_young_ends", 0) + 1
         return interface._qortal_young_ends
     return 0
@@ -4714,6 +4739,8 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
             # Also when the I/O loop closed the new connection under the
             # last steps of connect(), which leave it ``online``.
             if _is_closed(interface.socket):
+                if interface.online:
+                    _note_gone_at_once(interface)
                 interface.online = False
             _note_dial_failed(interface, exc)
             if initial:
@@ -4729,6 +4756,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
         # Gone already: the I/O loop closed it, and connect() can set
         # ``online`` after that.
         interface.online = False
+        _note_gone_at_once(interface)
         return None
     _never_block(sock)
     _remember_address(interface, sock)
@@ -5126,6 +5154,12 @@ def _note_short_end(interface):
         _young_connections.remove(young)
         _count_short_end(young[0], time.time())
     _short_ends_changed.set()
+
+
+def _note_gone_at_once(interface):
+    """The hub has ended it before connect() was through."""
+    _note_young_connection(interface)
+    _note_short_end(interface)
 
 
 def _wait_at_start(interface):
@@ -6148,6 +6182,8 @@ def resume_network():
     except Exception:
         pass
 
+    # GO is in the front again, mostly, and the network may take a moment more.
+    _dial_soon()
     seen = set()
     for interface, was_in, was_out in paused:
         if id(interface) in seen:
@@ -6471,7 +6507,9 @@ def _start_call_watch():
     global _call_watch, _call_watch_asked
     with _lock:
         _call_watch_asked = True
-        _call_began.set()  # _wait_for_next_dial
+        with _dial_sooner:
+            _call_began.set()
+            _dial_sooner.notify_all()  # _wait_for_next_dial
         if _call_watch is not None and _call_watch.is_alive():
             return
         _call_watch = threading.Thread(
@@ -6688,6 +6726,8 @@ def _look_at_quiet_hubs(pb):
         now = time.monotonic()
         frozen = now - _silent_looked_at > _LOOK_GAP_SECONDS
         _silent_looked_at = now
+        if not frozen:
+            _look_whether_all_are_quiet(now)
         for hub in _hub_interfaces():
             if frozen:
                 hub._qortal_asked = None
@@ -6828,18 +6868,222 @@ def _call_redial_is_recent(interface):
     return time.monotonic() < getattr(interface, "_qortal_call_redial_until", 0.0)
 
 
-def _wait_for_next_dial(seconds):
+def _wait_for_next_dial(seconds, soon_seen=float("inf")):
     """The wait between two dials of a hub; only a short one while a call runs.
 
-    Returns whether one does.
+    Ends early when a call begins, and when the hubs are to be dialled now
+    (dial_offline_hubs) and that was after ``soon_seen``. Returns whether a
+    call runs.
     """
     if not _in_call():
-        if not _call_began.wait(seconds):
-            return False
+        until = time.monotonic() + seconds
+        with _dial_sooner:
+            while not _call_began.is_set():
+                left = until - time.monotonic()
+                if left <= 0.0 or _soon_at > soon_seen:
+                    return False
+                _dial_sooner.wait(left)
         if _in_call():
             return True
     time.sleep(min(seconds, _CALL_REDIAL_SECONDS))
     return _in_call()
+
+
+# GO in the background: Android closes the connections of an app there and
+# finds no names for it, so all hubs go offline and each dial fails until the
+# network is given back. The waits have grown to a minute by then.
+#
+# The network may come back a moment after GO does, hence several dials. A hub
+# that connections of this address keep ending on too early waits as before
+# (_HUB_YOUNG_SECONDS): it counts them.
+_SOON_WAITS = (0.0, 0.5, 1.0, 1.5)
+_SOON_SECONDS = 10.0
+_SOON_SHORT_ENDS = 3
+_dial_sooner = threading.Condition()
+_soon_at = float("-inf")
+
+
+def _may_dial_soon(interface):
+    """Whether this hub has seen few enough connections end too early."""
+    now = time.monotonic()
+    cut = [
+        at
+        for at in getattr(interface, "_qortal_cut_short", ())
+        if now - at < _SHORT_ENDS_KEPT_SECONDS
+    ]
+    with _short_ends_lock:
+        count, last = _short_ends.get(str(getattr(interface, "name", "")), (0, 0.0))
+    if time.time() - last > _SHORT_ENDS_KEPT_SECONDS:
+        count = 0
+    return count + len(cut) < _SOON_SHORT_ENDS
+
+
+def _dial_soon():
+    """The dials of the next seconds follow each other quickly (_SOON_WAITS)."""
+    global _soon_at
+    with _dial_sooner:
+        _soon_at = time.monotonic()
+        _dial_sooner.notify_all()
+
+
+def dial_offline_hubs(reason="front"):
+    """GO has come to the front, or Android lets it use the network again.
+
+    Hubs that are offline are dialled now, and their waits begin anew at 5 s;
+    those that are connected stay as they are. A connection that turns out to
+    be gone within the next seconds counts as well. Returns how many hubs are
+    offline.
+    """
+    with _lock:
+        if not _started or _network_paused:
+            return 0
+    _dial_soon()
+    offline = [hub for hub in _hub_interfaces() if not getattr(hub, "online", False)]
+    if offline:
+        _log_host(f"dialling now reason={reason} hubs={len(offline)}")
+    return len(offline)
+
+
+# After a while without network, connections can look as they did and still carry
+# nothing: both sides repeat what was lost at ever longer intervals. So when the
+# network may be back, the hubs that count as online are asked something each of
+# them has the answer to. The answer may take seconds, but the question itself
+# gets through at once where the connection works, and the kernel knows whether it
+# did: the hubs it didn't reach are dialled anew, as after a change of network.
+# The same when all of them have become quiet at once. A hub that takes the
+# question and says nothing, or a single quiet one, is left to the watch above.
+_REVIVE_QUIET_SECONDS = 10.0
+_REVIVE_ALL_QUIET_SECONDS = 15.0
+_REVIVE_ANSWER_SECONDS = 2.5
+# A hub that never answers this keeps its connection: so often, in this time.
+_REVIVE_MOST = 4
+_REVIVE_WINDOW_SECONDS = 900.0
+# Where hubs that all became quiet did answer, that is usual there: they are not
+# asked for that reason again before this has passed.
+_REVIVE_USUAL_SECONDS = 300.0
+_ALL_QUIET = "all quiet"
+_revive_lock = threading.Lock()
+_revive_again = None  # reason: asked for while the hubs were being asked
+_all_quiet_is_usual_until = float("-inf")
+
+
+def revive_hubs(reason="front"):
+    """The hubs may be needed, or within reach, again: dial those that are
+    offline now, and see which of the others still work.
+
+    ``reason``: "front" when GO comes to the front, "unblocked" when Android
+    lets it use the network again. Returns how many hubs are offline.
+    """
+    offline = dial_offline_hubs(reason)
+    quiet = 0.0 if reason == "unblocked" else _REVIVE_QUIET_SECONDS
+    _ask_quiet_hubs(reason, quiet)
+    return offline
+
+
+def _quiet_seconds(hub, now):
+    """How long nothing has come from this hub, as far as the watch has seen."""
+    if _bytes_in(hub) != getattr(hub, "_qortal_heard_rxb", 0):
+        return 0.0
+    connected_at = getattr(hub, "_qortal_connected_at", None)
+    if connected_at is None:
+        return 0.0
+    return now - max(connected_at, getattr(hub, "_qortal_heard_at", connected_at))
+
+
+def _look_whether_all_are_quiet(now):
+    if now < _all_quiet_is_usual_until:
+        return
+    online = [hub for hub in _hub_interfaces() if getattr(hub, "online", False)]
+    # Those found silent before have their own waits (_is_due_for_redial).
+    online = [hub for hub in online if not _is_silent(hub)]
+    if online and all(
+        _quiet_seconds(hub, now) >= _REVIVE_ALL_QUIET_SECONDS for hub in online
+    ):
+        _ask_quiet_hubs(_ALL_QUIET, _REVIVE_ALL_QUIET_SECONDS)
+
+
+def _ask_quiet_hubs(reason, quiet_seconds):
+    """Ask the connected hubs that have been quiet that long, on a thread."""
+    with _lock:
+        if not _started or _network_paused:
+            return
+    now = time.monotonic()
+    asked = [
+        (hub, hub.socket, _bytes_in(hub))
+        for hub in _hub_interfaces()
+        if getattr(hub, "online", False)
+        and hub.socket is not None
+        and _quiet_seconds(hub, now) >= quiet_seconds
+        and _may_be_revived(hub, now)
+    ]
+    # In a call its own watch looks after the connections (_watch_call_hubs).
+    if asked and not _in_call():
+        threading.Thread(
+            target=_redial_unless_heard,
+            args=(reason, asked),
+            name="presence-host-revive",
+            daemon=True,
+        ).start()
+
+
+def _may_be_revived(hub, now):
+    revived = getattr(hub, "_qortal_revived", ())
+    return (
+        sum(1 for at in revived if now - at < _REVIVE_WINDOW_SECONDS) < _REVIVE_MOST
+    )
+
+
+def _got_through(sock, since):
+    """Whether the other end has acknowledged anything after ``since``."""
+    state = _connection_state(sock)
+    return state is not None and state[1] < (time.monotonic() - since) * 1000.0
+
+
+def _redial_unless_heard(reason, asked):
+    global _all_quiet_is_usual_until, _revive_again
+    if not _revive_lock.acquire(blocking=False):
+        # They are being asked. The network may have come back only now.
+        if reason != _ALL_QUIET:
+            _revive_again = reason
+        return
+    try:
+        _revive_again = None
+        import presence_bridge as pb
+
+        for hub, _sock, _heard in asked:
+            _ask_for_own_path(pb, hub)
+        began = time.monotonic()
+        reached = False
+        while asked and time.monotonic() < began + _REVIVE_ANSWER_SECONDS:
+            time.sleep(0.1)
+            waiting = []
+            for hub, sock, heard in asked:
+                if hub.socket is not sock or not hub.online:
+                    continue  # it has ended, and is dialled anyway
+                if _bytes_in(hub) != heard or _got_through(sock, began):
+                    reached = True
+                else:
+                    waiting.append((hub, sock, heard))
+            asked = waiting
+        now = time.monotonic()
+        if reached and not asked and reason == _ALL_QUIET:
+            _all_quiet_is_usual_until = now + _REVIVE_USUAL_SECONDS
+        # Nothing on its way: then nothing was lost either.
+        asked = [entry for entry in asked if _backlog(entry[0], entry[1]) > 0]
+        if not asked or _in_call():
+            return
+        for hub, _sock, _heard in asked:
+            hub._qortal_revived = (*getattr(hub, "_qortal_revived", ()), now)[
+                -_REVIVE_MOST:
+            ]
+        refresh_network(reason, only={id(sock) for _hub, sock, _heard in asked})
+    except Exception as exc:  # noqa: BLE001 - the watch looks at them as well
+        _log_host(f"asking the hubs failed: {exc}")
+    finally:
+        again, _revive_again = _revive_again, None
+        _revive_lock.release()
+        if again:
+            _ask_quiet_hubs(again, 0.0)
 
 
 def _replace_connection(interface, sock, ready=None):
@@ -6900,7 +7144,9 @@ def _refresh_interface(interface, generation, urgent=False, drop=False, ready=No
     )
 
 
-def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=False):
+def refresh_network(
+    reason="network_change", since_switch_seconds=0.0, in_call=False, only=None
+):
     """Redial the hub sockets now, after the phone switched networks.
 
     Moving between Wi-Fi and mobile data leaves the hub sockets on a network
@@ -6920,6 +7166,8 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
 
     ``in_call``: Kotlin comes 0.5 s after the switch instead of 2 s, so the
     network may not be quite usable yet (see _CALL_RETRY_WAITS).
+
+    ``only``: just the hubs that still use one of these sockets (their id()).
 
     The dials run on one thread per hub, so a dial stuck in DNS never blocks
     the caller. Returns how many hubs are being redialled.
@@ -6941,6 +7189,8 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
                 continue
             if getattr(interface, "detached", False):
                 continue
+            if only is not None and id(getattr(interface, "socket", None)) not in only:
+                continue
             if getattr(interface, "online", False):
                 if getattr(interface, "_qortal_dialed_at", 0.0) >= cutoff:
                     continue
@@ -6950,8 +7200,9 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
             return 0
         _dial_round += 1
         generations = [_begin_redial(interface) for interface in targets]
-        for interface in targets:
-            _forget_silence(interface)  # it was the network before
+        if only is None:
+            for interface in targets:
+                _forget_silence(interface)  # it was the network before
 
     told = 0
     if replaced:
