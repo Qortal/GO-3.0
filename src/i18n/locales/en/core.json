@@ -866,7 +866,9 @@
     "you_added_pending": "You added {{name}} as a friend. Calls unlock when they add you back."
   },
   "dm_friends": {
-    "add_failed": "Could not add friend",
+    "add_failed": "Could not add friend: the message that tells them couldn't be sent. Try again in a moment.",
+    "add_failed_address": "This isn't a valid Qortal address. Check it for typing mistakes.",
+    "add_failed_loading": "Your account is still loading. Try again in a moment.",
     "add_friend": "Add friend",
     "added": "Added to friends",
     "friend_badge_aria": "Friend",

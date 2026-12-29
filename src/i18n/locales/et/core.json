@@ -866,7 +866,9 @@
     "you_added_pending": "Lisasid kasutaja {{name}} sõbraks. Kõned avanevad, kui ta lisab ka sinu."
   },
   "dm_friends": {
-    "add_failed": "Sõpra ei õnnestunud lisada",
+    "add_failed": "Sõpra ei õnnestunud lisada: sõnumit, mis talle sellest teatab, ei saanud saata. Proovi hetke pärast uuesti.",
+    "add_failed_address": "See ei ole kehtiv Qortali aadress. Kontrolli, ega selles pole trükivigu.",
+    "add_failed_loading": "Sinu kontot alles laaditakse. Proovi hetke pärast uuesti.",
     "add_friend": "Lisa sõber",
     "added": "Lisatud sõprade hulka",
     "friend_badge_aria": "Sõber",

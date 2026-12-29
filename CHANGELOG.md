@@ -12,6 +12,14 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **A friend stays with the account that added them** _(mobile)_ — when another
+  account signed in while GO was still looking somebody up, that account got
+  the friend. The same went for removing one. When a friend can't be added, GO
+  now says why: the address is mistyped, the account is still loading, or the
+  message that tells them couldn't be sent.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

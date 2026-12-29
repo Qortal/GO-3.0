@@ -122,6 +122,7 @@ configure({ asyncUtilTimeout: 10_000 });
 
 const ADD_FRIEND = /add.?friend/i;
 const REMOVE_FRIEND = /remove.?friend/i;
+const NOT_TOLD = /the message that tells them couldn't be sent/;
 
 const ME = 'QaU2XUB6iMgM9YUJnYRkxwVKJd322hJh91';
 const peerKeyBytes = new Uint8Array(32).fill(7);
@@ -227,6 +228,7 @@ it('sends no friend add that cannot be saved', async () => {
 
   fireEvent.click(await screen.findByRole('button', { name: ADD_FRIEND }));
   await settle();
+  expect(screen.getByText(/account is still loading/)).toBeTruthy();
   expect(events).toEqual([]);
   expect(savedFriend()).toBeUndefined();
 
@@ -323,7 +325,7 @@ it('adds without a name when the node does not answer', async () => {
 it('keeps no friend the other side could not be told about', async () => {
   publish = { stored: false, answer: async () => ({ success: false }) };
   await addFriend();
-  expect(await screen.findByText('Could not add friend')).toBeTruthy();
+  expect(await screen.findByText(NOT_TOLD)).toBeTruthy();
   expect(savedFriend()).toBeUndefined();
 
   // An encrypted chat with no key to encrypt to says so.
@@ -356,14 +358,107 @@ it('keeps a friend whose stored add got no answer', async () => {
   store.set(dmFriendsByAccountAtom, {});
   publish.stored = false;
   await addFriend();
-  expect(await screen.findByText('Could not add friend')).toBeTruthy();
+  expect(await screen.findByText(NOT_TOLD)).toBeTruthy();
   expect(savedFriend()).toBeUndefined();
 }, 30_000);
 
 it('refuses a mistyped address', async () => {
   const typo = PEER.slice(0, -1) + (PEER.endsWith('2') ? '3' : '2');
   await addFriend({ address: typo, name: typo });
-  expect(await screen.findByText('Could not add friend')).toBeTruthy();
+  expect(await screen.findByText(/isn't a valid Qortal address/)).toBeTruthy();
   expect(events).toEqual([]);
   expect(store.get(dmFriendsByAccountAtom)).toEqual({});
+}, 30_000);
+
+// A search or a message can take many seconds; another account may be signed
+// in when the answer comes.
+const OTHER_INFO = {
+  address: 'QNfjDMLtyG7ANTWUrfcVdhkgvVs3Ynq5n1',
+  publicKey: 'other-key',
+  name: 'other',
+};
+const friendsOf = (address: string) =>
+  (store.get(dmFriendsByAccountAtom) as any)[address];
+/** An answer that comes when the test says so. */
+const later = <T,>() => {
+  let answer: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => (answer = resolve));
+  return { answer, promise };
+};
+const signInOther = () => act(() => store.set(userInfoAtom, OTHER_INFO));
+
+it('drops an add whose account signs out during the search', async () => {
+  const key = later<string>();
+  askNode.mockReturnValue(key.promise);
+  await addFriend();
+  signInOther();
+  key.answer(PEER_KEY);
+  await settle();
+
+  expect(friendsOf(OTHER_INFO.address)).toBeUndefined();
+  expect(friendsOf(ME)).toBeUndefined();
+  expect(events).toEqual([]);
+  expect(screen.queryByText(/friend/i)).toBeNull();
+}, 30_000);
+
+it('goes on with an add while the account info loads again', async () => {
+  const key = later<string>();
+  askNode.mockReturnValue(key.promise);
+  await addFriend();
+  act(() => store.set(userInfoAtom, null));
+  key.answer(PEER_KEY);
+  await friendAdded();
+}, 30_000);
+
+it('keeps an add with the account that made it', async () => {
+  const told = later<unknown>();
+  publish.answer = () => told.promise;
+  await addFriend();
+  await waitFor(() => expect(events).toHaveLength(1));
+  signInOther();
+  // They have the same friend; it isn't the one just added.
+  const theirs = { publicKey: PEER_KEY, name: 'theirs', addedAt: 1 };
+  act(() =>
+    store.set(dmFriendsByAccountAtom, (all: any) => ({
+      ...all,
+      [OTHER_INFO.address]: { [PEER]: theirs },
+    }))
+  );
+  told.answer({ success: true });
+  await friendAdded();
+
+  expect(friendsOf(OTHER_INFO.address)).toEqual({ [PEER]: theirs });
+  expect(screen.queryByText('Added to friends')).toBeNull();
+}, 30_000);
+
+it('takes an add back from the account that made it', async () => {
+  const told = later<unknown>();
+  publish = { stored: false, answer: () => told.promise };
+  await addFriend();
+  await waitFor(() => expect(savedFriend()).toBeTruthy());
+  signInOther();
+  told.answer({ success: false });
+  await waitFor(() => expect(savedFriend()).toBeUndefined());
+  expect(screen.queryByText(NOT_TOLD)).toBeNull();
+}, 30_000);
+
+it('removes a friend only from the account that asked', async () => {
+  await addFriend();
+  await friendAdded();
+  const told = later<unknown>();
+  publish.answer = () => told.promise;
+  fireEvent.click(await screen.findByRole('button', { name: REMOVE_FRIEND }));
+  await waitFor(() => expect(events).toHaveLength(2));
+  signInOther();
+  const theirs = { publicKey: PEER_KEY, name: 'theirs', addedAt: 1 };
+  act(() =>
+    store.set(dmFriendsByAccountAtom, (all: any) => ({
+      ...all,
+      [OTHER_INFO.address]: { [PEER]: theirs },
+    }))
+  );
+  told.answer({ success: true });
+  await waitFor(() => expect(savedFriend()).toBeUndefined());
+
+  expect(friendsOf(OTHER_INFO.address)).toEqual({ [PEER]: theirs });
 }, 30_000);
