@@ -12,6 +12,16 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Less mobile data** _(mobile)_ — on mobile data your phone handed out older
+  messages and files of others to whoever asked for them, about a megabyte a
+  minute, and kept up to twelve neighbours that each sent it the same news. It
+  now hands out what others can't get elsewhere: your own messages and files,
+  your direct chats and what your other devices need. Of the rest it gives
+  100 KB a minute and says that it is busy, so they ask somebody else. Three
+  neighbours are enough there. On Wi-Fi all is as before.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

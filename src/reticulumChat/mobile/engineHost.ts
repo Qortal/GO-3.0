@@ -3423,8 +3423,11 @@ export function handleMainMessage(data: any): void {
     // 'full' (charging on an unmetered network): relay group digests and
     // notices along interest routes like a desktop does. The manager starts
     // as a leaf; the main thread re-sends the profile after every boot.
-    if (data.profile === 'full' || data.profile === 'leaf') {
+    // 'metered' (mobile data): hand out little of what others can get
+    // elsewhere.
+    if (['full', 'leaf', 'metered'].includes(data.profile)) {
       callManagerHook('setRelayGroupControl', data.profile === 'full');
+      callManagerHook('setMeteredNetwork', data.profile === 'metered');
     }
     return;
   }

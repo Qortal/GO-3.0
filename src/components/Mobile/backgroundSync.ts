@@ -29,7 +29,7 @@ export type BackgroundSyncState = {
   mode: BackgroundSyncMode;
   charging: boolean;
   unmetered: boolean;
-  relayProfile: 'full' | 'leaf';
+  relayProfile: 'full' | 'leaf' | 'metered';
   keepAliveActive: boolean;
   vendorFreezeCount: number;
   vendorFreezeLastAt: number | null;
@@ -199,7 +199,10 @@ export const normalizeBackgroundSyncState = (
       : DEFAULT_BACKGROUND_SYNC_MODE,
     charging: value.charging === true,
     unmetered: value.unmetered === true,
-    relayProfile: value.relayProfile === 'full' ? 'full' : 'leaf',
+    relayProfile:
+      value.relayProfile === 'full' || value.relayProfile === 'metered'
+        ? value.relayProfile
+        : 'leaf',
     keepAliveActive: value.keepAliveActive === true,
     vendorFreezeCount: Number.isFinite(count) && count > 0 ? count : 0,
     vendorFreezeLastAt: Number.isFinite(lastAt) && lastAt > 0 ? lastAt : null,
@@ -381,7 +384,9 @@ export const openVendorBatterySettings =
   };
 
 export const subscribeBackgroundSyncEvents = (handlers: {
-  onRelayProfileChanged?: (profile: 'full' | 'leaf') => void;
+  onRelayProfileChanged?: (
+    profile: BackgroundSyncState['relayProfile']
+  ) => void;
   onVendorFreezeDetected?: (event: VendorFreezeEvent) => void;
 }): (() => void) => {
   if (!isNativeAndroid()) return () => {};
@@ -397,7 +402,8 @@ export const subscribeBackgroundSyncEvents = (handlers: {
     const onRelay = handlers.onRelayProfileChanged;
     guard(() =>
       plugin.addListener('relayProfileChanged', (event) => {
-        onRelay(event?.profile === 'full' ? 'full' : 'leaf');
+        const profile = event?.profile;
+        onRelay(profile === 'full' || profile === 'metered' ? profile : 'leaf');
       })
     );
   }

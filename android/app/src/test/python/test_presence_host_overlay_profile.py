@@ -1,8 +1,8 @@
 """Checks for the runtime overlay profile in qortal_presence_host.py.
 
 The bridge command ``configure_overlay_profile`` switches the overlay caps
-between the phone ("leaf", 6 + 6) and desktop ("full", 12 + 8) sizes. This
-runs the host's wrapper against a small stand-in for presence_bridge:
+between the phone ("leaf", 6 + 6), desktop ("full", 12 + 8) and mobile data
+("metered", 2 + 1) sizes. This runs the host's wrapper against a small stand-in for presence_bridge:
 
     python3 android/app/src/test/python/test_presence_host_overlay_profile.py
 
@@ -11,6 +11,7 @@ It also works under pytest.
 
 import os
 import sys
+import threading
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,7 +129,74 @@ def test_native_frame_without_id_applies_silently():
     assert pb.handled == [], pb.handled
 
 
+def _with_links(pb, *links):
+    """links: (peer, incoming, how useful), as the bridge keeps them."""
+    pb._state_lock = threading.RLock()
+    pb._overlay_links_by_id = {
+        f"link-{peer}": {"peerPresenceHash": peer, "incoming": incoming, "use": use}
+        for peer, incoming, use in links
+    }
+    pb._active_overlay_neighbors = {p: 0.0 for p, incoming, _ in links if not incoming}
+    pb._inbound_overlay_neighbors = {p: 0.0 for p, incoming, _ in links if incoming}
+    pb.pinned = set()
+    pb._prune_pinned_overlay_peers = lambda: set(pb.pinned)
+    pb._overlay_link_pressure_sort_key = lambda item: item[1]["use"]
+    pb.closed = []
+    pb._overlay_enqueue_close = lambda link_id, reason: pb.closed.append(
+        (link_id, reason)
+    )
+
+
+def test_on_mobile_data_the_least_useful_links_are_closed():
+    import qortal_presence_host as h
+
+    pb = _fake_bridge()
+    h._apply_mobile_overlay_limits(pb)
+    h._install_overlay_profile_command(pb)
+    _with_links(
+        pb,
+        ("a", False, 5),
+        ("b", False, 1),
+        ("c", False, 4),
+        ("d", False, 3),
+        ("own", False, 0),
+        ("x", True, 2),
+        ("y", True, 6),
+        ("call", True, 0),
+    )
+    pb._active_overlay_neighbors["no link now"] = 0.0
+    pb.pinned = {"own", "call", "pinned, no link yet"}
+    pb.handle_command(_cmd("1", "metered"))
+    assert _caps(pb) == (2, 1, 2, 2, 15), _caps(pb)
+    assert pb.closed == [
+        ("link-b", "link_pressure"),
+        ("link-d", "link_pressure"),
+        ("link-x", "link_pressure"),
+    ], pb.closed
+    # They aren't linked again: the lists hold only the ones that stay.
+    assert set(pb._active_overlay_neighbors) == {"a", "c", "own"}
+    assert set(pb._inbound_overlay_neighbors) == {"y", "call"}
+
+    # Said again, or back on Wi-Fi: nothing is closed.
+    pb.closed.clear()
+    pb.handle_command(_cmd("2", "metered"))
+    pb.handle_command(_cmd("3", "leaf"))
+    assert pb.closed == [] and _caps(pb) == (6, 6, 6, 4, 24)
+
+
+def test_on_mobile_data_before_there_is_a_link():
+    import qortal_presence_host as h
+
+    pb = _fake_bridge()
+    h._apply_mobile_overlay_limits(pb)
+    h._install_overlay_profile_command(pb)
+    pb.handle_command(_cmd("1", "metered"))
+    assert pb.responses[-1][1] is True and _caps(pb)[:2] == (2, 1)
+
+
 if __name__ == "__main__":
     test_overlay_profile_switch()
+    test_on_mobile_data_the_least_useful_links_are_closed()
+    test_on_mobile_data_before_there_is_a_link()
     test_native_frame_without_id_applies_silently()
     print("ok")
