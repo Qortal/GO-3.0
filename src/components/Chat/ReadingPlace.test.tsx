@@ -20,6 +20,8 @@ type Row = {
   height: number;
   /** Of what stands over the text: the name, the message it answers. */
   above?: number;
+  /** How much lower the letters are drawn than their box begins. */
+  lower?: number;
 };
 
 const VIEW = 300;
@@ -75,7 +77,7 @@ const List = ({ rows }: { rows: Row[] }) => {
           >
             <div data-parts-above-text="1">
               <span />
-              <p>{rows[index].id}</p>
+              <p data-lower={rows[index].lower ?? 0}>{rows[index].id}</p>
             </div>
           </div>
         ))}
@@ -95,7 +97,10 @@ const List = ({ rows }: { rows: Row[] }) => {
 const textAt = (id: string) => {
   const row = document.querySelector(`[data-id="${id}"]`);
   if (!row) return null;
-  return row.querySelector('p')!.getBoundingClientRect().top;
+  const text = row.querySelector('p')!;
+  return (
+    text.getBoundingClientRect().top + Number(text.getAttribute('data-lower'))
+  );
 };
 const scrollTo = (top: number) => {
   const view = document.querySelector('[data-view]') as HTMLElement;
@@ -150,6 +155,14 @@ describe('ReadingPlace', () => {
         } as unknown as DOMRect;
       },
     });
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const text = this.startContainer.parentElement;
+        const lower = text?.getAttribute('data-lower');
+        return lower ? [{ top: boxOf(text!).top + Number(lower) }] : [];
+      },
+    });
     stub('clientHeight', { get: () => viewHeight });
     stub('scrollHeight', { get: contentHeight });
     stub('scrollTop', {
@@ -174,6 +187,7 @@ describe('ReadingPlace', () => {
       else delete (Element.prototype as any)[name];
     }
     saved.clear();
+    delete (Range.prototype as any).getClientRects;
     delete (HTMLElement.prototype as any).offsetHeight;
     delete (HTMLElement.prototype as any).offsetWidth;
     vi.unstubAllGlobals();
@@ -262,6 +276,19 @@ describe('ReadingPlace', () => {
       resized.forEach((report) => report([{ target: element }]));
     });
     expect(textAt(first)).toBe(before);
+  });
+
+  it('holds the letters of a message that somebody edits', () => {
+    const rows = messages(0, 20);
+    const { rerender } = render(<List rows={rows} />);
+    scrollTo(530);
+    const before = textAt('m5')!;
+    rerender(
+      <List
+        rows={rows.map((row) => (row.id === 'm5' ? { ...row, lower: 3 } : row))}
+      />
+    );
+    expect(textAt('m5')).toBe(before);
   });
 
   it('holds the text when a preview over it has loaded', () => {

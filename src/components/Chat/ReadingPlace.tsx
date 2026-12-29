@@ -43,11 +43,25 @@ const firstRowFrom = (rows: readonly VirtualItem[], top: number) => {
   return low;
 };
 
+/** The top of a text's first letter; its box begins a little above that. */
+const topOfLetters = (text: Element): number => {
+  const first = document
+    .createTreeWalker(text, NodeFilter.SHOW_TEXT)
+    .nextNode();
+  const letter = document.createRange();
+  if (first?.nodeValue) {
+    letter.setStart(first, 0);
+    letter.setEnd(first, 1);
+  }
+  const [box = text.getBoundingClientRect()] = letter.getClientRects?.() ?? [];
+  return box.top;
+};
+
 /**
  * How far the message itself is below the start of its row. What stands over
  * it comes and goes with the messages before it, or loads late: the line over
  * the first unread one, the name and the time, the message it answers, the
- * preview of a link.
+ * preview of a link. The mark of an edited message moves its letters, too.
  */
 const textTopInRow = (view: HTMLElement, index: number): number | null => {
   const row = view.querySelector(`[data-index="${index}"]`);
@@ -57,11 +71,13 @@ const textTopInRow = (view: HTMLElement, index: number): number | null => {
     Number(column.getAttribute('data-parts-above-text'))
   );
   const text =
-    parts.find(
-      (part) => part.matches('.tiptap') || part.querySelector('.tiptap')
-    ) ?? parts[0];
+    parts
+      .map((part) =>
+        part.matches('.tiptap') ? part : part.querySelector('.tiptap')
+      )
+      .find(Boolean) ?? parts[0];
   if (!text) return null;
-  return text.getBoundingClientRect().top - row.getBoundingClientRect().top;
+  return topOfLetters(text) - row.getBoundingClientRect().top;
 };
 
 /**
