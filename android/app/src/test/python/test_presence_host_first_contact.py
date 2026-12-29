@@ -30,6 +30,7 @@ import presence_bridge as pb  # noqa: E402
 Transport = RNS.Transport
 PEER = (pb.APP_NAMESPACE, pb.PRESENCE_ASPECT, pb.PRESENCE_VERSION)
 STUN = (pb.APP_NAMESPACE, pb.COMMUNITY_STUN_ASPECT, pb.COMMUNITY_STUN_VERSION)
+HUB = ("rnstransport", "discovery", "interface")
 STRANGER = ("nomadnetwork", "node")
 _CONFIG = "[reticulum]\n  enable_transport = No\n  share_instance = No\n[interfaces]\n"
 _checked = []
@@ -169,6 +170,14 @@ def test_a_hub_uses_up_only_what_is_its_own():
     assert _known(peer)
 
 
+def test_hubs_that_can_be_used_get_through_a_few_at_a_time():
+    hub = _busy_hub()
+    announces = [_announce(HUB) for _ in range(30)]
+    for raw, _hash in announces:
+        hub.takes(raw)
+    assert sum(_known(hash) for _raw, hash in announces) == 10
+
+
 def test_an_announce_with_a_wrong_signature_stays_out():
     hub = _busy_hub()
     raw, peer = _announce(PEER)
@@ -298,21 +307,21 @@ def test_the_first_one_heard_is_dialled_at_once():
 def test_an_announce_that_no_hub_carried_is_said_again():
     saved = h._LOST_ANNOUNCE_WAIT_SECONDS
     h._LOST_ANNOUNCE_WAIT_SECONDS = 0.05
-    hub = types.SimpleNamespace(online=False)
+    hub = types.SimpleNamespace(name="hub", online=False)
     try:
         with Bridge() as bridge:
             h._hub_interfaces = lambda: [hub]
             pb.announce_local_destination("transport_initial")
-            h._repeat_lost_announce()
+            h._announce_when_up(hub)
             time.sleep(0.2)
             assert bridge.announced == ["transport_initial"], "that hub hung up"
             hub.online = True
-            h._repeat_lost_announce()
-            h._repeat_lost_announce()  # two hubs at the same time
+            h._announce_when_up(hub)
+            h._announce_when_up(hub)  # two hubs at the same time
             assert _wait_for(lambda: len(bridge.announced) > 1)
             time.sleep(0.2)
             assert bridge.announced == ["transport_initial", "hub_up"]
-            h._repeat_lost_announce()
+            h._announce_when_up(hub)
             time.sleep(0.2)
             assert len(bridge.announced) == 2, "a hub has it"
     finally:
@@ -321,16 +330,16 @@ def test_an_announce_that_no_hub_carried_is_said_again():
 
 def test_a_hub_that_comes_up_asks_for_it():
     asked = []
-    saved = h._repeat_lost_announce, h._dial
-    h._repeat_lost_announce = lambda: asked.append(1)
+    saved = h._announce_when_up, h._dial
+    h._announce_when_up = asked.append
     hub = types.SimpleNamespace(online=False, detached=False, socket=None)
     try:
         for sock in (None, object()):
             h._dial = lambda *_args, sock=sock: sock
             assert h._connect_current(hub, h._generation_of(hub)) is sock
-        assert asked == [1]
+        assert asked == [hub]
     finally:
-        h._repeat_lost_announce, h._dial = saved
+        h._announce_when_up, h._dial = saved
 
 
 if __name__ == "__main__":

@@ -198,6 +198,15 @@ def _write_reticulum_config(config_dir):
             f"    target_port = {port}",
             f"    network_name = {NETWORK_NAME}",
         ]
+    for host, port in _read_found_hubs(config_dir):
+        lines += [
+            "",
+            f"  [[{_found_hub_name(host, port)}]]",
+            "    type = BackboneInterface",
+            "    enabled = yes",
+            f"    remote = {host}",
+            f"    target_port = {port}",
+        ]
     with open(config_path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return config_path
@@ -858,8 +867,30 @@ def _install_reconnect_backoff(client_cls):
             threading.Thread(target=self.reconnect, daemon=True).start()
         else:
             self.wants_tunnel = True
+            _open_tunnel(self)
 
-    client_cls.initial_connect = initial_connect
+    def initial_connect_or_later(self):
+        if _is_found(self):
+            # Nobody knows whether it is still there: the start does not wait.
+            threading.Thread(target=initial_connect, args=(self,), daemon=True).start()
+        else:
+            initial_connect(self)
+
+    client_cls.initial_connect = initial_connect_or_later
+    client_cls.usable_addresses = _usable_addresses
+
+
+def _open_tunnel(interface):
+    """So that the hub knows the phone again on its next connection. RNS does it
+    for the hubs that are up when it has started, not for one that comes later."""
+    import RNS
+
+    if (
+        getattr(interface, "wants_tunnel", False)
+        and getattr(RNS.Transport, "ready", False)
+        and interface in RNS.Transport.interfaces
+    ):
+        RNS.Transport.synthesize_tunnel(interface)
 
 
 def _disable_audio_fd_threads(pb):
@@ -1277,6 +1308,7 @@ class _Allowance:
 
 
 _PEER_ANNOUNCES = (60, 1.0)
+_HUB_ANNOUNCES = (10, 0.1)  # see _look_for_people
 
 
 def _allowance_of(interface, kind):
@@ -1303,8 +1335,12 @@ def _install_announce_exemption(pb):
     stun = name_hash(
         pb.APP_NAMESPACE, pb.COMMUNITY_STUN_ASPECT, pb.COMMUNITY_STUN_VERSION
     )
-    peers = name_hash(pb.APP_NAMESPACE, pb.PRESENCE_ASPECT, pb.PRESENCE_VERSION)
-    kinds = {peers: _PEER_ANNOUNCES}
+    kinds = {
+        name_hash(
+            pb.APP_NAMESPACE, pb.PRESENCE_ASPECT, pb.PRESENCE_VERSION
+        ): _PEER_ANNOUNCES,
+        name_hash(_HUB_ANNOUNCE_NAME): _HUB_ANNOUNCES,
+    }
 
     def exemption(packet):
         name = packet.data[_ANNOUNCE_NAME_AT : _ANNOUNCE_NAME_AT + length]
@@ -1340,6 +1376,7 @@ def _install_first_contact(pb):
             return result
         if len(_heard_peers) < _HEARD_PEERS_MAX:
             _heard_peers.add(bytes(destination_hash))
+        _note_peer_heard_over(destination_hash)
         if not _peer_links(pb):
             # The bridge dials in its maintenance pass, up to 20 s from now.
             pb._enqueue_scheduler_task(
@@ -1366,30 +1403,500 @@ def _install_first_contact(pb):
     _announce_was_lost = False
 
 
-def _repeat_lost_announce():
-    """A hub is up. When GO announced itself while none was, nobody heard it, and
-    the next time would be minutes away."""
-    if not _announce_was_lost:
+def _announce_when_up(hub):
+    """``hub`` is up. When GO announced itself while none was, nobody heard it,
+    and the next time would be minutes away. A found hub has not heard it yet."""
+    if not _announce_was_lost and not _is_found(hub):
         return
 
     def run():
         global _announce_was_lost
         # A hub that hangs up at once has not passed anything on either.
-        if _network_paused or not _any_is_online():
+        if _network_paused or not getattr(hub, "online", False):
             return
-        with _first_contact_lock:
-            if not _announce_was_lost:
-                return
-            _announce_was_lost = False
         import presence_bridge as pb
 
-        pb._enqueue_scheduler_task(
-            "control-send", "announce-again", pb.announce_local_destination, "hub_up"
-        )
+        with _first_contact_lock:
+            lost, _announce_was_lost = _announce_was_lost, False
+        if lost:
+            hub._qortal_announced_at = time.monotonic()
+            task = (pb.announce_local_destination, "hub_up")
+        elif _is_found(hub):
+            task = (_announce_over, pb, hub)
+        else:
+            return
+        pb._enqueue_scheduler_task("control-send", "announce-again", *task)
 
     timer = threading.Timer(_LOST_ANNOUNCE_WAIT_SECONDS, run)
     timer.daemon = True
     timer.start()
+
+
+# Finding hubs over which there is somebody.
+#
+# A hub in GO's own list can be up, pass on thousands of strangers, and still
+# carry nothing from one Hub or GO to another: a phone that knows only such hubs
+# meets nobody, however long it waits. Other hubs of the Reticulum network
+# announce that they can be used (RNS: discover_interfaces). So while GO is
+# linked to nobody it connects to a few of those, announces itself there, and
+# keeps the ones over which it hears Hubs or GOs; the others it lets go. The
+# good ones are in the configuration of the next start.
+#
+# RNS's own search needs the LXMF module, never lets go of a hub that is up, and
+# leaves GO no say in what it connects to: here only addresses on the internet.
+_HUB_ANNOUNCE_NAME = "rnstransport.discovery.interface"
+_FOUND_HUB_NAME = "found hub "
+_FOUND_HUBS_FILE = "found_hubs.json"
+_SEARCH_AFTER_SECONDS = 20.0  # linked to nobody for so long
+_FOUND_HUBS_AT_ONCE = 3  # each one costs about 38 KB a minute
+_FOUND_HUBS_KEPT = 2
+_FOUND_HUB_DIAL_SECONDS = 30.0
+_FOUND_HUB_DOWN_SECONDS = 600.0  # one that was good
+_FOUND_HUB_QUIET_SECONDS = 300.0
+_FOUND_HUB_GOOD_QUIET_SECONDS = 2100.0  # Hubs and GOs announce every 15 min
+_FOUND_HUB_NO_LINK_SECONDS = 900.0  # somebody is heard, nobody answers
+_LONG_ALONE_SECONDS = 900.0  # from then on one hub at a time
+_OWN_HUBS_ENOUGH_LINKS = 3
+_FOUND_HUB_AGAIN_SECONDS = 3600.0
+_FOUND_HUB_ANNOUNCE_SECONDS = 900.0
+_FOUND_CANDIDATES_MAX = 40
+_HUB_SEARCH_HOOK_FLAG = "_qortal_hub_search"
+
+_found_lock = threading.Lock()
+_found_candidates = {}  # host announced -> its port, oldest first
+_found_hubs_left = {}  # host or address -> when it was tried or let go
+_found_hubs_asked = set()  # those whose name is being looked up
+_found_hubs_saved = []
+_alone_since = None
+_own_hubs_enough_since = None
+
+
+class _HubStamp:
+    """The proof of work in a hub's announce, as LXMF's LXStamper checks it."""
+
+    STAMP_SIZE = 32
+
+    @staticmethod
+    def stamp_workblock(material, expand_rounds):
+        import RNS
+        from RNS.vendor import umsgpack
+
+        return b"".join(
+            RNS.Cryptography.hkdf(
+                length=256,
+                derive_from=material,
+                salt=RNS.Identity.full_hash(material + umsgpack.packb(n)),
+                context=None,
+            )
+            for n in range(expand_rounds)
+        )
+
+    @staticmethod
+    def stamp_value(workblock, stamp):
+        import RNS
+
+        digest = RNS.Identity.full_hash(workblock + stamp)
+        return 256 - int.from_bytes(digest, "big").bit_length()
+
+    @classmethod
+    def stamp_valid(cls, stamp, target_cost, workblock):
+        return cls.stamp_value(workblock, stamp) >= target_cost
+
+
+def _is_found(hub):
+    return str(getattr(hub, "name", "") or "").startswith(_FOUND_HUB_NAME)
+
+
+def _found_hub_name(host, port):
+    """Without the address, which is somebody's. RNS knows the paths over a hub
+    by its name, so it stays the same."""
+    import hashlib
+
+    return _FOUND_HUB_NAME + hashlib.sha256(f"{host}:{port}".encode()).hexdigest()[:6]
+
+
+def _is_public_address(host):
+    """An address on the internet, not one of the phone or of its home."""
+    import ipaddress
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    if address.version == 6 and address in ipaddress.IPv6Network("200::/7"):
+        return False  # Yggdrasil
+    return address.is_global and not address.is_multicast
+
+
+def _is_usable_endpoint(host, port):
+    import re
+
+    if not isinstance(host, str) or not isinstance(port, int):
+        return False
+    if not 0 < port < 65536 or not re.fullmatch(r"[A-Za-z0-9.:-]{4,253}", host):
+        return False
+    if _is_public_address(host):
+        return True
+    labels = host.lower().rstrip(".").split(".")
+    return (
+        len(labels) > 1
+        and labels[-1].isalnum()
+        and not labels[-1].isdigit()
+        and labels[-1] not in ("onion", "i2p", "local", "localhost", "internal")
+        and all(part.replace("-", "").isalnum() and part.isascii() for part in labels)
+    )
+
+
+def _usable_addresses(hub, found):
+    """Of the addresses ``found`` for a hub, those that GO may connect to."""
+    if not _is_found(hub):
+        return found
+    found = [entry for entry in found if _is_public_address(entry[4][0])]
+    if not found:
+        raise OSError("no address on the internet")
+    return found
+
+
+def _addresses_outside(host, port):
+    """What the name of a hub that announced itself stands for, unless one of
+    it is no address on the internet."""
+    import socket
+
+    try:
+        found = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except Exception:  # noqa: BLE001 - not found
+        return set()
+    addresses = {entry[4][0] for entry in found}
+    return addresses if all(map(_is_public_address, addresses)) else set()
+
+
+def _read_found_hubs(config_dir):
+    """The found hubs that were good when GO last ran."""
+    global _found_hubs_saved
+    saved = []
+    try:
+        with open(os.path.join(config_dir, _FOUND_HUBS_FILE), encoding="utf-8") as fh:
+            for host, port in json.load(fh)[:_FOUND_HUBS_KEPT]:
+                if _is_usable_endpoint(host, port):
+                    saved.append((host, port))
+    except (OSError, ValueError, TypeError, LookupError):
+        pass
+    _found_hubs_saved = saved
+    return list(saved)
+
+
+def _save_found_hubs():
+    global _found_hubs_saved
+    hubs = [hub for hub in _hub_interfaces() if _is_found(hub)]
+    hubs.sort(key=_peer_heard, reverse=True)
+    saved = [
+        endpoint
+        for hub in hubs
+        for endpoint in [(hub.target_ip, hub.target_port)]
+        # One of the last start stays until it is let go.
+        if _peer_heard(hub) or endpoint in _found_hubs_saved
+    ][:_FOUND_HUBS_KEPT]
+    folder = os.environ.get("QORTAL_RETICULUM_CONFIG_DIR")
+    if not folder or sorted(saved) == sorted(_found_hubs_saved):
+        return
+    path = os.path.join(folder, _FOUND_HUBS_FILE)
+    try:
+        with open(path + ".new", "w", encoding="utf-8") as fh:
+            json.dump(saved, fh)
+        os.replace(path + ".new", path)
+        _found_hubs_saved = saved
+    except OSError as exc:
+        _log_host(f"found hubs not saved: {exc}")
+
+
+def _peer_heard(hub):
+    """When a Hub or GO was last heard over ``hub``; 0.0 for never."""
+    return getattr(hub, "_qortal_peer_heard_at", 0.0)
+
+
+def _note_peer_heard_over(destination_hash):
+    import RNS
+
+    # The path is the one of the announce that has just come in.
+    hub = RNS.Transport.next_hop_interface(destination_hash)
+    if hub is not None:
+        hub._qortal_peer_heard_at = time.monotonic()
+        peers = getattr(hub, "_qortal_peers", None)
+        if peers is None:
+            peers = hub._qortal_peers = set()
+        if len(peers) < _HEARD_PEERS_MAX:
+            peers.add(bytes(destination_hash))
+        hub._qortal_peers_heard = len(peers)
+
+
+def _note_found_hub(pb, info):
+    """A hub has announced itself: remember it, and use it if GO is alone."""
+    # TCPClientInterface is what RNS makes of a TCPServerInterface; it speaks
+    # the same as a Backbone.
+    if info.get("type") not in ("BackboneInterface", "TCPClientInterface"):
+        return
+    if info.get("transport") is not True or "ifac_netname" in info or "ifac_netkey" in info:
+        return
+    host, port = info.get("reachable_on"), info.get("port")
+    if not _is_usable_endpoint(host, port):
+        return
+    host = _one_spelling(host)
+    with _first_contact_lock:
+        _found_candidates.pop(host, None)
+        _found_candidates[host] = port
+        while len(_found_candidates) > _FOUND_CANDIDATES_MAX:
+            _found_candidates.pop(next(iter(_found_candidates)))
+    _look_for_people(pb)
+
+
+def _one_spelling(host):
+    import ipaddress
+
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return host.lower().rstrip(".")
+
+
+def _look_for_people(pb):
+    """Let go of found hubs that are no use, and dial new ones while GO is linked
+    to nobody. Runs with every look at the transport state, every 5 to 20 s."""
+    global _alone_since
+    if not _found_lock.acquire(blocking=False):
+        return
+    try:
+        if _network_paused:
+            _alone_since = None
+            return
+        now = time.monotonic()
+        links = _peer_links(pb)
+        if links:
+            _alone_since = None
+        elif _alone_since is None:
+            _alone_since = now
+        hubs = [hub for hub in _hub_interfaces() if _is_found(hub)]
+        if not _in_call():
+            if _own_hubs_are_enough(links, now):
+                leave = [hub for hub in hubs if not _is_young(hub, now)]
+            else:
+                leave = _found_hubs_to_leave(hubs, bool(links), now)
+            for hub in leave:
+                hubs.remove(hub)
+                _leave_found_hub(hub)
+        # Whom GO met before may still answer; with nobody to wait for, now.
+        waited = not links and (
+            now - _alone_since >= _SEARCH_AFTER_SECONDS
+            or not (pb._known_peers or pb._candidate_peers)
+        )
+        if waited:
+            at_once = _FOUND_HUBS_AT_ONCE
+            if now - _alone_since >= _LONG_ALONE_SECONDS:
+                at_once = 1
+            for _ in range(at_once - len(hubs) - len(_found_hubs_asked)):
+                if not _dial_found_hub(now):
+                    break
+        _save_found_hubs()
+    finally:
+        _found_lock.release()
+
+
+def _is_young(hub, now):
+    since = getattr(hub, "_qortal_connected_at", None)
+    return since is not None and now - since < _HUB_YOUNG_SECONDS
+
+
+def _own_hubs_are_enough(links, now):
+    """Whether GO has been linked over its own hubs for a while: each hub more
+    costs battery and data for nothing."""
+    global _own_hubs_enough_since
+    over = [getattr(state.get("link"), "attached_interface", None) for state in links]
+    own = [hub for hub in over if hub is not None and not _is_found(hub)]
+    if len(own) < _OWN_HUBS_ENOUGH_LINKS:
+        _own_hubs_enough_since = None
+        return False
+    if _own_hubs_enough_since is None:
+        _own_hubs_enough_since = now
+    return now - _own_hubs_enough_since > _FOUND_HUB_QUIET_SECONDS
+
+
+def _found_hubs_to_leave(hubs, linked, now):
+    leave, useful = [], []
+    # Since when the phone has had a network that leads to a hub.
+    network_since = min(
+        (
+            hub._qortal_connected_at
+            for hub in _hub_interfaces()
+            if getattr(hub, "online", False)
+            and getattr(hub, "_qortal_connected_at", None) is not None
+            and not _is_silent(hub)
+        ),
+        default=None,
+    )
+    for hub in hubs:
+        heard = _peer_heard(hub)
+        good = heard or (hub.target_ip, hub.target_port) in _found_hubs_saved
+        since = getattr(hub, "_qortal_connected_at", None)
+        if not getattr(hub, "online", False) or since is None:
+            down_since = getattr(hub, "_qortal_offline_since", None) or now
+            if good:
+                if network_since is None:
+                    continue
+                down_since = max(down_since, network_since)
+                patience = _FOUND_HUB_DOWN_SECONDS
+            else:
+                failed = getattr(hub, "_qortal_last_dial_failed", None) or ("",)
+                if network_since is None and failed[0] in ("name not found", "no route"):
+                    continue  # it is the phone that has no network
+                patience = _FOUND_HUB_DIAL_SECONDS
+            if _refuses(hub) or now - down_since > patience:
+                leave.append(hub)
+            continue
+        if _links_over(hub, unrouted=False):
+            useful.append((float("inf"), id(hub), hub))
+            continue
+        if _is_young(hub, now):
+            continue
+        if linked and good:
+            useless = now - max(since, heard) > _FOUND_HUB_GOOD_QUIET_SECONDS
+        elif not heard:
+            useless = now - since > _FOUND_HUB_QUIET_SECONDS
+        else:
+            alone_since = now if _alone_since is None else _alone_since
+            useless = now - max(since, alone_since) > _FOUND_HUB_NO_LINK_SECONDS
+        if useless:
+            leave.append(hub)
+        else:
+            useful.append((heard, id(hub), hub))
+    if linked:
+        useful.sort(reverse=True)
+        leave += [
+            hub for at, _id, hub in useful[_FOUND_HUBS_KEPT:] if at != float("inf")
+        ]
+    return leave
+
+
+def _dial_found_hub(now):
+    """Connect to one of the hubs that announced themselves; False if none is
+    left. Any of them: phones that look at the same time spread out."""
+    import random
+
+    in_use = {getattr(hub, "target_ip", None) for hub in _hub_interfaces()}
+    with _first_contact_lock:
+        for tried, at in list(_found_hubs_left.items()):
+            if now - at > _FOUND_HUB_AGAIN_SECONDS:
+                del _found_hubs_left[tried]
+        choice = [
+            host
+            for host in _found_candidates
+            if host not in in_use and host not in _found_hubs_left
+        ]
+        if not choice:
+            return False
+        host = random.choice(choice)
+        port = _found_candidates[host]
+        _found_hubs_left[host] = now  # not this one again if it is no good
+        _found_hubs_asked.add(host)
+    threading.Thread(
+        target=_add_found_hub, args=(host, port), name="presence-host-found-hub", daemon=True
+    ).start()
+    return True
+
+
+def _add_found_hub(host, port):
+    try:
+        addresses = _addresses_outside(host, port) - {host}
+        with _first_contact_lock:
+            if not addresses.isdisjoint(_found_hubs_left):
+                return  # the same one under another name
+            _found_hubs_left.update(dict.fromkeys(addresses, time.monotonic()))
+        if not addresses and not _is_public_address(host):
+            return
+        import RNS
+        from RNS.Interfaces.BackboneInterface import BackboneClientInterface
+
+        name = _found_hub_name(host, port)
+        hub = BackboneClientInterface(
+            RNS.Transport, {"name": name, "target_host": host, "target_port": port}
+        )
+        RNS.Reticulum.get_instance()._add_interface(hub, configured_bitrate=5e6)
+        _open_tunnel(hub)  # if it is up already
+        _log_host(f"trying {name}: linked to nobody yet")
+    except Exception as exc:  # noqa: BLE001 - the next one is tried later
+        _log_host(f"a found hub could not be added: {exc!r}")
+    finally:
+        _found_hubs_asked.discard(host)
+
+
+def _leave_found_hub(hub):
+    """Take a found hub out of RNS and close its connection, once it is old."""
+    import RNS
+
+    with _first_contact_lock:
+        _found_hubs_left[hub.target_ip] = time.monotonic()
+    _log_host(f"leaving {hub.name}: peers heard {getattr(hub, '_qortal_peers_heard', 0)}")
+    hub.detached = hub._qortal_left = True
+    RNS.Transport.remove_interface(hub)
+
+    def close():
+        with _interface_lock(hub):  # a dial under way holds it
+            _drop_stale_socket(hub, hub.socket)
+
+    threading.Thread(target=close, name="presence-host-leave-hub", daemon=True).start()
+
+
+def _announce_over(pb, hub):
+    """Announce GO over a found hub alone: the others have heard it."""
+    now = time.monotonic()
+    if now - getattr(hub, "_qortal_announced_at", float("-inf")) < _FOUND_HUB_ANNOUNCE_SECONDS:
+        return
+    if pb._destination is None:
+        return
+    hub._qortal_announced_at = now
+    full = len(pb._inbound_overlay_neighbors) >= pb._OVERLAY_MAX_INBOUND_NEIGHBORS
+    pb._destination.announce(
+        app_data=pb._PRESENCE_ANNOUNCE_APP_DATA_FULL
+        if full
+        else pb._PRESENCE_ANNOUNCE_APP_DATA_OPEN,
+        attached_interface=hub,
+    )
+    _log_host(f"announced over {hub.name}")
+
+
+def _install_hub_search(pb):
+    """Listen for hubs that announce themselves, and look at those in use
+    whenever the bridge looks at its transport state. Idempotent."""
+    import RNS
+    from RNS.Discovery import InterfaceAnnounceHandler, InterfaceAnnouncer
+
+    if any(
+        getattr(handler, _HUB_SEARCH_HOOK_FLAG, False)
+        for handler in RNS.Transport.announce_handlers
+    ):
+        return
+
+    class FoundHubs(InterfaceAnnounceHandler):
+        def __init__(self):  # RNS's own ends the process without LXMF
+            self.aspect_filter = _HUB_ANNOUNCE_NAME
+            self.required_value = InterfaceAnnouncer.DEFAULT_STAMP_VALUE
+            self.callback = lambda info: _note_found_hub(pb, info)
+            self.stamper = _HubStamp
+
+    handler = FoundHubs()
+    setattr(handler, _HUB_SEARCH_HOOK_FLAG, True)
+    RNS.Transport.register_announce_handler(handler)
+
+    original = pb.collect_transport_state
+
+    def collect_transport_state():
+        try:
+            _look_for_people(pb)
+        except Exception as exc:  # noqa: BLE001 - the state is still wanted
+            _log_host(f"looking for people failed: {exc!r}")
+        return original()
+
+    collect_transport_state.__wrapped__ = original
+    pb.collect_transport_state = collect_transport_state
 
 
 # Community STUN discovery query (bridge command get_community_stun_endpoints).
@@ -3417,6 +3924,7 @@ def start(config_dir, true_anchor_ms=None):
         _install_scheduled_presence_heartbeats(pb)
         _install_announce_exemption(pb)
         _install_first_contact(pb)
+        _install_hub_search(pb)
         _install_network_pause_gates(pb)
         _install_silent_hub_watch(pb)
         _install_community_stun_query_throttle(pb)
@@ -3907,6 +4415,7 @@ def _detach_for_pause(interface):
     # detach() only sets `detached` when a socket exists; an interface that is
     # between reconnect attempts has none and would redial otherwise.
     interface.detached = True
+    interface._qortal_offline_since = None  # until the next dial it is not looked for
     try:
         interface.detach()
     except Exception as exc:  # noqa: BLE001 - best effort, the flag holds
@@ -3922,6 +4431,8 @@ def _generation_of(interface):
 
 
 def _is_stale(interface, generation):
+    if getattr(interface, "_qortal_left", False):  # _leave_found_hub
+        return True
     return _network_paused or generation != _generation_of(interface)
 
 
@@ -4071,7 +4582,7 @@ def _connect_current(interface, generation, initial=False, urgent=False, ready=N
         finally:
             interface._qortal_dialling = None
         if sock is not None:
-            _repeat_lost_announce()
+            _announce_when_up(interface)
         return sock
 
 
@@ -4134,6 +4645,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     # No link can have come up over the new connection yet.
     interface._qortal_dead_links = _links_over(interface)
     interface._qortal_dial_failed = False
+    interface._qortal_offline_since = None
     return sock
 
 
@@ -4317,11 +4829,10 @@ def _look_up(interface, overtaken):
         import socket
 
         try:
-            found.extend(
-                socket.getaddrinfo(
-                    interface.target_ip, interface.target_port, proto=socket.IPPROTO_TCP
-                )
+            entries = socket.getaddrinfo(
+                interface.target_ip, interface.target_port, proto=socket.IPPROTO_TCP
             )
+            found.extend(_usable_addresses(interface, entries))
         except Exception:  # noqa: BLE001 - not found
             pass
 

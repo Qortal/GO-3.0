@@ -640,12 +640,17 @@ class BackboneClientInterface(Interface):
 
                     self.socket = None
 
+    def usable_addresses(self, address_infos):
+        return address_infos
+
     def connect(self, initial=False):
         try:
             if initial:
                 RNS.log("Establishing TCP connection for "+str(self)+"...", RNS.LOG_DEBUG)
 
             address_infos = socket.getaddrinfo(self.target_ip, self.target_port, proto=socket.IPPROTO_TCP)
+            # Qortal patch: the host program may leave some out.
+            address_infos = self.usable_addresses(address_infos)
             address_info  = address_infos[0]
             for entry in address_infos:
                 if self.prefer_ipv6 and entry[0] == socket.AF_INET6:
