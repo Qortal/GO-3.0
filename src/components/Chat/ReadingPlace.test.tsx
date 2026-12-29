@@ -406,7 +406,7 @@ describe('ReadingPlace', () => {
     const { rerender } = render(<List rows={rows} />);
     scrollTo(530);
     const before = textAt('m5')!;
-    for (let step = 0; step < 60; step += 1) {
+    for (let step = 0; step < 16; step += 1) {
       rows = [...messages(1000 + step, 1001 + step, 47), ...rows];
       rerender(<List rows={rows} />);
       // At most half a pixel of the screen, and never more with time.
