@@ -42,7 +42,16 @@ h._install_reconnect_backoff(Hub)
 h._started = Transport.ready = True
 h._REVIVE_ANSWER_SECONDS = 0.3
 
-answering, asked = set(), []
+# Hubs that answer, hubs whose kernel takes what is sent, and who was asked.
+answering, taking, asked = set(), set(), []
+
+
+def _name_of(sock):
+    return next((i.name for i in Transport.interfaces if i.socket is sock), "")
+
+
+h._connection_state = lambda sock: (0, 0 if _name_of(sock) in taking else 10**6, 0, 0)
+h._backlog = lambda hub, _sock: 0 if hub.name in taking else 100
 
 
 def _request_path(destination, on_interface=None):
@@ -55,11 +64,14 @@ def _request_path(destination, on_interface=None):
 Transport.request_path = staticmethod(_request_path)
 
 
-def _connected(*names, quiet=60.0, answers=()):
+def _connected(*names, quiet=60.0, answers=(), takes=()):
     """Hubs that have been connected for five minutes, quiet for ``quiet`` s."""
     answering.clear()
     answering.update(answers)
+    taking.clear()
+    taking.update(takes)
     asked.clear()
+    h._revive_again = None
     h._soon_at = h._all_quiet_is_usual_until = float("-inf")
     hubs = Transport.interfaces = [Hub(name) for name in names]
     for hub in hubs:
@@ -147,6 +159,66 @@ def test_quiet_hubs_that_answer_are_not_asked_all_the_time():
     h.revive_hubs("front")
     _settle()
     assert asked == ["a", "a"] and a.dials == 1
+
+
+def test_a_hub_that_is_only_slow_keeps_its_connection():
+    a, b = _connected("a", "b", takes=("a",))
+    h.revive_hubs("front")
+    _settle()
+    assert (a.dials, b.dials) == (1, 2)
+    backlog = h._backlog
+    try:
+        # More is on its way, but what was asked has got through.
+        (a,) = _connected("a", takes=("a",))
+        h._backlog = lambda _hub, _sock: 100
+        h.revive_hubs("front")
+        _settle()
+        assert a.dials == 1
+        # Nothing to get across: nothing was lost.
+        (a,) = _connected("a")
+        h._backlog = lambda _hub, _sock: 0
+        h.revive_hubs("front")
+        _settle()
+        assert a.dials == 1
+    finally:
+        h._backlog = backlog
+
+
+def test_one_that_ended_is_no_answer():
+    (a,) = _connected("a", quiet=20)
+    h._look_whether_all_are_quiet(time.monotonic())
+    time.sleep(0.05)
+    a.online = False
+    _settle()
+    assert h._all_quiet_is_usual_until < time.monotonic()
+    a.detached = True
+
+
+def test_a_hub_known_as_silent_stays_that():
+    (a,) = _connected("a", quiet=200)
+    a._qortal_silent, a._qortal_silent_dials = True, 5
+    h.revive_hubs("front")
+    _settle()
+    assert a.dials == 2 and h._is_silent(a) and a._qortal_silent_dials == 5
+    a.rxb += 1
+    assert not h._is_silent(a)
+    # Another network: it may work there.
+    a._qortal_heard_rxb = a.rxb
+    h.refresh_network("switch")
+    assert _wait_for(lambda: a.online and a.dials == 3, 2)
+    assert not h._is_silent(a) and a._qortal_silent_dials == 0
+
+
+def test_the_network_comes_back_while_they_are_asked():
+    a, b = _connected("a", "b")
+    b._qortal_heard_at = time.monotonic() - 3
+    h.revive_hubs("front")
+    time.sleep(0.1)
+    assert asked == ["a"]
+    h.revive_hubs("unblocked")
+    time.sleep(0.1)
+    _settle()
+    assert (a.dials, b.dials) == (3, 2), "b is asked as well then"
 
 
 def test_a_hub_that_never_answers_is_left_alone_after_a_few():

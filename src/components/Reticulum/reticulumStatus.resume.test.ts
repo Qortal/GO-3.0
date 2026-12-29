@@ -110,4 +110,34 @@ describe('reticulum status on coming back', () => {
     expect(phase()).toBe('offline');
     off();
   });
+
+  it('says so too when it had not noticed that they were gone', async () => {
+    vi.useFakeTimers();
+    stubFrames();
+    vi.resetModules();
+    const online = { online: true, announces: 0, rxBytes: 5, links: 2 };
+    getStatus.mockResolvedValue(online);
+    const { allowReticulumStart, subscribeReticulumStatus } =
+      await import('./reticulumStatus');
+    const phases: string[] = [];
+    const off = subscribeReticulumStatus(({ phase }) => phases.push(phase));
+    allowReticulumStart();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(phases.at(-1)).toBe('online');
+
+    // The page stands still soon after GO has left the screen.
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    getStatus.mockResolvedValue({ online: false, announces: 0 });
+    setHidden(false);
+    phases.length = 0;
+    runFrame();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(phases.at(-1)).toBe('connecting');
+    getStatus.mockResolvedValue(online);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(phases.at(-1)).toBe('online');
+    expect(phases).not.toContain('offline');
+    off();
+  });
 });

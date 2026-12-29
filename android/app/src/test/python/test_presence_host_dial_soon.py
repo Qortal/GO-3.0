@@ -151,6 +151,43 @@ def test_not_while_paused():
     a.detached = True
 
 
+def test_after_a_pause_the_network_may_take_a_moment_more():
+    Transport.interfaces = [Hub("a")]
+    (a,) = Transport.interfaces
+    assert a.connect()
+    h._soon_at = float("-inf")
+    h.pause_network()
+    a.fail = True
+    h.resume_network()
+    assert _wait_for(lambda: a.dials >= 3, 2)
+    a.fail = False
+    assert _wait_for(lambda: a.online, 1)
+
+
+def test_one_that_is_gone_before_it_was_up_counts():
+    for raises in (False, True):
+        Transport.interfaces = [Hub("short")]
+        (a,) = Transport.interfaces
+        connect = a.connect
+
+        def ends_at_once(initial=False):
+            connect(initial)
+            a.socket.close()
+            if raises:
+                raise OSError(9, "Bad file descriptor")
+            return True
+
+        a.connect = ends_at_once
+        h._short_ends.pop("short", None)
+        assert h._connect_current(a, h._generation_of(a), initial=True) is None
+        assert h._short_ends["short"][0] == 1 and not a.online
+    # One that never came up is none.
+    a.connect = connect
+    a.fail = True
+    h._connect_current(a, h._generation_of(a), initial=True)
+    assert h._short_ends["short"][0] == 1
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):
