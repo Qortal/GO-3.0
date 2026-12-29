@@ -253,6 +253,17 @@ describe('when a message was edited', () => {
   });
 });
 
+const conversation = (
+  manager: ReturnType<typeof open>['manager'],
+  from: string
+) => {
+  const events = manager.getDiscussionMessages(GROUP_ID, 'general', from);
+  return {
+    first: [...new Set(events.map((event: any) => event.discussionRootId))],
+    messages: events.map((event) => event.eventId),
+  };
+};
+
 describe('a conversation', () => {
   it('comes with the reactions to its messages, after them', () => {
     const anna = author();
@@ -287,14 +298,91 @@ describe('a conversation', () => {
     ]);
     // From any message in it, and by the missing one, as it is read again.
     for (const from of ['reply', 'deeper', 'beside', 'gone']) {
-      expect(
-        manager
-          .getDiscussionMessages(GROUP_ID, 'general', from)
-          .map((event) => event.eventId)
-      ).toEqual(['reply', 'deeper', 'beside']);
+      expect(conversation(manager, from)).toEqual({
+        first: ['gone'],
+        messages: ['reply', 'deeper', 'beside'],
+      });
     }
     expect(manager.getDiscussionMessages(GROUP_ID, 'general', 'none')).toEqual(
       []
     );
+    // A new answer changes the count, which is what lets a window read again.
+    expect(manager.getDiscussionIndex(GROUP_ID, 'general')).toEqual({
+      replyCounts: { gone: 3, 'other-first': 1 },
+      rootByEventId: { gone: 'gone', 'other-first': 'other-first' },
+    });
+  });
+
+  it('has the same first message when a clock is wrong or an author hidden', () => {
+    const anna = author();
+    const bob = author();
+    const { db, manager } = open([
+      anna('early', 1, { replyToEventId: 'reply' }),
+      bob('reply', 2, { replyToEventId: 'gone' }),
+      anna('late', 3, { replyToEventId: 'gone' }),
+    ]);
+    expect(conversation(manager, 'early')).toEqual({
+      first: ['gone'],
+      messages: ['early', 'reply', 'late'],
+    });
+    const hidden = bob('unused', 4).authorAddress;
+    expect(
+      db.getDiscussionMessages(GROUP_ID, 'general', 'early', [hidden])
+    ).toMatchObject({
+      rootEventId: 'gone',
+      messages: [{ eventId: 'early' }, { eventId: 'late' }],
+    });
+  });
+
+  it('that goes round in a circle begins with the message it was opened from', () => {
+    const anna = author();
+    const names = ['a', 'b', 'c', 'd'];
+    const { manager } = open(
+      names.map((name, index) =>
+        anna(name, index + 1, { replyToEventId: names[(index + 1) % 4] })
+      )
+    );
+    for (const from of names) {
+      expect(conversation(manager, from)).toEqual({
+        first: [from],
+        messages: [from, ...names.filter((name) => name !== from)],
+      });
+    }
+  });
+
+  it('is looked up by what each message answers, never in the whole channel', () => {
+    const { db } = open([]);
+    const sqlite = (db as any).db;
+    const plans: string[] = [];
+    const prepare = sqlite.prepare.bind(sqlite);
+    sqlite.prepare = (sql: string) => {
+      const statement = prepare(sql);
+      if (!sql.includes('RECURSIVE')) return statement;
+      const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`);
+      const noted = (values: unknown[]) =>
+        plans.push(
+          plan
+            .all(...values)
+            .map((row: any) => row.detail)
+            .join('\n')
+        );
+      return {
+        all: (...values: unknown[]) => (
+          noted(values),
+          statement.all(...values)
+        ),
+        get: (...values: unknown[]) => (
+          noted(values),
+          statement.get(...values)
+        ),
+      };
+    };
+    db.getDiscussionMessages(GROUP_ID, 'general', 'first');
+    db.getDiscussionIndex(GROUP_ID, 'general');
+    expect(plans).toHaveLength(3);
+    expect(plans[0]).toMatch(/SEARCH parent .*root_event_id=\?/);
+    for (const plan of plans.slice(1)) {
+      expect(plan).toMatch(/SEARCH child .*reply_to_event_id=\?/);
+    }
   });
 });

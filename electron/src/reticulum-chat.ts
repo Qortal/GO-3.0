@@ -20332,16 +20332,20 @@ export class ReticulumChatManager extends EventEmitter {
       'group',
       String(groupId)
     );
-    const messages = this.messagesWithEditTimes(
-      this.db
-        .getDiscussionMessages(
-          groupId,
-          normalizedChannelId,
-          eventId,
-          silencedAuthors
-        )
-        .filter((event) => this.localMayReadEventScope(event))
+    const discussion = this.db.getDiscussionMessages(
+      groupId,
+      normalizedChannelId,
+      eventId,
+      silencedAuthors
     );
+    // Only this knows for sure which message is the first one: it may be gone,
+    // or its author hidden.
+    const messages = this.messagesWithEditTimes(
+      discussion.messages.filter((event) => this.localMayReadEventScope(event))
+    ).map((event) => ({
+      ...event,
+      discussionRootId: discussion.rootEventId,
+    }));
     const reactions = this.db
       .getReactionEventsForTargets(
         groupId,

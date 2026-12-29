@@ -15,10 +15,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
 ### Added
 
 - **The whole conversation from any reply** _(shared)_ — a reply in the chat
-  has a button on the message it answers, and an entry in its menu, that show
-  the whole conversation it belongs to, at the place where you were. Until now
-  only the first message of a conversation led there. It also works when that
-  first message has expired or was never received.
+  has a button on the message it answers, and on a phone also an entry in its
+  menu, that show the whole conversation it belongs to, at the place where you
+  were. Until now only the first message of a conversation led there. It also
+  works when that first message has expired or was never received. Somebody
+  else's new message no longer pulls you to the end while you read further up.
 
 ### Changed
 

@@ -6,22 +6,13 @@ const idOf = (value: unknown): string =>
 
 /**
  * The first message of the discussion the engine returned for `eventId`, any
- * message in it. The engine puts it first, or leaves it out once it was
- * deleted or its author is hidden: the oldest reply then names it, unless
- * `eventId` was left out too and may be it.
+ * message in it. The engine names it on each message, as it may be gone
+ * itself, or its author hidden.
  */
 export const discussionFirstEventId = (
   eventId: string,
-  events: ReadonlyArray<{ eventId?: unknown; replyToEventId?: unknown }>
-): string => {
-  const [oldest] = events;
-  if (!oldest) return eventId;
-  const repliesTo = idOf(oldest.replyToEventId);
-  if (!repliesTo) return idOf(oldest.eventId) || eventId;
-  return events.some((event) => event.eventId === eventId)
-    ? repliesTo
-    : eventId;
-};
+  events: ReadonlyArray<{ discussionRootId?: unknown }>
+): string => idOf(events[0]?.discussionRootId) || eventId;
 
 type DiscussionItem = { signature?: string; id?: string; e2eScope?: unknown };
 

@@ -11454,9 +11454,23 @@ export class ReticulumChatDatabase {
               AND channel_id = ?
               AND reply_to_event_id IS NULL
             UNION
+            -- Answers to a message that isn't here count under it.
+            SELECT orphan.root_event_id, orphan.reply_to_event_id
+            FROM rchat_message_projection AS orphan
+            WHERE orphan.group_id = ?
+              AND orphan.channel_id = ?
+              AND orphan.reply_to_event_id IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1
+                FROM rchat_message_projection AS target
+                WHERE target.root_event_id = orphan.reply_to_event_id
+                  AND target.group_id = orphan.group_id
+                  AND target.channel_id = orphan.channel_id
+              )
+            UNION
             SELECT child.root_event_id, tree.discussion_root_id
-            FROM rchat_message_projection AS child
-            JOIN discussion_tree AS tree
+            FROM discussion_tree AS tree
+            CROSS JOIN rchat_message_projection AS child
               ON child.reply_to_event_id = tree.event_id
             WHERE child.group_id = ?
               AND child.channel_id = ?
@@ -11478,6 +11492,8 @@ export class ReticulumChatDatabase {
         normalizedChannelId,
         groupId,
         normalizedChannelId,
+        groupId,
+        normalizedChannelId,
         now,
         ...excludedAuthors
       ) as Array<{ discussion_root_id: string; reply_count: number }>;
@@ -11485,38 +11501,50 @@ export class ReticulumChatDatabase {
     return buildReticulumDiscussionIndex(rows);
   }
 
+  /**
+   * The whole conversation a message belongs to, and the id of its first
+   * message, which may not be here itself.
+   */
   getDiscussionMessages(
     groupId: number,
     channelId: string,
     eventId: string,
     excludedAuthorAddresses: readonly string[] = []
-  ): ReticulumChatEvent[] {
+  ): { rootEventId: string; messages: ReticulumChatEvent[] } {
     const normalizedEventId = String(eventId || '').trim();
-    if (!normalizedEventId) return [];
+    if (!normalizedEventId) return { rootEventId: '', messages: [] };
     const now = Date.now();
     const normalizedChannelId = normalizeReticulumChatChannelId(channelId);
     const excludedAuthors = normalizeExcludedAuthors(excludedAuthorAddresses);
+    // Replies that name each other in a circle have no first message: the one
+    // asked for stands in for it.
     const oldestKnown = this.db
       .prepare(
         `
-          WITH RECURSIVE ancestors(event_id, reply_to_event_id, depth) AS (
-            SELECT root_event_id, reply_to_event_id, 0
+          WITH RECURSIVE ancestors(event_id, reply_to_event_id) AS (
+            SELECT root_event_id, reply_to_event_id
             FROM rchat_message_projection
             WHERE group_id = ?
               AND channel_id = ?
               AND root_event_id = ?
             UNION
-            SELECT parent.root_event_id, parent.reply_to_event_id, child.depth + 1
-            FROM rchat_message_projection AS parent
-            JOIN ancestors AS child
+            SELECT parent.root_event_id, parent.reply_to_event_id
+            FROM ancestors AS child
+            CROSS JOIN rchat_message_projection AS parent
               ON parent.root_event_id = child.reply_to_event_id
             WHERE parent.group_id = ?
               AND parent.channel_id = ?
-              AND child.depth < 1000
           )
           SELECT event_id, reply_to_event_id
           FROM ancestors
-          ORDER BY depth DESC
+          WHERE reply_to_event_id IS NULL
+            OR NOT EXISTS (
+              SELECT 1
+              FROM rchat_message_projection AS target
+              WHERE target.root_event_id = ancestors.reply_to_event_id
+                AND target.group_id = ?
+                AND target.channel_id = ?
+            )
           LIMIT 1
         `
       )
@@ -11524,6 +11552,8 @@ export class ReticulumChatDatabase {
         groupId,
         normalizedChannelId,
         normalizedEventId,
+        groupId,
+        normalizedChannelId,
         groupId,
         normalizedChannelId
       ) as { event_id?: string; reply_to_event_id?: string | null } | undefined;
@@ -11544,8 +11574,8 @@ export class ReticulumChatDatabase {
             SELECT ?
             UNION
             SELECT child.root_event_id
-            FROM rchat_message_projection AS child
-            JOIN descendants AS parent
+            FROM descendants AS parent
+            CROSS JOIN rchat_message_projection AS child
               ON child.reply_to_event_id = parent.event_id
             WHERE child.group_id = ?
               AND child.channel_id = ?
@@ -11575,7 +11605,10 @@ export class ReticulumChatDatabase {
         ...excludedAuthors,
         discussionRootId
       ) as MessageProjectionRow[];
-    return rows.map(messageProjectionRowToEvent);
+    return {
+      rootEventId: discussionRootId,
+      messages: rows.map(messageProjectionRowToEvent),
+    };
   }
 
   getMessageEventsBefore(

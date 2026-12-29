@@ -277,6 +277,10 @@ describe('the window of a conversation opens', () => {
     delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
   });
 
+  /** Until the list has stopped moving by itself. */
+  const settle = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
   const stands = (at: string) =>
     waitFor(() => expect(rows.get(at)?.isScrollTarget).toBe(true));
 
@@ -289,10 +293,43 @@ describe('the window of a conversation opens', () => {
       () => expect(rows.get('message-30')?.isScrollTarget).toBe(false),
       { timeout: 3000 }
     );
-    // A new message later goes to the end, as ever.
-    rows.clear();
-    show([...ALL, { ...OTHER, signature: 'newest' }]);
-    await waitFor(() => expect(rows.has('newest')).toBe(true));
+  });
+
+  it('and stays where it is read when somebody writes, but not for an own one', async () => {
+    const { show } = await openWindow({ openedFromEventId: 'message-30' }, []);
+    show(ALL);
+    await stands('message-30');
+    await settle();
+    const place = document.querySelector('[data-reticulum-chat-root]')!;
+    const readAt = place.scrollTop;
+    const more = [...ALL, { ...OTHER, signature: 'theirs' }];
+    show(more);
+    await settle();
+    expect(rows.has('theirs')).toBe(false);
+    expect(place.scrollTop).toBe(readAt);
+
+    show([...more, { ...MINE, signature: 'own' }]);
+    await waitFor(() => expect(rows.has('own')).toBe(true));
+  });
+
+  it('and goes on to a new message only when it is read at the end', async () => {
+    const { show } = await openWindow({}, []);
+    show(ALL);
+    await waitFor(() => expect(rows.has('message-59')).toBe(true));
+    const place = document.querySelector('[data-reticulum-chat-root]')!;
+    await settle();
+    place.scrollTop = 0;
+    fireEvent.scroll(place);
+    const more = [...ALL, { ...OTHER, signature: 'theirs' }];
+    show(more);
+    await settle();
+    expect(place.scrollTop).toBe(0);
+
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(900);
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(950);
+    fireEvent.scroll(place);
+    show([...more, { ...OTHER, signature: 'theirs-too' }]);
+    await waitFor(() => expect(place.scrollTop).toBeGreaterThan(0));
   });
 
   it.each(['', 'message-not-there'])(

@@ -32,6 +32,27 @@ export const QuotedMessageFrame = ({
     postProcess: 'capitalizeFirstChar',
   });
   const size = touchSized ? 44 : 32;
+  const button = (
+    <IconButton
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenConversation();
+      }}
+      sx={{
+        color: 'text.secondary',
+        height: size,
+        padding: 0,
+        position: 'absolute',
+        right: (WHOLE_CONVERSATION_ROOM_PX - size) / 2,
+        top: '50%',
+        transform: 'translateY(-50%)',
+        width: size,
+      }}
+    >
+      <ForumRoundedIcon sx={{ fontSize: 20 }} />
+    </IconButton>
+  );
   return (
     <Box
       sx={{
@@ -45,27 +66,14 @@ export const QuotedMessageFrame = ({
       }}
     >
       {children}
-      <Tooltip disableFocusListener title={label}>
-        <IconButton
-          aria-label={label}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenConversation();
-          }}
-          sx={{
-            color: 'text.secondary',
-            height: size,
-            padding: 0,
-            position: 'absolute',
-            right: (WHOLE_CONVERSATION_ROOM_PX - size) / 2,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            width: size,
-          }}
-        >
-          <ForumRoundedIcon sx={{ fontSize: 20 }} />
-        </IconButton>
-      </Tooltip>
+      {/* On a phone a long hold opens the message's menu, nothing beside it. */}
+      {touchSized ? (
+        button
+      ) : (
+        <Tooltip disableFocusListener title={label}>
+          {button}
+        </Tooltip>
+      )}
     </Box>
   );
 };

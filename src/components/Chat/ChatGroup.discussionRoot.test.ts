@@ -65,11 +65,25 @@ const lift = (name: string, scope: Record<string, unknown>) => {
   return isMemo ? value() : value;
 };
 
-type Message = { eventId: string; replyToEventId?: string; e2eScope?: string };
+type Message = {
+  eventId: string;
+  replyToEventId?: string;
+  e2eScope?: string;
+  discussionRootId?: string;
+};
 
-const FIRST: Message = { eventId: 'first' };
-const REPLY: Message = { eventId: 'reply', replyToEventId: 'first' };
-const ANSWER: Message = { eventId: 'answer', replyToEventId: 'reply' };
+const discussionRootId = 'first';
+const FIRST: Message = { eventId: 'first', discussionRootId };
+const REPLY: Message = {
+  eventId: 'reply',
+  replyToEventId: 'first',
+  discussionRootId,
+};
+const ANSWER: Message = {
+  eventId: 'answer',
+  replyToEventId: 'reply',
+  discussionRootId,
+};
 
 const item = (message: Message) => ({
   signature: message.eventId,

@@ -180,8 +180,10 @@ export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
  */
 export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
 
-/** Least time between two split plans while the text stays over the limit. */
+/** This close to the end, the window goes on to a message that comes in. */
+const NEAR_END_PX = 120;
 const MARKED_MESSAGE_MS = 1200;
+/** Least time between two split plans while the text stays over the limit. */
 const SPLIT_PLAN_THROTTLE_MS = 300;
 /**
  * Longest a split reply that carries files waits, after its first part, for
@@ -623,6 +625,14 @@ export const ReticulumDiscussionDialog = ({
     []
   );
 
+  const isNearEndRef = useRef(true);
+  const noteScrollPlace = useCallback(() => {
+    const place = scrollRef.current;
+    if (!place) return;
+    isNearEndRef.current =
+      place.scrollHeight - place.scrollTop - place.clientHeight < NEAR_END_PX;
+  }, []);
+
   const shownCountRef = useRef(0);
   useEffect(() => {
     const justLoaded = shownCountRef.current === 0;
@@ -633,18 +643,25 @@ export const ReticulumDiscussionDialog = ({
     const openedFrom = justLoaded
       ? messageIndexById.get(openedFromEventId)
       : undefined;
+    const isOwn = messages[messages.length - 1]?.sender === myAddress;
+    // Who reads further up keeps the place when somebody writes.
+    if (!justLoaded && !isOwn && !isNearEndRef.current) return;
     window.requestAnimationFrame(() => {
       if (openedFrom === undefined) {
+        isNearEndRef.current = true;
         rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
         return;
       }
       rowVirtualizer.scrollToIndex(openedFrom, { align: 'center' });
+      noteScrollPlace();
       markMessage(openedFromEventId);
     });
   }, [
     markMessage,
     messageIndexById,
-    messages.length,
+    messages,
+    myAddress,
+    noteScrollPlace,
     open,
     openedFromEventId,
     rowVirtualizer,
@@ -1317,6 +1334,7 @@ export const ReticulumDiscussionDialog = ({
 
       <Box
         data-reticulum-chat-root="true"
+        onScroll={noteScrollPlace}
         ref={scrollRef}
         sx={{
           '--discussion-body-text-color': theme.palette.text.primary,
