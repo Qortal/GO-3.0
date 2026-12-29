@@ -43,6 +43,11 @@ vi.mock('./chatFileLook', () => ({
   makeChatFileLook: media.look,
 }));
 
+const phone = vi.hoisted(() => ({ isAndroid: false }));
+vi.mock('../../../utils/androidApp', () => ({
+  isAndroidApp: () => phone.isAndroid,
+}));
+
 type Import = { fileName: string; filePath?: string; metadata: any };
 const importFilePath = vi.fn(
   async (input: Import): Promise<any> => ({
@@ -68,6 +73,7 @@ const releaseConvertedMedia = vi.fn(async (_path: string) => undefined);
 beforeEach(() => {
   vi.clearAllMocks();
   held.length = 0;
+  phone.isAndroid = false;
   media.isGif.mockResolvedValue(false);
   media.shrink.mockImplementation(async (file: File) => file);
   (window as any).reticulumResources = {
@@ -158,6 +164,30 @@ describe('pickWaitingFiles', () => {
     ]);
     expect(names(placeless.files)).toEqual(['pasted.png']);
     expect(placeless.onLeftOut).toHaveBeenCalledWith('no_source');
+  });
+
+  it('puts what Android gives in no order as it was taken, then by name', () => {
+    const second = 1_800_000_000_000;
+    const taken = (name: string, lastModified: number) =>
+      new File(['contents'], name, { lastModified, type: 'image/jpeg' });
+    const files = [
+      taken('photo-10.jpg', second + 200),
+      taken('last.jpg', second + 5000),
+      taken('photo-2.jpg', second + 700),
+      taken('first.jpg', second - 1),
+    ];
+    const names = () =>
+      pickWaitingFiles(files, { onLeftOut: vi.fn() }).map(
+        ({ source }) => source.name
+      );
+    expect(names()).toEqual(files.map(({ name }) => name));
+    phone.isAndroid = true;
+    expect(names()).toEqual([
+      'first.jpg',
+      'photo-2.jpg',
+      'photo-10.jpg',
+      'last.jpg',
+    ]);
   });
 
   it('takes any file on a phone, where it gets a path of its own', async () => {

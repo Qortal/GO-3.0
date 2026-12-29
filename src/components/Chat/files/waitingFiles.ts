@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { type TFunction } from 'i18next';
 import i18n from '../../../i18n/i18n';
 import { holdStoredFiles, isFileStored } from '../../../messaging/storedFiles';
+import { isAndroidApp } from '../../../utils/androidApp';
 import { fileToBase64 } from '../../../utils/fileReading';
 import { stripImageFileMetadata } from '../../../utils/imageCompression';
 import { stageReticulumFilePath } from '../reticulumFileStaging';
@@ -303,6 +304,23 @@ export const leftOutText = (why: WhyLeftOut, t: TFunction): string => {
     : t('group:chat_files.tray.too_many', { count: MOST_WAITING_FILES });
 };
 
+const byName = new Intl.Collator(undefined, { numeric: true });
+const secondOf = ({ lastModified }: File): number =>
+  Math.floor((lastModified || 0) / 1000);
+
+/**
+ * Android's file window gives several files in no order at all: here they
+ * come as they were taken, those of the same second by name.
+ */
+const inOrder = (sources: File[]): File[] =>
+  isAndroidApp()
+    ? sources.sort(
+        (one, other) =>
+          secondOf(one) - secondOf(other) ||
+          byName.compare(one.name, other.name)
+      )
+    : sources;
+
 /**
  * The picked files as ones that wait, after those that wait already.
  *
@@ -321,7 +339,9 @@ export function pickWaitingFiles(
     waiting?: readonly WaitingChatFile[];
   }
 ): WaitingChatFile[] {
-  const picked = sources.filter((source) => source && source.size >= 0);
+  const picked = inOrder(
+    sources.filter((source) => source && source.size >= 0)
+  );
   const wanted = isForEdit ? picked.slice(0, 1) : picked;
   if (isForEdit && !wanted.every(canBePicture)) {
     onLeftOut('only_pictures');
