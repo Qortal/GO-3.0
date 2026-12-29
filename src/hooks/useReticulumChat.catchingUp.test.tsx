@@ -21,6 +21,7 @@ type ChatEvent = Record<string, unknown> & { eventId: string };
 let emitGroup: (payload: { event: ChatEvent }) => void;
 let emitDirect: (payload: { event: ChatEvent }) => void;
 let count = 0;
+let digest: { mockRestore: () => void };
 
 const event = (age: number, more: Record<string, unknown> = {}): ChatEvent => {
   count += 1;
@@ -84,11 +85,11 @@ beforeEach(() => {
     ],
   });
   // The id of a direct chat is a hash, else made outside of the fake time.
-  vi.spyOn(crypto.subtle, 'digest').mockImplementation(
+  digest = vi.spyOn(crypto.subtle, 'digest').mockImplementation(
     async (_algorithm, data) =>
       new Uint8Array(
         createHash('sha256')
-          .update(data as Uint8Array)
+          .update(Buffer.from(data as Uint8Array))
           .digest()
       ).buffer
   );
@@ -122,7 +123,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
+  digest.mockRestore();
   delete (window as any).reticulumChat;
 });
 
