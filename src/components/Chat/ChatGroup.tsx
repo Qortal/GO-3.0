@@ -13781,7 +13781,7 @@ export const ChatGroup = ({
         <ChatFilesDialog
           canShowInChat={canShowListedMessage}
           key={selectedGroup}
-          knownNames={reticulumMemberNameByAddress}
+          knownNames={reticulumMemberNameByAddress as Map<string, string>}
           myAddress={myAddress || ''}
           onClose={closeFilesList}
           onOpenQManager={openQManager}

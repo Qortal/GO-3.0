@@ -484,7 +484,7 @@ const Tile = ({ about, item }: { about: ListedAbout; item: ListedFile }) => {
             <GifImage eager fill gif={file.libraryGif} />
           </ButtonBase>
         ) : (
-          <PictureTile
+          <PictureTile<ListedChatFile & AlbumFile>
             file={file as ListedChatFile & AlbumFile}
             name={name}
             onOpen={about.openLarge}

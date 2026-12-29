@@ -398,7 +398,7 @@ class Statement {
           };
         });
       }
-      const limit = Number(args.at(-1));
+      const limit = Number(args[args.length - 1]);
       return rows
         .map((row) =>
           this.store.reticulumCalendarMutations.find(
@@ -762,7 +762,7 @@ class Statement {
         return this.store.reticulumDmEvents
           .filter(
             (row) =>
-              row.conversation_id === args.at(-1) &&
+              row.conversation_id === args[args.length - 1] &&
               targets.has(String(row.target_event_id)) &&
               (row.event_type === 'edit' || row.event_type === 'delete')
           )

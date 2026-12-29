@@ -105,7 +105,7 @@ export function listedChatFilesOf(
           mimeType,
           previewUrl: filePreviewAddress(manifest.metadata),
           sizeBytes: Math.max(0, Number(manifest.sizeBytes) || 0),
-          small: isSealed ? null : smallFileOf(manifest),
+          small: isSealed ? null : smallFileOf(manifest as never),
           width: size?.width ?? null,
         },
       ];
