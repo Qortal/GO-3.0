@@ -139,7 +139,20 @@
   },
   "chat_files": {
     "album_picture": "фото {{number}} из {{total}}",
-    "album_video": "видео {{number}} из {{total}}"
+    "album_video": "видео {{number}} из {{total}}",
+    "tray": {
+      "as_files": "Отправить как исходные файлы",
+      "as_pictures": "Отправить как изображения",
+      "cancel": "Не отправлять {{fileName}}",
+      "label": "Файлы для отправки",
+      "not_sent": "Не отправлено",
+      "only_pictures_in_edit": "К отправленному сообщению можно добавить только изображение. Другие файлы отправьте новым сообщением.",
+      "place": "{{fileName}}, {{place}} из {{count}}. Перемещайте стрелками влево и вправо.",
+      "preparing": "Подготовка",
+      "sending": "Отправка",
+      "take_out": "Убрать {{fileName}}",
+      "too_many": "За один раз можно отправить не больше {{count}} файлов. Остальные не добавлены."
+    }
   },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",
@@ -244,7 +257,6 @@
     "remove_category_menu": "Удалить категорию",
     "remove_channel_button": "Удалить канал",
     "remove_channel_menu": "Удалить канал",
-    "remove_file": "Удалить файл",
     "remove_gif": "Удалить GIF",
     "remove_image": "Удалить изображение",
     "resize_channel_list": "Изменить размер списка каналов",

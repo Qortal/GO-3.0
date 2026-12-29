@@ -1,4 +1,8 @@
 import type { LibraryGif } from '../components/Chat/gifs/libraryGifs';
+import {
+  releaseWaitingFiles,
+  type WaitingChatFile,
+} from '../components/Chat/files/waitingFiles';
 import type { SignedDirectMessage } from '../hooks/useReticulumDirectChat';
 import {
   getChatDraft,
@@ -13,46 +17,11 @@ import { subscribeToEvent } from '../utils/events';
  * here but in its conversation's draft.
  */
 
-export type PendingReticulumDirectFile = {
-  filePath?: string;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  isImage: boolean;
-  base64?: string;
-  previewUrl?: string;
-  width?: number;
-  height?: number;
-  temporaryFilePath?: string;
-  /**
-   * The stored copy, once a send that failed had read the file: one picked on
-   * a phone can be read only once. It names the two people it was made for,
-   * so it serves that conversation alone.
-   */
-  imported?: { conversationId: string; manifest: Record<string, unknown> };
-  /** Lets go of the stored copy, which is kept while the file waits here. */
-  releaseStored?: () => void;
-};
-
-export const releasePendingReticulumFiles = (
-  files: readonly PendingReticulumDirectFile[]
-) => {
-  files.forEach((file) => {
-    if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
-    if (file.temporaryFilePath) {
-      void window.reticulumResources?.releaseConvertedMedia?.(
-        file.temporaryFilePath
-      );
-    }
-    file.releaseStored?.();
-  });
-};
-
 /** What a message held in the composer besides its text. */
 export type UnsentDirectMessage = {
   /** Set for an edit. Its text is never a draft: that would be posted anew. */
   edit?: { html: string; message: any };
-  files: PendingReticulumDirectFile[];
+  files: WaitingChatFile[];
   gif: LibraryGif | null;
   reply: any;
 };
@@ -104,7 +73,7 @@ const unanswered = new Map<
 let clearedAtLogout = false;
 
 export const forgetUnsentDirectMessages = () => {
-  unsent.forEach((message) => releasePendingReticulumFiles(message.files));
+  unsent.forEach((message) => releaseWaitingFiles(message.files));
   unsent.clear();
   unanswered.clear();
 };
@@ -126,8 +95,18 @@ export const keepUnsentDirectMessage = (
 ) => {
   clearAtLogout();
   const older = takeUnsentDirectMessage(account, conversation);
-  if (older) releasePendingReticulumFiles(older.files);
-  unsent.set(keyOf(account, conversation), message);
+  const others = (older?.files ?? []).filter(
+    (file) => !message.files.includes(file)
+  );
+  // Files picked after it was sent follow it; an edit takes no others.
+  const isJoined = others.length > 0 && !message.edit && !older?.edit;
+  if (!isJoined) releaseWaitingFiles(others);
+  unsent.set(
+    keyOf(account, conversation),
+    isJoined
+      ? { ...message, files: [...message.files, ...others], gif: null }
+      : message
+  );
 };
 
 /**

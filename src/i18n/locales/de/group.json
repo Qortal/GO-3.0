@@ -135,7 +135,20 @@
   },
   "chat_files": {
     "album_picture": "Foto {{number}} von {{total}}",
-    "album_video": "Video {{number}} von {{total}}"
+    "album_video": "Video {{number}} von {{total}}",
+    "tray": {
+      "as_files": "Als Originaldateien senden",
+      "as_pictures": "Als Bilder senden",
+      "cancel": "{{fileName}} nicht senden",
+      "label": "Dateien zum Senden",
+      "not_sent": "Nicht gesendet",
+      "only_pictures_in_edit": "Zu einer gesendeten Nachricht kann nur ein Bild hinzugefügt werden. Sende andere Dateien als neue Nachricht.",
+      "place": "{{fileName}}, {{place}} von {{count}}. Mit den Pfeiltasten links und rechts verschieben.",
+      "preparing": "Wird vorbereitet",
+      "sending": "Wird gesendet",
+      "take_out": "{{fileName}} entfernen",
+      "too_many": "Bis zu {{count}} Dateien gehen auf einmal. Die übrigen wurden weggelassen."
+    }
   },
   "chat_group": {
     "admins_area_only": "Dieser Bereich steht Gruppenadmins zur Verfügung.",
@@ -240,7 +253,6 @@
     "remove_category_menu": "Kategorie entfernen",
     "remove_channel_button": "Kanal entfernen",
     "remove_channel_menu": "Kanal entfernen",
-    "remove_file": "Datei entfernen",
     "remove_gif": "GIF entfernen",
     "remove_image": "Bild entfernen",
     "resize_channel_list": "Kanalliste anpassen",

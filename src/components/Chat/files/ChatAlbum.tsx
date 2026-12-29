@@ -16,6 +16,7 @@ import { ReticulumImageViewer } from '../ReticulumImageViewer';
 import { RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES } from '../reticulumImageRequestGate';
 import { albumFileOf, type AlbumFile } from './albumFile';
 import { albumRows } from './albums';
+import { formatDuration } from './formatDuration';
 import { useChatFile } from './useChatFile';
 
 const ALBUM_WIDTH_PX = 440;
@@ -26,15 +27,6 @@ const OPENS_BY_ITSELF_MS = 10_000;
 /** The width of a picture for its height; a very long one is cut a little. */
 const ratioOf = ({ height, width }: AlbumFile): number =>
   width && height ? Math.min(1.9, Math.max(0.65, width / height)) : 1.33;
-
-const formatDuration = (durationMs: number): string => {
-  const seconds = Math.max(1, Math.round(durationMs / 1000));
-  const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
-  const hours = Math.floor(seconds / 3600);
-  return (hours ? [hours, ...parts] : parts)
-    .map((part, index) => (index ? String(part).padStart(2, '0') : part))
-    .join(':');
-};
 
 /** The tiny picture that came in the message, until the real one is here. */
 export const SoftPreview = ({ url }: { url: string }) => (

@@ -36,10 +36,14 @@ import Tiptap, {
 } from './TipTap';
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
+import { ChatFileTray } from './files/ChatFileTray';
 import { useChatAlbums } from './files/useChatAlbums';
+import {
+  releaseWaitingFiles,
+  type WaitingChatFile,
+} from './files/waitingFiles';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
-import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import { ReticulumMessageExpiryButton } from './ReticulumMessageExpiryButton';
 import {
   loadReticulumMessageExpiryPreference,
@@ -69,19 +73,6 @@ import {
 
 const RETICULUM_BLUE = '#2563eb';
 
-export type ReticulumDiscussionFile = {
-  base64?: string;
-  fileName: string;
-  filePath?: string;
-  height?: number;
-  isImage: boolean;
-  mimeType: string;
-  previewUrl?: string;
-  sizeBytes: number;
-  temporaryFilePath?: string;
-  width?: number;
-};
-
 export type ReticulumDiscussionDraft = {
   /** `null` sends "No expiry"; absent keeps the channel's default. */
   expiryDurationMs?: number | null;
@@ -99,15 +90,16 @@ type ReticulumDiscussionDialogProps = {
   channelExpiryDurationMs?: number;
   /** The thread's channel: its expiry choice is kept per channel. */
   channelId: string;
-  compressingGif: boolean;
-  files: ReticulumDiscussionFile[];
+  files: WaitingChatFile[];
   loading: boolean;
   membersWithNames: unknown[];
   mentionSuggestions?: MentionSuggestionItem[];
   messages: any[];
   myAddress: string;
   onClose: () => void;
-  onRemoveFile: (index: number) => void;
+  onFilesChange: (
+    change: (files: WaitingChatFile[]) => WaitingChatFile[]
+  ) => void;
   onSelectFiles: (files: File[]) => void | Promise<void>;
   onSend: (draft: ReticulumDiscussionDraft) => Promise<boolean>;
   onTypingChange: (active: boolean) => void;
@@ -123,7 +115,6 @@ type ReticulumDiscussionDialogProps = {
     { address: string; joined?: number; name: string }
   >;
   reticulumChannelLinkAccess?: ReticulumChannelLinkAccess;
-  preparingFile: boolean;
   selectedGroup: number | string;
 };
 
@@ -136,11 +127,11 @@ type ReticulumDiscussionDialogProps = {
 export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
   'calc(min(50vh, 320px) - 12px)';
 /**
- * One row of attachment chips (a 48px chip under the row's 3px top padding):
- * as far as the chips give way when the field runs out of height. They scroll
+ * The row of waiting files (68px high in 2px and the field's 3px): as far as
+ * it gives way when the field runs out of height. What is under it scrolls
  * from there, and the typing row never shrinks.
  */
-export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
+export const DISCUSSION_PHONE_FILE_ROW_PX = 75;
 
 /** Least time between two split plans while the text stays over the limit. */
 const SPLIT_PLAN_THROTTLE_MS = 300;
@@ -283,7 +274,6 @@ export const ReticulumDiscussionDialog = ({
   canWrite,
   channelExpiryDurationMs,
   channelId,
-  compressingGif,
   files,
   loading,
   membersWithNames,
@@ -291,7 +281,7 @@ export const ReticulumDiscussionDialog = ({
   messages,
   myAddress,
   onClose,
-  onRemoveFile,
+  onFilesChange,
   onSelectFiles,
   onSend,
   onTypingChange,
@@ -304,7 +294,6 @@ export const ReticulumDiscussionDialog = ({
   reticulumMemberRolesReady = true,
   reticulumMentionUsers,
   reticulumChannelLinkAccess,
-  preparingFile,
   selectedGroup,
 }: ReticulumDiscussionDialogProps) => {
   const theme = useTheme();
@@ -505,7 +494,7 @@ export const ReticulumDiscussionDialog = ({
   }, [messages.length, open, rowVirtualizer]);
 
   const send = async () => {
-    if (!canWrite || !editor || sending || preparingFile || loading) return;
+    if (!canWrite || !editor || sending || loading) return;
     const normalizedMentions = normalizeExactReticulumMentions(
       editor.getJSON() as Record<string, unknown>,
       mentionSuggestions
@@ -595,7 +584,7 @@ export const ReticulumDiscussionDialog = ({
     }
   };
 
-  const closeDisabled = sending || preparingFile;
+  const closeDisabled = sending;
 
   // Android back closes the thread, not the whole chat under it, and like the
   // disabled close button it does nothing while a reply is going out.
@@ -632,15 +621,13 @@ export const ReticulumDiscussionDialog = ({
   });
 
   // The phone corner X: the text, the attachments and the expiry picked for
-  // this reply go, as after a send. Nothing goes while a reply is on its way
-  // or a file is still being prepared, which would land after the discard.
+  // this reply go, as after a send. Nothing goes while a reply is on its
+  // way.
   const discardComposer = () => {
     if (!editor || editor.isDestroyed || closeDisabled) return;
     editor.commands.clearContent();
-    // Last first, so every index still points at the file it meant.
-    for (let index = files.length - 1; index >= 0; index -= 1) {
-      onRemoveFile(index);
-    }
+    releaseWaitingFiles(files);
+    onFilesChange(() => []);
     setExpiryDurationMs(preferredExpiryDurationMs());
     resetComposerSize();
     // Clearing the editor emits no update, so the typing signal would linger.
@@ -771,51 +758,14 @@ export const ReticulumDiscussionDialog = ({
     />
   );
 
-  const preparingStatus = compressingGif ? (
-    <ReticulumGifCompressionStatus />
-  ) : preparingFile ? (
-    <Box sx={{ alignItems: 'center', display: 'flex', gap: 1, px: 0.5 }}>
-      <CircularProgress size={16} />
-      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>
-        {t('reticulum:discussion.preparing_attachment', {
-          postProcess: 'capitalizeFirstChar',
-        })}
-      </Typography>
-    </Box>
-  ) : null;
-
-  const fileThumbnail = (file: ReticulumDiscussionFile, sizePx: number) =>
-    file.previewUrl ? (
-      <Box
-        component="img"
-        src={file.previewUrl}
-        sx={{
-          borderRadius: '5px',
-          height: sizePx,
-          objectFit: 'cover',
-          width: sizePx,
-        }}
-      />
-    ) : file.isImage ? (
-      <ImageRoundedIcon sx={{ color: 'text.secondary' }} />
-    ) : (
-      <InsertDriveFileRoundedIcon sx={{ color: 'text.secondary' }} />
-    );
-
-  const fileNameLabel = (file: ReticulumDiscussionFile) => (
-    <Typography
-      sx={{
-        flex: 1,
-        fontSize: 12,
-        fontWeight: 600,
-        minWidth: 0,
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {file.fileName}
-    </Typography>
+  const fileTray = (
+    <ChatFileTray
+      files={files}
+      isSending={sending}
+      keepFocus={isMobile ? keepComposerFocus : undefined}
+      onChange={onFilesChange}
+      onSendAgain={() => void send()}
+    />
   );
 
   const writeNotice = !canWrite && (
@@ -1202,56 +1152,20 @@ export const ReticulumDiscussionDialog = ({
               padding: '3px 5px',
             }}
           >
-            {(files.length > 0 || preparingFile) && (
+            {files.length > 0 && (
               <Box
                 className="reticulum-discussion-composer__attachments"
                 sx={{
-                  alignItems: 'center',
-                  display: 'flex',
-                  // Two rows of chips, more scroll. Short of height they give
-                  // way down to one row, and the typing row never does.
-                  flexShrink: files.length > 0 ? 1 : 0,
-                  flexWrap: 'wrap',
-                  gap: '6px',
-                  maxHeight: 108,
-                  minHeight:
-                    files.length > 0 ? DISCUSSION_PHONE_CHIP_ROW_PX : undefined,
+                  // Short of height the files give way, and the typing row
+                  // never does.
+                  flexShrink: 1,
+                  minHeight: DISCUSSION_PHONE_FILE_ROW_PX,
                   overflowY: 'auto',
                   pt: '3px',
                   px: '3px',
                 }}
               >
-                {preparingStatus}
-                {files.map((file, index) => (
-                  <Box
-                    key={`${file.fileName}-${index}`}
-                    sx={{
-                      alignItems: 'center',
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      borderRadius: '8px',
-                      boxSizing: 'border-box',
-                      display: 'flex',
-                      gap: 1,
-                      maxWidth: 'min(280px, 100%)',
-                      minHeight: 48,
-                      minWidth: 0,
-                      p: '3px 2px 3px 6px',
-                    }}
-                  >
-                    {fileThumbnail(file, 36)}
-                    {fileNameLabel(file)}
-                    <ComposerDismissButton
-                      desktopIcon={<CloseRoundedIcon sx={{ fontSize: 17 }} />}
-                      keepFocus={keepComposerFocus}
-                      label={t('reticulum:discussion.remove_file', {
-                        fileName: file.fileName,
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                      onClick={() => onRemoveFile(index)}
-                    />
-                  </Box>
-                ))}
+                {fileTray}
               </Box>
             )}
             {/* Keeps the formatting tray and the typing row at their own
@@ -1286,58 +1200,7 @@ export const ReticulumDiscussionDialog = ({
           }}
         >
           <Box sx={{ mb: showSizeLip ? 1.25 : 0 }}>{sizeLip}</Box>
-          {(files.length > 0 || preparingFile) && (
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 1,
-                mb: 1,
-                px: 0.25,
-              }}
-            >
-              {preparingStatus}
-              {files.map((file, index) => (
-                <Box
-                  key={`${file.fileName}-${index}`}
-                  sx={{
-                    alignItems: 'center',
-                    backgroundColor: alpha(
-                      theme.palette.background.default,
-                      0.72
-                    ),
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    gap: 1,
-                    maxWidth: 280,
-                    minHeight: 48,
-                    p: 0.75,
-                  }}
-                >
-                  {fileThumbnail(file, 36)}
-                  {fileNameLabel(file)}
-                  <Tooltip
-                    title={t('reticulum:discussion.remove_attachment', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  >
-                    <IconButton
-                      aria-label={t('reticulum:discussion.remove_file', {
-                        fileName: file.fileName,
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                      onClick={() => onRemoveFile(index)}
-                      size="small"
-                    >
-                      <CloseRoundedIcon sx={{ fontSize: 17 }} />
-                    </IconButton>
-                  </Tooltip>
-                </Box>
-              ))}
-            </Box>
-          )}
+          {files.length > 0 && <Box sx={{ mb: 1 }}>{fileTray}</Box>}
 
           <Box
             sx={{

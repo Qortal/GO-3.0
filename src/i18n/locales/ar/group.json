@@ -143,7 +143,20 @@
   },
   "chat_files": {
     "album_picture": "الصورة {{number}} من {{total}}",
-    "album_video": "الفيديو {{number}} من {{total}}"
+    "album_video": "الفيديو {{number}} من {{total}}",
+    "tray": {
+      "as_files": "إرسال كملفات أصلية",
+      "as_pictures": "إرسال كصور",
+      "cancel": "عدم إرسال {{fileName}}",
+      "label": "ملفات للإرسال",
+      "not_sent": "لم يُرسل",
+      "only_pictures_in_edit": "لا يمكن إضافة سوى صورة إلى رسالة أُرسلت من قبل. أرسل الملفات الأخرى في رسالة جديدة.",
+      "place": "{{fileName}}، {{place}} من {{count}}. انقله بمفتاحي السهمين الأيسر والأيمن.",
+      "preparing": "جارٍ التحضير",
+      "sending": "جارٍ الإرسال",
+      "take_out": "إزالة {{fileName}}",
+      "too_many": "يمكن إرسال حتى {{count}} ملفًا في المرة الواحدة. لم تُضف الملفات الأخرى."
+    }
   },
   "chat_group": {
     "admins_area_only": "هذه المنطقة متاحة لمشرفي المجموعة.",
@@ -248,7 +261,6 @@
     "remove_category_menu": "إزالة الفئة",
     "remove_channel_button": "إزالة القناة",
     "remove_channel_menu": "إزالة القناة",
-    "remove_file": "إزالة الملف",
     "remove_gif": "إزالة GIF",
     "remove_image": "إزالة الصورة",
     "resize_channel_list": "تغيير حجم قائمة القنوات",

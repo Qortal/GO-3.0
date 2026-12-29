@@ -144,3 +144,23 @@ export function filePreviewAddress(metadata: unknown): string | null {
   webp.set(data, 20);
   return `data:image/webp;base64,${btoa(String.fromCharCode(...webp))}`;
 }
+
+/** The picture data of a WebP file, as it goes into a message, or null. */
+export function filePreviewFromWebp(webp: Uint8Array): string | null {
+  const view = new DataView(webp.buffer, webp.byteOffset, webp.byteLength);
+  const tagAt = (at: number) =>
+    String.fromCharCode(...webp.subarray(at, at + 4));
+  if (webp.length < 20 || tagAt(0) !== 'RIFF' || tagAt(8) !== 'WEBP') {
+    return null;
+  }
+  for (let at = 12; at + 8 <= webp.length; ) {
+    const length = view.getUint32(at + 4, true);
+    if (tagAt(at) === 'VP8 ') {
+      const data = webp.subarray(at + 8, at + 8 + length);
+      const preview = btoa(String.fromCharCode(...data));
+      return filePreviewAddress({ preview }) ? preview : null;
+    }
+    at += 8 + length + (length % 2);
+  }
+  return null;
+}

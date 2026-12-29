@@ -135,7 +135,20 @@
   },
   "chat_files": {
     "album_picture": "foto {{number}}/{{total}}",
-    "album_video": "video {{number}}/{{total}}"
+    "album_video": "video {{number}}/{{total}}",
+    "tray": {
+      "as_files": "Saada originaalfailidena",
+      "as_pictures": "Saada piltidena",
+      "cancel": "Ära saada faili {{fileName}}",
+      "label": "Saadetavad failid",
+      "not_sent": "Saatmata",
+      "only_pictures_in_edit": "Saadetud sõnumile saab lisada ainult pildi. Saada muud failid uue sõnumina.",
+      "place": "{{fileName}}, {{place}}/{{count}}. Liiguta vasak- ja paremnooleklahviga.",
+      "preparing": "Valmistan ette",
+      "sending": "Saadan",
+      "take_out": "Eemalda {{fileName}}",
+      "too_many": "Korraga saab saata kuni {{count}} faili. Ülejäänud jäid välja."
+    }
   },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
@@ -240,7 +253,6 @@
     "remove_category_menu": "Eemalda kategooria",
     "remove_channel_button": "Eemalda kanal",
     "remove_channel_menu": "Eemalda kanal",
-    "remove_file": "Eemalda fail",
     "remove_gif": "Eemalda GIF",
     "remove_image": "Eemalda pilt",
     "resize_channel_list": "Muuda kanalite loendi suurust",

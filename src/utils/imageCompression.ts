@@ -70,7 +70,7 @@ function blobToNamedImageFile(
  * us objects from the cordova File shim and from picker realms that fail
  * `instanceof Blob`, which makes Compressor.js reject them outright.
  */
-async function readAllBytes(file: Blob): Promise<ArrayBuffer> {
+export async function readAllBytes(file: Blob): Promise<ArrayBuffer> {
   // `new Response(x)` stringifies anything it does not recognise as a Blob
   // ("[object File]"), so only trust a read whose length matches.
   const expected = typeof file?.size === 'number' ? file.size : -1;
