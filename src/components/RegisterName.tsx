@@ -111,6 +111,9 @@ export const RegisterName = ({
 
   const openRegisterNameFunc = useCallback(
     (e) => {
+      // The name it is asked for, as from the search; else an empty field.
+      const name = e?.detail?.name;
+      if (typeof name === 'string') setRegisterNameValue(name);
       setIsOpen(true);
     },
     [setIsOpen]

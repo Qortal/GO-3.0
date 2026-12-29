@@ -267,6 +267,21 @@ describe('DirectChatHeader', () => {
       expect(screen.queryByTestId('direct-header-presence')).toBeNull();
     });
 
+    it('opens the files of a chat, also of your saved messages', () => {
+      setQdnAvatarCacheForTests(
+        createAvatarTestHarness({ handler: never }).cache
+      );
+      for (const isSelfDirect of [false, true]) {
+        const onOpenFiles = vi.fn();
+        renderHeader({ isSelfDirect, onOpenFiles });
+        fireEvent.click(button('Files'));
+        expect(onOpenFiles).toHaveBeenCalledTimes(1);
+        cleanup();
+      }
+      renderHeader();
+      expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
+    });
+
     it('puts the presence under the name', async () => {
       setQdnAvatarCacheForTests(
         createAvatarTestHarness({ handler: never }).cache

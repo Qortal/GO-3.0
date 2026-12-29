@@ -6,6 +6,9 @@ import {
   useRef,
 } from 'react';
 import ShortUniqueId from 'short-unique-id';
+import { useTranslation } from 'react-i18next';
+import { isReactionQueueItem } from '../components/Chat/optimisticReactions';
+import { executeEvent } from '../utils/events';
 import {
   describeSendError,
   recordSendFailure,
@@ -20,6 +23,10 @@ const uid = new ShortUniqueId({ length: 8 });
 export const useMessageQueue = () => useContext(MessageQueueContext);
 
 export const MessageQueueProvider = ({ children }) => {
+  const { t } = useTranslation(['core', 'group']);
+  // The queue outlives a render, and the language can change meanwhile.
+  const tRef = useRef(t);
+  tRef.current = t;
   const messageQueueRef = useRef([]);
   const [queueChats, setQueueChats] = useState({}); // Stores chats and status for display
   const maxRetries = 2;
@@ -65,6 +72,10 @@ export const MessageQueueProvider = ({ children }) => {
         identifier: tempId,
         groupDirectId,
         specialId: messageObj?.message?.specialId,
+        isEdit:
+          Boolean(messageObj?.chatReference) &&
+          !isReactionQueueItem({ type }) &&
+          messageObj?.message?.type !== 'reaction',
         canResend: messageObj?.canResend === true,
         splitId: messageObj?.splitId,
         // The photos and files it carries wait as long as the message does.
@@ -105,6 +116,17 @@ export const MessageQueueProvider = ({ children }) => {
       const updated = chats.slice();
       updated[index] = { ...updated[index], ...patch };
       return { ...prev, [groupDirectId]: updated };
+    });
+  }, []);
+
+  const dropQueuedChat = useCallback((groupDirectId, identifier) => {
+    setQueueChats((prev) => {
+      const chats = prev[groupDirectId];
+      if (!chats) return prev;
+      const kept = chats.filter((item) => item.identifier !== identifier);
+      const updated = { ...prev, [groupDirectId]: kept };
+      if (kept.length === 0) delete updated[groupDirectId];
+      return updated;
     });
   }, []);
 
@@ -207,11 +229,23 @@ export const MessageQueueProvider = ({ children }) => {
         }
 
         recordSendFailure(groupDirectId, attempts, error, attemptLog);
-        patchQueuedChat(groupDirectId, identifier, {
-          retries: attempts,
-          status: 'failed-permanent',
-          sendError,
-        });
+        if (currentMessage.isEdit) {
+          // The message itself is fine and shows as it was, not as one that
+          // is still being changed. Not after a logout, as below.
+          dropQueuedChat(groupDirectId, identifier);
+          if (messageQueueRef.current[0] === currentMessage) {
+            executeEvent('openGlobalSnackBar', {
+              message: tRef.current('group:message_item.edit_not_sent'),
+              type: 'error',
+            });
+          }
+        } else {
+          patchQueuedChat(groupDirectId, identifier, {
+            retries: attempts,
+            status: 'failed-permanent',
+            sendError,
+          });
+        }
         // Not after a logout, which has emptied the queue.
         if (
           currentMessage.canResend &&

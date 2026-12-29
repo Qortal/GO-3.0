@@ -181,6 +181,42 @@ describe('ChatList marking messages seen', () => {
     vi.unstubAllGlobals();
   });
 
+  it('gives an edited row the times from the history and the live edits', async () => {
+    const old = {
+      ...reticulumMessage('m1'),
+      isEdit: true,
+      editTimestamp: 20,
+      editTimestamps: [10, 20],
+    };
+    const fresh = reticulumMessage('m2');
+    const edit = (timestamp: number) => ({
+      message: '<p>new</p>',
+      messageText: '<p>new</p>',
+      timestamp,
+    });
+    render(
+      parked(true, {
+        chatId: 'group-1:general',
+        chatReferences: {
+          m1: { edit: edit(30), editTimes: [20, 30] },
+          m2: { edit: edit(40) },
+        },
+        initialMessages: [old, fresh],
+      })
+    );
+    await flushPositioning();
+    expect(rows.lastMessage.get('m1')).toMatchObject({
+      isEdit: true,
+      messageText: '<p>new</p>',
+      editTimestamp: 30,
+      editTimestamps: [10, 20, 30],
+    });
+    expect(rows.lastMessage.get('m2')).toMatchObject({
+      isEdit: true,
+      editTimestamps: [40],
+    });
+  });
+
   it('draws no row when the last message is seen', async () => {
     const sources = [
       reticulumMessage('m1'),

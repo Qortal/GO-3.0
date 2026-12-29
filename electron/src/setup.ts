@@ -116,6 +116,10 @@ import {
   type ReticulumChatEvent,
   type ReticulumChatHistoryReadOptions,
 } from './reticulum-chat';
+import {
+  EMPTY_RETICULUM_CHAT_FILES_PAGE,
+  reticulumChatFilesOptions,
+} from './reticulum-chat-files';
 import { startCallManager, stopCallManager, getCallManager } from './call';
 import type { DmCallLinkControlPayload } from './call';
 import {
@@ -4375,6 +4379,57 @@ ipcMain.handle(
     return manager
       ? manager.getDirectHistory(myAddress, peerAddress, limit)
       : [];
+  }
+);
+
+// The list of a chat's files: what this computer holds, page by page.
+ipcMain.handle(
+  'reticulumChat:listDirectFiles',
+  async (
+    _event,
+    myAddress: unknown,
+    peerAddress: unknown,
+    options: unknown
+  ) => {
+    const settings = await readAppSettings();
+    if (!isReticulumChatEffectivelyEnabled(settings)) {
+      return EMPTY_RETICULUM_CHAT_FILES_PAGE;
+    }
+    const manager = getReticulumChatManager();
+    return manager
+      ? manager.listDirectFiles(
+          String(myAddress ?? '').trim(),
+          String(peerAddress ?? '').trim(),
+          reticulumChatFilesOptions(options)
+        )
+      : EMPTY_RETICULUM_CHAT_FILES_PAGE;
+  }
+);
+
+ipcMain.handle(
+  'reticulumChat:listGroupFiles',
+  async (_event, groupId: number, options: unknown) => {
+    const manager = getReticulumChatManager();
+    return manager
+      ? readReticulumGroupState(EMPTY_RETICULUM_CHAT_FILES_PAGE, () =>
+          manager.listGroupFiles(groupId, reticulumChatFilesOptions(options))
+        )
+      : EMPTY_RETICULUM_CHAT_FILES_PAGE;
+  }
+);
+
+ipcMain.handle(
+  'reticulumChat:lookFurtherBackForFiles',
+  async (_event, groupId: number, channelId?: string) => {
+    const manager = getReticulumChatManager();
+    return manager
+      ? readReticulumGroupState(false, () =>
+          manager.lookFurtherBackForFiles(
+            groupId,
+            typeof channelId === 'string' ? channelId : undefined
+          )
+        )
+      : false;
   }
 );
 

@@ -3,6 +3,11 @@ import { openQortalLink } from '../../utils/qortalLink/openQortalLink';
 import { QORTAL_PROTOCOL } from '../../constants/constants';
 import { officialAppList } from '../Apps/config/officialApps';
 import { executeEvent } from '../../utils/events';
+import {
+  findListedApp,
+  isChainId,
+  nameTyped,
+} from '../../utils/nameDestination';
 import { gatewayHttpsToQortalLink } from '../../utils/paymentLink';
 import {
   getAppOpenCountKey,
@@ -10,8 +15,13 @@ import {
   type AppOpenCounts,
 } from './mobileAppOpenCounts';
 import { getOpenTabKey } from './mobileTabOrganization';
-import { getTabAppIdentity } from './privateAppTabIdentity';
-import { launchAppWindow, openOrSelectTab, type OpenTab } from './useOpenTabs';
+import { getTabAppIdentity, isPrivateAppTab } from './privateAppTabIdentity';
+import {
+  canOpenTabAgain,
+  launchAppWindow,
+  openOrSelectTab,
+  type OpenTab,
+} from './useOpenTabs';
 
 export const MOBILE_APPS_SEARCH_PLACEHOLDER = 'qortal://';
 
@@ -23,8 +33,6 @@ const MAX_TAB_SUGGESTIONS = 5;
 const MAX_SAVED_SUGGESTIONS = 3;
 /** scoreAppSearchMatch: the name or title typed in full. */
 const EXACT_SCORE = 900;
-/** The letters are in the name or title; below that only in tags or texts. */
-const NAMED_SCORE = 450;
 
 export function normalizeQortalInput(value: string) {
   const trimmed = (value || '').trim();
@@ -53,14 +61,35 @@ export function isBareQortalNameQuery(query: string): boolean {
 }
 
 /**
+ * How an address begins: a link with its "qortal://" or without ("APP/Torq"),
+ * or a web address. "and/or" is none: a name can have a "/" in it.
+ */
+const ADDRESS_START =
+  /^(?:(?:app|website|use-[a-z-]+)\/|[a-z][a-z0-9+.-]*:\/\/)/i;
+
+/**
  * The name typed on its own ("torq", "qortal://torq"), or null: such a name
- * may stand for an app, a website or an account (findNameDestination).
+ * may stand for an app, a website or an account (findNameDestination). Text
+ * without "qortal://" is the name as it stands, with any sign in it.
  */
 export function typedNameOf(query: string): string | null {
-  if (!isBareQortalNameQuery(query)) return null;
+  const typed = (query || '').trim();
+  if (isChainId(typed)) return typed;
+  if (/^qortal:\/\//i.test(typed)) {
+    if (!isBareQortalNameQuery(typed)) return null;
+    const link = parseQortalLink(typed);
+    if (link?.kind !== 'resource' || link.path) return null;
+    return isChainId(link.name) ? link.name : nameTyped(link.name);
+  }
+  return ADDRESS_START.test(typed) ? null : nameTyped(typed);
+}
+
+/** Whether a link was typed, not words too few or too many for a name ("to"). */
+function isTypedLink(query: string): boolean {
+  if (!ADDRESS_START.test(query.trim())) return false;
   const link = parseQortalLink(normalizeQortalInput(query));
-  if (link?.kind !== 'resource' || link.path || link.identifier) return null;
-  return link.name || null;
+  if (!link || !isBareQortalNameQuery(query)) return Boolean(link);
+  return link.kind === 'resource' && Boolean(link.path);
 }
 
 /**
@@ -86,6 +115,8 @@ export type NamedTab = { tab: OpenTab; title: string };
 
 export type AppsSearchSuggestion =
   | { type: 'link'; label: string }
+  /** All of the library's apps and websites with these words. */
+  | { type: 'library'; query: string }
   /** A name typed on its own: its app, website or page in the Explorer. */
   | { type: 'name'; name: string }
   /** `openTab`: the app is open, and the row goes to that tab. */
@@ -212,23 +243,33 @@ function rankNamedTabs(
     .map(({ item, score }) => ({ ...item, score }));
 }
 
+/**
+ * The key of the app an open tab shows; null for one from Dev Mode: the
+ * published app of its name is another.
+ */
+const tabAppKey = (tab: OpenTab): string | null =>
+  tab.internal || isPrivateAppTab(tab) || canOpenTabAgain(tab)
+    ? getOpenTabKey(tab)
+    : null;
+
 /** The app a row stands for; null for a page in one, or the typed link. */
 const rowAppKey = (item: AppsSearchSuggestion): string | null => {
   if (item.type === 'app') return getAppOpenCountKey(item.app);
-  if (item.type === 'tab') return getOpenTabKey(item.tab);
+  if (item.type === 'tab') return tabAppKey(item.tab);
   if (item.type === 'saved' && !item.tab.path) return getOpenTabKey(item.tab);
   return null;
 };
 
 /**
- * What the search shows for `query`, best first, as the desktop Hub's search
- * bar groups it: the open tabs, the pinned apps and bookmarks, the library's
- * apps and websites, then the link itself. An app shows once, in the first
- * group that has it. An app whose name is typed in full comes before
- * everything else, its website too, and before tabs and pins that only hold
- * the word. A name that no app or website here has can still be opened: that
- * row comes last, or first when nothing else is named like it. With nothing
- * typed: the official apps, most opened first.
+ * What the search shows for `query`. The first row is the one Enter opens: a
+ * name typed on its own has its app there, or else its website, wherever they
+ * were in the list, and a name with neither here has the row that looks it up
+ * (findNameDestination); a link has its own row. The rest is best first, as
+ * the desktop Hub's search bar groups it: the open tabs, the pinned apps and
+ * bookmarks, then the library's apps and websites. An app shows once, in the
+ * first group that has it; one with its title typed in full comes before tabs
+ * and pins that only hold the word. The last row searches the library for all
+ * there is. With nothing typed: the official apps, most opened first.
  */
 export function buildAppsSearchSuggestions(
   query: string,
@@ -246,15 +287,17 @@ export function buildAppsSearchSuggestions(
   );
   const openByKey = new Map<string, OpenTab>();
   for (const { tab } of others) {
-    const key = getOpenTabKey(tab);
-    if (!openByKey.has(key)) openByKey.set(key, tab);
+    const key = tabAppKey(tab);
+    if (key && !openByKey.has(key)) openByKey.set(key, tab);
   }
   const appRow = (app: any): AppsSearchSuggestion => {
     const openTab = openByKey.get(getAppOpenCountKey(app));
     return openTab ? { type: 'app', app, openTab } : { type: 'app', app };
   };
 
-  const q = (query || '').trim().toLowerCase();
+  // "qortal://torq" finds what "torq" does.
+  const typedName = typedNameOf(query);
+  const q = (typedName ?? query ?? '').trim().toLowerCase();
   if (!q) {
     return sortAppsByOpenCount(
       availableQapps.filter((app) =>
@@ -281,7 +324,8 @@ export function buildAppsSearchSuggestions(
     .slice(0, MAX_TAB_SUGGESTIONS)
     .forEach(({ tab, title, score }) => {
       ownScore = Math.max(ownScore, score);
-      shown.add(getOpenTabKey(tab));
+      const key = tabAppKey(tab);
+      if (key) shown.add(key);
       list.push({ type: 'tab', tab, title });
     });
 
@@ -318,45 +362,32 @@ export function buildAppsSearchSuggestions(
     savedRows += 1;
   }
 
-  const exactNameMatch = matchedApps.some(
-    (app) => String(app?.name ?? '').toLowerCase() === q
-  );
-  // Bare names like "QWB" are also valid qortal://WEBSITE links, which used to
-  // steal the top suggestion and hide the real APP. Prefer the matched app.
-  const typedName = typedNameOf(query);
-  const showLinkSuggestion =
-    canOpenQueryAsQortalLink(query) &&
-    (!isBareQortalNameQuery(query) || !exactNameMatch);
-
-  const appSlots = MAX_SUGGESTIONS - (showLinkSuggestion ? 1 : 0);
+  const own = typedName ? findListedApp(typedName, availableQapps) : undefined;
+  const isLink = !typedName && isTypedLink(query);
+  const appSlots = MAX_SUGGESTIONS - (isLink || (typedName && !own) ? 1 : 0);
   const appRows = matchedApps
     .filter((app) => !shown.has(getAppOpenCountKey(app)))
-    .slice(0, Math.max(0, appSlots));
+    .slice(0, appSlots);
   const bestScore = appRows[0] ? scoreAppSearchMatch(appRows[0], q) : 0;
   if (bestScore >= EXACT_SCORE && bestScore > ownScore) {
     list.unshift(appRow(appRows.shift()));
   }
   appRows.forEach((app) => list.push(appRow(app)));
 
-  // The name's app before its website, open or pinned as that may be.
-  const ownApp = matchedApps.find(
-    (app) => isApp(app) && String(app?.name ?? '').toLowerCase() === q
-  );
-  if (ownApp) {
-    const key = getAppOpenCountKey(ownApp);
-    const at = list.findIndex((item) => rowAppKey(item) === key);
-    if (at > 0 && rowAppKey(list[0]) !== key) {
-      list.unshift(...list.splice(at, 1));
-    }
+  if (typedName) {
+    const rowOf = (service: 'APP' | 'WEBSITE') => {
+      const key = `${service}|${typedName}`.toLowerCase();
+      return list.findIndex((item) => rowAppKey(item)?.toLowerCase() === key);
+    };
+    let at = rowOf('APP');
+    // Only the library knows that there is no app.
+    if (at < 0 && own && !isApp(own)) at = rowOf('WEBSITE');
+    const [first] = at < 0 ? [] : list.splice(at, 1);
+    list.unshift(first ?? { type: 'name', name: typedName });
+  } else if (isLink) {
+    list.unshift({ type: 'link', label: openAsLinkLabel });
   }
-
-  if (showLinkSuggestion && typedName) {
-    const row: AppsSearchSuggestion = { type: 'name', name: typedName };
-    if (Math.max(ownScore, bestScore) >= NAMED_SCORE) list.push(row);
-    else list.unshift(row);
-  } else if (showLinkSuggestion) {
-    list.push({ type: 'link', label: openAsLinkLabel });
-  }
+  list.push({ type: 'library', query: typedName ?? query.trim() });
   return list;
 }
 
@@ -364,6 +395,21 @@ export function openAppsSearchApp(app: any) {
   executeEvent('recordAppOpen', { data: app });
   executeEvent('addTab', { data: app });
   executeEvent('open-apps-mode', {});
+}
+
+/** The open tab of a published app or website, other than the one on screen. */
+export function findOpenTabOf(
+  app: { service: string; name: string },
+  tabs: readonly OpenTab[],
+  onScreenTabId?: string
+): OpenTab | undefined {
+  const key = `${app.service}|${app.name}`.toLowerCase();
+  return tabs.find(
+    (tab) =>
+      (!onScreenTabId || tab.tabId !== onScreenTabId) &&
+      canOpenTabAgain(tab) &&
+      getOpenTabKey(tab).toLowerCase() === key
+  );
 }
 
 /** Goes to an open tab, or opens a pinned app or bookmark. */
@@ -378,43 +424,16 @@ export function openAppsSearchTabAgain(tab: OpenTab) {
   executeEvent('open-apps-mode', {});
 }
 
-/**
- * Resolve a typed query to a tab. Bare names that match a published APP open
- * as APP (not the default WEBSITE guess from extractComponents). An app's
- * page or a group's link opens as such (openQortalLink.ts).
- */
-export function openAppsSearchLink(
-  query: string,
-  availableQapps: any[] = []
-): boolean {
-  const normalized = normalizeQortalInput(query);
-  const link = parseQortalLink(normalized);
-  if (!link) return false;
-  if (link.kind !== 'resource') {
-    void openQortalLink(link);
-    return true;
-  }
-  let { service, name } = link;
-  const { identifier, path } = link;
-
-  if (
-    isBareQortalNameQuery(query) &&
-    service === 'WEBSITE' &&
-    typeof name === 'string' &&
-    name
-  ) {
-    const matchedApp = availableQapps.find(
-      (app) =>
-        String(app?.service ?? '').toUpperCase() === 'APP' &&
-        String(app?.name ?? '').toLowerCase() === name.toLowerCase()
-    );
-    if (matchedApp) {
-      service = 'APP';
-      name = matchedApp.name;
-    }
-  }
-
-  executeEvent('addTab', { data: { service, name, identifier, path } });
+/** All of the library's apps and websites with these words, in the library. */
+export function openLibrarySearch(query: string) {
+  executeEvent('openAppsLibrarySearch', { data: { query } });
   executeEvent('open-apps-mode', {});
+}
+
+/** Opens what was typed as the link it is, of any kind (openQortalLink.ts). */
+export function openAppsSearchLink(query: string): boolean {
+  const link = parseQortalLink(normalizeQortalInput(query));
+  if (!link) return false;
+  void openQortalLink(link);
   return true;
 }

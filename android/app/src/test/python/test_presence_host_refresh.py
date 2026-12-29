@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
 sys.dont_write_bytecode = True
 
-from _host_test_support import _wait_for  # noqa: E402
+from _host_test_support import HalfAPacket, _wait_for  # noqa: E402
 
 calls = []
 _fd_counter = [500]
@@ -44,6 +44,10 @@ class BackboneInterface:
     deregistered = []
 
     @staticmethod
+    def _dp_ec_reset(interface):
+        interface.transmit_buffer = b""
+
+    @staticmethod
     def deregister_fileno(fileno):
         BackboneInterface.deregistered.append(fileno)
 
@@ -60,14 +64,13 @@ class Iface:
         self.detached = False
         self.reconnecting = False
         self.socket = None
-        self.frame_buffer = b"x"
+        self.receive_buffer = HalfAPacket()
         self.transmit_buffer = b"y"
         self.fail = False
         self.gates = []
         self.dials = 0
         self.max_reconnect_tries = None
         self.never_connected = False
-        self.wants_tunnel = False
         self.previous = None
         self.previous_open_at_dial = []
 
@@ -93,6 +96,7 @@ class Iface:
         self.socket = sock
         self.previous = sock
         BackboneInterface.spawned_interface_filenos[sock.fileno()] = self
+        Transport.synthesize_tunnel(self)  # RNS does so in connect()
         self.online = True
         return True
 
@@ -212,6 +216,7 @@ def test_refresh_network():
     a, b = Transport.interfaces
     for interface in (a, b):
         assert interface.connect(initial=True)
+    del calls[:]
 
     # ── nothing happens before the bridge, and RNS, are up ──
     assert h.refresh_network("early") == 0
@@ -243,7 +248,7 @@ def test_refresh_network():
     assert a.previous_open_at_dial[-1] and b.previous_open_at_dial[-1]
     assert _wait_for(lambda: old_a.closed and old_b.closed)
     assert len(_live(a)) == 1 and len(_live(b)) == 1
-    assert a.IN and a.OUT and not a.reconnecting and a.frame_buffer == b""
+    assert a.IN and a.OUT and not a.reconnecting and not a.receive_buffer and not a.transmit_buffer
     assert _wait_for(lambda: calls.count(("maint", "network_resume")) >= 1)
     assert calls.count(("tunnel", "a")) == 1
 
@@ -304,7 +309,7 @@ def test_refresh_network():
     a._qortal_dialed_at = b._qortal_dialed_at = 0.0
     h.refresh_network("switch-4", 2.0)  # c is not in Transport.interfaces yet
     slow.set()
-    assert _wait_for(lambda: c.online and c.wants_tunnel)
+    assert _wait_for(lambda: c.online and ("tunnel", "c") in calls)
     assert len(_live(c)) == 1 and not c.detached
 
     # ── a hub RNS is still building when a pause lands ──

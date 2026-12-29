@@ -26,6 +26,7 @@ import {
   resumeAllQueues,
 } from '../../App';
 import { isExtMsg } from '../../background/background.ts';
+import { mergeEditTimes } from './editTimes';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import {
   decodeBase64ForUIChatMessages,
@@ -84,8 +85,14 @@ function stripHtmlToPlain(html: string): string {
 /** Same as ChatGroup: merge edit/reaction items from combined/decoded response into chatReferences */
 function mergeGroupChatReferences(
   combineUIAndExtensionMsgs: any[],
-  prev: Record<string, { edit?: any; reactions?: Record<string, any[]> }>
-): Record<string, { edit?: any; reactions?: Record<string, any[]> }> {
+  prev: Record<
+    string,
+    { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+  >
+): Record<
+  string,
+  { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+> {
   const organizedChatReferences = { ...prev };
   (combineUIAndExtensionMsgs || [])
     .filter(
@@ -104,11 +111,19 @@ function mergeGroupChatReferences(
           organizedChatReferences[item.chatReference] = {
             ...(organizedChatReferences[item.chatReference] || {}),
             edit: item.decryptedData,
+            editTimes: mergeEditTimes(
+              organizedChatReferences[item.chatReference]?.editTimes,
+              item.timestamp
+            ),
           };
         } else if (item?.type === 'edit' || item?.isEdited) {
           organizedChatReferences[item.chatReference] = {
             ...(organizedChatReferences[item.chatReference] || {}),
             edit: item,
+            editTimes: mergeEditTimes(
+              organizedChatReferences[item.chatReference]?.editTimes,
+              item.timestamp
+            ),
           };
         } else {
           const content = item?.content || item.decryptedData?.content;
@@ -199,7 +214,10 @@ export function MiniGroupThread({
   const { queueChats, addToQueue, processWithNewMessages } = useMessageQueue();
   const [messages, setMessages] = useState<any[]>([]);
   const [chatReferences, setChatReferences] = useState<
-    Record<string, { edit?: any; reactions?: Record<string, any[]> }>
+    Record<
+      string,
+      { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+    >
   >({});
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);

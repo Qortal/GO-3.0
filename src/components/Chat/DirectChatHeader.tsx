@@ -14,6 +14,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CallEndRoundedIcon from '@mui/icons-material/CallEndRounded';
 import CallRoundedIcon from '@mui/icons-material/CallRounded';
+import FolderRoundedIcon from '@mui/icons-material/FolderRounded';
 import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
 import PersonRemoveRoundedIcon from '@mui/icons-material/PersonRemoveRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
@@ -96,6 +97,8 @@ export type DirectChatHeaderProps = {
   friendActionBusy: boolean;
   onToggleFriend: () => void;
   call: DirectChatHeaderCall;
+  /** Opens what was shared in this chat; absent where there is no such list. */
+  onOpenFiles?: () => void;
   /**
    * The next message here is sealed (the conversation encrypts): a lock
    * after the name on phones, "End-to-end encrypted" under it on desktop.
@@ -204,6 +207,7 @@ export function DirectChatHeader({
   friendActionBusy,
   onToggleFriend,
   call,
+  onOpenFiles,
   encrypted = false,
 }: DirectChatHeaderProps) {
   const theme = useTheme();
@@ -311,6 +315,20 @@ export function DirectChatHeader({
     const fullSrc = buildUserAvatarPreviewUrl(getBaseApiReact(), partner?.name);
     showAvatarPreview(fullSrc, shownSrc);
   };
+
+  const filesLabel = t('group:chat_files.list.title');
+  const filesButton = onOpenFiles ? (
+    <Tooltip title={filesLabel}>
+      <IconButton
+        aria-label={filesLabel}
+        onClick={onOpenFiles}
+        size="small"
+        sx={[actionSx, { color: 'text.secondary' }]}
+      >
+        <FolderRoundedIcon sx={{ fontSize: iconPx }} />
+      </IconButton>
+    </Tooltip>
+  ) : null;
 
   return (
     <Box
@@ -644,6 +662,12 @@ export function DirectChatHeader({
               </Box>
             </Tooltip>
           )}
+          {filesButton}
+        </Box>
+      )}
+      {!showActions && filesButton && (
+        <Box sx={{ display: 'flex', flexShrink: 0, marginLeft: 'auto' }}>
+          {filesButton}
         </Box>
       )}
       <AvatarPreviewModal

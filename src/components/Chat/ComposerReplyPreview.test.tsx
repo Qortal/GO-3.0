@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from '@mui/material';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -47,6 +48,28 @@ describe('ComposerReplyPreview', () => {
     });
     await user.click(cancel);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['light', 'rgb(1, 1, 1)'],
+    ['dark', 'rgb(2, 2, 2)'],
+  ] as const)('shows the name so that it can be read, %s', (mode, color) => {
+    const theme = createTheme({
+      palette: {
+        mode,
+        primary: { main: 'rgb(2, 2, 2)' },
+        text: { primary: 'rgb(1, 1, 1)' },
+      },
+    });
+    render(
+      <ThemeProvider theme={theme}>
+        <ComposerReplyPreview
+          message={{ senderName: 'alice', messageText: '<p>hello</p>' }}
+          onCancel={vi.fn()}
+        />
+      </ThemeProvider>
+    );
+    expect(screen.getByText('alice')).toHaveStyle({ color });
   });
 
   it('names an attachment-only message and an unknown sender', () => {
@@ -212,6 +235,33 @@ describe('ComposerReplyPreview thumbnail', () => {
     );
     expect(screen.getByText('Video')).toBeInTheDocument();
     expect(screen.getByTestId('VideocamRoundedIcon')).toBeInTheDocument();
+
+    const file = (fileName: string) => ({
+      reticulumResource: true,
+      fileHash: fileName,
+      fileName,
+      mimeType: 'application/pdf',
+    });
+    rerender(
+      <ComposerReplyPreview
+        message={{ senderName: 'alice', attachments: [file('plan.pdf')] }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByTitle('plan.pdf')).toHaveTextContent('plan.pdf');
+    expect(screen.getByTestId('PictureAsPdfRoundedIcon')).toBeInTheDocument();
+
+    rerender(
+      <ComposerReplyPreview
+        message={{
+          senderName: 'alice',
+          attachments: [file('plan.pdf'), file('map.pdf')],
+        }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.queryByTitle('plan.pdf')).toBeNull();
+    expect(screen.getByText('2 attachments')).toBeInTheDocument();
   });
 
   it('jumps to the message from the picture too', async () => {

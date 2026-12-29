@@ -1311,6 +1311,17 @@ export function reticulumChatRelayGroupHash(groupId: number): string {
     .digest('hex');
 }
 
+/** What decides whether an edit or delete belongs to a message, and when. */
+type MessageMutation = Pick<
+  ReticulumChatEvent,
+  | 'eventType'
+  | 'targetEventId'
+  | 'groupId'
+  | 'channelId'
+  | 'authorAddress'
+  | 'timestamp'
+>;
+
 function rowToEvent(row: EventRow): ReticulumChatEvent {
   const mentionTargets = parseMentionTargets(row.mention_targets);
   const authorStreamId = normalizeReticulumChatAuthorStreamId(
@@ -5645,6 +5656,103 @@ export class ReticulumChatDatabase {
     return rows.map(rowToDirectEvent);
   }
 
+  /**
+   * Messages of a direct chat that still stand, newest first, each with its
+   * latest edit: `limit` older ones than `before`, or those in `eventIds`.
+   */
+  getDirectMessagesBefore(
+    conversationId: string,
+    options: {
+      before?: { timestamp: number; eventId: string } | null;
+      eventIds?: readonly string[];
+      excludedSenderAddresses?: readonly string[];
+      limit: number;
+    }
+  ): {
+    messages: { event: ReticulumDmEvent; edit: ReticulumDmEvent | null }[];
+    oldest: { timestamp: number; eventId: string } | null;
+    hasMore: boolean;
+  } {
+    const none = { messages: [], oldest: null, hasMore: false };
+    const normalized = normalizeReticulumDmConversationId(conversationId);
+    if (!normalized) return none;
+    const now = Date.now();
+    this.pruneExpiredDirectMessagesThrottled(now);
+    const limit = Math.max(1, Math.min(500, Math.floor(options.limit)));
+    const excluded = normalizeExcludedAuthors(
+      options.excludedSenderAddresses ?? []
+    );
+    const only = options.eventIds?.slice(0, limit);
+    if (only && only.length === 0) return none;
+    const clauses = [
+      'conversation_id = ?',
+      "event_type = 'message'",
+      '(expires_at IS NULL OR expires_at > ?)',
+    ];
+    const params: Array<string | number> = [normalized, now];
+    if (options.before) {
+      const { timestamp, eventId } = options.before;
+      clauses.push('(timestamp < ? OR (timestamp = ? AND event_id < ?))');
+      params.push(timestamp, timestamp, eventId);
+    }
+    if (only) {
+      clauses.push(`event_id IN (${only.map(() => '?').join(', ')})`);
+      params.push(...only);
+    }
+    if (excluded.length > 0) {
+      clauses.push(
+        `sender_address NOT IN (${excluded.map(() => '?').join(', ')})`
+      );
+      params.push(...excluded);
+    }
+    const rows = this.db
+      .prepare(
+        `
+        SELECT * FROM rchat_dm_events AS direct_messages
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY timestamp DESC, event_id DESC
+        LIMIT ?
+      `
+      )
+      .all(...params, limit) as DirectEventRow[];
+    const last = rows[rows.length - 1];
+    if (!last) return none;
+    // The + keeps SQLite from going through every message of the chat for it.
+    const changes = this.db
+      .prepare(
+        `
+        SELECT * FROM rchat_dm_events AS direct_changes
+        WHERE target_event_id IN (${rows.map(() => '?').join(', ')})
+          AND +conversation_id = ?
+          AND event_type IN ('edit', 'delete')
+        ORDER BY timestamp ASC, event_id ASC
+      `
+      )
+      .all(...rows.map((row) => row.event_id), normalized) as DirectEventRow[];
+    const senders = new Map(rows.map((row) => [row.event_id, row]));
+    const deleted = new Set<string>();
+    const edits = new Map<string, DirectEventRow>();
+    for (const change of changes) {
+      const target = senders.get(change.target_event_id ?? '');
+      if (!target || target.sender_address !== change.sender_address) continue;
+      if (change.event_type === 'delete') deleted.add(target.event_id);
+      else edits.set(target.event_id, change);
+    }
+    return {
+      messages: rows
+        .filter((row) => !deleted.has(row.event_id))
+        .map((row) => {
+          const edit = edits.get(row.event_id);
+          return {
+            event: rowToDirectEvent(row),
+            edit: edit ? rowToDirectEvent(edit) : null,
+          };
+        }),
+      oldest: { timestamp: last.timestamp, eventId: last.event_id },
+      hasMore: !only && rows.length >= limit,
+    };
+  }
+
   getDirectEventsAfter(
     conversationId: string,
     afterTimestamp: number,
@@ -8643,7 +8751,7 @@ export class ReticulumChatDatabase {
   }
 
   private isMutationForMessageRoot(
-    event: ReticulumChatEvent,
+    event: MessageMutation,
     root: ReticulumChatEvent
   ): boolean {
     return (
@@ -11330,6 +11438,88 @@ export class ReticulumChatDatabase {
     );
   }
 
+  /**
+   * When each of these messages was edited, oldest first, for the messages
+   * that were. Their rows hold the newest text only, so without this a
+   * message read from the history doesn't say that it was edited.
+   */
+  getEditTimestampsForMessages(
+    messages: readonly ReticulumChatEvent[]
+  ): Map<string, number[]> {
+    const rootsById = new Map(
+      messages
+        .filter(
+          (event) =>
+            event.eventType === 'message' ||
+            event.eventType === 'attachment_manifest'
+        )
+        .slice(0, 501)
+        .map((event) => [event.eventId, event])
+    );
+    const timesByRoot = new Map<string, Set<number>>();
+    if (rootsById.size === 0) return new Map();
+    const collect = (event: MessageMutation) => {
+      const root = rootsById.get(event.targetEventId ?? '');
+      if (!root || !this.isMutationForMessageRoot(event, root)) return;
+      const times = timesByRoot.get(root.eventId) ?? new Set<number>();
+      times.add(event.timestamp);
+      timesByRoot.set(root.eventId, times);
+    };
+    const rows = this.db
+      .prepare(
+        `
+          SELECT target_event_id, group_id, channel_id, author_address, timestamp
+          FROM reticulum_chat_events
+          INDEXED BY idx_reticulum_chat_events_target
+          WHERE event_type = 'edit'
+            AND target_event_id IN (${[...rootsById].map(() => '?').join(', ')})
+            AND ${RETICULUM_CHAT_VISIBLE_EVENT_SQL}
+        `
+      )
+      .all(...rootsById.keys()) as Array<
+      Pick<
+        EventRow,
+        | 'target_event_id'
+        | 'group_id'
+        | 'channel_id'
+        | 'author_address'
+        | 'timestamp'
+      >
+    >;
+    for (const row of rows) {
+      collect({
+        eventType: 'edit',
+        targetEventId: row.target_event_id ?? undefined,
+        groupId: row.group_id,
+        channelId: row.channel_id,
+        authorAddress: row.author_address,
+        timestamp: row.timestamp,
+      });
+    }
+    const groupIds = new Set(messages.map((event) => event.groupId));
+    for (const groupId of groupIds) {
+      for (const event of this.memoryEvents.eventsInGroup(groupId)) {
+        if (event.eventType === 'edit' && this.eventIsVisible(event)) {
+          collect(event);
+        }
+      }
+    }
+    for (const root of rootsById.values()) {
+      // The edits themselves may be gone from the cache: the message still
+      // knows the time of its newest one.
+      const updatedAt = projectionUpdatedAtByEvent.get(root) ?? 0;
+      if (updatedAt > root.timestamp && !timesByRoot.has(root.eventId)) {
+        timesByRoot.set(root.eventId, new Set([updatedAt]));
+      }
+    }
+    return new Map(
+      [...timesByRoot].map(([eventId, times]) => [
+        eventId,
+        [...times].sort((left, right) => left - right),
+      ])
+    );
+  }
+
   getDiscussionIndex(
     groupId: number,
     channelId: string,
@@ -11361,9 +11551,23 @@ export class ReticulumChatDatabase {
               AND channel_id = ?
               AND reply_to_event_id IS NULL
             UNION
+            -- Answers to a message that isn't here count under it.
+            SELECT orphan.root_event_id, orphan.reply_to_event_id
+            FROM rchat_message_projection AS orphan
+            WHERE orphan.group_id = ?
+              AND orphan.channel_id = ?
+              AND orphan.reply_to_event_id IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1
+                FROM rchat_message_projection AS target
+                WHERE target.root_event_id = orphan.reply_to_event_id
+                  AND target.group_id = orphan.group_id
+                  AND target.channel_id = orphan.channel_id
+              )
+            UNION
             SELECT child.root_event_id, tree.discussion_root_id
-            FROM rchat_message_projection AS child
-            JOIN discussion_tree AS tree
+            FROM discussion_tree AS tree
+            CROSS JOIN rchat_message_projection AS child
               ON child.reply_to_event_id = tree.event_id
             WHERE child.group_id = ?
               AND child.channel_id = ?
@@ -11385,6 +11589,8 @@ export class ReticulumChatDatabase {
         normalizedChannelId,
         groupId,
         normalizedChannelId,
+        groupId,
+        normalizedChannelId,
         now,
         ...excludedAuthors
       ) as Array<{ discussion_root_id: string; reply_count: number }>;
@@ -11392,39 +11598,50 @@ export class ReticulumChatDatabase {
     return buildReticulumDiscussionIndex(rows);
   }
 
+  /**
+   * The whole conversation a message belongs to, and the id of its first
+   * message, which may not be here itself.
+   */
   getDiscussionMessages(
     groupId: number,
     channelId: string,
     eventId: string,
     excludedAuthorAddresses: readonly string[] = []
-  ): ReticulumChatEvent[] {
+  ): { rootEventId: string; messages: ReticulumChatEvent[] } {
     const normalizedEventId = String(eventId || '').trim();
-    if (!normalizedEventId) return [];
+    if (!normalizedEventId) return { rootEventId: '', messages: [] };
     const now = Date.now();
     const normalizedChannelId = normalizeReticulumChatChannelId(channelId);
     const excludedAuthors = normalizeExcludedAuthors(excludedAuthorAddresses);
-    const discussionRoot = this.db
+    // Replies that name each other in a circle have no first message: the one
+    // asked for stands in for it.
+    const oldestKnown = this.db
       .prepare(
         `
-          WITH RECURSIVE ancestors(event_id, reply_to_event_id, depth) AS (
-            SELECT root_event_id, reply_to_event_id, 0
+          WITH RECURSIVE ancestors(event_id, reply_to_event_id) AS (
+            SELECT root_event_id, reply_to_event_id
             FROM rchat_message_projection
             WHERE group_id = ?
               AND channel_id = ?
               AND root_event_id = ?
             UNION
-            SELECT parent.root_event_id, parent.reply_to_event_id, child.depth + 1
-            FROM rchat_message_projection AS parent
-            JOIN ancestors AS child
+            SELECT parent.root_event_id, parent.reply_to_event_id
+            FROM ancestors AS child
+            CROSS JOIN rchat_message_projection AS parent
               ON parent.root_event_id = child.reply_to_event_id
             WHERE parent.group_id = ?
               AND parent.channel_id = ?
-              AND child.depth < 1000
           )
-          SELECT event_id
+          SELECT event_id, reply_to_event_id
           FROM ancestors
           WHERE reply_to_event_id IS NULL
-          ORDER BY depth DESC
+            OR NOT EXISTS (
+              SELECT 1
+              FROM rchat_message_projection AS target
+              WHERE target.root_event_id = ancestors.reply_to_event_id
+                AND target.group_id = ?
+                AND target.channel_id = ?
+            )
           LIMIT 1
         `
       )
@@ -11433,10 +11650,17 @@ export class ReticulumChatDatabase {
         normalizedChannelId,
         normalizedEventId,
         groupId,
+        normalizedChannelId,
+        groupId,
         normalizedChannelId
-      ) as { event_id?: string } | undefined;
-    const discussionRootId = String(discussionRoot?.event_id || '');
-    if (!discussionRootId) return [];
+      ) as { event_id?: string; reply_to_event_id?: string | null } | undefined;
+    // A first message that isn't here (expired, or not received) still holds
+    // its conversation together: everything that answers it.
+    const discussionRootId = String(
+      oldestKnown?.reply_to_event_id ||
+        oldestKnown?.event_id ||
+        normalizedEventId
+    );
     const excludedClause = excludedAuthors.length
       ? `AND projection.author_address NOT IN (${excludedAuthors.map(() => '?').join(', ')})`
       : '';
@@ -11447,8 +11671,8 @@ export class ReticulumChatDatabase {
             SELECT ?
             UNION
             SELECT child.root_event_id
-            FROM rchat_message_projection AS child
-            JOIN descendants AS parent
+            FROM descendants AS parent
+            CROSS JOIN rchat_message_projection AS child
               ON child.reply_to_event_id = parent.event_id
             WHERE child.group_id = ?
               AND child.channel_id = ?
@@ -11478,7 +11702,10 @@ export class ReticulumChatDatabase {
         ...excludedAuthors,
         discussionRootId
       ) as MessageProjectionRow[];
-    return rows.map(messageProjectionRowToEvent);
+    return {
+      rootEventId: discussionRootId,
+      messages: rows.map(messageProjectionRowToEvent),
+    };
   }
 
   getMessageEventsBefore(

@@ -61,4 +61,28 @@ public class DefaultNetworkSwitchTest {
         assertTrue(tracker.onAvailable(WIFI));
         assertFalse(tracker.onAvailable(WIFI));
     }
+
+    @Test
+    public void theNetworkIsFreeAgainAfterAndroidKeptGoOffIt() {
+        DefaultNetworkSwitch tracker = new DefaultNetworkSwitch();
+        // Android says so for every network that comes up, too.
+        tracker.onAvailable(WIFI);
+        assertFalse(tracker.onBlocked(WIFI, false));
+        assertFalse(tracker.onBlocked(WIFI, true));
+        assertFalse(tracker.onBlocked(WIFI, true));
+        assertTrue(tracker.onBlocked(WIFI, false));
+        assertFalse(tracker.onBlocked(WIFI, false));
+    }
+
+    @Test
+    public void onlyTheDefaultNetworkCountsAsBlocked() {
+        DefaultNetworkSwitch tracker = new DefaultNetworkSwitch();
+        assertFalse(tracker.onBlocked(WIFI, true));
+        tracker.onAvailable(WIFI);
+        tracker.onBlocked(WIFI, true);
+        assertFalse(tracker.onBlocked(MOBILE, false));
+        // Another network takes over: that is a switch, which dials by itself.
+        assertTrue(tracker.onAvailable(MOBILE));
+        assertFalse(tracker.onBlocked(MOBILE, false));
+    }
 }

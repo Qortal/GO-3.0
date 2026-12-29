@@ -301,10 +301,6 @@ def test_a_link_request_that_gets_lost():
     assert _wait_for(lambda: len(Link.made) == 3)
     assert Link.made[2].over is a and Link.made[2].at - second.at < 0.8
     h._forget_path_over = real_forget
-    # However many hops the answer comes over: the path may be out of date.
-    assert _wait_for(
-        lambda: all(link.expected_hops == Transport.PATHFINDER_M for link in Link.made)
-    )
 
     # Answered in time: it stays.
     _clean(a, b)
@@ -439,25 +435,6 @@ def test_a_link_request_that_gets_lost():
     _clean(a, b)
 
 
-def test_any_number_of_hops():
-    _setup()
-    mine, theirs = Link(), Link()
-    theirs.initiator = False  # it came in: nothing to wait for
-    h._take_any_hops({"link": mine})
-    h._take_any_hops({"link": theirs})
-    assert (mine.expected_hops, theirs.expected_hops) == (Transport.PATHFINDER_M, 2)
-    for nothing in (None, {}, {"link": None}):
-        h._take_any_hops(nothing)
-    # The check this is about, and the value it lets pass.
-    with open(sys.modules["RNS.Transport"].__file__, encoding="utf-8") as fh:
-        source = fh.read()
-    assert (
-        "if packet.hops == link.expected_hops or "
-        "link.expected_hops == RNS.Transport.PATHFINDER_M:"
-    ) in source
-    del Link.made[:]
-
-
 def test_the_overlay_link_of_a_call_comes_first():
     _setup()
     a, b = Hub("a"), Hub("b")
@@ -504,8 +481,6 @@ def test_the_overlay_link_of_a_call_comes_first():
             assert h._close_dead_links(links(incoming)) == 3
             assert _wait_for(lambda: opened == [(PEER, b)])
             assert known == [PEER]
-            assert _wait_for(lambda: Link.made[-1].expected_hops == Transport.PATHFINDER_M)
-            assert Link.made[-2].expected_hops == 2, "only the one just asked for"
         # Its path must not go over a hub that is offline.
         del opened[:]
         b.online = False
@@ -707,47 +682,11 @@ def test_waits_between_dials():
     _clean(a)
 
 
-def test_a_packet_that_cannot_be_handled():
-    """It costs the hub nothing: RNS redials a hub whose packet raises."""
-    real = Transport.inbound
-    seen, logged = [], []
-    real_log, h._log_host = h._log_host, logged.append
-    a = Hub("a")
-
-    def inbound(raw, interface=None):
-        seen.append((raw, interface))
-        if raw == b"bad":
-            raise KeyError(b"path")
-        return "result"
-
-    try:
-        Transport.inbound = staticmethod(inbound)
-        h._install_inbound_guard()
-        guarded = Transport.inbound
-        assert guarded is not inbound
-        h._install_inbound_guard()
-        assert Transport.inbound is guarded, "installed once"
-        assert Transport.inbound(b"good", a) == "result"
-        assert Transport.inbound(b"good") == "result"
-        assert Transport.inbound(b"bad", a) is None
-        assert seen == [(b"good", a), (b"good", None), (b"bad", a)]
-        assert len(logged) == 1 and "KeyError" in logged[0]
-        # It is not logged for ever.
-        for _ in range(1500):
-            Transport.inbound(b"bad", a)
-        assert len(logged) == 21
-        assert Transport.inbound(b"good", a) == "result"
-    finally:
-        Transport.inbound = staticmethod(real)
-        h._log_host = real_log
-
-
 def test_everything_is_installed_at_the_start():
     import inspect
 
     source = inspect.getsource(h.start)
     for call in (
-        "_install_inbound_guard()",
         "_install_call_end_resend(pb)",
         "_install_audio_link_choice(pb)",
         "_install_call_link_opening(pb)",
@@ -785,11 +724,9 @@ def test_names_in_the_bridge():
 if __name__ == "__main__":
     test_a_path_over_a_hub_that_is_offline()
     test_a_link_request_that_gets_lost()
-    test_any_number_of_hops()
     test_the_overlay_link_of_a_call_comes_first()
     test_a_hub_that_is_back_after_a_longer_outage()
     test_waits_between_dials()
-    test_a_packet_that_cannot_be_handled()
     test_everything_is_installed_at_the_start()
     test_names_in_the_bridge()
     print("ALL OK")

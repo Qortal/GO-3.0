@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n/i18n';
+import { subscribeToEvent, unsubscribeFromEvent } from '../utils/events';
 import { MessageQueueProvider, useMessageQueue } from './MessageQueueContext';
 import {
   clearSendFailuresForTests,
@@ -147,13 +149,14 @@ describe('MessageQueueProvider given-up messages', () => {
       add: (
         func: () => Promise<unknown>,
         specialId: string,
-        extra: Record<string, unknown> = { canResend: true }
+        extra: Record<string, unknown> = { canResend: true },
+        type = 'chat'
       ) =>
         act(() =>
           result.current.addToQueue(
             func,
             { message: { specialId, text: specialId }, ...extra },
-            'chat',
+            type,
             'g1'
           )
         ),
@@ -224,9 +227,40 @@ describe('MessageQueueProvider given-up messages', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  it('still go for a reaction or an edit, which dims its message', async () => {
+  it('say that an edit was not sent, and leave its message as it was', async () => {
+    const notices: Array<{ message: string; type: string }> = [];
+    const onNotice = (event: CustomEvent) => notices.push(event.detail);
+    subscribeToEvent('openGlobalSnackBar', onNotice);
+    try {
+      const chat = mount();
+      chat.add(vi.fn().mockRejectedValue(REFUSED), 'edit', {
+        chatReference: 'sent-message',
+      });
+      expect(chat.rows()).toHaveLength(1);
+      await chat.settle();
+      expect(chat.rows()).toEqual([]);
+      expect(notices).toEqual([
+        { message: i18n.t('group:message_item.edit_not_sent'), type: 'error' },
+      ]);
+
+      // A new message says it in its own row instead.
+      chat.add(vi.fn().mockRejectedValue(REFUSED), 'new');
+      await chat.settle();
+      expect(chat.rows()).toHaveLength(1);
+      expect(notices).toHaveLength(1);
+    } finally {
+      unsubscribeFromEvent('openGlobalSnackBar', onNotice);
+    }
+  });
+
+  it('still go for a reaction, which dims its message', async () => {
     const chat = mount();
-    chat.add(vi.fn().mockRejectedValue(REFUSED), 'edit', {});
+    chat.add(
+      vi.fn().mockRejectedValue(REFUSED),
+      'reaction',
+      { chatReference: 'sent-message' },
+      'chat-reaction'
+    );
     await chat.settle();
     expect(chat.rows()).toHaveLength(1);
 

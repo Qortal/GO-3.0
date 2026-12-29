@@ -226,6 +226,25 @@ class ReticulumPlugin : Plugin() {
             }
         }
 
+        /**
+         * GO is in the front again, or Android lets it use the network again:
+         * dial the hubs that are offline now, not after the reconnect backoff
+         * (up to a minute), and those that no longer answer. A no-op while
+         * paused.
+         */
+        @JvmStatic
+        fun reviveHubs(reason: String) {
+            presenceWorker.execute {
+                val host = presenceHost
+                if (host == null || !presenceStarted || networkPaused) return@execute
+                try {
+                    host.callAttr("revive_hubs", reason)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Looking after the hubs failed ($reason)", t)
+                }
+            }
+        }
+
         /** Redial the hubs after [pauseNetwork]; a no-op when not paused. */
         @JvmStatic
         fun resumeNetwork(reason: String) {
@@ -1232,6 +1251,11 @@ class ReticulumPlugin : Plugin() {
                 .put("announces", snapshot.optInt("announces", 0))
                 .put("rxBytes", snapshot.optLong("rxBytes", 0L))
                 .put("txBytes", snapshot.optLong("txBytes", 0L))
+                // Hubs and GOs linked to now and heard since the start, and
+                // how each hub connection is doing.
+                .put("links", snapshot.optInt("links", 0))
+                .put("peersHeard", snapshot.optInt("peersHeard", 0))
+                .put("hubs", snapshot.optJSONArray("hubs") ?: JSONArray())
                 // Per packet-type byte tallies (diagnostics; see
                 // qortal_presence_host._install_packet_mix_counters).
                 .put("packetMix", snapshot.optJSONArray("packetMix") ?: JSONArray())

@@ -4347,12 +4347,12 @@ def install_rns_transport_inbound_probe() -> None:
     if not callable(original_inbound):
         return
 
-    def probed_inbound(raw, interface=None):
+    def probed_inbound(raw, interface=None, **released):
         try:
             _record_rns_raw_inbound_probe(raw, interface)
         except Exception:
             pass
-        return original_inbound(raw, interface)
+        return original_inbound(raw, interface, **released)
 
     setattr(RNS.Transport, "inbound", staticmethod(probed_inbound))
     _rns_transport_inbound_probe_installed = True
@@ -7723,6 +7723,26 @@ def _overlay_peer_is_suppressed(peer_key: str) -> bool:
     return _overlay_peer_suppressed_until(peer_key) > time.time()
 
 
+# Reticulum 1.6 ends the data of an announcement with a proof of work, and
+# Reticulum before 1.6 hands that on as if the sender had written it.
+_ANNOUNCE_STAMP_MARK = b"\xc1\x00"
+_ANNOUNCE_STAMP_BYTES = len(_ANNOUNCE_STAMP_MARK) + 16
+
+
+def _without_announce_stamp(app_data: Any) -> Any:
+    """An announcement's data as its sender wrote it.
+
+    0xC1 occurs in no UTF-8 text, so text never looks stamped by accident.
+    Binary data can (1 in 65,536): read that whole first.
+    """
+    if not isinstance(app_data, (bytes, bytearray)):
+        return app_data
+    end = app_data[-_ANNOUNCE_STAMP_BYTES:]
+    if len(end) < _ANNOUNCE_STAMP_BYTES or not end.startswith(_ANNOUNCE_STAMP_MARK):
+        return app_data
+    return app_data[: -len(end)]
+
+
 def _parse_presence_announce_capacity(app_data: Any) -> Optional[bool]:
     if app_data is None:
         return None
@@ -7737,7 +7757,7 @@ def _parse_presence_announce_capacity(app_data: Any) -> Optional[bool]:
     if isinstance(app_data, str):
         raw = app_data.strip().encode("utf-8", errors="ignore")
     elif isinstance(app_data, (bytes, bytearray)):
-        raw = bytes(app_data).strip()
+        raw = bytes(_without_announce_stamp(app_data)).strip()
     else:
         return None
     if raw == _PRESENCE_ANNOUNCE_APP_DATA_FULL:
@@ -10127,7 +10147,7 @@ class CommunityStunAnnounceHandler:
         if destination_hash in _community_stun_local_hashes:
             return
         try:
-            raw = bytes(app_data or b"")
+            raw = bytes(_without_announce_stamp(app_data) or b"")
             if not raw or len(raw) > 256:
                 return
             value = json.loads(raw.decode("utf-8"))
@@ -13809,6 +13829,30 @@ def _retry_pending_audio_connect_on_announce(peer_hash: str) -> None:
     _schedule_audio_link_retry(peer_key, "announce", immediate=True)
 
 
+def _overlay_peers_to_dedup(peers: Set[str]) -> List[str]:
+    """The peers _dedup_overlay_links_for_peer has something to do for.
+
+    That is more than one link, or an active link that isn't the one there is.
+    """
+    with _state_lock:
+        links_by_peer: Dict[str, List[str]] = {}
+        for link_id, state in _overlay_links_by_id.items():
+            if (
+                state.get("migration_candidate") is True
+                or state.get("migration_draining") is True
+            ):
+                continue
+            peer_key = str(state.get("peerPresenceHash") or "").strip().lower()
+            links_by_peer.setdefault(peer_key, []).append(link_id)
+        result = []
+        for peer_key in peers:
+            active_id = _active_overlay_link_id_by_peer_hash.get(peer_key)
+            link_ids = links_by_peer.get(peer_key, [])
+            if link_ids != ([active_id] if active_id else []):
+                result.append(peer_key)
+        return result
+
+
 def _sync_overlay_links() -> None:
     started = time.monotonic()
     now = time.time()
@@ -13953,8 +13997,19 @@ def _sync_overlay_links() -> None:
             continue
         if maintained_outbound_links >= target_outbound_links:
             continue
-        if peer_hash not in _known_peers:
-            ensure_known_peer_from_recall(peer_hash, "ts_seed")
+        if peer_hash not in _known_peers and not ensure_known_peer_from_recall(
+            peer_hash, "ts_seed"
+        ):
+            # Its key isn't known, so no link can be opened. It comes back with
+            # its next announce; until then its place goes to somebody else.
+            if peer_hash not in pinned_overlay_peers:
+                _active_overlay_neighbors.pop(peer_hash, None)
+                _candidate_peers.pop(peer_hash, None)
+            continue
+        if _overlay_peer_is_suppressed(peer_hash):
+            # No link is opened before its waiting time is over. Counted as
+            # opened, two such peers made this check go on for as long.
+            continue
         if opens >= _OVERLAY_RECONCILE_MAX_OPENS or not budget_available():
             continue
         if _overlay_enqueue_open(peer_hash, "sync", await_path=True):
@@ -13973,7 +14028,10 @@ def _sync_overlay_links() -> None:
             continue
         if _overlay_enqueue_close(link_id, "pruned"):
             closes += 1
-    for peer_hash in list(desired):
+    # Only peers whose links don't match the active one. Queueing every peer
+    # reached the limit on each pass with more than a few neighbours, and the
+    # check then went on ten times a second for as long as the app ran.
+    for peer_hash in _overlay_peers_to_dedup(desired):
         if dedupes >= _OVERLAY_RECONCILE_MAX_DEDUPES or not budget_available():
             break
         if _overlay_enqueue_dedup(peer_hash, reason="dedup_same_peer"):
@@ -14008,7 +14066,9 @@ def _sync_overlay_links() -> None:
         elif active_link_id:
             if _overlay_enqueue_close(link_id, "dedup_orphan"):
                 closes += 1
-    if (
+    # Out of time without having found anything to do: the next one, some
+    # seconds later, is early enough.
+    if (opens or closes or dedupes) and (
         opens >= _OVERLAY_RECONCILE_MAX_OPENS
         or closes >= _OVERLAY_RECONCILE_MAX_CLOSES
         or dedupes >= _OVERLAY_RECONCILE_MAX_DEDUPES
@@ -25376,6 +25436,42 @@ def _resource_session_create_link(state: Dict[str, Any], outbound) -> None:
         )
 
 
+# peer -> time.monotonic() of the last question for the way to it that went out.
+_resource_session_path_asked: Dict[str, float] = {}
+
+
+def _resource_session_request_path(destination_hash: bytes, peer_hash: str) -> bool:
+    """Whether a session may open its Link; asks the network for a missing path.
+
+    Every waiting session looks each second. One request in a few seconds does
+    for all sessions of a peer: each one travels through the whole network and,
+    from Reticulum 1.6 on, takes a stamp to be worked out. Without a hub none
+    goes out, so none is made and the next one doesn't wait for it.
+    """
+    if not _reticulum_has_path(destination_hash):
+        if not any(
+            getattr(interface, "online", False)
+            for interface in list(RNS.Transport.interfaces)
+        ):
+            return False
+        now = time.monotonic()
+        with _state_lock:
+            for peer, asked_at in list(_resource_session_path_asked.items()):
+                if now - asked_at >= _RESOURCE_SESSION_PATH_REFRESH_RETRY_SECONDS:
+                    del _resource_session_path_asked[peer]
+            if peer_hash in _resource_session_path_asked:
+                return False
+            _resource_session_path_asked[peer_hash] = now
+    return _request_qchat_file_path(
+        destination_hash,
+        peer_hash,
+        # Overlay failures do not prove that this dedicated resource
+        # path is stale. Only resource-session failure recovery may
+        # destructively replace it.
+        allow_failed_path_refresh=False,
+    )
+
+
 def _resource_session_poll_path(state: Dict[str, Any]) -> None:
     if state.get("closing") is True or state.get("link") is not None:
         return
@@ -25392,14 +25488,7 @@ def _resource_session_poll_path(state: Dict[str, Any]) -> None:
         path_ready = (
             failed_path_ready
             if failed_path_ready is not None
-            else _request_qchat_file_path(
-                outbound.hash,
-                peer_hash,
-                # Overlay failures do not prove that this dedicated resource
-                # path is stale. Only resource-session failure recovery above
-                # may destructively replace it.
-                allow_failed_path_refresh=False,
-            )
+            else _resource_session_request_path(outbound.hash, peer_hash)
         )
         if path_ready:
             state.pop("path_timer", None)

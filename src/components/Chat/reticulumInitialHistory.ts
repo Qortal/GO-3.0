@@ -1,4 +1,5 @@
 import { mergeReticulumPayloadWithVerifiedEnvelope } from '../../utils/reticulumEventEnvelope';
+import { mergeEditTimes } from './editTimes';
 
 export type ReticulumHistoryChatItem = Record<string, any>;
 
@@ -7,6 +8,8 @@ export type ReticulumHistoryReferences = Record<
   {
     deleted?: boolean;
     edit?: ReticulumHistoryChatItem;
+    /** When it was edited, oldest first. */
+    editTimes?: number[];
     reactions?: Record<string, ReticulumHistoryChatItem[]>;
   }
 >;
@@ -196,6 +199,10 @@ export const buildReticulumInitialHistoryState = (
         chatReferences[target] = {
           ...existingReference,
           edit: nextEdit,
+          editTimes: mergeEditTimes(
+            existingReference.editTimes,
+            nextEdit.timestamp
+          ),
         };
         continue;
       }
@@ -260,6 +267,18 @@ export const buildReticulumInitialHistoryState = (
         updatedMessage = {
           ...updatedMessage,
           senderName: nextItem.senderName,
+        };
+      }
+      // Shown before the engine told that it follows its delivery.
+      if (
+        nextItem.reticulumPostDeliverySince &&
+        !updatedMessage.reticulumPostDeliverySince
+      ) {
+        updatedMessage = {
+          ...updatedMessage,
+          reticulumPostDeliverySince: nextItem.reticulumPostDeliverySince,
+          reticulumPostMemberAt: nextItem.reticulumPostMemberAt,
+          reticulumPostOwnDeviceAt: nextItem.reticulumPostOwnDeviceAt,
         };
       }
       messages[existingIndex] = updatedMessage;

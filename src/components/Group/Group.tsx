@@ -799,26 +799,21 @@ function ReticulumGroupSectionHeader({
   const legacyThreadsEnabled = useParkedAtomValue(
     reticulumLegacyThreadsEnabledAtom
   );
+  const { t } = useTranslation(['group']);
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
-  const [isQManagerOpen, setIsQManagerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   useEffect(() => {
     const syncAdminMenu = (event: any) => {
       setIsAdminMenuOpen(Boolean(event?.detail?.open ?? event?.open));
     };
-    const syncQManager = (event: any) => {
-      setIsQManagerOpen(Boolean(event?.detail?.open ?? event?.open));
-    };
     const syncSearch = (event: any) => {
       setIsSearchOpen(Boolean(event?.detail?.open ?? event?.open));
     };
     subscribeToEvent('reticulumAdminKeysOpenState', syncAdminMenu);
-    subscribeToEvent('reticulumQManagerOpenState', syncQManager);
     subscribeToEvent('reticulumChatSearchOpenState', syncSearch);
     return () => {
       unsubscribeFromEvent('reticulumAdminKeysOpenState', syncAdminMenu);
-      unsubscribeFromEvent('reticulumQManagerOpenState', syncQManager);
       unsubscribeFromEvent('reticulumChatSearchOpenState', syncSearch);
     };
   }, []);
@@ -1039,23 +1034,9 @@ function ReticulumGroupSectionHeader({
           })}
         {!isLandSection &&
           renderAction({
-            active: isQManagerOpen,
-            label: 'Q-Manager',
+            label: t('group:chat_files.list.title'),
             icon: <FolderRoundedIcon sx={{ fontSize: 19 }} />,
-            onClick: (event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              executeEvent('openReticulumQManager', {
-                anchorRect: {
-                  bottom: rect.bottom,
-                  height: rect.height,
-                  left: rect.left,
-                  right: rect.right,
-                  top: rect.top,
-                  width: rect.width,
-                },
-                toggle: true,
-              });
-            },
+            onClick: () => executeEvent('openReticulumFiles', {}),
           })}
         {!isLandSection && (
           <Tooltip title={membersPanelOpen ? 'Hide Members' : 'Members'}>
@@ -5057,8 +5038,7 @@ const GroupInner = ({
       'openDirectMessageInternal',
     ];
     events.forEach((name) => subscribeToEvent(name, hideList));
-    return () =>
-      events.forEach((name) => unsubscribeFromEvent(name, hideList));
+    return () => events.forEach((name) => unsubscribeFromEvent(name, hideList));
   }, []);
 
   // Android back inside Q-Chat: if a thread (group / DM / new chat) is open in

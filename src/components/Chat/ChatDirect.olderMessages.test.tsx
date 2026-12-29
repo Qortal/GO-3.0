@@ -1,8 +1,16 @@
 import { ThemeProvider } from '@mui/material/styles';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { getDefaultStore } from 'jotai';
 import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../i18n/i18n';
 import { darkTheme } from '../../styles/theme-dark';
 import { resetChatWarmCacheForTests } from '../../reticulumChat/chatWarmCache';
 import { ChatDirect } from './ChatDirect';
@@ -11,7 +19,7 @@ import { directMessageJumpAtom } from './directMessageJump';
 // A direct chat longer than the 200 events it opens with: the list can ask
 // for the older ones, and calls stand between the messages they belong to.
 
-const captured = vi.hoisted(() => ({ list: {} as any }));
+const captured = vi.hoisted(() => ({ files: {} as any, list: {} as any }));
 
 function none() {
   return null;
@@ -59,20 +67,20 @@ vi.mock('./ChatList', () => ({
     return null;
   },
 }));
+vi.mock('./files/list/ChatFilesDialog', () => ({
+  ChatFilesDialog: (props: any) => {
+    captured.files = props;
+    return <div data-testid="files" />;
+  },
+}));
 vi.mock('./TipTap', () => ({ default: none }));
 vi.mock('./SpellCheckContextMenu', () => ({
   SpellCheckContextMenu: ({ children }: any) => children,
 }));
 vi.mock('./MessageItem', () => ({ ReplyPreview: none }));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: none }));
-vi.mock('./ReticulumLargeImageDialog', () => ({
-  ReticulumLargeImageDialog: none,
-}));
 vi.mock('./ReticulumMessageExpiryButton', () => ({
   ReticulumMessageExpiryButton: none,
-}));
-vi.mock('./ReticulumGifCompressionStatus', () => ({
-  ReticulumGifCompressionStatus: none,
 }));
 vi.mock('./MessageSizeLimitLip', () => ({ MessageSizeLimitLip: none }));
 vi.mock('../Snackbar/LoadingSnackbar', () => ({ LoadingSnackbar: none }));
@@ -157,13 +165,16 @@ const shown = (): string[] =>
   captured.list.initialMessages.map((item: any) => item.signature);
 
 const selectedDirect = { address: PEER, name: '' };
-const chat = (mode: 'visible' | 'hidden' = 'visible') => (
+const chat = (
+  mode: 'visible' | 'hidden' = 'visible',
+  direct: object = selectedDirect
+) => (
   <Activity mode={mode}>
     <ThemeProvider theme={darkTheme}>
       <ChatDirect
         myAddress={ME}
         isNewChat={false}
-        selectedDirect={selectedDirect}
+        selectedDirect={direct}
         setSelectedDirect={vi.fn()}
         setNewChat={vi.fn()}
         getTimestampEnterChat={vi.fn()}
@@ -223,5 +234,40 @@ describe('ChatDirect: a chat longer than what it opens with', () => {
     // The list would wait for the message, and show nothing.
     expect(captured.list.scrollToMessageId).toBeUndefined();
     expect(captured.list.hasOlderMessages).toBe(true);
+  });
+
+  it('goes from its files to a message it has not loaded yet', async () => {
+    (window as any).reticulumChat.getDirectHistoryFrom = vi.fn(async () =>
+      stored.slice(5)
+    );
+    render(chat());
+    await waitFor(() => expect(shown()).toHaveLength(201));
+    expect(screen.queryByTestId('files')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(screen.getByTestId('files')).toBeVisible();
+    expect(captured.files).toMatchObject({
+      myAddress: ME,
+      place: { myAddress: ME, peerAddress: PEER, type: 'direct' },
+    });
+    expect(captured.files.onOpenQManager).toBeUndefined();
+
+    act(() => {
+      captured.files.onClose();
+      captured.files.onShowInChat({ channelId: '', eventId: 'm010' });
+    });
+    expect(screen.queryByTestId('files')).toBeNull();
+    await waitFor(() => expect(shown()).toContain('m010'));
+    expect(captured.list.scrollToMessageId).toBe('m010');
+  });
+
+  it('doesn’t open its files by itself when it is opened again', async () => {
+    const view = render(chat());
+    await waitFor(() => expect(shown()).toHaveLength(201));
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(screen.getByTestId('files')).toBeVisible();
+    view.rerender(chat('visible', { ...selectedDirect, address: 'Qother' }));
+    expect(screen.queryByTestId('files')).toBeNull();
+    view.rerender(chat());
+    expect(screen.queryByTestId('files')).toBeNull();
   });
 });

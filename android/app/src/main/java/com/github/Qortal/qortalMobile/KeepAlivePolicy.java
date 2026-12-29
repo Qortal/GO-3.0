@@ -19,6 +19,8 @@ public final class KeepAlivePolicy {
 
     public static final String PROFILE_LEAF = "leaf";
     public static final String PROFILE_FULL = "full";
+    /** On a network that costs by the megabyte (mobile data). */
+    public static final String PROFILE_METERED = "metered";
 
     /** Own messages still waiting to leave the phone get this long after GO leaves the screen. */
     public static final long OUTBOX_WINDOW_MS = 3L * 60_000L;
@@ -401,9 +403,9 @@ public final class KeepAlivePolicy {
 
     /**
      * The command frame native feeds the Python bridge itself when the relay
-     * profile changes, or null when the page alone applies it. Only "leaf" is
-     * applied natively: a frozen page cannot pass that change on, and the
-     * desktop-sized caps would keep running on battery. "full" stays with the
+     * profile changes, or null when the page alone applies it. "leaf" and
+     * "metered" are applied natively: a frozen page cannot pass that change on,
+     * and the larger caps would keep running on battery. "full" stays with the
      * page, as before. No id, so the bridge sends no reply.
      */
     /**
@@ -416,15 +418,16 @@ public final class KeepAlivePolicy {
         "{\"type\":\"cmd\",\"action\":\"cancel_presence_heartbeats\",\"payload\":{}}";
 
     public static String nativeOverlayProfileFrame(String profileChange) {
-        if (!PROFILE_LEAF.equals(profileChange)) return null;
+        if (profileChange == null || PROFILE_FULL.equals(profileChange)) return null;
         return "{\"type\":\"cmd\",\"action\":\"configure_overlay_profile\","
-            + "\"payload\":{\"profile\":\"" + PROFILE_LEAF + "\"}}";
+            + "\"payload\":{\"profile\":\"" + profileChange + "\"}}";
     }
 
     /**
      * Relay profile with hysteresis: "full" once charging AND unmetered have
      * held for {@link #RELAY_FULL_STABLE_MS}; back to "leaf" at once when
-     * either ends. Not thread-safe; the owner serialises calls.
+     * either ends. "metered" for as long as the network is. Not thread-safe;
+     * the owner serialises calls.
      */
     public static final class RelayProfileTracker {
         private String profile = PROFILE_LEAF;
@@ -436,28 +439,26 @@ public final class KeepAlivePolicy {
 
         /** Returns the new profile when it changed, otherwise null. */
         public String update(boolean charging, boolean unmetered, long nowMs) {
-            boolean eligible = charging && unmetered;
-            if (!eligible) {
+            String before = profile;
+            if (!charging || !unmetered) {
                 eligibleSinceMs = -1L;
-                if (PROFILE_FULL.equals(profile)) {
-                    profile = PROFILE_LEAF;
-                    return profile;
+                profile = unmetered ? PROFILE_LEAF : PROFILE_METERED;
+            } else {
+                if (eligibleSinceMs < 0 || nowMs < eligibleSinceMs) {
+                    eligibleSinceMs = nowMs;
                 }
-                return null;
+                if (nowMs - eligibleSinceMs >= RELAY_FULL_STABLE_MS) {
+                    profile = PROFILE_FULL;
+                } else if (!PROFILE_FULL.equals(profile)) {
+                    profile = PROFILE_LEAF;
+                }
             }
-            if (eligibleSinceMs < 0 || nowMs < eligibleSinceMs) {
-                eligibleSinceMs = nowMs;
-            }
-            if (PROFILE_LEAF.equals(profile) && nowMs - eligibleSinceMs >= RELAY_FULL_STABLE_MS) {
-                profile = PROFILE_FULL;
-                return profile;
-            }
-            return null;
+            return profile.equals(before) ? null : profile;
         }
 
         /** Milliseconds until "full" becomes due, or -1 when nothing is pending. */
         public long msUntilFull(long nowMs) {
-            if (!PROFILE_LEAF.equals(profile) || eligibleSinceMs < 0) return -1L;
+            if (PROFILE_FULL.equals(profile) || eligibleSinceMs < 0) return -1L;
             return Math.max(0L, eligibleSinceMs + RELAY_FULL_STABLE_MS - nowMs);
         }
     }

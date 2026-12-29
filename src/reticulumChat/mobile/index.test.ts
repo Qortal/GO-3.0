@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Drives the main-thread host against a fake worker: only the background
 // sync plumbing (own outbox, relay profile) is under test here.
 const bridge = vi.hoisted(() => ({
-  relayProfile: 'leaf' as 'full' | 'leaf',
+  relayProfile: 'leaf' as 'full' | 'leaf' | 'metered',
   lifecycle: 'foreground' as 'foreground' | 'background',
   relayListeners: [] as Array<(profile: 'full' | 'leaf') => void>,
   reportOwnOutboxPending: (() => {}) as (pending: boolean) => void,
@@ -236,6 +236,14 @@ describe('relay profile forwarding', () => {
     expect(portPosts.filter((m) => m?.t === 'relay-profile')).toEqual([
       { t: 'relay-profile', profile: 'full' },
       { t: 'relay-profile', profile: 'leaf' },
+    ]);
+  });
+
+  it('tells the engine at boot that the phone is on mobile data', async () => {
+    bridge.relayProfile = 'metered';
+    await startWorker();
+    expect(portPosts.filter((m) => m?.t === 'relay-profile')).toEqual([
+      { t: 'relay-profile', profile: 'metered' },
     ]);
   });
 

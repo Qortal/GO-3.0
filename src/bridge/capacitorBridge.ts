@@ -544,8 +544,9 @@ export function subscribeDeviceNetworkRegained(
 
 // ── Background sync: relay profile and own outbox (native) ────────────────
 // The native keep-alive controller (QortalBackground) decides the relay
-// profile: 'full' while charging on an unmetered network, 'leaf' otherwise.
-// The engine switches group-control relaying and Python its neighbour caps.
+// profile: 'full' while charging on an unmetered network, 'metered' on mobile
+// data, 'leaf' otherwise. The engine switches group-control relaying and how
+// much it hands out to others, and Python its neighbour caps.
 // Older native builds lack these methods; the calls then fail quietly and
 // the phone stays a leaf.
 
@@ -578,7 +579,8 @@ export function setOverlayProfilePushForTests(
  */
 export function reportRelayProfile(profile: unknown): boolean {
   relayProfileSeq += 1;
-  const next: RelayProfile = profile === 'full' ? 'full' : 'leaf';
+  const next: RelayProfile =
+    profile === 'full' || profile === 'metered' ? profile : 'leaf';
   if (next === relayProfile) return false;
   relayProfile = next;
   relayProfileSince = Date.now();
@@ -2114,7 +2116,8 @@ export function installReticulumBridges(): void {
   };
 
   // Neighbour caps: 'leaf' = phone defaults (6 + 6), 'full' = desktop-sized
-  // (12 + 8) while charging on an unmetered network. Idempotent in Python;
+  // (12 + 8) while charging on an unmetered network, 'metered' = the fewest,
+  // on mobile data. Idempotent in Python;
   // an older bridge rejects the unknown action, which is harmless.
   const pushOverlayProfile = (profile: RelayProfile): void => {
     if (!bridgeReady) return;

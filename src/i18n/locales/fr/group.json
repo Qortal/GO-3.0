@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "Ce message a été envoyé sans chiffrement."
     }
   },
+  "chat_files": {
+    "album_picture": "photo {{number}} sur {{total}}",
+    "album_video": "vidéo {{number}} sur {{total}}",
+    "delete_album": "Supprimer cet album ?",
+    "delete_album_text": "Les {{number}} seront supprimés pour tout le monde dans cette discussion. Personne ne pourra les récupérer.",
+    "delete_all": "supprimer les {{number}}",
+    "download": "Télécharger {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Rien ici pour l’instant",
+      "everyone": "Tout le monde",
+      "failed": "Impossible de lire ce qui a été partagé dans ce chat.",
+      "further": "Chercher plus loin",
+      "group_link": "Lien vers un groupe",
+      "kinds": {
+        "files": "Fichiers",
+        "gifs": "GIF",
+        "links": "Liens",
+        "media": "Médias",
+        "sound": "Audio"
+      },
+      "kinds_label": "Types",
+      "looking": "Demande d’anciens messages aux autres",
+      "more": "Plus",
+      "nothing_found": "Rien trouvé",
+      "nothing_older": "Aucun message plus ancien n’est arrivé",
+      "only_from": "Seulement de",
+      "open_q_manager": "Ouvrir Q-Manager",
+      "reached": "Remonte au {{day}}",
+      "reading": "Lecture des messages",
+      "search": "Rechercher des fichiers",
+      "show_in_chat": "Afficher dans le chat",
+      "title": "Fichiers"
+    },
+    "more": "Plus d'options pour {{fileName}}",
+    "tray": {
+      "as_files": "Envoyer comme fichiers originaux",
+      "as_pictures": "Envoyer comme images",
+      "cancel": "Ne pas envoyer {{fileName}}",
+      "label": "Fichiers à envoyer",
+      "not_sent": "Non envoyé",
+      "only_pictures_in_edit": "On ne peut ajouter qu'une image à un message déjà envoyé. Envoyez les autres fichiers dans un nouveau message.",
+      "place": "{{fileName}}, {{place}} sur {{count}}. Déplacez-le avec les flèches gauche et droite.",
+      "preparing": "Préparation",
+      "sending": "Envoi",
+      "take_out": "Retirer {{fileName}}",
+      "too_many": "Jusqu'à {{count}} fichiers partent à la fois. Les autres ont été laissés de côté."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Cet espace est réservé aux administrateurs du groupe.",
     "admins_only_access": "Seuls les administrateurs et le propriétaire du groupe y ont accès.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Supprimer la catégorie",
     "remove_channel_button": "Supprimer le canal",
     "remove_channel_menu": "Supprimer le canal",
-    "remove_file": "Retirer le fichier",
     "remove_gif": "Retirer le GIF",
     "remove_image": "Retirer l'image",
     "resize_channel_list": "Redimensionner la liste des canaux",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "décryptage du portefeuille...",
       "descrypt_wallet": "déchiffrement du portefeuille...",
       "encryption_key": "la première clé de chiffrement commune est en cours de création. Veuillez patienter...",
+      "getting_missed_messages": "Récupération des messages manqués…",
       "group_announcement": "annonces du groupe",
       "group_approval_threshold": "seuil d’approbation du groupe (nombre ou pourcentage d’admins requis)",
       "group_encrypted": "groupe chiffré",
@@ -1175,6 +1223,9 @@
     "download_failed": "Échec du téléchargement",
     "downloading_image": "Téléchargement de l'image…",
     "edit_message": "modifier le message",
+    "edit_not_sent": "Votre modification n'a pas pu être envoyée. Le message reste tel qu'il était.",
+    "edited_times_one": "édité {{count}} fois",
+    "edited_times_other": "édité {{count}} fois",
     "emoji_categories": "catégories d'émojis",
     "emoji_category": {
       "activities": "activités",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "réglages des réactions",
     "remove_message": "retirer le message",
     "replied_to_deleted": "A répondu à un message supprimé",
+    "replied_to_missing": "A répondu à un message qui n’est pas ici",
     "reply_count_one": "{{count}} réponse",
     "reply_count_other": "{{count}} réponses",
     "reply_in_discussion": "répondre dans la discussion",
@@ -1227,7 +1279,8 @@
     "verification_failed": "Échec de la vérification",
     "view_replies_one": "voir {{count}} réponse",
     "view_replies_other": "voir {{count}} réponses",
-    "waiting_for_key": "En attente de la clé pour afficher ce message"
+    "waiting_for_key": "En attente de la clé pour afficher ce message",
+    "whole_conversation": "afficher toute la conversation"
   },
   "mute": {
     "for_15_minutes": "Pendant 15 minutes",

@@ -823,6 +823,7 @@ export const MessageActionsDetailRow = ({
               fontWeight: 600,
               lineHeight: 1.3,
               marginTop: '2px',
+              whiteSpace: 'pre-line',
             }}
           >
             {value}

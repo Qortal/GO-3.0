@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { isMobileViewport } from '../../utils/platform';
 import {
-  reticulumDisplayLabel,
   reticulumDisplayPhase,
+  reticulumDisplayState,
   reticulumPhaseColor,
   useDeviceOnline,
   useOnlineCount,
@@ -17,10 +18,16 @@ import {
  * nothing. On web (no native plugin) it stays hidden.
  */
 const ReticulumStatusChip = () => {
+  const { t } = useTranslation(['reticulum']);
   const { phase, status, error } = useReticulumStatus();
   const onlineCount = useOnlineCount();
   const deviceOnline = useDeviceOnline();
-  const displayPhase = reticulumDisplayPhase(phase, onlineCount, deviceOnline);
+  const displayPhase = reticulumDisplayPhase(
+    phase,
+    onlineCount,
+    deviceOnline,
+    status?.links
+  );
   const [expanded, setExpanded] = useState(false);
   const mobile = isMobileViewport();
 
@@ -66,9 +73,9 @@ const ReticulumStatusChip = () => {
         />
         <strong style={{ fontSize: 11 }}>Reticulum</strong>
         <span style={{ opacity: 0.7 }}>
-          {displayPhase === 'connecting' || displayPhase === 'starting'
-            ? `${reticulumDisplayLabel(displayPhase)}…`
-            : reticulumDisplayLabel(displayPhase)}
+          {t(
+            `reticulum:status_badge.state.${reticulumDisplayState(displayPhase)}`
+          )}
         </span>
       </div>
       {expanded && status && (

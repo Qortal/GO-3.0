@@ -36,6 +36,19 @@ describe('reticulumDisplayPhase', () => {
     expect(reticulumDisplayPhase('connecting', 1, true)).toBe('connecting');
     expect(reticulumDisplayPhase('online', 1, true)).toBe('online');
   });
+
+  it('looks for people while a hub is up and nobody is there', () => {
+    expect(reticulumDisplayPhase('online', 1, true, 0)).toBe('looking');
+    expect(reticulumDisplayPhase('online', 0, true, 0)).toBe('looking');
+    expect(reticulumDisplayLabel('looking')).toBe('looking for people');
+    // From the first link on, or with somebody seen, it is over.
+    expect(reticulumDisplayPhase('online', 1, true, 1)).toBe('online');
+    expect(reticulumDisplayPhase('online', 2, true, 0)).toBe('online');
+    // Without a hub there is nothing to look with.
+    expect(reticulumDisplayPhase('connecting', 1, true, 0)).toBe('connecting');
+    expect(reticulumDisplayPhase('online', 1, false, 0)).toBe('offline');
+    expect(reticulumDisplayPhase('error', 1, true, 0)).toBe('error');
+  });
 });
 
 describe('chat engine readiness in the badge store', () => {

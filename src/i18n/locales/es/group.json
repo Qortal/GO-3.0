@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "Este mensaje se envió sin cifrar."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}} de {{total}}",
+    "album_video": "vídeo {{number}} de {{total}}",
+    "delete_album": "¿Eliminar este álbum?",
+    "delete_album_text": "Los {{number}} se eliminarán para todos en este chat. Nadie podrá recuperarlos.",
+    "delete_all": "eliminar los {{number}}",
+    "download": "Descargar {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Aún no hay nada aquí",
+      "everyone": "Todos",
+      "failed": "No se pudo leer lo compartido en este chat.",
+      "further": "Buscar más atrás",
+      "group_link": "Enlace a un grupo",
+      "kinds": {
+        "files": "Archivos",
+        "gifs": "GIF",
+        "links": "Enlaces",
+        "media": "Multimedia",
+        "sound": "Sonido"
+      },
+      "kinds_label": "Tipos",
+      "looking": "Pidiendo mensajes más antiguos a los demás",
+      "more": "Más",
+      "nothing_found": "No se encontró nada",
+      "nothing_older": "No llegaron mensajes más antiguos",
+      "only_from": "Solo de",
+      "open_q_manager": "Abrir Q-Manager",
+      "reached": "Llega hasta el {{day}}",
+      "reading": "Leyendo los mensajes",
+      "search": "Buscar archivos",
+      "show_in_chat": "Mostrar en el chat",
+      "title": "Archivos"
+    },
+    "more": "Más sobre {{fileName}}",
+    "tray": {
+      "as_files": "Enviar como archivos originales",
+      "as_pictures": "Enviar como imágenes",
+      "cancel": "No enviar {{fileName}}",
+      "label": "Archivos para enviar",
+      "not_sent": "No enviado",
+      "only_pictures_in_edit": "A un mensaje ya enviado solo se le puede añadir una imagen. Envía otros archivos en un mensaje nuevo.",
+      "place": "{{fileName}}, {{place}} de {{count}}. Muévelo con las flechas izquierda y derecha.",
+      "preparing": "Preparando",
+      "sending": "Enviando",
+      "take_out": "Quitar {{fileName}}",
+      "too_many": "Se pueden enviar hasta {{count}} archivos a la vez. Los demás se han omitido."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Esta área está disponible para los administradores del grupo.",
     "admins_only_access": "Solo los administradores y el propietario del grupo pueden acceder.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Eliminar categoría",
     "remove_channel_button": "Eliminar canal",
     "remove_channel_menu": "Eliminar canal",
-    "remove_file": "Quitar archivo",
     "remove_gif": "Quitar GIF",
     "remove_image": "Quitar imagen",
     "resize_channel_list": "Redimensionar la lista de canales",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "descifrando cartera...",
       "descrypt_wallet": "descifrando la billetera...",
       "encryption_key": "la clave de cifrado común del grupo está en proceso de creación. Espera unos minutos...",
+      "getting_missed_messages": "Recibiendo los mensajes que te perdiste…",
       "group_announcement": "anuncios del grupo",
       "group_approval_threshold": "umbral de aprobación del grupo (número / porcentaje de administradores que deben aprobar una transacción)",
       "group_encrypted": "grupo cifrado",
@@ -1175,6 +1223,9 @@
     "download_failed": "Error de descarga",
     "downloading_image": "Descargando imagen…",
     "edit_message": "editar mensaje",
+    "edit_not_sent": "No se pudo enviar tu cambio. El mensaje queda como estaba.",
+    "edited_times_one": "editado {{count}} vez",
+    "edited_times_other": "editado {{count}} veces",
     "emoji_categories": "categorías de emoji",
     "emoji_category": {
       "activities": "actividades",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "ajustes de reacciones",
     "remove_message": "quitar mensaje",
     "replied_to_deleted": "Respondió a un mensaje eliminado",
+    "replied_to_missing": "Respondió a un mensaje que no está aquí",
     "reply_count_one": "{{count}} respuesta",
     "reply_count_other": "{{count}} respuestas",
     "reply_in_discussion": "responder en la discusión",
@@ -1227,7 +1279,8 @@
     "verification_failed": "La verificación ha fallado",
     "view_replies_one": "ver {{count}} respuesta",
     "view_replies_other": "ver {{count}} respuestas",
-    "waiting_for_key": "Esperando la clave para mostrar este mensaje"
+    "waiting_for_key": "Esperando la clave para mostrar este mensaje",
+    "whole_conversation": "mostrar toda la conversación"
   },
   "mute": {
     "for_15_minutes": "Durante 15 minutos",

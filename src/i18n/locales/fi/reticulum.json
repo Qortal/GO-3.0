@@ -31,7 +31,6 @@
     "choose_emoji": "choose emoji",
     "close": "close discussion",
     "initial_post": "initial post",
-    "preparing_attachment": "valmistellaan liitettä…",
     "remove_attachment": "remove attachment",
     "remove_file": "remove {{fileName}}",
     "replies": "replies:",
@@ -399,6 +398,10 @@
         "body": "Montako Qortal-tiliä tämä puhelin näkee tällä hetkellä läsnä mesh-verkossa. Sama luku kuin kohdassa ”Koti”. Se ei ole hubien tai Reticulum-solmujen määrä.",
         "title": "Verkossa olevat tilit"
       },
+      "people_heard": {
+        "body": "Montako muuta laitetta, jossa on Qortal Hub tai GO, tämä puhelin on kuullut GO:n käynnistyksen jälkeen. 0 muutaman minuutin jälkeen tarkoittaa, ettei mikään yllä olevista hubeista välitä ketään. Silloin GO etsii itse muita hubeja.",
+        "title": "Kuullut ihmiset"
+      },
       "received": {
         "body": "Tietomäärä, jonka tämä puhelin on vastaanottanut hubeilta sen jälkeen, kun Reticulum käynnistyi tässä istunnossa. Se nollautuu, kun pino käynnistyy uudelleen, ei kun suljet chatin.",
         "title": "Vastaanotettu"
@@ -408,10 +411,28 @@
         "title": "Lähetetty"
       }
     },
+    "hub": {
+      "found": "Löydetty hub {{id}}",
+      "heard": "kuultuja ihmisiä: {{number}}",
+      "offline": "ei tavoitettavissa",
+      "online": "yhdistetty",
+      "paused": "tauolla",
+      "silent": "yhdistetty, mutta mitään ei tule",
+      "turned_away": "torjuu internetosoitteesi enintään 12 tunnin ajan"
+    },
+    "looking_hint": "Kukaan ei ole vielä vastannut. GO kokeilee muutamaa muuta hubia, kunnes joku vastaa. Tämä voi kestää joitakin minuutteja.",
+    "people_heard": "Kuullut ihmiset",
     "save_diagnostics": "Tallenna .md-tiedostona",
     "save_diagnostics_failed": "Tiedoston tallentaminen epäonnistui: {{error}}",
     "save_diagnostics_saved": "Tallennettu",
-    "save_diagnostics_saved_to": "Tallennettu kohteeseen {{location}}"
+    "save_diagnostics_saved_to": "Tallennettu kohteeseen {{location}}",
+    "state": {
+      "connecting": "yhdistetään",
+      "idle": "joutilas",
+      "looking": "Etsitään ihmisiä…",
+      "offline": "ei yhteyttä",
+      "online": "verkossa"
+    }
   },
   "user_card": {
     "address_copied": "osoite kopioitu",

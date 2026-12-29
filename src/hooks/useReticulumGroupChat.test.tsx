@@ -407,6 +407,36 @@ describe('useReticulumGroupChat', () => {
     ).toBeUndefined();
   });
 
+  it.each(['before', 'after'])(
+    'takes over that an own message is followed, told %s it was added',
+    async (told) => {
+      getMessageHistory.mockResolvedValue([]);
+      const own = event('own', 'general', 300);
+      const tell = () =>
+        listeners[0]({ event: { ...own, localPostDeliverySince: 300 } });
+      Object.assign(window.reticulumChat, {
+        publishEvent: vi.fn(async () => {
+          if (told === 'before') tell();
+          return { success: true };
+        }),
+      });
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.initialHistoryReady).toBe(true)
+      );
+      await act(() => result.current.publishEvent(own));
+      if (told === 'after') act(tell);
+      await waitFor(() =>
+        expect(result.current.events).toEqual([
+          expect.objectContaining({
+            eventId: 'own',
+            localPostDeliverySince: 300,
+          }),
+        ])
+      );
+    }
+  );
+
   it('keeps the opened copy when names resolve for an older copy of the event', async () => {
     const historyNames = deferred<Record<string, string>>();
     const liveNames = deferred<Record<string, string>>();
@@ -460,6 +490,83 @@ describe('useReticulumGroupChat', () => {
     expect(result.current.events[0]).toMatchObject({
       payloadState: 'opened',
       openedPayload: '{"messageText":"opened text"}',
+    });
+  });
+
+  describe('when a message expires', () => {
+    const EXPIRES_AT = 1_900_000_000_000;
+    const published = event('new', 'general', 490);
+    // What the engine hands on: the event with what only it knows about it.
+    const fromMain = {
+      ...published,
+      expiresAt: EXPIRES_AT,
+      payloadState: 'plain',
+    };
+    const shown = { eventId: 'new', expiresAt: EXPIRES_AT };
+
+    const openChat = async () => {
+      getMessageHistory.mockResolvedValue([]);
+      const publishEvent = vi.fn(async () => ({ success: true }));
+      Object.assign(window.reticulumChat as object, { publishEvent });
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.initialHistoryReady).toBe(true)
+      );
+      return result;
+    };
+
+    it('is known of one that was just sent from here', async () => {
+      const result = await openChat();
+      await act(async () => {
+        await result.current.publishEvent(published);
+      });
+      expect(result.current.events).toHaveLength(1);
+      act(() => listeners[0]({ event: fromMain }));
+      await waitFor(
+        () =>
+          expect(result.current.events).toEqual([
+            expect.objectContaining(shown),
+          ]),
+        { timeout: 1200 }
+      );
+    });
+
+    it('stays known when the name of its sender comes last', async () => {
+      const names = deferred<Record<string, string>>();
+      vi.mocked(getPrimaryNamesForAddresses).mockReturnValue(names.promise);
+      const result = await openChat();
+      await act(async () => {
+        await result.current.publishEvent(published);
+      });
+      act(() => listeners[0]({ event: fromMain }));
+      await waitFor(
+        () => expect(result.current.events[0]).toMatchObject(shown),
+        { timeout: 1200 }
+      );
+      await act(async () => {
+        names.resolve({ Qauthor: 'Publisher' });
+        await names.promise;
+      });
+      await waitFor(() =>
+        expect(result.current.events[0]).toMatchObject({
+          senderName: 'Publisher',
+        })
+      );
+      expect(result.current.events[0]).toMatchObject(shown);
+    });
+
+    it('is forgotten when the engine says that it no longer does', async () => {
+      getMessageHistory.mockResolvedValue([fromMain]);
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.events[0]).toMatchObject(shown)
+      );
+      act(() => listeners[0]({ event: { ...fromMain, expiresAt: null } }));
+      await waitFor(
+        () =>
+          expect(result.current.events[0]).toMatchObject({ expiresAt: null }),
+        { timeout: 1200 }
+      );
     });
   });
 

@@ -286,6 +286,9 @@ public final class BackgroundKeepAlive {
         // On screen: no battery pause (checkBatteryPause would skip it anyway).
         mainHandler.removeCallbacks(batteryPauseCheckRunnable);
         MessageWake.onScreen();
+        // Android ends the connections of an app in the background, sometimes
+        // without a word about the network (onBlockedStatusChanged).
+        ReticulumPlugin.reviveHubs("front");
         requestEvaluate();
         DocumentDownloads.get(appContext).onGoOpened();
     }
@@ -728,7 +731,7 @@ public final class BackgroundKeepAlive {
         if (profileChange != null) {
             Log.i(TAG, "Relay profile " + profileChange);
             // The page may be frozen (no keep-alive) and unable to pass a
-            // "leaf" change on to Python; apply that one here too.
+            // "leaf" or "metered" change on to Python; apply it here too.
             String frame = KeepAlivePolicy.nativeOverlayProfileFrame(profileChange);
             if (frame != null) ReticulumPlugin.feedPresenceFrame(frame, "relay profile");
             if (currentListener != null) {
@@ -1133,6 +1136,17 @@ public final class BackgroundKeepAlive {
             @Override
             public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
                 setUnmetered(isUnmetered(caps));
+            }
+
+            @Override
+            public void onBlockedStatusChanged(Network network, boolean blocked) {
+                // From Android 10 on. The network itself stays: Android kept
+                // GO off it for a while. Its connections ended, or only look
+                // as if they worked.
+                if (defaultNetworkSwitch.onBlocked(network.getNetworkHandle(), blocked)) {
+                    Log.i(TAG, "Default network free again");
+                    ReticulumPlugin.reviveHubs("unblocked");
+                }
             }
 
             @Override

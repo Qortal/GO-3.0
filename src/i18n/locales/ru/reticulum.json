@@ -31,7 +31,6 @@
     "choose_emoji": "choose emoji",
     "close": "close discussion",
     "initial_post": "initial post",
-    "preparing_attachment": "подготовка вложения…",
     "remove_attachment": "remove attachment",
     "remove_file": "remove {{fileName}}",
     "replies": "replies:",
@@ -403,6 +402,10 @@
         "body": "Сколько аккаунтов Qortal этот телефон сейчас видит в mesh-сети. То же число, что и в разделе «Главная». Это не число хабов или узлов Reticulum.",
         "title": "Аккаунты онлайн"
       },
+      "people_heard": {
+        "body": "Сколько других устройств с Qortal Hub или GO услышал этот телефон с момента запуска GO. 0 через несколько минут означает, что ни один из хабов выше никого не передаёт. Тогда GO сам ищет другие хабы.",
+        "title": "Услышано людей"
+      },
       "received": {
         "body": "Общий объём данных, полученных этим телефоном от хабов с момента запуска Reticulum в этом сеансе. Сбрасывается при перезапуске стека, а не при закрытии чата.",
         "title": "Получено"
@@ -412,10 +415,28 @@
         "title": "Отправлено"
       }
     },
+    "hub": {
+      "found": "Найденный хаб {{id}}",
+      "heard": "услышано людей: {{number}}",
+      "offline": "недоступен",
+      "online": "подключён",
+      "paused": "на паузе",
+      "silent": "подключён, но ничего не приходит",
+      "turned_away": "отклоняет ваш интернет-адрес, до 12 часов"
+    },
+    "looking_hint": "Пока никто не ответил. GO пробует ещё несколько хабов, пока кто-нибудь не отзовётся. Это может занять несколько минут.",
+    "people_heard": "Услышано людей",
     "save_diagnostics": "Сохранить как файл .md",
     "save_diagnostics_failed": "Не удалось сохранить файл: {{error}}",
     "save_diagnostics_saved": "Сохранено",
-    "save_diagnostics_saved_to": "Сохранено в {{location}}"
+    "save_diagnostics_saved_to": "Сохранено в {{location}}",
+    "state": {
+      "connecting": "подключение",
+      "idle": "не активен",
+      "looking": "Поиск людей…",
+      "offline": "не в сети",
+      "online": "в сети"
+    }
   },
   "user_card": {
     "address_copied": "адрес скопирован",

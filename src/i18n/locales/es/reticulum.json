@@ -31,7 +31,6 @@
     "choose_emoji": "choose emoji",
     "close": "close discussion",
     "initial_post": "initial post",
-    "preparing_attachment": "preparando el adjunto…",
     "remove_attachment": "remove attachment",
     "remove_file": "remove {{fileName}}",
     "replies": "replies:",
@@ -399,6 +398,10 @@
         "body": "Cuántas cuentas de Qortal ve este teléfono presentes en la malla ahora mismo. Es el mismo número que en «Inicio». No es el número de hubs ni de nodos de Reticulum.",
         "title": "Cuentas en línea"
       },
+      "people_heard": {
+        "body": "Cuántos otros dispositivos con Qortal Hub o GO ha oído este teléfono desde que GO arrancó. 0 al cabo de unos minutos significa que ninguno de los hubs de arriba transmite a nadie. GO busca entonces otros hubs por su cuenta.",
+        "title": "Gente oída"
+      },
       "received": {
         "body": "Total de datos que este teléfono ha recibido de los hubs desde que Reticulum arrancó en esta sesión. Se reinicia cuando se reinicia la pila, no cuando cierras un chat.",
         "title": "Recibido"
@@ -408,10 +411,28 @@
         "title": "Enviado"
       }
     },
+    "hub": {
+      "found": "Hub encontrado {{id}}",
+      "heard": "gente oída: {{number}}",
+      "offline": "no accesible",
+      "online": "conectado",
+      "paused": "en pausa",
+      "silent": "conectado, pero no llega nada",
+      "turned_away": "rechaza tu dirección de internet, durante un máximo de 12 horas"
+    },
+    "looking_hint": "Todavía no ha respondido nadie. GO prueba algunos hubs más hasta que alguien responda. Puede tardar unos minutos.",
+    "people_heard": "Gente oída",
     "save_diagnostics": "Guardar como archivo .md",
     "save_diagnostics_failed": "No se pudo guardar el archivo: {{error}}",
     "save_diagnostics_saved": "Guardado",
-    "save_diagnostics_saved_to": "Guardado en {{location}}"
+    "save_diagnostics_saved_to": "Guardado en {{location}}",
+    "state": {
+      "connecting": "conectando",
+      "idle": "inactivo",
+      "looking": "Buscando gente…",
+      "offline": "sin conexión",
+      "online": "en línea"
+    }
   },
   "user_card": {
     "address_copied": "dirección copiada",

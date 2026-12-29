@@ -11,6 +11,7 @@ It also works under pytest.
 import contextlib
 import inspect
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -154,11 +155,25 @@ def test_the_named_times_exist():
     assert "_last_live_presence_publish_at" in vars(host)
 
 
+def test_no_time_that_rns_writes_down_is_left_out():
+    """A new RNS brings new ones."""
+
+    def written(who, *classes):
+        source = " ".join(inspect.getsource(c) for c in classes)
+        return set(re.findall(r"(?<!\w)" + who + r"\.(\w+)\s*=\s*time\.time\(\)", source))
+
+    assert written("Transport", Transport) - set(host._RNS_JOB_TIMES) == {"start_time"}
+    interface, backbone = RNS.Interfaces.Interface.Interface, RNS.Interfaces.BackboneInterface
+    names = written("self", interface) | written("interface", backbone.BackboneInterface)
+    assert len(names) > 6 and names <= set(host._RNS_INTERFACE_TIMES), names
+
+
 def _fill_times(at):
     """Times as RNS and the bridge store them; returns what holds them."""
     for name in host._RNS_JOB_TIMES:
         setattr(Transport, name, at)
     Transport.path_requests[b"peer"] = at
+    Transport.inflight_path_requests[b"peer"] = at
     link = types.SimpleNamespace(**{name: at for name in host._RNS_LINK_TIMES}, rtt=0.2)
     hub = types.SimpleNamespace(**{name: at for name in host._RNS_INTERFACE_TIMES})
     receipt = types.SimpleNamespace(sent_at=at)
@@ -184,6 +199,7 @@ def _fill_times(at):
 
 def _clear_times():
     Transport.path_requests.clear()
+    Transport.inflight_path_requests.clear()
     for held in (Transport.active_links, Transport.interfaces, Transport.receipts):
         del held[:]
     for name in host._BRIDGE_TIMES_BY_KEY + host._BRIDGE_RECORDS_BY_KEY:
@@ -196,6 +212,7 @@ def _stored_times(held):
     times += [getattr(link, name) for name in host._RNS_LINK_TIMES]
     times += [getattr(hub, name) for name in host._RNS_INTERFACE_TIMES]
     times += [receipt.sent_at, Transport.path_requests[b"peer"]]
+    times += [Transport.inflight_path_requests[b"peer"]]
     times += [getattr(pb, name) for name in host._BRIDGE_TIMES]
     times += [getattr(pb, name)["peer"] for name in host._BRIDGE_TIMES_BY_KEY]
     for name in host._BRIDGE_RECORDS_BY_KEY:

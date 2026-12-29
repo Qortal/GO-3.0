@@ -12,6 +12,162 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+## [0.0.23] — 2026-12-29 (GO 3.0)
+
+People find each other again: with GO 0.0.22, more and more phones said
+"Online" with one node or none, and "Offline" some minutes later.
+
+### Added
+
+- **GO says what is going on while nobody is there** _(mobile)_ — the top of
+  GO and the notification in the tray said "Online" as soon as a hub was
+  connected, also with nobody behind it. They now say "Looking for people…"
+  until GO is linked to the first Hub or GO. A tap on it lists each hub
+  connection, says when a hub turns Your internet address away (for up to 12
+  hours), and shows how many Hubs and GOs were heard since the start. Copy
+  diagnostics has the same.
+- **The whole conversation from any reply** _(shared)_ — a reply in the chat
+  has a button on the message it answers, and on a phone also an entry in its
+  menu, that show the whole conversation it belongs to, at the place where you
+  were. Until now only the first message of a conversation led there. It also
+  works when that first message has expired or was never received. Somebody
+  else's new message no longer pulls you to the end while you read further up.
+- **Several files at once** _(shared)_ — pick, drop or paste up to 20 pictures,
+  videos and files together. They wait in a row above the text, with a small
+  picture each, and go out in that order, the text with the first one. You can
+  write on while they go, or open another chat. What couldn't be sent stays in
+  the row with the reason and Try again. While you edit an older message, the
+  row is set aside and comes back afterwards.
+- **A reply shows the file it answers** _(shared)_ — a reply to a file has its
+  icon and its name, where it only said "Attachment", in the chat and above the
+  text you write. A video or a picture that isn't on the device yet shows the
+  small preview that comes inside its message, once its sender's app adds one.
+- **Pictures sent at once stand together** _(shared)_ — pictures and videos that
+  somebody sent in one go are one album in the chat instead of a message each.
+  A tap opens one large, and a swipe goes on to the next; a video is fetched on
+  a tap. Deleting the album deletes all of it, and says so.
+- **Big pictures show in the chat** _(shared)_ — a picture that comes with a
+  small one of itself shows right away and opens sharp on a tap, where a big one
+  was only a card to download. Until a picture is here, its place shows a soft
+  preview when its message brings one.
+- **Everything shared in a chat on one page** _(shared)_ — "Files" in a group's
+  menu and at the top of a direct chat now lists the pictures and videos, files,
+  links, sounds and GIFs that were sent there, each kind with its number and the
+  newest first. Search it, show only one person's, open or fetch one with a tap,
+  or go to its message. Q-Manager is in the list's menu.
+
+### Changed
+
+- **An orange pencil on edited messages** _(shared)_ — it replaces the word
+  "Edited". Point at it, or tap it on a phone, to see when the message was
+  edited, and how often if it was more than once. It now also shows on a
+  message that is joined to the one before it, and on messages edited before
+  the channel was opened; there nothing said so until now.
+- **A name typed in a search opens what it stands for** _(shared)_ — Enter, or
+  Go on the phone's keyboard, opens the app of that name, also when a website
+  has the name too and was opened more often. Without an app it opens the
+  website, and a registered name with neither opens in the Explorer, as an
+  address does. For a name nobody has, the list stays open and says so, with a
+  button to register it. The row Enter opens carries a small sign, and the last
+  one searches the library for everything with those words. A name that is not
+  in the library's list is looked up on the node; when the node doesn't answer
+  within three seconds, GO says that and never calls the name free. All
+  searches go by this: the one in the Apps window, the top bar, and on a tablet
+  the bar over the pages, which now shows what it finds while you type, and the
+  search on the Apps page. A `qortal://` link with only a name in it opens the
+  name's app or else its website; before, it always meant the website.
+
+### Fixed
+
+- **Reticulum 1.6.2** _(mobile)_ — from this version on GO has the current
+  Reticulum, and gives what it announces the stamp that current hubs ask for:
+  some seconds of quiet work, once for each new address, and nobody waits for
+  it. Older Hubs and GOs are heard and answered as before. Copy diagnostics
+  shows each hub's version of Reticulum.
+- **A new phone finds people more easily** _(mobile)_ — a freshly installed GO
+  could stay alone for hours: some hubs pass so much on from strangers that the
+  announcements of Hubs and GOs were held back with the rest, and others pass
+  no Hub or GO on at all. GO now lets their announcements through, and
+  while it is linked to nobody it tries up to three other public hubs at a
+  time that announce themselves in the network, after a quarter of an hour one
+  at a time. It keeps the two best over which somebody was heard, also for the
+  next start, and lets go of the rest after some minutes; of all of them once
+  its own hubs do.
+- **Looking for somebody who isn't there costs less** _(mobile)_ — as long as
+  GO was linked to nobody, it asked for the way to each Hub and GO it knew
+  every 17 seconds and announced itself to all hubs each time. Hubs pass on
+  only six announcements in a row and then one an hour, so that also kept GO
+  from being heard. The waits now grow to 15 minutes, and begin short again
+  when somebody is heard, a hub is new or the last link is gone.
+- **Less work for strangers** _(mobile)_ — announcements of strangers that are
+  held back anyway no longer have their signatures checked first. That was
+  most of what a phone with a busy hub did.
+- **The check of the neighbours rests** _(shared)_ — once GO had more than four
+  neighbours in the network, it checked them about seven times a second without
+  a pause. It rests now until something changes.
+- **Fewer questions for the way to somebody** _(shared)_ — a file or an older
+  message from somebody who can't be reached made GO ask the whole network for
+  the way to them each second, once for each connection it wanted. It asks once
+  in five seconds now, for all of them.
+- **Back online at once** _(mobile)_ — Android takes the network away from an
+  app in the background, on newer phones after a minute already. GO tried again
+  with ever longer waits, so it could still say "Offline" up to a minute after
+  you had opened it. It now connects as soon as it is on the screen again or
+  Android gives the network back, and says "Connecting" while it does.
+  Connections that only look as if they still worked, as after a tunnel, are
+  noticed within half a minute instead of one and a half and made anew.
+- **Less handed out on mobile data** _(mobile)_ — on mobile data your phone
+  handed out older messages and files of others to whoever asked for them, about
+  a megabyte a minute. It now hands out what others can't get elsewhere: your
+  own messages and files, your direct chats and what your other devices need. Of
+  the rest it gives 100 KB a minute and says that it is busy, so they ask
+  somebody else. On Wi-Fi all is as before.
+- **No more shut-outs by a hub** _(mobile)_ — a hub takes nothing more from an
+  internet address for 12 hours after six connections that ended within 20
+  seconds. Closing GO soon after opening it made such short connections. GO
+  now lets a new connection last long enough, remembers across starts which
+  hubs have seen short ones and connects to those a little later, and leaves a
+  hub that turns the phone away alone for a quarter of an hour at a time.
+- **The chat stays still while missed messages come in** _(shared)_ — after a
+  while away, the missed messages arrive over half a minute and in any order,
+  and each one moved what you were reading. The message you read now stays
+  where it is, whatever comes in above it, between or below, and also when a
+  picture or an edit changes its height later. At the newest message, the chat
+  no longer runs along while they come in: you stay where the missed ones
+  begin, and the button says how many new messages are below. A tap on it, or
+  a message of your own, goes to the end. The missed ones go in once a second
+  instead of one by one, and a small line at the top says that they are still
+  coming. A single new message shows as fast as before. The window of a
+  conversation keeps your place too, and no longer shows a spinner with every
+  reply.
+- **Pasted text goes in at the cursor** _(shared)_ — in a group's message box
+  it started on a line of its own, also in the middle of a sentence. Undo takes
+  the paste back on its own.
+- **A discussion opened from one of its replies** _(shared)_ — it took that
+  reply for its first message: it counted no replies, didn't show new ones, and
+  answers went to that reply. It now has its real first message, also when that
+  was deleted or isn't loaded.
+- **Edit, delete, react and reply in a discussion** _(shared)_ — the
+  discussion's own window showed its messages only for reading. There you can
+  now edit and delete your messages, react, and answer a particular one. It
+  also shows the reactions, and follows edits and deletes while it is open.
+- **An edit that couldn't be sent says so** _(shared)_ — the message only
+  stayed pale. It now shows as it was, with a note that the edit wasn't sent.
+- **A library search without a result says so** _(shared)_ — Apps showed an
+  empty page with only the word and "(0)" on it.
+- **A library search with hundreds of results** _(mobile)_ — all of them were
+  drawn at once, which kept an older phone busy for seconds; until then half of
+  the page stayed black, where the keyboard had been. Now only the results on
+  screen are drawn, and the others as you scroll.
+- **An app and a website of one name, told apart** _(shared)_ — with both open,
+  or a page of each bookmarked, their lines in the search looked the same. Each
+  line now says App or Website.
+- **A friend stays with the account that added them** _(mobile)_ — when another
+  account signed in while GO was still looking somebody up, that account got
+  the friend. The same went for removing one. When a friend can't be added, GO
+  now says why: the address is mistyped, the account is still loading, or the
+  message that tells them couldn't be sent.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

@@ -480,12 +480,9 @@ describe('sendDirectMessagePartsInOrder', () => {
 
   it('sends every part, each after the previous one has finished', async () => {
     const { log, sends } = recordingSends(3);
-    const canContinue = vi.fn(() => true);
     const keepUnsent = vi.fn();
 
-    await expect(
-      sendDirectMessagePartsInOrder({ sends, canContinue, keepUnsent })
-    ).resolves.toBe(true);
+    await sendDirectMessagePartsInOrder({ sends, keepUnsent });
 
     expect(log).toEqual([
       'start 0',
@@ -495,26 +492,7 @@ describe('sendDirectMessagePartsInOrder', () => {
       'start 2',
       'done 2',
     ]);
-    // Asked before each later part, never before the first.
-    expect(canContinue).toHaveBeenCalledTimes(2);
     expect(keepUnsent).not.toHaveBeenCalled();
-  });
-
-  it('keeps the rest instead of sending it once it may not continue', async () => {
-    const { sends } = recordingSends(4);
-    let allowed = 2;
-    const keepUnsent = vi.fn();
-
-    await expect(
-      sendDirectMessagePartsInOrder({
-        sends,
-        canContinue: () => allowed-- > 1,
-        keepUnsent,
-      })
-    ).resolves.toBe(false);
-
-    expect(sends.map((send) => send.mock.calls.length)).toEqual([1, 1, 0, 0]);
-    expect(keepUnsent).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   it('stops at a failed part, keeps it and the rest, and rejects', async () => {
@@ -522,11 +500,7 @@ describe('sendDirectMessagePartsInOrder', () => {
     const keepUnsent = vi.fn();
 
     await expect(
-      sendDirectMessagePartsInOrder({
-        sends,
-        canContinue: () => true,
-        keepUnsent,
-      })
+      sendDirectMessagePartsInOrder({ sends, keepUnsent })
     ).rejects.toThrow('part 1 failed');
 
     expect(sends.map((send) => send.mock.calls.length)).toEqual([1, 1, 0, 0]);

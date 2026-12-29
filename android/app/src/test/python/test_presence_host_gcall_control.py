@@ -29,7 +29,7 @@ sys.dont_write_bytecode = True
 
 import presence_bridge as pb  # noqa: E402  (the real Android bridge)
 import qortal_presence_host as h  # noqa: E402
-from RNS.Channel import Channel, ChannelOutletBase, MessageState  # noqa: E402
+from RNS.Channel import Channel, LinkChannelOutlet, MessageState  # noqa: E402
 
 ROOM = "dmv:0123456789abcdef01"
 LINK = "a" * 32
@@ -104,7 +104,7 @@ class FakePacket:
         self.on_delivered = None
 
 
-class FakeOutlet(ChannelOutletBase):
+class FakeOutlet(LinkChannelOutlet):
     """Link outlet for a real RNS Channel: each proof returns one RTT after
     the send, or one RTT after ``hold_until`` while the uplink is stalled."""
 

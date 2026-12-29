@@ -8,6 +8,7 @@ import {
   RETICULUM_SELF_DM_POST_PENDING_MAX_AGE_MS,
   reticulumPostDeliveryBoundaryAt,
   reticulumPostDeliveryItemFields,
+  reticulumPostDeliveryNeedsRefresh,
   reticulumPostDeliveryTextKey,
 } from './reticulumPostDeliveryState';
 import { RETICULUM_DM_ONLY_LOCAL_AFTER_MS } from './reticulumDmDeliveryState';
@@ -291,6 +292,24 @@ describe('reticulumPostDeliveryItemFields', () => {
     expect(
       reticulumPostDeliveryItemFields({ localPostOwnDeviceAt: NOW })
     ).toEqual({});
+  });
+});
+
+describe('reticulumPostDeliveryNeedsRefresh', () => {
+  const followed = { localPostDeliverySince: NOW };
+
+  it('is for a row shown before the engine said it follows the post', () => {
+    const early = post({ reticulumPostDeliverySince: undefined });
+    expect(reticulumPostDeliveryNeedsRefresh(early, followed)).toBe(true);
+    // Made anew, it is not done again.
+    const anew = { ...early, ...reticulumPostDeliveryItemFields(followed) };
+    expect(reticulumPostDeliveryNeedsRefresh(anew, followed)).toBe(false);
+  });
+
+  it('leaves alone what nobody follows, and what is not shown', () => {
+    const other = post({ reticulumPostDeliverySince: undefined });
+    expect(reticulumPostDeliveryNeedsRefresh(other, {})).toBe(false);
+    expect(reticulumPostDeliveryNeedsRefresh(undefined, followed)).toBe(false);
   });
 });
 

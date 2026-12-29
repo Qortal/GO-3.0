@@ -11,8 +11,8 @@ import {
 } from '@mui/material';
 import {
   chatEngineLabel,
-  reticulumDisplayLabel,
   reticulumDisplayPhase,
+  reticulumDisplayState,
   reticulumPhaseColor,
   useDeviceOnline,
   useOnlineCount,
@@ -27,6 +27,7 @@ import {
   describeMobileSave,
   saveTextToMobileDocuments,
 } from '../../utils/mobileFileSave';
+import type { ReticulumHub } from '../../plugins/Reticulum';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -48,6 +49,7 @@ type StatKey =
   | 'network'
   | 'ifac'
   | 'ifaces'
+  | 'heard'
   | 'paths'
   | 'rx'
   | 'tx'
@@ -70,6 +72,10 @@ const STAT_HELP: Record<StatKey, { title: string; body: string }> = {
   ifaces: {
     title: 'reticulum:status_badge.help.hubs.title',
     body: 'reticulum:status_badge.help.hubs.body',
+  },
+  heard: {
+    title: 'reticulum:status_badge.help.people_heard.title',
+    body: 'reticulum:status_badge.help.people_heard.body',
   },
   paths: {
     title: 'reticulum:status_badge.help.known_paths.title',
@@ -191,6 +197,53 @@ const StatRow = ({
   );
 };
 
+/** How each hub connection is doing, below the number of them. */
+const HubList = ({ hubs }: { hubs: ReticulumHub[] }) => {
+  const theme = useTheme();
+  const { t } = useTranslation(['reticulum']);
+  return (
+    <Box
+      component="ul"
+      sx={{ listStyle: 'none', m: 0, px: 1.25, pt: 0, pb: 0.75 }}
+    >
+      {hubs.map((hub, index) => {
+        const found = /^found hub (\w+)$/.exec(hub.name);
+        const bad = hub.state === 'turned away' || hub.state === 'silent';
+        return (
+          <Box
+            component="li"
+            key={`${hub.name}-${index}`}
+            sx={{
+              fontSize: 12,
+              lineHeight: 1.45,
+              overflowWrap: 'anywhere',
+              color: bad
+                ? theme.palette.warning.main
+                : theme.palette.text.secondary,
+            }}
+          >
+            <Box
+              component="span"
+              sx={{ fontWeight: 700, color: theme.palette.text.primary }}
+            >
+              {found
+                ? t('reticulum:status_badge.hub.found', { id: found[1] })
+                : hub.name}
+            </Box>
+            {': '}
+            {t(`reticulum:status_badge.hub.${hub.state.replace(' ', '_')}`)}
+            {hub.state === 'online' && hub.peersHeard != null
+              ? ` · ${t('reticulum:status_badge.hub.heard', {
+                  number: hub.peersHeard,
+                })}`
+              : ''}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+};
+
 const ReticulumTopBadge = () => {
   const theme = useTheme();
   const { t } = useTranslation(['reticulum']);
@@ -230,14 +283,20 @@ const ReticulumTopBadge = () => {
   // layer reports peers: nothing they type can leave the phone.
   const displayPhase = bridgeError
     ? 'error'
-    : reticulumDisplayPhase(phase, onlineCount, deviceOnline);
-  const label = reticulumDisplayLabel(displayPhase);
+    : reticulumDisplayPhase(phase, onlineCount, deviceOnline, status?.links);
+  const label = t(
+    `reticulum:status_badge.state.${reticulumDisplayState(displayPhase)}`
+  );
 
   // Hide when the native plugin isn't present at all.
   if (phase === 'error' && !status) return null;
 
   const color = reticulumPhaseColor(displayPhase);
   const isOnline = displayPhase === 'online';
+  const isWaiting =
+    displayPhase === 'connecting' ||
+    displayPhase === 'starting' ||
+    displayPhase === 'looking';
   const engineLabel = chatEngineLabel(reticulumState, clock);
 
   const collectReport = async (): Promise<string> => {
@@ -307,20 +366,33 @@ const ReticulumTopBadge = () => {
     setOpenStat((current) => (current === key ? null : key));
   };
 
+  const openDetails = (badge: HTMLElement) => {
+    setOpenStat(null);
+    if (saveState !== 'collecting') {
+      setSaveState('idle');
+      setSaveNote(null);
+    }
+    setAnchorEl(badge);
+  };
+
   return (
     <>
       <Box
-        onClick={(e) => {
-          setOpenStat(null);
-          if (saveState !== 'collecting') {
-            setSaveState('idle');
-            setSaveNote(null);
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-label={`Reticulum: ${isOnline ? `${onlineCount} ` : ''}${label}`}
+        onClick={(e) => openDetails(e.currentTarget)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openDetails(e.currentTarget);
           }
-          setAnchorEl(e.currentTarget);
         }}
         sx={{
           display: 'flex',
           alignItems: 'center',
+          minWidth: 0,
           gap: 0.5,
           px: 0.75,
           py: 0.25,
@@ -328,14 +400,14 @@ const ReticulumTopBadge = () => {
           cursor: 'pointer',
           backgroundColor: isOnline
             ? alpha(theme.palette.success.main, 0.16)
-            : displayPhase === 'connecting' || displayPhase === 'starting'
+            : isWaiting
               ? alpha('#f5a623', 0.16)
               : displayPhase === 'offline' || displayPhase === 'error'
                 ? alpha('#e53935', 0.16)
                 : 'rgba(255,255,255,0.06)',
           border: isOnline
             ? `1px solid ${alpha(theme.palette.success.main, 0.28)}`
-            : displayPhase === 'connecting' || displayPhase === 'starting'
+            : isWaiting
               ? `1px solid ${alpha('#f5a623', 0.28)}`
               : displayPhase === 'offline' || displayPhase === 'error'
                 ? `1px solid ${alpha('#e53935', 0.28)}`
@@ -370,6 +442,7 @@ const ReticulumTopBadge = () => {
           </Typography>
         )}
         <Typography
+          noWrap
           sx={{
             fontSize: 9,
             fontWeight: 600,
@@ -450,7 +523,9 @@ const ReticulumTopBadge = () => {
               mb: 1.25,
             }}
           >
-            Tap a row to see what it means.
+            {displayPhase === 'looking'
+              ? t('reticulum:status_badge.looking_hint')
+              : 'Tap a row to see what it means.'}
           </Typography>
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
@@ -484,6 +559,16 @@ const ReticulumTopBadge = () => {
                   expanded={openStat === 'ifaces'}
                   onToggle={toggleStat}
                 />
+                {status.hubs?.length ? <HubList hubs={status.hubs} /> : null}
+                {status.peersHeard != null ? (
+                  <StatRow
+                    statKey="heard"
+                    label={t('reticulum:status_badge.people_heard')}
+                    value={`${status.peersHeard}`}
+                    expanded={openStat === 'heard'}
+                    onToggle={toggleStat}
+                  />
+                ) : null}
                 <StatRow
                   statKey="paths"
                   label="Known paths"

@@ -38,6 +38,10 @@ describe('Reticulum renderer event envelope', () => {
       reticulumDirect: true,
       recipientAddress: 'spoofed-recipient',
       groupId: 999,
+      // Only the engine and the chat say that a message was edited.
+      isEdit: true,
+      editTimestamp: 1,
+      editTimestamps: [1],
     };
 
     const merged = mergeReticulumPayloadWithVerifiedEnvelope(payload, {
@@ -48,6 +52,9 @@ describe('Reticulum renderer event envelope', () => {
       reticulumChat: true,
     });
     expect(merged).not.toHaveProperty('reticulumDirect');
+    expect(merged).not.toHaveProperty('isEdit');
+    expect(merged).not.toHaveProperty('editTimestamp');
+    expect(merged).not.toHaveProperty('editTimestamps');
     expect(merged).not.toHaveProperty('recipientAddress');
     expect(merged).not.toHaveProperty('groupId');
     expect(merged.decryptedData).toBe(payload);
