@@ -43,6 +43,12 @@ const firstRowFrom = (rows: readonly VirtualItem[], top: number) => {
   return low;
 };
 
+const REPLY_CARD = '.reticulum-inline-reply-card';
+const isAboveText = (part: Element) =>
+  part.hasAttribute('data-above-text') ||
+  part.matches(REPLY_CARD) ||
+  part.querySelector(REPLY_CARD) !== null;
+
 /**
  * How far the message itself is below the start of its row. What stands over
  * it comes and goes with the messages before it: the line over the first
@@ -50,9 +56,8 @@ const firstRowFrom = (rows: readonly VirtualItem[], top: number) => {
  */
 const textTopInRow = (view: HTMLElement, index: number): number | null => {
   const row = view.querySelector(`[data-index="${index}"]`);
-  const text = row?.querySelector(
-    '[data-message-parts] > :not([data-above-text])'
-  );
+  const parts = row?.querySelector('[data-message-parts]')?.children ?? [];
+  const text = Array.from(parts).find((part) => !isAboveText(part));
   if (!row || !text) return null;
   return text.getBoundingClientRect().top - row.getBoundingClientRect().top;
 };

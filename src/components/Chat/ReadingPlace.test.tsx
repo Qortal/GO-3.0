@@ -75,6 +75,9 @@ const List = ({ rows }: { rows: Row[] }) => {
           >
             <div data-message-parts="">
               <div data-above-text="" />
+              <div>
+                <button className="reticulum-inline-reply-card" />
+              </div>
               <p>{rows[index].id}</p>
             </div>
           </div>

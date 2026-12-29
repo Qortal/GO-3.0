@@ -3635,7 +3635,7 @@ export const MessageItemComponent = ({
           )}
 
           {/* Right column: header + body + reactions. ReadingPlace holds on to
-              the first part that isn't marked as being above the text. */}
+              the first part that isn't above the text. */}
           <Box
             data-message-parts=""
             sx={{
@@ -3853,7 +3853,6 @@ export const MessageItemComponent = ({
             {/* Reply preview - active reply */}
             {showReplyPreview && reply && (
               <ButtonBase
-                data-above-text=""
                 className={
                   reticulumChatEnabled
                     ? 'reticulum-inline-reply-card'

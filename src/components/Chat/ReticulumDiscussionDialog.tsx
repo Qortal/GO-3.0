@@ -36,7 +36,6 @@ import Tiptap, {
 } from './TipTap';
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
-import { ReadingPlace } from './ReadingPlace';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -52,6 +51,7 @@ import { fetchLibraryGifFile, type LibraryGif } from './gifs/libraryGifs';
 import { MessageSizeLimitLip } from './MessageSizeLimitLip';
 import { ComposerDiscardButton } from './ComposerDiscardButton';
 import { ComposerDismissButton } from './ComposerDismissButton';
+import { ReadingPlace } from './ReadingPlace';
 import {
   COMPOSER_SEND_BUTTON_PX,
   COMPOSER_SEND_ICON_PX,
@@ -68,8 +68,6 @@ import {
 } from '../../utils/chat/splitLongMessage';
 
 const RETICULUM_BLUE = '#2563eb';
-/** This close to the end, the window goes on to a message that comes in. */
-const NEAR_END_PX = 120;
 
 export type ReticulumDiscussionFile = {
   base64?: string;
@@ -143,6 +141,9 @@ export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
  * from there, and the typing row never shrinks.
  */
 export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
+
+/** This close to the end, the window goes on to a message that comes in. */
+const NEAR_END_PX = 120;
 
 /** Least time between two split plans while the text stays over the limit. */
 const SPLIT_PLAN_THROTTLE_MS = 300;
