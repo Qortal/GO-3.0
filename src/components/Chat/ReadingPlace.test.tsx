@@ -267,9 +267,10 @@ describe('ReadingPlace', () => {
   it('holds the text when a preview over it has loaded', () => {
     const rows = messages(0, 20).map((row) => ({ ...row, above: 30 }));
     render(<List rows={rows} />);
-    scrollTo(545);
+    // m4 is cut off at the top.
+    scrollTo(560);
     const before = textAt('m5')!;
-    expect(before).toBeGreaterThan(30);
+    expect(before).toBe(160);
     const element = document.querySelector('[data-id="m5"]')!;
     element.setAttribute('data-above', '190');
     act(() => {

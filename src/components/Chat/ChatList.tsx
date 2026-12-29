@@ -385,9 +385,6 @@ export const ChatList = ({
   const reticulumHeldAtEndRef = useRef(false);
   const knownMessageKeysRef = useRef<Set<string>>(new Set());
   const newBelowKeysRef = useRef<Set<string>>(new Set());
-  /** The chat whose list has been put where it opens. */
-  const landedChatIdentityRef = useRef('');
-  landedChatIdentityRef.current = positionedReticulumChatIdentity;
   const [newBelowCount, setNewBelowCount] = useState(0);
   const reticulumReactionLayoutRef = useRef<{
     chatIdentity: string;
@@ -403,6 +400,9 @@ export const ChatList = ({
   const initialReticulumRevealFrameRef = useRef<number | null>(null);
   const [positionedReticulumChatIdentity, setPositionedReticulumChatIdentity] =
     useState('');
+  /** The chat whose list has been put where it opens. */
+  const landedChatIdentityRef = useRef('');
+  landedChatIdentityRef.current = positionedReticulumChatIdentity;
   const [
     positionedReticulumScrollTargetKey,
     setPositionedReticulumScrollTargetKey,
