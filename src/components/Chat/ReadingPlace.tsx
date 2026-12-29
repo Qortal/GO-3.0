@@ -228,6 +228,8 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
       const top =
         row[edge] - at + (textNow === null ? 0 : textNow - (text ?? 0));
       if (Math.abs(top - this.topOf(view)) > 0.01) this.moveTo(view, top);
+      this.eye = key;
+      this.eyeAt = view.scrollTop;
       return;
     }
   }
