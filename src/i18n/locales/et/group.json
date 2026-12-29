@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "foto {{number}}/{{total}}",
     "album_video": "video {{number}}/{{total}}",
+    "delete_album": "Kas kustutada see album?",
+    "delete_album_text": "Kõik {{number}} kustutatakse selles vestluses kõigi jaoks. Keegi ei saa neid tagasi tuua.",
     "delete_all": "kustuta kõik {{number}}"
   },
   "chat_group": {

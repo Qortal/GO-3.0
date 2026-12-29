@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "photo {{number}} sur {{total}}",
     "album_video": "vidéo {{number}} sur {{total}}",
+    "delete_album": "Supprimer cet album ?",
+    "delete_album_text": "Les {{number}} seront supprimés pour tout le monde dans cette discussion. Personne ne pourra les récupérer.",
     "delete_all": "supprimer les {{number}}"
   },
   "chat_group": {

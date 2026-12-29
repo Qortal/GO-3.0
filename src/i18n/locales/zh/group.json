@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "第 {{number}} 张图片，共 {{total}} 张",
     "album_video": "第 {{number}} 个视频，共 {{total}} 个",
+    "delete_album": "删除这个相册？",
+    "delete_album_text": "全部 {{number}} 个将从此聊天的所有人那里删除，任何人都无法恢复。",
     "delete_all": "删除全部 {{number}} 个"
   },
   "chat_group": {
