@@ -2766,10 +2766,7 @@ export const ChatList = ({
               {reticulumCatchingUp && (
                 <Box
                   sx={{
-                    backgroundColor: alpha(
-                      theme.palette.background.paper,
-                      0.92
-                    ),
+                    backgroundColor: theme.palette.background.paper,
                     border: `1px solid ${theme.palette.divider}`,
                     borderRadius: '999px',
                     color: theme.palette.text.secondary,
@@ -2780,7 +2777,9 @@ export const ChatList = ({
                     textAlign: 'center',
                   }}
                 >
-                  {t('group:message.generic.getting_missed_messages')}
+                  <bdi dir="auto">
+                    {t('group:message.generic.getting_missed_messages')}
+                  </bdi>
                 </Box>
               )}
             </Box>
@@ -2805,9 +2804,11 @@ export const ChatList = ({
                 },
               }}
             >
-              {t('group:groups_widget.reticulum_new_messages', {
-                count: newBelowCount,
-              })}
+              <bdi dir="auto">
+                {t('group:groups_widget.reticulum_new_messages', {
+                  count: newBelowCount,
+                })}
+              </bdi>
             </Button>
           )}
 
