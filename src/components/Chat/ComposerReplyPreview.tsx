@@ -78,6 +78,11 @@ export const ComposerReplyPreview = ({
     message?.sender ||
     message?.senderAddress ||
     t('core:unknown', { postProcess: 'capitalizeFirstChar' });
+  // As in the messages: on the light theme's ground the blue is too pale.
+  const nameColor =
+    theme.palette.mode === 'light'
+      ? theme.palette.text.primary
+      : theme.palette.primary.main;
 
   return (
     <Box
@@ -140,7 +145,7 @@ export const ComposerReplyPreview = ({
         >
           <ReplyRoundedIcon
             sx={{
-              color: theme.palette.primary.main,
+              color: nameColor,
               flexShrink: 0,
               fontSize: 14,
             }}
@@ -148,7 +153,7 @@ export const ComposerReplyPreview = ({
           <Typography
             noWrap
             sx={{
-              color: theme.palette.primary.main,
+              color: nameColor,
               fontSize: '12px',
               fontWeight: 700,
               lineHeight: 1.3,
