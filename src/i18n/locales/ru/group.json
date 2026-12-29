@@ -1234,6 +1234,7 @@
     "reaction_settings": "настройки реакций",
     "remove_message": "убрать сообщение",
     "replied_to_deleted": "Ответил на удалённое сообщение",
+    "replied_to_missing": "Ответил(а) на сообщение, которого здесь нет",
     "reply_count_few": "{{count}} ответа",
     "reply_count_many": "{{count}} ответов",
     "reply_count_one": "{{count}} ответ",

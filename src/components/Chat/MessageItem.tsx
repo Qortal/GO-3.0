@@ -4200,15 +4200,7 @@ export const MessageItemComponent = ({
                                     replyExpiredMeta?.sender,
                                   postProcess: 'capitalizeFirstChar',
                                 })
-                              : t('core:message.generic.replied_to', {
-                                  person: t(
-                                    'core:message.error.missing_fields',
-                                    {
-                                      fields: t('core:message.message'),
-                                    }
-                                  ),
-                                  postProcess: 'capitalizeFirstChar',
-                                })}
+                              : t('group:message_item.replied_to_missing')}
                         </Typography>
                       </Box>
 

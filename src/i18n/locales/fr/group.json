@@ -1214,6 +1214,7 @@
     "reaction_settings": "réglages des réactions",
     "remove_message": "retirer le message",
     "replied_to_deleted": "A répondu à un message supprimé",
+    "replied_to_missing": "A répondu à un message qui n’est pas ici",
     "reply_count_one": "{{count}} réponse",
     "reply_count_other": "{{count}} réponses",
     "reply_in_discussion": "répondre dans la discussion",

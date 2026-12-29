@@ -1214,6 +1214,7 @@
     "reaction_settings": "reaktioasetukset",
     "remove_message": "poista viesti",
     "replied_to_deleted": "Vastasi poistettuun viestiin",
+    "replied_to_missing": "Vastasi viestiin, jota ei ole täällä",
     "reply_count_one": "{{count}} vastaus",
     "reply_count_other": "{{count}} vastausta",
     "reply_in_discussion": "vastaa keskustelussa",

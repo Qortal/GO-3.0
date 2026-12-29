@@ -1254,6 +1254,7 @@
     "reaction_settings": "إعدادات التفاعلات",
     "remove_message": "إزالة الرسالة",
     "replied_to_deleted": "ردّ على رسالة محذوفة",
+    "replied_to_missing": "ردّ على رسالة غير موجودة هنا",
     "reply_count_few": "{{count}} ردود",
     "reply_count_many": "{{count}} ردًا",
     "reply_count_one": "{{count}} رد",

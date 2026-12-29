@@ -1214,6 +1214,7 @@
     "reaction_settings": "表情设置",
     "remove_message": "移除消息",
     "replied_to_deleted": "回复了一条已删除的消息",
+    "replied_to_missing": "回复了一条不在这里的消息",
     "reply_count_one": "{{count}} 条回复",
     "reply_count_other": "{{count}} 条回复",
     "reply_in_discussion": "在讨论中回复",

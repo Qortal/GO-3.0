@@ -1214,6 +1214,7 @@
     "reaction_settings": "リアクション設定",
     "remove_message": "メッセージを消去",
     "replied_to_deleted": "削除されたメッセージに返信しました",
+    "replied_to_missing": "ここにないメッセージに返信しました",
     "reply_count_one": "{{count}} 件の返信",
     "reply_count_other": "{{count}} 件の返信",
     "reply_in_discussion": "ディスカッションで返信",

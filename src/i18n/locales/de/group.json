@@ -1214,6 +1214,7 @@
     "reaction_settings": "Reaktionseinstellungen",
     "remove_message": "Nachricht entfernen",
     "replied_to_deleted": "Hat auf eine gelöschte Nachricht geantwortet",
+    "replied_to_missing": "Hat auf eine Nachricht geantwortet, die nicht hier ist",
     "reply_count_one": "{{count}} Antwort",
     "reply_count_other": "{{count}} Antworten",
     "reply_in_discussion": "in der Diskussion antworten",
