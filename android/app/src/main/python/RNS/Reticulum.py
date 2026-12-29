@@ -1543,7 +1543,9 @@ class Reticulum:
 
     def __clean_caches(self, background=False):
         RNS.log("Cleaning resource and packet caches...", RNS.LOG_EXTREME)
-        now = time.time()
+        # Qortal patch: files carry the phone's clock, which time.time() may
+        # correct (qortal_presence_host.set_clock)
+        now = getattr(time, "_go_phone_time", time.time)()
 
         # Clean resource caches
         for filename in os.listdir(self.resourcepath):

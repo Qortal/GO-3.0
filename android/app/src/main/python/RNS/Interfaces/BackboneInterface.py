@@ -325,6 +325,23 @@ class BackboneInterface(Interface):
             elif str(e).endswith("Bad file descriptor"):       pass
             else: RNS.log(f"An error occurred while deregistering file descriptor {fileno}: {e}", RNS.LOG_DEBUG)
 
+    # Qortal patch: whether an event for this number has somebody to go to.
+    @staticmethod
+    def is_read(fileno):
+        if fileno in BackboneInterface.listener_filenos: return True
+        interface     = BackboneInterface.spawned_interface_filenos.get(fileno)
+        client_socket = interface.socket if interface else None
+        return client_socket != None and client_socket.fileno() == fileno
+
+    # Qortal patch: epoll reports a socket that has data or has ended over and
+    # over until it is read. One that nobody reads any more kept the I/O loop
+    # going round at full speed for as long as the socket was open.
+    @staticmethod
+    def stop_reading(fileno):
+        BackboneInterface.deregister_fileno(fileno)
+        # Another thread may have put a new connection under this number just now
+        if BackboneInterface.is_read(fileno): BackboneInterface.register_in(fileno)
+
     @staticmethod
     def deregister_listeners():
         for fileno in BackboneInterface.listener_filenos:
@@ -576,6 +593,10 @@ class BackboneInterface(Interface):
                 try:
                     while True:
                         for fileno, event in BackboneInterface.epoll.poll(1):
+                            if not BackboneInterface.is_read(fileno):
+                                BackboneInterface.stop_reading(fileno)
+                                continue
+
                             if fileno in BackboneInterface.spawned_interface_filenos:
                                 spawned_interface = BackboneInterface.spawned_interface_filenos[fileno]
                                 client_socket = spawned_interface.socket
@@ -605,7 +626,8 @@ class BackboneInterface(Interface):
 
                                         spawned_interface.receive(received_bytes)
 
-                                socket_valid_after_read = socket_valid and fileno in BackboneInterface.spawned_interface_filenos
+                                # Qortal patch: a new connection may have this number by now, but not this socket
+                                socket_valid_after_read = socket_valid and fileno == client_socket.fileno() and fileno in BackboneInterface.spawned_interface_filenos
                                 if socket_valid_after_read and (event & select.EPOLLOUT):
                                     try: written = spawned_interface.transmit_buffer.drain_to(client_socket)
                                     except Exception as e:
@@ -977,12 +999,17 @@ class BackboneClientInterface(Interface):
 
             BackboneInterface.tx_ready(self)
 
+    # Qortal patch: the host program may leave some out.
+    def usable_addresses(self, address_infos):
+        return address_infos
+
     def connect(self, initial=False):
         try:
             if initial:
                 RNS.log("Establishing TCP connection for "+str(self)+"...", RNS.LOG_DEBUG)
 
             address_infos = socket.getaddrinfo(self.target_ip, self.target_port, proto=socket.IPPROTO_TCP)
+            address_infos = self.usable_addresses(address_infos)
             address_info  = address_infos[0]
             for entry in address_infos:
                 if self.prefer_ipv6 and entry[0] == socket.AF_INET6:

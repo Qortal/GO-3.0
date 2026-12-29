@@ -94,6 +94,33 @@ class Destination:
     The minimum interval between rotating ratchet keys, in seconds.
     """
 
+    # Qortal patch: see next_announce_time()
+    last_announce_time = None
+    last_announce_lock = threading.Lock()
+
+    @staticmethod
+    def next_announce_time():
+        """
+        :returns: The emission time for a new announce, in whole seconds. Other nodes ignore an announce with an earlier time than the last one they heard, so this keeps rising when the clock was set back, also after a restart.
+        """
+        with Destination.last_announce_lock:
+            path = RNS.Reticulum.storagepath+"/last_announce_time"
+            if Destination.last_announce_time == None:
+                try:
+                    with open(path, "r") as file: Destination.last_announce_time = int(file.read())
+                except (OSError, ValueError): Destination.last_announce_time = 0
+
+            emitted = int(time.time())
+            if emitted < Destination.last_announce_time: emitted = Destination.last_announce_time+1
+            Destination.last_announce_time = emitted
+
+            try:
+                with open(path, "w") as file: file.write(str(emitted))
+            except OSError as e:
+                RNS.log(f"Could not store the time of the last announce: {e}", RNS.LOG_WARNING)
+
+            return emitted
+
     @staticmethod
     def expand_name(identity, app_name, *aspects):
         """
@@ -296,7 +323,9 @@ class Destination:
         if self.type != Destination.SINGLE:  raise TypeError("Only SINGLE destination types can be announced")
         if self.direction != Destination.IN: raise TypeError("Only IN destination types can be announced")
 
-        if not path_response and send and int(time.time()) <= self.announce_timebase:
+        # Qortal patch: only for the same second. After the clock was set back the
+        # last one is ahead of it, and next_announce_time() goes on from there.
+        if not path_response and send and int(time.time()) == self.announce_timebase:
             if self.timebase_deferred_waiting: RNS.log(f"Timebase-equivalent announce emission with already deferred announce attempted on {self}, dropping", RNS.LOG_WARNING)
             else:
                 RNS.log(f"Timebase-equivalent announce emission attempted on {self}, deferring", RNS.LOG_DEBUG) if RNS.sl(RNS.LOG_DEBUG) else None
@@ -346,7 +375,7 @@ class Destination:
         
         else:
             destination_hash = self.hash
-            announce_timebase = int(time.time())
+            announce_timebase = Destination.next_announce_time()
             random_hash = RNS.Identity.get_random_hash()[0:5]+announce_timebase.to_bytes(5, "big")
             self.announce_timebase = announce_timebase
 

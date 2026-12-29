@@ -10,6 +10,7 @@ It also works under pytest.
 """
 
 import os
+import select
 import socket
 import struct
 import sys
@@ -188,6 +189,33 @@ def test_a_new_connection_that_gets_the_number_meanwhile():
     assert not _in_epoll(near)
     near.close()
     far.close()
+
+
+def test_the_number_of_a_connection_that_just_ended():
+    """Another hub's next connection has it at once. What epoll said about the
+    one before must not end that one, or GO never hears from the hub again."""
+    _setup()
+    other = Hub("other")
+    kept = []
+
+    class Ends(Hub):
+        def receive(self, data):
+            if not data and not kept:
+                kept.append(_connected(other))
+
+    hub = Ends()
+    far = _connected(hub)
+    number = hub.socket.fileno()
+    Backbone.deregister_fileno(number)
+    hub.transmit_buffer.append(b"not sent yet")
+    far.close()
+    Backbone.epoll.register(number, select.EPOLLIN | select.EPOLLOUT)
+    assert _wait_for(lambda: kept and other.socket is not None)
+    assert other.socket.fileno() == number, "the lowest free one"
+    kept[0].sendall(b"\x7e\x01\x02\x7e")
+    assert _wait_for(lambda: other.frames == [b"\x01\x02"]) and other.online
+    other.socket.close()
+    kept[0].close()
 
 
 def test_taken_out_whatever_the_table_says():
