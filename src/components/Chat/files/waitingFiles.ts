@@ -34,6 +34,8 @@ export type WaitingFileStatus = {
   look: ChatFileLook | null;
 };
 
+type Together = { id: string; place: number };
+
 /** What goes out, once it is ready. */
 type Content = Pick<
   ChatFileToSend,
@@ -55,7 +57,7 @@ export type WaitingChatFile = {
   content: Promise<Content>;
   /** A copy it was made into is gone: it has to be made again. */
   isSpent: boolean;
-  readonly look: Promise<ChatFileLook>;
+  look: Promise<ChatFileLook>;
   status: WaitingFileStatus;
   /** Taken out: it isn't sent, also when the sending has begun. */
   isTakenOut: boolean;
@@ -70,6 +72,10 @@ export type WaitingChatFile = {
     ownerId: string;
     value: Record<string, unknown>;
   } | null;
+  /** Its place in the album it was handed over with. */
+  album: Together | null;
+  /** Others of that album have gone out: it still belongs to them. */
+  isAlbumBegun: boolean;
   readonly listeners: Set<() => void>;
 };
 
@@ -77,6 +83,8 @@ export type WaitingChatFile = {
 export const MOST_WAITING_FILES = 20;
 /** Content without a place on this device is held in memory. */
 const LARGEST_IN_MEMORY = 100_000_000;
+/** How long a file that is ready waits for the little picture of itself. */
+const LONGEST_WAIT_FOR_LOOK_MS = 3_000;
 /** The width compressReticulumImageFile gives a picture at the most. */
 const PICTURE_WIDTH = 1200;
 
@@ -257,20 +265,23 @@ export function newWaitingFile(
 ): WaitingChatFile {
   count += 1;
   const file: WaitingChatFile = {
+    album: null,
     canBePicture: canBePicture(source),
     content: Promise.reject(new Error('Not prepared')),
     entry: null,
     id: `waiting-${count}`,
     isAbandoned: false,
+    isAlbumBegun: false,
     isImage,
     isSpent: false,
     isTakenOut: false,
     listeners: new Set(),
-    look: makeChatFileLook(source),
+    look: Promise.resolve({}),
     source,
     status: { error: null, look: null, state: 'preparing', wasSent: false },
   };
   file.content.catch(() => undefined);
+  file.look = makeChatFileLook(source, () => !file.isTakenOut);
   void file.look.then((look) => update(file, { look }));
   prepare(file);
   return file;
@@ -360,12 +371,17 @@ export function finishWaitingFiles(files: readonly WaitingChatFile[]): void {
   files.forEach(letGo);
 }
 
-/** The messages of these files did not go out: they wait again and say so. */
+/**
+ * The messages of these files did not go out: they wait again and say so.
+ * As the rest of what did, they still belong to the album that has begun.
+ */
 export const markNotSent = (
   files: readonly WaitingChatFile[],
-  t: TFunction
+  t: TFunction,
+  { isRest = false }: { isRest?: boolean } = {}
 ): void =>
   files.forEach((file) => {
+    if (isRest) file.isAlbumBegun = Boolean(file.album);
     if (!isBeingSent(file)) return;
     fail(file, new Error(t('group:chat_files.tray.not_sent')), true);
     if (file.isAbandoned) letGo(file);
@@ -388,6 +404,15 @@ const isHandedOver = async (
   entry?.ownerId === ownerId &&
   (await isFileStored(String(entry.value.fileHash)));
 
+/** What the file shows of itself, or nothing when that takes too long. */
+const lookSoon = (file: WaitingChatFile): Promise<ChatFileLook> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const tooLong = new Promise<ChatFileLook>((resolve) => {
+    timer = setTimeout(() => resolve({}), LONGEST_WAIT_FOR_LOOK_MS);
+  });
+  return Promise.race([file.look, tooLong]).finally(() => clearTimeout(timer));
+};
+
 const handOver = async (
   file: WaitingChatFile,
   place: SendingPlace,
@@ -396,7 +421,8 @@ const handOver = async (
   if (await isHandedOver(file, place)) return;
   if (file.isSpent || file.status.wasSent) prepare(file);
   update(file, { error: null, state: 'sending' });
-  const [content, look] = await Promise.all([file.content, file.look]);
+  const content = await file.content;
+  const look = await lookSoon(file);
   if (file.isTakenOut) return;
   const { sizeBytes, temporaryFilePath: _temporary, ...rest } = content;
   const value = await importChatFile(
@@ -464,18 +490,26 @@ export async function handOverWaitingFiles(
   );
 }
 
-/** Pictures and videos sent at once say so, and stand together as an album. */
+/**
+ * Pictures and videos sent at once say so, and stand together as an album.
+ * What is left of one that went out in part still belongs to it.
+ */
 const tiedTogether = (handedOver: HandedOverFile[]): HandedOverFile[] => {
-  const shown = handedOver.filter(({ file }) => isAlbumFile(file));
-  const ties = new Map<WaitingChatFile, { id: string; place: number }>();
+  const untied = handedOver.filter(({ file }) => !file.isAlbumBegun);
+  untied.forEach(({ file }) => {
+    file.album = null;
+  });
+  const shown = untied.filter(({ file }) => isAlbumFile(file));
   for (let from = 0; from < shown.length; from += LARGEST_ALBUM) {
     const album = shown.slice(from, from + LARGEST_ALBUM);
     if (album.length < SMALLEST_ALBUM) continue;
     const id = newTogetherId();
-    album.forEach(({ file }, place) => ties.set(file, { id, place }));
+    album.forEach(({ file }, place) => {
+      file.album = { id, place };
+    });
   }
   return handedOver.map(({ entry, file }) => {
-    const together = ties.get(file);
+    const together = isAlbumFile(file) ? file.album : null;
     const metadata = entry.metadata as Record<string, unknown> | undefined;
     return together
       ? { entry: { ...entry, metadata: { ...metadata, together } }, file }

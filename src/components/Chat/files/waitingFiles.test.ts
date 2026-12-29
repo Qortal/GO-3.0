@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   finishWaitingFiles,
@@ -20,6 +21,16 @@ const media = vi.hoisted(() => ({
   isGif: vi.fn(async (_file: File) => false),
   convertGif: vi.fn(async (_file: File): Promise<any> => null),
   shrink: vi.fn(async (file: File) => file),
+  look: vi.fn(async ({ type }: File) =>
+    /^(image|video)\//.test(type)
+      ? {
+          height: 1800,
+          preview: 'soft',
+          small: { base64: 'small', height: 360, width: 640 },
+          width: 2400,
+        }
+      : {}
+  ),
 }));
 vi.mock('../reticulumImagePreparation', () => ({
   compressReticulumImageFile: media.shrink,
@@ -29,15 +40,7 @@ vi.mock('../reticulumImagePreparation', () => ({
 vi.mock('./chatFileLook', () => ({
   isMovingPicture: async () => false,
   LARGEST_WITHOUT_SMALL: 150_000,
-  makeChatFileLook: async ({ type }: File) =>
-    /^(image|video)\//.test(type)
-      ? {
-          height: 1800,
-          preview: 'soft',
-          small: { base64: 'small', height: 360, width: 640 },
-          width: 2400,
-        }
-      : {},
+  makeChatFileLook: media.look,
 }));
 
 type Import = { fileName: string; filePath?: string; metadata: any };
@@ -332,6 +335,65 @@ describe('handOverWaitingFiles', () => {
       images: [],
     });
     expect(mediaOf(undefined)).toEqual({ attachments: [], images: [] });
+  });
+
+  it('ties the rest of an album to what went of it, also when tried twice', async () => {
+    const files = ['a.png', 'b.png', 'c.png'].map((name) =>
+      waiting(name, 'image/png', true)
+    );
+    const tiesOf = async (sent: WaitingChatFile[]) =>
+      (await handOverWaitingFiles(sent, place, t)).map(
+        ({ entry }) => (entry.metadata as any)?.together
+      );
+    const [first] = await tiesOf(files);
+    markNotSent(files.slice(1), t, { isRest: true });
+    const rest = [
+      { id: first.id, place: 1 },
+      { id: first.id, place: 2 },
+    ];
+    expect(await tiesOf(files.slice(1))).toEqual(rest);
+    markNotSent(files.slice(1), t);
+    expect(await tiesOf(files.slice(1))).toEqual(rest);
+
+    // When none of it went, it is a new album.
+    const others = ['d.png', 'e.png'].map((name) =>
+      waiting(name, 'image/png', true)
+    );
+    const [before] = await tiesOf(others);
+    markNotSent(others, t);
+    const [after] = await tiesOf(others);
+    expect(after.id).not.toBe(before.id);
+    markNotSent(others, t);
+    expect(await tiesOf(others.slice(0, 1))).toEqual([undefined]);
+  });
+
+  it('hands over a photo without the place it was taken at', async () => {
+    const photo = readFileSync(
+      'src/utils/__fixtures__/media-metadata/phone-exif-gps.jpg'
+    );
+    const file = newWaitingFile(
+      new File([photo], 'pasted.png', { type: 'image/jpeg' }),
+      { isImage: true }
+    );
+    await handOverWaitingFiles([file], place, t);
+    const { base64 } = importBase64.mock.calls[0][0] as any;
+    const body = Buffer.from(base64, 'base64').toString('latin1');
+    expect(photo.toString('latin1')).toContain('GPSSECRET');
+    expect(body.length).toBeGreaterThan(500);
+    expect(body).not.toMatch(/GPSSECRET|PrivateModel|SecretPhoneCo|xmpmeta/);
+  });
+
+  it('doesn’t wait long for the little picture of one that is ready', async () => {
+    vi.useFakeTimers();
+    try {
+      media.look.mockReturnValueOnce(new Promise(() => undefined));
+      const file = waiting('slow.mp4', 'video/mp4');
+      const handedOver = handOverWaitingFiles([file], place, t);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await handedOver).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says nothing of an album for a picture that goes alone', async () => {

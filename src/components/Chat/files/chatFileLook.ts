@@ -124,10 +124,16 @@ let last: Promise<unknown> = Promise.resolve();
 /**
  * Makes what a file shows of itself in the chat before it is there: one
  * after the other, as ten at once are too much for a phone. Empty when there
- * is nothing to show, or it can't be made.
+ * is nothing to show, it can't be made, or nobody wants it any more by the
+ * time it is its turn.
  */
-export function makeChatFileLook(file: Blob): Promise<ChatFileLook> {
-  const made = last.then(() => lookOf(file)).catch((): ChatFileLook => ({}));
+export function makeChatFileLook(
+  file: Blob,
+  isWanted: () => boolean = () => true
+): Promise<ChatFileLook> {
+  const made = last
+    .then(() => (isWanted() ? lookOf(file) : {}))
+    .catch((): ChatFileLook => ({}));
   last = made;
   return made;
 }

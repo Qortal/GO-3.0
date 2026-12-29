@@ -263,8 +263,6 @@ const setupSending = (
     canWriteSelectedReticulumChannel: true,
     chatImagesToSave: [],
     clearChatDraft: vi.fn(),
-    clearEditorContent: vi.fn(),
-    closeMobileCompose: vi.fn(),
     composerDraftKey: 'group:7:general',
     composerKeyRef: { current: 'group:7:general' },
     console: { error: vi.fn() },
@@ -277,8 +275,13 @@ const setupSending = (
         schema: null,
       },
     },
+    dropFiles: (gone: WaitingChatFile[]) => {
+      pending.set((files) => files.filter((file) => !gone.includes(file)));
+    },
+    emptyComposer: vi.fn(),
     executeEvent: vi.fn(),
     finishWaitingFiles,
+    giveWordsBack: vi.fn(),
     groupEnvelopeScopeOf,
     groupSendingPlace,
     handOverWaitingFiles,
@@ -375,9 +378,10 @@ describe('a message with several files', () => {
       ['hash-staged/paper.pdf'],
       ['hash-staged/film.mp4'],
     ]);
-    // Sent again, or thrown away, together.
-    expect(rows[0].splitId).toBeTruthy();
-    expect(new Set(rows.map(({ splitId }) => splitId)).size).toBe(1);
+    // Sent again, or thrown away, each by itself.
+    expect(rows.map(({ splitId }) => splitId)).toEqual(
+      Array(3).fill(undefined)
+    );
 
     for (const [send] of chat.addToQueue.mock.calls) await send();
     const payloads = chat.published.map(({ payload }) => JSON.parse(payload));
@@ -413,6 +417,43 @@ describe('a message with several files', () => {
     expect(held).toEqual([]);
   });
 
+  it('goes on with the others when one is refused for good', async () => {
+    const chat = setupSending([photo, pdf, film].map(waitingFor), {
+      publishReticulumGroupChatEvent: async (event: any) => {
+        if (JSON.parse(event.payload).images.length) throw new Error('Refused');
+        chat.published.push(event);
+        return { success: true };
+      },
+    });
+    await chat.send();
+    const results = [];
+    for (const [send] of chat.addToQueue.mock.calls) {
+      results.push(await send().catch(({ message }: Error) => message));
+    }
+    expect(results[0]).toBe('Refused');
+    expect(chat.published).toHaveLength(2);
+  });
+
+  it('frees the box before its files are handed over', async () => {
+    const chat = setupSending([photo, pdf].map(waitingFor));
+    const wasFree: boolean[] = [];
+    const answer = importFile.getMockImplementation()!;
+    importFile.mockImplementation(async (input) => {
+      wasFree.push(
+        vi.mocked(chat.scope.emptyComposer as any).mock.calls.length === 1 &&
+          vi.mocked(chat.scope.resumeAllQueues as any).mock.calls.length === 1
+      );
+      return answer(input);
+    });
+    await chat.send();
+    importFile.mockImplementation(answer);
+    expect(wasFree).toEqual([true, true]);
+    // What is written there since is not cleared.
+    expect(chat.scope.emptyComposer).toHaveBeenCalledTimes(1);
+    expect(chat.scope.giveWordsBack).not.toHaveBeenCalled();
+    expect(chat.pending.current).toEqual([]);
+  });
+
   it('keeps a file that was picked while it was sent', async () => {
     const files = [photo, pdf].map(waitingFor);
     const later = waitingFor(film);
@@ -433,7 +474,7 @@ describe('a message with several files', () => {
     await left.send();
     expect(rowsOf(left)).toHaveLength(2);
     expect(parked.get('group:7:general')?.files).toEqual([later]);
-    expect(left.scope.clearEditorContent).not.toHaveBeenCalled();
+    expect(left.scope.emptyComposer).not.toHaveBeenCalled();
   });
 
   it('sends nothing when one can not go, and keeps them all', async () => {
@@ -444,7 +485,12 @@ describe('a message with several files', () => {
       .mockResolvedValueOnce({ error: 'Disk full', success: false });
     await chat.send();
     expect(chat.addToQueue).not.toHaveBeenCalled();
-    expect(chat.scope.clearEditorContent).not.toHaveBeenCalled();
+    expect(chat.scope.giveWordsBack).toHaveBeenCalledExactlyOnceWith({
+      expiryDurationMs: null,
+      html: '<p>Look</p>',
+      key: 'group:7:general',
+      reply: { signature: 'asked' },
+    });
     expect(names(chat.pending.current)).toHaveLength(3);
     expect(files.map(({ status }) => status.state)).toEqual([
       'ready',
@@ -485,6 +531,71 @@ describe('a message with several files', () => {
     await chat.send();
     expect(chat.addToQueue).not.toHaveBeenCalled();
     expect(chat.scope.setIsSending).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe('a message whose files can not go', () => {
+  const words = {
+    expiryDurationMs: 60_000,
+    html: '<p>look</p>',
+    key: 'group:7:general',
+    reply: { signature: 'asked' },
+  };
+  const setup = (html: string, more: Record<string, unknown> = {}) => {
+    const drafts = new Map([[words.key, html]]);
+    let shown = html;
+    const setReplyMessage = vi.fn((next: any) => next(null));
+    const scope: Record<string, unknown> = {
+      composerHasSendableText: (text: string) => Boolean(text),
+      composerKeyRef: { current: words.key },
+      editorRef: {
+        current: {
+          commands: {
+            insertContentAt: (_place: number, added: string) => {
+              shown = added + shown;
+            },
+            setContent: (next: string) => {
+              shown = next;
+            },
+          },
+          getText: () => shown.replace(/<[^>]*>/g, ''),
+        },
+      },
+      getChatDraft: (_account: string, key: string) => drafts.get(key) ?? '',
+      isEmptyChatHtml,
+      measureComposerRef: { current: vi.fn() },
+      myAddress: 'Qme',
+      onEditMessageRef: { current: null },
+      saveDraftRef: { current: { flush: vi.fn() } },
+      setChatDraft: (_account: string, key: string, next: string) =>
+        drafts.set(key, next),
+      setComposerHasText: vi.fn(),
+      setReplyMessage,
+      setReticulumMessageExpiryDurationMs: vi.fn(),
+      ...more,
+    };
+    evaluate(initializerOf('giveWordsBack'), scope)(words);
+    return { draft: drafts.get(words.key), setReplyMessage, shown };
+  };
+
+  it('has them in the box again, ahead of what was written since', () => {
+    expect(setup('<p></p>').shown).toBe('<p>look</p>');
+    const { setReplyMessage, shown } = setup('<p>and this</p>');
+    expect(shown).toBe('<p>look</p><p>and this</p>');
+    expect(setReplyMessage).toHaveReturnedWith(words.reply);
+  });
+
+  it('has them in its draft when another channel or an edit is in the box', () => {
+    const joined = '<p>look</p><p>and this</p>';
+    for (const more of [
+      { composerKeyRef: { current: 'group:7:other' } },
+      { onEditMessageRef: { current: { signature: 'old' } } },
+    ]) {
+      const { draft, setReplyMessage, shown } = setup('<p>and this</p>', more);
+      expect(draft).toBe(joined);
+      expect(shown).toBe('<p>and this</p>');
+      expect(setReplyMessage).not.toHaveBeenCalled();
+    }
   });
 });
 

@@ -44,6 +44,7 @@ import { filePreviewAddress } from '../../../../electron/src/reticulum-chat-file
 import { formatTransferBytes } from '../../../utils/qdnDownloadNotifications';
 import { SECTION_SWIPE_IGNORE_ATTR } from '../../Mobile/sectionSwipe/sectionSwipe';
 import { useComposerTouchChrome } from '../ComposerDismissButton';
+import { FileNameWithExtension } from '../FileNameWithExtension';
 import { formatDuration } from './formatDuration';
 import {
   isBeingSent,
@@ -53,6 +54,7 @@ import {
   type WaitingChatFile,
   type WaitingFileStatus,
 } from './waitingFiles';
+import { wordsSx } from './wordsButton';
 
 const TILE_HEIGHT = 68;
 /** A finger that rests this long on a tile takes it along; a shorter one
@@ -404,8 +406,11 @@ const Tile = ({
             {hasFailed && tryAgain}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography noWrap sx={{ fontSize: '13px', fontWeight: 600 }}>
-              {name}
+            <Typography
+              component="div"
+              sx={{ fontSize: '13px', fontWeight: 600 }}
+            >
+              <FileNameWithExtension fallback={name} name={name} />
             </Typography>
             <Typography
               noWrap
@@ -553,13 +558,15 @@ export const ChatFileTray = ({
           onClick={switchPictures}
           onMouseDown={keepFocus}
           size="small"
-          sx={{
-            borderRadius: '8px',
-            fontSize: '12px',
-            minHeight: isTouch ? 36 : undefined,
-            padding: '2px 8px',
-            textTransform: 'none',
-          }}
+          sx={[
+            wordsSx,
+            {
+              borderRadius: '8px',
+              fontSize: '12px',
+              minHeight: isTouch ? 36 : undefined,
+              padding: '2px 8px',
+            },
+          ]}
         >
           {goAsPictures
             ? t('group:chat_files.tray.as_files')

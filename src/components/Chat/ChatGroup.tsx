@@ -2774,7 +2774,7 @@ export const ChatGroup = ({
     mouseY: number;
   } | null>(null);
   const pendingReticulumFilesRef = useRef<WaitingChatFile[]>([]);
-  const { holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
+  const { dropFiles, holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
     Boolean(onEditMessage),
     pendingReticulumFilesRef,
     setPendingReticulumFiles
@@ -6879,9 +6879,13 @@ export const ChatGroup = ({
     ]
   );
 
+  // An answer with files can still go out when its thread has been closed.
+  const openDiscussionRef = useRef(reticulumDiscussionRootId);
+  openDiscussionRef.current = reticulumDiscussionRootId;
   const loadReticulumDiscussion = useCallback(
     async (rootEventId: string, showLoading = true) => {
       if (!rootEventId || !reticulumChatEnabled) return;
+      if (openDiscussionRef.current !== rootEventId) return;
       const sequence = ++reticulumDiscussionLoadSequenceRef.current;
       if (showLoading) setIsReticulumDiscussionLoading(true);
       try {
@@ -8018,10 +8022,54 @@ export const ChatGroup = ({
     };
   }, [takeWrittenFiles]);
 
+  const emptyComposer = () => {
+    clearEditorContent();
+    setReplyMessage(null);
+    setOnEditMessage(null);
+    setIsDeleteImage(false);
+    setChatImagesToSave([]);
+    setPendingLibraryGif(null);
+    closeMobileCompose();
+    setReticulumMessageExpiryDurationMs(
+      preferredReticulumMessageExpiryDurationMs()
+    );
+  };
+
+  // A message left the composer before its files were ready, and can't go:
+  // its text returns ahead of what was written since.
+  const giveWordsBack = ({ expiryDurationMs, html, key, reply }) => {
+    const isHere = composerKeyRef.current === key;
+    if (isHere && !onEditMessageRef.current && editorRef.current) {
+      setReplyMessage((current) => current ?? reply);
+      setReticulumMessageExpiryDurationMs(expiryDurationMs);
+      if (isEmptyChatHtml(html)) return;
+      const parseOptions = { preserveWhitespace: 'full' } as const;
+      if (composerHasSendableText(editorRef.current.getText())) {
+        // Whoever is typing goes on where they were.
+        editorRef.current.commands.insertContentAt(0, html, {
+          parseOptions,
+          updateSelection: false,
+        });
+      } else {
+        editorRef.current.commands.setContent(html, true, parseOptions);
+      }
+      setComposerHasText(composerHasSendableText(editorRef.current.getText()));
+      void measureComposerRef.current();
+      return;
+    }
+    // Another channel or an edit has the composer now: it waits as the draft.
+    if (!myAddress || !key || isEmptyChatHtml(html)) return;
+    if (isHere) saveDraftRef.current?.flush();
+    const draft = getChatDraft(myAddress, key);
+    setChatDraft(myAddress, key, html + (isEmptyChatHtml(draft) ? '' : draft));
+  };
+
   const sendMessage = async () => {
     let ownsSendingState = false;
     let ownsPreparingSend = false;
     let handingOver: WaitingChatFile[] = [];
+    // What left the composer before its files were ready.
+    let wentAhead: Parameters<typeof giveWordsBack>[0] | null = null;
     try {
       if (!canWriteSelectedReticulumChannel) {
         throw new Error('Only group admins can write in this channel');
@@ -8416,11 +8464,29 @@ export const ChatGroup = ({
         // stops the message while all of it still waits.
         const place = groupSendingPlace(selectedGroup, myAddress);
         handingOver = reticulumChatEnabled ? pendingReticulumFiles : [];
+        if (
+          handingOver.length > 0 &&
+          !onEditMessage &&
+          composerKeyRef.current === composerDraftKey
+        ) {
+          // Many files take a while. What is written until they are ready is
+          // the next message already.
+          wentAhead = {
+            expiryDurationMs: reticulumMessageExpiryDurationMs,
+            html: editorRef.current.getHTML(),
+            key: composerDraftKey,
+            reply: replyMessage,
+          };
+          emptyComposer();
+        }
+        // The messages sent before, also in other groups, go on meanwhile.
+        resumeAllQueues();
         const [firstFile, ...otherFiles] = await handOverWaitingFiles(
           handingOver,
           place,
           t
         );
+        pauseAllQueues();
         if (
           hasPendingReticulumFiles &&
           !firstFile &&
@@ -8429,6 +8495,7 @@ export const ChatGroup = ({
           !deleteImage
         ) {
           // Every file was taken out while they were handed over.
+          if (wentAhead) giveWordsBack(wentAhead);
           return;
         }
         const reticulumImages: unknown[] = reticulumChatEnabled
@@ -8486,7 +8553,7 @@ export const ChatGroup = ({
                 ],
         }));
         // Each other file is a message of its own, right after the first; only
-        // that one is the reply.
+        // that one is the reply. One that can't go keeps none of the others.
         const builtFiles: typeof builtParts = [];
         for (const file of otherFiles) {
           const built = await buildPart(
@@ -8497,6 +8564,7 @@ export const ChatGroup = ({
           );
           builtFiles.push({ ...built, storedFiles: storedFilesOf(file) });
         }
+        const partsOfText = [...builtParts];
         builtParts.splice(1, 0, ...builtFiles);
         // A part after one that failed for good fails too, with its reason.
         const sendAfterEarlierParts = createSplitPartSender(
@@ -8511,7 +8579,7 @@ export const ChatGroup = ({
           messageObj: Record<string, unknown>;
           sendMessageFunc: () => Promise<any>;
         }> = [];
-        const splitId = builtParts.length > 1 ? uid.rnd() : undefined;
+        const splitId = partsOfText.length > 1 ? uid.rnd() : undefined;
         let lastPartTimestamp = 0;
         builtParts.forEach((builtPart, partIndex) => {
           const {
@@ -8557,7 +8625,11 @@ export const ChatGroup = ({
               chatReference,
             });
           };
-          const sendPart = sendAfterEarlierParts(partIndex, publishPart);
+          const partOfText = partsOfText.indexOf(builtPart);
+          const sendPart =
+            partOfText < 0
+              ? publishPart
+              : sendAfterEarlierParts(partOfText, publishPart);
           const sendMessageFunc = async () => {
             try {
               return await sendPart();
@@ -8596,7 +8668,7 @@ export const ChatGroup = ({
             // A new message that fails for good stays, to be sent again or
             // removed from its row's menu, which only Reticulum chats have.
             canResend: reticulumChatEnabled && !chatReference,
-            splitId,
+            splitId: partOfText < 0 ? undefined : splitId,
             storedFiles,
           };
           queuedParts.push({ messageObj, sendMessageFunc });
@@ -8627,38 +8699,30 @@ export const ChatGroup = ({
           }, 150);
         }
 
-        const isNotSent = (file: WaitingChatFile) =>
-          !handingOver.includes(file);
         if (composerKeyRef.current !== composerDraftKey) {
           // Another channel opened while this was prepared: the composer holds
           // that channel's draft now, so only what was sent is let go.
           if (myAddress && composerDraftKey) {
-            clearChatDraft(myAddress, composerDraftKey);
+            if (!wentAhead) clearChatDraft(myAddress, composerDraftKey);
             const parked =
               parkedComposerAttachmentsRef.current.get(composerDraftKey);
             if (parked) {
               // Files picked since stay there.
-              parked.files = parked.files.filter(isNotSent);
+              parked.files = parked.files.filter(
+                (file) => !handingOver.includes(file)
+              );
               parked.gif = null;
             }
           }
         } else {
-          clearEditorContent();
-          setReplyMessage(null);
-          setOnEditMessage(null);
-          setIsDeleteImage(false);
-          setChatImagesToSave([]);
-          setPendingLibraryGif(null);
-          closeMobileCompose();
-          setPendingReticulumFiles((files) => files.filter(isNotSent));
-          setReticulumMessageExpiryDurationMs(
-            preferredReticulumMessageExpiryDurationMs()
-          );
+          dropFiles(handingOver);
+          if (!wentAhead) emptyComposer();
         }
       }
       // send chat message
     } catch (error) {
       markNotSent(handingOver, t);
+      if (wentAhead && ownsSendingState) giveWordsBack(wentAhead);
       const errorMsg = error?.message || error;
       setInfoSnack({
         type: 'error',
@@ -9060,21 +9124,21 @@ export const ChatGroup = ({
     ]
   );
 
+  // Not tied to what is being sent, which can take a while with many files.
+  const deletingRef = useRef(new Set<string>());
   const onDelete = useCallback(
     async (message) => {
+      const targetEventId = message?.signature || message?.id;
+      if (!reticulumChatEnabled || !message?.reticulumChat) return;
+      if (!targetEventId || deletingRef.current.has(targetEventId)) return;
+      deletingRef.current.add(targetEventId);
       try {
-        if (!reticulumChatEnabled || !message?.reticulumChat) return;
-        if (isSending) return;
         if (isPrivate === null)
           throw new Error(
             t('group:message.error.unable_determine_group_private', {
               postProcess: 'capitalizeFirstChar',
             })
           );
-        setIsSending(true);
-
-        const targetEventId = message.signature || message.id;
-        if (!targetEventId) return;
         const objectMessage = {
           message: '',
           type: 'delete',
@@ -9117,7 +9181,7 @@ export const ChatGroup = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
+        deletingRef.current.delete(targetEventId);
       }
     },
     [
@@ -9125,17 +9189,18 @@ export const ChatGroup = ({
       convertReticulumEventToChatItem,
       getSecretKey,
       isPrivate,
-      isSending,
       publishReticulumGroupChatEvent,
       reticulumChatEnabled,
       t,
     ]
   );
 
+  const isReactingRef = useRef(false);
   const handleReaction = useCallback(
     async (reaction, chatMessage, reactionState = true) => {
+      if (isReactingRef.current) return;
+      isReactingRef.current = true;
       try {
-        if (isSending) return;
         if (
           shouldBlockChatForLowBalance(
             balance,
@@ -9151,7 +9216,6 @@ export const ChatGroup = ({
           );
 
         pauseAllQueues();
-        setIsSending(true);
 
         const message = '';
         const reticulumPlainPayload =
@@ -9228,7 +9292,7 @@ export const ChatGroup = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
+        isReactingRef.current = false;
         resumeAllQueues();
       }
     },

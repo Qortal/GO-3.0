@@ -124,6 +124,7 @@ const doc = (...content: ChatDocNode[]): Record<string, unknown> => ({
   content,
 });
 /** `count` paragraphs of about `length` ASCII characters each. */
+const textDoc = (value: string) => doc(paragraph(text(value)));
 const longDoc = (count: number, length = 300) =>
   doc(
     ...Array.from({ length: count }, (_, index) =>
@@ -679,6 +680,32 @@ describe('ReticulumDiscussionDialog long replies', () => {
     expect(snackbars[0]).toEqual({ message: 'Failed to send', type: 'error' });
   });
 
+  it('frees the box while files go out, and keeps what is written there', async () => {
+    const log: SendLogEntry[] = [];
+    await renderDialog({ initialFiles: [photo()], log });
+    typeIntoComposer(textDoc('look'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(composer.editor.getText()).toBe('');
+    typeIntoComposer(textDoc('one more thought'));
+    await waitFor(() => expect(log).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    );
+    expect(log[0].draft.htmlContent).toBe('<p>look</p>');
+    expect(composer.editor.getText()).toBe('one more thought');
+  });
+
+  it('has its words again, ahead of those written since, when files can not go', async () => {
+    const log: SendLogEntry[] = [];
+    await renderDialog({ failAtSend: 0, initialFiles: [photo()], log });
+    typeIntoComposer(textDoc('look'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    typeIntoComposer(textDoc('and this'));
+    await waitFor(() =>
+      expect(composer.editor.getHTML()).toBe('<p>look</p><p>and this</p>')
+    );
+  });
+
   it('never sends a later part through the stale handler that holds the files', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const log: SendLogEntry[] = [];
@@ -762,6 +789,19 @@ describe('ReticulumDiscussionDialog Android back', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(pressAndroidBack()).toBe(false);
+  });
+
+  it('closes while files go out, which can take a while', async () => {
+    const onClose = vi.fn();
+    const log: SendLogEntry[] = [];
+    await renderDialog({ initialFiles: [photo()], log, onClose });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(
+      screen.getByRole('button', { name: 'Close discussion' })
+    ).toBeEnabled();
+    expect(pressAndroidBack()).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(log).toHaveLength(1));
   });
 
   it('does nothing mid-send and closes again once the reply is out', async () => {
@@ -1050,7 +1090,7 @@ describe('ReticulumDiscussionDialog phone composer', () => {
     fireEvent.click(sendButton());
     await waitFor(() => expect(composer.editor.isEmpty).toBe(true));
 
-    expect(log).toHaveLength(1);
+    await waitFor(() => expect(log).toHaveLength(1));
     expect(log[0].files).toEqual(['photo.webp']);
     expect(log[0].draft.expiryDurationMs).toBe(TWO_DAYS_MS);
     expect(log[0].draft.messageText).toEqual(value);
