@@ -46,7 +46,7 @@ vi.mock('./TipTap', async () => {
 });
 vi.mock('./MessageItem', () => ({
   MessageItem: (props: any) => {
-    props.message.images?.[0].startsWith('data:');
+    props.message.messageText?.startsWith('<');
     rows.set(props.message.signature, props);
     return null;
   },
@@ -479,7 +479,7 @@ describe('the messages in the window of a conversation', () => {
 
   it('are shown beside one that cannot be drawn, until that one can', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const broken = { ...MINE, images: [5] };
+    const broken = { ...MINE, messageText: 5 };
     const { show } = await openWindow({}, [FIRST, broken, OTHER]);
     expect([...rows.keys()]).toEqual(['first', 'other']);
     expect(screen.getByText(/invalid data/i)).toBeInTheDocument();
