@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Avatar,
   Box,
   ButtonBase,
   CircularProgress,
+  ClickAwayListener,
   IconButton,
   InputBase,
   Popover,
+  Popper,
   Tooltip,
   Typography,
   useTheme,
@@ -27,7 +30,6 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { extractComponents } from '../Chat/MessageDisplay';
-import { openNavBarInput } from './navBarInput';
 import {
   balanceAtom,
   infoSnackGlobalAtom,
@@ -53,7 +55,12 @@ import {
   hasAccountNamesTile,
   useAppsWithEarlierName,
 } from '../Mobile/MobileAccountNames';
+import {
+  AppsSearchResults,
+  type AppsSearchResultsHandle,
+} from '../Mobile/appsSearch/AppsSearchResults';
 import { useOpenTabs } from '../Mobile/useOpenTabs';
+import { useSoftKeyboardInset } from '../../hooks/useSoftKeyboardInset';
 import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { formatQortAmount } from '../../utils/numberFunctions';
 import { useAccountStatusDisplay } from '../common/accountStatus';
@@ -760,6 +767,11 @@ export function GlobalQortalNavBar({
   const lastTabsTokenRef = useRef(0);
   const navClearLockUntilRef = useRef(0);
   const inputElementRef = useRef<HTMLInputElement | null>(null);
+  // Typed, not the address on screen: what it finds hangs under the field.
+  const [isDraft, setIsDraft] = useState(false);
+  const fieldRef = useRef<HTMLDivElement | null>(null);
+  const resultsRef = useRef<AppsSearchResultsHandle | null>(null);
+  const keyboardInset = useSoftKeyboardInset();
 
   const setTabsToNav = useCallback((e: CustomEvent) => {
     const nextToken = Number(e.detail?.data?.tabsToken || 0);
@@ -895,6 +907,7 @@ export function GlobalQortalNavBar({
 
   useEffect(() => {
     if (isInputFocusedRef.current) return;
+    setIsDraft(false);
     if (
       (desktopViewMode === 'apps' || desktopViewMode === 'dev') &&
       currentLink
@@ -905,11 +918,53 @@ export function GlobalQortalNavBar({
     setInputValue('');
   }, [currentLink, desktopViewMode]);
 
-  // Every kind of qortal:// link opens as such; other text searches the
-  // library (navBarInput.ts).
-  const handleOpenInput = useCallback(() => {
-    openNavBarInput(inputValue);
-  }, [inputValue]);
+  const shownLink =
+    desktopViewMode === 'apps' || desktopViewMode === 'dev' ? currentLink : '';
+  const showResults = isDraft && Boolean(inputValue.trim());
+  /** The search is done, or given up: `shown` stays in the field. */
+  const endSearch = (shown = shownLink) => {
+    inputElementRef.current?.blur();
+    setIsDraft(false);
+    setInputValue(shown);
+  };
+  useAndroidBack(
+    () => {
+      endSearch();
+      return true;
+    },
+    { priority: BACK_PRIORITY.overlay, enabled: showResults }
+  );
+
+  // A click into a Q-App's page is seen by nobody here but the window.
+  useEffect(() => {
+    if (!showResults) return;
+    const onBlur = () => {
+      if (document.activeElement?.tagName === 'IFRAME') setIsDraft(false);
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [showResults]);
+
+  // Goes by the results, also when they don't show: they were put away with a
+  // click elsewhere, or it is the address on screen, which opens once more.
+  const handleOpenInput = (newTab = false) => {
+    if (!inputValue.trim()) return;
+    if (!resultsRef.current) flushSync(() => setIsDraft(true));
+    resultsRef.current?.submit(newTab);
+  };
+  const handleInputKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      // Held down, it asks and answers only once.
+      if (!event.repeat) handleOpenInput(event.altKey);
+    } else if (event.key === 'Escape' && isDraft) {
+      endSearch();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!resultsRef.current) return;
+      event.preventDefault();
+      resultsRef.current.move(event.key === 'ArrowDown' ? 'down' : 'up');
+    }
+  };
 
   const canCopyCurrentLink = Boolean(currentLink);
   const canPinCurrentApp =
@@ -1410,6 +1465,7 @@ export function GlobalQortalNavBar({
           <Box
             component={motion.div}
             layout
+            ref={fieldRef}
             transition={utilityLayoutTransition}
             onMouseEnter={() => setIsInputHovered(true)}
             onMouseLeave={() => setIsInputHovered(false)}
@@ -1504,21 +1560,22 @@ export function GlobalQortalNavBar({
                   isInputFocusedRef.current = false;
                   setIsInputFocused(false);
                 }}
-                onChange={(e) => setInputValue(e.target.value)}
+                onChange={(e) => {
+                  setInputValue(e.target.value);
+                  setIsDraft(true);
+                }}
                 onFocus={() => {
                   isInputFocusedRef.current = true;
                   setIsInputFocused(true);
+                  // Text left here before: its results come back.
+                  if (inputValue !== shownLink) setIsDraft(true);
                   window.setTimeout(() => {
                     inputElementRef.current?.select();
                   }, 0);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleOpenInput();
-                  }
-                }}
+                onKeyDown={handleInputKeyDown}
                 placeholder={t('core:navbar.search_placeholder')}
+                inputProps={{ enterKeyHint: 'go' }}
                 sx={{
                   color: inputTextColor,
                   flex: 1,
@@ -1702,7 +1759,10 @@ export function GlobalQortalNavBar({
 
               <ButtonBase
                 disableRipple
-                onClick={handleOpenInput}
+                aria-label={t('core:action.open', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
+                onClick={() => handleOpenInput()}
                 sx={{
                   alignItems: 'center',
                   borderRadius: '8px',
@@ -1740,6 +1800,38 @@ export function GlobalQortalNavBar({
                 />
               </ButtonBase>
             </Box>
+            <Popper
+              anchorEl={fieldRef.current}
+              modifiers={[{ name: 'offset', options: { offset: [0, 8] } }]}
+              open={showResults}
+              placement="bottom-start"
+              style={{
+                maxWidth: 720,
+                width: fieldRef.current?.offsetWidth,
+                zIndex: theme.zIndex.modal,
+              }}
+            >
+              <ClickAwayListener
+                onClickAway={(event) => {
+                  if (!fieldRef.current?.contains(event.target as Node)) {
+                    setIsDraft(false);
+                  }
+                }}
+              >
+                <div>
+                  <AppsSearchResults
+                    ref={resultsRef}
+                    // Down to the keyboard at most.
+                    maxHeight={`min(480px, calc(100dvh - ${keyboardInset + 96}px))`}
+                    onOpened={endSearch}
+                    onScreenTabId={
+                      shownLink ? (selectedTab?.tabId as string) : undefined
+                    }
+                    query={inputValue}
+                  />
+                </div>
+              </ClickAwayListener>
+            </Popper>
           </Box>
           <Box
             id={QORTAL_GROUP_CALL_NAV_SLOT_ID}
