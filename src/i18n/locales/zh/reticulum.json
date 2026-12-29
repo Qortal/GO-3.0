@@ -399,6 +399,10 @@
         "body": "这台手机当前在网状网络上看到的 Qortal 账户数量。与“主页”中的数字相同。它不是枢纽或 Reticulum 节点的数量。",
         "title": "在线账户"
       },
+      "people_heard": {
+        "body": "GO 启动以来，这台手机发现的其他使用 Qortal Hub 或 GO 的设备数量。几分钟后仍为 0，说明上面的枢纽都没有转发任何人。这时 GO 会自行寻找其他枢纽。",
+        "title": "已发现的人"
+      },
       "received": {
         "body": "自本次会话 Reticulum 启动以来，这台手机从枢纽接收的数据总量。它会在协议栈重启时清零，而不是在关闭聊天时。",
         "title": "已接收"
@@ -408,10 +412,28 @@
         "title": "已发送"
       }
     },
+    "hub": {
+      "found": "已找到的枢纽 {{id}}",
+      "heard": "已发现的人：{{number}}",
+      "offline": "无法连接",
+      "online": "已连接",
+      "paused": "已暂停",
+      "silent": "已连接，但没有收到任何数据",
+      "turned_away": "拒绝您的互联网地址，最长 12 小时"
+    },
+    "looking_hint": "还没有人回应。GO 会再尝试几个枢纽，直到有人回应。这可能需要几分钟。",
+    "people_heard": "已发现的人",
     "save_diagnostics": "保存为 .md 文件",
     "save_diagnostics_failed": "无法保存文件：{{error}}",
     "save_diagnostics_saved": "已保存",
-    "save_diagnostics_saved_to": "已保存到 {{location}}"
+    "save_diagnostics_saved_to": "已保存到 {{location}}",
+    "state": {
+      "connecting": "正在连接",
+      "idle": "空闲",
+      "looking": "正在寻找其他人…",
+      "offline": "离线",
+      "online": "在线"
+    }
   },
   "user_card": {
     "address_copied": "地址已复制",

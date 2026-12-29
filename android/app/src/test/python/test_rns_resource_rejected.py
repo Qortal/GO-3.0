@@ -1,10 +1,8 @@
-"""Resource.REJECTED fix for the vendored RNS 1.3.4 (qortal_presence_host.py).
+"""A rejected outgoing Resource ends its watchdog, in the vendored RNS.
 
-RNS 1.3.4 ships ``Resource.REJECTED = 0x00``, the same value as ``NONE``, so
-a rejected outgoing Resource's watchdog never exits and wakes every 1 ms.
-The host sets it to 0x09 (upstream RNS 1.4.2) before the bridge creates any
-Resource. This drives the vendored RNS with a fake Link, without Chaquopy,
-RNS daemons or a network:
+In RNS 1.3.4 ``Resource.REJECTED`` had the same value as ``NONE``, and the
+watchdog went on for good, waking every 1 ms. This drives the vendored RNS
+with a fake Link, without Chaquopy, RNS daemons or a network:
 
     python3 android/app/src/test/python/test_rns_resource_rejected.py
 
@@ -21,7 +19,6 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
 sys.dont_write_bytecode = True
 
 import RNS  # noqa: E402
-import qortal_presence_host as host  # noqa: E402
 
 Resource = RNS.Resource
 
@@ -75,30 +72,8 @@ def _start_watchdog(resource):
     raise AssertionError("watchdog thread did not start")
 
 
-def check_unpatched_value_spins():
-    """Control: with the vendored constant the watchdog really keeps running
-    after _rejected(). Skipped once RNS itself ships a distinct value."""
-    if Resource.REJECTED != Resource.NONE:
-        return False
-    resource = _advertised_resource()
-    thread = _start_watchdog(resource)
-    time.sleep(0.1)
-    resource._rejected()
-    thread.join(1.5)
-    spinning = thread.is_alive()
-    # Stop it: the loop also ends when its job id is superseded.
-    resource._Resource__watchdog_job_id += 1
-    thread.join(1.5)
-    assert spinning, "1.3.4 watchdog exited although REJECTED == NONE"
-    assert not thread.is_alive()
-    return True
-
-
-def check_patch_values():
-    host._patch_rns_resource_rejected()
-    assert Resource.REJECTED == 0x09, Resource.REJECTED
-    assert Resource.NONE != Resource.REJECTED
-    # Distinct from every other status, and past the watchdog's loop bound.
+def check_values():
+    """Distinct from every other status, and past the watchdog's loop bound."""
     others = {
         Resource.NONE,
         Resource.QUEUED,
@@ -112,9 +87,6 @@ def check_patch_values():
     }
     assert Resource.REJECTED not in others
     assert Resource.REJECTED >= Resource.ASSEMBLING
-    # Running it again (another start) keeps the value.
-    host._patch_rns_resource_rejected()
-    assert Resource.REJECTED == 0x09
 
 
 def check_rejected_watchdog_exits():
@@ -129,27 +101,9 @@ def check_rejected_watchdog_exits():
     assert not thread.is_alive(), "rejected Resource's watchdog still running"
 
 
-def check_tune_applies_fix():
-    """The host's start() path (_tune_rns_for_battery) applies the fix."""
-    saved = Resource.REJECTED
-    saved_tuning = (
-        RNS.Transport.job_interval,
-        RNS.Link.WATCHDOG_MAX_SLEEP,
-    )
-    try:
-        Resource.REJECTED = Resource.NONE
-        host._tune_rns_for_battery()
-        assert Resource.REJECTED == 0x09
-    finally:
-        Resource.REJECTED = saved
-        RNS.Transport.job_interval, RNS.Link.WATCHDOG_MAX_SLEEP = saved_tuning
-
-
 def test_rns_resource_rejected():
-    check_unpatched_value_spins()
-    check_patch_values()
+    check_values()
     check_rejected_watchdog_exits()
-    check_tune_applies_fix()
 
 
 if __name__ == "__main__":

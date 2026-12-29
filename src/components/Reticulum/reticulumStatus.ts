@@ -27,6 +27,9 @@ export type ReticulumPhase =
   | 'offline'
   | 'error';
 
+/** What the badge and the tray show. `looking`: a hub is up, nobody is there. */
+export type ReticulumDisplayPhase = ReticulumPhase | 'looking';
+
 export interface ReticulumState {
   phase: ReticulumPhase;
   status: ReticulumStatus | null;
@@ -240,13 +243,17 @@ async function ensureStarted() {
       const connecting =
         performance.now() - startedAt < 30_000 || current.phase !== 'online';
       const hidden = typeof document !== 'undefined' && document.hidden;
+      // The badge says "looking for people" until this changes.
+      const looking = current.status?.links === 0 && !hidden;
       const interval = connecting
         ? performance.now() - startedAt < 30_000
           ? 3_000
           : 20_000
         : hidden
           ? 90_000
-          : 60_000;
+          : looking
+            ? 10_000
+            : 60_000;
       setTimeout(async () => {
         await pollStatus();
         scheduleNext();
@@ -300,12 +307,13 @@ export function subscribeReticulumStatus(
   };
 }
 
-export function reticulumPhaseColor(phase: ReticulumPhase): string {
+export function reticulumPhaseColor(phase: ReticulumDisplayPhase): string {
   switch (phase) {
     case 'online':
       return '#3ddc84';
     case 'connecting':
     case 'starting':
+    case 'looking':
       return '#f5a623';
     case 'offline':
     case 'error':
@@ -319,35 +327,46 @@ export function reticulumPhaseColor(phase: ReticulumPhase): string {
  * What the badge / tray should show. Transport `online` means an RNS
  * interface is up, not that any Qortal peers have been reached. The count
  * includes this phone's own account, which is there without any hub: alone it
- * only counts while a hub is up.
+ * only counts while a hub is up and GO is linked to somebody (`links`, unknown
+ * when the native side does not say).
  */
 export function reticulumDisplayPhase(
   phase: ReticulumPhase,
   onlineCount: number,
-  deviceOnline: boolean
-): ReticulumPhase {
+  deviceOnline: boolean,
+  links?: number
+): ReticulumDisplayPhase {
   if (phase === 'error') return 'error';
   if (!deviceOnline) return 'offline';
-  if (onlineCount > 1 || (onlineCount === 1 && phase === 'online')) {
-    return 'online';
-  }
+  if (onlineCount > 1) return 'online';
+  if (phase === 'online' && links === 0) return 'looking';
+  if (onlineCount === 1 && phase === 'online') return 'online';
   if (phase === 'offline') return 'offline';
   if (phase === 'idle') return 'idle';
   return phase === 'starting' ? 'starting' : 'connecting';
 }
 
-export function reticulumDisplayLabel(displayPhase: ReticulumPhase): string {
+/** The text of a phase: a key under `reticulum:status_badge.state`. */
+export function reticulumDisplayState(displayPhase: ReticulumDisplayPhase) {
   switch (displayPhase) {
+    case 'looking':
     case 'online':
-      return 'online';
+    case 'idle':
+      return displayPhase;
     case 'offline':
     case 'error':
       return 'offline';
-    case 'idle':
-      return 'idle';
     default:
       return 'connecting';
   }
+}
+
+/** The same in English, for Copy diagnostics. */
+export function reticulumDisplayLabel(
+  displayPhase: ReticulumDisplayPhase
+): string {
+  const state = reticulumDisplayState(displayPhase);
+  return state === 'looking' ? 'looking for people' : state;
 }
 
 let deviceOnline =

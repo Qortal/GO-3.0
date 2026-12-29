@@ -12,6 +12,48 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **GO says what is going on while nobody is there** _(mobile)_ — the top of
+  GO and the notification in the tray said "Online" as soon as a hub was
+  connected, also with nobody behind it. They now say "Looking for people…"
+  until GO is linked to the first Hub or GO. A tap on it lists each hub
+  connection, says when a hub turns Your internet address away (for up to 12
+  hours), and shows how many Hubs and GOs were heard since the start. Copy
+  diagnostics has the same.
+
+### Fixed
+
+- **Reticulum 1.6.2** _(mobile)_ — from this version on GO has the current
+  Reticulum, and gives what it announces the stamp that current hubs ask for:
+  some seconds of quiet work, once for each new address, and nobody waits for
+  it. Older Hubs and GOs are heard and answered as before. Copy diagnostics
+  shows each hub's version of Reticulum.
+- **A new phone finds people more easily** _(mobile)_ — a freshly installed GO
+  could stay alone for hours: some hubs pass so much on from strangers that the
+  announcements of Hubs and GOs were held back with the rest, and others pass
+  no Hub or GO on at all. GO now lets their announcements through, and
+  while it is linked to nobody it tries up to three other public hubs at a
+  time that announce themselves in the network, after a quarter of an hour one
+  at a time. It keeps the two best over which somebody was heard, also for the
+  next start, and lets go of the rest after some minutes; of all of them once
+  its own hubs do.
+- **Looking for somebody who isn't there costs less** _(mobile)_ — as long as
+  GO was linked to nobody, it asked for the way to each Hub and GO it knew
+  every 17 seconds and announced itself to all hubs each time. Hubs pass on
+  only six announcements in a row and then one an hour, so that also kept GO
+  from being heard. The waits now grow to 15 minutes, and begin short again
+  when somebody is heard, a hub is new or the last link is gone.
+- **Less work for strangers** _(mobile)_ — announcements of strangers that are
+  held back anyway no longer have their signatures checked first. That was
+  most of what a phone with a busy hub did.
+- **No more shut-outs by a hub** _(mobile)_ — a hub takes nothing more from an
+  internet address for 12 hours after six connections that ended within 20
+  seconds. Closing GO soon after opening it made such short connections. GO
+  now lets a new connection last long enough, remembers across starts which
+  hubs have seen short ones and connects to those a little later, and leaves a
+  hub that turns the phone away alone for a quarter of an hour at a time.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

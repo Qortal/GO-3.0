@@ -1232,6 +1232,11 @@ class ReticulumPlugin : Plugin() {
                 .put("announces", snapshot.optInt("announces", 0))
                 .put("rxBytes", snapshot.optLong("rxBytes", 0L))
                 .put("txBytes", snapshot.optLong("txBytes", 0L))
+                // Hubs and GOs linked to now and heard since the start, and
+                // how each hub connection is doing.
+                .put("links", snapshot.optInt("links", 0))
+                .put("peersHeard", snapshot.optInt("peersHeard", 0))
+                .put("hubs", snapshot.optJSONArray("hubs") ?: JSONArray())
                 // Per packet-type byte tallies (diagnostics; see
                 // qortal_presence_host._install_packet_mix_counters).
                 .put("packetMix", snapshot.optJSONArray("packetMix") ?: JSONArray())

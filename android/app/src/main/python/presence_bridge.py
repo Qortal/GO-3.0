@@ -4347,12 +4347,12 @@ def install_rns_transport_inbound_probe() -> None:
     if not callable(original_inbound):
         return
 
-    def probed_inbound(raw, interface=None):
+    def probed_inbound(raw, interface=None, **released):
         try:
             _record_rns_raw_inbound_probe(raw, interface)
         except Exception:
             pass
-        return original_inbound(raw, interface)
+        return original_inbound(raw, interface, **released)
 
     setattr(RNS.Transport, "inbound", staticmethod(probed_inbound))
     _rns_transport_inbound_probe_installed = True
@@ -7723,6 +7723,26 @@ def _overlay_peer_is_suppressed(peer_key: str) -> bool:
     return _overlay_peer_suppressed_until(peer_key) > time.time()
 
 
+# Reticulum 1.6 ends the data of an announcement with a proof of work, and
+# Reticulum before 1.6 hands that on as if the sender had written it.
+_ANNOUNCE_STAMP_MARK = b"\xc1\x00"
+_ANNOUNCE_STAMP_BYTES = len(_ANNOUNCE_STAMP_MARK) + 16
+
+
+def _without_announce_stamp(app_data: Any) -> Any:
+    """An announcement's data as its sender wrote it.
+
+    0xC1 occurs in no UTF-8 text, so text never looks stamped by accident.
+    Binary data can (1 in 65,536): read that whole first.
+    """
+    if not isinstance(app_data, (bytes, bytearray)):
+        return app_data
+    end = app_data[-_ANNOUNCE_STAMP_BYTES:]
+    if len(end) < _ANNOUNCE_STAMP_BYTES or not end.startswith(_ANNOUNCE_STAMP_MARK):
+        return app_data
+    return app_data[: -len(end)]
+
+
 def _parse_presence_announce_capacity(app_data: Any) -> Optional[bool]:
     if app_data is None:
         return None
@@ -7737,7 +7757,7 @@ def _parse_presence_announce_capacity(app_data: Any) -> Optional[bool]:
     if isinstance(app_data, str):
         raw = app_data.strip().encode("utf-8", errors="ignore")
     elif isinstance(app_data, (bytes, bytearray)):
-        raw = bytes(app_data).strip()
+        raw = bytes(_without_announce_stamp(app_data)).strip()
     else:
         return None
     if raw == _PRESENCE_ANNOUNCE_APP_DATA_FULL:
@@ -10127,7 +10147,7 @@ class CommunityStunAnnounceHandler:
         if destination_hash in _community_stun_local_hashes:
             return
         try:
-            raw = bytes(app_data or b"")
+            raw = bytes(_without_announce_stamp(app_data) or b"")
             if not raw or len(raw) > 256:
                 return
             value = json.loads(raw.decode("utf-8"))

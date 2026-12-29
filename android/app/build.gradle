@@ -53,9 +53,9 @@ android {
         defaultConfig {
             version "3.13"
             pip {
-                // RNS itself is vendored from the Qortal Reticulum fork
-                // (src/main/python/RNS) so the on-wire protocol matches the
-                // live Qortal mesh exactly. Only cryptography comes from pip
+                // RNS itself is in src/main/python/RNS: the published 1.6.2
+                // with GO's changes, each marked "Qortal patch" there. Only
+                // cryptography comes from pip
                 // (a Chaquopy prebuilt wheel); GO never configures serial
                 // interfaces, so pyserial is not installed.
                 // Fixed versions, so a build does not pick up new ones by itself.

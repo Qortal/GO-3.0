@@ -198,6 +198,15 @@ def _write_reticulum_config(config_dir):
             f"    target_port = {port}",
             f"    network_name = {NETWORK_NAME}",
         ]
+    for host, port in _read_found_hubs(config_dir):
+        lines += [
+            "",
+            f"  [[{_found_hub_name(host, port)}]]",
+            "    type = BackboneInterface",
+            "    enabled = yes",
+            f"    remote = {host}",
+            f"    target_port = {port}",
+        ]
     with open(config_path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return config_path
@@ -479,40 +488,44 @@ def _run_thread_stack_self_check(pb):
     return not problems
 
 
-# RNS 1.4.2's value. The vendored 1.3.4 ships Resource.REJECTED = 0x00,
-# the same value as Resource.NONE.
-_RNS_RESOURCE_REJECTED = 0x09
+_LINK_COST_HOOK_FLAG = "_qortal_link_cost"
 
 
-def _patch_rns_resource_rejected():
-    """Give RNS.Resource.REJECTED its own status value, as upstream RNS 1.4.2
-    does.
+def _install_stamps():
+    """GO stamps what it sends, and still hears those who don't.
 
-    With REJECTED equal to NONE (0), a rejected outgoing Resource's watchdog
-    never leaves its ``status < ASSEMBLING`` loop: it wakes every 1 ms for the
-    life of the process and keeps the Resource (and a split send's open
-    file) alive. presence_bridge's provider response watcher also reads a
-    next segment that is not advertised yet (status NONE) as rejected and
-    fails the response. The status never goes on the wire, and Resource.py
-    and presence_bridge only read it through the class attribute, so setting
-    it before the bridge creates any Resource is enough. A vendored RNS that
-    already has a distinct value is left alone.
+    Since 1.6 Reticulum asks for a stamp, some work done for it, on every
+    announcement, question for a way and link. A hub of that version passes on no
+    announcement without one. GO's own instance would drop them just the same,
+    and turn down each link without a stamp: everybody with an older Hub or GO
+    would be shut out here, also over the hubs that do pass them on. So GO asks
+    nobody for a stamp. Once everybody has one these two go back to True.
+
+    Its announcements say so too: a desktop would search a second or two before
+    each link to GO, for a stamp that nobody looks at.
     """
-    try:
-        import RNS
+    import RNS
+    import qortal_stamps
 
-        resource_class = RNS.Resource
-        if getattr(resource_class, "REJECTED", None) == getattr(
-            resource_class, "NONE", None
-        ):
-            resource_class.REJECTED = _RNS_RESOURCE_REJECTED
-    except Exception as exc:  # noqa: BLE001 - best effort, like the tuning
-        try:
-            sys.stderr.write(
-                f"[presence_bridge] rns Resource.REJECTED fix skipped: {exc}\n"
-            )
-        except Exception:
-            pass
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
+    asked = RNS.Destination.get_link_cost
+    if not getattr(asked, _LINK_COST_HOOK_FLAG, False):
+
+        def get_link_cost(self):
+            return asked(self) if RNS.Transport.LR_STAMPS_ENFORCED else 0.0
+
+        setattr(get_link_cost, _LINK_COST_HOOK_FLAG, True)
+        RNS.Destination.get_link_cost = get_link_cost
+    qortal_stamps.install(RNS, log=_log_host)
+
+
+class _AtOnce(list):
+    """Threads that begin when they are added. RNS lets those that tell of an
+    announcement wait for its next job loop, which GO makes a second long."""
+
+    def append(self, thread):
+        thread.start()
 
 
 def _tune_rns_for_battery():
@@ -525,11 +538,9 @@ def _tune_rns_for_battery():
     detects a dead hub in about two minutes; the bridge's own overlay pings
     and the JS presence heartbeat notice peer loss well before that. RNS's
     250 ms job loop and 5 s per-link watchdogs are desktop-sized: 1 s / 30 s
-    only add jitter to timeout detection, not to delivery. A rejected
-    Resource's 1 ms watchdog spin is fixed here too, on its own so a tuning
-    failure cannot skip it.
+    only add jitter to timeout detection, not to delivery. The same goes for
+    how often it looks whether a hub sends more than it can keep up with.
     """
-    _patch_rns_resource_rejected()
     try:
         import RNS
         from RNS.Interfaces.BackboneInterface import (
@@ -543,7 +554,9 @@ def _tune_rns_for_battery():
         BackboneClientInterface.TCP_USER_TIMEOUT = 120
         _install_reconnect_backoff(BackboneClientInterface)
         _install_hub_socket_guards(BackboneInterface, BackboneClientInterface)
+        BackboneInterface.DP_IC_INTERVAL = 1.0
         RNS.Transport.job_interval = 1.0
+        RNS.Transport.pending_callbacks = _AtOnce()
         RNS.Link.WATCHDOG_MAX_SLEEP = 30
     except Exception as exc:  # noqa: BLE001 - tuning is best effort
         try:
@@ -620,34 +633,6 @@ def _install_packet_mix_counters():
     RNS.Transport.outbound = staticmethod(outbound)
 
 
-def _install_inbound_guard():
-    """A packet that cannot be handled must not cost the hub its connection.
-
-    The hub interface takes an exception as an error of its own and redials.
-    Transport.inbound raises one, for instance, when a path is forgotten
-    (_forget_path_over) while an announce for it is being handled. Idempotent.
-    """
-    import RNS
-
-    original = RNS.Transport.inbound
-    if getattr(original, "_qortal_inbound_guard", False):
-        return
-    seen = [0]
-
-    def inbound(raw, interface=None):
-        try:
-            return original(raw, interface)
-        except Exception as exc:  # noqa: BLE001 - this packet only
-            seen[0] += 1
-            if seen[0] <= 20 or seen[0] % 1000 == 0:
-                _log_host(f"packet from {interface} not handled ({seen[0]}): {exc!r}")
-            return None
-
-    inbound._qortal_inbound_guard = True
-    inbound.__wrapped__ = original
-    RNS.Transport.inbound = staticmethod(inbound)
-
-
 class _HubSockets(dict):
     """Socket number -> hub, as the Backbone I/O loop keeps it."""
 
@@ -656,7 +641,10 @@ class _HubSockets(dict):
         sock = getattr(interface, "socket", None)
         if not default and not _is_closed(sock) and sock.fileno() == fileno:
             return interface  # a new connection has the number already
-        return super().pop(fileno, *default)
+        found = super().pop(fileno, *default)
+        if not default and found is not interface:
+            self[fileno] = found  # it came in between
+        return found
 
 
 def _install_hub_socket_guards(backbone_cls, client_cls):
@@ -716,7 +704,7 @@ def _install_reconnect_backoff(client_cls):
     In a call, and right after a redial in one, _CALL_RETRY_WAITS come before
     that backoff, and no wait is longer than _CALL_REDIAL_SECONDS. A hub whose
     connections keep ending young is left alone for longer each time, as long
-    as another one is up.
+    as another one is up: up to a quarter of an hour when it closes them at once.
     """
     import RNS
 
@@ -741,7 +729,10 @@ def _install_reconnect_backoff(client_cls):
             # One after the other did not last, and it is not the network: no
             # hurry (_HUB_YOUNG_SECONDS). Its links do not wait for that.
             patience = _HUB_YOUNG_SECONDS * 2.0 ** min(young_ends - 2, 8)
-            patience = max(wait, min(patience, float(_RECONNECT_BACKOFF_MAX_SECONDS)))
+            longest = float(_RECONNECT_BACKOFF_MAX_SECONDS)
+            if _turns_away(self):
+                longest = _TURNED_AWAY_WAIT_SECONDS
+            patience = max(wait, min(patience, longest))
             _after_failed_dial(self, generation)
         elif _call_redial_is_recent(self) or _in_call():
             first_waits = list(_CALL_RETRY_WAITS)[max(0, young_ends - 1):]
@@ -853,10 +844,22 @@ def _install_reconnect_backoff(client_cls):
                 sock = None
         if sock is None:
             threading.Thread(target=self.reconnect, daemon=True).start()
-        else:
-            self.wants_tunnel = True
 
-    client_cls.initial_connect = initial_connect
+    def initial_connect_or_later(self):
+        wait = _wait_at_start(self)
+
+        def later():
+            time.sleep(wait)
+            initial_connect(self)
+
+        # A found hub may not be there any more: the start does not wait.
+        if wait or _is_found(self):
+            threading.Thread(target=later, daemon=True).start()
+        else:
+            initial_connect(self)
+
+    client_cls.initial_connect = initial_connect_or_later
+    client_cls.usable_addresses = _usable_addresses
 
 
 def _disable_audio_fd_threads(pb):
@@ -1229,6 +1232,701 @@ def _install_network_pause_gates(pb):
     gate("announce_local_destination")
     gate("_run_overlay_sync_maintenance")
     gate("_ping_established_overlay_links", 0)
+
+
+# Meeting the first Hub or GO.
+#
+# The public hubs pass on three to five announces a second, nearly all of them
+# from programs that are not Qortal's. RNS limits a connection that carries more
+# than three (ten once it is two hours old): from then on no announce of a
+# destination it does not know gets through. For a phone that has met nobody yet
+# that was every Hub and GO there is. What an announce is for stands in it, so
+# theirs are let through before anything has to be checked, the community STUN
+# ones wait until it is quieter, and the rest is dropped: GO talks to none of
+# those programs. Anybody can put the name on an announce, so there is a limit
+# to these as well. It leaves room for all that announce themselves to a phone
+# that starts, and a known one does not count. Each connection has its own, so a
+# hub that uses it up for nothing does so for itself alone.
+_ANNOUNCE_NAME_AT = 64  # after the announcer's public key
+_HEARD_PEERS_MAX = 20_000
+_LOST_ANNOUNCE_WAIT_SECONDS = 2.0
+_FIRST_CONTACT_HOOK_FLAG = "_qortal_first_contact"
+
+_first_contact_lock = threading.Lock()
+_heard_peers = set()  # destination hashes announced since the start
+_announce_was_lost = False
+
+
+class _Allowance:
+    """So many at once, and so many a second after that."""
+
+    def __init__(self, burst, a_second):
+        self.burst, self.a_second = float(burst), float(a_second)
+        self.left, self.at = self.burst, time.monotonic()
+        self.lock = threading.Lock()
+
+    def take(self):
+        with self.lock:
+            now = time.monotonic()
+            left = self.left + (now - self.at) * self.a_second
+            self.left, self.at = min(self.burst, left), now
+            if self.left < 1.0:
+                return False
+            self.left -= 1.0
+            return True
+
+
+_PEER_ANNOUNCES = (60, 1.0)
+_HUB_ANNOUNCES = (10, 0.1)  # see _look_for_people
+
+
+def _allowance_of(interface, kind):
+    """That of one connection for one kind of announce."""
+    with _first_contact_lock:
+        allowances = getattr(interface, "_qortal_allowances", None)
+        if allowances is None:
+            allowances = interface._qortal_allowances = {}
+        if kind not in allowances:
+            allowances[kind] = _Allowance(*kind)
+        return allowances[kind]
+
+
+def _install_announce_exemption(pb):
+    """Tell RNS which announces a busy hub connection lets through anyway."""
+    import RNS
+
+    length = RNS.Identity.NAME_HASH_LENGTH // 8
+
+    def name_hash(*parts):
+        name = ".".join(parts)
+        return RNS.Identity.full_hash(name.encode("utf-8"))[:length]
+
+    stun = name_hash(
+        pb.APP_NAMESPACE, pb.COMMUNITY_STUN_ASPECT, pb.COMMUNITY_STUN_VERSION
+    )
+    kinds = {
+        name_hash(
+            pb.APP_NAMESPACE, pb.PRESENCE_ASPECT, pb.PRESENCE_VERSION
+        ): _PEER_ANNOUNCES,
+        name_hash(_HUB_ANNOUNCE_NAME): _HUB_ANNOUNCES,
+    }
+
+    def exemption(packet):
+        name = packet.data[_ANNOUNCE_NAME_AT : _ANNOUNCE_NAME_AT + length]
+        kind = kinds.get(name)
+        if kind is None:
+            return None if name == stun else False
+        return True if _allowance_of(packet.receiving_interface, kind).take() else None
+
+    RNS.Transport.ingress_limit_exemption = staticmethod(exemption)
+
+
+def _peer_links(pb):
+    """GO's links to Hubs and GOs that can be used now. Takes no bridge lock."""
+    return [
+        state
+        for state in list(pb._overlay_links_by_id.values())
+        if pb._overlay_link_is_fanout_usable(state)
+    ]
+
+
+# Looking for somebody who does not answer.
+#
+# While GO is linked to nobody, the bridge asks the hubs for the way to those it
+# knows every 17 seconds, and announces GO each time. For somebody who is not
+# there that went on for hours. It also kept GO from being heard: hubs pass on
+# six announces of an address in a row, and after that one an hour. So the waits
+# get longer, for each of them and for the announces of all of them together,
+# until something is new: somebody was heard, a hub has come up and stays, or
+# the last link is gone.
+_LOOK_AGAIN_WAITS = (16.0, 60.0, 120.0, 300.0, 900.0)  # the bridge: 15 s
+_LOOK_ANNOUNCE_WAITS = (60.0, 120.0, 300.0, 900.0)
+_LOOK_ANNOUNCES = ("overlay_hard_path_refresh ", "hard_path_refresh ")
+_LOOKED_FOR_MAX = 500
+
+
+class _Tries:
+    """How often something was tried, and whether it is time again."""
+
+    def __init__(self, waits):
+        self.waits, self.count, self.at = waits, 0, float("-inf")
+
+    def is_time(self, now):
+        count = max(1, min(self.count, len(self.waits)))
+        return now - self.at >= self.waits[count - 1]
+
+    def note(self, now):
+        self.count, self.at = self.count + 1, now
+
+
+_looked_for = {}  # destination hash in hex -> _Tries
+_look_announces = _Tries(_LOOK_ANNOUNCE_WAITS)
+_newest_hub_at = 0.0
+
+
+def _look_quickly_again(announce=True):
+    """Something is new: begin with the short waits."""
+    _looked_for.clear()
+    if announce:
+        _look_announces.count = min(_look_announces.count, 1)
+
+
+def _is_time_to_look_for(peer, now):
+    global _newest_hub_at
+    stays = [
+        (hub._qortal_connected_at, _is_found(hub))
+        for hub in _hub_interfaces()
+        if getattr(hub, "online", False)
+        and getattr(hub, "_qortal_connected_at", None) is not None
+        and _newest_hub_at < hub._qortal_connected_at <= now - _HUB_YOUNG_SECONDS
+    ]
+    if stays:
+        _newest_hub_at = max(stays)[0]
+        # A found hub has been told already (_announce_over).
+        _look_quickly_again(announce=not all(found for _at, found in stays))
+    tries = _looked_for.get(peer)
+    return tries is None or tries.is_time(now)
+
+
+def _note_looked_for(peer, now):
+    if len(_looked_for) >= _LOOKED_FOR_MAX and peer not in _looked_for:
+        _looked_for.pop(next(iter(_looked_for)), None)
+    _looked_for.setdefault(peer, _Tries(_LOOK_AGAIN_WAITS)).note(now)
+
+
+def _install_first_contact(pb):
+    """Dial at once what is heard while GO is linked to nobody, and repeat an
+    announce that went out while no hub was up. Idempotent."""
+    global _announce_was_lost
+    handler_cls = pb.PresenceAnnounceHandler
+    received = handler_cls.received_announce
+    if getattr(received, _FIRST_CONTACT_HOOK_FLAG, False):
+        return
+
+    def received_announce(self, destination_hash, announced_identity, app_data):
+        result = received(self, destination_hash, announced_identity, app_data)
+        if destination_hash == self.local_hash:
+            return result
+        if len(_heard_peers) < _HEARD_PEERS_MAX:
+            _heard_peers.add(bytes(destination_hash))
+        _note_peer_heard_over(destination_hash)
+        # The way has just come with it: the next look for another one can wait.
+        _looked_for.pop(destination_hash.hex(), None)
+        if not _peer_links(pb):
+            _note_looked_for(destination_hash.hex(), time.monotonic())
+            # The bridge dials in its maintenance pass, up to 20 s from now.
+            pb._enqueue_scheduler_task(
+                "overlay-control",
+                "overlay-first-contact",
+                pb._run_overlay_sync_maintenance,
+                "peer_heard",
+                drop_oldest=True,
+            )
+        return result
+
+    announce = pb.announce_local_destination
+
+    def announce_local_destination(*args, **kwargs):
+        global _announce_was_lost
+        now = time.monotonic()
+        reason = str(args[0] if args else kwargs.get("reason", ""))
+        if reason.startswith(_LOOK_ANNOUNCES):
+            if not _look_announces.is_time(now):
+                return None
+            _look_announces.note(now)
+        _look_announces.at = now  # whatever for, the hubs have it
+        _announce_was_lost = not _any_is_online()
+        return announce(*args, **kwargs)
+
+    look_for = pb._overlay_enqueue_peer_recovery
+
+    def enqueue_peer_recovery(peer_hash, *args, **kwargs):
+        peer, now = str(peer_hash or "").strip().lower(), time.monotonic()
+        if not _is_time_to_look_for(peer, now):
+            return False
+        queued = look_for(peer_hash, *args, **kwargs)
+        if queued:
+            _note_looked_for(peer, now)
+        return queued
+
+    enqueue_peer_recovery.__wrapped__ = look_for
+    pb._overlay_enqueue_peer_recovery = enqueue_peer_recovery
+    setattr(received_announce, _FIRST_CONTACT_HOOK_FLAG, True)
+    received_announce.__wrapped__ = received
+    announce_local_destination.__wrapped__ = announce
+    handler_cls.received_announce = received_announce
+    pb.announce_local_destination = announce_local_destination
+    _announce_was_lost = False
+
+
+def _announce_when_up(hub):
+    """``hub`` is up. When GO announced itself while none was, nobody heard it,
+    and the next time would be minutes away. A found hub has not heard it yet."""
+    if not _announce_was_lost and not _is_found(hub):
+        return
+
+    def run():
+        global _announce_was_lost
+        # A hub that hangs up at once has not passed anything on either.
+        if _network_paused or not getattr(hub, "online", False):
+            return
+        import presence_bridge as pb
+
+        with _first_contact_lock:
+            lost, _announce_was_lost = _announce_was_lost, False
+        if lost:
+            hub._qortal_announced_at = time.monotonic()
+            task = (pb.announce_local_destination, "hub_up")
+        elif _is_found(hub):
+            task = (_announce_over, pb, hub)
+        else:
+            return
+        pb._enqueue_scheduler_task("control-send", "announce-again", *task)
+
+    timer = threading.Timer(_LOST_ANNOUNCE_WAIT_SECONDS, run)
+    timer.daemon = True
+    timer.start()
+
+
+# Finding hubs over which there is somebody.
+#
+# A hub in GO's own list can be up, pass on thousands of strangers, and still
+# carry nothing from one Hub or GO to another: a phone that knows only such hubs
+# meets nobody, however long it waits. Other hubs of the Reticulum network
+# announce that they can be used (RNS: discover_interfaces). So while GO is
+# linked to nobody it connects to a few of those, announces itself there, and
+# keeps the ones over which it hears Hubs or GOs; the others it lets go. The
+# good ones are in the configuration of the next start.
+#
+# RNS's own search never lets go of a hub that is up, and leaves GO no say in
+# what it connects to: here only addresses on the internet.
+_HUB_ANNOUNCE_NAME = "rnstransport.discovery.interface"
+_FOUND_HUB_NAME = "found hub "
+_FOUND_HUBS_FILE = "found_hubs.json"
+_SEARCH_AFTER_SECONDS = 20.0  # linked to nobody for so long
+_FOUND_HUBS_AT_ONCE = 3  # each one costs about 38 KB a minute
+_FOUND_HUBS_KEPT = 2
+_FOUND_HUB_DIAL_SECONDS = 30.0
+_FOUND_HUB_DOWN_SECONDS = 600.0  # one that was good
+_FOUND_HUB_QUIET_SECONDS = 300.0
+_FOUND_HUB_GOOD_QUIET_SECONDS = 2100.0  # Hubs and GOs announce every 15 min
+_FOUND_HUB_NO_LINK_SECONDS = 900.0  # somebody is heard, nobody answers
+_LONG_ALONE_SECONDS = 900.0  # from then on one hub at a time
+_OWN_HUBS_ENOUGH_LINKS = 3
+_FOUND_HUB_AGAIN_SECONDS = 3600.0
+_FOUND_HUB_ANNOUNCE_SECONDS = 900.0
+_FOUND_CANDIDATES_MAX = 40
+_HUB_SEARCH_HOOK_FLAG = "_qortal_hub_search"
+
+_found_lock = threading.Lock()
+_found_candidates = {}  # host announced -> its port, oldest first
+_found_hubs_left = {}  # host or address -> when it was tried or let go
+_found_hubs_asked = set()  # those whose name is being looked up
+_found_hubs_saved = []
+_alone_since = None
+_own_hubs_enough_since = None
+
+
+def _is_found(hub):
+    return str(getattr(hub, "name", "") or "").startswith(_FOUND_HUB_NAME)
+
+
+def _found_hub_name(host, port):
+    """Without the address, which is somebody's. RNS knows the paths over a hub
+    by its name, so it stays the same."""
+    import hashlib
+
+    return _FOUND_HUB_NAME + hashlib.sha256(f"{host}:{port}".encode()).hexdigest()[:6]
+
+
+def _is_public_address(host):
+    """An address on the internet, not one of the phone or of its home."""
+    import ipaddress
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    if address.version == 6 and address in ipaddress.IPv6Network("200::/7"):
+        return False  # Yggdrasil
+    return address.is_global and not address.is_multicast
+
+
+def _is_usable_endpoint(host, port):
+    import re
+
+    if not isinstance(host, str) or not isinstance(port, int):
+        return False
+    if not 0 < port < 65536 or not re.fullmatch(r"[A-Za-z0-9.:-]{4,253}", host):
+        return False
+    if _is_public_address(host):
+        return True
+    labels = host.lower().rstrip(".").split(".")
+    return (
+        len(labels) > 1
+        and labels[-1].isalnum()
+        and not labels[-1].isdigit()
+        and labels[-1] not in ("onion", "i2p", "local", "localhost", "internal")
+        and all(part.replace("-", "").isalnum() and part.isascii() for part in labels)
+    )
+
+
+def _usable_addresses(hub, found):
+    """Of the addresses ``found`` for a hub, those that GO may connect to."""
+    if not _is_found(hub):
+        return found
+    found = [entry for entry in found if _is_public_address(entry[4][0])]
+    if not found:
+        raise OSError("no address on the internet")
+    return found
+
+
+def _addresses_outside(host, port):
+    """What the name of a hub that announced itself stands for, unless one of
+    it is no address on the internet."""
+    import socket
+
+    try:
+        found = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except Exception:  # noqa: BLE001 - not found
+        return set()
+    addresses = {entry[4][0] for entry in found}
+    return addresses if all(map(_is_public_address, addresses)) else set()
+
+
+def _read_found_hubs(config_dir):
+    """The found hubs that were good when GO last ran."""
+    global _found_hubs_saved
+    saved = []
+    try:
+        with open(os.path.join(config_dir, _FOUND_HUBS_FILE), encoding="utf-8") as fh:
+            for host, port in json.load(fh)[:_FOUND_HUBS_KEPT]:
+                if _is_usable_endpoint(host, port):
+                    saved.append((host, port))
+    except (OSError, ValueError, TypeError, LookupError):
+        pass
+    _found_hubs_saved = saved
+    return list(saved)
+
+
+def _save_found_hubs():
+    global _found_hubs_saved
+    hubs = [hub for hub in _hub_interfaces() if _is_found(hub)]
+    hubs.sort(key=_peer_heard, reverse=True)
+    saved = [
+        endpoint
+        for hub in hubs
+        for endpoint in [(hub.target_ip, hub.target_port)]
+        # One of the last start stays until it is let go.
+        if _peer_heard(hub) or endpoint in _found_hubs_saved
+    ][:_FOUND_HUBS_KEPT]
+    folder = os.environ.get("QORTAL_RETICULUM_CONFIG_DIR")
+    if not folder or sorted(saved) == sorted(_found_hubs_saved):
+        return
+    path = os.path.join(folder, _FOUND_HUBS_FILE)
+    try:
+        with open(path + ".new", "w", encoding="utf-8") as fh:
+            json.dump(saved, fh)
+        os.replace(path + ".new", path)
+        _found_hubs_saved = saved
+    except OSError as exc:
+        _log_host(f"found hubs not saved: {exc}")
+
+
+def _peer_heard(hub):
+    """When a Hub or GO was last heard over ``hub``; 0.0 for never."""
+    return getattr(hub, "_qortal_peer_heard_at", 0.0)
+
+
+def _note_peer_heard_over(destination_hash):
+    import RNS
+
+    # The path is the one of the announce that has just come in.
+    hub = RNS.Transport.next_hop_interface(destination_hash)
+    if hub is not None:
+        hub._qortal_peer_heard_at = time.monotonic()
+        peers = getattr(hub, "_qortal_peers", None)
+        if peers is None:
+            peers = hub._qortal_peers = set()
+        if len(peers) < _HEARD_PEERS_MAX:
+            peers.add(bytes(destination_hash))
+        hub._qortal_peers_heard = len(peers)
+
+
+def _note_found_hub(pb, info):
+    """A hub has announced itself: remember it, and use it if GO is alone."""
+    # Both speak the same.
+    if info.get("type") not in ("BackboneInterface", "TCPServerInterface"):
+        return
+    if info.get("transport") is not True or "ifac_netname" in info or "ifac_netkey" in info:
+        return
+    if not _is_worth(info):
+        return
+    host, port = info.get("reachable_on"), info.get("port")
+    if not _is_usable_endpoint(host, port):
+        return
+    host = _one_spelling(host)
+    with _first_contact_lock:
+        _found_candidates.pop(host, None)
+        _found_candidates[host] = port
+        while len(_found_candidates) > _FOUND_CANDIDATES_MAX:
+            _found_candidates.pop(next(iter(_found_candidates)))
+    _look_for_people(pb)
+
+
+def _is_worth(info):
+    """Whether the work GO puts into its stamps is enough for this hub: it passes
+    on nothing of what has too little in it, and doesn't say so."""
+    import RNS
+
+    asked = {"dst_cost": RNS.Transport.DESTINATION_VALUE, "pr_cost": RNS.Transport.PR_VALUE}
+    # In steps of 1/256, as it was announced: 15.8 is a little more there.
+    steps = RNS.Stamps.quantize_cost
+    return all(steps(info.get(name) or 0) <= steps(value) for name, value in asked.items())
+
+
+def _one_spelling(host):
+    import ipaddress
+
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return host.lower().rstrip(".")
+
+
+def _look_for_people(pb):
+    """Let go of found hubs that are no use, and dial new ones while GO is linked
+    to nobody. Runs with every look at the transport state, every 5 to 20 s."""
+    global _alone_since
+    if not _found_lock.acquire(blocking=False):
+        return
+    try:
+        if _network_paused:
+            _alone_since = None
+            return
+        now = time.monotonic()
+        links = _peer_links(pb)
+        if links:
+            _alone_since = None
+        elif _alone_since is None:
+            _alone_since = now
+            _look_quickly_again()
+        hubs = [hub for hub in _hub_interfaces() if _is_found(hub)]
+        if not _in_call():
+            if _own_hubs_are_enough(links, now):
+                leave = [hub for hub in hubs if not _is_young(hub, now)]
+            else:
+                leave = _found_hubs_to_leave(hubs, bool(links), now)
+            for hub in leave:
+                hubs.remove(hub)
+                _leave_found_hub(hub)
+        # Whom GO met before may still answer; with nobody to wait for, now.
+        waited = not links and (
+            now - _alone_since >= _SEARCH_AFTER_SECONDS
+            or not (pb._known_peers or pb._candidate_peers)
+        )
+        if waited:
+            at_once = _FOUND_HUBS_AT_ONCE
+            if now - _alone_since >= _LONG_ALONE_SECONDS:
+                at_once = 1
+            for _ in range(at_once - len(hubs) - len(_found_hubs_asked)):
+                if not _dial_found_hub(now):
+                    break
+        _save_found_hubs()
+    finally:
+        _found_lock.release()
+
+
+def _is_young(hub, now):
+    since = getattr(hub, "_qortal_connected_at", None)
+    return since is not None and now - since < _HUB_YOUNG_SECONDS
+
+
+def _own_hubs_are_enough(links, now):
+    """Whether GO has been linked over its own hubs for a while: each hub more
+    costs battery and data for nothing."""
+    global _own_hubs_enough_since
+    over = [getattr(state.get("link"), "attached_interface", None) for state in links]
+    own = [hub for hub in over if hub is not None and not _is_found(hub)]
+    if len(own) < _OWN_HUBS_ENOUGH_LINKS:
+        _own_hubs_enough_since = None
+        return False
+    if _own_hubs_enough_since is None:
+        _own_hubs_enough_since = now
+    return now - _own_hubs_enough_since > _FOUND_HUB_QUIET_SECONDS
+
+
+def _found_hubs_to_leave(hubs, linked, now):
+    leave, useful = [], []
+    # Since when the phone has had a network that leads to a hub.
+    network_since = min(
+        (
+            hub._qortal_connected_at
+            for hub in _hub_interfaces()
+            if getattr(hub, "online", False)
+            and getattr(hub, "_qortal_connected_at", None) is not None
+            and not _is_silent(hub)
+        ),
+        default=None,
+    )
+    for hub in hubs:
+        heard = _peer_heard(hub)
+        good = heard or (hub.target_ip, hub.target_port) in _found_hubs_saved
+        since = getattr(hub, "_qortal_connected_at", None)
+        if not getattr(hub, "online", False) or since is None:
+            down_since = getattr(hub, "_qortal_offline_since", None) or now
+            if good:
+                if network_since is None:
+                    continue
+                down_since = max(down_since, network_since)
+                patience = _FOUND_HUB_DOWN_SECONDS
+            else:
+                failed = getattr(hub, "_qortal_last_dial_failed", None) or ("",)
+                if network_since is None and failed[0] in ("name not found", "no route"):
+                    continue  # it is the phone that has no network
+                patience = _FOUND_HUB_DIAL_SECONDS
+            if _refuses(hub) or now - down_since > patience:
+                leave.append(hub)
+            continue
+        if _links_over(hub, unrouted=False):
+            useful.append((float("inf"), id(hub), hub))
+            continue
+        if _is_young(hub, now):
+            continue
+        if linked and good:
+            useless = now - max(since, heard) > _FOUND_HUB_GOOD_QUIET_SECONDS
+        elif not heard:
+            useless = now - since > _FOUND_HUB_QUIET_SECONDS
+        else:
+            alone_since = now if _alone_since is None else _alone_since
+            useless = now - max(since, alone_since) > _FOUND_HUB_NO_LINK_SECONDS
+        if useless:
+            leave.append(hub)
+        else:
+            useful.append((heard, id(hub), hub))
+    if linked:
+        useful.sort(reverse=True)
+        leave += [
+            hub for at, _id, hub in useful[_FOUND_HUBS_KEPT:] if at != float("inf")
+        ]
+    return leave
+
+
+def _dial_found_hub(now):
+    """Connect to one of the hubs that announced themselves; False if none is
+    left. Any of them: phones that look at the same time spread out."""
+    import random
+
+    in_use = {getattr(hub, "target_ip", None) for hub in _hub_interfaces()}
+    with _first_contact_lock:
+        for tried, at in list(_found_hubs_left.items()):
+            if now - at > _FOUND_HUB_AGAIN_SECONDS:
+                del _found_hubs_left[tried]
+        choice = [
+            host
+            for host in _found_candidates
+            if host not in in_use and host not in _found_hubs_left
+        ]
+        if not choice:
+            return False
+        host = random.choice(choice)
+        port = _found_candidates[host]
+        _found_hubs_left[host] = now  # not this one again if it is no good
+        _found_hubs_asked.add(host)
+    threading.Thread(
+        target=_add_found_hub, args=(host, port), name="presence-host-found-hub", daemon=True
+    ).start()
+    return True
+
+
+def _add_found_hub(host, port):
+    try:
+        addresses = _addresses_outside(host, port) - {host}
+        with _first_contact_lock:
+            if not addresses.isdisjoint(_found_hubs_left):
+                return  # the same one under another name
+            _found_hubs_left.update(dict.fromkeys(addresses, time.monotonic()))
+        if not addresses and not _is_public_address(host):
+            return
+        import RNS
+        from RNS.Interfaces.BackboneInterface import BackboneClientInterface
+
+        name = _found_hub_name(host, port)
+        hub = BackboneClientInterface(
+            RNS.Transport, {"name": name, "target_host": host, "target_port": port}
+        )
+        RNS.Reticulum.get_instance()._add_interface(hub, configured_bitrate=5e6)
+        _log_host(f"trying {name}: linked to nobody yet")
+    except Exception as exc:  # noqa: BLE001 - the next one is tried later
+        _log_host(f"a found hub could not be added: {exc!r}")
+    finally:
+        _found_hubs_asked.discard(host)
+
+
+def _leave_found_hub(hub):
+    """Take a found hub out of RNS and close its connection, once it is old."""
+    import RNS
+
+    with _first_contact_lock:
+        _found_hubs_left[hub.target_ip] = time.monotonic()
+    _log_host(f"leaving {hub.name}: peers heard {getattr(hub, '_qortal_peers_heard', 0)}")
+    hub.detached = hub._qortal_left = True
+    RNS.Transport.remove_interface(hub)
+
+    def close():
+        with _interface_lock(hub):  # a dial under way holds it
+            _drop_stale_socket(hub, hub.socket)
+
+    threading.Thread(target=close, name="presence-host-leave-hub", daemon=True).start()
+
+
+def _announce_over(pb, hub):
+    """Announce GO over a found hub alone: the others have heard it."""
+    now = time.monotonic()
+    if now - getattr(hub, "_qortal_announced_at", float("-inf")) < _FOUND_HUB_ANNOUNCE_SECONDS:
+        return
+    if pb._destination is None:
+        return
+    hub._qortal_announced_at = now
+    full = len(pb._inbound_overlay_neighbors) >= pb._OVERLAY_MAX_INBOUND_NEIGHBORS
+    pb._destination.announce(
+        app_data=pb._PRESENCE_ANNOUNCE_APP_DATA_FULL
+        if full
+        else pb._PRESENCE_ANNOUNCE_APP_DATA_OPEN,
+        attached_interface=hub,
+    )
+    _log_host(f"announced over {hub.name}")
+
+
+def _install_hub_search(pb):
+    """Listen for hubs that announce themselves, and look at those in use
+    whenever the bridge looks at its transport state. Idempotent."""
+    import RNS
+    from RNS.Discovery import InterfaceAnnounceHandler
+
+    if any(
+        getattr(handler, _HUB_SEARCH_HOOK_FLAG, False)
+        for handlers in RNS.Transport.announce_handlers.values()
+        for handler in handlers
+    ):
+        return
+
+    handler = InterfaceAnnounceHandler(callback=lambda info: _note_found_hub(pb, info))
+    setattr(handler, _HUB_SEARCH_HOOK_FLAG, True)
+    RNS.Transport.register_announce_handler(handler)
+
+    original = pb.collect_transport_state
+
+    def collect_transport_state():
+        try:
+            _look_for_people(pb)
+        except Exception as exc:  # noqa: BLE001 - the state is still wanted
+            _log_host(f"looking for people failed: {exc!r}")
+        return original()
+
+    collect_transport_state.__wrapped__ = original
+    pb.collect_transport_state = collect_transport_state
 
 
 # Community STUN discovery query (bridge command get_community_stun_endpoints).
@@ -3211,7 +3909,11 @@ def start(config_dir, true_anchor_ms=None):
             return True
         _use_clock(true_anchor_ms)
         _write_reticulum_config(config_dir)
+        _read_short_ends(config_dir)
         os.environ["QORTAL_RETICULUM_CONFIG_DIR"] = config_dir
+        threading.Thread(
+            target=_keep_short_ends, name="presence-host-short-ends", daemon=True
+        ).start()
         os.environ.setdefault(
             "QORTAL_RNS_LOG_FILE", os.path.join(config_dir, "logfile.bridge.go")
         )
@@ -3227,12 +3929,12 @@ def start(config_dir, true_anchor_ms=None):
         _patch_signal_main_thread_safe()
         _patch_rns_standalone()
         _patch_rns_no_exit()
+        _install_stamps()
         _tune_rns_for_battery()
         try:
             _install_packet_mix_counters()
         except Exception as exc:  # noqa: BLE001 - diagnostics are best effort
             sys.stderr.write(f"[presence_bridge] packet mix counters skipped: {exc}\n")
-        _install_inbound_guard()
         import presence_bridge as pb
 
         _run_thread_stack_self_check(pb)
@@ -3254,6 +3956,9 @@ def start(config_dir, true_anchor_ms=None):
         _apply_mobile_overlay_limits(pb)
         _install_overlay_profile_command(pb)
         _install_scheduled_presence_heartbeats(pb)
+        _install_announce_exemption(pb)
+        _install_first_contact(pb)
+        _install_hub_search(pb)
         _install_network_pause_gates(pb)
         _install_silent_hub_watch(pb)
         _install_community_stun_query_throttle(pb)
@@ -3386,6 +4091,10 @@ def transport_status(detail=False):
         "announces": 0,
         "rxBytes": 0,
         "txBytes": 0,
+        # Hubs and GOs: linked to now, heard since the start.
+        "links": 0,
+        "peersHeard": len(_heard_peers),
+        "hubs": [],
     }
     if not _started:
         return json.dumps(result)
@@ -3410,11 +4119,16 @@ def transport_status(detail=False):
             if getattr(iface, "ifac_size", None)
         ]
         result["ifacSize"] = max(ifac_sizes) if ifac_sizes else 0
-        result["rxBytes"] = sum(int(getattr(iface, "rxb", 0) or 0) for iface in interfaces)
+        result["rxBytes"] = sum(_bytes_in(iface) for iface in interfaces)
         result["txBytes"] = sum(int(getattr(iface, "txb", 0) or 0) for iface in interfaces)
         # Destinations learned from announces; RNS keeps no raw announce
         # counter and adding a handler would spawn a thread per announce.
         result["announces"] = len(getattr(RNS.Transport, "path_table", {}) or {})
+        result["hubs"] = [_hub_summary(hub) for hub in _hub_interfaces()]
+        try:
+            result["links"] = len(_peer_links(sys.modules["presence_bridge"]))
+        except (KeyError, AttributeError):
+            pass  # the bridge is still being loaded
         try:
             from RNS.Cryptography import Provider as _crypto_provider
 
@@ -3555,6 +4269,27 @@ def _bridge_detail():
     return out
 
 
+def _hub_state(hub):
+    if _network_paused:
+        return "paused"
+    if (
+        getattr(hub, "online", False)
+        and getattr(hub, "_qortal_connected_at", None) is not None
+    ):
+        return "silent" if _is_silent(hub) else "online"
+    return "turned away" if _turns_away(hub) else "offline"
+
+
+def _hub_summary(hub):
+    """A hub in the connections of the status badge. No address."""
+    return {
+        "name": str(getattr(hub, "name", "") or "hub")[:64],
+        "state": _hub_state(hub),
+        # Hubs and GOs whose announces came first over this one.
+        "peersHeard": int(getattr(hub, "_qortal_peers_heard", 0)),
+    }
+
+
 def _hub_detail(hub):
     """One hub's connection for Copy diagnostics: how long it has been up or
     down, what went over it, and how the one before ended. Only the hub's name
@@ -3564,14 +4299,11 @@ def _hub_detail(hub):
     def ago(at):
         return max(0, int((now - at) * 1000))
 
-    out = {"name": str(getattr(hub, "name", "") or "hub")[:64]}
+    out = _hub_summary(hub)
     connected_at = getattr(hub, "_qortal_connected_at", None)
-    if _network_paused:
-        out["state"] = "paused"
-    elif getattr(hub, "online", False) and connected_at is not None:
-        out["state"] = "silent" if _is_silent(hub) else "online"
+    if out["state"] in ("online", "silent") and connected_at is not None:
         out["forMs"] = ago(connected_at)
-        rx = int(getattr(hub, "rxb", 0)) - int(getattr(hub, "_qortal_connected_rxb", 0))
+        rx = _bytes_in(hub) - int(getattr(hub, "_qortal_connected_rxb", 0))
         out["rx"] = max(0, rx)
         out["tx"] = max(
             0, int(getattr(hub, "txb", 0)) - int(getattr(hub, "_qortal_connected_txb", 0))
@@ -3584,8 +4316,13 @@ def _hub_detail(hub):
         if state is not None and (raw or rx > 0):
             out["lastDataMs"] = state[2]
         out["unsent"] = _backlog(hub, sock)
-    else:
-        out["state"] = "offline"
+        # What the hub said of itself; before Reticulum 1.6 they say nothing.
+        version = getattr(hub, "remote_vers", None)
+        if version:
+            out["version"] = ".".join(str(part) for part in version[:4])
+            asked = {"dst_cost": hub.remote_dst_cost, "pr_cost": hub.remote_pr_cost}
+            out["asksTooMuch"] = not _is_worth(asked)
+    elif out["state"] != "paused":
         since = getattr(hub, "_qortal_offline_since", None)
         if since is not None:
             out["forMs"] = ago(since)
@@ -3714,8 +4451,7 @@ def _bridge_link_counts(pb, rns):
 def _rejected_resource_watchdogs(rns):
     """Threads still running the watchdog of a Resource that was rejected.
 
-    Before REJECTED had its own value (see _patch_rns_resource_rejected) a
-    rejected resource's watchdog spun forever; this counts any left.
+    In RNS 1.3.4 such a watchdog spun forever; this counts any left.
     """
     resource_cls = getattr(rns, "Resource", None) if rns else None
     if not isinstance(resource_cls, type):
@@ -3740,14 +4476,38 @@ def _log_host(message):
 
 
 def _detach_for_pause(interface):
-    """Close one hub socket and keep its reconnect loop from reopening it."""
+    """Close one hub socket and keep its reconnect loop from reopening it.
+
+    A young one is only laid aside until it is old (_HUB_YOUNG_SECONDS): GO may
+    well be opened again in that time, and closed again.
+    """
     # detach() only sets `detached` when a socket exists; an interface that is
     # between reconnect attempts has none and would redial otherwise.
     interface.detached = True
+    interface._qortal_offline_since = None  # until the next dial it is not looked for
+    connected_at = getattr(interface, "_qortal_connected_at", None)
+    sock = getattr(interface, "socket", None)
+    if (
+        sock is not None
+        and connected_at is not None
+        and time.monotonic() - connected_at < _HUB_YOUNG_SECONDS
+    ):
+        interface.online = False
+        _forget_socket(interface, sock)
+        interface.socket = None
+        interface._qortal_connected_at = None
+        _lay_aside(sock)
+        _close_when_old(sock, connected_at)
+        return
     try:
         interface.detach()
     except Exception as exc:  # noqa: BLE001 - best effort, the flag holds
         _log_host(f"detach failed for {interface}: {exc}")
+
+
+def _bytes_in(hub):
+    """All that came in over a hub: RNS counts what it has no use for apart."""
+    return int(getattr(hub, "rxb", 0) or 0) + int(getattr(hub, "frxb", 0) or 0)
 
 
 def _generation_of(interface):
@@ -3759,6 +4519,8 @@ def _generation_of(interface):
 
 
 def _is_stale(interface, generation):
+    if getattr(interface, "_qortal_left", False):  # _leave_found_hub
+        return True
     return _network_paused or generation != _generation_of(interface)
 
 
@@ -3799,13 +4561,15 @@ def _note_connection_end(interface, replaced=False):
         now - connected_at,
         now,
     )
-    if getattr(interface, "rxb", 0) != getattr(interface, "_qortal_connected_rxb", 0):
+    if _bytes_in(interface) != getattr(interface, "_qortal_connected_rxb", 0):
         interface._qortal_refused = 0
     elif not replaced:
         interface._qortal_refused = getattr(interface, "_qortal_refused", 0) + 1
     if time.monotonic() - connected_at >= _HUB_YOUNG_SECONDS:
         interface._qortal_young_ends = 0
     elif not replaced:
+        if how == "closed by the hub":
+            _note_short_end(interface)
         interface._qortal_young_ends = getattr(interface, "_qortal_young_ends", 0) + 1
         return interface._qortal_young_ends
     return 0
@@ -3827,7 +4591,7 @@ def _is_settled(interface):
     since = getattr(interface, "_qortal_connected_at", None)
     if since is None:
         return getattr(interface, "_qortal_dialling", None) is None
-    if getattr(interface, "rxb", 0) != getattr(interface, "_qortal_connected_rxb", 0):
+    if _bytes_in(interface) != getattr(interface, "_qortal_connected_rxb", 0):
         return True
     return time.monotonic() - since >= _settle_seconds(interface)
 
@@ -3904,9 +4668,12 @@ def _connect_current(interface, generation, initial=False, urgent=False, ready=N
         if getattr(interface, "_qortal_offline_since", None) is None:
             interface._qortal_offline_since = began
         try:
-            return _dial(interface, generation, initial, urgent, began, ready)
+            sock = _dial(interface, generation, initial, urgent, began, ready)
         finally:
             interface._qortal_dialling = None
+        if sock is not None:
+            _announce_when_up(interface)
+        return sock
 
 
 def _close_ready(ready):
@@ -3914,9 +4681,21 @@ def _close_ready(ready):
         _close_when_old(ready[0], time.monotonic())
 
 
+def _empty_buffers(interface):
+    """What the last connection leaves behind doesn't belong to the next one: half
+    a packet, a pause in reading, and the time since something could be sent
+    (RNS closes a connection that has waited for that for 12 s)."""
+    from RNS.Interfaces.BackboneInterface import BackboneInterface
+
+    interface.receive_buffer.reset()
+    BackboneInterface._dp_ec_reset(interface)
+    interface.dp_ingress_gated, interface.dp_ingress_hold = False, None
+
+
 def _dial(interface, generation, initial, urgent, began, ready=None):
     """The dial of _connect_current, which holds the interface lock."""
     dialled = None  # connect() has to do it
+    _empty_buffers(interface)
     if ready is not None:
         began = ready[1]
         dialled = _adopt(interface, ready[0])
@@ -3954,7 +4733,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     _never_block(sock)
     _remember_address(interface, sock)
     interface._qortal_connected_at = time.monotonic()
-    interface._qortal_connected_rxb = getattr(interface, "rxb", 0)
+    interface._qortal_connected_rxb = _bytes_in(interface)
     interface._qortal_connected_txb = getattr(interface, "txb", 0)
     interface._qortal_dial_seconds = interface._qortal_connected_at - began
     if urgent:
@@ -3962,9 +4741,14 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
             f"dialled {interface} in {interface._qortal_dial_seconds * 1000:.0f} ms "
             f"how={dialled or 'connect'}"
         )
+    # RNS takes a hub out of use for good when something is sent just as its
+    # connection ends (teardown); every GO hub interface goes both ways.
+    interface.IN = interface.OUT = True
     # No link can have come up over the new connection yet.
     interface._qortal_dead_links = _links_over(interface)
     interface._qortal_dial_failed = False
+    interface._qortal_offline_since = None
+    _note_young_connection(interface)
     return sock
 
 
@@ -4058,11 +4842,16 @@ def _dial_address(interface, family, address, seconds, overtaken):
 def _adopt(interface, sock):
     """The steps of BackboneClientInterface.connect() with a connected socket."""
     try:
+        import RNS
         from RNS.Interfaces.BackboneInterface import BackboneInterface
 
         interface.socket = sock
         interface.set_timeouts_linux()
+        interface.wants_tunnel = True
+        interface.remote_transport = None
+        interface.synthesis_received = False
         BackboneInterface.add_client_socket(sock, interface)
+        RNS.Transport.synthesize_tunnel(interface)
         interface.online = True
         interface.never_connected = False
         return "ready"
@@ -4148,11 +4937,10 @@ def _look_up(interface, overtaken):
         import socket
 
         try:
-            found.extend(
-                socket.getaddrinfo(
-                    interface.target_ip, interface.target_port, proto=socket.IPPROTO_TCP
-                )
+            entries = socket.getaddrinfo(
+                interface.target_ip, interface.target_port, proto=socket.IPPROTO_TCP
             )
+            found.extend(_usable_addresses(interface, entries))
         except Exception:  # noqa: BLE001 - not found
             pass
 
@@ -4175,10 +4963,13 @@ def _forget_socket(interface, sock):
         from RNS.Interfaces.BackboneInterface import BackboneInterface
 
         fileno = sock.fileno()
+        if fileno < 0:
+            return
         filenos = BackboneInterface.spawned_interface_filenos
-        if fileno >= 0 and filenos.get(fileno) is interface:
+        if filenos.get(fileno) is interface:
             filenos.pop(fileno, None)
-            BackboneInterface.deregister_fileno(fileno)
+        # Whatever the table says: ``sock`` is open, so the number is its own.
+        BackboneInterface.deregister_fileno(fileno)
     except Exception:
         pass
 
@@ -4213,7 +5004,7 @@ def _close_when_old(sock, connected_at, drop=False):
         return
     close = _drop_quietly if drop else _close_quietly
     left = 0.0
-    if connected_at is not None and not _network_paused:
+    if connected_at is not None:
         left = connected_at + _HUB_YOUNG_SECONDS - time.monotonic()
     if left <= 0.0:
         close(sock)
@@ -4221,6 +5012,135 @@ def _close_when_old(sock, connected_at, drop=False):
     timer = threading.Timer(left, close, args=(sock,))
     timer.daemon = True
     timer.start()
+
+
+def _lay_aside(sock):
+    """Let the hub send next to nothing more over ``sock``, which nobody reads:
+    Android may stop GO before the time to close it has come."""
+    import socket
+
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least
+    except Exception:  # noqa: BLE001 - closed already
+        pass
+
+
+# Android ends GO without a word, and the connections that have just come up
+# with it. So what a hub has seen end too early is kept from one start to the
+# next, as long as the hub keeps it. From the third on, GO dials that hub only
+# once it has been running for a while. One of them is still dialled at once, so
+# that GO is not alone for so long, but none that has seen the most it takes.
+_SHORT_ENDS_FILE = "hub_short_connections.json"
+_SHORT_ENDS_KEPT_SECONDS = 12 * 3600.0
+_SHORT_ENDS_BEFORE_WAIT = 3
+_SHORT_ENDS_MOST = 5
+_short_ends = {}  # hub name -> [how many, when the last one ended]
+# (hub name, when it came up, the same on the monotonic clock)
+_young_connections = []
+_short_ends_lock = threading.Lock()
+_short_ends_changed = threading.Event()
+_running_since = float("-inf")
+_dialled_at_start = False
+
+
+def _count_short_end(name, at):
+    """Hold _short_ends_lock."""
+    count, last = _short_ends.get(name, (0, 0.0))
+    if at - last > _SHORT_ENDS_KEPT_SECONDS:
+        count = 0
+    _short_ends[name] = [count + 1, at]
+
+
+def _read_short_ends(config_dir):
+    """At the start of GO: what the hubs have seen of the starts before."""
+    global _running_since, _dialled_at_start
+    _running_since, _dialled_at_start = time.monotonic(), False
+    now = time.time()
+    with _short_ends_lock:
+        _short_ends.clear()
+        del _young_connections[:]
+        try:
+            with open(
+                os.path.join(config_dir, _SHORT_ENDS_FILE), encoding="utf-8"
+            ) as fh:
+                saved = json.load(fh)
+            for name, (count, last) in saved["ended"].items():
+                last = min(float(last), now)  # the clock may have been wrong
+                if now - last <= _SHORT_ENDS_KEPT_SECONDS:
+                    _short_ends[name] = [int(count), last]
+            for name, came_up in saved["young"]:
+                # Not old when GO was ended, and so was the connection.
+                if now - came_up <= _SHORT_ENDS_KEPT_SECONDS:
+                    _count_short_end(name, min(float(came_up), now))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+
+
+def _save_short_ends():
+    """Take out what is old by now and save the rest. Returns how long until
+    the next one is old, None without any."""
+    now = time.monotonic()
+    with _short_ends_lock:
+        _young_connections[:] = [
+            young for young in _young_connections if now - young[2] < _HUB_YOUNG_SECONDS
+        ]
+        saved = json.dumps(
+            {"ended": _short_ends, "young": [young[:2] for young in _young_connections]}
+        )
+        left = [_HUB_YOUNG_SECONDS - (now - young[2]) for young in _young_connections]
+    folder = os.environ.get("QORTAL_RETICULUM_CONFIG_DIR")
+    if folder:
+        path = os.path.join(folder, _SHORT_ENDS_FILE)
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as fh:
+                fh.write(saved)
+            os.replace(path + ".new", path)
+        except OSError as exc:
+            _log_host(f"short hub connections not saved: {exc}")
+    return min(left, default=None)
+
+
+def _keep_short_ends():
+    """The dials do not wait for the file, a call may wait for them."""
+    while True:
+        left = _save_short_ends()
+        _short_ends_changed.wait(None if left is None else left + 0.1)
+        _short_ends_changed.clear()
+
+
+def _note_young_connection(interface):
+    """A connection has come up; until it is old it must not end."""
+    young = (str(getattr(interface, "name", "")), time.time(), time.monotonic())
+    interface._qortal_young = young
+    with _short_ends_lock:
+        _young_connections.append(young)
+    _short_ends_changed.set()
+
+
+def _note_short_end(interface):
+    """The hub has ended it before that."""
+    young = getattr(interface, "_qortal_young", None)
+    with _short_ends_lock:
+        if young not in _young_connections:
+            return
+        _young_connections.remove(young)
+        _count_short_end(young[0], time.time())
+    _short_ends_changed.set()
+
+
+def _wait_at_start(interface):
+    """How long the first dial of ``interface`` waits."""
+    global _dialled_at_start
+    with _short_ends_lock:
+        count, last = _short_ends.get(str(getattr(interface, "name", "")), (0, 0.0))
+        if time.time() - last > _SHORT_ENDS_KEPT_SECONDS:
+            count = 0
+        if count < _SHORT_ENDS_BEFORE_WAIT or (
+            count < _SHORT_ENDS_MOST and not _dialled_at_start
+        ):
+            _dialled_at_start = True
+            return 0.0
+    return max(0.0, _running_since + _HUB_YOUNG_SECONDS - time.monotonic())
 
 
 def _drop_quietly(sock):
@@ -4240,12 +5160,12 @@ def _drop_stale_socket(interface, sock):
         return
     _forget_socket(interface, sock)
     if interface.socket is sock:
+        # A newer resume owns the interface and dials it next, or will.
+        interface.online = False
+        interface.socket = None
         if _network_paused:
-            _detach_for_pause(interface)
-        else:
-            # A newer resume owns the interface and dials it next.
-            interface.online = False
-            interface.socket = None
+            interface.detached = True
+            _lay_aside(sock)
     _close_when_old(sock, time.monotonic())
 
 
@@ -4284,21 +5204,6 @@ def _ready_path(destination_hash):
     if not getattr(interface, "online", False) and _another_is_up(interface):
         _forget_path_over(interface, destination_hash)
         _log_host(f"path over {interface}, which is offline: asking for another")
-
-
-def _take_any_hops(state):
-    """Let a link that was just asked for be answered over any number of hops.
-
-    RNS ignores an answer that took another number of hops than the path says.
-    While this phone was without network the peer has announced itself again,
-    and its hub may reach it over another hub now: the request arrives, and
-    so does the answer, for nothing. It is signed by the peer either way.
-    """
-    import RNS
-
-    link = state.get("link") if isinstance(state, dict) else None
-    if link is not None and getattr(link, "initiator", False):
-        link.expected_hops = RNS.Transport.PATHFINDER_M
 
 
 def _install_call_link_opening(pb):
@@ -4340,7 +5245,6 @@ def _install_call_link_opening(pb):
         def _schedule_audio_link_establish_timeout(link_id):
             timeout(link_id)
             try:
-                _take_any_hops(pb.get_audio_link_state(link_id))
                 _start_call_watch()
                 _ask_again_soon(pb, link_id)
             except Exception as exc:  # noqa: BLE001 - the 12 s time-out is set
@@ -4635,16 +5539,12 @@ def _free_inbound_overlay_slots(peers):
 
 
 def _after_redial(interface):
-    """``interface`` has a new connection: restore its tunnel, end old links.
+    """``interface`` has a new connection: end its old links.
 
-    In this order, and only now, because the bridge asks for a new link at
-    once when one closes, and a request sent into a hub that is still being
-    dialled is lost and costs the 12 s establish time-out. Returns how many
-    links were closed.
+    Only now, because the bridge asks for a new link at once when one closes,
+    and a request sent into a hub that is still being dialled is lost and costs
+    the 12 s establish time-out. Returns how many links were closed.
     """
-    import RNS
-
-    RNS.Transport.synthesize_tunnel(interface)
     if not getattr(interface, "online", False):
         return 0  # gone again already: its next redial ends the links
     links = getattr(interface, "_qortal_dead_links", None) or []
@@ -4819,7 +5719,7 @@ def _open_overlay_link_now(pb, peer):
     pb.ensure_known_peer_from_recall(peer, "ts_seed")
     _ready_path(bytes.fromhex(peer))
     pb._overlay_clear_no_path(peer)  # it looked for one without a hub
-    _take_any_hops(pb._ensure_overlay_link(peer, True, "call_signal_prepare"))
+    pb._ensure_overlay_link(peer, True, "call_signal_prepare")
 
 
 def _install_one_overlay_open_per_peer(pb):
@@ -5174,6 +6074,23 @@ def _refuses(interface):
     return getattr(interface, "_qortal_refused", 0) > 1
 
 
+# A hub that shuts an address out (_HUB_YOUNG_SECONDS) still takes the
+# connection and closes it at once, for up to 12 hours.
+_TURNED_AWAY_WITHIN_SECONDS = 5.0
+_TURNED_AWAY_WAIT_SECONDS = 900.0
+
+
+def _turns_away(interface):
+    """Whether the hub closes every connection from this address at once."""
+    ended = getattr(interface, "_qortal_last_end", None)
+    if not ended or getattr(interface, "online", False) or not _refuses(interface):
+        return False
+    failed = getattr(interface, "_qortal_last_dial_failed", None)
+    if failed and failed[1] > ended[2]:
+        return False  # by now it is something else
+    return ended[1] <= _TURNED_AWAY_WITHIN_SECONDS
+
+
 def _reattach_interface(
     interface, generation, after_first_dial=None, urgent=False, ready=None
 ):
@@ -5242,8 +6159,6 @@ def resume_network():
             interface.OUT = was_out
         interface.online = False
         interface.reconnecting = False
-        interface.frame_buffer = b""
-        interface.transmit_buffer = b""
         interface.detached = False
         _forget_silence(interface)
         threading.Thread(
@@ -5281,6 +6196,12 @@ _RNS_JOB_TIMES = (
     "interface_last_jobs",
     "last_mgmt_announce",
     "blackhole_last_checked",
+    "rate_table_last_culled",
+    "kd_last_flush",
+    "ac_last_flush",
+    "pool_size_last_checked",
+    "last_collect",
+    "last_mem_trim",
 )
 _RNS_LINK_TIMES = (
     "request_time",
@@ -5292,10 +6213,15 @@ _RNS_LINK_TIMES = (
     "last_proof",
 )
 _RNS_INTERFACE_TIMES = (
+    "created",
     "announce_allowed_at",
     "ic_held_release",
     "ic_burst_activated",
+    "ic_burst_sustained",
     "ic_pr_burst_activated",
+    "ic_pr_burst_sustained",
+    "dp_ingress_hold",
+    "_dp_ec_last_drain",
 )
 # The bridge's: single times, times by peer, and records by peer or link with
 # times in them (names ending in _at and _until).
@@ -5390,6 +6316,8 @@ def _pull_times_back(now):
             setattr(transport, name, min(getattr(transport, name), now))
     with transport.path_requests_lock:
         pull(transport.path_requests, list(transport.path_requests))
+    with transport.inflight_path_requests_lock:
+        pull(transport.inflight_path_requests, list(transport.inflight_path_requests))
     for link in list(transport.active_links) + list(transport.pending_links):
         pull(vars(link), _RNS_LINK_TIMES)
     for interface in list(transport.interfaces):
@@ -5741,8 +6669,8 @@ _silent_looked_at = 0.0
 
 def _is_silent(hub):
     """Whether ``hub`` was found silent, and nothing has come in since."""
-    return bool(getattr(hub, "_qortal_silent", False)) and getattr(
-        hub, "rxb", 0
+    return bool(getattr(hub, "_qortal_silent", False)) and _bytes_in(
+        hub
     ) == getattr(hub, "_qortal_heard_rxb", 0)
 
 
@@ -5779,7 +6707,7 @@ def _look_at_quiet_hubs(pb):
 def _is_due_for_redial(pb, hub, now):
     """Look at one hub: ask it when it is quiet, and see whether it is silent.
     True when it is, and has had its time."""
-    rxb = getattr(hub, "rxb", 0)
+    rxb = _bytes_in(hub)
     if rxb != getattr(hub, "_qortal_heard_rxb", 0):
         if getattr(hub, "_qortal_silent", False):
             _log_host(f"{hub} sends again")
@@ -5959,8 +6887,6 @@ def _refresh_interface(interface, generation, urgent=False, drop=False, ready=No
         # A reconnect loop from before the switch may still be asleep in its
         # backoff; the newer generation makes it give up when it wakes.
         interface.reconnecting = False
-        interface.frame_buffer = b""
-        interface.transmit_buffer = b""
         # A socket error under the I/O loop tears an interface down (IN and
         # OUT False) for good; every GO hub interface is configured both ways.
         interface.IN = True

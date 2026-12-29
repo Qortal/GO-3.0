@@ -169,6 +169,20 @@ def test_silent_from_the_start():
         assert rig.hubs[0]._qortal_silent_dials == 0
 
 
+def test_packets_of_no_use_are_no_silence():
+    """Announces RNS has heard already, or lets nobody through with."""
+    with Rig("a", "b") as rig:
+        a, b = rig.hubs
+        a.frxb = b.frxb = 0
+
+        def comes_in():
+            a.frxb += 199
+
+        rig.run(200, each=comes_in)
+        assert [name for name, _ in rig.redialled] == ["b"]
+        assert h._hub_detail(a)["rx"] == a.frxb > 0
+
+
 def test_the_wait_grows_and_no_connection_ends_young():
     with Rig("a") as rig:
         rig.run(4 * 3600)
@@ -342,6 +356,12 @@ def test_hub_detail():
     far.sendall(b"hello")
     assert _wait_for(lambda: h._hub_detail(hub)["rxRaw"] == 5)
     assert h._hub_detail(hub)["lastDataMs"] < 5_000
+    assert "version" not in detail and "asksTooMuch" not in detail
+    hub.remote_vers, hub.remote_dst_cost, hub.remote_pr_cost = (1, 6, 2), 23.5, 15.8
+    detail = h._hub_detail(hub)
+    assert (detail["version"], detail["asksTooMuch"]) == ("1.6.2", False)
+    hub.remote_dst_cost = 25.5
+    assert h._hub_detail(hub)["asksTooMuch"] is True
 
     hub.online = False
     hub._qortal_ended_how = "timed out"
@@ -355,6 +375,65 @@ def test_hub_detail():
     assert "example" not in json.dumps(detail), "no address"
     near.close()
     far.close()
+
+
+def _connection(hub, seconds, received=0):
+    """One connection of ``hub`` that lasted for ``seconds``."""
+    hub._qortal_connected_at = time.monotonic() - seconds
+    hub._qortal_connected_rxb = hub.rxb
+    hub.rxb += received
+    hub.online = False
+    h._note_connection_end(hub)
+
+
+def test_a_hub_that_turns_the_address_away():
+    """It takes the connection and closes it at once, again and again."""
+    hub = Hub("Community Hub")
+    _connection(hub, 0.1)
+    assert h._hub_state(hub) == "offline", "once can be anything"
+    _connection(hub, 0.1)
+    assert h._hub_detail(hub)["state"] == h._hub_summary(hub)["state"] == "turned away"
+    # On another network it answers, or cannot be reached at all.
+    h._note_dial_failed(hub, ConnectionRefusedError())
+    assert h._hub_state(hub) == "offline"
+    _connection(hub, 0.1)
+    assert h._hub_state(hub) == "turned away"
+    hub.online, hub._qortal_connected_at = True, time.monotonic()
+    assert h._hub_state(hub) == "online"
+    _connection(hub, 30, received=100)
+    assert h._hub_state(hub) == "offline"
+
+    # Neither one that ends a connection later, nor one that said something.
+    for seconds, received in ((12, 0), (0.1, 50)):
+        other = Hub("another")
+        for _ in range(3):
+            _connection(other, seconds, received)
+        assert h._hub_state(other) == "offline", (seconds, received)
+
+
+def test_such_a_hub_is_dialled_less_and_less():
+    waits = []
+    saved = h._wait_while_another_is_up, h._another_is_up
+    h._tune_rns_for_battery()
+
+    def wait(hub, seconds, _generation):
+        waits.append(round(seconds))
+        h._begin_redial(hub)  # somebody else dials it: this loop ends
+
+    h._wait_while_another_is_up, h._another_is_up = wait, lambda _hub: True
+    try:
+        for seconds in (0.1, 12):
+            hub = Hub("Community Hub")
+            hub.initiator, hub.reconnecting = True, False
+            hub._qortal_young_ends = hub._qortal_refused = 1
+            for _ in range(8):
+                hub.reconnecting = hub.detached = hub.online = False
+                hub._qortal_connected_at = time.monotonic() - seconds
+                backbone_module.BackboneClientInterface.reconnect(hub)
+    finally:
+        h._wait_while_another_is_up, h._another_is_up = saved
+    assert waits[:8] == [22, 44, 88, 176, 352, 704, 900, 900], waits
+    assert waits[8:] == [22, 44, 60, 60, 60, 60, 60, 60], waits
 
 
 if __name__ == "__main__":

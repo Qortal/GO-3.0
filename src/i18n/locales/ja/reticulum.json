@@ -399,6 +399,10 @@
         "body": "この電話がメッシュ上に現在いると認識している Qortal アカウントの数。「ホーム」と同じ数です。ハブや Reticulum ノードの数ではありません。",
         "title": "オンラインのアカウント"
       },
+      "people_heard": {
+        "body": "GO の起動後に、この電話が検出した Qortal Hub または GO を使うほかのデバイスの数。数分たっても 0 の場合、上のハブはどれも相手を中継していません。その場合、GO は自動でほかのハブを探します。",
+        "title": "見つかった相手"
+      },
       "received": {
         "body": "このセッションで Reticulum が起動してから、この電話がハブから受信したデータの合計。チャットを閉じたときではなく、スタックの再起動時にリセットされます。",
         "title": "受信"
@@ -408,10 +412,28 @@
         "title": "送信"
       }
     },
+    "hub": {
+      "found": "見つけたハブ {{id}}",
+      "heard": "見つかった相手: {{number}}",
+      "offline": "接続できません",
+      "online": "接続済み",
+      "paused": "一時停止中",
+      "silent": "接続済みですが、何も届きません",
+      "turned_away": "あなたのインターネットアドレスを拒否しています(最長 12 時間)"
+    },
+    "looking_hint": "まだ誰からも応答がありません。GO は誰かが応答するまで、ほかのハブをいくつか試します。数分かかることがあります。",
+    "people_heard": "見つかった相手",
     "save_diagnostics": ".mdファイルとして保存",
     "save_diagnostics_failed": "ファイルを保存できませんでした: {{error}}",
     "save_diagnostics_saved": "保存しました",
-    "save_diagnostics_saved_to": "{{location}} に保存しました"
+    "save_diagnostics_saved_to": "{{location}} に保存しました",
+    "state": {
+      "connecting": "接続中",
+      "idle": "待機中",
+      "looking": "人を探しています…",
+      "offline": "オフライン",
+      "online": "オンライン"
+    }
   },
   "user_card": {
     "address_copied": "アドレスをコピーしました",
