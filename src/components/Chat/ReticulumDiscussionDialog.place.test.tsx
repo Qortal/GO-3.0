@@ -43,7 +43,10 @@ vi.mock('./TipTap', () => ({
   default: () => null,
   composerHasSendableText: () => false,
 }));
-vi.mock('./MessageItem', () => ({ MessageItem: () => null }));
+vi.mock('./MessageItem', () => ({
+  MessageItem: () => null,
+  ReplyPreview: () => null,
+}));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: () => null }));
 vi.mock('./ReticulumMessageExpiryButton', () => ({
   ReticulumMessageExpiryButton: () => null,
