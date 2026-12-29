@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { Activity, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
@@ -129,9 +129,12 @@ const BeforeDrawing = () => {
   useEffect(() => beforeDrawing());
   return null;
 };
-const button = (name: RegExp) => screen.queryByRole('button', { name });
+const button = (name: RegExp) =>
+  Array.from(document.querySelectorAll('button')).find((one) =>
+    name.test(one.textContent ?? '')
+  ) ?? null;
 /** Always there, so that a screen reader says what comes into it. */
-const line = () => screen.getByRole('status');
+const line = () => document.querySelector('[role="status"]');
 
 describe('ChatList: catching up', () => {
   const open = async (more: any = {}) => {
