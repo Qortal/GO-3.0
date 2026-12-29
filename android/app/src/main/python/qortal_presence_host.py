@@ -920,12 +920,17 @@ def _apply_mobile_overlay_limits(pb):
 # Overlay profiles (bridge command ``configure_overlay_profile``). "leaf" is
 # the phone default above; "full" restores the desktop sizes while GO is on
 # the charger and an unmetered network (native relayProfileChanged), when the
-# extra copies cost neither battery nor data.
+# extra copies cost neither battery nor data. "metered" is for mobile data,
+# where every copy is paid for: each neighbour that passes everything on costs
+# about 6 MB an hour. With fewer than three the bridge announces itself to
+# everybody more often (_MIN_VERIFIED_OVERLAY_PEERS_BEFORE_SKIP_EXTRA_ANNOUNCE).
 OVERLAY_PROFILE_LEAF = "leaf"
 OVERLAY_PROFILE_FULL = "full"
+OVERLAY_PROFILE_METERED = "metered"
 _OVERLAY_PROFILE_CAPS = {
     OVERLAY_PROFILE_LEAF: (6, 6, 4),
     OVERLAY_PROFILE_FULL: (12, 8, 8),
+    OVERLAY_PROFILE_METERED: (2, 1, 2),
 }
 _overlay_profile = None
 
@@ -934,11 +939,12 @@ def _apply_overlay_profile(pb, profile):
     """Set the overlay caps for ``profile``; returns True when they changed.
 
     The bridge reads these module globals at call time, so a change applies
-    to the next admission and maintenance pass. Nothing is closed here:
-    going back to "leaf" only stops new admissions above the smaller caps,
-    and when the total drops below the open links the bridge's own pressure
-    trim closes the least useful ones first (pinned chat/call peers, which
-    include own devices, sort last and fit within the smaller total).
+    to the next admission and maintenance pass. Going back to "leaf" closes
+    nothing here: it only stops new admissions above the smaller caps, and
+    when the total drops below the open links the bridge's own pressure trim
+    closes the least useful ones first (pinned chat/call peers, which include
+    own devices, sort last and fit within the smaller total). "metered" does
+    not wait for that (_close_surplus_neighbors).
     """
     global _overlay_profile
     outbound, inbound, fanout_floor = _OVERLAY_PROFILE_CAPS[profile]
@@ -955,11 +961,59 @@ def _apply_overlay_profile(pb, profile):
         + 4
     )
     _overlay_profile = profile
+    if changed and profile == OVERLAY_PROFILE_METERED:
+        _close_surplus_neighbors(pb)
     return changed
 
 
+def _close_surplus_neighbors(pb):
+    """Close the least useful neighbour links above the caps, in each direction.
+
+    Links of own devices and of the people in a call stay and don't count.
+    """
+    links = getattr(pb, "_overlay_links_by_id", None)
+    if not links:
+        return
+    with pb._state_lock:
+        # A call holds on to its neighbour link only for its first minutes.
+        pinned = set(pb._prune_pinned_overlay_peers()) | {
+            str(state.get("peerPresenceHash") or "").strip().lower()
+            for state in list(getattr(pb, "_audio_links_by_id", {}).values())
+        }
+        surplus = []
+        for incoming, neighbors, most in (
+            (False, pb._active_overlay_neighbors, pb._OVERLAY_MAX_OUTBOUND_NEIGHBORS),
+            (True, pb._inbound_overlay_neighbors, pb._OVERLAY_MAX_INBOUND_NEIGHBORS),
+        ):
+            ordinary = {}  # peer: its links; the most useful peer comes first
+            for link_id, state in sorted(
+                list(links.items()),
+                key=pb._overlay_link_pressure_sort_key,
+                reverse=True,
+            ):
+                peer = str(state.get("peerPresenceHash") or "").strip().lower()
+                # One that hasn't said yet who it is meets the caps when it does.
+                if (state.get("incoming") is True) is incoming and peer:
+                    if peer not in pinned:
+                        ordinary.setdefault(peer, []).append(link_id)
+            leaving = list(ordinary.items())[most:]
+            for _peer, all_of_it in reversed(leaving):
+                surplus.extend(reversed(all_of_it))
+            # Whoever has no link now would get one again: the list is kept to
+            # those that stay.
+            staying = pinned | (set(ordinary) - {peer for peer, _links in leaving})
+            # A copy: others add to it without holding the lock.
+            for peer in neighbors.copy():
+                if peer not in staying:
+                    neighbors.pop(peer, None)
+    for link_id in surplus:
+        pb._overlay_enqueue_close(link_id, "link_pressure")
+    if surplus:
+        _log_host(f"closing {len(surplus)} neighbour links for mobile data")
+
+
 def _install_overlay_profile_command(pb):
-    """Answer ``configure_overlay_profile`` {profile: "full" | "leaf"}.
+    """Answer ``configure_overlay_profile`` {profile: "full", "leaf", "metered"}.
 
     Handled here rather than in the shared bridge so the caps stay in one
     place. The wrapper runs on the bridge's command lane like any command,

@@ -288,13 +288,23 @@ describe('direct message history', () => {
 });
 
 describe('relay profile routing', () => {
-  it('switches group control relaying for full and leaf only', () => {
-    engine.manager = { setRelayGroupControl: vi.fn() };
+  it('switches relaying on for full, and handing out little for metered', () => {
+    engine.manager = {
+      setRelayGroupControl: vi.fn(),
+      setMeteredNetwork: vi.fn(),
+    };
     handleMainMessage({ t: 'relay-profile', profile: 'full' });
+    handleMainMessage({ t: 'relay-profile', profile: 'metered' });
     handleMainMessage({ t: 'relay-profile', profile: 'leaf' });
     handleMainMessage({ t: 'relay-profile', profile: 'desktop' });
     handleMainMessage({ t: 'relay-profile' });
     expect(engine.manager.setRelayGroupControl.mock.calls).toEqual([
+      [true],
+      [false],
+      [false],
+    ]);
+    expect(engine.manager.setMeteredNetwork.mock.calls).toEqual([
+      [false],
       [true],
       [false],
     ]);

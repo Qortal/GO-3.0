@@ -739,6 +739,7 @@ function bindEngineLifecycleForwarders(): void {
     (rpcPort || worker)?.postMessage({ t: 'network-regained' });
   });
   // Charging on an unmetered network: relay group control like a desktop.
+  // On mobile data: hand out little to others.
   subscribeRelayProfile((profile) => {
     (rpcPort || worker)?.postMessage({ t: 'relay-profile', profile });
   });
@@ -926,8 +927,9 @@ function startEngine(): Promise<void> {
     });
     // The manager boots as a leaf; queued until the engine is up. Sent on
     // the RPC port like later changes, so a newer profile cannot overtake it.
-    if (getRelayProfile() === 'full') {
-      rpcPort.postMessage({ t: 'relay-profile', profile: 'full' });
+    const profile = getRelayProfile();
+    if (profile !== 'leaf') {
+      rpcPort.postMessage({ t: 'relay-profile', profile });
     }
     // The engine starts 'unknown' and only hears edges after this, so tell
     // it the current state once (foreground probes stay off until it knows).

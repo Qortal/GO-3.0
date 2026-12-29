@@ -3975,6 +3975,10 @@ const RETICULUM_CHAT_HISTORY_SERVE_MAX_ACTIVE_UNDER_SHED = 2;
 // at once: the worker is backed up, and a page built now would very likely
 // miss the bridge's window while holding one of its 8 history slots.
 const RETICULUM_CHAT_HISTORY_SERVE_SHED_WAIT_MS = 4_000;
+// On a metered network (setMeteredNetwork) a phone hands out this much of
+// other people's older messages a minute, and says that it is busy above that.
+const RETICULUM_CHAT_METERED_SERVE_WINDOW_MS = 60_000;
+const RETICULUM_CHAT_METERED_SERVE_MAX_BYTES = 100_000;
 // One summary line per this long for shed serves and stale-member serves.
 const RETICULUM_CHAT_SERVE_POLICY_LOG_MS = 30_000;
 // mobileProfile.staleMemberServeTtlMs: the serve contexts (chat events and
@@ -10638,6 +10642,9 @@ export class ReticulumChatManager extends EventEmitter {
    */
   private liveServesInFlight = 0;
   /** shedHistoryServesUnderLoad: last provider_serve_shed line, and sheds since. */
+  private meteredNetwork = false;
+  private meteredServeBytesLeft = 0;
+  private meteredServeFilledAt = 0;
   private providerServeShedLoggedAt = 0;
   private providerServeShedSinceLog = 0;
   /**
@@ -10922,6 +10929,17 @@ export class ReticulumChatManager extends EventEmitter {
               `[ReticulumChat] Refusing resource ${fileHash}: resource is not for group=${groupId}`
             );
             return false;
+          }
+          // As a file that isn't here, so that the other one asks elsewhere.
+          if (
+            !isCalendarCover &&
+            this.keepsFileOnMeteredNetwork(
+              groupId,
+              fileHash,
+              request.requesterAddress
+            )
+          ) {
+            return 'withheld';
           }
           const referenceEventId = isCalendarCover
             ? this.calendarCoverReferenceEventId(request.eventId || '')
@@ -43312,6 +43330,23 @@ export class ReticulumChatManager extends EventEmitter {
     if (this.bridge) this.scheduleLandStateForwardingSync(0);
   }
 
+  /**
+   * A mobile host turns it on while the phone is on mobile data. What others
+   * can get elsewhere then costs the owner's megabytes: of other people's
+   * older messages only a little goes out
+   * (RETICULUM_CHAT_METERED_SERVE_MAX_BYTES), of their files nothing. This
+   * account's own messages and files, direct messages, live events and its
+   * other devices are served as always.
+   */
+  setMeteredNetwork(metered: boolean): void {
+    const next = metered === true;
+    if (this.isClosed || this.meteredNetwork === next) return;
+    this.meteredNetwork = next;
+    this.meteredServeBytesLeft = RETICULUM_CHAT_METERED_SERVE_MAX_BYTES;
+    this.meteredServeFilledAt = this.now();
+    loggerLog(`[ReticulumChat] metered_network enabled=${next}`);
+  }
+
   /** Current own outbox state (recomputed now; emits if it changed). */
   getOwnOutboxState(): ReticulumChatOwnOutboxState {
     this.refreshOwnOutboxState();
@@ -53287,6 +53322,12 @@ export class ReticulumChatManager extends EventEmitter {
       fileHash,
       sizeBytes
     );
+    if (
+      localServe.ok &&
+      this.keepsFileOnMeteredNetwork(groupId, fileHash, requesterAddress)
+    ) {
+      localServe = { ok: false, reason: 'metered_network' };
+    }
     if (localServe.ok && localPeerHash) {
       const requesterMembership = requesterAddress
         ? await this.isValidatedRequesterGroupMember(
@@ -60828,6 +60869,17 @@ export class ReticulumChatManager extends EventEmitter {
       await reject('temporary_storage_unavailable');
       return;
     }
+    if (
+      !this.takeMeteredServe(
+        'author_manifest',
+        auth,
+        manifest.compressed.length
+      )
+    ) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
+      return;
+    }
     const registered = await this.bridge.sendReticulumChatResourceDetailed({
       allowedRecipientAddress: requesterPeerHash,
       transferId: payload.transferId,
@@ -61014,6 +61066,11 @@ export class ReticulumChatManager extends EventEmitter {
     );
     if (!filePath) {
       await reject('temporary_storage_unavailable');
+      return;
+    }
+    if (!this.takeMeteredServe('author_range', auth, page.sizeBytes)) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
       return;
     }
     let registered: ReticulumSendResult;
@@ -61291,17 +61348,12 @@ export class ReticulumChatManager extends EventEmitter {
   ): boolean {
     if (type === 'history_page') return false;
     const groupId = Number(auth.groupId || 0);
-    const isOwn = (value: unknown): boolean => {
-      const address = typeof value === 'string' ? value.trim() : '';
-      return (
-        !!address &&
-        (this.localDmAddresses.has(address) ||
-          this.localGroupAddresses.get(groupId) === address)
-      );
-    };
-    if (isOwn(auth.authorAddress)) return true;
+    if (this.isOwnAddress(auth.authorAddress, groupId)) return true;
     if (type !== 'author_range') return false;
-    return isOwn(normalizeReticulumChatAuthorRange(auth.range)?.a);
+    return this.isOwnAddress(
+      normalizeReticulumChatAuthorRange(auth.range)?.a,
+      groupId
+    );
   }
 
   /**
@@ -61311,11 +61363,12 @@ export class ReticulumChatManager extends EventEmitter {
    * - 'late': it took 4 s or more from the bridge to the engine, so the
    *   worker is backed up and the answer would likely miss the window;
    * - 'load': a live serve is running and the history serve queue already
-   *   builds its maximum (2).
+   *   builds its maximum (2);
+   * - 'metered': on mobile data, what others may get for now is used up.
    * Live events and DM pages are never shed, nor this account's own data
    * (isOwnHistoryServeRequest), nor auths without the GO bridge's stamps
    * (desktop bridges). Counted as providerServeShed and
-   * providerServeShed_<type>_<late|load>, one log line per 30 s.
+   * providerServeShed_<type>_<late|load|metered>, one log line per 30 s.
    */
   private shouldShedHistoryServe(
     payload: ReticulumChatResourcePayload,
@@ -61336,7 +61389,9 @@ export class ReticulumChatManager extends EventEmitter {
             this.historyPageServeActive >=
               RETICULUM_CHAT_HISTORY_SERVE_MAX_ACTIVE_UNDER_SHED
           ? 'load'
-          : null;
+          : this.meteredServeRoom(type, auth) <= 0
+            ? 'metered'
+            : null;
     if (!why) return false;
     this.countDelivery('providerServeShed');
     this.countDelivery(`providerServeShed_${type}_${why}`);
@@ -61352,6 +61407,85 @@ export class ReticulumChatManager extends EventEmitter {
       this.providerServeShedSinceLog = 0;
     }
     return true;
+  }
+
+  /**
+   * How many bytes of history-class answers may still go out for now. It fills
+   * up evenly, to one minute's share at most. No limit without a metered
+   * network, nor for this account's own data or its other devices.
+   */
+  private meteredServeRoom(
+    type: 'history_page' | 'author_range' | 'author_manifest',
+    auth: Record<string, unknown>
+  ): number {
+    if (!this.meteredNetwork) return Infinity;
+    if (
+      type === 'history_page'
+        ? this.isOwnAddress(auth.a, Number(auth.groupId || 0))
+        : this.isOwnHistoryServeRequest(type, auth)
+    )
+      return Infinity;
+    const now = this.now();
+    // A clock that was set back fills nothing up.
+    const passedMs = Math.max(0, now - this.meteredServeFilledAt);
+    this.meteredServeFilledAt = now;
+    this.meteredServeBytesLeft = Math.min(
+      RETICULUM_CHAT_METERED_SERVE_MAX_BYTES,
+      this.meteredServeBytesLeft +
+        (passedMs / RETICULUM_CHAT_METERED_SERVE_WINDOW_MS) *
+          RETICULUM_CHAT_METERED_SERVE_MAX_BYTES
+    );
+    return this.meteredServeBytesLeft;
+  }
+
+  /**
+   * Called with the built answer, right before it is handed over. As long as
+   * anything is left it goes out, however large it is, and the next ones wait
+   * for that much longer: so a large page gets its turn beside small ones, and
+   * none is built for nothing. False when others were quicker.
+   */
+  private takeMeteredServe(
+    type: 'history_page' | 'author_range' | 'author_manifest',
+    auth: Record<string, unknown>,
+    bytes: number
+  ): boolean {
+    const room = this.meteredServeRoom(type, auth);
+    if (room === Infinity) return true;
+    if (room <= 0) {
+      this.countDelivery('providerServeShed');
+      this.countDelivery(`providerServeShed_${type}_metered`);
+      return false;
+    }
+    this.meteredServeBytesLeft -= bytes;
+    return true;
+  }
+
+  private isOwnAddress(value: unknown, groupId: number): boolean {
+    const address = typeof value === 'string' ? value.trim() : '';
+    return (
+      !!address &&
+      (this.localDmAddresses.has(address) ||
+        this.localGroupAddresses.get(groupId) === address)
+    );
+  }
+
+  /**
+   * On a metered network: whether a group file stays here for now, because it
+   * is neither this account's own nor for another device of it.
+   */
+  private keepsFileOnMeteredNetwork(
+    groupId: number,
+    fileHash: string,
+    requesterAddress: string | undefined
+  ): boolean {
+    if (!this.meteredNetwork || this.isOwnAddress(requesterAddress, groupId))
+      return false;
+    return !(
+      this.resourceStore?.liveReferenceEventIds(fileHash, 'group', groupId) ??
+      []
+    ).some((eventId) =>
+      this.isOwnAddress(this.db.getEvent(eventId)?.authorAddress, groupId)
+    );
   }
 
   /**
@@ -61697,6 +61831,11 @@ export class ReticulumChatManager extends EventEmitter {
     if (!requesterPeerHash) {
       this.releaseTempEventBlob(payload.transferId, filePath);
       await reject('missing_requester_peer');
+      return;
+    }
+    if (!this.takeMeteredServe('history_page', auth, pageResource.sizeBytes)) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
       return;
     }
     let registered: ReticulumSendResult;

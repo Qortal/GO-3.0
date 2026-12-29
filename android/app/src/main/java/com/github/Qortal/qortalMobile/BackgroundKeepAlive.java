@@ -731,7 +731,7 @@ public final class BackgroundKeepAlive {
         if (profileChange != null) {
             Log.i(TAG, "Relay profile " + profileChange);
             // The page may be frozen (no keep-alive) and unable to pass a
-            // "leaf" change on to Python; apply that one here too.
+            // "leaf" or "metered" change on to Python; apply it here too.
             String frame = KeepAlivePolicy.nativeOverlayProfileFrame(profileChange);
             if (frame != null) ReticulumPlugin.feedPresenceFrame(frame, "relay profile");
             if (currentListener != null) {

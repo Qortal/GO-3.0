@@ -71,6 +71,18 @@ describe('relay profile since (Copy diagnostics)', () => {
     expect(bridge.getRelayProfile()).toBe('leaf');
   });
 
+  it('passes mobile data on to the neighbours and the engine', () => {
+    const heard: string[] = [];
+    const pushed: string[] = [];
+    bridge.setOverlayProfilePushForTests((profile) => pushed.push(profile));
+    bridge.subscribeRelayProfile((profile) => heard.push(profile));
+    bridge.reportRelayProfile('metered');
+    // One this page doesn't know: the phone defaults.
+    bridge.reportRelayProfile('something newer');
+    expect(heard).toEqual(['metered', 'leaf']);
+    expect(pushed).toEqual(['metered', 'leaf']);
+  });
+
   it('keeps listener semantics unchanged', () => {
     const heard: string[] = [];
     const off = bridge.subscribeRelayProfile((profile) => heard.push(profile));
