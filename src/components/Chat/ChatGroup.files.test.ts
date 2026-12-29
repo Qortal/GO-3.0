@@ -19,6 +19,7 @@ import {
   type WaitingChatFile,
 } from './files/waitingFiles';
 import { groupEnvelopeScopeOf } from './groupE2eScope';
+import { discussionAnswerScope } from './reticulumDiscussionRoot';
 
 vi.mock('./reticulumImagePreparation', () => ({
   compressReticulumImageFile: async (file: File) => file,
@@ -631,6 +632,7 @@ const setupAnswering = (
   const scope: Record<string, unknown> = {
     buildReticulumMessageExpiryPayload: () => ({}),
     canWriteSelectedReticulumChannel: true,
+    discussionAnswerScope,
     Error,
     finishWaitingFiles,
     groupEnvelopeScopeOf,
@@ -644,13 +646,13 @@ const setupAnswering = (
     markNotSent,
     MAX_SIZE_MESSAGE,
     mediaOf,
-    messages: [{ e2eScope: 'a', signature: 'root' }],
     myAddress: 'Qme',
     publishReticulumGroupChatEvent: publish,
     resolveMentionedAddresses: () => [],
     resolveMentionTargets: () => [],
     reticulumDiscussionFiles: files,
     reticulumDiscussionRootId: 'root',
+    reticulumDiscussionThreadScope: 'a',
     selectedGroup: 7,
     selectedReticulumChannelExpiryDurationMs: null,
     setInfoSnack: vi.fn(),
@@ -699,6 +701,23 @@ describe('an answer with several files', () => {
     });
     expect(window.waiting.current).toEqual([]);
     expect(held).toEqual([]);
+  });
+
+  it('is an answer to the chosen message with each, so that they stay one album', async () => {
+    const publish = vi.fn(async (_event: any) => ({ success: true }));
+    const window = setupAnswering([photo, film].map(waitingFor), publish);
+    const chosen = { signature: 'chosen' };
+    await window.answer({ ...draft, answers: chosen, replyTo: chosen });
+    const events = publish.mock.calls.map(([event]) => event);
+    expect(events.map(({ replyToEventId }) => replyToEventId)).toEqual([
+      'chosen',
+      'chosen',
+    ]);
+    expect(events.map(({ payload }) => JSON.parse(payload).repliedTo)).toEqual([
+      'chosen',
+      'chosen',
+    ]);
+    expect(events.map(({ targetScope }) => targetScope)).toEqual(['a', 'a']);
   });
 
   it('keeps what did not go, but not the text that did', async () => {

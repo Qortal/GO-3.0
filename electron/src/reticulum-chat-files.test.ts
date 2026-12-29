@@ -326,7 +326,12 @@ describe("the list of a group's files", () => {
     );
     vi.spyOn(db, 'getDiscussionMessages').mockImplementation(
       (...args: unknown[]) =>
-        args[2] === 'answer' ? [db.getEvent('root'), db.getEvent('answer')] : []
+        args[2] === 'answer'
+          ? {
+              messages: [db.getEvent('root'), db.getEvent('answer')],
+              rootEventId: 'root',
+            }
+          : { messages: [], rootEventId: '' }
     );
     const page = await manager.listGroupFiles(GROUP_ID, {
       channelId: 'general',

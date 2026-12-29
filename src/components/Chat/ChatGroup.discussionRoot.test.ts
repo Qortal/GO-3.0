@@ -4,6 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { useEffect, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import componentSource from './ChatGroup.tsx?raw';
+import { groupSendingPlace } from './files/sendChatFile';
+import {
+  finishWaitingFiles,
+  handOverWaitingFiles,
+  markNotSent,
+  mediaOf,
+} from './files/waitingFiles';
 import { groupEnvelopeScopeOf } from './groupE2eScope';
 import { readDiscussionEvents } from './reticulumDiscussionActions';
 import {
@@ -130,6 +137,11 @@ const openFrom = async (
         discussionAnswerScope,
         discussionFirstEventId,
         discussionThreadScope,
+        finishWaitingFiles,
+        groupSendingPlace,
+        handOverWaitingFiles,
+        markNotSent,
+        mediaOf,
         readDiscussionEvents,
         isChatSenderBlocked: () => false,
         isReticulumHiddenAuthor: () => false,

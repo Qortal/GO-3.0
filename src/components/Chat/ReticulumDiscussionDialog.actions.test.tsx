@@ -11,6 +11,8 @@ import '../../i18n/i18n';
 import { ANDROID_BACK_EVENT } from '../../bridge/capacitorBridge';
 import { MAX_SIZE_MESSAGE } from '../../constants/constants';
 import { chatDocumentText } from '../../utils/chat/splitLongMessage';
+import { chatFileEntry } from './files/chatFileFixtures';
+import { newWaitingFile } from './files/waitingFiles';
 import { ReticulumDiscussionDialog } from './ReticulumDiscussionDialog';
 
 // Edit, Delete, React and Reply on the messages of an open conversation.
@@ -71,6 +73,21 @@ const OTHER = {
   repliedTo: 'mine',
   messageText: '<p>Hi</p>',
 };
+/** Two own pictures that were sent at once. */
+const ALBUM = ['a', 'b'].map((signature, place) => ({
+  images: [
+    chatFileEntry(signature, {
+      metadata: { together: { id: 'a1b2c3d4e5', place } },
+      mimeType: 'image/webp',
+    }),
+  ],
+  messageText: '<p></p>',
+  repliedTo: 'first',
+  reticulumChat: true,
+  sender: ME,
+  signature,
+  timestamp: 1_700_000_000_000 + place,
+}));
 
 type Props = ComponentProps<typeof ReticulumDiscussionDialog>;
 
@@ -95,17 +112,15 @@ const openWindow = async (
       <ReticulumDiscussionDialog
         canWrite
         channelId="general"
-        compressingGif={false}
         files={[]}
         loading={false}
         membersWithNames={[]}
         messages={messages}
         myAddress={ME}
-        onRemoveFile={() => undefined}
+        onFilesChange={() => undefined}
         onSelectFiles={() => undefined}
         onTypingChange={() => undefined}
         open
-        preparingFile={false}
         replyCount={2}
         replyTo={replyTo}
         rootEventId="first"
@@ -296,6 +311,13 @@ describe('the window of a conversation opens', () => {
     );
   });
 
+  it('at the album when it was opened from one of its later pictures', async () => {
+    const { show } = await openWindow({ openedFromEventId: 'b' }, []);
+    show([...ALL.slice(0, 30), ...ALBUM, ...ALL.slice(30)]);
+    await stands('a');
+    expect(rows.has('message-59')).toBe(false);
+  });
+
   it('and stays where it is read when somebody writes, but not for an own one', async () => {
     const { show } = await openWindow({ openedFromEventId: 'message-30' }, []);
     show(ALL);
@@ -417,7 +439,86 @@ describe('a reply in the window of a conversation', () => {
   });
 });
 
+describe('files that go out in the window of a conversation', () => {
+  const files = [
+    newWaitingFile(new File(['a'], 'plan.pdf', { type: 'application/pdf' }), {
+      isImage: false,
+    }),
+  ];
+  /** Sends them with a text, and ends the sending when told to. */
+  const begin = async () => {
+    let finish: (sent: boolean) => void = () => undefined;
+    const onSend = vi.fn<Props['onSend']>(
+      () => new Promise((resolve) => (finish = resolve))
+    );
+    const calls = await openWindow({ files, onSend });
+    press('other', 'onReply', OTHER);
+    type('<p>Here it is</p>');
+    let sending: Promise<void>;
+    act(() => {
+      sending = composer.props.onEnter();
+    });
+    return {
+      ...calls,
+      finish: (sent: boolean) =>
+        act(async () => {
+          finish(sent);
+          await sending;
+        }),
+      onSend,
+    };
+  };
+  const answers = () => screen.queryByLabelText('Cancel reply') !== null;
+
+  it('take the message they answer along', async () => {
+    const { finish, onSend } = await begin();
+    expect(onSend.mock.lastCall![0].replyTo).toBe(OTHER);
+    expect(written()).toBe('');
+    expect(answers()).toBe(false);
+    await finish(true);
+    expect(written()).toBe('');
+    expect(answers()).toBe(false);
+  });
+
+  it('bring it back when they could not go', async () => {
+    const { finish } = await begin();
+    await finish(false);
+    expect(written()).toBe('Here it is');
+    expect(answers()).toBe(true);
+  });
+
+  it('wait with their text for an edit that was begun meanwhile', async () => {
+    const { finish, onEdit } = await begin();
+    type('<p>and more</p>');
+    press('mine', 'onEdit', MINE);
+    await finish(false);
+    expect(written()).toBe('Hello');
+    type('<p>Hello you</p>');
+    await send();
+    expect(textOf(onEdit.mock.lastCall![1].messageText)).toBe('Hello you');
+    expect(composer.editor.getHTML()).toBe('<p>Here it is</p><p>and more</p>');
+  });
+});
+
 describe('the messages in the window of a conversation', () => {
+  it('are deleted with all of their album, after one question', async () => {
+    const { onDelete } = await openWindow({}, [FIRST, ...ALBUM]);
+    expect(rows.get('a').album).toEqual([ALBUM[1]]);
+    expect(rows.has('b')).toBe(false);
+    await act(async () => rows.get('a').onDelete(ALBUM[0]));
+    expect(
+      screen.getByRole('dialog', { name: 'Delete this album?' })
+    ).toBeVisible();
+    expect(onDelete).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Delete all 2' }))
+    );
+    expect(onDelete.mock.calls.map(([message]) => message.signature)).toEqual([
+      'b',
+      'a',
+    ]);
+  });
+
   it('can be deleted and reacted to', async () => {
     const { onDelete, onReaction } = await openWindow();
     press('mine', 'onDelete', MINE);

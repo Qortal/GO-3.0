@@ -21414,7 +21414,7 @@ export class ReticulumChatManager extends EventEmitter {
             channelId,
             options.discussionOf,
             silenced
-          )
+          ).messages
         : [];
     } else {
       looked = this.db.getMessageEventsBefore(
