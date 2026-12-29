@@ -6196,6 +6196,12 @@ _RNS_JOB_TIMES = (
     "interface_last_jobs",
     "last_mgmt_announce",
     "blackhole_last_checked",
+    "rate_table_last_culled",
+    "kd_last_flush",
+    "ac_last_flush",
+    "pool_size_last_checked",
+    "last_collect",
+    "last_mem_trim",
 )
 _RNS_LINK_TIMES = (
     "request_time",
@@ -6207,10 +6213,15 @@ _RNS_LINK_TIMES = (
     "last_proof",
 )
 _RNS_INTERFACE_TIMES = (
+    "created",
     "announce_allowed_at",
     "ic_held_release",
     "ic_burst_activated",
+    "ic_burst_sustained",
     "ic_pr_burst_activated",
+    "ic_pr_burst_sustained",
+    "dp_ingress_hold",
+    "_dp_ec_last_drain",
 )
 # The bridge's: single times, times by peer, and records by peer or link with
 # times in them (names ending in _at and _until).
@@ -6305,6 +6316,8 @@ def _pull_times_back(now):
             setattr(transport, name, min(getattr(transport, name), now))
     with transport.path_requests_lock:
         pull(transport.path_requests, list(transport.path_requests))
+    with transport.inflight_path_requests_lock:
+        pull(transport.inflight_path_requests, list(transport.inflight_path_requests))
     for link in list(transport.active_links) + list(transport.pending_links):
         pull(vars(link), _RNS_LINK_TIMES)
     for interface in list(transport.interfaces):
