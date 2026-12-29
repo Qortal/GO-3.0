@@ -398,7 +398,7 @@ class Statement {
           };
         });
       }
-      const limit = Number(args.at(-1));
+      const limit = Number(args[args.length - 1]);
       return rows
         .map((row) =>
           this.store.reticulumCalendarMutations.find(
@@ -756,6 +756,49 @@ class Statement {
             Number(b.timestamp) - Number(a.timestamp) ||
             String(b.event_id).localeCompare(String(a.event_id))
         );
+      }
+      if (this.sql.includes('AS direct_changes')) {
+        const targets = new Set(args.slice(0, -1).map(String));
+        return this.store.reticulumDmEvents
+          .filter(
+            (row) =>
+              row.conversation_id === args[args.length - 1] &&
+              targets.has(String(row.target_event_id)) &&
+              (row.event_type === 'edit' || row.event_type === 'delete')
+          )
+          .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+      }
+      if (this.sql.includes('AS direct_messages')) {
+        const rest = args.slice(2, -1);
+        const before = this.sql.includes('timestamp < ?')
+          ? { timestamp: Number(rest[0]), eventId: String(rest[2]) }
+          : null;
+        if (before) rest.splice(0, 3);
+        const only = this.sql.match(/AND event_id IN \(([?, ]+)\)/);
+        const ids = only
+          ? new Set(rest.splice(0, only[1].split(',').length).map(String))
+          : null;
+        const excluded = new Set(rest.map(String));
+        return this.store.reticulumDmEvents
+          .filter(
+            (row) =>
+              row.conversation_id === args[0] &&
+              row.event_type === 'message' &&
+              (row.expires_at == null ||
+                Number(row.expires_at) > Number(args[1])) &&
+              (!before ||
+                Number(row.timestamp) < before.timestamp ||
+                (Number(row.timestamp) === before.timestamp &&
+                  String(row.event_id) < before.eventId)) &&
+              (!ids || ids.has(String(row.event_id))) &&
+              !excluded.has(String(row.sender_address))
+          )
+          .sort(
+            (a, b) =>
+              Number(b.timestamp) - Number(a.timestamp) ||
+              String(b.event_id).localeCompare(String(a.event_id))
+          )
+          .slice(0, Number(args[args.length - 1]));
       }
       // getDirectHistoryFrom: events from a moment on (oldest first), or
       // the ones just before it (newest first).

@@ -99,6 +99,46 @@ describe('chat media gallery', () => {
   });
 });
 
+describe('what a video shows until it plays', () => {
+  afterEach(() => {
+    delete (window as { reticulumResources?: unknown }).reticulumResources;
+  });
+
+  const SHARP = 'a'.repeat(64);
+  const small = { fileHash: SHARP, height: 360, sizeBytes: 9000, width: 640 };
+  const posterIn = async (
+    metadata: Record<string, unknown>,
+    isHere: (hash: string) => boolean = () => true
+  ) => {
+    (window as { reticulumResources?: unknown }).reticulumResources = {
+      getStatus: async (hash: string) => ({
+        success: true,
+        complete: isHere(hash),
+      }),
+      getUrl: async (hash: string) => ({ success: true, url: `blob:${hash}` }),
+    };
+    const [video] = collectChatMedia([
+      {
+        signature: 'm1',
+        reticulumChat: true,
+        attachments: [resource('clip', { fileName: 'clip.mp4', metadata })],
+      },
+    ]);
+    const resolved = await resolveChatMediaItem(video, true);
+    expect(resolved).toMatchObject({ status: 'ready', src: 'blob:clip' });
+    return (resolved as { poster?: string }).poster;
+  };
+
+  it('is the small picture that came with it', async () => {
+    expect(await posterIn({ small })).toBe(`blob:${SHARP}`);
+  });
+
+  it('is nothing when that is not on this device, or never was', async () => {
+    expect(await posterIn({ small }, (hash) => hash !== SHARP)).toBeUndefined();
+    expect(await posterIn({})).toBeUndefined();
+  });
+});
+
 describe('chat media gallery: GIFs and QDN pictures', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

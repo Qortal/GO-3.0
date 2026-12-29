@@ -2,6 +2,7 @@ package com.github.Qortal.qortalMobile;
 
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.SystemClock;
@@ -122,6 +123,15 @@ public class QortalWebChromeClient extends BridgeWebChromeClient {
     }
 
     /** GO never uses location (and declares no location permission). */
+    /**
+     * What a video without a picture of its own shows until it plays: nothing.
+     * Android's default is a small grey sign, stretched over the whole player.
+     */
+    @Override
+    public Bitmap getDefaultVideoPoster() {
+        return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+    }
+
     @Override
     public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
         callback.invoke(origin, false, false);

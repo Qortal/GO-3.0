@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "Questo messaggio è stato inviato senza crittografia."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}} di {{total}}",
+    "album_video": "video {{number}} di {{total}}",
+    "delete_album": "Eliminare questo album?",
+    "delete_album_text": "Tutti e {{number}} verranno eliminati per tutti in questa chat. Nessuno potrà recuperarli.",
+    "delete_all": "elimina tutti e {{number}}",
+    "download": "Scarica {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Ancora niente qui",
+      "everyone": "Tutti",
+      "failed": "Impossibile leggere ciò che è stato condiviso in questa chat.",
+      "further": "Cerca più indietro",
+      "group_link": "Link a un gruppo",
+      "kinds": {
+        "files": "File",
+        "gifs": "GIF",
+        "links": "Link",
+        "media": "Media",
+        "sound": "Audio"
+      },
+      "kinds_label": "Tipi",
+      "looking": "Richiesta di messaggi più vecchi agli altri",
+      "more": "Altro",
+      "nothing_found": "Nessun risultato",
+      "nothing_older": "Non sono arrivati messaggi più vecchi",
+      "only_from": "Solo da",
+      "open_q_manager": "Apri Q-Manager",
+      "reached": "Arriva fino al {{day}}",
+      "reading": "Lettura dei messaggi",
+      "search": "Cerca file",
+      "show_in_chat": "Mostra nella chat",
+      "title": "File"
+    },
+    "more": "Altro per {{fileName}}",
+    "tray": {
+      "as_files": "Invia come file originali",
+      "as_pictures": "Invia come immagini",
+      "cancel": "Non inviare {{fileName}}",
+      "label": "File da inviare",
+      "not_sent": "Non inviato",
+      "only_pictures_in_edit": "A un messaggio già inviato si può aggiungere solo un'immagine. Invia gli altri file in un nuovo messaggio.",
+      "place": "{{fileName}}, {{place}} di {{count}}. Spostalo con le frecce sinistra e destra.",
+      "preparing": "Preparazione",
+      "sending": "Invio",
+      "take_out": "Rimuovi {{fileName}}",
+      "too_many": "Si possono inviare fino a {{count}} file alla volta. Gli altri sono stati esclusi."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Quest'area è disponibile per gli amministratori del gruppo.",
     "admins_only_access": "Solo gli amministratori e il proprietario del gruppo possono accedere.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Rimuovi categoria",
     "remove_channel_button": "Rimuovi canale",
     "remove_channel_menu": "Rimuovi canale",
-    "remove_file": "Rimuovi file",
     "remove_gif": "Rimuovi GIF",
     "remove_image": "Rimuovi immagine",
     "resize_channel_list": "Ridimensiona l'elenco dei canali",

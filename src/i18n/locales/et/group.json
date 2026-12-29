@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}}/{{total}}",
+    "album_video": "video {{number}}/{{total}}",
+    "delete_album": "Kas kustutada see album?",
+    "delete_album_text": "Kõik {{number}} kustutatakse selles vestluses kõigi jaoks. Keegi ei saa neid tagasi tuua.",
+    "delete_all": "kustuta kõik {{number}}",
+    "download": "Laadi alla {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Siin pole veel midagi",
+      "everyone": "Kõik",
+      "failed": "Selles vestluses jagatut ei saanud lugeda.",
+      "further": "Otsi kaugemalt",
+      "group_link": "Link rühmale",
+      "kinds": {
+        "files": "Failid",
+        "gifs": "GIF-id",
+        "links": "Lingid",
+        "media": "Meedia",
+        "sound": "Heli"
+      },
+      "kinds_label": "Liigid",
+      "looking": "Teistelt küsitakse vanemaid sõnumeid",
+      "more": "Veel",
+      "nothing_found": "Midagi ei leitud",
+      "nothing_older": "Vanemaid sõnumeid ei tulnud",
+      "only_from": "Ainult kasutajalt",
+      "open_q_manager": "Ava Q-Manager",
+      "reached": "Ulatub tagasi kuni {{day}}",
+      "reading": "Sõnumeid loetakse",
+      "search": "Otsi faile",
+      "show_in_chat": "Näita vestluses",
+      "title": "Failid"
+    },
+    "more": "Rohkem: {{fileName}}",
+    "tray": {
+      "as_files": "Saada originaalfailidena",
+      "as_pictures": "Saada piltidena",
+      "cancel": "Ära saada faili {{fileName}}",
+      "label": "Saadetavad failid",
+      "not_sent": "Saatmata",
+      "only_pictures_in_edit": "Saadetud sõnumile saab lisada ainult pildi. Saada muud failid uue sõnumina.",
+      "place": "{{fileName}}, {{place}}/{{count}}. Liiguta vasak- ja paremnooleklahviga.",
+      "preparing": "Valmistan ette",
+      "sending": "Saadan",
+      "take_out": "Eemalda {{fileName}}",
+      "too_many": "Korraga saab saata kuni {{count}} faili. Ülejäänud jäid välja."
+    }
+  },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
     "admins_only_access": "Juurdepääs on ainult administraatoritel ja rühma omanikul.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Eemalda kategooria",
     "remove_channel_button": "Eemalda kanal",
     "remove_channel_menu": "Eemalda kanal",
-    "remove_file": "Eemalda fail",
     "remove_gif": "Eemalda GIF",
     "remove_image": "Eemalda pilt",
     "resize_channel_list": "Muuda kanalite loendi suurust",

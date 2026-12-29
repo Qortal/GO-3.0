@@ -76,6 +76,17 @@ import {
   type ReticulumChatE2ePendingRow,
 } from './reticulum-chat-db';
 import {
+  couldHoldReticulumChatFiles,
+  directChatFilesEntry,
+  EMPTY_RETICULUM_CHAT_FILES_PAGE,
+  groupChatFilesEntry,
+  RETICULUM_CHAT_FILES_MAX_IDS,
+  RETICULUM_CHAT_FILES_SCAN,
+  type ReticulumChatFilesEntry,
+  type ReticulumChatFilesOptions,
+  type ReticulumChatFilesPage,
+} from './reticulum-chat-files';
+import {
   ReticulumChatE2eKeyStore,
   type ReticulumChatE2eKeysAdded,
   type ReticulumChatE2eKeysInput,
@@ -168,6 +179,7 @@ import {
   type ReticulumCalendarOccurrence,
   type ReticulumCalendarReminder,
 } from './reticulum-calendar';
+import { smallFileOf } from './reticulum-chat-file-preview';
 import { ReticulumChatWorkerPool } from './reticulum-chat-worker-pool';
 import { ReticulumInboundAdmissionController } from './reticulum-inbound-admission';
 import {
@@ -3585,6 +3597,9 @@ const RETICULUM_CHAT_CAPABILITIES: ReticulumChatCapability[] = ['mr1'];
 const RETICULUM_CHAT_MAX_FEED_PAGE_EVENTS = 100;
 const RETICULUM_CHAT_SEARCH_NETWORK_WAIT_MS = 2_000;
 const RETICULUM_CHAT_SEARCH_NETWORK_POLL_MS = 200;
+/** How long the list of files waits for older messages of other members. */
+const RETICULUM_CHAT_FILES_NETWORK_WAIT_MS = 8_000;
+const RETICULUM_CHAT_FILES_NETWORK_SETTLED_MS = 800;
 const RETICULUM_CHAT_EVENT_PAGE_IMPORT_YIELD_EVERY = 20;
 const RETICULUM_CHAT_EVENT_PAGE_MAX_PROTOCOL_REJECTIONS = 3;
 const RETICULUM_CHAT_DIGEST_REPAIR_MAX_CANDIDATE_PEERS = 32;
@@ -21330,6 +21345,220 @@ export class ReticulumChatManager extends EventEmitter {
       })
     );
     return groups.flat();
+  }
+
+  /**
+   * The pictures, files and links in the messages of a group that this
+   * device holds and the signed-in account may read, a page of messages at a
+   * time. Never waits for other members; see lookFurtherBackForFiles.
+   */
+  async listGroupFiles(
+    groupId: number,
+    options: ReticulumChatFilesOptions = {}
+  ): Promise<ReticulumChatFilesPage> {
+    this.assertLocalGroupMember(groupId);
+    const channelId = options.channelId
+      ? normalizeReticulumChatChannelId(options.channelId)
+      : null;
+    const canReadChannel = this.localChannelReadPredicate(groupId);
+    if (channelId && !canReadChannel(channelId)) {
+      return EMPTY_RETICULUM_CHAT_FILES_PAGE;
+    }
+    const localAddress = this.localGroupAddresses.get(groupId) || '';
+    const silenced = this.activeSilencedAuthors(
+      localAddress,
+      'group',
+      String(groupId)
+    );
+    const before = options.before ?? null;
+    let looked: ReticulumChatEvent[];
+    let hasMore = false;
+    if (options.eventIds) {
+      looked = options.eventIds
+        .slice(0, RETICULUM_CHAT_FILES_MAX_IDS)
+        .flatMap((eventId) =>
+          this.db.getMessageWindowAroundEvent(
+            groupId,
+            this.db.getEvent(eventId)?.channelId ?? '',
+            eventId,
+            {
+              beforeLimit: 0,
+              afterLimit: 0,
+              includeAdminPrivate: this.localGroupAdminIds.has(groupId),
+              excludedAuthorAddresses: silenced,
+            }
+          )
+        );
+    } else if (options.discussionOf) {
+      looked = channelId
+        ? this.db.getDiscussionMessages(
+            groupId,
+            channelId,
+            options.discussionOf,
+            silenced
+          )
+        : [];
+    } else {
+      looked = this.db.getMessageEventsBefore(
+        groupId,
+        before?.timestamp ?? Number.MAX_SAFE_INTEGER,
+        RETICULUM_CHAT_FILES_SCAN,
+        before?.eventId,
+        channelId,
+        silenced
+      );
+      hasMore = looked.length >= RETICULUM_CHAT_FILES_SCAN;
+    }
+    looked.sort(
+      (left, right) =>
+        right.timestamp - left.timestamp ||
+        right.eventId.localeCompare(left.eventId)
+    );
+    const oldest = looked[looked.length - 1];
+    const candidates = looked.filter(
+      (event) =>
+        (!channelId ||
+          normalizeReticulumChatChannelId(event.channelId) === channelId) &&
+        canReadChannel(event.channelId) &&
+        this.localMayReadEventScope(event) &&
+        !this.db.isEventPayloadScrubbed(event.eventId) &&
+        (parseE2eEnvelope(event.encryptedPayload) !== null ||
+          couldHoldReticulumChatFiles(event.encryptedPayload) ||
+          this.openGroupEventPayload(event).state !== 'plain')
+    );
+    const readable = await this.filterEventsForRequesterReadAccess(
+      groupId,
+      candidates,
+      localAddress
+    );
+    const entries = readable.flatMap((event): ReticulumChatFilesEntry[] => {
+      const opened = this.groupPayloadForRenderer(event);
+      const entry = groupChatFilesEntry(
+        {
+          eventId: event.eventId,
+          channelId: normalizeReticulumChatChannelId(event.channelId),
+          authorAddress: event.authorAddress,
+          timestamp: event.timestamp,
+          expiresAt: this.db.getEventExpiresAtForRenderer(event),
+          adminsOnly: ReticulumChatManager.isAdminScopeEvent(event),
+        },
+        opened.state === 'plain' || opened.state === 'opened'
+          ? opened.text
+          : null
+      );
+      return entry ? [entry] : [];
+    });
+    return {
+      entries,
+      oldest: oldest
+        ? { timestamp: oldest.timestamp, eventId: oldest.eventId }
+        : null,
+      hasMore,
+    };
+  }
+
+  /** The same for a direct chat, Saved Messages among them. */
+  listDirectFiles(
+    myAddress: string,
+    peerAddress: string,
+    options: ReticulumChatFilesOptions = {}
+  ): ReticulumChatFilesPage {
+    if (!this.localDmAddresses.has(myAddress)) {
+      return EMPTY_RETICULUM_CHAT_FILES_PAGE;
+    }
+    const conversationId = reticulumDmConversationId(myAddress, peerAddress);
+    const { messages, oldest, hasMore } = this.db.getDirectMessagesBefore(
+      conversationId,
+      {
+        before: options.before,
+        eventIds: options.eventIds,
+        excludedSenderAddresses: this.isAuthorSilenced(
+          myAddress,
+          peerAddress,
+          'dm',
+          conversationId
+        )
+          ? [peerAddress]
+          : [],
+        limit: options.eventIds
+          ? RETICULUM_CHAT_FILES_MAX_IDS
+          : RETICULUM_CHAT_FILES_SCAN,
+      }
+    );
+    return {
+      entries: messages.flatMap(({ event, edit }) => {
+        const entry = directChatFilesEntry(
+          {
+            eventId: event.eventId,
+            channelId: '',
+            authorAddress: event.senderAddress,
+            timestamp: event.timestamp,
+            expiresAt: event.expiresAt ?? null,
+            adminsOnly: false,
+          },
+          this.readableDirectEventPayload(event),
+          edit && this.readableDirectEventPayload(edit),
+          options.everyText
+        );
+        return entry ? [entry] : [];
+      }),
+      oldest,
+      hasMore,
+    };
+  }
+
+  /**
+   * Asks other members for messages older than the oldest held here,
+   * and says once they have come (`true`) or didn't within a few seconds.
+   */
+  async lookFurtherBackForFiles(
+    groupId: number,
+    channel?: string
+  ): Promise<boolean> {
+    this.assertLocalGroupMember(groupId);
+    const channelId = channel ? normalizeReticulumChatChannelId(channel) : null;
+    if (channelId && !this.localChannelReadPredicate(groupId)(channelId)) {
+      return false;
+    }
+    const oldest = (limit: number) =>
+      this.db.getMessageEventsAfter(groupId, 0, limit, undefined, channelId);
+    const held = oldest(500);
+    // The oldest held here can also end meanwhile: then nothing has come.
+    const isFurtherBack = (event: ReticulumChatEvent | undefined) =>
+      Boolean(event) && (!held[0] || event.timestamp < held[0].timestamp);
+    this.requestNetworkHistoryForRead(
+      groupId,
+      channelId,
+      held,
+      {},
+      'files-read',
+      'before'
+    );
+    const deadline = this.now() + RETICULUM_CHAT_FILES_NETWORK_WAIT_MS;
+    let found: ReticulumChatEvent | undefined;
+    let changedAt = this.now();
+    while (this.now() < deadline) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(
+          resolve,
+          RETICULUM_CHAT_SEARCH_NETWORK_POLL_MS
+        );
+        timer.unref?.();
+      });
+      if (this.isClosed || !this.localGroupIds.has(groupId)) return false;
+      const [first] = oldest(1);
+      if (isFurtherBack(first) && first.eventId !== found?.eventId) {
+        found = first;
+        changedAt = this.now();
+      } else if (
+        found &&
+        this.now() - changedAt >= RETICULUM_CHAT_FILES_NETWORK_SETTLED_MS
+      ) {
+        // A page of older messages comes one by one: that was all of it.
+        return true;
+      }
+    }
+    return Boolean(found);
   }
 
   private requestNetworkHistoryForSearch(
@@ -55114,6 +55343,14 @@ export class ReticulumChatManager extends EventEmitter {
             fileHash: candidate.fileHash.toLowerCase(),
           });
         }
+      }
+    }
+    // A picture's small one is a file of its own: kept as long, and for the
+    // same people.
+    for (const manifest of [...manifests.values()]) {
+      const small = smallFileOf(manifest);
+      if (small && !manifests.has(small.fileHash)) {
+        manifests.set(small.fileHash, small);
       }
     }
     const expiresInMs = normalizeReticulumChatExpiryDurationMs(

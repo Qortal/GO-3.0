@@ -73,6 +73,10 @@ import * as fs from 'fs';
 // Aliased to the sqlite-wasm shim in the worker build (a mock in tests).
 import * as sqliteShim from 'better-sqlite3';
 import type { MobileSqliteStats } from './shims/better-sqlite3';
+import {
+  EMPTY_RETICULUM_CHAT_FILES_PAGE,
+  reticulumChatFilesOptions,
+} from '../../../electron/src/reticulum-chat-files';
 import { ReticulumResourceStore } from '../../../electron/src/reticulum-resource-store';
 import { MobileReticulumBridge } from './wireBridge';
 import type { ServingStats } from './wireBridge';
@@ -1840,6 +1844,19 @@ function readGroupState<T>(fallback: T, read: () => T): T {
   }
 }
 
+/** The same for a read that takes a while. */
+async function readGroupStateLater<T>(
+  fallback: T,
+  read: () => Promise<T>
+): Promise<T> {
+  try {
+    return await read();
+  } catch (err) {
+    console.warn('[MobileChat] group state read failed', err);
+    return fallback;
+  }
+}
+
 const OVERLAY_RECOVERY_REPLAY_DEBOUNCE_MS = 1_500;
 /** Overlay health can flap; never replay subscriptions faster than this. */
 const OVERLAY_RECOVERY_REPLAY_MIN_INTERVAL_MS = 30_000;
@@ -2917,6 +2934,32 @@ const handlers: Record<string, Handler> = {
           m.getDiscussionMessages(groupId, channelId, eventId)
         )
       : [];
+  },
+  // The pictures, files and links of a chat that are on this phone.
+  listGroupFiles: (groupId, options) => {
+    const m = manager();
+    return m
+      ? readGroupStateLater(EMPTY_RETICULUM_CHAT_FILES_PAGE, () =>
+          m.listGroupFiles(groupId, reticulumChatFilesOptions(options))
+        )
+      : EMPTY_RETICULUM_CHAT_FILES_PAGE;
+  },
+  listDirectFiles: (myAddress, peerAddress, options) =>
+    manager()?.listDirectFiles(
+      String(myAddress || '').trim(),
+      String(peerAddress || '').trim(),
+      reticulumChatFilesOptions(options)
+    ) ?? EMPTY_RETICULUM_CHAT_FILES_PAGE,
+  lookFurtherBackForFiles: (groupId, channelId) => {
+    const m = manager();
+    return m
+      ? readGroupStateLater(false, () =>
+          m.lookFurtherBackForFiles(
+            groupId,
+            typeof channelId === 'string' ? channelId : undefined
+          )
+        )
+      : false;
   },
   getChannelMetadataHistory: (groupId, limit) => {
     const m = manager();

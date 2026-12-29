@@ -27,6 +27,29 @@ marked _shared_ also affect the desktop Hub. The format is based on
   were. Until now only the first message of a conversation led there. It also
   works when that first message has expired or was never received. Somebody
   else's new message no longer pulls you to the end while you read further up.
+- **Several files at once** _(shared)_ — pick, drop or paste up to 20 pictures,
+  videos and files together. They wait in a row above the text, with a small
+  picture each, and go out in that order, the text with the first one. You can
+  write on while they go, or open another chat. What couldn't be sent stays in
+  the row with the reason and Try again. While you edit an older message, the
+  row is set aside and comes back afterwards.
+- **A reply shows the file it answers** _(shared)_ — a reply to a file has its
+  icon and its name, where it only said "Attachment", in the chat and above the
+  text you write. A video or a picture that isn't on the device yet shows the
+  small preview that comes inside its message, once its sender's app adds one.
+- **Pictures sent at once stand together** _(shared)_ — pictures and videos that
+  somebody sent in one go are one album in the chat instead of a message each.
+  A tap opens one large, and a swipe goes on to the next; a video is fetched on
+  a tap. Deleting the album deletes all of it, and says so.
+- **Big pictures show in the chat** _(shared)_ — a picture that comes with a
+  small one of itself shows right away and opens sharp on a tap, where a big one
+  was only a card to download. Until a picture is here, its place shows a soft
+  preview when its message brings one.
+- **Everything shared in a chat on one page** _(shared)_ — "Files" in a group's
+  menu and at the top of a direct chat now lists the pictures and videos, files,
+  links, sounds and GIFs that were sent there, each kind with its number and the
+  newest first. Search it, show only one person's, open or fetch one with a tap,
+  or go to its message. Q-Manager is in the list's menu.
 
 ### Changed
 

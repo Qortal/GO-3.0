@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "此消息未加密发送。"
     }
   },
+  "chat_files": {
+    "album_picture": "第 {{number}} 张图片，共 {{total}} 张",
+    "album_video": "第 {{number}} 个视频，共 {{total}} 个",
+    "delete_album": "删除这个相册？",
+    "delete_album_text": "全部 {{number}} 个将从此聊天的所有人那里删除，任何人都无法恢复。",
+    "delete_all": "删除全部 {{number}} 个",
+    "download": "下载{{fileName}}，{{size}}",
+    "list": {
+      "empty": "这里还没有内容",
+      "everyone": "所有人",
+      "failed": "无法读取此聊天中分享的内容。",
+      "further": "查找更早的",
+      "group_link": "群组链接",
+      "kinds": {
+        "files": "文件",
+        "gifs": "GIF",
+        "links": "链接",
+        "media": "媒体",
+        "sound": "声音"
+      },
+      "kinds_label": "种类",
+      "looking": "正在向其他人请求更早的消息",
+      "more": "更多",
+      "nothing_found": "未找到",
+      "nothing_older": "没有收到更早的消息",
+      "only_from": "仅来自",
+      "open_q_manager": "打开 Q-Manager",
+      "reached": "最早到{{day}}",
+      "reading": "正在读取消息",
+      "search": "搜索文件",
+      "show_in_chat": "在聊天中显示",
+      "title": "文件"
+    },
+    "more": "{{fileName}}的更多操作",
+    "tray": {
+      "as_files": "以原始文件发送",
+      "as_pictures": "以图片发送",
+      "cancel": "不发送{{fileName}}",
+      "label": "待发送的文件",
+      "not_sent": "未发送",
+      "only_pictures_in_edit": "已发送的消息只能添加一张图片。请用新消息发送其他文件。",
+      "place": "{{fileName}}，第{{place}}个，共{{count}}个。用左右方向键移动。",
+      "preparing": "正在准备",
+      "sending": "正在发送",
+      "take_out": "移除{{fileName}}",
+      "too_many": "一次最多发送{{count}}个文件，其余的未添加。"
+    }
+  },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
     "admins_only_access": "只有管理员和群组所有者可以访问。",
@@ -236,7 +284,6 @@
     "remove_category_menu": "删除分类",
     "remove_channel_button": "删除频道",
     "remove_channel_menu": "删除频道",
-    "remove_file": "移除文件",
     "remove_gif": "移除GIF",
     "remove_image": "移除图片",
     "resize_channel_list": "调整频道列表大小",

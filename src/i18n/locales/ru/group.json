@@ -137,6 +137,54 @@
       "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
     }
   },
+  "chat_files": {
+    "album_picture": "фото {{number}} из {{total}}",
+    "album_video": "видео {{number}} из {{total}}",
+    "delete_album": "Удалить этот альбом?",
+    "delete_album_text": "Все {{number}} будут удалены у всех в этом чате. Вернуть их не сможет никто.",
+    "delete_all": "удалить все {{number}}",
+    "download": "Скачать {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Здесь пока ничего нет",
+      "everyone": "Все",
+      "failed": "Не удалось прочитать, чем делились в этом чате.",
+      "further": "Искать раньше",
+      "group_link": "Ссылка на группу",
+      "kinds": {
+        "files": "Файлы",
+        "gifs": "GIF",
+        "links": "Ссылки",
+        "media": "Медиа",
+        "sound": "Звук"
+      },
+      "kinds_label": "Виды",
+      "looking": "Запрашиваем старые сообщения у остальных",
+      "more": "Ещё",
+      "nothing_found": "Ничего не найдено",
+      "nothing_older": "Более старые сообщения не пришли",
+      "only_from": "Только от",
+      "open_q_manager": "Открыть Q-Manager",
+      "reached": "Самое раннее: {{day}}",
+      "reading": "Чтение сообщений",
+      "search": "Поиск файлов",
+      "show_in_chat": "Показать в чате",
+      "title": "Файлы"
+    },
+    "more": "Ещё: {{fileName}}",
+    "tray": {
+      "as_files": "Отправить как исходные файлы",
+      "as_pictures": "Отправить как изображения",
+      "cancel": "Не отправлять {{fileName}}",
+      "label": "Файлы для отправки",
+      "not_sent": "Не отправлено",
+      "only_pictures_in_edit": "К отправленному сообщению можно добавить только изображение. Другие файлы отправьте новым сообщением.",
+      "place": "{{fileName}}, {{place}} из {{count}}. Перемещайте стрелками влево и вправо.",
+      "preparing": "Подготовка",
+      "sending": "Отправка",
+      "take_out": "Убрать {{fileName}}",
+      "too_many": "За один раз можно отправить не больше {{count}} файлов. Остальные не добавлены."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",
     "admins_only_access": "Доступ есть только у администраторов и владельца группы.",
@@ -240,7 +288,6 @@
     "remove_category_menu": "Удалить категорию",
     "remove_channel_button": "Удалить канал",
     "remove_channel_menu": "Удалить канал",
-    "remove_file": "Удалить файл",
     "remove_gif": "Удалить GIF",
     "remove_image": "Удалить изображение",
     "resize_channel_list": "Изменить размер списка каналов",

@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
     }
   },
+  "chat_files": {
+    "album_picture": "kuva {{number}}/{{total}}",
+    "album_video": "video {{number}}/{{total}}",
+    "delete_album": "Poistetaanko tämä albumi?",
+    "delete_album_text": "Kaikki {{number}} poistetaan kaikilta tässä keskustelussa. Kukaan ei voi palauttaa niitä.",
+    "delete_all": "poista kaikki {{number}}",
+    "download": "Lataa {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Täällä ei ole vielä mitään",
+      "everyone": "Kaikki",
+      "failed": "Tässä keskustelussa jaettua ei voitu lukea.",
+      "further": "Etsi kauempaa",
+      "group_link": "Linkki ryhmään",
+      "kinds": {
+        "files": "Tiedostot",
+        "gifs": "GIFit",
+        "links": "Linkit",
+        "media": "Media",
+        "sound": "Ääni"
+      },
+      "kinds_label": "Lajit",
+      "looking": "Muilta pyydetään vanhempia viestejä",
+      "more": "Lisää",
+      "nothing_found": "Mitään ei löytynyt",
+      "nothing_older": "Vanhempia viestejä ei tullut",
+      "only_from": "Vain käyttäjältä",
+      "open_q_manager": "Avaa Q-Manager",
+      "reached": "Ulottuu taaksepäin: {{day}}",
+      "reading": "Luetaan viestejä",
+      "search": "Etsi tiedostoja",
+      "show_in_chat": "Näytä keskustelussa",
+      "title": "Tiedostot"
+    },
+    "more": "Lisää: {{fileName}}",
+    "tray": {
+      "as_files": "Lähetä alkuperäisinä tiedostoina",
+      "as_pictures": "Lähetä kuvina",
+      "cancel": "Älä lähetä tiedostoa {{fileName}}",
+      "label": "Lähetettävät tiedostot",
+      "not_sent": "Ei lähetetty",
+      "only_pictures_in_edit": "Lähetettyyn viestiin voi lisätä vain kuvan. Lähetä muut tiedostot uutena viestinä.",
+      "place": "{{fileName}}, {{place}}/{{count}}. Siirrä vasemmalla ja oikealla nuolinäppäimellä.",
+      "preparing": "Valmistellaan",
+      "sending": "Lähetetään",
+      "take_out": "Poista {{fileName}}",
+      "too_many": "Kerralla voi lähettää enintään {{count}} tiedostoa. Muut jätettiin pois."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",
     "admins_only_access": "Vain ylläpitäjillä ja ryhmän omistajalla on pääsy.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Poista kategoria",
     "remove_channel_button": "Poista kanava",
     "remove_channel_menu": "Poista kanava",
-    "remove_file": "Poista tiedosto",
     "remove_gif": "Poista GIF",
     "remove_image": "Poista kuva",
     "resize_channel_list": "Muuta kanavaluettelon kokoa",

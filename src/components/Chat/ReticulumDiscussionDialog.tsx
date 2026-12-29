@@ -43,9 +43,16 @@ import { ExitIcon } from '../../assets/Icons/ExitIcon';
 import { applyOwnReactions } from './optimisticReactions';
 import { normalizeReticulumChatHtmlContent } from './reticulumMessageHtml';
 import { useOwnReactionChanges } from './useOwnReactionChanges';
+import { ChatFileTray } from './files/ChatFileTray';
+import { DeleteAlbumQuestion } from './files/DeleteAlbumQuestion';
+import { keepKeyboardAsItIs } from './keepKeyboard';
+import { useChatAlbums, useDeleteWithAlbum } from './files/useChatAlbums';
+import {
+  releaseWaitingFiles,
+  type WaitingChatFile,
+} from './files/waitingFiles';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
-import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import { ReticulumMessageExpiryButton } from './ReticulumMessageExpiryButton';
 import {
   loadReticulumMessageExpiryPreference,
@@ -75,19 +82,6 @@ import {
 } from '../../utils/chat/splitLongMessage';
 
 const RETICULUM_BLUE = '#2563eb';
-
-export type ReticulumDiscussionFile = {
-  base64?: string;
-  fileName: string;
-  filePath?: string;
-  height?: number;
-  isImage: boolean;
-  mimeType: string;
-  previewUrl?: string;
-  sizeBytes: number;
-  temporaryFilePath?: string;
-  width?: number;
-};
 
 export type ReticulumDiscussionDraft = {
   /** `null` sends "No expiry"; absent keeps the channel's default. */
@@ -121,19 +115,20 @@ type ReticulumDiscussionDialogProps = {
   channelExpiryDurationMs?: number;
   /** The thread's channel: its expiry choice is kept per channel. */
   channelId: string;
-  compressingGif: boolean;
-  files: ReticulumDiscussionFile[];
+  files: WaitingChatFile[];
   loading: boolean;
   membersWithNames: unknown[];
   mentionSuggestions?: MentionSuggestionItem[];
   messages: any[];
   myAddress: string;
   onClose: () => void;
+  onFilesChange: (
+    change: (files: WaitingChatFile[]) => WaitingChatFile[]
+  ) => void;
   onDelete?: (message: any) => void;
   /** Resolves to whether the edit was sent; the text stays when it wasn't. */
   onEdit: (message: any, edit: ReticulumDiscussionEdit) => Promise<boolean>;
   onReaction: (emoji: string, message: any, add: boolean) => void;
-  onRemoveFile: (index: number) => void;
   /** Sets the message the next reply answers; null for the first one. */
   onReplyToChange: (message: any) => void;
   onSelectFiles: (files: File[]) => void | Promise<void>;
@@ -159,7 +154,6 @@ type ReticulumDiscussionDialogProps = {
     { address: string; joined?: number; name: string }
   >;
   reticulumChannelLinkAccess?: ReticulumChannelLinkAccess;
-  preparingFile: boolean;
   /** The thread's first message, which may be deleted by now. */
   rootEventId: string;
   /** The message it was opened from, which it then shows; else the newest. */
@@ -176,11 +170,11 @@ type ReticulumDiscussionDialogProps = {
 export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
   'calc(min(50vh, 320px) - 12px)';
 /**
- * One row of attachment chips (a 48px chip under the row's 3px top padding):
- * as far as the chips give way when the field runs out of height. They scroll
+ * The row of waiting files (68px high in 2px and the field's 3px): as far as
+ * it gives way when the field runs out of height. What is under it scrolls
  * from there, and the typing row never shrinks.
  */
-export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
+export const DISCUSSION_PHONE_FILE_ROW_PX = 75;
 
 /** This close to the end, the window goes on to a message that comes in. */
 const NEAR_END_PX = 120;
@@ -345,7 +339,6 @@ export const ReticulumDiscussionDialog = ({
   canWrite,
   channelExpiryDurationMs,
   channelId,
-  compressingGif,
   files,
   loading,
   membersWithNames,
@@ -353,10 +346,10 @@ export const ReticulumDiscussionDialog = ({
   messages,
   myAddress,
   onClose,
+  onFilesChange,
   onDelete,
   onEdit,
   onReaction,
-  onRemoveFile,
   onReplyToChange,
   onSelectFiles,
   onSend,
@@ -373,7 +366,6 @@ export const ReticulumDiscussionDialog = ({
   reticulumMemberRolesReady = true,
   reticulumMentionUsers,
   reticulumChannelLinkAccess,
-  preparingFile,
   rootEventId,
   openedFromEventId = '',
   selectedGroup,
@@ -419,11 +411,15 @@ export const ReticulumDiscussionDialog = ({
   const [splitPlan, setSplitPlan] =
     useState<ReticulumDiscussionSplitPlan>(NO_SPLIT_PLAN);
   const [sending, setSending] = useState(false);
+  // What is being sent has files, and has left the composer already.
+  const [sendingFiles, setSendingFiles] = useState(false);
   // A split reply is going out: the composer is locked until it is done.
   const [sendingSplit, setSendingSplit] = useState(false);
   // The message being edited, and the reply that was begun before.
   const [editing, setEditing] = useState<any>(null);
   const editingRef = useRef<any>(null);
+  const replyToRef = useRef(replyTo);
+  replyToRef.current = replyTo;
   const begunReplyRef = useRef<Record<string, unknown> | null>(null);
   const rowHandlersRef = useRef<RowHandlers | null>(null);
   const rowActions = useMemo<RowHandlers>(
@@ -472,9 +468,24 @@ export const ReticulumDiscussionDialog = ({
       ),
     [messages]
   );
+  const albumRows = useMemo(
+    () =>
+      messages.map((message) => ({
+        message,
+        reactions:
+          reactionReferences?.[String(message?.signature || '')]?.reactions,
+      })),
+    [messages, reactionReferences]
+  );
+  const albums = useChatAlbums(albumRows, myAddress);
+  const { answer, deleteWithAlbum, numberAsked } = useDeleteWithAlbum(
+    onDelete,
+    albumRows,
+    albums
+  );
   const rowVirtualizer = useVirtualizer({
     count: messages.length,
-    estimateSize: () => 92,
+    estimateSize: (index) => (albums.rowOf(index) === index ? 92 : 0),
     getItemKey: (index) =>
       String(messages[index]?.signature || `discussion-message-${index}`),
     getScrollElement: () => scrollRef.current,
@@ -662,11 +673,13 @@ export const ReticulumDiscussionDialog = ({
         rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
         return;
       }
-      rowVirtualizer.scrollToIndex(openedFrom, { align: 'center' });
+      const row = albums.rowOf(openedFrom);
+      rowVirtualizer.scrollToIndex(row, { align: 'center' });
       noteScrollPlace();
-      markMessage(openedFromEventId);
+      markMessage(String(messages[row]?.signature || ''));
     });
   }, [
+    albums,
     markMessage,
     messageIndexById,
     messages,
@@ -780,7 +793,7 @@ export const ReticulumDiscussionDialog = ({
   };
 
   const send = async () => {
-    if (!canWrite || !editor || sending || preparingFile || loading) return;
+    if (!canWrite || !editor || sending || loading) return;
     if (editingRef.current) {
       await saveEdit(editor, editingRef.current);
       return;
@@ -810,7 +823,20 @@ export const ReticulumDiscussionDialog = ({
       }));
     }
     const splitReply = plan.drafts.length > 1;
+    const turn = threadTurnRef.current;
+    // Files take a while. What is written until they are ready is the next
+    // answer already; if this one can't go, its text returns ahead of that.
+    const goesAhead = files.length > 0 && !splitReply;
+    const emptyComposer = () => {
+      onReplyToChange(null);
+      editor.commands.clearContent();
+      setExpiryDurationMs(preferredExpiryDurationMs());
+      resetComposerSize();
+      setFormattingResetKey((key) => key + 1);
+    };
     setSending(true);
+    setSendingFiles(goesAhead);
+    if (goesAhead) emptyComposer();
     if (splitReply) {
       // Sending every part takes a while, and nothing typed or attached
       // meanwhile would survive the clear (or the restore of the parts not
@@ -834,14 +860,35 @@ export const ReticulumDiscussionDialog = ({
       // The thread may have been closed (and another one opened) meanwhile:
       // its composer was reset then, and this editor is not the one shown.
       const composerKept =
-        mountedRef.current && openRef.current && !editor.isDestroyed;
+        mountedRef.current &&
+        openRef.current &&
+        turn === threadTurnRef.current &&
+        !editor.isDestroyed;
       if (sent === plan.drafts.length) {
-        if (composerKept) {
-          onReplyToChange(null);
-          editor.commands.clearContent();
-          setExpiryDurationMs(preferredExpiryDurationMs());
-          resetComposerSize();
-          setFormattingResetKey((key) => key + 1);
+        if (composerKept && !goesAhead) emptyComposer();
+      } else if (goesAhead) {
+        if (composerKept && replyTo && !replyToRef.current) {
+          onReplyToChange(replyTo);
+        }
+        if (composerKept && hasText && editingRef.current) {
+          // A message is being edited meanwhile: they come back after that.
+          begunReplyRef.current = {
+            ...messageText,
+            content: [
+              ...((messageText.content as unknown[]) ?? []),
+              ...((begunReplyRef.current?.content as unknown[]) ?? []),
+            ],
+          };
+        } else if (composerKept && hasText) {
+          if (composerHasSendableText(editor.getText())) {
+            editor.commands.insertContentAt(0, htmlContent, {
+              updateSelection: false,
+            });
+          } else {
+            editor.commands.setContent(htmlContent, false);
+          }
+          setExpiryDurationMs(expiryDurationMs);
+          updateComposerSize(editor, true);
         }
       } else if (sent > 0) {
         if (composerKept) {
@@ -874,10 +921,11 @@ export const ReticulumDiscussionDialog = ({
     }
   };
 
-  const closeDisabled = sending || preparingFile;
+  // Many files take a while, and go out without the thread too.
+  const closeDisabled = sending && !sendingFiles;
 
   // Android back closes the thread, not the whole chat under it, and like the
-  // disabled close button it does nothing while a reply is going out.
+  // disabled close button it does nothing while a text is going out.
   useAndroidBack(
     () => {
       if (closeDisabled) return true;
@@ -911,27 +959,25 @@ export const ReticulumDiscussionDialog = ({
   const composerHasContent =
     composerHasSendableText(editor?.getText()) ||
     (editing ? carriesFiles(editing) : files.length > 0);
-  const sendDisabled =
-    loading || !canWrite || closeDisabled || !composerHasContent;
+  const sendDisabled = loading || !canWrite || sending || !composerHasContent;
   const sendLabel = t('core:action.send', {
     postProcess: 'capitalizeFirstChar',
   });
 
   // The phone corner X: the text, the attachments and the expiry picked for
-  // this reply go, as after a send. Nothing goes while a reply is on its way
-  // or a file is still being prepared, which would land after the discard.
+  // this reply go, as after a send. Nothing goes while a reply is on its
+  // way.
   const discardComposer = () => {
     if (!editor || editor.isDestroyed || closeDisabled) return;
     if (editing) {
       endEdit();
       return;
     }
+    if (sending) return;
     onReplyToChange(null);
     editor.commands.clearContent();
-    // Last first, so every index still points at the file it meant.
-    for (let index = files.length - 1; index >= 0; index -= 1) {
-      onRemoveFile(index);
-    }
+    releaseWaitingFiles(files);
+    onFilesChange(() => []);
     setExpiryDurationMs(preferredExpiryDurationMs());
     resetComposerSize();
     // Clearing the editor emits no update, so the typing signal would linger.
@@ -969,7 +1015,7 @@ export const ReticulumDiscussionDialog = ({
         />
       </Box>
       <ComposerDiscardButton
-        disabled={closeDisabled}
+        disabled={sending}
         idle={!composerHasContent}
         onDiscard={discardComposer}
       />
@@ -1020,12 +1066,6 @@ export const ReticulumDiscussionDialog = ({
     </>
   );
 
-  // Stops a tap on a chip's X from taking focus, and the soft keyboard with
-  // it, away from the reply being written.
-  const keepComposerFocus = (event: { preventDefault: () => void }) => {
-    event.preventDefault();
-  };
-
   const writesAdminsOnly = editing
     ? Boolean(editAdminsOnly?.(editing))
     : adminsOnly;
@@ -1035,7 +1075,7 @@ export const ReticulumDiscussionDialog = ({
       collapseFormattingTraySignal={formattingResetKey}
       compactActions={isMobile ? renderCornerActions : undefined}
       compactChat
-      disableEnter={!canWrite || loading || closeDisabled}
+      disableEnter={!canWrite || loading || sending}
       enableMentions
       inOverlay
       insertFiles={selectFiles}
@@ -1102,51 +1142,14 @@ export const ReticulumDiscussionDialog = ({
     />
   ) : null;
 
-  const preparingStatus = compressingGif ? (
-    <ReticulumGifCompressionStatus />
-  ) : preparingFile ? (
-    <Box sx={{ alignItems: 'center', display: 'flex', gap: 1, px: 0.5 }}>
-      <CircularProgress size={16} />
-      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>
-        {t('reticulum:discussion.preparing_attachment', {
-          postProcess: 'capitalizeFirstChar',
-        })}
-      </Typography>
-    </Box>
-  ) : null;
-
-  const fileThumbnail = (file: ReticulumDiscussionFile, sizePx: number) =>
-    file.previewUrl ? (
-      <Box
-        component="img"
-        src={file.previewUrl}
-        sx={{
-          borderRadius: '5px',
-          height: sizePx,
-          objectFit: 'cover',
-          width: sizePx,
-        }}
-      />
-    ) : file.isImage ? (
-      <ImageRoundedIcon sx={{ color: 'text.secondary' }} />
-    ) : (
-      <InsertDriveFileRoundedIcon sx={{ color: 'text.secondary' }} />
-    );
-
-  const fileNameLabel = (file: ReticulumDiscussionFile) => (
-    <Typography
-      sx={{
-        flex: 1,
-        fontSize: 12,
-        fontWeight: 600,
-        minWidth: 0,
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {file.fileName}
-    </Typography>
+  const fileTray = (
+    <ChatFileTray
+      files={files}
+      isSending={sending}
+      keepFocus={isMobile ? keepKeyboardAsItIs : undefined}
+      onChange={onFilesChange}
+      onSendAgain={() => void send()}
+    />
   );
 
   const writeNotice = !canWrite && (
@@ -1183,20 +1186,22 @@ export const ReticulumDiscussionDialog = ({
 
   // The rows keep the same handlers through every keystroke in the composer.
   rowHandlersRef.current = {
-    onDelete: (message) => onDelete?.(message),
+    onDelete: (message) => deleteWithAlbum?.(message),
     onEdit: startEdit,
     onJump: (eventId) => {
       const index = messageIndexById.get(String(eventId || ''));
       if (index === undefined) return;
-      rowVirtualizer.scrollToIndex(index, { align: 'center' });
-      markMessage(String(eventId));
+      const row = albums.rowOf(index);
+      rowVirtualizer.scrollToIndex(row, { align: 'center' });
+      markMessage(String(messages[row]?.signature || ''));
     },
     onReaction,
     onReply: startReply,
     onScrollTo: (index) => {
       if (index < 0) return;
-      rowVirtualizer.scrollToIndex(index, { align: 'center' });
-      markMessage(String(messages[index]?.signature || ''));
+      const row = albums.rowOf(index);
+      rowVirtualizer.scrollToIndex(row, { align: 'center' });
+      markMessage(String(messages[row]?.signature || ''));
     },
     onSeen: () => undefined,
   };
@@ -1379,6 +1384,22 @@ export const ReticulumDiscussionDialog = ({
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const index = virtualRow.index;
               const message = messages[index];
+              if (albums.rowOf(index) !== index) {
+                // Its picture stands in the album of another reply.
+                return (
+                  <Box
+                    data-index={index}
+                    key={virtualRow.key}
+                    ref={rowVirtualizer.measureElement}
+                    sx={{
+                      height: 0,
+                      position: 'absolute',
+                      top: 0,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  />
+                );
+              }
               const eventId = String(message?.signature || '');
               const repliedTo = String(message?.repliedTo || '');
               const reply = messageById.get(repliedTo) || null;
@@ -1467,10 +1488,11 @@ export const ReticulumDiscussionDialog = ({
                       }
                     >
                       <MessageItem
+                        album={albums.albumAt(index)}
                         handleReaction={
                           canWrite ? rowActions.onReaction : undefined
                         }
-                        isLast={index === messages.length - 1}
+                        isLast={index === albums.lastRow}
                         isPrivate={false}
                         isScrollTarget={
                           Boolean(markedEventId) &&
@@ -1478,7 +1500,9 @@ export const ReticulumDiscussionDialog = ({
                         }
                         isTemp={false}
                         isUpdating={false}
-                        lastSignature={String(messages.at(-1)?.signature || '')}
+                        lastSignature={String(
+                          messages[albums.lastRow]?.signature || ''
+                        )}
                         message={message}
                         myAddress={myAddress}
                         onDelete={onDelete ? rowActions.onDelete : undefined}
@@ -1576,58 +1600,20 @@ export const ReticulumDiscussionDialog = ({
               padding: '3px 5px',
             }}
           >
-            {(shownFiles.length > 0 || preparingFile) && (
+            {shownFiles.length > 0 && (
               <Box
                 className="reticulum-discussion-composer__attachments"
                 sx={{
-                  alignItems: 'center',
-                  display: 'flex',
-                  // Two rows of chips, more scroll. Short of height they give
-                  // way down to one row, and the typing row never does.
-                  flexShrink: shownFiles.length > 0 ? 1 : 0,
-                  flexWrap: 'wrap',
-                  gap: '6px',
-                  maxHeight: 108,
-                  minHeight:
-                    shownFiles.length > 0
-                      ? DISCUSSION_PHONE_CHIP_ROW_PX
-                      : undefined,
+                  // Short of height the files give way, and the typing row
+                  // never does.
+                  flexShrink: 1,
+                  minHeight: DISCUSSION_PHONE_FILE_ROW_PX,
                   overflowY: 'auto',
                   pt: '3px',
                   px: '3px',
                 }}
               >
-                {preparingStatus}
-                {shownFiles.map((file, index) => (
-                  <Box
-                    key={`${file.fileName}-${index}`}
-                    sx={{
-                      alignItems: 'center',
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      borderRadius: '8px',
-                      boxSizing: 'border-box',
-                      display: 'flex',
-                      gap: 1,
-                      maxWidth: 'min(280px, 100%)',
-                      minHeight: 48,
-                      minWidth: 0,
-                      p: '3px 2px 3px 6px',
-                    }}
-                  >
-                    {fileThumbnail(file, 36)}
-                    {fileNameLabel(file)}
-                    <ComposerDismissButton
-                      desktopIcon={<CloseRoundedIcon sx={{ fontSize: 17 }} />}
-                      keepFocus={keepComposerFocus}
-                      label={t('reticulum:discussion.remove_file', {
-                        fileName: file.fileName,
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                      onClick={() => onRemoveFile(index)}
-                    />
-                  </Box>
-                ))}
+                {fileTray}
               </Box>
             )}
             {/* Keeps the formatting tray and the typing row at their own
@@ -1663,58 +1649,7 @@ export const ReticulumDiscussionDialog = ({
         >
           <Box sx={{ mb: showSizeLip ? 1.25 : 0 }}>{sizeLip}</Box>
           {targetBanner && <Box sx={{ mb: 1 }}>{targetBanner}</Box>}
-          {(shownFiles.length > 0 || preparingFile) && (
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 1,
-                mb: 1,
-                px: 0.25,
-              }}
-            >
-              {preparingStatus}
-              {shownFiles.map((file, index) => (
-                <Box
-                  key={`${file.fileName}-${index}`}
-                  sx={{
-                    alignItems: 'center',
-                    backgroundColor: alpha(
-                      theme.palette.background.default,
-                      0.72
-                    ),
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    gap: 1,
-                    maxWidth: 280,
-                    minHeight: 48,
-                    p: 0.75,
-                  }}
-                >
-                  {fileThumbnail(file, 36)}
-                  {fileNameLabel(file)}
-                  <Tooltip
-                    title={t('reticulum:discussion.remove_attachment', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
-                  >
-                    <IconButton
-                      aria-label={t('reticulum:discussion.remove_file', {
-                        fileName: file.fileName,
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                      onClick={() => onRemoveFile(index)}
-                      size="small"
-                    >
-                      <CloseRoundedIcon sx={{ fontSize: 17 }} />
-                    </IconButton>
-                  </Tooltip>
-                </Box>
-              ))}
-            </Box>
-          )}
+          {shownFiles.length > 0 && <Box sx={{ mb: 1 }}>{fileTray}</Box>}
 
           <Box
             sx={{
@@ -1812,6 +1747,7 @@ export const ReticulumDiscussionDialog = ({
           {sizeCounter}
         </Box>
       )}
+      <DeleteAlbumQuestion number={numberAsked} onAnswer={answer} />
     </Dialog>
   );
 };

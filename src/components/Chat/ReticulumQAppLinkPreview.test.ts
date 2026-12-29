@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
@@ -17,6 +18,7 @@ import {
   parseReticulumQAppLinks,
   ReticulumQAppLinkPreviews,
   resolveReticulumPreviewImageUrl,
+  useReticulumQAppPreview,
 } from './ReticulumQAppLinkPreview';
 
 vi.mock('../../utils/globalApi', () => ({
@@ -288,6 +290,32 @@ describe('ReticulumQAppLinkPreviews', () => {
       expect(screen.getByText('Recovered video')).toBeVisible()
     );
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('takes a preview it has once the link is there, without asking again', async () => {
+    const [link] = parseReticulumQAppLinks(`${qtubeLink}-seen`);
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        /\/arbitrary\/resources/.test(url)
+          ? [{ name: 'Johnny Go Vroom' }]
+          : { title: 'Seen before' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = renderHook(() => useReticulumQAppPreview(link));
+    await waitFor(() =>
+      expect(first.result.current.data?.title).toBe('Seen before')
+    );
+    const asked = fetchMock.mock.calls.length;
+
+    const later = renderHook(
+      ({ now }: { now: typeof link | null }) => useReticulumQAppPreview(now),
+      { initialProps: { now: null as typeof link | null } }
+    );
+    expect(later.result.current.data).toBeNull();
+    later.rerender({ now: link });
+    expect(later.result.current.data?.title).toBe('Seen before');
+    expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 
   it('shows the app icon from the avatar cache, not from the node', async () => {

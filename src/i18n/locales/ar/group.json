@@ -141,6 +141,54 @@
       "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
     }
   },
+  "chat_files": {
+    "album_picture": "الصورة {{number}} من {{total}}",
+    "album_video": "الفيديو {{number}} من {{total}}",
+    "delete_album": "هل تريد حذف هذا الألبوم؟",
+    "delete_album_text": "سيتم حذف كل العناصر ({{number}}) لدى الجميع في هذه الدردشة، ولا يمكن لأحد استعادتها.",
+    "delete_all": "حذف الكل ({{number}})",
+    "download": "تنزيل {{fileName}}، {{size}}",
+    "list": {
+      "empty": "لا شيء هنا بعد",
+      "everyone": "الجميع",
+      "failed": "تعذّرت قراءة ما تمت مشاركته في هذه الدردشة.",
+      "further": "البحث في وقت أبعد",
+      "group_link": "رابط إلى مجموعة",
+      "kinds": {
+        "files": "الملفات",
+        "gifs": "صور GIF",
+        "links": "الروابط",
+        "media": "الوسائط",
+        "sound": "الصوت"
+      },
+      "kinds_label": "الأنواع",
+      "looking": "جارٍ طلب رسائل أقدم من الآخرين",
+      "more": "المزيد",
+      "nothing_found": "لم يُعثر على شيء",
+      "nothing_older": "لم تصل رسائل أقدم",
+      "only_from": "فقط من",
+      "open_q_manager": "فتح Q-Manager",
+      "reached": "يعود إلى {{day}}",
+      "reading": "جارٍ قراءة الرسائل",
+      "search": "البحث في الملفات",
+      "show_in_chat": "إظهار في الدردشة",
+      "title": "الملفات"
+    },
+    "more": "المزيد عن {{fileName}}",
+    "tray": {
+      "as_files": "إرسال كملفات أصلية",
+      "as_pictures": "إرسال كصور",
+      "cancel": "عدم إرسال {{fileName}}",
+      "label": "ملفات للإرسال",
+      "not_sent": "لم يُرسل",
+      "only_pictures_in_edit": "لا يمكن إضافة سوى صورة إلى رسالة أُرسلت من قبل. أرسل الملفات الأخرى في رسالة جديدة.",
+      "place": "{{fileName}}، {{place}} من {{count}}. انقله بمفتاحي السهمين الأيسر والأيمن.",
+      "preparing": "جارٍ التحضير",
+      "sending": "جارٍ الإرسال",
+      "take_out": "إزالة {{fileName}}",
+      "too_many": "يمكن إرسال حتى {{count}} ملفًا في المرة الواحدة. لم تُضف الملفات الأخرى."
+    }
+  },
   "chat_group": {
     "admins_area_only": "هذه المنطقة متاحة لمشرفي المجموعة.",
     "admins_only_access": "يمكن للمشرفين ومالك المجموعة فقط الوصول.",
@@ -244,7 +292,6 @@
     "remove_category_menu": "إزالة الفئة",
     "remove_channel_button": "إزالة القناة",
     "remove_channel_menu": "إزالة القناة",
-    "remove_file": "إزالة الملف",
     "remove_gif": "إزالة GIF",
     "remove_image": "إزالة الصورة",
     "resize_channel_list": "تغيير حجم قائمة القنوات",

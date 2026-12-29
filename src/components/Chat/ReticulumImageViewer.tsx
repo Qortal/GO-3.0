@@ -42,6 +42,7 @@ import {
 } from '../../utils/cleanPastedImage';
 import { createNamedFile } from '../../utils/namedFile';
 import {
+  posterOf,
   resolveChatMediaItem,
   type ChatMediaItem,
   type ResolvedChatMedia,
@@ -276,6 +277,25 @@ export const ReticulumImageViewer = ({
       setResolved(initialResolved());
     }
   }, [gallery, initialResolved, open, resetView, src]);
+
+  // The one it was opened on comes with its address, but not with its picture.
+  useEffect(() => {
+    const first = items?.[gallery!.index];
+    if (!open || !first?.stillHash) return;
+    let cancelled = false;
+    void posterOf(first).then((poster) => {
+      if (cancelled || !poster) return;
+      setResolved((current) => {
+        const known = current[first.key];
+        return known && known !== 'pending' && known.status === 'ready'
+          ? { ...current, [first.key]: { ...known, poster } }
+          : current;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gallery, open, src]);
 
   // Checks and loads in flight, so one is never asked for twice. A check
   // (is it on this device?) and a load (read it into a URL) are separate:
@@ -1043,8 +1063,9 @@ export const ReticulumImageViewer = ({
     const known: Resolution | undefined = item
       ? resolved[item.key]
       : { status: 'ready', src };
-    const slideSrc =
-      known && known !== 'pending' && known.status === 'ready' ? known.src : '';
+    const ready =
+      known && known !== 'pending' && known.status === 'ready' ? known : null;
+    const slideSrc = ready?.src ?? '';
     const kind = item?.kind ?? 'image';
     const isCurrent = position === 'current';
     if (kind === 'video') {
@@ -1058,6 +1079,7 @@ export const ReticulumImageViewer = ({
             key={slideSrc}
             onClick={(event) => event.stopPropagation()}
             playsInline
+            poster={ready?.poster}
             preload="metadata"
             src={slideSrc}
             sx={{

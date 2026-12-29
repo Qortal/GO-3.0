@@ -1224,8 +1224,9 @@ function SubWirePreview({
   );
 }
 
-function QAppPreview({ link }: { link: ReticulumQAppLink }) {
-  const cacheKey = link.link.toLowerCase();
+/** What an app's page says about itself, read from the node once. */
+export function useReticulumQAppPreview(link: ReticulumQAppLink | null) {
+  const cacheKey = link?.link.toLowerCase() ?? '';
   const [data, setData] = useState<QAppPreviewData | null>(() =>
     readCachedPreview(cacheKey)
   );
@@ -1233,7 +1234,13 @@ function QAppPreview({ link }: { link: ReticulumQAppLink }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (data) return;
+    if (data || !link) return;
+    // The link came later than the row did.
+    const cached = readCachedPreview(cacheKey);
+    if (cached) {
+      setData(cached);
+      return;
+    }
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       setFailure('unavailable');
@@ -1259,17 +1266,17 @@ function QAppPreview({ link }: { link: ReticulumQAppLink }) {
     };
   }, [attempt, cacheKey, data, link]);
 
+  const retry = () => {
+    setFailure(null);
+    setAttempt((previous) => previous + 1);
+  };
+  return { data, failure, retry };
+}
+
+function QAppPreview({ link }: { link: ReticulumQAppLink }) {
+  const { data, failure, retry } = useReticulumQAppPreview(link);
   if (failure) {
-    return (
-      <PreviewFailure
-        failure={failure}
-        link={link}
-        onRetry={() => {
-          setFailure(null);
-          setAttempt((previous) => previous + 1);
-        }}
-      />
-    );
+    return <PreviewFailure failure={failure} link={link} onRetry={retry} />;
   }
   if (!data) return <PreviewSkeleton link={link} />;
   if (link.kind === 'qtube') return <QTubePreview data={data} link={link} />;

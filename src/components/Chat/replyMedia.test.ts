@@ -165,11 +165,44 @@ describe('getReplyMedia', () => {
       key: 'att:f-clip.mp4',
       source: { via: 'none' },
     });
-    expect(getReplyMedia(attachment('notes.pdf'))?.kind).toBe('file');
+    expect(getReplyMedia(attachment('notes.pdf', 'Application/PDF'))).toEqual({
+      kind: 'file',
+      key: 'att:f-notes.pdf',
+      source: { via: 'none' },
+      fileName: 'notes.pdf',
+      mimeType: 'application/pdf',
+    });
     // A picture sent as a file is a file card on the row.
     expect(getReplyMedia(attachment('IMG.JPG', 'image/jpeg'))?.kind).toBe(
       'file'
     );
+  });
+
+  it('takes the tiny picture from inside the message, once it is checked', () => {
+    const withPreview = (preview: unknown, rest = {}) => ({
+      reticulumResource: true,
+      fileHash: 'h1',
+      metadata: { preview },
+      ...rest,
+    });
+    const tiny = 'EAoAnQEqIAASAD7t';
+    // Also for one too big or closed to be read from the device.
+    for (const rest of [{}, { sizeBytes: 5_000_000 }, { encrypted: true }]) {
+      expect(
+        getReplyMedia({ images: [withPreview(tiny, rest)] })?.previewUrl
+      ).toMatch(/^data:image\/webp;base64,UklGR/);
+    }
+    for (const fileName of ['clip.mp4', 'notes.pdf']) {
+      expect(
+        getReplyMedia({ attachments: [withPreview(tiny, { fileName })] })
+          ?.previewUrl
+      ).toMatch(/^data:image\/webp;base64,UklGR/);
+    }
+    for (const wrong of ['https://example.org/a.webp', 'PHN2Zz48L3N2Zz4=', 7]) {
+      expect(
+        getReplyMedia({ images: [withPreview(wrong)] })
+      ).not.toHaveProperty('previewUrl');
+    }
   });
 
   it('returns null without media', () => {

@@ -1518,6 +1518,53 @@ describe('reticulum chat: opening payloads in main', () => {
     );
     manager.close();
   });
+
+  it('keeps the small picture of a file for the same people', () => {
+    const recordReference = vi.fn();
+    const local = identity();
+    const manager = new ReticulumChatManager({
+      dbPath: tempDbPath(),
+      validateGroupMember: async () => true,
+      resourceStore: {
+        recordReference,
+        setReferenceState: vi.fn(),
+        hasLiveReference: () => false,
+      } as any,
+    });
+    manager.setLocalDmAddresses([local.address]);
+    const [picture, small] = ['a'.repeat(64), 'b'.repeat(64)];
+    const event = signGroupEvent(identity(), {
+      plaintext: JSON.stringify({
+        images: [
+          {
+            namespace: 'reticulum-group-resource',
+            fileHash: picture,
+            fileName: 'lake.webp',
+            mimeType: 'image/webp',
+            ownerId: String(GROUP_ID),
+            sizeBytes: 100,
+            metadata: {
+              groupId: GROUP_ID,
+              small: { fileHash: small, height: 9, sizeBytes: 5, width: 16 },
+            },
+          },
+        ],
+      }),
+    });
+    (manager as any).syncGroupResourceReferences(event, false);
+    const kept = recordReference.mock.calls.map(([reference]) => reference);
+    expect(kept).toHaveLength(2);
+    expect(JSON.stringify(kept[0])).toContain(picture);
+    expect(JSON.stringify(kept[1])).toContain(small);
+    const without = (reference: unknown) =>
+      Object.fromEntries(
+        Object.entries(reference as object).filter(
+          ([key]) => !/hash|manifest/i.test(key)
+        )
+      );
+    expect(without(kept[1])).toEqual(without(kept[0]));
+    manager.close();
+  });
 });
 
 describe('reticulum chat: v3 snapshots and envelope heads', () => {
@@ -2057,6 +2104,70 @@ describe('reticulum chat: older private-group payloads waiting for their key', (
     expect(found.some((line) => line.startsWith('plain-walrus'))).toBe(true);
     expect(found.filter((line) => line.startsWith('older-walrus'))).toEqual([]);
     manager.close();
+  });
+
+  it("lists the files of encrypted messages only for an account that opens them, and an admins' message only for admins", async () => {
+    const held = (name: string) =>
+      JSON.stringify({
+        messageText: '',
+        attachments: [
+          { reticulumResource: true, fileHash: `hash-${name}`, fileName: name },
+        ],
+      });
+    const listed = async (admin: boolean, withKey: boolean) => {
+      const { manager } = makeManager({ admin });
+      const author = identity();
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'older',
+          encryptedPayload: legacyGroupPayload(1, groupKey(9), held('older')),
+        }),
+        false
+      );
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'sealed',
+          authorSeq: 2,
+          plaintext: held('sealed'),
+          seal: { scope: 'g', key: groupKey(9) },
+        }),
+        false
+      );
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'for-admins',
+          plaintext: held('for-admins'),
+          seal: { scope: 'a', key: groupKey(11) },
+        }),
+        false
+      );
+      if (withKey) {
+        manager.setE2eKeys({
+          group: [
+            { groupId: GROUP_ID, scope: 'g', keyNumber: 1, key: groupKey(9) },
+            { groupId: GROUP_ID, scope: 'a', keyNumber: 1, key: groupKey(11) },
+          ],
+        });
+      }
+      const page = await manager.listGroupFiles(GROUP_ID);
+      manager.close();
+      return page.entries
+        .map(
+          (entry) =>
+            `${entry.eventId}${entry.adminsOnly ? ' (admins)' : ''}: ${entry.attachments[0].fileName}`
+        )
+        .sort();
+    };
+    expect(await listed(false, false)).toEqual([]);
+    expect(await listed(false, true)).toEqual([
+      'older: older',
+      'sealed: sealed',
+    ]);
+    expect(await listed(true, true)).toEqual([
+      'for-admins (admins): for-admins',
+      'older: older',
+      'sealed: sealed',
+    ]);
   });
 
   it("shows nothing again for an older payload its new key doesn't open", async () => {

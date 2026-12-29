@@ -99,14 +99,8 @@ vi.mock('./SpellCheckContextMenu', () => ({
 }));
 vi.mock('./MessageItem', () => ({ ReplyPreview: none }));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: none }));
-vi.mock('./ReticulumLargeImageDialog', () => ({
-  ReticulumLargeImageDialog: none,
-}));
 vi.mock('./ReticulumMessageExpiryButton', () => ({
   ReticulumMessageExpiryButton: none,
-}));
-vi.mock('./ReticulumGifCompressionStatus', () => ({
-  ReticulumGifCompressionStatus: none,
 }));
 vi.mock('./MessageSizeLimitLip', () => ({ MessageSizeLimitLip: none }));
 vi.mock('../Snackbar/LoadingSnackbar', () => ({ LoadingSnackbar: none }));
