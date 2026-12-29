@@ -117,6 +117,7 @@ import {
   readClipboardImageFile,
 } from '../../utils/nativeClipboardImage';
 import { ClipboardImagePasteChip } from './ClipboardImagePasteChip';
+import { renderMentionLabel, withKnownMentions } from './pastedMentions';
 import {
   cleanPastedFiles,
   describeLastCleanFailure,
@@ -1136,10 +1137,6 @@ export type MentionSuggestionItem = {
   kind: 'person' | 'here' | 'everyone' | 'group' | 'channel';
   description: string;
   iconText?: string;
-};
-
-const renderMentionLabel = (node: { attrs: Record<string, unknown> }) => {
-  return String(node.attrs.label ?? node.attrs.id ?? '').replace(/^@/, '');
 };
 
 const Tiptap = ({
@@ -2396,6 +2393,8 @@ const Tiptap = ({
         liveEditorHandlersRef.current?.handleKeyDown?.(view, event),
       handlePaste: (view, event, slice) =>
         liveEditorHandlersRef.current?.handlePaste?.(view, event, slice),
+      // Of what is pasted and what is dropped.
+      transformPasted: (slice) => withKnownMentions(slice, usersRef.current),
     }),
     [editorAttributeStyle, enterSends]
   );

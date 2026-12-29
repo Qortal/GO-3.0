@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ComponentProps } from 'react';
 import type { Editor } from '@tiptap/core';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -259,5 +260,125 @@ describe('pasting text into the chat composer', () => {
     expect(editor.getHTML()).toBe(all.replace(' d', ''));
     undo();
     expect(editor.getHTML()).toBe(typed);
+  });
+});
+
+describe('a mention that is pasted', () => {
+  const box = async (props: Partial<ComponentProps<typeof Tiptap>> = {}) => {
+    let editor: Editor | null = null;
+    render(
+      <Tiptap
+        enableMentions
+        isChat
+        membersWithNames={['Alice', 'Bob']}
+        onEnter={() => undefined}
+        placeholder="Message"
+        setEditorRef={(value: Editor) => {
+          editor = value;
+        }}
+        {...props}
+      />
+    );
+    await waitFor(() => expect(editor).not.toBeNull());
+    const data = (html: string) => ({
+      files: [],
+      items: [{ kind: 'string', type: 'text/html' }],
+      types: ['text/html'],
+      getData: (type: string) => (type === 'text/html' ? html : ''),
+    });
+    const mentions = () => {
+      const found: [string, string][] = [];
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'mention') {
+          found.push([node.attrs.id, node.attrs.label]);
+        }
+      });
+      return found;
+    };
+    return {
+      editor,
+      mentions,
+      paste: (html: string) =>
+        fireEvent.paste(editor.view.dom, { clipboardData: data(html) }),
+      drop: (html: string) => {
+        vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({
+          pos: 1,
+          inside: 0,
+        });
+        fireEvent.drop(editor.view.dom, { dataTransfer: data(html) });
+      },
+    };
+  };
+  const mention = (id: string, label: string) =>
+    `<span data-type="mention" data-id="${id}" data-label="${label}">${label}</span>`;
+
+  it.each(['paste', 'drop'] as const)(
+    'stays one only for somebody the list has by this name (%s)',
+    async (way) => {
+      const chat = await box();
+      chat[way](
+        `<p>${mention('Bob', 'Bob')}, ${mention('Bob', 'Alice')}, <strong>${mention('Eve', 'Eve')}</strong></p>`
+      );
+      expect(chat.mentions()).toEqual([['Bob', 'Bob']]);
+      expect(chat.editor.getText()).toBe('Bob, Alice, Eve');
+      expect(chat.editor.getHTML()).toContain('<strong>Eve</strong>');
+    }
+  );
+
+  it('is looked for in lists and quotes too', async () => {
+    const chat = await box();
+    chat.paste(
+      `<ul><li><p>${mention('Eve', 'Alice')}</p></li></ul><blockquote><p>${mention('Alice', 'Alice')}</p></blockquote>`
+    );
+    expect(chat.mentions()).toEqual([['Alice', 'Alice']]);
+  });
+
+  it('leaves nothing behind when it has no name', async () => {
+    const chat = await box();
+    chat.paste(
+      '<p>a<span data-type="mention" data-id="" data-label=""></span>b</p>'
+    );
+    expect(chat.editor.getHTML()).toBe('<p>ab</p>');
+  });
+
+  it('knows the people of a list that came later', async () => {
+    let editor: Editor | null = null;
+    const props = {
+      enableMentions: true,
+      isChat: true,
+      onEnter: () => undefined,
+      placeholder: 'Message',
+      setEditorRef: (value: Editor) => {
+        editor = value;
+      },
+    };
+    const view = render(<Tiptap {...props} membersWithNames={[]} />);
+    await waitFor(() => expect(editor).not.toBeNull());
+    view.rerender(<Tiptap {...props} membersWithNames={['Bob']} />);
+    const html = `<p>${mention('Bob', 'Bob')}</p>`;
+    fireEvent.paste(editor.view.dom, {
+      clipboardData: {
+        files: [],
+        items: [{ kind: 'string', type: 'text/html' }],
+        types: ['text/html'],
+        getData: (type: string) => (type === 'text/html' ? html : ''),
+      },
+    });
+    expect(editor.getHTML()).toContain('data-id="Bob"');
+  });
+
+  it('comes back as it was cut from the box', async () => {
+    const chat = await box();
+    act(
+      () =>
+        void chat.editor.commands.setContent(
+          `<p>Hi ${mention('Bob', 'Bob')} there</p>`
+        )
+    );
+    const before = chat.editor.getHTML();
+    act(() => void chat.editor.commands.clearContent());
+    chat.paste(before);
+    expect(chat.editor.getHTML()).toBe(before);
+    expect(chat.mentions()).toEqual([['Bob', 'Bob']]);
   });
 });
