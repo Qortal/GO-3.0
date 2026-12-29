@@ -358,7 +358,7 @@ describe('ReplyImageThumbnail', () => {
     expect(img).toHaveAttribute('alt', '');
   });
 
-  it('draws an icon for a video and nothing for a file', () => {
+  it('draws an icon for a video, and one for the kind of a file', () => {
     const { rerender } = render(
       <ReplyImageThumbnail
         media={{ kind: 'video', key: 'att:v', source: { via: 'none' } }}
@@ -368,13 +368,90 @@ describe('ReplyImageThumbnail', () => {
     expect(screen.getByTestId('VideocamRoundedIcon')).toBeInTheDocument();
     expect(thumbnailImg()).toBeNull();
 
-    rerender(
+    for (const [fileName, mimeType, icon] of [
+      ['a.pdf', 'application/pdf', 'PictureAsPdfRoundedIcon'],
+      ['a.pdf', 'application/octet-stream', 'PictureAsPdfRoundedIcon'],
+      ['a.zip', 'application/zip', 'FolderZipRoundedIcon'],
+      ['a.mp3', '', 'GraphicEqRoundedIcon'],
+      ['a.jpg', 'image/jpeg', 'ImageRoundedIcon'],
+      ['a.txt', 'text/plain', 'DescriptionRoundedIcon'],
+      [
+        'a.apk',
+        'application/vnd.android.package-archive',
+        'InsertDriveFileRoundedIcon',
+      ],
+      [undefined, undefined, 'InsertDriveFileRoundedIcon'],
+    ] as const) {
+      rerender(
+        <ReplyImageThumbnail
+          media={{
+            kind: 'file',
+            key: 'att:f',
+            source: { via: 'none' },
+            fileName,
+            mimeType,
+          }}
+          size="36px"
+        />
+      );
+      expect(screen.getByTestId(icon)).toBeInTheDocument();
+    }
+    expect(getStatus).not.toHaveBeenCalled();
+  });
+
+  it('shows the tiny picture from the message until the real one is here', async () => {
+    const previewUrl = 'data:image/webp;base64,UklGRg==';
+    getStatus.mockResolvedValueOnce({ success: true, complete: false });
+    let onResource: (payload: unknown) => void = () => {};
+    (window as any).reticulumChat = {
+      onResource: (listener: typeof onResource) => {
+        onResource = listener;
+        return () => {};
+      },
+    };
+    render(
       <ReplyImageThumbnail
-        media={{ kind: 'file', key: 'att:f', source: { via: 'none' } }}
+        media={{
+          kind: 'image',
+          key: 'rt:h-soft',
+          source: { via: 'reticulum', fileHash: 'h-soft' },
+          previewUrl,
+        }}
         size="36px"
       />
     );
-    expect(screen.queryByTestId('reply-thumbnail')).toBeNull();
-    expect(getStatus).not.toHaveBeenCalled();
+    expect(thumbnailImg()).toHaveAttribute('src', previewUrl);
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
+    await act(async () => {});
+    await act(async () => onResource({ fileHash: 'h-soft', complete: true }));
+    await waitFor(() =>
+      expect(thumbnailImg()?.getAttribute('src')).toMatch(/^blob:/)
+    );
+    // The real one can't be drawn: the tiny one again, and then the icon.
+    getStatus.mockResolvedValue({ success: true, complete: false });
+    fireEvent.error(thumbnailImg()!);
+    expect(thumbnailImg()).toHaveAttribute('src', previewUrl);
+    fireEvent.error(thumbnailImg()!);
+    expect(thumbnailImg()).toBeNull();
+    expect(screen.getByTestId('ImageRoundedIcon')).toBeInTheDocument();
+  });
+
+  it('puts a play sign on a video once its picture is drawn', () => {
+    render(
+      <ReplyImageThumbnail
+        media={{
+          kind: 'video',
+          key: 'att:v',
+          source: { via: 'none' },
+          previewUrl: 'data:image/webp;base64,UklGRg==',
+        }}
+        size="36px"
+      />
+    );
+    expect(screen.getByTestId('VideocamRoundedIcon')).toBeInTheDocument();
+    expect(screen.queryByTestId('PlayArrowRoundedIcon')).toBeNull();
+    fireEvent.load(thumbnailImg()!);
+    expect(screen.queryByTestId('VideocamRoundedIcon')).toBeNull();
+    expect(screen.getByTestId('PlayArrowRoundedIcon')).toBeInTheDocument();
   });
 });

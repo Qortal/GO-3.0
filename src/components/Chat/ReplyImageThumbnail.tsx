@@ -9,6 +9,9 @@
  * network request and never revokes an object URL: every URL it uses belongs
  * to someone else (the mobile resource blob map, gifMediaCache,
  * blobControllerAtom).
+ *
+ * Without the picture itself it shows the tiny one that came inside the
+ * message, and without that a sign for what kind of file it is.
  */
 import {
   useCallback,
@@ -20,10 +23,12 @@ import {
 import { alpha, Box, useTheme, type SxProps, type Theme } from '@mui/material';
 import GifRoundedIcon from '@mui/icons-material/GifRounded';
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import VideocamRoundedIcon from '@mui/icons-material/VideocamRounded';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { blobKeySelector } from '../../atoms/global';
+import { ChatFileIcon } from './ChatFileIcon';
 import {
   peekLibraryGifUrl,
   subscribeLibraryGifCached,
@@ -143,9 +148,9 @@ const noSubscription = () => () => {};
 const noSnapshot = () => null;
 
 /**
- * The thumbnail's src for `media`, or null for an icon. `onError` marks the
- * src as failed; a Reticulum URL gets one fresh lookup first (an expired
- * desktop token).
+ * The thumbnail's src for `media`, or null for an icon: the picture itself,
+ * else the tiny one from the message. `onError` marks the src as failed; a
+ * Reticulum URL gets one fresh lookup first (an expired desktop token).
  */
 function useReplyThumbnailSrc(media: ReplyMedia | null): {
   src: string | null;
@@ -163,6 +168,7 @@ function useReplyThumbnailSrc(media: ReplyMedia | null): {
   } | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
+  const [failedPreview, setFailedPreview] = useState<string | null>(null);
   const retriedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -239,17 +245,25 @@ function useReplyThumbnailSrc(media: ReplyMedia | null): {
     candidate = qdnBlob?.blobUrl ?? null;
   }
   const safe = isSafeReplyThumbnailSrc(candidate) ? candidate : null;
-  const src = safe && failed !== `${mediaKey}|${safe}` ? safe : null;
+  const picture = safe && failed !== `${mediaKey}|${safe}` ? safe : null;
+  const preview =
+    media?.previewUrl && media.previewUrl !== failedPreview
+      ? media.previewUrl
+      : null;
+  const src = picture ?? preview;
 
   const onError = useCallback(() => {
-    if (!src) return;
-    setFailed(`${mediaKey}|${src}`);
+    if (!picture) {
+      setFailedPreview(preview);
+      return;
+    }
+    setFailed(`${mediaKey}|${picture}`);
     if (fileHash && retriedKeyRef.current !== mediaKey) {
       retriedKeyRef.current = mediaKey;
       forgetReticulumThumbnailUrl(fileHash);
       setRetryNonce((value) => value + 1);
     }
-  }, [fileHash, mediaKey, src]);
+  }, [fileHash, mediaKey, picture, preview]);
 
   return { src, onError };
 }
@@ -271,7 +285,8 @@ const KIND_ICONS = {
 } as const;
 
 /** Icon size as a share of the thumbnail; the bare GIF letters need more. */
-const KIND_ICON_SCALE = { image: 0.55, gif: 0.8, video: 0.55 } as const;
+const ICON_SCALE = 0.55;
+const GIF_ICON_SCALE = 0.8;
 
 export function ReplyImageThumbnail({
   media,
@@ -287,10 +302,14 @@ export function ReplyImageThumbnail({
   // transparent picture does not show it through.
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
-  // Files keep today's look: text only.
-  if (!media || media.kind === 'file') return null;
-  const Icon = KIND_ICONS[media.kind] ?? ImageRoundedIcon;
-  const iconScale = KIND_ICON_SCALE[media.kind] ?? 0.55;
+  if (!media) return null;
+  const iconScale = media.kind === 'gif' ? GIF_ICON_SCALE : ICON_SCALE;
+  const iconSx: SxProps<Theme> = {
+    color: 'text.secondary',
+    fontSize: `calc(${size} * ${iconScale})`,
+  };
+  const Icon =
+    media.kind === 'file' ? null : (KIND_ICONS[media.kind] ?? ImageRoundedIcon);
 
   return (
     <Box
@@ -324,15 +343,16 @@ export function ReplyImageThumbnail({
     >
       {/* The icon stays under the picture until it has drawn, with no change
           in size. */}
-      {(!src || loadedSrc !== src) && (
-        <Icon
-          aria-hidden
-          sx={{
-            color: 'text.secondary',
-            fontSize: `calc(${size} * ${iconScale})`,
-          }}
-        />
-      )}
+      {(!src || loadedSrc !== src) &&
+        (Icon ? (
+          <Icon aria-hidden sx={iconSx} />
+        ) : (
+          <ChatFileIcon
+            fileName={media.fileName}
+            mimeType={media.mimeType}
+            sx={iconSx}
+          />
+        ))}
       {src && (
         <Box
           component="img"
@@ -356,6 +376,18 @@ export function ReplyImageThumbnail({
             objectFit: 'cover',
             position: 'absolute',
             width: '100%',
+          }}
+        />
+      )}
+      {src && loadedSrc === src && media.kind === 'video' && (
+        <PlayArrowRoundedIcon
+          aria-hidden
+          sx={{
+            backgroundColor: alpha(theme.palette.common.black, 0.55),
+            borderRadius: '50%',
+            color: theme.palette.common.white,
+            fontSize: `calc(${size} * 0.45)`,
+            position: 'relative',
           }}
         />
       )}

@@ -12,6 +12,13 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **A reply shows the file it answers** _(shared)_ — a reply to a file has its
+  icon and its name, where it only said "Attachment", in the chat and above the
+  text you write. A video or a picture that isn't on the device yet shows the
+  small preview that comes inside its message, once its sender's app adds one.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

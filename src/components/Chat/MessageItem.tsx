@@ -142,11 +142,8 @@ import {
 import { CustomStyledMenu } from '../ContextMenu';
 import FormatQuoteRoundedIcon from '@mui/icons-material/FormatQuoteRounded';
 import { ReplyImageThumbnail } from './ReplyImageThumbnail';
-import {
-  getReplyMedia,
-  hasReplyPreviewText,
-  replyMediaLabelKey,
-} from './replyMedia';
+import { ReplyMediaLabel } from './ReplyMediaLabel';
+import { getReplyMedia, hasReplyPreviewText } from './replyMedia';
 import { ReticulumRoleBadge } from './ReticulumRoleBadge';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { createReticulumImageRequestGate } from './reticulumImageRequestGate';
@@ -4082,9 +4079,7 @@ export const MessageItemComponent = ({
                         lineHeight: 1.35,
                       }}
                     >
-                      {t(replyMediaLabelKey(replyMedia.kind), {
-                        postProcess: 'capitalizeFirstChar',
-                      })}
+                      <ReplyMediaLabel media={replyMedia} />
                     </Typography>
                   )}
                 </Box>

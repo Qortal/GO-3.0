@@ -15,11 +15,8 @@ import {
   COMPOSER_DISMISS_ICON_PX,
 } from './composerCornerLayout';
 import { ReplyImageThumbnail } from './ReplyImageThumbnail';
-import {
-  extractReplyPreviewText,
-  getReplyMedia,
-  replyMediaLabelKey,
-} from './replyMedia';
+import { ReplyMediaLabel } from './ReplyMediaLabel';
+import { extractReplyPreviewText, getReplyMedia } from './replyMedia';
 
 type ComposerReplyPreviewProps = {
   /** The message being replied to. */
@@ -188,22 +185,22 @@ export const ComposerReplyPreview = ({
             }}
           >
             {previewText ||
-              (media && media.kind !== 'file'
-                ? t(replyMediaLabelKey(media.kind), {
-                    postProcess: 'capitalizeFirstChar',
-                  })
-                : attachmentCount > 1
-                  ? t('core:composer.attachment_count', {
-                      count: attachmentCount,
-                      postProcess: 'capitalizeFirstChar',
-                    })
-                  : attachmentCount === 1
-                    ? t('core:attachment', {
-                        postProcess: 'capitalizeFirstChar',
-                      })
-                    : t('core:message.message', {
-                        postProcess: 'capitalizeFirstChar',
-                      }))}
+              (media && (media.kind !== 'file' || attachmentCount === 1) ? (
+                <ReplyMediaLabel media={media} />
+              ) : attachmentCount > 1 ? (
+                t('core:composer.attachment_count', {
+                  count: attachmentCount,
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ) : attachmentCount === 1 ? (
+                t('core:attachment', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ) : (
+                t('core:message.message', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ))}
           </Typography>
         </Box>
       </Box>

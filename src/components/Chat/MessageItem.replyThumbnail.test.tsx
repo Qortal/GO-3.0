@@ -136,6 +136,27 @@ afterEach(() => {
 });
 
 describe('MessageItem reply thumbnail', () => {
+  it('names the quoted file and shows its kind, its real ending visible', () => {
+    renderItem({
+      reply: pictureReply({
+        images: [],
+        attachments: [
+          {
+            reticulumResource: true,
+            fileHash: 'f1',
+            fileName: 'holiday\u202Egpj.apk',
+            mimeType: 'application/vnd.android.package-archive',
+          },
+        ],
+      }),
+    });
+    expect(screen.getByTitle('holidaygpj.apk')).toBeInTheDocument();
+    expect(thumbnail()).toContainElement(
+      screen.getByTestId('InsertDriveFileRoundedIcon')
+    );
+    expect(thumbnailImg()).toBeNull();
+  });
+
   it('shows the quoted picture and "Photo" when the original has no text', async () => {
     const scrollToItem = vi.fn();
     renderItem({ reply: pictureReply(), scrollToItem });

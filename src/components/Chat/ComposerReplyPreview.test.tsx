@@ -212,6 +212,33 @@ describe('ComposerReplyPreview thumbnail', () => {
     );
     expect(screen.getByText('Video')).toBeInTheDocument();
     expect(screen.getByTestId('VideocamRoundedIcon')).toBeInTheDocument();
+
+    const file = (fileName: string) => ({
+      reticulumResource: true,
+      fileHash: fileName,
+      fileName,
+      mimeType: 'application/pdf',
+    });
+    rerender(
+      <ComposerReplyPreview
+        message={{ senderName: 'alice', attachments: [file('plan.pdf')] }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByTitle('plan.pdf')).toHaveTextContent('plan.pdf');
+    expect(screen.getByTestId('PictureAsPdfRoundedIcon')).toBeInTheDocument();
+
+    rerender(
+      <ComposerReplyPreview
+        message={{
+          senderName: 'alice',
+          attachments: [file('plan.pdf'), file('map.pdf')],
+        }}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.queryByTitle('plan.pdf')).toBeNull();
+    expect(screen.getByText('2 attachments')).toBeInTheDocument();
   });
 
   it('jumps to the message from the picture too', async () => {
