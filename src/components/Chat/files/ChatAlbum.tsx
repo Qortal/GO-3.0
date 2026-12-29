@@ -140,9 +140,7 @@ const AlbumTile = ({
       data-chat-file={file.id}
       onClick={() => void open()}
       sx={(theme) => ({
-        backgroundColor: isPicture
-          ? alpha(theme.palette.text.primary, 0.07)
-          : theme.palette.common.black,
+        backgroundColor: alpha(theme.palette.text.primary, 0.07),
         display: 'block',
         height: '100%',
         overflow: 'hidden',
@@ -159,16 +157,18 @@ const AlbumTile = ({
       {!picture && !file.previewUrl && (
         <KindIcon
           aria-hidden
-          sx={(theme) => ({
-            color: isPicture
-              ? theme.palette.text.secondary
-              : alpha(theme.palette.common.white, 0.6),
-            fontSize: 28,
-            left: 'calc(50% - 14px)',
-            opacity: Sign || isLoading ? 0 : 1,
+          sx={{
+            color: 'text.secondary',
             position: 'absolute',
-            top: 'calc(50% - 14px)',
-          })}
+            // Out of the way where the middle has something to press.
+            ...(Sign || isLoading
+              ? { fontSize: 20, left: 8, top: 8 }
+              : {
+                  fontSize: 28,
+                  left: 'calc(50% - 14px)',
+                  top: 'calc(50% - 14px)',
+                }),
+          }}
         />
       )}
       {!picture && file.previewUrl && <SoftPreview url={file.previewUrl} />}
