@@ -239,6 +239,10 @@ import {
   type ReticulumDiscussionDraft,
   type ReticulumDiscussionFile,
 } from './ReticulumDiscussionDialog';
+import {
+  discussionAnswerScope,
+  discussionFirstEventId,
+} from './reticulumDiscussionRoot';
 import { fileToBase64 } from '../../utils/fileReading';
 import { getPrimaryNamesForAddresses } from '../Group/groupApi';
 import {
@@ -2386,6 +2390,8 @@ export const ChatGroup = ({
     useState('');
   const [reticulumDiscussionMessages, setReticulumDiscussionMessages] =
     useState<any[]>([]);
+  const [reticulumDiscussionOpenedScope, setReticulumDiscussionOpenedScope] =
+    useState<GroupSendScope | null>(null);
   const [isReticulumDiscussionLoading, setIsReticulumDiscussionLoading] =
     useState(false);
   const [reticulumDiscussionFiles, setReticulumDiscussionFiles] = useState<
@@ -3980,22 +3986,34 @@ export const ChatGroup = ({
     reticulumComposerScope,
     selectedGroup,
   ]);
+  // A reply to an admins-only message stays admins only.
+  const reticulumDiscussionAnswerScope = useMemo(
+    () =>
+      discussionAnswerScope({
+        rootEventId: reticulumDiscussionRootId,
+        openedScope: reticulumDiscussionOpenedScope,
+        channelMessages: messages,
+        discussionMessages: reticulumDiscussionMessages,
+      }),
+    [
+      messages,
+      reticulumDiscussionMessages,
+      reticulumDiscussionOpenedScope,
+      reticulumDiscussionRootId,
+    ]
+  );
   // A thread reply goes to admins only as its send seals it (in a channel
-  // only admins read, or under an admins-only message: the root found as
-  // sendReticulumDiscussionReply finds it) when the admin key can seal it
-  // now. The thread's reply box then says so, as the composer does.
+  // only admins read, or under an admins-only message) when the admin key can
+  // seal it now. The thread's reply box then says so, as the composer does.
   const reticulumDiscussionReplyAdminsOnly = useMemo(() => {
     if (!reticulumChatEnabled || !reticulumDiscussionRootId) return false;
     const groupId = Number(selectedGroup);
     if (!Number.isInteger(groupId) || groupId <= 0) return false;
-    const rootMessage = messages.find(
-      (item) => (item?.signature || item?.id) === reticulumDiscussionRootId
-    );
     const scope = groupEventScope({
       eventType: 'message',
       channelId: selectedReticulumChannelId,
       channelReadMode: selectedReticulumChannel?.readMode,
-      targetScope: groupEnvelopeScopeOf(rootMessage?.e2eScope),
+      targetScope: reticulumDiscussionAnswerScope,
     });
     return threadReplyE2eState({
       preview: previewGroupSend(decideGroupSendNow(groupId, scope)),
@@ -4016,8 +4034,8 @@ export const ChatGroup = ({
     groupSendingKeysRevision,
     isPrivate,
     isReticulumChannelAdmin,
-    messages,
     reticulumChatEnabled,
+    reticulumDiscussionAnswerScope,
     reticulumDiscussionRootId,
     selectedGroup,
     selectedReticulumChannel?.readMode,
@@ -6928,6 +6946,17 @@ export const ChatGroup = ({
       const sequence = ++reticulumDiscussionLoadSequenceRef.current;
       try {
         const events = await getReticulumDiscussionMessages(rootEventId);
+        const firstEventId = discussionFirstEventId(rootEventId, events);
+        if (
+          firstEventId !== rootEventId &&
+          reticulumDiscussionLoadSequenceRef.current === sequence
+        ) {
+          // Opened from a reply: read again as its first message's, which
+          // also ends the loading.
+          reticulumDiscussionLoadSequenceRef.current += 1;
+          setReticulumDiscussionRootId(firstEventId);
+          return;
+        }
         const converted = await Promise.all(
           events.map((event) => convertReticulumEventToChatItem(event))
         );
@@ -6964,6 +6993,9 @@ export const ChatGroup = ({
       const rootEventId =
         reticulumDiscussionIndex.rootByEventId[eventId] || eventId;
       setReticulumDiscussionRootId(rootEventId);
+      setReticulumDiscussionOpenedScope(
+        groupEnvelopeScopeOf(message?.e2eScope)
+      );
       setReticulumDiscussionMessages([]);
       setIsReticulumDiscussionLoading(true);
     },
@@ -7152,17 +7184,13 @@ export const ChatGroup = ({
           ...messageExpiryPayload,
           version: 3,
         });
-        // A reply to an admins-only message stays admins only.
-        const rootMessage = messages.find(
-          (item) => (item?.signature || item?.id) === reticulumDiscussionRootId
-        );
         const result = await publishReticulumGroupChatEvent({
           payload,
           eventType: 'message',
           mentionedAddresses,
           mentionTargets,
           replyToEventId: reticulumDiscussionRootId,
-          targetScope: groupEnvelopeScopeOf(rootMessage?.e2eScope),
+          targetScope: reticulumDiscussionAnswerScope,
         });
         if (!result?.success) {
           throw new Error(result?.error || 'Unable to send discussion reply');
@@ -7201,11 +7229,11 @@ export const ChatGroup = ({
       canWriteSelectedReticulumChannel,
       isSending,
       loadReticulumDiscussion,
-      messages,
       myAddress,
       publishReticulumGroupChatEvent,
       resolveMentionedAddresses,
       resolveMentionTargets,
+      reticulumDiscussionAnswerScope,
       reticulumDiscussionFiles,
       reticulumDiscussionRootId,
       selectedGroup,

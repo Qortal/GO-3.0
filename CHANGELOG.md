@@ -65,6 +65,13 @@ marked _shared_ also affect the desktop Hub. The format is based on
   coming. A single new message shows as fast as before. The window of a
   conversation keeps your place too, and no longer shows a spinner with every
   reply.
+- **Pasted text goes in at the cursor** _(shared)_ — in a group's message box
+  it started on a line of its own, also in the middle of a sentence. Undo takes
+  the paste back on its own.
+- **A discussion opened from one of its replies** _(shared)_ — it took that
+  reply for its first message: it counted no replies, didn't show new ones, and
+  answers went to that reply. It now has its real first message, also when that
+  was deleted or isn't loaded.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
