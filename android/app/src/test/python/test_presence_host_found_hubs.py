@@ -225,12 +225,17 @@ def test_only_with_the_work_done_for_it():
 def test_not_one_that_is_no_use():
     with Rig() as rig:
         assert _hears(rig.pb, _stamped(_info()))
+        asks = _info(DST_COST=RNS.Transport.DESTINATION_COST, PR_COST=RNS.Transport.PR_COST)
+        assert _hears(rig.pb, _stamped(asks)) == [("9.9.9.9", 4242)]
         for info in (
             _info(TRANSPORT=False),
             _info(IFAC_NETNAME="another network"),
             _info(INTERFACE_TYPE="RNodeInterface", FREQUENCY=1, BANDWIDTH=1,
                   SPREADINGFACTOR=7, CODINGRATE=5),
             _info(host="192.168.1.1"),
+            # It passes on nothing with less work in it than GO's.
+            _info(DST_COST=RNS.Transport.DESTINATION_VALUE + 1),
+            _info(PR_COST=RNS.Transport.PR_VALUE + 1),
         ):
             assert _hears(rig.pb, _stamped(info)) == [], info
 

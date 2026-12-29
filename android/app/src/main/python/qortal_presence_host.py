@@ -1661,6 +1661,8 @@ def _note_found_hub(pb, info):
         return
     if info.get("transport") is not True or "ifac_netname" in info or "ifac_netkey" in info:
         return
+    if not _is_worth(info):
+        return
     host, port = info.get("reachable_on"), info.get("port")
     if not _is_usable_endpoint(host, port):
         return
@@ -1671,6 +1673,17 @@ def _note_found_hub(pb, info):
         while len(_found_candidates) > _FOUND_CANDIDATES_MAX:
             _found_candidates.pop(next(iter(_found_candidates)))
     _look_for_people(pb)
+
+
+def _is_worth(info):
+    """Whether the work GO puts into its stamps is enough for this hub: it passes
+    on nothing of what has too little in it, and doesn't say so."""
+    import RNS
+
+    asked = {"dst_cost": RNS.Transport.DESTINATION_VALUE, "pr_cost": RNS.Transport.PR_VALUE}
+    # In steps of 1/256, as it was announced: 15.8 is a little more there.
+    steps = RNS.Stamps.quantize_cost
+    return all(steps(info.get(name) or 0) <= steps(value) for name, value in asked.items())
 
 
 def _one_spelling(host):
