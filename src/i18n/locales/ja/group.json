@@ -1230,7 +1230,8 @@
     "verification_failed": "検証に失敗しました",
     "view_replies_one": "{{count}} 件の返信を表示",
     "view_replies_other": "{{count}} 件の返信を表示",
-    "waiting_for_key": "このメッセージを表示するための鍵を待っています"
+    "waiting_for_key": "このメッセージを表示するための鍵を待っています",
+    "whole_conversation": "会話全体を表示"
   },
   "mute": {
     "for_15_minutes": "15分間",

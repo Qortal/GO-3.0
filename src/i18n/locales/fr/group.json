@@ -1230,7 +1230,8 @@
     "verification_failed": "Échec de la vérification",
     "view_replies_one": "voir {{count}} réponse",
     "view_replies_other": "voir {{count}} réponses",
-    "waiting_for_key": "En attente de la clé pour afficher ce message"
+    "waiting_for_key": "En attente de la clé pour afficher ce message",
+    "whole_conversation": "afficher toute la conversation"
   },
   "mute": {
     "for_15_minutes": "Pendant 15 minutes",

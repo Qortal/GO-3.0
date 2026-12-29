@@ -275,4 +275,26 @@ describe('a conversation', () => {
         .map((event) => event.eventId)
     ).toEqual(['first', 'reply', 'to-first', 'to-reply']);
   });
+
+  it('is whole without its first message, which expired or never came', () => {
+    const anna = author();
+    const { manager } = open([
+      anna('other-first', 1),
+      anna('other-reply', 2, { replyToEventId: 'other-first' }),
+      anna('reply', 3, { replyToEventId: 'gone' }),
+      anna('deeper', 4, { replyToEventId: 'reply' }),
+      anna('beside', 5, { replyToEventId: 'gone' }),
+    ]);
+    // From any message in it, and by the missing one, as it is read again.
+    for (const from of ['reply', 'deeper', 'beside', 'gone']) {
+      expect(
+        manager
+          .getDiscussionMessages(GROUP_ID, 'general', from)
+          .map((event) => event.eventId)
+      ).toEqual(['reply', 'deeper', 'beside']);
+    }
+    expect(manager.getDiscussionMessages(GROUP_ID, 'general', 'none')).toEqual(
+      []
+    );
+  });
 });

@@ -103,6 +103,7 @@ const openFrom = async (
       const [rootId, setRootId] = useState('');
       const [messages, setMessages] = useState<unknown[]>([]);
       const [loading, setLoading] = useState(false);
+      const [openedFrom, setOpenedFrom] = useState('');
       const [openedScope, setOpenedScope] = useState<string | null>(null);
       const sequence = useRef(0);
       const shownRootId = useRef(rootId);
@@ -148,6 +149,7 @@ const openFrom = async (
         setOpenSnack: vi.fn(),
         setReticulumDiscussionFiles: vi.fn(),
         setReticulumDiscussionMessages: setMessages,
+        setReticulumDiscussionOpenedFrom: setOpenedFrom,
         setReticulumDiscussionOpenedScope: setOpenedScope,
         setReticulumDiscussionReactions: vi.fn(),
         setReticulumDiscussionReplyTo: vi.fn(),
@@ -191,6 +193,7 @@ const openFrom = async (
           onDelete: () => deleted,
         }) as (message: unknown) => Promise<void>,
         rootId,
+        openedFrom,
         messages: messages as Array<{ signature: string }>,
         open: lift('openReticulumDiscussion', scope) as (
           message: unknown
@@ -249,6 +252,14 @@ describe('a discussion opened from a reply', () => {
       });
     }
   );
+
+  it.each([
+    ['the reply it was opened from', REPLY, 'reply'],
+    ['no message in it when that was the first one', FIRST, ''],
+  ])('opens at %s', async (_where, message, at) => {
+    const { view } = await openFrom(message);
+    expect(view.result.current.openedFrom).toBe(at);
+  });
 
   it('is read again when a reply comes in', async () => {
     const { read, view } = await openFrom(REPLY);

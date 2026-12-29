@@ -1230,7 +1230,8 @@
     "verification_failed": "Kontrollimine ebaõnnestus",
     "view_replies_one": "vaata {{count}} vastust",
     "view_replies_other": "vaata {{count}} vastust",
-    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata"
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata",
+    "whole_conversation": "näita kogu vestlust"
   },
   "mute": {
     "for_15_minutes": "15 minutiks",

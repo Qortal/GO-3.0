@@ -1230,7 +1230,8 @@
     "verification_failed": "Vahvistus epäonnistui",
     "view_replies_one": "näytä {{count}} vastaus",
     "view_replies_other": "näytä {{count}} vastausta",
-    "waiting_for_key": "Odotetaan avainta tämän viestin näyttämiseksi"
+    "waiting_for_key": "Odotetaan avainta tämän viestin näyttämiseksi",
+    "whole_conversation": "näytä koko keskustelu"
   },
   "mute": {
     "for_15_minutes": "15 minuutiksi",

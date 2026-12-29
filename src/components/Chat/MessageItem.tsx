@@ -143,6 +143,10 @@ import { CustomStyledMenu } from '../ContextMenu';
 import FormatQuoteRoundedIcon from '@mui/icons-material/FormatQuoteRounded';
 import { ReplyImageThumbnail } from './ReplyImageThumbnail';
 import {
+  QuotedMessageFrame,
+  WHOLE_CONVERSATION_ROOM_PX,
+} from './QuotedMessageFrame';
+import {
   getReplyMedia,
   hasReplyPreviewText,
   replyMediaLabelKey,
@@ -2993,6 +2997,14 @@ export const MessageItemComponent = ({
     reticulumDiscussionButton && !discussionChipInReactionsRow
   );
 
+  // A reply shows the whole conversation it belongs to, from any place in it.
+  const isConversationReply =
+    Boolean((message as any)?.repliedTo) && !isTemp && !failedSendId;
+  const openWholeConversation =
+    isConversationReply && onOpenReticulumDiscussion
+      ? () => onOpenReticulumDiscussion(message)
+      : undefined;
+
   // What the phone popup offers. The long-press version adds Select text and
   // the details card.
   const phoneActionsHold = phoneActions?.mode === 'hold';
@@ -3021,7 +3033,9 @@ export const MessageItemComponent = ({
             label:
               reticulumDiscussionReplyCount > 0
                 ? reticulumDiscussionLabel
-                : t('group:message_item.reply_in_discussion', capitalized),
+                : isConversationReply
+                  ? t('group:message_item.whole_conversation', capitalized)
+                  : t('group:message_item.reply_in_discussion', capitalized),
             onSelect: () => onOpenReticulumDiscussion(message),
           },
         Boolean(reticulumMessagePlainText) && {
@@ -3834,281 +3848,124 @@ export const MessageItemComponent = ({
 
             {/* Reply preview - active reply */}
             {showReplyPreview && reply && (
-              <ButtonBase
-                className={
-                  reticulumChatEnabled
-                    ? 'reticulum-inline-reply-card'
-                    : undefined
-                }
-                sx={{
-                  borderLeft: reticulumChatEnabled
-                    ? `4px solid ${theme.palette.warning.main}`
-                    : isRepliedToMe
-                      ? `2px solid ${theme.palette.warning.main}`
-                      : `2px solid ${alpha(theme.palette.primary.main, 0.5)}`,
-                  backgroundColor: reticulumChatEnabled
-                    ? theme.palette.mode === 'dark'
-                      ? '#17181d'
-                      : theme.palette.background.paper
-                    : isRepliedToMe
-                      ? alpha(theme.palette.warning.main, 0.06)
-                      : 'transparent',
-                  borderRadius: reticulumChatEnabled ? '9px' : '0 6px 6px 0',
-                  ...(reticulumChatEnabled
-                    ? {
-                        borderBottom: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
-                        borderRight: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
-                        borderTop: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
-                      }
-                    : {}),
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'row',
-                  justifyContent: 'flex-start',
-                  marginTop: reticulumChatEnabled ? '5px' : '4px',
-                  marginBottom: reticulumChatEnabled ? '8px' : '6px',
-                  marginLeft: '2px',
-                  height:
-                    !reticulumChatEnabled && isRepliedToMe ? '72px' : undefined,
-                  // Two lines of the reply's text under its header, at the
-                  // chat's text size.
-                  maxHeight: reticulumChatEnabled ? qchatTextSize(92) : '72px',
-                  minHeight: reticulumChatEnabled
-                    ? qchatTextSize(72)
-                    : undefined,
-                  minWidth: reticulumChatEnabled ? 'min(540px, 100%)' : 0,
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  // With a picture the text column already gives up 52 px;
-                  // 52 px on the right still clears the quote icon.
-                  padding: reticulumChatEnabled
-                    ? replyMedia
-                      ? '10px 52px 10px 14px'
-                      : '10px 100px 10px 14px'
-                    : '4px 0 4px 10px',
-                  position: 'relative',
-                  textAlign: 'left',
-                  transition:
-                    'background-color 0.15s ease, border-color 0.15s ease, opacity 0.1s ease',
-                  width: reticulumChatEnabled ? 'fit-content' : 'auto',
-                  alignSelf: reticulumChatEnabled ? 'flex-start' : 'stretch',
-                  boxSizing: 'border-box',
-                  opacity: reticulumChatEnabled ? 1 : isRepliedToMe ? 1 : 0.72,
-                  '& *': {
-                    cursor: 'pointer',
-                  },
-                  '&:hover': {
-                    opacity: 1,
+              <QuotedMessageFrame
+                onOpenConversation={openWholeConversation}
+                touchSized={touchSizedChips}
+              >
+                <ButtonBase
+                  className={
+                    reticulumChatEnabled
+                      ? 'reticulum-inline-reply-card'
+                      : undefined
+                  }
+                  sx={{
+                    borderLeft: reticulumChatEnabled
+                      ? `4px solid ${theme.palette.warning.main}`
+                      : isRepliedToMe
+                        ? `2px solid ${theme.palette.warning.main}`
+                        : `2px solid ${alpha(theme.palette.primary.main, 0.5)}`,
+                    backgroundColor: reticulumChatEnabled
+                      ? theme.palette.mode === 'dark'
+                        ? '#17181d'
+                        : theme.palette.background.paper
+                      : isRepliedToMe
+                        ? alpha(theme.palette.warning.main, 0.06)
+                        : 'transparent',
+                    borderRadius: reticulumChatEnabled ? '9px' : '0 6px 6px 0',
                     ...(reticulumChatEnabled
                       ? {
-                          backgroundColor: alpha(
-                            theme.palette.text.primary,
-                            theme.palette.mode === 'dark' ? 0.055 : 0.035
-                          ),
-                          borderColor: alpha(theme.palette.warning.main, 0.36),
+                          borderBottom: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
+                          borderRight: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
+                          borderTop: `1px solid ${alpha(theme.palette.divider, 0.72)}`,
                         }
                       : {}),
-                  },
-                }}
-                onClick={() => {
-                  scrollToItem(replyIndex);
-                }}
-              >
-                {reticulumChatEnabled && (
-                  <FormatQuoteRoundedIcon
-                    aria-hidden
-                    sx={{
-                      color: alpha(theme.palette.text.secondary, 0.7),
-                      fontSize: '24px',
-                      position: 'absolute',
-                      right: 16,
-                      top: 10,
-                    }}
-                  />
-                )}
-                {replyMedia && (
-                  <ReplyImageThumbnail
-                    media={replyMedia}
-                    decorative={!replyHasText}
-                    size={reticulumChatEnabled ? qchatTextSize(40) : '36px'}
-                    sx={{
-                      alignSelf: 'center',
-                      marginRight: reticulumChatEnabled ? '12px' : '8px',
-                    }}
-                  />
-                )}
-                <Box sx={{ minWidth: 0, overflow: 'hidden', width: '100%' }}>
-                  <Box
-                    sx={{
-                      alignItems: 'center',
-                      display: 'flex',
-                      gap: '6px',
-                      marginBottom: '2px',
-                      minWidth: 0,
-                    }}
-                  >
-                    <ReplyIcon
-                      sx={{
-                        color: isRepliedToMe
-                          ? theme.palette.warning.main
-                          : theme.palette.mode === 'light'
-                            ? theme.palette.text.primary
-                            : theme.palette.primary.main,
-                        fontSize: reticulumChatEnabled
-                          ? qchatTextSize(17)
-                          : '14px',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <Typography
-                      sx={{
-                        color: isRepliedToMe
-                          ? theme.palette.warning.main
-                          : theme.palette.mode === 'light'
-                            ? theme.palette.text.primary
-                            : theme.palette.primary.main,
-                        fontSize: reticulumChatEnabled
-                          ? qchatTextSize(14)
-                          : '13px',
-                        fontWeight: reticulumChatEnabled
-                          ? 650
-                          : isRepliedToMe
-                            ? 600
-                            : 500,
-                        // One line: a long name ends in an ellipsis instead of
-                        // wrapping or being cut mid-word.
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        ...(hasUnsafeReplyName
-                          ? {
-                              textDecorationLine: 'line-through',
-                              textDecorationThickness: '2px',
-                              textDecorationColor: theme.palette.error.main,
-                            }
-                          : {}),
-                      }}
-                    >
-                      {reticulumChatEnabled
-                        ? isRepliedToMe
-                          ? t('core:message.generic.replying_to_you', {
-                              postProcess: 'capitalizeFirstChar',
-                            })
-                          : t('core:message.generic.replying_to', {
-                              name:
-                                replyRow?.senderName ||
-                                replyRow?.senderAddress ||
-                                t('core:message.message'),
-                              postProcess: 'capitalizeFirstChar',
-                            })
-                        : isRepliedToMe
-                          ? t('core:message.generic.replied_to_you', {
-                              postProcess: 'capitalizeFirstChar',
-                            })
-                          : t('core:message.generic.replied_to', {
-                              person: reply?.senderName || reply?.senderAddress,
-                              postProcess: 'capitalizeFirstChar',
-                            })}
-                    </Typography>
-                  </Box>
-
-                  {replyPayloadPending ? (
-                    <Typography
-                      data-testid="reply-payload-pending"
-                      sx={{
-                        color: 'text.secondary',
-                        fontSize: reticulumChatEnabled
-                          ? qchatTextSize(14)
-                          : '13px',
-                        fontStyle: 'italic',
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {replyPayloadPending === 'unreadable'
-                        ? t('group:message_item.cannot_open')
-                        : t('group:message_item.waiting_for_key')}
-                    </Typography>
-                  ) : htmlReply ? (
-                    <MessageDisplay
-                      isReply
-                      htmlContent={htmlReply}
-                      privilegedMentionAuthorized={
-                        reply?.privilegedMentionAuthorized === true
-                      }
-                      reticulumChannelLinkAccess={reticulumChannelLinkAccess}
-                    />
-                  ) : reply?.decryptedData?.type === 'notification' ? (
-                    <MessageDisplay
-                      isReply
-                      htmlContent={reply.decryptedData?.data?.message}
-                      privilegedMentionAuthorized={
-                        reply?.privilegedMentionAuthorized === true
-                      }
-                      reticulumChannelLinkAccess={reticulumChannelLinkAccess}
-                    />
-                  ) : reply?.text ? (
-                    <MessageDisplay
-                      isReply
-                      htmlContent={reply.text}
-                      privilegedMentionAuthorized={
-                        reply?.privilegedMentionAuthorized === true
-                      }
-                      reticulumChannelLinkAccess={reticulumChannelLinkAccess}
-                    />
-                  ) : null}
-                  {replyMedia && !replyHasText && (
-                    <Typography
-                      sx={{
-                        color: 'text.secondary',
-                        fontSize: reticulumChatEnabled
-                          ? qchatTextSize(14)
-                          : '13px',
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      {t(replyMediaLabelKey(replyMedia.kind), {
-                        postProcess: 'capitalizeFirstChar',
-                      })}
-                    </Typography>
-                  )}
-                </Box>
-              </ButtonBase>
-            )}
-
-            {/* Reply preview - expired/missing reply */}
-            {showReplyPreview &&
-              !reply &&
-              (replyExpiredMeta || message?.repliedTo) && (
-                <Box
-                  sx={{
-                    borderLeft: isRepliedToMe
-                      ? `2px solid ${theme.palette.warning.main}`
-                      : `2px solid ${alpha(theme.palette.text.secondary, 0.4)}`,
-                    backgroundColor: isRepliedToMe
-                      ? alpha(theme.palette.warning.main, 0.06)
-                      : 'transparent',
-                    borderRadius: '0 6px 6px 0',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'row',
-                    marginTop: '4px',
-                    marginBottom: '6px',
+                    justifyContent: 'flex-start',
+                    marginTop: reticulumChatEnabled ? '5px' : '4px',
+                    marginBottom: reticulumChatEnabled ? '8px' : '6px',
                     marginLeft: '2px',
-                    height: isRepliedToMe ? '72px' : undefined,
-                    maxHeight: '72px',
-                    minWidth: 0,
+                    height:
+                      !reticulumChatEnabled && isRepliedToMe
+                        ? '72px'
+                        : undefined,
+                    // Two lines of the reply's text under its header, at the
+                    // chat's text size.
+                    maxHeight: reticulumChatEnabled
+                      ? qchatTextSize(92)
+                      : '72px',
+                    minHeight: reticulumChatEnabled
+                      ? qchatTextSize(72)
+                      : undefined,
+                    minWidth: reticulumChatEnabled ? 'min(540px, 100%)' : 0,
+                    maxWidth: '100%',
                     overflow: 'hidden',
-                    padding: '4px 0 4px 10px',
-                    width: 'auto',
-                    alignSelf: 'stretch',
+                    // With a picture the text column already gives up 52 px;
+                    // 52 px on the right still clears the quote icon.
+                    padding: reticulumChatEnabled
+                      ? replyMedia
+                        ? '10px 52px 10px 14px'
+                        : '10px 100px 10px 14px'
+                      : '4px 0 4px 10px',
+                    position: 'relative',
+                    textAlign: 'left',
+                    transition:
+                      'background-color 0.15s ease, border-color 0.15s ease, opacity 0.1s ease',
+                    width: reticulumChatEnabled ? 'fit-content' : 'auto',
+                    alignSelf: reticulumChatEnabled ? 'flex-start' : 'stretch',
                     boxSizing: 'border-box',
-                    opacity: isRepliedToMe ? 1 : 0.6,
+                    opacity: reticulumChatEnabled
+                      ? 1
+                      : isRepliedToMe
+                        ? 1
+                        : 0.72,
                     '& *': {
                       cursor: 'pointer',
                     },
+                    '&:hover': {
+                      opacity: 1,
+                      ...(reticulumChatEnabled
+                        ? {
+                            backgroundColor: alpha(
+                              theme.palette.text.primary,
+                              theme.palette.mode === 'dark' ? 0.055 : 0.035
+                            ),
+                            borderColor: alpha(
+                              theme.palette.warning.main,
+                              0.36
+                            ),
+                          }
+                        : {}),
+                    },
+                  }}
+                  onClick={() => {
+                    scrollToItem(replyIndex);
                   }}
                 >
+                  {reticulumChatEnabled && !openWholeConversation && (
+                    <FormatQuoteRoundedIcon
+                      aria-hidden
+                      sx={{
+                        color: alpha(theme.palette.text.secondary, 0.7),
+                        fontSize: '24px',
+                        position: 'absolute',
+                        right: 16,
+                        top: 10,
+                      }}
+                    />
+                  )}
+                  {replyMedia && (
+                    <ReplyImageThumbnail
+                      media={replyMedia}
+                      decorative={!replyHasText}
+                      size={reticulumChatEnabled ? qchatTextSize(40) : '36px'}
+                      sx={{
+                        alignSelf: 'center',
+                        marginRight: reticulumChatEnabled ? '12px' : '8px',
+                      }}
+                    />
+                  )}
                   <Box sx={{ minWidth: 0, overflow: 'hidden', width: '100%' }}>
                     <Box
                       sx={{
@@ -4116,27 +3973,44 @@ export const MessageItemComponent = ({
                         display: 'flex',
                         gap: '6px',
                         marginBottom: '2px',
+                        minWidth: 0,
                       }}
                     >
                       <ReplyIcon
                         sx={{
-                          color:
-                            theme.palette.mode === 'light'
+                          color: isRepliedToMe
+                            ? theme.palette.warning.main
+                            : theme.palette.mode === 'light'
                               ? theme.palette.text.primary
-                              : theme.palette.text.secondary,
-                          fontSize: qchatTextSize(14),
+                              : theme.palette.primary.main,
+                          fontSize: reticulumChatEnabled
+                            ? qchatTextSize(17)
+                            : '14px',
                           flexShrink: 0,
                         }}
                       />
                       <Typography
                         sx={{
-                          color:
-                            theme.palette.mode === 'light'
+                          color: isRepliedToMe
+                            ? theme.palette.warning.main
+                            : theme.palette.mode === 'light'
                               ? theme.palette.text.primary
-                              : theme.palette.text.secondary,
-                          fontSize: qchatTextSize(13),
-                          fontWeight: 500,
-                          ...(hasUnsafeExpiredReplyName
+                              : theme.palette.primary.main,
+                          fontSize: reticulumChatEnabled
+                            ? qchatTextSize(14)
+                            : '13px',
+                          fontWeight: reticulumChatEnabled
+                            ? 650
+                            : isRepliedToMe
+                              ? 600
+                              : 500,
+                          // One line: a long name ends in an ellipsis instead of
+                          // wrapping or being cut mid-word.
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          ...(hasUnsafeReplyName
                             ? {
                                 textDecorationLine: 'line-through',
                                 textDecorationThickness: '2px',
@@ -4145,45 +4019,219 @@ export const MessageItemComponent = ({
                             : {}),
                         }}
                       >
-                        {replyExpiredMeta?.deleted === true
-                          ? t(
-                              'core:message.generic.replied_to_deleted_message',
-                              {
-                                defaultValue: 'Replied to deleted message',
-                              }
-                            )
-                          : replyExpiredMeta?.senderName ||
-                              replyExpiredMeta?.sender
-                            ? t('core:message.generic.replied_to', {
-                                person:
-                                  replyExpiredMeta?.senderName ||
-                                  replyExpiredMeta?.sender,
+                        {reticulumChatEnabled
+                          ? isRepliedToMe
+                            ? t('core:message.generic.replying_to_you', {
+                                postProcess: 'capitalizeFirstChar',
+                              })
+                            : t('core:message.generic.replying_to', {
+                                name:
+                                  replyRow?.senderName ||
+                                  replyRow?.senderAddress ||
+                                  t('core:message.message'),
+                                postProcess: 'capitalizeFirstChar',
+                              })
+                          : isRepliedToMe
+                            ? t('core:message.generic.replied_to_you', {
                                 postProcess: 'capitalizeFirstChar',
                               })
                             : t('core:message.generic.replied_to', {
-                                person: t('core:message.error.missing_fields', {
-                                  fields: t('core:message.message'),
-                                }),
+                                person:
+                                  reply?.senderName || reply?.senderAddress,
                                 postProcess: 'capitalizeFirstChar',
                               })}
                       </Typography>
                     </Box>
 
-                    {htmlReplyExpired ? (
+                    {replyPayloadPending ? (
+                      <Typography
+                        data-testid="reply-payload-pending"
+                        sx={{
+                          color: 'text.secondary',
+                          fontSize: reticulumChatEnabled
+                            ? qchatTextSize(14)
+                            : '13px',
+                          fontStyle: 'italic',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {replyPayloadPending === 'unreadable'
+                          ? t('group:message_item.cannot_open')
+                          : t('group:message_item.waiting_for_key')}
+                      </Typography>
+                    ) : htmlReply ? (
                       <MessageDisplay
                         isReply
-                        htmlContent={htmlReplyExpired}
+                        htmlContent={htmlReply}
+                        privilegedMentionAuthorized={
+                          reply?.privilegedMentionAuthorized === true
+                        }
                         reticulumChannelLinkAccess={reticulumChannelLinkAccess}
                       />
-                    ) : replyExpiredMeta?.text ? (
+                    ) : reply?.decryptedData?.type === 'notification' ? (
                       <MessageDisplay
                         isReply
-                        htmlContent={replyExpiredMeta.text}
+                        htmlContent={reply.decryptedData?.data?.message}
+                        privilegedMentionAuthorized={
+                          reply?.privilegedMentionAuthorized === true
+                        }
+                        reticulumChannelLinkAccess={reticulumChannelLinkAccess}
+                      />
+                    ) : reply?.text ? (
+                      <MessageDisplay
+                        isReply
+                        htmlContent={reply.text}
+                        privilegedMentionAuthorized={
+                          reply?.privilegedMentionAuthorized === true
+                        }
                         reticulumChannelLinkAccess={reticulumChannelLinkAccess}
                       />
                     ) : null}
+                    {replyMedia && !replyHasText && (
+                      <Typography
+                        sx={{
+                          color: 'text.secondary',
+                          fontSize: reticulumChatEnabled
+                            ? qchatTextSize(14)
+                            : '13px',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {t(replyMediaLabelKey(replyMedia.kind), {
+                          postProcess: 'capitalizeFirstChar',
+                        })}
+                      </Typography>
+                    )}
                   </Box>
-                </Box>
+                </ButtonBase>
+              </QuotedMessageFrame>
+            )}
+
+            {/* Reply preview - expired/missing reply */}
+            {showReplyPreview &&
+              !reply &&
+              (replyExpiredMeta || message?.repliedTo) && (
+                <QuotedMessageFrame
+                  onOpenConversation={openWholeConversation}
+                  stretch
+                  touchSized={touchSizedChips}
+                >
+                  <Box
+                    sx={{
+                      borderLeft: isRepliedToMe
+                        ? `2px solid ${theme.palette.warning.main}`
+                        : `2px solid ${alpha(theme.palette.text.secondary, 0.4)}`,
+                      backgroundColor: isRepliedToMe
+                        ? alpha(theme.palette.warning.main, 0.06)
+                        : 'transparent',
+                      borderRadius: '0 6px 6px 0',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'row',
+                      marginTop: '4px',
+                      marginBottom: '6px',
+                      marginLeft: '2px',
+                      height: isRepliedToMe ? '72px' : undefined,
+                      maxHeight: '72px',
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      padding: openWholeConversation
+                        ? `4px ${WHOLE_CONVERSATION_ROOM_PX}px 4px 10px`
+                        : '4px 0 4px 10px',
+                      width: 'auto',
+                      alignSelf: 'stretch',
+                      boxSizing: 'border-box',
+                      opacity: isRepliedToMe ? 1 : 0.6,
+                      '& *': {
+                        cursor: 'pointer',
+                      },
+                    }}
+                  >
+                    <Box
+                      sx={{ minWidth: 0, overflow: 'hidden', width: '100%' }}
+                    >
+                      <Box
+                        sx={{
+                          alignItems: 'center',
+                          display: 'flex',
+                          gap: '6px',
+                          marginBottom: '2px',
+                        }}
+                      >
+                        <ReplyIcon
+                          sx={{
+                            color:
+                              theme.palette.mode === 'light'
+                                ? theme.palette.text.primary
+                                : theme.palette.text.secondary,
+                            fontSize: qchatTextSize(14),
+                            flexShrink: 0,
+                          }}
+                        />
+                        <Typography
+                          sx={{
+                            color:
+                              theme.palette.mode === 'light'
+                                ? theme.palette.text.primary
+                                : theme.palette.text.secondary,
+                            fontSize: qchatTextSize(13),
+                            fontWeight: 500,
+                            ...(hasUnsafeExpiredReplyName
+                              ? {
+                                  textDecorationLine: 'line-through',
+                                  textDecorationThickness: '2px',
+                                  textDecorationColor: theme.palette.error.main,
+                                }
+                              : {}),
+                          }}
+                        >
+                          {replyExpiredMeta?.deleted === true
+                            ? t(
+                                'core:message.generic.replied_to_deleted_message',
+                                {
+                                  defaultValue: 'Replied to deleted message',
+                                }
+                              )
+                            : replyExpiredMeta?.senderName ||
+                                replyExpiredMeta?.sender
+                              ? t('core:message.generic.replied_to', {
+                                  person:
+                                    replyExpiredMeta?.senderName ||
+                                    replyExpiredMeta?.sender,
+                                  postProcess: 'capitalizeFirstChar',
+                                })
+                              : t('core:message.generic.replied_to', {
+                                  person: t(
+                                    'core:message.error.missing_fields',
+                                    {
+                                      fields: t('core:message.message'),
+                                    }
+                                  ),
+                                  postProcess: 'capitalizeFirstChar',
+                                })}
+                        </Typography>
+                      </Box>
+
+                      {htmlReplyExpired ? (
+                        <MessageDisplay
+                          isReply
+                          htmlContent={htmlReplyExpired}
+                          reticulumChannelLinkAccess={
+                            reticulumChannelLinkAccess
+                          }
+                        />
+                      ) : replyExpiredMeta?.text ? (
+                        <MessageDisplay
+                          isReply
+                          htmlContent={replyExpiredMeta.text}
+                          reticulumChannelLinkAccess={
+                            reticulumChannelLinkAccess
+                          }
+                        />
+                      ) : null}
+                    </Box>
+                  </Box>
+                </QuotedMessageFrame>
               )}
 
             {reticulumChatEnabled && reticulumInviteSource && (

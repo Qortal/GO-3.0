@@ -1254,7 +1254,8 @@
     "view_replies_many": "показать {{count}} ответов",
     "view_replies_one": "показать {{count}} ответ",
     "view_replies_other": "показать {{count}} ответа",
-    "waiting_for_key": "Ожидание ключа для показа этого сообщения"
+    "waiting_for_key": "Ожидание ключа для показа этого сообщения",
+    "whole_conversation": "показать всю переписку"
   },
   "mute": {
     "for_15_minutes": "На 15 минут",

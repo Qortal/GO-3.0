@@ -12,6 +12,14 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **The whole conversation from any reply** _(shared)_ — a reply in the chat
+  has a button on the message it answers, and an entry in its menu, that show
+  the whole conversation it belongs to, at the place where you were. Until now
+  only the first message of a conversation led there. It also works when that
+  first message has expired or was never received.
+
 ### Changed
 
 - **An orange pencil on edited messages** _(shared)_ — it replaces the word

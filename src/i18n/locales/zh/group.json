@@ -1230,7 +1230,8 @@
     "verification_failed": "验证失败",
     "view_replies_one": "查看 {{count}} 条回复",
     "view_replies_other": "查看 {{count}} 条回复",
-    "waiting_for_key": "正在等待密钥以显示此消息"
+    "waiting_for_key": "正在等待密钥以显示此消息",
+    "whole_conversation": "显示整个对话"
   },
   "mute": {
     "for_15_minutes": "15 分钟",

@@ -1230,7 +1230,8 @@
     "verification_failed": "Überprüfung fehlgeschlagen",
     "view_replies_one": "{{count}} Antwort anzeigen",
     "view_replies_other": "{{count}} Antworten anzeigen",
-    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen"
+    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen",
+    "whole_conversation": "die ganze Unterhaltung anzeigen"
   },
   "mute": {
     "for_15_minutes": "Für 15 Minuten",

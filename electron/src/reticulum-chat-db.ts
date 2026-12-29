@@ -11496,7 +11496,7 @@ export class ReticulumChatDatabase {
     const now = Date.now();
     const normalizedChannelId = normalizeReticulumChatChannelId(channelId);
     const excludedAuthors = normalizeExcludedAuthors(excludedAuthorAddresses);
-    const discussionRoot = this.db
+    const oldestKnown = this.db
       .prepare(
         `
           WITH RECURSIVE ancestors(event_id, reply_to_event_id, depth) AS (
@@ -11514,9 +11514,8 @@ export class ReticulumChatDatabase {
               AND parent.channel_id = ?
               AND child.depth < 1000
           )
-          SELECT event_id
+          SELECT event_id, reply_to_event_id
           FROM ancestors
-          WHERE reply_to_event_id IS NULL
           ORDER BY depth DESC
           LIMIT 1
         `
@@ -11527,9 +11526,14 @@ export class ReticulumChatDatabase {
         normalizedEventId,
         groupId,
         normalizedChannelId
-      ) as { event_id?: string } | undefined;
-    const discussionRootId = String(discussionRoot?.event_id || '');
-    if (!discussionRootId) return [];
+      ) as { event_id?: string; reply_to_event_id?: string | null } | undefined;
+    // A first message that isn't here (expired, or not received) still holds
+    // its conversation together: everything that answers it.
+    const discussionRootId = String(
+      oldestKnown?.reply_to_event_id ||
+        oldestKnown?.event_id ||
+        normalizedEventId
+    );
     const excludedClause = excludedAuthors.length
       ? `AND projection.author_address NOT IN (${excludedAuthors.map(() => '?').join(', ')})`
       : '';

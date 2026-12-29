@@ -1278,7 +1278,8 @@
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
     "view_replies_zero": "عرض الردود ({{count}})",
-    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة"
+    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة",
+    "whole_conversation": "عرض المحادثة كاملة"
   },
   "mute": {
     "for_15_minutes": "لمدة 15 دقيقة",

@@ -2392,6 +2392,9 @@ export const ChatGroup = ({
   const [replyMessage, setReplyMessage] = useState(null);
   const [reticulumDiscussionRootId, setReticulumDiscussionRootId] =
     useState('');
+  // The reply it was opened from; '' when opened from its first message.
+  const [reticulumDiscussionOpenedFrom, setReticulumDiscussionOpenedFrom] =
+    useState('');
   const [reticulumDiscussionMessages, setReticulumDiscussionMessages] =
     useState<any[]>([]);
   const [reticulumDiscussionOpenedScope, setReticulumDiscussionOpenedScope] =
@@ -7066,6 +7069,7 @@ export const ChatGroup = ({
       const rootEventId =
         reticulumDiscussionIndex.rootByEventId[eventId] || eventId;
       setReticulumDiscussionRootId(rootEventId);
+      setReticulumDiscussionOpenedFrom(message?.repliedTo ? eventId : '');
       setReticulumDiscussionOpenedScope(
         groupEnvelopeScopeOf(message?.e2eScope)
       );
@@ -7081,6 +7085,7 @@ export const ChatGroup = ({
     reticulumDiscussionLoadSequenceRef.current += 1;
     reticulumDiscussionFileSequenceRef.current += 1;
     setReticulumDiscussionRootId('');
+    setReticulumDiscussionOpenedFrom('');
     setReticulumDiscussionMessages([]);
     setReticulumDiscussionReactions({});
     setReticulumDiscussionReplyTo(null);
@@ -17498,6 +17503,7 @@ export const ChatGroup = ({
         reticulumMentionUsers={reticulumMentionUsers}
         reticulumChannelLinkAccess={reticulumChannelLinkAccess}
         rootEventId={reticulumDiscussionRootId}
+        openedFromEventId={reticulumDiscussionOpenedFrom}
         selectedGroup={selectedGroup}
       />
 

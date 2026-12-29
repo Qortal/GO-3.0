@@ -160,6 +160,8 @@ type ReticulumDiscussionDialogProps = {
   preparingFile: boolean;
   /** The thread's first message, which may be deleted by now. */
   rootEventId: string;
+  /** The message it was opened from, which it then shows; else the newest. */
+  openedFromEventId?: string;
   selectedGroup: number | string;
 };
 
@@ -179,6 +181,7 @@ export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
 export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
 
 /** Least time between two split plans while the text stays over the limit. */
+const MARKED_MESSAGE_MS = 1200;
 const SPLIT_PLAN_THROTTLE_MS = 300;
 /**
  * Longest a split reply that carries files waits, after its first part, for
@@ -367,6 +370,7 @@ export const ReticulumDiscussionDialog = ({
   reticulumChannelLinkAccess,
   preparingFile,
   rootEventId,
+  openedFromEventId = '',
   selectedGroup,
 }: ReticulumDiscussionDialogProps) => {
   const theme = useTheme();
@@ -597,16 +601,54 @@ export const ReticulumDiscussionDialog = ({
     setExpiryDurationMs(preferredExpiryDurationMs());
   }, [editor, open, preferredExpiryDurationMs]);
 
+  // The message the window jumped to stands out for a moment, as in the chat.
+  const [markedEventId, setMarkedEventId] = useState('');
+  const markTimerRef = useRef<number | null>(null);
+  const markMessage = useCallback((eventId: string) => {
+    if (markTimerRef.current !== null) {
+      window.clearTimeout(markTimerRef.current);
+    }
+    setMarkedEventId(eventId);
+    markTimerRef.current = window.setTimeout(() => {
+      markTimerRef.current = null;
+      setMarkedEventId('');
+    }, MARKED_MESSAGE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (markTimerRef.current !== null) {
+        window.clearTimeout(markTimerRef.current);
+      }
+    },
+    []
+  );
+
   const shownCountRef = useRef(0);
   useEffect(() => {
+    const justLoaded = shownCountRef.current === 0;
     const grew = messages.length > shownCountRef.current;
     shownCountRef.current = open ? messages.length : 0;
     // A deleted message leaves the rest where it is.
     if (!open || !grew) return;
+    const openedFrom = justLoaded
+      ? messageIndexById.get(openedFromEventId)
+      : undefined;
     window.requestAnimationFrame(() => {
-      rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
+      if (openedFrom === undefined) {
+        rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
+        return;
+      }
+      rowVirtualizer.scrollToIndex(openedFrom, { align: 'center' });
+      markMessage(openedFromEventId);
     });
-  }, [messages.length, open, rowVirtualizer]);
+  }, [
+    markMessage,
+    messageIndexById,
+    messages.length,
+    open,
+    openedFromEventId,
+    rowVirtualizer,
+  ]);
 
   // Focus waits for the message's menu to close, which takes it back.
   const focusComposerSoon = () => {
@@ -1120,12 +1162,14 @@ export const ReticulumDiscussionDialog = ({
       const index = messageIndexById.get(String(eventId || ''));
       if (index === undefined) return;
       rowVirtualizer.scrollToIndex(index, { align: 'center' });
+      markMessage(String(eventId));
     },
     onReaction,
     onReply: startReply,
     onScrollTo: (index) => {
       if (index < 0) return;
       rowVirtualizer.scrollToIndex(index, { align: 'center' });
+      markMessage(String(messages[index]?.signature || ''));
     },
     onSeen: () => undefined,
   };
@@ -1386,6 +1430,10 @@ export const ReticulumDiscussionDialog = ({
                       }
                       isLast={index === messages.length - 1}
                       isPrivate={false}
+                      isScrollTarget={
+                        Boolean(markedEventId) &&
+                        markedEventId === message?.signature
+                      }
                       isTemp={false}
                       isUpdating={false}
                       lastSignature={String(messages.at(-1)?.signature || '')}

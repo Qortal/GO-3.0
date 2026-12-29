@@ -73,7 +73,10 @@ const OTHER = {
 
 type Props = ComponentProps<typeof ReticulumDiscussionDialog>;
 
-const openWindow = async (more: Partial<Props> = {}) => {
+const openWindow = async (
+  more: Partial<Props> = {},
+  shown: any[] = [FIRST, MINE, OTHER]
+) => {
   const calls = {
     onClose: vi.fn(),
     onDelete: vi.fn(),
@@ -85,7 +88,7 @@ const openWindow = async (more: Partial<Props> = {}) => {
   let show: (messages: any[]) => void = () => undefined;
   const Page = () => {
     const [replyTo, setReplyTo] = useState<any>(null);
-    const [messages, setMessages] = useState<any[]>([FIRST, MINE, OTHER]);
+    const [messages, setMessages] = useState<any[]>(shown);
     show = (next) => act(() => setMessages(next));
     return (
       <ReticulumDiscussionDialog
@@ -116,7 +119,9 @@ const openWindow = async (more: Partial<Props> = {}) => {
     );
   };
   render(<Page />);
-  await waitFor(() => expect(rows.size).toBeGreaterThan(0));
+  if (shown.length > 0) {
+    await waitFor(() => expect(rows.size).toBeGreaterThan(0));
+  }
   return { ...calls, show: (messages: any[]) => show(messages) };
 };
 
@@ -252,6 +257,58 @@ describe('an edit in the window of a conversation', () => {
       reticulumPayloadPending: 'waiting_key',
     });
     expect(screen.queryByText('Editing message')).toBeNull();
+  });
+});
+
+describe('the window of a conversation opens', () => {
+  const ALL = Array.from({ length: 60 }, (_, index) => ({
+    ...OTHER,
+    signature: `message-${index}`,
+  }));
+  // jsdom has no scrolling of its own.
+  beforeEach(() => {
+    Element.prototype.scrollTo = function (this: Element, to: any) {
+      this.scrollTop = to.top;
+      this.dispatchEvent(new Event('scroll'));
+    } as typeof Element.prototype.scrollTo;
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1e6);
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+  });
+
+  const stands = (at: string) =>
+    waitFor(() => expect(rows.get(at)?.isScrollTarget).toBe(true));
+
+  it('at the message it was opened from, which stands out for a moment', async () => {
+    const { show } = await openWindow({ openedFromEventId: 'message-30' }, []);
+    show(ALL);
+    await stands('message-30');
+    expect(rows.has('message-59')).toBe(false);
+    await waitFor(
+      () => expect(rows.get('message-30')?.isScrollTarget).toBe(false),
+      { timeout: 3000 }
+    );
+    // A new message later goes to the end, as ever.
+    rows.clear();
+    show([...ALL, { ...OTHER, signature: 'newest' }]);
+    await waitFor(() => expect(rows.has('newest')).toBe(true));
+  });
+
+  it.each(['', 'message-not-there'])(
+    'at its newest message otherwise (%s)',
+    async (openedFromEventId) => {
+      const { show } = await openWindow({ openedFromEventId }, []);
+      show(ALL);
+      await waitFor(() => expect(rows.has('message-59')).toBe(true));
+      expect([...rows.values()].some((row) => row.isScrollTarget)).toBe(false);
+    }
+  );
+
+  it('and marks the message a reply leads to', async () => {
+    await openWindow();
+    press('other', 'scrollToItem', 1);
+    await stands('mine');
   });
 });
 
