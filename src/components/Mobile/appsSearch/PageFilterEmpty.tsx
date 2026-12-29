@@ -4,14 +4,14 @@ import type { FilteredPage } from './usePageFilter';
 
 type PageFilterEmptyProps = {
   /** How many apps on the other page match. */
-  elsewhere: number;
-  other: FilteredPage;
+  elsewhere?: number;
+  other?: FilteredPage;
   onShowElsewhere?: () => void;
 };
 
 /** No app here: says so, and leads to the other page when that has some. */
 export function PageFilterEmpty({
-  elsewhere,
+  elsewhere = 0,
   other,
   onShowElsewhere,
 }: PageFilterEmptyProps) {

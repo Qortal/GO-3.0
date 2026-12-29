@@ -11,6 +11,12 @@ import { ChatList } from './ChatList';
 const ROW = 80;
 const virtualizer = vi.hoisted(() => ({
   count: 0,
+  options: null as any,
+  measurementsCache: [] as unknown[],
+  scrollOffset: 0,
+  get scrollElement() {
+    return virtualizer.options.getScrollElement();
+  },
   getTotalSize: () => virtualizer.count * 80,
   getVirtualItems: () =>
     Array.from({ length: virtualizer.count }, (_, index) => ({
@@ -30,8 +36,19 @@ const virtualizer = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-virtual', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-virtual')>()),
-  useVirtualizer: (options: { count: number }) => {
+  useVirtualizer: (options: any) => {
     virtualizer.count = options.count;
+    virtualizer.options = options;
+    virtualizer.measurementsCache = Array.from(
+      { length: options.count },
+      (_, index) => ({
+        index,
+        key: options.getItemKey(index),
+        size: 80,
+        start: index * 80,
+        end: (index + 1) * 80,
+      })
+    );
     return virtualizer;
   },
 }));

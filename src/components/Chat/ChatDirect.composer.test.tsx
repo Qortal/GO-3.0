@@ -122,14 +122,8 @@ vi.mock('./ComposerEditBanner', () => ({
   ),
 }));
 vi.mock('../ReactionPicker', () => ({ ReactionPicker: none }));
-vi.mock('./ReticulumLargeImageDialog', () => ({
-  ReticulumLargeImageDialog: none,
-}));
 vi.mock('./ReticulumMessageExpiryButton', () => ({
   ReticulumMessageExpiryButton: none,
-}));
-vi.mock('./ReticulumGifCompressionStatus', () => ({
-  ReticulumGifCompressionStatus: none,
 }));
 vi.mock('./MessageSizeLimitLip', () => ({ MessageSizeLimitLip: none }));
 vi.mock('../Snackbar/LoadingSnackbar', () => ({ LoadingSnackbar: none }));
@@ -148,15 +142,11 @@ const importFilePath = vi.fn();
 /** The engine's stored copies, and those it was asked to keep. */
 const stored = new Set<string>();
 const held: string[] = [];
-const revokeObjectURL = vi.fn();
+const stageFileForPath = vi.fn();
 const directHandlers = new Set<(payload: { event: unknown }) => void>();
 const unsubscribe = () => () => undefined;
 const originalImage = globalThis.Image;
 const originalMatchMedia = window.matchMedia;
-const originalUrl = {
-  createObjectURL: URL.createObjectURL,
-  revokeObjectURL: URL.revokeObjectURL,
-};
 
 beforeEach(() => {
   resetChatWarmCacheForTests();
@@ -171,12 +161,16 @@ beforeEach(() => {
     return { success: true, manifest: { fileHash, metadata, ownerId } };
   };
   importBase64.mockReset().mockImplementation(store('photo-hash'));
-  // A phone hands over a picked file once: the second read finds nothing.
   importFilePath
     .mockReset()
-    .mockResolvedValue({ success: false, error: 'already read' })
-    .mockImplementationOnce(store('file-hash'));
-  revokeObjectURL.mockReset();
+    .mockImplementation((payload: any) =>
+      store(payload.fileName === 'paper.pdf' ? 'file-hash' : payload.fileName)(
+        payload
+      )
+    );
+  stageFileForPath
+    .mockReset()
+    .mockImplementation(async (file: File) => `mobile-file://1/${file.name}`);
   captured.editor = null;
   window.matchMedia = ((query: string) => ({
     // A phone held upright.
@@ -192,9 +186,6 @@ beforeEach(() => {
     getBoundingClientRect: () => ({ bottom: 0, left: 0, right: 0, top: 0 }),
     getClientRects: () => [],
   });
-  let urls = 0;
-  URL.createObjectURL = () => `blob:preview-${++urls}`;
-  URL.revokeObjectURL = revokeObjectURL;
   (globalThis as any).Image = class {
     naturalWidth = 4;
     naturalHeight = 3;
@@ -215,7 +206,7 @@ beforeEach(() => {
     },
     importBase64,
     importFilePath,
-    stageFileForPath: async (file: File) => `mobile-file://1/${file.name}`,
+    stageFileForPath,
   };
   (window as any).reticulumChat = {
     isEnabled: vi.fn(async () => true),
@@ -258,7 +249,6 @@ afterEach(() => {
   forgetUnsentDirectMessages();
   globalThis.Image = originalImage;
   window.matchMedia = originalMatchMedia;
-  Object.assign(URL, originalUrl);
   delete (window as any).reticulumChat;
   delete (window as any).reticulumResources;
   delete (window as any).sendMessage;
@@ -348,12 +338,18 @@ const edit = async (signature = 'old-message', html = '<p>old words</p>') => {
 
 const photo = () => new File(['pixels'], 'pic.gif', { type: 'image/gif' });
 const pdf = () => new File(['%PDF'], 'paper.pdf', { type: 'application/pdf' });
-const attach = (file: File) =>
+const film = () => new File(['film'], 'film.mp4', { type: 'video/mp4' });
+const attach = (...files: File[]) =>
   act(async () => {
-    await captured.tiptap.insertFiles([file]);
+    await captured.tiptap.insertFiles(files);
   });
+/** The files that wait above the text, by name. */
+const waitingNames = () =>
+  screen.queryAllByRole('listitem').map((tile) => tile.title);
 const preview = () =>
-  document.querySelector<HTMLImageElement>('img[src^="blob:preview"]')?.src;
+  document
+    .querySelector('[data-waiting-file]')
+    ?.getAttribute('data-waiting-file');
 
 describe('a DM parked while You look at Home or Apps', () => {
   it('has its text again, and typing on does not lose it', async () => {
@@ -375,7 +371,7 @@ describe('a DM parked while You look at Home or Apps', () => {
     await waitFor(() => expect(draftOf()).toBe('<p>a long message!</p>'));
   });
 
-  it('keeps the photo that was picked, with its preview', async () => {
+  it('keeps the photo that was picked', async () => {
     const view = await open();
     await attach(photo());
     const shown = preview();
@@ -386,10 +382,6 @@ describe('a DM parked while You look at Home or Apps', () => {
     view.rerender(chat(PEER, true));
     await settle();
     expect(preview()).toBe(shown);
-    expect(revokeObjectURL).not.toHaveBeenCalledWith(shown);
-
-    view.unmount();
-    expect(revokeObjectURL).toHaveBeenCalledWith(shown);
   });
 
   it('stores the last keystrokes when the DM is closed at once', async () => {
@@ -404,6 +396,37 @@ describe('a DM parked while You look at Home or Apps', () => {
 });
 
 describe('editing a direct message', () => {
+  it('sets the files that wait aside until it is over', async () => {
+    await open();
+    await attach(pdf(), film());
+    await edit();
+    expect(waitingNames()).toEqual([]);
+    // An edit takes one picture and nothing else.
+    await attach(pdf());
+    expect(waitingNames()).toEqual([]);
+    await attach(photo(), photo());
+    expect(waitingNames()).toEqual(['pic.gif']);
+    await send();
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    expect(sent()[0]).toMatchObject({ eventType: 'edit' });
+    expect(sent()[0].payload.otherData.attachments ?? []).toEqual([]);
+    await waitFor(() =>
+      expect(waitingNames()).toEqual(['paper.pdf', 'film.mp4'])
+    );
+  });
+
+  it('leaves them with their DM when that is left halfway', async () => {
+    const view = await open();
+    await attach(pdf());
+    await edit();
+    await attach(photo());
+    view.rerender(chat(OTHER));
+    await settle();
+    expect(waitingNames()).toEqual([]);
+    view.rerender(chat(PEER));
+    await waitFor(() => expect(waitingNames()).toEqual(['paper.pdf']));
+  });
+
   it('never becomes the draft, also when the DM is left halfway', async () => {
     const view = await open();
     type('not sent yet');
@@ -515,7 +538,7 @@ describe('a direct message that could not be sent', () => {
     expect(text()).toBe('look');
     expect(screen.getByTestId('reply')).toHaveTextContent('question');
     expect(preview()).toBe(shown);
-    expect(revokeObjectURL).not.toHaveBeenCalledWith(shown);
+    expect(held).toEqual(['photo-hash']);
 
     await send();
     await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(2));
@@ -525,8 +548,8 @@ describe('a direct message that could not be sent', () => {
       expect.objectContaining({ fileHash: 'photo-hash' }),
     ]);
     expect(second.eventId).not.toBe(first.eventId);
-    // Sent now: its preview is let go.
-    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith(shown));
+    // Sent now: the message keeps its photo, not this.
+    await waitFor(() => expect(held).toEqual([]));
   });
 
   it('has its file kept until it is sent or thrown away', async () => {
@@ -568,13 +591,16 @@ describe('a direct message that could not be sent', () => {
     expect(importBase64).toHaveBeenCalledTimes(2);
     expect(stored.has('photo-hash')).toBe(true);
 
-    // A picked file can't be read again: the message stays, and says so.
+    // This one can't be read again: the message stays, and says so.
     publishDirectEvent.mockResolvedValueOnce(REFUSED);
     await attach(pdf());
     type('read this');
     await send();
     await waitFor(() => expect(text()).toBe('read this'));
     stored.clear();
+    stageFileForPath.mockRejectedValue(
+      new DOMException('The file is gone', 'NotReadableError')
+    );
     await send();
     await waitFor(() =>
       expect(screen.getByTestId('snack')).toHaveTextContent(
@@ -583,18 +609,18 @@ describe('a direct message that could not be sent', () => {
     );
     expect(publishDirectEvent).toHaveBeenCalledTimes(3);
     expect(text()).toBe('read this');
-    expect(screen.getByText('paper.pdf')).toBeInTheDocument();
+    expect(waitingNames()).toHaveLength(1);
   });
 
-  it('comes back with a file the phone can read only once', async () => {
+  it('comes back with a file that needn’t be read again', async () => {
     publishDirectEvent.mockResolvedValueOnce(REFUSED);
     await open();
     const attached = () =>
-      waitFor(() => expect(screen.getByText('paper.pdf')).toBeInTheDocument());
+      waitFor(() => expect(waitingNames()).toHaveLength(1));
     await attach(pdf());
     await attached();
     await send();
-    expect(screen.queryByText('paper.pdf')).toBeNull();
+    expect(waitingNames()).toEqual([]);
     await attached();
     await send();
     await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(2));
@@ -602,6 +628,256 @@ describe('a direct message that could not be sent', () => {
       expect.objectContaining({ fileHash: 'file-hash' }),
     ]);
     expect(importFilePath).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes as one message for each of its files', async () => {
+    await open();
+    act(() => captured.list.onReply({ signature: 'question' }));
+    await attach(photo(), pdf());
+    await attach(film());
+    expect(waitingNames()).toEqual(['pic.gif', 'paper.pdf', 'film.mp4']);
+    type('look');
+    await send();
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(3));
+    expect(
+      sent().map(({ payload, replyToEventId }) => [
+        payload.messageText,
+        payload.otherData.images?.length ?? 0,
+        payload.otherData.attachments?.map((file: any) => file.fileHash) ?? [],
+        replyToEventId,
+      ])
+    ).toEqual([
+      ['<p>look</p>', 1, [], 'question'],
+      ['<p></p>', 0, ['file-hash'], undefined],
+      ['<p></p>', 0, ['film.mp4'], undefined],
+    ]);
+    // The photo and the film stand together, the PDF does not.
+    const [first, second, third] = sent().map(
+      ({ payload: { otherData } }) =>
+        (otherData.images?.[0] ?? otherData.attachments[0]).metadata.together
+    );
+    expect(first).toMatchObject({ place: 0 });
+    expect(second).toBeUndefined();
+    expect(third).toEqual({ id: first.id, place: 1 });
+    await waitFor(() => expect(held).toEqual([]));
+    expect(waitingNames()).toEqual([]);
+  });
+
+  it('gives back only the files that did not go', async () => {
+    publishDirectEvent
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce(REFUSED);
+    await open();
+    await attach(photo(), pdf(), film());
+    type('look');
+    await send();
+    await waitFor(() =>
+      expect(waitingNames()).toEqual([
+        expect.stringMatching(/^Not sent/),
+        expect.stringMatching(/^Not sent/),
+      ])
+    );
+    // The text went with the photo.
+    expect(text()).toBe('');
+    expect(held).toEqual(['file-hash', 'film.mp4']);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(4));
+    expect(
+      sent()
+        .slice(2)
+        .map(({ payload }) => payload.otherData.attachments[0].fileHash)
+    ).toEqual(['file-hash', 'film.mp4']);
+    expect(importFilePath).toHaveBeenCalledTimes(2);
+    // The film still belongs to the photo that went before.
+    const together = sent().map(
+      ({ payload: { otherData } }) =>
+        (otherData.images?.[0] ?? otherData.attachments[0]).metadata.together
+    );
+    expect(together[0]).toMatchObject({ place: 0 });
+    expect(together[3]).toEqual({ id: together[0].id, place: 1 });
+    await waitFor(() => expect(held).toEqual([]));
+  });
+
+  it('stays whole when one of its files can not go', async () => {
+    await open();
+    await attach(pdf(), film());
+    type('look');
+    importFilePath.mockResolvedValueOnce({ success: false, error: 'No room' });
+    await send();
+    await waitFor(() =>
+      expect(screen.getByTestId('snack')).toHaveTextContent('No room')
+    );
+    expect(publishDirectEvent).not.toHaveBeenCalled();
+    expect(text()).toBe('look');
+    expect(waitingNames()).toEqual(['No room', 'film.mp4']);
+  });
+
+  it('keeps the files that were picked while it was sent', async () => {
+    const fail = slowFailure();
+    await open();
+    await attach(pdf());
+    await send();
+    expect(waitingNames()).toEqual([]);
+    await attach(film());
+    await fail();
+    // First the ones that were picked first.
+    expect(waitingNames()).toEqual([
+      expect.stringMatching(/^Not sent/),
+      'film.mp4',
+    ]);
+  });
+
+  /** Sends, and stops while the first file is read; gives what ends that. */
+  const sendSlowly = async (result?: object) => {
+    let read!: () => void;
+    const answer = importFilePath.getMockImplementation() as any;
+    importFilePath.mockImplementationOnce(
+      (options: any) =>
+        new Promise((resolve) => {
+          read = () => resolve(result ?? answer(options));
+        })
+    );
+    let done: Promise<unknown> | undefined;
+    act(() => {
+      done = captured.tiptap.onEnter();
+    });
+    await waitFor(() => expect(read).toBeDefined());
+    return () =>
+      act(async () => {
+        read();
+        await done;
+      });
+  };
+
+  it('leaves a file alone that is picked while the others are read', async () => {
+    await open();
+    await attach(pdf());
+    const goOn = await sendSlowly();
+    await attach(film());
+    await goOn();
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    expect(waitingNames()).toEqual(['film.mp4']);
+  });
+
+  it('frees the box while its files are read, and keeps what is written there', async () => {
+    await open();
+    act(() => captured.list.onReply({ signature: 'question' }));
+    await attach(pdf());
+    type('look');
+    const goOn = await sendSlowly();
+    expect(text()).toBe('');
+    expect(screen.queryByTestId('reply')).toBeNull();
+    type('one more thought');
+    act(() => captured.list.onReply({ signature: 'another' }));
+    await goOn();
+
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    expect(sent()[0].payload.messageText).toBe('<p>look</p>');
+    expect(sent()[0].replyToEventId).toBe('question');
+    expect(text()).toBe('one more thought');
+    expect(screen.getByTestId('reply')).toHaveTextContent('another');
+    await waitFor(() => expect(draftOf()).toBe('<p>one more thought</p>'));
+    await waitFor(() => expect(held).toEqual([]));
+  });
+
+  it('has its words again, ahead of those written since, when a file can not go', async () => {
+    await open();
+    act(() => captured.list.onReply({ signature: 'question' }));
+    await attach(pdf());
+    type('look');
+    const goOn = await sendSlowly({ success: false, error: 'No room' });
+    type('and this');
+    await goOn();
+    expect(captured.editor.getHTML()).toBe('<p>look</p><p>and this</p>');
+    expect(screen.getByTestId('reply')).toHaveTextContent('question');
+    expect(waitingNames()).toEqual(['No room']);
+    expect(publishDirectEvent).not.toHaveBeenCalled();
+  });
+
+  it('sends its files once, also when a message is edited meanwhile', async () => {
+    await open();
+    await attach(pdf());
+    type('look');
+    const goOn = await sendSlowly();
+    await edit();
+    await goOn();
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(held).toEqual([]));
+    // The edit goes on, and nothing waits any more once it is over.
+    expect(text()).toBe('old words');
+    fireEvent.click(screen.getByTestId('edit'));
+    expect(text()).toBe('');
+    expect(waitingNames()).toEqual([]);
+  });
+
+  it('goes on with its files when another DM is opened', async () => {
+    let answer!: (result: object) => void;
+    publishDirectEvent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const view = await open();
+    await attach(photo(), pdf(), film());
+    type('look');
+    await send();
+    view.rerender(chat(OTHER));
+    await settle();
+    await act(async () => answer({ success: true }));
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(3));
+    expect(sent().map((event) => event.recipientAddress)).toEqual([
+      PEER,
+      PEER,
+      PEER,
+    ]);
+    // None of them shows in the DM that is open now.
+    expect(captured.list.initialMessages).toEqual([]);
+    await waitFor(() => expect(held).toEqual([]));
+    view.rerender(chat(PEER));
+    await settle();
+    expect(waitingNames()).toEqual([]);
+  });
+
+  it('can be followed by a delete while it is sent', async () => {
+    const fail = slowFailure();
+    await open();
+    await attach(pdf());
+    await send();
+    await act(async () => {
+      captured.list.onDelete({
+        reticulumDirect: true,
+        sender: ME,
+        signature: 'old-message',
+      });
+    });
+    await waitFor(() => expect(publishDirectEvent).toHaveBeenCalledTimes(2));
+    expect(sent()[1]).toMatchObject({
+      eventType: 'delete',
+      targetEventId: 'old-message',
+    });
+    await fail();
+  });
+
+  it('waits with the files that were picked before another DM was opened', async () => {
+    const fail = slowFailure();
+    const view = await open();
+    await attach(pdf());
+    await send();
+    await attach(film());
+    view.rerender(chat(OTHER));
+    await settle();
+    expect(waitingNames()).toEqual([]);
+    await fail();
+    expect(waitingNames()).toEqual([]);
+
+    view.rerender(chat(PEER));
+    await settle();
+    expect(waitingNames()).toEqual([
+      expect.stringMatching(/^Not sent/),
+      'film.mp4',
+    ]);
   });
 
   it('waits in its own DM when that was left meanwhile', async () => {

@@ -15,11 +15,8 @@ import {
   COMPOSER_DISMISS_ICON_PX,
 } from './composerCornerLayout';
 import { ReplyImageThumbnail } from './ReplyImageThumbnail';
-import {
-  extractReplyPreviewText,
-  getReplyMedia,
-  replyMediaLabelKey,
-} from './replyMedia';
+import { ReplyMediaLabel } from './ReplyMediaLabel';
+import { extractReplyPreviewText, getReplyMedia } from './replyMedia';
 
 type ComposerReplyPreviewProps = {
   /** The message being replied to. */
@@ -81,6 +78,11 @@ export const ComposerReplyPreview = ({
     message?.sender ||
     message?.senderAddress ||
     t('core:unknown', { postProcess: 'capitalizeFirstChar' });
+  // As in the messages: on the light theme's ground the blue is too pale.
+  const nameColor =
+    theme.palette.mode === 'light'
+      ? theme.palette.text.primary
+      : theme.palette.primary.main;
 
   return (
     <Box
@@ -143,7 +145,7 @@ export const ComposerReplyPreview = ({
         >
           <ReplyRoundedIcon
             sx={{
-              color: theme.palette.primary.main,
+              color: nameColor,
               flexShrink: 0,
               fontSize: 14,
             }}
@@ -151,7 +153,7 @@ export const ComposerReplyPreview = ({
           <Typography
             noWrap
             sx={{
-              color: theme.palette.primary.main,
+              color: nameColor,
               fontSize: '12px',
               fontWeight: 700,
               lineHeight: 1.3,
@@ -188,22 +190,22 @@ export const ComposerReplyPreview = ({
             }}
           >
             {previewText ||
-              (media && media.kind !== 'file'
-                ? t(replyMediaLabelKey(media.kind), {
-                    postProcess: 'capitalizeFirstChar',
-                  })
-                : attachmentCount > 1
-                  ? t('core:composer.attachment_count', {
-                      count: attachmentCount,
-                      postProcess: 'capitalizeFirstChar',
-                    })
-                  : attachmentCount === 1
-                    ? t('core:attachment', {
-                        postProcess: 'capitalizeFirstChar',
-                      })
-                    : t('core:message.message', {
-                        postProcess: 'capitalizeFirstChar',
-                      }))}
+              (media && (media.kind !== 'file' || attachmentCount === 1) ? (
+                <ReplyMediaLabel media={media} />
+              ) : attachmentCount > 1 ? (
+                t('core:composer.attachment_count', {
+                  count: attachmentCount,
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ) : attachmentCount === 1 ? (
+                t('core:attachment', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ) : (
+                t('core:message.message', {
+                  postProcess: 'capitalizeFirstChar',
+                })
+              ))}
           </Typography>
         </Box>
       </Box>

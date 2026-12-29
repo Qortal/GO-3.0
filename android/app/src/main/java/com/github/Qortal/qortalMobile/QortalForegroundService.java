@@ -454,10 +454,12 @@ public class QortalForegroundService extends Service {
     /**
      * GO was swiped away from recents. The WebView and the chat engine are
      * gone, and with RNS transport off the Python layer relays nothing on its
-     * own, so keeping the hubs connected would only burn battery.
+     * own, so keeping the hubs connected would only burn battery. An app's own
+     * card says nothing about GO.
      */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        if (RecentsCardPolicy.isAppsCard(rootIntent)) return;
         Log.i(TAG, "Task removed; stopping the status service and the network layer");
         // The page and any call in it are gone: no ring, no call
         // notification, no lock-screen flags, audio mode back to normal.

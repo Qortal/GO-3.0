@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -1209,5 +1210,167 @@ describe('serving policy: history serves shed under load', () => {
       expect(phone.outcome(range.transferId)).toBe('authorize');
     }
     expect(phone.counters().providerServeShed).toBeUndefined();
+  });
+});
+
+describe('serving policy: on mobile data', () => {
+  const profile: ReticulumChatMobileProfile = {
+    immediateProviderAuth: true,
+    rotatableServeBusy: true,
+    shedHistoryServesUnderLoad: true,
+  };
+  /** A post of about 30 kB that doesn't get smaller when it is packed. */
+  const longPost = (author: Identity, seq: number): ReticulumChatEvent => {
+    const event = groupPost(author, seq);
+    event.encryptedPayload = randomBytes(22_500).toString('base64');
+    event.payloadHash = hashReticulumChatPayload(event.encryptedPayload);
+    event.signature = sign(buildReticulumChatSignedFields(event), author);
+    return event;
+  };
+  const meteredPhone = async () => {
+    const phone = makePhone(profile);
+    for (let seq = 1; seq <= 5; seq += 1)
+      await phone.store(longPost(other, seq));
+    const mine = longPost(me, 1);
+    await phone.store(mine);
+    phone.manager.setMeteredNetwork(true);
+    return { phone, mine };
+  };
+  let peer = 40;
+  /** Asks and waits for the answer. Each time another Hub, one at a time. */
+  const ask = async (
+    phone: ReturnType<typeof makePhone>,
+    build: (options: AuthOptions) => { transferId: string }
+  ) => {
+    peer += 1;
+    const auth = build({ peer: hubPeer(peer), stamps: freshStamps() });
+    phone.deliver(auth);
+    await waitForAnswers(phone, [auth.transferId]);
+    return phone.outcome(auth.transferId);
+  };
+  const oneOfTheirs = (seq: number) => (options: AuthOptions) =>
+    rangeAuth(other, seq, seq, options);
+  const BUSY = 'reject:resource_provider_busy';
+  /** Two pages of about 60 kB: nothing is left after the second one. */
+  const useUpTheShare = async (
+    phone: ReturnType<typeof makePhone>,
+    mine: ReticulumChatEvent
+  ) => {
+    expect(await ask(phone, (o) => pageAuth(mine, o))).toBe('authorize');
+    expect(await ask(phone, (o) => pageAuth(mine, o))).toBe('authorize');
+  };
+  const handedOut = (phone: ReturnType<typeof makePhone>) =>
+    phone.calls
+      .filter((call) => call.kind === 'register')
+      .reduce((sum, call) => sum + Number(call.payload.size), 0);
+
+  it("hands out a little of other people's older messages a minute, then says busy", async () => {
+    const { phone, mine } = await meteredPhone();
+    expect(await ask(phone, oneOfTheirs(1))).toBe('authorize');
+    expect(await ask(phone, oneOfTheirs(2))).toBe('authorize');
+    expect(await ask(phone, oneOfTheirs(3))).toBe('authorize');
+    // A little was left, so the fourth went out whole.
+    expect(await ask(phone, oneOfTheirs(4))).toBe('authorize');
+    expect(await ask(phone, oneOfTheirs(5))).toBe(BUSY);
+    expect(await ask(phone, (o) => pageAuth(mine, o))).toBe(BUSY);
+    expect(handedOut(phone)).toBeGreaterThan(100_000);
+    expect(handedOut(phone)).toBeLessThan(130_000);
+
+    clock.now += MINUTE / 2;
+    expect(await ask(phone, oneOfTheirs(5))).toBe('authorize');
+    expect(phone.counters().providerServeShed_author_range_metered).toBe(1);
+  });
+
+  it('stays at its share for as long as everybody keeps asking', async () => {
+    const { phone } = await meteredPhone();
+    const auth = { authorAddress: member.address, a: member.address };
+    const sizes = [15_000, 40_000, 70_000, 400_000];
+    const given = sizes.map(() => 0);
+    let random = 7;
+    for (let second = 0; second < 3_600; second += 1) {
+      clock.now += 1_000;
+      random = (random * 48_271) % 2_147_483_647;
+      const i = random % sizes.length;
+      if (phone.m.meteredServeRoom('history_page', auth) <= 0) continue;
+      phone.m.takeMeteredServe('history_page', auth, sizes[i]);
+      given[i] += 1;
+    }
+    const handedOut = given.reduce((sum, n, i) => sum + n * sizes[i], 0);
+    expect(handedOut).toBeGreaterThan(5_900_000);
+    expect(handedOut).toBeLessThan(6_500_000);
+    // The large ones get their turn as the small ones do.
+    for (const count of given) expect(count).toBeGreaterThan(5);
+  });
+
+  it('a clock that is set back or far ahead changes nothing much', async () => {
+    const { phone, mine } = await meteredPhone();
+    await useUpTheShare(phone, mine);
+    clock.now -= 60 * MINUTE;
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+    clock.now += MINUTE;
+    expect(await ask(phone, oneOfTheirs(1))).toBe('authorize');
+    clock.now += 24 * 60 * MINUTE;
+    await useUpTheShare(phone, mine);
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+  });
+
+  it('refuses before any work once the share is used up', async () => {
+    const { phone, mine } = await meteredPhone();
+    await useUpTheShare(phone, mine);
+    const checks = phone.memberChecks.length;
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+    expect(await ask(phone, (o) => pageAuth(mine, o))).toBe(BUSY);
+    expect(await ask(phone, (o) => manifestAuth(o))).toBe(BUSY);
+    expect(phone.memberChecks).toHaveLength(checks);
+    expect(phone.counters()).toMatchObject({
+      providerServeShed_author_range_metered: 1,
+      providerServeShed_history_page_metered: 1,
+      providerServeShed_author_manifest_metered: 1,
+    });
+  });
+
+  it('serves its own messages, live events and its other devices as always', async () => {
+    const { phone, mine } = await meteredPhone();
+    await useUpTheShare(phone, mine);
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+
+    expect(await ask(phone, (o) => rangeAuth(me, 1, 1, o))).toBe('authorize');
+    expect(await ask(phone, (o) => liveAuth(mine, o))).toBe('authorize');
+    const ownDevice = (o: AuthOptions) => ({ ...o, requester: me });
+    expect(await ask(phone, (o) => rangeAuth(other, 1, 5, ownDevice(o)))).toBe(
+      'authorize'
+    );
+    expect(await ask(phone, (o) => pageAuth(mine, ownDevice(o)))).toBe(
+      'authorize'
+    );
+    // None of these counts towards what others get.
+    clock.now += MINUTE + 1;
+    await ask(phone, (o) => pageAuth(mine, ownDevice(o)));
+    expect(await ask(phone, oneOfTheirs(1))).toBe('authorize');
+  });
+
+  it('others wait longer after one that is larger than a whole share', async () => {
+    const { phone } = await meteredPhone();
+    const m = phone.m;
+    const auth = { authorAddress: member.address, a: member.address };
+    expect(m.takeMeteredServe('history_page', auth, 200_000)).toBe(true);
+    // Built at the same time, but the other one was quicker.
+    expect(m.takeMeteredServe('history_page', auth, 1_000)).toBe(false);
+    clock.now += MINUTE - 1_000;
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+    clock.now += 2_000;
+    expect(await ask(phone, oneOfTheirs(1))).toBe('authorize');
+  });
+
+  it('has no limit on Wi-Fi, and none left over from before', async () => {
+    const { phone, mine } = await meteredPhone();
+    await useUpTheShare(phone, mine);
+    expect(await ask(phone, oneOfTheirs(1))).toBe(BUSY);
+    phone.manager.setMeteredNetwork(false);
+    for (let i = 0; i < 4; i += 1) {
+      expect(await ask(phone, (o) => pageAuth(mine, o))).toBe('authorize');
+    }
+    phone.manager.setMeteredNetwork(true);
+    expect(await ask(phone, oneOfTheirs(1))).toBe('authorize');
   });
 });

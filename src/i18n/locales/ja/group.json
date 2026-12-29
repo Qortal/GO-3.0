@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "このメッセージは暗号化されずに送信されました。"
     }
   },
+  "chat_files": {
+    "album_picture": "写真 {{number}}/{{total}}",
+    "album_video": "動画 {{number}}/{{total}}",
+    "delete_album": "このアルバムを削除しますか？",
+    "delete_album_text": "{{number}}件すべてが、このチャットの全員から削除されます。元に戻すことは誰にもできません。",
+    "delete_all": "{{number}}件すべて削除",
+    "download": "{{fileName}}（{{size}}）をダウンロード",
+    "list": {
+      "empty": "まだ何もありません",
+      "everyone": "全員",
+      "failed": "このチャットで共有されたものを読み込めませんでした。",
+      "further": "さらに過去を探す",
+      "group_link": "グループへのリンク",
+      "kinds": {
+        "files": "ファイル",
+        "gifs": "GIF",
+        "links": "リンク",
+        "media": "メディア",
+        "sound": "音声"
+      },
+      "kinds_label": "種類",
+      "looking": "他のメンバーに古いメッセージを問い合わせています",
+      "more": "その他",
+      "nothing_found": "見つかりませんでした",
+      "nothing_older": "古いメッセージは届きませんでした",
+      "only_from": "送信者を絞る",
+      "open_q_manager": "Q-Managerを開く",
+      "reached": "{{day}}まで表示中",
+      "reading": "メッセージを読み込んでいます",
+      "search": "ファイルを検索",
+      "show_in_chat": "チャットで表示",
+      "title": "ファイル"
+    },
+    "more": "{{fileName}}のその他の操作",
+    "tray": {
+      "as_files": "元のファイルとして送信",
+      "as_pictures": "画像として送信",
+      "cancel": "{{fileName}}を送信しない",
+      "label": "送信するファイル",
+      "not_sent": "未送信",
+      "only_pictures_in_edit": "送信済みのメッセージに追加できるのは画像だけです。ほかのファイルは新しいメッセージで送信してください。",
+      "place": "{{fileName}}、{{count}}件中{{place}}件目。左右の矢印キーで移動できます。",
+      "preparing": "準備中",
+      "sending": "送信中",
+      "take_out": "{{fileName}}を外す",
+      "too_many": "一度に送信できるのは{{count}}件までです。残りは追加されませんでした。"
+    }
+  },
   "chat_group": {
     "admins_area_only": "この領域はグループ管理者が利用できます。",
     "admins_only_access": "管理者とグループ所有者のみがアクセスできます。",
@@ -236,7 +284,6 @@
     "remove_category_menu": "カテゴリーを削除",
     "remove_channel_button": "チャンネルを削除",
     "remove_channel_menu": "チャンネルを削除",
-    "remove_file": "ファイルを削除",
     "remove_gif": "GIFを削除",
     "remove_image": "画像を削除",
     "resize_channel_list": "チャンネル一覧のサイズを変更",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "ウォレットを復号中...",
       "descrypt_wallet": "ウォレットを復号中...",
       "encryption_key": "グループの共通暗号鍵を生成中です。数分お待ちください...",
+      "getting_missed_messages": "不在中のメッセージを取得しています…",
       "group_announcement": "グループのお知らせ",
       "group_approval_threshold": "グループの承認閾値（取引を承認する必要がある管理者の数/割合）",
       "group_encrypted": "グループは暗号化されています",
@@ -1175,6 +1223,9 @@
     "download_failed": "ダウンロードに失敗しました",
     "downloading_image": "画像をダウンロード中…",
     "edit_message": "メッセージを編集",
+    "edit_not_sent": "編集を送信できませんでした。メッセージは元のままです。",
+    "edited_times_one": "{{count}} 回編集済み",
+    "edited_times_other": "{{count}} 回編集済み",
     "emoji_categories": "絵文字のカテゴリ",
     "emoji_category": {
       "activities": "アクティビティ",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "リアクション設定",
     "remove_message": "メッセージを消去",
     "replied_to_deleted": "削除されたメッセージに返信しました",
+    "replied_to_missing": "ここにないメッセージに返信しました",
     "reply_count_one": "{{count}} 件の返信",
     "reply_count_other": "{{count}} 件の返信",
     "reply_in_discussion": "ディスカッションで返信",
@@ -1227,7 +1279,8 @@
     "verification_failed": "検証に失敗しました",
     "view_replies_one": "{{count}} 件の返信を表示",
     "view_replies_other": "{{count}} 件の返信を表示",
-    "waiting_for_key": "このメッセージを表示するための鍵を待っています"
+    "waiting_for_key": "このメッセージを表示するための鍵を待っています",
+    "whole_conversation": "会話全体を表示"
   },
   "mute": {
     "for_15_minutes": "15分間",

@@ -257,9 +257,15 @@ export const reticulumStatusKind = (
   phase: ReticulumPhase,
   bridgeReady: boolean,
   onlineCount = 0,
-  deviceOnline = true
+  deviceOnline = true,
+  links?: number
 ): ReticulumStatusKind => {
-  const display = reticulumDisplayPhase(phase, onlineCount, deviceOnline);
+  const display = reticulumDisplayPhase(
+    phase,
+    onlineCount,
+    deviceOnline,
+    links
+  );
   if (display === 'error' || display === 'offline') return 'offline';
   if (display === 'online' && bridgeReady) return 'online';
   return 'starting';
@@ -269,12 +275,20 @@ export const reticulumPhaseLabel = (
   phase: ReticulumPhase,
   bridgeReady: boolean,
   onlineCount = 0,
-  deviceOnline = true
+  deviceOnline = true,
+  links?: number
 ): string => {
   if (!deviceOnline) return 'Reticulum offline';
   if (!bridgeReady) return 'Reticulum starting';
-  const display = reticulumDisplayPhase(phase, onlineCount, deviceOnline);
+  const display = reticulumDisplayPhase(
+    phase,
+    onlineCount,
+    deviceOnline,
+    links
+  );
   switch (display) {
+    case 'looking':
+      return i18n.t('reticulum:status_badge.state.looking');
     case 'online':
       return 'Reticulum online';
     case 'connecting':
@@ -295,6 +309,7 @@ export const subscribeMobilePersistentStatusUpdates = (
 ): { unsubscribe: () => void; publish: () => void } => {
   let bridgeReady = false;
   let reticulumPhase: ReticulumPhase = 'idle';
+  let links: number | undefined;
   let deviceOnline = getDeviceOnline();
 
   const publish = (): void => {
@@ -303,13 +318,15 @@ export const subscribeMobilePersistentStatusUpdates = (
       reticulumPhase,
       bridgeReady,
       extras.onlineCount,
-      deviceOnline
+      deviceOnline,
+      links
     );
     const kind = reticulumStatusKind(
       reticulumPhase,
       bridgeReady,
       extras.onlineCount,
-      deviceOnline
+      deviceOnline,
+      links
     );
     onUpdate({
       reticulumLabel: label,
@@ -325,6 +342,7 @@ export const subscribeMobilePersistentStatusUpdates = (
 
   const unsubReticulum = subscribeReticulumStatus((state) => {
     reticulumPhase = state.phase;
+    links = state.status?.links;
     publish();
   });
 

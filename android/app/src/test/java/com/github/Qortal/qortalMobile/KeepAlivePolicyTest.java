@@ -387,7 +387,7 @@ public class KeepAlivePolicyTest {
     public void relayProfileNeedsTwoStableMinutesAndDropsAtOnce() {
         KeepAlivePolicy.RelayProfileTracker tracker = new KeepAlivePolicy.RelayProfileTracker();
         assertEquals("leaf", tracker.profile());
-        assertNull(tracker.update(true, false, 0L));
+        assertNull(tracker.update(false, true, 0L));
         assertEquals(-1L, tracker.msUntilFull(0L));
 
         assertNull(tracker.update(true, true, 1_000L));
@@ -405,11 +405,24 @@ public class KeepAlivePolicyTest {
         // A metered blip restarts the two minutes.
         long t = 20 * MIN;
         assertNull(tracker.update(true, true, t));
-        assertNull(tracker.update(true, false, t + MIN));
-        assertNull(tracker.update(true, true, t + MIN + 1));
+        assertEquals("metered", tracker.update(true, false, t + MIN));
+        assertEquals("leaf", tracker.update(true, true, t + MIN + 1));
         assertNull(tracker.update(true, true, t + 2 * MIN + 10));
         assertEquals("full", tracker.update(true, true, t + 3 * MIN + 1));
-        assertEquals("leaf", tracker.update(true, false, t + 3 * MIN + 2));
+        assertEquals("metered", tracker.update(true, false, t + 3 * MIN + 2));
+    }
+
+    @Test
+    public void relayProfileFollowsAMeteredNetworkAtOnce() {
+        KeepAlivePolicy.RelayProfileTracker tracker = new KeepAlivePolicy.RelayProfileTracker();
+        assertEquals("metered", tracker.update(false, false, 0L));
+        assertNull(tracker.update(true, false, 1L)); // the charger changes nothing
+        assertEquals(-1L, tracker.msUntilFull(1L));
+        // Wi-Fi with the charger in: "full" is due two minutes later.
+        assertEquals("leaf", tracker.update(true, true, 2L));
+        assertEquals(2 * MIN, tracker.msUntilFull(2L));
+        assertEquals("metered", tracker.update(false, false, 3L));
+        assertEquals("leaf", tracker.update(false, true, 4L));
     }
 
     @Test
@@ -423,11 +436,13 @@ public class KeepAlivePolicyTest {
     }
 
     @Test
-    public void onlyLeafIsAppliedNatively() {
+    public void onlyTheSmallerProfilesAreAppliedNatively() {
         assertEquals(
             "{\"type\":\"cmd\",\"action\":\"configure_overlay_profile\","
                 + "\"payload\":{\"profile\":\"leaf\"}}",
             KeepAlivePolicy.nativeOverlayProfileFrame("leaf"));
+        assertTrue(KeepAlivePolicy.nativeOverlayProfileFrame("metered")
+            .contains("{\"profile\":\"metered\"}"));
         assertNull(KeepAlivePolicy.nativeOverlayProfileFrame("full"));
         assertNull(KeepAlivePolicy.nativeOverlayProfileFrame(null));
     }

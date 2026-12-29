@@ -25021,6 +25021,125 @@ describe('reticulum chat manager', () => {
     resourceStore.close();
   });
 
+  it('offers files of others to nobody on mobile data, its own and to its own devices as always', async () => {
+    const tempRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'reticulum-resource-metered-')
+    );
+    const resourceStore = new ReticulumResourceStore({
+      dbPath: path.join(tempRoot, 'resources.db'),
+      rootDir: path.join(tempRoot, 'resources'),
+      now: () => 100_000,
+    });
+    const direct: Array<{ peer: string; wire: ReticulumChatWire }> = [];
+    const manager = new ReticulumChatManager({
+      dbPath: tempDbPath(),
+      bridge: {
+        on: () => undefined,
+        off: () => undefined,
+        getLocalDestinationHash: () => '4'.repeat(32),
+        sendReticulumChatDetailed: async (
+          peer: string,
+          wire: ReticulumChatWire
+        ) => {
+          direct.push({ peer, wire });
+          return { ok: true as const };
+        },
+        fanoutReticulumChatDetailed: async () => ({ ok: true as const }),
+      } as any,
+      resourceStore,
+      now: () => 100_000,
+      validateGroupMember: async () => true,
+    });
+    const share = (eventId: string, who: { authorAddress?: string } = {}) => {
+      const contents = Buffer.from(`the picture of ${eventId}`);
+      const fileHash = nodeCrypto
+        .createHash('sha256')
+        .update(contents)
+        .digest('hex');
+      const manifest = {
+        namespace: 'reticulum-chat-image',
+        ownerId: '78:sender',
+        fileName: 'image.webp',
+        mimeType: 'image/webp',
+        sizeBytes: contents.length,
+        fileHash,
+        encrypted: false,
+        createdAt: 100_000,
+        metadata: { groupId: 78 },
+      };
+      resourceStore.storeManifest(manifest);
+      resourceStore.storeByteRange(fileHash, 0, contents.length, contents);
+      resourceStore.recordGroupReference({ fileHash, groupId: 78, eventId });
+      const event = signedEvent({ eventId, groupId: 78, timestamp: 100_000 });
+      expect((manager as any).db.insertEvent(event, true)).toBe(true);
+      return { event, fileHash, manifest };
+    };
+    // Both files are here, whole and checked.
+    vi.spyOn(resourceStore, 'getVerifiedAssembledPath').mockReturnValue(
+      path.join(tempRoot, 'whole')
+    );
+    const theirs = share('event-theirs');
+    const mine = share('event-mine');
+    (manager as any).localGroupIds.add(78);
+    // Whoever wrote the second one is this phone's account.
+    const findBy = (file: typeof theirs, requestId: string) =>
+      signedResourceFindWire({
+        groupId: 78,
+        requestId: requestId.repeat(16),
+        fileHash: file.fileHash,
+        sizeBytes: file.manifest.sizeBytes,
+        hop: 0,
+        maxHops: 5,
+        expiresAt: 130_000,
+        timestamp: 100_000,
+      });
+    const isOffered = async (file: typeof theirs, requestId: string) => {
+      const wire = findBy(file, requestId);
+      await (manager as any).handleResourceFind(78, wire, '2'.repeat(32));
+      return direct.some(
+        (item) => item.wire.k === 'resource_have' && item.wire.rid === wire.q
+      );
+    };
+    const isServed = (file: typeof theirs, requesterAddress: string) =>
+      (manager as any).resourceTransfer.canServeRequest(
+        78,
+        {
+          fileHash: file.fileHash,
+          eventId: file.event.eventId,
+          requesterAddress,
+          requesterPeerHash: '2'.repeat(32),
+          ranges: [],
+        },
+        file.manifest
+      );
+    const stranger = 'QStranger';
+
+    expect(await isOffered(theirs, 'a')).toBe(true);
+    expect(await isServed(theirs, stranger)).toBe(true);
+    const own = mine.event.authorAddress;
+    const isOwnAddress = vi
+      .spyOn(manager as any, 'isOwnAddress')
+      .mockImplementation(
+        ((address: unknown) => address === 'QOwnDevice') as any
+      );
+    manager.setMeteredNetwork(true);
+    expect(await isOffered(theirs, 'b')).toBe(false);
+    // As if it weren't here, so the other one asks somebody else.
+    expect(await isServed(theirs, stranger)).toBe('withheld');
+    expect(await isServed(theirs, 'QOwnDevice')).toBe(true);
+
+    isOwnAddress.mockImplementation(
+      ((address: unknown) => address === own) as any
+    );
+    expect(await isServed(mine, stranger)).toBe(true);
+    isOwnAddress.mockRestore();
+
+    manager.setMeteredNetwork(false);
+    expect(await isOffered(theirs, 'c')).toBe(true);
+    manager.close();
+    resourceStore.close();
+  });
+
   it('routes byte-range requests through the discovered provider path', async () => {
     const tempRoot = fs.mkdtempSync(
       path.join(os.tmpdir(), 'reticulum-resource-provider-route-')
@@ -28014,6 +28133,39 @@ describe('reticulum chat manager', () => {
     });
     expect(stats.metadataRepairRequested).toBe(false);
     expect(stats.newestRepairRequested).toBe(false);
+    manager.close();
+  });
+
+  it('asks the next one for a page when the first says it is busy', async () => {
+    const manager = new ReticulumChatManager({
+      dbPath: tempDbPath(),
+      bridge: { on: () => undefined, off: () => undefined } as any,
+      now: () => 100_000,
+      validateGroupMember: async () => true,
+    });
+    manager.setLocalGroupMemberships([59]);
+    manager.subscribeGroup(59);
+    const requestPage = vi
+      .spyOn(manager as any, 'requestLinkedHistoryPage')
+      .mockResolvedValue(undefined);
+    const offer = {
+      transferId: 'busy-page',
+      groupId: 59,
+      channelId: '*',
+      direction: 'before',
+      start: { eventId: 'remote-head', feedTimestamp: 100_000 },
+      sourcePeerHash: 'peer-on-mobile-data',
+      alternateSourcePeerHashes: ['peer-on-mobile-data', 'next', 'last'],
+    };
+    (manager as any).retryLinkedHistoryPageFromAlternate(
+      offer,
+      'resource_provider_busy'
+    );
+    await vi.waitFor(() => expect(requestPage).toHaveBeenCalledTimes(1));
+    const call = requestPage.mock.calls[0];
+    expect(call[0]).toBe('next');
+    expect(call[3]).toEqual(offer.start);
+    expect(call.at(-1)).toEqual(['last']);
     manager.close();
   });
 

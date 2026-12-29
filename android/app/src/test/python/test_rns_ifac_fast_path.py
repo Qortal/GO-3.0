@@ -32,6 +32,15 @@ class FakeInterface:
         self.ifac_identity = RNS.Identity.from_bytes(self.ifac_key)
         self.ifac_size = ifac_size
         self.sent = []
+        self.HW_MTU = 1024
+        self.frxb = self.rxb = 0
+        self.parent_interface = None
+        self.violations = []
+
+    def protocol_violation(self, what, **_level):
+        self.violations.append(what)
+
+    ifac_violation = protocol_violation
 
     def process_outgoing(self, data):
         self.sent.append(data)
@@ -146,8 +155,8 @@ def test_incoming_packets_are_unmasked_the_same():
             masked = reference_mask(interface, raw)
             if len(masked) <= 2 + ifac_size:
                 continue  # inbound() drops it before the check
-            result = RNS.Transport.handle_ifac(masked, interface)
-            assert result == raw == reference_unmask(interface, masked)
+            valid, result = RNS.Transport.handle_ifac(masked, interface)
+            assert valid and result == raw == reference_unmask(interface, masked)
             assert isinstance(result, bytes)
 
 
@@ -156,17 +165,17 @@ def test_packets_with_a_wrong_ifac_are_refused():
     other = FakeInterface()
     raw = bytes([0x21]) + os.urandom(199)
     masked = reference_mask(interface, raw)
-    assert RNS.Transport.handle_ifac(masked, other) is None
+    assert RNS.Transport.handle_ifac(masked, other) == (False, None)
     for position in (0, 1, 2, 17, 18, 120, len(masked) - 1):
         # Byte 0 keeps the IFAC flag, or inbound() drops it earlier.
         tampered = bytearray(masked)
         tampered[position] ^= 0x01
         tampered = bytes(tampered)
         assert reference_unmask(interface, tampered) is None, position
-        assert RNS.Transport.handle_ifac(tampered, interface) is None, position
+        assert RNS.Transport.handle_ifac(tampered, interface) == (False, None), position
     for _ in range(50):
         noise = bytes([0x80]) + os.urandom(random.randrange(18, 300))
-        assert RNS.Transport.handle_ifac(noise, interface) == reference_unmask(
+        assert RNS.Transport.handle_ifac(noise, interface)[1] == reference_unmask(
             interface, noise
         )
 

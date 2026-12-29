@@ -6,6 +6,7 @@
  * value. Everything else is looked up later in the app's local caches (see
  * `ReplyImageThumbnail`).
  */
+import { filePreviewAddress } from '../../../electron/src/reticulum-chat-file-preview';
 import { mediaKindOf } from './chatMediaGallery';
 import { isLibraryGifImage } from './gifs/libraryGifs';
 
@@ -24,6 +25,12 @@ export type ReplyMedia = {
   /** Stable per picture, for remembering a failed load. */
   key: string;
   source: ReplyMediaSource;
+  /** The tiny picture that came inside the message, for when the file itself
+   * is not on this device or is not a picture. */
+  previewUrl?: string;
+  /** Of a file, as its sender gave them. */
+  fileName?: string;
+  mimeType?: string;
 };
 
 /**
@@ -78,6 +85,11 @@ const mimeOf = (resource: Row): string => {
   ).toLowerCase();
 };
 
+const previewOf = (resource: Row): Pick<ReplyMedia, 'previewUrl'> => {
+  const previewUrl = filePreviewAddress(resource.metadata);
+  return previewUrl ? { previewUrl } : {};
+};
+
 const reticulumHashOf = (resource: Row | null): string => {
   if (!resource || resource.reticulumResource !== true) return '';
   const hash = resource.fileHash;
@@ -121,6 +133,7 @@ export function getReplyMedia(message: unknown): ReplyMedia | null {
           tooBig || first.encrypted === true
             ? { via: 'none' }
             : { via: 'reticulum', fileHash: hash },
+        ...previewOf(first),
       };
     }
 
@@ -170,13 +183,18 @@ export function getReplyMedia(message: unknown): ReplyMedia | null {
     const attachment = asRow(entry);
     const hash = reticulumHashOf(attachment);
     if (!hash) continue;
+    const fileName = textOf(attachment.fileName);
+    const mimeType = mimeOf(attachment);
+    const media = {
+      key: `att:${hash}`,
+      source: { via: 'none' as const },
+      ...previewOf(attachment),
+    };
     // A picture sent as a file is a file card on the row, so it is a file
     // here too.
-    const kind: ReplyMediaKind =
-      mediaKindOf(mimeOf(attachment), textOf(attachment.fileName)) === 'video'
-        ? 'video'
-        : 'file';
-    return { kind, key: `att:${hash}`, source: { via: 'none' } };
+    return mediaKindOf(mimeType, fileName) === 'video'
+      ? { kind: 'video', ...media }
+      : { kind: 'file', ...media, fileName, mimeType };
   }
 
   return null;

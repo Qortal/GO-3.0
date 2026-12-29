@@ -103,6 +103,18 @@ export const reticulumPostDeliveryItemFields = (
 };
 
 /**
+ * True when an own message was shown before the engine told that it follows
+ * its delivery: the row has to be made anew to show a state.
+ */
+export const reticulumPostDeliveryNeedsRefresh = (
+  shown: PostDeliveryMessageFields | null | undefined,
+  event: Parameters<typeof reticulumPostDeliveryItemFields>[0]
+): boolean =>
+  Boolean(shown) &&
+  !positiveMs(shown.reticulumPostDeliverySince) &&
+  positiveMs(event?.localPostDeliverySince) > 0;
+
+/**
  * 'self_dm' for Saved Messages, 'group' for a group post, null otherwise.
  * Both need the user as author; a DM to someone else is never a post.
  */

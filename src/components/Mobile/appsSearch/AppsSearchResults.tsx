@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import {
   Box,
+  Button,
   ButtonBase,
   CircularProgress,
   IconButton,
@@ -19,8 +21,8 @@ import {
 import { alpha } from '@mui/material/styles';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
-import ArrowOutwardIcon from '@mui/icons-material/ArrowOutward';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import KeyboardReturnRoundedIcon from '@mui/icons-material/KeyboardReturnRounded';
 import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded';
 import LinkIcon from '@mui/icons-material/Link';
@@ -28,39 +30,48 @@ import PushPinRoundedIcon from '@mui/icons-material/PushPinRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { navigationControllerAtom } from '../../../atoms/global';
+import { navigationControllerAtom, userInfoAtom } from '../../../atoms/global';
+import { appLockedAtom } from '../../../atoms/presence';
+import { useNodeUrl } from '../../../hooks/useNodeUrl';
+import { executeEvent } from '../../../utils/events';
+import {
+  findNameDestination,
+  type NameDestination,
+} from '../../../utils/nameDestination';
 import { AppThumbnailAvatar } from '../../Apps/AppThumbnailAvatar';
 import {
-  canOpenQueryAsQortalLink,
+  findOpenTabOf,
   normalizeQortalInput,
   openAppsSearchApp,
   openAppsSearchLink,
   openAppsSearchTab,
   openAppsSearchTabAgain,
+  openLibrarySearch,
   splitFirstMatch,
+  typedNameOf,
   type AppsSearchSuggestion,
 } from '../appsDashboardSearch';
 import { TabAvatar, colorFor } from '../MobileTabsOverlay.shared';
 import { getOpenTabKey } from '../mobileTabOrganization';
 import { getTabAppIdentity } from '../privateAppTabIdentity';
 import { openTabPage } from '../tabQortalLink';
+import { useOpenAppTabs } from '../openAppTabCount';
 import { canOpenTabAgain, type OpenTab } from '../useOpenTabs';
-import { findNameDestination, openNameDestination } from './nameDestination';
 import { useAppsSearch } from './useAppsSearch';
 
 export type AppsSearchResultsHandle = {
   /** Moves the mark one row on the screen. */
   move: (direction: 'up' | 'down') => void;
-  /** Opens the marked row, or what was typed as a link. */
-  submit: () => void;
+  /** Opens the marked row, in a tab of its own when asked to. */
+  submit: (newTab?: boolean) => void;
 };
 
 type AppsSearchResultsProps = {
   query: string;
   /** The tab on screen: not offered as one to switch to. */
   onScreenTabId?: string;
-  /** Something was opened: the search is done. */
-  onOpened: () => void;
+  /** Something was opened: the search is done. `shown`: what stays typed. */
+  onOpened: (shown?: string) => void;
   /** The field is under the results: the best match comes next to it. */
   upward?: boolean;
   /** CSS max-height; the list scrolls inside. */
@@ -87,13 +98,14 @@ const ellipsis = {
 const openTabOf = (item: AppsSearchSuggestion): OpenTab | undefined =>
   item.type === 'tab'
     ? item.tab
-    : item.type === 'link' || item.type === 'name'
-      ? undefined
-      : item.openTab;
+    : item.type === 'app' || item.type === 'saved'
+      ? item.openTab
+      : undefined;
 
 const rowKey = (item: AppsSearchSuggestion): string => {
   if (item.type === 'link') return 'qortal-link';
   if (item.type === 'name') return 'qortal-name';
+  if (item.type === 'library') return 'library';
   if (item.type === 'app') return `app-${item.app?.service}-${item.app?.name}`;
   return item.type === 'tab'
     ? `tab-${item.tab.tabId}`
@@ -104,10 +116,13 @@ const rowKey = (item: AppsSearchSuggestion): string => {
  * The results of the Apps search, under the top bar's field and over the one
  * at the bottom of the Apps window. Grouped as the desktop Hub's search bar
  * does it: the open tabs, the pinned apps and bookmarks, the published apps
- * and websites, then the typed link. A row whose app is open goes to its
- * tab, and its + opens the app once more. A name typed on its own is looked
- * up when it is opened (nameDestination.ts), and its row says so when nobody
- * has it.
+ * and websites. The row that Enter opens carries the Enter sign: the first
+ * one for a name or a link. For words that are neither, and for a name nobody
+ * has, it is the last one, which searches the library. A row whose app is open
+ * goes to its tab, and its + opens the app once more. A name typed on its own
+ * that the library does not have is looked up when it is opened
+ * (nameDestination.ts); when nobody has it, its row says so and offers to
+ * register it.
  */
 export const AppsSearchResults = forwardRef<
   AppsSearchResultsHandle,
@@ -119,6 +134,10 @@ export const AppsSearchResults = forwardRef<
   const theme = useTheme();
   const { t } = useTranslation(['core']);
   const { availableQapps, suggestions } = useAppsSearch(query, onScreenTabId);
+  const openTabs = useOpenAppTabs();
+  const address: string | undefined = useAtomValue(userInfoAtom)?.address;
+  const isLocked = useAtomValue(appLockedAtom);
+  const nodeUrl = useNodeUrl();
   const navigationController = useAtomValue(navigationControllerAtom) as Record<
     string,
     { currentLink?: string } | undefined
@@ -126,32 +145,68 @@ export const AppsSearchResults = forwardRef<
   const isDark = theme.palette.mode === 'dark';
   const typed = query.trim();
 
-  // The mark starts at the best match again with every letter.
-  const [mark, setMark] = useState({ query, index: 0 });
-  const marked = Math.min(
-    mark.query === query ? mark.index : 0,
-    Math.max(0, suggestions.length - 1)
-  );
-
-  const openLink = () => {
-    if (openAppsSearchLink(query, availableQapps)) onOpened();
-  };
   // The name being looked up, or what came of it.
   const [lookup, setLookup] = useState<{
     name: string;
     state: 'looking' | 'free' | 'failed';
+    isNodeBehind?: boolean;
   } | null>(null);
   const lookupRef = useRef<AbortController | null>(null);
-  // Typed on, or closed: whatever it finds opens nothing any more.
-  useEffect(
-    () => () => {
-      lookupRef.current?.abort();
-      lookupRef.current = null;
+  const dropLookup = useCallback(() => {
+    if (!lookupRef.current) return;
+    lookupRef.current.abort();
+    lookupRef.current = null;
+    setLookup(null);
+  }, []);
+  // Typed on, closed, locked, another account or node, or GO is no longer on
+  // screen: whatever it finds opens nothing any more.
+  useEffect(() => {
+    const dropWhenHidden = () => {
+      if (document.hidden) dropLookup();
+    };
+    document.addEventListener('visibilitychange', dropWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', dropWhenHidden);
+      dropLookup();
       setLookup(null);
-    },
-    [query]
+    };
+  }, [address, dropLookup, isLocked, nodeUrl, query]);
+
+  // The row Enter opens, until another is picked.
+  const [first] = suggestions;
+  const isEnterFirst =
+    !typed ||
+    first?.type === 'link' ||
+    (typedNameOf(query) !== null &&
+      !(first?.type === 'name' && lookup?.state === 'free'));
+  const enterRow = isEnterFirst ? 0 : suggestions.length - 1;
+  // Picked with the arrow keys. Every letter starts over.
+  const [mark, setMark] = useState<{ query: string; index: number } | null>(
+    null
   );
-  const openName = async (name: string) => {
+  const isPicked = mark?.query === query;
+  const marked = isPicked
+    ? Math.min(mark.index, suggestions.length - 1)
+    : enterRow;
+  // With nothing typed, only a suggestion that was picked.
+  const canEnter = Boolean(typed) || isPicked;
+
+  const openDestination = (destination: NameDestination, newTab: boolean) => {
+    if (destination.kind === 'explorer') {
+      executeEvent('openUserLookupDrawer', { addressOrName: destination.name });
+      onOpened(destination.name);
+      return true;
+    }
+    if (destination.kind !== 'published') return false;
+    const tab = newTab
+      ? undefined
+      : findOpenTabOf(destination.app, openTabs, onScreenTabId);
+    if (tab) openAppsSearchTab(tab);
+    else openAppsSearchApp(destination.app);
+    onOpened();
+    return true;
+  };
+  const openName = async (name: string, newTab: boolean) => {
     if (lookupRef.current) return;
     const controller = new AbortController();
     lookupRef.current = controller;
@@ -163,52 +218,66 @@ export const AppsSearchResults = forwardRef<
     );
     if (controller.signal.aborted) return;
     lookupRef.current = null;
-    if (openNameDestination(destination)) {
-      onOpened();
+    if (openDestination(destination, newTab)) return;
+    if (destination.kind !== 'free') {
+      setLookup({ name, state: 'failed' });
       return;
     }
-    setLookup({
-      name,
-      state: destination.kind === 'free' ? 'free' : 'failed',
-    });
-  };
-  const open = (item: AppsSearchSuggestion) => {
-    if (item.type === 'link') {
-      openLink();
-      return;
-    }
-    if (item.type === 'name') {
-      void openName(item.name);
-      return;
-    }
-    if (item.type === 'app') {
-      if (item.openTab) openAppsSearchTab(item.openTab);
-      else openAppsSearchApp(item.app);
-    } else {
-      openAppsSearchTab(openTabOf(item) ?? item.tab);
-    }
-    onOpened();
+    setLookup({ name, state: 'free', isNodeBehind: destination.isNodeBehind });
+    // Asked again, the name has no other answer: Enter goes on from here.
+    setMark(null);
   };
   const openAgain = (item: AppsSearchSuggestion, tab: OpenTab) => {
     if (item.type === 'app') openAppsSearchApp(item.app);
     else openAppsSearchTabAgain(tab);
     onOpened();
   };
+  const open = (item: AppsSearchSuggestion, newTab = false) => {
+    if (item.type === 'link') {
+      if (openAppsSearchLink(query)) onOpened();
+      return;
+    }
+    if (item.type === 'name') {
+      void openName(item.name, newTab);
+      return;
+    }
+    if (item.type === 'library') {
+      openLibrarySearch(item.query);
+      onOpened();
+      return;
+    }
+    const live = openTabOf(item);
+    if (newTab && live && canOpenTabAgain(live)) {
+      openAgain(item, live);
+      return;
+    }
+    if (item.type === 'app') {
+      if (item.openTab) openAppsSearchTab(item.openTab);
+      else openAppsSearchApp(item.app);
+    } else {
+      openAppsSearchTab(live ?? item.tab);
+    }
+    onOpened();
+  };
+  const register = (name: string) => {
+    executeEvent('openRegisterName', { name });
+    onOpened(name);
+  };
 
   useImperativeHandle(ref, () => ({
     move: (direction) => {
       if (suggestions.length === 0) return;
+      // Another row is wanted: the name's answer would open over it.
+      dropLookup();
       const step = (direction === 'down') === upward ? -1 : 1;
       setMark({
         query,
         index: (marked + step + suggestions.length) % suggestions.length,
       });
     },
-    submit: () => {
-      if (!typed) return;
-      const item = suggestions[marked];
-      if (item) open(item);
-      else if (canOpenQueryAsQortalLink(typed)) openLink();
+    submit: (newTab = false) => {
+      const item = canEnter ? suggestions[marked] : undefined;
+      if (item) open(item, newTab);
     },
   }));
 
@@ -223,6 +292,7 @@ export const AppsSearchResults = forwardRef<
       ),
       link: null,
       name: null,
+      library: null,
     };
     const result: Group[] = [];
     suggestions.forEach((item, index) => {
@@ -239,9 +309,8 @@ export const AppsSearchResults = forwardRef<
       });
     });
     // The app typed in full stands on its own, ahead of the other groups.
-    if (result.filter(({ type }) => type === 'app').length > 1) {
-      result[0].heading = null;
-    }
+    const [first, ...others] = result;
+    if (others.some(({ type }) => type === first.type)) first.heading = null;
     return result;
   }, [suggestions, t, typed]);
 
@@ -252,10 +321,11 @@ export const AppsSearchResults = forwardRef<
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [query]);
   const markedRowRef = useRef<HTMLDivElement | null>(null);
+  // Only to a row that was picked: the last one can have the sign while the
+  // first is what to read.
   useEffect(() => {
-    if (marked > 0)
-      markedRowRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [marked]);
+    if (isPicked) markedRowRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [isPicked, marked]);
 
   // Nothing typed and nothing to suggest (the list of apps is not there
   // yet): no empty box.
@@ -263,8 +333,9 @@ export const AppsSearchResults = forwardRef<
 
   // The typed letters stand out a little (brighter and bolder), the way a
   // search box marks them; the rest of the line keeps its colour.
+  const words = typedNameOf(query) ?? query;
   const highlightedText = (text: string): ReactNode => {
-    const { before, match, after } = splitFirstMatch(text, query);
+    const { before, match, after } = splitFirstMatch(text, words);
     if (!match) return text;
     return (
       <>
@@ -335,6 +406,20 @@ export const AppsSearchResults = forwardRef<
       t('core:search.switch_to_tab'),
       'open'
     );
+  const pinnedTag = () =>
+    tag(
+      <PushPinRoundedIcon sx={{ fontSize: 12 }} />,
+      t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' }),
+      'accent'
+    );
+
+  /** Beside the two tags of an open app its name only shows if it is another. */
+  const nameLine = (
+    name: string | undefined,
+    title: string,
+    isOpen: boolean
+  ): ReactNode =>
+    name && !(isOpen && name === title) ? highlightedText(name) : null;
 
   const tileSx = {
     alignItems: 'center',
@@ -365,17 +450,28 @@ export const AppsSearchResults = forwardRef<
             <BadgeOutlinedIcon sx={{ fontSize: 22 }} />
           </Box>
         ),
-        title: t('core:search.open_name', {
-          name: item.name,
-          postProcess: 'capitalizeFirstChar',
-        }) as ReactNode,
-        tag: null,
+        title: (
+          <>
+            {state === 'free'
+              ? null
+              : t('core:search.open_name', {
+                  name: item.name,
+                  postProcess: 'capitalizeFirstChar',
+                })}
+            <span aria-live="polite">
+              {state === 'free'
+                ? t('core:search.name_not_registered', { name: item.name })
+                : null}
+            </span>
+          </>
+        ) as ReactNode,
+        tags: null,
         detail: (
           <Box
             aria-live="polite"
             component="span"
             sx={
-              isWarning
+              state === 'failed'
                 ? {
                     color: isDark ? color : theme.palette.text.primary,
                     fontWeight: 700,
@@ -383,16 +479,18 @@ export const AppsSearchResults = forwardRef<
                 : undefined
             }
           >
-            {t(
-              state === 'looking'
-                ? 'core:search.name_looking'
-                : state === 'free'
-                  ? 'core:search.name_free'
-                  : state === 'failed'
-                    ? 'core:search.name_failed'
-                    : 'core:search.name_hint',
-              { postProcess: 'capitalizeFirstChar' }
-            )}
+            {state === 'free'
+              ? lookup?.isNodeBehind
+                ? t('core:search.name_node_behind')
+                : null
+              : t(
+                  state === 'looking'
+                    ? 'core:search.name_looking'
+                    : state === 'failed'
+                      ? 'core:search.name_failed'
+                      : 'core:search.name_hint',
+                  { postProcess: 'capitalizeFirstChar' }
+                )}
           </Box>
         ) as ReactNode,
         mono: false,
@@ -412,9 +510,28 @@ export const AppsSearchResults = forwardRef<
           </Box>
         ),
         title: item.label as ReactNode,
-        tag: null,
+        tags: null,
         detail: normalizeQortalInput(query) as ReactNode,
         mono: true,
+      };
+    }
+    if (item.type === 'library') {
+      return {
+        picture: (
+          <Box
+            sx={{
+              ...tileSx,
+              backgroundColor: alpha(theme.palette.text.primary, 0.06),
+              color: theme.palette.text.secondary,
+            }}
+          >
+            <SearchIcon sx={{ fontSize: 22 }} />
+          </Box>
+        ),
+        title: t('core:search.in_library', { query: item.query }) as ReactNode,
+        tags: null,
+        detail: null,
+        mono: false,
       };
     }
     if (item.type === 'app') {
@@ -434,13 +551,19 @@ export const AppsSearchResults = forwardRef<
           </Box>
         ),
         title: highlightedText(title),
-        tag: item.openTab ? switchTag() : typeTag(app?.service),
-        detail: app?.name ? highlightedText(app.name) : null,
+        tags: (
+          <>
+            {typeTag(app?.service)}
+            {item.openTab ? switchTag() : null}
+          </>
+        ),
+        detail: nameLine(app?.name, title, Boolean(item.openTab)),
         mono: false,
       };
     }
     const { tab, title } = item;
     const { name, service } = getTabAppIdentity(tab);
+    const isOpen = item.type === 'tab' || Boolean(item.openTab);
     const page =
       item.type === 'saved'
         ? String(tab.path || '')
@@ -461,17 +584,14 @@ export const AppsSearchResults = forwardRef<
         </Box>
       ),
       title: highlightedText(title),
-      tag:
-        item.type === 'tab' || item.openTab
-          ? switchTag()
-          : tab.path
-            ? tag(
-                <PushPinRoundedIcon sx={{ fontSize: 12 }} />,
-                t('core:tabs.pinned', { postProcess: 'capitalizeFirstChar' }),
-                'accent'
-              )
-            : typeTag(service),
-      detail: page || (name ? highlightedText(name) : null),
+      // The type first: an app and a website can have the same name.
+      tags: (
+        <>
+          {typeTag(service)}
+          {isOpen ? switchTag() : tab.path ? pinnedTag() : null}
+        </>
+      ),
+      detail: page || nameLine(name, title, isOpen),
       mono: false,
     };
   };
@@ -480,6 +600,12 @@ export const AppsSearchResults = forwardRef<
     const parts = partsOf(item);
     const isMarked = index === marked;
     const live = openTabOf(item);
+    const lookedUp = item.type === 'name' ? lookupOf(item.name) : null;
+    // A sentence to read, not a name to recognise: all of it shows.
+    const lineSx =
+      lookedUp === 'free' || lookedUp === 'failed'
+        ? { overflowWrap: 'anywhere' as const }
+        : ellipsis;
     return (
       <Box
         key={rowKey(item)}
@@ -532,7 +658,7 @@ export const AppsSearchResults = forwardRef<
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box
               sx={{
-                ...ellipsis,
+                ...lineSx,
                 color: theme.palette.text.primary,
                 fontSize: 15,
                 fontWeight: 600,
@@ -545,18 +671,21 @@ export const AppsSearchResults = forwardRef<
               sx={{
                 alignItems: 'center',
                 display: 'flex',
+                // Beside two long tags the page of a tab gets its own line.
+                flexWrap: 'wrap',
                 gap: 0.75,
                 minWidth: 0,
                 mt: 0.375,
               }}
             >
-              {parts.tag}
+              {parts.tags}
               {parts.detail ? (
                 <Box
                   component="span"
                   sx={{
-                    ...ellipsis,
+                    ...lineSx,
                     color: theme.palette.text.secondary,
+                    flex: '1 1 56px',
                     fontFamily: parts.mono ? MONO : undefined,
                     fontSize: parts.mono ? 12 : 12.5,
                   }}
@@ -566,11 +695,11 @@ export const AppsSearchResults = forwardRef<
               ) : null}
             </Box>
           </Box>
-          {/* The row the keyboard's Go key opens. */}
-          {item.type === 'name' && lookupOf(item.name) === 'looking' ? (
+          {/* The row that Enter, or the phone keyboard's Go, opens. */}
+          {lookedUp === 'looking' ? (
             <CircularProgress aria-hidden size={18} sx={{ flexShrink: 0 }} />
-          ) : isMarked ? (
-            <ArrowOutwardIcon
+          ) : isMarked && canEnter && lookedUp !== 'free' ? (
+            <KeyboardReturnRoundedIcon
               aria-hidden
               sx={{
                 color: theme.palette.primary.main,
@@ -580,6 +709,24 @@ export const AppsSearchResults = forwardRef<
             />
           ) : null}
         </ButtonBase>
+        {item.type === 'name' && lookedUp === 'free' && address ? (
+          <Button
+            onClick={() => register(item.name)}
+            size="small"
+            sx={{
+              borderRadius: 999,
+              flexShrink: 0,
+              fontSize: 13,
+              fontWeight: 700,
+              mr: 1,
+              px: 1.75,
+              textTransform: 'none',
+            }}
+            variant="contained"
+          >
+            {t('core:search.register_it')}
+          </Button>
+        ) : null}
         {live && canOpenTabAgain(live) ? (
           <IconButton
             aria-label={t('core:search.new_tab')}

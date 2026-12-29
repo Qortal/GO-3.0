@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "此消息未加密发送。"
     }
   },
+  "chat_files": {
+    "album_picture": "第 {{number}} 张图片，共 {{total}} 张",
+    "album_video": "第 {{number}} 个视频，共 {{total}} 个",
+    "delete_album": "删除这个相册？",
+    "delete_album_text": "全部 {{number}} 个将从此聊天的所有人那里删除，任何人都无法恢复。",
+    "delete_all": "删除全部 {{number}} 个",
+    "download": "下载{{fileName}}，{{size}}",
+    "list": {
+      "empty": "这里还没有内容",
+      "everyone": "所有人",
+      "failed": "无法读取此聊天中分享的内容。",
+      "further": "查找更早的",
+      "group_link": "群组链接",
+      "kinds": {
+        "files": "文件",
+        "gifs": "GIF",
+        "links": "链接",
+        "media": "媒体",
+        "sound": "声音"
+      },
+      "kinds_label": "种类",
+      "looking": "正在向其他人请求更早的消息",
+      "more": "更多",
+      "nothing_found": "未找到",
+      "nothing_older": "没有收到更早的消息",
+      "only_from": "仅来自",
+      "open_q_manager": "打开 Q-Manager",
+      "reached": "最早到{{day}}",
+      "reading": "正在读取消息",
+      "search": "搜索文件",
+      "show_in_chat": "在聊天中显示",
+      "title": "文件"
+    },
+    "more": "{{fileName}}的更多操作",
+    "tray": {
+      "as_files": "以原始文件发送",
+      "as_pictures": "以图片发送",
+      "cancel": "不发送{{fileName}}",
+      "label": "待发送的文件",
+      "not_sent": "未发送",
+      "only_pictures_in_edit": "已发送的消息只能添加一张图片。请用新消息发送其他文件。",
+      "place": "{{fileName}}，第{{place}}个，共{{count}}个。用左右方向键移动。",
+      "preparing": "正在准备",
+      "sending": "正在发送",
+      "take_out": "移除{{fileName}}",
+      "too_many": "一次最多发送{{count}}个文件，其余的未添加。"
+    }
+  },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
     "admins_only_access": "只有管理员和群组所有者可以访问。",
@@ -236,7 +284,6 @@
     "remove_category_menu": "删除分类",
     "remove_channel_button": "删除频道",
     "remove_channel_menu": "删除频道",
-    "remove_file": "移除文件",
     "remove_gif": "移除GIF",
     "remove_image": "移除图片",
     "resize_channel_list": "调整频道列表大小",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "正在解密钱包...",
       "descrypt_wallet": "正在解密钱包...",
       "encryption_key": "群组加密密钥正在生成，请稍等几分钟...",
+      "getting_missed_messages": "正在获取你错过的消息…",
       "group_announcement": "群组公告",
       "group_approval_threshold": "群组批准阈值（需要批准交易的管理员数量或百分比）",
       "group_encrypted": "群组已加密",
@@ -1175,6 +1223,9 @@
     "download_failed": "下载失败",
     "downloading_image": "正在下载图片…",
     "edit_message": "编辑消息",
+    "edit_not_sent": "无法发送您的修改。消息保持原样。",
+    "edited_times_one": "已编辑 {{count}} 次",
+    "edited_times_other": "已编辑 {{count}} 次",
     "emoji_categories": "表情类别",
     "emoji_category": {
       "activities": "活动",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "表情设置",
     "remove_message": "移除消息",
     "replied_to_deleted": "回复了一条已删除的消息",
+    "replied_to_missing": "回复了一条不在这里的消息",
     "reply_count_one": "{{count}} 条回复",
     "reply_count_other": "{{count}} 条回复",
     "reply_in_discussion": "在讨论中回复",
@@ -1227,7 +1279,8 @@
     "verification_failed": "验证失败",
     "view_replies_one": "查看 {{count}} 条回复",
     "view_replies_other": "查看 {{count}} 条回复",
-    "waiting_for_key": "正在等待密钥以显示此消息"
+    "waiting_for_key": "正在等待密钥以显示此消息",
+    "whole_conversation": "显示整个对话"
   },
   "mute": {
     "for_15_minutes": "15 分钟",

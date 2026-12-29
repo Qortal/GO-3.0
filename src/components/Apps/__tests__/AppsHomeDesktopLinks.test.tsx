@@ -6,6 +6,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
+import { Provider, createStore } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -16,8 +17,14 @@ vi.mock('react-i18next', () => ({
 vi.mock('../SortablePinnedApps', () => ({ SortablePinnedApps: () => null }));
 vi.mock('../AppThumbnailAvatar', () => ({ AppThumbnailAvatar: () => null }));
 
+import { availableQappsAtom } from '../../../atoms/appsAtoms';
 import { lightTheme } from '../../../styles/theme-light';
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { AppsHomeDesktop } from '../AppsHomeDesktop';
+
+vi.mock('../../Mobile/goLauncher/useGoLauncher', () => ({
+  useGoLauncher: () => ({ items: [] }),
+}));
 
 // The tablet apps home's search opens every kind of qortal:// link GO
 // opens (openQortalLink.ts).
@@ -30,10 +37,17 @@ describe("AppsHomeDesktop's search, given a qortal:// link", () => {
     vi.useFakeTimers();
     events = [];
     WATCHED.forEach((name) => document.addEventListener(name, record));
+    const store = createStore();
+    store.set(availableQappsAtom, [
+      { service: 'APP', name: 'Q-Tube' },
+      { service: 'APP', name: 'Q-Mail' },
+    ] as never);
     render(
-      <ThemeProvider theme={lightTheme}>
-        <AppsHomeDesktop setMode={vi.fn()} myApp={null} myWebsite={null} />
-      </ThemeProvider>
+      <Provider store={store}>
+        <ThemeProvider theme={lightTheme}>
+          <AppsHomeDesktop setMode={vi.fn()} myApp={null} myWebsite={null} />
+        </ThemeProvider>
+      </Provider>
     );
   });
 
@@ -80,8 +94,55 @@ describe("AppsHomeDesktop's search, given a qortal:// link", () => {
     ]);
   });
 
+  it('opens what is typed also after the list was put away', () => {
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'APP/Q-Tube' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(document.querySelector('[data-search-row]')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(events[0]).toEqual([
+      'addTab',
+      { data: expect.objectContaining({ service: 'APP', name: 'Q-Tube' }) },
+    ]);
+  });
+
+  it('opens a suggestion only when it was picked', () => {
+    const input = screen.getByRole('textbox');
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(events).toEqual([]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(events.map(([name]) => name)).toContain('addTab');
+  });
+
+  it('leaves the field with what it opened', () => {
+    const input = screen.getByRole('textbox');
+    act(() => input.focus());
+    search('q-tube');
+    expect(events[0]).toEqual([
+      'addTab',
+      { data: { service: 'APP', name: 'Q-Tube' } },
+    ]);
+    expect(input).not.toHaveFocus();
+  });
+
+  it('puts the list away with Back', () => {
+    const back = () =>
+      act(() =>
+        window.dispatchEvent(
+          new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true })
+        )
+      );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'q' } });
+    expect(document.querySelector('[data-search-row]')).not.toBeNull();
+    back();
+    expect(document.querySelector('[data-search-row]')).toBeNull();
+  });
+
   it('opens nothing for a link that climbs into another app (GO-21)', () => {
     search('qortal://APP/Q-Wallets/../../render/APP/Evil');
-    expect(events).toEqual([]);
+    // Words like any other: the library is searched for them.
+    expect(events).toEqual([['open-apps-mode', {}]]);
   });
 });

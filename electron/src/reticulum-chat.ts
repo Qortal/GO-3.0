@@ -76,6 +76,17 @@ import {
   type ReticulumChatE2ePendingRow,
 } from './reticulum-chat-db';
 import {
+  couldHoldReticulumChatFiles,
+  directChatFilesEntry,
+  EMPTY_RETICULUM_CHAT_FILES_PAGE,
+  groupChatFilesEntry,
+  RETICULUM_CHAT_FILES_MAX_IDS,
+  RETICULUM_CHAT_FILES_SCAN,
+  type ReticulumChatFilesEntry,
+  type ReticulumChatFilesOptions,
+  type ReticulumChatFilesPage,
+} from './reticulum-chat-files';
+import {
   ReticulumChatE2eKeyStore,
   type ReticulumChatE2eKeysAdded,
   type ReticulumChatE2eKeysInput,
@@ -168,6 +179,7 @@ import {
   type ReticulumCalendarOccurrence,
   type ReticulumCalendarReminder,
 } from './reticulum-calendar';
+import { smallFileOf } from './reticulum-chat-file-preview';
 import { ReticulumChatWorkerPool } from './reticulum-chat-worker-pool';
 import { ReticulumInboundAdmissionController } from './reticulum-inbound-admission';
 import {
@@ -3585,6 +3597,9 @@ const RETICULUM_CHAT_CAPABILITIES: ReticulumChatCapability[] = ['mr1'];
 const RETICULUM_CHAT_MAX_FEED_PAGE_EVENTS = 100;
 const RETICULUM_CHAT_SEARCH_NETWORK_WAIT_MS = 2_000;
 const RETICULUM_CHAT_SEARCH_NETWORK_POLL_MS = 200;
+/** How long the list of files waits for older messages of other members. */
+const RETICULUM_CHAT_FILES_NETWORK_WAIT_MS = 8_000;
+const RETICULUM_CHAT_FILES_NETWORK_SETTLED_MS = 800;
 const RETICULUM_CHAT_EVENT_PAGE_IMPORT_YIELD_EVERY = 20;
 const RETICULUM_CHAT_EVENT_PAGE_MAX_PROTOCOL_REJECTIONS = 3;
 const RETICULUM_CHAT_DIGEST_REPAIR_MAX_CANDIDATE_PEERS = 32;
@@ -3960,6 +3975,10 @@ const RETICULUM_CHAT_HISTORY_SERVE_MAX_ACTIVE_UNDER_SHED = 2;
 // at once: the worker is backed up, and a page built now would very likely
 // miss the bridge's window while holding one of its 8 history slots.
 const RETICULUM_CHAT_HISTORY_SERVE_SHED_WAIT_MS = 4_000;
+// On a metered network (setMeteredNetwork) a phone hands out this much of
+// other people's older messages a minute, and says that it is busy above that.
+const RETICULUM_CHAT_METERED_SERVE_WINDOW_MS = 60_000;
+const RETICULUM_CHAT_METERED_SERVE_MAX_BYTES = 100_000;
 // One summary line per this long for shed serves and stale-member serves.
 const RETICULUM_CHAT_SERVE_POLICY_LOG_MS = 30_000;
 // mobileProfile.staleMemberServeTtlMs: the serve contexts (chat events and
@@ -10623,6 +10642,9 @@ export class ReticulumChatManager extends EventEmitter {
    */
   private liveServesInFlight = 0;
   /** shedHistoryServesUnderLoad: last provider_serve_shed line, and sheds since. */
+  private meteredNetwork = false;
+  private meteredServeBytesLeft = 0;
+  private meteredServeFilledAt = 0;
   private providerServeShedLoggedAt = 0;
   private providerServeShedSinceLog = 0;
   /**
@@ -10907,6 +10929,17 @@ export class ReticulumChatManager extends EventEmitter {
               `[ReticulumChat] Refusing resource ${fileHash}: resource is not for group=${groupId}`
             );
             return false;
+          }
+          // As a file that isn't here, so that the other one asks elsewhere.
+          if (
+            !isCalendarCover &&
+            this.keepsFileOnMeteredNetwork(
+              groupId,
+              fileHash,
+              request.requesterAddress
+            )
+          ) {
+            return 'withheld';
           }
           const referenceEventId = isCalendarCover
             ? this.calendarCoverReferenceEventId(request.eventId || '')
@@ -15863,9 +15896,7 @@ export class ReticulumChatManager extends EventEmitter {
       this.e2eWaitingReopen.delete(id);
       this.e2eWaitingReopen.set(id, entry);
     }
-    while (
-      this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX
-    ) {
+    while (this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX) {
       const oldest = this.e2eWaitingReopen.keys().next().value;
       if (oldest === undefined) break;
       this.e2eWaitingReopen.delete(oldest);
@@ -20205,18 +20236,18 @@ export class ReticulumChatManager extends EventEmitter {
       String(groupId)
     );
     if (channelId && !canReadChannel(channelId)) return [];
-    const messageEvents = this.readMessageHistoryEvents(
-      groupId,
-      channelId,
-      safeLimit,
-      options,
-      silencedAuthors
-    )
-      .filter(
+    const messageEvents = this.messagesWithEditTimes(
+      this.readMessageHistoryEvents(
+        groupId,
+        channelId,
+        safeLimit,
+        options,
+        silencedAuthors
+      ).filter(
         (event) =>
           canReadChannel(event.channelId) && this.localMayReadEventScope(event)
       )
-      .map((event) => this.eventForRenderer(event));
+    );
     const reactionEvents = this.db
       .getReactionEventsForTargets(
         groupId,
@@ -20318,6 +20349,7 @@ export class ReticulumChatManager extends EventEmitter {
     );
   }
 
+  /** The messages of a discussion, its first one first, then their reactions. */
   getDiscussionMessages(
     groupId: number,
     channelId: string,
@@ -20328,15 +20360,47 @@ export class ReticulumChatManager extends EventEmitter {
     if (!this.localChannelReadPredicate(groupId)(normalizedChannelId))
       return [];
     const localAddress = this.localGroupAddresses.get(groupId) || '';
-    return this.db
-      .getDiscussionMessages(
+    const silencedAuthors = this.activeSilencedAuthors(
+      localAddress,
+      'group',
+      String(groupId)
+    );
+    const discussion = this.db.getDiscussionMessages(
+      groupId,
+      normalizedChannelId,
+      eventId,
+      silencedAuthors
+    );
+    // Only this knows for sure which message is the first one: it may be gone,
+    // or its author hidden.
+    const messages = this.messagesWithEditTimes(
+      discussion.messages.filter((event) => this.localMayReadEventScope(event))
+    ).map((event) => ({
+      ...event,
+      discussionRootId: discussion.rootEventId,
+    }));
+    const reactions = this.db
+      .getReactionEventsForTargets(
         groupId,
+        messages.map((event) => event.eventId),
         normalizedChannelId,
-        eventId,
-        this.activeSilencedAuthors(localAddress, 'group', String(groupId))
+        silencedAuthors
       )
       .filter((event) => this.localMayReadEventScope(event))
       .map((event) => this.eventForRenderer(event));
+    return [...messages, ...reactions];
+  }
+
+  /** Messages for the renderer, each with the times it was edited, if any. */
+  private messagesWithEditTimes(messages: ReticulumChatEvent[]) {
+    const editTimes = this.db.getEditTimestampsForMessages(messages);
+    return messages.map((event) => {
+      const editTimestamps = editTimes.get(event.eventId);
+      return {
+        ...this.eventForRenderer(event),
+        ...(editTimestamps ? { editTimestamps } : {}),
+      };
+    });
   }
 
   private eventForRenderer(
@@ -21301,6 +21365,220 @@ export class ReticulumChatManager extends EventEmitter {
     return groups.flat();
   }
 
+  /**
+   * The pictures, files and links in the messages of a group that this
+   * device holds and the signed-in account may read, a page of messages at a
+   * time. Never waits for other members; see lookFurtherBackForFiles.
+   */
+  async listGroupFiles(
+    groupId: number,
+    options: ReticulumChatFilesOptions = {}
+  ): Promise<ReticulumChatFilesPage> {
+    this.assertLocalGroupMember(groupId);
+    const channelId = options.channelId
+      ? normalizeReticulumChatChannelId(options.channelId)
+      : null;
+    const canReadChannel = this.localChannelReadPredicate(groupId);
+    if (channelId && !canReadChannel(channelId)) {
+      return EMPTY_RETICULUM_CHAT_FILES_PAGE;
+    }
+    const localAddress = this.localGroupAddresses.get(groupId) || '';
+    const silenced = this.activeSilencedAuthors(
+      localAddress,
+      'group',
+      String(groupId)
+    );
+    const before = options.before ?? null;
+    let looked: ReticulumChatEvent[];
+    let hasMore = false;
+    if (options.eventIds) {
+      looked = options.eventIds
+        .slice(0, RETICULUM_CHAT_FILES_MAX_IDS)
+        .flatMap((eventId) =>
+          this.db.getMessageWindowAroundEvent(
+            groupId,
+            this.db.getEvent(eventId)?.channelId ?? '',
+            eventId,
+            {
+              beforeLimit: 0,
+              afterLimit: 0,
+              includeAdminPrivate: this.localGroupAdminIds.has(groupId),
+              excludedAuthorAddresses: silenced,
+            }
+          )
+        );
+    } else if (options.discussionOf) {
+      looked = channelId
+        ? this.db.getDiscussionMessages(
+            groupId,
+            channelId,
+            options.discussionOf,
+            silenced
+          ).messages
+        : [];
+    } else {
+      looked = this.db.getMessageEventsBefore(
+        groupId,
+        before?.timestamp ?? Number.MAX_SAFE_INTEGER,
+        RETICULUM_CHAT_FILES_SCAN,
+        before?.eventId,
+        channelId,
+        silenced
+      );
+      hasMore = looked.length >= RETICULUM_CHAT_FILES_SCAN;
+    }
+    looked.sort(
+      (left, right) =>
+        right.timestamp - left.timestamp ||
+        right.eventId.localeCompare(left.eventId)
+    );
+    const oldest = looked[looked.length - 1];
+    const candidates = looked.filter(
+      (event) =>
+        (!channelId ||
+          normalizeReticulumChatChannelId(event.channelId) === channelId) &&
+        canReadChannel(event.channelId) &&
+        this.localMayReadEventScope(event) &&
+        !this.db.isEventPayloadScrubbed(event.eventId) &&
+        (parseE2eEnvelope(event.encryptedPayload) !== null ||
+          couldHoldReticulumChatFiles(event.encryptedPayload) ||
+          this.openGroupEventPayload(event).state !== 'plain')
+    );
+    const readable = await this.filterEventsForRequesterReadAccess(
+      groupId,
+      candidates,
+      localAddress
+    );
+    const entries = readable.flatMap((event): ReticulumChatFilesEntry[] => {
+      const opened = this.groupPayloadForRenderer(event);
+      const entry = groupChatFilesEntry(
+        {
+          eventId: event.eventId,
+          channelId: normalizeReticulumChatChannelId(event.channelId),
+          authorAddress: event.authorAddress,
+          timestamp: event.timestamp,
+          expiresAt: this.db.getEventExpiresAtForRenderer(event),
+          adminsOnly: ReticulumChatManager.isAdminScopeEvent(event),
+        },
+        opened.state === 'plain' || opened.state === 'opened'
+          ? opened.text
+          : null
+      );
+      return entry ? [entry] : [];
+    });
+    return {
+      entries,
+      oldest: oldest
+        ? { timestamp: oldest.timestamp, eventId: oldest.eventId }
+        : null,
+      hasMore,
+    };
+  }
+
+  /** The same for a direct chat, Saved Messages among them. */
+  listDirectFiles(
+    myAddress: string,
+    peerAddress: string,
+    options: ReticulumChatFilesOptions = {}
+  ): ReticulumChatFilesPage {
+    if (!this.localDmAddresses.has(myAddress)) {
+      return EMPTY_RETICULUM_CHAT_FILES_PAGE;
+    }
+    const conversationId = reticulumDmConversationId(myAddress, peerAddress);
+    const { messages, oldest, hasMore } = this.db.getDirectMessagesBefore(
+      conversationId,
+      {
+        before: options.before,
+        eventIds: options.eventIds,
+        excludedSenderAddresses: this.isAuthorSilenced(
+          myAddress,
+          peerAddress,
+          'dm',
+          conversationId
+        )
+          ? [peerAddress]
+          : [],
+        limit: options.eventIds
+          ? RETICULUM_CHAT_FILES_MAX_IDS
+          : RETICULUM_CHAT_FILES_SCAN,
+      }
+    );
+    return {
+      entries: messages.flatMap(({ event, edit }) => {
+        const entry = directChatFilesEntry(
+          {
+            eventId: event.eventId,
+            channelId: '',
+            authorAddress: event.senderAddress,
+            timestamp: event.timestamp,
+            expiresAt: event.expiresAt ?? null,
+            adminsOnly: false,
+          },
+          this.readableDirectEventPayload(event),
+          edit && this.readableDirectEventPayload(edit),
+          options.everyText
+        );
+        return entry ? [entry] : [];
+      }),
+      oldest,
+      hasMore,
+    };
+  }
+
+  /**
+   * Asks other members for messages older than the oldest held here,
+   * and says once they have come (`true`) or didn't within a few seconds.
+   */
+  async lookFurtherBackForFiles(
+    groupId: number,
+    channel?: string
+  ): Promise<boolean> {
+    this.assertLocalGroupMember(groupId);
+    const channelId = channel ? normalizeReticulumChatChannelId(channel) : null;
+    if (channelId && !this.localChannelReadPredicate(groupId)(channelId)) {
+      return false;
+    }
+    const oldest = (limit: number) =>
+      this.db.getMessageEventsAfter(groupId, 0, limit, undefined, channelId);
+    const held = oldest(500);
+    // The oldest held here can also end meanwhile: then nothing has come.
+    const isFurtherBack = (event: ReticulumChatEvent | undefined) =>
+      Boolean(event) && (!held[0] || event.timestamp < held[0].timestamp);
+    this.requestNetworkHistoryForRead(
+      groupId,
+      channelId,
+      held,
+      {},
+      'files-read',
+      'before'
+    );
+    const deadline = this.now() + RETICULUM_CHAT_FILES_NETWORK_WAIT_MS;
+    let found: ReticulumChatEvent | undefined;
+    let changedAt = this.now();
+    while (this.now() < deadline) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(
+          resolve,
+          RETICULUM_CHAT_SEARCH_NETWORK_POLL_MS
+        );
+        timer.unref?.();
+      });
+      if (this.isClosed || !this.localGroupIds.has(groupId)) return false;
+      const [first] = oldest(1);
+      if (isFurtherBack(first) && first.eventId !== found?.eventId) {
+        found = first;
+        changedAt = this.now();
+      } else if (
+        found &&
+        this.now() - changedAt >= RETICULUM_CHAT_FILES_NETWORK_SETTLED_MS
+      ) {
+        // A page of older messages comes one by one: that was all of it.
+        return true;
+      }
+    }
+    return Boolean(found);
+  }
+
   private requestNetworkHistoryForSearch(
     options: ReticulumChatSearchOptions,
     results: ReticulumChatSearchResult[]
@@ -21402,19 +21680,19 @@ export class ReticulumChatManager extends EventEmitter {
     ) {
       return [];
     }
-    const visibleEvents = (
-      await this.filterEventsForRequesterReadAccess(
-        groupId,
-        events,
-        localAddress
-      )
-    )
-      .filter(
+    const visibleEvents = this.messagesWithEditTimes(
+      (
+        await this.filterEventsForRequesterReadAccess(
+          groupId,
+          events,
+          localAddress
+        )
+      ).filter(
         (event) =>
           canReadChannel(event.channelId) &&
           !silencedAuthors.has(event.authorAddress)
       )
-      .map((event) => this.eventForRenderer(event));
+    );
     this.requestMissingReplyTargets(groupId, visibleEvents);
     return visibleEvents;
   }
@@ -43052,6 +43330,23 @@ export class ReticulumChatManager extends EventEmitter {
     if (this.bridge) this.scheduleLandStateForwardingSync(0);
   }
 
+  /**
+   * A mobile host turns it on while the phone is on mobile data. What others
+   * can get elsewhere then costs the owner's megabytes: of other people's
+   * older messages only a little goes out
+   * (RETICULUM_CHAT_METERED_SERVE_MAX_BYTES), of their files nothing. This
+   * account's own messages and files, direct messages, live events and its
+   * other devices are served as always.
+   */
+  setMeteredNetwork(metered: boolean): void {
+    const next = metered === true;
+    if (this.isClosed || this.meteredNetwork === next) return;
+    this.meteredNetwork = next;
+    this.meteredServeBytesLeft = RETICULUM_CHAT_METERED_SERVE_MAX_BYTES;
+    this.meteredServeFilledAt = this.now();
+    loggerLog(`[ReticulumChat] metered_network enabled=${next}`);
+  }
+
   /** Current own outbox state (recomputed now; emits if it changed). */
   getOwnOutboxState(): ReticulumChatOwnOutboxState {
     this.refreshOwnOutboxState();
@@ -53027,6 +53322,12 @@ export class ReticulumChatManager extends EventEmitter {
       fileHash,
       sizeBytes
     );
+    if (
+      localServe.ok &&
+      this.keepsFileOnMeteredNetwork(groupId, fileHash, requesterAddress)
+    ) {
+      localServe = { ok: false, reason: 'metered_network' };
+    }
     if (localServe.ok && localPeerHash) {
       const requesterMembership = requesterAddress
         ? await this.isValidatedRequesterGroupMember(
@@ -55083,6 +55384,14 @@ export class ReticulumChatManager extends EventEmitter {
             fileHash: candidate.fileHash.toLowerCase(),
           });
         }
+      }
+    }
+    // A picture's small one is a file of its own: kept as long, and for the
+    // same people.
+    for (const manifest of [...manifests.values()]) {
+      const small = smallFileOf(manifest);
+      if (small && !manifests.has(small.fileHash)) {
+        manifests.set(small.fileHash, small);
       }
     }
     const expiresInMs = normalizeReticulumChatExpiryDurationMs(
@@ -60560,6 +60869,17 @@ export class ReticulumChatManager extends EventEmitter {
       await reject('temporary_storage_unavailable');
       return;
     }
+    if (
+      !this.takeMeteredServe(
+        'author_manifest',
+        auth,
+        manifest.compressed.length
+      )
+    ) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
+      return;
+    }
     const registered = await this.bridge.sendReticulumChatResourceDetailed({
       allowedRecipientAddress: requesterPeerHash,
       transferId: payload.transferId,
@@ -60746,6 +61066,11 @@ export class ReticulumChatManager extends EventEmitter {
     );
     if (!filePath) {
       await reject('temporary_storage_unavailable');
+      return;
+    }
+    if (!this.takeMeteredServe('author_range', auth, page.sizeBytes)) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
       return;
     }
     let registered: ReticulumSendResult;
@@ -61023,17 +61348,12 @@ export class ReticulumChatManager extends EventEmitter {
   ): boolean {
     if (type === 'history_page') return false;
     const groupId = Number(auth.groupId || 0);
-    const isOwn = (value: unknown): boolean => {
-      const address = typeof value === 'string' ? value.trim() : '';
-      return (
-        !!address &&
-        (this.localDmAddresses.has(address) ||
-          this.localGroupAddresses.get(groupId) === address)
-      );
-    };
-    if (isOwn(auth.authorAddress)) return true;
+    if (this.isOwnAddress(auth.authorAddress, groupId)) return true;
     if (type !== 'author_range') return false;
-    return isOwn(normalizeReticulumChatAuthorRange(auth.range)?.a);
+    return this.isOwnAddress(
+      normalizeReticulumChatAuthorRange(auth.range)?.a,
+      groupId
+    );
   }
 
   /**
@@ -61043,11 +61363,12 @@ export class ReticulumChatManager extends EventEmitter {
    * - 'late': it took 4 s or more from the bridge to the engine, so the
    *   worker is backed up and the answer would likely miss the window;
    * - 'load': a live serve is running and the history serve queue already
-   *   builds its maximum (2).
+   *   builds its maximum (2);
+   * - 'metered': on mobile data, what others may get for now is used up.
    * Live events and DM pages are never shed, nor this account's own data
    * (isOwnHistoryServeRequest), nor auths without the GO bridge's stamps
    * (desktop bridges). Counted as providerServeShed and
-   * providerServeShed_<type>_<late|load>, one log line per 30 s.
+   * providerServeShed_<type>_<late|load|metered>, one log line per 30 s.
    */
   private shouldShedHistoryServe(
     payload: ReticulumChatResourcePayload,
@@ -61068,7 +61389,9 @@ export class ReticulumChatManager extends EventEmitter {
             this.historyPageServeActive >=
               RETICULUM_CHAT_HISTORY_SERVE_MAX_ACTIVE_UNDER_SHED
           ? 'load'
-          : null;
+          : this.meteredServeRoom(type, auth) <= 0
+            ? 'metered'
+            : null;
     if (!why) return false;
     this.countDelivery('providerServeShed');
     this.countDelivery(`providerServeShed_${type}_${why}`);
@@ -61084,6 +61407,85 @@ export class ReticulumChatManager extends EventEmitter {
       this.providerServeShedSinceLog = 0;
     }
     return true;
+  }
+
+  /**
+   * How many bytes of history-class answers may still go out for now. It fills
+   * up evenly, to one minute's share at most. No limit without a metered
+   * network, nor for this account's own data or its other devices.
+   */
+  private meteredServeRoom(
+    type: 'history_page' | 'author_range' | 'author_manifest',
+    auth: Record<string, unknown>
+  ): number {
+    if (!this.meteredNetwork) return Infinity;
+    if (
+      type === 'history_page'
+        ? this.isOwnAddress(auth.a, Number(auth.groupId || 0))
+        : this.isOwnHistoryServeRequest(type, auth)
+    )
+      return Infinity;
+    const now = this.now();
+    // A clock that was set back fills nothing up.
+    const passedMs = Math.max(0, now - this.meteredServeFilledAt);
+    this.meteredServeFilledAt = now;
+    this.meteredServeBytesLeft = Math.min(
+      RETICULUM_CHAT_METERED_SERVE_MAX_BYTES,
+      this.meteredServeBytesLeft +
+        (passedMs / RETICULUM_CHAT_METERED_SERVE_WINDOW_MS) *
+          RETICULUM_CHAT_METERED_SERVE_MAX_BYTES
+    );
+    return this.meteredServeBytesLeft;
+  }
+
+  /**
+   * Called with the built answer, right before it is handed over. As long as
+   * anything is left it goes out, however large it is, and the next ones wait
+   * for that much longer: so a large page gets its turn beside small ones, and
+   * none is built for nothing. False when others were quicker.
+   */
+  private takeMeteredServe(
+    type: 'history_page' | 'author_range' | 'author_manifest',
+    auth: Record<string, unknown>,
+    bytes: number
+  ): boolean {
+    const room = this.meteredServeRoom(type, auth);
+    if (room === Infinity) return true;
+    if (room <= 0) {
+      this.countDelivery('providerServeShed');
+      this.countDelivery(`providerServeShed_${type}_metered`);
+      return false;
+    }
+    this.meteredServeBytesLeft -= bytes;
+    return true;
+  }
+
+  private isOwnAddress(value: unknown, groupId: number): boolean {
+    const address = typeof value === 'string' ? value.trim() : '';
+    return (
+      !!address &&
+      (this.localDmAddresses.has(address) ||
+        this.localGroupAddresses.get(groupId) === address)
+    );
+  }
+
+  /**
+   * On a metered network: whether a group file stays here for now, because it
+   * is neither this account's own nor for another device of it.
+   */
+  private keepsFileOnMeteredNetwork(
+    groupId: number,
+    fileHash: string,
+    requesterAddress: string | undefined
+  ): boolean {
+    if (!this.meteredNetwork || this.isOwnAddress(requesterAddress, groupId))
+      return false;
+    return !(
+      this.resourceStore?.liveReferenceEventIds(fileHash, 'group', groupId) ??
+      []
+    ).some((eventId) =>
+      this.isOwnAddress(this.db.getEvent(eventId)?.authorAddress, groupId)
+    );
   }
 
   /**
@@ -61429,6 +61831,11 @@ export class ReticulumChatManager extends EventEmitter {
     if (!requesterPeerHash) {
       this.releaseTempEventBlob(payload.transferId, filePath);
       await reject('missing_requester_peer');
+      return;
+    }
+    if (!this.takeMeteredServe('history_page', auth, pageResource.sizeBytes)) {
+      this.releaseTempEventBlob(payload.transferId, filePath);
+      await reject('resource_provider_busy');
       return;
     }
     let registered: ReticulumSendResult;

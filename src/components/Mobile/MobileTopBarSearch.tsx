@@ -20,9 +20,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import ArrowOutwardIcon from '@mui/icons-material/ArrowOutward';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import LinkIcon from '@mui/icons-material/Link';
-import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { availableQappsAtom } from '../../atoms/appsAtoms';
 import IconClearInput from '../../assets/svgs/ClearInput.svg';
 import { executeEvent } from '../../utils/events';
 import { MOBILE_TOP_BAR_HEIGHT_PX } from './mobileBarHeights';
@@ -43,7 +41,6 @@ import {
 } from '../../utils/mobileSafeArea';
 import {
   MOBILE_APPS_SEARCH_PLACEHOLDER,
-  canOpenQueryAsQortalLink,
   openAppsSearchLink,
 } from './appsDashboardSearch';
 import {
@@ -93,7 +90,6 @@ export const MobileTopBarSearch = ({
   const theme = useTheme();
   // Tablet tier (600-900px): give the collapsed search more room.
   const isTablet = useMediaQuery(theme.breakpoints.between('sm', 'md'));
-  const availableQapps = useAtomValue(availableQappsAtom);
   const [query, setQuery] = useState('');
   const [draftTouched, setDraftTouched] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -236,25 +232,24 @@ export const MobileTopBarSearch = ({
     collapse();
   }, [collapse]);
 
-  const handleSubmit = useCallback(() => {
-    if (resultsRef.current) {
-      resultsRef.current.submit();
-      return;
-    }
-    // The address as it stands, not typed in yet: no results to pick from.
-    if (
-      canOpenQueryAsQortalLink(query) &&
-      openAppsSearchLink(query, availableQapps)
-    ) {
-      onOpened();
-    }
-  }, [availableQapps, onOpened, query]);
+  const handleSubmit = useCallback(
+    (newTab = false) => {
+      if (resultsRef.current) {
+        resultsRef.current.submit(newTab);
+        return;
+      }
+      // The address as it stands, not typed in yet: no results to pick from.
+      if (openAppsSearchLink(query)) onOpened();
+    },
+    [onOpened, query]
+  );
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        handleSubmit();
+        // Held down, it asks and answers only once.
+        if (!event.repeat) handleSubmit(event.altKey);
       } else if (event.key === 'Escape') {
         collapse();
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -334,6 +329,7 @@ export const MobileTopBarSearch = ({
         autoComplete="off"
         autoCorrect="off"
         inputProps={{
+          enterKeyHint: 'go',
           spellCheck: false,
           'aria-label': t('core:action.search_apps_or_link', {
             postProcess: 'capitalizeFirstChar',
@@ -374,7 +370,7 @@ export const MobileTopBarSearch = ({
       ) : null}
       {expanded ? (
         <ButtonBase
-          onClick={handleSubmit}
+          onClick={() => handleSubmit()}
           sx={{
             borderRadius: '50%',
             color: query

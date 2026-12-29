@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
 sys.dont_write_bytecode = True
 
 from RNS.Interfaces import BackboneInterface as backbone_module  # noqa: E402
+from _host_test_support import _as_rns_sets_it_up  # noqa: E402
 import qortal_presence_host as h  # noqa: E402
 
 Backbone = backbone_module.BackboneInterface
@@ -36,7 +37,7 @@ class Hub(backbone_module.BackboneClientInterface):
         self.socket = None
         self.asked = threading.Event()
         self.torn = False
-        self.frame_buffer = b""
+        _as_rns_sets_it_up(self)
 
     def reconnect(self):
         self.asked.set()
@@ -152,8 +153,8 @@ def test_an_ordinary_end():
     # Data is data.
     hub = Hub()
     hub.socket = _connected()
-    hub.receive(b"\x7e\x01\x02")
-    assert hub.frame_buffer == b"\x7e\x01\x02" and hub.online
+    hub.receive(b"\x7e\x01\x02\x7e")
+    assert hub.frames == [b"\x01\x02"] and hub.online
 
 
 def test_the_table():
@@ -193,10 +194,11 @@ def test_what_this_is_about():
     """The order in the loop, and that the guard is installed."""
     with open(backbone_module.__file__, encoding="utf-8") as fh:
         source = fh.read()
-    assert "BackboneInterface.deregister_fileno(fileno); client_socket.close()\n" in source
-    assert source.index(
-        "BackboneInterface.deregister_fileno(fileno); client_socket.close()"
-    ) < source.index("BackboneInterface.spawned_interface_filenos.pop(fileno)")
+    closed = source.index(
+        "BackboneInterface.deregister_fileno(fileno); client_socket.close()\n"
+    )
+    pop = "BackboneInterface.spawned_interface_filenos.pop(fileno)"
+    assert 0 < source.index(pop, closed) - closed < 400
     original = backbone_module.BackboneClientInterface.receive
     h._tune_rns_for_battery()
     assert backbone_module.BackboneClientInterface.receive is not original

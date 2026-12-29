@@ -30,7 +30,8 @@ import { useSetAtom } from 'jotai';
 import { infoSnackGlobalAtom, openSnackGlobalAtom } from '../../atoms/global';
 import { useQappPublishWindowBridge } from './useQappPublishWindowBridge';
 import { isPrivateAppTab } from '../Mobile/privateAppTabIdentity';
-import { listenOnFrameWindow } from '../../utils/frameWindowListener';
+import { type AppLine } from './appLine';
+import { useFrameLine } from './frameLine';
 
 const identifierParam = (identifier: unknown): string =>
   identifier != null && identifier != 'null'
@@ -70,6 +71,30 @@ const tabAddress = (
   });
 };
 
+/**
+ * Asks the app to go to one of its pages itself. False when it hasn't said in
+ * time that it is there.
+ */
+const goesToPath = (
+  line: AppLine,
+  path: string,
+  timeoutMs: number
+): Promise<boolean> =>
+  new Promise((resolve) => {
+    const settle = (went: boolean) => {
+      stopListening();
+      clearTimeout(timer);
+      resolve(went);
+    };
+    const stopListening = line.listen(({ data }) => {
+      if (data?.action === 'NAVIGATION_SUCCESS' && data.path === path) {
+        settle(true);
+      }
+    });
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    line.send({ action: 'NAVIGATE_TO_PATH', path, requestedHandler: 'UI' });
+  });
+
 type AppViewerProps = {
   app: any;
   hide: boolean;
@@ -81,21 +106,21 @@ type AppViewerProps = {
 export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
   ({ app, hide, isDevMode, onScreen = true }, iframeRef) => {
     const { window: frameWindow } = useFrame();
-    const { path, history, changeCurrentIndex, resetHistory } =
-      useQortalMessageListener(
-        frameWindow,
-        iframeRef,
-        app?.tabId,
+    const line = useFrameLine(
+      frameWindow,
+      iframeRef as MutableRefObject<HTMLIFrameElement | null>,
+      {
+        tabId: app?.tabId,
+        name: isDevMode ? 'devapp' : app?.name,
+        service: app?.service,
+        identifier: app?.identifier,
         isDevMode,
-        isDevMode ? 'devapp' : app?.name,
-        app?.service,
-        app?.identifier,
-        undefined,
-        {
-          isPrivate: isPrivateAppTab(app),
-          isPreview: !!app?.isPreview,
-        }
-      );
+        isPrivate: isPrivateAppTab(app),
+        isPreview: !!app?.isPreview,
+      }
+    );
+    const { path, history, changeCurrentIndex, resetHistory } =
+      useQortalMessageListener(line);
 
     const { themeMode } = useThemeContext();
     const { i18n, t } = useTranslation(['auth', 'core', 'group', 'question']);
@@ -277,38 +302,20 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
 
     useEffect(() => {
       if (!pastMountRef.current) return;
-      const iframe = iframeRef?.current;
-      if (!iframe || !iframe?.src) return;
-
-      try {
-        const targetOrigin = new URL(iframe.src).origin;
-        iframe.contentWindow?.postMessage(
-          { action: 'THEME_CHANGED', theme: themeMode, requestedHandler: 'UI' },
-          targetOrigin
-        );
-      } catch (err) {
-        console.error('Failed to send theme change to iframe:', err);
-      }
+      line.send({
+        action: 'THEME_CHANGED',
+        theme: themeMode,
+        requestedHandler: 'UI',
+      });
     }, [themeMode]);
 
     useEffect(() => {
       if (!pastMountRef.current) return;
-      const iframe = iframeRef?.current;
-      if (!iframe || !iframe?.src) return;
-
-      try {
-        const targetOrigin = new URL(iframe.src).origin;
-        iframe.contentWindow?.postMessage(
-          {
-            action: 'LANGUAGE_CHANGED',
-            language: currentLang,
-            requestedHandler: 'UI',
-          },
-          targetOrigin
-        );
-      } catch (err) {
-        console.error('Failed to send language change to iframe:', err);
-      }
+      line.send({
+        action: 'LANGUAGE_CHANGED',
+        language: currentLang,
+        requestedHandler: 'UI',
+      });
     }, [currentLang]);
 
     // After the two above, so their first run (the mount) passes.
@@ -348,45 +355,35 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
 
     const receiveChunksFunc = useCallback(
       (e) => {
-        const iframe = iframeRef?.current;
-        if (!iframe || !iframe?.src) return;
         if (app?.tabId !== e.detail?.tabId) return;
         const publishLocation = e.detail?.publishLocation;
         const chunksSubmitted = e.detail?.chunksSubmitted;
         const totalChunks = e.detail?.totalChunks;
         const retry = e.detail?.retry;
         const filename = e.detail?.filename;
-        try {
-          if (publishLocation === undefined || publishLocation === null) return;
-          const dataToBeSent = {};
-          if (chunksSubmitted !== undefined && chunksSubmitted !== null) {
-            dataToBeSent.chunks = chunksSubmitted;
-          }
-          if (totalChunks !== undefined && totalChunks !== null) {
-            dataToBeSent.totalChunks = totalChunks;
-          }
-          if (retry !== undefined && retry !== null) {
-            dataToBeSent.retry = retry;
-          }
-          if (filename !== undefined && filename !== null) {
-            dataToBeSent.filename = filename;
-          }
-          const targetOrigin = new URL(iframe.src).origin;
-          iframe.contentWindow?.postMessage(
-            {
-              action: 'PUBLISH_STATUS',
-              publishLocation,
-              ...dataToBeSent,
-              requestedHandler: 'UI',
-              processed: e.detail?.processed || false,
-            },
-            targetOrigin
-          );
-        } catch (err) {
-          console.error('Failed to send status to iframe:', err);
+        if (publishLocation === undefined || publishLocation === null) return;
+        const dataToBeSent = {};
+        if (chunksSubmitted !== undefined && chunksSubmitted !== null) {
+          dataToBeSent.chunks = chunksSubmitted;
         }
+        if (totalChunks !== undefined && totalChunks !== null) {
+          dataToBeSent.totalChunks = totalChunks;
+        }
+        if (retry !== undefined && retry !== null) {
+          dataToBeSent.retry = retry;
+        }
+        if (filename !== undefined && filename !== null) {
+          dataToBeSent.filename = filename;
+        }
+        line.send({
+          action: 'PUBLISH_STATUS',
+          publishLocation,
+          ...dataToBeSent,
+          requestedHandler: 'UI',
+          processed: e.detail?.processed || false,
+        });
       },
-      [iframeRef, app?.tabId]
+      [line, app?.tabId]
     );
 
     useEffect(() => {
@@ -405,85 +402,29 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
 
     // Function to navigate back in iframe
     const navigateBackInIframe = async () => {
-      const iframe = iframeRef.current;
-      if (iframe && iframe.contentWindow && history?.currentIndex > 0) {
-        // Calculate the previous index and path
-        const previousPageIndex = history.currentIndex - 1;
-        const previousPath = history.customQDNHistoryPaths[previousPageIndex];
-        let targetOrigin;
-        try {
-          targetOrigin = new URL(iframe.src).origin;
-        } catch {
-          return;
-        }
-        // Signal non-manual navigation
-        iframe.contentWindow.postMessage(
-          { action: 'PERFORMING_NON_MANUAL', currentIndex: previousPageIndex },
-          targetOrigin
-        );
-        // Update the current index locally
-        changeCurrentIndex(previousPageIndex);
+      if (!line.isOpen() || !(history?.currentIndex > 0)) return;
+      // Calculate the previous index and path
+      const previousPageIndex = history.currentIndex - 1;
+      const previousPath = history.customQDNHistoryPaths[previousPageIndex];
+      // Signal non-manual navigation
+      line.send({
+        action: 'PERFORMING_NON_MANUAL',
+        currentIndex: previousPageIndex,
+      });
+      // Update the current index locally
+      changeCurrentIndex(previousPageIndex);
 
-        // Create a navigation promise with a 200ms timeout
-        const navigationPromise = new Promise((resolve, reject) => {
-          let stopListening = () => {};
-          function handleNavigationSuccess(event) {
-            if (
-              event.source === iframe.contentWindow &&
-              event.origin === targetOrigin &&
-              event.data?.action === 'NAVIGATION_SUCCESS' &&
-              event.data.path === previousPath
-            ) {
-              stopListening();
-              resolve();
-            }
-          }
-
-          stopListening = listenOnFrameWindow(
-            frameWindow,
-            'message',
-            handleNavigationSuccess
-          );
-
-          // Timeout after 200ms if no response
-          setTimeout(() => {
-            stopListening();
-            reject(
-              new Error(
-                t('core:message.error.navigation_timeout', {
-                  postProcess: 'capitalizeFirstChar',
-                })
-              )
-            );
-          }, 200);
-          // Send the navigation command after setting up the listener and timeout
-          iframe.contentWindow.postMessage(
-            {
-              action: 'NAVIGATE_TO_PATH',
-              path: previousPath,
-              requestedHandler: 'UI',
-            },
-            targetOrigin
-          );
-        });
-
-        // Execute navigation promise and handle timeout fallback
-        try {
-          await navigationPromise;
-        } catch (error) {
-          if (showsOwnAddress) {
-            const ownUrl = ownAddressWithRoute(previousPath);
-            if (ownUrl) setUrl(ownUrl);
-            return;
-          }
-          const previousUrl = renderUrl(
-            previousPath != null ? previousPath : '',
-            `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
-          );
-          if (previousUrl) setUrl(previousUrl);
-          // iframeRef.current.contentWindow.location.href = previousPath; // Fallback URL update
-        }
+      if (await goesToPath(line, previousPath, 200)) return;
+      if (showsOwnAddress) {
+        const ownUrl = ownAddressWithRoute(previousPath);
+        if (ownUrl) setUrl(ownUrl);
+        return;
       }
+      const previousUrl = renderUrl(
+        previousPath != null ? previousPath : '',
+        `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
+      );
+      if (previousUrl) setUrl(previousUrl);
     };
 
     const navigateBackAppFunc = (e) => {
@@ -500,7 +441,7 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
           navigateBackAppFunc
         );
       };
-    }, [app, history, themeMode, currentLang]);
+    }, [app, history, line, themeMode, currentLang]);
 
     const navigateToPathFunc = useCallback(
       async (e) => {
@@ -508,66 +449,21 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         // GO-21: the app itself may act on this path, so a traversal path is
         // never handed to it either.
         if (!isSafeQappPath(targetPath)) return;
-        const iframe = iframeRef.current;
-        if (!iframe?.contentWindow) return;
+        if (!line.isOpen()) return;
 
-        let targetOrigin;
-        try {
-          targetOrigin = new URL(iframe.src).origin;
-        } catch {
+        if (await goesToPath(line, targetPath, 250)) return;
+        if (showsOwnAddress) {
+          const ownUrl = ownAddressWithRoute(targetPath);
+          if (ownUrl) setUrl(ownUrl);
           return;
         }
-
-        const navigationPromise = new Promise((resolve, reject) => {
-          let stopListening = () => {};
-          function handleNavigationSuccess(event) {
-            if (
-              event.source === iframe.contentWindow &&
-              event.origin === targetOrigin &&
-              event.data?.action === 'NAVIGATION_SUCCESS' &&
-              event.data.path === targetPath
-            ) {
-              stopListening();
-              resolve(undefined);
-            }
-          }
-
-          stopListening = listenOnFrameWindow(
-            frameWindow,
-            'message',
-            handleNavigationSuccess
-          );
-
-          setTimeout(() => {
-            stopListening();
-            reject(new Error('navigation_timeout'));
-          }, 250);
-          iframe.contentWindow.postMessage(
-            {
-              action: 'NAVIGATE_TO_PATH',
-              path: targetPath,
-              requestedHandler: 'UI',
-            },
-            targetOrigin
-          );
-        });
-
-        try {
-          await navigationPromise;
-        } catch {
-          if (showsOwnAddress) {
-            const ownUrl = ownAddressWithRoute(targetPath);
-            if (ownUrl) setUrl(ownUrl);
-            return;
-          }
-          const targetUrl = renderUrl(
-            `/${targetPath}`,
-            `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
-          );
-          if (targetUrl) setUrl(targetUrl);
-        }
+        const targetUrl = renderUrl(
+          `/${targetPath}`,
+          `theme=${themeMode}&lang=${currentLang}&identifier=${identifierParam(app?.identifier)}&time=${Date.now()}&isManualNavigation=false`
+        );
+        if (targetUrl) setUrl(targetUrl);
       },
-      [app, frameWindow, iframeRef, showsOwnAddress, themeMode, currentLang]
+      [app, line, showsOwnAddress, themeMode, currentLang]
     );
 
     // A message from GO itself (sendToApp in AppsDesktop), to the app's
@@ -577,20 +473,11 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
       const eventName = `postToApp-${app.tabId}`;
       const postToApp = (e) => {
         const message = e.detail?.message;
-        const iframe = (iframeRef as MutableRefObject<HTMLIFrameElement | null>)
-          ?.current;
-        if (!message || !iframe?.contentWindow) return;
-        let targetOrigin;
-        try {
-          targetOrigin = new URL(iframe.src).origin;
-        } catch {
-          return;
-        }
-        iframe.contentWindow.postMessage(message, targetOrigin);
+        if (message) line.send(message);
       };
       subscribeToEvent(eventName, postToApp);
       return () => unsubscribeFromEvent(eventName, postToApp);
-    }, [app?.tabId, iframeRef]);
+    }, [app?.tabId, line]);
 
     useEffect(() => {
       if (!app?.tabId) return;
@@ -603,19 +490,6 @@ export const AppViewer = forwardRef<HTMLIFrameElement, AppViewerProps>(
         );
       };
     }, [app?.tabId, navigateToPathFunc]);
-
-    // Function to navigate back in iframe
-    const navigateForwardInIframe = async () => {
-      if (iframeRef.current && iframeRef.current.contentWindow) {
-        const targetOrigin = iframeRef.current
-          ? new URL(iframeRef.current.src).origin
-          : '*';
-        iframeRef.current.contentWindow.postMessage(
-          { action: 'NAVIGATE_FORWARD' },
-          targetOrigin
-        );
-      }
-    };
 
     return (
       <Box

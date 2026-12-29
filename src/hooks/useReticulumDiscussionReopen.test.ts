@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RETICULUM_DISCUSSION_REOPEN_DELAY_MS,
-  reticulumDiscussionEventOpened,
+  reticulumDiscussionTouchedBy,
   useReticulumDiscussionReopen,
 } from './useReticulumDiscussionReopen';
 
@@ -34,19 +34,19 @@ afterEach(() => {
 
 const shown = [{ signature: 'root-1' }, { signature: 'reply-1' }];
 
-describe('reticulumDiscussionEventOpened', () => {
+describe('reticulumDiscussionTouchedBy', () => {
   const ids = new Set(['root-1', 'reply-1']);
 
   it('takes an opened reply or an opened edit of one in the discussion', () => {
     expect(
-      reticulumDiscussionEventOpened(
+      reticulumDiscussionTouchedBy(
         { groupId: 7, eventId: 'reply-1', payloadState: 'opened' },
         7,
         ids
       )
     ).toBe(true);
     expect(
-      reticulumDiscussionEventOpened(
+      reticulumDiscussionTouchedBy(
         {
           groupId: '7',
           eventId: 'edit-1',
@@ -59,6 +59,22 @@ describe('reticulumDiscussionEventOpened', () => {
     ).toBe(true);
   });
 
+  it.each(['edit', 'delete', 'reaction_add', 'reaction_remove'])(
+    'takes a plain %s of a message in the discussion, and only there',
+    (eventType) => {
+      const change = { groupId: 7, eventId: 'new', eventType };
+      const touches = (targetEventId: string, groupId = 7) =>
+        reticulumDiscussionTouchedBy(
+          { ...change, targetEventId, payloadState: 'plain' },
+          groupId,
+          ids
+        );
+      expect(touches('reply-1')).toBe(true);
+      expect(touches('other')).toBe(false);
+      expect(touches('reply-1', 8)).toBe(false);
+    }
+  );
+
   it('leaves plain or waiting events, other groups and other messages', () => {
     for (const event of [
       { groupId: 7, eventId: 'reply-1', payloadState: 'plain' },
@@ -66,9 +82,9 @@ describe('reticulumDiscussionEventOpened', () => {
       { groupId: 8, eventId: 'reply-1', payloadState: 'opened' },
       { groupId: 7, eventId: 'other', payloadState: 'opened' },
     ]) {
-      expect(reticulumDiscussionEventOpened(event, 7, ids)).toBe(false);
+      expect(reticulumDiscussionTouchedBy(event, 7, ids)).toBe(false);
     }
-    expect(reticulumDiscussionEventOpened(null, 7, ids)).toBe(false);
+    expect(reticulumDiscussionTouchedBy(null, 7, ids)).toBe(false);
   });
 });
 

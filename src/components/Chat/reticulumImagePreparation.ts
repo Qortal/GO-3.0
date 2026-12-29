@@ -1,8 +1,5 @@
 import { compressImageFile } from '../../utils/imageCompression';
 
-export const isReticulumCompressibleImage = (file: File) =>
-  file.type?.startsWith('image/') === true && file.type !== 'image/gif';
-
 export const isReticulumGifFile = async (file: File): Promise<boolean> => {
   try {
     const header = new Uint8Array(await file.slice(0, 6).arrayBuffer());

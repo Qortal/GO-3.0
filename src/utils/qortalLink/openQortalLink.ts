@@ -1,8 +1,14 @@
+import { getDefaultStore } from 'jotai';
+import { availableQappsAtom } from '../../atoms/appsAtoms';
+import { userInfoAtom } from '../../atoms/global';
+import { appLockedAtom } from '../../atoms/presence';
 import { openAppPage } from '../../components/Apps/AppPage/appPageLink';
 import { executeEvent } from '../events';
 import { openHttpUrlExternally } from '../openExternalHttp';
+import { findNameDestination } from '../nameDestination';
 import { openQortalUseGroupLink } from '../openQortalUseGroupLink';
 import {
+  isNameOnlyLink,
   parseQortalLink,
   type QortalLink,
   type QortalResource,
@@ -53,6 +59,39 @@ export const openResourceInTab = (
   executeEvent('open-apps-mode', {});
 };
 
+/** Links being looked up: clicked again meanwhile, one opens only once. */
+const lookingUp = new Set<string>();
+
+/**
+ * What `read` from `link` stands for when the link has only a name: the app
+ * of that name, or else its website, as when the name is typed in a search.
+ * With neither, or no answer from the node, it stays the website it was read
+ * as, whose page says that it is not there. Any other link stays as it is.
+ * Null when nothing may come of it any more: it was clicked twice, or GO was
+ * locked or signed in to another account while the node was asked.
+ */
+export async function resolveNameOnlyLink<
+  T extends { service: string; name: string },
+>(link: string, read: T): Promise<T | null> {
+  if (!isNameOnlyLink(link)) return read;
+  if (lookingUp.has(link)) return null;
+  const store = getDefaultStore();
+  const wasLocked = store.get(appLockedAtom);
+  const address = store.get(userInfoAtom)?.address;
+  lookingUp.add(link);
+  try {
+    const library = store.get(availableQappsAtom);
+    const found = await findNameDestination(read.name, library);
+    if (!wasLocked && store.get(appLockedAtom)) return null;
+    // A link opened with the login itself is there before the address is.
+    if (address && store.get(userInfoAtom)?.address !== address) return null;
+    if (found.kind !== 'published') return read;
+    return { ...read, service: found.app.service, name: found.app.name };
+  } finally {
+    lookingUp.delete(link);
+  }
+}
+
 /**
  * Opens a qortal:// link of any kind: a Q-App or website, an app's page, or
  * a group's link (join, calendar event). Resolves false when the text is no
@@ -88,8 +127,13 @@ export async function openQortalLink(
     }
   }
 
-  if (options.openResource) options.openResource(link);
-  else openResourceInTab(link, options.navigateIfAlreadyOpen);
+  // Only a link with nothing but a name has something to wait for.
+  const resource = isNameOnlyLink(link.link)
+    ? await resolveNameOnlyLink(link.link, link)
+    : link;
+  if (!resource) return true;
+  if (options.openResource) options.openResource(resource);
+  else openResourceInTab(resource, options.navigateIfAlreadyOpen);
   return true;
 }
 

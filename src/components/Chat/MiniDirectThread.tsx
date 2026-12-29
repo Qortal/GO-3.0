@@ -20,6 +20,7 @@ import {
   resumeAllQueues,
 } from '../../App';
 import { getPublicKey } from '../../background/background.ts';
+import { mergeEditTimes } from './editTimes';
 import { useMessageQueue } from '../../messaging/MessageQueueContext';
 import { executeEvent } from '../../utils/events';
 import { coreWebsocketPingMs } from '../../utils/coreWebsocketPing';
@@ -42,8 +43,14 @@ function stripHtmlToPlain(html: string): string {
 /** Same as ChatDirect: merge edit/reaction items from decrypt response into chatReferences */
 function mergeDirectChatReferences(
   response: any[],
-  prev: Record<string, { edit?: any; reactions?: Record<string, any[]> }>
-): Record<string, { edit?: any; reactions?: Record<string, any[]> }> {
+  prev: Record<
+    string,
+    { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+  >
+): Record<
+  string,
+  { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+> {
   const organizedChatReferences = { ...prev };
   (response || [])
     .filter(
@@ -60,6 +67,10 @@ function mergeDirectChatReferences(
           organizedChatReferences[item.chatReference] = {
             ...(organizedChatReferences[item.chatReference] || {}),
             edit: item,
+            editTimes: mergeEditTimes(
+              organizedChatReferences[item.chatReference]?.editTimes,
+              item.timestamp
+            ),
           };
         } else {
           const content = item?.content;
@@ -143,7 +154,10 @@ export function MiniDirectThread({
   const { queueChats, addToQueue, processWithNewMessages } = useMessageQueue();
   const [messages, setMessages] = useState<any[]>([]);
   const [chatReferences, setChatReferences] = useState<
-    Record<string, { edit?: any; reactions?: Record<string, any[]> }>
+    Record<
+      string,
+      { edit?: any; editTimes?: number[]; reactions?: Record<string, any[]> }
+    >
   >({});
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);

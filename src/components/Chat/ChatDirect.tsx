@@ -7,17 +7,20 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   userInfoAtom,
   balanceAtom,
+  dmFriendsByAccountAtom,
   dmFriendsByAddressAtom,
   p2pHealthAtom,
   reticulumChatTextScaleAtom,
+  type DmFriendStored,
 } from '../../atoms/global';
 import { ChatList } from './ChatList';
 import { useFullscreenComposerAttachmentSlot } from './composerSlots';
 import { restoreComposerTyping } from './composerKeyboard';
+import { mergeEditTimes } from './editTimes';
 import Tiptap, { composerHasSendableText } from './TipTap';
 import { toChatImagePointer, type LibraryGif } from './gifs/libraryGifs';
 import { GifImage } from './gifs/GifImage';
@@ -64,14 +67,11 @@ import {
 } from '../../App';
 import { getPublicKey } from '../../background/background.ts';
 import { useMessageQueue } from '../../messaging/MessageQueueContext.tsx';
-import { holdStoredFiles, isFileStored } from '../../messaging/storedFiles';
 import {
   addDirectComposer,
   type DirectConversation,
   directComposerOn,
   keepUnsentDirectMessage,
-  type PendingReticulumDirectFile,
-  releasePendingReticulumFiles,
   type ReturnedDirectMessage,
   returnUnsentDirectMessage,
   takeUnansweredDirectMessage,
@@ -102,6 +102,10 @@ import { ReplyPreview } from './MessageItem';
 import { ComposerDiscardButton } from './ComposerDiscardButton';
 import { ComposerReplyPreview } from './ComposerReplyPreview';
 import { ComposerEditBanner } from './ComposerEditBanner';
+import { ChatFilesDialog } from './files/list/ChatFilesDialog';
+import { type ListedItem } from './files/list/listedFileItems';
+import { useWayBack } from './useWayBack';
+import { useFilesListWindow } from './files/list/useFilesListWindow';
 import { DirectChatHeader } from './DirectChatHeader';
 import {
   COMPOSER_SEND_BUTTON_PX,
@@ -156,20 +160,24 @@ import {
   type ReticulumDirectPublishResult,
 } from '../../hooks/useReticulumDirectChat';
 import { fileToBase64 } from '../../utils/fileReading';
-import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
 import {
   MessageSizeLimitLip,
   type MessageSplitError,
 } from './MessageSizeLimitLip';
+import { ChatFileTray } from './files/ChatFileTray';
+import { keepKeyboardAsItIs } from './keepKeyboard';
+import { directSendingPlace } from './files/sendChatFile';
+import { useFilesHeldForEdit } from './files/useFilesHeldForEdit';
 import {
-  compressReticulumImageFile,
-  convertReticulumGifFile,
-  isReticulumCompressibleImage,
-  isReticulumGifFile,
-} from './reticulumImagePreparation';
-import { stageReticulumFilePath } from './reticulumFileStaging';
-import { stripImageFileMetadata } from '../../utils/imageCompression';
-import { ReticulumLargeImageDialog } from './ReticulumLargeImageDialog';
+  finishWaitingFiles,
+  handOverWaitingFiles,
+  leftOutText,
+  markNotSent,
+  mediaOf,
+  pickWaitingFiles,
+  releaseWaitingFiles,
+  type WaitingChatFile,
+} from './files/waitingFiles';
 import { shouldBlockChatForLowBalance } from './chatTransportBalance';
 import { ReticulumMessageExpiryButton } from './ReticulumMessageExpiryButton';
 import {
@@ -540,31 +548,23 @@ export const directMessageSizeBudget = (
     : maximum;
 
 /**
- * Sends the parts of one composer send one after another. Before each part
- * after the first it asks `canContinue`; when that says no, or a part fails,
- * it hands the index of the first unsent part to `keepUnsent` so the rest can
- * be sent again later, and resolves false or rejects with the failure.
+ * Sends the parts of one composer send one after another. When one fails, it
+ * hands the index of the first unsent part to `keepUnsent`, so the rest can
+ * be sent again later, and rejects with the failure.
  */
 export const sendDirectMessagePartsInOrder = async ({
   sends,
-  canContinue,
   keepUnsent,
 }: {
   sends: Array<() => Promise<unknown>>;
-  canContinue: () => boolean;
   keepUnsent: (fromIndex: number) => void;
-}): Promise<boolean> => {
+}): Promise<void> => {
   let sent = 0;
   try {
     for (const send of sends) {
-      if (sent > 0 && !canContinue()) {
-        keepUnsent(sent);
-        return false;
-      }
       await send();
       sent += 1;
     }
-    return true;
   } catch (error) {
     keepUnsent(sent);
     throw error;
@@ -874,49 +874,30 @@ export const ChatDirect = ({
   const [qchatFileTransferStates, setQchatFileTransferStates] = useState({});
   const [qchatCompletedTransfers, setQchatCompletedTransfers] = useState({});
   const [pendingReticulumFiles, setPendingReticulumFiles] = useState<
-    PendingReticulumDirectFile[]
+    WaitingChatFile[]
   >([]);
   const pendingReticulumFilesRef = useRef(pendingReticulumFiles);
   pendingReticulumFilesRef.current = pendingReticulumFiles;
+  const { dropFiles, holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
+    Boolean(onEditMessage),
+    pendingReticulumFilesRef,
+    setPendingReticulumFiles
+  );
   const [pendingLibraryGif, setPendingLibraryGif] = useState<LibraryGif | null>(
     null
   );
   const pendingLibraryGifRef = useRef(pendingLibraryGif);
   pendingLibraryGifRef.current = pendingLibraryGif;
-  // Android drops the keyboard the moment the editor loses focus, so nothing in
-  // the composer card may take it on the way to being tapped.
-  const preventComposerBlur = useCallback(
-    (event: { preventDefault: () => void }) => {
-      event.preventDefault();
-    },
-    []
-  );
   // The full-screen composer covers this card, attachments and all, so while it
   // is up the chip is rendered inside it instead.
   const composerAttachmentSlot = useFullscreenComposerAttachmentSlot();
   const renderComposerAttachments = (node: ReactNode) =>
     composerAttachmentSlot ? createPortal(node, composerAttachmentSlot) : node;
-  const [isCompressingReticulumGif, setIsCompressingReticulumGif] =
-    useState(false);
-  const [reticulumImageChoice, setReticulumImageChoice] = useState<{
-    file: File;
-    filePath: string;
-  } | null>(null);
-  const [isCompressingReticulumImage, setIsCompressingReticulumImage] =
-    useState(false);
-  const reticulumImagePreparationSequenceRef = useRef(0);
-  const reticulumGifConversionSequenceRef = useRef(0);
   const reticulumDirectPeerRef = useRef('');
   reticulumDirectPeerRef.current = String(selectedDirect?.address || '').trim();
-  useEffect(() => {
-    reticulumImagePreparationSequenceRef.current += 1;
-    reticulumGifConversionSequenceRef.current += 1;
-    setReticulumImageChoice(null);
-    setIsCompressingReticulumImage(false);
-    setIsCompressingReticulumGif(false);
-  }, [selectedDirect?.address]);
   const {
     enabled: reticulumDirectEnabled,
+    catchingUp: reticulumDirectCatchingUp,
     messages: reticulumDirectMessages,
     chatReferences: reticulumDirectChatReferences,
     initialHistoryReady: reticulumDirectInitialHistoryReady,
@@ -1083,6 +1064,32 @@ export const ChatDirect = ({
   const reticulumDirectUiEnabled = Boolean(
     reticulumChatEnabled || (reticulumDirectEnabled && !isNewChat)
   );
+  // What was shared in this chat, as a page of its own.
+  const filesPeer =
+    reticulumDirectUiEnabled && !isNewChat && myAddress
+      ? String(selectedDirect?.address ?? '')
+      : '';
+  const filesPlace = useMemo(
+    () =>
+      filesPeer
+        ? { myAddress, peerAddress: filesPeer, type: 'direct' as const }
+        : null,
+    [filesPeer, myAddress]
+  );
+  const directNames = useMemo(
+    () =>
+      new Map<string, string>([
+        [filesPeer, selectedDirect?.name ?? ''],
+        [myAddress, myName ?? ''],
+      ]),
+    [filesPeer, myAddress, myName, selectedDirect?.name]
+  );
+  const rememberWayBack = useWayBack(filesPeer, isActive);
+  const filesList = useFilesListWindow(filesPeer, rememberWayBack);
+  const showListedMessage = useLatestCallback(({ eventId }: ListedItem) => {
+    filesList.makeWay({ to: filesPeer });
+    setDirectMessageJump({ address: filesPeer, eventId, nonce: Date.now() });
+  });
   useEffect(() => {
     if (!reticulumDirectUiEnabled || !myAddress) {
       setShowDmExpiryNotice(false);
@@ -1436,7 +1443,6 @@ export const ChatDirect = ({
   const handleReaction = useCallback(
     async (reaction, chatMessage, reactionState = true) => {
       try {
-        if (isSending) return;
         if (
           shouldBlockChatForLowBalance(
             balance,
@@ -1452,7 +1458,6 @@ export const ChatDirect = ({
           );
 
         pauseAllQueues();
-        setIsSending(true);
 
         const otherData = {
           specialId: uid.rnd(),
@@ -1499,12 +1504,10 @@ export const ChatDirect = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
         resumeAllQueues();
       }
     },
     [
-      isSending,
       balance,
       selectedDirect?.address,
       publicKeyOfRecipient,
@@ -1514,22 +1517,23 @@ export const ChatDirect = ({
     ]
   );
 
+  // Not tied to what is being sent, which can take a while with many files.
+  const deletingRef = useRef(new Set<string>());
   const handleReticulumDirectDelete = useCallback(
     async (chatMessage) => {
+      if (
+        !reticulumDirectEnabled ||
+        chatMessage?.reticulumDirect !== true ||
+        chatMessage?.sender !== myAddress
+      ) {
+        return;
+      }
+      const targetEventId = String(
+        chatMessage?.signature || chatMessage?.id || ''
+      ).trim();
+      if (!targetEventId || deletingRef.current.has(targetEventId)) return;
+      deletingRef.current.add(targetEventId);
       try {
-        if (
-          !reticulumDirectEnabled ||
-          chatMessage?.reticulumDirect !== true ||
-          chatMessage?.sender !== myAddress ||
-          isSending
-        ) {
-          return;
-        }
-        const targetEventId = String(
-          chatMessage?.signature || chatMessage?.id || ''
-        ).trim();
-        if (!targetEventId) return;
-        setIsSending(true);
         const result = await sendChatDirect(
           {
             chatReference: targetEventId,
@@ -1552,11 +1556,10 @@ export const ChatDirect = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
+        deletingRef.current.delete(targetEventId);
       }
     },
     [
-      isSending,
       myAddress,
       publicKeyOfRecipient,
       reticulumDirectEnabled,
@@ -1703,6 +1706,11 @@ export const ChatDirect = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content = item?.content;
@@ -1812,6 +1820,11 @@ export const ChatDirect = ({
                             ...(organizedChatReferences[item.chatReference] ||
                               {}),
                             edit: item,
+                            editTimes: mergeEditTimes(
+                              organizedChatReferences[item.chatReference]
+                                ?.editTimes,
+                              item.timestamp
+                            ),
                           };
                         } else {
                           const content = item?.content;
@@ -2071,6 +2084,8 @@ export const ChatDirect = ({
   );
 
   const [friendActionBusy, setFriendActionBusy] = useState(false);
+  const setDmFriendsByAccount = useSetAtom(dmFriendsByAccountAtom);
+  const jotaiStore = useStore();
 
   const handleToggleDmFriend = useCallback(
     async (
@@ -2079,6 +2094,27 @@ export const ChatDirect = ({
       isCurrentlyFriend: boolean
     ) => {
       if (!address || address === myAddress) return;
+      // An answer can come when another account is signed in: the friend
+      // belongs to the one that asked.
+      const changeMyFriends = (
+        change: (
+          friends: Record<string, DmFriendStored>
+        ) => Record<string, DmFriendStored>
+      ) =>
+        setDmFriendsByAccount((prev) => ({
+          ...prev,
+          [myAddress]: change(prev[myAddress] ?? {}),
+        }));
+      const accountChanged = () => {
+        // Missing info is only being loaded again.
+        const signedIn = jotaiStore.get(userInfoAtom)?.address;
+        return Boolean(signedIn) && signedIn !== myAddress;
+      };
+      const showResult = (type: 'success' | 'error', message: string) => {
+        if (accountChanged()) return;
+        setInfoSnack({ type, message });
+        setOpenSnack(true);
+      };
       if (isCurrentlyFriend) {
         setFriendActionBusy(true);
         try {
@@ -2117,28 +2153,21 @@ export const ChatDirect = ({
               throw new Error(reticulumDirectPublishErrorText(result));
             }
           }
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             if (!prev[address]) return prev;
             const next = { ...prev };
             delete next[address];
             return next;
           });
-          setInfoSnack({
-            type: 'success',
-            message: t('core:dm_friends.removed', {
-              postProcess: 'capitalizeFirstChar',
-            }),
-          });
-          setOpenSnack(true);
+          showResult(
+            'success',
+            t('core:dm_friends.removed', { postProcess: 'capitalizeFirstChar' })
+          );
         } catch (error) {
-          setInfoSnack({
-            type: 'error',
-            message:
-              error instanceof Error
-                ? error.message
-                : 'Could not remove friend',
-          });
-          setOpenSnack(true);
+          showResult(
+            'error',
+            error instanceof Error ? error.message : 'Could not remove friend'
+          );
         } finally {
           setFriendActionBusy(false);
         }
@@ -2149,9 +2178,15 @@ export const ChatDirect = ({
       let refusedText = '';
       try {
         // Never tell the other side about a friend that isn't saved here.
-        if (!friendsCanBeSaved) throw new Error('account info not loaded');
+        if (!friendsCanBeSaved) {
+          refusedText = t('core:dm_friends.add_failed_loading');
+          throw new Error('account info not loaded');
+        }
         // A mistyped address must not become a friend.
-        if (!isValidQortalAddress(address)) throw new Error('not an address');
+        if (!isValidQortalAddress(address)) {
+          refusedText = t('core:dm_friends.add_failed_address');
+          throw new Error('not an address');
+        }
         // Friends are told apart by address. The key may stay unknown (an
         // account that never made a transaction); a call, a message or their
         // online status brings it.
@@ -2161,6 +2196,7 @@ export const ChatDirect = ({
             ? displayName
             : friendNameFor(address),
         ]);
+        if (accountChanged()) return;
         savedAt = Date.now();
         const saved = {
           publicKey,
@@ -2169,7 +2205,7 @@ export const ChatDirect = ({
           ...(name ? { name } : {}),
           addedAt: savedAt,
         };
-        setDmFriendsByAddress((prev) => ({ ...prev, [address]: saved }));
+        changeMyFriends((prev) => ({ ...prev, [address]: saved }));
         const actorLabel = myName || myAddress;
         const targetLabel = name || address;
         const callsAvailable = reticulumDirectMessages.some((message: any) => {
@@ -2212,7 +2248,7 @@ export const ChatDirect = ({
         }
         const eventId = String(result?.eventId || '').trim();
         if (eventId) {
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             const current = prev[address];
             if (current?.addedAt !== savedAt) return prev;
             return {
@@ -2221,17 +2257,14 @@ export const ChatDirect = ({
             };
           });
         }
-        setInfoSnack({
-          type: 'success',
-          message: t('core:dm_friends.added', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        setOpenSnack(true);
+        showResult(
+          'success',
+          t('core:dm_friends.added', { postProcess: 'capitalizeFirstChar' })
+        );
       } catch {
         // The other side wasn't told, so they are no friend here either.
         if (savedAt) {
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             const current = prev[address];
             if (current?.addedAt !== savedAt || current.eventId) return prev;
             const next = { ...prev };
@@ -2239,15 +2272,13 @@ export const ChatDirect = ({
             return next;
           });
         }
-        setInfoSnack({
-          type: 'error',
-          message:
-            refusedText ||
+        showResult(
+          'error',
+          refusedText ||
             t('core:dm_friends.add_failed', {
               postProcess: 'capitalizeFirstChar',
-            }),
-        });
-        setOpenSnack(true);
+            })
+        );
       } finally {
         setFriendActionBusy(false);
       }
@@ -2257,9 +2288,10 @@ export const ChatDirect = ({
       myName,
       friendsCanBeSaved,
       dmFriendsByAddress,
+      jotaiStore,
       publishReticulumDirectEvent,
       reticulumDirectMessages,
-      setDmFriendsByAddress,
+      setDmFriendsByAccount,
       t,
     ]
   );
@@ -2615,21 +2647,24 @@ export const ChatDirect = ({
   // keeps an attachment or a reply picked since.
   const putBackUnsentMessage = (unsent: UnsentDirectMessage) => {
     if (unsent.edit) {
+      holdFiles();
       setOnEditMessage(unsent.edit.message);
       setReplyMessage(null);
       showDraftInComposer(unsent.edit.html);
     } else {
       setReplyMessage((current) => current ?? unsent.reply);
     }
-    if (
-      pendingReticulumFilesRef.current.length > 0 ||
-      pendingLibraryGifRef.current
-    ) {
-      releasePendingReticulumFiles(unsent.files);
+    if (pendingLibraryGifRef.current) {
+      releaseWaitingFiles(unsent.files);
       return;
     }
-    setPendingReticulumFiles(unsent.files);
-    setPendingLibraryGif(unsent.gif);
+    // Before the files picked since, as they were picked first.
+    if (unsent.files.length > 0) {
+      setPendingReticulumFiles((files) => [...unsent.files, ...files]);
+    }
+    if (pendingReticulumFilesRef.current.length === 0) {
+      setPendingLibraryGif(unsent.gif);
+    }
   };
 
   // What the composer holds besides its text waits with the conversation it
@@ -2637,11 +2672,11 @@ export const ChatDirect = ({
   const leaveConversation = () => {
     const left = draftContextRef.current;
     if (!left) return;
-    const files = pendingReticulumFilesRef.current;
+    const files = takeWrittenFiles();
     const gif = pendingLibraryGifRef.current;
     if (left.account !== myAddress) {
       // Logged out: nothing waits for that account.
-      releasePendingReticulumFiles(files);
+      releaseWaitingFiles(files);
     } else if (files.length > 0 || gif || replyMessage) {
       keepUnsentDirectMessage(left.account, left.key, {
         files,
@@ -3178,7 +3213,7 @@ export const ChatDirect = ({
 
   const clearPendingReticulumFiles = useCallback(() => {
     setPendingReticulumFiles((files) => {
-      releasePendingReticulumFiles(files);
+      releaseWaitingFiles(files);
       return [];
     });
   }, []);
@@ -3198,8 +3233,6 @@ export const ChatDirect = ({
     if (reticulumDirectTypingActiveRef.current) {
       void sendReticulumDirectTypingState(false, true);
     }
-    reticulumGifConversionSequenceRef.current += 1;
-    setIsCompressingReticulumGif(false);
     setReplyMessage(null);
     setOnEditMessage(null);
     setPendingLibraryGif(null);
@@ -3218,232 +3251,47 @@ export const ChatDirect = ({
       // the chat still on the page: its attachment waits for it then. Only a
       // chat that is gone lets go of it.
       if (root?.isConnected) return;
-      releasePendingReticulumFiles(pendingReticulumFilesRef.current);
+      releaseWaitingFiles(takeWrittenFiles());
     };
-  }, []);
+  }, [takeWrittenFiles]);
 
-  const getReticulumImageFileDimensions = useCallback(
-    (file: File): Promise<{ width: number; height: number } | null> =>
-      new Promise((resolve) => {
-        if (!file.type?.startsWith('image/')) {
-          resolve(null);
-          return;
-        }
-        const objectUrl = URL.createObjectURL(file);
-        const image = new Image();
-        const timeout = window.setTimeout(() => {
-          image.onload = null;
-          image.onerror = null;
-          URL.revokeObjectURL(objectUrl);
-          resolve(null);
-        }, 5_000);
-        image.onload = () => {
-          window.clearTimeout(timeout);
-          const width = Number(image.naturalWidth || image.width || 0);
-          const height = Number(image.naturalHeight || image.height || 0);
-          URL.revokeObjectURL(objectUrl);
-          resolve(
-            Number.isFinite(width) &&
-              width > 0 &&
-              Number.isFinite(height) &&
-              height > 0
-              ? { width, height }
-              : null
-          );
-        };
-        image.onerror = () => {
-          window.clearTimeout(timeout);
-          URL.revokeObjectURL(objectUrl);
-          resolve(null);
-        };
-        image.src = objectUrl;
-      }),
-    []
-  );
-
-  const addPendingReticulumFile = useCallback(
-    async (
-      file: File,
-      options: {
-        asAttachment?: boolean;
-        filePathOverride?: string;
-        /** Composer sequence the file was picked under; see insertFiles. */
-        expectedSequence?: number;
-      } = {}
-    ) => {
-      if (!reticulumDirectEnabled) return false;
-      const targetPeerAddress = String(selectedDirect?.address || '').trim();
-      if (!targetPeerAddress || isNewChat) {
-        setInfoSnack({
-          type: 'error',
-          message: 'Select a direct chat before attaching files',
-        });
+  const insertFiles = useCallback(
+    (files: File[]) => {
+      if (!files.length) return;
+      const showProblem = (message: string) => {
+        setInfoSnack({ type: 'error', message });
         setOpenSnack(true);
-        return false;
+      };
+      if (!reticulumDirectEnabled) {
+        showProblem('Reticulum direct chat is required for direct attachments');
+        return;
       }
-      const sourceIsImage = file.type?.startsWith('image/') === true;
-      const isImage = sourceIsImage && options.asAttachment !== true;
-      const filePath =
-        options.filePathOverride ||
-        window.reticulumResources?.getPathForFile?.(file) ||
-        (typeof (file as File & { path?: unknown }).path === 'string'
-          ? String((file as File & { path?: unknown }).path)
-          : '') ||
-        (!sourceIsImage
-          ? await stageReticulumFilePath(file).catch(() => '')
-          : '');
-      if (!sourceIsImage && !filePath) {
-        setInfoSnack({
-          type: 'error',
-          message: t('group:dm.file_source_not_streamable'),
-        });
-        setOpenSnack(true);
-        return false;
+      if (!selectedDirect?.address || isNewChat) {
+        showProblem('Select a direct chat before attaching files');
+        return;
       }
-      const dimensions = isImage
-        ? await getReticulumImageFileDimensions(file)
-        : null;
-      const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
-      const base64 = !filePath ? await fileToBase64(file) : undefined;
-      // Reading the file can take seconds; switching peer or discarding the
-      // message in the meantime has thrown it away.
-      if (
-        reticulumDirectPeerRef.current !== targetPeerAddress ||
-        (options.expectedSequence !== undefined &&
-          reticulumGifConversionSequenceRef.current !==
-            options.expectedSequence)
-      ) {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        return false;
+      const waiting = pendingReticulumFilesRef.current;
+      // An edit changes one message, and a message has one file.
+      if (pendingLibraryGif || (onEditMessage && waiting.length > 0)) {
+        showProblem('Send or remove the current attachment first');
+        return;
       }
-      clearPendingReticulumFiles();
-      setPendingReticulumFiles([
-        {
-          ...(filePath ? { filePath } : {}),
-          fileName: file.name || 'resource.bin',
-          mimeType: file.type || 'application/octet-stream',
-          sizeBytes: file.size || 0,
-          isImage,
-          ...(typeof base64 === 'string' && base64 ? { base64 } : {}),
-          ...(previewUrl ? { previewUrl } : {}),
-          ...(dimensions
-            ? { width: dimensions.width, height: dimensions.height }
-            : {}),
-        },
-      ]);
-      return true;
+      const picked = pickWaitingFiles(files, {
+        isForEdit: Boolean(onEditMessage),
+        onLeftOut: (why) => showProblem(leftOutText(why, t)),
+        waiting,
+      });
+      if (!picked.length) return;
+      pendingReticulumFilesRef.current = [...waiting, ...picked];
+      setPendingReticulumFiles((current) => [...current, ...picked]);
     },
     [
-      clearPendingReticulumFiles,
-      getReticulumImageFileDimensions,
       isNewChat,
+      onEditMessage,
+      pendingLibraryGif,
       reticulumDirectEnabled,
       selectedDirect?.address,
       t,
-    ]
-  );
-
-  const insertFiles = useCallback(
-    async (files: File[]) => {
-      if (isCompressingReticulumGif || isCompressingReticulumImage) return;
-      const file = files.find((item) => item && item.size >= 0);
-      if (!file) return;
-      if (!reticulumDirectEnabled) {
-        setInfoSnack({
-          type: 'error',
-          message: 'Reticulum direct chat is required for direct attachments',
-        });
-        setOpenSnack(true);
-        return;
-      }
-      if (pendingReticulumFiles.length > 0 || pendingLibraryGif) {
-        setInfoSnack({
-          type: 'error',
-          message: 'Send or remove the current attachment first',
-        });
-        setOpenSnack(true);
-        return;
-      }
-      // The GIF conversion sequence doubles as the composer's: discarding the
-      // message or switching peer bumps it, and a file still being read when
-      // that happens is dropped rather than landing in the new composer.
-      let attachSequence = reticulumGifConversionSequenceRef.current;
-      if (await isReticulumGifFile(file)) {
-        const conversionSequence = ++reticulumGifConversionSequenceRef.current;
-        attachSequence = conversionSequence;
-        const conversionPeer = reticulumDirectPeerRef.current;
-        setIsCompressingReticulumGif(true);
-        try {
-          const converted = await convertReticulumGifFile(file);
-          if (
-            converted?.success &&
-            converted.filePath &&
-            converted.fileName &&
-            converted.mimeType &&
-            typeof converted.sizeBytes === 'number'
-          ) {
-            if (
-              reticulumGifConversionSequenceRef.current !==
-                conversionSequence ||
-              reticulumDirectPeerRef.current !== conversionPeer
-            ) {
-              void window.reticulumResources?.releaseConvertedMedia?.(
-                converted.filePath
-              );
-              return;
-            }
-            clearPendingReticulumFiles();
-            setPendingReticulumFiles([
-              {
-                filePath: converted.filePath,
-                temporaryFilePath: converted.filePath,
-                fileName: converted.fileName,
-                mimeType: converted.mimeType,
-                sizeBytes: converted.sizeBytes,
-                isImage: true,
-                ...(converted.width ? { width: converted.width } : {}),
-                ...(converted.height ? { height: converted.height } : {}),
-              },
-            ]);
-            return;
-          }
-        } catch (error) {
-          console.warn('Reticulum direct GIF conversion failed:', error);
-        } finally {
-          if (
-            reticulumGifConversionSequenceRef.current === conversionSequence
-          ) {
-            setIsCompressingReticulumGif(false);
-          }
-        }
-        // Conversion failed (phones cannot convert at all), so the GIF goes
-        // out as it is — unless it was discarded while converting.
-        if (
-          reticulumGifConversionSequenceRef.current !== conversionSequence ||
-          reticulumDirectPeerRef.current !== conversionPeer
-        ) {
-          return;
-        }
-      }
-      if (isReticulumCompressibleImage(file)) {
-        const filePath =
-          window.reticulumResources?.getPathForFile?.(file) ||
-          (typeof (file as File & { path?: unknown }).path === 'string'
-            ? String((file as File & { path?: unknown }).path)
-            : '');
-        setReticulumImageChoice({ file, filePath });
-        return;
-      }
-      await addPendingReticulumFile(file, { expectedSequence: attachSequence });
-    },
-    [
-      addPendingReticulumFile,
-      clearPendingReticulumFiles,
-      isCompressingReticulumGif,
-      isCompressingReticulumImage,
-      pendingLibraryGif,
-      pendingReticulumFiles.length,
-      reticulumDirectEnabled,
     ]
   );
 
@@ -3462,7 +3310,7 @@ export const ChatDirect = ({
         setIsFocusedParent(true);
         setComposerOpenLandscape(true);
       }
-      if (files.length) await insertFiles(files);
+      if (files.length) insertFiles(files);
       showChatShareNotices(content.notices);
     },
     { ready: reticulumDirectEnabled }
@@ -3483,71 +3331,8 @@ export const ChatDirect = ({
     [pendingLibraryGif, pendingReticulumFiles.length]
   );
 
-  const closeReticulumImageChoice = useCallback(() => {
-    if (isCompressingReticulumImage) return;
-    setReticulumImageChoice(null);
-  }, [isCompressingReticulumImage]);
-
-  const useReticulumCompressedImage = useCallback(async () => {
-    const choice = reticulumImageChoice;
-    if (!choice || isCompressingReticulumImage) return;
-    const preparationSequence = ++reticulumImagePreparationSequenceRef.current;
-    const targetPeerAddress = reticulumDirectPeerRef.current;
-    setIsCompressingReticulumImage(true);
-    try {
-      const compressed = await compressReticulumImageFile(choice.file);
-      if (
-        reticulumImagePreparationSequenceRef.current !== preparationSequence ||
-        reticulumDirectPeerRef.current !== targetPeerAddress
-      ) {
-        return;
-      }
-      const added = await addPendingReticulumFile(compressed);
-      if (added) setReticulumImageChoice(null);
-    } catch (error) {
-      console.error('Reticulum image compression failed', error);
-      setInfoSnack({
-        type: 'error',
-        message: 'Could not prepare that image. Try sending it as a file.',
-      });
-      setOpenSnack(true);
-    } finally {
-      if (
-        reticulumImagePreparationSequenceRef.current === preparationSequence
-      ) {
-        setIsCompressingReticulumImage(false);
-      }
-    }
-  }, [
-    addPendingReticulumFile,
-    isCompressingReticulumImage,
-    reticulumImageChoice,
-  ]);
-
-  const useReticulumImageAsAttachment = useCallback(async () => {
-    const choice = reticulumImageChoice;
-    if (!choice || isCompressingReticulumImage) return;
-    // With no file path (phones) the bytes in hand are what is sent: strip
-    // the photo's GPS position, camera model and capture time first. Pixels
-    // and size stay as they are.
-    const file = choice.filePath
-      ? choice.file
-      : await stripImageFileMetadata(choice.file);
-    const added = await addPendingReticulumFile(file, {
-      asAttachment: true,
-      filePathOverride: choice.filePath,
-    });
-    if (added) setReticulumImageChoice(null);
-  }, [
-    addPendingReticulumFile,
-    isCompressingReticulumImage,
-    reticulumImageChoice,
-  ]);
-
-  const buildReticulumDirectResourcePayload = useCallback(async () => {
-    if (!reticulumDirectEnabled || pendingReticulumFiles.length === 0) {
-      return { images: [], attachments: [], files: [] };
-    }
+  // Hands the waiting files over; gives their entries for the messages.
+  const handOverFiles = async (files: WaitingChatFile[]) => {
     if (!myAddress || !selectedDirect?.address) {
       throw new Error('Missing direct chat participants');
     }
@@ -3556,86 +3341,12 @@ export const ChatDirect = ({
       selectedDirect.address
     );
     if (!conversationId) throw new Error('Invalid direct chat conversation');
-    const images: Record<string, unknown>[] = [];
-    const attachments: Record<string, unknown>[] = [];
-    const files: PendingReticulumDirectFile[] = [];
-    for (const [index, file] of pendingReticulumFiles.entries()) {
-      const metadata = {
-        feature: 'reticulum-direct-chat',
-        conversationId,
-        senderAddress: myAddress,
-        recipientAddress: selectedDirect.address,
-        attachmentKind: file.isImage ? 'image' : 'file',
-        originalMimeType: file.mimeType,
-        ...(file.width && file.height
-          ? { width: file.width, height: file.height }
-          : {}),
-      };
-      const commonPayload = {
-        namespace: 'reticulum-dm-resource',
-        ownerId: `dm:${conversationId}:${myAddress}`,
-        fileName:
-          file.fileName ||
-          `${file.isImage ? 'direct-image' : 'direct-file'}-${Date.now()}-${index}`,
-        mimeType: file.mimeType || 'application/octet-stream',
-        encrypted: false,
-        metadata,
-      };
-      // The copy a failed send left, as long as it is there and this is still
-      // the conversation it was made for.
-      const kept =
-        file.imported?.conversationId === conversationId &&
-        (await isFileStored(String(file.imported.manifest.fileHash)))
-          ? file.imported.manifest
-          : null;
-      const imported = kept
-        ? { success: true, manifest: kept }
-        : file.filePath
-          ? await window.reticulumResources?.importFilePath?.({
-              ...commonPayload,
-              filePath: file.filePath,
-            })
-          : await window.reticulumResources?.importBase64?.({
-              ...commonPayload,
-              base64: file.base64,
-            });
-      if (!imported?.success || !imported.manifest) {
-        throw new Error(
-          file.imported && file.filePath
-            ? t('group:dm.file_gone')
-            : imported?.error || 'Reticulum direct resource import failed'
-        );
-      }
-      const manifest = imported.manifest as Record<string, unknown>;
-      files.push({
-        ...file,
-        imported: { conversationId, manifest },
-        releaseStored:
-          file.releaseStored ?? holdStoredFiles([String(manifest.fileHash)]),
-      });
-      const resource = {
-        ...manifest,
-        ...(file.width && file.height
-          ? { width: file.width, height: file.height }
-          : {}),
-        reticulumResource: true,
-        reticulumDirectResource: true,
-        conversationId,
-        senderAddress: myAddress,
-        recipientAddress: selectedDirect.address,
-        timestamp: Date.now(),
-      };
-      if (file.isImage) images.push(resource);
-      else attachments.push(resource);
-    }
-    return { images, attachments, files };
-  }, [
-    myAddress,
-    pendingReticulumFiles,
-    reticulumDirectEnabled,
-    selectedDirect?.address,
-    t,
-  ]);
+    return handOverWaitingFiles(
+      files,
+      directSendingPlace(conversationId, myAddress, selectedDirect.address),
+      t
+    );
+  };
 
   // Active DM draft target. Null while switching conversations so an editor
   // update cannot persist chat A's text under chat B's draft key.
@@ -3889,16 +3600,26 @@ export const ChatDirect = ({
   const sendMessage = async () => {
     let ownsSendingState = false;
     let ownsPreparingSend = false;
+    let handingOver: WaitingChatFile[] = [];
+    // What left the composer before its files were ready.
+    let wentAhead: {
+      conversation: DirectConversation;
+      html: string;
+      reply: any;
+    } | null = null;
+    const giveWordsBack = () => {
+      if (!wentAhead) return;
+      const { conversation, html, reply } = wentAhead;
+      returnUnsentDirectMessage(conversation, {
+        html,
+        unsent: { files: [], gif: null, reply },
+      });
+    };
     try {
       if (messageSendBlocked) {
         setMessageSizeLimitShakeKey((key) => key + 1);
         return;
       }
-      if (
-        reticulumDirectEnabled &&
-        (isCompressingReticulumGif || isCompressingReticulumImage)
-      )
-        return;
       if (reticulumDirectPending || reticulumDirectExpiryLoading) return;
       if (
         shouldBlockChatForLowBalance(
@@ -3964,27 +3685,24 @@ export const ChatDirect = ({
           pendingLibraryGif
             ? `${pendingLibraryGif.name}:${pendingLibraryGif.identifier}`
             : '',
+          ...pendingReticulumFiles.map((file) => file.id),
         ].join('\u0001');
         // The same for a message sent again as for the first time, wherever it
         // waited: a stored draft loses its extra spaces, and what is left of a
         // split text starts without the reply and attachment.
-        const contentKeyOf = (index: number) =>
+        const contentKeyOf = (html: string, carried: unknown[] = []) =>
           JSON.stringify([
-            messageParts[index].html
-              .replace(/\s+/g, ' ')
-              .replace(/ ?(<\/?p>) ?/g, '$1'),
+            html.replace(/\s+/g, ' ').replace(/ ?(<\/?p>) ?/g, '$1'),
             reticulumDirectExpiryDurationMs ?? null,
-            ...(index === 0
-              ? [
-                  repliedTo,
-                  chatReference,
-                  pendingLibraryGif?.identifier,
-                  ...pendingReticulumFiles.map(
-                    (file) => `${file.fileName}:${file.sizeBytes}`
-                  ),
-                ].filter(Boolean)
-              : []),
+            ...carried.filter(Boolean),
           ]);
+        const carriedByFirst = [
+          repliedTo,
+          chatReference,
+          pendingLibraryGif?.identifier,
+        ];
+        const fileKeyOf = (file: WaitingChatFile | undefined) =>
+          file && `${file.source.name}:${file.source.size}:${file.isImage}`;
         const lastSent = lastSentFingerprintRef.current;
         if (
           lastSent &&
@@ -4017,7 +3735,10 @@ export const ChatDirect = ({
                   ...(reticulumDirectUiEnabled
                     ? { expiryDurationMs: reticulumDirectExpiryDurationMs }
                     : {}),
-                  contentKey: contentKeyOf(index),
+                  contentKey: contentKeyOf(
+                    part.html,
+                    index === 0 ? carriedByFirst : []
+                  ),
                 },
                 newChatRecipient,
                 null,
@@ -4033,16 +3754,6 @@ export const ChatDirect = ({
               clearEditorContent();
               closeMobileCompose();
             }),
-            // A Reticulum DM is shown in whichever conversation this view has
-            // open, so the rest waits once the user has opened another one.
-            canContinue: () => {
-              const shownPeer = reticulumDirectPeerRef.current;
-              return (
-                !reticulumDirectEnabled ||
-                !shownPeer ||
-                shownPeer === newChatRecipient
-              );
-            },
             // Until the first message has gone the text is still in the
             // composer.
             keepUnsent: (fromIndex) => {
@@ -4056,54 +3767,116 @@ export const ChatDirect = ({
           return;
         }
 
-        const reticulumResources = hasPendingReticulumResources
-          ? await buildReticulumDirectResourcePayload()
-          : { images: [], attachments: [], files: [] };
-        const images = pendingLibraryGif
-          ? [toChatImagePointer(pendingLibraryGif)]
-          : reticulumResources.images;
-
-        // The first message carries the reply, images and attachments; the
-        // rest of a split text follows as plain messages.
-        const partPayloads = buildDirectMessagePartPayloads({
-          texts: messageParts.map((part) => part.html),
-          createSpecialId: () => uid.rnd(),
-          editData: onEditMessage?.decryptedData,
-          isEdit: Boolean(chatReference),
-          repliedTo: onEditMessage ? onEditMessage?.repliedTo : repliedTo,
-          images,
-          attachments: reticulumResources.attachments,
-        });
-        const releaseSendingState = () => {
-          isSendingRef.current = false;
-          setIsSending(false);
-        };
+        // Handed over before anything is sent, so that a file that can't go
+        // stops the message while all of it still waits.
         const sendPeer = String(selectedDirect?.address || '').trim();
         const conversation: DirectConversation = {
           account: myAddress,
           key: directDraftKey(sendPeer),
         };
-        // What only the first message carries.
-        const heldByFirst: UnsentDirectMessage = {
-          ...(onEditMessage
-            ? { edit: { html: htmlContent, message: onEditMessage } }
-            : {}),
-          files: reticulumResources.files,
-          gif: pendingLibraryGif,
-          reply: replyMessage,
+        handingOver = hasPendingReticulumResources ? pendingReticulumFiles : [];
+        if (handingOver.length > 0 && !onEditMessage) {
+          // Many files take a while. What is written until they are ready is
+          // the next message already; if this one can't go, its text returns
+          // ahead of that.
+          wentAhead = { conversation, html: htmlContent, reply: replyMessage };
+          setReplyMessage(null);
+          clearEditorContent();
+          closeMobileCompose();
+        }
+        // The messages sent before, also in other chats, go on meanwhile.
+        resumeAllQueues();
+        const [firstFile, ...otherFiles] = handingOver.length
+          ? await handOverFiles(handingOver)
+          : [];
+        pauseAllQueues();
+        if (
+          handingOver.length > 0 &&
+          !firstFile &&
+          !pendingLibraryGif &&
+          isEmptyChatHtml(htmlContent)
+        ) {
+          // Every file was taken out while they were handed over.
+          giveWordsBack();
+          return;
+        }
+
+        // The first message carries the reply and the GIF or the first file,
+        // each other file is a message of its own right after it, and the
+        // rest of a split text follows as plain messages.
+        const buildPayloads = (
+          texts: string[],
+          more: Partial<Parameters<typeof buildDirectMessagePartPayloads>[0]>
+        ) =>
+          buildDirectMessagePartPayloads({
+            createSpecialId: () => uid.rnd(),
+            isEdit: Boolean(chatReference),
+            texts,
+            ...more,
+          });
+        const outgoing = buildPayloads(
+          messageParts.map((part) => part.html),
+          {
+            editData: onEditMessage?.decryptedData,
+            repliedTo: onEditMessage ? onEditMessage?.repliedTo : repliedTo,
+            ...mediaOf(firstFile),
+            ...(pendingLibraryGif
+              ? { images: [toChatImagePointer(pendingLibraryGif)] }
+              : {}),
+          }
+        ).map((payload, index) => ({
+          ...payload,
+          contentKey: contentKeyOf(
+            payload.messageText,
+            index === 0 ? [...carriedByFirst, fileKeyOf(firstFile?.file)] : []
+          ),
+          file: index === 0 ? firstFile?.file : undefined,
+          html: payload.messageText,
+        }));
+        outgoing.splice(
+          1,
+          0,
+          ...otherFiles.map((handedOver) => ({
+            ...buildPayloads(['<p></p>'], mediaOf(handedOver))[0],
+            // As when it is what is left, and is sent again as the first.
+            contentKey: contentKeyOf('<p></p>', [fileKeyOf(handedOver.file)]),
+            file: handedOver.file,
+            html: '',
+          }))
+        );
+        const filesIn = (parts: typeof outgoing) =>
+          parts.flatMap(({ file }) => (file ? [file] : []));
+        const releaseSendingState = () => {
+          isSendingRef.current = false;
+          setIsSending(false);
         };
         const keepUnsentFrom = (fromIndex: number) => {
           // Sending it again at once is no double tap.
           lastSentFingerprintRef.current = null;
-          if (fromIndex > 0) releasePendingReticulumFiles(heldByFirst.files);
+          const unsent = outgoing.slice(fromIndex);
+          const files = filesIn(unsent);
+          finishWaitingFiles(filesIn(outgoing.slice(0, fromIndex)));
+          markNotSent(files, t, { isRest: fromIndex > 0 });
           if (!myAddress || !sendPeer) return;
           returnUnsentDirectMessage(conversation, {
-            html: htmlFrom(fromIndex),
-            unsent: fromIndex === 0 ? heldByFirst : undefined,
+            html: unsent.map(({ html }) => html).join(''),
+            unsent:
+              fromIndex === 0
+                ? {
+                    ...(onEditMessage
+                      ? { edit: { html: htmlContent, message: onEditMessage } }
+                      : {}),
+                    files,
+                    gif: pendingLibraryGif,
+                    reply: replyMessage,
+                  }
+                : files.length > 0
+                  ? { files, gif: null, reply: null }
+                  : undefined,
           });
         };
-        const partSends = partPayloads.map(
-          ({ messageText, otherData }, index) => {
+        const partSends = outgoing.map(
+          ({ contentKey, messageText, otherData }, index) => {
             // Reticulum mints a new eventId per publish — guard queue retries.
             let reticulumPublishCompleted = false;
             const sendMessageFunc = async () => {
@@ -4119,7 +3892,7 @@ export const ChatDirect = ({
                     ...(reticulumDirectEnabled && !onEditMessage
                       ? { expiryDurationMs: reticulumDirectExpiryDurationMs }
                       : {}),
-                    contentKey: contentKeyOf(index),
+                    contentKey,
                   },
                   selectedDirect?.address,
                   publicKeyOfRecipient,
@@ -4166,15 +3939,9 @@ export const ChatDirect = ({
           // are surfaced here because nothing is awaiting this call any more.
           void sendDirectMessagePartsInOrder({
             sends: partSends.map(({ sendMessageFunc }) => sendMessageFunc),
-            // The DM hook shows each event in whichever conversation this view
-            // has open, so once the user opens another one the rest waits in
-            // this conversation's draft instead of turning up over there.
-            canContinue: () => reticulumDirectPeerRef.current === sendPeer,
             keepUnsent: keepUnsentFrom,
           })
-            .then((allSent) => {
-              if (allSent) releasePendingReticulumFiles(heldByFirst.files);
-            })
+            .then(() => finishWaitingFiles(filesIn(outgoing)))
             .catch((error) => {
               // This chat can be closed by now, and open anew.
               const composer = directComposerOn(conversation);
@@ -4211,24 +3978,40 @@ export const ChatDirect = ({
           void sendReticulumDirectTypingState(false, true);
         }
         if (reticulumDirectPeerRef.current === sendPeer) {
-          // Not released yet: a failed send puts them back.
-          pendingReticulumFilesRef.current = [];
-          setPendingReticulumFiles([]);
-          pendingLibraryGifRef.current = null;
-          setPendingLibraryGif(null);
-          setReplyMessage(null);
-          setOnEditMessage(null);
-          clearEditorContent();
-          closeMobileCompose();
+          // Not released yet: a failed send puts them back. Files picked
+          // since stay.
+          dropFiles(handingOver);
+          if (!wentAhead) {
+            pendingLibraryGifRef.current = null;
+            setPendingLibraryGif(null);
+            setReplyMessage(null);
+            setOnEditMessage(null);
+            clearEditorContent();
+            closeMobileCompose();
+          }
         } else if (myAddress) {
           // Another conversation opened while this was prepared: the composer
           // holds that one's message now, so only what was sent is let go.
-          clearChatDraft(myAddress, conversation.key);
-          takeUnsentDirectMessage(myAddress, conversation.key);
+          if (!wentAhead) clearChatDraft(myAddress, conversation.key);
+          const left = takeUnsentDirectMessage(myAddress, conversation.key);
+          const files = (left?.files ?? []).filter(
+            (file) => !handingOver.includes(file)
+          );
+          // A reply picked since is for the next message.
+          const reply = (wentAhead && left?.reply) || null;
+          if (files.length > 0 || reply) {
+            keepUnsentDirectMessage(myAddress, conversation.key, {
+              files,
+              gif: null,
+              reply,
+            });
+          }
         }
       }
       // send chat message
     } catch (error) {
+      markNotSent(handingOver, t);
+      if (ownsSendingState) giveWordsBack();
       const errorMsg = error?.message || error;
       setInfoSnack({
         type: 'error',
@@ -4270,22 +4053,26 @@ export const ChatDirect = ({
   // The edited text lands a beat after the edit starts; a discard in between
   // has to stop it, or it arrives in the emptied composer as a new message.
   const editLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onEdit = useCallback((message) => {
-    // A message still sealed for its key can't be edited: its text isn't here.
-    if (message?.reticulumPayloadPending) return;
-    setOnEditMessage(message);
-    setReplyMessage(null);
-    setIsFocusedParent(true);
-    if (editLoadTimerRef.current) clearTimeout(editLoadTimerRef.current);
-    editLoadTimerRef.current = setTimeout(() => {
-      editLoadTimerRef.current = null;
-      editorRef.current
-        ?.chain()
-        .focus()
-        .setContent(normalizeEditContent(message?.text))
-        .run();
-    }, 250);
-  }, []);
+  const onEdit = useCallback(
+    (message) => {
+      // A message still sealed for its key can't be edited: its text isn't here.
+      if (message?.reticulumPayloadPending) return;
+      holdFiles();
+      setOnEditMessage(message);
+      setReplyMessage(null);
+      setIsFocusedParent(true);
+      if (editLoadTimerRef.current) clearTimeout(editLoadTimerRef.current);
+      editLoadTimerRef.current = setTimeout(() => {
+        editLoadTimerRef.current = null;
+        editorRef.current
+          ?.chain()
+          .focus()
+          .setContent(normalizeEditContent(message?.text))
+          .run();
+      }, 250);
+    },
+    [holdFiles]
+  );
 
   // Desktop floats the notices over the band's top edge. The phone band clips
   // what sticks out of it, so there they sit in the page flow above it. The
@@ -4343,7 +4130,7 @@ export const ChatDirect = ({
           <ComposerDismissButton
             desktopIcon={<ExitIcon />}
             inheritColor
-            keepFocus={preventComposerBlur}
+            keepFocus={keepKeyboardAsItIs}
             label={t('group:dm.dismiss_expiry_notice')}
             onClick={dismissDmExpiryNotice}
           />
@@ -4415,6 +4202,7 @@ export const ChatDirect = ({
             onStart: handleStartDirectVoiceCall,
             onHangUp: hangUp,
           }}
+          onOpenFiles={filesPlace ? filesList.open : undefined}
           // As Hub's DM header: while the next message here is sealed.
           encrypted={
             reticulumDirectUiEnabled && reticulumDirectE2e?.sealsNext === true
@@ -4767,6 +4555,9 @@ export const ChatDirect = ({
           qchatFileTransferStates={qchatFileTransferStates}
           qchatCompletedTransfers={qchatCompletedTransfers}
           reticulumChatEnabled={reticulumDirectUiEnabled}
+          reticulumCatchingUp={
+            reticulumDirectUiEnabled && reticulumDirectCatchingUp
+          }
           reticulumInitialHistoryReady={
             reticulumDirectInitialHistoryReady &&
             reticulumDirectCallHistoryReady
@@ -5232,7 +5023,6 @@ export const ChatDirect = ({
                   }
                 />
               </ErrorBoundary>
-              {isCompressingReticulumGif && <ReticulumGifCompressionStatus />}
               {pendingLibraryGif &&
                 renderComposerAttachments(
                   <Box
@@ -5268,7 +5058,7 @@ export const ChatDirect = ({
                       // of text beside it, so the chip keeps its height.
                       bleed={2}
                       desktopIcon={<ExitIcon />}
-                      keepFocus={preventComposerBlur}
+                      keepFocus={keepKeyboardAsItIs}
                       label={t('group:chat_group.remove_gif')}
                       onClick={() => setPendingLibraryGif(null)}
                     />
@@ -5276,65 +5066,15 @@ export const ChatDirect = ({
                 )}
               {pendingReticulumFiles.length > 0 &&
                 renderComposerAttachments(
-                  <Box
-                    sx={{
-                      alignItems: 'center',
-                      border: `1px solid ${theme.palette.divider}`,
-                      borderRadius: '8px',
-                      display: 'flex',
-                      gap: '10px',
-                      maxWidth: '100%',
-                      padding: '8px 10px',
-                      width: 'fit-content',
-                    }}
-                  >
-                    {pendingReticulumFiles[0].previewUrl ? (
-                      <Box
-                        component="img"
-                        src={pendingReticulumFiles[0].previewUrl}
-                        sx={{
-                          borderRadius: '6px',
-                          height: 38,
-                          objectFit: 'cover',
-                          width: 38,
-                        }}
-                      />
-                    ) : (
-                      <ReticulumFileTransferIcon sx={{ fontSize: 26 }} />
-                    )}
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography
-                        sx={{
-                          fontSize: 13,
-                          fontWeight: 600,
-                          maxWidth: 260,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {pendingReticulumFiles[0].fileName}
-                      </Typography>
-                      <Typography
-                        sx={{ color: 'text.secondary', fontSize: 12 }}
-                      >
-                        {formatQchatFileSize(
-                          pendingReticulumFiles[0].sizeBytes
-                        )}
-                      </Typography>
-                    </Box>
-                    <ComposerDismissButton
-                      bleed={2}
-                      desktopIcon={<ExitIcon />}
-                      keepFocus={preventComposerBlur}
-                      label={t('group:chat_group.remove_file')}
-                      onClick={() => {
-                        clearPendingReticulumFiles();
-                        restoreComposerTyping(editorRef.current);
-                      }}
-                    />
-                  </Box>
-                )}{' '}
+                  <ChatFileTray
+                    files={pendingReticulumFiles}
+                    isForEdit={Boolean(onEditMessage)}
+                    isSending={isPreparingSend}
+                    keepFocus={keepKeyboardAsItIs}
+                    onChange={setPendingReticulumFiles}
+                    onSendAgain={() => void sendMessage()}
+                  />
+                )}
               {!reticulumDirectUiEnabled &&
                 isMobile &&
                 (!isFocusedParent || composerCompact) && (
@@ -5537,8 +5277,6 @@ export const ChatDirect = ({
                   onClick={() => {
                     if (
                       isSending ||
-                      isCompressingReticulumGif ||
-                      isCompressingReticulumImage ||
                       reticulumDirectPending ||
                       reticulumDirectExpiryLoading
                     )
@@ -5547,14 +5285,11 @@ export const ChatDirect = ({
                   }}
                   sx={{
                     alignItems: 'center',
-                    backgroundColor:
-                      isSending ||
-                      isCompressingReticulumGif ||
-                      isCompressingReticulumImage
-                        ? theme.palette.action.disabledBackground
-                        : reticulumDirectUiEnabled
-                          ? RETICULUM_ACTIVE_BLUE
-                          : theme.palette.background.paper,
+                    backgroundColor: isSending
+                      ? theme.palette.action.disabledBackground
+                      : reticulumDirectUiEnabled
+                        ? RETICULUM_ACTIVE_BLUE
+                        : theme.palette.background.paper,
                     border: reticulumDirectUiEnabled ? 'none' : '1px solid',
                     borderColor: reticulumDirectUiEnabled
                       ? RETICULUM_ACTIVE_BLUE
@@ -5565,8 +5300,6 @@ export const ChatDirect = ({
                       : theme.palette.text.primary,
                     cursor:
                       isSending ||
-                      isCompressingReticulumGif ||
-                      isCompressingReticulumImage ||
                       reticulumDirectPending ||
                       reticulumDirectExpiryLoading
                         ? 'default'
@@ -5586,8 +5319,6 @@ export const ChatDirect = ({
                       'background-color 0.2s ease, border-color 0.2s ease',
                     '&:hover':
                       isSending ||
-                      isCompressingReticulumGif ||
-                      isCompressingReticulumImage ||
                       reticulumDirectPending ||
                       reticulumDirectExpiryLoading
                         ? {}
@@ -5606,9 +5337,7 @@ export const ChatDirect = ({
                     },
                   }}
                 >
-                  {isSending ||
-                  isCompressingReticulumGif ||
-                  isCompressingReticulumImage ? (
+                  {isSending ? (
                     <CircularProgress
                       size={18}
                       sx={{
@@ -5670,14 +5399,18 @@ export const ChatDirect = ({
           </IconButton>
         </Tooltip>
       )}
-      <ReticulumLargeImageDialog
-        open={Boolean(reticulumImageChoice)}
-        onClose={closeReticulumImageChoice}
-        fileSize={formatQchatFileSize(reticulumImageChoice?.file.size)}
-        loading={isCompressingReticulumImage}
-        onCompress={useReticulumCompressedImage}
-        onUseAsAttachment={useReticulumImageAsAttachment}
-      />
+
+      {filesPlace && filesList.isThere && (
+        <ChatFilesDialog
+          key={filesPeer}
+          knownNames={directNames}
+          myAddress={myAddress}
+          onClose={filesList.close}
+          onShowInChat={showListedMessage}
+          open={filesList.isOpen}
+          place={filesPlace}
+        />
+      )}
 
       <LoadingSnackbar
         open={!reticulumDirectUiEnabled && isLoading}

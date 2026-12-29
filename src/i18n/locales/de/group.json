@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "Diese Nachricht wurde ohne Verschlüsselung gesendet."
     }
   },
+  "chat_files": {
+    "album_picture": "Foto {{number}} von {{total}}",
+    "album_video": "Video {{number}} von {{total}}",
+    "delete_album": "Dieses Album löschen?",
+    "delete_album_text": "Alle {{number}} werden für alle in diesem Chat gelöscht. Niemand kann sie zurückholen.",
+    "delete_all": "alle {{number}} löschen",
+    "download": "{{fileName}} herunterladen, {{size}}",
+    "list": {
+      "empty": "Hier ist noch nichts",
+      "everyone": "Alle",
+      "failed": "Was in diesem Chat geteilt wurde, konnte nicht gelesen werden.",
+      "further": "Weiter zurück suchen",
+      "group_link": "Link zu einer Gruppe",
+      "kinds": {
+        "files": "Dateien",
+        "gifs": "GIFs",
+        "links": "Links",
+        "media": "Medien",
+        "sound": "Audio"
+      },
+      "kinds_label": "Arten",
+      "looking": "Die anderen werden nach älteren Nachrichten gefragt",
+      "more": "Mehr",
+      "nothing_found": "Nichts gefunden",
+      "nothing_older": "Es kamen keine älteren Nachrichten",
+      "only_from": "Nur von",
+      "open_q_manager": "Q-Manager öffnen",
+      "reached": "Reicht zurück bis {{day}}",
+      "reading": "Nachrichten werden gelesen",
+      "search": "Dateien suchen",
+      "show_in_chat": "Im Chat anzeigen",
+      "title": "Dateien"
+    },
+    "more": "Mehr zu {{fileName}}",
+    "tray": {
+      "as_files": "Als Originaldateien senden",
+      "as_pictures": "Als Bilder senden",
+      "cancel": "{{fileName}} nicht senden",
+      "label": "Dateien zum Senden",
+      "not_sent": "Nicht gesendet",
+      "only_pictures_in_edit": "Zu einer gesendeten Nachricht kann nur ein Bild hinzugefügt werden. Sende andere Dateien als neue Nachricht.",
+      "place": "{{fileName}}, {{place}} von {{count}}. Mit den Pfeiltasten links und rechts verschieben.",
+      "preparing": "Wird vorbereitet",
+      "sending": "Wird gesendet",
+      "take_out": "{{fileName}} entfernen",
+      "too_many": "Bis zu {{count}} Dateien gehen auf einmal. Die übrigen wurden weggelassen."
+    }
+  },
   "chat_group": {
     "admins_area_only": "Dieser Bereich steht Gruppenadmins zur Verfügung.",
     "admins_only_access": "Nur Admins und der Gruppeneigentümer haben Zugriff.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Kategorie entfernen",
     "remove_channel_button": "Kanal entfernen",
     "remove_channel_menu": "Kanal entfernen",
-    "remove_file": "Datei entfernen",
     "remove_gif": "GIF entfernen",
     "remove_image": "Bild entfernen",
     "resize_channel_list": "Kanalliste anpassen",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "Wallet wird entschlüsselt...",
       "descrypt_wallet": "Wallet wird entschlüsselt...",
       "encryption_key": "Der erste gemeinsame Verschlüsselungsschlüssel der Gruppe wird erstellt. Bitte warte einige Minuten...",
+      "getting_missed_messages": "Verpasste Nachrichten werden geholt…",
       "group_announcement": "Gruppenankündigungen",
       "group_approval_threshold": "Genehmigungsschwelle der Gruppe (Anzahl/Prozentsatz der Admins, die zustimmen müssen)",
       "group_encrypted": "Gruppe verschlüsselt",
@@ -1175,6 +1223,9 @@
     "download_failed": "Download fehlgeschlagen",
     "downloading_image": "Bild wird heruntergeladen…",
     "edit_message": "Nachricht bearbeiten",
+    "edit_not_sent": "Deine Änderung konnte nicht gesendet werden. Die Nachricht bleibt, wie sie war.",
+    "edited_times_one": "{{count}}-mal bearbeitet",
+    "edited_times_other": "{{count}}-mal bearbeitet",
     "emoji_categories": "Emoji-Kategorien",
     "emoji_category": {
       "activities": "Aktivitäten",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "Reaktionseinstellungen",
     "remove_message": "Nachricht entfernen",
     "replied_to_deleted": "Hat auf eine gelöschte Nachricht geantwortet",
+    "replied_to_missing": "Hat auf eine Nachricht geantwortet, die nicht hier ist",
     "reply_count_one": "{{count}} Antwort",
     "reply_count_other": "{{count}} Antworten",
     "reply_in_discussion": "in der Diskussion antworten",
@@ -1227,7 +1279,8 @@
     "verification_failed": "Überprüfung fehlgeschlagen",
     "view_replies_one": "{{count}} Antwort anzeigen",
     "view_replies_other": "{{count}} Antworten anzeigen",
-    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen"
+    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen",
+    "whole_conversation": "die ganze Unterhaltung anzeigen"
   },
   "mute": {
     "for_15_minutes": "Für 15 Minuten",

@@ -20,9 +20,10 @@ export type BackgroundSyncMode = 'off' | 'charging' | 'always';
 
 /**
  * 'full' = charging on an unmetered network (stable for 2 min): relay group
- * traffic and keep desktop-sized neighbour caps. 'leaf' = phone defaults.
+ * traffic and keep desktop-sized neighbour caps. 'metered' = on mobile data:
+ * the phone defaults, with little handed out to others. 'leaf' = phone defaults.
  */
-export type RelayProfile = 'full' | 'leaf';
+export type RelayProfile = 'full' | 'leaf' | 'metered';
 
 /**
  * One detected vendor freeze, as the native side recorded it

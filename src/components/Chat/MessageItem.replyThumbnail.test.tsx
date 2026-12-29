@@ -136,6 +136,27 @@ afterEach(() => {
 });
 
 describe('MessageItem reply thumbnail', () => {
+  it('names the quoted file and shows its kind, its real ending visible', () => {
+    renderItem({
+      reply: pictureReply({
+        images: [],
+        attachments: [
+          {
+            reticulumResource: true,
+            fileHash: 'f1',
+            fileName: 'holiday\u202Egpj.apk',
+            mimeType: 'application/vnd.android.package-archive',
+          },
+        ],
+      }),
+    });
+    expect(screen.getByTitle('holidaygpj.apk')).toBeInTheDocument();
+    expect(thumbnail()).toContainElement(
+      screen.getByTestId('InsertDriveFileRoundedIcon')
+    );
+    expect(thumbnailImg()).toBeNull();
+  });
+
   it('shows the quoted picture and "Photo" when the original has no text', async () => {
     const scrollToItem = vi.fn();
     renderItem({ reply: pictureReply(), scrollToItem });
@@ -161,6 +182,19 @@ describe('MessageItem reply thumbnail', () => {
       await screen.findByAltText('Picture in the quoted message')
     ).toHaveAttribute('src', 'blob:h1');
     expect(screen.queryByText('Photo')).toBeNull();
+  });
+
+  it('leaves no empty line for the text a file came without', () => {
+    // Its own text, and the quoted one when there is any.
+    const texts = () => screen.getAllByTestId('message-display').length;
+    const { unmount } = renderItem({
+      reply: pictureReply({ messageText: '<p>look at this</p>' }),
+    });
+    expect(texts()).toBe(2);
+    unmount();
+    renderItem({ reply: pictureReply({ messageText: '<p></p>' }) });
+    expect(screen.getByText('Photo')).toBeInTheDocument();
+    expect(texts()).toBe(1);
   });
 
   it('says "Replying to you" for a reply to my own picture', () => {
@@ -189,6 +223,9 @@ describe('MessageItem reply thumbnail', () => {
   it('has no thumbnail when the original is gone', () => {
     renderItem({ reply: null, replyExpiredMeta: { missing: true } });
     expect(screen.queryByTestId('reply-thumbnail')).toBeNull();
+    expect(
+      screen.getByText("Replied to a message that isn't here")
+    ).toBeInTheDocument();
   });
 
   it('has no thumbnail for a text-only original', () => {

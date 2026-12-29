@@ -7,6 +7,11 @@ import { showSoftKeyboard } from '../../plugins/QortalSoftKeyboard';
  * meant to be used with the keyboard still up, so they are not matched here.
  */
 const DIALOG_SELECTOR = '.MuiDialog-root, [role="dialog"]';
+/** One that is kept for later, out of sight, asks nothing. */
+const isQuestionOpen = () =>
+  [...document.querySelectorAll(DIALOG_SELECTOR)].some(
+    (dialog) => !dialog.closest('.MuiModal-hidden')
+  );
 const DIALOG_POLL_MS = 400;
 /** Long enough for a decision, short enough not to outlive the intent. */
 const DIALOG_WAIT_MS = 20_000;
@@ -41,14 +46,14 @@ export const restoreComposerTyping = (
     // A dialog asking what to do with the file the user just picked owns the
     // screen: a keyboard raised over it would cover the very buttons it is
     // waiting on. Typing resumes once the question has been answered.
-    if (document.querySelector(DIALOG_SELECTOR)) {
+    if (isQuestionOpen()) {
       if (Date.now() < deadline) window.setTimeout(attempt, DIALOG_POLL_MS);
       return;
     }
     ask();
     // Android can drop the first ask while the window is still settling.
     window.setTimeout(() => {
-      if (!document.querySelector(DIALOG_SELECTOR)) ask();
+      if (!isQuestionOpen()) ask();
     }, 250);
   };
   attempt();

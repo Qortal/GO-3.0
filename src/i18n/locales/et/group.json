@@ -133,6 +133,54 @@
       "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}}/{{total}}",
+    "album_video": "video {{number}}/{{total}}",
+    "delete_album": "Kas kustutada see album?",
+    "delete_album_text": "Kõik {{number}} kustutatakse selles vestluses kõigi jaoks. Keegi ei saa neid tagasi tuua.",
+    "delete_all": "kustuta kõik {{number}}",
+    "download": "Laadi alla {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Siin pole veel midagi",
+      "everyone": "Kõik",
+      "failed": "Selles vestluses jagatut ei saanud lugeda.",
+      "further": "Otsi kaugemalt",
+      "group_link": "Link rühmale",
+      "kinds": {
+        "files": "Failid",
+        "gifs": "GIF-id",
+        "links": "Lingid",
+        "media": "Meedia",
+        "sound": "Heli"
+      },
+      "kinds_label": "Liigid",
+      "looking": "Teistelt küsitakse vanemaid sõnumeid",
+      "more": "Veel",
+      "nothing_found": "Midagi ei leitud",
+      "nothing_older": "Vanemaid sõnumeid ei tulnud",
+      "only_from": "Ainult kasutajalt",
+      "open_q_manager": "Ava Q-Manager",
+      "reached": "Ulatub tagasi kuni {{day}}",
+      "reading": "Sõnumeid loetakse",
+      "search": "Otsi faile",
+      "show_in_chat": "Näita vestluses",
+      "title": "Failid"
+    },
+    "more": "Rohkem: {{fileName}}",
+    "tray": {
+      "as_files": "Saada originaalfailidena",
+      "as_pictures": "Saada piltidena",
+      "cancel": "Ära saada faili {{fileName}}",
+      "label": "Saadetavad failid",
+      "not_sent": "Saatmata",
+      "only_pictures_in_edit": "Saadetud sõnumile saab lisada ainult pildi. Saada muud failid uue sõnumina.",
+      "place": "{{fileName}}, {{place}}/{{count}}. Liiguta vasak- ja paremnooleklahviga.",
+      "preparing": "Valmistan ette",
+      "sending": "Saadan",
+      "take_out": "Eemalda {{fileName}}",
+      "too_many": "Korraga saab saata kuni {{count}} faili. Ülejäänud jäid välja."
+    }
+  },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
     "admins_only_access": "Juurdepääs on ainult administraatoritel ja rühma omanikul.",
@@ -236,7 +284,6 @@
     "remove_category_menu": "Eemalda kategooria",
     "remove_channel_button": "Eemalda kanal",
     "remove_channel_menu": "Eemalda kanal",
-    "remove_file": "Eemalda fail",
     "remove_gif": "Eemalda GIF",
     "remove_image": "Eemalda pilt",
     "resize_channel_list": "Muuda kanalite loendi suurust",
@@ -1082,6 +1129,7 @@
       "decrypt_wallet": "dekrüpteerin rahakotti...",
       "descrypt_wallet": "rahakoti dekrüpteerimine...",
       "encryption_key": "rühma esimene ühine krüpteerimisvõti on loomisel. Palun oota paar minutit, kuni võrk selle kätte saab. Kontrollitakse iga 2 minuti tagant...",
+      "getting_missed_messages": "Vahepeal saabunud sõnumite toomine…",
       "group_announcement": "rühma teadaanded",
       "group_approval_threshold": "rühma kinnituslävi (administraatorite arv / protsent, kes peavad tehingu kinnitama)",
       "group_encrypted": "rühm krüpteeritud",
@@ -1175,6 +1223,9 @@
     "download_failed": "Allalaadimine ebaõnnestus",
     "downloading_image": "Pildi allalaadimine…",
     "edit_message": "muuda sõnumit",
+    "edit_not_sent": "Sinu muudatust ei saanud saata. Sõnum jääb endiseks.",
+    "edited_times_one": "muudetud {{count}} kord",
+    "edited_times_other": "muudetud {{count}} korda",
     "emoji_categories": "emotikonide kategooriad",
     "emoji_category": {
       "activities": "tegevused",
@@ -1211,6 +1262,7 @@
     "reaction_settings": "reaktsioonide seaded",
     "remove_message": "eemalda sõnum",
     "replied_to_deleted": "Vastas kustutatud sõnumile",
+    "replied_to_missing": "Vastas sõnumile, mida siin pole",
     "reply_count_one": "{{count}} vastus",
     "reply_count_other": "{{count}} vastust",
     "reply_in_discussion": "vasta arutelus",
@@ -1227,7 +1279,8 @@
     "verification_failed": "Kontrollimine ebaõnnestus",
     "view_replies_one": "vaata {{count}} vastust",
     "view_replies_other": "vaata {{count}} vastust",
-    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata"
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata",
+    "whole_conversation": "näita kogu vestlust"
   },
   "mute": {
     "for_15_minutes": "15 minutiks",

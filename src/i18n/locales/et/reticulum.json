@@ -31,7 +31,6 @@
     "choose_emoji": "choose emoji",
     "close": "close discussion",
     "initial_post": "initial post",
-    "preparing_attachment": "manuse ettevalmistamine…",
     "remove_attachment": "remove attachment",
     "remove_file": "remove {{fileName}}",
     "replies": "replies:",
@@ -399,6 +398,10 @@
         "body": "Mitu Qortali kontot see telefon praegu mesh-võrgus kohalolevana näeb. Sama arv mis „Avaleht“ all. See ei ole jaoturite ega Reticulumi sõlmede arv.",
         "title": "Võrgus olevad kontod"
       },
+      "people_heard": {
+        "body": "Mitut muud Qortal Hubi või GO-ga seadet on see telefon pärast GO käivitamist kuulnud. 0 mõne minuti järel tähendab, et ükski ülalolev jaotur ei vahenda kedagi. Siis otsib GO ise teisi jaotureid.",
+        "title": "Kuuldud inimesed"
+      },
       "received": {
         "body": "Andmete koguhulk, mille see telefon on jaoturitelt vastu võtnud alates Reticulumi käivitamisest selles seansis. See nullitakse, kui virn taaskäivitub, mitte siis, kui sulged vestluse.",
         "title": "Vastu võetud"
@@ -408,10 +411,28 @@
         "title": "Saadetud"
       }
     },
+    "hub": {
+      "found": "Leitud jaotur {{id}}",
+      "heard": "kuuldud inimesi: {{number}}",
+      "offline": "pole kättesaadav",
+      "online": "ühendatud",
+      "paused": "peatatud",
+      "silent": "ühendatud, aga midagi ei tule",
+      "turned_away": "keeldub sinu internetiaadressist, kuni 12 tundi"
+    },
+    "looking_hint": "Keegi pole veel vastanud. GO proovib veel mõnda jaoturit, kuni keegi vastab. See võib võtta mõne minuti.",
+    "people_heard": "Kuuldud inimesed",
     "save_diagnostics": "Salvesta .md-failina",
     "save_diagnostics_failed": "Faili salvestamine ebaõnnestus: {{error}}",
     "save_diagnostics_saved": "Salvestatud",
-    "save_diagnostics_saved_to": "Salvestatud asukohta {{location}}"
+    "save_diagnostics_saved_to": "Salvestatud asukohta {{location}}",
+    "state": {
+      "connecting": "ühendamine",
+      "idle": "jõude",
+      "looking": "Inimeste otsimine…",
+      "offline": "võrguühenduseta",
+      "online": "võrgus"
+    }
   },
   "user_card": {
     "address_copied": "aadress kopeeritud",

@@ -751,15 +751,9 @@ def check_provider_timing():
 
 # ── 7. split response: next segment not advertised yet ───────────────────
 def check_next_segment_not_rejected():
-    """RNS 1.3.4 has Resource.REJECTED == NONE. A split response's next
-    segment sits in NONE until its advertise job runs, so the watcher failed
-    the response. The host's fix gives REJECTED its own value."""
-    had_host = "qortal_presence_host" in sys.modules
-    import qortal_presence_host as host
-
-    host._patch_rns_resource_rejected()
-    if not had_host:
-        sys.modules.pop("qortal_presence_host", None)
+    """A split response's next segment sits in NONE until its advertise job
+    runs: that is not REJECTED (it was in RNS 1.3.4, and the watcher failed
+    the response)."""
     assert RNS.Resource.NONE != RNS.Resource.REJECTED
 
     req = start(_peer(7), DM)

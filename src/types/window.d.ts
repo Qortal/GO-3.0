@@ -1,4 +1,8 @@
 import type {
+  ReticulumChatFilesOptions,
+  ReticulumChatFilesPage,
+} from '../../electron/src/reticulum-chat-files';
+import type {
   AudioSurfaceCommand,
   AudioSurfaceCommandEnvelope,
   AudioSurfaceCommandResultEnvelope,
@@ -1176,6 +1180,21 @@ declare global {
         query: string,
         limit?: number
       ) => Promise<unknown[]>;
+      /** The pictures, files and links of a chat, as far as they are here. */
+      listDirectFiles?: (
+        myAddress: string,
+        peerAddress: string,
+        options?: ReticulumChatFilesOptions
+      ) => Promise<ReticulumChatFilesPage>;
+      listGroupFiles?: (
+        groupId: number,
+        options?: ReticulumChatFilesOptions
+      ) => Promise<ReticulumChatFilesPage>;
+      /** True once older messages have come from other members. */
+      lookFurtherBackForFiles?: (
+        groupId: number,
+        channelId?: string
+      ) => Promise<boolean>;
       getDirectSummaries: (
         myAddress: string,
         peerAddress?: string
