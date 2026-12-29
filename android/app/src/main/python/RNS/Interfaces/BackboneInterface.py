@@ -264,6 +264,23 @@ class BackboneInterface(Interface):
         except Exception as e:
             RNS.log(f"An error occurred while deregistering file descriptor {fileno}: {e}", RNS.LOG_DEBUG)
 
+    # Qortal patch: whether an event for this number has somebody to go to.
+    @staticmethod
+    def is_read(fileno):
+        if fileno in BackboneInterface.listener_filenos: return True
+        interface     = BackboneInterface.spawned_interface_filenos.get(fileno)
+        client_socket = interface.socket if interface else None
+        return client_socket != None and client_socket.fileno() == fileno
+
+    # Qortal patch: epoll reports a socket that has data or has ended over and
+    # over until it is read. One that nobody reads any more kept the I/O loop
+    # going round at full speed for as long as the socket was open.
+    @staticmethod
+    def stop_reading(fileno):
+        BackboneInterface.deregister_fileno(fileno)
+        # Another thread may have put a new connection under this number just now
+        if BackboneInterface.is_read(fileno): BackboneInterface.register_in(fileno)
+
     @staticmethod
     def deregister_listeners():
         for fileno in BackboneInterface.listener_filenos:
@@ -295,6 +312,10 @@ class BackboneInterface(Interface):
                     while True:
                         events = BackboneInterface.epoll.poll(1)
                         for fileno, event in events:
+                            if not BackboneInterface.is_read(fileno):
+                                BackboneInterface.stop_reading(fileno)
+                                continue
+
                             if fileno in BackboneInterface.spawned_interface_filenos:
                                 spawned_interface = BackboneInterface.spawned_interface_filenos[fileno]
                                 client_socket = spawned_interface.socket

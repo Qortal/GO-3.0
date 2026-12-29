@@ -656,7 +656,10 @@ class _HubSockets(dict):
         sock = getattr(interface, "socket", None)
         if not default and not _is_closed(sock) and sock.fileno() == fileno:
             return interface  # a new connection has the number already
-        return super().pop(fileno, *default)
+        found = super().pop(fileno, *default)
+        if not default and found is not interface:
+            self[fileno] = found  # it came in between
+        return found
 
 
 def _install_hub_socket_guards(backbone_cls, client_cls):
@@ -3962,6 +3965,9 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
             f"dialled {interface} in {interface._qortal_dial_seconds * 1000:.0f} ms "
             f"how={dialled or 'connect'}"
         )
+    # RNS takes a hub out of use for good when something is sent just as its
+    # connection ends (teardown); every GO hub interface goes both ways.
+    interface.IN = interface.OUT = True
     # No link can have come up over the new connection yet.
     interface._qortal_dead_links = _links_over(interface)
     interface._qortal_dial_failed = False
@@ -4175,10 +4181,13 @@ def _forget_socket(interface, sock):
         from RNS.Interfaces.BackboneInterface import BackboneInterface
 
         fileno = sock.fileno()
+        if fileno < 0:
+            return
         filenos = BackboneInterface.spawned_interface_filenos
-        if fileno >= 0 and filenos.get(fileno) is interface:
+        if filenos.get(fileno) is interface:
             filenos.pop(fileno, None)
-            BackboneInterface.deregister_fileno(fileno)
+        # Whatever the table says: ``sock`` is open, so the number is its own.
+        BackboneInterface.deregister_fileno(fileno)
     except Exception:
         pass
 
