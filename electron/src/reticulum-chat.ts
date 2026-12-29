@@ -21490,7 +21490,9 @@ export class ReticulumChatManager extends EventEmitter {
     const oldest = (limit: number) =>
       this.db.getMessageEventsAfter(groupId, 0, limit, undefined, channelId);
     const held = oldest(500);
-    const heldId = held[0]?.eventId;
+    // The oldest held here can also end meanwhile: then nothing has come.
+    const isFurtherBack = (event: ReticulumChatEvent | undefined) =>
+      Boolean(event) && (!held[0] || event.timestamp < held[0].timestamp);
     this.requestNetworkHistoryForRead(
       groupId,
       channelId,
@@ -21500,7 +21502,7 @@ export class ReticulumChatManager extends EventEmitter {
       'before'
     );
     const deadline = this.now() + RETICULUM_CHAT_FILES_NETWORK_WAIT_MS;
-    let oldestId = heldId;
+    let found: ReticulumChatEvent | undefined;
     let changedAt = this.now();
     while (this.now() < deadline) {
       await new Promise<void>((resolve) => {
@@ -21511,19 +21513,19 @@ export class ReticulumChatManager extends EventEmitter {
         timer.unref?.();
       });
       if (this.isClosed || !this.localGroupIds.has(groupId)) return false;
-      const nowOldestId = oldest(1)[0]?.eventId;
-      if (nowOldestId !== oldestId) {
-        oldestId = nowOldestId;
+      const [first] = oldest(1);
+      if (isFurtherBack(first) && first.eventId !== found?.eventId) {
+        found = first;
         changedAt = this.now();
       } else if (
-        oldestId !== heldId &&
+        found &&
         this.now() - changedAt >= RETICULUM_CHAT_FILES_NETWORK_SETTLED_MS
       ) {
         // A page of older messages comes one by one: that was all of it.
         return true;
       }
     }
-    return oldestId !== heldId;
+    return Boolean(found);
   }
 
   private requestNetworkHistoryForSearch(

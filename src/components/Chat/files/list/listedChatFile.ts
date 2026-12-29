@@ -99,6 +99,7 @@ export function listedChatFilesOf(
               text(manifest.metadata?.originalMimeType) || mimeType
             ),
           isSealed,
+          isSentAsFile: !isPicture,
           kind,
           libraryGif: null,
           mimeType,

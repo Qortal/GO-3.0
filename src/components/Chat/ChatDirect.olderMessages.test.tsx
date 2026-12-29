@@ -165,13 +165,16 @@ const shown = (): string[] =>
   captured.list.initialMessages.map((item: any) => item.signature);
 
 const selectedDirect = { address: PEER, name: '' };
-const chat = (mode: 'visible' | 'hidden' = 'visible') => (
+const chat = (
+  mode: 'visible' | 'hidden' = 'visible',
+  direct: object = selectedDirect
+) => (
   <Activity mode={mode}>
     <ThemeProvider theme={darkTheme}>
       <ChatDirect
         myAddress={ME}
         isNewChat={false}
-        selectedDirect={selectedDirect}
+        selectedDirect={direct}
         setSelectedDirect={vi.fn()}
         setNewChat={vi.fn()}
         getTimestampEnterChat={vi.fn()}
@@ -255,5 +258,16 @@ describe('ChatDirect: a chat longer than what it opens with', () => {
     expect(screen.queryByTestId('files')).toBeNull();
     await waitFor(() => expect(shown()).toContain('m010'));
     expect(captured.list.scrollToMessageId).toBe('m010');
+  });
+
+  it('doesn’t open its files by itself when it is opened again', async () => {
+    const view = render(chat());
+    await waitFor(() => expect(shown()).toHaveLength(201));
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(screen.getByTestId('files')).toBeVisible();
+    view.rerender(chat('visible', { ...selectedDirect, address: 'Qother' }));
+    expect(screen.queryByTestId('files')).toBeNull();
+    view.rerender(chat());
+    expect(screen.queryByTestId('files')).toBeNull();
   });
 });

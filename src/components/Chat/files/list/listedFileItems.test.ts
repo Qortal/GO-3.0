@@ -246,6 +246,21 @@ describe('the list', () => {
     ]);
   });
 
+  it('keep their rows when a new one comes, so that they aren’t drawn anew', () => {
+    const at = (day: number) => ({
+      eventId: `d-${day}`,
+      key: `d-${day}`,
+      sentAt: new Date(2026, 11, day).getTime(),
+    });
+    const keysOf = (days: number[], perRow: number) =>
+      listedRows(days.map(at) as any, perRow).map(({ key }) => key);
+    const before = keysOf([6, 5, 4, 3, 2, 1], 3);
+    expect(before).toHaveLength(3);
+    expect(keysOf([7, 6, 5, 4, 3, 2, 1], 3).slice(0, 3)).toEqual(before);
+    // One under the other each has its own.
+    expect(keysOf([2, 1], 1).slice(1)).toEqual(['d-2', 'd-1']);
+  });
+
   it('stand more in a row the wider the panel is', () => {
     expect([260, 280, 370, 430, 470, 560].map(tilesInRow)).toEqual([
       3, 3, 3, 4, 4, 5,

@@ -1086,6 +1086,8 @@ export const ChatDirect = ({
       ]),
     [filesPeer, myAddress, myName, selectedDirect?.name]
   );
+  // It doesn't open by itself when this chat is opened again.
+  useEffect(() => setFilesListOf(null), [filesPeer]);
   const openFilesList = useCallback(
     () => setFilesListOf(filesPeer),
     [filesPeer]

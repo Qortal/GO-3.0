@@ -758,12 +758,12 @@ class Statement {
         );
       }
       if (this.sql.includes('AS direct_changes')) {
-        const [conversationId, from] = args;
+        const targets = new Set(args.slice(0, -1).map(String));
         return this.store.reticulumDmEvents
           .filter(
             (row) =>
-              row.conversation_id === conversationId &&
-              Number(row.timestamp) >= Number(from) &&
+              row.conversation_id === args.at(-1) &&
+              targets.has(String(row.target_event_id)) &&
               (row.event_type === 'edit' || row.event_type === 'delete')
           )
           .sort((a, b) => Number(a.timestamp) - Number(b.timestamp));

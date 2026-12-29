@@ -32,6 +32,8 @@ export type AlbumFile = {
   scope: ChatFileScope | null;
   /** The message it came with. */
   eventId: string;
+  /** Sent as the file it is: fetched only once somebody taps it. */
+  isSentAsFile?: boolean;
 };
 
 const text = (value: unknown): string =>

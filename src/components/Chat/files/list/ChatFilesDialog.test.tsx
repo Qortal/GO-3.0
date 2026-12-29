@@ -374,6 +374,27 @@ describe('the files of a chat', () => {
     expect(spies.openFileViewer).toHaveBeenCalledTimes(2);
   });
 
+  it('fetch a picture by itself only when it was sent as one', async () => {
+    entries.push(
+      entry('scan', 0.5, { attachments: [file('e', 'scan.png', 'image/png')] })
+    );
+    await show();
+    await waitFor(() => expect(requested).toContain(hashOf('a')));
+    expect(requested).not.toContain(hashOf('e'));
+    await user.click(screen.getByRole('button', { name: /^scan\.png/ }));
+    await waitFor(() => expect(requested).toContain(hashOf('e')));
+  });
+
+  it('ask the node for the picture of a link only when it stays in sight', async () => {
+    entries = [entry('link', 1, { text: '<p>qortal://APP/Garden/plants</p>' })];
+    await show();
+    await user.click(kind('Links'));
+    const pictures = () => document.querySelectorAll('img').length;
+    expect(pictures()).toBe(0);
+    act(() => void vi.advanceTimersByTime(150));
+    await waitFor(() => expect(pictures()).toBe(1));
+  });
+
   it('say when one can not be fetched now, and try again', async () => {
     await show();
     await user.click(kind('Files'));

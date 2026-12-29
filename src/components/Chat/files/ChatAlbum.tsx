@@ -74,7 +74,9 @@ export const PictureTile = <File extends AlbumFile>({
   // The small one is enough in an album; alone, a picture is shown sharp.
   const needsWhole =
     isPicture && (isAlone || !file.small || small.status === 'failed');
-  const isBig = file.sizeBytes >= RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES;
+  const isBig =
+    file.sizeBytes >= RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES ||
+    Boolean(file.isSentAsFile);
   const whole = useChatFile(file, {
     loadsByItself: needsWhole && !isBig,
     wantsUrl: needsWhole,

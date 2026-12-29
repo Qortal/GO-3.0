@@ -1235,6 +1235,12 @@ export function useReticulumQAppPreview(link: ReticulumQAppLink | null) {
 
   useEffect(() => {
     if (data || !link) return;
+    // The link came later than the row did.
+    const cached = readCachedPreview(cacheKey);
+    if (cached) {
+      setData(cached);
+      return;
+    }
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       setFailure('unavailable');

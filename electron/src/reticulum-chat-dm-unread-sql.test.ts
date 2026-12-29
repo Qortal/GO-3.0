@@ -224,3 +224,55 @@ describe('Reticulum DM unread count and deleted messages (real SQL)', () => {
     expect(db.getDirectSummaries(PEER, OWNER)[0]?.readThroughTimestamp).toBe(0);
   });
 });
+
+describe('A page of older direct messages (real SQL)', () => {
+  it('brings what changed in them, without reading every change of the chat', () => {
+    const db = new ReticulumChatDatabase(tempDbPath());
+    try {
+      const base = Date.now() - 10_000;
+      for (let at = 0; at < 6; at += 1) {
+        db.insertDirectEvent(
+          directEvent(`message-${at}`, PEER, OWNER, base + at),
+          false
+        );
+        db.insertDirectEvent(
+          directEvent(
+            `change-${at}`,
+            PEER,
+            OWNER,
+            base + 100 + at,
+            at === 3 ? 'delete' : 'edit',
+            `message-${at}`
+          ),
+          false
+        );
+      }
+      const sqlite = (db as any).db;
+      const prepare = vi.spyOn(sqlite, 'prepare');
+      const page = db.getDirectMessagesBefore(CONVERSATION_ID, {
+        before: { eventId: 'message-5', timestamp: base + 5 },
+        limit: 3,
+      });
+      const asked = prepare.mock.calls
+        .map(([sql]) => String(sql))
+        .find((sql) => sql.includes('direct_changes'))!;
+      prepare.mockRestore();
+
+      expect(
+        page.messages.map(({ edit, event }) => [event.eventId, edit?.eventId])
+      ).toEqual([
+        ['message-4', 'change-4'],
+        ['message-2', 'change-2'],
+      ]);
+      const places = asked.split('?').length - 1;
+      const steps = sqlite
+        .prepare(`EXPLAIN QUERY PLAN ${asked}`)
+        .all(...Array(places).fill('x'));
+      expect(steps.map(({ detail }: any) => detail).join('; ')).toContain(
+        '(target_event_id=?)'
+      );
+    } finally {
+      db.close();
+    }
+  });
+});

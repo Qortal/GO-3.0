@@ -379,6 +379,28 @@ describe('looking further back', () => {
     expect(told).toHaveBeenCalledWith(true);
   });
 
+  it('doesn’t take the end of the oldest message for an older one', async () => {
+    vi.useFakeTimers({ now: Date.now() });
+    const { manager, db } = makeManager();
+    const sentAt = at();
+    const expiryDurationMs = Date.now() + 1000 - sentAt;
+    db.insertEvent(
+      groupEvent(
+        'ends-soon',
+        { expiryDurationMs, messageText: 'one' },
+        { timestamp: sentAt }
+      ),
+      false
+    );
+    db.insertEvent(groupEvent('stays', { messageText: 'two' }), false);
+    const found = manager.lookFurtherBackForFiles(GROUP_ID);
+    await vi.advanceTimersByTimeAsync(9000);
+    await expect(found).resolves.toBe(false);
+    expect(
+      db.getMessageEventsAfter(GROUP_ID, 0, 5).map(({ eventId }) => eventId)
+    ).toEqual(['stays']);
+  });
+
   it('gives up after a few seconds', async () => {
     vi.useFakeTimers({ now: Date.now() });
     const { manager, db } = makeManager();

@@ -177,18 +177,23 @@ export const tilesInRow = (width: number): number =>
 export function listedRows(items: ListedItem[], perRow: number): ListedRow[] {
   const rows: ListedRow[] = [];
   let month = '';
+  let count = 0;
   let row: ListedItem[] = [];
   for (const item of items) {
     const sent = new Date(item.sentAt);
     const itsMonth = `${sent.getFullYear()}-${sent.getMonth()}`;
     if (itsMonth !== month) {
       month = itsMonth;
+      count = 0;
       row = [];
       rows.push({ at: item.sentAt, key: `month-${month}`, type: 'month' });
     }
     if (row.length === 0 || row.length >= perRow) {
       row = [];
-      rows.push({ items: row, key: item.key, type: 'items' });
+      // By its place in the month: with the key of its first item, one new
+      // picture would make every row below it a new one.
+      const key = perRow > 1 ? `${month}-row-${++count}` : item.key;
+      rows.push({ items: row, key, type: 'items' });
     }
     row.push(item);
   }

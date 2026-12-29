@@ -59,8 +59,16 @@ export type ListedAbout = {
   showInChat: (item: ListedItem) => (() => void) | undefined;
 };
 
-/** A tile that only flies past is neither read nor fetched. */
+/** What only flies past is neither read nor fetched. */
 const STAYS_AFTER_MS = 120;
+const useStays = (): boolean => {
+  const [stays, setStays] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setStays(true), STAYS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return stays;
+};
 const GAP = 4;
 const oneLine = {
   overflow: 'hidden',
@@ -188,13 +196,14 @@ const FileFace = ({
   file: ListedChatFile;
   isHere: boolean;
 }) => {
+  const stays = useStays();
   const small = useChatFile(
     file.small && {
       eventId: file.eventId,
       manifest: file.small,
       scope: file.scope,
     },
-    { loadsByItself: true, wantsUrl: true }
+    { loadsByItself: stays, wantsUrl: true }
   );
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   const picture = [small.url, file.previewUrl].find(
@@ -332,7 +341,8 @@ const LinkRow = ({ about, item }: { about: ListedAbout; item: ListedLink }) => {
         : null,
     [link]
   );
-  const { data } = useReticulumQAppPreview(page);
+  const stays = useStays();
+  const { data } = useReticulumQAppPreview(stays ? page : null);
   const address = `${link.place}${
     link.path && !link.path.startsWith('/') && link.kind === 'app' ? '/' : ''
   }${link.path}`;
@@ -343,7 +353,7 @@ const LinkRow = ({ about, item }: { about: ListedAbout; item: ListedLink }) => {
     (link.kind === 'group' ? t('group:chat_files.list.group_link') : address);
   const picture = isOwnPicture(data?.thumbnail)
     ? data.thumbnail
-    : link.kind === 'app'
+    : link.kind === 'app' && stays
       ? `${getBaseApiReactForAvatar()}/arbitrary/THUMBNAIL/${encodeURIComponent(link.place)}/qortal_avatar?async=true`
       : undefined;
   const copy = async () => {
@@ -424,11 +434,7 @@ const LinkRow = ({ about, item }: { about: ListedAbout; item: ListedLink }) => {
 const Tile = ({ about, item }: { about: ListedAbout; item: ListedFile }) => {
   const { i18n, t } = useTranslation(['group', 'reticulum']);
   const { file } = item;
-  const [stays, setStays] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setStays(true), STAYS_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const stays = useStays();
   const name = [
     file.fileName ||
       (file.isGif

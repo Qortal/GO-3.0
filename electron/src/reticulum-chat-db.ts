@@ -5706,17 +5706,18 @@ export class ReticulumChatDatabase {
       .all(...params, limit) as DirectEventRow[];
     const last = rows[rows.length - 1];
     if (!last) return none;
+    // The + keeps SQLite from going through every message of the chat for it.
     const changes = this.db
       .prepare(
         `
         SELECT * FROM rchat_dm_events AS direct_changes
-        WHERE conversation_id = ?
-          AND timestamp >= ?
+        WHERE target_event_id IN (${rows.map(() => '?').join(', ')})
+          AND +conversation_id = ?
           AND event_type IN ('edit', 'delete')
         ORDER BY timestamp ASC, event_id ASC
       `
       )
-      .all(normalized, last.timestamp) as DirectEventRow[];
+      .all(...rows.map((row) => row.event_id), normalized) as DirectEventRow[];
     const senders = new Map(rows.map((row) => [row.event_id, row]));
     const deleted = new Set<string>();
     const edits = new Map<string, DirectEventRow>();
