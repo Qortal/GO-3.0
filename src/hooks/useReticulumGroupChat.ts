@@ -193,7 +193,17 @@ const mergeReticulumEvents = (
       // comes a moment later, tells since when its delivery is followed.
       const deliveryFollowed =
         !existing.localPostDeliverySince && !!event.localPostDeliverySince;
-      if (authorizationChanged || payloadChanged || deliveryFollowed) {
+      // The sender's own copy of a new message doesn't say when it expires;
+      // the one that comes back does.
+      const expiryChanged =
+        event.expiresAt !== undefined &&
+        event.expiresAt !== (existing.expiresAt ?? null);
+      if (
+        authorizationChanged ||
+        payloadChanged ||
+        deliveryFollowed ||
+        expiryChanged
+      ) {
         next[existingIndex] = {
           ...existing,
           ...event,
@@ -480,12 +490,12 @@ export function useReticulumGroupChat(
           return item;
         }
         changed = true;
-        // The list may hold a newer copy of the event than the one enriched
-        // (opened since its key arrived): keep that copy's payload fields.
+        // Only the names: the list may hold a newer copy of the event than the
+        // one enriched (opened since its key arrived, or with its expiry).
         return {
-          ...replacement,
-          openedPayload: current.openedPayload,
-          payloadState: current.payloadState,
+          ...current,
+          senderName: replacement.senderName,
+          authorPrimaryName: replacement.authorPrimaryName,
         };
       });
       if (!changed || activeChatKeyRef.current !== expectedChatKey) return;
