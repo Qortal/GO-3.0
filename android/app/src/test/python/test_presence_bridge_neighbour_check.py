@@ -52,7 +52,7 @@ def _link(peer, **extra):
     )
 
 
-def _check(neighbours, links, candidates=(), known=None):
+def _check(neighbours, links, candidates=(), known=None, after=None):
     """Runs one check; returns the names of the jobs it queued."""
     jobs = []
     saved = {
@@ -78,6 +78,8 @@ def _check(neighbours, links, candidates=(), known=None):
             pb._overlay_links_by_id[link_id] = _link(peer, linkId=link_id, **extra)
             pb._active_overlay_link_id_by_peer_hash.setdefault(peer, link_id)
         pb._sync_overlay_links()
+        if after:
+            after()
         return jobs
     finally:
         for name, value in saved.items():
@@ -123,6 +125,40 @@ def test_a_link_that_is_not_the_active_one_yet_is_taken_over():
     pb._active_overlay_link_id_by_peer_hash[peers[0]] = "gone"
     jobs = _check(peers, links)
     assert any("overlay-dedup" in n and peers[0][:8] in n for n in jobs), jobs
+
+
+def test_a_neighbour_without_a_known_key_gives_its_place_away():
+    peers = [_peer(n) for n in range(1, 4)]
+    left = []
+    jobs = _check(
+        peers,
+        [(f"link-{p[:2]}", p, {}) for p in peers[1:]],
+        known=peers[1:],
+        after=lambda: left.extend(pb._active_overlay_neighbors),
+    )
+    # It was tried on every check before, and never let go.
+    assert jobs == [], jobs
+    assert left == peers[1:], left
+
+
+def test_an_own_device_without_a_known_key_keeps_its_place():
+    own = _peer(1)
+    left = []
+    saved = pb._prune_pinned_overlay_peers
+    pb._prune_pinned_overlay_peers = lambda now=None: {own}
+    try:
+        jobs = _check(
+            [own], [], known=[], after=lambda: left.extend(pb._active_overlay_neighbors)
+        )
+    finally:
+        pb._prune_pinned_overlay_peers = saved
+    assert jobs == [], jobs
+    assert left == [own], left
+
+
+def test_a_known_neighbour_without_a_link_is_tried():
+    jobs = _check([_peer(1)], [])
+    assert jobs == [f"overlay-open:sync:{_peer(1)[:8]}"], jobs
 
 
 if __name__ == "__main__":

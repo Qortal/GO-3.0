@@ -13977,8 +13977,15 @@ def _sync_overlay_links() -> None:
             continue
         if maintained_outbound_links >= target_outbound_links:
             continue
-        if peer_hash not in _known_peers:
-            ensure_known_peer_from_recall(peer_hash, "ts_seed")
+        if peer_hash not in _known_peers and not ensure_known_peer_from_recall(
+            peer_hash, "ts_seed"
+        ):
+            # Its key isn't known, so no link can be opened. It comes back with
+            # its next announce; until then its place goes to somebody else.
+            if peer_hash not in pinned_overlay_peers:
+                _active_overlay_neighbors.pop(peer_hash, None)
+                _candidate_peers.pop(peer_hash, None)
+            continue
         if opens >= _OVERLAY_RECONCILE_MAX_OPENS or not budget_available():
             continue
         if _overlay_enqueue_open(peer_hash, "sync", await_path=True):
