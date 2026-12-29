@@ -229,15 +229,20 @@ describe('ReadingPlace', () => {
   it('stays with it when one comes in over it that is not measured yet', () => {
     const rows = messages(0, 20);
     const { rerender } = render(<List rows={rows} />);
-    // m4 is cut off at the top, and there is room for one between.
-    scrollTo(530);
+    // m4 is cut off at the top, and there is room for a small one between.
+    scrollTo(440);
     const before = textAt('m5')!;
     rerender(
       <List
-        rows={[...rows.slice(0, 5), ...messages(100, 101), ...rows.slice(5)]}
+        rows={[
+          ...rows.slice(0, 5),
+          { id: 'm100', height: 40 },
+          ...rows.slice(5),
+        ]}
       />
     );
     expect(textAt('m5')).toBe(before);
+    expect(textAt('m100')).toBe(before - 40);
     // Its picture has loaded: what is read stays, though it is further down.
     const element = document.querySelector('[data-id="m100"]')!;
     element.setAttribute('data-height', '64');
@@ -248,7 +253,7 @@ describe('ReadingPlace', () => {
     expect(textAt('m5')).toBe(before);
 
     // The reader scrolls: from there on it is the first one they see.
-    scrollTo(scrollTop - 60);
+    scrollTo(scrollTop - 5);
     const first = textAt('m100')!;
     expect(first).toBeGreaterThan(0);
     element.setAttribute('data-height', '90');
