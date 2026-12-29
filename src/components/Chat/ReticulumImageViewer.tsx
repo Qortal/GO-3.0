@@ -1063,8 +1063,9 @@ export const ReticulumImageViewer = ({
     const known: Resolution | undefined = item
       ? resolved[item.key]
       : { status: 'ready', src };
-    const slideSrc =
-      known && known !== 'pending' && known.status === 'ready' ? known.src : '';
+    const ready =
+      known && known !== 'pending' && known.status === 'ready' ? known : null;
+    const slideSrc = ready?.src ?? '';
     const kind = item?.kind ?? 'image';
     const isCurrent = position === 'current';
     if (kind === 'video') {
@@ -1078,7 +1079,7 @@ export const ReticulumImageViewer = ({
             key={slideSrc}
             onClick={(event) => event.stopPropagation()}
             playsInline
-            poster={known.status === 'ready' ? known.poster : undefined}
+            poster={ready?.poster}
             preload="metadata"
             src={slideSrc}
             sx={{
