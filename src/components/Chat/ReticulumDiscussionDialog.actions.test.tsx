@@ -82,8 +82,11 @@ const openWindow = async (more: Partial<Props> = {}) => {
     onReplyToChange: vi.fn(),
     onSend: vi.fn<Props['onSend']>(async () => true),
   };
+  let show: (messages: any[]) => void = () => undefined;
   const Page = () => {
     const [replyTo, setReplyTo] = useState<any>(null);
+    const [messages, setMessages] = useState<any[]>([FIRST, MINE, OTHER]);
+    show = (next) => act(() => setMessages(next));
     return (
       <ReticulumDiscussionDialog
         canWrite
@@ -92,7 +95,7 @@ const openWindow = async (more: Partial<Props> = {}) => {
         files={[]}
         loading={false}
         membersWithNames={[]}
-        messages={[FIRST, MINE, OTHER]}
+        messages={messages}
         myAddress={ME}
         onRemoveFile={() => undefined}
         onSelectFiles={() => undefined}
@@ -114,7 +117,7 @@ const openWindow = async (more: Partial<Props> = {}) => {
   };
   render(<Page />);
   await waitFor(() => expect(rows.size).toBeGreaterThan(0));
-  return calls;
+  return { ...calls, show: (messages: any[]) => show(messages) };
 };
 
 const type = (html: string) =>
@@ -216,6 +219,32 @@ describe('an edit in the window of a conversation', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('says who reads it: those who read its message', async () => {
+    await openWindow({
+      adminsOnly: true,
+      editAdminsOnly: () => false,
+    });
+    expect(screen.getByTestId('admins-only-badge')).toBeInTheDocument();
+    press('mine', 'onEdit', MINE);
+    expect(screen.queryByTestId('admins-only-badge')).toBeNull();
+  });
+
+  it('says when only the admins read it', async () => {
+    await openWindow({ editAdminsOnly: (message) => message === MINE });
+    expect(screen.queryByTestId('admins-only-badge')).toBeNull();
+    press('mine', 'onEdit', MINE);
+    expect(screen.getByTestId('admins-only-badge')).toBeInTheDocument();
+  });
+
+  it('ends when its message is deleted, and the begun reply comes back', async () => {
+    const { show } = await openWindow();
+    type('<p>half a reply</p>');
+    press('mine', 'onEdit', MINE);
+    show([FIRST, OTHER]);
+    expect(screen.queryByText('Editing message')).toBeNull();
+    expect(written()).toBe('half a reply');
+  });
+
   it('waits for the text of a message that is still sealed', async () => {
     await openWindow();
     press('mine', 'onEdit', {
@@ -239,6 +268,35 @@ describe('a reply in the window of a conversation', () => {
     type('<p>And you all?</p>');
     await send();
     expect(onSend.mock.lastCall![0].replyTo).toBeUndefined();
+  });
+
+  it('answers it with every part of a long text, and keeps it meanwhile', async () => {
+    let finish: (sent: boolean) => void = () => undefined;
+    const onSend = vi.fn<Props['onSend']>(
+      () => new Promise((resolve) => (finish = resolve))
+    );
+    const { onReplyToChange } = await openWindow({ onSend });
+    press('other', 'onReply', OTHER);
+    onReplyToChange.mockClear();
+    type(`<p>${'long '.repeat(MAX_SIZE_MESSAGE / 4)}</p>`);
+    let sending: Promise<void>;
+    act(() => {
+      sending = composer.props.onEnter();
+    });
+    fireEvent.click(screen.getByLabelText('Cancel reply'));
+    expect(onReplyToChange).not.toHaveBeenCalled();
+    for (let sent = 1; sent < 9; sent += 1) {
+      if (onSend.mock.calls.length < sent) break;
+      await act(async () => finish(true));
+    }
+    await act(() => sending);
+    const drafts = onSend.mock.calls.map(([draft]) => draft);
+    expect(drafts.length).toBeGreaterThan(1);
+    expect(drafts.every((draft) => draft.answers === OTHER)).toBe(true);
+    expect(drafts.map((draft) => draft.replyTo)).toEqual([
+      OTHER,
+      ...drafts.slice(1).map(() => undefined),
+    ]);
   });
 
   it('keeps the message it answers when it could not be sent', async () => {

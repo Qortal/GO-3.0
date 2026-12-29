@@ -245,6 +245,7 @@ import { readDiscussionEvents } from './reticulumDiscussionActions';
 import {
   discussionAnswerScope,
   discussionFirstEventId,
+  discussionThreadScope,
 } from './reticulumDiscussionRoot';
 import { fileToBase64 } from '../../utils/fileReading';
 import { getPrimaryNamesForAddresses } from '../Group/groupApi';
@@ -2412,6 +2413,9 @@ export const ChatGroup = ({
     isCompressingReticulumDiscussionGif,
     setIsCompressingReticulumDiscussionGif,
   ] = useState(false);
+  // The thread shown now, for what comes back after another one was opened.
+  const reticulumDiscussionRootIdRef = useRef(reticulumDiscussionRootId);
+  reticulumDiscussionRootIdRef.current = reticulumDiscussionRootId;
   const reticulumDiscussionLoadSequenceRef = useRef(0);
   const reticulumDiscussionFileSequenceRef = useRef(0);
   const [onEditMessage, setOnEditMessage] = useState(null);
@@ -3992,13 +3996,11 @@ export const ChatGroup = ({
     reticulumComposerScope,
     selectedGroup,
   ]);
-  // A reply to an admins-only message stays admins only.
-  const reticulumDiscussionAnswerScope = useMemo(
+  const reticulumDiscussionThreadScope = useMemo(
     () =>
-      discussionAnswerScope({
+      discussionThreadScope({
         rootEventId: reticulumDiscussionRootId,
         openedScope: reticulumDiscussionOpenedScope,
-        replyTo: reticulumDiscussionReplyTo,
         channelMessages: messages,
         discussionMessages: reticulumDiscussionMessages,
       }),
@@ -4006,49 +4008,75 @@ export const ChatGroup = ({
       messages,
       reticulumDiscussionMessages,
       reticulumDiscussionOpenedScope,
-      reticulumDiscussionReplyTo,
       reticulumDiscussionRootId,
     ]
   );
-  // A thread reply goes to admins only as its send seals it (in a channel
-  // only admins read, or under an admins-only message) when the admin key can
-  // seal it now. The thread's reply box then says so, as the composer does.
-  const reticulumDiscussionReplyAdminsOnly = useMemo(() => {
-    if (!reticulumChatEnabled || !reticulumDiscussionRootId) return false;
-    const groupId = Number(selectedGroup);
-    if (!Number.isInteger(groupId) || groupId <= 0) return false;
-    const scope = groupEventScope({
-      eventType: 'message',
-      channelId: selectedReticulumChannelId,
-      channelReadMode: selectedReticulumChannel?.readMode,
-      targetScope: reticulumDiscussionAnswerScope,
-    });
-    return threadReplyE2eState({
-      preview: previewGroupSend(decideGroupSendNow(groupId, scope)),
-      sendSwitchOn: qchatE2eGroupSend,
-      encrypts: groupE2eEncrypts,
-      groupId,
-      isAdmin: isReticulumChannelAdmin,
-      scope,
-    }).adminsOnly;
-    // groupKeyState, isPrivate, groupSendingKeysRevision, groupSendClock and
-    // chatKeysLocked stand for what the decision reads without naming them.
-  }, [
-    chatKeysLocked,
-    decideGroupSendNow,
-    groupE2eEncrypts,
-    groupKeyState,
-    groupSendClock,
-    groupSendingKeysRevision,
-    isPrivate,
-    isReticulumChannelAdmin,
-    reticulumChatEnabled,
-    reticulumDiscussionAnswerScope,
-    reticulumDiscussionRootId,
-    selectedGroup,
-    selectedReticulumChannel?.readMode,
-    selectedReticulumChannelId,
-  ]);
+  // What is written in a thread goes to admins only as its send seals it (in
+  // a channel only admins read, or under or in an admins-only message) when
+  // the admin key can seal it now. The reply box then says so, as the
+  // composer does.
+  const isReticulumDiscussionAdminsOnly = useCallback(
+    (eventType: 'edit' | 'message', targetScope: GroupSendScope | null) => {
+      const groupId = Number(selectedGroup);
+      if (!reticulumChatEnabled) return false;
+      if (!Number.isInteger(groupId) || groupId <= 0) return false;
+      const scope = groupEventScope({
+        eventType,
+        channelId: selectedReticulumChannelId,
+        channelReadMode: selectedReticulumChannel?.readMode,
+        targetScope,
+      });
+      return threadReplyE2eState({
+        preview: previewGroupSend(decideGroupSendNow(groupId, scope)),
+        sendSwitchOn: qchatE2eGroupSend,
+        encrypts: groupE2eEncrypts,
+        groupId,
+        isAdmin: isReticulumChannelAdmin,
+        scope,
+      }).adminsOnly;
+      // groupKeyState, isPrivate, groupSendingKeysRevision, groupSendClock and
+      // chatKeysLocked stand for what the decision reads without naming them.
+    },
+    [
+      chatKeysLocked,
+      decideGroupSendNow,
+      groupE2eEncrypts,
+      groupKeyState,
+      groupSendClock,
+      groupSendingKeysRevision,
+      isPrivate,
+      isReticulumChannelAdmin,
+      reticulumChatEnabled,
+      selectedGroup,
+      selectedReticulumChannel?.readMode,
+      selectedReticulumChannelId,
+    ]
+  );
+  const reticulumDiscussionReplyAdminsOnly = useMemo(
+    () =>
+      Boolean(reticulumDiscussionRootId) &&
+      isReticulumDiscussionAdminsOnly(
+        'message',
+        discussionAnswerScope(
+          reticulumDiscussionThreadScope,
+          reticulumDiscussionReplyTo
+        )
+      ),
+    [
+      isReticulumDiscussionAdminsOnly,
+      reticulumDiscussionReplyTo,
+      reticulumDiscussionRootId,
+      reticulumDiscussionThreadScope,
+    ]
+  );
+  const isReticulumDiscussionEditAdminsOnly = useCallback(
+    (message: any) =>
+      isReticulumDiscussionAdminsOnly(
+        'edit',
+        groupEnvelopeScopeOf(message?.e2eScope)
+      ),
+    [isReticulumDiscussionAdminsOnly]
+  );
   // Why a message from the composer can't go now (null: it can): a wait of
   // the send policy other than a newer key's, or an edit or reply to an
   // encrypted message in a group that doesn't encrypt. Read when Send is
@@ -6977,6 +7005,7 @@ export const ChatGroup = ({
   const loadReticulumDiscussion = useCallback(
     async (rootEventId: string) => {
       if (!rootEventId || !reticulumChatEnabled) return;
+      if (reticulumDiscussionRootIdRef.current !== rootEventId) return;
       const sequence = ++reticulumDiscussionLoadSequenceRef.current;
       try {
         const events = await getReticulumDiscussionMessages(rootEventId);
@@ -7004,7 +7033,7 @@ export const ChatGroup = ({
         );
         if (
           reticulumDiscussionLoadSequenceRef.current !== sequence ||
-          reticulumDiscussionRootId !== rootEventId
+          reticulumDiscussionRootIdRef.current !== rootEventId
         ) {
           return;
         }
@@ -7012,8 +7041,8 @@ export const ChatGroup = ({
         setReticulumDiscussionReactions(discussion.reactions);
       } catch (error) {
         if (reticulumDiscussionLoadSequenceRef.current === sequence) {
+          // What is shown stays: reading it again is what failed.
           console.error('[ReticulumChat] Failed to load discussion', error);
-          setReticulumDiscussionMessages([]);
         }
       } finally {
         if (reticulumDiscussionLoadSequenceRef.current === sequence) {
@@ -7027,7 +7056,6 @@ export const ChatGroup = ({
       isChatSenderBlocked,
       isReticulumHiddenAuthor,
       reticulumChatEnabled,
-      reticulumDiscussionRootId,
     ]
   );
 
@@ -7241,7 +7269,10 @@ export const ChatGroup = ({
           mentionedAddresses,
           mentionTargets,
           replyToEventId,
-          targetScope: reticulumDiscussionAnswerScope,
+          targetScope: discussionAnswerScope(
+            reticulumDiscussionThreadScope,
+            draft.answers
+          ),
         });
         if (!result?.success) {
           throw new Error(result?.error || 'Unable to send discussion reply');
@@ -7284,7 +7315,7 @@ export const ChatGroup = ({
       publishReticulumGroupChatEvent,
       resolveMentionedAddresses,
       resolveMentionTargets,
-      reticulumDiscussionAnswerScope,
+      reticulumDiscussionThreadScope,
       reticulumDiscussionFiles,
       reticulumDiscussionRootId,
       selectedGroup,
@@ -9494,6 +9525,9 @@ export const ChatGroup = ({
   const deleteReticulumDiscussionMessage = useCallback(
     async (message: any) => {
       if (!(await onDelete(message))) return;
+      if (reticulumDiscussionRootIdRef.current !== reticulumDiscussionRootId) {
+        return;
+      }
       // Nothing is left to answer without the first message.
       if (message?.signature === reticulumDiscussionRootId) {
         closeReticulumDiscussion();
@@ -17430,6 +17464,7 @@ export const ChatGroup = ({
 
       <ReticulumDiscussionDialog
         adminsOnly={reticulumDiscussionReplyAdminsOnly}
+        editAdminsOnly={isReticulumDiscussionEditAdminsOnly}
         canWrite={canWriteSelectedReticulumChannel}
         channelExpiryDurationMs={selectedReticulumChannelExpiryDurationMs}
         channelId={selectedReticulumChannelId}

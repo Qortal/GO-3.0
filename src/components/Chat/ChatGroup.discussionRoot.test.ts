@@ -9,6 +9,7 @@ import { readDiscussionEvents } from './reticulumDiscussionActions';
 import {
   discussionAnswerScope,
   discussionFirstEventId,
+  discussionThreadScope,
 } from './reticulumDiscussionRoot';
 
 // A discussion opened from one of its replies: its first message is the one
@@ -93,14 +94,19 @@ const openFrom = async (
     success: true,
   }));
   const shown: boolean[] = [];
+  let finishDelete: (done: boolean) => void = () => undefined;
+  const deleted = new Promise<boolean>((resolve) => {
+    finishDelete = resolve;
+  });
   const view = renderHook(
     ({ counts }: { counts: Record<string, number> }) => {
       const [rootId, setRootId] = useState('');
       const [messages, setMessages] = useState<unknown[]>([]);
       const [loading, setLoading] = useState(false);
       const [openedScope, setOpenedScope] = useState<string | null>(null);
-      const [replyTo, setReplyTo] = useState<unknown>(null);
       const sequence = useRef(0);
+      const shownRootId = useRef(rootId);
+      shownRootId.current = rootId;
       const scope: Record<string, unknown> = {
         canWriteSelectedReticulumChannel: true,
         console,
@@ -108,6 +114,7 @@ const openFrom = async (
           item(message),
         discussionAnswerScope,
         discussionFirstEventId,
+        discussionThreadScope,
         readDiscussionEvents,
         isChatSenderBlocked: () => false,
         isReticulumHiddenAuthor: () => false,
@@ -133,8 +140,8 @@ const openFrom = async (
         reticulumDiscussionLoadSequenceRef: sequence,
         reticulumDiscussionMessages: messages,
         reticulumDiscussionOpenedScope: openedScope,
-        reticulumDiscussionReplyTo: replyTo,
         reticulumDiscussionRootId: rootId,
+        reticulumDiscussionRootIdRef: shownRootId,
         setInfoSnack: vi.fn(),
         setIsReticulumDiscussionLoading: setLoading,
         setIsSending: vi.fn(),
@@ -143,7 +150,7 @@ const openFrom = async (
         setReticulumDiscussionMessages: setMessages,
         setReticulumDiscussionOpenedScope: setOpenedScope,
         setReticulumDiscussionReactions: vi.fn(),
-        setReticulumDiscussionReplyTo: setReplyTo,
+        setReticulumDiscussionReplyTo: vi.fn(),
         setReticulumDiscussionRootId: setRootId,
         selectedGroup: 7,
         selectedReticulumChannelExpiryDurationMs: null,
@@ -161,8 +168,8 @@ const openFrom = async (
         scope
       ) as number;
       scope.loadReticulumDiscussion = load;
-      scope.reticulumDiscussionAnswerScope = lift(
-        'reticulumDiscussionAnswerScope',
+      scope.reticulumDiscussionThreadScope = lift(
+        'reticulumDiscussionThreadScope',
         scope
       );
       // As ChatGroup's own effect: read again for another count.
@@ -177,7 +184,13 @@ const openFrom = async (
         answer: lift('sendReticulumDiscussionReply', scope) as (
           draft: Record<string, unknown>
         ) => Promise<boolean>,
-        chooseReplyTo: setReplyTo,
+        // Its message is taken out of the discussion by the engine.
+        remove: lift('deleteReticulumDiscussionMessage', {
+          ...scope,
+          closeReticulumDiscussion: () => setRootId(''),
+          onDelete: () => deleted,
+        }) as (message: unknown) => Promise<void>,
+        rootId,
         messages: messages as Array<{ signature: string }>,
         open: lift('openReticulumDiscussion', scope) as (
           message: unknown
@@ -191,11 +204,14 @@ const openFrom = async (
   act(() => view.result.current.open(item(opened)));
   await waitFor(() => expect(view.result.current.settled).toBe(true));
   return {
-    answerWith: async (messageText: string, to?: Message) => {
-      const replyTo = to && item(to);
-      if (replyTo) act(() => view.result.current.chooseReplyTo(replyTo));
+    answerWith: async (messageText: string, to?: Message, part = 0) => {
+      const answers = to && item(to);
       await act(async () => {
-        await view.result.current.answer({ messageText, replyTo });
+        await view.result.current.answer({
+          messageText,
+          answers,
+          ...(part === 0 ? { replyTo: answers } : {}),
+        });
       });
       const [event] = publish.mock.lastCall as [Record<string, unknown>];
       return {
@@ -204,6 +220,8 @@ const openFrom = async (
         targetScope: event.targetScope,
       };
     },
+    finishDelete: () => act(async () => finishDelete(true)),
+    publish,
     read,
     shown,
     view,
@@ -275,6 +293,65 @@ describe('a discussion opened from a reply', () => {
   });
 });
 
+describe('a discussion that is read again', () => {
+  it('keeps what it shows when the reading fails', async () => {
+    const { read, view } = await openFrom(FIRST);
+    const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    read.mockRejectedValue(new Error('busy'));
+    view.rerender({ counts: { first: 3 } });
+    await waitFor(() => expect(logged).toHaveBeenCalled());
+    logged.mockRestore();
+    expect(view.result.current.messages).toHaveLength(3);
+  });
+
+  it.each([
+    ['its first message', FIRST],
+    ['a reply', REPLY],
+  ])(
+    'leaves the next one alone when %s was deleted late',
+    async (_which, message) => {
+      const next: Message = { eventId: 'next' };
+      const { finishDelete, read, view } = await openFrom(FIRST);
+      let removing: Promise<void>;
+      act(() => {
+        removing = view.result.current.remove(item(message));
+      });
+      read.mockResolvedValue([next]);
+      act(() => view.result.current.open(item(next)));
+      await waitFor(() =>
+        expect(view.result.current.messages).toEqual([item(next)])
+      );
+      read.mockClear();
+      await finishDelete();
+      await act(() => removing);
+      expect(view.result.current.rootId).toBe('next');
+      expect(view.result.current.messages).toEqual([item(next)]);
+      expect(read).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves the next one alone when an answer went out late', async () => {
+    const next: Message = { eventId: 'next' };
+    const { publish, read, view } = await openFrom(FIRST);
+    let finish: (result: { success: boolean }) => void = () => undefined;
+    publish.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let answering: Promise<boolean>;
+    act(() => {
+      answering = view.result.current.answer({ messageText: 'Yes' });
+    });
+    await waitFor(() => expect(publish).toHaveBeenCalled());
+    read.mockResolvedValue([next]);
+    act(() => view.result.current.open(item(next)));
+    await waitFor(() =>
+      expect(view.result.current.messages).toEqual([item(next)])
+    );
+    read.mockClear();
+    await act(async () => finish({ success: true }));
+    await expect(answering).resolves.toBe(true);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('who an answer in a discussion opened from a reply is for', () => {
   const sealed = (message: Message, e2eScope: string) => ({
     ...message,
@@ -313,6 +390,17 @@ describe('who an answer in a discussion opened from a reply is for', () => {
     await expect(answerWith('Yes', sealed(REPLY, 'a'))).resolves.toEqual({
       repliedTo: 'reply',
       replyToEventId: 'reply',
+      targetScope: 'a',
+    });
+  });
+
+  it('stays the admins for every part of a long answer to one', async () => {
+    const { answerWith } = await openFrom(FIRST, {
+      discussion: [FIRST, sealed(REPLY, 'a')],
+    });
+    await expect(answerWith('two', sealed(REPLY, 'a'), 1)).resolves.toEqual({
+      repliedTo: 'first',
+      replyToEventId: 'first',
       targetScope: 'a',
     });
   });

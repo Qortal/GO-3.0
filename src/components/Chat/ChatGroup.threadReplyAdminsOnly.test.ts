@@ -13,10 +13,13 @@ import {
 import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStateInfo } from '../Group/groupE2eKeyLoader';
 import { decideGroupSend } from './groupE2eSendPolicy';
-import { groupEventScope } from './groupE2eScope';
+import { groupEnvelopeScopeOf, groupEventScope } from './groupE2eScope';
 import { previewGroupSend } from './groupE2eSend';
 import { threadReplyE2eState } from './groupE2eUi';
-import { discussionAnswerScope } from './reticulumDiscussionRoot';
+import {
+  discussionAnswerScope,
+  discussionThreadScope,
+} from './reticulumDiscussionRoot';
 
 // The thread dialog's "Admins only" reply box: a reply its send seals with
 // the admin key (in a channel only admins read, or under an admins-only
@@ -112,14 +115,16 @@ type Thread = {
   rootId?: string;
   adminKey?: GroupKeyStateInfo | null;
   reticulumChatEnabled?: boolean;
+  replyTo?: Record<string, unknown> | null;
 };
 
-const replyAdminsOnly = ({
+const threadMarks = ({
   channel = { channelId: 'ch-room', readMode: 'members' },
   root = { signature: 'root-1', e2eScope: 'g' },
   rootId = 'root-1',
   adminKey = covered({ keyNumber: 1 }),
   reticulumChatEnabled = true,
+  replyTo = null,
 }: Thread = {}) => {
   const keyState = adminKey ? { g: covered(), a: adminKey } : { g: covered() };
   const decideGroupSendNow = lift('decideGroupSendNow', {
@@ -137,33 +142,47 @@ const replyAdminsOnly = ({
     Date,
     String,
   });
-  return lift('reticulumDiscussionReplyAdminsOnly', {
-    decideGroupSendNow,
-    groupE2eEncrypts: true,
-    groupEventScope,
-    isReticulumChannelAdmin: true,
-    Number,
-    previewGroupSend,
-    qchatE2eGroupSend: true,
-    reticulumChatEnabled,
-    reticulumDiscussionAnswerScope: lift('reticulumDiscussionAnswerScope', {
+  const isReticulumDiscussionAdminsOnly = lift(
+    'isReticulumDiscussionAdminsOnly',
+    {
+      decideGroupSendNow,
+      groupE2eEncrypts: true,
+      groupEventScope,
+      isReticulumChannelAdmin: true,
+      Number,
+      previewGroupSend,
+      qchatE2eGroupSend: true,
+      reticulumChatEnabled,
+      selectedGroup: GROUP,
+      selectedReticulumChannel: channel,
+      selectedReticulumChannelId: channel.channelId,
+      threadReplyE2eState,
+    }
+  );
+  return {
+    reply: lift('reticulumDiscussionReplyAdminsOnly', {
       discussionAnswerScope,
-      messages: [
-        { signature: 'other', e2eScope: 'g' },
-        ...(root ? [root] : []),
-      ],
-      reticulumDiscussionMessages: [],
-      reticulumDiscussionOpenedScope: null,
-      reticulumDiscussionReplyTo: null,
+      isReticulumDiscussionAdminsOnly,
+      reticulumDiscussionReplyTo: replyTo,
       reticulumDiscussionRootId: rootId,
+      reticulumDiscussionThreadScope: lift('reticulumDiscussionThreadScope', {
+        discussionThreadScope,
+        messages: [
+          { signature: 'other', e2eScope: 'g' },
+          ...(root ? [root] : []),
+        ],
+        reticulumDiscussionMessages: [],
+        reticulumDiscussionOpenedScope: null,
+        reticulumDiscussionRootId: rootId,
+      }),
     }),
-    reticulumDiscussionRootId: rootId,
-    selectedGroup: GROUP,
-    selectedReticulumChannel: channel,
-    selectedReticulumChannelId: channel.channelId,
-    threadReplyE2eState,
-  });
+    edit: lift('isReticulumDiscussionEditAdminsOnly', {
+      groupEnvelopeScopeOf,
+      isReticulumDiscussionAdminsOnly,
+    }) as (message: unknown) => boolean,
+  };
 };
+const replyAdminsOnly = (thread?: Thread) => threadMarks(thread).reply;
 
 beforeEach(() => {
   holdKey('g', 3, 11);
@@ -196,6 +215,17 @@ describe('a thread reply in a group that encrypts', () => {
     expect(replyAdminsOnly({ root: null })).toBe(false);
   });
 
+  it('goes to the admins when it answers an admins-only reply', () => {
+    expect(replyAdminsOnly({ replyTo: { e2eScope: 'a' } })).toBe(true);
+    expect(replyAdminsOnly({ replyTo: { e2eScope: 'g' } })).toBe(false);
+  });
+
+  it('is told apart from an edit, which keeps its own readers', () => {
+    const marks = threadMarks({ replyTo: { e2eScope: 'a' } });
+    expect(marks.edit({ e2eScope: 'g' })).toBe(false);
+    expect(threadMarks().edit({ e2eScope: 'a' })).toBe(true);
+  });
+
   it('says nothing while the admin key is missing (the send waits instead)', () => {
     dropGroupSendingKeys();
     holdKey('g', 3, 11);
@@ -217,20 +247,24 @@ describe('a thread reply in a group that encrypts', () => {
 });
 
 describe("ChatGroup's thread dialog", () => {
-  it('is handed whether a reply goes to the admins', () => {
+  it('is handed whether a reply or an edit goes to the admins', () => {
     const dialogs = findAll(
       (node) =>
         ts.isJsxSelfClosingElement(node) &&
         node.tagName.getText(source) === 'ReticulumDiscussionDialog'
     ) as ts.JsxSelfClosingElement[];
     expect(dialogs).toHaveLength(1);
-    const adminsOnly = dialogs[0].attributes.properties.find(
-      (property) =>
-        ts.isJsxAttribute(property) &&
-        property.name.getText(source) === 'adminsOnly'
-    ) as ts.JsxAttribute | undefined;
-    expect(adminsOnly?.initializer?.getText(source)).toBe(
-      '{reticulumDiscussionReplyAdminsOnly}'
+    const handed = (name: string) =>
+      (
+        dialogs[0].attributes.properties.find(
+          (property) =>
+            ts.isJsxAttribute(property) &&
+            property.name.getText(source) === name
+        ) as ts.JsxAttribute | undefined
+      )?.initializer?.getText(source);
+    expect(handed('adminsOnly')).toBe('{reticulumDiscussionReplyAdminsOnly}');
+    expect(handed('editAdminsOnly')).toBe(
+      '{isReticulumDiscussionEditAdminsOnly}'
     );
   });
 });

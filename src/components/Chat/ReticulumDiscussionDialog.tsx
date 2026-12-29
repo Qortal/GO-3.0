@@ -94,6 +94,11 @@ export type ReticulumDiscussionDraft = {
   messageText: Record<string, unknown>;
   /** The message of the thread it answers; absent for the first one. */
   replyTo?: any;
+  /**
+   * The message chosen to answer, on every part of a split reply: they are
+   * all read by the same people, whatever happens to the banner meanwhile.
+   */
+  answers?: any;
 };
 
 /** The new text of an edited message. */
@@ -108,6 +113,8 @@ type ReticulumDiscussionDialogProps = {
    * read, or under an admins-only message): the reply box says so.
    */
   adminsOnly?: boolean;
+  /** The same for an edit, which stays with the readers of its message. */
+  editAdminsOnly?: (message: any) => boolean;
   canWrite: boolean;
   channelExpiryDurationMs?: number;
   /** The thread's channel: its expiry choice is kept per channel. */
@@ -326,6 +333,7 @@ const carriesFiles = (message: any) =>
 
 export const ReticulumDiscussionDialog = ({
   adminsOnly = false,
+  editAdminsOnly,
   canWrite,
   channelExpiryDurationMs,
   channelId,
@@ -634,6 +642,7 @@ export const ReticulumDiscussionDialog = ({
   };
 
   // The reply that was begun before the edit comes back.
+  const endEditRef = useRef<() => void>(() => undefined);
   const endEdit = () => {
     const begunReply = begunReplyRef.current;
     editingRef.current = null;
@@ -642,6 +651,20 @@ export const ReticulumDiscussionDialog = ({
     fillComposer(begunReply);
     onTypingChange(false);
   };
+
+  useLayoutEffect(() => {
+    endEditRef.current = endEdit;
+  });
+
+  // Its message was deleted, here or on another device: nothing to edit.
+  const editedMessageGone =
+    editing !== null &&
+    !sending &&
+    messages.length > 0 &&
+    !messageById.has(String(editing?.signature || ''));
+  useEffect(() => {
+    if (editedMessageGone) endEditRef.current();
+  }, [editedMessageGone]);
 
   const startReply = (message: any) => {
     if (!canWrite || closeDisabled) return;
@@ -710,7 +733,13 @@ export const ReticulumDiscussionDialog = ({
       return;
     }
     // The first part names what it answers, as in the chat.
-    if (replyTo) plan.drafts[0] = { ...plan.drafts[0], replyTo };
+    if (replyTo) {
+      plan.drafts = plan.drafts.map((draft, index) => ({
+        ...draft,
+        answers: replyTo,
+        ...(index === 0 ? { replyTo } : {}),
+      }));
+    }
     const splitReply = plan.drafts.length > 1;
     setSending(true);
     if (splitReply) {
@@ -928,6 +957,10 @@ export const ReticulumDiscussionDialog = ({
     event.preventDefault();
   };
 
+  const writesAdminsOnly = editing
+    ? Boolean(editAdminsOnly?.(editing))
+    : adminsOnly;
+
   const composerEditor = (
     <Tiptap
       collapseFormattingTraySignal={formattingResetKey}
@@ -958,7 +991,7 @@ export const ReticulumDiscussionDialog = ({
         return true;
       }}
       placeholder={
-        adminsOnly
+        writesAdminsOnly
           ? t('group:chat_e2e.composer_admins_only')
           : t('reticulum:discussion.reply_placeholder', {
               postProcess: 'capitalizeFirstChar',
@@ -985,12 +1018,16 @@ export const ReticulumDiscussionDialog = ({
       desktopPreview={
         <ReplyPreview isEdit message={editing} reticulumOnlyContent />
       }
-      onCancel={endEdit}
+      onCancel={() => {
+        if (!closeDisabled) endEdit();
+      }}
     />
   ) : replyTo ? (
     <ComposerReplyPreview
       message={replyTo}
-      onCancel={() => onReplyToChange(null)}
+      onCancel={() => {
+        if (!closeDisabled) onReplyToChange(null);
+      }}
       onJumpToMessage={() => rowActions.onJump(replyTo?.signature)}
       rounded={isMobile}
     />
@@ -1594,7 +1631,7 @@ export const ReticulumDiscussionDialog = ({
             <Box sx={{ flex: 1, minWidth: 0 }}>{composerEditor}</Box>
             {/* Phones get the placeholder only, so the field keeps its
                 width. */}
-            {adminsOnly && <AdminsOnlyBadge variant="chip" />}
+            {writesAdminsOnly && <AdminsOnlyBadge variant="chip" />}
             <Tooltip
               title={t('reticulum:discussion.choose_emoji', {
                 postProcess: 'capitalizeFirstChar',
