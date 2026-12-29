@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "descifrando cartera...",
       "descrypt_wallet": "descifrando la billetera...",
       "encryption_key": "la clave de cifrado común del grupo está en proceso de creación. Espera unos minutos...",
+      "getting_missed_messages": "Recibiendo los mensajes que te perdiste…",
       "group_announcement": "anuncios del grupo",
       "group_approval_threshold": "umbral de aprobación del grupo (número / porcentaje de administradores que deben aprobar una transacción)",
       "group_encrypted": "grupo cifrado",

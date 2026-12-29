@@ -3634,8 +3634,15 @@ export const MessageItemComponent = ({
             avatarBlock
           )}
 
-          {/* Right column: header + body + reactions */}
+          {/* Right column: header + body + reactions. ReadingPlace holds on to
+              the text: over it are the header and the answered message. */}
           <Box
+            data-parts-above-text={
+              showReplyPreview &&
+              (reply || replyExpiredMeta || (message as any)?.repliedTo)
+                ? 2
+                : 1
+            }
             sx={{
               display: 'flex',
               flexDirection: 'column',

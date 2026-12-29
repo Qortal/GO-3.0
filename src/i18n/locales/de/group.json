@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "Wallet wird entschlüsselt...",
       "descrypt_wallet": "Wallet wird entschlüsselt...",
       "encryption_key": "Der erste gemeinsame Verschlüsselungsschlüssel der Gruppe wird erstellt. Bitte warte einige Minuten...",
+      "getting_missed_messages": "Verpasste Nachrichten werden geholt…",
       "group_announcement": "Gruppenankündigungen",
       "group_approval_threshold": "Genehmigungsschwelle der Gruppe (Anzahl/Prozentsatz der Admins, die zustimmen müssen)",
       "group_encrypted": "Gruppe verschlüsselt",

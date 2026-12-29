@@ -53,6 +53,18 @@ marked _shared_ also affect the desktop Hub. The format is based on
   now lets a new connection last long enough, remembers across starts which
   hubs have seen short ones and connects to those a little later, and leaves a
   hub that turns the phone away alone for a quarter of an hour at a time.
+- **The chat stays still while missed messages come in** _(shared)_ — after a
+  while away, the missed messages arrive over half a minute and in any order,
+  and each one moved what you were reading. The message you read now stays
+  where it is, whatever comes in above it, between or below, and also when a
+  picture or an edit changes its height later. At the newest message, the chat
+  no longer runs along while they come in: you stay where the missed ones
+  begin, and the button says how many new messages are below. A tap on it, or
+  a message of your own, goes to the end. The missed ones go in once a second
+  instead of one by one, and a small line at the top says that they are still
+  coming. A single new message shows as fast as before. The window of a
+  conversation keeps your place too, and no longer shows a spinner with every
+  reply.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 

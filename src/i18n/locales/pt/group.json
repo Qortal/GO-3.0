@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "descriptografando carteira...",
       "descrypt_wallet": "descriptografando a carteira...",
       "encryption_key": "a primeira chave de criptografia comum do grupo está em processo de criação. Aguarde alguns minutos para que ela seja recuperada pela rede. Verificando a cada 2 minutos...",
+      "getting_missed_messages": "Recebendo as mensagens que você perdeu…",
       "group_announcement": "anúncios do grupo",
       "group_approval_threshold": "limite de aprovação do grupo (número / porcentagem de administradores que devem aprovar uma transação)",
       "group_encrypted": "grupo criptografado",

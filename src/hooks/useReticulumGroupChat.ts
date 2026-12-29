@@ -20,6 +20,10 @@ import {
   writeWarmName,
   type WarmGroupHistory,
 } from '../reticulumChat/chatWarmCache';
+import {
+  CATCH_UP_GATHER_MS,
+  useCatchingUp,
+} from '../reticulumChat/useCatchingUp';
 
 const RETICULUM_CHAT_EVENT_BATCH_MS = 400;
 const RETICULUM_CHAT_INITIAL_HISTORY_LIMIT = 200;
@@ -586,15 +590,38 @@ export function useReticulumGroupChat(
     void enrichVisibleEvents(eventsToMerge, expectedChatKey);
   }, [enrichVisibleEvents, mergeEvents, updateHasNewer]);
 
+  const { catchingUp, noteArrival, stopCatchingUp } = useCatchingUp();
   const enqueueIncomingEvent = useCallback(
     (event: ReticulumChatHookEvent) => {
+      const timestamp = Number(event.timestamp);
+      const author = String(event.authorAddress);
+      const isCatchingUp = noteArrival(timestamp, author, () => {
+        const eventType = String(event.eventType);
+        const oldest = eventsRef.current[0] as
+          | ReticulumChatHookEvent
+          | undefined;
+        if (
+          eventType.startsWith('channel_') ||
+          eventType.startsWith('category_') ||
+          timestamp < Number(oldest?.timestamp)
+        ) {
+          return false;
+        }
+        // One that is here already comes again when its key has arrived.
+        return ![...eventsRef.current, ...pendingEventsRef.current].some(
+          (known) => (known as ReticulumChatHookEvent).eventId === event.eventId
+        );
+      });
       pendingEventsRef.current.push(event);
       if (batchTimerRef.current) return;
-      batchTimerRef.current = setTimeout(() => {
-        void flushPendingEvents();
-      }, RETICULUM_CHAT_EVENT_BATCH_MS);
+      batchTimerRef.current = setTimeout(
+        () => {
+          void flushPendingEvents();
+        },
+        isCatchingUp ? CATCH_UP_GATHER_MS : RETICULUM_CHAT_EVENT_BATCH_MS
+      );
     },
-    [flushPendingEvents]
+    [flushPendingEvents, noteArrival]
   );
 
   useEffect(() => {
@@ -1025,6 +1052,7 @@ export function useReticulumGroupChat(
 
     return () => {
       cancelled = true;
+      stopCatchingUp();
       closeWarmChat();
       // Kept for the next time this channel opens (its latest page only,
       // and never a window anchored back in time). The ref still holds this
@@ -1069,6 +1097,7 @@ export function useReticulumGroupChat(
     mergeEvents,
     normalizedChannelId,
     replaceHistoryWindow,
+    stopCatchingUp,
     updateHasNewer,
     updateHistoryMode,
     validGroupId,
@@ -1659,6 +1688,7 @@ export function useReticulumGroupChat(
   return {
     enabled,
     events,
+    catchingUp,
     hasOlder,
     hasNewer,
     historyMode,

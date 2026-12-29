@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "正在解密钱包...",
       "descrypt_wallet": "正在解密钱包...",
       "encryption_key": "群组加密密钥正在生成，请稍等几分钟...",
+      "getting_missed_messages": "正在获取你错过的消息…",
       "group_announcement": "群组公告",
       "group_approval_threshold": "群组批准阈值（需要批准交易的管理员数量或百分比）",
       "group_encrypted": "群组已加密",

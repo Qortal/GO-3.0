@@ -51,6 +51,7 @@ import { fetchLibraryGifFile, type LibraryGif } from './gifs/libraryGifs';
 import { MessageSizeLimitLip } from './MessageSizeLimitLip';
 import { ComposerDiscardButton } from './ComposerDiscardButton';
 import { ComposerDismissButton } from './ComposerDismissButton';
+import { ReadingPlace } from './ReadingPlace';
 import {
   COMPOSER_SEND_BUTTON_PX,
   COMPOSER_SEND_ICON_PX,
@@ -140,6 +141,9 @@ export const DISCUSSION_PHONE_FIELD_MAX_HEIGHT =
  * from there, and the typing row never shrinks.
  */
 export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
+
+/** This close to the end, the window goes on to a message that comes in. */
+const NEAR_END_PX = 120;
 
 /** Least time between two split plans while the text stays over the limit. */
 const SPLIT_PLAN_THROTTLE_MS = 300;
@@ -377,6 +381,8 @@ export const ReticulumDiscussionDialog = ({
     measureElement: measureVirtualItem,
     overscan: 8,
   });
+  // ReadingPlace makes up for a row that changed its height, once.
+  rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
 
   const applySplitPlan = (plan: ReticulumDiscussionSplitPlan) => {
     splitPlanRef.current = plan;
@@ -492,12 +498,33 @@ export const ReticulumDiscussionDialog = ({
     setExpiryDurationMs(preferredExpiryDurationMs());
   }, [editor, open, preferredExpiryDurationMs]);
 
+  const isNearEndRef = useRef(true);
+  const noteScrollPlace = useCallback(() => {
+    const place = scrollRef.current;
+    if (!place) return;
+    isNearEndRef.current =
+      place.scrollHeight - place.scrollTop - place.clientHeight < NEAR_END_PX;
+  }, []);
+
+  const shownCountRef = useRef(0);
+  const shownLastRef = useRef('');
   useEffect(() => {
-    if (!open || messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    const justLoaded = shownCountRef.current === 0;
+    const grew = messages.length > shownCountRef.current;
+    const isLastNew = last?.signature !== shownLastRef.current;
+    shownCountRef.current = open ? messages.length : 0;
+    shownLastRef.current = last?.signature;
+    // One that came in further up changes nothing at the end.
+    if (!open || !grew || !(justLoaded || isLastNew)) return;
+    const isOwn = last?.sender === myAddress;
+    // Who reads further up keeps the place when somebody writes.
+    if (!justLoaded && !isOwn && !isNearEndRef.current) return;
     window.requestAnimationFrame(() => {
+      isNearEndRef.current = true;
       rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
     });
-  }, [messages.length, open, rowVirtualizer]);
+  }, [messages, myAddress, open, rowVirtualizer]);
 
   const send = async () => {
     if (!canWrite || !editor || sending || preparingFile || loading) return;
@@ -988,11 +1015,13 @@ export const ReticulumDiscussionDialog = ({
 
       <Box
         data-reticulum-chat-root="true"
+        onScroll={noteScrollPlace}
         ref={scrollRef}
         sx={{
           '--discussion-body-text-color': theme.palette.text.primary,
           flex: 1,
           minHeight: 0,
+          overflowAnchor: 'none',
           overflowX: 'hidden',
           overflowY: 'auto',
           py: 0,
@@ -1136,6 +1165,10 @@ export const ReticulumDiscussionDialog = ({
                 </Box>
               );
             })}
+            <ReadingPlace
+              rows={rowVirtualizer.measurementsCache}
+              virtualizer={rowVirtualizer}
+            />
           </Box>
         )}
       </Box>

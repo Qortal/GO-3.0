@@ -2884,6 +2884,7 @@ export const ChatGroup = ({
   const {
     enabled: reticulumChatEnabled,
     events: reticulumChatEvents,
+    catchingUp: reticulumCatchingUp,
     initialHistoryReady: reticulumInitialHistoryReady,
     hasOlder: reticulumHasOlderMessages,
     hasNewer: reticulumHasNewerMessages,
@@ -6922,10 +6923,9 @@ export const ChatGroup = ({
   );
 
   const loadReticulumDiscussion = useCallback(
-    async (rootEventId: string, showLoading = true) => {
+    async (rootEventId: string) => {
       if (!rootEventId || !reticulumChatEnabled) return;
       const sequence = ++reticulumDiscussionLoadSequenceRef.current;
-      if (showLoading) setIsReticulumDiscussionLoading(true);
       try {
         const events = await getReticulumDiscussionMessages(rootEventId);
         const converted = await Promise.all(
@@ -7015,7 +7015,7 @@ export const ChatGroup = ({
   // A reply shown waiting for its key opens once the key comes: same count.
   const reloadOpenedReticulumDiscussion = useCallback(
     (rootEventId: string) => {
-      void loadReticulumDiscussion(rootEventId, false);
+      void loadReticulumDiscussion(rootEventId);
     },
     [loadReticulumDiscussion]
   );
@@ -7178,7 +7178,7 @@ export const ChatGroup = ({
           });
           return [];
         });
-        await loadReticulumDiscussion(reticulumDiscussionRootId, false);
+        await loadReticulumDiscussion(reticulumDiscussionRootId);
         return true;
       } catch (error) {
         setInfoSnack({
@@ -13679,6 +13679,7 @@ export const ChatGroup = ({
                     // Off screen (keep-alive) the open view is not being
                     // read, so ChatList must not acknowledge unread then.
                     reticulumViewActive={isActive && pageVisible}
+                    reticulumCatchingUp={reticulumCatchingUp}
                     reticulumReadEntryToken={reticulumReadEntryToken}
                     reticulumDiscussionReplyCounts={
                       reticulumChatEnabled
