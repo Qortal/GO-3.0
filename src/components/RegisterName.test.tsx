@@ -22,7 +22,7 @@ const json = ({ status, body }: { status: number; body: unknown }) => ({
 const fetchMock = vi.fn();
 const sendMessage = vi.fn(async () => ({ signature: 'sig' }));
 
-const openDialog = async () => {
+const openDialog = async (detail = {}) => {
   render(
     <RegisterName
       balance={10}
@@ -32,7 +32,7 @@ const openDialog = async () => {
       userInfo={{ address: 'Qme' }}
     />
   );
-  await act(async () => executeEvent('openRegisterName', {}));
+  await act(async () => executeEvent('openRegisterName', detail));
 };
 const type = (value: string) =>
   fireEvent.change(screen.getByRole('textbox'), { target: { value } });
@@ -62,6 +62,15 @@ describe('choosing a name to register', () => {
     await settle();
     expect(screen.getByText('bob is available')).toBeInTheDocument();
     expect(registerButton()).toBeEnabled();
+  });
+
+  it('has the name it was opened for, checked as if it was typed', async () => {
+    fetchMock.mockResolvedValue(json(FREE));
+    await openDialog({ name: 'newcomer' });
+    expect(screen.getByRole('textbox')).toHaveValue('newcomer');
+    await settle();
+    expect(screen.getByText('newcomer is available')).toBeInTheDocument();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('shows the spelling that is registered before it is paid for', async () => {
