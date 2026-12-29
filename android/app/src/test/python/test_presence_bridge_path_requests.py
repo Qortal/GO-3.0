@@ -42,6 +42,9 @@ class _Network:
 
     def __enter__(self):
         self.saved = {name: getattr(pb, name) for name in FAKED}
+        self.hub = types.SimpleNamespace(online=True)
+        self.interfaces = pb.RNS.Transport.interfaces
+        pb.RNS.Transport.interfaces = [self.hub]
         self.request_path = pb.RNS.Transport.request_path
         pb.RNS.Transport.request_path = staticmethod(
             lambda destination, *a, **k: self.asked.append(
@@ -68,7 +71,9 @@ class _Network:
         for name, value in self.saved.items():
             setattr(pb, name, value)
         pb.RNS.Transport.request_path = self.request_path
+        pb.RNS.Transport.interfaces = self.interfaces
         pb._peer_lifecycle.clear()
+        pb._resource_session_path_asked.clear()
 
     def _timer(self, seconds, run, args=()):
         timer = types.SimpleNamespace(start=lambda: self.timers.append((run, args)))
@@ -112,6 +117,17 @@ def test_all_of_them_open_as_soon_as_the_way_is_known():
         assert network.opened == []
         network.seconds(1)
         assert network.opened == ["fast", "bulk"]
+
+
+def test_without_a_hub_nothing_is_asked_and_nothing_waits_for_it():
+    with _Network() as network:
+        network.hub.online = False
+        network.look(PEER, "fast")
+        network.seconds(3)
+        assert network.asked == []
+        network.hub.online = True
+        network.seconds(1)
+        assert network.asked == [(4, PEER)]
 
 
 if __name__ == "__main__":

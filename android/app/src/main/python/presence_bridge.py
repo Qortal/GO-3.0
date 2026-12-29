@@ -25376,23 +25376,32 @@ def _resource_session_create_link(state: Dict[str, Any], outbound) -> None:
         )
 
 
+# peer -> time.monotonic() of the last question for the way to it that went out.
+_resource_session_path_asked: Dict[str, float] = {}
+
+
 def _resource_session_request_path(destination_hash: bytes, peer_hash: str) -> bool:
     """Whether a session may open its Link; asks the network for a missing path.
 
     Every waiting session looks each second. One request in a few seconds does
     for all sessions of a peer: each one travels through the whole network and,
-    from Reticulum 1.6 on, takes a stamp to be worked out.
+    from Reticulum 1.6 on, takes a stamp to be worked out. Without a hub none
+    goes out, so none is made and the next one doesn't wait for it.
     """
     if not _reticulum_has_path(destination_hash):
-        lifecycle = _lifecycle_state_for_peer(peer_hash) or {}
-        asked_at = lifecycle.get("last_request_path_at")
-        if (
-            isinstance(asked_at, (int, float))
-            and 0
-            <= time.time() - asked_at
-            < _RESOURCE_SESSION_PATH_REFRESH_RETRY_SECONDS
+        if not any(
+            getattr(interface, "online", False)
+            for interface in list(RNS.Transport.interfaces)
         ):
             return False
+        now = time.monotonic()
+        with _state_lock:
+            for peer, asked_at in list(_resource_session_path_asked.items()):
+                if now - asked_at >= _RESOURCE_SESSION_PATH_REFRESH_RETRY_SECONDS:
+                    del _resource_session_path_asked[peer]
+            if peer_hash in _resource_session_path_asked:
+                return False
+            _resource_session_path_asked[peer_hash] = now
     return _request_qchat_file_path(
         destination_hash,
         peer_hash,
