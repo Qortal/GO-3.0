@@ -37,6 +37,7 @@ import Tiptap, {
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
 import { ChatFileTray } from './files/ChatFileTray';
+import { keepKeyboardAsItIs } from './keepKeyboard';
 import { useChatAlbums } from './files/useChatAlbums';
 import {
   releaseWaitingFiles,
@@ -735,12 +736,6 @@ export const ReticulumDiscussionDialog = ({
     </>
   );
 
-  // Stops a tap on a chip's X from taking focus, and the soft keyboard with
-  // it, away from the reply being written.
-  const keepComposerFocus = (event: { preventDefault: () => void }) => {
-    event.preventDefault();
-  };
-
   const composerEditor = (
     <Tiptap
       collapseFormattingTraySignal={formattingResetKey}
@@ -786,7 +781,7 @@ export const ReticulumDiscussionDialog = ({
     <ChatFileTray
       files={files}
       isSending={sending}
-      keepFocus={isMobile ? keepComposerFocus : undefined}
+      keepFocus={isMobile ? keepKeyboardAsItIs : undefined}
       onChange={onFilesChange}
       onSendAgain={() => void send()}
     />

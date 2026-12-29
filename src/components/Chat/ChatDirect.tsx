@@ -158,6 +158,7 @@ import {
   type MessageSplitError,
 } from './MessageSizeLimitLip';
 import { ChatFileTray } from './files/ChatFileTray';
+import { keepKeyboardAsItIs } from './keepKeyboard';
 import { directSendingPlace } from './files/sendChatFile';
 import { useFilesHeldForEdit } from './files/useFilesHeldForEdit';
 import {
@@ -880,14 +881,6 @@ export const ChatDirect = ({
   );
   const pendingLibraryGifRef = useRef(pendingLibraryGif);
   pendingLibraryGifRef.current = pendingLibraryGif;
-  // Android drops the keyboard the moment the editor loses focus, so nothing in
-  // the composer card may take it on the way to being tapped.
-  const preventComposerBlur = useCallback(
-    (event: { preventDefault: () => void }) => {
-      event.preventDefault();
-    },
-    []
-  );
   // The full-screen composer covers this card, attachments and all, so while it
   // is up the chip is rendered inside it instead.
   const composerAttachmentSlot = useFullscreenComposerAttachmentSlot();
@@ -4074,7 +4067,7 @@ export const ChatDirect = ({
           <ComposerDismissButton
             desktopIcon={<ExitIcon />}
             inheritColor
-            keepFocus={preventComposerBlur}
+            keepFocus={keepKeyboardAsItIs}
             label={t('group:dm.dismiss_expiry_notice')}
             onClick={dismissDmExpiryNotice}
           />
@@ -4998,7 +4991,7 @@ export const ChatDirect = ({
                       // of text beside it, so the chip keeps its height.
                       bleed={2}
                       desktopIcon={<ExitIcon />}
-                      keepFocus={preventComposerBlur}
+                      keepFocus={keepKeyboardAsItIs}
                       label={t('group:chat_group.remove_gif')}
                       onClick={() => setPendingLibraryGif(null)}
                     />
@@ -5010,7 +5003,7 @@ export const ChatDirect = ({
                     files={pendingReticulumFiles}
                     isForEdit={Boolean(onEditMessage)}
                     isSending={isPreparingSend}
-                    keepFocus={preventComposerBlur}
+                    keepFocus={keepKeyboardAsItIs}
                     onChange={setPendingReticulumFiles}
                     onSendAgain={() => void sendMessage()}
                   />
