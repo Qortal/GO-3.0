@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "puretaan lompakon salausta...",
       "descrypt_wallet": "puretaan lompakon salausta...",
       "encryption_key": "ryhmän ensimmäistä yhteistä salaustekijää luodaan. Odota muutama minuutti, että verkko hakee sen. Tarkistetaan 2 minuutin välein...",
+      "getting_missed_messages": "Haetaan viestejä, jotka saapuivat poissa ollessasi…",
       "group_announcement": "ryhmän ilmoitukset",
       "group_approval_threshold": "ryhmän hyväksymisraja (kuinka moni ylläpitäjä hyväksyy tapahtuman)",
       "group_encrypted": "ryhmä on salattu",

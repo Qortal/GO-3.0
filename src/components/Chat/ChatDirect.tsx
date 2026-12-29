@@ -917,6 +917,7 @@ export const ChatDirect = ({
   }, [selectedDirect?.address]);
   const {
     enabled: reticulumDirectEnabled,
+    catchingUp: reticulumDirectCatchingUp,
     messages: reticulumDirectMessages,
     chatReferences: reticulumDirectChatReferences,
     initialHistoryReady: reticulumDirectInitialHistoryReady,
@@ -4767,6 +4768,9 @@ export const ChatDirect = ({
           qchatFileTransferStates={qchatFileTransferStates}
           qchatCompletedTransfers={qchatCompletedTransfers}
           reticulumChatEnabled={reticulumDirectUiEnabled}
+          reticulumCatchingUp={
+            reticulumDirectUiEnabled && reticulumDirectCatchingUp
+          }
           reticulumInitialHistoryReady={
             reticulumDirectInitialHistoryReady &&
             reticulumDirectCallHistoryReady

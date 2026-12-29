@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "décryptage du portefeuille...",
       "descrypt_wallet": "déchiffrement du portefeuille...",
       "encryption_key": "la première clé de chiffrement commune est en cours de création. Veuillez patienter...",
+      "getting_missed_messages": "Récupération des messages manqués…",
       "group_announcement": "annonces du groupe",
       "group_approval_threshold": "seuil d’approbation du groupe (nombre ou pourcentage d’admins requis)",
       "group_encrypted": "groupe chiffré",

@@ -1082,6 +1082,7 @@
       "decrypt_wallet": "dekrüpteerin rahakotti...",
       "descrypt_wallet": "rahakoti dekrüpteerimine...",
       "encryption_key": "rühma esimene ühine krüpteerimisvõti on loomisel. Palun oota paar minutit, kuni võrk selle kätte saab. Kontrollitakse iga 2 minuti tagant...",
+      "getting_missed_messages": "Vahepeal saabunud sõnumite toomine…",
       "group_announcement": "rühma teadaanded",
       "group_approval_threshold": "rühma kinnituslävi (administraatorite arv / protsent, kes peavad tehingu kinnitama)",
       "group_encrypted": "rühm krüpteeritud",

@@ -50,6 +50,10 @@ import {
   writeWarmDirectHistory,
   writeWarmName,
 } from '../reticulumChat/chatWarmCache';
+import {
+  CATCH_UP_GATHER_MS,
+  useCatchingUp,
+} from '../reticulumChat/useCatchingUp';
 
 const RETICULUM_DIRECT_EVENT_BATCH_MS = 250;
 /** As many events as one history read brings (getDirectHistory). */
@@ -1057,16 +1061,25 @@ export function useReticulumDirectChat(
     });
   }, []);
 
+  const { catchingUp, noteArrival, stopCatchingUp } = useCatchingUp();
   const enqueue = useCallback(
     (event: ReticulumDmEvent) => {
+      // One that is here already comes again when it was delivered or opened.
+      const isCatchingUp = noteArrival(
+        event.timestamp,
+        () =>
+          ![...eventsRef.current, ...pendingRef.current].some(
+            (known) => known.eventId === event.eventId
+          )
+      );
       pendingRef.current.push(event);
       if (batchTimerRef.current) return;
       batchTimerRef.current = setTimeout(
         flushPending,
-        RETICULUM_DIRECT_EVENT_BATCH_MS
+        isCatchingUp ? CATCH_UP_GATHER_MS : RETICULUM_DIRECT_EVENT_BATCH_MS
       );
     },
-    [flushPending]
+    [flushPending, noteArrival]
   );
 
   useEffect(() => {
@@ -1397,6 +1410,7 @@ export function useReticulumDirectChat(
     );
     return () => {
       cancelled = true;
+      stopCatchingUp();
       closeWarmChat();
       // Kept for the next time this chat opens, with what came in live (only
       // this chat's: the list can still hold another DM's late events).
@@ -1434,6 +1448,7 @@ export function useReticulumDirectChat(
     myAddress,
     peerAddress,
     setHistoryStart,
+    stopCatchingUp,
     valid,
   ]);
 
@@ -1935,6 +1950,7 @@ export function useReticulumDirectChat(
   return {
     enabled,
     events: conversationEvents,
+    catchingUp,
     loadHistoryFrom,
     loadOlder,
     /**

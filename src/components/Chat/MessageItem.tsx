@@ -3634,8 +3634,10 @@ export const MessageItemComponent = ({
             avatarBlock
           )}
 
-          {/* Right column: header + body + reactions */}
+          {/* Right column: header + body + reactions. ReadingPlace holds on to
+              the first part that isn't marked as being above the text. */}
           <Box
+            data-message-parts=""
             sx={{
               display: 'flex',
               flexDirection: 'column',
@@ -3654,6 +3656,7 @@ export const MessageItemComponent = ({
           >
             {/* Header: sender name + timestamp + edited label inline, toolbar on the right */}
             <Box
+              data-above-text=""
               sx={{
                 alignItems: 'center',
                 display: 'flex',
@@ -3850,6 +3853,7 @@ export const MessageItemComponent = ({
             {/* Reply preview - active reply */}
             {showReplyPreview && reply && (
               <ButtonBase
+                data-above-text=""
                 className={
                   reticulumChatEnabled
                     ? 'reticulum-inline-reply-card'
@@ -4096,6 +4100,7 @@ export const MessageItemComponent = ({
               !reply &&
               (replyExpiredMeta || message?.repliedTo) && (
                 <Box
+                  data-above-text=""
                   sx={{
                     borderLeft: isRepliedToMe
                       ? `2px solid ${theme.palette.warning.main}`

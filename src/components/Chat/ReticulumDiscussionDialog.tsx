@@ -36,6 +36,7 @@ import Tiptap, {
 } from './TipTap';
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
+import { ReadingPlace } from './ReadingPlace';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -67,6 +68,8 @@ import {
 } from '../../utils/chat/splitLongMessage';
 
 const RETICULUM_BLUE = '#2563eb';
+/** This close to the end, the window goes on to a message that comes in. */
+const NEAR_END_PX = 120;
 
 export type ReticulumDiscussionFile = {
   base64?: string;
@@ -377,6 +380,8 @@ export const ReticulumDiscussionDialog = ({
     measureElement: measureVirtualItem,
     overscan: 8,
   });
+  // ReadingPlace makes up for a row that changed its height, once.
+  rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
 
   const applySplitPlan = (plan: ReticulumDiscussionSplitPlan) => {
     splitPlanRef.current = plan;
@@ -492,12 +497,28 @@ export const ReticulumDiscussionDialog = ({
     setExpiryDurationMs(preferredExpiryDurationMs());
   }, [editor, open, preferredExpiryDurationMs]);
 
+  const isNearEndRef = useRef(true);
+  const noteScrollPlace = useCallback(() => {
+    const place = scrollRef.current;
+    if (!place) return;
+    isNearEndRef.current =
+      place.scrollHeight - place.scrollTop - place.clientHeight < NEAR_END_PX;
+  }, []);
+
+  const shownCountRef = useRef(0);
   useEffect(() => {
-    if (!open || messages.length === 0) return;
+    const justLoaded = shownCountRef.current === 0;
+    const grew = messages.length > shownCountRef.current;
+    shownCountRef.current = open ? messages.length : 0;
+    if (!open || !grew) return;
+    const isOwn = messages[messages.length - 1]?.sender === myAddress;
+    // Who reads further up keeps the place when somebody writes.
+    if (!justLoaded && !isOwn && !isNearEndRef.current) return;
     window.requestAnimationFrame(() => {
+      isNearEndRef.current = true;
       rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
     });
-  }, [messages.length, open, rowVirtualizer]);
+  }, [messages, myAddress, open, rowVirtualizer]);
 
   const send = async () => {
     if (!canWrite || !editor || sending || preparingFile || loading) return;
@@ -988,11 +1009,13 @@ export const ReticulumDiscussionDialog = ({
 
       <Box
         data-reticulum-chat-root="true"
+        onScroll={noteScrollPlace}
         ref={scrollRef}
         sx={{
           '--discussion-body-text-color': theme.palette.text.primary,
           flex: 1,
           minHeight: 0,
+          overflowAnchor: 'none',
           overflowX: 'hidden',
           overflowY: 'auto',
           py: 0,
@@ -1136,6 +1159,11 @@ export const ReticulumDiscussionDialog = ({
                 </Box>
               );
             })}
+            <ReadingPlace
+              content={messages}
+              rows={rowVirtualizer.measurementsCache}
+              virtualizer={rowVirtualizer}
+            />
           </Box>
         )}
       </Box>

@@ -50,6 +50,7 @@ import {
   collectChatMedia,
   type ChatMediaGallerySource,
 } from './chatMediaGallery';
+import { ReadingPlace } from './ReadingPlace';
 import { isGoLayout } from '../../layout/goLayout';
 import { landscapeListPadFor } from './landscapeComposer';
 
@@ -216,6 +217,8 @@ type ChatListProps = {
   reticulumUnreadCount?: number;
   onReticulumUnreadAcknowledged?: () => void;
   reticulumViewActive?: boolean;
+  /** The messages missed while this device was away are still coming in. */
+  reticulumCatchingUp?: boolean;
   reticulumReadEntryToken?: number;
   reticulumDiscussionReplyCounts?: Record<string, number>;
   onOpenReticulumDiscussion?: (message: any) => void;
@@ -278,6 +281,7 @@ export const ChatList = ({
   reticulumUnreadCount = 0,
   onReticulumUnreadAcknowledged,
   reticulumViewActive = true,
+  reticulumCatchingUp = false,
   reticulumReadEntryToken,
   reticulumDiscussionReplyCounts,
   onOpenReticulumDiscussion,
@@ -343,11 +347,13 @@ export const ChatList = ({
       setHeaderCollapsed(false);
     };
   }, [chatId, setHeaderCollapsed]);
-  const [highlightedMessageIndex, setHighlightedMessageIndex] = useState<
-    number | null
+  // By their keys: a row's number changes with each message before it.
+  const [highlightedMessageKey, setHighlightedMessageKey] = useState<
+    string | null
   >(null);
-  const [reticulumUnreadBoundaryIndex, setReticulumUnreadBoundaryIndex] =
-    useState<number | null>(null);
+  const [reticulumUnreadBoundaryKey, setReticulumUnreadBoundaryKey] = useState<
+    string | null
+  >(null);
   const hasLoadedInitialRef = useRef(false);
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -362,8 +368,9 @@ export const ChatList = ({
   const lastAutoFillMessageCountRef = useRef(-1);
   const previousMessageCountRef = useRef(0);
   const previousFirstMessageKeyRef = useRef('');
-  const firstRowKeyRef = useRef('');
-  const rowsAddedOnTopRef = useRef(0);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const readingPlaceRef = useRef<ReadingPlace | null>(null);
   const reticulumUnreadPromptShownRef = useRef(false);
   const lastReticulumReadEntryTokenRef = useRef<number | null>(null);
   const reticulumViewWasActiveRef = useRef(false);
@@ -371,6 +378,14 @@ export const ChatList = ({
   const reticulumFollowBottomRef = useRef(false);
   const reticulumReadingPositionLockedRef = useRef(false);
   const reticulumReaderGestureRef = useRef(false);
+  // While missed messages come in, the end is not followed, unless the reader
+  // asks for it: by the button, or with a message of their own.
+  const reticulumCatchingUpRef = useRef(false);
+  const reticulumAskedForEndRef = useRef(false);
+  const reticulumHeldAtEndRef = useRef(false);
+  const knownMessageKeysRef = useRef<Set<string>>(new Set());
+  const newBelowKeysRef = useRef<Set<string>>(new Set());
+  const [newBelowCount, setNewBelowCount] = useState(0);
   const reticulumReactionLayoutRef = useRef<{
     chatIdentity: string;
     signatures: Map<string, string>;
@@ -510,6 +525,12 @@ export const ChatList = ({
       `${chatIdentity}:row:${index}`,
     [chatIdentity]
   );
+
+  // A search/reply jump is still looking for its row, by the row's number.
+  const positioningScrollTarget =
+    reticulumChatEnabled &&
+    reticulumScrollTargetKey !== '' &&
+    positionedReticulumScrollTargetKey !== reticulumScrollTargetKey;
 
   const initialReticulumLandingIndex = useMemo(() => {
     if (
@@ -668,18 +689,26 @@ export const ChatList = ({
     onChange: handleVirtualizerChange,
     overscan: reticulumChatEnabled ? 5 : 10,
     useAnimationFrameWithResizeObserver: false,
-    // Keep the visible Reticulum content anchored when a reply preview or image
-    // settles to a different measured height. If the reader was pinned to the
-    // end, preserve that anchor even when the final row itself grows (for
-    // example when its first reaction is displayed).
-    shouldAdjustScrollPositionOnItemSizeChange: (item, _delta, instance) => {
-      if (!reticulumChatEnabled) return true;
-      if (reticulumPinnedToBottomRef.current) return true;
-      return (
-        item.start < instance.getScrollOffset() + instance.scrollAdjustments
-      );
-    },
   });
+  // It follows its end, or a jump is still on its way: no place to hold.
+  const reticulumListMovesItself = () =>
+    reticulumFollowBottomRef.current ||
+    positionedReticulumChatIdentity !== chatIdentity ||
+    positioningScrollTarget;
+  // ReadingPlace makes up for a row that changed its height. TanStack does it
+  // one row at a time, from the place of the last scroll event: with rows
+  // coming in and growing in the same step, that is no longer the reader's.
+  rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
+    item,
+    _delta,
+    instance
+  ) =>
+    (!reticulumChatEnabled || reticulumListMovesItself()) &&
+    item.start <
+      instance.getScrollOffset() +
+        // Private in its types, but part of its own rule.
+        (instance as unknown as { scrollAdjustments: number })
+          .scrollAdjustments;
   const virtualContentHeight = rowVirtualizer.getTotalSize();
 
   const clearScrollRetries = useCallback(() => {
@@ -729,6 +758,10 @@ export const ChatList = ({
     reticulumFollowBottomRef.current = false;
     reticulumReadingPositionLockedRef.current = false;
     reticulumReaderGestureRef.current = false;
+    reticulumAskedForEndRef.current = false;
+    reticulumHeldAtEndRef.current = false;
+    newBelowKeysRef.current = new Set();
+    setNewBelowCount(0);
     pendingInitialReticulumBottomRef.current = false;
     pendingInitialReticulumUnreadIndexRef.current = null;
     lastScrollMetricsRef.current = {
@@ -736,8 +769,8 @@ export const ChatList = ({
       scrollHeight: 0,
       scrollTop: 0,
     };
-    setHighlightedMessageIndex(null);
-    setReticulumUnreadBoundaryIndex(null);
+    setHighlightedMessageKey(null);
+    setReticulumUnreadBoundaryKey(null);
     setPositionedReticulumScrollTargetKey('');
     setShowScrollButton(false);
     setShowScrollDownButton(false);
@@ -758,14 +791,17 @@ export const ChatList = ({
 
       clearScrollRetries();
       const sequence = scrollRetrySequenceRef.current;
-      const rowsAddedBefore = rowsAddedOnTopRef.current;
+      const key = getMessageKey(messagesRef.current[index], index);
       const scroll = () => {
         if (scrollRetrySequenceRef.current !== sequence) return;
         if (reticulumChatEnabled) {
           const scrollElement = parentRef.current as HTMLDivElement | null;
-          // Older messages can come in on top between two tries.
+          // Other messages can come in before it between two tries.
+          const indexNow = messagesRef.current.findIndex(
+            (message, at) => getMessageKey(message, at) === key
+          );
           const target = rowVirtualizer.getOffsetForIndex(
-            index + rowsAddedOnTopRef.current - rowsAddedBefore,
+            indexNow < 0 ? index : indexNow,
             align
           );
           if (!scrollElement || !target) return;
@@ -785,7 +821,7 @@ export const ChatList = ({
         scrollRetryTimeoutsRef.current.push(timeoutId);
       });
     },
-    [clearScrollRetries, reticulumChatEnabled, rowVirtualizer]
+    [clearScrollRetries, getMessageKey, reticulumChatEnabled, rowVirtualizer]
   );
 
   const scrollToIndexBeforeReveal = useCallback(
@@ -902,7 +938,7 @@ export const ChatList = ({
     };
     pendingInitialReticulumBottomRef.current = false;
     pendingInitialReticulumUnreadIndexRef.current = null;
-    setReticulumUnreadBoundaryIndex(null);
+    setReticulumUnreadBoundaryKey(null);
     setPositionedReticulumChatIdentity('');
     setPositionedReticulumScrollTargetKey('');
     clearInitialReticulumReveal();
@@ -929,6 +965,14 @@ export const ChatList = ({
         scrollElement.clientHeight <=
       1;
     if (reticulumChatEnabled) {
+      if (reticulumCatchingUpRef.current && !reticulumAskedForEndRef.current) {
+        if (reticulumFollowBottomRef.current) {
+          reticulumHeldAtEndRef.current = true;
+        }
+        reticulumFollowBottomRef.current = false;
+        reticulumPinnedToBottomRef.current = false;
+        return false;
+      }
       const readingPositionLocked = reticulumReadingPositionLockedRef.current;
       reticulumPinnedToBottomRef.current = isPinned && !readingPositionLocked;
       if (isPinned && !readingPositionLocked) {
@@ -943,12 +987,6 @@ export const ChatList = ({
     }
     return isPinned;
   }, [reticulumChatEnabled]);
-
-  // A search/reply jump is still looking for its row, by the row's number.
-  const positioningScrollTarget =
-    reticulumChatEnabled &&
-    reticulumScrollTargetKey !== '' &&
-    positionedReticulumScrollTargetKey !== reticulumScrollTargetKey;
 
   const loadOlderFromTop = useCallback(async () => {
     if (!onLoadOlder) return;
@@ -969,45 +1007,35 @@ export const ChatList = ({
     positioningScrollTarget,
   ]);
 
-  // Older messages came in on top. In the same frame as their rows, so
-  // however long those take to draw, the view moves down by as much: the
-  // reader stays at the message they were at. What names a row by its number
-  // follows its message.
-  useLayoutEffect(() => {
-    const previousFirstKey = firstRowKeyRef.current;
-    firstRowKeyRef.current =
-      messages.length > 0 ? String(getMessageKey(messages[0], 0)) : '';
-    if (
-      !reticulumChatEnabled ||
-      !previousFirstKey ||
-      firstRowKeyRef.current === previousFirstKey
-    ) {
-      return;
-    }
-    const added = messages.findIndex(
-      (message, index) =>
-        String(getMessageKey(message, index)) === previousFirstKey
-    );
-    if (added <= 0) return;
-    rowsAddedOnTopRef.current += added;
-    const movedDown = (index: number | null) =>
-      index === null ? null : index + added;
-    setHighlightedMessageIndex(movedDown);
-    setReticulumUnreadBoundaryIndex(movedDown);
+  // Of the messages that came in below the reader, those not seen yet.
+  const updateNewBelow = useCallback(() => {
     const scrollElement = parentRef.current as HTMLDivElement | null;
-    if (!scrollElement || reticulumFollowBottomRef.current) return;
-    // Counts the rows this commit has just measured.
-    rowVirtualizer.getTotalSize();
-    const addedHeight = rowVirtualizer.getOffsetForIndex(added, 'start')?.[0];
-    if (!addedHeight) return;
-    scrollElement.scrollTop =
-      lastScrollMetricsRef.current.scrollTop + addedHeight;
+    const newBelow = newBelowKeysRef.current;
+    if (!scrollElement?.clientHeight || newBelow.size === 0) return;
+    const viewBottom = scrollElement.scrollTop + scrollElement.clientHeight;
+    let count = 0;
+    for (const { key, start } of rowVirtualizer.measurementsCache) {
+      if (!newBelow.has(String(key))) continue;
+      if (start >= viewBottom - 1) count += 1;
+      else newBelow.delete(String(key));
+    }
+    // Deleted meanwhile. One that is known but has no row is on its way in.
+    newBelow.forEach((key) => {
+      if (!knownMessageKeysRef.current.has(key)) newBelow.delete(key);
+    });
+    setNewBelowCount(count);
+  }, [rowVirtualizer]);
+  useLayoutEffect(updateNewBelow, [messages, updateNewBelow]);
+
+  const handleReadingPlaceMoved = (scrollTop: number) => {
+    const scrollElement = parentRef.current as HTMLDivElement | null;
+    if (!scrollElement) return;
     lastScrollMetricsRef.current = {
       clientHeight: scrollElement.clientHeight,
       scrollHeight: scrollElement.scrollHeight,
-      scrollTop: scrollElement.scrollTop,
+      scrollTop,
     };
-  }, [getMessageKey, messages, reticulumChatEnabled, rowVirtualizer]);
+  };
 
   const loadNewerFromBottom = useCallback(async () => {
     if (!onLoadNewer || hasNewerMessages === false) return;
@@ -1057,7 +1085,12 @@ export const ChatList = ({
         !hasNewerMessages &&
         !reticulumReadingPositionLockedRef.current
       ) {
-        reticulumFollowBottomRef.current = true;
+        if (
+          !reticulumCatchingUpRef.current ||
+          reticulumAskedForEndRef.current
+        ) {
+          reticulumFollowBottomRef.current = true;
+        }
       } else if (hasNewerMessages) {
         reticulumFollowBottomRef.current = false;
       } else if (reticulumFollowBottomRef.current) {
@@ -1071,6 +1104,7 @@ export const ChatList = ({
         setShowScrollButton(false);
         setShowScrollDownButton(false);
       }
+      updateNewBelow();
     }
     if (scrollElement.scrollTop <= 160) {
       void loadOlderFromTop();
@@ -1096,6 +1130,37 @@ export const ChatList = ({
     loadNewerFromBottom,
     loadOlderFromTop,
     reticulumChatEnabled,
+    updateNewBelow,
+  ]);
+
+  // The reader stays where the missed messages begin while those come in, and
+  // is back at the end afterwards when all of them fit on one screen.
+  useLayoutEffect(() => {
+    if (!reticulumChatEnabled) return;
+    if (reticulumCatchingUp) {
+      if (reticulumCatchingUpRef.current) return;
+      reticulumCatchingUpRef.current = true;
+      reticulumAskedForEndRef.current = false;
+      isPinnedToBottom();
+      if (reticulumHeldAtEndRef.current) clearScrollRetries();
+      return;
+    }
+    reticulumCatchingUpRef.current = false;
+    if (!reticulumViewActive || !reticulumHeldAtEndRef.current) return;
+    reticulumHeldAtEndRef.current = false;
+    const scrollElement = parentRef.current as HTMLDivElement | null;
+    if (!scrollElement) return;
+    const missed =
+      scrollElement.scrollHeight -
+      scrollElement.scrollTop -
+      scrollElement.clientHeight;
+    if (missed <= scrollElement.clientHeight) scrollToBottom();
+  }, [
+    clearScrollRetries,
+    isPinnedToBottom,
+    reticulumCatchingUp,
+    reticulumChatEnabled,
+    reticulumViewActive,
   ]);
 
   useLayoutEffect(() => {
@@ -1240,7 +1305,10 @@ export const ChatList = ({
       });
     };
 
-    const observer = new ResizeObserver(pinIfFollowing);
+    const observer = new ResizeObserver(() => {
+      readingPlaceRef.current?.shownAgain();
+      pinIfFollowing();
+    });
     observer.observe(scrollElement);
     return () => {
       observer.disconnect();
@@ -1258,6 +1326,8 @@ export const ChatList = ({
     reticulumReaderGestureRef.current = true;
     reticulumFollowBottomRef.current = false;
     reticulumPinnedToBottomRef.current = false;
+    reticulumAskedForEndRef.current = false;
+    reticulumHeldAtEndRef.current = false;
     pendingInitialReticulumBottomRef.current = false;
     cancelReticulumScrollRetries();
     // At the very top the gesture moves nothing, so no scroll event asks.
@@ -1492,6 +1562,31 @@ export const ChatList = ({
     previousFirstMessageKeyRef.current = String(
       getMessageKey(totalMessages[0], 0)
     );
+    if (reticulumChatEnabled) {
+      const knownKeys = knownMessageKeysRef.current;
+      const keys = totalMessages.map((message, index) =>
+        String(getMessageKey(message, index))
+      );
+      knownMessageKeysRef.current = new Set(keys);
+      // Counted from the first missed one on, until the reader has seen all.
+      if (
+        hasLoadedInitialRef.current &&
+        !hasNewerMessages &&
+        !followIncomingReticulumMessages &&
+        (reticulumCatchingUpRef.current || newBelowKeysRef.current.size > 0)
+      ) {
+        keys.forEach((key, index) => {
+          const message = totalMessages[index];
+          if (
+            !knownKeys.has(key) &&
+            !message.isTemp &&
+            message.sender !== myAddress
+          ) {
+            newBelowKeysRef.current.add(key);
+          }
+        });
+      }
+    }
 
     appliedInitialMessagesRef.current = initialMessages;
     appliedTempMessagesRef.current = tempMessages;
@@ -1553,7 +1648,14 @@ export const ChatList = ({
         reticulumUnreadPromptShownRef.current = true;
         pendingInitialReticulumUnreadIndexRef.current =
           firstReticulumUnreadIndex;
-        setReticulumUnreadBoundaryIndex(firstReticulumUnreadIndex);
+        setReticulumUnreadBoundaryKey(
+          String(
+            getMessageKey(
+              totalMessages[firstReticulumUnreadIndex],
+              firstReticulumUnreadIndex
+            )
+          )
+        );
         onReticulumUnreadAcknowledged?.();
       }
 
@@ -1568,7 +1670,13 @@ export const ChatList = ({
       );
 
       if (reticulumChatEnabled) {
-        if (!isInitialLoad && hasNewMessages && !hasPendingScrollTarget) {
+        // Missed ones can all have come in above: only those below count.
+        if (
+          !isInitialLoad &&
+          hasNewMessages &&
+          !hasPendingScrollTarget &&
+          !reticulumCatchingUpRef.current
+        ) {
           setShowScrollButton(true);
           setShowScrollDownButton(false);
         }
@@ -1687,6 +1795,7 @@ export const ChatList = ({
   }, [
     chatIdentity,
     getMessageKey,
+    hasNewerMessages,
     initialMessages,
     isPinnedToBottom,
     myAddress,
@@ -1716,6 +1825,7 @@ export const ChatList = ({
       clearScrollRetries();
       reticulumReadingPositionLockedRef.current = false;
       reticulumReaderGestureRef.current = false;
+      reticulumHeldAtEndRef.current = false;
       const pinToBottom = () => {
         const scrollElement = parentRef.current as HTMLDivElement | null;
         if (!scrollElement) return;
@@ -1787,9 +1897,11 @@ export const ChatList = ({
       if (isLoadingNewerMessages) return;
       const result = await onJumpToLatest();
       if (result && result.success === false) return;
+      reticulumAskedForEndRef.current = true;
       scrollToBottom(undefined, undefined, true, true);
       return;
     }
+    reticulumAskedForEndRef.current = true;
     scrollToBottom();
   };
 
@@ -1815,6 +1927,7 @@ export const ChatList = ({
         // when the reader had scrolled up to reply to an older message. The
         // settle pass re-pins while the optimistic row and then the confirmed
         // one measure taller than estimated — reply quotes especially.
+        reticulumAskedForEndRef.current = true;
         scrollToBottom(undefined, undefined, true, true);
         return;
       }
@@ -1857,6 +1970,8 @@ export const ChatList = ({
         reticulumReaderGestureRef.current = false;
         reticulumFollowBottomRef.current = false;
         reticulumPinnedToBottomRef.current = false;
+        reticulumAskedForEndRef.current = false;
+        reticulumHeldAtEndRef.current = false;
         pendingInitialReticulumBottomRef.current = false;
         if (hiddenScrollTargetKey) {
           scrollToIndexBeforeReveal(idx, hiddenScrollTargetKey);
@@ -1866,13 +1981,16 @@ export const ChatList = ({
       } else {
         rowVirtualizer.scrollToIndex(idx);
       }
-      setHighlightedMessageIndex(idx);
+      setHighlightedMessageKey(
+        String(getMessageKey(messagesRef.current[idx], idx))
+      );
       highlightTimeoutRef.current = setTimeout(() => {
-        setHighlightedMessageIndex(null);
+        setHighlightedMessageKey(null);
         highlightTimeoutRef.current = null;
       }, 1200);
     },
     [
+      getMessageKey,
       reticulumChatEnabled,
       rowVirtualizer,
       scrollToIndexAfterMeasurements,
@@ -2133,7 +2251,11 @@ export const ChatList = ({
           if (updatingReferenceIds.has(message?.signature)) {
             isUpdating = true;
           }
-          if (reticulumChatEnabled && index === reticulumUnreadBoundaryIndex) {
+          if (
+            reticulumChatEnabled &&
+            reticulumUnreadBoundaryKey !== null &&
+            String(getMessageKey(msg, index)) === reticulumUnreadBoundaryKey
+          ) {
             message = { ...message, divide: true };
           }
         }
@@ -2154,12 +2276,13 @@ export const ChatList = ({
     });
   }, [
     chatReferences,
+    getMessageKey,
     messages,
     myAddress,
     myName,
     ownReactionChanges,
     reticulumChatEnabled,
-    reticulumUnreadBoundaryIndex,
+    reticulumUnreadBoundaryKey,
     tempChatReferences,
   ]);
 
@@ -2536,7 +2659,7 @@ export const ChatList = ({
                             isGroupedWithPrevious={isGroupedWithPrevious}
                             isPrivate={isPrivate}
                             isScrollTarget={
-                              highlightedMessageIndex === virtualRow.index
+                              highlightedMessageKey === String(rowKey)
                             }
                             isTemp={!!message?.isTemp}
                             isUpdating={isUpdating}
@@ -2596,11 +2719,74 @@ export const ChatList = ({
                     </Box>
                   );
                 })}
+                {reticulumChatEnabled && (
+                  <ReadingPlace
+                    ref={readingPlaceRef}
+                    content={processedRows}
+                    isMovingItself={reticulumListMovesItself}
+                    onMove={handleReadingPlaceMoved}
+                    rows={rowVirtualizer.measurementsCache}
+                    virtualizer={rowVirtualizer}
+                  />
+                )}
               </Box>
             </Box>
           </Box>
 
+          {reticulumCatchingUp && (
+            <Box
+              role="status"
+              sx={{
+                backgroundColor: alpha(theme.palette.background.paper, 0.92),
+                border: `1px solid ${theme.palette.divider}`,
+                borderRadius: '999px',
+                color: theme.palette.text.secondary,
+                fontSize: '0.75rem',
+                left: '50%',
+                lineHeight: 1.4,
+                maxWidth: 'calc(100% - 32px)',
+                pointerEvents: 'none',
+                position: 'absolute',
+                px: 1.5,
+                py: 0.5,
+                textAlign: 'center',
+                top: 8,
+                transform: 'translateX(-50%)',
+                width: 'max-content',
+                zIndex: 10,
+              }}
+            >
+              {t('group:message.generic.getting_missed_messages')}
+            </Box>
+          )}
+
+          {newBelowCount > 0 && !hasNewerMessages && (
+            <Button
+              onClick={() => void handleGoToLatest()}
+              onMouseDown={keepComposerFocus}
+              onPointerDown={keepComposerFocus}
+              startIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: 20 }} />}
+              sx={{
+                ...scrollButtonSx,
+                ...(useCompactScrollButton ? { bottom: 16, right: 16 } : {}),
+                backgroundColor: theme.palette.primary.dark,
+                color: theme.palette.primary.contrastText,
+                border: `1px solid ${theme.palette.primary.main}`,
+                '&:hover': {
+                  ...scrollButtonSx['&:hover'],
+                  backgroundColor: theme.palette.primary.main,
+                  color: theme.palette.primary.contrastText,
+                },
+              }}
+            >
+              {t('group:groups_widget.reticulum_new_messages', {
+                count: newBelowCount,
+              })}
+            </Button>
+          )}
+
           {(showScrollButton || hasNewerMessages) &&
+            (newBelowCount === 0 || hasNewerMessages) &&
             (useCompactScrollButton ? (
               <Button
                 onClick={() => void handleGoToLatest()}
@@ -2661,6 +2847,7 @@ export const ChatList = ({
           {showScrollDownButton &&
             !showScrollButton &&
             !hasNewerMessages &&
+            newBelowCount === 0 &&
             (useCompactScrollButton ? (
               <Button
                 onClick={() => void handleGoToLatest()}
