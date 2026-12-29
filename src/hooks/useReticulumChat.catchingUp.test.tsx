@@ -189,6 +189,22 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
     expect(hook.result.current.events).toHaveLength(53);
   });
 
+  it('waits for what a busy phone has not looked at yet', async () => {
+    const { hook } = await open();
+    arrive(event(2 * HOUR));
+    arrive(event(HOUR));
+    await wait(quick);
+    // Eight seconds of drawing: the timer runs before what came in meanwhile.
+    vi.setSystemTime(Date.now() + 8_000);
+    await wait(5_000);
+    expect(hook.result.current.catchingUp).toBe(true);
+    arrive(event(HOUR));
+    await wait(1_500);
+    expect(hook.result.current.catchingUp).toBe(true);
+    await wait(4_000);
+    expect(hook.result.current.catchingUp).toBe(false);
+  });
+
   it('does not count a message it has that comes again', async () => {
     const { hook } = await open();
     const known = [event(3 * HOUR), event(2 * HOUR), event(HOUR)];

@@ -13,7 +13,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  */
 const MISSED_AFTER_MS = 2 * 60_000;
 /** With nothing missed coming in for so long, the chat has caught up. */
-export const CAUGHT_UP_AFTER_MS = 5_000;
+const CAUGHT_UP_AFTER_MS = 5_000;
+/** A busy phone runs a timer so late, and what came in is still waiting. */
+const BUSY_AFTER_MS = 500;
+const BUSY_WAIT_MS = 1_000;
 /** What comes in within this time goes into the list together. */
 export const CATCH_UP_GATHER_MS = 1_000;
 
@@ -31,6 +34,18 @@ export const useCatchingUp = () => {
     setCatchingUp(false);
   }, []);
 
+  const stopAfter = useCallback(
+    (wait: number) => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      const due = Date.now() + wait;
+      timerRef.current = setTimeout(() => {
+        if (Date.now() - due > BUSY_AFTER_MS) stopAfter(BUSY_WAIT_MS);
+        else stopCatchingUp();
+      }, wait);
+    },
+    [stopCatchingUp]
+  );
+
   /**
    * Called for each message that comes in, with the time it carries. One old
    * message alone is only late; from the second within a few seconds on, the
@@ -45,13 +60,12 @@ export const useCatchingUp = () => {
         if (catchingUpRef.current || isSecond) {
           catchingUpRef.current = true;
           setCatchingUp(true);
-          if (timerRef.current) clearTimeout(timerRef.current);
-          timerRef.current = setTimeout(stopCatchingUp, CAUGHT_UP_AFTER_MS);
+          stopAfter(CAUGHT_UP_AFTER_MS);
         }
       }
       return catchingUpRef.current;
     },
-    [stopCatchingUp]
+    [stopAfter]
   );
 
   useEffect(() => stopCatchingUp, [stopCatchingUp]);
