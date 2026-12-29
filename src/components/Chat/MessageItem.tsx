@@ -4068,7 +4068,7 @@ export const MessageItemComponent = ({
                         ? t('group:message_item.cannot_open')
                         : t('group:message_item.waiting_for_key')}
                     </Typography>
-                  ) : htmlReply ? (
+                  ) : replyMedia && !replyHasText ? null : htmlReply ? (
                     <MessageDisplay
                       isReply
                       htmlContent={htmlReply}
