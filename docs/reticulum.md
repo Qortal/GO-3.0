@@ -227,6 +227,15 @@ Files are offered and delivered over Reticulum links with the following constrai
 | Signature max future skew | 2 minutes |
 | Bridge attach retry interval | 3 seconds |
 
+## On a Phone (Qortal GO)
+
+GO has no daemon and no mesh coordinator. `android/app/src/main/python/qortal_presence_host.py` runs RNS and its own copy of `presence_bridge.py` inside the app, dials hubs only and never listens. What differs from the desktop:
+
+- **Announces.** RNS holds announces back when a hub sends too many. Those of Hubs and GOs (`qortal-hub-v3.presence.v3`) go past that, up to 60 at once and one a second on each connection; so do those of hubs that announce themselves (10 at once, one every 10 s). The rest wait, and are not checked while they do.
+- **Hubs that announce themselves.** GO reads the discovery announces of RNS itself, not with `autoconnect_discovered_interfaces`: a phone wants few connections, and only useful ones. Linked to nobody for 20 s, or at once if it has never met anybody, it dials up to three of them (public addresses without a network name), after 15 minutes one at a time. One over which no Hub or GO is heard for 5 minutes is let go, or nobody answers for 15. With a link the best two stay, up to 35 minutes without hearing anybody, and are kept for the next start in `found_hubs.json`. Three links over GO's own hubs for 5 minutes make them needless. None is let go in a call.
+- **Short connections.** A hub refuses an address for 12 hours after six connections that ended within 20 s. GO closes none of its own before it is 22 s old, also when it is closed or signed out, and keeps in `hub_short_connections.json` how many each hub has seen. One that has seen three is dialled 22 s after the start, except the first of them, up to five.
+- **Status.** `transport_status()` gives the badge `links` (Hubs and GOs linked to now), `peersHeard` (since the start) and `hubs` (each connection, without its address, with how many were heard first over it).
+
 ## Environment Variables
 
 | Variable | Effect |
