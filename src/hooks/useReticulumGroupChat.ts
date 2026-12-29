@@ -476,14 +476,12 @@ export function useReticulumGroupChat(
           return item;
         }
         changed = true;
-        // The list may hold a newer copy of the event than the one enriched
-        // (opened since its key arrived): keep that copy's payload fields,
-        // and when it expires.
+        // Only the names: the list may hold a newer copy of the event than the
+        // one enriched (opened since its key arrived, or with its expiry).
         return {
-          ...replacement,
-          expiresAt: current.expiresAt,
-          openedPayload: current.openedPayload,
-          payloadState: current.payloadState,
+          ...current,
+          senderName: replacement.senderName,
+          authorPrimaryName: replacement.authorPrimaryName,
         };
       });
       if (!changed || activeChatKeyRef.current !== expectedChatKey) return;
