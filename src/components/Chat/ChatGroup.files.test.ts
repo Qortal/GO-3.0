@@ -417,6 +417,29 @@ describe('a message with several files', () => {
     expect(held).toEqual([]);
   });
 
+  it('keeps the parts of a long text together, and its files apart', async () => {
+    const chat = setupSending([photo, pdf].map(waitingFor), {
+      buildChatGroupMessageParts: ({ parts }: { parts: object[] }) =>
+        parts.map((message) => ({ html: '<p>Look</p>', message })),
+      measureChatGroupComposer: async () => ({
+        parts: [text('Look'), text('and read')],
+        size: 10,
+      }),
+    });
+    await chat.send();
+
+    const rows = rowsOf(chat);
+    expect(rows.map(({ storedFiles }) => storedFiles)).toEqual([
+      ['hash-picture.jpg'],
+      ['hash-staged/paper.pdf'],
+      [],
+    ]);
+    const [first, file, rest] = rows.map(({ splitId }) => splitId);
+    expect(first).toBeTruthy();
+    expect(rest).toBe(first);
+    expect(file).toBeUndefined();
+  });
+
   it('goes on with the others when one is refused for good', async () => {
     const chat = setupSending([photo, pdf, film].map(waitingFor), {
       publishReticulumGroupChatEvent: async (event: any) => {
