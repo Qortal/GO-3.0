@@ -80,4 +80,34 @@ describe('reticulum status on coming back', () => {
     expect(getStatus).toHaveBeenCalledTimes(1);
     off();
   });
+
+  it('says that it connects while the hubs are dialled again', async () => {
+    vi.useFakeTimers();
+    stubFrames();
+    vi.resetModules();
+    getStatus.mockResolvedValue({ online: false, announces: 0 });
+    const { allowReticulumStart, subscribeReticulumStatus } =
+      await import('./reticulumStatus');
+    const phases: string[] = [];
+    const off = subscribeReticulumStatus(({ phase }) => phases.push(phase));
+    const phase = () => phases[phases.length - 1];
+    allowReticulumStart();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(phase()).toBe('offline');
+
+    // Android has taken the network from GO in the background.
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(100_000);
+    phases.length = 0;
+    setHidden(false);
+    expect(phase()).toBe('connecting');
+    runFrame();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(phases).not.toContain('offline');
+
+    // Nothing answers: it says so after a while.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(phase()).toBe('offline');
+    off();
+  });
 });

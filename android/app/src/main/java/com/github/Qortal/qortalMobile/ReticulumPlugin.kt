@@ -226,6 +226,24 @@ class ReticulumPlugin : Plugin() {
             }
         }
 
+        /**
+         * GO is in the front again, or Android lets it use the network again:
+         * dial the hubs that are offline now, not after the reconnect backoff
+         * (up to a minute). Connected ones stay. A no-op while paused.
+         */
+        @JvmStatic
+        fun dialOfflineHubs(reason: String) {
+            presenceWorker.execute {
+                val host = presenceHost
+                if (host == null || !presenceStarted || networkPaused) return@execute
+                try {
+                    host.callAttr("dial_offline_hubs", reason)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Dialling the offline hubs failed ($reason)", t)
+                }
+            }
+        }
+
         /** Redial the hubs after [pauseNetwork]; a no-op when not paused. */
         @JvmStatic
         fun resumeNetwork(reason: String) {

@@ -47,6 +47,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
 - **Less work for strangers** _(mobile)_ — announcements of strangers that are
   held back anyway no longer have their signatures checked first. That was
   most of what a phone with a busy hub did.
+- **Back online at once** _(mobile)_ — Android takes the network away from an
+  app in the background, on newer phones after a minute already. GO tried again
+  with ever longer waits, so it could still say "Offline" up to a minute after
+  you had opened it. It now connects as soon as it is on the screen again or
+  Android gives the network back, and says "Connecting" while it does.
 - **No more shut-outs by a hub** _(mobile)_ — a hub takes nothing more from an
   internet address for 12 hours after six connections that ended within 20
   seconds. Closing GO soon after opening it made such short connections. GO

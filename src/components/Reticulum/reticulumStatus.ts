@@ -203,12 +203,16 @@ async function ensureStarted() {
   ensureBridgeStatusSubscribed();
   // Not Date.now(): GO may correct that in these first seconds.
   const startedAt = performance.now();
+  // When GO last came to the front with its hubs offline: they are dialled
+  // then (dial_offline_hubs in qortal_presence_host.py).
+  let dialledAt = startedAt;
+  const isDialling = () => performance.now() - dialledAt < 30_000;
   const phaseFor = (status: ReticulumStatus): ReticulumPhase => {
     // A hub that works sends within a second or two. One that took the
     // connection and has sent nothing yet may never do (see the silent hubs
     // in qortal_presence_host.py): not online before the first byte.
     if (status.online) return status.rxBytes === 0 ? 'connecting' : 'online';
-    return performance.now() - startedAt < 30_000 ? 'connecting' : 'offline';
+    return isDialling() ? 'connecting' : 'offline';
   };
   try {
     await Reticulum.addListener('status', (s) =>
@@ -240,13 +244,12 @@ async function ensureStarted() {
       }
     };
     const scheduleNext = () => {
-      const connecting =
-        performance.now() - startedAt < 30_000 || current.phase !== 'online';
+      const connecting = isDialling() || current.phase !== 'online';
       const hidden = typeof document !== 'undefined' && document.hidden;
       // The badge says "looking for people" until this changes.
       const looking = current.status?.links === 0 && !hidden;
       const interval = connecting
-        ? performance.now() - startedAt < 30_000
+        ? isDialling()
           ? 3_000
           : 20_000
         : hidden
@@ -268,6 +271,10 @@ async function ensureStarted() {
         resumePollCancel?.();
         resumePollCancel = null;
         if (document.hidden) return;
+        if (current.phase === 'offline') {
+          dialledAt = performance.now();
+          set({ phase: 'connecting' });
+        }
         resumePollCancel = afterNextPaint(
           () => {
             resumePollCancel = null;

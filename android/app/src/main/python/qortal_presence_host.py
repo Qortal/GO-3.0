@@ -27,6 +27,7 @@ Kotlin lifecycle:
     pause_network()           # hub sockets down, bridge stays up (no GO screen)
     resume_network()          # redial the hubs after pause_network()
     refresh_network(reason)   # redial the hubs after a switch of default network
+    dial_offline_hubs(reason) # dial those that are offline now, not after their wait
 """
 
 import base64
@@ -701,6 +702,9 @@ def _install_reconnect_backoff(client_cls):
     later pause/resume made it stale, so a sleeping retry never reopens a hub
     socket behind a pause or races the redial of resume_network.
 
+    When GO comes to the front, or Android gives it the network back, a hub
+    that is offline is dialled at once (dial_offline_hubs).
+
     In a call, and right after a redial in one, _CALL_RETRY_WAITS come before
     that backoff, and no wait is longer than _CALL_REDIAL_SECONDS. A hub whose
     connections keep ending young is left alone for longer each time, as long
@@ -722,6 +726,9 @@ def _install_reconnect_backoff(client_cls):
             generation = _generation_of(self)
         attempts = 0
         wait = float(client_cls.RECONNECT_WAIT)
+        # GO often comes to the front before it notices that Android has ended
+        # its connections: a call for a dial shortly before this counts too.
+        soon_seen, soon_waits = time.monotonic() - _SOON_SECONDS, []
         first_waits = []
         young_ends = _note_connection_end(self)
         patience = 0.0
@@ -745,12 +752,26 @@ def _install_reconnect_backoff(client_cls):
         while True:
             while not self.online and not self.detached:
                 urgent = bool(first_waits)
+                may_dial_soon = _may_dial_soon(self)
+                if _soon_at > soon_seen:
+                    soon_seen = _soon_at
+                    if may_dial_soon:
+                        soon_waits = list(_SOON_WAITS)
+                        wait = float(client_cls.RECONNECT_WAIT)
+                soon = bool(soon_waits) and not urgent and not patience
                 if urgent:
                     time.sleep(first_waits.pop(0))
                 elif patience:
                     _wait_while_another_is_up(self, patience, generation)
                     patience = 0.0
                     urgent = _in_call()
+                elif soon:
+                    time.sleep(soon_waits.pop(0))
+                    urgent = _in_call()
+                elif may_dial_soon:
+                    urgent = _wait_for_next_dial(wait, soon_seen)
+                    if not urgent and _soon_at > soon_seen:
+                        continue
                 else:
                     urgent = _wait_for_next_dial(wait)
                 if _is_stale(self, generation):
@@ -775,7 +796,7 @@ def _install_reconnect_backoff(client_cls):
                     )
                 if not self.online:
                     _after_failed_dial(self, generation)
-                if not urgent:
+                if not urgent and not soon:
                     wait = min(wait * 2.0, float(_RECONNECT_BACKOFF_MAX_SECONDS))
 
             if not self.online and self.detached:
@@ -4570,6 +4591,10 @@ def _note_connection_end(interface, replaced=False):
     elif not replaced:
         if how == "closed by the hub":
             _note_short_end(interface)
+        else:
+            # The hub may have seen this one end as well.
+            cut = getattr(interface, "_qortal_cut_short", ())
+            interface._qortal_cut_short = (*cut, now)[-_SOON_SHORT_ENDS:]
         interface._qortal_young_ends = getattr(interface, "_qortal_young_ends", 0) + 1
         return interface._qortal_young_ends
     return 0
@@ -6471,7 +6496,9 @@ def _start_call_watch():
     global _call_watch, _call_watch_asked
     with _lock:
         _call_watch_asked = True
-        _call_began.set()  # _wait_for_next_dial
+        with _dial_sooner:
+            _call_began.set()
+            _dial_sooner.notify_all()  # _wait_for_next_dial
         if _call_watch is not None and _call_watch.is_alive():
             return
         _call_watch = threading.Thread(
@@ -6828,18 +6855,75 @@ def _call_redial_is_recent(interface):
     return time.monotonic() < getattr(interface, "_qortal_call_redial_until", 0.0)
 
 
-def _wait_for_next_dial(seconds):
+def _wait_for_next_dial(seconds, soon_seen=float("inf")):
     """The wait between two dials of a hub; only a short one while a call runs.
 
-    Returns whether one does.
+    Ends early when a call begins, and when the hubs are to be dialled now
+    (dial_offline_hubs) and that was after ``soon_seen``. Returns whether a
+    call runs.
     """
     if not _in_call():
-        if not _call_began.wait(seconds):
-            return False
+        until = time.monotonic() + seconds
+        with _dial_sooner:
+            while not _call_began.is_set():
+                left = until - time.monotonic()
+                if left <= 0.0 or _soon_at > soon_seen:
+                    return False
+                _dial_sooner.wait(left)
         if _in_call():
             return True
     time.sleep(min(seconds, _CALL_REDIAL_SECONDS))
     return _in_call()
+
+
+# GO in the background: Android closes the connections of an app there and
+# finds no names for it, so all hubs go offline and each dial fails until the
+# network is given back. The waits have grown to a minute by then.
+#
+# The network may come back a moment after GO does, hence several dials. A hub
+# that connections of this address keep ending on too early waits as before
+# (_HUB_YOUNG_SECONDS): it counts them.
+_SOON_WAITS = (0.0, 0.5, 1.0, 1.5)
+_SOON_SECONDS = 10.0
+_SOON_SHORT_ENDS = 3
+_dial_sooner = threading.Condition()
+_soon_at = float("-inf")
+
+
+def _may_dial_soon(interface):
+    """Whether this hub has seen few enough connections end too early."""
+    now = time.monotonic()
+    cut = [
+        at
+        for at in getattr(interface, "_qortal_cut_short", ())
+        if now - at < _SHORT_ENDS_KEPT_SECONDS
+    ]
+    with _short_ends_lock:
+        count, last = _short_ends.get(str(getattr(interface, "name", "")), (0, 0.0))
+    if time.time() - last > _SHORT_ENDS_KEPT_SECONDS:
+        count = 0
+    return count + len(cut) < _SOON_SHORT_ENDS
+
+
+def dial_offline_hubs(reason="front"):
+    """GO has come to the front, or Android lets it use the network again.
+
+    Hubs that are offline are dialled now, and their waits begin anew at 5 s;
+    those that are connected stay as they are. A connection that turns out to
+    be gone within the next seconds counts as well. Returns how many hubs are
+    offline.
+    """
+    global _soon_at
+    with _lock:
+        if not _started or _network_paused:
+            return 0
+    with _dial_sooner:
+        _soon_at = time.monotonic()
+        _dial_sooner.notify_all()
+    offline = [hub for hub in _hub_interfaces() if not getattr(hub, "online", False)]
+    if offline:
+        _log_host(f"dialling now reason={reason} hubs={len(offline)}")
+    return len(offline)
 
 
 def _replace_connection(interface, sock, ready=None):

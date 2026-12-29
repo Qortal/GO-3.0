@@ -10,6 +10,7 @@ final class DefaultNetworkSwitch {
     private boolean hasCurrent;
     private long current;
     private boolean currentLost;
+    private boolean currentBlocked;
 
     /**
      * The default network is {@code handle} now. Returns true when it
@@ -19,10 +20,23 @@ final class DefaultNetworkSwitch {
      */
     synchronized boolean onAvailable(long handle) {
         boolean switched = hasCurrent && (handle != current || currentLost);
+        if (!hasCurrent || handle != current) currentBlocked = false;
         hasCurrent = true;
         current = handle;
         currentLost = false;
         return switched;
+    }
+
+    /**
+     * Android keeps GO off the default network {@code handle}, or no longer
+     * does; it says so after each {@link #onAvailable} too. Returns whether GO
+     * may use it again after it could not.
+     */
+    synchronized boolean onBlocked(long handle, boolean blocked) {
+        if (!hasCurrent || handle != current) return false;
+        boolean free = currentBlocked && !blocked;
+        currentBlocked = blocked;
+        return free;
     }
 
     /**
