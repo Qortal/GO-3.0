@@ -248,8 +248,9 @@ describe('ReadingPlace', () => {
     expect(textAt('m5')).toBe(before);
 
     // The reader scrolls: from there on it is the first one they see.
-    scrollTo(scrollTop - 30);
+    scrollTo(scrollTop - 60);
     const first = textAt('m100')!;
+    expect(first).toBeGreaterThan(0);
     element.setAttribute('data-height', '90');
     act(() => {
       resized.forEach((report) => report([{ target: element }]));
