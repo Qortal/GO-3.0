@@ -51,7 +51,8 @@ const boxOf = (element: Element) => {
     : { top: top + above, height };
 };
 
-const List = ({ rows }: { rows: Row[] }) => {
+/** `answered`: a message whose line with the name says so, 3 pixels higher. */
+const List = ({ answered, rows }: { answered?: string; rows: Row[] }) => {
   const view = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -67,7 +68,9 @@ const List = ({ rows }: { rows: Row[] }) => {
       <div data-content="" data-height={virtualizer.getTotalSize()}>
         {virtualizer.getVirtualItems().map(({ index, key, start }) => (
           <div
-            data-above={rows[index].above ?? 0}
+            data-above={
+              (rows[index].above ?? 0) + (rows[index].id === answered ? 3 : 0)
+            }
             data-height={rows[index].height}
             data-id={rows[index].id}
             data-index={index}
@@ -82,7 +85,6 @@ const List = ({ rows }: { rows: Row[] }) => {
           </div>
         ))}
         <ReadingPlace
-          content={rows}
           isMovingItself={() => movesItself}
           onMove={moves}
           rows={virtualizer.measurementsCache}
@@ -276,6 +278,16 @@ describe('ReadingPlace', () => {
       resized.forEach((report) => report([{ target: element }]));
     });
     expect(textAt(first)).toBe(before);
+  });
+
+  it('holds the text when only the line over it changes', () => {
+    const rows = messages(0, 20).map((row) => ({ ...row, above: 30 }));
+    const { rerender } = render(<List rows={rows} />);
+    // m4 is cut off at the top.
+    scrollTo(560);
+    expect(textAt('m5')).toBe(160);
+    rerender(<List answered="m5" rows={rows} />);
+    expect(textAt('m5')).toBe(160);
   });
 
   it('holds the letters of a message that somebody edits', () => {

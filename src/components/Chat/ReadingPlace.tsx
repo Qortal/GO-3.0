@@ -10,13 +10,11 @@ type HeldRow = {
   edge: 'start' | 'end';
   /** How far that edge is below the top of the view. */
   at: number;
-  /** How far the message's text is below the row's start; null: not known. */
+  /** How far the message's text was below the row's start; null: not known. */
   text: number | null;
 };
 
 type ReadingPlaceProps = {
-  /** What the rows show. Another value: they may have changed. */
-  content: unknown;
   /** The list goes to its end or to a message by itself: nothing is held. */
   isMovingItself?: () => boolean;
   /** The view was moved to this place, before anything was painted. */
@@ -115,9 +113,8 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     const view = this.view();
     if (!view) return null;
     if (this.changedOffScreen) return this.held;
-    const redrawn = previous.content !== this.props.content;
-    this.held = this.rowsInView(view, previous.rows, redrawn);
-    return redrawn || previous.rows !== this.props.rows ? this.held : null;
+    this.held = this.rowsInView(view, previous.rows);
+    return this.held;
   }
 
   componentDidUpdate(
@@ -132,8 +129,8 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     }
     this.changedOffScreen = false;
     if (held && !this.props.isMovingItself?.()) this.holdOn(view, held);
-    // A preview over the text loads without the list being told: by then the
-    // text has already moved.
+    // Compared with next time. By then the text may have moved already: a
+    // preview over it loads without the list being told.
     const { rows } = this.props;
     const first = firstRowFrom(rows, this.topOf(view) - ROW_PADDING);
     this.textTops = new Map(
@@ -170,8 +167,7 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
 
   private rowsInView(
     view: HTMLElement,
-    rows: readonly VirtualItem[],
-    withText: boolean
+    rows: readonly VirtualItem[]
   ): HeldRow[] {
     const top = this.topOf(view);
     const bottom = top + view.clientHeight;
@@ -179,17 +175,14 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     const held: HeldRow[] = [];
     const hold = (row: VirtualItem, edge: HeldRow['edge']) => {
       if (row.end <= row.start) return;
-      held.push({
-        at: row[edge] - top,
-        edge,
-        key: row.key,
-        text:
-          edge === 'end'
-            ? null
-            : withText
-              ? textTopInRow(view, row.index)
-              : (this.textTops.get(row.key) ?? null),
-      });
+      let text: number | null = null;
+      if (edge === 'start') {
+        text = this.textTops.get(row.key) ?? null;
+        if (text === null && held.length === 0) {
+          text = textTopInRow(view, row.index);
+        }
+      }
+      held.push({ at: row[edge] - top, edge, key: row.key, text });
     };
     for (
       let index = first;

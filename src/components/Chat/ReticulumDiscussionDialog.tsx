@@ -1166,7 +1166,6 @@ export const ReticulumDiscussionDialog = ({
               );
             })}
             <ReadingPlace
-              content={messages}
               rows={rowVirtualizer.measurementsCache}
               virtualizer={rowVirtualizer}
             />

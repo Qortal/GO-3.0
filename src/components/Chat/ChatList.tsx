@@ -2740,7 +2740,6 @@ export const ChatList = ({
                 {reticulumChatEnabled && (
                   <ReadingPlace
                     ref={readingPlaceRef}
-                    content={processedRows}
                     isMovingItself={reticulumListMovesItself}
                     onMove={handleReadingPlaceMoved}
                     rows={rowVirtualizer.measurementsCache}
