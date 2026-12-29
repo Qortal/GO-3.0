@@ -3635,9 +3635,14 @@ export const MessageItemComponent = ({
           )}
 
           {/* Right column: header + body + reactions. ReadingPlace holds on to
-              the first part that isn't above the text. */}
+              the text: over it are the header and the answered message. */}
           <Box
-            data-message-parts=""
+            data-parts-above-text={
+              showReplyPreview &&
+              (reply || replyExpiredMeta || message?.repliedTo)
+                ? 2
+                : 1
+            }
             sx={{
               display: 'flex',
               flexDirection: 'column',
@@ -3656,7 +3661,6 @@ export const MessageItemComponent = ({
           >
             {/* Header: sender name + timestamp + edited label inline, toolbar on the right */}
             <Box
-              data-above-text=""
               sx={{
                 alignItems: 'center',
                 display: 'flex',
@@ -4099,7 +4103,6 @@ export const MessageItemComponent = ({
               !reply &&
               (replyExpiredMeta || message?.repliedTo) && (
                 <Box
-                  data-above-text=""
                   sx={{
                     borderLeft: isRepliedToMe
                       ? `2px solid ${theme.palette.warning.main}`

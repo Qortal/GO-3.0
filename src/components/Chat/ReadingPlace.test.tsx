@@ -73,11 +73,8 @@ const List = ({ rows }: { rows: Row[] }) => {
             key={key}
             ref={virtualizer.measureElement}
           >
-            <div data-message-parts="">
-              <div data-above-text="" />
-              <div>
-                <button className="reticulum-inline-reply-card" />
-              </div>
+            <div data-parts-above-text="1">
+              <span />
               <p>{rows[index].id}</p>
             </div>
           </div>

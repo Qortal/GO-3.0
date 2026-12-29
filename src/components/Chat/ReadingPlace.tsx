@@ -43,22 +43,24 @@ const firstRowFrom = (rows: readonly VirtualItem[], top: number) => {
   return low;
 };
 
-const REPLY_CARD = '.reticulum-inline-reply-card';
-const isAboveText = (part: Element) =>
-  part.hasAttribute('data-above-text') ||
-  part.matches(REPLY_CARD) ||
-  part.querySelector(REPLY_CARD) !== null;
-
 /**
  * How far the message itself is below the start of its row. What stands over
- * it comes and goes with the messages before it: the line over the first
- * unread one, the name and the time, the message it answers.
+ * it comes and goes with the messages before it, or loads late: the line over
+ * the first unread one, the name and the time, the message it answers, the
+ * preview of a link.
  */
 const textTopInRow = (view: HTMLElement, index: number): number | null => {
   const row = view.querySelector(`[data-index="${index}"]`);
-  const parts = row?.querySelector('[data-message-parts]')?.children ?? [];
-  const text = Array.from(parts).find((part) => !isAboveText(part));
-  if (!row || !text) return null;
+  const column = row?.querySelector('[data-parts-above-text]');
+  if (!row || !column) return null;
+  const parts = Array.from(column.children).slice(
+    Number(column.getAttribute('data-parts-above-text'))
+  );
+  const text =
+    parts.find(
+      (part) => part.matches('.tiptap') || part.querySelector('.tiptap')
+    ) ?? parts[0];
+  if (!text) return null;
   return text.getBoundingClientRect().top - row.getBoundingClientRect().top;
 };
 
