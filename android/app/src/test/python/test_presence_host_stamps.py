@@ -314,6 +314,92 @@ def test_one_that_fails_stops_no_other():
     assert len(hub.sent) == 1
 
 
+def test_the_thread_could_not_start():
+    """Too many threads for a moment: the next announce tries again."""
+    _setup()
+    hub = Hub()
+    announcements = qortal_stamps._Announcements(lambda _text: None)
+    with mock.patch.object(Transport, "DESTINATION_VALUE", 8.0):
+        destination = _destination()
+        with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            try:
+                announcements.add(destination, app_data=b"first")
+                raise AssertionError("it started")
+            except RuntimeError:
+                pass
+        announcements.add(destination, app_data=b"second")
+        assert _wait_for(lambda: hub.of(RNS.Packet.ANNOUNCE, destination.hash), 10)
+    assert hub.sent[0].data[148:-18] == b"second"
+
+
+def test_an_announce_does_not_overtake_the_one_that_waits():
+    """Others would keep what the older one says: it is sent last."""
+    _setup()
+    hub, stored = Hub(), threading.Event()
+    module = sys.modules["RNS.Destination"]
+    real = module.store_destination_stamp
+
+    def store(*args):
+        stored.wait(5)
+        return real(*args)
+
+    with mock.patch.object(Transport, "DESTINATION_VALUE", 8.0), mock.patch.object(
+        module, "store_destination_stamp", store
+    ):
+        destination = _destination()
+        destination.announce(app_data=b"older")
+        assert _wait_for(lambda: destination.stamp is not None, 10)
+        destination.announce(app_data=b"newer")
+        assert not hub.sent
+        stored.set()
+        assert _wait_for(lambda: hub.sent, 10)
+        assert _wait_for(lambda: not destination.announces_waiting)
+        assert [packet.data[148:-18] for packet in hub.sent] == [b"newer"]
+        time.sleep(1.1)  # not within the same second
+        destination.announce(app_data=b"at once")
+        assert hub.sent[-1].data[148:-18] == b"at once"
+
+
+def test_nobody_who_announces_waits_for_a_better_stamp():
+    """One of a start without the library is worth less than GO makes now."""
+    _setup()
+    hub = Hub()
+    with mock.patch.object(Transport, "DESTINATION_VALUE", 8.0):
+        destination = _destination()
+        destination.announce()
+        assert _wait_for(lambda: hub.sent, 10)
+    with mock.patch.object(Transport, "DESTINATION_VALUE", 60.0):
+        time.sleep(1.1)
+        began = time.monotonic()
+        destination.announce()
+        assert time.monotonic() - began < 0.5
+        assert _wait_for(lambda: destination.stamp_material() in Stamps.active_jobs)
+        Stamps.cancel_work(destination.stamp_material())
+        assert _wait_for(lambda: not destination.announces_waiting)
+    assert len(hub.sent) == 1
+
+
+def test_announces_in_the_same_second():
+    """One to each of the hubs that came up just now, and the newest to all."""
+    _setup()
+    hubs = [Hub() for _ in range(3)]
+    with mock.patch.object(Transport, "DESTINATION_VALUE", 8.0):
+        destination = _destination()
+        assert destination._await_stamp()
+        now = time.time()
+        with mock.patch.object(time, "time", lambda: now):
+            for hub in hubs:
+                destination.announce(app_data=b"open", attached_interface=hub)
+            assert [len(hub.sent) for hub in hubs] == [1, 1, 1]
+            for app_data in (b"older", b"newest"):
+                destination.announce(app_data=app_data)
+            assert [len(hub.sent) for hub in hubs] == [1, 1, 1]
+        assert _wait_for(lambda: all(len(hub.sent) == 2 for hub in hubs), 6)
+        time.sleep(0.1)
+    for hub in hubs:
+        assert [packet.data[148:-18] for packet in hub.sent] == [b"open", b"newest"]
+
+
 def test_the_clock_was_set_back():
     """Everybody ignores an announce that is older than the last one."""
     _setup()
@@ -355,7 +441,7 @@ def test_the_switches_are_off_before_reticulum_starts():
 
 
 def test_announces_without_a_stamp_are_heard():
-    """From every Hub before 3.2 and GO before 0.0.23, while a hub passes them on."""
+    """From older Hubs and GOs, while a hub passes them on."""
     _setup()
     hub = Hub()
     raw, peer = _announce(PEER)

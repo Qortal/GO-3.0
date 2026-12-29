@@ -144,7 +144,8 @@ def _install_search(stamps, path, log=_log):
 
 class _Announcements:
     """Those whose destination has no stamp yet, sent one after the other once
-    they have it. One that comes again before its turn takes the first one's place."""
+    they have it. One that comes again before its turn takes the first one's place,
+    and none of the same destination is sent past them (announces_waiting)."""
 
     def __init__(self, log):
         self._log = log
@@ -156,15 +157,15 @@ class _Announcements:
     def add(self, destination, app_data=None, path_response=False, attached_interface=None, tag=None):
         key = (destination.hash, attached_interface, tag if path_response else None)
         with self._lock:
-            again = key in self._waiting
+            if self._thread is None:
+                thread = threading.Thread(target=self._run, name="stamp-announce", daemon=True)
+                thread.start()  # or the next announcement tries again
+                self._thread = thread
+            if key not in self._waiting:
+                self._turns.put(key)
             self._waiting[key] = (destination, dict(
                 app_data=app_data, path_response=path_response, attached_interface=attached_interface, tag=tag))
-            if again:
-                return
-            if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name="stamp-announce", daemon=True)
-                self._thread.start()
-        self._turns.put(key)
+            destination.announces_waiting = True
 
     def _run(self):
         while True:
@@ -183,12 +184,13 @@ class _Announcements:
                 self._log(f"stamp for an announcement after {took:.1f} s")
             with self._lock:
                 destination, announcement = self._waiting.pop(key)
-            if not stamped:
-                continue
             try:
-                destination._announce(send=True, **announcement)
+                if stamped:
+                    destination._announce(send=True, **announcement)
             except Exception as exc:  # noqa: BLE001
                 self._log(f"an announcement could not be sent: {exc!r}")
+            with self._lock:
+                destination.announces_waiting = any(waiting == destination.hash for waiting, *_ in self._waiting)
 
 
 def install(rns, path=None, log=_log):
