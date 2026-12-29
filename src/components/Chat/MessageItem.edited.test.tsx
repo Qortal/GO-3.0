@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
@@ -103,9 +103,8 @@ describe('the pencil on an edited message', () => {
     renderItem(edited(FIRST, SECOND));
     const pencil = screen.getByRole('img', { name: 'Edited 2 times' });
     fireEvent.touchStart(pencil);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    fireEvent.touchEnd(pencil);
+    fireEvent.click(pencil);
     const hint = await screen.findByRole('tooltip');
     expect(within(hint).getByText('Edited 2 times')).toBeInTheDocument();
     expect(hint.textContent).toBe(
