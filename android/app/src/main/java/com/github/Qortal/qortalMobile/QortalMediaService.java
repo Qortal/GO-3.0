@@ -83,6 +83,7 @@ public class QortalMediaService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
+        if (RecentsCardPolicy.isAppsCard(rootIntent)) return;
         GoMediaHub.get(this).onPageGone();
     }
 
