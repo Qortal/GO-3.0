@@ -540,31 +540,23 @@ export const directMessageSizeBudget = (
     : maximum;
 
 /**
- * Sends the parts of one composer send one after another. Before each part
- * after the first it asks `canContinue`; when that says no, or a part fails,
- * it hands the index of the first unsent part to `keepUnsent` so the rest can
- * be sent again later, and resolves false or rejects with the failure.
+ * Sends the parts of one composer send one after another. When one fails, it
+ * hands the index of the first unsent part to `keepUnsent`, so the rest can
+ * be sent again later, and rejects with the failure.
  */
 export const sendDirectMessagePartsInOrder = async ({
   sends,
-  canContinue,
   keepUnsent,
 }: {
   sends: Array<() => Promise<unknown>>;
-  canContinue: () => boolean;
   keepUnsent: (fromIndex: number) => void;
-}): Promise<boolean> => {
+}): Promise<void> => {
   let sent = 0;
   try {
     for (const send of sends) {
-      if (sent > 0 && !canContinue()) {
-        keepUnsent(sent);
-        return false;
-      }
       await send();
       sent += 1;
     }
-    return true;
   } catch (error) {
     keepUnsent(sent);
     throw error;
@@ -878,7 +870,7 @@ export const ChatDirect = ({
   >([]);
   const pendingReticulumFilesRef = useRef(pendingReticulumFiles);
   pendingReticulumFilesRef.current = pendingReticulumFiles;
-  const { holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
+  const { dropFiles, holdFiles, takeWrittenFiles } = useFilesHeldForEdit(
     Boolean(onEditMessage),
     pendingReticulumFilesRef,
     setPendingReticulumFiles
@@ -1424,7 +1416,6 @@ export const ChatDirect = ({
   const handleReaction = useCallback(
     async (reaction, chatMessage, reactionState = true) => {
       try {
-        if (isSending) return;
         if (
           shouldBlockChatForLowBalance(
             balance,
@@ -1440,7 +1431,6 @@ export const ChatDirect = ({
           );
 
         pauseAllQueues();
-        setIsSending(true);
 
         const otherData = {
           specialId: uid.rnd(),
@@ -1487,12 +1477,10 @@ export const ChatDirect = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
         resumeAllQueues();
       }
     },
     [
-      isSending,
       balance,
       selectedDirect?.address,
       publicKeyOfRecipient,
@@ -1502,22 +1490,23 @@ export const ChatDirect = ({
     ]
   );
 
+  // Not tied to what is being sent, which can take a while with many files.
+  const deletingRef = useRef(new Set<string>());
   const handleReticulumDirectDelete = useCallback(
     async (chatMessage) => {
+      if (
+        !reticulumDirectEnabled ||
+        chatMessage?.reticulumDirect !== true ||
+        chatMessage?.sender !== myAddress
+      ) {
+        return;
+      }
+      const targetEventId = String(
+        chatMessage?.signature || chatMessage?.id || ''
+      ).trim();
+      if (!targetEventId || deletingRef.current.has(targetEventId)) return;
+      deletingRef.current.add(targetEventId);
       try {
-        if (
-          !reticulumDirectEnabled ||
-          chatMessage?.reticulumDirect !== true ||
-          chatMessage?.sender !== myAddress ||
-          isSending
-        ) {
-          return;
-        }
-        const targetEventId = String(
-          chatMessage?.signature || chatMessage?.id || ''
-        ).trim();
-        if (!targetEventId) return;
-        setIsSending(true);
         const result = await sendChatDirect(
           {
             chatReference: targetEventId,
@@ -1540,11 +1529,10 @@ export const ChatDirect = ({
         setOpenSnack(true);
         console.error(error);
       } finally {
-        setIsSending(false);
+        deletingRef.current.delete(targetEventId);
       }
     },
     [
-      isSending,
       myAddress,
       publicKeyOfRecipient,
       reticulumDirectEnabled,
@@ -3557,6 +3545,20 @@ export const ChatDirect = ({
     let ownsSendingState = false;
     let ownsPreparingSend = false;
     let handingOver: WaitingChatFile[] = [];
+    // What left the composer before its files were ready.
+    let wentAhead: {
+      conversation: DirectConversation;
+      html: string;
+      reply: any;
+    } | null = null;
+    const giveWordsBack = () => {
+      if (!wentAhead) return;
+      const { conversation, html, reply } = wentAhead;
+      returnUnsentDirectMessage(conversation, {
+        html,
+        unsent: { files: [], gif: null, reply },
+      });
+    };
     try {
       if (messageSendBlocked) {
         setMessageSizeLimitShakeKey((key) => key + 1);
@@ -3696,16 +3698,6 @@ export const ChatDirect = ({
               clearEditorContent();
               closeMobileCompose();
             }),
-            // A Reticulum DM is shown in whichever conversation this view has
-            // open, so the rest waits once the user has opened another one.
-            canContinue: () => {
-              const shownPeer = reticulumDirectPeerRef.current;
-              return (
-                !reticulumDirectEnabled ||
-                !shownPeer ||
-                shownPeer === newChatRecipient
-              );
-            },
             // Until the first message has gone the text is still in the
             // composer.
             keepUnsent: (fromIndex) => {
@@ -3721,10 +3713,27 @@ export const ChatDirect = ({
 
         // Handed over before anything is sent, so that a file that can't go
         // stops the message while all of it still waits.
+        const sendPeer = String(selectedDirect?.address || '').trim();
+        const conversation: DirectConversation = {
+          account: myAddress,
+          key: directDraftKey(sendPeer),
+        };
         handingOver = hasPendingReticulumResources ? pendingReticulumFiles : [];
+        if (handingOver.length > 0 && !onEditMessage) {
+          // Many files take a while. What is written until they are ready is
+          // the next message already; if this one can't go, its text returns
+          // ahead of that.
+          wentAhead = { conversation, html: htmlContent, reply: replyMessage };
+          setReplyMessage(null);
+          clearEditorContent();
+          closeMobileCompose();
+        }
+        // The messages sent before, also in other chats, go on meanwhile.
+        resumeAllQueues();
         const [firstFile, ...otherFiles] = handingOver.length
           ? await handOverFiles(handingOver)
           : [];
+        pauseAllQueues();
         if (
           handingOver.length > 0 &&
           !firstFile &&
@@ -3732,6 +3741,7 @@ export const ChatDirect = ({
           isEmptyChatHtml(htmlContent)
         ) {
           // Every file was taken out while they were handed over.
+          giveWordsBack();
           return;
         }
 
@@ -3784,18 +3794,13 @@ export const ChatDirect = ({
           isSendingRef.current = false;
           setIsSending(false);
         };
-        const sendPeer = String(selectedDirect?.address || '').trim();
-        const conversation: DirectConversation = {
-          account: myAddress,
-          key: directDraftKey(sendPeer),
-        };
         const keepUnsentFrom = (fromIndex: number) => {
           // Sending it again at once is no double tap.
           lastSentFingerprintRef.current = null;
           const unsent = outgoing.slice(fromIndex);
           const files = filesIn(unsent);
           finishWaitingFiles(filesIn(outgoing.slice(0, fromIndex)));
-          markNotSent(files, t);
+          markNotSent(files, t, { isRest: fromIndex > 0 });
           if (!myAddress || !sendPeer) return;
           returnUnsentDirectMessage(conversation, {
             html: unsent.map(({ html }) => html).join(''),
@@ -3878,15 +3883,9 @@ export const ChatDirect = ({
           // are surfaced here because nothing is awaiting this call any more.
           void sendDirectMessagePartsInOrder({
             sends: partSends.map(({ sendMessageFunc }) => sendMessageFunc),
-            // The DM hook shows each event in whichever conversation this view
-            // has open, so once the user opens another one the rest waits in
-            // this conversation's draft instead of turning up over there.
-            canContinue: () => reticulumDirectPeerRef.current === sendPeer,
             keepUnsent: keepUnsentFrom,
           })
-            .then((allSent) => {
-              if (allSent) finishWaitingFiles(filesIn(outgoing));
-            })
+            .then(() => finishWaitingFiles(filesIn(outgoing)))
             .catch((error) => {
               // This chat can be closed by now, and open anew.
               const composer = directComposerOn(conversation);
@@ -3925,28 +3924,30 @@ export const ChatDirect = ({
         if (reticulumDirectPeerRef.current === sendPeer) {
           // Not released yet: a failed send puts them back. Files picked
           // since stay.
-          setPendingReticulumFiles((files) =>
-            files.filter((file) => !handingOver.includes(file))
-          );
-          pendingLibraryGifRef.current = null;
-          setPendingLibraryGif(null);
-          setReplyMessage(null);
-          setOnEditMessage(null);
-          clearEditorContent();
-          closeMobileCompose();
+          dropFiles(handingOver);
+          if (!wentAhead) {
+            pendingLibraryGifRef.current = null;
+            setPendingLibraryGif(null);
+            setReplyMessage(null);
+            setOnEditMessage(null);
+            clearEditorContent();
+            closeMobileCompose();
+          }
         } else if (myAddress) {
           // Another conversation opened while this was prepared: the composer
           // holds that one's message now, so only what was sent is let go.
-          clearChatDraft(myAddress, conversation.key);
+          if (!wentAhead) clearChatDraft(myAddress, conversation.key);
           const left = takeUnsentDirectMessage(myAddress, conversation.key);
           const files = (left?.files ?? []).filter(
             (file) => !handingOver.includes(file)
           );
-          if (files.length > 0) {
+          // A reply picked since is for the next message.
+          const reply = (wentAhead && left?.reply) || null;
+          if (files.length > 0 || reply) {
             keepUnsentDirectMessage(myAddress, conversation.key, {
               files,
               gif: null,
-              reply: null,
+              reply,
             });
           }
         }
@@ -3954,6 +3955,7 @@ export const ChatDirect = ({
       // send chat message
     } catch (error) {
       markNotSent(handingOver, t);
+      if (ownsSendingState) giveWordsBack();
       const errorMsg = error?.message || error;
       setInfoSnack({
         type: 'error',

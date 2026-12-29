@@ -87,6 +87,18 @@ describe('makeChatFileLook', () => {
     expect(most).toBe(1);
   });
 
+  it('makes none for a file that was taken out before its turn', async () => {
+    let isWanted = true;
+    const [, second] = await Promise.all([
+      makeChatFileLook(picture(10)).then(() => {
+        isWanted = false;
+      }),
+      makeChatFileLook(picture(10), () => isWanted),
+    ]);
+    expect(second).toEqual({});
+    expect(worker.asked).toHaveLength(1);
+  });
+
   it('says nothing about other files, and when it can not be made', async () => {
     expect(
       await makeChatFileLook(

@@ -37,6 +37,16 @@ export function useFilesHeldForEdit(
     return held;
   }, [filesRef]);
 
+  /** These have gone: none of them waits any more, set aside or not. */
+  const dropFiles = useCallback(
+    (gone: readonly WaitingChatFile[]) => {
+      const isLeft = (file: WaitingChatFile) => !gone.includes(file);
+      heldRef.current = heldRef.current?.filter(isLeft) ?? null;
+      setFiles((files) => files.filter(isLeft));
+    },
+    [setFiles]
+  );
+
   useEffect(() => {
     const held = heldRef.current;
     if (isEditing || !held) return;
@@ -44,5 +54,5 @@ export function useFilesHeldForEdit(
     if (held.length) setFiles((picked) => [...held, ...picked]);
   }, [isEditing, setFiles]);
 
-  return { holdFiles, takeWrittenFiles };
+  return { dropFiles, holdFiles, takeWrittenFiles };
 }

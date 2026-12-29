@@ -337,6 +337,8 @@ export const ReticulumDiscussionDialog = ({
   const [splitPlan, setSplitPlan] =
     useState<ReticulumDiscussionSplitPlan>(NO_SPLIT_PLAN);
   const [sending, setSending] = useState(false);
+  // What is being sent has files, and has left the composer already.
+  const [sendingFiles, setSendingFiles] = useState(false);
   // A split reply is going out: the composer is locked until it is done.
   const [sendingSplit, setSendingSplit] = useState(false);
   const splitPlanRef = useRef<ReticulumDiscussionSplitPlan>(NO_SPLIT_PLAN);
@@ -521,7 +523,19 @@ export const ReticulumDiscussionDialog = ({
       return;
     }
     const splitReply = plan.drafts.length > 1;
+    const turn = threadTurnRef.current;
+    // Files take a while. What is written until they are ready is the next
+    // answer already; if this one can't go, its text returns ahead of that.
+    const goesAhead = files.length > 0 && !splitReply;
+    const emptyComposer = () => {
+      editor.commands.clearContent();
+      setExpiryDurationMs(preferredExpiryDurationMs());
+      resetComposerSize();
+      setFormattingResetKey((key) => key + 1);
+    };
     setSending(true);
+    setSendingFiles(goesAhead);
+    if (goesAhead) emptyComposer();
     if (splitReply) {
       // Sending every part takes a while, and nothing typed or attached
       // meanwhile would survive the clear (or the restore of the parts not
@@ -545,13 +559,23 @@ export const ReticulumDiscussionDialog = ({
       // The thread may have been closed (and another one opened) meanwhile:
       // its composer was reset then, and this editor is not the one shown.
       const composerKept =
-        mountedRef.current && openRef.current && !editor.isDestroyed;
+        mountedRef.current &&
+        openRef.current &&
+        turn === threadTurnRef.current &&
+        !editor.isDestroyed;
       if (sent === plan.drafts.length) {
-        if (composerKept) {
-          editor.commands.clearContent();
-          setExpiryDurationMs(preferredExpiryDurationMs());
-          resetComposerSize();
-          setFormattingResetKey((key) => key + 1);
+        if (composerKept && !goesAhead) emptyComposer();
+      } else if (goesAhead) {
+        if (composerKept && hasText) {
+          if (composerHasSendableText(editor.getText())) {
+            editor.commands.insertContentAt(0, htmlContent, {
+              updateSelection: false,
+            });
+          } else {
+            editor.commands.setContent(htmlContent, false);
+          }
+          setExpiryDurationMs(expiryDurationMs);
+          updateComposerSize(editor, true);
         }
       } else if (sent > 0) {
         if (composerKept) {
@@ -584,10 +608,11 @@ export const ReticulumDiscussionDialog = ({
     }
   };
 
-  const closeDisabled = sending;
+  // Many files take a while, and go out without the thread too.
+  const closeDisabled = sending && !sendingFiles;
 
   // Android back closes the thread, not the whole chat under it, and like the
-  // disabled close button it does nothing while a reply is going out.
+  // disabled close button it does nothing while a text is going out.
   useAndroidBack(
     () => {
       if (!closeDisabled) onClose();
@@ -614,8 +639,7 @@ export const ReticulumDiscussionDialog = ({
   const showSizeLip = overSizeLimit && sendableParts !== 1;
   const composerHasContent =
     composerHasSendableText(editor?.getText()) || files.length > 0;
-  const sendDisabled =
-    loading || !canWrite || closeDisabled || !composerHasContent;
+  const sendDisabled = loading || !canWrite || sending || !composerHasContent;
   const sendLabel = t('core:action.send', {
     postProcess: 'capitalizeFirstChar',
   });
@@ -624,7 +648,7 @@ export const ReticulumDiscussionDialog = ({
   // this reply go, as after a send. Nothing goes while a reply is on its
   // way.
   const discardComposer = () => {
-    if (!editor || editor.isDestroyed || closeDisabled) return;
+    if (!editor || editor.isDestroyed || sending) return;
     editor.commands.clearContent();
     releaseWaitingFiles(files);
     onFilesChange(() => []);
@@ -651,7 +675,7 @@ export const ReticulumDiscussionDialog = ({
         <ReticulumMessageExpiryButton
           channelExpiryDurationMs={channelExpiryDurationMs}
           corner
-          disabled={loading || closeDisabled}
+          disabled={loading || sending}
           disabledReason={t('reticulum:discussion.wait_until_ready', {
             postProcess: 'capitalizeFirstChar',
           })}
@@ -660,7 +684,7 @@ export const ReticulumDiscussionDialog = ({
         />
       </Box>
       <ComposerDiscardButton
-        disabled={closeDisabled}
+        disabled={sending}
         idle={!composerHasContent}
         onDiscard={discardComposer}
       />
@@ -722,7 +746,7 @@ export const ReticulumDiscussionDialog = ({
       collapseFormattingTraySignal={formattingResetKey}
       compactActions={isMobile ? renderCornerActions : undefined}
       compactChat
-      disableEnter={!canWrite || loading || closeDisabled}
+      disableEnter={!canWrite || loading || sending}
       enableMentions
       inOverlay
       insertFiles={selectFiles}
@@ -1256,7 +1280,7 @@ export const ReticulumDiscussionDialog = ({
             >
               <ReticulumMessageExpiryButton
                 channelExpiryDurationMs={channelExpiryDurationMs}
-                disabled={loading || closeDisabled}
+                disabled={loading || sending}
                 disabledReason={t('reticulum:discussion.wait_until_ready', {
                   postProcess: 'capitalizeFirstChar',
                 })}

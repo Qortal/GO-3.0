@@ -44,6 +44,7 @@ import { filePreviewAddress } from '../../../../electron/src/reticulum-chat-file
 import { formatTransferBytes } from '../../../utils/qdnDownloadNotifications';
 import { SECTION_SWIPE_IGNORE_ATTR } from '../../Mobile/sectionSwipe/sectionSwipe';
 import { useComposerTouchChrome } from '../ComposerDismissButton';
+import { FileNameWithExtension } from '../FileNameWithExtension';
 import { formatDuration } from './formatDuration';
 import {
   isBeingSent,
@@ -405,8 +406,11 @@ const Tile = ({
             {hasFailed && tryAgain}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography noWrap sx={{ fontSize: '13px', fontWeight: 600 }}>
-              {name}
+            <Typography
+              component="div"
+              sx={{ fontSize: '13px', fontWeight: 600 }}
+            >
+              <FileNameWithExtension fallback={name} name={name} />
             </Typography>
             <Typography
               noWrap
