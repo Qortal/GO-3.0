@@ -117,6 +117,20 @@ describe('the pictures of an album', () => {
     expect(requestResource).toHaveBeenCalledTimes(2);
   });
 
+  it('are not fetched whole when a small one shows them', async () => {
+    const container = show(
+      picture('one', 'a', {
+        metadata: { groupId: 7, small: smallEntry('b') },
+        sizeBytes: 400_000,
+      }),
+      picture('two', 'c')
+    );
+    await arrive('b');
+    await waitFor(() => expect(shownIn(container, 'a')).toBe('file:b'));
+    await waitFor(() => expect(requestResource).toHaveBeenCalledTimes(2));
+    expect(askedFor()).not.toContainEqual([7, 'a', 'one']);
+  });
+
   it('show the tiny one from the message until then', async () => {
     const container = show(
       picture('one', 'a', { metadata: { groupId: 7, preview: TINY_PREVIEW } }),
@@ -148,8 +162,23 @@ describe('the pictures of an album', () => {
     show(picture('one', 'a'), picture('two', 'c'));
     await waitFor(() => expect(requestResource).toHaveBeenCalledTimes(2));
     await act(() => vi.advanceTimersByTimeAsync(12_100));
-    expect(screen.getAllByRole('button', { name: /Try again$/ })).toHaveLength(
-      2
+    const again = screen.getAllByRole('button', { name: /Try again$/ });
+    expect(again).toHaveLength(2);
+    // Well within the time in which nobody is asked twice by itself.
+    fireEvent.click(again[0]);
+    await waitFor(() =>
+      expect(askedFor().filter(([, letter]) => letter === 'a')).toHaveLength(2)
+    );
+  });
+
+  it('are asked for again when they are shown anew after a no', async () => {
+    requestResource.mockResolvedValueOnce({ success: false });
+    show(picture('one', 'a'), picture('two', 'c'));
+    await screen.findByRole('button', { name: 'Photo 1 of 2: Try again' });
+    cleanup();
+    show(picture('one', 'a'), picture('two', 'c'));
+    await waitFor(() =>
+      expect(askedFor().filter(([, letter]) => letter === 'a')).toHaveLength(2)
     );
   });
 

@@ -93,7 +93,8 @@ describe('a message that draws an album', () => {
       picture('three', 'c'),
     ]);
     expect(tiles(container)).toEqual(['a', 'b', 'c'].map(hashOf));
-    expect(screen.queryByText('a.bin')).toBeNull();
+    expect(container.innerHTML).not.toContain('a.bin');
+    expect(screen.queryByRole('button', { name: /^download/i })).toBeNull();
     expect(screen.queryByText(/no message/i)).toBeNull();
     expect(container.querySelector('.MuiLinearProgress-root')).toBeNull();
   });
