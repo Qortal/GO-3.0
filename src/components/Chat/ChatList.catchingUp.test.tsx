@@ -10,18 +10,19 @@ import { ChatList } from './ChatList';
 const ROW = 80;
 const VIEW = 300;
 const virtualizer = vi.hoisted(() => ({
-  count: 0,
   options: null as any,
   measurementsCache: [] as any[],
   scrollOffset: 0,
   get scrollElement() {
     return virtualizer.options.getScrollElement();
   },
-  getTotalSize: () => virtualizer.count * 80,
+  /** Messages whose row has no height. */
+  flat: new Set<string>(),
+  getTotalSize: () => virtualizer.measurementsCache.at(-1)?.end ?? 0,
   getVirtualItems: () => virtualizer.measurementsCache,
   isScrolling: false,
   getOffsetForIndex: (index: number, align: 'start' | 'end') =>
-    [index * 80, align] as const,
+    [virtualizer.measurementsCache[index].start, align] as const,
   measureElement: vi.fn(),
   scrollToIndex: vi.fn(),
   scrollToOffset: vi.fn(),
@@ -30,17 +31,16 @@ const virtualizer = vi.hoisted(() => ({
 vi.mock('@tanstack/react-virtual', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-virtual')>()),
   useVirtualizer: (options: any) => {
-    virtualizer.count = options.count;
     virtualizer.options = options;
+    let start = 0;
     virtualizer.measurementsCache = Array.from(
       { length: options.count },
-      (_, index) => ({
-        index,
-        key: options.getItemKey(index),
-        size: 80,
-        start: index * 80,
-        end: (index + 1) * 80,
-      })
+      (_, index) => {
+        const key = options.getItemKey(index);
+        const size = virtualizer.flat.has(key) ? 0 : 80;
+        start += size;
+        return { index, key, size, start: start - size, end: start };
+      }
     );
     return virtualizer;
   },
@@ -94,7 +94,7 @@ const flushFrames = async () => {
 };
 
 let scrollTop = 0;
-const contentHeight = () => virtualizer.count * ROW;
+const contentHeight = () => virtualizer.getTotalSize();
 const endOf = () => contentHeight() - VIEW;
 const saved = new Map<string, PropertyDescriptor | undefined>();
 const stubMetric = (name: string, descriptor: PropertyDescriptor) => {
@@ -157,6 +157,7 @@ describe('ChatList: catching up', () => {
 
   beforeEach(() => {
     beforeDrawing = () => {};
+    virtualizer.flat.clear();
     nextAnimationFrameId = 1;
     animationFrames = new Map();
     scrollTop = 0;
@@ -269,6 +270,18 @@ describe('ChatList: catching up', () => {
     expect(scrollTop).toBe(endOf());
     await add(message(202));
     expect(scrollTop).toBe(endOf());
+  });
+
+  it('has seen all at the end, also those without a height', async () => {
+    const { add, show } = await open();
+    await show({ reticulumCatchingUp: true });
+    // Three pictures sent at once stand in the row of the first.
+    ['m193', 'm194'].forEach((key) => virtualizer.flat.add(key));
+    await add(...[191, 192, 193, 194].map((at) => message(at)));
+    expect(button(/^4 new messages$/)).toBeInTheDocument();
+    scrollBy(20 * ROW);
+    expect(scrollTop).toBe(endOf());
+    expect(button(/new message/i)).toBeNull();
   });
 
   it('goes along after a tap on the button, until the reader scrolls', async () => {

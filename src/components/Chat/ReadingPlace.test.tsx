@@ -333,6 +333,29 @@ describe('ReadingPlace', () => {
     expect(textAt('m6')).toBe(before);
   });
 
+  it('goes by the next one when it is drawn in the row of another', () => {
+    const rows = messages(0, 20);
+    const { rerender } = render(<List rows={rows} />);
+    scrollTo(530);
+    const before = textAt('m6')!;
+    // Its picture stands in the album of the message before it now.
+    rerender(
+      <List
+        rows={rows.map((row) => {
+          if (row.id === 'm4') return { ...row, height: 400 };
+          return row.id === 'm5' ? { ...row, height: 0 } : row;
+        })}
+      />
+    );
+    act(() => {
+      for (const id of ['m4', 'm5']) {
+        const element = document.querySelector(`[data-id="${id}"]`)!;
+        resized.forEach((report) => report([{ target: element }]));
+      }
+    });
+    expect(textAt('m6')).toBe(before);
+  });
+
   it('does not drift on a screen with 2.6 pixels to each of ours', () => {
     pixelRatio = 2.625;
     let rows = messages(0, 20);

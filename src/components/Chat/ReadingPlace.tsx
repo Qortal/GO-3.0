@@ -213,7 +213,8 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     const { rows } = this.props;
     for (const { at, edge, key, text } of held) {
       const row = rows.find((candidate) => candidate.key === key);
-      if (!row) continue;
+      // Gone, or drawn in another message's row by now.
+      if (!row || row.end <= row.start) continue;
       const textNow = text === null ? null : textTopInRow(view, row.index);
       const top =
         row[edge] - at + (textNow === null ? 0 : textNow - (text ?? 0));

@@ -1024,9 +1024,10 @@ export const ChatList = ({
     if (!scrollElement?.clientHeight || newBelow.size === 0) return;
     const viewBottom = scrollElement.scrollTop + scrollElement.clientHeight;
     let count = 0;
-    for (const { key, start } of rowVirtualizer.measurementsCache) {
+    for (const { end, key, start } of rowVirtualizer.measurementsCache) {
       if (!newBelow.has(String(key))) continue;
-      if (start >= viewBottom - 1) count += 1;
+      // One without a height, at the very end, is not below it.
+      if (start >= viewBottom - 1 && end > viewBottom + 1) count += 1;
       else newBelow.delete(String(key));
     }
     // Deleted meanwhile. One that is known but has no row is on its way in.
