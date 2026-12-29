@@ -46,6 +46,7 @@ vi.mock('./TipTap', async () => {
 });
 vi.mock('./MessageItem', () => ({
   MessageItem: (props: any) => {
+    props.message.images?.[0].startsWith('data:');
     rows.set(props.message.signature, props);
     return null;
   },
@@ -474,6 +475,17 @@ describe('the messages in the window of a conversation', () => {
       reply: null,
       replyExpiredMeta: { missing: true },
     });
+  });
+
+  it('are shown beside one that cannot be drawn, until that one can', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken = { ...MINE, images: [5] };
+    const { show } = await openWindow({}, [FIRST, broken, OTHER]);
+    expect([...rows.keys()]).toEqual(['first', 'other']);
+    expect(screen.getByText(/invalid data/i)).toBeInTheDocument();
+    show([FIRST, MINE, OTHER]);
+    expect(rows.has('mine')).toBe(true);
+    expect(screen.queryByText(/invalid data/i)).toBeNull();
   });
 
   it('are all replies once the first message is deleted', async () => {

@@ -29,6 +29,7 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
 import InsertDriveFileRoundedIcon from '@mui/icons-material/InsertDriveFileRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import ErrorBoundary from '../../common/ErrorBoundary';
 import { MAX_SIZE_MESSAGE } from '../../constants/constants';
 import Tiptap, {
   composerHasSendableText,
@@ -1442,58 +1443,76 @@ export const ReticulumDiscussionDialog = ({
                       p: initial ? '18px' : '16px 18px',
                     }}
                   >
-                    <MessageItem
-                      handleReaction={
-                        canWrite ? rowActions.onReaction : undefined
+                    {/* As in the chat's list: one that can't be drawn leaves
+                        the others alone. */}
+                    <ErrorBoundary
+                      name="discussion-row"
+                      resetKeys={[message, confirmed, reply]}
+                      fallback={
+                        <Typography sx={{ p: 2 }}>
+                          {t('group:message.generic.invalid_data', {
+                            postProcess: 'capitalizeFirstChar',
+                          })}
+                        </Typography>
                       }
-                      isLast={index === messages.length - 1}
-                      isPrivate={false}
-                      isScrollTarget={
-                        Boolean(markedEventId) &&
-                        markedEventId === message?.signature
-                      }
-                      isTemp={false}
-                      isUpdating={false}
-                      lastSignature={String(messages.at(-1)?.signature || '')}
-                      message={message}
-                      myAddress={myAddress}
-                      onDelete={onDelete ? rowActions.onDelete : undefined}
-                      onEdit={canWrite ? rowActions.onEdit : undefined}
-                      onReply={canWrite ? rowActions.onReply : undefined}
-                      onSeen={rowActions.onSeen}
-                      reactions={
-                        ownChanges
-                          ? applyOwnReactions(confirmed, ownChanges, myAddress)
-                          : confirmed || null
-                      }
-                      reply={reply}
-                      replyExpiredMeta={
-                        repliedTo && !reply
-                          ? message?.replyTargetDeleted
-                            ? DELETED_REPLY_TARGET
-                            : MISSING_REPLY_TARGET
-                          : null
-                      }
-                      replyIndex={messageIndexById.get(repliedTo) ?? -1}
-                      reticulumChatEnabled
-                      reticulumDiscussionRootId={rootEventId}
-                      reticulumDiscussionView
-                      reticulumGroupAvatarOwnerName={
-                        reticulumGroupAvatarOwnerName
-                      }
-                      reticulumGroupDisplayName={reticulumGroupDisplayName}
-                      reticulumMemberJoinedByAddress={
-                        reticulumMemberJoinedByAddress
-                      }
-                      reticulumMemberRolesByAddress={
-                        reticulumMemberRolesByAddress
-                      }
-                      reticulumMemberRolesReady={reticulumMemberRolesReady}
-                      reticulumMentionUsers={reticulumMentionUsers}
-                      reticulumChannelLinkAccess={reticulumChannelLinkAccess}
-                      scrollToItem={rowActions.onScrollTo}
-                      selectedGroup={selectedGroup}
-                    />
+                    >
+                      <MessageItem
+                        handleReaction={
+                          canWrite ? rowActions.onReaction : undefined
+                        }
+                        isLast={index === messages.length - 1}
+                        isPrivate={false}
+                        isScrollTarget={
+                          Boolean(markedEventId) &&
+                          markedEventId === message?.signature
+                        }
+                        isTemp={false}
+                        isUpdating={false}
+                        lastSignature={String(messages.at(-1)?.signature || '')}
+                        message={message}
+                        myAddress={myAddress}
+                        onDelete={onDelete ? rowActions.onDelete : undefined}
+                        onEdit={canWrite ? rowActions.onEdit : undefined}
+                        onReply={canWrite ? rowActions.onReply : undefined}
+                        onSeen={rowActions.onSeen}
+                        reactions={
+                          ownChanges
+                            ? applyOwnReactions(
+                                confirmed,
+                                ownChanges,
+                                myAddress
+                              )
+                            : confirmed || null
+                        }
+                        reply={reply}
+                        replyExpiredMeta={
+                          repliedTo && !reply
+                            ? message?.replyTargetDeleted
+                              ? DELETED_REPLY_TARGET
+                              : MISSING_REPLY_TARGET
+                            : null
+                        }
+                        replyIndex={messageIndexById.get(repliedTo) ?? -1}
+                        reticulumChatEnabled
+                        reticulumDiscussionRootId={rootEventId}
+                        reticulumDiscussionView
+                        reticulumGroupAvatarOwnerName={
+                          reticulumGroupAvatarOwnerName
+                        }
+                        reticulumGroupDisplayName={reticulumGroupDisplayName}
+                        reticulumMemberJoinedByAddress={
+                          reticulumMemberJoinedByAddress
+                        }
+                        reticulumMemberRolesByAddress={
+                          reticulumMemberRolesByAddress
+                        }
+                        reticulumMemberRolesReady={reticulumMemberRolesReady}
+                        reticulumMentionUsers={reticulumMentionUsers}
+                        reticulumChannelLinkAccess={reticulumChannelLinkAccess}
+                        scrollToItem={rowActions.onScrollTo}
+                        selectedGroup={selectedGroup}
+                      />
+                    </ErrorBoundary>
                   </Box>
                 </Box>
               );
