@@ -142,6 +142,9 @@ marked _shared_ also affect the desktop Hub. The format is based on
   the friend. The same went for removing one. When a friend can't be added, GO
   now says why: the address is mistyped, the account is still loading, or the
   message that tells them couldn't be sent.
+- **Less battery with GO in the background** _(shared)_ — once GO had more than
+  four neighbours in the network, it checked them about seven times a second
+  without a pause. It rests now until something changes.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
