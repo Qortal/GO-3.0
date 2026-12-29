@@ -708,10 +708,8 @@ export const ChatList = ({
   ) =>
     (!reticulumChatEnabled || reticulumListMovesItself()) &&
     item.start <
-      instance.getScrollOffset() +
-        // Private in its types, but part of its own rule.
-        (instance as unknown as { scrollAdjustments: number })
-          .scrollAdjustments;
+      // Its own rule, of what is private in its types.
+      (instance as any).getScrollOffset() + (instance as any).scrollAdjustments;
   const virtualContentHeight = rowVirtualizer.getTotalSize();
 
   const clearScrollRetries = useCallback(() => {

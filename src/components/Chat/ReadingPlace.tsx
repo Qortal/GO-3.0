@@ -81,8 +81,9 @@ const textTopInRow = (view: HTMLElement, index: number): number | null => {
 /**
  * Keeps the message somebody reads where it is, whatever is added, removed or
  * grows above it or between: the view moves by as much, in the same step in
- * which the rows do. The first message in full view is the one held on to;
- * when it is gone, the next one.
+ * which the rows do. The first message in full view is the one held on to,
+ * until the reader scrolls: one that comes in over it is not read yet, and
+ * its height not known. When it is gone, it is the next one.
  *
  * Stands behind the list's rows, so that they are measured by the time it
  * looks. Each row needs its `data-index`, the view `overflow-anchor: none`.
@@ -91,9 +92,12 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
   /** Where the view was put, and where the screen has it (whole pixels). */
   private putAt = NaN;
   private shownAt = NaN;
+  /** The message held on to, and where the view was then. */
+  private eye: RowKey | null = null;
+  private eyeAt = NaN;
   /** What was held on to when the list was last on screen. */
   private held: HeldRow[] = [];
-  /** Where the text begins in the first rows in view, as last drawn. */
+  /** Where the text begins in the first rows held on to, as last drawn. */
   private textTops = new Map<RowKey, number | null>();
   private changedOffScreen = false;
   private rowsWhenParked: readonly VirtualItem[] | null = null;
@@ -113,7 +117,7 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     const view = this.view();
     if (!view) return null;
     if (this.changedOffScreen) return this.held;
-    this.held = this.rowsInView(view, previous.rows);
+    this.held = this.rowsToHold(view, previous.rows);
     return this.held;
   }
 
@@ -131,13 +135,12 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     if (held && !this.props.isMovingItself?.()) this.holdOn(view, held);
     // Compared with next time. By then the text may have moved already: a
     // preview over it loads without the list being told.
-    const { rows } = this.props;
-    const first = firstRowFrom(rows, this.topOf(view) - ROW_PADDING);
+    const inView = this.rowsInView(view, this.props.rows);
     this.textTops = new Map(
-      rows
-        .slice(first, first + 2)
-        .map((row) => [row.key, textTopInRow(view, row.index)])
+      inView.slice(0, 2).map((row) => [row.key, textTopInRow(view, row.index)])
     );
+    this.eye = inView[0]?.key ?? null;
+    this.eyeAt = view.scrollTop;
   }
 
   /**
@@ -165,39 +168,52 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     return view.scrollTop === this.shownAt ? this.putAt : view.scrollTop;
   }
 
+  /** From the first one in full view down, and first of all the eye's. */
   private rowsInView(
+    view: HTMLElement,
+    rows: readonly VirtualItem[]
+  ): VirtualItem[] {
+    const top = this.topOf(view);
+    const bottom = top + view.clientHeight;
+    const eye = view.scrollTop === this.eyeAt ? this.eye : null;
+    const inView: VirtualItem[] = [];
+    for (
+      let index = firstRowFrom(rows, top - ROW_PADDING);
+      index < rows.length && rows[index].start < bottom;
+      index += 1
+    ) {
+      const row = rows[index];
+      if (row.end <= row.start) continue;
+      if (row.key === eye) inView.unshift(row);
+      else inView.push(row);
+    }
+    return inView;
+  }
+
+  private rowsToHold(
     view: HTMLElement,
     rows: readonly VirtualItem[]
   ): HeldRow[] {
     const top = this.topOf(view);
-    const bottom = top + view.clientHeight;
+    const held = this.rowsInView(view, rows).map((row, place): HeldRow => {
+      const text = this.textTops.get(row.key) ?? null;
+      return {
+        at: row.start - top,
+        edge: 'start',
+        key: row.key,
+        text: text ?? (place === 0 ? textTopInRow(view, row.index) : null),
+      };
+    });
+    // Those above stand in when all in view are gone.
     const first = firstRowFrom(rows, top - ROW_PADDING);
-    const held: HeldRow[] = [];
-    const hold = (row: VirtualItem, edge: HeldRow['edge']) => {
-      if (row.end <= row.start) return;
-      let text: number | null = null;
-      if (edge === 'start') {
-        text = this.textTops.get(row.key) ?? null;
-        if (text === null && held.length === 0) {
-          text = textTopInRow(view, row.index);
-        }
-      }
-      held.push({ at: row[edge] - top, edge, key: row.key, text });
-    };
-    for (
-      let index = first;
-      index < rows.length && rows[index].start < bottom;
-      index += 1
-    ) {
-      hold(rows[index], 'start');
-    }
-    for (
-      let index = first - 1;
-      index >= Math.max(0, first - ROWS_ABOVE);
-      index -= 1
-    ) {
+    const isFilling = (row: VirtualItem) => row.end > top + view.clientHeight;
+    for (const row of rows
+      .slice(Math.max(0, first - ROWS_ABOVE), first)
+      .reverse()) {
+      if (row.end <= row.start) continue;
       // One that fills the whole view may still grow below.
-      hold(rows[index], rows[index].end > bottom ? 'start' : 'end');
+      const edge = isFilling(row) ? 'start' : 'end';
+      held.push({ at: row[edge] - top, edge, key: row.key, text: null });
     }
     return held;
   }

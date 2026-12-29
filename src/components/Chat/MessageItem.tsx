@@ -3639,7 +3639,7 @@ export const MessageItemComponent = ({
           <Box
             data-parts-above-text={
               showReplyPreview &&
-              (reply || replyExpiredMeta || message?.repliedTo)
+              (reply || replyExpiredMeta || (message as any)?.repliedTo)
                 ? 2
                 : 1
             }
