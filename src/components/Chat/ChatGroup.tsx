@@ -360,7 +360,10 @@ import {
 } from './groupChannelAudience';
 import { qortalLandGroupIsPrivate } from '../QortalLand/useQortalLandGroupSend';
 import type { GroupKeyStates } from '../Group/groupE2eKeyLoader';
-import { reticulumPostDeliveryItemFields } from './reticulumPostDeliveryState';
+import {
+  reticulumPostDeliveryItemFields,
+  reticulumPostDeliveryNeedsRefresh,
+} from './reticulumPostDeliveryState';
 import { describeSignerMismatch } from '../../utils/reticulumSignerMismatch';
 import { TOUCH_QUERY } from '../../utils/pointerMedia';
 import { GO_INTERNAL_APP_INFO } from '../../utils/qappApproval';
@@ -7711,6 +7714,7 @@ export const ChatGroup = ({
         ? chatReferences?.[targetEventId]?.edit
         : undefined;
       return Boolean(
+        reticulumPostDeliveryNeedsRefresh(existingMessage, event) ||
         reticulumHistoryEnvelopeNeedsRefresh(
           existingMessage,
           eventSenderName,
