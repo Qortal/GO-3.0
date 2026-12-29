@@ -4,6 +4,13 @@ type ServiceModule = typeof import('./mobileBackgroundService');
 type I18nModule = typeof import('../i18n/i18n');
 
 const native = vi.hoisted(() => ({ platform: true }));
+const told = vi.hoisted(
+  () =>
+    ({}) as {
+      bridge?: (status: unknown) => void;
+      reticulum?: (state: unknown) => void;
+    }
+);
 const plugin = vi.hoisted(
   () =>
     ({}) as {
@@ -21,13 +28,23 @@ vi.mock('@capacitor/preferences', () => ({
 }));
 vi.mock('../bridge/capacitorBridge', () => ({
   getMobileReticulumStatus: () => null,
-  onMobileReticulumStatus: () => () => {},
+  onMobileReticulumStatus: (callback: (status: unknown) => void) => {
+    told.bridge = callback;
+    return () => {};
+  },
 }));
-vi.mock('../components/Reticulum/reticulumStatus', () => ({
+vi.mock('../components/Reticulum/reticulumStatus', async (importOriginal) => ({
   getDeviceOnline: () => true,
-  reticulumDisplayPhase: () => 'online',
+  reticulumDisplayPhase: (
+    await importOriginal<
+      typeof import('../components/Reticulum/reticulumStatus')
+    >()
+  ).reticulumDisplayPhase,
   subscribeDeviceOnline: () => () => {},
-  subscribeReticulumStatus: () => () => {},
+  subscribeReticulumStatus: (callback: (state: unknown) => void) => {
+    told.reticulum = callback;
+    return () => {};
+  },
 }));
 
 const NATIVE_KEYS = [
@@ -168,8 +185,27 @@ describe('status notification', () => {
     expect(both()).toEqual(['Reticulum online', 'online']);
     expect(both(0, 3)).toEqual(['Reticulum online', 'online']);
     await i18n.changeLanguage('fr');
-    expect(both(0)[0]).toBe('Recherche de personnes…');
+    await vi.waitFor(() => expect(both(0)[0]).toBe('Recherche de personnes…'));
     await i18n.changeLanguage('en');
+  });
+
+  it('is told how many are linked', async () => {
+    const { service } = await load();
+    let label = '';
+    service.subscribeMobilePersistentStatusUpdates(
+      () =>
+        ({ onlineCount: 1 }) as ReturnType<
+          Parameters<typeof service.subscribeMobilePersistentStatusUpdates>[0]
+        >,
+      (snapshot) => {
+        label = snapshot.reticulumLabel;
+      }
+    );
+    told.bridge?.({ bridgeState: 'ready' });
+    told.reticulum?.({ phase: 'online', status: { links: 0 } });
+    expect(label).toBe('Looking for people…');
+    told.reticulum?.({ phase: 'online', status: { links: 1 } });
+    expect(label).toBe('Reticulum online');
   });
 
   it('goes on after the clock was set back', async () => {
