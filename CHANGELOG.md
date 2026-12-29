@@ -52,6 +52,8 @@ marked _shared_ also affect the desktop Hub. The format is based on
   with ever longer waits, so it could still say "Offline" up to a minute after
   you had opened it. It now connects as soon as it is on the screen again or
   Android gives the network back, and says "Connecting" while it does.
+  Connections that only look as if they still worked, as after a tunnel, are
+  noticed within half a minute instead of one and a half and made anew.
 - **No more shut-outs by a hub** _(mobile)_ — a hub takes nothing more from an
   internet address for 12 hours after six connections that ended within 20
   seconds. Closing GO soon after opening it made such short connections. GO

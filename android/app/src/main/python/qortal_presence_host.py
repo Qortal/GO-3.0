@@ -27,7 +27,7 @@ Kotlin lifecycle:
     pause_network()           # hub sockets down, bridge stays up (no GO screen)
     resume_network()          # redial the hubs after pause_network()
     refresh_network(reason)   # redial the hubs after a switch of default network
-    dial_offline_hubs(reason) # dial those that are offline now, not after their wait
+    revive_hubs(reason) # dial those that are offline, or silent, now
 """
 
 import base64
@@ -6715,6 +6715,8 @@ def _look_at_quiet_hubs(pb):
         now = time.monotonic()
         frozen = now - _silent_looked_at > _LOOK_GAP_SECONDS
         _silent_looked_at = now
+        if not frozen:
+            _look_whether_all_are_quiet(now)
         for hub in _hub_interfaces():
             if frozen:
                 hub._qortal_asked = None
@@ -6926,6 +6928,125 @@ def dial_offline_hubs(reason="front"):
     return len(offline)
 
 
+# After a while without network, connections can look as they did and still carry
+# nothing: both sides repeat what was lost at ever longer intervals. So when the
+# network may be back, the hubs that count as online are asked something each of
+# them has the answer to, and the ones that stay quiet are dialled anew, as after
+# a change of network. The same when all of them have become quiet at once; a
+# single one is left to the watch above.
+_REVIVE_QUIET_SECONDS = 10.0
+_REVIVE_ALL_QUIET_SECONDS = 15.0
+_REVIVE_ANSWER_SECONDS = 2.5
+# A hub that never answers this keeps its connection: so often, in this time.
+_REVIVE_MOST = 4
+_REVIVE_WINDOW_SECONDS = 900.0
+# Where hubs that all became quiet did answer, that is usual there: they are not
+# asked for that reason again before this has passed.
+_REVIVE_USUAL_SECONDS = 300.0
+_ALL_QUIET = "all quiet"
+_revive_lock = threading.Lock()
+_all_quiet_is_usual_until = float("-inf")
+
+
+def revive_hubs(reason="front"):
+    """The hubs may be needed, or within reach, again: dial those that are
+    offline now, and see which of the others still work.
+
+    ``reason``: "front" when GO comes to the front, "unblocked" when Android
+    lets it use the network again. Returns how many hubs are offline.
+    """
+    offline = dial_offline_hubs(reason)
+    quiet = 0.0 if reason == "unblocked" else _REVIVE_QUIET_SECONDS
+    _ask_quiet_hubs(reason, quiet)
+    return offline
+
+
+def _quiet_seconds(hub, now):
+    """How long nothing has come from this hub, as far as the watch has seen."""
+    if _bytes_in(hub) != getattr(hub, "_qortal_heard_rxb", 0):
+        return 0.0
+    connected_at = getattr(hub, "_qortal_connected_at", None)
+    if connected_at is None:
+        return 0.0
+    return now - max(connected_at, getattr(hub, "_qortal_heard_at", connected_at))
+
+
+def _look_whether_all_are_quiet(now):
+    if now < _all_quiet_is_usual_until:
+        return
+    online = [hub for hub in _hub_interfaces() if getattr(hub, "online", False)]
+    # Those found silent before have their own waits (_is_due_for_redial).
+    online = [hub for hub in online if not _is_silent(hub)]
+    if online and all(
+        _quiet_seconds(hub, now) >= _REVIVE_ALL_QUIET_SECONDS for hub in online
+    ):
+        _ask_quiet_hubs(_ALL_QUIET, _REVIVE_ALL_QUIET_SECONDS)
+
+
+def _ask_quiet_hubs(reason, quiet_seconds):
+    """Ask the connected hubs that have been quiet that long, on a thread."""
+    with _lock:
+        if not _started or _network_paused:
+            return
+    now = time.monotonic()
+    asked = [
+        (hub, hub.socket, _bytes_in(hub))
+        for hub in _hub_interfaces()
+        if getattr(hub, "online", False)
+        and hub.socket is not None
+        and _quiet_seconds(hub, now) >= quiet_seconds
+        and _may_be_revived(hub, now)
+    ]
+    # In a call its own watch looks after the connections (_watch_call_hubs).
+    if asked and not _in_call():
+        threading.Thread(
+            target=_redial_unless_heard,
+            args=(reason, asked),
+            name="presence-host-revive",
+            daemon=True,
+        ).start()
+
+
+def _may_be_revived(hub, now):
+    revived = getattr(hub, "_qortal_revived", ())
+    return (
+        sum(1 for at in revived if now - at < _REVIVE_WINDOW_SECONDS) < _REVIVE_MOST
+    )
+
+
+def _redial_unless_heard(reason, asked):
+    global _all_quiet_is_usual_until
+    if not _revive_lock.acquire(blocking=False):
+        return  # they are being asked
+    try:
+        import presence_bridge as pb
+
+        for hub, _sock, _heard in asked:
+            _ask_for_own_path(pb, hub)
+        until = time.monotonic() + _REVIVE_ANSWER_SECONDS
+        while asked and time.monotonic() < until:
+            time.sleep(0.1)
+            asked = [
+                (hub, sock, heard)
+                for hub, sock, heard in asked
+                if hub.socket is sock and hub.online and _bytes_in(hub) == heard
+            ]
+        now = time.monotonic()
+        if not asked and reason == _ALL_QUIET:
+            _all_quiet_is_usual_until = now + _REVIVE_USUAL_SECONDS
+        if not asked or _in_call():
+            return
+        for hub, _sock, _heard in asked:
+            hub._qortal_revived = (*getattr(hub, "_qortal_revived", ()), now)[
+                -_REVIVE_MOST:
+            ]
+        refresh_network(reason, only={id(sock) for _hub, sock, _heard in asked})
+    except Exception as exc:  # noqa: BLE001 - the watch looks at them as well
+        _log_host(f"asking the hubs failed: {exc}")
+    finally:
+        _revive_lock.release()
+
+
 def _replace_connection(interface, sock, ready=None):
     """The stall watch: take ``sock`` out, if the hub still uses it. ``ready``:
     the connection to use instead, else it is dialled."""
@@ -6984,7 +7105,9 @@ def _refresh_interface(interface, generation, urgent=False, drop=False, ready=No
     )
 
 
-def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=False):
+def refresh_network(
+    reason="network_change", since_switch_seconds=0.0, in_call=False, only=None
+):
     """Redial the hub sockets now, after the phone switched networks.
 
     Moving between Wi-Fi and mobile data leaves the hub sockets on a network
@@ -7005,6 +7128,8 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
     ``in_call``: Kotlin comes 0.5 s after the switch instead of 2 s, so the
     network may not be quite usable yet (see _CALL_RETRY_WAITS).
 
+    ``only``: just the hubs that still use one of these sockets (their id()).
+
     The dials run on one thread per hub, so a dial stuck in DNS never blocks
     the caller. Returns how many hubs are being redialled.
     """
@@ -7024,6 +7149,8 @@ def refresh_network(reason="network_change", since_switch_seconds=0.0, in_call=F
             if not getattr(interface, "initiator", False):
                 continue
             if getattr(interface, "detached", False):
+                continue
+            if only is not None and id(getattr(interface, "socket", None)) not in only:
                 continue
             if getattr(interface, "online", False):
                 if getattr(interface, "_qortal_dialed_at", 0.0) >= cutoff:
