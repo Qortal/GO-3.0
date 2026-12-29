@@ -924,13 +924,14 @@ def _a_hub_that_has_had_enough(h, a, b, pb):
     assert h.refresh_network("switch-3", 0.0, True) == 2
     assert _wait_for(lambda: a.online and a.socket is not old) and _all_online(a, b)
     assert _wait_for(lambda: old.closed, 0.15)
-    # Signed out: at once.
+    # Signed out: no sooner.
     h._close_when_old(None, 1.0)
     late = FakeSock()
     h._network_paused = True
     h._close_when_old(late, time.monotonic())
     h._network_paused = False
-    assert late.closed
+    assert not late.closed
+    assert _wait_for(lambda: late.closed, 0.8)
     # Not known when it came up: nothing to wait for.
     late = FakeSock()
     h._close_when_old(late, None)

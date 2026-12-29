@@ -139,6 +139,7 @@ def _run_phone(folder, port):
             _say(word, *more)
 
     limited_since = None
+    short_ends = os.path.join(folder, h._SHORT_ENDS_FILE)
     while True:
         time.sleep(0.05)
         hubs = h._hub_interfaces()
@@ -150,6 +151,10 @@ def _run_phone(folder, port):
             say_once("strangers", len(late) / 6.0)
         if any(getattr(hub, "_qortal_announced_at", 0) for hub in hubs if h._is_found(hub)):
             say_once("found")
+        if "noted" not in said and os.path.exists(short_ends):
+            with open(short_ends, encoding="utf-8") as fh:
+                if json.load(fh)["young"]:
+                    say_once("noted")
         if any(
             pb._overlay_link_is_fanout_usable(state)
             for state in list(pb._overlay_links_by_id.values())
@@ -246,6 +251,7 @@ def test_when_no_hub_of_its_own_passes_anybody_on():
         peer = world.add("peer", found_port, "open")
         phone = world.add("phone", port)
         assert phone.says("found", 30) is not None
+        assert phone.says("noted", 5) is not None, "a young connection, in the file"
         assert "linked" not in phone.said
         peer.tell()
         assert phone.says("linked", FIRST_LINK_SECONDS) is not None

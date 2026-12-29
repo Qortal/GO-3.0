@@ -873,9 +873,15 @@ def _install_reconnect_backoff(client_cls):
             _open_tunnel(self)
 
     def initial_connect_or_later(self):
-        if _is_found(self):
-            # Nobody knows whether it is still there: the start does not wait.
-            threading.Thread(target=initial_connect, args=(self,), daemon=True).start()
+        wait = _wait_at_start(self)
+
+        def later():
+            time.sleep(wait)
+            initial_connect(self)
+
+        # A found hub may not be there any more: the start does not wait.
+        if wait or _is_found(self):
+            threading.Thread(target=later, daemon=True).start()
         else:
             initial_connect(self)
 
@@ -3882,7 +3888,11 @@ def start(config_dir, true_anchor_ms=None):
             return True
         _use_clock(true_anchor_ms)
         _write_reticulum_config(config_dir)
+        _read_short_ends(config_dir)
         os.environ["QORTAL_RETICULUM_CONFIG_DIR"] = config_dir
+        threading.Thread(
+            target=_keep_short_ends, name="presence-host-short-ends", daemon=True
+        ).start()
         os.environ.setdefault(
             "QORTAL_RNS_LOG_FILE", os.path.join(config_dir, "logfile.bridge.go")
         )
@@ -4440,11 +4450,29 @@ def _log_host(message):
 
 
 def _detach_for_pause(interface):
-    """Close one hub socket and keep its reconnect loop from reopening it."""
+    """Close one hub socket and keep its reconnect loop from reopening it.
+
+    A young one is only laid aside until it is old (_HUB_YOUNG_SECONDS): GO may
+    well be opened again in that time, and closed again.
+    """
     # detach() only sets `detached` when a socket exists; an interface that is
     # between reconnect attempts has none and would redial otherwise.
     interface.detached = True
     interface._qortal_offline_since = None  # until the next dial it is not looked for
+    connected_at = getattr(interface, "_qortal_connected_at", None)
+    sock = getattr(interface, "socket", None)
+    if (
+        sock is not None
+        and connected_at is not None
+        and time.monotonic() - connected_at < _HUB_YOUNG_SECONDS
+    ):
+        interface.online = False
+        _forget_socket(interface, sock)
+        interface.socket = None
+        interface._qortal_connected_at = None
+        _lay_aside(sock)
+        _close_when_old(sock, connected_at)
+        return
     try:
         interface.detach()
     except Exception as exc:  # noqa: BLE001 - best effort, the flag holds
@@ -4509,6 +4537,8 @@ def _note_connection_end(interface, replaced=False):
     if time.monotonic() - connected_at >= _HUB_YOUNG_SECONDS:
         interface._qortal_young_ends = 0
     elif not replaced:
+        if how == "closed by the hub":
+            _note_short_end(interface)
         interface._qortal_young_ends = getattr(interface, "_qortal_young_ends", 0) + 1
         return interface._qortal_young_ends
     return 0
@@ -4675,6 +4705,7 @@ def _dial(interface, generation, initial, urgent, began, ready=None):
     interface._qortal_dead_links = _links_over(interface)
     interface._qortal_dial_failed = False
     interface._qortal_offline_since = None
+    _note_young_connection(interface)
     return sock
 
 
@@ -4925,7 +4956,7 @@ def _close_when_old(sock, connected_at, drop=False):
         return
     close = _drop_quietly if drop else _close_quietly
     left = 0.0
-    if connected_at is not None and not _network_paused:
+    if connected_at is not None:
         left = connected_at + _HUB_YOUNG_SECONDS - time.monotonic()
     if left <= 0.0:
         close(sock)
@@ -4933,6 +4964,135 @@ def _close_when_old(sock, connected_at, drop=False):
     timer = threading.Timer(left, close, args=(sock,))
     timer.daemon = True
     timer.start()
+
+
+def _lay_aside(sock):
+    """Let the hub send next to nothing more over ``sock``, which nobody reads:
+    Android may stop GO before the time to close it has come."""
+    import socket
+
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least
+    except Exception:  # noqa: BLE001 - closed already
+        pass
+
+
+# Android ends GO without a word, and the connections that have just come up
+# with it. So what a hub has seen end too early is kept from one start to the
+# next, as long as the hub keeps it. From the third on, GO dials that hub only
+# once it has been running for a while. One of them is still dialled at once, so
+# that GO is not alone for so long, but none that has seen the most it takes.
+_SHORT_ENDS_FILE = "hub_short_connections.json"
+_SHORT_ENDS_KEPT_SECONDS = 12 * 3600.0
+_SHORT_ENDS_BEFORE_WAIT = 3
+_SHORT_ENDS_MOST = 5
+_short_ends = {}  # hub name -> [how many, when the last one ended]
+# (hub name, when it came up, the same on the monotonic clock)
+_young_connections = []
+_short_ends_lock = threading.Lock()
+_short_ends_changed = threading.Event()
+_running_since = float("-inf")
+_dialled_at_start = False
+
+
+def _count_short_end(name, at):
+    """Hold _short_ends_lock."""
+    count, last = _short_ends.get(name, (0, 0.0))
+    if at - last > _SHORT_ENDS_KEPT_SECONDS:
+        count = 0
+    _short_ends[name] = [count + 1, at]
+
+
+def _read_short_ends(config_dir):
+    """At the start of GO: what the hubs have seen of the starts before."""
+    global _running_since, _dialled_at_start
+    _running_since, _dialled_at_start = time.monotonic(), False
+    now = time.time()
+    with _short_ends_lock:
+        _short_ends.clear()
+        del _young_connections[:]
+        try:
+            with open(
+                os.path.join(config_dir, _SHORT_ENDS_FILE), encoding="utf-8"
+            ) as fh:
+                saved = json.load(fh)
+            for name, (count, last) in saved["ended"].items():
+                last = min(float(last), now)  # the clock may have been wrong
+                if now - last <= _SHORT_ENDS_KEPT_SECONDS:
+                    _short_ends[name] = [int(count), last]
+            for name, came_up in saved["young"]:
+                # Not old when GO was ended, and so was the connection.
+                if now - came_up <= _SHORT_ENDS_KEPT_SECONDS:
+                    _count_short_end(name, min(float(came_up), now))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+
+
+def _save_short_ends():
+    """Take out what is old by now and save the rest. Returns how long until
+    the next one is old, None without any."""
+    now = time.monotonic()
+    with _short_ends_lock:
+        _young_connections[:] = [
+            young for young in _young_connections if now - young[2] < _HUB_YOUNG_SECONDS
+        ]
+        saved = json.dumps(
+            {"ended": _short_ends, "young": [young[:2] for young in _young_connections]}
+        )
+        left = [_HUB_YOUNG_SECONDS - (now - young[2]) for young in _young_connections]
+    folder = os.environ.get("QORTAL_RETICULUM_CONFIG_DIR")
+    if folder:
+        path = os.path.join(folder, _SHORT_ENDS_FILE)
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as fh:
+                fh.write(saved)
+            os.replace(path + ".new", path)
+        except OSError as exc:
+            _log_host(f"short hub connections not saved: {exc}")
+    return min(left, default=None)
+
+
+def _keep_short_ends():
+    """The dials do not wait for the file, a call may wait for them."""
+    while True:
+        left = _save_short_ends()
+        _short_ends_changed.wait(None if left is None else left + 0.1)
+        _short_ends_changed.clear()
+
+
+def _note_young_connection(interface):
+    """A connection has come up; until it is old it must not end."""
+    young = (str(getattr(interface, "name", "")), time.time(), time.monotonic())
+    interface._qortal_young = young
+    with _short_ends_lock:
+        _young_connections.append(young)
+    _short_ends_changed.set()
+
+
+def _note_short_end(interface):
+    """The hub has ended it before that."""
+    young = getattr(interface, "_qortal_young", None)
+    with _short_ends_lock:
+        if young not in _young_connections:
+            return
+        _young_connections.remove(young)
+        _count_short_end(young[0], time.time())
+    _short_ends_changed.set()
+
+
+def _wait_at_start(interface):
+    """How long the first dial of ``interface`` waits."""
+    global _dialled_at_start
+    with _short_ends_lock:
+        count, last = _short_ends.get(str(getattr(interface, "name", "")), (0, 0.0))
+        if time.time() - last > _SHORT_ENDS_KEPT_SECONDS:
+            count = 0
+        if count < _SHORT_ENDS_BEFORE_WAIT or (
+            count < _SHORT_ENDS_MOST and not _dialled_at_start
+        ):
+            _dialled_at_start = True
+            return 0.0
+    return max(0.0, _running_since + _HUB_YOUNG_SECONDS - time.monotonic())
 
 
 def _drop_quietly(sock):
@@ -4952,12 +5112,12 @@ def _drop_stale_socket(interface, sock):
         return
     _forget_socket(interface, sock)
     if interface.socket is sock:
+        # A newer resume owns the interface and dials it next, or will.
+        interface.online = False
+        interface.socket = None
         if _network_paused:
-            _detach_for_pause(interface)
-        else:
-            # A newer resume owns the interface and dials it next.
-            interface.online = False
-            interface.socket = None
+            interface.detached = True
+            _lay_aside(sock)
     _close_when_old(sock, time.monotonic())
 
 
