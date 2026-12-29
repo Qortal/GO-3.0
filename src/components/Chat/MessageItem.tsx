@@ -3008,6 +3008,13 @@ export const MessageItemComponent = ({
   const phoneActionsHold = phoneActions?.mode === 'hold';
   const phoneActionsInteractive = !reticulumDiscussionView;
   const capitalized = { postProcess: 'capitalizeFirstChar' } as const;
+  // Its pictures are messages of their own, and all of them go.
+  const deleteAlbumLabel = album?.length
+    ? t('group:chat_files.delete_all', {
+        ...capitalized,
+        number: album.length + 1,
+      })
+    : '';
   const phoneActionCandidates: Array<
     MessageActionsPopupAction | false | undefined
   > = phoneActions
@@ -3064,7 +3071,7 @@ export const MessageItemComponent = ({
             destructive: true,
             icon: <DeleteOutlineRoundedIcon />,
             key: 'delete',
-            label: t('core:action.delete', capitalized),
+            label: deleteAlbumLabel || t('core:action.delete', capitalized),
             onSelect: () => onDelete(message),
           },
         Boolean(failedSendId) && {
@@ -3413,7 +3420,9 @@ export const MessageItemComponent = ({
 
           {isOwnReticulumDeletable && (
             <Tooltip
-              title={t('group:message_item.delete_shortcut')}
+              title={
+                deleteAlbumLabel || t('group:message_item.delete_shortcut')
+              }
               disableFocusListener
             >
               <ButtonBase
@@ -6047,10 +6056,11 @@ export const MessageItemComponent = ({
                 <DeleteOutlineIcon fontSize="small" />
               </ListItemIcon>
               <Typography className="message-menu-label" variant="inherit">
-                {t('group:message_item.delete_message', {
-                  defaultValue: 'delete message',
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                {deleteAlbumLabel ||
+                  t('group:message_item.delete_message', {
+                    defaultValue: 'delete message',
+                    postProcess: 'capitalizeFirstChar',
+                  })}
               </Typography>
             </MenuItem>
           )}

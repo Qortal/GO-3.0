@@ -139,7 +139,8 @@
   },
   "chat_files": {
     "album_picture": "фото {{number}} из {{total}}",
-    "album_video": "видео {{number}} из {{total}}"
+    "album_video": "видео {{number}} из {{total}}",
+    "delete_all": "удалить все {{number}}"
   },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",

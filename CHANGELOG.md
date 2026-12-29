@@ -21,7 +21,7 @@ marked _shared_ also affect the desktop Hub. The format is based on
 - **Pictures sent at once stand together** _(shared)_ — pictures and videos that
   somebody sent in one go are one album in the chat instead of a message each.
   A tap opens one large, and a swipe goes on to the next; a video is fetched on
-  a tap. Deleting the album deletes all of it.
+  a tap. Deleting the album deletes all of it, and says so.
 - **Big pictures show in the chat** _(shared)_ — a picture that comes with a
   small one of itself shows right away and opens sharp on a tap, where a big one
   was only a card to download. Until a picture is here, its place shows a soft

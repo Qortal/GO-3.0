@@ -135,7 +135,8 @@
   },
   "chat_files": {
     "album_picture": "foto {{number}}/{{total}}",
-    "album_video": "video {{number}}/{{total}}"
+    "album_video": "video {{number}}/{{total}}",
+    "delete_all": "kustuta kõik {{number}}"
   },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",

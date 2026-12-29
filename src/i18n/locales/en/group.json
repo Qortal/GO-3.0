@@ -135,7 +135,8 @@
   },
   "chat_files": {
     "album_picture": "photo {{number}} of {{total}}",
-    "album_video": "video {{number}} of {{total}}"
+    "album_video": "video {{number}} of {{total}}",
+    "delete_all": "delete all {{number}}"
   },
   "chat_group": {
     "admins_area_only": "This area is available to group admins.",
