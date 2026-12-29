@@ -28,6 +28,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
   search on the Apps page. A `qortal://` link with only a name in it opens the
   name's app or else its website; before, it always meant the website.
 
+### Fixed
+
+- **A library search without a result says so** _(shared)_ — Apps showed an
+  empty page with only the word and "(0)" on it.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added

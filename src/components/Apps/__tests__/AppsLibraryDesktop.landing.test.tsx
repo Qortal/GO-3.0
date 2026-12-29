@@ -129,7 +129,13 @@ type Props = {
   isWindowOpen?: boolean;
   isSectionActive?: boolean;
   externalSearchRequest?: { query: string; nonce: number } | null;
+  availableQapps?: { name: string; service: string }[];
 };
+
+const LIBRARY = [
+  { name: 'Q-Tube', service: 'APP' },
+  { name: 'Jukebox', service: 'APP' },
+];
 
 const showTabs = (tabs: Record<string, unknown>[]) =>
   act(() => {
@@ -144,14 +150,12 @@ const renderLibrary = (initial: Props) => {
     isWindowOpen = isShow,
     isSectionActive = true,
     externalSearchRequest = null,
+    availableQapps = LIBRARY,
   }: Props) => (
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <AppsLibraryDesktop
-          availableQapps={[
-            { name: 'Q-Tube', service: 'APP' },
-            { name: 'Jukebox', service: 'APP' },
-          ]}
+          availableQapps={availableQapps}
           categories={[]}
           contentHeight="100%"
           externalSearchRequest={externalSearchRequest}
@@ -366,6 +370,30 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
     expect(back.defaultPrevented).toBe(true);
     expect(shown()).toBe('home');
     expect(scroller().scrollTop).toBe(700);
+  });
+
+  it('says so when nothing matches what was searched for', () => {
+    const search = { query: 'zzfreename', nonce: 1 };
+    // Not before the library has its apps: then nobody knows yet.
+    const view = renderLibrary({
+      isShow: true,
+      externalSearchRequest: search,
+      availableQapps: [],
+    });
+    expect(screen.getByText('zzfreename (0)')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    view.rerender({ isShow: true, externalSearchRequest: search });
+    expect(screen.getByText('zzfreename (0)')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'core:message.generic.no_results'
+    );
+
+    view.rerender({
+      isShow: true,
+      externalSearchRequest: { query: 'tube', nonce: 2 },
+    });
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('shows no earlier results when it opens again', () => {

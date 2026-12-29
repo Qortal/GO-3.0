@@ -61,6 +61,7 @@ import {
   withTabBarSpace,
 } from '../Mobile/mobileBarHeights';
 import { AppsBottomSearch } from '../Mobile/appsSearch/AppsBottomSearch';
+import { PageFilterEmpty } from '../Mobile/appsSearch/PageFilterEmpty';
 import { usePageFilter } from '../Mobile/appsSearch/usePageFilter';
 import { AppsTopBarActions } from '../Mobile/appsTopBar/AppsTopBarActions';
 import { SECTION_SURFACE_TOUCH_ACTION } from '../Mobile/sectionSwipe/sectionSwipe';
@@ -418,6 +419,10 @@ const AppsLibraryDesktopInner = ({
             </Box>
           </Box>
 
+          {/* Not before the library has its apps: nobody knows yet. */}
+          {searchResults.length === 0 && availableQapps.length > 0 ? (
+            <PageFilterEmpty />
+          ) : null}
           {isMobile ? (
             <AppsList>
               {searchResults.map((app) => (
