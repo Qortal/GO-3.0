@@ -1370,6 +1370,70 @@ def _peer_links(pb):
     ]
 
 
+# Looking for somebody who does not answer.
+#
+# While GO is linked to nobody, the bridge asks the hubs for the way to those it
+# knows every 17 seconds, and announces GO each time. For somebody who is not
+# there that went on for hours. It also kept GO from being heard: hubs pass on
+# six announces of an address in a row, and after that one an hour. So the waits
+# get longer, for each of them and for the announces of all of them together,
+# until something is new: somebody was heard, a hub has come up and stays, or
+# the last link is gone.
+_LOOK_AGAIN_WAITS = (16.0, 60.0, 120.0, 300.0, 900.0)  # the bridge: 15 s
+_LOOK_ANNOUNCE_WAITS = (60.0, 120.0, 300.0, 900.0)
+_LOOK_ANNOUNCES = ("overlay_hard_path_refresh ", "hard_path_refresh ")
+_LOOKED_FOR_MAX = 500
+
+
+class _Tries:
+    """How often something was tried, and whether it is time again."""
+
+    def __init__(self, waits):
+        self.waits, self.count, self.at = waits, 0, float("-inf")
+
+    def is_time(self, now):
+        count = max(1, min(self.count, len(self.waits)))
+        return now - self.at >= self.waits[count - 1]
+
+    def note(self, now):
+        self.count, self.at = self.count + 1, now
+
+
+_looked_for = {}  # destination hash in hex -> _Tries
+_look_announces = _Tries(_LOOK_ANNOUNCE_WAITS)
+_newest_hub_at = 0.0
+
+
+def _look_quickly_again(announce=True):
+    """Something is new: begin with the short waits."""
+    _looked_for.clear()
+    if announce:
+        _look_announces.count = min(_look_announces.count, 1)
+
+
+def _is_time_to_look_for(peer, now):
+    global _newest_hub_at
+    stays = [
+        (hub._qortal_connected_at, _is_found(hub))
+        for hub in _hub_interfaces()
+        if getattr(hub, "online", False)
+        and getattr(hub, "_qortal_connected_at", None) is not None
+        and _newest_hub_at < hub._qortal_connected_at <= now - _HUB_YOUNG_SECONDS
+    ]
+    if stays:
+        _newest_hub_at = max(stays)[0]
+        # A found hub has been told already (_announce_over).
+        _look_quickly_again(announce=not all(found for _at, found in stays))
+    tries = _looked_for.get(peer)
+    return tries is None or tries.is_time(now)
+
+
+def _note_looked_for(peer, now):
+    if len(_looked_for) >= _LOOKED_FOR_MAX and peer not in _looked_for:
+        _looked_for.pop(next(iter(_looked_for)), None)
+    _looked_for.setdefault(peer, _Tries(_LOOK_AGAIN_WAITS)).note(now)
+
+
 def _install_first_contact(pb):
     """Dial at once what is heard while GO is linked to nobody, and repeat an
     announce that went out while no hub was up. Idempotent."""
@@ -1386,7 +1450,10 @@ def _install_first_contact(pb):
         if len(_heard_peers) < _HEARD_PEERS_MAX:
             _heard_peers.add(bytes(destination_hash))
         _note_peer_heard_over(destination_hash)
+        # The way has just come with it: the next look for another one can wait.
+        _looked_for.pop(destination_hash.hex(), None)
         if not _peer_links(pb):
+            _note_looked_for(destination_hash.hex(), time.monotonic())
             # The bridge dials in its maintenance pass, up to 20 s from now.
             pb._enqueue_scheduler_task(
                 "overlay-control",
@@ -1401,9 +1468,29 @@ def _install_first_contact(pb):
 
     def announce_local_destination(*args, **kwargs):
         global _announce_was_lost
+        now = time.monotonic()
+        reason = str(args[0] if args else kwargs.get("reason", ""))
+        if reason.startswith(_LOOK_ANNOUNCES):
+            if not _look_announces.is_time(now):
+                return None
+            _look_announces.note(now)
+        _look_announces.at = now  # whatever for, the hubs have it
         _announce_was_lost = not _any_is_online()
         return announce(*args, **kwargs)
 
+    look_for = pb._overlay_enqueue_peer_recovery
+
+    def enqueue_peer_recovery(peer_hash, *args, **kwargs):
+        peer, now = str(peer_hash or "").strip().lower(), time.monotonic()
+        if not _is_time_to_look_for(peer, now):
+            return False
+        queued = look_for(peer_hash, *args, **kwargs)
+        if queued:
+            _note_looked_for(peer, now)
+        return queued
+
+    enqueue_peer_recovery.__wrapped__ = look_for
+    pb._overlay_enqueue_peer_recovery = enqueue_peer_recovery
     setattr(received_announce, _FIRST_CONTACT_HOOK_FLAG, True)
     received_announce.__wrapped__ = received
     announce_local_destination.__wrapped__ = announce
@@ -1684,6 +1771,7 @@ def _look_for_people(pb):
             _alone_since = None
         elif _alone_since is None:
             _alone_since = now
+            _look_quickly_again()
         hubs = [hub for hub in _hub_interfaces() if _is_found(hub)]
         if not _in_call():
             if _own_hubs_are_enough(links, now):

@@ -250,13 +250,21 @@ class Bridge:
         self.passes, self.announced = [], []
         self.saved = {
             name: getattr(pb, name)
-            for name in ("_run_overlay_sync_maintenance", "announce_local_destination")
+            for name in (
+                "_run_overlay_sync_maintenance",
+                "announce_local_destination",
+                "_overlay_enqueue_peer_recovery",
+                "_enqueue_scheduler_task",
+            )
         }
         self.received = pb.PresenceAnnounceHandler.received_announce
         pb._run_overlay_sync_maintenance = self.passes.append
         pb.announce_local_destination = self.announced.append
         pb._overlay_links_by_id.clear()
         h._heard_peers.clear()
+        h._looked_for.clear()
+        h._look_announces.count, h._look_announces.at = 0, float("-inf")
+        h._newest_hub_at = 0.0
         h._install_first_contact(pb)
         self.handler = pb.PresenceAnnounceHandler(b"own" + bytes(13))
 
@@ -273,7 +281,9 @@ class Bridge:
             setattr(pb, name, value)
         pb.PresenceAnnounceHandler.received_announce = self.received
         pb._overlay_links_by_id.clear()
+        pb._overlay_open_pending_by_peer_hash.clear()
         h._hub_interfaces = _HUBS
+        h.time = time
 
 
 _HUBS = h._hub_interfaces
@@ -340,6 +350,119 @@ def test_a_hub_that_comes_up_asks_for_it():
         assert asked == [hub]
     finally:
         h._announce_when_up, h._dial = saved
+
+
+class Clock:
+    """The host's own clock; the bridge keeps the real one."""
+
+    def __init__(self):
+        self.now = 10_000.0
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    def monotonic(self):
+        return self.now
+
+
+def _looks(clock, peer, seconds):
+    """When the bridge looks for ``peer``, asked every 5 s, and announces GO.
+
+    Its own waits of 15 s are left out, they are on another clock."""
+    looked, began = [], clock.now
+    saved = pb._local_presence_hash_hex, pb._clear_overlay_peer_failure_for_recovery
+    pb._local_presence_hash_hex = lambda: "0" * 32
+    pb._clear_overlay_peer_failure_for_recovery = lambda *_args: False
+    known = dict(pb._known_peers)
+
+    def enqueue(_lane, name, _run, key, *_args, **_kwargs):
+        if name.startswith("overlay-recovery:"):
+            looked.append(round(clock.now - began))
+            # What the job does when no way is found.
+            pb._overlay_open_pending_by_peer_hash.discard(key)
+            pb.announce_local_destination(
+                f"overlay_hard_path_refresh peer={key[:16]} trigger=zero_fanout:sync"
+            )
+        return True
+
+    pb._enqueue_scheduler_task = enqueue
+    pb._known_peers.clear()
+    pb._known_peers[peer] = object()
+    try:
+        while clock.now < began + seconds:
+            pb._last_overlay_zero_fanout_recovery_at = 0.0
+            pb._recover_zero_overlay_fanout("sync")
+            clock.now += 5
+    finally:
+        pb._known_peers.clear()
+        pb._known_peers.update(known)
+        pb._candidate_peers.pop(peer, None)
+        pb._last_overlay_zero_fanout_recovery_at = 0.0
+        pb._local_presence_hash_hex, pb._clear_overlay_peer_failure_for_recovery = saved
+    return looked
+
+
+def test_who_does_not_answer_is_looked_for_less_and_less():
+    peer = "a1" * 16
+    with Bridge() as bridge:
+        h.time = clock = Clock()
+        assert _looks(clock, peer, 3_600) == [
+            0, 20, 80, 200, 500, 1400, 2300, 3200,
+        ]  # fmt: skip
+        assert len(bridge.announced) == 7, "at most one a minute"
+        # Another one is new, and each has its own waits.
+        assert _looks(clock, "b2" * 16, 60) == [0, 20]
+        assert len(bridge.announced) == 7, "but the announces are for all"
+
+
+def test_somebody_heard_is_looked_for_quickly_again():
+    peer = "a1" * 16
+    with Bridge() as bridge:
+        h.time = clock = Clock()
+        _looks(clock, peer, 1_000)
+        bridge.hears(bytes.fromhex(peer))
+        assert _looks(clock, peer, 100) == [20, 80], "not at once: the way is there"
+
+
+def test_a_hub_that_stays_is_a_new_way():
+    peer = "a1" * 16
+    with Bridge() as bridge:
+        h.time = clock = Clock()
+        hub = types.SimpleNamespace(name="hub", online=True, _qortal_connected_at=clock.now)
+        h._hub_interfaces = lambda: [hub]
+        _looks(clock, peer, 1_000)
+        said = len(bridge.announced)
+        hub._qortal_connected_at = clock.now
+        assert _looks(clock, peer, 60) == [25, 45]
+        assert len(bridge.announced) == said + 1
+        # Told by GO when it came up.
+        _looks(clock, peer, 1_000)
+        said = len(bridge.announced)
+        hub.name, hub._qortal_connected_at = "found hub 1a2b3c", clock.now
+        assert _looks(clock, peer, 60) == [25, 45]
+        assert len(bridge.announced) == said
+        # One that hangs up again and again is not.
+        looked = []
+        for _ in range(20):
+            hub._qortal_connected_at = clock.now
+            looked += _looks(clock, peer, 20)
+        assert len(looked) == 2
+
+
+def test_other_announces_wait_for_nothing():
+    with Bridge() as bridge:
+        h.time = clock = Clock()
+        for reason in ("transport_initial", "hub_up", "periodic interval_sec=900"):
+            pb.announce_local_destination(reason)
+        clock.now += 59
+        for reason in ("hard_path_refresh peer=a1", "overlay_hard_path_refresh peer=a1"):
+            pb.announce_local_destination(reason)
+        assert len(bridge.announced) == 3, "the hubs have just had one"
+        pb.announce_local_destination("low_verified_overlay_peers verified=0")
+        assert len(bridge.announced) == 4
+        clock.now += 60
+        pb.announce_local_destination("hard_path_refresh peer=a1 failures=3")
+        assert len(bridge.announced) == 5
 
 
 if __name__ == "__main__":

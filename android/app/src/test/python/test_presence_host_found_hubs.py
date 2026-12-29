@@ -324,6 +324,22 @@ def test_a_phone_that_stays_alone_goes_on_with_one_at_a_time():
         assert len(rig.look(after=h._LONG_ALONE_SECONDS + 1)[0]) == 1
 
 
+def test_without_the_last_link_everybody_is_looked_for_quickly_again():
+    with Rig(linked=True) as rig:
+        rig.look()
+        h._looked_for["a1"] = h._Tries(h._LOOK_AGAIN_WAITS)
+        h._look_announces.count = 5
+        rig.look()
+        assert h._looked_for and h._look_announces.count == 5
+        rig.link(up=False)
+        rig.look()
+        assert not h._looked_for and h._look_announces.count == 1
+        h._looked_for["a1"] = h._Tries(h._LOOK_AGAIN_WAITS)
+        rig.look()
+        assert h._looked_for, "only once"
+        h._looked_for.clear()
+
+
 def test_no_search_with_a_link_or_in_a_pause():
     with Rig(linked=True) as rig:
         rig.hears_of(1)

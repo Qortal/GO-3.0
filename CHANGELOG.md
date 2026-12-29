@@ -33,6 +33,12 @@ marked _shared_ also affect the desktop Hub. The format is based on
   at a time. It keeps the two best over which somebody was heard, also for the
   next start, and lets go of the rest after some minutes; of all of them once
   its own hubs do.
+- **Looking for somebody who isn't there costs less** _(mobile)_ — as long as
+  GO was linked to nobody, it asked for the way to each Hub and GO it knew
+  every 17 seconds and announced itself to all hubs each time. Hubs pass on
+  only six announcements in a row and then one an hour, so that also kept GO
+  from being heard. The waits now grow to 15 minutes, and begin short again
+  when somebody is heard, a hub is new or the last link is gone.
 - **Less work for strangers** _(mobile)_ — announcements of strangers that are
   held back anyway no longer have their signatures checked first. That was
   most of what a phone with a busy hub did.
