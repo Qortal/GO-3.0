@@ -136,6 +136,7 @@
   "chat_files": {
     "album_picture": "foto {{number}} di {{total}}",
     "album_video": "video {{number}} di {{total}}",
+    "delete_all": "elimina tutti e {{number}}",
     "download": "Scarica {{fileName}}, {{size}}",
     "list": {
       "empty": "Ancora niente qui",

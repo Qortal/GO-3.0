@@ -136,6 +136,7 @@
   "chat_files": {
     "album_picture": "foto {{number}}/{{total}}",
     "album_video": "video {{number}}/{{total}}",
+    "delete_all": "kustuta kõik {{number}}",
     "download": "Laadi alla {{fileName}}, {{size}}",
     "list": {
       "empty": "Siin pole veel midagi",

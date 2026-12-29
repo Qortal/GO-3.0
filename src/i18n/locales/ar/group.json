@@ -144,6 +144,7 @@
   "chat_files": {
     "album_picture": "الصورة {{number}} من {{total}}",
     "album_video": "الفيديو {{number}} من {{total}}",
+    "delete_all": "حذف الكل ({{number}})",
     "download": "تنزيل {{fileName}}، {{size}}",
     "list": {
       "empty": "لا شيء هنا بعد",

@@ -136,6 +136,7 @@
   "chat_files": {
     "album_picture": "写真 {{number}}/{{total}}",
     "album_video": "動画 {{number}}/{{total}}",
+    "delete_all": "{{number}}件すべて削除",
     "download": "{{fileName}}（{{size}}）をダウンロード",
     "list": {
       "empty": "まだ何もありません",

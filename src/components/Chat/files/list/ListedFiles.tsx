@@ -17,10 +17,10 @@ import {
   InputBase,
   TextField,
 } from '@mui/material';
-import { type Theme } from '@mui/material/styles';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useTranslation } from 'react-i18next';
+import { wordsSx } from '../wordsButton';
 import { FILES_AND_LINKS } from './followListedFiles';
 import { type ListedChatFile } from './listedChatFile';
 import {
@@ -36,16 +36,6 @@ import { type ListedAbout, ListedFilesRows } from './ListedFilesRows';
 import { useChannelNames, useSenderNames } from './listedNames';
 import { dayText } from './listedTimes';
 import { useListedFiles } from './useListedFiles';
-
-/** A button of words only: on the light theme's ground the blue is too pale. */
-const wordsSx = (theme: Theme) => ({
-  color:
-    theme.palette.mode === 'light'
-      ? theme.palette.text.primary
-      : theme.palette.primary.main,
-  fontWeight: 600,
-  textTransform: 'none' as const,
-});
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 

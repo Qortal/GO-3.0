@@ -140,6 +140,7 @@
   "chat_files": {
     "album_picture": "фото {{number}} из {{total}}",
     "album_video": "видео {{number}} из {{total}}",
+    "delete_all": "удалить все {{number}}",
     "download": "Скачать {{fileName}}, {{size}}",
     "list": {
       "empty": "Здесь пока ничего нет",

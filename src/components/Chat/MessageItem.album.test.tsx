@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
@@ -62,10 +62,11 @@ const video = (signature: string, letter: string) =>
     text: '<p></p>',
   });
 
-const show = (message: any, album?: any[]) =>
+const show = (message: any, album?: any[], more: object = {}) =>
   render(
     <MessageItem
       {...({
+        ...more,
         album,
         handleReaction: vi.fn(),
         isPrivate: false,
@@ -97,6 +98,23 @@ describe('a message that draws an album', () => {
     expect(screen.queryByRole('button', { name: /^download/i })).toBeNull();
     expect(screen.queryByText(/no message/i)).toBeNull();
     expect(container.querySelector('.MuiLinearProgress-root')).toBeNull();
+  });
+
+  it('says that all of it goes before it is deleted', () => {
+    const mine = { ...picture('one', 'a'), sender: 'Qme' };
+    const onDelete = vi.fn();
+    const deleteIn = (container: HTMLElement, name: string) => {
+      fireEvent.contextMenu(container.querySelector('.message-item-row')!, {
+        clientX: 20,
+        clientY: 20,
+      });
+      return screen.getByRole('menuitem', { name });
+    };
+    const album = [picture('two', 'b'), picture('three', 'c')];
+    fireEvent.click(deleteIn(show(mine, album, { onDelete }), 'Delete all 3'));
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(mine);
+    cleanup();
+    deleteIn(show(mine, undefined, { onDelete }), 'Delete message');
   });
 });
 
