@@ -728,7 +728,7 @@ def _install_reconnect_backoff(client_cls):
     In a call, and right after a redial in one, _CALL_RETRY_WAITS come before
     that backoff, and no wait is longer than _CALL_REDIAL_SECONDS. A hub whose
     connections keep ending young is left alone for longer each time, as long
-    as another one is up.
+    as another one is up: up to a quarter of an hour when it closes them at once.
     """
     import RNS
 
@@ -753,7 +753,10 @@ def _install_reconnect_backoff(client_cls):
             # One after the other did not last, and it is not the network: no
             # hurry (_HUB_YOUNG_SECONDS). Its links do not wait for that.
             patience = _HUB_YOUNG_SECONDS * 2.0 ** min(young_ends - 2, 8)
-            patience = max(wait, min(patience, float(_RECONNECT_BACKOFF_MAX_SECONDS)))
+            longest = float(_RECONNECT_BACKOFF_MAX_SECONDS)
+            if _turns_away(self):
+                longest = _TURNED_AWAY_WAIT_SECONDS
+            patience = max(wait, min(patience, longest))
             _after_failed_dial(self, generation)
         elif _call_redial_is_recent(self) or _in_call():
             first_waits = list(_CALL_RETRY_WAITS)[max(0, young_ends - 1):]
@@ -4057,6 +4060,10 @@ def transport_status(detail=False):
         "announces": 0,
         "rxBytes": 0,
         "txBytes": 0,
+        # Hubs and GOs: linked to now, heard since the start.
+        "links": 0,
+        "peersHeard": len(_heard_peers),
+        "hubs": [],
     }
     if not _started:
         return json.dumps(result)
@@ -4086,6 +4093,11 @@ def transport_status(detail=False):
         # Destinations learned from announces; RNS keeps no raw announce
         # counter and adding a handler would spawn a thread per announce.
         result["announces"] = len(getattr(RNS.Transport, "path_table", {}) or {})
+        result["hubs"] = [_hub_summary(hub) for hub in _hub_interfaces()]
+        try:
+            result["links"] = len(_peer_links(sys.modules["presence_bridge"]))
+        except (KeyError, AttributeError):
+            pass  # the bridge is still being loaded
         try:
             from RNS.Cryptography import Provider as _crypto_provider
 
@@ -4226,6 +4238,27 @@ def _bridge_detail():
     return out
 
 
+def _hub_state(hub):
+    if _network_paused:
+        return "paused"
+    if (
+        getattr(hub, "online", False)
+        and getattr(hub, "_qortal_connected_at", None) is not None
+    ):
+        return "silent" if _is_silent(hub) else "online"
+    return "turned away" if _turns_away(hub) else "offline"
+
+
+def _hub_summary(hub):
+    """A hub in the connections of the status badge. No address."""
+    return {
+        "name": str(getattr(hub, "name", "") or "hub")[:64],
+        "state": _hub_state(hub),
+        # Hubs and GOs whose announces came first over this one.
+        "peersHeard": int(getattr(hub, "_qortal_peers_heard", 0)),
+    }
+
+
 def _hub_detail(hub):
     """One hub's connection for Copy diagnostics: how long it has been up or
     down, what went over it, and how the one before ended. Only the hub's name
@@ -4235,12 +4268,9 @@ def _hub_detail(hub):
     def ago(at):
         return max(0, int((now - at) * 1000))
 
-    out = {"name": str(getattr(hub, "name", "") or "hub")[:64]}
+    out = _hub_summary(hub)
     connected_at = getattr(hub, "_qortal_connected_at", None)
-    if _network_paused:
-        out["state"] = "paused"
-    elif getattr(hub, "online", False) and connected_at is not None:
-        out["state"] = "silent" if _is_silent(hub) else "online"
+    if out["state"] in ("online", "silent") and connected_at is not None:
         out["forMs"] = ago(connected_at)
         rx = int(getattr(hub, "rxb", 0)) - int(getattr(hub, "_qortal_connected_rxb", 0))
         out["rx"] = max(0, rx)
@@ -4255,8 +4285,7 @@ def _hub_detail(hub):
         if state is not None and (raw or rx > 0):
             out["lastDataMs"] = state[2]
         out["unsent"] = _backlog(hub, sock)
-    else:
-        out["state"] = "offline"
+    elif out["state"] != "paused":
         since = getattr(hub, "_qortal_offline_since", None)
         if since is not None:
             out["forMs"] = ago(since)
@@ -5855,6 +5884,23 @@ def _after_network_resumed(links_closed=0):
 def _refuses(interface):
     """Whether it has kept none of the last connections (_note_connection_end)."""
     return getattr(interface, "_qortal_refused", 0) > 1
+
+
+# A hub that shuts an address out (_HUB_YOUNG_SECONDS) still takes the
+# connection and closes it at once, for up to 12 hours.
+_TURNED_AWAY_WITHIN_SECONDS = 5.0
+_TURNED_AWAY_WAIT_SECONDS = 900.0
+
+
+def _turns_away(interface):
+    """Whether the hub closes every connection from this address at once."""
+    ended = getattr(interface, "_qortal_last_end", None)
+    if not ended or getattr(interface, "online", False) or not _refuses(interface):
+        return False
+    failed = getattr(interface, "_qortal_last_dial_failed", None)
+    if failed and failed[1] > ended[2]:
+        return False  # by now it is something else
+    return ended[1] <= _TURNED_AWAY_WITHIN_SECONDS
 
 
 def _reattach_interface(

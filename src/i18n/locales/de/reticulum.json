@@ -399,6 +399,10 @@
         "body": "Wie viele Qortal-Konten dieses Telefon gerade als im Mesh anwesend sieht. Dieselbe Zahl wie unter „Home“. Es ist nicht die Anzahl der Hubs oder Reticulum-Knoten.",
         "title": "Online-Konten"
       },
+      "people_heard": {
+        "body": "Wie viele andere Geräte mit Qortal Hub oder GO dieses Telefon gehört hat, seit GO gestartet ist. 0 nach einigen Minuten heißt, dass keiner der Hubs oben jemanden weitergibt. GO sucht dann von selbst nach anderen Hubs.",
+        "title": "Gehörte Leute"
+      },
       "received": {
         "body": "Gesamte Datenmenge, die dieses Telefon seit dem Start von Reticulum in dieser Sitzung von den Hubs empfangen hat. Sie wird zurückgesetzt, wenn der Stack neu startet, nicht wenn du einen Chat schließt.",
         "title": "Empfangen"
@@ -408,10 +412,28 @@
         "title": "Gesendet"
       }
     },
+    "hub": {
+      "found": "Gefundener Hub {{id}}",
+      "heard": "gehörte Leute: {{number}}",
+      "offline": "nicht erreichbar",
+      "online": "verbunden",
+      "paused": "pausiert",
+      "silent": "verbunden, aber es kommt nichts an",
+      "turned_away": "weist deine Internetadresse ab, bis zu 12 Stunden lang"
+    },
+    "looking_hint": "Noch hat niemand geantwortet. GO probiert ein paar weitere Hubs, bis sich jemand meldet. Das kann einige Minuten dauern.",
+    "people_heard": "Gehörte Leute",
     "save_diagnostics": "Als .md-Datei speichern",
     "save_diagnostics_failed": "Die Datei konnte nicht gespeichert werden: {{error}}",
     "save_diagnostics_saved": "Gespeichert",
-    "save_diagnostics_saved_to": "Gespeichert unter {{location}}"
+    "save_diagnostics_saved_to": "Gespeichert unter {{location}}",
+    "state": {
+      "connecting": "verbinde",
+      "idle": "inaktiv",
+      "looking": "Suche nach Leuten…",
+      "offline": "offline",
+      "online": "online"
+    }
   },
   "user_card": {
     "address_copied": "adresse kopiert",

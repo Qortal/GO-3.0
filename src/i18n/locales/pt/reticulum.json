@@ -399,6 +399,10 @@
         "body": "Quantas contas Qortal este telefone vê presentes na malha agora. É o mesmo número de “Início”. Não é o número de hubs nem de nós Reticulum.",
         "title": "Contas online"
       },
+      "people_heard": {
+        "body": "Quantos outros dispositivos com Qortal Hub ou GO este telefone ouviu desde que o GO iniciou. 0 depois de alguns minutos significa que nenhum dos hubs acima repassa ninguém. O GO então procura outros hubs por conta própria.",
+        "title": "Pessoas ouvidas"
+      },
       "received": {
         "body": "Total de dados que este telefone recebeu dos hubs desde que o Reticulum iniciou nesta sessão. Zera quando a pilha reinicia, não quando você fecha um chat.",
         "title": "Recebido"
@@ -408,10 +412,28 @@
         "title": "Enviado"
       }
     },
+    "hub": {
+      "found": "Hub encontrado {{id}}",
+      "heard": "pessoas ouvidas: {{number}}",
+      "offline": "inacessível",
+      "online": "conectado",
+      "paused": "em pausa",
+      "silent": "conectado, mas nada chega",
+      "turned_away": "recusa seu endereço de internet, por até 12 horas"
+    },
+    "looking_hint": "Ninguém respondeu ainda. O GO tenta mais alguns hubs até alguém responder. Isso pode levar alguns minutos.",
+    "people_heard": "Pessoas ouvidas",
     "save_diagnostics": "Salvar como arquivo .md",
     "save_diagnostics_failed": "Não foi possível salvar o arquivo: {{error}}",
     "save_diagnostics_saved": "Salvo",
-    "save_diagnostics_saved_to": "Salvo em {{location}}"
+    "save_diagnostics_saved_to": "Salvo em {{location}}",
+    "state": {
+      "connecting": "conectando",
+      "idle": "inativo",
+      "looking": "Procurando pessoas…",
+      "offline": "offline",
+      "online": "online"
+    }
   },
   "user_card": {
     "address_copied": "endereço copiado",

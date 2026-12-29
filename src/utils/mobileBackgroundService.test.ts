@@ -157,6 +157,21 @@ describe('native localized strings', () => {
 });
 
 describe('status notification', () => {
+  it('says that GO looks for people while a hub is up and nobody is linked', async () => {
+    const { service, i18n } = await load();
+    const both = (links?: number, others = 1) => [
+      service.reticulumPhaseLabel('online', true, others, true, links),
+      service.reticulumStatusKind('online', true, others, true, links),
+    ];
+    expect(both(0)).toEqual(['Looking for people…', 'starting']);
+    expect(both(1)).toEqual(['Reticulum online', 'online']);
+    expect(both()).toEqual(['Reticulum online', 'online']);
+    expect(both(0, 3)).toEqual(['Reticulum online', 'online']);
+    await i18n.changeLanguage('fr');
+    expect(both(0)[0]).toBe('Recherche de personnes…');
+    await i18n.changeLanguage('en');
+  });
+
   it('goes on after the clock was set back', async () => {
     native.platform = true;
     plugin.setLocalizedStrings = vi.fn(async () => {});

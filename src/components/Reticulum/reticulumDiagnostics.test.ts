@@ -2266,6 +2266,41 @@ describe('hub connections in the report', () => {
     expect(radio).toContain('last connection closed by the hub after 100 ms');
   });
 
+  it('names a hub that turns the address away, and how many Hubs and GOs were heard', async () => {
+    nativeProbe.platform = 'android';
+    nativeProbe.getStatus.mockResolvedValueOnce({
+      bridge: {
+        hubs: [
+          { name: 'Hub A', state: 'turned away', forMs: 65_000, youngEnds: 3 },
+          { name: 'found hub 1a2b3c', state: 'online', peersHeard: 4 },
+        ],
+      },
+    });
+    const nativeBridge = await probeNativeBridge();
+    nativeProbe.platform = 'web';
+    const input = readyReportInput();
+    const report = buildReticulumDiagnosticsReport({
+      ...input,
+      onlineCount: 1,
+      state: {
+        ...input.state,
+        phase: 'online',
+        status: { ...input.state.status!, links: 0, peersHeard: 4 },
+      },
+      nativeBridge,
+    });
+    expect(report).toContain('Badge: looking for people (transport online');
+    expect(report).toContain(
+      '\nHubs and GOs: 4 heard since the start, linked to 0 now\n'
+    );
+    expect(report).toContain(
+      'Hub Hub A: turns this internet address away (for up to 12 hours), offline for 65.0 s; 3 ended young in a row'
+    );
+    expect(report).toContain(
+      'Hub found hub 1a2b3c: online; 4 Hubs and GOs heard first over it'
+    );
+  });
+
   it('tells bytes that are no packets from silence, and is absent on an older app', () => {
     expect(
       formatHubLines([

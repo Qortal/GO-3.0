@@ -2416,7 +2416,13 @@ function sanitizeLinkCounts(raw: unknown): PythonBridgeLinkCounts | null {
   return Object.keys(out).length ? out : null;
 }
 
-const HUB_STATES = ['online', 'silent', 'offline', 'paused'] as const;
+const HUB_STATES = [
+  'online',
+  'silent',
+  'offline',
+  'paused',
+  'turned away',
+] as const;
 const MAX_HUBS = 8;
 
 /** Words from GO's own Python code: letters, digits and spaces only. */
@@ -2443,6 +2449,7 @@ function sanitizeHub(raw: unknown): PythonHubDetail | null {
     'unsent',
     'silentRedials',
     'youngEnds',
+    'peersHeard',
   ] as const) {
     const n = numOrNull(hub[key]);
     if (n != null) out[key] = n;
@@ -2476,11 +2483,15 @@ export function formatHubLines(
   hubs: PythonHubDetail[] | null | undefined
 ): string[] {
   return (hubs ?? []).map((hub) => {
+    const lasting = hub.forMs != null ? ` for ${fmtAge(hub.forMs)}` : '';
     const parts = [
-      `${hub.state === 'silent' ? 'connected but silent' : hub.state}${
-        hub.forMs != null ? ` for ${fmtAge(hub.forMs)}` : ''
-      }`,
+      hub.state === 'turned away'
+        ? `turns this internet address away (for up to 12 hours), offline${lasting}`
+        : `${hub.state === 'silent' ? 'connected but silent' : hub.state}${lasting}`,
     ];
+    if (hub.peersHeard) {
+      parts.push(`${hub.peersHeard} Hubs and GOs heard first over it`);
+    }
     if (hub.state === 'online' || hub.state === 'silent') {
       parts.push(`received ${fmtBytes(hub.rx)}, sent ${fmtBytes(hub.tx)}`);
       // Bytes that never made a frame: something else answers on that port.
@@ -3487,7 +3498,12 @@ export function buildReticulumDiagnosticsReport(
   const pseudonyms = createDiagnosticPseudonymizer(input.pseudonymKey);
   const displayPhase = state.bridgeError
     ? 'error'
-    : reticulumDisplayPhase(state.phase, input.onlineCount, input.deviceOnline);
+    : reticulumDisplayPhase(
+        state.phase,
+        input.onlineCount,
+        input.deviceOnline,
+        state.status?.links
+      );
   const engineReady = engine?.readiness.state === 'ready';
   // debug:sync-health (only asked for when the engine is ready).
   const syncHealth: EngineSyncHealthSnapshot | null =
@@ -3560,6 +3576,11 @@ export function buildReticulumDiagnosticsReport(
     })`
   );
   lines.push(`Accounts online: ${input.onlineCount}`);
+  if (state.status?.peersHeard != null) {
+    lines.push(
+      `Hubs and GOs: ${state.status.peersHeard} heard since the start, linked to ${state.status.links ?? 0} now`
+    );
+  }
   if (state.status) {
     lines.push(
       `Network: ${state.status.networkName}, IFAC: ${state.status.ifacSize} B, hubs: ${state.status.interfaces}, known paths: ${state.status.announces}`

@@ -1,6 +1,19 @@
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
+/** One of GO's hub connections: qortal_presence_host.py `_hub_summary`. */
+export type ReticulumHub = {
+  /** GO's own name for the hub, never an address. */
+  name: string;
+  /**
+   * `silent`: connected, but nothing comes in; does not count as online.
+   * `turned away`: the hub closes every connection from this address at once.
+   */
+  state: 'online' | 'silent' | 'offline' | 'paused' | 'turned away';
+  /** Hubs and GOs whose announces came over it first. */
+  peersHeard?: number;
+};
+
 export interface ReticulumStatus {
   started: boolean;
   online: boolean;
@@ -13,6 +26,11 @@ export interface ReticulumStatus {
   announces: number;
   rxBytes: number;
   txBytes: number;
+  /** Hubs and GOs this phone is linked to now. */
+  links?: number;
+  /** Hubs and GOs heard since the start. */
+  peersHeard?: number;
+  hubs?: ReticulumHub[];
 }
 
 /**
@@ -52,11 +70,7 @@ export type PythonBridgeLinkCounts = {
 };
 
 /** One hub's connection: qortal_presence_host.py `_hub_detail`. */
-export type PythonHubDetail = {
-  /** GO's own name for the hub, never an address. */
-  name: string;
-  /** `silent`: connected, but nothing comes in; does not count as online. */
-  state: 'online' | 'silent' | 'offline' | 'paused';
+export type PythonHubDetail = ReticulumHub & {
   /** How long this connection has been up, or how long the hub is offline. */
   forMs?: number;
   /** Bytes over this connection: whole frames in, everything out. */

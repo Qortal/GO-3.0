@@ -167,6 +167,29 @@ def test_without_detail_the_badge_snapshot_is_unchanged():
     assert set(plain) == set(explicit)
 
 
+def test_the_badge_learns_whom_go_has_met():
+    h = _host()
+    pb, rns = _fake_bridge(), _fake_rns()
+    pb._overlay_links_by_id = {1: True, 2: False, 3: True}
+    pb._overlay_link_is_fanout_usable = lambda state: state
+    hub = types.SimpleNamespace(
+        name="Community Hub", IN=True, OUT=True, initiator=True, online=False,
+        _qortal_peers_heard=7, target_ip="hub.example",
+    )  # fmt: skip
+    rns.Transport.interfaces = [hub]
+    h._heard_peers.update((b"one", b"two", b"three"))
+    try:
+        with _Modules(presence_bridge=pb, RNS=rns):
+            status = json.loads(_with_started(h, h.transport_status))
+    finally:
+        h._heard_peers.clear()
+    assert (status["links"], status["peersHeard"]) == (2, 3)
+    assert status["hubs"] == [
+        {"name": "Community Hub", "state": "offline", "peersHeard": 7}
+    ]
+    assert "error" not in status, status
+
+
 def test_scheduler_failure_reports_an_error_only():
     h = _host()
 
@@ -383,6 +406,7 @@ def test_stdout_shim_splits_frames_in_order():
 if __name__ == "__main__":
     test_detail_reads_lanes_queues_and_transport_start()
     test_without_detail_the_badge_snapshot_is_unchanged()
+    test_the_badge_learns_whom_go_has_met()
     test_scheduler_failure_reports_an_error_only()
     test_bridge_not_imported_gives_transport_start_only()
     test_not_started_returns_early_without_bridge()

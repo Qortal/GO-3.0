@@ -399,6 +399,10 @@
         "body": "How many Qortal accounts this phone currently sees as present on the mesh. Same number as Home. It is not the number of hubs or Reticulum nodes.",
         "title": "Online accounts"
       },
+      "people_heard": {
+        "body": "How many other devices with Qortal Hub or GO this phone has heard since GO started. 0 after some minutes means that none of the hubs above passes anybody on. GO then looks for other hubs by itself.",
+        "title": "People heard"
+      },
       "received": {
         "body": "Total data this phone has received from the hubs since Reticulum started this session. It resets when the stack restarts, not when you close a chat.",
         "title": "Received"
@@ -408,10 +412,28 @@
         "title": "Sent"
       }
     },
+    "hub": {
+      "found": "Found hub {{id}}",
+      "heard": "people heard: {{number}}",
+      "offline": "not reachable",
+      "online": "connected",
+      "paused": "paused",
+      "silent": "connected, but nothing comes in",
+      "turned_away": "turns Your internet address away, for up to 12 hours"
+    },
+    "looking_hint": "Nobody has answered yet. GO tries a few more hubs until somebody does. This can take some minutes.",
+    "people_heard": "People heard",
     "save_diagnostics": "Save as .md file",
     "save_diagnostics_failed": "Could not save the file: {{error}}",
     "save_diagnostics_saved": "Saved",
-    "save_diagnostics_saved_to": "Saved to {{location}}"
+    "save_diagnostics_saved_to": "Saved to {{location}}",
+    "state": {
+      "connecting": "connecting",
+      "idle": "idle",
+      "looking": "Looking for people…",
+      "offline": "offline",
+      "online": "online"
+    }
   },
   "user_card": {
     "address_copied": "address copied",
