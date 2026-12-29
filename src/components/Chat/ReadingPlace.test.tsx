@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { act, render } from '@testing-library/react';
-import { Activity, useRef } from 'react';
+import { Activity, useCallback, useRef } from 'react';
 import {
   afterAll,
   afterEach,
@@ -57,7 +57,7 @@ const List = ({ answered, rows }: { answered?: string; rows: Row[] }) => {
   const virtualizer = useVirtualizer({
     count: rows.length,
     estimateSize: () => 60,
-    getItemKey: (index) => rows[index].id,
+    getItemKey: useCallback((index: number) => rows[index].id, [rows]),
     getScrollElement: () => view.current,
     measureElement: (element) => element.getBoundingClientRect().height,
     overscan: 2,
