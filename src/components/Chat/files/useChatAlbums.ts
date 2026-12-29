@@ -1,5 +1,7 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { albumsOf } from './albums';
+
+const NONE: any[] = [];
 
 type Row = { message: any; reactions?: object | null };
 
@@ -48,25 +50,51 @@ export function useChatAlbums(
 
 /**
  * Deletes a message with the others of its album, the last one first, so that
- * the album stays one until it is gone.
+ * the album stays one until it is gone. For an album it asks first.
  */
 export function useDeleteWithAlbum(
   onDelete: ((message: any) => unknown) | undefined,
   rows: Row[],
   albums: ChatAlbums
-): ((message: any) => Promise<void>) | undefined {
-  const latestRef = useRef({ albums, rows });
-  latestRef.current = { albums, rows };
-  const deleteAll = useCallback(
-    async (message: any) => {
-      const { albums, rows } = latestRef.current;
+) {
+  const latestRef = useRef({ albums, onDelete, rows });
+  latestRef.current = { albums, onDelete, rows };
+  // Those the question is about, and no picture that joins them meanwhile.
+  const [asked, setAsked] = useState<any[]>(NONE);
+  const askedRef = useRef(NONE);
+
+  const ask = useCallback((messages: any[]) => {
+    askedRef.current = messages;
+    setAsked(messages);
+  }, []);
+  const deleteWithAlbum = useCallback(
+    (message: any) => {
+      const { albums, onDelete, rows } = latestRef.current;
       const index = message.signature
         ? rows.findIndex((row) => row.message?.signature === message.signature)
         : -1;
       const others = albums.albumAt(index) ?? [];
-      for (const one of [message, ...others].reverse()) await onDelete?.(one);
+      if (others.length > 0) ask([message, ...others]);
+      else void onDelete?.(message);
     },
-    [onDelete]
+    [ask]
   );
-  return onDelete ? deleteAll : undefined;
+  const answer = useCallback(
+    async (isYes: boolean) => {
+      const messages = askedRef.current;
+      ask(NONE);
+      if (!isYes) return;
+      // The one of this chat, also when another is opened meanwhile.
+      const { onDelete } = latestRef.current;
+      for (const one of [...messages].reverse()) await onDelete?.(one);
+    },
+    [ask]
+  );
+
+  return {
+    answer,
+    deleteWithAlbum: onDelete ? deleteWithAlbum : undefined,
+    /** How many the question is about, 0 while nothing is asked. */
+    numberAsked: asked.length,
+  };
 }

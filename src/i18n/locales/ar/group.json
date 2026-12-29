@@ -144,6 +144,8 @@
   "chat_files": {
     "album_picture": "الصورة {{number}} من {{total}}",
     "album_video": "الفيديو {{number}} من {{total}}",
+    "delete_album": "هل تريد حذف هذا الألبوم؟",
+    "delete_album_text": "سيتم حذف كل العناصر ({{number}}) لدى الجميع في هذه الدردشة، ولا يمكن لأحد استعادتها.",
     "delete_all": "حذف الكل ({{number}})",
     "download": "تنزيل {{fileName}}، {{size}}",
     "list": {

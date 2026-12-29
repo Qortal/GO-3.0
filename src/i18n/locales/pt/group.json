@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "foto {{number}} de {{total}}",
     "album_video": "vídeo {{number}} de {{total}}",
+    "delete_album": "Excluir este álbum?",
+    "delete_album_text": "Todos os {{number}} serão excluídos para todos neste chat. Ninguém poderá recuperá-los.",
     "delete_all": "excluir todos os {{number}}",
     "download": "Baixar {{fileName}}, {{size}}",
     "list": {

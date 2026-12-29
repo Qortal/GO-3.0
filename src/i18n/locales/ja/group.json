@@ -136,6 +136,8 @@
   "chat_files": {
     "album_picture": "写真 {{number}}/{{total}}",
     "album_video": "動画 {{number}}/{{total}}",
+    "delete_album": "このアルバムを削除しますか？",
+    "delete_album_text": "{{number}}件すべてが、このチャットの全員から削除されます。元に戻すことは誰にもできません。",
     "delete_all": "{{number}}件すべて削除",
     "download": "{{fileName}}（{{size}}）をダウンロード",
     "list": {
