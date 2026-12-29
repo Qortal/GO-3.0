@@ -50,12 +50,14 @@ async function addressOf(file: ListedChatFile): Promise<string | null> {
 export const ChatFilesDialog = ({
   onClose,
   onOpenQManager,
-  onShowInChat,
+  open = true,
   ...list
-}: Omit<ListedFilesProps, 'onCount' | 'onLeave' | 'onOpenLarge'> & {
+}: Omit<ListedFilesProps, 'isShown' | 'onCount' | 'onLeave' | 'onOpenLarge'> & {
   onClose: () => void;
   /** Absent for a chat without files of its own on QDN. */
   onOpenQManager?: () => void;
+  /** False while the chat shows a message of the list, which stays as it is. */
+  open?: boolean;
 }) => {
   const { t } = useTranslation(['core', 'group']);
   const theme = useTheme();
@@ -68,9 +70,9 @@ export const ChatFilesDialog = ({
       onClose();
       return true;
     },
-    { enabled: true, priority: BACK_PRIORITY.dialog }
+    { enabled: open, priority: BACK_PRIORITY.dialog }
   );
-  useCloseWithGoWindows(true, onClose);
+  useCloseWithGoWindows(open, onClose);
 
   const openLarge = useCallback(
     async (file: ListedChatFile, messages: Record<string, unknown>[]) => {
@@ -101,13 +103,6 @@ export const ChatFilesDialog = ({
       return true;
     },
     []
-  );
-  const showInChat = useCallback(
-    (item: ListedItem) => {
-      onClose();
-      onShowInChat(item);
-    },
-    [onClose, onShowInChat]
   );
   const { menu } = useMoreMenu(
     onOpenQManager
@@ -144,9 +139,10 @@ export const ChatFilesDialog = ({
         disableEscapeKeyDown={large !== null}
         fullScreen={isNarrow}
         fullWidth
+        keepMounted
         maxWidth="md"
         onClose={onClose}
-        open
+        open={open}
         slotProps={{
           paper: {
             sx: {
@@ -197,10 +193,10 @@ export const ChatFilesDialog = ({
         )}
         <ListedFiles
           {...list}
+          isShown={open}
           onCount={setCount}
           onLeave={onClose}
           onOpenLarge={openLarge}
-          onShowInChat={showInChat}
         />
       </Dialog>
       {large && (

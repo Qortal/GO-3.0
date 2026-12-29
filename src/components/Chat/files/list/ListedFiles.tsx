@@ -43,6 +43,8 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map();
 const senderOptions = createFilterOptions<string>({ limit: 100 });
 
 export type ListedFilesProps = {
+  /** False while it waits out of sight. */
+  isShown?: boolean;
   place: ListedPlace;
   myAddress: string;
   /** Names the chat knows already, by address. */
@@ -73,6 +75,7 @@ export type ListedFilesProps = {
  */
 export const ListedFiles = ({
   canShowInChat,
+  isShown = true,
   knownNames = NO_NAMES,
   myAddress,
   onCount,
@@ -134,9 +137,10 @@ export const ListedFiles = ({
   const about = useMemo<ListedAbout>(
     () => ({
       channelNameOf: (channelId) => channelNames.get(channelId) ?? '',
+      isShown,
       leave: onLeave,
       nameOf,
-      openLarge: (file) => onOpenLarge(file, messages),
+      openLarge: async (file) => !isShown || onOpenLarge(file, messages),
       showInChat: (item) =>
         !canShowInChat || canShowInChat(item)
           ? () => onShowInChat(item)
@@ -145,6 +149,7 @@ export const ListedFiles = ({
     [
       canShowInChat,
       channelNames,
+      isShown,
       messages,
       nameOf,
       onLeave,

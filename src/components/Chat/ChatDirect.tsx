@@ -101,6 +101,8 @@ import { ComposerReplyPreview } from './ComposerReplyPreview';
 import { ComposerEditBanner } from './ComposerEditBanner';
 import { ChatFilesDialog } from './files/list/ChatFilesDialog';
 import { type ListedItem } from './files/list/listedFileItems';
+import { useWayBack } from './useWayBack';
+import { useFilesListWindow } from './files/list/useFilesListWindow';
 import { DirectChatHeader } from './DirectChatHeader';
 import {
   COMPOSER_SEND_BUTTON_PX,
@@ -1066,7 +1068,6 @@ export const ChatDirect = ({
     reticulumChatEnabled || (reticulumDirectEnabled && !isNewChat)
   );
   // What was shared in this chat, as a page of its own.
-  const [filesListOf, setFilesListOf] = useState<string | null>(null);
   const filesPeer =
     reticulumDirectUiEnabled && !isNewChat && myAddress
       ? String(selectedDirect?.address ?? '')
@@ -1086,18 +1087,12 @@ export const ChatDirect = ({
       ]),
     [filesPeer, myAddress, myName, selectedDirect?.name]
   );
-  // It doesn't open by itself when this chat is opened again.
-  useEffect(() => setFilesListOf(null), [filesPeer]);
-  const openFilesList = useCallback(
-    () => setFilesListOf(filesPeer),
-    [filesPeer]
-  );
-  const closeFilesList = useCallback(() => setFilesListOf(null), []);
-  const showListedMessage = useCallback(
-    ({ eventId }: ListedItem) =>
-      setDirectMessageJump({ address: filesPeer, eventId, nonce: Date.now() }),
-    [filesPeer, setDirectMessageJump]
-  );
+  const rememberWayBack = useWayBack(filesPeer, isActive);
+  const filesList = useFilesListWindow(filesPeer, rememberWayBack);
+  const showListedMessage = useLatestCallback(({ eventId }: ListedItem) => {
+    filesList.makeWay({ to: filesPeer });
+    setDirectMessageJump({ address: filesPeer, eventId, nonce: Date.now() });
+  });
   useEffect(() => {
     if (!reticulumDirectUiEnabled || !myAddress) {
       setShowDmExpiryNotice(false);
@@ -4181,7 +4176,7 @@ export const ChatDirect = ({
             onStart: handleStartDirectVoiceCall,
             onHangUp: hangUp,
           }}
-          onOpenFiles={filesPlace ? openFilesList : undefined}
+          onOpenFiles={filesPlace ? filesList.open : undefined}
           // As Hub's DM header: while the next message here is sealed.
           encrypted={
             reticulumDirectUiEnabled && reticulumDirectE2e?.sealsNext === true
@@ -5376,13 +5371,14 @@ export const ChatDirect = ({
         </Tooltip>
       )}
 
-      {filesPlace && filesListOf === filesPeer && (
+      {filesPlace && filesList.isThere && (
         <ChatFilesDialog
           key={filesPeer}
           knownNames={directNames}
           myAddress={myAddress}
-          onClose={closeFilesList}
+          onClose={filesList.close}
           onShowInChat={showListedMessage}
+          open={filesList.isOpen}
           place={filesPlace}
         />
       )}

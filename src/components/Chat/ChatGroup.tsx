@@ -106,6 +106,7 @@ import {
 import { useChatDraftKeys } from '../../hooks/useChatDraftKeys';
 import { useEffectOnKeyChange } from '../../hooks/useEffectOnKeyChange';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
+import { useWayBack } from './useWayBack';
 import { useMountOnceOpened } from '../../hooks/useMountOnceOpened';
 import { DraftBadge } from './DraftBadge';
 import { useCoverMobileTabBar } from '../Mobile/mobileTabBarCover';
@@ -219,6 +220,7 @@ import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 import { MobilePanelHeader } from '../Mobile/MobilePanelHeader';
 import { ChatFilesDialog } from './files/list/ChatFilesDialog';
 import { type ListedItem } from './files/list/listedFileItems';
+import { useFilesListWindow } from './files/list/useFilesListWindow';
 import { useTranslation } from 'react-i18next';
 import {
   isDisabledTyping,
@@ -2412,7 +2414,6 @@ export const ChatGroup = ({
       unsubscribeFromEvent('openReticulumHiddenMembers', openHiddenMembers);
   }, [selectedGroup]);
   const [isOpenQManager, setIsOpenQManager] = useState(null);
-  const [isFilesListOpen, setIsFilesListOpen] = useState(false);
   const [reticulumAdminAnchorEl, setReticulumAdminAnchorEl] =
     useState<HTMLElement | null>(null);
   const [reticulumAdminAnchorPosition, setReticulumAdminAnchorPosition] =
@@ -2614,7 +2615,6 @@ export const ChatGroup = ({
     setReticulumAdminAnchorEl(null);
     setReticulumAdminAnchorPosition(null);
     setIsOpenQManager(false);
-    setIsFilesListOpen(false);
     setReticulumMobileMenuAnchor(null);
     executeEvent('closeReticulumMembersPanel');
   }, [selectedGroup]);
@@ -9326,6 +9326,12 @@ export const ChatGroup = ({
     []
   );
 
+  // Android's Back returns from where a link or a list in this chat has led.
+  const rememberWayBack = useWayBack(
+    `${selectedGroup}:${selectedReticulumChannelId}`,
+    Boolean(isMobile && reticulumChatEnabled && isActive)
+  );
+
   const openQManager = useCallback(
     (eventOrRect?: any) => {
       const shouldToggle = Boolean(
@@ -9362,18 +9368,41 @@ export const ChatGroup = ({
     [dismissReticulumOverlays, isOpenQManager]
   );
 
-  const openFilesList = useCallback(() => {
+  const filesList = useFilesListWindow(
+    reticulumChatEnabled && Number(selectedGroup) > 0
+      ? String(selectedGroup)
+      : '',
+    rememberWayBack
+  );
+  const openFilesList = useLatestCallback(() => {
     dismissReticulumOverlays();
-    setIsFilesListOpen(true);
-  }, [dismissReticulumOverlays]);
-  const closeFilesList = useCallback(() => setIsFilesListOpen(false), []);
+    filesList.open();
+  });
   // A file in the list leads to its message as a search result does.
-  const showListedMessage = useCallback(
-    ({ channelId, eventId }: ListedItem) =>
+  const showListedMessage = useLatestCallback(
+    ({ channelId, eventId }: ListedItem) => {
+      const channelOfList = selectedReticulumChannelId;
+      const to =
+        normalizeReticulumChannelName(channelId) ||
+        DEFAULT_RETICULUM_CHANNEL_ID;
+      filesList.makeWay({
+        goBack: () => {
+          if (to === channelOfList) return;
+          // The message may still be on its way: nothing jumps to it any more.
+          reticulumSearchNavigationRequestRef.current += 1;
+          reticulumSearchNavigationInFlightRef.current = 0;
+          reticulumSearchWindowOpenedRef.current = 0;
+          setPendingReticulumSearchNavigation(null);
+          setReticulumSearchScrollTarget(null);
+          setIsLoading(false);
+          selectReticulumChannelFromList(channelOfList);
+        },
+        to: `${selectedGroup}:${to}`,
+      });
       handleReticulumSearchResultClick({
         event: { channelId, eventId },
-      } as ReticulumSearchResult),
-    [handleReticulumSearchResultClick]
+      } as ReticulumSearchResult);
+    }
   );
   const canShowListedMessage = useCallback(
     ({ channelId }: ListedItem) =>
@@ -12741,7 +12770,7 @@ export const ChatGroup = ({
                   </>
                 )}
                 {renderReticulumHeaderAction({
-                  active: isFilesListOpen,
+                  active: filesList.isOpen,
                   label: t('group:chat_files.list.title'),
                   icon: <FolderRoundedIcon sx={{ fontSize: 19 }} />,
                   onClick: openFilesList,
@@ -12899,7 +12928,7 @@ export const ChatGroup = ({
                     },
                     {
                       key: 'files',
-                      active: isFilesListOpen,
+                      active: filesList.isOpen,
                       icon: <FolderRoundedIcon />,
                       label: t('group:panel.files', {
                         postProcess: 'capitalizeFirstChar',
@@ -13777,15 +13806,16 @@ export const ChatGroup = ({
           />
         )}
 
-      {reticulumChatEnabled && isFilesListOpen && Number(selectedGroup) > 0 && (
+      {filesList.isThere && (
         <ChatFilesDialog
           canShowInChat={canShowListedMessage}
           key={selectedGroup}
           knownNames={reticulumMemberNameByAddress as Map<string, string>}
           myAddress={myAddress || ''}
-          onClose={closeFilesList}
+          onClose={filesList.close}
           onOpenQManager={openQManager}
           onShowInChat={showListedMessage}
+          open={filesList.isOpen}
           place={filesListPlace}
           readerKey={isReticulumChannelAdmin || isGroupOwner ? 'admin' : ''}
         />

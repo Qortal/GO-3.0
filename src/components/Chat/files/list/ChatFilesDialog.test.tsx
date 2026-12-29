@@ -207,29 +207,33 @@ afterEach(() => {
 const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 const onClose = vi.fn();
 const onShowInChat = vi.fn();
+const dialog = (more: Partial<ComponentProps<typeof ChatFilesDialog>>) => (
+  <ThemeProvider theme={createTheme()}>
+    <ChatFilesDialog
+      knownNames={
+        new Map([
+          [MAPLE, 'Maple'],
+          [OTTER, 'Otter'],
+        ])
+      }
+      myAddress="Qme"
+      onClose={onClose}
+      onShowInChat={onShowInChat}
+      place={{ groupId: 7, type: 'group' }}
+      {...more}
+    />
+  </ThemeProvider>
+);
 const show = async (
   more: Partial<ComponentProps<typeof ChatFilesDialog>> = {}
 ) => {
-  render(
-    <ThemeProvider theme={createTheme()}>
-      <ChatFilesDialog
-        knownNames={
-          new Map([
-            [MAPLE, 'Maple'],
-            [OTTER, 'Otter'],
-          ])
-        }
-        myAddress="Qme"
-        onClose={onClose}
-        onShowInChat={onShowInChat}
-        place={{ groupId: 7, type: 'group' }}
-        {...more}
-      />
-    </ThemeProvider>
-  );
+  const { rerender } = render(dialog(more));
   await waitFor(() =>
     expect(screen.queryAllByText('Reading the messages')).toEqual([])
   );
+  return {
+    change: (now: typeof more) => rerender(dialog({ ...more, ...now })),
+  };
 };
 const kind = (name: string) =>
   screen.getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
@@ -338,7 +342,6 @@ describe('the files of a chat', () => {
       screen.getByRole('button', { name: 'More for Garden plan.pdf' })
     );
     await user.click(screen.getByText('Show in chat'));
-    expect(onClose).toHaveBeenCalledTimes(1);
     expect(onShowInChat).toHaveBeenCalledWith(
       expect.objectContaining({ channelId: 'tools', eventId: 'plan' })
     );
@@ -372,6 +375,27 @@ describe('the files of a chat', () => {
       screen.getByRole('button', { name: 'Open: Garden plan.pdf' })
     );
     expect(spies.openFileViewer).toHaveBeenCalledTimes(2);
+  });
+
+  it('open nothing over the chat while the list waits behind it', async () => {
+    const { change } = await show();
+    await user.click(kind('Files'));
+    await user.click(
+      screen.getByRole('button', { name: /^Download Garden plan\.pdf/ })
+    );
+    await waitFor(() => expect(requested).toContain(hashOf('c')));
+    change({ open: false });
+    arrive('c');
+    const row = await screen.findByRole('button', {
+      hidden: true,
+      name: 'Open: Garden plan.pdf',
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    // Nor when the list is back, as it was.
+    change({ open: true });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(row).toBeVisible();
+    expect(spies.openFileViewer).not.toHaveBeenCalled();
   });
 
   it('fetch a picture by itself only when it was sent as one', async () => {

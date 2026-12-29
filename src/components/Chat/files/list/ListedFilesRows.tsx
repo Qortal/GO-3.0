@@ -51,6 +51,8 @@ import { type MoreMenuItem, useMoreMenu } from './useMoreMenu';
 export type ListedAbout = {
   channelNameOf: (channelId: string) => string;
   nameOf: (address: string) => string;
+  /** False while the list waits behind the chat: nothing opens by itself. */
+  isShown: boolean;
   /** Closes the list, for what opens in another part of GO. */
   leave: () => void;
   /** Shows a picture or video large; tells whether it is on this device. */
@@ -267,7 +269,7 @@ const FileRow = ({ about, item }: { about: ListedAbout; item: ListedFile }) => {
       fileSize: file.sizeBytes || undefined,
       mimeType: file.mimeType || undefined,
     });
-  const { wait } = useOpenOnceHere(isHere, open);
+  const { wait } = useOpenOnceHere(isHere, () => about.isShown && open());
   const act = () => {
     // Only its own message has the key to it.
     if (file.isSealed) menuItems[0]?.run();
