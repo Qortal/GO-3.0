@@ -25,6 +25,7 @@ import { alpha } from '@mui/material/styles';
 import ClearAllRoundedIcon from '@mui/icons-material/ClearAllRounded';
 import { useStore } from 'jotai';
 import { navigationControllerAtom } from '../../../atoms/global';
+import { resolveNameOnlyLink } from '../../../utils/qortalLink/openQortalLink';
 import { extractComponents } from '../../../utils/qortalLink/parseQortalLink';
 import {
   filterAppTabsForMobile,
@@ -287,7 +288,12 @@ function OpenTabsSectionInner({ isVisible }: OpenTabsSectionProps) {
     const current = address;
     if (!current || !parsedAddress) return;
     setAddress(null);
-    void org.updateTabAddress(current.tab, parsedAddress);
+    void resolveNameOnlyLink(
+      normalizeQortalInput(current.value),
+      parsedAddress
+    ).then((found) => {
+      if (found) void org.updateTabAddress(current.tab, found);
+    });
   };
 
   const tellAddedTo = (folderId: string) => {

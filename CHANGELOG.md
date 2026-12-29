@@ -12,6 +12,22 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- **A name typed in a search opens what it stands for** _(shared)_ — Enter, or
+  Go on the phone's keyboard, opens the app of that name, also when a website
+  has the name too and was opened more often. Without an app it opens the
+  website, and a registered name with neither opens in the Explorer, as an
+  address does. For a name nobody has, the list stays open and says so, with a
+  button to register it. The row Enter opens carries a small sign, and the last
+  one searches the library for everything with those words. A name that is not
+  in the library's list is looked up on the node; when the node doesn't answer
+  within three seconds, GO says that and never calls the name free. All
+  searches go by this: the one in the Apps window, the top bar, and on a tablet
+  the bar over the pages, which now shows what it finds while you type, and the
+  search on the Apps page. A `qortal://` link with only a name in it opens the
+  name's app or else its website; before, it always meant the website.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added
