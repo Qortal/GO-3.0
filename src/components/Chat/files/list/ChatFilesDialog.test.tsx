@@ -385,6 +385,45 @@ describe('the files of a chat', () => {
     await waitFor(() => expect(requested).toContain(hashOf('e')));
   });
 
+  it('ask the node about a link only when it stays in sight', async () => {
+    entries = [
+      entry('video', 1, {
+        text: '<p>qortal://APP/Q-Tube/video/Maple/qtube_vid_garden_metadata</p>',
+      }),
+    ];
+    await show();
+    await user.click(kind('Links'));
+    const asked = () => fetched.filter((url) => url.includes('garden'));
+    expect(asked()).toEqual([]);
+    act(() => void vi.advanceTimersByTime(150));
+    await waitFor(() => expect(asked()).not.toEqual([]));
+  });
+
+  it('fetch the small picture of a file only when it stays in sight', async () => {
+    entries = [
+      entry('film', 1, {
+        attachments: [
+          {
+            ...file('f', 'Garden.pdf', 'application/pdf'),
+            metadata: {
+              small: {
+                fileHash: hashOf('9'),
+                height: 90,
+                sizeBytes: 900,
+                width: 120,
+              },
+            },
+          } as any,
+        ],
+      }),
+    ];
+    await show();
+    await user.click(kind('Files'));
+    expect(requested).toEqual([]);
+    act(() => void vi.advanceTimersByTime(150));
+    await waitFor(() => expect(requested).toEqual([hashOf('9')]));
+  });
+
   it('ask the node for the picture of a link only when it stays in sight', async () => {
     entries = [entry('link', 1, { text: '<p>qortal://APP/Garden/plants</p>' })];
     await show();

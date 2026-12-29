@@ -257,6 +257,10 @@ describe('the list', () => {
     const before = keysOf([6, 5, 4, 3, 2, 1], 3);
     expect(before).toHaveLength(3);
     expect(keysOf([7, 6, 5, 4, 3, 2, 1], 3).slice(0, 3)).toEqual(before);
+    // Nor are those of the months before: 0 and less are days of November.
+    const november = (days: number[]) =>
+      keysOf(days, 3).filter((key) => key.includes('2026-10'));
+    expect(november([4, 3, 2, 1, 0, -1])).toEqual(november([3, 2, 1, 0, -1]));
     // One under the other each has its own.
     expect(keysOf([2, 1], 1).slice(1)).toEqual(['d-2', 'd-1']);
   });
