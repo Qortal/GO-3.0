@@ -866,7 +866,9 @@
     "you_added_pending": "Lisäsit käyttäjän {{name}} ystäväksi. Puhelut avautuvat, kun hän lisää sinut takaisin."
   },
   "dm_friends": {
-    "add_failed": "Kaveria ei voitu lisätä",
+    "add_failed": "Kaveria ei voitu lisätä: viestiä, joka kertoo siitä hänelle, ei voitu lähettää. Yritä hetken kuluttua uudelleen.",
+    "add_failed_address": "Tämä ei ole kelvollinen Qortal-osoite. Tarkista, ettei siinä ole kirjoitusvirheitä.",
+    "add_failed_loading": "Tiliäsi ladataan vielä. Yritä hetken kuluttua uudelleen.",
     "add_friend": "Lisää kaveri",
     "added": "Lisätty kavereihin",
     "friend_badge_aria": "Kaveri",

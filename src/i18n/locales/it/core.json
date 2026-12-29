@@ -866,7 +866,9 @@
     "you_added_pending": "Hai aggiunto {{name}} agli amici. Le chiamate saranno disponibili quando anche questa persona ti aggiungerà."
   },
   "dm_friends": {
-    "add_failed": "Impossibile aggiungere l'amico",
+    "add_failed": "Impossibile aggiungere l'amico: non è stato possibile inviare il messaggio che lo avvisa. Riprova tra un momento.",
+    "add_failed_address": "Questo non è un indirizzo Qortal valido. Controlla che non ci siano errori di battitura.",
+    "add_failed_loading": "Il tuo account è ancora in caricamento. Riprova tra un momento.",
     "add_friend": "Aggiungi amico",
     "added": "Aggiunto agli amici",
     "friend_badge_aria": "Amico",

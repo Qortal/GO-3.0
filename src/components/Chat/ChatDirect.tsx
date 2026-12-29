@@ -7,13 +7,15 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import {
   userInfoAtom,
   balanceAtom,
+  dmFriendsByAccountAtom,
   dmFriendsByAddressAtom,
   p2pHealthAtom,
   reticulumChatTextScaleAtom,
+  type DmFriendStored,
 } from '../../atoms/global';
 import { ChatList } from './ChatList';
 import { useFullscreenComposerAttachmentSlot } from './composerSlots';
@@ -2082,6 +2084,8 @@ export const ChatDirect = ({
   );
 
   const [friendActionBusy, setFriendActionBusy] = useState(false);
+  const setDmFriendsByAccount = useSetAtom(dmFriendsByAccountAtom);
+  const jotaiStore = useStore();
 
   const handleToggleDmFriend = useCallback(
     async (
@@ -2090,6 +2094,27 @@ export const ChatDirect = ({
       isCurrentlyFriend: boolean
     ) => {
       if (!address || address === myAddress) return;
+      // An answer can come when another account is signed in: the friend
+      // belongs to the one that asked.
+      const changeMyFriends = (
+        change: (
+          friends: Record<string, DmFriendStored>
+        ) => Record<string, DmFriendStored>
+      ) =>
+        setDmFriendsByAccount((prev) => ({
+          ...prev,
+          [myAddress]: change(prev[myAddress] ?? {}),
+        }));
+      const accountChanged = () => {
+        // Missing info is only being loaded again.
+        const signedIn = jotaiStore.get(userInfoAtom)?.address;
+        return Boolean(signedIn) && signedIn !== myAddress;
+      };
+      const showResult = (type: 'success' | 'error', message: string) => {
+        if (accountChanged()) return;
+        setInfoSnack({ type, message });
+        setOpenSnack(true);
+      };
       if (isCurrentlyFriend) {
         setFriendActionBusy(true);
         try {
@@ -2128,28 +2153,21 @@ export const ChatDirect = ({
               throw new Error(reticulumDirectPublishErrorText(result));
             }
           }
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             if (!prev[address]) return prev;
             const next = { ...prev };
             delete next[address];
             return next;
           });
-          setInfoSnack({
-            type: 'success',
-            message: t('core:dm_friends.removed', {
-              postProcess: 'capitalizeFirstChar',
-            }),
-          });
-          setOpenSnack(true);
+          showResult(
+            'success',
+            t('core:dm_friends.removed', { postProcess: 'capitalizeFirstChar' })
+          );
         } catch (error) {
-          setInfoSnack({
-            type: 'error',
-            message:
-              error instanceof Error
-                ? error.message
-                : 'Could not remove friend',
-          });
-          setOpenSnack(true);
+          showResult(
+            'error',
+            error instanceof Error ? error.message : 'Could not remove friend'
+          );
         } finally {
           setFriendActionBusy(false);
         }
@@ -2160,9 +2178,15 @@ export const ChatDirect = ({
       let refusedText = '';
       try {
         // Never tell the other side about a friend that isn't saved here.
-        if (!friendsCanBeSaved) throw new Error('account info not loaded');
+        if (!friendsCanBeSaved) {
+          refusedText = t('core:dm_friends.add_failed_loading');
+          throw new Error('account info not loaded');
+        }
         // A mistyped address must not become a friend.
-        if (!isValidQortalAddress(address)) throw new Error('not an address');
+        if (!isValidQortalAddress(address)) {
+          refusedText = t('core:dm_friends.add_failed_address');
+          throw new Error('not an address');
+        }
         // Friends are told apart by address. The key may stay unknown (an
         // account that never made a transaction); a call, a message or their
         // online status brings it.
@@ -2172,6 +2196,7 @@ export const ChatDirect = ({
             ? displayName
             : friendNameFor(address),
         ]);
+        if (accountChanged()) return;
         savedAt = Date.now();
         const saved = {
           publicKey,
@@ -2180,7 +2205,7 @@ export const ChatDirect = ({
           ...(name ? { name } : {}),
           addedAt: savedAt,
         };
-        setDmFriendsByAddress((prev) => ({ ...prev, [address]: saved }));
+        changeMyFriends((prev) => ({ ...prev, [address]: saved }));
         const actorLabel = myName || myAddress;
         const targetLabel = name || address;
         const callsAvailable = reticulumDirectMessages.some((message: any) => {
@@ -2223,7 +2248,7 @@ export const ChatDirect = ({
         }
         const eventId = String(result?.eventId || '').trim();
         if (eventId) {
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             const current = prev[address];
             if (current?.addedAt !== savedAt) return prev;
             return {
@@ -2232,17 +2257,14 @@ export const ChatDirect = ({
             };
           });
         }
-        setInfoSnack({
-          type: 'success',
-          message: t('core:dm_friends.added', {
-            postProcess: 'capitalizeFirstChar',
-          }),
-        });
-        setOpenSnack(true);
+        showResult(
+          'success',
+          t('core:dm_friends.added', { postProcess: 'capitalizeFirstChar' })
+        );
       } catch {
         // The other side wasn't told, so they are no friend here either.
         if (savedAt) {
-          setDmFriendsByAddress((prev) => {
+          changeMyFriends((prev) => {
             const current = prev[address];
             if (current?.addedAt !== savedAt || current.eventId) return prev;
             const next = { ...prev };
@@ -2250,15 +2272,13 @@ export const ChatDirect = ({
             return next;
           });
         }
-        setInfoSnack({
-          type: 'error',
-          message:
-            refusedText ||
+        showResult(
+          'error',
+          refusedText ||
             t('core:dm_friends.add_failed', {
               postProcess: 'capitalizeFirstChar',
-            }),
-        });
-        setOpenSnack(true);
+            })
+        );
       } finally {
         setFriendActionBusy(false);
       }
@@ -2268,9 +2288,10 @@ export const ChatDirect = ({
       myName,
       friendsCanBeSaved,
       dmFriendsByAddress,
+      jotaiStore,
       publishReticulumDirectEvent,
       reticulumDirectMessages,
-      setDmFriendsByAddress,
+      setDmFriendsByAccount,
       t,
     ]
   );
