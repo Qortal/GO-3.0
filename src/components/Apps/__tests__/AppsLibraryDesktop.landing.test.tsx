@@ -211,9 +211,14 @@ beforeEach(() => {
       disconnect() {}
     }
   );
+  // The scroller is ten rows high.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 400, 720)
+  );
 });
 afterEach(() => {
   showTabs([]);
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -394,6 +399,35 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
       externalSearchRequest: { query: 'tube', nonce: 2 },
     });
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('draws the results on screen, and the others while scrolling', () => {
+    const results = () =>
+      screen.getAllByTestId('result').map((row) => row.textContent);
+    const search = {
+      externalSearchRequest: { query: 'tool', nonce: 1 },
+      availableQapps: Array.from({ length: 261 }, (_, index) => ({
+        name: `tool-${String(index).padStart(3, '0')}`,
+        service: 'APP',
+      })),
+    };
+    const view = renderLibrary({ isShow: true, ...search });
+    expect(screen.getByText('tool (261)')).toBeInTheDocument();
+    expect(results()[0]).toBe('tool-000');
+    expect(results()).toContain('tool-009');
+    expect(results().length).toBeLessThan(20);
+
+    scrollTo(100 * 72);
+    expect(results()).toContain('tool-100');
+    expect(results()).toContain('tool-109');
+    expect(results()).not.toContain('tool-000');
+
+    // An app's info and back: where the user was.
+    view.rerender({ isShow: false, isWindowOpen: true, ...search });
+    view.rerender({ isShow: true, isWindowOpen: true, ...search });
+    expect(scroller().scrollTop).toBe(100 * 72);
+    expect(results()).toContain('tool-100');
+    expect(results()).not.toContain('tool-000');
   });
 
   it('shows no earlier results when it opens again', () => {

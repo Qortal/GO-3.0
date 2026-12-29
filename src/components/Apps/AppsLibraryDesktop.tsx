@@ -11,7 +11,6 @@ import {
   AppsDesktopLibraryBody,
   AppsDesktopLibraryHeader,
   AppsLibraryContainer,
-  AppsList,
   AppsWidthLimiter,
 } from './Apps-styles';
 import {
@@ -54,6 +53,7 @@ import {
   PrivateTab,
 } from './AppsLibrary';
 import { LibraryTabPanel } from './AppsLibrary/LibraryTabPanel';
+import { VirtualAppGrid } from './AppsLibrary/VirtualAppGrid';
 import { AppCardEnhanced, AppCardListItem } from './AppCard';
 import {
   APPS_SEARCH_BAR_GAP_PX,
@@ -76,6 +76,7 @@ import {
 import { useGoLayout, useShortLandscape } from '../../layout/goLayout';
 
 const EMPTY_RATINGS_MAP = new Map<string, AppRatingData>();
+const LIST_ITEM_HEIGHT = 72;
 
 const SearchContainer = styled(Box)(({ theme }) => ({
   display: 'flex',
@@ -424,15 +425,18 @@ const AppsLibraryDesktopInner = ({
             <PageFilterEmpty />
           ) : null}
           {isMobile ? (
-            <AppsList>
-              {searchResults.map((app) => (
-                <AppCardListItem
-                  key={`${app?.service}-${app?.name}`}
-                  app={app}
-                  myName={myName}
-                />
-              ))}
-            </AppsList>
+            // Hundreds of rows at once kept a phone busy for seconds, while
+            // the keyboard's place stayed black: only those on screen.
+            <VirtualAppGrid
+              apps={searchResults}
+              columns={1}
+              enabled={Boolean(isShow)}
+              gap={0}
+              itemHeight={LIST_ITEM_HEIGHT}
+              overscan={4}
+              renderApp={(app) => <AppCardListItem app={app} myName={myName} />}
+              scrollElement={scrollParent}
+            />
           ) : (
             <Box
               sx={{

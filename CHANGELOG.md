@@ -32,6 +32,10 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 - **A library search without a result says so** _(shared)_ — Apps showed an
   empty page with only the word and "(0)" on it.
+- **A library search with hundreds of results** _(mobile)_ — all of them were
+  drawn at once, which kept an older phone busy for seconds; until then half of
+  the page stayed black, where the keyboard had been. Now only the results on
+  screen are drawn, and the others as you scroll.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
