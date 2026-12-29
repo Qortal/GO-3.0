@@ -133,6 +133,10 @@
       "not_encrypted_tooltip": "See sõnum saadeti krüpteerimata."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}}/{{total}}",
+    "album_video": "video {{number}}/{{total}}"
+  },
   "chat_group": {
     "admins_area_only": "See ala on saadaval grupi administraatoritele.",
     "admins_only_access": "Juurdepääs on ainult administraatoritel ja rühma omanikul.",

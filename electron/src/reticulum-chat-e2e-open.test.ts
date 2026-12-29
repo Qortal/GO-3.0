@@ -1518,6 +1518,53 @@ describe('reticulum chat: opening payloads in main', () => {
     );
     manager.close();
   });
+
+  it('keeps the small picture of a file for the same people', () => {
+    const recordReference = vi.fn();
+    const local = identity();
+    const manager = new ReticulumChatManager({
+      dbPath: tempDbPath(),
+      validateGroupMember: async () => true,
+      resourceStore: {
+        recordReference,
+        setReferenceState: vi.fn(),
+        hasLiveReference: () => false,
+      } as any,
+    });
+    manager.setLocalDmAddresses([local.address]);
+    const [picture, small] = ['a'.repeat(64), 'b'.repeat(64)];
+    const event = signGroupEvent(identity(), {
+      plaintext: JSON.stringify({
+        images: [
+          {
+            namespace: 'reticulum-group-resource',
+            fileHash: picture,
+            fileName: 'lake.webp',
+            mimeType: 'image/webp',
+            ownerId: String(GROUP_ID),
+            sizeBytes: 100,
+            metadata: {
+              groupId: GROUP_ID,
+              small: { fileHash: small, height: 9, sizeBytes: 5, width: 16 },
+            },
+          },
+        ],
+      }),
+    });
+    (manager as any).syncGroupResourceReferences(event, false);
+    const kept = recordReference.mock.calls.map(([reference]) => reference);
+    expect(kept).toHaveLength(2);
+    expect(JSON.stringify(kept[0])).toContain(picture);
+    expect(JSON.stringify(kept[1])).toContain(small);
+    const without = (reference: unknown) =>
+      Object.fromEntries(
+        Object.entries(reference as object).filter(
+          ([key]) => !/hash|manifest/i.test(key)
+        )
+      );
+    expect(without(kept[1])).toEqual(without(kept[0]));
+    manager.close();
+  });
 });
 
 describe('reticulum chat: v3 snapshots and envelope heads', () => {

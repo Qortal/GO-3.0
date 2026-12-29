@@ -168,6 +168,7 @@ import {
   type ReticulumCalendarOccurrence,
   type ReticulumCalendarReminder,
 } from './reticulum-calendar';
+import { smallFileOf } from './reticulum-chat-file-preview';
 import { ReticulumChatWorkerPool } from './reticulum-chat-worker-pool';
 import { ReticulumInboundAdmissionController } from './reticulum-inbound-admission';
 import {
@@ -15863,9 +15864,7 @@ export class ReticulumChatManager extends EventEmitter {
       this.e2eWaitingReopen.delete(id);
       this.e2eWaitingReopen.set(id, entry);
     }
-    while (
-      this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX
-    ) {
+    while (this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX) {
       const oldest = this.e2eWaitingReopen.keys().next().value;
       if (oldest === undefined) break;
       this.e2eWaitingReopen.delete(oldest);
@@ -55083,6 +55082,14 @@ export class ReticulumChatManager extends EventEmitter {
             fileHash: candidate.fileHash.toLowerCase(),
           });
         }
+      }
+    }
+    // A picture's small one is a file of its own: kept as long, and for the
+    // same people.
+    for (const manifest of [...manifests.values()]) {
+      const small = smallFileOf(manifest);
+      if (small && !manifests.has(small.fileHash)) {
+        manifests.set(small.fileHash, small);
       }
     }
     const expiresInMs = normalizeReticulumChatExpiryDurationMs(

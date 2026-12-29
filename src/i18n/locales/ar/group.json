@@ -141,6 +141,10 @@
       "not_encrypted_tooltip": "أُرسلت هذه الرسالة بدون تشفير."
     }
   },
+  "chat_files": {
+    "album_picture": "الصورة {{number}} من {{total}}",
+    "album_video": "الفيديو {{number}} من {{total}}"
+  },
   "chat_group": {
     "admins_area_only": "هذه المنطقة متاحة لمشرفي المجموعة.",
     "admins_only_access": "يمكن للمشرفين ومالك المجموعة فقط الوصول.",

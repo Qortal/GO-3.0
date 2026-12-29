@@ -137,6 +137,10 @@
       "not_encrypted_tooltip": "Это сообщение отправлено без шифрования."
     }
   },
+  "chat_files": {
+    "album_picture": "фото {{number}} из {{total}}",
+    "album_video": "видео {{number}} из {{total}}"
+  },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",
     "admins_only_access": "Доступ есть только у администраторов и владельца группы.",

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  durationOf,
   filePreviewAddress,
   LONGEST_FILE_PREVIEW,
+  pictureSizeOf,
+  smallFileOf,
 } from './reticulum-chat-file-preview';
 
 /** A picture of 32 x 18 pixels, and its data without the file's frame. */
@@ -48,5 +51,96 @@ describe('the tiny picture in a message', () => {
     }
     expect(filePreviewAddress(null)).toBeNull();
     expect(filePreviewAddress([])).toBeNull();
+  });
+});
+
+describe('sizes and lengths', () => {
+  it('takes only ones that make sense', () => {
+    expect(pictureSizeOf({ height: 1080, width: 1920 })).toEqual({
+      height: 1080,
+      width: 1920,
+    });
+    for (const metadata of [
+      { height: 0, width: 10 },
+      { height: 10, width: 20_001 },
+      { height: 10.5, width: 10 },
+      { height: '10', width: 10 },
+      null,
+    ]) {
+      expect(pictureSizeOf(metadata)).toBeNull();
+    }
+    expect(durationOf({ durationMs: 74_000 })).toBe(74_000);
+    expect(durationOf({ durationMs: -1 })).toBeNull();
+    expect(durationOf({ durationMs: Infinity })).toBeNull();
+  });
+});
+
+describe('the small picture of a file', () => {
+  const small = {
+    fileHash: 'B'.repeat(64),
+    height: 360,
+    sizeBytes: 40_000,
+    width: 640,
+  };
+  const entry = {
+    createdAt: 5,
+    encrypted: false,
+    fileHash: 'a'.repeat(64),
+    fileName: 'lake.mp4',
+    metadata: {
+      attachmentKind: 'file',
+      durationMs: 1000,
+      groupId: 7,
+      height: 1080,
+      pages: 3,
+      preview,
+      small,
+      width: 1920,
+    },
+    mimeType: 'video/mp4',
+    namespace: 'reticulum-group-resource',
+    ownerId: '7:someone',
+    sizeBytes: 9_000_000,
+  };
+
+  it('stands in the same chat as its file', () => {
+    expect(smallFileOf(entry)).toEqual({
+      createdAt: 5,
+      encrypted: false,
+      fileHash: 'b'.repeat(64),
+      fileName: 'preview.webp',
+      metadata: {
+        attachmentKind: 'preview',
+        groupId: 7,
+        height: 360,
+        width: 640,
+      },
+      mimeType: 'image/webp',
+      namespace: 'reticulum-group-resource',
+      ownerId: '7:someone',
+      sizeBytes: 40_000,
+      thumbnail: undefined,
+    });
+  });
+
+  it('is left out when what is said about it makes no sense', () => {
+    for (const wrong of [
+      null,
+      'x',
+      { ...small, fileHash: 'nothing' },
+      { ...small, fileHash: entry.fileHash },
+      { ...small, sizeBytes: 500_001 },
+      { ...small, sizeBytes: 0 },
+      { ...small, width: 2001 },
+      { ...small, height: undefined },
+    ]) {
+      expect(
+        smallFileOf({
+          ...entry,
+          metadata: { ...entry.metadata, small: wrong },
+        } as never)
+      ).toBeNull();
+    }
+    expect(smallFileOf({ fileHash: entry.fileHash })).toBeNull();
   });
 });

@@ -36,6 +36,7 @@ import Tiptap, {
 } from './TipTap';
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
 import { MessageItem } from './MessageItem';
+import { useChatAlbums } from './files/useChatAlbums';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -367,9 +368,13 @@ export const ReticulumDiscussionDialog = ({
       ),
     [messages]
   );
+  const albums = useChatAlbums(
+    useMemo(() => messages.map((message) => ({ message })), [messages]),
+    myAddress
+  );
   const rowVirtualizer = useVirtualizer({
     count: messages.length,
-    estimateSize: () => 92,
+    estimateSize: (index) => (albums.rowOf(index) === index ? 92 : 0),
     getItemKey: (index) =>
       String(messages[index]?.signature || `discussion-message-${index}`),
     getScrollElement: () => scrollRef.current,
@@ -1024,6 +1029,22 @@ export const ReticulumDiscussionDialog = ({
               const reply = message?.repliedTo
                 ? messageById.get(String(message.repliedTo)) || rootMessage
                 : null;
+              if (albums.rowOf(index) !== index) {
+                // Its picture stands in the album of another reply.
+                return (
+                  <Box
+                    data-index={index}
+                    key={virtualRow.key}
+                    ref={rowVirtualizer.measureElement}
+                    sx={{
+                      height: 0,
+                      position: 'absolute',
+                      top: 0,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  />
+                );
+              }
               return (
                 <Box
                   data-index={index}
@@ -1096,12 +1117,15 @@ export const ReticulumDiscussionDialog = ({
                     }}
                   >
                     <MessageItem
+                      album={albums.albumAt(index)}
                       handleReaction={() => undefined}
-                      isLast={index === messages.length - 1}
+                      isLast={index === albums.lastRow}
                       isPrivate={false}
                       isTemp={false}
                       isUpdating={false}
-                      lastSignature={String(messages.at(-1)?.signature || '')}
+                      lastSignature={String(
+                        messages[albums.lastRow]?.signature || ''
+                      )}
                       message={message}
                       myAddress={myAddress}
                       onDelete={() => undefined}

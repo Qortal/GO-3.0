@@ -133,6 +133,10 @@
       "not_encrypted_tooltip": "このメッセージは暗号化されずに送信されました。"
     }
   },
+  "chat_files": {
+    "album_picture": "写真 {{number}}/{{total}}",
+    "album_video": "動画 {{number}}/{{total}}"
+  },
   "chat_group": {
     "admins_area_only": "この領域はグループ管理者が利用できます。",
     "admins_only_access": "管理者とグループ所有者のみがアクセスできます。",

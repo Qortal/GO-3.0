@@ -1,17 +1,94 @@
 /**
  * What a chat file's entry says about how it looks, before the file itself is
- * here. It comes from somebody else, so each part is checked.
+ * here. Read on both sides: by the page, to draw it, and by the main process,
+ * to keep the small picture as long as its file and give it to the same
+ * people. It comes from somebody else, so each part is checked.
  */
 
 /** Longest base64 text of the tiny picture that stands in the message. */
 export const LONGEST_FILE_PREVIEW = 1000;
 /** The tiny picture's longest side at the most. */
 export const LARGEST_FILE_PREVIEW_SIDE = 64;
+/** More than a small picture of 640 pixels ever has. */
+export const LARGEST_SMALL_PICTURE_BYTES = 500_000;
+const LARGEST_SMALL_PICTURE_SIDE = 2000;
+const LARGEST_SIDE = 20_000;
+const LONGEST_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+type FileEntry = {
+  fileHash: string;
+  metadata?: Record<string, unknown>;
+};
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
+
+const wholeNumber = (value: unknown, largest: number): number | null =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 1 &&
+  value <= largest
+    ? value
+    : null;
+
+/** Width and height of a file's picture, when both make sense. */
+export function pictureSizeOf(
+  metadata: unknown
+): { width: number; height: number } | null {
+  const width = wholeNumber(record(metadata)?.width, LARGEST_SIDE);
+  const height = wholeNumber(record(metadata)?.height, LARGEST_SIDE);
+  return width && height ? { width, height } : null;
+}
+
+/** How long a video or sound is, in milliseconds. */
+export function durationOf(metadata: unknown): number | null {
+  return wholeNumber(record(metadata)?.durationMs, LONGEST_DURATION_MS);
+}
+
+/**
+ * The small picture of a picture, a video or a PDF's first page: a file of
+ * its own, described like the file it belongs to, so that it stands in the
+ * same chat.
+ */
+export function smallFileOf<T extends FileEntry>(entry: T): T | null {
+  const metadata = record(entry.metadata);
+  const small = record(metadata?.small);
+  if (!metadata || !small) return null;
+  const fileHash =
+    typeof small.fileHash === 'string' ? small.fileHash.toLowerCase() : '';
+  const sizeBytes = wholeNumber(small.sizeBytes, LARGEST_SMALL_PICTURE_BYTES);
+  const width = wholeNumber(small.width, LARGEST_SMALL_PICTURE_SIDE);
+  const height = wholeNumber(small.height, LARGEST_SMALL_PICTURE_SIDE);
+  if (
+    !/^[0-9a-f]{64}$/.test(fileHash) ||
+    fileHash === entry.fileHash.toLowerCase() ||
+    !sizeBytes ||
+    !width ||
+    !height
+  ) {
+    return null;
+  }
+  const {
+    durationMs: _durationMs,
+    originalMimeType: _originalMimeType,
+    pages: _pages,
+    preview: _preview,
+    small: _small,
+    ...where
+  } = metadata;
+  return {
+    ...entry,
+    encrypted: false,
+    fileHash,
+    fileName: 'preview.webp',
+    metadata: { ...where, attachmentKind: 'preview', height, width },
+    mimeType: 'image/webp',
+    sizeBytes,
+    thumbnail: undefined,
+  };
+}
 
 const BASE64 =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;

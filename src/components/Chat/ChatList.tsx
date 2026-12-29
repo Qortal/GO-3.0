@@ -38,6 +38,7 @@ import {
   type MeasuringVirtualizer,
 } from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
+import { useChatAlbums, useDeleteWithAlbum } from './files/useChatAlbums';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
 import {
@@ -643,6 +644,9 @@ export const ChatList = ({
     []
   );
 
+  // The row that shows a message: the first of its album shows them all.
+  const albumRowOfRef = useRef<(index: number) => number>((index) => index);
+
   // Initialize the virtualizer
   const rowVirtualizer = useVirtualizer({
     count: messages.length,
@@ -653,9 +657,11 @@ export const ChatList = ({
     // (follow-up text looks glued under the link; middle messages vanish).
     estimateSize: useCallback(
       (index: number) =>
-        reticulumChatEnabled
-          ? estimateReticulumMessageHeight(messages[index])
-          : 80,
+        albumRowOfRef.current(index) !== index
+          ? 0
+          : reticulumChatEnabled
+            ? estimateReticulumMessageHeight(messages[index])
+            : 80,
       [messages, reticulumChatEnabled]
     ),
     initialOffset:
@@ -1836,14 +1842,9 @@ export const ChatList = ({
     };
   }, [sentNewMessageGroupFunc]);
 
-  const lastSignature = useMemo(() => {
-    if (!messages || messages?.length === 0) return null;
-    const lastIndex = messages.length - 1;
-    return messages[lastIndex]?.signature;
-  }, [messages]);
-
   const goToMessage = useCallback(
-    (idx: number, hiddenScrollTargetKey?: string) => {
+    (wantedIndex: number, hiddenScrollTargetKey?: string) => {
+      const idx = albumRowOfRef.current(wantedIndex);
       if (highlightTimeoutRef.current) {
         clearTimeout(highlightTimeoutRef.current);
         highlightTimeoutRef.current = null;
@@ -2174,6 +2175,18 @@ export const ChatList = ({
     []
   );
 
+  // One that has answers of its own keeps a row of its own, for its button.
+  const isAnswered = useCallback(
+    (message: any) =>
+      Boolean(
+        reticulumDiscussionReplyCounts?.[String(message?.signature || '')]
+      ),
+    [reticulumDiscussionReplyCounts]
+  );
+  const albums = useChatAlbums(processedRows, myAddress, isAnswered);
+  albumRowOfRef.current = albums.rowOf;
+  const deleteWithAlbum = useDeleteWithAlbum(onDelete, processedRows, albums);
+
   useLayoutEffect(() => {
     if (
       reticulumChatEnabled &&
@@ -2199,13 +2212,17 @@ export const ChatList = ({
       const keyUpdate =
         (message?.qchatSystem || message?.decryptedData?.qchatSystem)?.type ===
         'group-key-update';
-      const signature = keyUpdate
-        ? JSON.stringify([
-            row.reactionLayoutSignature,
-            reticulumMemberRolesReady,
-            reticulumMemberRolesByAddress?.[message?.sender] ?? null,
-          ])
-        : row.reactionLayoutSignature;
+      const signature = JSON.stringify([
+        row.reactionLayoutSignature,
+        albums.rowOf(index) === index,
+        albums.albumAt(index)?.length ?? 0,
+        ...(keyUpdate
+          ? [
+              reticulumMemberRolesReady,
+              reticulumMemberRolesByAddress?.[message?.sender] ?? null,
+            ]
+          : []),
+      ]);
       nextSignatures.set(key, signature);
       if (
         canCompare &&
@@ -2238,6 +2255,7 @@ export const ChatList = ({
       if (row) rowVirtualizer.measureElement(row);
     });
   }, [
+    albums,
     chatIdentity,
     getMessageKey,
     initialMessages,
@@ -2433,6 +2451,23 @@ export const ChatList = ({
                     );
                   }
 
+                  if (albums.rowOf(index) !== index) {
+                    // Its picture stands in the album of another row.
+                    return (
+                      <Box
+                        data-index={virtualRow.index}
+                        key={rowKey}
+                        ref={rowVirtualizer.measureElement}
+                        sx={{
+                          height: 0,
+                          position: 'absolute',
+                          top: 0,
+                          transform: `translateY(${virtualRow.start}px)`,
+                        }}
+                      />
+                    );
+                  }
+
                   return (
                     <Box
                       data-index={virtualRow.index} //needed for dynamic row height measurement
@@ -2531,8 +2566,9 @@ export const ChatList = ({
                         ) : (
                           <MessageItem
                             key={rowKey}
+                            album={albums.albumAt(index)}
                             handleReaction={handleReaction}
-                            isLast={index === messages.length - 1}
+                            isLast={index === albums.lastRow}
                             isGroupedWithPrevious={isGroupedWithPrevious}
                             isPrivate={isPrivate}
                             isScrollTarget={
@@ -2540,13 +2576,13 @@ export const ChatList = ({
                             }
                             isTemp={!!message?.isTemp}
                             isUpdating={isUpdating}
-                            lastSignature={lastSignature}
+                            lastSignature={messages[albums.lastRow]?.signature}
                             message={message}
                             myAddress={myAddress}
                             selectedGroup={selectedGroup}
                             secretKeyObject={secretKeyObject}
                             onEdit={onEdit}
-                            onDelete={onDelete}
+                            onDelete={deleteWithAlbum}
                             onReply={onReply}
                             onRemoveFailedMessage={onRemoveFailedMessage}
                             onResendFailedMessage={onResendFailedMessage}

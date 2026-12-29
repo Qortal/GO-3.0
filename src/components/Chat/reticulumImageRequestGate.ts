@@ -4,6 +4,16 @@ export type ReticulumImageRequestGate = {
   getRemainingMs: (key: string, nowMs: number) => number;
 };
 
+/** A picture this big or bigger is only fetched when somebody taps it. */
+export const RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES = 1_000_000;
+/** So long a picture isn't asked for again. */
+export const RETICULUM_IMAGE_REQUEST_BACKOFF_MS = 30_000;
+/** Nobody who has it answered in this time: it can't be had now. */
+export const RETICULUM_IMAGE_UNAVAILABLE_TIMEOUT_MS = 12_000;
+/** While it is coming, look again after this time. */
+export const RETICULUM_IMAGE_AVAILABILITY_RECHECK_MS = 15_000;
+const RETICULUM_IMAGE_REQUEST_TRACK_LIMIT = 500;
+
 export function createReticulumImageRequestGate(
   backoffMs: number,
   maxEntries: number
@@ -36,3 +46,9 @@ export function createReticulumImageRequestGate(
     getRemainingMs,
   };
 }
+
+/** One for all: a message and an album that show a picture ask once. */
+export const reticulumImageRequestGate = createReticulumImageRequestGate(
+  RETICULUM_IMAGE_REQUEST_BACKOFF_MS,
+  RETICULUM_IMAGE_REQUEST_TRACK_LIMIT
+);

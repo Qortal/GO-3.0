@@ -18,6 +18,14 @@ marked _shared_ also affect the desktop Hub. The format is based on
   icon and its name, where it only said "Attachment", in the chat and above the
   text you write. A video or a picture that isn't on the device yet shows the
   small preview that comes inside its message, once its sender's app adds one.
+- **Pictures sent at once stand together** _(shared)_ — pictures and videos that
+  somebody sent in one go are one album in the chat instead of a message each.
+  A tap opens one large, and a swipe goes on to the next; a video is fetched on
+  a tap. Deleting the album deletes all of it.
+- **Big pictures show in the chat** _(shared)_ — a picture that comes with a
+  small one of itself shows right away and opens sharp on a tap, where a big one
+  was only a card to download. Until a picture is here, its place shows a soft
+  preview when its message brings one.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 

@@ -133,6 +133,10 @@
       "not_encrypted_tooltip": "Esta mensagem foi enviada sem criptografia."
     }
   },
+  "chat_files": {
+    "album_picture": "foto {{number}} de {{total}}",
+    "album_video": "vídeo {{number}} de {{total}}"
+  },
   "chat_group": {
     "admins_area_only": "Esta área está disponível para os administradores do grupo.",
     "admins_only_access": "Só os administradores e o proprietário do grupo têm acesso.",

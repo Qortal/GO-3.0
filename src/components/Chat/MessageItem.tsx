@@ -146,7 +146,13 @@ import { ReplyMediaLabel } from './ReplyMediaLabel';
 import { getReplyMedia, hasReplyPreviewText } from './replyMedia';
 import { ReticulumRoleBadge } from './ReticulumRoleBadge';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
-import { createReticulumImageRequestGate } from './reticulumImageRequestGate';
+import {
+  RETICULUM_IMAGE_AVAILABILITY_RECHECK_MS,
+  RETICULUM_IMAGE_REQUEST_BACKOFF_MS,
+  RETICULUM_IMAGE_UNAVAILABLE_TIMEOUT_MS,
+  RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES,
+  reticulumImageRequestGate,
+} from './reticulumImageRequestGate';
 import { ReticulumDmDeliveryGlyph } from './ReticulumDmDeliveryGlyph';
 import { hasReticulumDmDeliveryState } from './reticulumDmDeliveryState';
 import { ReticulumPostDeliveryGlyph } from './ReticulumPostDeliveryGlyph';
@@ -172,6 +178,8 @@ import {
   findChatMediaIndex,
   type ChatMediaItem,
 } from './chatMediaGallery';
+import { albumFileOf } from './files/albumFile';
+import { ChatAlbum, SoftPreview } from './files/ChatAlbum';
 import { requestLibraryGifUrl } from './gifs/gifMediaCache';
 import { rememberRecentReaction } from './reactionEmojiData';
 import { requestReactionLanding } from './reactionLanding';
@@ -181,6 +189,7 @@ import {
   recordReactionUse,
 } from './reactionPreferences';
 import { executeEvent } from '../../utils/events';
+import { filePreviewAddress } from '../../../electron/src/reticulum-chat-file-preview';
 import { useParkedAtomValue } from '../../hooks/useParkedAtomValue';
 import {
   reticulumChatTextScaleAtom,
@@ -196,11 +205,6 @@ const QCHAT_FILE_TRANSFER_TTL_MS = 2 * 60 * 60 * 1000;
 const RETICULUM_FILE_DOWNLOAD_STALL_MS = 2 * 60 * 1000;
 const RETICULUM_FILE_UNAVAILABLE_TIMEOUT_MS = 12_000;
 const RETICULUM_EXPIRING_SOON_MS = 15 * 60 * 60 * 1000;
-const RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES = 1_000_000;
-const RETICULUM_IMAGE_REQUEST_BACKOFF_MS = 30_000;
-const RETICULUM_IMAGE_UNAVAILABLE_TIMEOUT_MS = 12_000;
-const RETICULUM_IMAGE_AVAILABILITY_RECHECK_MS = 15_000;
-const RETICULUM_IMAGE_REQUEST_TRACK_LIMIT = 500;
 const RETICULUM_INLINE_IMAGE_MAX_WIDTH = 640;
 const RETICULUM_INLINE_IMAGE_MAX_HEIGHT = 360;
 const RETICULUM_INLINE_IMAGE_FALLBACK_WIDTH = 480;
@@ -255,10 +259,6 @@ const DOUBLE_TAP_SLOP_PX = 36;
 /** The emoji that pops up under the finger on a double tap, in px. */
 const DOUBLE_TAP_EMOJI_PX = 40;
 
-const reticulumImageRequestGate = createReticulumImageRequestGate(
-  RETICULUM_IMAGE_REQUEST_BACKOFF_MS,
-  RETICULUM_IMAGE_REQUEST_TRACK_LIMIT
-);
 const reticulumMintershipCache = new Map<string, boolean>();
 const reticulumMintershipRequests = new Map<string, Promise<boolean>>();
 
@@ -467,6 +467,8 @@ type MessageItemProps = {
   myAddress: string;
   onEdit: (messageId: string) => void;
   onDelete?: (message: any) => void;
+  /** The messages whose pictures stand with this one's, as one album. */
+  album?: any[];
   onReply: (messageId: string) => void;
   /** Both get a given-up message's queue identifier. */
   onRemoveFailedMessage?: (identifier: string) => void;
@@ -525,6 +527,7 @@ export const MessageItemComponent = ({
   message,
   myAddress,
   onEdit,
+  album,
   onDelete,
   onReply,
   onRemoveFailedMessage,
@@ -1321,7 +1324,15 @@ export const MessageItemComponent = ({
         ? message.sender
         : ''
     : '';
+  // An album, and a picture that came with a small one of itself, are drawn
+  // and fetched on their own (see ChatAlbum).
+  const albumMessages = useMemo(() => {
+    if (album?.length) return [message, ...album];
+    const file = albumFileOf(message, { myAddress });
+    return file?.kind === 'image' && file.small ? [message] : null;
+  }, [album, message, myAddress]);
   const isReticulumResourceImage =
+    !albumMessages &&
     isReticulumMessageWithResources &&
     message?.images?.[0]?.reticulumResource === true &&
     typeof message?.images?.[0]?.fileHash === 'string';
@@ -1352,6 +1363,10 @@ export const MessageItemComponent = ({
     isReticulumResourceImage && !shouldAutoDownloadReticulumImage
       ? imageResourceManifest
       : null;
+  const imageResourcePreviewUrl = useMemo(
+    () => filePreviewAddress(imageResourceManifest?.metadata),
+    [imageResourceManifest]
+  );
   const imageResourceMetadataWidth = (() => {
     const direct = Number(imageResourceManifest?.width);
     const metadata = Number(
@@ -1385,7 +1400,9 @@ export const MessageItemComponent = ({
   const imageResourceAspectRatio = imageResourceDisplaySize.aspectRatio;
   const imageResourceDisplayWidth = imageResourceDisplaySize.width;
   const reticulumFileAttachment =
-    isReticulumMessageWithResources && Array.isArray(message?.attachments)
+    !albumMessages &&
+    isReticulumMessageWithResources &&
+    Array.isArray(message?.attachments)
       ? message.attachments.find(
           (attachment) =>
             attachment &&
@@ -2610,6 +2627,7 @@ export const MessageItemComponent = ({
     !reticulumPayloadPending &&
     !qchatFileTransfer &&
     !reticulumDownloadAttachment &&
+    !albumMessages &&
     (!message.decryptedData?.data?.message ||
       message.decryptedData?.data?.message === '<p></p>') &&
     (message?.images || [])?.length === 0 &&
@@ -4505,7 +4523,14 @@ export const MessageItemComponent = ({
               </Box>
             )}
 
-            {libraryGifImage ? (
+            {albumMessages ? (
+              <ChatAlbum
+                alignEnd={ownAligned}
+                groupId={reticulumResourceGroupId}
+                messages={albumMessages}
+                myAddress={myAddress}
+              />
+            ) : libraryGifImage ? (
               <Box
                 onClick={(event) =>
                   void openLibraryGifViewer(
@@ -4626,6 +4651,9 @@ export const MessageItemComponent = ({
                     width: `min(100%, ${imageResourceDisplayWidth}px)`,
                   }}
                 >
+                  {imageResourcePreviewUrl && !reticulumImageDownloadIssue && (
+                    <SoftPreview url={imageResourcePreviewUrl} />
+                  )}
                   {reticulumImageDownloadIssue ? (
                     <Box
                       sx={{
@@ -4685,7 +4713,22 @@ export const MessageItemComponent = ({
                     </Box>
                   ) : (
                     <>
-                      <Typography sx={{ fontSize: '13px' }}>
+                      <Typography
+                        sx={{
+                          fontSize: '13px',
+                          position: 'relative',
+                          ...(imageResourcePreviewUrl
+                            ? {
+                                backgroundColor: alpha(
+                                  theme.palette.background.paper,
+                                  0.8
+                                ),
+                                borderRadius: '6px',
+                                padding: '2px 8px',
+                              }
+                            : {}),
+                        }}
+                      >
                         {t('group:message_item.downloading_image', {
                           defaultValue: 'Downloading image…',
                         })}

@@ -133,6 +133,10 @@
       "not_encrypted_tooltip": "此消息未加密发送。"
     }
   },
+  "chat_files": {
+    "album_picture": "第 {{number}} 张图片，共 {{total}} 张",
+    "album_video": "第 {{number}} 个视频，共 {{total}} 个"
+  },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",
     "admins_only_access": "只有管理员和群组所有者可以访问。",

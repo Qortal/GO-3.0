@@ -133,6 +133,10 @@
       "not_encrypted_tooltip": "Tämä viesti lähetettiin salaamattomana."
     }
   },
+  "chat_files": {
+    "album_picture": "kuva {{number}}/{{total}}",
+    "album_video": "video {{number}}/{{total}}"
+  },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",
     "admins_only_access": "Vain ylläpitäjillä ja ryhmän omistajalla on pääsy.",
