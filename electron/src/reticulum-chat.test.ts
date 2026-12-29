@@ -28136,6 +28136,39 @@ describe('reticulum chat manager', () => {
     manager.close();
   });
 
+  it('asks the next one for a page when the first says it is busy', async () => {
+    const manager = new ReticulumChatManager({
+      dbPath: tempDbPath(),
+      bridge: { on: () => undefined, off: () => undefined } as any,
+      now: () => 100_000,
+      validateGroupMember: async () => true,
+    });
+    manager.setLocalGroupMemberships([59]);
+    manager.subscribeGroup(59);
+    const requestPage = vi
+      .spyOn(manager as any, 'requestLinkedHistoryPage')
+      .mockResolvedValue(undefined);
+    const offer = {
+      transferId: 'busy-page',
+      groupId: 59,
+      channelId: '*',
+      direction: 'before',
+      start: { eventId: 'remote-head', feedTimestamp: 100_000 },
+      sourcePeerHash: 'peer-on-mobile-data',
+      alternateSourcePeerHashes: ['peer-on-mobile-data', 'next', 'last'],
+    };
+    (manager as any).retryLinkedHistoryPageFromAlternate(
+      offer,
+      'resource_provider_busy'
+    );
+    await vi.waitFor(() => expect(requestPage).toHaveBeenCalledTimes(1));
+    const call = requestPage.mock.calls[0];
+    expect(call[0]).toBe('next');
+    expect(call[3]).toEqual(offer.start);
+    expect(call.at(-1)).toEqual(['last']);
+    manager.close();
+  });
+
   it('releases the completed digest repair slot before requesting its continuation', async () => {
     const dbPath = tempDbPath();
     const manager = new ReticulumChatManager({
