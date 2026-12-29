@@ -407,6 +407,36 @@ describe('useReticulumGroupChat', () => {
     ).toBeUndefined();
   });
 
+  it.each(['before', 'after'])(
+    'takes over that an own message is followed, told %s it was added',
+    async (told) => {
+      getMessageHistory.mockResolvedValue([]);
+      const own = event('own', 'general', 300);
+      const tell = () =>
+        listeners[0]({ event: { ...own, localPostDeliverySince: 300 } });
+      Object.assign(window.reticulumChat, {
+        publishEvent: vi.fn(async () => {
+          if (told === 'before') tell();
+          return { success: true };
+        }),
+      });
+      const { result } = renderHook(() => useReticulumGroupChat(42, 'general'));
+      await waitFor(() =>
+        expect(result.current.initialHistoryReady).toBe(true)
+      );
+      await act(() => result.current.publishEvent(own));
+      if (told === 'after') act(tell);
+      await waitFor(() =>
+        expect(result.current.events).toEqual([
+          expect.objectContaining({
+            eventId: 'own',
+            localPostDeliverySince: 300,
+          }),
+        ])
+      );
+    }
+  );
+
   it('keeps the opened copy when names resolve for an older copy of the event', async () => {
     const historyNames = deferred<Record<string, string>>();
     const liveNames = deferred<Record<string, string>>();

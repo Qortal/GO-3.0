@@ -189,7 +189,11 @@ const mergeReticulumEvents = (
       // A message opened after its key arrived (or no longer readable after
       // the keys were dropped) comes again with its new payload fields.
       const payloadChanged = reticulumPayloadFieldsChanged(existing, event);
-      if (authorizationChanged || payloadChanged) {
+      // An own message is added as it was signed. The engine's copy, which
+      // comes a moment later, tells since when its delivery is followed.
+      const deliveryFollowed =
+        !existing.localPostDeliverySince && !!event.localPostDeliverySince;
+      if (authorizationChanged || payloadChanged || deliveryFollowed) {
         next[existingIndex] = {
           ...existing,
           ...event,

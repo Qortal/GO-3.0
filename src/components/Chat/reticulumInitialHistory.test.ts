@@ -100,6 +100,30 @@ describe('buildReticulumInitialHistoryState', () => {
     expect(result.messages[1]).toBe(reply);
   });
 
+  it('gives an own message its delivery when the engine tells of it later', () => {
+    const shown = message('own', { sender: 'me', text: 'hello' });
+    const again = message('own', {
+      reticulumPostDeliverySince: 300,
+      reticulumPostMemberAt: 400,
+      sender: 'me',
+    });
+    const { messages } = buildReticulumInitialHistoryState([again], {
+      initialMessages: [shown],
+    });
+    expect(messages).toEqual([
+      expect.objectContaining({
+        reticulumPostDeliverySince: 300,
+        reticulumPostMemberAt: 400,
+        text: 'hello',
+      }),
+    ]);
+    // Once it is there, the same news changes nothing.
+    expect(
+      buildReticulumInitialHistoryState([again], { initialMessages: messages })
+        .messages[0]
+    ).toBe(messages[0]);
+  });
+
   it('projects reaction add and remove events by sender', () => {
     const result = buildReticulumInitialHistoryState([
       message('message-1'),

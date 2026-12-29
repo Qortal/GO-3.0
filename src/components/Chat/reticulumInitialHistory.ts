@@ -269,6 +269,18 @@ export const buildReticulumInitialHistoryState = (
           senderName: nextItem.senderName,
         };
       }
+      // Shown before the engine told that it follows its delivery.
+      if (
+        nextItem.reticulumPostDeliverySince &&
+        !updatedMessage.reticulumPostDeliverySince
+      ) {
+        updatedMessage = {
+          ...updatedMessage,
+          reticulumPostDeliverySince: nextItem.reticulumPostDeliverySince,
+          reticulumPostMemberAt: nextItem.reticulumPostMemberAt,
+          reticulumPostOwnDeviceAt: nextItem.reticulumPostOwnDeviceAt,
+        };
+      }
       messages[existingIndex] = updatedMessage;
       continue;
     }
