@@ -8,6 +8,10 @@
  */
 import { createContext } from 'react';
 import { getDefaultStore } from 'jotai';
+import {
+  filePreviewAddress,
+  smallFileOf,
+} from '../../../electron/src/reticulum-chat-file-preview';
 import { blobControllerAtom } from '../../atoms/global';
 import { getBaseApiReact } from '../../utils/globalApi';
 import { parseQortalLink } from '../Embeds/embed-utils';
@@ -38,6 +42,15 @@ export type ChatMediaItem = {
   qdn?: QdnPicture;
   /** An inline `data:` picture. */
   url?: string;
+  /** What a video shows until it plays. */
+  still?: VideoStill;
+};
+
+type VideoStill = {
+  /** The small sharp picture that came with it, a file of its own. */
+  fileHash?: string;
+  /** The tiny blurred one from the message itself. */
+  url?: string;
 };
 
 type ResourceView = {
@@ -46,6 +59,14 @@ type ResourceView = {
   fileName?: unknown;
   mimeType?: unknown;
   metadata?: { originalMimeType?: unknown } | null;
+};
+
+const stillOf = (video: ResourceView & { fileHash: string }) => {
+  const fileHash = smallFileOf(
+    video as Parameters<typeof smallFileOf>[0]
+  )?.fileHash;
+  const url = filePreviewAddress(video.metadata) ?? undefined;
+  return fileHash || url ? { still: { fileHash, url } } : {};
 };
 
 type MessageView = {
@@ -225,6 +246,7 @@ export const collectChatMedia = (
         kind,
         fileName,
         mimeType,
+        ...(kind === 'video' && stillOf({ ...attachment, fileHash: hash })),
       });
     });
   }
@@ -241,7 +263,7 @@ export const ChatMediaGalleryContext =
   createContext<ChatMediaGallerySource | null>(null);
 
 export type ResolvedChatMedia =
-  | { status: 'ready'; src: string }
+  | { status: 'ready'; src: string; poster?: string }
   /** On this device, but not read into a URL yet (a video until shown). */
   | { status: 'available' }
   | { status: 'missing' };
@@ -281,6 +303,23 @@ const resolveQdnPicture = async (
   }
 };
 
+/** The sharp still of a video when it is on this device, else the blurred. */
+const posterOf = async ({
+  fileHash,
+  url,
+}: VideoStill): Promise<string | undefined> => {
+  if (!fileHash) return url;
+  const resources = window.reticulumResources;
+  try {
+    const status = await resources?.getStatus?.(fileHash);
+    if (!status?.success || !status.complete) return url;
+    const result = await resources?.getUrl(fileHash);
+    return (result?.success && result.url) || url;
+  } catch {
+    return url;
+  }
+};
+
 export const resolveChatMediaItem = async (
   item: ChatMediaItem,
   load: boolean
@@ -302,9 +341,12 @@ export const resolveChatMediaItem = async (
     const status = await resources.getStatus?.(item.fileHash);
     if (!status?.success || !status.complete) return { status: 'missing' };
     if (!load) return { status: 'available' };
-    const result = await resources.getUrl(item.fileHash);
+    const [result, poster] = await Promise.all([
+      resources.getUrl(item.fileHash),
+      item.still && posterOf(item.still),
+    ]);
     return result?.success && result.url
-      ? { status: 'ready', src: result.url }
+      ? { status: 'ready', src: result.url, ...(poster && { poster }) }
       : { status: 'missing' };
   } catch {
     return { status: 'missing' };

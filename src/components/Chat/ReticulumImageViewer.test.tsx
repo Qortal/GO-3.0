@@ -282,6 +282,7 @@ describe('ReticulumImageViewer gallery', () => {
       fileHash: 'clip',
       kind: 'video' as const,
       fileName: 'clip.mp4',
+      still: { url: 'data:image/webp;base64,blurred' },
     },
     { key: 'c', messageKey: 'm4', fileHash: 'new', kind: 'image' as const },
   ];
@@ -375,6 +376,9 @@ describe('ReticulumImageViewer gallery', () => {
       expect(document.querySelector('video')?.getAttribute('src')).toBe(
         'blob:clip'
       )
+    );
+    expect(document.querySelector('video')?.getAttribute('poster')).toBe(
+      'data:image/webp;base64,blurred'
     );
     // A video has nothing to copy or zoom.
     expect(

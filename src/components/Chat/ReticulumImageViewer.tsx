@@ -1058,6 +1058,7 @@ export const ReticulumImageViewer = ({
             key={slideSrc}
             onClick={(event) => event.stopPropagation()}
             playsInline
+            poster={known.status === 'ready' ? known.poster : undefined}
             preload="metadata"
             src={slideSrc}
             sx={{
