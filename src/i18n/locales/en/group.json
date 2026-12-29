@@ -136,6 +136,7 @@
   "chat_files": {
     "album_picture": "photo {{number}} of {{total}}",
     "album_video": "video {{number}} of {{total}}",
+    "delete_all": "delete all {{number}}",
     "tray": {
       "as_files": "Send as original files",
       "as_pictures": "Send as pictures",

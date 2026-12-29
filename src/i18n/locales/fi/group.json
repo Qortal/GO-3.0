@@ -136,6 +136,7 @@
   "chat_files": {
     "album_picture": "kuva {{number}}/{{total}}",
     "album_video": "video {{number}}/{{total}}",
+    "delete_all": "poista kaikki {{number}}",
     "tray": {
       "as_files": "Lähetä alkuperäisinä tiedostoina",
       "as_pictures": "Lähetä kuvina",
