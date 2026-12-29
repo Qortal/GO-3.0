@@ -235,6 +235,20 @@ describe('a tap in an album', () => {
     expect(screen.queryByText('close')).toBeNull();
   });
 
+  it('is on a tile of one colour, with a sign for what it is', async () => {
+    const container = show(video('one', 'a'), picture('two', 'c'));
+    const sign = (letter: string, icon: string) =>
+      tile(container, letter).querySelector(`[data-testid="${icon}"]`);
+    await waitFor(() =>
+      expect(sign('a', 'DownloadRoundedIcon')).not.toBeNull()
+    );
+    expect(sign('a', 'VideocamRoundedIcon')).toBeVisible();
+    expect(sign('c', 'ImageRoundedIcon')).toBeVisible();
+    const ground = (letter: string) =>
+      getComputedStyle(tile(container, letter)).backgroundColor;
+    expect(ground('a')).toBe(ground('c'));
+  });
+
   it('fetches a video first, says how far it is, and then opens it', async () => {
     const container = show(
       picture('one', 'a'),
