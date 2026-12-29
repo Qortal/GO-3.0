@@ -24,6 +24,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ### Fixed
 
+- **Reticulum 1.6.2** _(mobile)_ — from this version on GO has the current
+  Reticulum, and gives what it announces the stamp that current hubs ask for:
+  some seconds of quiet work, once for each new address, and nobody waits for
+  it. Older Hubs and GOs are heard and answered as before. Copy diagnostics
+  shows each hub's version of Reticulum.
 - **A new phone finds people more easily** _(mobile)_ — a freshly installed GO
   could stay alone for hours: some hubs pass so much on from strangers that the
   announcements of Hubs and GOs were held back with the rest, and others pass
