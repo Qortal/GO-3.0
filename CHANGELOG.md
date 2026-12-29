@@ -12,6 +12,13 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fewer questions for the way to somebody** _(shared)_ — a file or an older
+  message from somebody who can't be reached made GO ask the whole network for
+  the way to them each second, once for each connection it wanted. It asks once
+  in five seconds now, for all of them.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added
