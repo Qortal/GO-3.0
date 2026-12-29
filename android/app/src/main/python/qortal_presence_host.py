@@ -488,6 +488,38 @@ def _run_thread_stack_self_check(pb):
     return not problems
 
 
+_LINK_COST_HOOK_FLAG = "_qortal_link_cost"
+
+
+def _install_stamps():
+    """GO stamps what it sends, and still hears those who don't.
+
+    Since 1.6 Reticulum asks for a stamp, some work done for it, on every
+    announcement, question for a way and link. A hub of that version passes on no
+    announcement without one. GO's own instance would drop them just the same,
+    and turn down each link without a stamp: everybody with an older Hub or GO
+    would be shut out here, also over the hubs that do pass them on. So GO asks
+    nobody for a stamp. Once everybody has one these two go back to True.
+
+    Its announcements say so too: a desktop would search a second or two before
+    each link to GO, for a stamp that nobody looks at.
+    """
+    import RNS
+    import qortal_stamps
+
+    RNS.Transport.STAMPS_ENFORCED = False
+    RNS.Transport.LR_STAMPS_ENFORCED = False
+    asked = RNS.Destination.get_link_cost
+    if not getattr(asked, _LINK_COST_HOOK_FLAG, False):
+
+        def get_link_cost(self):
+            return asked(self) if RNS.Transport.LR_STAMPS_ENFORCED else 0.0
+
+        setattr(get_link_cost, _LINK_COST_HOOK_FLAG, True)
+        RNS.Destination.get_link_cost = get_link_cost
+    qortal_stamps.install(RNS, log=_log_host)
+
+
 class _AtOnce(list):
     """Threads that begin when they are added. RNS lets those that tell of an
     announcement wait for its next job loop, which GO makes a second long."""
@@ -3884,6 +3916,7 @@ def start(config_dir, true_anchor_ms=None):
         _patch_signal_main_thread_safe()
         _patch_rns_standalone()
         _patch_rns_no_exit()
+        _install_stamps()
         _tune_rns_for_battery()
         try:
             _install_packet_mix_counters()

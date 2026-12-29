@@ -36,6 +36,16 @@ def _say(*words):
     print(*words, file=sys.__stdout__, flush=True)
 
 
+def _cheap_stamps():
+    """The hubs here pass on no announce without a stamp, as Reticulum's do. One
+    of theirs takes minutes in Python: these ask for a few hundred tries, made
+    without processes of their own."""
+    import RNS
+
+    RNS.Stamps.job_linux = RNS.Stamps.job_simple
+    RNS.Transport.DESTINATION_COST = RNS.Transport.DESTINATION_VALUE = 8.0
+
+
 def _run_hub(folder, port, passes_on, found_port):
     """A hub that also passes on strangers. ``passes_on``: from guest to guest
     too. ``found_port``: another hub that can be used announces itself."""
@@ -50,7 +60,9 @@ def _run_hub(folder, port, passes_on, found_port):
         )
         if found_port or passes_on == "Yes, named":
             fh.write("    network_name = qortal-hub\n")
+    _cheap_stamps()
     RNS.Reticulum(configdir=folder, logdest=RNS.LOG_FILE)
+    assert RNS.Transport.STAMPS_ENFORCED
 
     def destination(*aspects):
         return RNS.Destination(
@@ -62,6 +74,7 @@ def _run_hub(folder, port, passes_on, found_port):
 
         found = destination("rnstransport", "discovery", "interface")
         about = _stamped(_info(FOUND_HOST, found_port))
+    strangers = []
     _say("up")
     for number in range(1 << 30):
         if passes_on == "Yes":
@@ -69,7 +82,9 @@ def _run_hub(folder, port, passes_on, found_port):
             continue
         stranger = destination("somebody", "else")
         stranger.announce(app_data=b"a stranger's name")
-        RNS.Transport.deregister_destination(stranger)
+        strangers.append(stranger)
+        if len(strangers) > 10:  # by now it has its stamp and is said
+            RNS.Transport.deregister_destination(strangers.pop(0))
         if found_port and number % 10 == 0:
             found.announce(app_data=about)
         time.sleep(1.0 / STRANGERS_A_SECOND)
@@ -87,6 +102,7 @@ def _bridge(folder, own=(), found=(), passive=False):
     # Nothing but this computer.
     assert remotes and all(remote.startswith("remote = 127.0.0.") for remote in remotes)
     sys.stderr = open(os.path.join(folder, "log"), "w", encoding="utf-8")
+    _cheap_stamps()
     h.start(folder)
     import presence_bridge as pb
 

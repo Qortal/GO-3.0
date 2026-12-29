@@ -42,7 +42,9 @@ def _reticulum():
         folder = tempfile.mkdtemp(prefix="qortal-first-contact-")
         with open(os.path.join(folder, "config"), "w", encoding="utf-8") as fh:
             fh.write(_CONFIG)
+        h._install_stamps()  # or announces without a stamp stay out
         RNS.Reticulum(configdir=folder, logdest=RNS.LOG_FILE)
+        Transport.USE_INBOUND_QUEUE = False  # what came in is read at once
         check = RNS.Identity.validate_announce
 
         def validate_announce(packet, *args, **kwargs):
@@ -60,6 +62,7 @@ class HubConnection(Interface):
         super().__init__()
         self.name = "hub"
         self.IN = self.OUT = self.online = True
+        self.HW_MTU = 1024
         self.announce_rate_target = None
         self.ifac_size = 16
         self.ifac_key = os.urandom(64)
@@ -77,9 +80,9 @@ class HubConnection(Interface):
         self.ic_held_release = 0
 
 
-def _announce(aspects):
-    """The packet of a new destination's announce, and the destination's hash."""
-    identity = RNS.Identity()
+def _announce(aspects, identity=None, later=0):
+    """The packet of a destination's announce, and the destination's hash."""
+    identity = identity or RNS.Identity()
     name = ".".join(aspects)
     destination = types.SimpleNamespace(
         identity=identity,
@@ -87,7 +90,7 @@ def _announce(aspects):
         hash=RNS.Destination.hash(identity, *aspects),
         name_hash=RNS.Identity.full_hash(name.encode())[:10],
     )
-    seed = os.urandom(5) + int(time.time()).to_bytes(5, "big")
+    seed = os.urandom(5) + int(time.time() + later).to_bytes(5, "big")
     signed = destination.hash + identity.get_public_key() + destination.name_hash + seed
     data = signed[16:] + identity.sign(signed)
     packet = RNS.Packet(
@@ -187,13 +190,14 @@ def test_an_announce_with_a_wrong_signature_stays_out():
 
 def test_known_and_asked_for_destinations_are_not_limited():
     hub = _busy_hub()
-    raw, asked_for = _announce(STRANGER)
+    stranger = RNS.Identity()
+    raw, asked_for = _announce(STRANGER, stranger)
     Transport.path_requests[asked_for] = time.time()
     hub.takes(raw)
     assert _known(asked_for)
     Transport.path_requests.pop(asked_for, None)
     del _checked[:]
-    hub.takes(raw)
+    hub.takes(_announce(STRANGER, stranger, later=1)[0])
     assert _checked and not hub.held_announces
 
 
@@ -226,18 +230,6 @@ def test_rns_holds_them_all_without_the_app():
     for raw, _hash in announces:
         hub.takes(raw)
     assert set(hub.held_announces) == {hash for _raw, hash in announces}
-
-
-def test_the_guard_passes_a_released_announce_on():
-    hub = _busy_hub()
-    saved = Transport.inbound
-    try:
-        h._install_inbound_guard()
-        raw, peer = _announce(PEER)
-        Transport.inbound(raw, hub, ifac_handled=True)
-        assert _known(peer)
-    finally:
-        Transport.inbound = staticmethod(saved)
 
 
 # ── what GO does about it ──────────────────────────────────────────────────

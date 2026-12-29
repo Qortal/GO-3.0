@@ -1,9 +1,10 @@
 """Announcements that end in a stamp, as Reticulum 1.6 sends them.
 
-Reticulum 1.6 signs 18 bytes onto the end of an announcement's data. The
-vendored RNS hands them on as if the sender had written them, so the bridge cuts
-them off before it reads presence and community STUN announcements. These checks
-run the REAL Android presence_bridge.py and the vendored RNS:
+Reticulum 1.6 signs 18 bytes onto the end of an announcement's data. RNS takes
+them off when the stamp is worth what is asked for, and otherwise hands them on
+as if the sender had written them, so the bridge cuts them off before it reads
+presence and community STUN announcements. These checks run the REAL Android
+presence_bridge.py and the vendored RNS:
 
     python3 android/app/src/test/python/test_presence_bridge_stamped_announce.py
     python3 -m pytest android/app/src/test/python/test_presence_bridge_stamped_announce.py -q
@@ -46,8 +47,11 @@ def _heard_by_rns(app_data):
         return RNS.Identity.recall_app_data(address, _no_use=True)
 
 
-def test_rns_hands_the_stamp_on():
-    assert _heard_by_rns(b"presence" + STAMP) == b"presence" + STAMP
+def test_rns_hands_a_poor_stamp_on():
+    with mock.patch.object(RNS.Transport, "STAMPS_ENFORCED", False):
+        assert _heard_by_rns(b"presence" + STAMP) == b"presence" + STAMP
+        with mock.patch.object(RNS.Transport, "DESTINATION_COST", 0.0):
+            assert _heard_by_rns(b"presence" + STAMP) == b"presence"
 
 
 def test_only_a_stamp_is_cut_off():

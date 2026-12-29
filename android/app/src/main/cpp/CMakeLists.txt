@@ -61,3 +61,8 @@ target_link_libraries(qortino_llm
 # libc++ is linked in statically (ANDROID_STL=c++_static); keep its symbols
 # private so libqortino_llm exports only the JNI entry points.
 target_link_options(qortino_llm PRIVATE "-Wl,--exclude-libs,ALL")
+
+# The search for Reticulum's stamps, which Python calls (qortal_stamps.py).
+add_library(qortal_stamps SHARED stamps/stamps.c stamps/link_keys.c)
+target_compile_options(qortal_stamps PRIVATE -O3 -Wall -Wextra)
+set_target_properties(qortal_stamps PROPERTIES C_STANDARD 11 C_VISIBILITY_PRESET hidden)
