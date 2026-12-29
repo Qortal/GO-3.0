@@ -920,17 +920,19 @@ def _apply_mobile_overlay_limits(pb):
 # Overlay profiles (bridge command ``configure_overlay_profile``). "leaf" is
 # the phone default above; "full" restores the desktop sizes while GO is on
 # the charger and an unmetered network (native relayProfileChanged), when the
-# extra copies cost neither battery nor data. "metered" is for mobile data,
-# where every copy is paid for: each neighbour that passes everything on costs
-# about 6 MB an hour. With fewer than three the bridge announces itself to
-# everybody more often (_MIN_VERIFIED_OVERLAY_PEERS_BEFORE_SKIP_EXTRA_ANNOUNCE).
+# extra copies cost neither battery nor data. "metered" is for mobile data: the
+# engine then hands out less to others, but the neighbours are as many as in
+# "leaf". Only a Hub passes on who else is there, a phone never does, and nobody
+# says beforehand which one a neighbour is. With two or three, all of them can
+# be phones or Hubs that know nobody: the links are fine, so nothing looks for
+# others, and GO sees nobody for as long as they last.
 OVERLAY_PROFILE_LEAF = "leaf"
 OVERLAY_PROFILE_FULL = "full"
 OVERLAY_PROFILE_METERED = "metered"
 _OVERLAY_PROFILE_CAPS = {
     OVERLAY_PROFILE_LEAF: (6, 6, 4),
     OVERLAY_PROFILE_FULL: (12, 8, 8),
-    OVERLAY_PROFILE_METERED: (2, 1, 2),
+    OVERLAY_PROFILE_METERED: (6, 6, 4),
 }
 _overlay_profile = None
 
