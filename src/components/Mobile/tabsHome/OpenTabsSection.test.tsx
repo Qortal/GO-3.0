@@ -16,7 +16,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { Provider, createStore } from 'jotai';
+import { Provider, createStore, getDefaultStore } from 'jotai';
 
 const prefs = vi.hoisted(() => new Map<string, unknown>());
 
@@ -44,12 +44,14 @@ vi.mock('../MobileTabAppDetailsDialog', () => ({
   }) => (open ? <div role="dialog">details of {displayTitle}</div> : null),
 }));
 
+import { availableQappsAtom } from '../../../atoms/appsAtoms';
 import {
   isUsingImportExportSettingsAtom,
   settingsQDNLastUpdatedAtom,
   sortablePinnedAppsAtom,
   userInfoAtom,
 } from '../../../atoms/global';
+import { appLockedAtom } from '../../../atoms/presence';
 import {
   executeEvent,
   subscribeToEvent,
@@ -308,6 +310,53 @@ describe('OpenTabsSection', () => {
         }),
       ])
     );
+  });
+
+  it('Change address takes a name for its app, not for a website', async () => {
+    getDefaultStore().set(availableQappsAtom, [
+      { service: 'APP', name: 'Torq' },
+    ] as never);
+    await renderSection();
+    showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
+    await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
+    fireEvent.click(screen.getByText('core:tabs_home.change_address'));
+    fireEvent.change(
+      await screen.findByLabelText('core:bookmarks.qortal_link'),
+      { target: { value: 'torq' } }
+    );
+    fireEvent.click(screen.getByText('core:action.save'));
+    await waitFor(() =>
+      expect(events.get('updateOpenTab')).toEqual([
+        expect.objectContaining({ tabId: 'a', service: 'APP', name: 'Torq' }),
+      ])
+    );
+    getDefaultStore().set(availableQappsAtom, []);
+  });
+
+  it('Change address changes nothing once GO is locked', async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await answered;
+        return { ok: true, json: async () => [] };
+      })
+    );
+    await renderSection();
+    showTabs([{ tabId: 'a', service: 'APP', name: 'Q-Tube' }]);
+    await longPress(screen.getByRole('button', { name: 'Q-Tube' }));
+    fireEvent.click(screen.getByText('core:tabs_home.change_address'));
+    fireEvent.change(
+      await screen.findByLabelText('core:bookmarks.qortal_link'),
+      { target: { value: 'torq' } }
+    );
+    fireEvent.click(screen.getByText('core:action.save'));
+    act(() => getDefaultStore().set(appLockedAtom, true));
+    answer();
+    await wait(20);
+    expect(events.get('updateOpenTab')).toEqual([]);
+    getDefaultStore().set(appLockedAtom, false);
   });
 
   it('a short tap goes to the tab, without the menu', async () => {

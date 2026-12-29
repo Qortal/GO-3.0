@@ -118,6 +118,7 @@ vi.mock('../AppCard', () => ({
   ),
 }));
 
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { executeEvent } from '../../../utils/events';
 import { folderToOpenAtom } from '../../Mobile/tabsHome/folderToOpen';
 import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
@@ -128,7 +129,13 @@ type Props = {
   isWindowOpen?: boolean;
   isSectionActive?: boolean;
   externalSearchRequest?: { query: string; nonce: number } | null;
+  availableQapps?: { name: string; service: string }[];
 };
+
+const LIBRARY = [
+  { name: 'Q-Tube', service: 'APP' },
+  { name: 'Jukebox', service: 'APP' },
+];
 
 const showTabs = (tabs: Record<string, unknown>[]) =>
   act(() => {
@@ -143,14 +150,12 @@ const renderLibrary = (initial: Props) => {
     isWindowOpen = isShow,
     isSectionActive = true,
     externalSearchRequest = null,
+    availableQapps = LIBRARY,
   }: Props) => (
     <Provider store={store}>
       <ThemeProvider theme={createTheme()}>
         <AppsLibraryDesktop
-          availableQapps={[
-            { name: 'Q-Tube', service: 'APP' },
-            { name: 'Jukebox', service: 'APP' },
-          ]}
+          availableQapps={availableQapps}
           categories={[]}
           contentHeight="100%"
           externalSearchRequest={externalSearchRequest}
@@ -206,9 +211,14 @@ beforeEach(() => {
       disconnect() {}
     }
   );
+  // The scroller is ten rows high.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 400, 720)
+  );
 });
 afterEach(() => {
   showTabs([]);
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -345,6 +355,88 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
 
     expect(shown()).toBe('search');
     expect(screen.getByText('Q-Tube')).toBeInTheDocument();
+  });
+
+  it('shows what was searched for, from the first result on, until Back', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
+    view.rerender({
+      isShow: true,
+      externalSearchRequest: { query: 'tube', nonce: 1 },
+    });
+    expect(shown()).toBe('search');
+    expect(screen.getByText('tube (1)')).toBeInTheDocument();
+    expect(scroller().scrollTop).toBe(0);
+
+    const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(true);
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(700);
+  });
+
+  it('says so when nothing matches what was searched for', () => {
+    const search = { query: 'zzfreename', nonce: 1 };
+    // Not before the library has its apps: then nobody knows yet.
+    const view = renderLibrary({
+      isShow: true,
+      externalSearchRequest: search,
+      availableQapps: [],
+    });
+    expect(screen.getByText('zzfreename (0)')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    view.rerender({ isShow: true, externalSearchRequest: search });
+    expect(screen.getByText('zzfreename (0)')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'core:message.generic.no_results'
+    );
+
+    view.rerender({
+      isShow: true,
+      externalSearchRequest: { query: 'tube', nonce: 2 },
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('draws the results on screen, and the others while scrolling', () => {
+    const results = () =>
+      screen.getAllByTestId('result').map((row) => row.textContent);
+    const search = {
+      externalSearchRequest: { query: 'tool', nonce: 1 },
+      availableQapps: Array.from({ length: 261 }, (_, index) => ({
+        name: `tool-${String(index).padStart(3, '0')}`,
+        service: 'APP',
+      })),
+    };
+    const view = renderLibrary({ isShow: true, ...search });
+    expect(screen.getByText('tool (261)')).toBeInTheDocument();
+    expect(results()[0]).toBe('tool-000');
+    expect(results()).toContain('tool-009');
+    expect(results().length).toBeLessThan(20);
+
+    scrollTo(100 * 72);
+    expect(results()).toContain('tool-100');
+    expect(results()).toContain('tool-109');
+    expect(results()).not.toContain('tool-000');
+
+    // An app's info and back: where the user was.
+    view.rerender({ isShow: false, isWindowOpen: true, ...search });
+    view.rerender({ isShow: true, isWindowOpen: true, ...search });
+    expect(scroller().scrollTop).toBe(100 * 72);
+    expect(results()).toContain('tool-100');
+    expect(results()).not.toContain('tool-000');
+  });
+
+  it('shows no earlier results when it opens again', () => {
+    const search = { query: 'tube', nonce: 1 };
+    const view = renderLibrary({ isShow: true, externalSearchRequest: search });
+    expect(shown()).toBe('search');
+    view.rerender({ isShow: false, externalSearchRequest: search });
+    view.rerender({ isShow: true, externalSearchRequest: search });
+    expect(shown()).toBe('home');
   });
 
   it('has the search at the bottom on every page, with the jump on the first', () => {

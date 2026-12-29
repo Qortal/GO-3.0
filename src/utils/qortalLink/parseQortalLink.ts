@@ -133,6 +133,19 @@ export const extractComponents = (url: string) => {
   };
 };
 
+/**
+ * A link with only a name, "qortal://torq": it does not say whether the
+ * name's app or its website is meant. The reader above gives the website;
+ * resolveNameOnlyLink (openQortalLink.ts) finds which one it is.
+ */
+export const isNameOnlyLink = (link: string): boolean => {
+  const text = link.trim();
+  return (
+    QORTAL_LINK_PATTERN.test(text) &&
+    !text.replace(QORTAL_LINK_PATTERN, '').includes('/')
+  );
+};
+
 /** A Q-App, website or other resource a link opens in a tab. */
 export type QortalResource = {
   service: string;

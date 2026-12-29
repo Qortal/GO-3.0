@@ -2,13 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../events', () => ({ executeEvent: vi.fn() }));
 vi.mock('../openExternalHttp', () => ({ openHttpUrlExternally: vi.fn() }));
+vi.mock('../globalApi', () => ({
+  getBaseApiReact: () => 'http://node.test',
+}));
 vi.mock('../openQortalUseGroupLink', () => ({
   openQortalUseGroupLink: vi.fn(async (link: string) =>
     link.startsWith('qortal://use-group/')
   ),
 }));
 
+import { getDefaultStore } from 'jotai';
+import { availableQappsAtom } from '../../atoms/appsAtoms';
+import { userInfoAtom } from '../../atoms/global';
+import { appLockedAtom } from '../../atoms/presence';
 import { executeEvent } from '../events';
+import { stubNameNode, type NameTestNode } from '../nameTestNode';
 import { openHttpUrlExternally } from '../openExternalHttp';
 import { openQortalUseGroupLink } from '../openQortalUseGroupLink';
 import { parseQortalLink } from './parseQortalLink';
@@ -239,6 +247,111 @@ describe('openQortalLink', () => {
     expect(await openQortalLink('qortal://use-app-page/APP/..')).toBe(false);
     vi.runAllTimers();
     expect(events()).toEqual([]);
+  });
+});
+
+describe('openQortalLink, given a link with only a name', () => {
+  const store = getDefaultStore();
+  let node: NameTestNode;
+  beforeEach(() => {
+    node = stubNameNode();
+    store.set(userInfoAtom, { address: 'Qme' } as never);
+  });
+  afterEach(() => {
+    store.set(availableQappsAtom, []);
+    store.set(appLockedAtom, false);
+    vi.unstubAllGlobals();
+  });
+  const opened = () =>
+    events()
+      .filter(([name]) => name === 'addTab')
+      .map(([, { data }]) => `${data.service} ${data.name}`);
+
+  it("opens the name's app, or else its website", async () => {
+    node.register('Torq', 'WEBSITE', 'APP');
+    node.register('Only-Site', 'WEBSITE');
+    await openQortalLink('qortal://torq');
+    await openQortalLink('qortal://only-site');
+    expect(opened()).toEqual(['APP Torq', 'WEBSITE Only-Site']);
+  });
+
+  it('asks nothing for a name in the library, or a link that names a service', async () => {
+    store.set(availableQappsAtom, [{ service: 'APP', name: 'Torq' }] as never);
+    await openQortalLink('qortal://torq');
+    await openQortalLink('qortal://WEBSITE/Torq');
+    expect(opened()).toEqual(['APP Torq', 'WEBSITE Torq']);
+    expect(node.asked).toEqual([]);
+  });
+
+  it('keeps the page the link is to', async () => {
+    node.register('Torq', 'APP');
+    await openQortalLink('qortal://torq?post=1');
+    expect(events()[0]).toEqual([
+      'addTab',
+      { data: expect.objectContaining({ service: 'APP', path: '?post=1' }) },
+    ]);
+  });
+
+  it('never opens the Explorer or a question, but the website as before', async () => {
+    node.register('wallet');
+    await openQortalLink('qortal://wallet');
+    await openQortalLink('qortal://nobody-yet');
+    node.instead = { names: 'error', APP: 'error', WEBSITE: 'error' };
+    await openQortalLink('qortal://torq');
+    expect(opened()).toEqual([
+      'WEBSITE wallet',
+      'WEBSITE nobody-yet',
+      'WEBSITE torq',
+    ]);
+    expect(events().map(([name]) => name)).not.toContain(
+      'openUserLookupDrawer'
+    );
+  });
+
+  describe('while the node is asked', () => {
+    let answer: () => void;
+    beforeEach(() => {
+      node.register('Torq', 'APP');
+      node.answersAfter = new Promise((resolve) => {
+        answer = resolve;
+      });
+    });
+
+    it('opens once when it is clicked twice', async () => {
+      const clicks = [
+        openQortalLink('qortal://torq'),
+        openQortalLink('qortal://torq'),
+      ];
+      answer();
+      await Promise.all(clicks);
+      expect(opened()).toEqual(['APP Torq']);
+      // And again later.
+      await openQortalLink('qortal://torq');
+      expect(opened()).toHaveLength(2);
+    });
+
+    it.each([
+      ['GO is locked', () => store.set(appLockedAtom, true)],
+      [
+        'the account is changed',
+        () => store.set(userInfoAtom, { address: 'Qother' } as never),
+      ],
+    ])('opens nothing once %s', async (_, happens) => {
+      const click = openQortalLink('qortal://torq');
+      happens();
+      answer();
+      await click;
+      expect(opened()).toEqual([]);
+    });
+
+    it('opens with the login it waited for', async () => {
+      store.set(userInfoAtom, null as never);
+      const click = openQortalLink('qortal://torq');
+      store.set(userInfoAtom, { address: 'Qme' } as never);
+      answer();
+      await click;
+      expect(opened()).toEqual(['APP Torq']);
+    });
   });
 });
 

@@ -58,6 +58,19 @@ marked _shared_ also affect the desktop Hub. The format is based on
   edited, and how often if it was more than once. It now also shows on a
   message that is joined to the one before it, and on messages edited before
   the channel was opened; there nothing said so until now.
+- **A name typed in a search opens what it stands for** _(shared)_ — Enter, or
+  Go on the phone's keyboard, opens the app of that name, also when a website
+  has the name too and was opened more often. Without an app it opens the
+  website, and a registered name with neither opens in the Explorer, as an
+  address does. For a name nobody has, the list stays open and says so, with a
+  button to register it. The row Enter opens carries a small sign, and the last
+  one searches the library for everything with those words. A name that is not
+  in the library's list is looked up on the node; when the node doesn't answer
+  within three seconds, GO says that and never calls the name free. All
+  searches go by this: the one in the Apps window, the top bar, and on a tablet
+  the bar over the pages, which now shows what it finds while you type, and the
+  search on the Apps page. A `qortal://` link with only a name in it opens the
+  name's app or else its website; before, it always meant the website.
 
 ### Fixed
 
@@ -115,6 +128,15 @@ marked _shared_ also affect the desktop Hub. The format is based on
   also shows the reactions, and follows edits and deletes while it is open.
 - **An edit that couldn't be sent says so** _(shared)_ — the message only
   stayed pale. It now shows as it was, with a note that the edit wasn't sent.
+- **A library search without a result says so** _(shared)_ — Apps showed an
+  empty page with only the word and "(0)" on it.
+- **A library search with hundreds of results** _(mobile)_ — all of them were
+  drawn at once, which kept an older phone busy for seconds; until then half of
+  the page stayed black, where the keyboard had been. Now only the results on
+  screen are drawn, and the others as you scroll.
+- **An app and a website of one name, told apart** _(shared)_ — with both open,
+  or a page of each bookmarked, their lines in the search looked the same. Each
+  line now says App or Website.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 

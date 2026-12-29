@@ -209,7 +209,8 @@ function AppsBottomSearchInner({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      resultsRef.current?.submit();
+      // Held down, it asks and answers only once.
+      if (!event.repeat) resultsRef.current?.submit(event.altKey);
     } else if (event.key === 'Escape') {
       close();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
