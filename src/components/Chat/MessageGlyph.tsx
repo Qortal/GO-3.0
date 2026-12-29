@@ -1,5 +1,6 @@
 import { useId, type ElementType, type ReactNode } from 'react';
 import { Box, Tooltip, Typography, useTheme } from '@mui/material';
+import { useTapTooltip } from '../../hooks/useTapTooltip';
 
 type Props = {
   color: string;
@@ -21,11 +22,11 @@ export const MessageGlyph = ({
 }: Props) => {
   const theme = useTheme();
   const hintId = useId();
+  const { targetProps, tooltipProps } = useTapTooltip();
 
   return (
     <Tooltip
-      enterTouchDelay={0}
-      leaveTouchDelay={4000}
+      {...tooltipProps}
       title={
         <>
           <Typography
@@ -54,7 +55,7 @@ export const MessageGlyph = ({
         aria-label={label}
         component="span"
         {...dataAttributes}
-        onClick={(event) => event.stopPropagation()}
+        {...targetProps}
         role="img"
         tabIndex={0}
         sx={{
