@@ -13809,6 +13809,30 @@ def _retry_pending_audio_connect_on_announce(peer_hash: str) -> None:
     _schedule_audio_link_retry(peer_key, "announce", immediate=True)
 
 
+def _overlay_peers_to_dedup(peers: Set[str]) -> List[str]:
+    """The peers _dedup_overlay_links_for_peer has something to do for.
+
+    That is more than one link, or an active link that isn't the one there is.
+    """
+    with _state_lock:
+        links_by_peer: Dict[str, List[str]] = {}
+        for link_id, state in _overlay_links_by_id.items():
+            if (
+                state.get("migration_candidate") is True
+                or state.get("migration_draining") is True
+            ):
+                continue
+            peer_key = str(state.get("peerPresenceHash") or "").strip().lower()
+            links_by_peer.setdefault(peer_key, []).append(link_id)
+        result = []
+        for peer_key in peers:
+            active_id = _active_overlay_link_id_by_peer_hash.get(peer_key)
+            link_ids = links_by_peer.get(peer_key, [])
+            if link_ids != ([active_id] if active_id else []):
+                result.append(peer_key)
+        return result
+
+
 def _sync_overlay_links() -> None:
     started = time.monotonic()
     now = time.time()
@@ -13973,7 +13997,10 @@ def _sync_overlay_links() -> None:
             continue
         if _overlay_enqueue_close(link_id, "pruned"):
             closes += 1
-    for peer_hash in list(desired):
+    # Only peers whose links don't match the active one. Queueing every peer
+    # reached the limit on each pass with more than a few neighbours, and the
+    # check then went on ten times a second for as long as the app ran.
+    for peer_hash in _overlay_peers_to_dedup(desired):
         if dedupes >= _OVERLAY_RECONCILE_MAX_DEDUPES or not budget_available():
             break
         if _overlay_enqueue_dedup(peer_hash, reason="dedup_same_peer"):

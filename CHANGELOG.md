@@ -12,6 +12,12 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Less battery with GO in the background** _(shared)_ — once GO had more than
+  four neighbours in the network, it checked them about seven times a second
+  without a pause. It rests now until something changes.
+
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
 ### Added
