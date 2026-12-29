@@ -257,8 +257,8 @@ describe('missed messages in a group', () => {
     await wait(50);
     act(() => {
       emitGroup({ event: event(HOUR, { eventType: 'channel_update' }) });
-      emitGroup({ event: event(HOUR, { eventType: 'category_update' }) });
-      emitGroup({ event: event(HOUR, { eventType: 'channel_update' }) });
+      emitGroup({ event: event(2 * HOUR, { eventType: 'category_update' }) });
+      emitGroup({ event: event(3 * HOUR, { eventType: 'channel_update' }) });
     });
     expect(result.current.catchingUp).toBe(false);
   });

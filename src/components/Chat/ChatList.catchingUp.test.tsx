@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { Activity } from 'react';
+import { Activity, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 import { executeEvent } from '../../utils/events';
@@ -47,8 +47,12 @@ vi.mock('@tanstack/react-virtual', async (importOriginal) => ({
 }));
 
 vi.mock('./MessageItem', () => ({
-  MessageItem: ({ message }: any) => (
-    <div data-testid={'message-' + message.signature} />
+  MessageItem: ({ isScrollTarget, message }: any) => (
+    <div
+      data-divide={Boolean(message.divide)}
+      data-highlighted={isScrollTarget}
+      data-testid={message.signature}
+    />
   ),
 }));
 vi.mock('./ChatOptions', () => ({ ChatOptions: () => null }));
@@ -114,21 +118,33 @@ const scrollBy = (delta: number) => {
 const placeOf = (at: number) =>
   virtualizer.measurementsCache.find(({ key }) => key === `m${at}`).start -
   scrollTop;
+/** The messages so marked. */
+const marked = (mark: 'divide' | 'highlighted') =>
+  Array.from(document.querySelectorAll(`[data-${mark}="true"]`), (row) =>
+    row.getAttribute('data-testid')
+  );
+/** What happens after new messages came and before they are drawn. */
+let beforeDrawing = () => {};
+const BeforeDrawing = () => {
+  useEffect(() => beforeDrawing());
+  return null;
+};
 const button = (name: RegExp) => screen.queryByRole('button', { name });
 /** Always there, so that a screen reader says what comes into it. */
 const line = () => screen.getByRole('status');
 
 describe('ChatList: catching up', () => {
-  const open = async () => {
-    let props: any = { ...baseProps, initialMessages: there };
+  const open = async (more: any = {}) => {
+    let props: any = { ...baseProps, initialMessages: there, ...more };
     const chat = ({ mode = 'visible', ...rest }: any) => (
       <Activity mode={mode}>
         <ChatList {...rest} />
+        <BeforeDrawing />
       </Activity>
     );
     const { rerender } = render(chat(props));
     await flushFrames();
-    expect(scrollTop).toBe(endOf());
+    if (!more.reticulumUnreadCount) expect(scrollTop).toBe(endOf());
     const show = async (more: any) => {
       props = { ...props, ...more };
       rerender(chat(props));
@@ -140,6 +156,7 @@ describe('ChatList: catching up', () => {
   };
 
   beforeEach(() => {
+    beforeDrawing = () => {};
     nextAnimationFrameId = 1;
     animationFrames = new Map();
     scrollTop = 0;
@@ -203,6 +220,29 @@ describe('ChatList: catching up', () => {
     await add(message(194, 'Qme'));
     expect(button(/^3 new messages$/)).toBeInTheDocument();
     expect(placeOf(180)).toBe(place);
+  });
+
+  it('is not carried off by a scroll event that comes in between', async () => {
+    const { add, show } = await open();
+    await show({ reticulumCatchingUp: true });
+    const place = placeOf(180);
+    // The view is still at the old end then.
+    beforeDrawing = () => {
+      viewport().dispatchEvent(new Event('scroll'));
+    };
+    await add(message(5), message(185), message(191));
+    expect(placeOf(180)).toBe(place);
+    expect(button(/^1 new message$/)).toBeInTheDocument();
+  });
+
+  it('leaves the unread line and the highlight with their messages', async () => {
+    const { add, show } = await open({ reticulumUnreadCount: 3 });
+    expect(marked('divide')).toEqual(['m170']);
+    await show({ scrollToMessageId: 'm50' });
+    expect(marked('highlighted')).toEqual(['m50']);
+    await add(message(5), message(15), message(175));
+    expect(marked('divide')).toEqual(['m170']);
+    expect(marked('highlighted')).toEqual(['m50']);
   });
 
   it('counts down as they come into sight', async () => {
