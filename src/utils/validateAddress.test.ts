@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Base58 from '../encryption/Base58';
+import Base58Untyped from '../encryption/Base58';
 import { validateAddress } from './validateAddress';
+
+const Base58 = Base58Untyped as {
+  decode: (text: string) => Uint8Array;
+  encode: (bytes: Uint8Array) => string;
+};
 
 afterEach(() => vi.restoreAllMocks());
 
