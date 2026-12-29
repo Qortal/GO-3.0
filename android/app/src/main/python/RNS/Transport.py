@@ -1409,8 +1409,25 @@ class Transport:
         RNS.log("Filtered packet with hash "+RNS.prettyhexrep(packet.packet_hash), RNS.LOG_EXTREME) if RNS.sl(RNS.LOG_EXTREME) else None
         return False
 
+    # Qortal patch: set by the app. Asked about an announce from a destination
+    # not known yet while its interface limits ingress: True lets it through,
+    # None holds it, False drops it. RNS itself holds them all.
+    ingress_limit_exemption = None
+
+    # Qortal patch: whether ingress limiting ends the way of this announce.
     @staticmethod
-    def inbound(raw, interface=None):
+    def held_back(packet, interface):
+        if not interface.should_ingress_limit(): return False
+        exemption = Transport.ingress_limit_exemption(packet) if Transport.ingress_limit_exemption else None
+        if exemption: return False
+        if exemption == None: interface.hold_announce(packet)
+        return True
+
+    # Qortal patch: ifac_handled (as in RNS 1.5) is for held announces. They had
+    # lost their access code by the time they were released, and an interface
+    # with a network name drops everything that has none.
+    @staticmethod
+    def inbound(raw, interface=None, ifac_handled=False):
         if not Transport.ready:
             wait_start = time.time()
             while not Transport.ready:
@@ -1422,7 +1439,9 @@ class Transport:
         # If interface access codes are enabled,
         # we must authenticate each packet.
         if len(raw) > 2:
-            if interface != None and hasattr(interface, "ifac_identity") and interface.ifac_identity != None:
+            if ifac_handled: pass
+
+            elif interface != None and hasattr(interface, "ifac_identity") and interface.ifac_identity != None:
                 # Check that IFAC flag is set
                 if raw[0] & 0x80 == 0x80:
                     if len(raw) > 2+interface.ifac_size:
@@ -1684,23 +1703,29 @@ class Transport:
             # announces, queueing rebroadcasts of these, and removal
             # of queued announce rebroadcasts once handed to the next node.
             if packet.packet_type == RNS.Packet.ANNOUNCE:
+                # Ingress limiting is for unknown destinations. Already known
+                # destinations will have re-announces controlled by normal
+                # announce rate limiting, and some are waited for.
+                announced_destination_known = packet.destination_hash in Transport.path_table
+                ingress_limited = interface != None and not (announced_destination_known or
+                                                             packet.destination_hash in Transport.path_requests or
+                                                             packet.destination_hash in Transport.discovery_path_requests)
+
+                # Qortal patch: while the interface limits ingress, an announce
+                # that is held back is not worth a signature check. It gets one
+                # when it is released.
+                announce_counted = False
+                if ingress_limited and interface.ic_burst_active:
+                    interface.received_announce()
+                    if Transport.held_back(packet, interface): return
+                    announce_counted = True
+                    ingress_limited  = False
+
                 announce_signature_valid = RNS.Identity.validate_announce(packet, only_validate_signature=True)
                 if not announce_signature_valid: return
-                elif interface != None: interface.received_announce()
-                announced_destination_known = packet.destination_hash in Transport.path_table
+                elif interface != None and not announce_counted: interface.received_announce()
 
-                if not announced_destination_known:
-                    # This is an unknown destination, and we'll apply
-                    # potential ingress limiting. Already known
-                    # destinations will have re-announces controlled
-                    # by normal announce rate limiting.
-                    if packet.destination_hash in Transport.path_requests or packet.destination_hash in Transport.discovery_path_requests:
-                        # RNS.log(f"Skipping ingress limit check for {RNS.prettyhexrep(packet.destination_hash)} due to waiting path requests", RNS.LOG_DEBUG) if RNS.sl(RNS.LOG_DEBUG) else None
-                        pass
-                    
-                    elif interface.should_ingress_limit():
-                        interface.hold_announce(packet)
-                        return
+                if ingress_limited and Transport.held_back(packet, interface): return
 
                 local_destination = None
                 with Transport.destinations_map_lock:

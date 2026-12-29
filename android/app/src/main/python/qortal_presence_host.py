@@ -634,9 +634,9 @@ def _install_inbound_guard():
         return
     seen = [0]
 
-    def inbound(raw, interface=None):
+    def inbound(raw, interface=None, **released):
         try:
-            return original(raw, interface)
+            return original(raw, interface, **released)
         except Exception as exc:  # noqa: BLE001 - this packet only
             seen[0] += 1
             if seen[0] <= 20 or seen[0] % 1000 == 0:
@@ -1232,6 +1232,164 @@ def _install_network_pause_gates(pb):
     gate("announce_local_destination")
     gate("_run_overlay_sync_maintenance")
     gate("_ping_established_overlay_links", 0)
+
+
+# Meeting the first Hub or GO.
+#
+# The public hubs pass on three to five announces a second, nearly all of them
+# from programs that are not Qortal's. RNS limits a connection that carries more
+# than three (ten once it is two hours old): from then on no announce of a
+# destination it does not know gets through. For a phone that has met nobody yet
+# that was every Hub and GO there is. What an announce is for stands in it, so
+# theirs are let through before anything has to be checked, the community STUN
+# ones wait until it is quieter, and the rest is dropped: GO talks to none of
+# those programs. Anybody can put the name on an announce, so there is a limit
+# to these as well. It leaves room for all that announce themselves to a phone
+# that starts, and a known one does not count. Each connection has its own, so a
+# hub that uses it up for nothing does so for itself alone.
+_ANNOUNCE_NAME_AT = 64  # after the announcer's public key
+_HEARD_PEERS_MAX = 20_000
+_LOST_ANNOUNCE_WAIT_SECONDS = 2.0
+_FIRST_CONTACT_HOOK_FLAG = "_qortal_first_contact"
+
+_first_contact_lock = threading.Lock()
+_heard_peers = set()  # destination hashes announced since the start
+_announce_was_lost = False
+
+
+class _Allowance:
+    """So many at once, and so many a second after that."""
+
+    def __init__(self, burst, a_second):
+        self.burst, self.a_second = float(burst), float(a_second)
+        self.left, self.at = self.burst, time.monotonic()
+        self.lock = threading.Lock()
+
+    def take(self):
+        with self.lock:
+            now = time.monotonic()
+            left = self.left + (now - self.at) * self.a_second
+            self.left, self.at = min(self.burst, left), now
+            if self.left < 1.0:
+                return False
+            self.left -= 1.0
+            return True
+
+
+_PEER_ANNOUNCES = (60, 1.0)
+
+
+def _allowance_of(interface, kind):
+    """That of one connection for one kind of announce."""
+    with _first_contact_lock:
+        allowances = getattr(interface, "_qortal_allowances", None)
+        if allowances is None:
+            allowances = interface._qortal_allowances = {}
+        if kind not in allowances:
+            allowances[kind] = _Allowance(*kind)
+        return allowances[kind]
+
+
+def _install_announce_exemption(pb):
+    """Tell RNS which announces a busy hub connection lets through anyway."""
+    import RNS
+
+    length = RNS.Identity.NAME_HASH_LENGTH // 8
+
+    def name_hash(*parts):
+        name = ".".join(parts)
+        return RNS.Identity.full_hash(name.encode("utf-8"))[:length]
+
+    stun = name_hash(
+        pb.APP_NAMESPACE, pb.COMMUNITY_STUN_ASPECT, pb.COMMUNITY_STUN_VERSION
+    )
+    peers = name_hash(pb.APP_NAMESPACE, pb.PRESENCE_ASPECT, pb.PRESENCE_VERSION)
+    kinds = {peers: _PEER_ANNOUNCES}
+
+    def exemption(packet):
+        name = packet.data[_ANNOUNCE_NAME_AT : _ANNOUNCE_NAME_AT + length]
+        kind = kinds.get(name)
+        if kind is None:
+            return None if name == stun else False
+        return True if _allowance_of(packet.receiving_interface, kind).take() else None
+
+    RNS.Transport.ingress_limit_exemption = staticmethod(exemption)
+
+
+def _peer_links(pb):
+    """GO's links to Hubs and GOs that can be used now. Takes no bridge lock."""
+    return [
+        state
+        for state in list(pb._overlay_links_by_id.values())
+        if pb._overlay_link_is_fanout_usable(state)
+    ]
+
+
+def _install_first_contact(pb):
+    """Dial at once what is heard while GO is linked to nobody, and repeat an
+    announce that went out while no hub was up. Idempotent."""
+    global _announce_was_lost
+    handler_cls = pb.PresenceAnnounceHandler
+    received = handler_cls.received_announce
+    if getattr(received, _FIRST_CONTACT_HOOK_FLAG, False):
+        return
+
+    def received_announce(self, destination_hash, announced_identity, app_data):
+        result = received(self, destination_hash, announced_identity, app_data)
+        if destination_hash == self.local_hash:
+            return result
+        if len(_heard_peers) < _HEARD_PEERS_MAX:
+            _heard_peers.add(bytes(destination_hash))
+        if not _peer_links(pb):
+            # The bridge dials in its maintenance pass, up to 20 s from now.
+            pb._enqueue_scheduler_task(
+                "overlay-control",
+                "overlay-first-contact",
+                pb._run_overlay_sync_maintenance,
+                "peer_heard",
+                drop_oldest=True,
+            )
+        return result
+
+    announce = pb.announce_local_destination
+
+    def announce_local_destination(*args, **kwargs):
+        global _announce_was_lost
+        _announce_was_lost = not _any_is_online()
+        return announce(*args, **kwargs)
+
+    setattr(received_announce, _FIRST_CONTACT_HOOK_FLAG, True)
+    received_announce.__wrapped__ = received
+    announce_local_destination.__wrapped__ = announce
+    handler_cls.received_announce = received_announce
+    pb.announce_local_destination = announce_local_destination
+    _announce_was_lost = False
+
+
+def _repeat_lost_announce():
+    """A hub is up. When GO announced itself while none was, nobody heard it, and
+    the next time would be minutes away."""
+    if not _announce_was_lost:
+        return
+
+    def run():
+        global _announce_was_lost
+        # A hub that hangs up at once has not passed anything on either.
+        if _network_paused or not _any_is_online():
+            return
+        with _first_contact_lock:
+            if not _announce_was_lost:
+                return
+            _announce_was_lost = False
+        import presence_bridge as pb
+
+        pb._enqueue_scheduler_task(
+            "control-send", "announce-again", pb.announce_local_destination, "hub_up"
+        )
+
+    timer = threading.Timer(_LOST_ANNOUNCE_WAIT_SECONDS, run)
+    timer.daemon = True
+    timer.start()
 
 
 # Community STUN discovery query (bridge command get_community_stun_endpoints).
@@ -3257,6 +3415,8 @@ def start(config_dir, true_anchor_ms=None):
         _apply_mobile_overlay_limits(pb)
         _install_overlay_profile_command(pb)
         _install_scheduled_presence_heartbeats(pb)
+        _install_announce_exemption(pb)
+        _install_first_contact(pb)
         _install_network_pause_gates(pb)
         _install_silent_hub_watch(pb)
         _install_community_stun_query_throttle(pb)
@@ -3907,9 +4067,12 @@ def _connect_current(interface, generation, initial=False, urgent=False, ready=N
         if getattr(interface, "_qortal_offline_since", None) is None:
             interface._qortal_offline_since = began
         try:
-            return _dial(interface, generation, initial, urgent, began, ready)
+            sock = _dial(interface, generation, initial, urgent, began, ready)
         finally:
             interface._qortal_dialling = None
+        if sock is not None:
+            _repeat_lost_announce()
+        return sock
 
 
 def _close_ready(ready):

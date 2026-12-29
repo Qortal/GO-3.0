@@ -4347,12 +4347,12 @@ def install_rns_transport_inbound_probe() -> None:
     if not callable(original_inbound):
         return
 
-    def probed_inbound(raw, interface=None):
+    def probed_inbound(raw, interface=None, **released):
         try:
             _record_rns_raw_inbound_probe(raw, interface)
         except Exception:
             pass
-        return original_inbound(raw, interface)
+        return original_inbound(raw, interface, **released)
 
     setattr(RNS.Transport, "inbound", staticmethod(probed_inbound))
     _rns_transport_inbound_probe_installed = True
